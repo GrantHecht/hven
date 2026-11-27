@@ -210,7 +210,7 @@ std::vector<double> band_column_caps(const QpProblem &qp);
 bool band_member_in_w(const BandMember &m, const WorkingSet &ws);
 
 /// A committed blocker (kind, idx) is checked against the pass's note for it (the latest matching
-/// note is consumed). A re-pick whose
+/// note decides; every note of that blocker is consumed). A re-pick whose
 /// residual exceeds its rounding floor is CLOSING: it consumes one budget unit and, if it has a
 /// tracked set, sets the flag (a bound pin tracks the working rows and equalities with a nonzero in
 /// its column; with none, the unit is consumed and nothing is flagged). The budget reaching 0

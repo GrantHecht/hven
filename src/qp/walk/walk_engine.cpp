@@ -31,6 +31,7 @@
 // a counter delta here is a FAILED CARVE, to be reverted or redrawn, never a
 // re-derivation.
 
+#include <algorithm>
 #include <bit>
 #include <exception>
 #include <optional>
@@ -7790,6 +7791,17 @@ void detail::band_commit(BandState &st, QpCounters &counters, const QpProblem &q
             found = true;
             break;
         }
+    }
+    // Every other note of the same blocker is consumed with it: notes of one blocker in one pass
+    // describe the one decision this commit acts on, and one committed re-pick spends one unit
+    // (design v3.1 section 2.1.4). A note left behind would charge a later commit of the same
+    // blocker in the same pass a second time.
+    if (found) {
+        st.notes.erase(std::remove_if(st.notes.begin(), st.notes.end(),
+                                      [&](const BandState::Last &n) {
+                                          return n.is_ineq == is_ineq && n.idx == idx;
+                                      }),
+                       st.notes.end());
     }
     if (!st.enabled || st.exhausted || !found || !last.repicked || !(last.rho > last.phi)) {
         return;
