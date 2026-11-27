@@ -50,7 +50,11 @@
     X(degeneracy_drop_band, r_any(),                                                               \
       "Drop rule: among tied-violation candidates take the first in fixed key order "              \
       "whose angle is within a small band of the largest angle, instead of the first "             \
-      "of the largest angle (QPD R1b). False keeps the exact largest-angle rule.")
+      "of the largest angle (QPD R1b). False keeps the exact largest-angle rule.")                 \
+    X(degeneracy_ratio_band, r_any(),                                                              \
+      "Ratio test: two-pass largest-pivot choice among near-tied blockers, the step "              \
+      "still the unrelaxed minimum, with an event-cleared closing flag and a lifetime "            \
+      "budget (QPD R1a). False is production's single-pass ratio test.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

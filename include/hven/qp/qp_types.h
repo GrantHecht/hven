@@ -187,6 +187,14 @@ struct QpOptions {
     /// ascending), whose angle is within kBandEtaD of the largest angle, instead of the first of
     /// the largest angle.
     bool degeneracy_drop_band = false;
+
+    /// QPD R1a. The ratio test is two-pass: the first pass is production's scan (the unrelaxed
+    /// minimum alpha_min and its blocker); the second re-decides WHICH near-tied blocker joins (the
+    /// minimum fixed key among those within kBandEta of the largest pivot, near-ties judged by a
+    /// column-aware bound band of kBandKappaH * feasibility_tol), the step staying alpha_min. A
+    /// re-pick that leaves a residual sets an event-cleared closing flag charged against a lifetime
+    /// budget of 2(n + mi) units.
+    bool degeneracy_ratio_band = false;
 };
 
 /// @brief A field-wise hash of the options a QpEngine was built under, plus the
