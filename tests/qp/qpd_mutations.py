@@ -48,6 +48,81 @@ mut("M1b-1", "exact angle compare (band width 0): the first of the largest angle
     "    const double bar = (1.0 - 0.0 * eta_d) * best;",
     "DropBand.AngleNearTie:DropBand.EngineRepicksOnNearEqualAngles")
 
+# ---- R1a -------------------------------------------------------------------------------------
+BAND_COND = ("    if (band != nullptr && band->state != nullptr && band->state->enabled && !band->read_only &&\n"
+             "        !band->state->exhausted && band->state->budget > 0 && kind != BlockKind::kNone &&\n")
+mut("M1a-1", "pass 2 dropped (the first pass's pick stands)", WE,
+    BAND_COND, BAND_COND.replace("if (band != nullptr &&", "if (false && band != nullptr &&"),
+    "RatioBand.LargestPivotWins")
+mut("M1a-2", "fixed key replaced by last-scanned (the LAST member at the best pivot)", WE,
+    "        if (ties[k].pivot >= bar) {\n            return k; // the first in the fixed key order",
+    "        if (ties[k].pivot >= bar && !(k + 1 < ties.size() && ties[k + 1].pivot >= bar)) {\n            return k; // MUTANT: the last in the band",
+    "RatioBand.ExactTieLowestKey")
+mut("M1a-3", "H-max step (the step is taken to the band pick's own ratio)", WE,
+    "        band_repick(qp, ws, x, Aix, p, Aip, best, *band, kind, block_idx, block_state, counters);\n",
+    "        band_repick(qp, ws, x, Aix, p, Aip, best, *band, kind, block_idx, block_state, counters);\n"
+    "        if (kind == BlockKind::kIneq) {\n"
+    "            best = std::max(0.0, qp.bi(block_idx) - Aix(block_idx)) / Aip(block_idx);\n"
+    "        } else if (block_state == BoundState::kAtUpper) {\n"
+    "            best = std::max(0.0, qp.upper(block_idx) - x(block_idx)) / p(block_idx);\n"
+    "        } else {\n"
+    "            best = std::min(0.0, qp.lower(block_idx) - x(block_idx)) / p(block_idx);\n"
+    "        }\n",
+    "RatioBand.HMinStepBitwise")
+mut("M1a-4", "bound band not column-aware (the colcap term dropped)", WE,
+    "                             std::min(std::max({1.0, std::abs(bound), ctx.x_inf}), colcap);",
+    "                             (std::max({1.0, std::abs(bound), ctx.x_inf}) + 0.0 * colcap);",
+    "RatioBand.ColumnAwareBoundBand")
+mut("M1a-5", "PassOverScan exact-min (no band in `next`)", WE,
+    "        if (st != nullptr && st->enabled && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
+    "        if (false && st != nullptr && st->enabled && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
+    "RatioBand.PassOverUsesBand")
+mut("M1a-6", "a closing pass clears the point memory (suppression removed)", WE,
+    "                if (seen.band.active) {\n                    // QPD R1a: the closing flag holds",
+    "                if (false && seen.band.active) {\n                    // QPD R1a: the closing flag holds",
+    "", seam="QpdWalkSeam.ClosingFlagLifetime")
+mut("M1a-7", "budget not enforced in the ratio test", WE,
+    "        !band->state->exhausted && band->state->budget > 0 && kind != BlockKind::kNone &&\n",
+    "        kind != BlockKind::kNone &&\n",
+    "RatioBand.BudgetReverts")
+mut("M1a-8", "a read-only probe re-picks (read_only ignored)", WE,
+    "    if (band != nullptr && band->state != nullptr && band->state->enabled && !band->read_only &&\n        !band->state->exhausted",
+    "    if (band != nullptr && band->state != nullptr && band->state->enabled &&\n        !band->state->exhausted",
+    "RatioBand.ReadOnlyNoBudget")
+mut("M1a-9", "bound re-pick not flagged", WE,
+    "    if (tracked.empty()) {\n        return; // a pin with no working row",
+    "    if (tracked.empty() || !is_ineq) {\n        return; // a pin with no working row",
+    "RatioBand.BoundRepickClosing", seam="QpdWalkSeam.ClosingFlagLifetime")
+mut("M1a-10", "flag cleared after one flagged pass instead of the alpha = 1 event", WE,
+    "    if (was_flagged_in && full_step) {\n        // The event clears",
+    "    if (was_flagged_in) {\n        // The event clears",
+    "RatioBand.FlagClearsOnFullStep")
+mut("M1a-11", "lifetime bound not charged to flagged passes", WE,
+    "    ++counters.band_flag_extra_passes;\n    (void)band_consume(st, counters);",
+    "    ++counters.band_flag_extra_passes;",
+    "RatioBand.LifetimeCharged")
+
+mut("M1a-13", "band_commit reads only the pass's latest note (B1: restores commit an earlier blocker)", WE,
+    "    for (std::size_t k = st.notes.size(); k-- > 0;) {",
+    "    for (std::size_t k = st.notes.size(); k-- > st.notes.size() - 1;) {",
+    "RatioBand.NoteSurvivesLaterDecisions")
+mut("M1a-14", "the event clear drops every tracked member, this pass's own commit included (B3b)", WE,
+    "        st.tracked.erase(st.tracked.begin(),\n                         st.tracked.begin() + static_cast<std::ptrdiff_t>(st.entry_count));",
+    "        st.tracked.clear();",
+    "RatioBand.EventClearsOnlyEntryMembers")
+mut("M1a-15", "members that left W are not pruned (B2)", WE,
+    "        if (!detail::band_member_in_w(st.tracked[k], ws)) {\n            continue;\n        }\n        if (k < st.entry_count) {",
+    "        if (false && !detail::band_member_in_w(st.tracked[k], ws)) {\n            continue;\n        }\n        if (k < st.entry_count) {",
+    "RatioBand.PrunesMembersThatLeftW")
+mut("M1a-16", "PassOverScan ignores the lifetime budget", WE,
+    "        if (st != nullptr && st->enabled && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
+    "        if (st != nullptr && st->enabled && !st->exhausted &&\n            !(cap_at_unit && best > 1.0)) {",
+    "RatioBand.PassOverScanBudgetGuard")
+mut("M1a-17", "band_pass_end never told the step was full (the event clear is dead)", WE,
+    "detail::band_pass_end(seen.band, ws, band_flagged_in, !ride_blocked && alpha >= 1.0);",
+    "detail::band_pass_end(seen.band, ws, band_flagged_in, false);",
+    "", seam="QpdWalkSeam.ClosingFlagLifetime")
+
 def sh(cmd, cwd, log=None, check=False):
     r = subprocess.run(cmd, cwd=cwd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if log is not None:

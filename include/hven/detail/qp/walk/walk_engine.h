@@ -886,6 +886,7 @@
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/walk/bordered_eqp.h>
+#include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
 // The walk's READ-ONLY test seam (docs/testing.md; CLAUDE.md §8). It compiles
 // to NOTHING without HVEN_TESTING, and it is included HERE rather than in
@@ -2223,6 +2224,9 @@ class QpEngine {
         std::vector<std::uint8_t> pt_bound;
         std::vector<Index> pt_touched;
         Index pt_events = 0;
+        // QPD R1a (degeneracy_band.h): the lifetime budget, the closing flag and the ratio test's
+        // note on its last pick. Inert (enabled == false) unless QpOptions::degeneracy_ratio_band.
+        detail::BandState band;
     };
 
     static constexpr std::uint8_t kPtReleased = 1;
@@ -2976,7 +2980,8 @@ class QpEngine {
     class PassOverScan {
       public:
         PassOverScan(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
-                     const Vec &p);
+                     const Vec &p, const detail::BandCtx *band = nullptr,
+                     QpCounters *counters = nullptr);
         // Excludes a constraint from every later `next`.
         void pass(bool is_ineq, Index idx);
         // The smallest unpassed ratio and its constraint, capped at the unit
@@ -2990,7 +2995,16 @@ class QpEngine {
             double ratio;
             bool bound;
             Index idx;
+            // R1a's band data (filled only with a band context): the slack, the rate, the pivot
+            // and the near-tie width.
+            double slack = 0.0;
+            double rate = 0.0;
+            double pivot = 0.0;
+            double delta = 0.0;
         };
+        detail::BandCtx band_{};
+        QpCounters *band_counters_ = nullptr;
+        double band_gap_max_ = 0.0; // max delta / rate over the candidates: the scan's stop bound
         bool passed(const Candidate &c) const {
             return (c.bound ? passed_bound_ : passed_ineq_)[static_cast<std::size_t>(c.idx)] != 0;
         }
@@ -3120,9 +3134,22 @@ class QpEngine {
     // ratio: resetting on every strict decrease of `best` and incrementing on
     // every exact equality leaves it equal to the true multiplicity, with no
     // second pass and no tolerance. SELECTION IS UNTOUCHED by it.
+    //
+    // QPD R1a: with a `band` context (not read-only, budget left) the pick is re-decided by the
+    // second pass `band_repick` after this scan, the STEP never: `alpha` and the cap stay the
+    // unrelaxed minimum's. A null context is production's ratio test exactly.
     static double ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                              const Vec &Aix, const Vec &p, BlockKind &kind, Index &block_idx,
-                             BoundState &block_state, bool cap_at_unit, QpCounters &counters);
+                             BoundState &block_state, bool cap_at_unit, QpCounters &counters,
+                             const detail::BandCtx *band = nullptr);
+
+    // R1a's second pass over the candidates of a first pass whose minimum `alpha_min` is held by
+    // (kind, block_idx): the near-tie set, the pivot band and the minimum fixed key. Rewrites
+    // (kind, block_idx, block_state) and leaves the step alone. `Aip` is the first pass's A_i p.
+    static void band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
+                            const Vec &p, const Vec &Aip, double alpha_min,
+                            const detail::BandCtx &ctx, BlockKind &kind, Index &block_idx,
+                            BoundState &block_state, QpCounters &counters);
 
     // const: nothing may mutate opts_ after construction; every field it holds
     // is this engine instance's DEFAULT for that field, resolved against a

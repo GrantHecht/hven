@@ -17,6 +17,9 @@
 #include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/qp_engine_ordinary_access.h"
+#include "qp/support/qpd_scenarios.h"
+
 using namespace hven;
 using hven::Index;
 using hven::Vec;
@@ -27,9 +30,11 @@ using hven::detail::WorkingSet;
 
 namespace {
 
-SpMatRM upper_from(const Eigen::MatrixXd &full) {
-    return Eigen::MatrixXd(full.triangularView<Eigen::Upper>()).sparseView();
-}
+using hven::test_support::qpd_closing_options;
+using hven::test_support::qpd_closing_scenario;
+using hven::test_support::qpd_upper_from;
+
+SpMatRM upper_from(const Eigen::MatrixXd &full) { return qpd_upper_from(full); }
 
 QpProblem box_qp(const Eigen::MatrixXd &H, const Vec &g, double lo, double up) {
     const Index n = H.rows();
@@ -261,6 +266,579 @@ TEST(DropBand, EqualNormsAreNeutral) {
     EXPECT_EQ(b.counters.drop_band_repicks, 0);
     EXPECT_TRUE((a.x.array() == b.x.array()).all());
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
+}
+
+// ---------------------------------------------------------------------------------------------
+// R1a: the two-pass largest-pivot ratio test, the closing flag and the lifetime budget
+// ---------------------------------------------------------------------------------------------
+
+using Access = detail::QpEngineTestAccess;
+
+// A QP given by its inequality rows (a, b) with box [lo, up] on every variable and optionally one
+// equality row, plus the R1a state a solve would build for it.
+struct BandFixture {
+    QpProblem qp;
+    Vec ai_norm1;
+    detail::BandState st;
+
+    BandFixture(Index n, const std::vector<std::pair<Vec, double>> &rows, double lo = -1e30,
+                double up = 1e30, const std::pair<Vec, double> *eq = nullptr, double ftol = 1e-9) {
+        qp.H = upper_from(Eigen::MatrixXd::Identity(n, n));
+        qp.g = Vec::Zero(n);
+        const auto m = static_cast<Index>(rows.size());
+        Eigen::MatrixXd A(m, n);
+        qp.bi = Vec(m);
+        for (Index k = 0; k < m; ++k) {
+            A.row(k) = rows[static_cast<std::size_t>(k)].first.transpose();
+            qp.bi(k) = rows[static_cast<std::size_t>(k)].second;
+        }
+        qp.Ai = A.sparseView();
+        if (eq != nullptr) {
+            Eigen::MatrixXd E(1, n);
+            E.row(0) = eq->first.transpose();
+            qp.Ae = E.sparseView();
+            qp.be = Vec::Constant(1, eq->second);
+        } else {
+            qp.Ae.resize(0, n);
+            qp.be = Vec(0);
+        }
+        qp.lower = Vec::Constant(n, lo);
+        qp.upper = Vec::Constant(n, up);
+        ai_norm1 = Vec::Zero(m);
+        for (Index k = 0; k < m; ++k) {
+            ai_norm1(k) = qp.Ai.row(k).cwiseAbs().sum();
+        }
+        st.enabled = true;
+        st.budget = detail::band_budget(n, m);
+        st.colcap = detail::band_column_caps(qp);
+        st.ai_row_norm1 = &ai_norm1;
+        st.ftol = ftol;
+    }
+    detail::BandCtx ctx(const Vec &x, bool read_only = false) {
+        st.ai_row_norm1 = &ai_norm1; // re-pointed: a copied fixture must not read the original's
+        return detail::BandCtx{&st, x.lpNorm<Eigen::Infinity>(), read_only};
+    }
+};
+
+Vec v2(double a, double b) {
+    Vec v(2);
+    v << a, b;
+    return v;
+}
+
+// The shared two-row fixture: p = (1, 0.01); row 0 has a tiny pivot (a = (0.01, 1), rate 0.02), row
+// 1 a pivot of 1 (a = (1, 0)); both blocks at ratio exactly 1 (b0 = 0.02, b1 = 1), so row 0 is the
+// first pass's pick and row 1 the band's.
+BandFixture tie_fixture() { return BandFixture(2, {{v2(0.01, 1.0), 0.02}, {v2(1.0, 0.0), 1.0}}); }
+
+// M1a-1 killer. A near-tied blocker with the larger pivot wins the second pass over the first
+// pass's pick; the step is unchanged.
+TEST(RatioBand, LargestPivotWins) {
+    BandFixture f = tie_fixture();
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.01);
+    const WorkingSet ws(2, 2);
+    QpCounters c0;
+    const auto base = Access::ratio(f.qp, ws, x, Aix, p, true, c0, nullptr);
+    EXPECT_EQ(base.kind, 1);
+    EXPECT_EQ(base.idx, 0); // production: the first strict minimum
+
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    const auto r = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+    EXPECT_EQ(r.kind, 1);
+    EXPECT_EQ(r.idx, 1);
+    EXPECT_EQ(r.alpha, base.alpha);
+    EXPECT_EQ(c.ratio_band_ties, 1);
+    EXPECT_EQ(c.ratio_band_repicks, 1);
+    ASSERT_EQ(f.st.notes.size(), 1U);
+    EXPECT_TRUE(f.st.notes.back().repicked);
+    EXPECT_FALSE(f.st.notes.back().rho > f.st.notes.back().phi); // an exact tie: not closing
+}
+
+// M1a-2 killer. At equal pivots the minimum FIXED key wins (rows ascending), not the last scanned.
+TEST(RatioBand, ExactTieLowestKey) {
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}, {v2(1.0, 0.0), 1.0}, {v2(2.0, 0.0), 2.0}});
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(3);
+    const WorkingSet ws(2, 3);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    const auto r = Access::ratio(f.qp, ws, x, Aix, v2(1.0, 0.0), true, c, &ctx);
+    EXPECT_EQ(r.kind, 1);
+    EXPECT_EQ(r.idx, 0);
+    EXPECT_EQ(c.ratio_band_ties, 1);
+    EXPECT_EQ(c.ratio_band_repicks, 0); // the lowest key IS the first pass's pick
+}
+
+// M1a-3 killer (H-min). The band pick's own ratio is 1e-13 above the minimum, so a step taken to
+// ITS ratio (H-max) differs from the minimum's in the last digits: the step must be bitwise the
+// minimum's, and the residual the pick leaves is the difference.
+TEST(RatioBand, HMinStepBitwise) {
+    BandFixture f(2, {{v2(0.01, 1.0), 0.01}, {v2(1.0, 0.0), 0.5 + 1e-13}});
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const WorkingSet ws(2, 2);
+    const Vec p = v2(1.0, 0.01);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    const auto r = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+    EXPECT_EQ(r.idx, 1);
+    EXPECT_EQ(r.alpha, 0.5); // bitwise the unrelaxed minimum
+    ASSERT_EQ(f.st.notes.size(), 1U);
+    EXPECT_NEAR(f.st.notes.back().rho, 1e-13, 1e-16);
+    EXPECT_TRUE(f.st.notes.back().rho > f.st.notes.back().phi); // a closing re-pick
+    // The same step on the uncapped (ride) path.
+    QpCounters c2;
+    const auto r2 = Access::ratio(f.qp, ws, x, Aix, p, false, c2, &ctx);
+    EXPECT_EQ(r2.idx, 1);
+    EXPECT_EQ(r2.alpha, 0.5);
+}
+
+// M1a-4 killer. A bound's near-tie width is capped by its column: an equality row with a large
+// coefficient in the column makes any shift of the pin a large row residual, so the bound is not
+// within the band at a residual that a column-blind width would admit.
+TEST(RatioBand, ColumnAwareBoundBand) {
+    const std::pair<Vec, double> eq{v2(1e6, 0.0), 0.0};
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(1);
+    const Vec p = v2(2.0, 1.0);
+    const WorkingSet ws(2, 1);
+    // Row 0 (a = (0, 1), b = 0.5) is the first pass's pick at 0.5; the upper bound of x0 sits at
+    // 1 + 1e-13 (ratio 0.5 + 5e-14, a residual 1e-13) with the larger pivot |p0| = 2.
+    {
+        BandFixture f(2, {{v2(0.0, 1.0), 0.5}}, -10.0, 10.0, &eq);
+        f.qp.upper(0) = 1.0 + 1e-13;
+        ASSERT_LT(f.st.colcap[0], 1e-5);
+        QpCounters c;
+        const detail::BandCtx ctx = f.ctx(x);
+        const auto r = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+        EXPECT_EQ(r.kind, 1); // the column cap keeps the bound out of the band
+        EXPECT_EQ(r.idx, 0);
+    }
+    // Without the equality the column is uncapped, the same bound is within the band, and its
+    // larger pivot wins: the test above is about the cap, not about a band that never fires.
+    {
+        BandFixture f(2, {{v2(0.0, 1.0), 0.5}}, -10.0, 10.0, nullptr);
+        f.qp.upper(0) = 1.0 + 1e-13;
+        QpCounters c;
+        const detail::BandCtx ctx = f.ctx(x);
+        const auto r = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+        EXPECT_EQ(r.kind, 2);
+        EXPECT_EQ(r.idx, 0);
+        EXPECT_EQ(r.state, BoundState::kAtUpper);
+        EXPECT_EQ(c.ratio_band_repicks, 1);
+    }
+}
+
+// M1a-5 killer. The pass-over scan decides by the same band: the first `next` is the band's pick,
+// and once that is passed over the next is the first pass's.
+TEST(RatioBand, PassOverUsesBand) {
+    BandFixture f = tie_fixture();
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.01);
+    const WorkingSet ws(2, 2);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    Access::Scan scan(f.qp, ws, x, Aix, p, &ctx, &c);
+    const auto a = Access::scan_next(scan, p, true);
+    EXPECT_EQ(a.kind, 1);
+    EXPECT_EQ(a.idx, 1);
+    EXPECT_EQ(c.ratio_band_repicks, 1);
+    scan.pass(true, 1);
+    const auto b = Access::scan_next(scan, p, true);
+    EXPECT_EQ(b.kind, 1);
+    EXPECT_EQ(b.idx, 0);
+    // Without a context the scan is production's: the first pick only.
+    Access::Scan plain(f.qp, ws, x, Aix, p);
+    EXPECT_EQ(Access::scan_next(plain, p, true).idx, 0);
+}
+
+// M1a-7 killer. With the lifetime budget spent (or the state exhausted) the second pass is off and
+// the pick is the first pass's.
+TEST(RatioBand, BudgetReverts) {
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.01);
+    const WorkingSet ws(2, 2);
+    for (const bool by_flag : {false, true}) {
+        BandFixture f = tie_fixture();
+        if (by_flag) {
+            f.st.exhausted = true;
+        } else {
+            f.st.budget = 0;
+        }
+        QpCounters c;
+        const detail::BandCtx ctx = f.ctx(x);
+        const auto r = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+        EXPECT_EQ(r.idx, 0) << by_flag;
+        EXPECT_EQ(c.ratio_band_repicks, 0);
+        EXPECT_EQ(c.ratio_band_ties, 0);
+        EXPECT_TRUE(f.st.notes.empty());
+    }
+}
+
+// M1a-8 killer. A read-only probe never re-picks and never writes the state.
+TEST(RatioBand, ReadOnlyNoBudget) {
+    BandFixture f = tie_fixture();
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.01);
+    const WorkingSet ws(2, 2);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x, /*read_only=*/true);
+    const Index budget = f.st.budget;
+    const auto r = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+    EXPECT_EQ(r.idx, 0);
+    EXPECT_TRUE(f.st.notes.empty());
+    EXPECT_EQ(f.st.budget, budget);
+    EXPECT_FALSE(f.st.active);
+    EXPECT_EQ(c.ratio_band_ties, 0);
+}
+
+// N-1a. Whenever the band keeps the first pass's pick the answer is bitwise production's: the same
+// (alpha, kind, index, side) at ratio level, and, at solve level, the same iterate and every
+// counter on QPs whose ratio tests have no near-tie.
+TEST(RatioBand, UnchangedPickIdentical) {
+    const Vec x = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.01);
+    // (a) an exact tie at equal pivots, (b) distant ratios, (c) the unit-step edge (best > 1).
+    std::vector<BandFixture> cases;
+    cases.emplace_back(2, std::vector<std::pair<Vec, double>>{
+                              {v2(1.0, 0.0), 1.0}, {v2(1.0, 0.0), 1.0}, {v2(2.0, 0.0), 2.0}});
+    cases.emplace_back(2,
+                       std::vector<std::pair<Vec, double>>{
+                           {v2(1.0, 0.0), 0.3}, {v2(0.01, 1.0), 5.0}, {v2(1.0, 1.0), 9.0}},
+                       -10.0, 10.0);
+    cases.emplace_back(2, std::vector<std::pair<Vec, double>>{
+                              {v2(1.0, 0.0), 1.5}, {v2(0.01, 1.0), 0.03}, {v2(1.0, 1.0), 9.0}});
+    for (BandFixture &f : cases) {
+        const Vec Aix = Vec::Zero(f.qp.mi());
+        const WorkingSet w(2, f.qp.mi());
+        for (const bool cap : {true, false}) {
+            QpCounters c0;
+            QpCounters c1;
+            const auto a = Access::ratio(f.qp, w, x, Aix, p, cap, c0, nullptr);
+            const detail::BandCtx ctx = f.ctx(x);
+            const auto b = Access::ratio(f.qp, w, x, Aix, p, cap, c1, &ctx);
+            if (b.idx == a.idx && b.kind == a.kind) {
+                EXPECT_EQ(b.alpha, a.alpha);
+                EXPECT_EQ(b.state, a.state);
+            }
+            EXPECT_EQ(b.alpha, a.alpha); // the step is the minimum's whichever blocker joins
+            EXPECT_EQ(c1.ratio_ties, c0.ratio_ties);
+        }
+    }
+
+    // Solve level: nondegenerate QPs, every counter bitwise equal with the option on.
+    for (int seed = 0; seed < 6; ++seed) {
+        const Index n = 4;
+        Eigen::MatrixXd M = Eigen::MatrixXd::Zero(n, n);
+        for (Index i = 0; i < n; ++i) {
+            for (Index j = 0; j < n; ++j) {
+                M(i, j) = std::sin(1.0 + seed * 7.0 + 3.0 * i + 5.0 * j);
+            }
+        }
+        const Eigen::MatrixXd Hd = M.transpose() * M + 0.5 * Eigen::MatrixXd::Identity(n, n);
+        QpProblem qp = box_qp(Hd, Vec::Zero(n), -1.0, 1.0);
+        for (Index i = 0; i < n; ++i) {
+            qp.g(i) = 3.0 * std::cos(2.0 + seed + 1.7 * i);
+        }
+        Eigen::MatrixXd A(2, n);
+        for (Index i = 0; i < n; ++i) {
+            A(0, i) = std::sin(0.3 * seed + i);
+            A(1, i) = std::cos(0.9 * seed + 2.0 * i);
+        }
+        qp.Ai = A.sparseView();
+        qp.bi = Vec::Constant(2, 0.4);
+        QpOptions off;
+        QpOptions on;
+        on.degeneracy_ratio_band = true;
+        const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        EXPECT_EQ(a.status, b.status) << seed;
+        EXPECT_TRUE((a.x.array() == b.x.array()).all()) << seed;
+        EXPECT_EQ(b.counters.ratio_band_repicks, 0) << seed;
+        EXPECT_EQ(b.counters.band_closing_repicks, 0) << seed;
+        EXPECT_EQ(a.counters.factorizations, b.counters.factorizations) << seed;
+        EXPECT_EQ(a.counters.ws_adds, b.counters.ws_adds) << seed;
+        EXPECT_EQ(a.counters.ws_drops, b.counters.ws_drops) << seed;
+    }
+}
+
+// M1a-9 killer. A bound re-pick whose pin displaces a working row's variable is a closing re-pick:
+// flagged and budgeted.
+TEST(RatioBand, BoundRepickClosing) {
+    const QpProblem qp = qpd_closing_scenario();
+    const QpSolution off =
+        QpEngine(qpd_closing_options(false), 0, hven::linear::DensePolicy::kNever).solve(qp);
+    EXPECT_EQ(off.status, QpStatus::kOptimal);
+    EXPECT_EQ(off.counters.ratio_band_repicks, 0);
+    EXPECT_EQ(off.counters.band_closing_repicks, 0);
+
+    const QpSolution on =
+        QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever).solve(qp);
+    EXPECT_EQ(on.status, QpStatus::kOptimal);
+    EXPECT_EQ(on.counters.ratio_band_repicks, 1);
+    EXPECT_EQ(on.counters.band_pin_shift_admits, 1);
+    EXPECT_EQ(on.counters.band_closing_repicks, 1);
+    EXPECT_EQ(on.bound_state[0], BoundState::kAtLower); // the band's pick joined, not row 0
+    EXPECT_FALSE(on.ineq_active[0]);
+}
+
+// The closing scenario's accounting, hand-derived (qpd_scenarios.h): the re-pick is charged once at
+// its commit, the one flagged pass after it once at its top, and the two passes that move while the
+// flag holds are the two closing passes. That the flag really suppresses the point-memory clear and
+// clears on the full step is read off the walk's own records in the seam suite
+// (QpdWalkSeam.ClosingFlagLifetime, the killer of M1a-6, M1a-9 and the band_pass_end site).
+TEST(RatioBand, ClosingScenarioAccounting) {
+    const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever)
+                              .solve(qpd_closing_scenario());
+    EXPECT_EQ(on.status, QpStatus::kOptimal);
+    EXPECT_EQ(on.counters.band_closing_repicks, 1);
+    EXPECT_EQ(on.counters.band_flag_extra_passes, 1);
+    EXPECT_EQ(on.counters.band_closing_passes, 2);
+    // Budget consumed = closing units + flagged-pass units = 2 of 2(n + mi) = 6.
+    EXPECT_EQ(on.counters.band_closing_repicks + on.counters.band_flag_extra_passes, 2);
+    EXPECT_EQ(on.counters.band_budget_exhausted, 0);
+}
+
+// The closing-flag state machine, driven directly (its unit-level killers). A re-pick that leaves a
+// residual past its rounding floor is noted by the ratio test; the commit turns it into a flag.
+detail::BandState::Last closing_note(Index row) {
+    detail::BandState::Last l;
+    l.repicked = true;
+    l.is_ineq = true;
+    l.idx = row;
+    l.rho = 1e-9;
+    l.phi = 1e-15;
+    return l;
+}
+
+BandFixture flag_fixture(Index budget) {
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}});
+    f.st.budget = budget;
+    return f;
+}
+
+// M1a-10 killer. The flag clears on an EVENT: a pass that entered flagged and completed with alpha
+// = 1 while the tracked rows are in W (or the tracked rows leaving W) -- not after one pass, not by
+// a residual threshold. The pass that completes the step is itself still flagged.
+TEST(RatioBand, FlagClearsOnFullStep) {
+    BandFixture f = flag_fixture(10);
+    WorkingSet ws(2, 1);
+    QpCounters c;
+    f.st.notes.push_back(closing_note(0));
+    detail::band_commit(f.st, c, f.qp, ws, true, 0);
+    EXPECT_TRUE(f.st.active);
+    EXPECT_EQ(c.band_closing_repicks, 1);
+    EXPECT_EQ(f.st.budget, 9);
+    ws.add_ineq(0); // the re-picked row joins at the end of its own pass
+    // The re-pick pass was not flagged on entry: even with alpha = 1 it does not clear.
+    detail::band_pass_end(f.st, ws, /*was_flagged_in=*/false, /*full_step=*/true);
+    EXPECT_TRUE(f.st.active);
+
+    // A blocked closing pass (alpha < 1): flagged, kept.
+    detail::band_pass_top(f.st, c, ws);
+    EXPECT_EQ(c.band_flag_extra_passes, 1);
+    detail::band_pass_end(f.st, ws, true, /*full_step=*/false);
+    EXPECT_TRUE(f.st.active);
+
+    // The pass completing with alpha = 1: still flagged during the pass, cleared after it.
+    detail::band_pass_top(f.st, c, ws);
+    EXPECT_TRUE(f.st.active);
+    detail::band_pass_end(f.st, ws, true, /*full_step=*/true);
+    EXPECT_FALSE(f.st.active);
+    EXPECT_TRUE(f.st.tracked.empty());
+    EXPECT_EQ(c.band_flag_extra_passes, 2);
+    EXPECT_EQ(f.st.budget, 7);
+
+    // The other event: every tracked row has left W.
+    f.st.notes.push_back(closing_note(0));
+    ws.drop_ineq(0);
+    detail::band_commit(f.st, c, f.qp, ws, true, 0);
+    EXPECT_TRUE(f.st.active);
+    detail::band_pass_top(f.st, c, ws);
+    EXPECT_FALSE(f.st.active); // cleared at the top, no unit charged for it
+    EXPECT_EQ(c.band_flag_extra_passes, 2);
+}
+
+// M1a-11 killer. Every flagged pass after the first spends a lifetime unit; at 0 the flag clears
+// and R1a reverts to the first pass's pick for the rest of the solve.
+TEST(RatioBand, LifetimeCharged) {
+    BandFixture f = tie_fixture();
+    f.st.budget = 3;
+    WorkingSet ws(2, 2);
+    QpCounters c;
+    f.st.notes.push_back(closing_note(1));
+    detail::band_commit(f.st, c, f.qp, ws, true, 1);
+    EXPECT_TRUE(f.st.active);
+    EXPECT_EQ(f.st.budget, 2);
+    ws.add_ineq(1);
+    detail::band_pass_end(f.st, ws, false, false);
+    // Three consecutive blocked flagged passes (the re-pick's own, then two more).
+    detail::band_pass_top(f.st, c, ws);
+    EXPECT_EQ(f.st.budget, 1);
+    EXPECT_TRUE(f.st.active);
+    detail::band_pass_end(f.st, ws, true, false);
+    detail::band_pass_top(f.st, c, ws);
+    EXPECT_EQ(c.band_flag_extra_passes, 2);
+    EXPECT_EQ(f.st.budget, 0);
+    EXPECT_FALSE(f.st.active);
+    EXPECT_TRUE(f.st.exhausted);
+    EXPECT_EQ(c.band_budget_exhausted, 1);
+
+    // Reversion: the ratio test takes the first pass's pick.
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const WorkingSet ws0(2, 2);
+    QpCounters c2;
+    const detail::BandCtx ctx = f.ctx(x);
+    EXPECT_EQ(Access::ratio(f.qp, ws0, x, Aix, v2(1.0, 0.01), true, c2, &ctx).idx, 0);
+}
+
+// M1a-13 killer (B1). A closing re-pick the ratio test made is still charged when it is COMMITTED
+// after the pass-over scan has picked other blockers: the set-aside and refused-blocker restores
+// commit the sequence's FIRST blocker, whose note a later decision of the pass must not displace.
+// Driven through the real ratio test and scan, then the commit of the first blocker.
+TEST(RatioBand, NoteSurvivesLaterDecisions) {
+    BandFixture f(2, {{v2(0.01, 1.0), 0.01}, {v2(1.0, 0.0), 0.5 + 1e-13}});
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.01);
+    const WorkingSet ws(2, 2);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    const auto first = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+    ASSERT_EQ(first.idx, 1); // the closing re-pick (row 1 over row 0 at the same step)
+    Access::Scan scan(f.qp, ws, x, Aix, p, &ctx, &c);
+    EXPECT_EQ(Access::scan_next(scan, p, true).idx, 1);
+    scan.pass(true, 1);
+    // The scan now decides row 0, whose own note says "not re-picked": the latest note is not row
+    // 1's.
+    EXPECT_EQ(Access::scan_next(scan, p, true).idx, 0);
+    ASSERT_FALSE(f.st.notes.empty());
+    EXPECT_FALSE(f.st.notes.back().repicked);
+    // The restore commits row 1: its note is found by (kind, idx) and the unit is charged.
+    detail::band_commit(f.st, c, f.qp, ws, /*is_ineq=*/true, 1);
+    EXPECT_TRUE(f.st.active);
+    EXPECT_EQ(c.band_closing_repicks, 1);
+    EXPECT_EQ(f.st.budget, detail::band_budget(2, 2) - 1);
+    // The note is consumed by the commit: committing the same blocker again charges nothing.
+    detail::band_commit(f.st, c, f.qp, ws, true, 1);
+    EXPECT_EQ(c.band_closing_repicks, 1);
+}
+
+// M1a-15 killer (B2, amendment to design v3.1 section 2.1). Tracked members that left W are pruned
+// at the top of a pass (an equality row never leaves), so a set partly out of W is read on its
+// survivors: the flag stays while a member remains and then clears on the full step -- before the
+// amendment a set with one member out and one in satisfied neither clearing test.
+TEST(RatioBand, PrunesMembersThatLeftW) {
+    const std::pair<Vec, double> eq{v2(1.0, 0.0), 0.0};
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}, {v2(1.0, 1.0), 2.0}, {v2(0.0, 1.0), 1.0}}, -1e30, 1e30,
+                  &eq);
+    f.st.budget = 20;
+    WorkingSet ws(2, 3);
+    ws.add_ineq(0);
+    ws.add_ineq(1);
+    QpCounters c;
+    detail::BandState::Last pin = closing_note(0);
+    pin.is_ineq = false; // a bound pin on column 0: tracks the working rows and the equality there
+    f.st.notes.push_back(pin);
+    detail::band_commit(f.st, c, f.qp, ws, /*is_ineq=*/false, 0);
+    ASSERT_TRUE(f.st.active);
+    ASSERT_EQ(f.st.tracked.size(), 3U); // rows 0 and 1 and equality 0
+    ws.drop_ineq(0);                    // a tracked row leaves W
+    detail::band_pass_top(f.st, c, ws);
+    EXPECT_TRUE(f.st.active);
+    ASSERT_EQ(f.st.tracked.size(), 2U);
+    EXPECT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kIneq);
+    EXPECT_EQ(f.st.tracked[0].idx, 1);
+    EXPECT_EQ(f.st.tracked[1].kind, detail::BandMember::Kind::kEq);
+    EXPECT_EQ(c.band_flag_extra_passes, 1);
+    // A blocked pass keeps the flag; the full step clears it (the equality alone never would).
+    detail::band_pass_end(f.st, ws, true, /*full_step=*/false);
+    EXPECT_TRUE(f.st.active);
+    detail::band_pass_top(f.st, c, ws);
+    ws.drop_ineq(1); // the other row leaves too: only the equality survives
+    detail::band_pass_end(f.st, ws, true, /*full_step=*/false);
+    EXPECT_TRUE(f.st.active);
+    ASSERT_EQ(f.st.tracked.size(), 1U);
+    detail::band_pass_top(f.st, c, ws);
+    detail::band_pass_end(f.st, ws, true, /*full_step=*/true);
+    EXPECT_FALSE(f.st.active);
+}
+
+// M1a-14 killer (B3b). The event at a pass's end clears the members tracked at the pass's ENTRY: a
+// closing commit this very pass made (its member joined the list during the pass) stays flagged,
+// its face not yet solved, even when the step was full.
+TEST(RatioBand, EventClearsOnlyEntryMembers) {
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}, {v2(0.0, 1.0), 1.0}});
+    f.st.budget = 20;
+    WorkingSet ws(2, 2);
+    QpCounters c;
+    f.st.notes.push_back(closing_note(0));
+    detail::band_commit(f.st, c, f.qp, ws, true, 0);
+    ws.add_ineq(0);
+    detail::band_pass_end(f.st, ws, false, false);
+    detail::band_pass_top(f.st, c, ws); // a flagged pass: row 0 is its entry member
+    f.st.notes.push_back(closing_note(1));
+    detail::band_commit(f.st, c, f.qp, ws, true, 1); // the pass's own closing commit
+    ws.add_ineq(1);
+    ASSERT_EQ(f.st.tracked.size(), 2U);
+    detail::band_pass_end(f.st, ws, /*was_flagged_in=*/true, /*full_step=*/true);
+    EXPECT_TRUE(f.st.active);
+    ASSERT_EQ(f.st.tracked.size(), 1U);
+    EXPECT_EQ(f.st.tracked[0].idx, 1);
+    // The next flagged full step clears the remaining member.
+    detail::band_pass_top(f.st, c, ws);
+    detail::band_pass_end(f.st, ws, true, true);
+    EXPECT_FALSE(f.st.active);
+}
+
+// M1a-16 killer. The pass-over scan honours the lifetime budget like the ratio test: with it spent
+// the scan's pick is the first pass's.
+TEST(RatioBand, PassOverScanBudgetGuard) {
+    BandFixture f = tie_fixture();
+    f.st.budget = 0;
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.01);
+    const WorkingSet ws(2, 2);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    Access::Scan scan(f.qp, ws, x, Aix, p, &ctx, &c);
+    EXPECT_EQ(Access::scan_next(scan, p, true).idx, 0);
+    EXPECT_EQ(c.ratio_band_repicks, 0);
+    EXPECT_TRUE(f.st.notes.empty());
+}
+
+// The column cap and the pick helper on their own.
+TEST(RatioBand, ColumnCapsAndPick) {
+    BandFixture f(3, {{(Vec(3) << 4.0, 0.0, -2.0).finished(), 8.0},
+                      {(Vec(3) << 0.0, 1.0, 1.0).finished(), 0.1}});
+    const std::pair<Vec, double> eq{(Vec(3) << 0.0, 5.0, 0.0).finished(), 20.0};
+    BandFixture g(
+        3,
+        {{(Vec(3) << 4.0, 0.0, -2.0).finished(), 8.0}, {(Vec(3) << 0.0, 1.0, 1.0).finished(), 0.1}},
+        -1e30, 1e30, &eq);
+    // Column 0: row 0 only: max(1, 8) / (4 * 2) = 1. Column 1: row 1: 1 / (1 * 2) = 0.5.
+    // Column 2: rows 0 and 1: min(8/(2*2), 1/(1*2)) = 0.5.
+    EXPECT_DOUBLE_EQ(f.st.colcap[0], 1.0);
+    EXPECT_DOUBLE_EQ(f.st.colcap[1], 0.5);
+    EXPECT_DOUBLE_EQ(f.st.colcap[2], 0.5);
+    // The equality row 5 x1 = 20: max(1, 20) / (5 * 1) = 4 does not tighten column 1.
+    EXPECT_DOUBLE_EQ(g.st.colcap[1], 0.5);
+    // An empty column is uncapped.
+    BandFixture h(2, {{v2(1.0, 0.0), 1.0}});
+    EXPECT_TRUE(std::isinf(h.st.colcap[1]));
+
+    const double eta = detail::kBandEta;
+    EXPECT_EQ(detail::band_pick_ties({{false, 0, 0.5}, {false, 1, 1.0}}, eta), 1U);
+    EXPECT_EQ(detail::band_pick_ties({{false, 0, 1.0 - 1e-7}, {true, 0, 1.0}}, eta), 0U);
+    EXPECT_EQ(detail::band_pick_ties({{false, 3, 1.0}, {true, 0, 1.0}}, eta), 0U);
 }
 
 } // namespace

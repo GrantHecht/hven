@@ -11,18 +11,31 @@
 /// (production R); the primary arm sets R1a-R1d together. The constants are the pre-freeze G1
 /// picks (docs/notes/data/2026-11-m8-qpd/readings/G1.txt on branch qpd) and are not options.
 
+#include <cmath>
 #include <cstddef>
+#include <limits>
 #include <vector>
 
 #include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/qp/working_set.h>
 
 namespace hven::detail {
 
 /// R1d: a Hessian-diagonal entry with |h_ii| <= kBandTauD * max|H_ij| is rounding noise next to
 /// the Hessian's own scale and orders as exactly zero.
 constexpr double kBandTauD = 1e-20;
+
+/// R1a: bound-band width, as a fraction of the feasibility tolerance times the row or bound scale.
+constexpr double kBandKappaH = 3.16e-4;
+/// R1a: pivot band, relative to the largest pivot among the near-tied candidates.
+constexpr double kBandEta = 1.78e-6;
+
+/// The rounding floor phi(u, v) = 16 eps (|u| + |v|) of the difference u - v.
+inline double band_phi(double u, double v) {
+    return 16.0 * std::numeric_limits<double>::epsilon() * (std::abs(u) + std::abs(v));
+}
 
 /// R1b: a drop candidate whose angle is within this relative distance of the largest angle among
 /// the tied-violation candidates is a near-tie in the pivot's angle.
@@ -45,5 +58,96 @@ std::vector<Index> repair_pin_order(const QpProblem &qp, const Vec &hdiag,
 /// largest angle. With every angle exactly equal this is index 0, as production's first-of-ties.
 /// `angles` must be nonempty and positive.
 std::size_t drop_band_pick(const std::vector<double> &angles, double eta_d);
+
+/// R1a: a candidate in the near-tie set T of the two-pass ratio test, in the fixed key order
+/// (rows before bounds, each ascending) with its pivot size pi (rate / ||a||_2 for a row, |p_i| for
+/// a bound).
+struct BandTie {
+    bool bound = false;
+    Index idx = -1;
+    double pivot = 0.0;
+};
+
+/// R1a, the pick. The index within `ties` of the first (minimum fixed key) member whose pivot is
+/// >= (1 - eta) * the largest pivot among them. `ties` must be nonempty.
+std::size_t band_pick_ties(const std::vector<BandTie> &ties, double eta);
+
+/// A member the closing flag tracks: an inequality row, an equality row (always in W), or a bound
+/// pin.
+struct BandMember {
+    enum class Kind { kIneq, kEq, kPin };
+    Kind kind = Kind::kIneq;
+    Index idx = -1;
+};
+
+/// R1a's per-solve state: the lifetime budget, the closing flag with its tracked members, and the
+/// notes the ratio test and the pass-over scan leave about their picks (read by `band_commit`).
+struct BandState {
+    bool enabled = false;   ///< QpOptions::degeneracy_ratio_band for this solve.
+    bool exhausted = false; ///< the budget reached 0: R1a/R1c are production for the rest.
+    Index budget = 0;       ///< units left (starts at kBandBudget(n, mi)).
+    bool active = false;    ///< the closing flag.
+    std::vector<BandMember> tracked;
+    /// The number of leading `tracked` members that were tracked when the current pass began
+    /// (members a closing commit appends during the pass follow them).
+    std::size_t entry_count = 0;
+    // Once per solve inputs of the band widths.
+    std::vector<double> colcap;
+    const Vec *ai_row_norm1 = nullptr;
+    double ftol = 0.0;
+    /// A note on one decision of the pass, matched by `band_commit` against the committed blocker
+    /// by (kind, idx). `repicked` is pick != the first pass's; `rho`/`phi` the residual and its
+    /// rounding floor.
+    struct Last {
+        bool repicked = false;
+        bool is_ineq = false;
+        Index idx = -1;
+        double rho = 0.0;
+        double phi = 0.0;
+    };
+    /// The pass's notes, oldest first (cleared at the top of every pass). Keyed by (kind, idx) and
+    /// not a single "latest" slot: the pass-over scan overwrites a latest slot with each later
+    /// blocker, and the set-aside and refused-blocker restores commit an EARLIER blocker.
+    std::vector<Last> notes;
+};
+
+/// The lifetime budget, kBandBudget = 2 (n + mi).
+inline Index band_budget(Index n, Index mi) { return 2 * (n + mi); }
+
+/// R1a: what the ratio test is handed. `read_only` calls (probes) never re-pick and never write
+/// the state.
+struct BandCtx {
+    BandState *state = nullptr;
+    double x_inf = 0.0;
+    bool read_only = false;
+};
+
+/// Column cap, once per solve: min over rows k of Ae and Ai with a_ki != 0 of
+/// max(1, |b_k|) / (|a_ki| nnz_k); +inf for an empty column.
+std::vector<double> band_column_caps(const QpProblem &qp);
+
+/// Membership of a tracked member in the working set.
+bool band_member_in_w(const BandMember &m, const WorkingSet &ws);
+
+/// A committed blocker (kind, idx) is checked against the pass's note for it (the latest matching
+/// note is consumed). A re-pick whose
+/// residual exceeds its rounding floor is CLOSING: it consumes one budget unit and, if it has a
+/// tracked set, sets the flag (a bound pin tracks the working rows and equalities with a nonzero in
+/// its column; with none, the unit is consumed and nothing is flagged). The budget reaching 0
+/// exhausts the state instead of flagging. Call before the pass's pt_clear decision.
+void band_commit(BandState &st, QpCounters &counters, const QpProblem &qp, const WorkingSet &ws,
+                 bool is_ineq, Index idx);
+
+/// The top of every pass: the tracked members that left W are pruned (an equality row never
+/// leaves) and a flag with none left clears; otherwise a flagged pass after the first consumes one
+/// budget unit (band_flag_extra_passes), and the budget reaching 0 clears the flag and exhausts R1a
+/// (band_budget_exhausted). The prune is a declared amendment to design v3.1 section 2.1.
+void band_pass_top(BandState &st, QpCounters &counters, const WorkingSet &ws);
+
+/// The end of a pass that took the ordinary step: members that left W are pruned and a flag with
+/// none left clears; a pass that entered flagged (`was_flagged_in`) and completed a full step
+/// (`full_step`: alpha >= 1 on the EQP step, never a ride's uncapped alpha) clears the members
+/// tracked at its entry, keeping any its own closing commit added.
+void band_pass_end(BandState &st, const WorkingSet &ws, bool was_flagged_in, bool full_step);
 
 } // namespace hven::detail

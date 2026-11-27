@@ -680,6 +680,19 @@ struct QpCounters {
     Index repair_order_snaps = 0;
     /// R1b: drops whose pick the angle band changed from production's first-of-largest-angle.
     Index drop_band_repicks = 0;
+    /// R1a: ratio tests whose near-tie set held more than the first pass's own pick, and the picks
+    /// of that second pass that differed from it (the step is the same either way).
+    Index ratio_band_ties = 0;
+    Index ratio_band_repicks = 0;
+    /// R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
+    /// flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
+    /// flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
+    /// while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
+    Index band_closing_repicks = 0;
+    Index band_pin_shift_admits = 0;
+    Index band_flag_extra_passes = 0;
+    Index band_closing_passes = 0;
+    Index band_budget_exhausted = 0;
 };
 
 /// @brief Work counters for the semismooth-Newton kernel.

@@ -41,38 +41,12 @@
 
 #include "qp/support/dense_oracle.h"
 #include "qp/support/indefinite_fixtures.h"
+#include "qp/support/qp_engine_ordinary_access.h"
 
 using namespace hven;
 using hven::Index;
 using hven::SpMatRM;
 using hven::Vec;
-
-namespace hven::detail {
-// M6 W2 T7 fix 3 (Y-5). The named friend of QpEngine, DEFINED here so R5's
-// first pin can be read off `probe_inertia` itself instead of only off its
-// consequence in the counters. Nothing else in this file may use it.
-struct QpEngineTestAccess {
-    static detail::InertiaVerdict probe(const QpEngine &eng, const QpProblem &qp,
-                                        const WorkingSet &ws, detail::KktFactor &kkt,
-                                        EliminatedFace &face, BorderState &border,
-                                        QpCounters &counters, const QpOptions &opts) {
-        return eng.probe_inertia(qp, ws, Vec::Zero(qp.n()), kkt, face, border, counters, opts);
-    }
-    // M7 QN stage 2: the convex certificate's gate, read directly (the flag's one consumer).
-    static bool convex_overrules(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
-                                 const Vec &lambda_e, const Vec &lambda_i, QpCounters &counters,
-                                 const QpOptions &opts, detail::InertiaVerdict &verdict) {
-        return QpEngine::convex_overrules_wrong_inertia(qp, ws, x, lambda_e, lambda_i, counters,
-                                                        opts, verdict);
-    }
-    // PF-2d: the dependency test on one candidate, counted (the grey re-read lives here).
-    static detail::DepTest candidate(const QpProblem &qp, const WorkingSet &ws,
-                                     const detail::DepFactorView &view, bool is_ineq, Index idx,
-                                     QpCounters &counters, const QpOptions &opts) {
-        return QpEngine::test_candidate(qp, ws, view, is_ineq, idx, counters, opts);
-    }
-};
-} // namespace hven::detail
 
 namespace {
 

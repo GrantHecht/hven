@@ -827,6 +827,11 @@ struct QpWalkMinorRecord {
     /// on this pass and on every pass after it in this solve, and the cell's
     /// b1 verdict is UNSUPPORTED.
     int add_b1_disarmed = -1;
+    /// QPD R1a, read at the end of an ordinary pass (after the flag's event clear): the closing
+    /// flag (0/1) and the number of constraints the point memory holds. -1 on any pass that did
+    /// not reach that point.
+    int band_active_end = -1;
+    Index pt_memory_end = -1;
     /// AMENDMENT A5's PASS-LEVEL DENOMINATORS: `max |A_W p|` over the
     /// RETAINED rows -- what the rows already in the working set are
     /// themselves leaking -- and `mu * ||lambda_W||_inf`, the bound §B.0

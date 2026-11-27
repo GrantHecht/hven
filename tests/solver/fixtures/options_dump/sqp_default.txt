@@ -29,6 +29,7 @@ qp.independent_working_set = true
 qp.hessian_known_convex = false
 qp.degeneracy_repair_key = false
 qp.degeneracy_drop_band = false
+qp.degeneracy_ratio_band = false
 qp_mode = kWalk
 row_scaling = false
 scaling_max_gradient = 100

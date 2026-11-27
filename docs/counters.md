@@ -128,10 +128,20 @@ QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appen
 
 - R1d (`degeneracy_repair_key`): `repair_order_snaps`.
 - R1b (`degeneracy_drop_band`): `drop_band_repicks`.
+- R1a (`degeneracy_ratio_band`): `ratio_band_ties`, `ratio_band_repicks`, `band_closing_repicks`,
+  `band_pin_shift_admits`, `band_flag_extra_passes`, `band_closing_passes`, `band_budget_exhausted`.
+
+Amendment to design v3.1 section 2.1 (R1a's closing flag, declared at review): the flag's tracked
+members are pruned when they leave the working set, at the top of every pass and again before the
+pass-end event test; a flag with no member left clears, and a full step clears the members tracked
+at the pass's entry (never one a closing commit of that same pass added, and never on a ride's
+uncapped step). The design text read "all tracked members out of W" and "all in W", neither of which
+a set partly out of W ever satisfies, and an equality row never leaves W.
 
 The QPD fields are not folded into `SqpCounters`: the walk's per-subproblem counters (the
 `zero_motion_*`, `dep_*` and `ride_*` groups) are not either, and reach a consumer through the
-per-subproblem ledger record.
+per-subproblem ledger record (`SolveRecord::counters` in `core/ledger.h` is a whole `QpCounters`;
+the SQP driver forwards its ledger to its QP engine, which emits one record per subproblem).
 
 **The aggregate is no longer "`Index` fields (and one `bool`)" alone**, and has
 not been since M7 W2 M2: `SqpCounters` carries four `double`s and, since M7 W2
