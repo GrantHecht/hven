@@ -123,6 +123,15 @@ own direct block has ever carried; 126 and 49 until M7 W2 M3a appended
 terminal status at the last measured entry, the block's second enum after
 `start_level_used` and the only field in it narrower than 8 bytes.)
 
+QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appends to the end of
+`QpCounters`, one group per mechanism, each 0 wherever its `QpOptions::degeneracy_*` field is off:
+
+- R1d (`degeneracy_repair_key`): `repair_order_snaps`.
+
+The QPD fields are not folded into `SqpCounters`: the walk's per-subproblem counters (the
+`zero_motion_*`, `dep_*` and `ride_*` groups) are not either, and reach a consumer through the
+per-subproblem ledger record.
+
 **The aggregate is no longer "`Index` fields (and one `bool`)" alone**, and has
 not been since M7 W2 M2: `SqpCounters` carries four `double`s and, since M7 W2
 M3a, two enums (`start_level_used`, a `StartLevel`, and `restoration_sub_status`,

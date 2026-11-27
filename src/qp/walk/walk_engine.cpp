@@ -37,6 +37,7 @@
 #include <utility>
 
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
 using namespace hven::detail;
@@ -116,6 +117,9 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     // before the field existed.
     if (opts.hessian_known_convex) {
         fold(1);
+    }
+    if (opts.degeneracy_repair_key) {
+        fold(2);
     }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
@@ -5067,8 +5071,13 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
             order.push_back(i);
         }
     }
-    std::stable_sort(order.begin(), order.end(),
-                     [&](Index a, Index b) { return hdiag(a) < hdiag(b); });
+    // QPD R1d: the same order on a fixed key (see detail::repair_pin_order); off, the stable_sort
+    // of production.
+    {
+        Index snapped = 0;
+        order = detail::repair_pin_order(qp, hdiag, order, opts.degeneracy_repair_key, &snapped);
+        counters.repair_order_snaps += snapped;
+    }
 
     const std::vector<BoundState> saved_state = ws.bound_state();
     const Vec saved_x = x;
@@ -7301,6 +7310,41 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
         kind = BlockKind::kNone; // the full step is interior: nothing joins
     }
     return std::min(1.0, best);
+}
+
+std::vector<Index> detail::repair_pin_order(const QpProblem &qp, const Vec &hdiag,
+                                            const std::vector<Index> &free_vars, bool fixed_key,
+                                            Index *snapped) {
+    std::vector<Index> order = free_vars;
+    if (snapped != nullptr) {
+        *snapped = 0;
+    }
+    if (!fixed_key) {
+        std::stable_sort(order.begin(), order.end(),
+                         [&](Index a, Index b) { return hdiag(a) < hdiag(b); });
+        return order;
+    }
+    double s_h = 0.0;
+    for (Index r = 0; r < qp.H.outerSize(); ++r) {
+        for (SpMatRM::InnerIterator it(qp.H, r); it; ++it) {
+            s_h = std::max(s_h, std::abs(it.value()));
+        }
+    }
+    const double floor = detail::kBandTauD * s_h;
+    Vec key = hdiag;
+    for (const Index i : order) {
+        if (std::abs(hdiag(i)) <= floor) {
+            if (hdiag(i) != 0.0 && snapped != nullptr) {
+                ++*snapped;
+            }
+            key(i) = 0.0;
+        }
+    }
+    // Ascending (key, index): `order` is index-ascending on entry, but the key is stated in the
+    // comparator so the order never rests on the caller's.
+    std::sort(order.begin(), order.end(),
+              [&](Index a, Index b) { return key(a) < key(b) || (key(a) == key(b) && a < b); });
+    return order;
 }
 
 } // namespace hven

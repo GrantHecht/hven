@@ -175,6 +175,12 @@ struct QpOptions {
     /// first-order point stand where the saddle exit would have searched. The default keeps the
     /// structural test alone, so default-constructed options behave exactly as before.
     bool hessian_known_convex = false;
+
+    /// QPD R1d. The temporary-vertex start repair orders its candidate pins by a FIXED key: the
+    /// Hessian diagonal with entries within kBandTauD of the Hessian's largest entry snapped to
+    /// zero, then the variable index. False keeps the raw most-negative-diagonal order (stable_sort
+    /// on the diagonal).
+    bool degeneracy_repair_key = false;
 };
 
 /// @brief A field-wise hash of the options a QpEngine was built under, plus the

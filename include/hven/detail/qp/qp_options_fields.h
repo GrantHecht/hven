@@ -42,7 +42,11 @@
       "Keep the walk's working set linearly independent. False disables the check.")               \
     X(hessian_known_convex, r_any(),                                                               \
       "Caller assertion that H is positive semidefinite, accepted by the walk's convexity "        \
-      "certificate in place of its structural test. Never verified.")
+      "certificate in place of its structural test. Never verified.")                              \
+    X(degeneracy_repair_key, r_any(),                                                              \
+      "Order the start repair's candidate pins by a fixed key: snap a Hessian "                    \
+      "diagonal that is rounding noise next to the Hessian's scale to zero, then "                 \
+      "index. False orders by the raw diagonal (QPD R1d).")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \
