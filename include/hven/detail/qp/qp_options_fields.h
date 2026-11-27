@@ -54,7 +54,11 @@
     X(degeneracy_ratio_band, r_any(),                                                              \
       "Ratio test: two-pass largest-pivot choice among near-tied blockers, the step "              \
       "still the unrelaxed minimum, with an event-cleared closing flag and a lifetime "            \
-      "budget (QPD R1a). False is production's single-pass ratio test.")
+      "budget (QPD R1a). False is production's single-pass ratio test.")                           \
+    X(degeneracy_exchange_band, r_any(),                                                           \
+      "Exchange: keep the minimum-ratio step but choose the leaving member by the "                \
+      "fixed key among those whose residual multiplier is within a small band, by "                \
+      "pivot (QPD R1c). False is production's rule (most negative multiplier ties).")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

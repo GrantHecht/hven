@@ -195,6 +195,13 @@ struct QpOptions {
     /// re-pick that leaves a residual sets an event-cleared closing flag charged against a lifetime
     /// budget of 2(n + mi) units.
     bool degeneracy_ratio_band = false;
+
+    /// QPD R1c. The exchange keeps sigma = sigma_min of the production ratio but changes WHICH
+    /// member leaves: among the members whose residual multiplier m - sigma_min v stays within
+    /// kBandDeltaM * optimality_tol of zero, the first in the fixed key order whose scaled
+    /// coefficient is within kBandEta of the largest. A leaver that is dropped with a larger
+    /// residual sets the closing flag, tracking the entering member (budgeted as R1a's).
+    bool degeneracy_exchange_band = false;
 };
 
 /// @brief A field-wise hash of the options a QpEngine was built under, plus the

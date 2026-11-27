@@ -309,6 +309,7 @@ struct BandFixture {
             ai_norm1(k) = qp.Ai.row(k).cwiseAbs().sum();
         }
         st.enabled = true;
+        st.pick_ratio = true; // R1a's second pass (R1c alone would leave it off)
         st.budget = detail::band_budget(n, m);
         st.colcap = detail::band_column_caps(qp);
         st.ai_row_norm1 = &ai_norm1;
@@ -839,6 +840,223 @@ TEST(RatioBand, ColumnCapsAndPick) {
     EXPECT_EQ(detail::band_pick_ties({{false, 0, 0.5}, {false, 1, 1.0}}, eta), 1U);
     EXPECT_EQ(detail::band_pick_ties({{false, 0, 1.0 - 1e-7}, {true, 0, 1.0}}, eta), 0U);
     EXPECT_EQ(detail::band_pick_ties({{false, 3, 1.0}, {true, 0, 1.0}}, eta), 0U);
+}
+
+// ---------------------------------------------------------------------------------------------
+// R1c: the exchange band
+// ---------------------------------------------------------------------------------------------
+
+// delta_m at the default optimality tolerance.
+constexpr double kDeltaM = detail::kBandDeltaM * 1e-9;
+
+detail::ExchangeCand xc(bool row, Index member, double v, double scaled, double m) {
+    detail::ExchangeCand c;
+    c.row = row;
+    c.member = member;
+    c.v = v;
+    c.scaled = scaled;
+    c.m = m;
+    return c;
+}
+
+// M1c-1 killer. The step is sigma_min whichever member leaves: every member that stays keeps a
+// nonnegative multiplier m - sigma v. Row 1 leaves (its multiplier is 1e-13 above the step's,
+// inside the band, with the larger pivot); a step to ITS ratio would take row 0's multiplier to
+// -1e-13.
+TEST(ExchangeBand, SigmaMinKeepsSigns) {
+    const std::vector<detail::ExchangeCand> c{xc(true, 0, 1.0, 1.0, 0.0),
+                                              xc(true, 1, 1.0, 5.0, 1e-13)};
+    const detail::ExchangeBandPick b = detail::exchange_band_pick(c, kDeltaM, detail::kBandEta);
+    EXPECT_EQ(b.pick, 1U);
+    EXPECT_EQ(b.sigma, 0.0);
+    for (std::size_t k = 0; k < c.size(); ++k) {
+        if (k != b.pick) {
+            EXPECT_GE(c[k].m - b.sigma * c[k].v, 0.0) << k;
+        }
+    }
+    EXPECT_DOUBLE_EQ(b.e, 1e-13);
+    EXPECT_GT(b.e, b.phi); // dropped with a residual past rounding: a closing exchange
+}
+
+// M1c-2 killer. Exact ties at equal pivots go to the minimum fixed key (rows before pins, each
+// ascending); a member whose residual multiplier is inside the band (1e-13 <= delta_m) with the
+// larger pivot leaves instead of the exact minimum, and one outside it (1e-9) does not.
+TEST(ExchangeBand, ExactSigmaTieKey) {
+    const std::vector<detail::ExchangeCand> tie{
+        xc(true, 0, 1.0, 2.0, 0.5), xc(true, 3, 1.0, 2.0, 0.5), xc(false, 0, 1.0, 2.0, 0.5)};
+    EXPECT_EQ(detail::exchange_band_pick(tie, kDeltaM, detail::kBandEta).pick, 0U);
+    const std::vector<detail::ExchangeCand> pins_only{xc(false, 2, 1.0, 2.0, 0.5),
+                                                      xc(false, 5, 1.0, 2.0, 0.5)};
+    EXPECT_EQ(detail::exchange_band_pick(pins_only, kDeltaM, detail::kBandEta).pick, 0U);
+
+    const std::vector<detail::ExchangeCand> near{xc(true, 0, 1.0, 1.0, 0.0),
+                                                 xc(true, 1, 1.0, 5.0, 1e-13)};
+    EXPECT_EQ(detail::exchange_band_pick(near, kDeltaM, detail::kBandEta).pick, 1U);
+    const std::vector<detail::ExchangeCand> far{xc(true, 0, 1.0, 1.0, 0.0),
+                                                xc(true, 1, 1.0, 5.0, 1e-9)};
+    EXPECT_EQ(detail::exchange_band_pick(far, kDeltaM, detail::kBandEta).pick, 0U);
+}
+
+// M1c-3 killer (the unit form of the DEMBO7 zero-tie pair). Two members at an exact zero ratio, the
+// later with the more negative multiplier: production leaves the more negative m; the band decides
+// by key alone, so the leaver does not depend on the sign of a rounding-level multiplier.
+TEST(ExchangeBand, TieBreakDeleted) {
+    const std::vector<detail::ExchangeCand> c{xc(true, 0, 1.0, 1.0, 0.0),
+                                              xc(true, 1, 1.0, 1.0, -1e-12)};
+    EXPECT_EQ(detail::exchange_band_pick(c, kDeltaM, detail::kBandEta).pick, 0U);
+    const std::vector<detail::ExchangeCand> swapped{xc(true, 0, 1.0, 1.0, -1e-12),
+                                                    xc(true, 1, 1.0, 1.0, 0.0)};
+    EXPECT_EQ(detail::exchange_band_pick(swapped, kDeltaM, detail::kBandEta).pick, 0U);
+}
+
+// M1a-12 killer. A closing exchange tracks the ENTERING member: the flag persists while it is in W
+// and clears on the alpha = 1 event after it. (Tracking the leaver, which is out of W, would clear
+// at the top of the next pass.)
+TEST(ExchangeBand, TracksEntering) {
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}, {v2(0.0, 1.0), 1.0}});
+    f.st.budget = 10;
+    WorkingSet ws(2, 2);
+    QpCounters c;
+    // Below the rounding floor: not closing.
+    detail::band_exchange_commit(f.st, c, 1e-30, 1e-20, true, 1);
+    EXPECT_FALSE(f.st.active);
+    EXPECT_EQ(f.st.budget, 10);
+
+    detail::band_exchange_commit(f.st, c, 1e-9, 1e-20, /*entering_is_ineq=*/true, 1);
+    EXPECT_TRUE(f.st.active);
+    EXPECT_EQ(c.band_closing_repicks, 1);
+    EXPECT_EQ(c.exchange_leaver_residual_drops, 1);
+    EXPECT_EQ(f.st.budget, 9);
+    ASSERT_EQ(f.st.tracked.size(), 1U);
+    EXPECT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kIneq);
+    EXPECT_EQ(f.st.tracked[0].idx, 1);
+    ws.add_ineq(1); // the entering row is in W after the exchange; the leaver (row 0) is not
+    detail::band_pass_end(f.st, ws, false, false);
+    detail::band_pass_top(f.st, c, ws);
+    EXPECT_TRUE(f.st.active); // the entering member is in W: the flag stands
+    detail::band_pass_end(f.st, ws, true, /*full_step=*/false);
+    EXPECT_TRUE(f.st.active);
+    detail::band_pass_top(f.st, c, ws);
+    detail::band_pass_end(f.st, ws, true, /*full_step=*/true);
+    EXPECT_FALSE(f.st.active);
+
+    // An entering pin is tracked as a pin.
+    detail::band_exchange_commit(f.st, c, 1e-9, 1e-20, /*entering_is_ineq=*/false, 0);
+    ASSERT_EQ(f.st.tracked.size(), 1U);
+    EXPECT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kPin);
+    ws.bound_state()[0] = BoundState::kAtLower;
+    EXPECT_TRUE(detail::band_member_in_w(f.st.tracked[0], ws));
+}
+
+// M1c-4 killer. The band's leaver is the one the exchange RELEASES: select_exchange on hand-built
+// dependency coefficients (v_w = (1, 1)) over two working rows whose multipliers are 0 and 1e-13.
+// Production takes the exact minimum ratio (row 0); the band, row 1 (inside delta_m, the larger
+// pivot ||a|| = 3), with sigma still the minimum (0) and the residual reported.
+TEST(ExchangeBand, SelectExchangeWritesTheBandPick) {
+    BandFixture f(2, {{v2(1.0, 0.0), 0.0}, {v2(0.0, 3.0), 0.0}, {v2(1.0, 1.0), 0.0}});
+    WorkingSet ws(2, 3);
+    ws.add_ineq(0);
+    ws.add_ineq(1);
+    detail::DepTest t;
+    t.verdict = detail::DepVerdict::kDependent;
+    t.rho = 0.0;
+    t.v_e = Vec(0);
+    t.v_w = v2(1.0, 1.0);
+    t.v_pin = Vec::Zero(2);
+    Vec lambda_i = Vec::Zero(3);
+    lambda_i(1) = 1e-13;
+    const Vec shift = Vec::Zero(3);
+    const Vec lambda_e(0);
+    const Vec z = Vec::Zero(2);
+
+    const auto prod = Access::select_exchange(f.qp, ws, shift, t, true, 2, BoundState::kFree,
+                                              lambda_e, lambda_i, z, true, false, nullptr);
+    ASSERT_TRUE(prod.found);
+    EXPECT_TRUE(prod.j_is_ineq);
+    EXPECT_EQ(prod.j, 0);
+
+    const detail::ExchangeBand xb{kDeltaM};
+    const auto band = Access::select_exchange(f.qp, ws, shift, t, true, 2, BoundState::kFree,
+                                              lambda_e, lambda_i, z, true, false, &xb);
+    ASSERT_TRUE(band.found);
+    EXPECT_TRUE(band.j_is_ineq);
+    EXPECT_EQ(band.j, 1);
+    EXPECT_TRUE(band.band_repicked);
+    EXPECT_EQ(band.sigma, prod.sigma); // bitwise the minimum's
+    EXPECT_EQ(band.sigma, 0.0);
+    EXPECT_NEAR(band.leaver_e, 1e-13, 1e-26);
+    EXPECT_GT(band.leaver_e, band.leaver_phi);
+}
+
+// M1a-12 killer (the engine's commit). A closing exchange tracks the ENTERING blocker, which the
+// engine hands the commit as (kind, block_idx); the leaver (pick.j) is out of W after the
+// exchange. Driven through the engine's own commit function with a pick whose leaver is row 0 and
+// whose blocker is row 1.
+TEST(ExchangeBand, CommitTracksTheEnteringBlocker) {
+    detail::BandState st;
+    st.enabled = true;
+    st.budget = 10;
+    QpCounters c;
+    Access::Pick pick;
+    pick.found = true;
+    pick.j_is_ineq = true;
+    pick.j = 0;
+    pick.leaver_e = 1e-9;
+    pick.leaver_phi = 1e-20;
+    Access::commit_exchange_band(st, c, pick, /*entering_is_ineq=*/true, 1);
+    EXPECT_TRUE(st.active);
+    ASSERT_EQ(st.tracked.size(), 1U);
+    EXPECT_EQ(st.tracked[0].kind, detail::BandMember::Kind::kIneq);
+    EXPECT_EQ(st.tracked[0].idx, 1);
+    EXPECT_EQ(c.band_closing_repicks, 1);
+    // An entering bound pin is tracked as a pin; a pick with no leaver or a disabled state commits
+    // nothing.
+    detail::BandState st2;
+    st2.enabled = true;
+    st2.budget = 10;
+    Access::commit_exchange_band(st2, c, pick, false, 3);
+    ASSERT_EQ(st2.tracked.size(), 1U);
+    EXPECT_EQ(st2.tracked[0].kind, detail::BandMember::Kind::kPin);
+    EXPECT_EQ(st2.tracked[0].idx, 3);
+    detail::BandState off;
+    off.budget = 10;
+    Access::commit_exchange_band(off, c, pick, true, 1);
+    EXPECT_FALSE(off.active);
+    pick.found = false;
+    detail::BandState st3;
+    st3.enabled = true;
+    st3.budget = 10;
+    Access::commit_exchange_band(st3, c, pick, true, 1);
+    EXPECT_FALSE(st3.active);
+}
+
+// Neutrality: where every exchange has one admissible member (or no near-tie) the band changes no
+// leaver, so a solve is identical with the option on. (Nondegenerate QPs; ws_exchanges may be 0.)
+TEST(ExchangeBand, NondegenerateNeutral) {
+    for (int seed = 0; seed < 6; ++seed) {
+        const Index n = 4;
+        Eigen::MatrixXd M = Eigen::MatrixXd::Zero(n, n);
+        for (Index i = 0; i < n; ++i) {
+            for (Index j = 0; j < n; ++j) {
+                M(i, j) = std::cos(2.0 + seed * 5.0 + 3.0 * i + 7.0 * j);
+            }
+        }
+        const Eigen::MatrixXd Hd = M.transpose() * M + 0.4 * Eigen::MatrixXd::Identity(n, n);
+        QpProblem qp = box_qp(Hd, Vec::Zero(n), -1.0, 1.0);
+        for (Index i = 0; i < n; ++i) {
+            qp.g(i) = 2.5 * std::sin(1.0 + seed + 2.3 * i);
+        }
+        QpOptions off;
+        QpOptions on;
+        on.degeneracy_exchange_band = true;
+        const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        EXPECT_EQ(a.status, b.status) << seed;
+        EXPECT_TRUE((a.x.array() == b.x.array()).all()) << seed;
+        EXPECT_EQ(b.counters.exchange_band_repicks, 0) << seed;
+        EXPECT_EQ(a.counters.ws_exchanges, b.counters.ws_exchanges) << seed;
+        EXPECT_EQ(a.counters.factorizations, b.counters.factorizations) << seed;
+    }
 }
 
 } // namespace

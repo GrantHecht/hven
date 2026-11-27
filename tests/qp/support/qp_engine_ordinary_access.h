@@ -56,6 +56,24 @@ struct QpEngineTestAccess {
         out.kind = k == QpEngine::BlockKind::kNone ? 0 : (k == QpEngine::BlockKind::kIneq ? 1 : 2);
         return out;
     }
+    // QPD R1c: the exchange's selection, on hand-built dependency coefficients (the point memory
+    // empty), and the closing exchange's commit.
+    using Pick = QpEngine::ExchangePick;
+    static Pick select_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
+                                const DepTest &t, bool is_ineq, Index idx, BoundState side,
+                                const Vec &lambda_e, const Vec &lambda_i, const Vec &z, bool moves,
+                                bool unlock, const ExchangeBand *xb) {
+        const QpEngine::WalkSeen seen{};
+        return QpEngine::select_exchange(qp, ws, shift, seen, t, is_ineq, idx, side, lambda_e,
+                                         lambda_i, z, moves, unlock, xb);
+    }
+    static void commit_exchange_band(BandState &band, QpCounters &counters, const Pick &pick,
+                                     bool entering_is_ineq, Index entering_idx) {
+        QpEngine::commit_exchange_band(band, counters, pick,
+                                       entering_is_ineq ? QpEngine::BlockKind::kIneq
+                                                        : QpEngine::BlockKind::kBound,
+                                       entering_idx);
+    }
     // QPD R1a: the pass-over scan (shared band decision), built once and asked repeatedly.
     using Scan = QpEngine::PassOverScan;
     static RatioOut scan_next(Scan &scan, const Vec &p, bool cap_at_unit) {

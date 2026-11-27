@@ -130,6 +130,8 @@ QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appen
 - R1b (`degeneracy_drop_band`): `drop_band_repicks`.
 - R1a (`degeneracy_ratio_band`): `ratio_band_ties`, `ratio_band_repicks`, `band_closing_repicks`,
   `band_pin_shift_admits`, `band_flag_extra_passes`, `band_closing_passes`, `band_budget_exhausted`.
+- R1c (`degeneracy_exchange_band`): `exchange_band_repicks`, `exchange_leaver_residual_drops`; its
+  closing exchanges also count in `band_closing_repicks` and share R1a's budget and flag.
 
 Amendment to design v3.1 section 2.1 (R1a's closing flag, declared at review): the flag's tracked
 members are pruned when they leave the working set, at the top of every pass and again before the

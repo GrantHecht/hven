@@ -693,6 +693,11 @@ struct QpCounters {
     Index band_flag_extra_passes = 0;
     Index band_closing_passes = 0;
     Index band_budget_exhausted = 0;
+    /// R1c: exchanges whose leaver the band changed from production's, and leavers dropped with a
+    /// residual multiplier past rounding (each a closing re-pick, counted in band_closing_repicks
+    /// too, tracking the entering member).
+    Index exchange_band_repicks = 0;
+    Index exchange_leaver_residual_drops = 0;
 };
 
 /// @brief Work counters for the semismooth-Newton kernel.
