@@ -149,6 +149,48 @@ struct ExchangeBandPick {
 ExchangeBandPick exchange_band_pick(const std::vector<ExchangeCand> &cands, double delta_m,
                                     double eta);
 
+/// QPD-P: a member of the near-tie set a ratio test reports to the perturbation.
+struct PerturbMember {
+    bool is_ineq = false;
+    Index idx = -1;
+    bool upper = false; ///< a bound: the upper side (else the lower)
+};
+
+/// QPD-P: shift scale, as a fraction of feasibility_tol times the constraint's scale at solve
+/// start: eps = ftol * s0 * (kPerturbLo + kPerturbSpan * frac(phi_g * k)); a bound's is further
+/// capped at kPerturbBoundCap * ftol * colcap.
+constexpr double kPerturbLo = 1e-3;
+constexpr double kPerturbSpan = 9e-3;
+constexpr double kPerturbBoundCap = 1e-2;
+
+/// frac(phi_g * k) for the golden ratio conjugate phi_g = (sqrt(5) - 1) / 2: the Weyl sequence.
+double perturb_weyl(Index k);
+
+/// QPD-P's per-solve state. `work` is the copy of the problem the walk reads (through its `qp`
+/// reference); `exact` is the data it restores. Each constraint activates at most once.
+struct PerturbState {
+    bool enabled = false;
+    bool disabled = false; ///< after a restoration: activation is off for the rest of the solve
+    Index active = 0;      ///< shifts currently applied
+    std::vector<unsigned char> row_on, upper_on, lower_on;
+    std::vector<double> eps_row, eps_bound;
+    QpProblem *work = nullptr;
+    const QpProblem *exact = nullptr;
+};
+
+/// Sets the state up for a solve starting at `x0` (the shifts are fixed and deterministic per
+/// solve).
+void perturb_init(PerturbState &st, QpProblem &work, const QpProblem &exact, const Vec &x0,
+                  const std::vector<double> &colcap, double ftol);
+
+/// Relaxes every member not yet active outward (rows: b + eps; an upper bound up, a lower bound
+/// down) on the work problem and returns how many were newly activated.
+Index perturb_activate(PerturbState &st, const std::vector<PerturbMember> &members);
+
+/// Restores the exact data, puts every pin at its exact bound in `x`, clears the active shifts and
+/// disables activation for the rest of the solve.
+void perturb_restore(PerturbState &st, const WorkingSet &ws, Vec &x);
+
 /// The lifetime budget, kBandBudget = 2 (n + mi).
 inline Index band_budget(Index n, Index mi) { return 2 * (n + mi); }
 

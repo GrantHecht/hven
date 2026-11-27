@@ -126,6 +126,18 @@ inline QpDump load_qp_dump(const std::string &path) {
                 if (tok.rfind("hkc=", 0) == 0) {
                     d.opts.hessian_known_convex = tok == "hkc=1";
                 }
+                // The QPD switches (rk, db, rb, eb, pt; absent: false).
+                if (tok == "rk=1") {
+                    d.opts.degeneracy_repair_key = true;
+                } else if (tok == "db=1") {
+                    d.opts.degeneracy_drop_band = true;
+                } else if (tok == "rb=1") {
+                    d.opts.degeneracy_ratio_band = true;
+                } else if (tok == "eb=1") {
+                    d.opts.degeneracy_exchange_band = true;
+                } else if (tok == "pt=1") {
+                    d.opts.degeneracy_perturbation = true;
+                }
             }
             continue;
         }

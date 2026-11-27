@@ -58,7 +58,11 @@
     X(degeneracy_exchange_band, r_any(),                                                           \
       "Exchange: keep the minimum-ratio step but choose the leaving member by the "                \
       "fixed key among those whose residual multiplier is within a small band, by "                \
-      "pivot (QPD R1c). False is production's rule (most negative multiplier ties).")
+      "pivot (QPD R1c). False is production's rule (most negative multiplier ties).")              \
+    X(degeneracy_perturbation, r_any(),                                                            \
+      "Experimental: lazily relax near-tied blockers by index-keyed shifts and rerun "             \
+      "the production ratio test; restore the exact data before any terminal verdict "             \
+      "(QPD-P). False is the production walk.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \
