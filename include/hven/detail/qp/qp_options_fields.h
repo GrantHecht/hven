@@ -46,7 +46,11 @@
     X(degeneracy_repair_key, r_any(),                                                              \
       "Order the start repair's candidate pins by a fixed key: snap a Hessian "                    \
       "diagonal that is rounding noise next to the Hessian's scale to zero, then "                 \
-      "index. False orders by the raw diagonal (QPD R1d).")
+      "index. False orders by the raw diagonal (QPD R1d).")                                        \
+    X(degeneracy_drop_band, r_any(),                                                               \
+      "Drop rule: among tied-violation candidates take the first in fixed key order "              \
+      "whose angle is within a small band of the largest angle, instead of the first "             \
+      "of the largest angle (QPD R1b). False keeps the exact largest-angle rule.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

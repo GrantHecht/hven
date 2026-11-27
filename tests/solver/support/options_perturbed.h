@@ -124,6 +124,7 @@ inline SqpOptions sqp_all_perturbed() {
     o.qp.independent_working_set = false;
     o.qp.hessian_known_convex = true;
     o.qp.degeneracy_repair_key = true;
+    o.qp.degeneracy_drop_band = true;
     o.qp_mode = QpMode::kIpqp;
     o.row_scaling = true;
     o.scaling_max_gradient = 50.0;

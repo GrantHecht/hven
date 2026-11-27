@@ -181,6 +181,12 @@ struct QpOptions {
     /// zero, then the variable index. False keeps the raw most-negative-diagonal order (stable_sort
     /// on the diagonal).
     bool degeneracy_repair_key = false;
+
+    /// QPD R1b. The drop rule's pick among the in-window candidates (violations within
+    /// kEngineDropTieTol of the worst) is the first, in the fixed key order (rows before bounds,
+    /// ascending), whose angle is within kBandEtaD of the largest angle, instead of the first of
+    /// the largest angle.
+    bool degeneracy_drop_band = false;
 };
 
 /// @brief A field-wise hash of the options a QpEngine was built under, plus the
