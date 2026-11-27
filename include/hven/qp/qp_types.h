@@ -193,7 +193,8 @@ struct QpOptions {
     /// minimum fixed key among those within kBandEta of the largest pivot, near-ties judged by a
     /// column-aware bound band of kBandKappaH * feasibility_tol), the step staying alpha_min. A
     /// re-pick that leaves a residual sets an event-cleared closing flag charged against a lifetime
-    /// budget of 2(n + mi) units.
+    /// budget of 2(n + mi) units. Mutually exclusive with degeneracy_perturbation (not a supported
+    /// combination: QPD-P re-runs the production ratio test on perturbed data).
     bool degeneracy_ratio_band = false;
 
     /// QPD R1c. The exchange keeps sigma = sigma_min of the production ratio but changes WHICH
@@ -202,6 +203,16 @@ struct QpOptions {
     /// coefficient is within kBandEta of the largest. A leaver that is dropped with a larger
     /// residual sets the closing flag, tracking the entering member (budgeted as R1a's).
     bool degeneracy_exchange_band = false;
+
+    /// QPD-P (experimental). Lazy, index-keyed relaxation of the data: when a ratio test has more
+    /// than one near-tied blocker, every tied member not yet activated is relaxed outward by a
+    /// Weyl-sequence keyed shift (a few thousandths of feasibility_tol times its scale; bounds
+    /// capped by their column), and the ratio test is rerun on the perturbed data with the
+    /// production rule. A KKT point or an infeasibility certificate reached with a shift active
+    /// restores the data, pins exactly and resumes with activation off. The arm is R1d plus this
+    /// option; it is not combined with degeneracy_ratio_band (R1a's closing flag reads notes of
+    /// the ratio test QPD-P re-runs), and the engine resets R1a's note after that re-run.
+    bool degeneracy_perturbation = false;
 };
 
 /// @brief A field-wise hash of the options a QpEngine was built under, plus the

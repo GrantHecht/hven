@@ -7,16 +7,22 @@
 // each mutation, rebuilds this executable and requires a named killer to fail.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <filesystem>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
+#include <unistd.h>
 
+#include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/qp_dump.h"
 #include "qp/support/qp_engine_ordinary_access.h"
 #include "qp/support/qpd_scenarios.h"
 
@@ -1057,6 +1063,214 @@ TEST(ExchangeBand, NondegenerateNeutral) {
         EXPECT_EQ(a.counters.ws_exchanges, b.counters.ws_exchanges) << seed;
         EXPECT_EQ(a.counters.factorizations, b.counters.factorizations) << seed;
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// QPD-P: lazy, index-keyed perturbation of the data
+// ---------------------------------------------------------------------------------------------
+
+TEST(Perturb, WeylShifts) {
+    // The Weyl sequence itself: frac(phi_g * k), phi_g = (sqrt(5) - 1) / 2.
+    EXPECT_NEAR(detail::perturb_weyl(1), 0.6180339887498949, 1e-15);
+    EXPECT_NEAR(detail::perturb_weyl(2), 0.2360679774997898, 1e-15);
+    EXPECT_NEAR(detail::perturb_weyl(3), 0.8541019662496847, 1e-15);
+
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}, {v2(1.0, 1.0), 2.0}}, 0.0, 1.0);
+    QpProblem work = f.qp;
+    detail::PerturbState st;
+    detail::perturb_init(st, work, f.qp, Vec::Zero(2), f.st.colcap, 1e-9);
+    // Rows: ftol * s0 * (1e-3 + 9e-3 frac(phi_g (j + 1))), s0 = max(1, |b|, ||a||_1 ||x0||).
+    EXPECT_NEAR(st.eps_row[0], 1e-9 * 1.0 * (1e-3 + 9e-3 * 0.6180339887498949), 1e-24);
+    EXPECT_NEAR(st.eps_row[1], 1e-9 * 2.0 * (1e-3 + 9e-3 * 0.2360679774997898), 1e-24);
+    // Bounds (index mi + i + 1): the same law, capped at 1e-2 ftol colcap_i.
+    const double cap0 = 1e-2 * 1e-9 * f.st.colcap[0];
+    const double raw0 = 1e-9 * 1.0 * (1e-3 + 9e-3 * detail::perturb_weyl(3));
+    EXPECT_NEAR(st.eps_bound[0], std::min(raw0, cap0), 1e-24);
+    EXPECT_LE(st.eps_bound[1], 1e-2 * 1e-9 * f.st.colcap[1] * (1.0 + 1e-12));
+    // Deterministic: a second init gives the same shifts.
+    detail::PerturbState st2;
+    detail::perturb_init(st2, work, f.qp, Vec::Zero(2), f.st.colcap, 1e-9);
+    EXPECT_EQ(st.eps_row, st2.eps_row);
+    EXPECT_EQ(st.eps_bound, st2.eps_bound);
+}
+
+// Rows tied at the ratio 1 are relaxed OUTWARD by index-keyed shifts, each at most once, and
+// production's exact rule on the perturbed data then has a unique minimum: row 1 (the smaller
+// shift), where production's exact tie takes row 0.
+TEST(Perturb, ActivationBreaksTie) {
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}, {v2(1.0, 0.0), 1.0}});
+    const Vec x = Vec::Zero(2);
+    const Vec Aix = Vec::Zero(2);
+    const Vec p = v2(1.0, 0.0);
+    const WorkingSet ws(2, 2);
+    QpCounters c;
+    EXPECT_EQ(Access::ratio(f.qp, ws, x, Aix, p, false, c, nullptr).idx, 0);
+
+    QpProblem work = f.qp;
+    detail::PerturbState st;
+    detail::perturb_init(st, work, f.qp, x, f.st.colcap, 1e-9);
+    const std::vector<detail::PerturbMember> tied{{true, 0, false}, {true, 1, false}};
+    EXPECT_EQ(detail::perturb_activate(st, tied), 2);
+    EXPECT_EQ(st.active, 2);
+    EXPECT_EQ(detail::perturb_activate(st, tied), 0); // each constraint activates at most once
+    EXPECT_EQ(work.bi(0), 1.0 + st.eps_row[0]);
+    EXPECT_EQ(work.bi(1), 1.0 + st.eps_row[1]);
+    ASSERT_GT(st.eps_row[0], st.eps_row[1]);
+    const auto r = Access::ratio(work, ws, x, Aix, p, false, c, nullptr);
+    EXPECT_EQ(r.idx, 1);
+    EXPECT_GT(r.alpha, 1.0);
+}
+
+// Restoration: the exact data and the exact pins come back bitwise, the shifts clear, activation is
+// off for the rest of the solve.
+TEST(Perturb, RestoreIsExact) {
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}}, -1.0, 1.0);
+    QpProblem work = f.qp;
+    detail::PerturbState st;
+    Vec x(2);
+    x << 1.0, -1.0;
+    detail::perturb_init(st, work, f.qp, x, f.st.colcap, 1e-9);
+    detail::perturb_activate(st, {{true, 0, false}, {false, 0, true}, {false, 1, false}});
+    EXPECT_EQ(st.active, 3);
+    EXPECT_GT(work.upper(0), 1.0);
+    EXPECT_LT(work.lower(1), -1.0);
+
+    WorkingSet ws(2, 1);
+    ws.bound_state()[0] = BoundState::kAtUpper;
+    ws.bound_state()[1] = BoundState::kAtLower;
+    x << work.upper(0), work.lower(1); // the walk pinned them at the perturbed bounds
+    detail::perturb_restore(st, ws, x);
+    EXPECT_EQ(x(0), 1.0);
+    EXPECT_EQ(x(1), -1.0);
+    EXPECT_TRUE((work.bi.array() == f.qp.bi.array()).all());
+    EXPECT_TRUE((work.lower.array() == f.qp.lower.array()).all());
+    EXPECT_TRUE((work.upper.array() == f.qp.upper.array()).all());
+    EXPECT_EQ(st.active, 0);
+    EXPECT_TRUE(st.disabled);
+}
+
+// M-P1 killer. A KKT point reached on perturbed data is not classified there: the walk restores and
+// resumes first. (The add-site verdicts -- a Farkas certificate or a refusal reached with a shift
+// active -- restore through a second site, QpEngine's `add_exit != kNone` arm, which needs an
+// infeasible instance whose ratio tests tie; no such hand-derivable instance is in this suite, so
+// that site and its stale-certificate reset are reached by the corpus runs only.) min 1/2|x|^2 - x0
+// - x1 over the box [0,1]^2 and x0 + x1 <= 2 has the degenerate vertex (1,1) where both upper
+// bounds and the row tie at the ratio 1. The bound of x0 has the smallest shift and joins at 1 +
+// eps; the answer is the exact vertex, reached after a resume.
+TEST(Perturb, TerminalRestores) {
+    QpProblem qp;
+    qp.H = upper_from(Eigen::MatrixXd::Identity(2, 2));
+    qp.g = Vec::Constant(2, -1.0);
+    qp.Ae.resize(0, 2);
+    qp.be = Vec(0);
+    Eigen::MatrixXd A(1, 2);
+    A << 1.0, 1.0;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec::Constant(1, 2.0);
+    qp.lower = Vec::Zero(2);
+    qp.upper = Vec::Ones(2);
+
+    QpOptions off;
+    QpOptions on;
+    on.degeneracy_perturbation = true;
+    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    EXPECT_EQ(a.status, QpStatus::kOptimal);
+    EXPECT_EQ(a.counters.perturb_activations, 0);
+    EXPECT_EQ(b.status, QpStatus::kOptimal);
+    EXPECT_GE(b.counters.perturb_activations, 2);
+    EXPECT_GE(b.counters.perturb_resets, 1);
+    EXPECT_GE(b.counters.perturb_resumes, 1); // restored and resumed BEFORE the status was decided
+    EXPECT_NEAR(b.x(0), 1.0, 1e-9);
+    EXPECT_NEAR(b.x(1), 1.0, 1e-9);
+    for (Index i = 0; i < 2; ++i) {
+        if (b.bound_state[static_cast<std::size_t>(i)] == BoundState::kAtUpper) {
+            EXPECT_EQ(b.x(i), 1.0) << i; // exact pins in the report
+        }
+    }
+}
+
+// M-P4 killer (S5). A coordinate the walk left FREE inside the relaxed margin (outside its exact
+// box by at most the shift) is clamped into the exact box on restoration, before the shifts are
+// refreshed against the exact data; the exact pins and the data come back as before.
+TEST(Perturb, RestoreClampsFreeCoordinates) {
+    BandFixture f(2, {{v2(1.0, 0.0), 1.0}}, -1.0, 1.0);
+    QpProblem work = f.qp;
+    detail::PerturbState st;
+    Vec x(2);
+    x << 1.0, -1.0;
+    detail::perturb_init(st, work, f.qp, x, f.st.colcap, 1e-9);
+    detail::perturb_activate(st, {{false, 0, true}, {false, 1, false}});
+    ASSERT_GT(work.upper(0), 1.0);
+    ASSERT_LT(work.lower(1), -1.0);
+    const WorkingSet ws(2, 1); // both coordinates free
+    x << work.upper(0), work.lower(1);
+    detail::perturb_restore(st, ws, x);
+    EXPECT_EQ(x(0), 1.0);
+    EXPECT_EQ(x(1), -1.0);
+    // A free coordinate strictly inside the box is untouched.
+    Vec y(2);
+    y << 0.25, -0.5;
+    detail::PerturbState st2;
+    detail::perturb_init(st2, work, f.qp, y, f.st.colcap, 1e-9);
+    detail::perturb_restore(st2, ws, y);
+    EXPECT_EQ(y(0), 0.25);
+    EXPECT_EQ(y(1), -0.5);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The dump format carries the QPD switches
+// ---------------------------------------------------------------------------------------------
+
+// S6. Each of the five QPD options survives write_qp_dump -> load_qp_dump, none leaks into another,
+// and a dump of default options carries no QPD token at all (byte-identical to the format before
+// they existed: an absent token reads as false).
+TEST(QpdDump, OptionsRoundTrip) {
+    namespace fs = std::filesystem;
+    const fs::path dir =
+        fs::temp_directory_path() / ("hven_qpd_dump_rt_" + std::to_string(::getpid()));
+    fs::remove_all(dir);
+    const QpProblem qp = qpd_closing_scenario();
+    const QpSolveOverrides ov;
+    const QpCounters counters;
+    const Vec x = Vec::Zero(2);
+    detail::QpDumpConfig cfg;
+    cfg.dir = dir.string();
+    cfg.policy = QpDumpPolicy::kAll;
+    cfg.solver_id = 4242;
+    const detail::QpDumpTag tag;
+    const auto write = [&](const QpOptions &o) {
+        detail::QpDumpSolve ds;
+        ds.qp = &qp;
+        ds.opts = &o;
+        ds.overrides = &ov;
+        ds.counters = &counters;
+        ds.x_final = &x;
+        return detail::write_qp_dump(cfg, tag, ds);
+    };
+    const auto flags = [](const QpOptions &o) {
+        return std::array<bool, 5>{o.degeneracy_repair_key, o.degeneracy_drop_band,
+                                   o.degeneracy_ratio_band, o.degeneracy_exchange_band,
+                                   o.degeneracy_perturbation};
+    };
+    // Every single switch, then all five, then none.
+    for (int mask = 0; mask < 32; ++mask) {
+        QpOptions o;
+        o.degeneracy_repair_key = (mask & 1) != 0;
+        o.degeneracy_drop_band = (mask & 2) != 0;
+        o.degeneracy_ratio_band = (mask & 4) != 0;
+        o.degeneracy_exchange_band = (mask & 8) != 0;
+        o.degeneracy_perturbation = (mask & 16) != 0;
+        const std::string path = write(o);
+        const hven::test_support::QpDump d = hven::test_support::load_qp_dump(path);
+        EXPECT_EQ(flags(d.opts), flags(o)) << mask;
+        if (mask == 0) {
+            for (const char *tok : {"rk=", "db=", "rb=", "eb=", "pt="}) {
+                EXPECT_EQ(d.result.find(tok), std::string::npos) << tok << " in " << d.result;
+            }
+        }
+    }
+    fs::remove_all(dir);
 }
 
 } // namespace

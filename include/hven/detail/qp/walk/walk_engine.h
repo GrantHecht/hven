@@ -2520,6 +2520,9 @@ class QpEngine {
         // QPD R1a (degeneracy_band.h): the lifetime budget, the closing flag and the ratio test's
         // note on its last pick. Inert (enabled == false) unless QpOptions::degeneracy_ratio_band.
         detail::BandState band;
+        // QPD-P (degeneracy_band.h): the lazily perturbed data. Inert unless
+        // QpOptions::degeneracy_perturbation.
+        detail::PerturbState perturb;
     };
 
     static constexpr std::uint8_t kPtReleased = 1;
@@ -3456,7 +3459,9 @@ class QpEngine {
     static void band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
                             const Vec &p, const Vec &Aip, double alpha_min,
                             const detail::BandCtx &ctx, BlockKind &kind, Index &block_idx,
-                            BoundState &block_state, QpCounters &counters);
+                            BoundState &block_state, QpCounters &counters,
+                            std::vector<detail::PerturbMember> *collect = nullptr);
+    // With `collect`, band_repick only REPORTS the near-tie set (QPD-P) and changes nothing.
 
     // const: nothing may mutate opts_ after construction; every field it holds
     // is this engine instance's DEFAULT for that field, resolved against a

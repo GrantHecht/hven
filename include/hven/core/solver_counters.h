@@ -705,6 +705,13 @@ struct QpCounters {
     /// too, tracking the entering member).
     Index exchange_band_repicks = 0;
     Index exchange_leaver_residual_drops = 0;
+    /// QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a KKT
+    /// point reached with a shift active, at an infeasibility verdict reached so, or at an exit
+    /// with shifts left), and the restorations the walk resumed after (activation off for the
+    /// rest).
+    Index perturb_activations = 0;
+    Index perturb_resets = 0;
+    Index perturb_resumes = 0;
 };
 
 /// @brief Work counters for the semismooth-Newton kernel.

@@ -149,8 +149,32 @@ mut("M1a-12", "R1c tracks the leaver (a member not in W), not the entering membe
     "                       -1};\n    const bool known",
     "ExchangeBand.TracksEntering")
 
-def sh(cmd, cwd, log=None, check=False):
-    r = subprocess.run(cmd, cwd=cwd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+# ---- QPD-P ------------------------------------------------------------------------------------
+mut("M-P1", "status on perturbed data (no restoration at the terminal KKT point)", WE,
+    "                if (seen.perturb.active > 0) {\n                    detail::perturb_restore(seen.perturb, ws, x);",
+    "                if (seen.perturb.active > 1000000) {\n                    detail::perturb_restore(seen.perturb, ws, x);",
+    "Perturb.TerminalRestores")
+mut("M-P2", "restoration leaves the pins at the perturbed bounds", WE,
+    "    for (std::size_t i = 0; i < bs.size(); ++i) {\n        const Index c = static_cast<Index>(i);",
+    "    for (std::size_t i = 0; i < 0; ++i) {\n        const Index c = static_cast<Index>(i);",
+    "Perturb.RestoreIsExact")
+mut("M-P4", "restoration does not clamp free coordinates into the exact box", WE,
+    "            x(c) = std::min(std::max(x(c), st.exact->lower(c)), st.exact->upper(c));",
+    "            (void)c;",
+    "Perturb.RestoreClampsFreeCoordinates")
+mut("M-P3", "rows relaxed inward instead of outward", WE,
+    "                st.work->bi(m.idx) = st.exact->bi(m.idx) + st.eps_row[k];",
+    "                st.work->bi(m.idx) = st.exact->bi(m.idx) - st.eps_row[k];",
+    "Perturb.ActivationBreaksTie")
+
+def sh(cmd, cwd, log=None, check=False, timeout=TEST_TIMEOUT):
+    try:
+        r = subprocess.run(cmd, cwd=cwd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           text=True, timeout=timeout)
+        out, rc = r.stdout, r.returncode
+    except subprocess.TimeoutExpired as e:
+        out = (e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")) + f"\nTIMEOUT after {timeout} s\n"
+        rc = 124
     if log is not None:
         log.write(f"$ {cmd}\n{out}\n")
         log.flush()

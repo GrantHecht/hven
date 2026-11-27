@@ -31,6 +31,7 @@ qp.degeneracy_repair_key = true
 qp.degeneracy_drop_band = true
 qp.degeneracy_ratio_band = true
 qp.degeneracy_exchange_band = true
+qp.degeneracy_perturbation = true
 qp_mode = kIpqp
 row_scaling = true
 scaling_max_gradient = 50
