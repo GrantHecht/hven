@@ -9,7 +9,8 @@
 //
 // The scenario is qpd_closing_scenario() (qp/support/qpd_scenarios.h), hand-derived: pass 1
 // re-picks the lower bound of x0 over row 0 and flags (the equality is tracked), pass 2 is the
-// flagged pass that moves x1 by 1e-8 and completes with alpha = 1, pass 3 is the KKT point.
+// flagged pass that closes the residual (x1 moves 1e-8, x2 moves 0.5) and completes with alpha = 1,
+// pass 3 is the KKT point.
 
 #include <vector>
 
