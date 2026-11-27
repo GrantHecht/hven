@@ -49,7 +49,7 @@ mut("M1b-1", "exact angle compare (band width 0): the first of the largest angle
     "DropBand.AngleNearTie:DropBand.EngineRepicksOnNearEqualAngles")
 
 # ---- R1a -------------------------------------------------------------------------------------
-BAND_COND = ("    if (band != nullptr && band->state != nullptr && band->state->enabled && !band->read_only &&\n"
+BAND_COND = ("    if (band != nullptr && band->state != nullptr && band->state->pick_ratio && !band->read_only &&\n"
              "        !band->state->exhausted && band->state->budget > 0 && kind != BlockKind::kNone &&\n")
 mut("M1a-1", "pass 2 dropped (the first pass's pick stands)", WE,
     BAND_COND, BAND_COND.replace("if (band != nullptr &&", "if (false && band != nullptr &&"),
@@ -74,8 +74,8 @@ mut("M1a-4", "bound band not column-aware (the colcap term dropped)", WE,
     "                             (std::max({1.0, std::abs(bound), ctx.x_inf}) + 0.0 * colcap);",
     "RatioBand.ColumnAwareBoundBand")
 mut("M1a-5", "PassOverScan exact-min (no band in `next`)", WE,
-    "        if (st != nullptr && st->enabled && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
-    "        if (false && st != nullptr && st->enabled && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
+    "        if (st != nullptr && st->pick_ratio && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
+    "        if (false && st != nullptr && st->pick_ratio && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
     "RatioBand.PassOverUsesBand")
 mut("M1a-6", "a closing pass clears the point memory (suppression removed)", WE,
     "                if (seen.band.active) {\n                    // QPD R1a: the closing flag holds",
@@ -86,8 +86,8 @@ mut("M1a-7", "budget not enforced in the ratio test", WE,
     "        kind != BlockKind::kNone &&\n",
     "RatioBand.BudgetReverts")
 mut("M1a-8", "a read-only probe re-picks (read_only ignored)", WE,
-    "    if (band != nullptr && band->state != nullptr && band->state->enabled && !band->read_only &&\n        !band->state->exhausted",
-    "    if (band != nullptr && band->state != nullptr && band->state->enabled &&\n        !band->state->exhausted",
+    "    if (band != nullptr && band->state != nullptr && band->state->pick_ratio && !band->read_only &&\n        !band->state->exhausted",
+    "    if (band != nullptr && band->state != nullptr && band->state->pick_ratio &&\n        !band->state->exhausted",
     "RatioBand.ReadOnlyNoBudget")
 mut("M1a-9", "bound re-pick not flagged", WE,
     "    if (tracked.empty()) {\n        return; // a pin with no working row",
@@ -115,13 +115,39 @@ mut("M1a-15", "members that left W are not pruned (B2)", WE,
     "        if (false && !detail::band_member_in_w(st.tracked[k], ws)) {\n            continue;\n        }\n        if (k < st.entry_count) {",
     "RatioBand.PrunesMembersThatLeftW")
 mut("M1a-16", "PassOverScan ignores the lifetime budget", WE,
-    "        if (st != nullptr && st->enabled && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
-    "        if (st != nullptr && st->enabled && !st->exhausted &&\n            !(cap_at_unit && best > 1.0)) {",
+    "        if (st != nullptr && st->pick_ratio && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
+    "        if (st != nullptr && st->pick_ratio && !st->exhausted &&\n            !(cap_at_unit && best > 1.0)) {",
     "RatioBand.PassOverScanBudgetGuard")
 mut("M1a-17", "band_pass_end never told the step was full (the event clear is dead)", WE,
     "detail::band_pass_end(seen.band, ws, band_flagged_in, !ride_blocked && alpha >= 1.0);",
     "detail::band_pass_end(seen.band, ws, band_flagged_in, false);",
     "", seam="QpdWalkSeam.ClosingFlagLifetime")
+
+# ---- R1c -------------------------------------------------------------------------------------
+mut("M1c-1", "sigma = sigma_pick (the step is taken to the leaver's own ratio)", WE,
+    "    out.e = residual(c);\n",
+    "    out.sigma = std::max(c.m, 0.0) / c.v;\n    out.e = residual(c);\n",
+    "ExchangeBand.SigmaMinKeepsSigns")
+mut("M1c-2", "no band (the band X shrinks to the exact minimum)", WE,
+    "        if (residual(cands[k]) <= delta_m && cands[k].scaled >= bar) {\n            out.pick = k; // the first in the fixed key order\n            break;\n        }",
+    "        if (residual(cands[k]) <= 0.0 && cands[k].scaled >= bar) {\n            out.pick = k; // the first in the fixed key order\n            break;\n        }",
+    "ExchangeBand.ExactSigmaTieKey")
+mut("M1c-3", "the most-negative-m tie-break kept", WE,
+    "        if (residual(cands[k]) <= delta_m && cands[k].scaled >= bar) {\n            out.pick = k; // the first in the fixed key order\n            break;\n        }",
+    "        if (residual(cands[k]) <= delta_m && cands[k].scaled >= bar &&\n            (out.phi == 0.0 || cands[k].m < cands[out.pick].m)) {\n            out.pick = k;\n            out.phi = 1.0; // MUTANT: the most negative m among the band\n        }",
+    "ExchangeBand.TieBreakDeleted")
+mut("M1c-4", "select_exchange does not write the band's leaver back into the pick", WE,
+    "                pk.j_is_ineq = c.row;\n                pk.j = c.member;\n                best_ratio = bp.sigma;",
+    "                best_ratio = bp.sigma;",
+    "ExchangeBand.SelectExchangeWritesTheBandPick")
+mut("M1a-12b", "the engine's closing-exchange commit passes the leaver, not the entering blocker", WE,
+    "pick.leaver_phi,\n                                     kind == BlockKind::kIneq, block_idx);",
+    "pick.leaver_phi,\n                                     kind == BlockKind::kIneq, pick.j);",
+    "ExchangeBand.CommitTracksTheEnteringBlocker")
+mut("M1a-12", "R1c tracks the leaver (a member not in W), not the entering member", WE,
+    "                       entering_idx};\n    const bool known",
+    "                       -1};\n    const bool known",
+    "ExchangeBand.TracksEntering")
 
 def sh(cmd, cwd, log=None, check=False):
     r = subprocess.run(cmd, cwd=cwd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)

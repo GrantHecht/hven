@@ -3151,15 +3151,26 @@ class QpEngine {
         double sigma = 0.0;
         double sign = 1.0; // the blocker's orientation: c_r = sign * (a_r or e_r)
         double g = 0.0;    // sum_k v_k d_k + v_e^T be - d_r
-        Vec v_e;           // oriented, per equality row
-        Vec v_w;           // oriented, per ws.active_ineq() entry
-        Vec v_pin;         // oriented by each pin's side (kFixed as +e_i)
+        // QPD R1c: the band's leaver differs from production's, and the residual multiplier e it is
+        // dropped with (its rounding floor phi); 0 without the band.
+        bool band_repicked = false;
+        double leaver_e = 0.0;
+        double leaver_phi = 0.0;
+        Vec v_e;   // oriented, per equality row
+        Vec v_w;   // oriented, per ws.active_ineq() entry
+        Vec v_pin; // oriented by each pin's side (kFixed as +e_i)
     };
     static ExchangePick select_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
                                         const WalkSeen &seen, const detail::DepTest &t,
                                         bool is_ineq, Index idx, BoundState side,
                                         const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
-                                        bool moves, bool unlock);
+                                        bool moves, bool unlock,
+                                        const detail::ExchangeBand *xb = nullptr);
+    // QPD R1c: the closing exchange's commit. A leaver dropped with a residual past rounding is a
+    // closing re-pick tracking the ENTERING blocker (kind, block_idx) -- never the leaver, which
+    // is out of W after the exchange.
+    static void commit_exchange_band(detail::BandState &band, QpCounters &counters,
+                                     const ExchangePick &pick, BlockKind kind, Index block_idx);
 
     // THE IMPLIED BLOCKER (M7 W2 QC-8), asked at the add site before the
     // exchange, on an ORDINARY step only (x_face = x + p, alpha <= 1). The

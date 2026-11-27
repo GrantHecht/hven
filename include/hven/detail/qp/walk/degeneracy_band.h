@@ -37,6 +37,10 @@ inline double band_phi(double u, double v) {
     return 16.0 * std::numeric_limits<double>::epsilon() * (std::abs(u) + std::abs(v));
 }
 
+/// R1c: a member whose multiplier would be left within kBandDeltaM * optimality_tol of zero by the
+/// exchange's step is a near-tie for the leaver.
+constexpr double kBandDeltaM = 3.16e-4;
+
 /// R1b: a drop candidate whose angle is within this relative distance of the largest angle among
 /// the tied-violation candidates is a near-tie in the pivot's angle.
 constexpr double kBandEtaD = 1.78e-6;
@@ -83,7 +87,9 @@ struct BandMember {
 /// R1a's per-solve state: the lifetime budget, the closing flag with its tracked members, and the
 /// notes the ratio test and the pass-over scan leave about their picks (read by `band_commit`).
 struct BandState {
-    bool enabled = false;   ///< QpOptions::degeneracy_ratio_band for this solve.
+    bool enabled = false; ///< R1a or R1c is on: the budget and the flag are live.
+    bool pick_ratio =
+        false; ///< QpOptions::degeneracy_ratio_band: the ratio test's second pass runs.
     bool exhausted = false; ///< the budget reached 0: R1a/R1c are production for the rest.
     Index budget = 0;       ///< units left (starts at kBandBudget(n, mi)).
     bool active = false;    ///< the closing flag.
@@ -111,6 +117,38 @@ struct BandState {
     std::vector<Last> notes;
 };
 
+/// R1c: one admissible member of the exchange, in the fixed key order (rows ascending, then pins
+/// ascending): its coefficient v, its scaled coefficient v*||c|| (the pivot size), and its
+/// multiplier m in the sign-constrained orientation.
+struct ExchangeCand {
+    bool row = false;
+    Index member = -1;
+    double v = 0.0;
+    double scaled = 0.0;
+    double m = 0.0;
+};
+
+/// R1c's parameters: delta_m = kBandDeltaM * optimality_tol.
+struct ExchangeBand {
+    double delta_m = 0.0;
+};
+
+/// R1c's decision: the leaver's position in the candidate list, the step sigma = sigma_min (the
+/// minimum of max(m, 0) / v, bitwise production's), and the residual multiplier e the leaver is
+/// dropped with with its rounding floor phi.
+struct ExchangeBandPick {
+    std::size_t pick = 0;
+    double sigma = 0.0;
+    double e = 0.0;
+    double phi = 0.0;
+};
+
+/// R1c. sigma_min; e_k = max(0, max(m_k, 0) - sigma_min v_k); the band X = {e <= delta_m}; the
+/// pivot band {scaled >= (1 - eta) max_X scaled}; the first (minimum fixed key) member of it
+/// leaves, the step stays sigma_min. `cands` is nonempty and in the fixed key order.
+ExchangeBandPick exchange_band_pick(const std::vector<ExchangeCand> &cands, double delta_m,
+                                    double eta);
+
 /// The lifetime budget, kBandBudget = 2 (n + mi).
 inline Index band_budget(Index n, Index mi) { return 2 * (n + mi); }
 
@@ -137,6 +175,11 @@ bool band_member_in_w(const BandMember &m, const WorkingSet &ws);
 /// exhausts the state instead of flagging. Call before the pass's pt_clear decision.
 void band_commit(BandState &st, QpCounters &counters, const QpProblem &qp, const WorkingSet &ws,
                  bool is_ineq, Index idx);
+
+/// R1c: an exchange whose leaver is dropped with residual e > phi is a closing re-pick tracking the
+/// ENTERING member (the face the next EQP solves is the one it completes). Same budget, same flag.
+void band_exchange_commit(BandState &st, QpCounters &counters, double e, double phi,
+                          bool entering_is_ineq, Index entering_idx);
 
 /// The top of every pass: the tracked members that left W are pruned (an equality row never
 /// leaves) and a flag with none left clears; otherwise a flagged pass after the first consumes one
