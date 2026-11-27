@@ -121,6 +121,9 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     if (opts.degeneracy_repair_key) {
         fold(2);
     }
+    if (opts.degeneracy_drop_band) {
+        fold(3);
+    }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
     fold(static_cast<std::uint64_t>(static_cast<std::int64_t>(threads)));
@@ -6440,6 +6443,25 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
     if (in_window > 1) {
         ++counters.drop_ties; // observation only -- see QpCounters
     }
+    // QPD R1b: the angle band. The window is unchanged; within it the pick is the first candidate
+    // in the fixed key order (the order `cands` was built in) whose angle is within kBandEtaD of
+    // the largest.
+    if (opts_.degeneracy_drop_band && in_window > 1) {
+        std::vector<const Candidate *> win;
+        std::vector<double> angles;
+        for (const auto &c : cands) {
+            if (c.violation < best_viol - tie_window) {
+                continue;
+            }
+            win.push_back(&c);
+            angles.push_back(c.angle);
+        }
+        const Candidate *banded = win[detail::drop_band_pick(angles, detail::kBandEtaD)];
+        if (banded != pick) {
+            ++counters.drop_band_repicks;
+            pick = banded;
+        }
+    }
 
 #ifdef HVEN_TESTING
     // ARM L, the drop half. Bland, "New finite pivoting rules for the simplex
@@ -7345,6 +7367,20 @@ std::vector<Index> detail::repair_pin_order(const QpProblem &qp, const Vec &hdia
     std::sort(order.begin(), order.end(),
               [&](Index a, Index b) { return key(a) < key(b) || (key(a) == key(b) && a < b); });
     return order;
+}
+
+std::size_t detail::drop_band_pick(const std::vector<double> &angles, double eta_d) {
+    double best = 0.0;
+    for (const double a : angles) {
+        best = std::max(best, a);
+    }
+    const double bar = (1.0 - eta_d) * best;
+    for (std::size_t k = 0; k < angles.size(); ++k) {
+        if (angles[k] >= bar) {
+            return k;
+        }
+    }
+    return 0; // unreachable for a nonempty list: the maximum clears its own bar
 }
 
 } // namespace hven

@@ -685,6 +685,8 @@ struct QpCounters {
     /// R1d: free candidates whose nonzero Hessian diagonal the repair's fixed key snapped to zero
     /// (rounding noise next to the Hessian's scale), summed over the solve's repairs.
     Index repair_order_snaps = 0;
+    /// R1b: drops whose pick the angle band changed from production's first-of-largest-angle.
+    Index drop_band_repicks = 0;
 };
 
 /// @brief Work counters for the semismooth-Newton kernel.

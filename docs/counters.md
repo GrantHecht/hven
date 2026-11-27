@@ -127,6 +127,7 @@ QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appen
 `QpCounters`, one group per mechanism, each 0 wherever its `QpOptions::degeneracy_*` field is off:
 
 - R1d (`degeneracy_repair_key`): `repair_order_snaps`.
+- R1b (`degeneracy_drop_band`): `drop_band_repicks`.
 
 The QPD fields are not folded into `SqpCounters`: the walk's per-subproblem counters (the
 `zero_motion_*`, `dep_*` and `ride_*` groups) are not either, and reach a consumer through the

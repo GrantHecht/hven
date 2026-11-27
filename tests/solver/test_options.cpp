@@ -805,6 +805,8 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
         << "hessian_known_convex";
     EXPECT_TRUE(moved([](QpOptions &o) { o.degeneracy_repair_key = true; }))
         << "degeneracy_repair_key";
+    EXPECT_TRUE(moved([](QpOptions &o) { o.degeneracy_drop_band = true; }))
+        << "degeneracy_drop_band";
 
     // And the thread count, which is not a QpOptions field but IS part of what a
     // factorization was built under. Carried and not applied by the SQP engine

@@ -165,4 +165,102 @@ TEST(RepairOrder, NoNoiseIsNeutral) {
     EXPECT_EQ(b.counters.repair_order_snaps, 0);
 }
 
+// ---------------------------------------------------------------------------------------------
+// R1b: the drop rule's angle band
+// ---------------------------------------------------------------------------------------------
+
+// M1b-1 killer (the helper half). The candidates arrive in the fixed key order. Production takes
+// the first of the LARGEST angle; the band takes the first whose angle is within kBandEtaD of it.
+TEST(DropBand, AngleNearTie) {
+    const double eta = detail::kBandEtaD;
+    // A later candidate's angle is larger by 1e-7 relative: inside the band, so the EARLIER key
+    // wins.
+    EXPECT_EQ(detail::drop_band_pick({1.0 - 1e-7, 1.0}, eta), 0U);
+    // Outside the band the larger angle stands.
+    EXPECT_EQ(detail::drop_band_pick({1.0 - 1e-4, 1.0}, eta), 1U);
+    // The band edge is inclusive and relative: just inside, just outside.
+    EXPECT_EQ(detail::drop_band_pick({(1.0 - 0.5 * eta) * 7.0, 7.0}, eta), 0U);
+    EXPECT_EQ(detail::drop_band_pick({(1.0 - 2.0 * eta) * 7.0, 7.0}, eta), 1U);
+    // Exact ties are the first candidate, as production's first-of-ties.
+    EXPECT_EQ(detail::drop_band_pick({3.0, 3.0, 3.0}, eta), 0U);
+    // The first of the band, not the first of the largest: only the middle and last are in it.
+    EXPECT_EQ(detail::drop_band_pick({0.5, 1.0 - 1e-7, 1.0}, eta), 1U);
+    EXPECT_EQ(detail::drop_band_pick({1.0}, eta), 0U);
+}
+
+// The engine half. Two working rows with equal violation (multipliers -1 each) whose norms differ
+// by 1e-7: production drops the row of the larger angle (the later one, norm 1), the band drops the
+// earlier one. The counter says which rule ran.
+//
+//   min x0*s + x1 + (x0^2 + x1^2)/2  with  s*x0 <= 0, x1 <= 0, s = 1 + 1e-7, seeded at 0 with both
+//   rows working: lambda = (-1, -1) up to rounding, so both are wrong-signed ties.
+TEST(DropBand, EngineRepicksOnNearEqualAngles) {
+    const double s = 1.0 + 1e-7;
+    QpProblem qp;
+    Eigen::MatrixXd H = Eigen::MatrixXd::Identity(2, 2);
+    qp.H = upper_from(H);
+    qp.g = Vec(2);
+    qp.g << s, 1.0;
+    qp.Ae.resize(0, 2);
+    qp.be = Vec(0);
+    Eigen::MatrixXd A(2, 2);
+    A << s, 0.0, 0.0, 1.0;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec::Zero(2);
+    qp.lower = Vec::Constant(2, -10.0);
+    qp.upper = Vec::Constant(2, 10.0);
+
+    QpSolution seed;
+    seed.status = QpStatus::kOptimal;
+    seed.x = Vec::Zero(2);
+    seed.lambda_e = Vec(0);
+    seed.lambda_i = Vec::Zero(2);
+    seed.z = Vec::Zero(2);
+    seed.bound_state = {BoundState::kFree, BoundState::kFree};
+    seed.ineq_active = {true, true};
+    seed.tr_active.assign(2, false);
+
+    QpOptions off;
+    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+    EXPECT_EQ(a.counters.drop_band_repicks, 0);
+    EXPECT_GE(a.counters.drop_ties, 1);
+
+    QpOptions on;
+    on.degeneracy_drop_band = true;
+    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+    EXPECT_EQ(b.counters.drop_band_repicks, 1);
+    EXPECT_EQ(b.status, a.status);
+}
+
+// Neutrality: with no angle difference to resolve (equal row norms) the band changes no pick, the
+// repick counter stays 0 and the solve is identical.
+TEST(DropBand, EqualNormsAreNeutral) {
+    QpProblem qp;
+    qp.H = upper_from(Eigen::MatrixXd::Identity(2, 2));
+    qp.g = Vec::Constant(2, 1.0);
+    qp.Ae.resize(0, 2);
+    qp.be = Vec(0);
+    qp.Ai = Eigen::MatrixXd::Identity(2, 2).sparseView();
+    qp.bi = Vec::Zero(2);
+    qp.lower = Vec::Constant(2, -10.0);
+    qp.upper = Vec::Constant(2, 10.0);
+    QpSolution seed;
+    seed.status = QpStatus::kOptimal;
+    seed.x = Vec::Zero(2);
+    seed.lambda_e = Vec(0);
+    seed.lambda_i = Vec::Zero(2);
+    seed.z = Vec::Zero(2);
+    seed.bound_state = {BoundState::kFree, BoundState::kFree};
+    seed.ineq_active = {true, true};
+    seed.tr_active.assign(2, false);
+    QpOptions off;
+    QpOptions on;
+    on.degeneracy_drop_band = true;
+    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+    EXPECT_EQ(b.counters.drop_band_repicks, 0);
+    EXPECT_TRUE((a.x.array() == b.x.array()).all());
+    EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
+}
+
 } // namespace

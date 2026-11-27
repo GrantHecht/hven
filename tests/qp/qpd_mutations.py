@@ -42,6 +42,12 @@ mut("M1d-2", "absolute s_H (the floor is kBandTauD, not kBandTauD * max|H|)", WE
     "    const double floor = detail::kBandTauD * 1.0;",
     "RepairOrder.RelativeScale")
 
+# ---- R1b -------------------------------------------------------------------------------------
+mut("M1b-1", "exact angle compare (band width 0): the first of the largest angle", WE,
+    "    const double bar = (1.0 - eta_d) * best;",
+    "    const double bar = (1.0 - 0.0 * eta_d) * best;",
+    "DropBand.AngleNearTie:DropBand.EngineRepicksOnNearEqualAngles")
+
 def sh(cmd, cwd, log=None, check=False):
     r = subprocess.run(cmd, cwd=cwd, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if log is not None:

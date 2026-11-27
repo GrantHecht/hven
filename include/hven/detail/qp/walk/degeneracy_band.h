@@ -11,6 +11,7 @@
 /// (production R); the primary arm sets R1a-R1d together. The constants are the pre-freeze G1
 /// picks (docs/notes/data/2026-11-m8-qpd/readings/G1.txt on branch qpd) and are not options.
 
+#include <cstddef>
 #include <vector>
 
 #include <hven/core/solver_counters.h>
@@ -23,6 +24,10 @@ namespace hven::detail {
 /// the Hessian's own scale and orders as exactly zero.
 constexpr double kBandTauD = 1e-20;
 
+/// R1b: a drop candidate whose angle is within this relative distance of the largest angle among
+/// the tied-violation candidates is a near-tie in the pivot's angle.
+constexpr double kBandEtaD = 1.78e-6;
+
 /// R1d. `hdiag` is the Hessian diagonal the caller already holds. The order in which
 /// `repair_temporary_vertex` tries to pin the free variables.
 ///
@@ -34,5 +39,11 @@ constexpr double kBandTauD = 1e-20;
 std::vector<Index> repair_pin_order(const QpProblem &qp, const Vec &hdiag,
                                     const std::vector<Index> &free_vars, bool fixed_key,
                                     Index *snapped = nullptr);
+
+/// R1b. The index, within `angles` (the in-window drop candidates in the fixed key order: rows
+/// before bounds, each ascending), of the first candidate whose angle is >= (1 - eta_d) * the
+/// largest angle. With every angle exactly equal this is index 0, as production's first-of-ties.
+/// `angles` must be nonempty and positive.
+std::size_t drop_band_pick(const std::vector<double> &angles, double eta_d);
 
 } // namespace hven::detail
