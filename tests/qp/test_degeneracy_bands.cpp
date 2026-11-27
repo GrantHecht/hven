@@ -934,9 +934,11 @@ TEST(ExchangeBand, TracksEntering) {
     EXPECT_EQ(c.band_closing_repicks, 1);
     EXPECT_EQ(c.exchange_leaver_residual_drops, 1);
     EXPECT_EQ(f.st.budget, 9);
+    // ASSERT, not EXPECT: the tracked index is used below (band_pass_top reads W at it), so a wrong
+    // member must end the test here rather than index W out of range (undefined in Release).
     ASSERT_EQ(f.st.tracked.size(), 1U);
-    EXPECT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kIneq);
-    EXPECT_EQ(f.st.tracked[0].idx, 1);
+    ASSERT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kIneq);
+    ASSERT_EQ(f.st.tracked[0].idx, 1);
     ws.add_ineq(1); // the entering row is in W after the exchange; the leaver (row 0) is not
     detail::band_pass_end(f.st, ws, false, false);
     detail::band_pass_top(f.st, c, ws);
@@ -950,7 +952,8 @@ TEST(ExchangeBand, TracksEntering) {
     // An entering pin is tracked as a pin.
     detail::band_exchange_commit(f.st, c, 1e-9, 1e-20, /*entering_is_ineq=*/false, 0);
     ASSERT_EQ(f.st.tracked.size(), 1U);
-    EXPECT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kPin);
+    ASSERT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kPin);
+    ASSERT_EQ(f.st.tracked[0].idx, 0);
     ws.bound_state()[0] = BoundState::kAtLower;
     EXPECT_TRUE(detail::band_member_in_w(f.st.tracked[0], ws));
 }
