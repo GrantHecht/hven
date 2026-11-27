@@ -597,9 +597,10 @@ TEST(RatioBand, BoundRepickClosing) {
 
 // The closing scenario's accounting, hand-derived (qpd_scenarios.h): the re-pick is charged once at
 // its commit, the one flagged pass after it once at its top, and the two passes that move while the
-// flag holds are the two closing passes. That the flag really suppresses the point-memory clear and
-// clears on the full step is read off the walk's own records in the seam suite
-// (QpdWalkSeam.ClosingFlagLifetime, the killer of M1a-6, M1a-9 and the band_pass_end site).
+// flag holds (the re-pick pass's own step, flagged from its commit on, and the pass that closes the
+// residual with alpha = 1) are the two closing passes. That the flag really suppresses the
+// point-memory clear and clears on the full step is read off the walk's own records in the seam
+// suite (QpdWalkSeam.ClosingFlagLifetime, the killer of M1a-6, M1a-9 and the band_pass_end site).
 TEST(RatioBand, ClosingScenarioAccounting) {
     const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever)
                               .solve(qpd_closing_scenario());
@@ -607,7 +608,7 @@ TEST(RatioBand, ClosingScenarioAccounting) {
     EXPECT_EQ(on.counters.band_closing_repicks, 1);
     EXPECT_EQ(on.counters.band_flag_extra_passes, 1);
     EXPECT_EQ(on.counters.band_closing_passes, 2);
-    // Budget consumed = closing units + flagged-pass units = 2 of 2(n + mi) = 6.
+    // Budget consumed = closing units + flagged-pass units = 2 of 2(n + mi) = 8.
     EXPECT_EQ(on.counters.band_closing_repicks + on.counters.band_flag_extra_passes, 2);
     EXPECT_EQ(on.counters.band_budget_exhausted, 0);
 }
@@ -1233,7 +1234,7 @@ TEST(QpdDump, OptionsRoundTrip) {
     const QpProblem qp = qpd_closing_scenario();
     const QpSolveOverrides ov;
     const QpCounters counters;
-    const Vec x = Vec::Zero(2);
+    const Vec x = Vec::Zero(qp.n());
     detail::QpDumpConfig cfg;
     cfg.dir = dir.string();
     cfg.policy = QpDumpPolicy::kAll;
