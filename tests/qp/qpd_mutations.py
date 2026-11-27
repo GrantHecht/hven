@@ -106,6 +106,10 @@ mut("M1a-13", "band_commit reads only the pass's latest note (B1: restores commi
     "    for (std::size_t k = st.notes.size(); k-- > 0;) {",
     "    for (std::size_t k = st.notes.size(); k-- > st.notes.size() - 1;) {",
     "RatioBand.NoteSurvivesLaterDecisions")
+mut("M1a-13b", "band_commit consumes only the latest note of the committed blocker (a duplicate note charges a second commit)", WE,
+    "    if (found) {\n        st.notes.erase(std::remove_if(",
+    "    if (false && found) {\n        st.notes.erase(std::remove_if(",
+    "RatioBand.NoteSurvivesLaterDecisions")
 mut("M1a-14", "the event clear drops every tracked member, this pass's own commit included (B3b)", WE,
     "        st.tracked.erase(st.tracked.begin(),\n                         st.tracked.begin() + static_cast<std::ptrdiff_t>(st.entry_count));",
     "        st.tracked.clear();",
