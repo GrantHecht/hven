@@ -27,6 +27,7 @@ qp.working_set_algebra = kRefactorize
 qp.trust_region_radius = 5
 qp.independent_working_set = false
 qp.hessian_known_convex = true
+qp.degeneracy_repair_key = true
 qp_mode = kIpqp
 row_scaling = true
 scaling_max_gradient = 50

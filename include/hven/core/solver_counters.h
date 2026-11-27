@@ -672,6 +672,12 @@ struct QpCounters {
     // counts, the per-solve elimination factors included; `symbolic_analyses` keeps its
     // meaning (the border/rebuild path's analysis DECISIONS, taken before the lookup).
     Index symbolic_analysis_reuses = 0;
+
+    // QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
+    // is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
+    /// R1d: free candidates whose nonzero Hessian diagonal the repair's fixed key snapped to zero
+    /// (rounding noise next to the Hessian's scale), summed over the solve's repairs.
+    Index repair_order_snaps = 0;
 };
 
 /// @brief Work counters for the semismooth-Newton kernel.

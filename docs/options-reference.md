@@ -120,6 +120,7 @@ Documented and stable between break windows; includes the `qp.` block.
 | `qp.trust_region_radius` | `double` | `inf` | >= 0 (+inf allowed) | l-infinity trust-region radius about the solve's start point, fixed for the engine's lifetime. +inf disables it exactly. |
 | `qp.independent_working_set` | `bool` | `true` | true or false | Keep the walk's working set linearly independent. False disables the check. |
 | `qp.hessian_known_convex` | `bool` | `false` | true or false | Caller assertion that H is positive semidefinite, accepted by the walk's convexity certificate in place of its structural test. Never verified. |
+| `qp.degeneracy_repair_key` | `bool` | `false` | true or false | Order the start repair's candidate pins by a fixed key: snap a Hessian diagonal that is rounding noise next to the Hessian's scale to zero, then index. False orders by the raw diagonal (QPD R1d). |
 | `qp_mode` | `QpMode` | `kWalk` | one of kWalk, kSsn, kIpqp | Which QP kernel the driver's subproblems go through. |
 | `row_scaling` | `bool` | `false` | true or false | The problem-scaling layer: solve a diagonally rescaled problem, results mapped back to caller units. |
 | `scaling_max_gradient` | `double` | `100` | finite, > 0 | The inf-norm the scaled objective gradient and each scaled Jacobian row are aimed at. |
