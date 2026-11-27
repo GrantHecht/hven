@@ -5,7 +5,8 @@ Each mutation is an exact-once text replacement in one source file. The runner:
   1. BASELINE: builds the unmutated tree and runs the union of every named killer; ABORTS (exit 2)
      if any named killer fails clean -- a killer that fails on the head kills nothing.
   2. For each selected mutation: applies it, rebuilds, runs ITS named killers (gtest filters on the
-     given test executable). KILLED = at least one named killer fails; SURVIVED = all pass;
+     given test executable). KILLED = at least one named killer fails (a killer that starts and then
+     dies before gtest's summary is a failure, marked CRASHED); SURVIVED = all pass;
      BUILD-FAIL = the mutated tree did not compile (reported, never counted as a kill).
   3. Restores the file (git checkout of that path), rebuilds, and re-runs the baseline killers so the
      tree ends verified clean.
@@ -187,9 +188,15 @@ def sh(cmd, cwd, log=None, check=False, timeout=TEST_TIMEOUT):
     return subprocess.CompletedProcess(cmd, rc, out)
 
 def tests_run(out):
-    """The number of tests gtest ran (0 when the filter matched nothing)."""
-    m = re.search(r"\[==========\] (\d+) tests? from", out)
-    return int(m.group(1)) if m else 0
+    """The number of tests gtest STARTED (its `[ RUN      ]` lines; 0 when the filter matched
+    nothing). Counted from the start lines, not the closing summary: a killer that fails and then
+    aborts (a mutant can index out of range after the assertions have already failed) never prints
+    the summary, and must not be mistaken for a filter that matched nothing."""
+    return len(re.findall(r"^\[ RUN      \] ", out, re.M))
+
+def finished(out):
+    """gtest printed its closing summary (the process did not die mid-test)."""
+    return re.search(r"^\[==========\] \d+ tests? from .* ran", out, re.M) is not None
 
 def killer_list(m):
     return [(k, "ord") for k in m["killers"].split(":") if k] + [(k, "seam") for k in m["seam"].split(":") if k]
@@ -267,7 +274,7 @@ def main():
                     if tests_run(rk.stdout) == 0:
                         failed.append(k + "(NO TEST RAN)")
                     elif rk.returncode != 0:
-                        failed.append(k)
+                        failed.append(k if finished(rk.stdout) else k + "(CRASHED)")
                 killed = any("NO TEST RAN" not in f for f in failed)
                 table.append((i, m["what"], names, "KILLED" if killed else "SURVIVED", ",".join(failed)))
         finally:
