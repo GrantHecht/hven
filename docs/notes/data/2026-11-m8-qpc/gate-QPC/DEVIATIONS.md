@@ -120,3 +120,11 @@ Written at launch (2026-11-26) by the freeze agent. Each item says what the decl
     `cells/decoded-copy.sha256`). Run-1 arm directories of the development store were MOVED to `.scratch/qpcrun/run1-nodecode/dev-store/` (`diff -rq $DEV $STORE` empty), and
     `STOP.txt`, `Y-M1R.failed`, `DEV.done`, `dev-m0-*.rc` and the run-1 dev/M1R logs to `.scratch/qpcrun/run1-nodecode/markers/`. Kept: markers `B BIN ER N0 Y-C Y-N1 Y-N3 Y-N3H Y-N3R Y-M`
     (their evidence is committed). `Y.forked` stays, so driverY is launched by hand (unchanged script apart from the above) alongside driverX; it resumes at M1R.
+
+14. **DECLARATION-QPC-r3 runner glue (appended 2026-11-27; the declaration is `DECLARATION-QPC-r3.md`, committed before any row it governs).**
+    Answers the N2 QPC STOP (11 differences). (i) `legs/n2_qpc_r3.py` (new; `legs/n2_qpc.py` stays frozen): NOT-REACHED for both-dnf_wall cells without counters
+    rows (harness A10), WALL CANDIDATE with corroboration, rest = r2 rule, fail-closed on an empty arm store. (ii) `legs/n2_qpc_r3_rehearsal.py` (new): synthetic edge-row rehearsal.
+    (iii) `legs/n2_r3_diag.sh`, `legs/n2_r3_diag_read.py` (new): the counter-reading diagnostic (1200 s wall) and its verdict reader. (iv) `chain/driverX.sh` N2 block: r3 comparer,
+    every output line printed (the `tail -3` dropped), evidence under `gate-QPC/N2/r3/`, diagnostic verdict required for wall candidates, N2 STOP evidence commit under `N2/r3`.
+    (v) `chain/env.sh` `gcommit`: pushes only if `QPC_NO_PUSH` is unset; the r3 drivers are launched with `QPC_NO_PUSH=1` (the settler's instruction: do not push). Evidence restored:
+    run-1 `N2-QPC.txt` from ca37fe42b to `gate-QPC/N2/run1/`; the r2-comparer diagnosis outputs to `gate-QPC/N2/r2/`. No bar is computed by any of this glue.

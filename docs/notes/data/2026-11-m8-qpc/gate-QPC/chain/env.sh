@@ -20,7 +20,7 @@ arm_grid() { echo $B/$1/grid/hven_qp_dump_grid; }
 glock() { flock $RUN/git.lock "$@"; }                 # serialize git writes with the other writers (the driver and the settler's agent)
 gcommit() { # gcommit "<message>" path...
   local msg=$1; shift
-  glock git -C $W add -- "$@" && glock git -C $W commit -q -m "$msg" && glock git -C $W push -q origin qpc
+  glock git -C $W add -- "$@" && glock git -C $W commit -q -m "$msg" && { [ -n "$QPC_NO_PUSH" ] || glock git -C $W push -q origin qpc; }
 }
 stop() { echo "STOP $(date -Is) $*" | tee -a $RUN/STOP.txt; exit 3; }
 # D (V-PDIV) runs LAST: the last finisher of {driverY, driverEA x3} launches it (atomic mkdir, no polling, no waiting).

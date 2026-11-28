@@ -131,12 +131,19 @@ if [ ! -f $RUN/DEV.done ]; then
   touch $RUN/DEV.done
 fi
 if [ ! -f $RUN/N2.done ]; then
-  mkdir -p $G/gate-QPC/N2
+  # DECLARATION-QPC-r3: the r3 comparer (legs/n2_qpc_r3.py; legs/n2_qpc.py stays frozen as r2's), every output line printed, evidence under
+  # gate-QPC/N2/r3/ so no earlier stop record is overwritten; a wall candidate needs its counter-reading verdict (legs/n2_r3_diag*.{sh,py}).
+  mkdir -p $G/gate-QPC/N2/r3
   for a in QPC QPC-C1 QPC-C2; do
-    step "N2 $a"
-    $PY $G/legs/n2_qpc.py $HB $DEV $BIN $a > $G/gate-QPC/N2/N2-$a.txt 2>&1; rc=$?
-    tail -3 $G/gate-QPC/N2/N2-$a.txt
-    [ $rc -eq 0 ] || { gcommit "docs(qpc): N2 STOP evidence ($a)" docs/notes/data/2026-11-m8-qpc/gate-QPC/N2; stop "N2 $a: difference outside the declared-mover rule"; }
+    step "N2 r3 $a"
+    $PY $G/legs/n2_qpc_r3.py $HB $DEV $BIN $a > $G/gate-QPC/N2/r3/N2-$a.txt 2>&1; rc=$?
+    grep -v '^NOT-REACHED NLP\|^NOT-REACHED TRAIN\|^NOT-REACHED CAP' $G/gate-QPC/N2/r3/N2-$a.txt
+    [ $rc -eq 0 ] || { gcommit "docs(qpc): N2 r3 STOP evidence ($a)" docs/notes/data/2026-11-m8-qpc/gate-QPC/N2/r3; stop "N2 r3 $a: difference outside the r3 rule (rc=$rc)"; }
+    if grep -q '^WALL-CANDIDATE' $G/gate-QPC/N2/r3/N2-$a.txt; then
+      v=$G/gate-QPC/N2/r3/diag/$a.verdict
+      [ -f $v ] || stop "N2 r3 $a: wall candidate without a counter-reading verdict ($v)"
+      grep -q '^VERDICT .* \(MOVER\|MOVER-COUNTERS-UNOBSERVABLE\|IDENTICAL\)\b' $v || stop "N2 r3 $a: diagnostic verdict is not MOVER / MOVER-COUNTERS-UNOBSERVABLE / IDENTICAL: $(cat $v)"
+    fi
   done
   touch $RUN/N2.done
 fi
