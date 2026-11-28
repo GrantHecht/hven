@@ -1496,6 +1496,68 @@ static_assert(counters_offsets_increase(kOffsetsIpqpCounters, kIpqpCountersField
               "declaration position. The JSON key order is the table's, so this must be the "
               "struct's.");
 
+/// @brief The QPD counters summed over EVERY QP solve an SQP solve performs (M8 QPD).
+///
+/// `QpCounters` carries the fourteen QPD fields flat (one walk; they reach a row's per-subproblem
+/// ledger as before). This struct is the SqpCounters-side total: `SqpCounters::qpd`, summed by
+/// `detail::accumulate_qpd_counters` over the primary solve, the retry ladder's re-solve, the
+/// second-order-correction re-solve, every elastic rung and the restoration phase's sub-solves --
+/// the solves the per-subproblem ledger does not see. A field here has the SAME NAME as the
+/// QpCounters field it sums, so a field added to one without the other fails to compile at the
+/// fold. Every field is 0 wherever its mechanism's QpOptions field is off.
+///
+/// Field meanings are QpCounters' (see the QPD group there).
+struct QpdCounters {
+    Index repair_order_snaps = 0;
+    Index drop_band_repicks = 0;
+    Index ratio_band_ties = 0;
+    Index ratio_band_repicks = 0;
+    Index band_closing_repicks = 0;
+    Index band_pin_shift_admits = 0;
+    Index band_flag_extra_passes = 0;
+    Index band_closing_passes = 0;
+    Index band_budget_exhausted = 0;
+    Index exchange_band_repicks = 0;
+    Index exchange_leaver_residual_drops = 0;
+    Index perturb_activations = 0;
+    Index perturb_resets = 0;
+    Index perturb_resumes = 0;
+
+    bool operator==(const QpdCounters &) const = default;
+};
+
+#define HVEN_QPD_COUNTERS_FIELDS(X)                                                                \
+    X(repair_order_snaps, counter_never_absent)                                                    \
+    X(drop_band_repicks, counter_never_absent)                                                     \
+    X(ratio_band_ties, counter_never_absent)                                                       \
+    X(ratio_band_repicks, counter_never_absent)                                                    \
+    X(band_closing_repicks, counter_never_absent)                                                  \
+    X(band_pin_shift_admits, counter_never_absent)                                                 \
+    X(band_flag_extra_passes, counter_never_absent)                                                \
+    X(band_closing_passes, counter_never_absent)                                                   \
+    X(band_budget_exhausted, counter_never_absent)                                                 \
+    X(exchange_band_repicks, counter_never_absent)                                                 \
+    X(exchange_leaver_residual_drops, counter_never_absent)                                        \
+    X(perturb_activations, counter_never_absent)                                                   \
+    X(perturb_resets, counter_never_absent)                                                        \
+    X(perturb_resumes, counter_never_absent)
+
+/// @brief `HVEN_QPD_COUNTERS_FIELDS`' entry count.
+inline constexpr std::size_t kQpdCountersFieldCount =
+    0 HVEN_QPD_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
+
+static_assert(std::is_standard_layout_v<QpdCounters>,
+              "QpdCounters must stay standard-layout for the offsetof order check below.");
+inline constexpr std::size_t kOffsetsQpdCounters[] = {
+#define HVEN_COUNTERS_OFFSET_ONE(f, absent) offsetof(QpdCounters, f),
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_COUNTERS_OFFSET_ONE)
+#undef HVEN_COUNTERS_OFFSET_ONE
+};
+static_assert(counters_offsets_increase(kOffsetsQpdCounters, kQpdCountersFieldCount),
+              "QpdCounters and HVEN_QPD_COUNTERS_FIELDS disagree about ORDER: an entry is out of "
+              "declaration position. The JSON key order is the table's, so this must be the "
+              "struct's.");
+
 /// @brief Aggregate work counters for a whole solve.
 ///
 /// major_iters counts SUBPROBLEMS SOLVED -- not iterates evaluated, and not steps
@@ -2607,6 +2669,14 @@ struct SqpCounters {
     /// certificate_gate_refusals: M8 QPC -- QpCounters' field summed the same way: would-be
     /// kOptimal walk exits refused by the certificate's data half (each a kNumericalError).
     Index certificate_gate_refusals = 0;
+
+    /// M8 QPD: the fourteen QPD counters (QpCounters' fields of the same names) summed over every
+    /// QP solve this SQP solve performs -- primary, retry, SOC, elastic rungs, restoration -- by
+    /// `detail::accumulate_qpd_counters`. A fourth nested aggregate, serialized through its own
+    /// table (HVEN_QPD_COUNTERS_FIELDS). Zero wherever the QPD options are off.
+    ///
+    /// DECLARED LAST, so every field offset this struct already had is unmoved.
+    QpdCounters qpd;
 };
 
 #define HVEN_SQP_COUNTERS_FIELDS(X)                                                                \
@@ -2747,9 +2817,9 @@ inline constexpr std::size_t kSqpCountersFieldCount =
     0 HVEN_SQP_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
 #undef HVEN_COUNTERS_COUNT_ONE
 
-// PLUS TWO: `ssn` and `ipqp` are nested aggregates, each counted as ONE
+// PLUS THREE: `ssn`, `ipqp` and `qpd` are nested aggregates, each counted as ONE
 // initializer by the arity trick and serialized through its own table above, so
-// the struct takes `kSqpCountersFieldCount + 2` initializers.
+// the struct takes `kSqpCountersFieldCount + 3` initializers.
 //
 // The three arity pins (SsnCounters, IpqpCounters, SqpCounters against their tables)
 // live in src/trace/json_lines_trace_sink.cpp, which already includes this header: a

@@ -140,6 +140,9 @@ template <> void expect_same_counters<SqpCounters>(const SqpCounters &a, const S
 #define HVEN_CMP(f, absent) EXPECT_EQ(a.ipqp.f, b.ipqp.f) << "ipqp." #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
+#define HVEN_CMP(f, absent) EXPECT_EQ(a.qpd.f, b.qpd.f) << "qpd." #f;
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_CMP)
+#undef HVEN_CMP
 }
 
 void expect_same_run(const RunResult &a, const RunResult &b) {
