@@ -5,4 +5,3 @@
 'QpdProofs.B_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpdProofs.zero_motion_decreases' depends on axioms: [propext, Classical.choice, Quot.sound]
 'QpdProofs.l1_premise_fails' depends on axioms: [propext, Classical.choice, Quot.sound]
-'QpdProofs.free_repick_not_reentry' depends on axioms: [propext, Classical.choice, Quot.sound]
