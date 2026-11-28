@@ -252,3 +252,43 @@ TEST(QpdWalkSeam, R1FreeRepickExitsLikeItsBilledTwin) {
     EXPECT_EQ(off.solution.counters.dep_blocker_terminations, 1);
     EXPECT_EQ(off.solution.counters.zero_motion_cap_hits, 0);
 }
+
+// QPD-A2, the two engine-level killers of design section 4.2 (found by the seeded search; the QPs
+// are in qpd_scenarios.h). Each runs the four band variants the search ran: either exchange band,
+// either working-set algebra.
+namespace {
+QpOptions a2_variant(int v) {
+    QpOptions o;
+    o.degeneracy_ratio_band = true;
+    o.degeneracy_exchange_band = (v & 2) != 0;
+    o.working_set_algebra =
+        (v & 1) != 0 ? QpWorkingSetAlgebra::kRefactorize : QpWorkingSetAlgebra::kSchurBorder;
+    return o;
+}
+} // namespace
+
+// Killer of M-A2-2 (the exchange lock reads `moves && !band.active` again): the moving flagged
+// pass's exchange is admissible, and the walk reaches its KKT point.
+TEST(QpdWalkSeam, FlaggedMovingExchangeReadsMoves) {
+    for (int v = 0; v < 4; ++v) {
+        SCOPED_TRACE(v);
+        const Walk w = observed(a2_variant(v), hven::test_support::qpd_moving_lock_scenario());
+        EXPECT_EQ(w.solution.status, QpStatus::kOptimal);
+        EXPECT_EQ(w.solution.counters.minor_iters, 3);
+        EXPECT_EQ(w.solution.counters.band_closing_repicks, 1);
+    }
+}
+
+// Killer of M-A2-1 on the solve's exit (ClosingFlagLifetime kills it on the records): with the
+// memory per point, nothing released before the flagged move is exempt after it, and the walk
+// reaches its KKT point with no zero-motion exhaustion.
+TEST(QpdWalkSeam, NoStaleExhaustion) {
+    for (int v = 0; v < 4; ++v) {
+        SCOPED_TRACE(v);
+        const Walk w = observed(a2_variant(v), hven::test_support::qpd_stale_memory_scenario());
+        EXPECT_EQ(w.solution.status, QpStatus::kOptimal);
+        EXPECT_EQ(w.solution.counters.minor_iters, 6);
+        EXPECT_EQ(w.solution.counters.zero_motion_exhausted, 0);
+        EXPECT_EQ(w.solution.counters.band_closing_repicks, 1);
+    }
+}
