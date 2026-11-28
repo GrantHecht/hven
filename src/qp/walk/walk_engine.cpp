@@ -2642,9 +2642,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             while (kind != BlockKind::kNone) {
                 const bool is_ineq = kind == BlockKind::kIneq;
                 const bool moves = alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol;
-                // QPD R1a: with the closing flag held a moving step does not lock the exchange
-                // (the lock and the R-B unlock read the same value; known_dependent reads `moves`).
-                const bool moves_lock = moves && !seen.band.active;
+                // The exchange lock reads the point memory, which a moving step clears (QPD-A2:
+                // whether or not the closing flag holds).
+                const bool moves_lock = moves;
                 // A declined ride's first blocker was tested inside the ride.
                 detail::DepTest t = ride_first ? std::move(ride.test)
                                                : test_candidate(qp, ws, pass_view, is_ineq,
@@ -3184,12 +3184,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         if (eff_opts.independent_working_set) {
             if (alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol) {
                 if (seen.band.active) {
-                    // QPD R1a: the closing flag holds: this step may close a re-pick's residual
-                    // (ascent), so it does not retire the point memory.
+                    // QPD R1a: a flagged pass that moves (it may close a re-pick's residual). Its
+                    // lifetime unit is charged at the pass top; the point memory is per point and
+                    // clears as on any moving step (design amendment QPD-A2).
                     ++counters.band_closing_passes;
-                } else {
-                    pt_clear(seen); // the iterate moved
                 }
+                pt_clear(seen); // the iterate moved
             }
             if (xpick.found) {
                 // THE EXCHANGE: remove j, then the blocker joins below; no

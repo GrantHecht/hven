@@ -78,10 +78,8 @@ mut("M1a-5", "PassOverScan exact-min (no band in `next`)", WE,
     "        if (st != nullptr && st->pick_ratio && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
     "        if (false && st != nullptr && st->pick_ratio && !st->exhausted && st->budget > 0 &&\n            !(cap_at_unit && best > 1.0)) {",
     "RatioBand.PassOverUsesBand")
-mut("M1a-6", "a closing pass clears the point memory (suppression removed)", WE,
-    "                if (seen.band.active) {\n                    // QPD R1a: the closing flag holds",
-    "                if (false && seen.band.active) {\n                    // QPD R1a: the closing flag holds",
-    "", seam="QpdWalkSeam.ClosingFlagLifetime")
+# M1a-6 (a closing pass clears the point memory) is RETIRED by design amendment QPD-A2: it is now the
+# rule. Its inverse is M-A2-1 below.
 mut("M1a-7", "budget not enforced in the ratio test", WE,
     "        !band->state->exhausted && band->state->budget > 0 && kind != BlockKind::kNone &&\n",
     "        kind != BlockKind::kNone &&\n",
@@ -167,6 +165,10 @@ mut("M-A1-6", "a bound pick's floor is phi alone (its update rounding ignored)",
     "            note.eval = detail::band_bound_eval_error(bound, pick.slack);",
     "            note.eval = 0.0 * detail::band_bound_eval_error(bound, pick.slack);",
     "ClosingFloor.BoundUsesItsMagnitude")
+mut("M-A2-1", "a flagged moving step keeps the point memory (the suppression restored)", WE,
+    "                    ++counters.band_closing_passes;\n                }\n                pt_clear(seen); // the iterate moved",
+    "                    ++counters.band_closing_passes;\n                }\n                if (!seen.band.active) pt_clear(seen); // MUTANT",
+    "", seam="QpdWalkSeam.ClosingFlagLifetime")
 
 # ---- R1c -------------------------------------------------------------------------------------
 mut("M1c-1", "sigma = sigma_pick (the step is taken to the leaver's own ratio)", WE,

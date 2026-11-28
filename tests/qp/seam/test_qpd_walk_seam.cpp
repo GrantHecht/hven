@@ -48,11 +48,11 @@ Walk observed(const QpOptions &o, const detail::QpProblem &qp = qpd_closing_scen
 
 } // namespace
 
-// Killer of M1a-6 (the flag does not suppress the point-memory clear), M1a-9 (a bound re-pick is
+// Killer of M-A2-1 (the flag suppresses the point-memory clear again), M1a-9 (a bound re-pick is
 // not flagged) and the band_pass_end site (the event clear). The re-pick pass ends flagged with the
-// pin in the point memory; the flagged pass that moves keeps the memory (the flag suppresses the
-// clear a moving step would otherwise do) and, completing with alpha = 1, ends with the flag
-// cleared.
+// pin in the point memory (it entered at the new point, after the step's clear); the flagged pass
+// that moves clears the memory like any moving step (QPD-A2: the memory is per point) and,
+// completing with alpha = 1, ends with the flag cleared.
 TEST(QpdWalkSeam, ClosingFlagLifetime) {
     const Walk w = observed(qpd_closing_options(true));
     ASSERT_EQ(w.solution.status, QpStatus::kOptimal);
@@ -72,7 +72,7 @@ TEST(QpdWalkSeam, ClosingFlagLifetime) {
     const Record &closing = *passes[1];
     EXPECT_EQ(closing.block, detail::testing::QpWalkBlock::kNone);
     EXPECT_GT(closing.dx_inf, 0.0); // the step that closes the residual moves
-    EXPECT_GE(closing.pt_memory_end, 1) << "the flagged moving step must not clear the memory";
+    EXPECT_EQ(closing.pt_memory_end, 0) << "a flagged moving step clears the memory (QPD-A2)";
     EXPECT_EQ(closing.band_active_end, 0) << "the full step ends the flag";
     EXPECT_EQ(passes.size(), 2U);
 }
