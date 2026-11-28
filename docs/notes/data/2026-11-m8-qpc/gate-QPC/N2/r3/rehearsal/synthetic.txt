@@ -1,0 +1,13 @@
+PASS  both dnf_wall, no counters rows (real QPC-C1)              rc=0 (want 0)
+PASS  both dnf_wall, counters row on the arm side only           rc=1 (want 1)
+PASS  arm-only dnf_wall, corroborated (real QPC YORKNET)         rc=0 (want 0)
+PASS  arm-only dnf_wall, co-run row not superseded               rc=1 (want 1)
+PASS  H0-only dnf_wall, corroborated                             rc=1 (want 1)
+PASS  H0-only dnf_wall: YORKNET itself not a DIFF               
+PASS  H0-only dnf_wall, co-run row not superseded                rc=1 (want 1)
+PASS  counters rows lacking the QPC columns                      rc=1 (want 1)
+PASS  both dnf_wall, status disagrees                            rc=1 (want 1)
+PASS  empty arm store                                            rc=2 (want 2)
+PASS  missing arm store                                          rc=2 (want 2)
+PASS  a cell missing on the arm side                             rc=1 (want 1)
+REHEARSAL: 12/12 PASS
