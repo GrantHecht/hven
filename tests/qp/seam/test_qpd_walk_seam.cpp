@@ -137,7 +137,9 @@ TEST(QpdWalkSeam, BudgetExhaustsOnTheLedger) {
     }
     // QPD-A2: the flagged steps of passes 3, 5 and 7 move (dx 3e-9, 3e-9, 2.2e-8 > step_tol), so
     // their point memory clears; the zero-motion add / rank-repair cycle of row 4 then runs at
-    // passes 11-24 (it ran at 9-19 when v3.1 kept the memory through flagged moves).
+    // passes 11-24 (it ran at 9-19 when v3.1 kept the memory through flagged moves). These minors
+    // are a SNAPSHOT read off the walk's records under A2 (rider R5), not hand-derived; what the
+    // mutants M1a-19 / M1a-20 move -- the unit that exhausts -- is fixed by 2 (n + mi) = 24.
     ASSERT_EQ(row4.size(), 9U);
     const Index minors[] = {3, 7, 12, 14, 16, 18, 20, 22, 24};
     for (std::size_t k = 0; k < row4.size(); ++k) {
