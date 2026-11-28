@@ -176,4 +176,75 @@ inline hven::detail::QpProblem qpd_exhaustion_scenario() {
     return qpd_dense_qp(H, g, A, b, lo, up);
 }
 
+/// QPD-A2's exchange lock (killer of M-A2-2): a flagged pass that MOVES and meets a dependent
+/// blocker reads the exchange lock as `moves` -- off -- so its exchange may release a member that
+/// entered at the previous point. n = 4, me = 2, mi = 8. Found by the seeded random search of the
+/// S-1 killers (generator seed 13578; data copied bit-exact): with the band on (ratio band, either
+/// exchange band, either working-set algebra) the walk reaches kOptimal in 3 minors with one closing
+/// re-pick; with the lock restored to `moves && !band.active` the same walk ends kNumericalError.
+/// MEASURED (a snapshot characterization), not hand-derived.
+inline hven::detail::QpProblem qpd_moving_lock_scenario() {
+    hven::detail::QpProblem qp;
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(4, 4);
+    H.diagonal() << 0x1p+0, 0x1.47ae147ae147bp-7, 0x1p+0, 0x1.a36e2eb1c432dp-14;
+    qp.H = qpd_upper_from(H);
+    qp.g = Vec(4);
+    qp.g << 0x1.a80a7353990f2p+3, -0x1.7f3110129f313p-3, -0x1.4fe0b0c17f7aap+2, -0x1.5c39a491b0516p-5;
+    Eigen::MatrixXd E(2, 4);
+    E << -1, 1, 2, -1, //
+        0, 0, 1, 2;
+    qp.Ae = E.sparseView();
+    qp.be = Vec(2);
+    qp.be << 0x1.cp+2, 0x1p+2;
+    Eigen::MatrixXd A(8, 4);
+    A << 0, -2, 1, 2,                                                                       //
+        0, 0, 0, -1,                                                                        //
+        1, 0, 0, 2,                                                                         //
+        0, 0, 0x1.00003254e6e22p+0, 1,                                                      //
+        0, 2, -2, 0,                                                                        //
+        -0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-9, -0x1.0624dd2f1a9fcp-10, //
+        0, 0, 2, 0,                                                                         //
+        -0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-9, -0x1.0624dd2f1a9fcp-10;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec(8);
+    qp.bi << 0x1.51c51ce3718e1p-42, -0x1p+0, 0x1.faa7ab552a552p-41, 0x1.80003254e6e22p+1,
+        0x1.51c51ce3718e1p-40, 0x1.cac0831388113p-8, 0x1.00000000002a4p+2, 0x1.cac083126e979p-8;
+    qp.lower = Vec(4);
+    qp.lower << -0x1p+1, 0x0p+0, -0x1p+0, -1e30;
+    qp.upper = Vec(4);
+    qp.upper << -0x1.ffffffffffe3ep+0, 0x1p+2, 0x1p+1, 0x1p+2;
+    return qp;
+}
+
+/// QPD-A2's per-point memory (killer of M-A2-1 on the solve's exit): a member released at one
+/// point must not count as released at the next after a flagged pass moved. n = 4, me = 1, mi = 3.
+/// Found by the same seeded search (seed 24816; data bit-exact): with the band on the walk reaches
+/// kOptimal in 6 minors with one closing re-pick and no zero-motion exhaustion; with the point
+/// memory kept through flagged moving steps (v3.1's suppression) it ends kNumericalError on a
+/// zero-motion exhaustion in 4 minors -- the stale-lock failure of design section 2.1. MEASURED.
+inline hven::detail::QpProblem qpd_stale_memory_scenario() {
+    hven::detail::QpProblem qp;
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(4, 4);
+    H.diagonal() << 0x1.47ae147ae147bp-7, 0x1p+0, 0x1.0c6f7a0b5ed8dp-20, 0x1p+0;
+    qp.H = qpd_upper_from(H);
+    qp.g = Vec(4);
+    qp.g << 0x1.2f7236a7f3f61p-3, -0x1.2bb8b2e663a7ep+4, 0x1.b948406a50d0bp-6, -0x1.c79bcdf9a12b3p+0;
+    Eigen::MatrixXd E(1, 4);
+    E << 0, 2, 0, 1;
+    qp.Ae = E.sparseView();
+    qp.be = Vec::Constant(1, 0x1.4p+2);
+    Eigen::MatrixXd A(3, 4);
+    A << 0, -2, -2, 0, //
+        -1, 0, 1, 0,   //
+        -0x1.00068db8bac71p+0, -2, -1, 0;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec(3);
+    qp.bi << 0x0p+0, 0x0p+0, 0x1.a36e2edbf8e8dp-13;
+    qp.lower = Vec(4);
+    qp.lower << -0x1p+1, -1e30, -1e30, -0x1p+0;
+    qp.upper = Vec(4);
+    qp.upper << 0x1p+0, 0x1p+2, -0x1.ffffffffffe3ep+0, 0x1p+0;
+    return qp;
+}
+
 } // namespace hven::test_support

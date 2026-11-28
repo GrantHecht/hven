@@ -188,7 +188,11 @@ mut("M-A1-11", "the pass-over scan's bound note carries no evaluation-error term
 mut("M-A2-1", "a flagged moving step keeps the point memory (the suppression restored)", WE,
     "                    ++counters.band_closing_passes;\n                }\n                pt_clear(seen); // the iterate moved",
     "                    ++counters.band_closing_passes;\n                }\n                if (!seen.band.active) pt_clear(seen); // MUTANT",
-    "", seam="QpdWalkSeam.ClosingFlagLifetime")
+    "", seam="QpdWalkSeam.ClosingFlagLifetime:QpdWalkSeam.NoStaleExhaustion")
+mut("M-A2-2", "the exchange lock reads `moves && !band.active` again (a moving flagged pass keeps the lock)", WE,
+    "                const bool moves_lock = moves;\n",
+    "                const bool moves_lock = moves && !seen.band.active;\n",
+    "", seam="QpdWalkSeam.FlaggedMovingExchangeReadsMoves")
 
 # ---- rider R1 (the termination restatement: repair releases are bounded per solve) ------------
 mut("M-R1-1", "kRankRepairBudget one larger (a ninth dead-end repair per solve)", "include/hven/detail/qp/walk/walk_engine.h",
