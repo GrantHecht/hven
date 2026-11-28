@@ -895,6 +895,121 @@ TEST(RatioBand, ColumnCapsAndPick) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// QPD-A1: the closing floor rho > phi + the residual's evaluation error
+// ---------------------------------------------------------------------------------------------
+
+Vec v3(double a, double b, double c) {
+    Vec v(3);
+    v << a, b, c;
+    return v;
+}
+
+// One row a = (1, 0, 1) whose terms cancel at x = (-1e6, 0, 1e6) (a x = 0 exactly, sum |a||x| =
+// 2e6), b = 4 + rho; p = (4, 1, 0) gives the row rate 4 and pivot 4 / sqrt(2). The upper bound 1 of
+// x1 (p1 = 1) is the first pass's pick at alpha = 1 exactly; the row (ratio 1 + rho / 4, residual
+// rho, delta = kappa_H ftol 2e6 = 6.3e-7) is the band's. Its floor: phi = 16 eps (4 + rho + 4) =
+// 2.8e-14, eval = gamma_{nnz+2 = 4} (2e6 + 1 * 4) = 8.9e-10.
+struct FloorRow {
+    BandFixture f;
+    Vec x;
+    explicit FloorRow(double rho, const Vec &xx = v3(-1e6, 0.0, 1e6))
+        : f(3, {{v3(1.0, 0.0, 1.0), 4.0 + rho}}), x(xx) {
+        f.qp.upper(1) = 1.0;
+    }
+};
+
+// Returns the committed closing count of the band's re-pick of row 0 (ratio test or pass-over).
+Index floor_row_commit(double rho, const Vec &p, bool scan, const Vec &x = v3(-1e6, 0.0, 1e6)) {
+    FloorRow r(rho, x);
+    const Vec Aix = Vec::Zero(1); // a x = 0 exactly at both iterates used
+    const WorkingSet ws(3, 1);
+    QpCounters c;
+    const detail::BandCtx ctx = r.f.ctx(r.x);
+    if (scan) {
+        Access::Scan sc(r.f.qp, ws, r.x, Aix, p, &ctx, &c);
+        const auto a = Access::scan_next(sc, p, true);
+        EXPECT_EQ(a.kind, 1);
+        EXPECT_EQ(a.idx, 0);
+    } else {
+        const auto a = Access::ratio(r.f.qp, ws, r.x, Aix, p, true, c, &ctx);
+        EXPECT_EQ(a.kind, 1);
+        EXPECT_EQ(a.idx, 0);
+        EXPECT_EQ(a.alpha, 1.0); // H-min: the bound's ratio, bitwise
+    }
+    EXPECT_EQ(c.ratio_band_repicks, 1);
+    const Index budget0 = r.f.st.budget;
+    detail::band_commit(r.f.st, c, r.f.qp, ws, true, 0);
+    EXPECT_EQ(budget0 - r.f.st.budget, c.band_closing_repicks); // a unit iff closing
+    EXPECT_EQ(r.f.st.active, c.band_closing_repicks == 1);
+    return c.band_closing_repicks;
+}
+
+// M-A1-1 / M-A1-2 / M-A1-5 killer. rho = 2^-33 and 2^-31 exceed phi but sit under phi + eval: a
+// re-pick at the residual's own evaluation noise is not closing (no unit, no flag). 2^-31 = 4.7e-10
+// also separates gamma_{nnz+2} from a floor that drops the row's term count (gamma_2: 4.4e-10).
+// rho = 2^-28 = 3.7e-9 is past the floor: closing (a floor 16x too wide would miss it).
+TEST(ClosingFloor, RowNoiseIsNotClosing) {
+    const Vec p = v3(4.0, 1.0, 0.0);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -33), p, false), 0);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -31), p, false), 0);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -28), p, false), 1);
+}
+
+// M-A1-3 killer. The step term: at x = 0 the row's |a||x| is 0, but p = (1e6 + 4, 1, -1e6) gives
+// the rate 4 exactly with sum |a||p| = 2e6 + 4, so eval = gamma_4 (2e6 + 4) again: rho = 2^-33 is
+// noise. A floor without alpha * sum |a||p| would call it closing.
+TEST(ClosingFloor, StepTermCounts) {
+    const Vec p = v3(1e6 + 4.0, 1.0, -1e6);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -33), p, false, Vec::Zero(3)), 0);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -28), p, false, Vec::Zero(3)), 1);
+}
+
+// M-A1-4 killer. The pass-over scan's note carries the same floor.
+TEST(ClosingFloor, PassOverScanFloor) {
+    const Vec p = v3(4.0, 1.0, 0.0);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -33), p, true), 0);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -28), p, true), 1);
+}
+
+// M-A1-6 killer. A bound pick: slack = upper - x1 is one exact subtraction, but the step's update
+// of x1 = 1e6 rounds at gamma_2 (|bound| + slack) = 2.2e-10. Row 0 (a = (1, 0), b = 0.01, rate
+// 0.01) is the first pass's pick at alpha = 1; the upper bound 1e6 + 1 + rho of x1 (p1 = 1, pivot
+// 1) is the band's. Working row 1 (a = (0, 1)) is in x1's column, so a closing pin tracks it.
+Index floor_bound_commit(double rho) {
+    BandFixture f(2, {{v2(1.0, 0.0), 0.01}, {v2(0.0, 1.0), 2e6}});
+    f.qp.upper(1) = 1e6 + 1.0 + rho;
+    const Vec x = v2(0.0, 1e6);
+    const Vec Aix = v2(0.0, 1e6);
+    const Vec p = v2(0.01, 1.0);
+    WorkingSet ws(2, 2);
+    ws.add_ineq(1);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    const auto a = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+    EXPECT_EQ(a.kind, 2);
+    EXPECT_EQ(a.idx, 1);
+    EXPECT_EQ(a.alpha, 1.0);
+    detail::band_commit(f.st, c, f.qp, ws, false, 1);
+    EXPECT_EQ(c.band_pin_shift_admits, c.band_closing_repicks);
+    return c.band_closing_repicks;
+}
+
+TEST(ClosingFloor, BoundUsesItsMagnitude) {
+    EXPECT_EQ(floor_bound_commit(std::ldexp(1.0, -33)), 0); // 1.2e-10 <= phi + 2.2e-10
+    EXPECT_EQ(floor_bound_commit(std::ldexp(1.0, -30)), 1); // 9.3e-10: closing
+}
+
+// The helper itself, at hand values (kills an off-by-one in the term count).
+TEST(ClosingFloor, HelperValues) {
+    const double u = 0.5 * std::numeric_limits<double>::epsilon();
+    EXPECT_EQ(detail::band_gamma(4.0), 4.0 * u / (1.0 - 4.0 * u));
+    EXPECT_EQ(detail::band_row_eval_error(2, 2e6, 1.0, 4.0),
+              detail::band_gamma(4.0) * (2e6 + 4.0) + 4.0 * std::numeric_limits<double>::min());
+    EXPECT_EQ(detail::band_bound_eval_error(-3.0, 1.0),
+              detail::band_gamma(2.0) * 4.0 + 2.0 * std::numeric_limits<double>::min());
+}
+
+// ---------------------------------------------------------------------------------------------
 // R1c: the exchange band
 // ---------------------------------------------------------------------------------------------
 
