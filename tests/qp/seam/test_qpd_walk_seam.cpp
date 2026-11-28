@@ -131,20 +131,24 @@ TEST(QpdWalkSeam, BudgetExhaustsOnTheLedger) {
     std::vector<const Record *> row4;
     for (const Record &r : w.records) {
         if (r.action == detail::testing::QpWalkAction::kAdd &&
-            r.block == detail::testing::QpWalkBlock::kIneq && r.block_index == 4 && r.minor <= 19) {
+            r.block == detail::testing::QpWalkBlock::kIneq && r.block_index == 4 && r.minor <= 24) {
             row4.push_back(&r);
         }
     }
-    ASSERT_EQ(row4.size(), 7U);
-    const Index minors[] = {3, 9, 11, 13, 15, 17, 19};
+    // QPD-A2: the flagged steps of passes 3, 5 and 7 move (dx 3e-9, 3e-9, 2.2e-8 > step_tol), so
+    // their point memory clears; the zero-motion add / rank-repair cycle of row 4 then runs at
+    // passes 11-24 (it ran at 9-19 when v3.1 kept the memory through flagged moves).
+    ASSERT_EQ(row4.size(), 9U);
+    const Index minors[] = {3, 7, 12, 14, 16, 18, 20, 22, 24};
     for (std::size_t k = 0; k < row4.size(); ++k) {
         EXPECT_EQ(row4[k]->minor, minors[k]);
         EXPECT_EQ(row4[k]->band_active_end, k + 1 < row4.size() ? 1 : 0) << "add " << k;
     }
     for (const Record &r : w.records) {
-        if (r.minor > 19 && r.band_active_end >= 0) {
+        if (r.minor > 24 && r.band_active_end >= 0) {
             EXPECT_EQ(r.band_active_end, 0)
                 << "minor " << r.minor << ": exhausted means never flagged again";
         }
     }
 }
+
