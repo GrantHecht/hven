@@ -1003,14 +1003,30 @@ TEST(ClosingFloor, BoundUsesItsMagnitude) {
     EXPECT_EQ(floor_bound_commit(std::ldexp(1.0, -30)), 1); // 9.3e-10: closing
 }
 
-// The helper itself, at hand values (kills an off-by-one in the term count).
+// The helpers against hand literals, not against their own formula (kills an off-by-one in a term
+// count). gamma_2 = 2u / (1 - 2u) = 0x1.0000000000001p-52, gamma_4 = 0x1.0000000000002p-51, gamma_6 =
+// 0x1.8000000000005p-51 (binary64 roundings, checked offline). Everything with a relative part is
+// compared to relative 1e-14 (fast-math may move the last bit); a wrong term count moves it by 1/3+.
 TEST(ClosingFloor, HelperValues) {
-    const double u = 0.5 * std::numeric_limits<double>::epsilon();
-    EXPECT_EQ(detail::band_gamma(4.0), 4.0 * u / (1.0 - 4.0 * u));
-    EXPECT_EQ(detail::band_row_eval_error(2, 2e6, 1.0, 4.0),
-              detail::band_gamma(4.0) * (2e6 + 4.0) + 4.0 * std::numeric_limits<double>::min());
-    EXPECT_EQ(detail::band_bound_eval_error(-3.0, 1.0),
-              detail::band_gamma(2.0) * 4.0 + 2.0 * std::numeric_limits<double>::min());
+    constexpr double kMin = std::numeric_limits<double>::min();
+    EXPECT_NEAR(detail::band_gamma(2.0), 0x1.0000000000001p-52, 1e-14 * 0x1p-52);
+    EXPECT_NEAR(detail::band_gamma(4.0), 0x1.0000000000002p-51, 1e-14 * 0x1p-51);
+    EXPECT_NEAR(detail::band_gamma(6.0), 0x1.8000000000005p-51, 1e-14 * 0x1p-51);
+    // nnz = 2: gamma_4 (2e6 + 1 * 4) (1 + gamma_14); absolute 2 (1 + 1) (4 + 4 * 2 + 3) DBL_MIN.
+    const double row = detail::band_row_eval_error(2, 2e6, 1.0, 4.0, 2.0);
+    const double row_hand = 0x1.0000000000002p-51 * 2000004.0 * (1.0 + 14.0 * 0x1p-53) + 60.0 * kMin;
+    EXPECT_NEAR(row, row_hand, 1e-14 * row_hand);
+    // nnz = 4: gamma_6 (both magnitudes); a different term count moves it by a third or more.
+    const double row4 = detail::band_row_eval_error(4, 1.0, 0.5, 2.0, 4.0);
+    const double row4_hand = 0x1.8000000000005p-51 * 2.0;
+    EXPECT_NEAR(row4, row4_hand, 1e-14 * row4_hand);
+    // gamma_2 (|-3| + 1) (1 + gamma_8); absolute 4 (4 + 1) DBL_MIN.
+    const double bnd = detail::band_bound_eval_error(-3.0, 1.0, 1.0);
+    const double bnd_hand = 0x1.0000000000001p-52 * 4.0;
+    EXPECT_NEAR(bnd, bnd_hand, 1e-14 * bnd_hand);
+    // The absolute (flush-to-zero) parts alone, at zero magnitudes: exact multiples of DBL_MIN.
+    EXPECT_EQ(detail::band_row_eval_error(3, 0.0, 0.5, 0.0, 2.5), 2.0 * 1.5 * (6.0 + 10.0 + 3.0) * kMin);
+    EXPECT_EQ(detail::band_bound_eval_error(0.0, 0.0, 0.5), 4.0 * 4.5 * kMin);
 }
 
 // ---------------------------------------------------------------------------------------------

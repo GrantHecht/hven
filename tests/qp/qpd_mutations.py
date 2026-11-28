@@ -146,24 +146,24 @@ mut("M-A1-1", "closing floor is phi alone (the evaluation-error term ignored)", 
     "        !(last.rho > last.phi)) {",
     "ClosingFloor.RowNoiseIsNotClosing:ClosingFloor.BoundUsesItsMagnitude")
 mut("M-A1-2", "the row's term count dropped from the floor (gamma_2 instead of gamma_{nnz+2})", "include/hven/detail/qp/walk/degeneracy_band.h",
-    "    const double k = static_cast<double>(nnz) + 2.0;",
-    "    const double k = 0.0 * static_cast<double>(nnz) + 2.0;",
+    "    return band_gamma(kn + 2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
+    "    return band_gamma(2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
     "ClosingFloor.RowNoiseIsNotClosing:ClosingFloor.HelperValues")
 mut("M-A1-3", "the step term alpha * sum |a||p| dropped from the row floor", "include/hven/detail/qp/walk/degeneracy_band.h",
-    "    return band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();",
-    "    return band_gamma(k) * (abs_ax + 0.0 * alpha * abs_ap) + k * std::numeric_limits<double>::min();",
+    "    return band_gamma(kn + 2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
+    "    return band_gamma(kn + 2.0) * (abs_ax + 0.0 * alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
     "ClosingFloor.StepTermCounts")
 mut("M-A1-4", "the pass-over scan's note carries no evaluation-error term", WE,
     "            if (&pick != &c) {\n                // QPD-A1",
     "            if (false && &pick != &c) {\n                // QPD-A1",
     "ClosingFloor.PassOverScanFloor")
 mut("M-A1-5", "floor 16x too wide", "include/hven/detail/qp/walk/degeneracy_band.h",
-    "    return band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();",
-    "    return 16.0 * band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();",
+    "    return band_gamma(kn + 2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
+    "    return 16.0 * band_gamma(kn + 2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
     "ClosingFloor.RowNoiseIsNotClosing")
 mut("M-A1-6", "a bound pick's floor is phi alone (its update rounding ignored)", WE,
-    "            note.eval = detail::band_bound_eval_error(bound, pick.slack);",
-    "            note.eval = 0.0 * detail::band_bound_eval_error(bound, pick.slack);",
+    "            note.eval = detail::band_bound_eval_error(bound, pick.slack, alpha_min);",
+    "            note.eval = 0.0 * detail::band_bound_eval_error(bound, pick.slack, alpha_min);",
     "ClosingFloor.BoundUsesItsMagnitude")
 mut("M-A2-1", "a flagged moving step keeps the point memory (the suppression restored)", WE,
     "                    ++counters.band_closing_passes;\n                }\n                pt_clear(seen); // the iterate moved",
