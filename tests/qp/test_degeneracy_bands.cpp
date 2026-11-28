@@ -38,6 +38,8 @@ namespace {
 
 using hven::test_support::qpd_closing_options;
 using hven::test_support::qpd_closing_scenario;
+using hven::test_support::qpd_exhaustion_scenario;
+using hven::test_support::qpd_refused_closing_scenario;
 using hven::test_support::qpd_upper_from;
 
 SpMatRM upper_from(const Eigen::MatrixXd &full) { return qpd_upper_from(full); }
@@ -737,6 +739,49 @@ TEST(RatioBand, NoteSurvivesLaterDecisions) {
     // The note is consumed by the commit: committing the same blocker again charges nothing.
     detail::band_commit(f.st, c, f.qp, ws, true, 1);
     EXPECT_EQ(c.band_closing_repicks, 1);
+}
+
+// S-1 (C620) site B1, in the engine: a closing commit after THE REFUSED-BLOCKER EXCHANGE. Killer
+// of M1a-18 (the restore drops the pass's notes) and, at engine level, of M1a-13 (band_commit reads
+// only the pass's latest note): either way the restored row's commit finds no re-pick note and the
+// second closing commit disappears. The walk and the hand-derived re-pick: qpd_scenarios.h.
+TEST(RatioBand, RefusedRestoreClosingCommit) {
+    const QpProblem qp = qpd_refused_closing_scenario();
+    const QpSolution off = QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    EXPECT_EQ(off.status, QpStatus::kOptimal);
+    EXPECT_EQ(off.counters.ratio_band_repicks, 0);
+    EXPECT_EQ(off.counters.band_closing_repicks, 0);
+    QpOptions o;
+    o.degeneracy_ratio_band = true;
+    const QpSolution on = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    EXPECT_EQ(on.status, QpStatus::kOptimal);
+    // The route to the site (each counter is a precondition the walk must meet on the way).
+    EXPECT_EQ(on.counters.dep_known_dependent_refusals, 3);
+    EXPECT_EQ(on.counters.rank_repair_misses, 1);
+    ASSERT_EQ(on.counters.dep_refused_exchanges, 1);
+    // The site: the restored row's commit is the second closing commit.
+    EXPECT_EQ(on.counters.band_closing_repicks, 2);
+    EXPECT_EQ(on.counters.band_budget_exhausted, 0);
+}
+
+// S-1 (C620): the lifetime budget exhausted in the engine (until now reached once on the corpus,
+// STEENBRE). Killer of M1a-19 (the engine does not start the budget at kBandBudget = 2 (n + mi))
+// and M1a-20 (kBandBudget off by one unit): the hand ledger in qpd_scenarios.h puts the 24th unit
+// on pass 19's commit -- 16 flagged-pass units + 7 closing units + the exhausting one.
+TEST(RatioBand, EngineBudgetExhaustion) {
+    const QpProblem qp = qpd_exhaustion_scenario();
+    QpOptions o;
+    o.degeneracy_ratio_band = true;
+    const QpSolution on = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    EXPECT_EQ(on.counters.band_budget_exhausted, 1);
+    EXPECT_EQ(on.counters.band_flag_extra_passes, 16);
+    EXPECT_EQ(on.counters.band_closing_repicks, 7);
+    EXPECT_EQ(on.counters.band_flag_extra_passes + on.counters.band_closing_repicks + 1,
+              detail::band_budget(qp.n(), qp.mi()));
+    EXPECT_EQ(detail::band_budget(qp.n(), qp.mi()), 24);
+    const QpSolution off = QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    EXPECT_EQ(off.status, on.status); // kNumericalError either way: the fixture is about the budget
+    EXPECT_EQ(off.counters.band_budget_exhausted, 0);
 }
 
 // M1a-15 killer (B2, amendment to design v3.1 section 2.1). Tracked members that left W are pruned

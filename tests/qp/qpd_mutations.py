@@ -106,7 +106,8 @@ mut("M1a-11", "lifetime bound not charged to flagged passes", WE,
 mut("M1a-13", "band_commit reads only the pass's latest note (B1: restores commit an earlier blocker)", WE,
     "    for (std::size_t k = st.notes.size(); k-- > 0;) {",
     "    for (std::size_t k = st.notes.size(); k-- > st.notes.size() - 1;) {",
-    "RatioBand.NoteSurvivesLaterDecisions")
+    "RatioBand.NoteSurvivesLaterDecisions:RatioBand.RefusedRestoreClosingCommit",
+    seam="QpdWalkSeam.RefusedRestoreEndsFlagged")
 mut("M1a-13b", "band_commit consumes only the latest note of the committed blocker (a duplicate note charges a second commit)", WE,
     "    if (found) {\n        st.notes.erase(std::remove_if(",
     "    if (false && found) {\n        st.notes.erase(std::remove_if(",
@@ -127,6 +128,19 @@ mut("M1a-17", "band_pass_end never told the step was full (the event clear is de
     "detail::band_pass_end(seen.band, ws, band_flagged_in, !ride_blocked && alpha >= 1.0);",
     "detail::band_pass_end(seen.band, ws, band_flagged_in, false);",
     "", seam="QpdWalkSeam.ClosingFlagLifetime")
+
+mut("M1a-18", "the refused-blocker restore drops the pass's notes (its commit cannot see the ratio test's re-pick)", WE,
+    "                    xpick = std::move(fx);\n                    add_exit = AddExit::kNone;\n                    ++counters.dep_refused_exchanges;\n",
+    "                    xpick = std::move(fx);\n                    add_exit = AddExit::kNone;\n                    ++counters.dep_refused_exchanges;\n                    seen.band.notes.clear();\n",
+    "RatioBand.RefusedRestoreClosingCommit", seam="QpdWalkSeam.RefusedRestoreEndsFlagged")
+mut("M1a-19", "the engine starts the lifetime budget at twice kBandBudget", WE,
+    "        seen.band.budget = detail::band_budget(n, mi);",
+    "        seen.band.budget = 2 * detail::band_budget(n, mi);",
+    "RatioBand.EngineBudgetExhaustion", seam="QpdWalkSeam.BudgetExhaustsOnTheLedger")
+mut("M1a-20", "kBandBudget one unit larger than 2 (n + mi)", "include/hven/detail/qp/walk/degeneracy_band.h",
+    "inline Index band_budget(Index n, Index mi) { return 2 * (n + mi); }",
+    "inline Index band_budget(Index n, Index mi) { return 2 * (n + mi) + 1; }",
+    "RatioBand.EngineBudgetExhaustion", seam="QpdWalkSeam.BudgetExhaustsOnTheLedger")
 
 # ---- R1c -------------------------------------------------------------------------------------
 mut("M1c-1", "sigma = sigma_pick (the step is taken to the leaver's own ratio)", WE,
