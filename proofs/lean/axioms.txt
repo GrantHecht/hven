@@ -1,0 +1,8 @@
+'QpdProofs.accum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpdProofs.floor_compose' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpdProofs.step_decreases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpdProofs.step_wf' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpdProofs.B_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpdProofs.zero_motion_decreases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpdProofs.l1_premise_fails' depends on axioms: [propext, Classical.choice, Quot.sound]
+'QpdProofs.free_repick_not_reentry' depends on axioms: [propext, Classical.choice, Quot.sound]
