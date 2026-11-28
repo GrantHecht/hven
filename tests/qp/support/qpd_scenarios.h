@@ -63,4 +63,112 @@ inline QpOptions qpd_closing_options(bool band) {
     return o;
 }
 
+/// Fills a QP with no equality rows from dense data (H upper triangle taken; +-1e30 bounds absent).
+inline hven::detail::QpProblem qpd_dense_qp(const Eigen::MatrixXd &H, const Vec &g,
+                                            const Eigen::MatrixXd &A, const Vec &b, const Vec &lo,
+                                            const Vec &up) {
+    hven::detail::QpProblem qp;
+    qp.H = qpd_upper_from(H);
+    qp.g = g;
+    qp.Ae.resize(0, H.rows());
+    qp.be = Vec(0);
+    qp.Ai = A.sparseView();
+    qp.bi = b;
+    qp.lower = lo;
+    qp.upper = up;
+    return qp;
+}
+
+/// THE REFUSED-BLOCKER RESTORE'S CLOSING COMMIT (design v3.1 2.1.4 with C618's B1: the restore
+/// commits the sequence's FIRST blocker, whose ratio-test note a later pass-over decision must not
+/// displace). n = 6, mi = 5, cold start, R1a on. Found by a seeded random search over small
+/// degenerate QPs (scratch, never committed: seed 161890 of 200k; 1 hit) and kept verbatim.
+///
+/// The closing re-pick, by hand. Row 0 is 2 x1 <= 3e-13 and x1 has the upper bound 0: the same
+/// constraint twice, the row 1.5e-13 looser. At an iterate with x1 = 0 moving up (p1 > 0) the bound
+/// has slack 0 and ratio 0 (the first pass's pick, j_min); the row has slack 3e-13 -> rho = 3e-13
+/// <= delta_0 = kappa_H ftol max(1, |b|, ||a||_1 ||x||inf) (>= 3.16e-13), so it is in the near-tie
+/// set. Both pivots are p1 (the row's rate 2 p1 over ||a||_2 = 2; the bound's |p1|): the pivot band
+/// holds both and the fixed key (rows before bounds) picks the ROW, a re-pick whose residual 3e-13
+/// exceeds its rounding floor phi(3e-13, 0) = 16 eps 3e-13 ~ 1e-27: a closing re-pick tracking row
+/// 0.
+///
+/// The walk as the seam records show it (minor: action): 0-2 zero-motion bound adds; 3 add of
+/// row 0 by that re-pick, ending FLAGGED (closing commit 1); 4 border retreat; 5 dead-end rank
+/// repair (releases row 0, the only release that lets row 0 block again at this point); 6 add of
+/// the bound x1 (zero motion), ending unflagged (row 0 left W: pruned); 7 a second rank repair; 8
+/// add of row 0 at zero motion, ending FLAGGED; 9 a flagged blocked step; 10 the full step that
+/// clears the flag; then drops and adds to kOptimal at 18 minors. The solve's counters say what the
+/// records cannot: dep_known_dependent_refusals 3, rank_repair_misses 1, dep_refused_exchanges 1
+/// (the only route by which a refused row joins W) and band_closing_repicks 2 (passes 3 and 8). So
+/// pass 8's add of row 0 is THE REFUSED-BLOCKER EXCHANGE restoring row 0 at its own zero-motion
+/// step, and its commit is closing because it finds the ratio test's note for row 0 although the
+/// pass-over decided later blockers after it (B1). Which pass carries each of the 3 refusals is not
+/// recorded; the refused exchange can only follow a refusal on its own pass.
+inline hven::detail::QpProblem qpd_refused_closing_scenario() {
+    Eigen::MatrixXd H(6, 6);
+    H << 0.11, -0.10000000000000001, 0, 0, 0, -0.10000000000000001, //
+        0, 0.10000100000000001, 0, 0, 0, 0.10000000000000001,       //
+        0, 0, 0.01, 0, 0, 0,                                        //
+        0, 0, 0, 0.01, 0, 0,                                        //
+        0, 0, 0, 0, 1, 0,                                           //
+        0, 0, 0, 0, 0, 0.10000100000000001;
+    Vec g(6);
+    g << -2.38685642290775, 2.3197424418934158, -0.12432260893166641, -0.015293261876462861,
+        10.022424696477589, 2.3047074558520801;
+    Eigen::MatrixXd A(5, 6);
+    A << 0, 2, 0, 0, 0, 0,                  //
+        0, 0, -2, -2, 0, 2,                 //
+        -2, 2, 2, 0, 0, 0,                  //
+        -4, 4.0000999999999998, 4, 0, 0, 0, //
+        2, 1, 2, 2, 2, 0;
+    Vec b(5);
+    b << 2.9999999999999998e-13, 8.0000000000003002, -3.9999999999999001, -8, -6;
+    Vec lo(6);
+    lo << -1e30, -3, -3, -1e30, -2, 1;
+    Vec up(6);
+    up << 1e30, 0, -1, -2, 1, 2;
+    return qpd_dense_qp(H, g, A, b, lo, up);
+}
+
+/// THE LIFETIME BUDGET EXHAUSTED IN THE ENGINE (design v3.1 2.1.4). n = 3, mi = 9: kBandBudget =
+/// 2 (n + mi) = 24. Cold start, R1a on, border algebra. Found by the same scratch search (seed
+/// 23513; 8 exhausting solves of 800k) and kept verbatim. Row 4 is -3e-6 x0 <= 1e-13: a tiny row
+/// 1e-13 off the point. Each time it blocks it is re-picked over a zero-ratio candidate with that
+/// residual (closing), and the dead-end rank repair releases it again at the same point -- a
+/// zero-motion add / release cycle that only the lifetime bound ends.
+///
+/// The ledger, by hand from the records: pass 3 is closing commit 1 (row 4; flag on); passes 4 to
+/// 19 each enter flagged and spend one unit at their top (16 units: band_flag_extra_passes); the
+/// closing commits are passes 3, 5, 9, 11, 13, 15, 17 (7 units: band_closing_repicks). 16 + 7 = 23,
+/// so the 24th unit is pass 19's own commit of row 4 -- it exhausts the budget instead of flagging:
+/// pass 19 ends UNFLAGGED with band_budget_exhausted = 1, and every later pick is production's.
+/// The walk ends kNumericalError (as it does with R1a off).
+inline hven::detail::QpProblem qpd_exhaustion_scenario() {
+    Eigen::MatrixXd H(3, 3);
+    H << 9.9999999999999995e-07, 0, 0,               //
+        0, 1.1000000000000001, -0.10000000000000001, //
+        0, 0, 0.11;
+    Vec g(3);
+    g << 0.027915947653748118, -13.526559981685628, 0.8558415035385607;
+    Eigen::MatrixXd A(9, 3);
+    A << 1, 1, 0,                      //
+        0, 0, 2,                       //
+        0, 0, -2,                      //
+        0, -1, 0,                      //
+        -3.0000000000000001e-06, 0, 0, //
+        1.000003, 1, 2,                //
+        1, 1, 6,                       //
+        0.001, 0.001, 0,               //
+        -0.0001, 0, 0;
+    Vec b(9);
+    b << 1.0000000000010001, -3.9999999999996998, 4, -0.99999999999970002, 1e-13,
+        -2.9999999999960001, -10.9999999999976, 0.001, 2.9999999999999998e-13;
+    Vec lo(3);
+    lo << -1e30, 0, -2;
+    Vec up(3);
+    up << 2, 1e30, 1e30;
+    return qpd_dense_qp(H, g, A, b, lo, up);
+}
+
 } // namespace hven::test_support

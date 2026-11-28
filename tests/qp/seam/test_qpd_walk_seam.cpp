@@ -25,6 +25,8 @@ using Obs = hven::detail::testing::QpWalkObserver;
 using Record = hven::detail::testing::QpWalkMinorRecord;
 using hven::test_support::qpd_closing_options;
 using hven::test_support::qpd_closing_scenario;
+using hven::test_support::qpd_exhaustion_scenario;
+using hven::test_support::qpd_refused_closing_scenario;
 
 namespace {
 
@@ -33,12 +35,11 @@ struct Walk {
     std::vector<Record> records;
 };
 
-Walk observed(const QpOptions &o) {
+Walk observed(const QpOptions &o, const detail::QpProblem &qp = qpd_closing_scenario()) {
     Obs::reset();
     Obs::active = true;
     Walk w;
-    w.solution =
-        detail::QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qpd_closing_scenario());
+    w.solution = detail::QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
     w.records = Obs::records;
     Obs::active = false;
     Obs::reset();
@@ -82,6 +83,68 @@ TEST(QpdWalkSeam, FlagOffWhenOptionOff) {
     for (const Record &r : w.records) {
         if (r.band_active_end >= 0) {
             EXPECT_EQ(r.band_active_end, 0);
+        }
+    }
+}
+
+// S-1 (C620) site B1 on the walk's own records (qpd_refused_closing_scenario, qpd_scenarios.h): the
+// two adds of row 0 -- the ordinary closing re-pick (minor 3) and THE REFUSED-BLOCKER EXCHANGE's
+// restore of it (minor 8) -- each end FLAGGED; the pass between them (the bound x1, minor 6) ends
+// unflagged. Killer of M1a-18 and M1a-13: without the note the restore's commit sets nothing and
+// minor 8 ends unflagged.
+TEST(QpdWalkSeam, RefusedRestoreEndsFlagged) {
+    QpOptions o;
+    o.degeneracy_ratio_band = true;
+    const Walk w = observed(o, qpd_refused_closing_scenario());
+    ASSERT_EQ(w.solution.status, QpStatus::kOptimal);
+    ASSERT_EQ(w.solution.counters.dep_refused_exchanges, 1);
+    std::vector<const Record *> row0;
+    Index repairs_between = 0;
+    for (const Record &r : w.records) {
+        if (r.action == detail::testing::QpWalkAction::kAdd &&
+            r.block == detail::testing::QpWalkBlock::kIneq && r.block_index == 0) {
+            row0.push_back(&r);
+        }
+        if (row0.size() == 1 && r.action == detail::testing::QpWalkAction::kRankRepair) {
+            ++repairs_between;
+        }
+    }
+    ASSERT_EQ(row0.size(), 2U);
+    EXPECT_EQ(row0[0]->minor, 3);
+    EXPECT_EQ(row0[1]->minor, 8);
+    EXPECT_EQ(repairs_between, 2); // released by the first repair; the second is the miss
+    EXPECT_EQ(row0[0]->band_active_end, 1);
+    EXPECT_EQ(row0[1]->dx_inf, 0.0) << "the restore takes the refused row's own zero-motion step";
+    EXPECT_EQ(row0[1]->band_active_end, 1) << "the restore's commit is a closing commit";
+}
+
+// S-1 (C620): the lifetime budget runs out in the engine (qpd_exhaustion_scenario's ledger). Row 4
+// is added seven times at the start of the walk (minors 3, 9, 11, 13, 15, 17, 19); the first six
+// adds end flagged and the seventh -- the 24th unit, 2 (n + mi) with n = 3, mi = 9 -- exhausts the
+// budget, so it ends unflagged and no later pass is flagged. Killer of M1a-19 and M1a-20 (a larger
+// budget leaves minor 19 flagged).
+TEST(QpdWalkSeam, BudgetExhaustsOnTheLedger) {
+    QpOptions o;
+    o.degeneracy_ratio_band = true;
+    const Walk w = observed(o, qpd_exhaustion_scenario());
+    EXPECT_EQ(w.solution.counters.band_budget_exhausted, 1);
+    std::vector<const Record *> row4;
+    for (const Record &r : w.records) {
+        if (r.action == detail::testing::QpWalkAction::kAdd &&
+            r.block == detail::testing::QpWalkBlock::kIneq && r.block_index == 4 && r.minor <= 19) {
+            row4.push_back(&r);
+        }
+    }
+    ASSERT_EQ(row4.size(), 7U);
+    const Index minors[] = {3, 9, 11, 13, 15, 17, 19};
+    for (std::size_t k = 0; k < row4.size(); ++k) {
+        EXPECT_EQ(row4[k]->minor, minors[k]);
+        EXPECT_EQ(row4[k]->band_active_end, k + 1 < row4.size() ? 1 : 0) << "add " << k;
+    }
+    for (const Record &r : w.records) {
+        if (r.minor > 19 && r.band_active_end >= 0) {
+            EXPECT_EQ(r.band_active_end, 0)
+                << "minor " << r.minor << ": exhausted means never flagged again";
         }
     }
 }
