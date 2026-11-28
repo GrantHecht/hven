@@ -170,6 +170,12 @@ mut("M-A2-1", "a flagged moving step keeps the point memory (the suppression res
     "                    ++counters.band_closing_passes;\n                }\n                if (!seen.band.active) pt_clear(seen); // MUTANT",
     "", seam="QpdWalkSeam.ClosingFlagLifetime")
 
+# ---- rider R1 (the termination restatement: repair releases are bounded per solve) ------------
+mut("M-R1-1", "kRankRepairBudget one larger (a ninth dead-end repair per solve)", "include/hven/detail/qp/walk/walk_engine.h",
+    "constexpr Index kRankRepairBudget = 8;",
+    "constexpr Index kRankRepairBudget = 9;",
+    "", seam="QpdWalkSeam.R1FreeRepickExitsLikeItsBilledTwin")
+
 # ---- R1c -------------------------------------------------------------------------------------
 mut("M1c-1", "sigma = sigma_pick (the step is taken to the leaver's own ratio)", WE,
     "    out.e = residual(c);\n",
