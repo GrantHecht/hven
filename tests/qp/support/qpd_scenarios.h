@@ -138,11 +138,16 @@ inline hven::detail::QpProblem qpd_refused_closing_scenario() {
 /// residual (closing), and the dead-end rank repair releases it again at the same point -- a
 /// zero-motion add / release cycle that only the lifetime bound ends.
 ///
-/// The ledger, by hand from the records: pass 3 is closing commit 1 (row 4; flag on); passes 4 to
-/// 19 each enter flagged and spend one unit at their top (16 units: band_flag_extra_passes); the
-/// closing commits are passes 3, 5, 9, 11, 13, 15, 17 (7 units: band_closing_repicks). 16 + 7 = 23,
-/// so the 24th unit is pass 19's own commit of row 4 -- it exhausts the budget instead of flagging:
-/// pass 19 ends UNFLAGGED with band_budget_exhausted = 1, and every later pick is production's.
+/// The ledger under QPD-A2 (point memory per point), from the records: pass 3 is closing commit 1
+/// (row 4; flag on) and its flagged step moves (dx 3e-9 > step_tol), as do passes 5 and 7 -- each
+/// clears the point memory. Passes 4-10 enter flagged with a tracked member in W (7 units); the
+/// zero-motion cycle then alternates a rank repair (passes 11, 13, ..., 23: each enters flagged, 7
+/// units, and releases row 4) with the re-add of row 4 (passes 12, ..., 24: the top prune clears the
+/// flag for free, the add is a new closing commit). Closing commits: row 4 at passes 3, 7, 12, 14,
+/// 16, 18, 20, 22 and (inferred from the counter, the add that keeps the flag across pass 7's top)
+/// row 0 at pass 5: 9 units. 14 + 9 = 23, so the 24th unit is pass 24's own commit of row 4 -- it
+/// exhausts the budget instead of flagging: pass 24 ends UNFLAGGED with band_budget_exhausted = 1,
+/// and every later pick is production's. (Under v3.1's suppression the cycle ran at 9-19: 16 + 7.)
 /// The walk ends kNumericalError (as it does with R1a off).
 inline hven::detail::QpProblem qpd_exhaustion_scenario() {
     Eigen::MatrixXd H(3, 3);

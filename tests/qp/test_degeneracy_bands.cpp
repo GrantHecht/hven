@@ -767,15 +767,16 @@ TEST(RatioBand, RefusedRestoreClosingCommit) {
 // S-1 (C620): the lifetime budget exhausted in the engine (until now reached once on the corpus,
 // STEENBRE). Killer of M1a-19 (the engine does not start the budget at kBandBudget = 2 (n + mi))
 // and M1a-20 (kBandBudget off by one unit): the hand ledger in qpd_scenarios.h puts the 24th unit
-// on pass 19's commit -- 16 flagged-pass units + 7 closing units + the exhausting one.
+// on pass 24's commit -- 14 flagged-pass units + 9 closing units + the exhausting one (re-derived
+// under QPD-A2 from the walk's records; under v3.1's memory suppression it was 16 + 7 at pass 19).
 TEST(RatioBand, EngineBudgetExhaustion) {
     const QpProblem qp = qpd_exhaustion_scenario();
     QpOptions o;
     o.degeneracy_ratio_band = true;
     const QpSolution on = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
     EXPECT_EQ(on.counters.band_budget_exhausted, 1);
-    EXPECT_EQ(on.counters.band_flag_extra_passes, 16);
-    EXPECT_EQ(on.counters.band_closing_repicks, 7);
+    EXPECT_EQ(on.counters.band_flag_extra_passes, 14);
+    EXPECT_EQ(on.counters.band_closing_repicks, 9);
     EXPECT_EQ(on.counters.band_flag_extra_passes + on.counters.band_closing_repicks + 1,
               detail::band_budget(qp.n(), qp.mi()));
     EXPECT_EQ(detail::band_budget(qp.n(), qp.mi()), 24);
@@ -912,15 +913,16 @@ Vec v3(double a, double b, double c) {
 struct FloorRow {
     BandFixture f;
     Vec x;
-    explicit FloorRow(double rho, const Vec &xx = v3(-1e6, 0.0, 1e6))
-        : f(3, {{v3(1.0, 0.0, 1.0), 4.0 + rho}}), x(xx) {
+    FloorRow(double rho, const Vec &xx, double ftol)
+        : f(3, {{v3(1.0, 0.0, 1.0), 4.0 + rho}}, -1e30, 1e30, nullptr, ftol), x(xx) {
         f.qp.upper(1) = 1.0;
     }
 };
 
 // Returns the committed closing count of the band's re-pick of row 0 (ratio test or pass-over).
-Index floor_row_commit(double rho, const Vec &p, bool scan, const Vec &x = v3(-1e6, 0.0, 1e6)) {
-    FloorRow r(rho, x);
+Index floor_row_commit(double rho, const Vec &p, bool scan, const Vec &x = v3(-1e6, 0.0, 1e6),
+                       double ftol = 1e-9) {
+    FloorRow r(rho, x, ftol);
     const Vec Aix = Vec::Zero(1); // a x = 0 exactly at both iterates used
     const WorkingSet ws(3, 1);
     QpCounters c;
@@ -957,11 +959,13 @@ TEST(ClosingFloor, RowNoiseIsNotClosing) {
 
 // M-A1-3 killer. The step term: at x = 0 the row's |a||x| is 0, but p = (1e6 + 4, 1, -1e6) gives
 // the rate 4 exactly with sum |a||p| = 2e6 + 4, so eval = gamma_4 (2e6 + 4) again: rho = 2^-33 is
-// noise. A floor without alpha * sum |a||p| would call it closing.
+// noise. A floor without alpha * sum |a||p| would call it closing. At x = 0 the band scale is
+// max(1, |b|) ~ 4, so ftol = 1e-3 keeps the row inside the band (delta = 1.3e-6); phi and eval do
+// not depend on ftol.
 TEST(ClosingFloor, StepTermCounts) {
     const Vec p = v3(1e6 + 4.0, 1.0, -1e6);
-    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -33), p, false, Vec::Zero(3)), 0);
-    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -28), p, false, Vec::Zero(3)), 1);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -33), p, false, Vec::Zero(3), 1e-3), 0);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -28), p, false, Vec::Zero(3), 1e-3), 1);
 }
 
 // M-A1-4 killer. The pass-over scan's note carries the same floor.
