@@ -1508,8 +1508,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // x is now the adopted point: the pass never reaches the guard or the ordinary
                     // step from it (that step runs along the old pass's direction, from a point
                     // its eqp never saw). It drops, resumes once, or ends the walk here.
+                    // QPD R1a: the closing flag is never held here. stagnation_only needs
+                    // stagnation_read, which only a full-step pass with no add and no ride sets (or
+                    // a solved-again pass carries over), and that pass's band_pass_end clears every
+                    // member it entered with and adds none.
+                    assert(!seen.band.active);
                     if (const Vec moved = x - x_before_refine;
-                        moved.lpNorm<Eigen::Infinity>() > step_tol && !seen.band.active) {
+                        moved.lpNorm<Eigen::Infinity>() > step_tol) {
                         pt_clear(seen); // the iterate moved
                     }
                     refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
