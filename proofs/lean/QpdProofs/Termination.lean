@@ -7,8 +7,14 @@ lifetime budget, R's descent potential, the per-solve rank-repair budget, R's ot
 one-shot allowances, and the per-point memory (its event count and its released set).
 
 Every link from this model to the code is a constructor precondition or effect, NAMED in the
-docstring of the constructor (h_...), and backed in the repository by a fixture, a mutant or a
-Debug assert (listed in the design's section 2.3 table). The theorem assumes nothing else.
+docstring of the constructor (h_...). Each docstring says how the link is backed in the repository
+-- a fixture, a mutant or a Debug assert -- or says UNBACKED (the design's section 2.3 table lists
+them all). The theorem assumes nothing else.
+
+NO R1 REMEDY. The R1 fixtures (QpdWalkSeam.R1*) showed that a free re-pick's re-entry of a member
+the repair released exits in the same class as its billed twin, so the walk carries no remedy and
+the model has no free-re-pick constructor: a free re-pick of a released member is a `reentry`
+(one point event), a free re-pick of any other member a `firstEntry`.
 
 THE FALSE L1 PREMISE. Design v3.1 / A2-draft L1 said "each member is released at most once per
 point". That holds for the drop releases (a re-entered member is drop-exempt) but NOT for the
@@ -45,57 +51,51 @@ inductive Step (Ecap Nmax : ℕ) : St → St → Prop
   band unit (band_commit / band_pass_top). Whatever else the pass does -- including an ascent
   step, a move that clears the point memory, or a re-pick -- is unconstrained below the budget in
   the measure. Code: band_commit, band_exchange_commit, band_pass_top. Backed by fixtures
-  RatioBand.EngineBudgetExhaustion, QpdWalkSeam.BudgetExhaustsOnTheLedger (mutants M1a-19/20). -/
+  RatioBand.EngineBudgetExhaustion, QpdWalkSeam.BudgetExhaustsOnTheLedger (mutants M1a-11, M1a-19,
+  M1a-20). -/
   | billed (s t : St) (hB : 0 < s.B) (hBt : t.B = s.B - 1) (hR : t.R ≤ s.R) (hO : t.O ≤ s.O) :
       s.E ≤ Ecap → Step Ecap Nmax s t
   /-- h_descent: an UNFLAGGED pass that MOVES strictly decreases R's potential and clears the
   point memory (A2: whether or not a flag was held at its top, the memory clears; an unflagged
-  pass is never billed). This is R's premise in R's idealization (exact-arithmetic descent;
-  sub-tolerance residuals, including the post-exhaustion open residuals of design risk 3, are
-  treated as R treats its own). Code: the pt_clear on a moving step (A2). Backed by
-  QpdWalkSeam.ClosingFlagLifetime (mutant M-A2-1). -/
+  pass is never billed). The CLEAR is code (the pt_clear on a moving step, A2), backed by
+  QpdWalkSeam.ClosingFlagLifetime (mutant M-A2-1). The DESCENT is R's premise in R's idealization
+  (exact-arithmetic descent; sub-tolerance residuals, including the post-exhaustion open residuals
+  of design risk 3, are treated as R treats its own): UNBACKED by any test. -/
   | move (s t : St) (hΦ : t.Φ < s.Φ) (hB : t.B = s.B) (hR : t.R ≤ s.R) (hO : t.O ≤ s.O)
       (hE : t.E = 0) (hN : t.N = Nmax) (hrel : t.rel = ∅) (hf : s.flag = false) :
       s.E ≤ Ecap → Step Ecap Nmax s t
   /-- h_repair_budget: a dead-end rank repair spends one of the per-solve repairs and marks its
   release (pt_release: one point event). NO precondition that the member was not released here
-  before: this is where L1 fails. Code: rank_repairs_left, pt_release at the repair. Backed by
-  the scratch R1 measurements (exhaustion scenario: 8 repairs, then the dead end); fixtures to build. -/
+  before: this is where L1 fails. Code: rank_repairs_left (kRankRepairBudget = 8 per solve),
+  pt_release at the repair. Backed by the R1 fixtures (QpdWalkSeam.R1*: rank_repairs = 8, then the
+  dead end) and mutant M-R1-1 (a budget of 9). -/
   | repairRelease (s t : St) (i : ℕ) (hR : 0 < s.R) (hRt : t.R = s.R - 1) (hB : t.B = s.B)
       (hΦ : t.Φ = s.Φ) (hO : t.O = s.O) (hE : t.E = s.E + 1) (hN : t.N = s.N)
       (hrel : t.rel = insert i s.rel) :
       s.E ≤ Ecap → Step Ecap Nmax s t
   /-- h_drop_once: a drop (drop_worst, or the exchange's leaver) releases a member not released
   at this point (a re-entered member is drop-exempt) and counts one point event. Code: the drop
-  exemption, pt_release. -/
+  exemption, pt_release. UNBACKED by a QPD test (R's drop exemption, covered by R's suites). -/
   | dropRelease (s t : St) (i : ℕ) (hi : i ∉ s.rel) (hB : t.B = s.B) (hΦ : t.Φ = s.Φ)
       (hR : t.R = s.R) (hO : t.O = s.O) (hE : t.E = s.E + 1) (hN : t.N = s.N)
       (hrel : t.rel = insert i s.rel) :
       s.E ≤ Ecap → Step Ecap Nmax s t
   /-- h_reentry_billed: an add of a member released at this point -- in particular the band's
   free re-pick (an exact tie or a demoted rho <= phi + E) of a member the rank repair just
-  released -- is a re-entry and counts one point event. Code: pt_admit. Backed by the
-  scratch R1 measurements (reentry_exemptions 13 on the exhaustion scenario); fixtures to build. -/
+  released -- is a re-entry and counts one point event. Code: pt_admit. Backed by the R1 fixtures
+  (QpdWalkSeam.R1*: reentry_exemptions on the walk). -/
   | reentry (s t : St) (i : ℕ) (hi : i ∈ s.rel) (hB : t.B = s.B) (hΦ : t.Φ = s.Φ)
       (hR : t.R = s.R) (hO : t.O = s.O) (hE : t.E = s.E + 1) (hN : t.N = s.N)
       (hrel : t.rel = s.rel) :
       s.E ≤ Ecap → Step Ecap Nmax s t
   /-- h_first_entry: an add of a member not entered at this point (every exit from W at a point
-  is a release: the pt_release sites cover drops, the exchange's leaver and the repair). -/
+  is a release: the pt_release sites cover drops, the exchange's leaver and the repair).
+  UNBACKED (code reading of the pt_release sites). -/
   | firstEntry (s t : St) (hN : 0 < s.N) (hNt : t.N = s.N - 1) (hB : t.B = s.B)
       (hΦ : t.Φ = s.Φ) (hR : t.R = s.R) (hO : t.O = s.O) (hE : t.E = s.E) (hrel : t.rel = s.rel) :
       s.E ≤ Ecap → Step Ecap Nmax s t
-  /-- h_free_no_reentry (THE R1 REMEDY): a FREE band re-pick (an exact tie rho <= phi, or a demoted
-  phi < rho <= phi + E; no band unit) never re-enters a member released at this point -- it reverts
-  to production's pick j_min -- so it is an add of a member NOT released here, i.e. a first entry.
-  Code: band_released_here in band_repick and PassOverScan::next. NOT YET BACKED: the R1 fixtures
-  and mutant M-R1-1 (remedy removed) are still to be built (the remedy is a WIP commit). Production's own re-entries and BILLED
-  re-picks of released members remain, as `reentry` and `billed`. -/
-  | freeRepick (s t : St) (i : ℕ) (hi : i ∉ s.rel) (hN : 0 < s.N) (hNt : t.N = s.N - 1)
-      (hB : t.B = s.B) (hΦ : t.Φ = s.Φ) (hR : t.R = s.R) (hO : t.O = s.O) (hE : t.E = s.E)
-      (hrel : t.rel = s.rel) :
-      s.E ≤ Ecap → Step Ecap Nmax s t
-  /-- h_one_shot: R's other zero-motion mechanisms each spend a per-solve allowance. -/
+  /-- h_one_shot: R's other zero-motion mechanisms each spend a per-solve allowance. UNBACKED by a
+  QPD test (R's own suites). -/
   | oneShot (s t : St) (hO : 0 < s.O) (hOt : t.O = s.O - 1) (hB : t.B = s.B) (hΦ : t.Φ = s.Φ)
       (hR : t.R = s.R) (hE : t.E = s.E) (hN : t.N = s.N) (hrel : t.rel = s.rel) :
       s.E ≤ Ecap → Step Ecap Nmax s t
@@ -133,7 +133,8 @@ theorem zero_motion_decreases {Ecap Nmax : ℕ} {s t : St} (h : Step Ecap Nmax s
 
 /-- THE FALSE L1 PREMISE ("each member is released at most once per point"), refuted in the
 model. A run the model admits: repair-release member 4, re-enter it (the free re-pick), repair-release
-it again -- all at one point, with no band unit spent. Member 4 is released twice at one point. -/
+it again -- all at one point, with no band unit spent. Member 4 is released twice at one point.
+This is the walk the R1 fixtures exhibit (row 4 of qpd_exhaustion_scenario). -/
 theorem l1_premise_fails :
     let s0 : St := ⟨0, 0, 2, 0, 0, 0, ∅, false⟩
     let s1 : St := ⟨0, 0, 1, 0, 1, 0, {4}, false⟩
@@ -145,13 +146,5 @@ theorem l1_premise_fails :
   · exact Step.reentry _ _ 4 (by simp) rfl rfl rfl rfl rfl rfl rfl (by decide)
   · exact Step.repairRelease _ _ 4 (by decide) rfl rfl rfl rfl rfl rfl (by simp) (by decide)
 
-
-/-- Under the remedy a free re-pick never re-enters: every `freeRepick` step adds a member that was
-not released at this point (immediate from the constructor; stated for the record). -/
-theorem free_repick_not_reentry {Ecap Nmax : ℕ} {s t : St} {i : ℕ}
-    (hi : i ∉ s.rel) (hN : 0 < s.N) (hNt : t.N = s.N - 1) (hB : t.B = s.B) (hΦ : t.Φ = s.Φ)
-    (hR : t.R = s.R) (hO : t.O = s.O) (hE : t.E = s.E) (hrel : t.rel = s.rel) (hc : s.E ≤ Ecap) :
-    Step Ecap Nmax s t ∧ i ∉ s.rel :=
-  ⟨Step.freeRepick s t i hi hN hNt hB hΦ hR hO hE hrel hc, hi⟩
 
 end QpdProofs
