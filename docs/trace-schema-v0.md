@@ -78,7 +78,7 @@ point's two SCALARS, never the point; `ipm.iter` carries none of the callback's
 `XSL` / `RHS`.
 
 **Nesting.** Three events carry a nested object: `ipqp.escape`'s `evidence`,
-`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` sub-objects.
+`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `qpd` sub-objects.
 `evidence` is **not flattenable** — `fired` and `window` appear in both of its
 blocks with different meanings.
 
@@ -645,6 +645,16 @@ that record (below) and 50 until **M7 W2 E4 fix round 1** appended the QP
 engine's six-field E4 GROUP (below) and 56 until **M7 W2 E4 fix round 2** made
 that group SEVEN with `eqp_row_drift_refusals` (below); this section carried the
 37 until W5 T9 fix2.
+
+**THE `qpd` SUB-OBJECT (M8 QPD).** After `ipqp`, `counters` carries `"qpd": { 14 fields }`, generated
+from `HVEN_QPD_COUNTERS_FIELDS`, a declared additive trailing key: no existing key moves. The
+fields are `QpCounters`' QPD fields (`repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`,
+`ratio_band_repicks`, `band_closing_repicks`, `band_pin_shift_admits`, `band_flag_extra_passes`,
+`band_closing_passes`, `band_budget_exhausted`, `exchange_band_repicks`,
+`exchange_leaver_residual_drops`, `perturb_activations`, `perturb_resets`, `perturb_resumes`; meanings
+in `docs/counters.md`) summed over every QP solve the SQP performs, SOC, elastic and restoration
+solves included. Every value is an integer with no sentinel, 0 whenever the `qp.degeneracy_*`
+options are off (the default).
 
 **TWO of the direct fields are enums, written as strings.** `start_level_used`
 is written `cold\|seeded\|warm\|hot`, and `restoration_sub_status` takes

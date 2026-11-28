@@ -1121,6 +1121,18 @@ void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution
     ssn_budget_charge += refined.counters.factorizations;
 }
 
+void detail::accumulate_qpd_counters(QpdCounters &total, const QpCounters &one) {
+#define HVEN_QPD_SUM(f, absent) total.f += one.f;
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
+#undef HVEN_QPD_SUM
+}
+
+void detail::accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one) {
+#define HVEN_QPD_SUM(f, absent) total.f += one.f;
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
+#undef HVEN_QPD_SUM
+}
+
 void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one) {
     total.ssn_iters += one.ssn_iters;
     total.ssn_bulk_flips += one.ssn_bulk_flips;
@@ -1595,6 +1607,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         out.eqp_refine_iters += qs_e.counters.eqp_refine_iters;
         out.eqp_residual_refusals += qs_e.counters.eqp_residual_refusals;
         out.eqp_row_drift_refusals += qs_e.counters.eqp_row_drift_refusals;
+        detail::accumulate_qpd_counters(out.qpd, qs_e.counters);
         out.optimal_row_gray_exits += qs_e.counters.optimal_row_gray_exits;
         out.sparse_scaled_retakes += qs_e.counters.sparse_scaled_retakes;
         out.sparse_matched_retakes += qs_e.counters.sparse_matched_retakes;
@@ -6964,6 +6977,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.eqp_refine_iters += phase.counters.eqp_refine_iters;
         st.out.counters.eqp_residual_refusals += phase.counters.eqp_residual_refusals;
         st.out.counters.eqp_row_drift_refusals += phase.counters.eqp_row_drift_refusals;
+        detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
         st.out.counters.optimal_row_gray_exits += phase.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += phase.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += phase.counters.sparse_matched_retakes;
@@ -9011,6 +9025,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     st.out.counters.eqp_refine_iters += mj.qs.counters.eqp_refine_iters;
     st.out.counters.eqp_residual_refusals += mj.qs.counters.eqp_residual_refusals;
     st.out.counters.eqp_row_drift_refusals += mj.qs.counters.eqp_row_drift_refusals;
+    detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs.counters);
     st.out.counters.optimal_row_gray_exits += mj.qs.counters.optimal_row_gray_exits;
     st.out.counters.sparse_scaled_retakes += mj.qs.counters.sparse_scaled_retakes;
     st.out.counters.sparse_matched_retakes += mj.qs.counters.sparse_matched_retakes;
@@ -9126,6 +9141,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.eqp_refine_iters += retried.counters.eqp_refine_iters;
         st.out.counters.eqp_residual_refusals += retried.counters.eqp_residual_refusals;
         st.out.counters.eqp_row_drift_refusals += retried.counters.eqp_row_drift_refusals;
+        detail::accumulate_qpd_counters(st.out.counters.qpd, retried.counters);
         st.out.counters.optimal_row_gray_exits += retried.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += retried.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += retried.counters.sparse_matched_retakes;
@@ -9980,6 +9996,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.eqp_refine_iters += mj.qs_soc.counters.eqp_refine_iters;
         st.out.counters.eqp_residual_refusals += mj.qs_soc.counters.eqp_residual_refusals;
         st.out.counters.eqp_row_drift_refusals += mj.qs_soc.counters.eqp_row_drift_refusals;
+        detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs_soc.counters);
         st.out.counters.optimal_row_gray_exits += mj.qs_soc.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += mj.qs_soc.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += mj.qs_soc.counters.sparse_matched_retakes;

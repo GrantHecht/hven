@@ -1037,3 +1037,14 @@ unchanged (reporting only); `docs/notes/2026-11-m8-rf1-design.md` section 1 has 
   each finite, > 0 and >= its convergence tolerance. Same dumped names as the IPM's.
 - Restoration sub-solves are never relabelled (`restoration_sub_status` keeps its values).
 - A relabelled exit carries no `best_iterate`, as no kAcceptable does.
+
+## QPD -- the QPD counters reach `SqpCounters` (M8 QPD)
+
+- New counters `QpdCounters` (`core/solver_counters.h`, 14 `Index` fields named as the `QpCounters` QPD fields),
+  nested as `SqpCounters::qpd` and summed over every QP solve the SQP performs (primary, retry, SOC, elastic rungs,
+  restoration) by `detail::accumulate_qpd_counters`. Trace: a trailing `"qpd"` sub-object of `sqp.solve.end`'s
+  `counters` (after `ssn` and `ipqp`); `dump_counters` gains `qpd.*` keys. All 0 with the `qp.degeneracy_*` options
+  off (the default). `QpCounters` is unchanged.
+
+Rebuild: `SqpCounters` changes size (+112 bytes); code built against the old headers needs a rebuild. Aggregate
+initializers of `SqpCounters` take three nested aggregates now, not two.
