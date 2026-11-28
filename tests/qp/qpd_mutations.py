@@ -142,6 +142,32 @@ mut("M1a-20", "kBandBudget one unit larger than 2 (n + mi)", "include/hven/detai
     "inline Index band_budget(Index n, Index mi) { return 2 * (n + mi) + 1; }",
     "RatioBand.EngineBudgetExhaustion", seam="QpdWalkSeam.BudgetExhaustsOnTheLedger")
 
+# ---- QPD-A1 (closing floor) and QPD-A2 (point memory per point) -------------------------------
+mut("M-A1-1", "closing floor is phi alone (the evaluation-error term ignored)", WE,
+    "        !(last.rho > last.phi + last.eval)) {",
+    "        !(last.rho > last.phi)) {",
+    "ClosingFloor.RowNoiseIsNotClosing:ClosingFloor.BoundUsesItsMagnitude")
+mut("M-A1-2", "the row's term count dropped from the floor (gamma_2 instead of gamma_{nnz+2})", "include/hven/detail/qp/walk/degeneracy_band.h",
+    "    const double k = static_cast<double>(nnz) + 2.0;",
+    "    const double k = 0.0 * static_cast<double>(nnz) + 2.0;",
+    "ClosingFloor.RowNoiseIsNotClosing:ClosingFloor.HelperValues")
+mut("M-A1-3", "the step term alpha * sum |a||p| dropped from the row floor", "include/hven/detail/qp/walk/degeneracy_band.h",
+    "    return band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();",
+    "    return band_gamma(k) * (abs_ax + 0.0 * alpha * abs_ap) + k * std::numeric_limits<double>::min();",
+    "ClosingFloor.StepTermCounts")
+mut("M-A1-4", "the pass-over scan's note carries no evaluation-error term", WE,
+    "            if (&pick != &c) {\n                // QPD-A1",
+    "            if (false && &pick != &c) {\n                // QPD-A1",
+    "ClosingFloor.PassOverScanFloor")
+mut("M-A1-5", "floor 16x too wide", "include/hven/detail/qp/walk/degeneracy_band.h",
+    "    return band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();",
+    "    return 16.0 * band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();",
+    "ClosingFloor.RowNoiseIsNotClosing")
+mut("M-A1-6", "a bound pick's floor is phi alone (its update rounding ignored)", WE,
+    "            note.eval = detail::band_bound_eval_error(bound, pick.slack);",
+    "            note.eval = 0.0 * detail::band_bound_eval_error(bound, pick.slack);",
+    "ClosingFloor.BoundUsesItsMagnitude")
+
 # ---- R1c -------------------------------------------------------------------------------------
 mut("M1c-1", "sigma = sigma_pick (the step is taken to the leaver's own ratio)", WE,
     "    out.e = residual(c);\n",

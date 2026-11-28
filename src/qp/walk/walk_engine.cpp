@@ -6122,6 +6122,11 @@ QpEngine::PassOverScan::PassOverScan(const QpProblem &qp, const WorkingSet &ws, 
                     c.slack = slack;
                     c.rate = Aip(j);
                     c.pivot = Aip(j) / std::max(qp.Ai.row(j).norm(), detail::kEngineDenomTol);
+                    for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) {
+                        c.abs_ax += std::abs(it.value()) * std::abs(x(it.index()));
+                        c.abs_ap += std::abs(it.value()) * std::abs(p(it.index()));
+                        ++c.nnz;
+                    }
                     c.delta =
                         detail::kBandKappaH * ftol *
                         std::max({1.0, std::abs(qp.bi(j)), (*band->state->ai_row_norm1)(j)*xinf});
@@ -6152,6 +6157,7 @@ QpEngine::PassOverScan::PassOverScan(const QpProblem &qp, const WorkingSet &ws, 
                 c.slack = slack;
                 c.rate = std::abs(p(i));
                 c.pivot = std::abs(p(i));
+                c.bound_value = bound;
                 c.delta = detail::kBandKappaH * ftol *
                           std::min(std::max({1.0, std::abs(bound), xinf}),
                                    band->state->colcap[static_cast<std::size_t>(i)]);
@@ -6251,6 +6257,12 @@ double QpEngine::PassOverScan::next(const Vec &p, BlockKind &kind, Index &block_
             note.idx = pick.idx;
             note.rho = rho;
             note.phi = detail::band_phi(pick.slack, best * pick.rate);
+            if (&pick != &c) {
+                // QPD-A1: the residual's evaluation error beyond phi, for the re-pick only.
+                note.eval = pick.bound
+                                ? detail::band_bound_eval_error(pick.bound_value, pick.slack)
+                                : detail::band_row_eval_error(pick.nnz, pick.abs_ax, best, pick.abs_ap);
+            }
             st->notes.push_back(note);
             if (&pick != &c) {
                 ++band_counters_->ratio_band_repicks;
@@ -7808,7 +7820,8 @@ void detail::band_commit(BandState &st, QpCounters &counters, const QpProblem &q
                                       }),
                        st.notes.end());
     }
-    if (!st.enabled || st.exhausted || !found || !last.repicked || !(last.rho > last.phi)) {
+    if (!st.enabled || st.exhausted || !found || !last.repicked ||
+        !(last.rho > last.phi + last.eval)) {
         return;
     }
     // A closing re-pick: it spends a unit whatever it tracks.
@@ -7983,6 +7996,24 @@ void QpEngine::band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec 
     note.idx = pick.idx;
     note.rho = pick.rho;
     note.phi = detail::band_phi(pick.slack, pick.step_rate);
+    if (k != jmin_pos) {
+        // QPD-A1: the residual's evaluation error beyond phi, for the re-pick only.
+        if (pick.is_ineq) {
+            double abs_ax = 0.0;
+            double abs_ap = 0.0;
+            Index nnz = 0;
+            for (SpMatRM::InnerIterator it(qp.Ai, pick.idx); it; ++it) {
+                abs_ax += std::abs(it.value()) * std::abs(x(it.index()));
+                abs_ap += std::abs(it.value()) * std::abs(p(it.index()));
+                ++nnz;
+            }
+            note.eval = detail::band_row_eval_error(nnz, abs_ax, alpha_min, abs_ap);
+        } else {
+            const double bound = pick.hit == BoundState::kAtUpper ? qp.upper(pick.idx)
+                                                                  : qp.lower(pick.idx);
+            note.eval = detail::band_bound_eval_error(bound, pick.slack);
+        }
+    }
     st.notes.push_back(note);
     if (k != jmin_pos) {
         ++counters.ratio_band_repicks;

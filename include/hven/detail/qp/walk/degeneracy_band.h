@@ -37,6 +37,31 @@ inline double band_phi(double u, double v) {
     return 16.0 * std::numeric_limits<double>::epsilon() * (std::abs(u) + std::abs(v));
 }
 
+/// gamma_k = k u / (1 - k u), u = eps / 2: the standard bound on k accumulated roundings.
+inline double band_gamma(double k) {
+    const double u = 0.5 * std::numeric_limits<double>::epsilon();
+    return k * u / (1.0 - k * u);
+}
+
+/// R1a's closing floor beyond phi (design amendment QPD-A1): the evaluation error of a row residual
+/// rho = slack - alpha * rate that phi, the subtraction's own rounding, does not cover. With nnz
+/// stored terms in a_j, abs_ax = sum |a_jk| |x_k| and abs_ap = sum |a_jk| |p_k|, the dot products
+/// Aix_j and Aip_j (any summation order, with or without FMA) and the step's update x + alpha p (no
+/// FMA: two roundings) leave the computed rho within gamma_{nnz+2} (abs_ax + alpha abs_ap) of the
+/// exact residual of the stored step; (nnz + 2) DBL_MIN covers flush-to-zero. A re-pick is closing
+/// only when rho > phi + this.
+inline double band_row_eval_error(Index nnz, double abs_ax, double alpha, double abs_ap) {
+    const double k = static_cast<double>(nnz) + 2.0;
+    return band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();
+}
+
+/// The same for a bound: slack = |bound - x_i| is one subtraction of stored values (inside phi);
+/// what phi misses is the update's rounding of x_i + alpha p_i (two roundings without FMA), at most
+/// gamma_2 (|bound| + slack).
+inline double band_bound_eval_error(double bound, double slack) {
+    return band_gamma(2.0) * (std::abs(bound) + slack) + 2.0 * std::numeric_limits<double>::min();
+}
+
 /// R1c: a member whose multiplier would be left within kBandDeltaM * optimality_tol of zero by the
 /// exchange's step is a near-tie for the leaver.
 constexpr double kBandDeltaM = 3.16e-4;
@@ -110,6 +135,7 @@ struct BandState {
         Index idx = -1;
         double rho = 0.0;
         double phi = 0.0;
+        double eval = 0.0; ///< the evaluation-error term beyond phi (QPD-A1); 0 for an unchanged pick
     };
     /// The pass's notes, oldest first (cleared at the top of every pass). Keyed by (kind, idx) and
     /// not a single "latest" slot: the pass-over scan overwrites a latest slot with each later
@@ -211,7 +237,7 @@ bool band_member_in_w(const BandMember &m, const WorkingSet &ws);
 
 /// A committed blocker (kind, idx) is checked against the pass's note for it (the latest matching
 /// note decides; every note of that blocker is consumed). A re-pick whose
-/// residual exceeds its rounding floor is CLOSING: it consumes one budget unit and, if it has a
+/// residual exceeds phi + its evaluation-error term (QPD-A1) is CLOSING: it consumes one budget unit and, if it has a
 /// tracked set, sets the flag (a bound pin tracks the working rows and equalities with a nonzero in
 /// its column; with none, the unit is consumed and nothing is flagged). The budget reaching 0
 /// exhausts the state instead of flagging. Call before the pass's pt_clear decision.

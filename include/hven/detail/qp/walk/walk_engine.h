@@ -3311,6 +3311,12 @@ class QpEngine {
             double rate = 0.0;
             double pivot = 0.0;
             double delta = 0.0;
+            // QPD-A1's closing-floor magnitudes: a row's sum |a||x|, sum |a||p| and stored nnz;
+            // a bound's value.
+            double abs_ax = 0.0;
+            double abs_ap = 0.0;
+            Index nnz = 0;
+            double bound_value = 0.0;
         };
         detail::BandCtx band_{};
         QpCounters *band_counters_ = nullptr;
