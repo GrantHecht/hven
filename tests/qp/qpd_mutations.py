@@ -165,6 +165,26 @@ mut("M-A1-6", "a bound pick's floor is phi alone (its update rounding ignored)",
     "            note.eval = detail::band_bound_eval_error(bound, pick.slack, alpha_min);",
     "            note.eval = 0.0 * detail::band_bound_eval_error(bound, pick.slack, alpha_min);",
     "ClosingFloor.BoundUsesItsMagnitude")
+mut("M-A1-7", "the floor is max(phi, eval), not their sum", WE,
+    "        !(last.rho > last.phi + last.eval)) {",
+    "        !(last.rho > std::max(last.phi, last.eval))) {",
+    "ClosingFloor.FloorIsTheSumNotTheMax")
+mut("M-A1-8", "the row floor's step term drops alpha (sum |a||p|, not alpha sum |a||p|)", "include/hven/detail/qp/walk/degeneracy_band.h",
+    "    return band_gamma(kn + 2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
+    "    return band_gamma(kn + 2.0) * (abs_ax + abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +",
+    "ClosingFloor.StepTermScalesWithAlpha")
+mut("M-A1-9", "the pass-over scan's candidate does not count its terms (nnz = 0)", WE,
+    "                        c.abs_ap += std::abs(it.value()) * std::abs(p(it.index()));\n                        ++c.nnz;",
+    "                        c.abs_ap += std::abs(it.value()) * std::abs(p(it.index()));",
+    "ClosingFloor.PassOverScanFloor")
+mut("M-A1-10", "the pass-over scan's candidate drops sum |a||p|", WE,
+    "                        c.abs_ap += std::abs(it.value()) * std::abs(p(it.index()));\n                        ++c.nnz;",
+    "                        ++c.nnz;",
+    "ClosingFloor.PassOverScanStepTerm")
+mut("M-A1-11", "the pass-over scan's bound note carries no evaluation-error term", WE,
+    "                        ? detail::band_bound_eval_error(pick.bound_value, pick.slack, best)",
+    "                        ? 0.0 * detail::band_bound_eval_error(pick.bound_value, pick.slack, best)",
+    "ClosingFloor.PassOverScanBoundFloor")
 mut("M-A2-1", "a flagged moving step keeps the point memory (the suppression restored)", WE,
     "                    ++counters.band_closing_passes;\n                }\n                pt_clear(seen); // the iterate moved",
     "                    ++counters.band_closing_passes;\n                }\n                if (!seen.band.active) pt_clear(seen); // MUTANT",
