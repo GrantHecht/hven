@@ -6259,9 +6259,11 @@ double QpEngine::PassOverScan::next(const Vec &p, BlockKind &kind, Index &block_
             note.phi = detail::band_phi(pick.slack, best * pick.rate);
             if (&pick != &c) {
                 // QPD-A1: the residual's evaluation error beyond phi, for the re-pick only.
-                note.eval = pick.bound
-                                ? detail::band_bound_eval_error(pick.bound_value, pick.slack)
-                                : detail::band_row_eval_error(pick.nnz, pick.abs_ax, best, pick.abs_ap);
+                note.eval =
+                    pick.bound
+                        ? detail::band_bound_eval_error(pick.bound_value, pick.slack, best)
+                        : detail::band_row_eval_error(pick.nnz, pick.abs_ax, best, pick.abs_ap,
+                                                      (*st->ai_row_norm1)(pick.idx));
             }
             st->notes.push_back(note);
             if (&pick != &c) {
@@ -8007,11 +8009,12 @@ void QpEngine::band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec 
                 abs_ap += std::abs(it.value()) * std::abs(p(it.index()));
                 ++nnz;
             }
-            note.eval = detail::band_row_eval_error(nnz, abs_ax, alpha_min, abs_ap);
+            note.eval = detail::band_row_eval_error(nnz, abs_ax, alpha_min, abs_ap,
+                                                    (*st.ai_row_norm1)(pick.idx));
         } else {
             const double bound = pick.hit == BoundState::kAtUpper ? qp.upper(pick.idx)
                                                                   : qp.lower(pick.idx);
-            note.eval = detail::band_bound_eval_error(bound, pick.slack);
+            note.eval = detail::band_bound_eval_error(bound, pick.slack, alpha_min);
         }
     }
     st.notes.push_back(note);

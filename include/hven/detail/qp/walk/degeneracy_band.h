@@ -43,23 +43,30 @@ inline double band_gamma(double k) {
     return k * u / (1.0 - k * u);
 }
 
-/// R1a's closing floor beyond phi (design amendment QPD-A1): the evaluation error of a row residual
-/// rho = slack - alpha * rate that phi, the subtraction's own rounding, does not cover. With nnz
-/// stored terms in a_j, abs_ax = sum |a_jk| |x_k| and abs_ap = sum |a_jk| |p_k|, the dot products
-/// Aix_j and Aip_j (any summation order, with or without FMA) and the step's update x + alpha p (no
-/// FMA: two roundings) leave the computed rho within gamma_{nnz+2} (abs_ax + alpha abs_ap) of the
-/// exact residual of the stored step; (nnz + 2) DBL_MIN covers flush-to-zero. A re-pick is closing
-/// only when rho > phi + this.
-inline double band_row_eval_error(Index nnz, double abs_ax, double alpha, double abs_ap) {
-    const double k = static_cast<double>(nnz) + 2.0;
-    return band_gamma(k) * (abs_ax + alpha * abs_ap) + k * std::numeric_limits<double>::min();
+/// R1a's closing floor beyond phi (design amendment QPD-A1, section 1.2): a bound on the evaluation
+/// error of a row residual rho = slack - alpha * rate that phi, the final subtraction's own
+/// rounding, does not cover. nnz stored terms in a_j; abs_ax = sum |a_jk| |x_k|, abs_ap =
+/// sum |a_jk| |p_k| and abs_a = sum |a_jk|, each as computed. Relative part (standard model, any
+/// summation order, with or without FMA): the dot products Aix_j, Aip_j and the update x + alpha p
+/// leave the computed rho within gamma_{nnz+2} (abs_ax + alpha abs_ap) of the exact residual of the
+/// stored step; the factor (1 + gamma_{2 nnz + 10}) covers computing that magnitude and this product
+/// in floating point. Absolute part (flush-to-zero and denormals-are-zero under Release's
+/// -ffast-math; it also bounds gradual underflow): 2 (1 + alpha) (2 nnz + 4 abs_a + 3) DBL_MIN. A
+/// re-pick is closing only when rho > phi + this.
+inline double band_row_eval_error(Index nnz, double abs_ax, double alpha, double abs_ap,
+                                  double abs_a) {
+    const double kn = static_cast<double>(nnz);
+    return band_gamma(kn + 2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +
+           2.0 * (1.0 + alpha) * (2.0 * kn + 4.0 * abs_a + 3.0) * std::numeric_limits<double>::min();
 }
 
 /// The same for a bound: slack = |bound - x_i| is one subtraction of stored values (inside phi);
-/// what phi misses is the update's rounding of x_i + alpha p_i (two roundings without FMA), at most
-/// gamma_2 (|bound| + slack).
-inline double band_bound_eval_error(double bound, double slack) {
-    return band_gamma(2.0) * (std::abs(bound) + slack) + 2.0 * std::numeric_limits<double>::min();
+/// what phi misses is the update's rounding of x_i + alpha p_i, at most gamma_2 (|bound| + slack)
+/// (the factor (1 + gamma_8) covers computing it), plus 4 (4 + alpha) DBL_MIN for
+/// flush-to-zero / denormals-are-zero.
+inline double band_bound_eval_error(double bound, double slack, double alpha) {
+    return band_gamma(2.0) * (std::abs(bound) + slack) * (1.0 + band_gamma(8.0)) +
+           4.0 * (4.0 + alpha) * std::numeric_limits<double>::min();
 }
 
 /// R1c: a member whose multiplier would be left within kBandDeltaM * optimality_tol of zero by the
