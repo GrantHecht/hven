@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# DECLARATION-QPC-r4 pass-through shim: the certificate leg is already inside ONE real box-lane acquisition, so the harness's own
+# `box-lane -- <cmd>` call (tu/i19_run.py dump_point) must not queue again (its subprocess timeout would count the queue wait).
+# Does nothing but drop the `--` separator and exec the command.
+[ "$1" = "--" ] && shift
+exec "$@"

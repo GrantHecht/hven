@@ -40,13 +40,14 @@ if [ ! -f $RUN/EA-$A-pilot.done ]; then
   done
   touch $RUN/EA-$A-pilot.done
 fi
-# certificate leg (V2): a false certificate under the arm FAILS the arm (reported by the reader), but the leg itself stops on one
+# certificate leg (V2), DECLARATION-QPC-r4: ONE box-lane acquisition around the whole leg (chain/cert_leg.sh), the harness's own box-lane calls resolve
+# to the pass-through shim inside it. A false certificate under an arm member fails the arm through reader V2 (the leg exits 0); a timeout / crash /
+# missing point file STOPS as CERT-NOT-READ, never as a false certificate.
+source "$(dirname "$0")/cert_leg.sh"
 if [ ! -f $RUN/EA-$A-certs.done ]; then
   echo "== certs $A $(date -Is)"
-  $PY $HB/tu/i19_run.py certs --store $STORE --binaries $BIN $A $A@x1 $A@x2 $A@x3 $A@x4 $A@x5 $A@t1 $A@t2 $A@t3 $A@t4 $A@t5 > $RUN/logs/EA-$A-certs.log 2>&1; rc=$?
-  echo "== certs $A rc=$rc $(date -Is)"; tail -3 $RUN/logs/EA-$A-certs.log
+  cert_leg $RUN/logs/EA-$A-certs.log $A $A@x1 $A@x2 $A@x3 $A@x4 $A@x5 $A@t1 $A@t2 $A@t3 $A@t4 $A@t5
   cp $RUN/logs/EA-$A-certs.log $G/gate-QPC/reads/certs-$A.log
-  [ $rc -eq 0 ] || stop "certificate leg $A rc=$rc (a false certificate under an arm member STOPS: see $RUN/logs/EA-$A-certs.log)"
   touch $RUN/EA-$A-certs.done
 fi
 # readers (declared commands; outputs are evidence, the decision rule is applied by the reader of RESULTS, not here)
