@@ -846,6 +846,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // THE STOP POLL (M8 AP-5 G4), hoisted: null unless the SQP driver armed it.
     const std::atomic<bool> *const stop = stop_flag_;
     detail::poll_stop_begin_solve(stop, detail::StopPollSite::kWalk);
+    // THE FACE EACH PASS'S EQP WAS SOLVED ON, kept beside the answer: its lambda_w is indexed by
+    // this set's active_ineq() order and its x by these bound states, so the terminal polish's
+    // stage 1 may price it only on a working set equal to this one (polish_terminal_point).
+    // Re-assigned per pass into the same storage.
+    WorkingSet eqp_ws = ws;
     for (Index iter = 0; !crossed_bounds && iter < eff_max_iter; ++iter) {
         if (detail::poll_stop(stop, detail::StopPollSite::kWalk)) [[unlikely]] {
             break; // status is still kIterationLimit: the cap's exit
@@ -977,6 +982,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             eliminated_only
                 ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts)
                 : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict, eff_opts);
+        eqp_ws = ws;
         if (verdict == detail::InertiaVerdict::kSuspect) {
             ++counters.inertia_suspect_verdicts;
         } else if (verdict == detail::InertiaVerdict::kWrong) {
@@ -1885,9 +1891,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                 lambda_e_inc = lambda_e;
                                 lambda_i_inc = lambda_i;
                                 z_inc = z;
-                                polish_adopted =
-                                    polish_terminal_point(qp, ws, eqp, row_triggered, x, lambda_e,
-                                                          lambda_i, z, counters, eff_opts);
+                                polish_adopted = polish_terminal_point(
+                                    qp, ws, eqp, eqp_ws, row_triggered, x, lambda_e, lambda_i, z,
+                                    counters, eff_opts);
                             }
                         }
                         // THE CERTIFICATE'S BOUND HALF. worst_structural_violation
@@ -4781,12 +4787,19 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
 }
 
 bool QpEngine::adopt_polished_candidate(const QpProblem &qp, const WorkingSet &ws,
-                                        const EqpResult &cand, const detail::TerminalKkt &before,
-                                        const QpOptions &opts, bool row_triggered, Vec &x,
-                                        Vec &lambda_e, Vec &lambda_i, Vec &z,
-                                        bool require_clean) const {
-    if (cand.x.size() != qp.n() || !cand.x.allFinite() || !cand.lambda_e.allFinite() ||
-        !cand.lambda_w.allFinite()) {
+                                        const EqpResult &cand, const WorkingSet &cand_ws,
+                                        const detail::TerminalKkt &before, const QpOptions &opts,
+                                        bool row_triggered, Vec &x, Vec &lambda_e, Vec &lambda_i,
+                                        Vec &z, bool require_clean) const {
+    // THE CANDIDATE MUST BE AN ANSWER FOR `ws`: solved on the same inequality members, in the same
+    // order, under the same bound states. price() maps lambda_w(k) to ws.active_ineq()[k] and reads
+    // z off ws.bound_state(), so an answer for any other face is refused -- whatever its size,
+    // since a same-size answer from another face would carry its multipliers onto the wrong rows.
+    // The sizes are checked too, so a malformed answer is refused rather than read out of bounds.
+    if (cand_ws.active_ineq() != ws.active_ineq() || cand_ws.bound_state() != ws.bound_state() ||
+        cand.x.size() != qp.n() || cand.lambda_e.size() != qp.me() ||
+        cand.lambda_w.size() != static_cast<Index>(ws.active_ineq().size()) ||
+        !cand.x.allFinite() || !cand.lambda_e.allFinite() || !cand.lambda_w.allFinite()) {
         return false;
     }
     Vec cand_le = Vec::Zero(qp.me());
@@ -4899,9 +4912,9 @@ bool QpEngine::polish_footprint_open(const QpProblem &qp, const WorkingSet &ws, 
 }
 
 bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
-                                     const EqpResult &pass_answer, bool row_triggered, Vec &x,
-                                     Vec &lambda_e, Vec &lambda_i, Vec &z, QpCounters &counters,
-                                     const QpOptions &opts) const {
+                                     const EqpResult &pass_answer, const WorkingSet &pass_ws,
+                                     bool row_triggered, Vec &x, Vec &lambda_e, Vec &lambda_i,
+                                     Vec &z, QpCounters &counters, const QpOptions &opts) const {
     const detail::TerminalKkt before = detail::terminal_kkt(qp, ws, x, lambda_e, lambda_i, z);
 
     // STAGE 1, FREE: the pass's OWN EQP answer, which solve_eqp has already taken
@@ -4916,13 +4929,20 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     // would have protected, and because nothing happens afterwards.
     // A row-triggered entry prefers a stage-1 candidate that closes every row (R2); one that
     // does not is kept as the fallback if stage 2 adopts nothing.
-    if (adopt_polished_candidate(qp, ws, pass_answer, before, opts, row_triggered, x, lambda_e,
-                                 lambda_i, z, /*require_clean=*/row_triggered)) {
+    //
+    // ONLY ON THE FACE IT WAS SOLVED ON (`pass_ws`). The walk can reach here with a larger working
+    // set than its pass's EQP saw: a zero-motion pass snaps onto that answer and the shift homotopy
+    // then adds the rows the snapped point violates (a verdict-site refinement's refresh can add
+    // rows the same way). That answer is no KKT point of the face `ws` names, and its lambda_w does
+    // not index ws's members; adopt_polished_candidate refuses it, and stage 2 below re-solves `ws`
+    // itself.
+    if (adopt_polished_candidate(qp, ws, pass_answer, pass_ws, before, opts, row_triggered, x,
+                                 lambda_e, lambda_i, z, /*require_clean=*/row_triggered)) {
         ++counters.terminal_polish_adopted;
         return true;
     }
     const auto stage1_fallback = [&]() {
-        return row_triggered && adopt_polished_candidate(qp, ws, pass_answer, before, opts,
+        return row_triggered && adopt_polished_candidate(qp, ws, pass_answer, pass_ws, before, opts,
                                                          row_triggered, x, lambda_e, lambda_i, z);
     };
 
@@ -5017,8 +5037,8 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
         return false;
     }
 
-    if (!adopt_polished_candidate(qp, ws, r, before, opts, row_triggered, x, lambda_e, lambda_i,
-                                  z)) {
+    if (!adopt_polished_candidate(qp, ws, r, /*cand_ws=*/ws, before, opts, row_triggered, x,
+                                  lambda_e, lambda_i, z)) {
         if (stage1_fallback()) {
             ++counters.terminal_polish_adopted;
             return true;

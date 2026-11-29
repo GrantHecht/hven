@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <string>
 #include <vector>
@@ -1806,4 +1807,117 @@ TEST(QpRowContractPolish, ARepricedCandidateIsNotAdoptedPastOneFloorUnit) {
     closed.x << 1.0, -1.0;
     EXPECT_TRUE(
         QpEngineTestAccess::polish_would_adopt(engine, qp, ws, closed, x, le, li, z, opts, false));
+}
+
+// THE POLISH'S FACE CONTRACT. Stage 1's candidate is the pass's EQP answer, and the walk can reach
+// the polish on a working set that has grown since that EQP (a zero-motion snap onto the answer,
+// then the shift homotopy adding the rows the snapped point violates). The flat-normal QP gains
+// two rows that are both active at its face optimum (1, -1): row 0 is x0 <= 1, row 1 is x1 <= -1.
+// The optimum is stationary with every multiplier zero, so (x, lambda_e, lambda_w) = ((1, -1), 0,
+// 0) is the exact answer on the face {row 0} AND on the face {row 1} -- which is what lets the
+// same-size test below isolate the face check from the acceptance test's numbers.
+namespace {
+QpProblem flat_normal_two_row_qp() {
+    QpProblem qp = flat_normal_polish_qp();
+    Eigen::MatrixXd Aid(2, 2);
+    Aid << 1.0, 0.0, 0.0, 1.0;
+    qp.Ai = Aid.sparseView();
+    qp.bi = Vec(2);
+    qp.bi << 1.0, -1.0;
+    return qp;
+}
+
+WorkingSet face_of(std::initializer_list<Index> rows) {
+    WorkingSet ws(2, 2);
+    for (const Index r : rows) {
+        ws.add_ineq(r);
+    }
+    return ws;
+}
+
+EqpResult face_optimum(Index face_size) {
+    EqpResult a;
+    a.x = Vec(2);
+    a.x << 1.0, -1.0;
+    a.lambda_e = Vec::Zero(1);
+    a.lambda_w = Vec::Zero(face_size);
+    return a;
+}
+} // namespace
+
+// A same-size answer from ANOTHER face is refused even though its numbers pass: priced on `ws` its
+// multipliers would land on the wrong members. The control adopts the identical candidate when it
+// names `ws` as its face, so the refusal is the face check and nothing else.
+TEST(QpPolishFace, ASameSizeAnswerFromAnotherFaceIsRefused) {
+    const QpProblem qp = flat_normal_two_row_qp();
+    const QpOptions opts;
+    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const WorkingSet ws = face_of({1});
+    const WorkingSet other = face_of({0});
+    const Vec x = flat_normal_point(3.0, opts);
+    const Vec le = Vec::Zero(1);
+    const Vec li = Vec::Zero(2);
+    const Vec z = Vec::Zero(2);
+    const EqpResult cand = face_optimum(1);
+    EXPECT_TRUE(QpEngineTestAccess::polish_would_adopt_from(engine, qp, ws, cand, ws, x, le, li, z,
+                                                            opts, true));
+    EXPECT_FALSE(QpEngineTestAccess::polish_would_adopt_from(engine, qp, ws, cand, other, x, le, li,
+                                                             z, opts, true));
+}
+
+// A bound-state difference is a different face too (price reads z off ws's bound states).
+TEST(QpPolishFace, AnAnswerUnderOtherBoundStatesIsRefused) {
+    const QpProblem qp = flat_normal_two_row_qp();
+    const QpOptions opts;
+    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const WorkingSet ws = face_of({1});
+    WorkingSet pinned = face_of({1});
+    pinned.bound_state()[0] = BoundState::kAtUpper;
+    const Vec x = flat_normal_point(3.0, opts);
+    const EqpResult cand = face_optimum(1);
+    EXPECT_FALSE(QpEngineTestAccess::polish_would_adopt_from(
+        engine, qp, ws, cand, pinned, x, Vec::Zero(1), Vec::Zero(2), Vec::Zero(2), opts, true));
+}
+
+// THE WALK'S CASE: the answer was solved on the empty face and the working set has since gained
+// row 0, so the answer holds no multiplier for it. Stage 1 refuses it -- without reading past the
+// end of its lambda_w -- and stage 2 re-solves the face the walk actually stands on, which here
+// is the same point: adopted, at one polish solve. The control hands stage 1 the answer for ws
+// and adopts with no solve.
+TEST(QpPolishFace, AnAnswerFromASmallerFaceGoesToStageTwo) {
+    const QpProblem qp = flat_normal_two_row_qp();
+    const QpOptions opts;
+    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const WorkingSet ws = face_of({0});
+    const WorkingSet before_shift = face_of({});
+    {
+        const Vec x = flat_normal_point(3.0, opts);
+        EXPECT_FALSE(QpEngineTestAccess::polish_would_adopt_from(
+            engine, qp, ws, face_optimum(0), before_shift, x, Vec::Zero(1), Vec::Zero(2),
+            Vec::Zero(2), opts, true));
+    }
+    {
+        Vec x = flat_normal_point(3.0, opts);
+        Vec le = Vec::Zero(1);
+        Vec li = Vec::Zero(2);
+        Vec zz = Vec::Zero(2);
+        QpCounters counters;
+        EXPECT_TRUE(QpEngineTestAccess::terminal_polish_from(
+            engine, qp, ws, face_optimum(0), before_shift, true, x, le, li, zz, counters, opts));
+        EXPECT_EQ(counters.terminal_polish_solves, 1);
+        EXPECT_EQ(counters.terminal_polish_adopted, 1);
+        EXPECT_NEAR(x(0), 1.0, 1e-12);
+        EXPECT_NEAR(x(1), -1.0, 1e-12);
+    }
+    {
+        Vec x = flat_normal_point(3.0, opts);
+        Vec le = Vec::Zero(1);
+        Vec li = Vec::Zero(2);
+        Vec zz = Vec::Zero(2);
+        QpCounters counters;
+        EXPECT_TRUE(QpEngineTestAccess::terminal_polish_from(engine, qp, ws, face_optimum(1), ws,
+                                                             true, x, le, li, zz, counters, opts));
+        EXPECT_EQ(counters.terminal_polish_solves, 0);
+        EXPECT_EQ(counters.terminal_polish_adopted, 1);
+    }
 }

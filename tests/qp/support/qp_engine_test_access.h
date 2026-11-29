@@ -7,6 +7,8 @@
 // second TU, test_qp_platform_retake.cpp, needed it). Reached as
 // "qp/support/qp_engine_test_access.h".
 
+#include <utility>
+
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/walk/eqp_solve.h>
@@ -26,23 +28,40 @@ struct QpEngineTestAccess {
                                 Vec &x, Vec &lambda_e, Vec &lambda_i, Vec &z, QpCounters &counters,
                                 const QpOptions &opts) {
         const EqpResult none; // no pass answer: stage 1 cannot adopt, stage 2 solves
-        return eng.polish_terminal_point(qp, ws, none, /*row_triggered=*/false, x, lambda_e,
+        return eng.polish_terminal_point(qp, ws, none, ws, /*row_triggered=*/false, x, lambda_e,
                                          lambda_i, z, counters, opts);
     }
     static bool terminal_polish_with(const QpEngine &eng, const QpProblem &qp, const WorkingSet &ws,
                                      const EqpResult &answer, bool row_triggered, Vec &x,
                                      Vec &lambda_e, Vec &lambda_i, Vec &z, QpCounters &counters,
                                      const QpOptions &opts) {
-        return eng.polish_terminal_point(qp, ws, answer, row_triggered, x, lambda_e, lambda_i, z,
-                                         counters, opts);
+        return eng.polish_terminal_point(qp, ws, answer, ws, row_triggered, x, lambda_e, lambda_i,
+                                         z, counters, opts);
+    }
+    // As terminal_polish_with, with the pass answer solved on `answer_ws` rather than on `ws`.
+    static bool terminal_polish_from(const QpEngine &eng, const QpProblem &qp, const WorkingSet &ws,
+                                     const EqpResult &answer, const WorkingSet &answer_ws,
+                                     bool row_triggered, Vec &x, Vec &lambda_e, Vec &lambda_i,
+                                     Vec &z, QpCounters &counters, const QpOptions &opts) {
+        return eng.polish_terminal_point(qp, ws, answer, answer_ws, row_triggered, x, lambda_e,
+                                         lambda_i, z, counters, opts);
     }
     // The polish's adoption test alone, on a candidate the caller supplies.
     static bool polish_would_adopt(const QpEngine &eng, const QpProblem &qp, const WorkingSet &ws,
                                    const EqpResult &cand, Vec x, Vec lambda_e, Vec lambda_i, Vec z,
                                    const QpOptions &opts, bool row_triggered = false) {
+        return polish_would_adopt_from(eng, qp, ws, cand, ws, std::move(x), std::move(lambda_e),
+                                       std::move(lambda_i), std::move(z), opts, row_triggered);
+    }
+    // The same test on a candidate solved on `cand_ws`.
+    static bool polish_would_adopt_from(const QpEngine &eng, const QpProblem &qp,
+                                        const WorkingSet &ws, const EqpResult &cand,
+                                        const WorkingSet &cand_ws, Vec x, Vec lambda_e,
+                                        Vec lambda_i, Vec z, const QpOptions &opts,
+                                        bool row_triggered = false) {
         const TerminalKkt before = terminal_kkt(qp, ws, x, lambda_e, lambda_i, z);
-        return eng.adopt_polished_candidate(qp, ws, cand, before, opts, row_triggered, x, lambda_e,
-                                            lambda_i, z);
+        return eng.adopt_polished_candidate(qp, ws, cand, cand_ws, before, opts, row_triggered, x,
+                                            lambda_e, lambda_i, z);
     }
     static bool polish_footprint_open(const QpEngine &eng, const QpProblem &qp,
                                       const WorkingSet &ws, const Vec &x, const Vec &lambda_e,

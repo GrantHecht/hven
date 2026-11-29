@@ -2835,14 +2835,17 @@ class QpEngine {
     // within max(1, the incumbent's ratio read with the incumbent's): a re-priced multiplier set
     // shrinks the dual_mu*|lambda| footprint and can expose a row the incumbent's covered.
     // `require_clean` further demands the candidate's ratio be within 1.
+    // `cand_ws` is the working set `cand` was solved on; a candidate is refused unless it equals
+    // `ws` (members, order and bound states) and its blocks have ws's sizes.
     bool adopt_polished_candidate(const QpProblem &qp, const WorkingSet &ws, const EqpResult &cand,
-                                  const detail::TerminalKkt &before, const QpOptions &opts,
-                                  bool row_triggered, Vec &x, Vec &lambda_e, Vec &lambda_i, Vec &z,
-                                  bool require_clean = false) const;
+                                  const WorkingSet &cand_ws, const detail::TerminalKkt &before,
+                                  const QpOptions &opts, bool row_triggered, Vec &x, Vec &lambda_e,
+                                  Vec &lambda_i, Vec &z, bool require_clean = false) const;
+    // `pass_ws` is the working set `pass_answer` was solved on (stage 1 adopts nothing else).
     bool polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
-                               const EqpResult &pass_answer, bool row_triggered, Vec &x,
-                               Vec &lambda_e, Vec &lambda_i, Vec &z, QpCounters &counters,
-                               const QpOptions &opts) const;
+                               const EqpResult &pass_answer, const WorkingSet &pass_ws,
+                               bool row_triggered, Vec &x, Vec &lambda_e, Vec &lambda_i, Vec &z,
+                               QpCounters &counters, const QpOptions &opts) const;
 
     // Is ||x|| large in a way that only an unbounded direction explains?
     // Bound-relative on purpose: a variable boxed by finite bounds CANNOT run
