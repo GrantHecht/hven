@@ -247,4 +247,38 @@ inline hven::detail::QpProblem qpd_stale_memory_scenario() {
     return qp;
 }
 
+/// KNOWN GAP (design rider N2, open risk 9): a free band re-pick of a BOUND released at this point
+/// (a bound released at zero motion has slack 0 exactly, so its re-pick there is always an exact
+/// tie and no data twin exists). n = 4, me = 0, mi = 6. Found by the seeded random search of the
+/// S-1 generator (seed 77529; data copied bit-exact). With the band on (ratio band, either exchange
+/// band, either working-set algebra) the walk spends the eight rank repairs and ends
+/// kNumericalError; with the band off it reaches kOptimal. MEASURED (a snapshot characterization),
+/// not hand-derived: the regression target for the band-level legs, not an accepted behaviour.
+inline hven::detail::QpProblem qpd_known_gap_bound_repick_scenario() {
+    hven::detail::QpProblem qp;
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(4, 4);
+    H.diagonal() << 0x1p+0, 0x1.c28f5c28f5c29p-4, 0x1p+0, 0x1p+0;
+    qp.H = qpd_upper_from(H);
+    qp.g = Vec(4);
+    qp.g << -0x1.933b81c2802b1p+0, -0x1.532c014556cf5p-1, -0x1.05869af69cd6fp+4, 0x1.270eb3bf85bf4p+4;
+    qp.Ae.resize(0, 4);
+    qp.be = Vec(0);
+    Eigen::MatrixXd A(6, 4);
+    A << 0, -2, 2, -2,                                 //
+        0, 0, 0, 1,                                    //
+        2, 1, -1, -1,                                  //
+        0x1.000053e2d6239p+1, -1, 1, -0x1.8p+1,       //
+        0, 0, 0, 1,                                    //
+        0, 0, 0x1.4f8b588e368f1p-17, 2;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec(6);
+    qp.bi << 0x1.0000000000071p+2, -0x1.fffffffffee68p+0, 0x0p+0, 0x1.ffffac1d29dc7p+1,
+        -0x1.ffffffffffe3ep+0, -0x1.000029f16b11cp+2;
+    qp.lower = Vec(4);
+    qp.lower << -0x1p+1, -0x1.8p+1, -0x1p+0, -1e30;
+    qp.upper = Vec(4);
+    qp.upper << 0x1p+0, -0x1.ffffffffffc7bp-1, 0x0p+0, 0x0p+0;
+    return qp;
+}
+
 } // namespace hven::test_support

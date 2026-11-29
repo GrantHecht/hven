@@ -243,7 +243,7 @@ mut("M-A2-2", "the exchange lock reads `moves && !band.active` again (a moving f
 mut("M-R1-1", "kRankRepairBudget one larger (a ninth dead-end repair per solve)", "include/hven/detail/qp/walk/walk_engine.h",
     "constexpr Index kRankRepairBudget = 8;",
     "constexpr Index kRankRepairBudget = 9;",
-    "", seam="QpdWalkSeam.R1FreeRepickExitsLikeItsBilledTwin")
+    "", seam="QpdWalkSeam.R1RepairLoopCharacterization")
 
 # ---- R1c -------------------------------------------------------------------------------------
 mut("M1c-1", "sigma = sigma_pick (the step is taken to the leaver's own ratio)", WE,
