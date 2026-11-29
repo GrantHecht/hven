@@ -1,0 +1,9 @@
+# hven-bench point dump v1 (caller units, declared rows)
+n 1 m 1 nnz 1
+x 0.0
+xl -inf
+xu inf
+c 0.0
+cl 1.0
+cu inf
+J 0 0 1000.0

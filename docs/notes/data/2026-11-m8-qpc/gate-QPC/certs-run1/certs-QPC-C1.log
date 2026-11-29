@@ -1,0 +1,27 @@
+Traceback (most recent call last):
+  File "/home/ghecht/Projects/hven-bench-qpc/tu/i19_run.py", line 1498, in <module>
+    sys.exit(main(sys.argv))
+             ~~~~^^^^^^^^^^
+  File "/home/ghecht/Projects/hven-bench-qpc/tu/i19_run.py", line 1466, in main
+    run_certs(spec, args.store, args.binary, arms=args.name or None, binary_of=certs_binary_of(spec, args))
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ghecht/Projects/hven-bench-qpc/tu/i19_run.py", line 784, in run_certs
+    fields = (dump or dump_point)(spec, corpus, r, point, binary_of(arm), box_lane=box_lane) if not dump else dump(spec, corpus, r, point, binary_of(arm))
+             ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ghecht/Projects/hven-bench-qpc/tu/i19_run.py", line 682, in dump_point
+    done = subprocess.run(([box_lane, "--"] if box_lane else []) + argv, capture_output=True, text=True, env=env, cwd=ROOT,
+                          timeout=wall + 60)
+  File "/home/ghecht/miniconda3/lib/python3.13/subprocess.py", line 556, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ghecht/miniconda3/lib/python3.13/subprocess.py", line 1222, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ghecht/miniconda3/lib/python3.13/subprocess.py", line 2155, in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ghecht/miniconda3/lib/python3.13/subprocess.py", line 1269, in _check_timeout
+    raise TimeoutExpired(
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/B/QPC-C1/lane/lanes/hven/hven_bench_cell', '--lane', 'hven-sqp', '--problem', 'BURKEHAN', '--options', 'default', '--budget-iters', '0', '--dump-point', '/home/ghecht/Projects/hven-bench-qpc/.scratch/qpc-store/points/TRAIN-238__QPC-C1__cutest_BURKEHAN_hven-sqp_default.txt']' timed out after 360.0 seconds

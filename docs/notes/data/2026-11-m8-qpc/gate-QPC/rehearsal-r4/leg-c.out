@@ -1,0 +1,5 @@
+== certs rc=1 2026-11-29T10:34:20-05:00
+    with open(path) as handle:
+         ~~~~^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/store-c/points/TRAIN-238__QPC@t1__cutest_BURKEHAN_hven-sqp_default+ens_member=t1+trust_region_initial=1.0000000000000002.txt'
+STOP 2026-11-29T10:34:20-05:00 CERT-NOT-READ harness-crash rc=1, FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/store-c/points/TRAIN-238__QPC@t1__cutest_BURKEHAN_hven-sqp_defaul (log /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/leg-c.log); V2 is NOT assumed

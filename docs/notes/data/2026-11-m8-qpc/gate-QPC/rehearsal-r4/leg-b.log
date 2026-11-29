@@ -1,0 +1,8 @@
+box-lane: lane 1 acquired 2026-11-29T10:28:14-05:00
+CERT QPC@t1 cutest/BURKEHAN/hven-sqp/default+ens_member=t1+trust_region_initial=1.0000000000000002 -> NOT STATIONARY (v0 1)
+CERT QPC@t1 cutest/HS88/hven-sqp/default+ens_member=t1+trust_region_initial=1.0000000000000002 -> STATIONARY (v0 0.133233)
+CERT QPC@t1 cutest/HS92/hven-sqp/default+ens_member=t1+trust_region_initial=1.0000000000000002 -> STATIONARY (v0 0.133233)
+CERT QPC@t1 cutest/LOOTSMA/hven-sqp/default+ens_member=t1+trust_region_initial=1.0000000000000002 -> STATIONARY (v0 4)
+CERT QPC@t1 cutest/BURKEHAN/hven-sqp/sqp-qn+ens_member=t1+trust_region_initial=1.0000000000000002 -> STATIONARY (v0 1)
+CERT QPC@t1 cutest/LEWISPOL/hven-sqp/sqp-qn+ens_member=t1+trust_region_initial=1.0000000000000002 -> STATIONARY (v0 4.6875e-05)
+CERT QPC@t1 cutest/LOOTSMA/hven-sqp/sqp-qn+ens_member=t1+trust_region_initial=1.0000000000000002 -> STATIONARY (v0 4)
