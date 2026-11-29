@@ -219,6 +219,16 @@ inline void qp_post_repair_perturb(const QpProblem &qp, Vec &x, const QpOptions 
     ++S::fires;
 }
 
+/// QPD rider N4: THE ZERO-MOTION CAP's SIZE, overridden. Armed (`cap >= 0`), the walk's cap test
+/// reads `cap` in place of the derived 2 (n + mi + repair re-releases) on this thread; the test
+/// itself (`pt_events > cap` ends the solve kNumericalError, zero_motion_cap_hits) is the production
+/// code. It exists because, after the cap was sized correctly, the cap is reached only by rare QPs
+/// whose walks are build-sensitive, so the cap's ENDING of the solve (the Lean model's cap premise)
+/// would otherwise have no fixture that holds in every build. Unarmed (-1) it does nothing.
+struct QpZeroMotionCapSeam {
+    static inline thread_local Index cap = -1;
+};
+
 } // namespace hven::detail::testing
 
 #endif // HVEN_TESTING
