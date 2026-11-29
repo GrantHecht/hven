@@ -1004,22 +1004,19 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // members have all left W clears.
         detail::band_pass_top(seen.band, counters, ws);
 
-        // THE ZERO-MOTION CAP (design amendment QPD-A2, section 2.5): at one iterate, a constraint's
-        // FIRST release there is one of at most n + mi; drop_worst and the exchange's zero-motion
-        // leaver never release a member re-entered there (drop exemption, exchange lock); the
-        // dead-end rank repair can, and each such re-release is counted (pt_repair_rereleases,
-        // finite: kRankRepairBudget repairs per solve); a re-entry needs a release since the
-        // member's last entry. So the releases and re-entries of a walk whose only repeat releases
-        // are the repair's number at most 2 (n + mi + pt_repair_rereleases). Only a repeat release
-        // by a mechanism with no budget (the zero-multiplier probe's drop, the dependency check's
-        // removal) can reach the cap, and the cap is what bounds those.
-        Index zero_motion_cap = 2 * (n + mi + seen.pt_repair_rereleases);
+        // THE ZERO-MOTION CAP (design amendment QPD-A2, section 2.5): a walk's releases and
+        // re-entries at one iterate number at most 2 (n + mi + pt_repair_rereleases), the dead-end
+        // repair's re-releases being counted and budgeted; only a repeat release by a mechanism with
+        // no budget (the zero-multiplier probe's drop, the dependency check's removal) reaches it.
+        // The HVEN_TESTING arm only lets a test set the cap's size (docs/testing.md).
 #ifdef HVEN_TESTING
-        if (detail::testing::QpZeroMotionCapSeam::cap >= 0) {
-            zero_motion_cap = detail::testing::QpZeroMotionCapSeam::cap; // docs/testing.md
-        }
+        if (eff_opts.independent_working_set && seen.pt_events > detail::testing::QpZeroMotionCapSeam::size(
+                                                                    2 * (n + mi + seen.pt_repair_rereleases))) {
+#else
+        if (eff_opts.independent_working_set &&
+            seen.pt_events > 2 * (n + mi + seen.pt_repair_rereleases)) {
 #endif
-        if (eff_opts.independent_working_set && seen.pt_events > zero_motion_cap) {
+#line 1006 // the seam's preprocessor lines must not move any later line (docs/testing.md)
             ++counters.zero_motion_cap_hits;
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING

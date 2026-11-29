@@ -1241,9 +1241,14 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
 
 `certificate_seam.h` also holds `QpZeroMotionCapSeam`, on the same terms (`HVEN_TESTING` only, per-thread, read
 only by `hven_qp_seam_tests`, no deviation, no `notices/` entry). One guarded point in
-`src/qp/walk/walk_engine.cpp`: armed (`cap >= 0`), THE ZERO-MOTION CAP's size reads `cap` in place of the derived
-2 (n + mi + repair re-releases); the test `pt_events > cap` that ends the solve is the production statement. Unarmed
-it does nothing. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
+`src/qp/walk/walk_engine.cpp`: the cap test is an `#ifdef HVEN_TESTING / #else / #endif` pair, the `#else` arm the
+production statement verbatim (`independent_working_set && pt_events > 2 (n + mi + pt_repair_rereleases)`, its
+short circuit intact); the testing arm reads `QpZeroMotionCapSeam::size(derived)`, which returns `cap` when armed
+(`cap >= 0`) and the derived 2 (n + mi + repair re-releases) otherwise. The seam's preprocessor lines are physical
+lines, so a `#line 1006` directive after the `#endif` renumbers the rest of the file to the pre-seam numbers: no later
+`__LINE__` (Debug assert strings, line immediates) and no `.debug_line` entry moves in the production build. Cost
+evidence: the production objects of `walk_engine.cpp` built with and without the seam commit are byte-identical in
+Release and Debug, and `nm` of the library shows no seam symbol (commit message of the amendment). Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
 reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the
 cap's ending of the solve had no fixture that holds in every build. What it pins: `QpdWalkSeam.ZeroMotionCapEndsTheSolve`
 (mutant M-N4-4). What it does NOT pin: the cap's size, which `QpdWalkSeam.ZeroMotionCapCountsRepairReReleases` pins

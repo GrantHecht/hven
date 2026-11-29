@@ -227,6 +227,7 @@ inline void qp_post_repair_perturb(const QpProblem &qp, Vec &x, const QpOptions 
 /// would otherwise have no fixture that holds in every build. Unarmed (-1) it does nothing.
 struct QpZeroMotionCapSeam {
     static inline thread_local Index cap = -1;
+    static Index size(Index derived) { return cap >= 0 ? cap : derived; }
 };
 
 } // namespace hven::detail::testing
