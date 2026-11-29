@@ -281,4 +281,81 @@ inline hven::detail::QpProblem qpd_known_gap_bound_repick_scenario() {
     return qp;
 }
 
+/// THE ZERO-MOTION CAP's sizing (design rider N4, section 2.5): at one point the dead-end rank repair
+/// re-releases members already released (and re-entered) there, so the point's releases and
+/// re-entries exceed v3.1's cap 2 (n + mi) by repair re-releases alone. n = 5, me = 2, mi = 5. Found by
+/// the seeded random search of the S-1 generator (seed 4718; data copied bit-exact). With the band on
+/// the point's events reach 21 = 2 (n + mi) + 1 with eight repair re-releases: under the old cap the
+/// walk ended there (zero_motion_cap_hits 1); under the derived cap 2 (n + mi + re-releases) it runs to
+/// the dead end after the eighth repair (kNumericalError, one dependent-blocker termination). MEASURED
+/// (a snapshot characterization), not hand-derived.
+inline hven::detail::QpProblem qpd_cap_repair_rerelease_scenario() {
+    hven::detail::QpProblem qp;
+    Eigen::MatrixXd H(5, 5);
+    H << 0x1.c28f5c28f5c29p-4, -0x1.999999999999ap-4, 0, -0x1.999999999999ap-4, -0x1.999999999999ap-4, //
+        0, 0x1.199999999999ap+0, 0, 0x1.999999999999ap-4, 0x1.999999999999ap-4,                        //
+        0, 0, 0x1p+0, 0, 0,                                                                            //
+        0, 0, 0, 0x1.c28f5c28f5c29p-4, 0x1.999999999999ap-4,                                           //
+        0, 0, 0, 0, 0x1.c28f5c28f5c29p-4;
+    qp.H = H.sparseView(); // upper triangle, as stored by the generator
+    qp.g = Vec(5);
+    qp.g << 0x1.76095e07abd7bp+1, -0x1.f6930b8461024p+2, -0x1.22e69425caeabp+4, -0x1.575bd5a5d7df9p+1,
+        -0x1.79a9869a2f39ep+1;
+    Eigen::MatrixXd E(2, 5);
+    E << -2, 2, 0, 0, -2, //
+        -2, 0, 0, 0, 2;
+    qp.Ae = E.sparseView();
+    qp.be = Vec(2);
+    qp.be << 0x0p+0, -0x1.8p+2;
+    Eigen::MatrixXd A(5, 5);
+    A << 0, -2, 0, 0, -2,                       //
+        -8, 2, 0, 0, 4,                         //
+        0, -2, 0, -1, 0,                        //
+        0, -4, 0x1.4f8b588e368f1p-17, 0, -4,    //
+        0, 0, -2, 0, 0;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec(5);
+    qp.bi << 0x1.51c51ce3718e1p-42, -0x1.2p+4, -0x1.fffffffff9672p-1, 0x1.4f8b588e4p-16, -0x1p+2;
+    qp.lower = Vec(5);
+    qp.lower << 0x0p+0, 0x1p+0, 0x1p+1, -0x1.8p+1, -1e30;
+    qp.upper = Vec(5);
+    qp.upper << 0x1.00000000000e1p+1, 0x1p+1, 0x1.8p+1, 1e30, -0x1p+0;
+    return qp;
+}
+
+/// The rank repair's budget is PER SOLVE (kRankRepairBudget = 8), not per point (design rider N5,
+/// killer of M-R1-2): the walk repairs at more than one point and spends all eight. n = 3, me = 1,
+/// mi = 7. Found by the seeded random search (seed 114121; data copied bit-exact): with the band on the
+/// walk ends kNumericalError after eight repairs; a budget reset at each moving step's clear spends a
+/// ninth. MEASURED (a snapshot characterization), not hand-derived.
+inline hven::detail::QpProblem qpd_repair_budget_scenario() {
+    hven::detail::QpProblem qp;
+    Eigen::MatrixXd H = Eigen::MatrixXd::Zero(3, 3);
+    H.diagonal() << 0x1p+0, 0x1.0c6f7a0b5ed8dp-20, 0x1.0c6f7a0b5ed8dp-20;
+    qp.H = H.sparseView();
+    qp.g = Vec(3);
+    qp.g << -0x1.382fd7b0ae6c4p+4, -0x1.918d0988f8038p-7, 0x1.df12205731fabp-6;
+    Eigen::MatrixXd E(1, 3);
+    E << -1, 0, -1;
+    qp.Ae = E.sparseView();
+    qp.be = Vec::Constant(1, -0x1p+1);
+    Eigen::MatrixXd A(7, 3);
+    A << 0, 2, 2,                                     //
+        -2, 0, 0,                                     //
+        -2, 0, -0x1.fff972474538fp+0,                 //
+        1, 0, 0,                                      //
+        -0x1.0624dd2f1a9fcp-9, 0, 0,                  //
+        -0x1.0624dd2f1a9fcp-9, 0, 0,                  //
+        0, 0x1.0624dd2f1a9fcp-9, 0x1.0624dd2f1a9fcp-9;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec(7);
+    qp.bi << 0x1p+3, 0x1.c25c268497682p-44, -0x1.fff972474538fp+1, 0x1.51c51ce3718e1p-42, 0x0p+0,
+        0x1.51c51ce3718e1p-42, 0x1.0624dd2f44d86p-7;
+    qp.lower = Vec(3);
+    qp.lower << -0x1p+0, -1e30, 0x1p+0;
+    qp.upper = Vec(3);
+    qp.upper << 0x1p+0, 1e30, 0x1.8p+1;
+    return qp;
+}
+
 } // namespace hven::test_support

@@ -245,6 +245,25 @@ mut("M-R1-1", "kRankRepairBudget one larger (a ninth dead-end repair per solve)"
     "constexpr Index kRankRepairBudget = 9;",
     "", seam="QpdWalkSeam.R1RepairLoopCharacterization")
 
+mut("M-R1-2", "the repair budget is per point, not per solve (reset on every moving step's clear)", WE,
+    "                    ++counters.band_closing_passes;\n                }\n                pt_clear(seen); // the iterate moved\n",
+    "                    ++counters.band_closing_passes;\n                }\n                pt_clear(seen); // the iterate moved\n                rank_repairs_left = detail::kRankRepairBudget; // MUTANT\n",
+    "", seam="QpdWalkSeam.RepairBudgetIsPerSolve")
+
+# ---- rider N4 (the zero-motion cap's sizing) ----------------------------------------------------
+mut("M-N4-1", "the zero-motion cap without its repair term (v3.1's 2 (n + mi))", WE,
+    "        Index zero_motion_cap = 2 * (n + mi + seen.pt_repair_rereleases);",
+    "        Index zero_motion_cap = 2 * (n + mi);",
+    "", seam="QpdWalkSeam.ZeroMotionCapCountsRepairReReleases")
+mut("M-N4-2", "a repair re-release is not counted (the repair term never grows)", WE,
+    "                            ++seen.pt_repair_rereleases; // THE ZERO-MOTION CAP's repair term",
+    "                            (void)0; // MUTANT",
+    "", seam="QpdWalkSeam.ZeroMotionCapCountsRepairReReleases")
+mut("M-N4-4", "no zero-motion cap", WE,
+    "        if (eff_opts.independent_working_set && seen.pt_events > zero_motion_cap) {",
+    "        if (false && eff_opts.independent_working_set && seen.pt_events > zero_motion_cap) {",
+    "", seam="QpdWalkSeam.ZeroMotionCapEndsTheSolve")
+
 # ---- R1c -------------------------------------------------------------------------------------
 mut("M1c-1", "sigma = sigma_pick (the step is taken to the leaver's own ratio)", WE,
     "    out.e = residual(c);\n",
