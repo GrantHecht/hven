@@ -300,29 +300,64 @@ QpOptions a2_variant(int v) {
 }
 } // namespace
 
-// Killer of M-A2-2 (the exchange lock reads `moves && !band.active` again): the moving flagged
-// pass's exchange is admissible, and the walk reaches its KKT point.
+namespace {
+// The pass that ENTERED flagged: the last ordinary pass before record k ended with the flag held.
+bool entered_flagged(const std::vector<Record> &recs, std::size_t k) {
+    for (std::size_t j = k; j-- > 0;) {
+        if (recs[j].band_active_end >= 0) {
+            return recs[j].band_active_end == 1;
+        }
+    }
+    return false;
+}
+} // namespace
+
+// Killer of M-A2-2 (the exchange lock reads `moves && !band.active` again): on the walk's records,
+// a pass that entered flagged MOVES (dx > step_tol) and meets its blocker with an EXCHANGE (the
+// blocker enters and a member leaves: the working set's size is unchanged across an add), and the
+// walk reaches its KKT point. Rider N7: the scenario is a seeded-search QP whose walk runs on the
+// sparse backend, so the exact minor count is a backend-sensitive snapshot and is not asserted;
+// the event and the exit are.
 TEST(QpdWalkSeam, FlaggedMovingExchangeReadsMoves) {
     for (int v = 0; v < 4; ++v) {
         SCOPED_TRACE(v);
         const Walk w = observed(a2_variant(v), hven::test_support::qpd_moving_lock_scenario());
         EXPECT_EQ(w.solution.status, QpStatus::kOptimal);
-        EXPECT_EQ(w.solution.counters.minor_iters, 3);
         EXPECT_EQ(w.solution.counters.band_closing_repicks, 1);
+        EXPECT_GE(w.solution.counters.ws_exchanges, 1);
+        Index flagged_moving_exchanges = 0;
+        for (std::size_t k = 0; k < w.records.size(); ++k) {
+            const Record &r = w.records[k];
+            if (r.action == detail::testing::QpWalkAction::kAdd && r.dx_inf > r.step_tol &&
+                r.ws_size_out == r.ws_size_in && entered_flagged(w.records, k)) {
+                ++flagged_moving_exchanges;
+            }
+        }
+        EXPECT_GE(flagged_moving_exchanges, 1) << "no exchange in a flagged pass that moves";
     }
 }
 
-// Killer of M-A2-1 on the solve's exit (ClosingFlagLifetime kills it on the records): with the
-// memory per point, nothing released before the flagged move is exempt after it, and the walk
-// reaches its KKT point with no zero-motion exhaustion.
+// Killer of M-A2-1 on the solve's exit and on the records (ClosingFlagLifetime kills it too): every
+// pass that entered flagged and MOVED ends with its point memory cleared (at most the blocker that
+// entered after the step), so no member released before the move is exempt after it; the walk has
+// no zero-motion exhaustion and reaches its KKT point. Rider N7: backend-sensitive minors not
+// asserted (see above).
 TEST(QpdWalkSeam, NoStaleExhaustion) {
     for (int v = 0; v < 4; ++v) {
         SCOPED_TRACE(v);
         const Walk w = observed(a2_variant(v), hven::test_support::qpd_stale_memory_scenario());
         EXPECT_EQ(w.solution.status, QpStatus::kOptimal);
-        EXPECT_EQ(w.solution.counters.minor_iters, 6);
         EXPECT_EQ(w.solution.counters.zero_motion_exhausted, 0);
         EXPECT_EQ(w.solution.counters.band_closing_repicks, 1);
+        Index flagged_moves = 0;
+        for (std::size_t k = 0; k < w.records.size(); ++k) {
+            const Record &r = w.records[k];
+            if (r.band_active_end >= 0 && r.dx_inf > r.step_tol && entered_flagged(w.records, k)) {
+                ++flagged_moves;
+                EXPECT_LE(r.pt_memory_end, 1) << "minor " << r.minor << ": a flagged move clears";
+            }
+        }
+        EXPECT_GE(flagged_moves, 1);
     }
 }
 
