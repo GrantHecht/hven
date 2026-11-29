@@ -1,0 +1,34 @@
+QM seed 0 terms=213 geomean=0.9865
+REFINE seed 0 eqp_refine_steps R=10 arm=10 delta=+0 (reported)
+REFINE seed 0 border_refine_steps R=242722 arm=237063 delta=-5659 (reported)
+REFINE seed 0 eqp_refine_iters R=1405 arm=1399 delta=-6 (reported)
+REFINE seed 0 verdict_refine_steps R=57 arm=57 delta=+0 (reported)
+QM seed 1 terms=205 geomean=0.9829
+REFINE seed 1 eqp_refine_steps R=88 arm=89 delta=+1 (reported)
+REFINE seed 1 border_refine_steps R=186195 arm=179189 delta=-7006 (reported)
+REFINE seed 1 eqp_refine_iters R=1797 arm=1776 delta=-21 (reported)
+REFINE seed 1 verdict_refine_steps R=55 arm=11 delta=-44 (reported)
+QM seed 2 terms=206 geomean=0.9837
+REFINE seed 2 eqp_refine_steps R=63 arm=86 delta=+23 (reported)
+REFINE seed 2 border_refine_steps R=202770 arm=193221 delta=-9549 (reported)
+REFINE seed 2 eqp_refine_iters R=1610 arm=1604 delta=-6 (reported)
+REFINE seed 2 verdict_refine_steps R=64 arm=22 delta=-42 (reported)
+QM seed 3 terms=208 geomean=0.9947
+REFINE seed 3 eqp_refine_steps R=102 arm=103 delta=+1 (reported)
+REFINE seed 3 border_refine_steps R=181606 arm=180900 delta=-706 (reported)
+REFINE seed 3 eqp_refine_iters R=3874 arm=3853 delta=-21 (reported)
+REFINE seed 3 verdict_refine_steps R=24 arm=24 delta=+0 (reported)
+QM seed 4 terms=206 geomean=0.9912
+REFINE seed 4 eqp_refine_steps R=63 arm=51 delta=-12 (reported)
+REFINE seed 4 border_refine_steps R=184469 arm=181034 delta=-3435 (reported)
+REFINE seed 4 eqp_refine_iters R=1616 arm=1607 delta=-9 (reported)
+REFINE seed 4 verdict_refine_steps R=66 arm=22 delta=-44 (reported)
+QM seed 5 terms=206 geomean=0.9853
+REFINE seed 5 eqp_refine_steps R=205 arm=205 delta=+0 (reported)
+REFINE seed 5 border_refine_steps R=186683 arm=180173 delta=-6510 (reported)
+REFINE seed 5 eqp_refine_iters R=1641 arm=1622 delta=-19 (reported)
+REFINE seed 5 verdict_refine_steps R=21 arm=21 delta=+0 (reported)
+QM median geomean 0.9859 (reported)
+ROBUST-LOSS-ACCEPTABLE CAP-238-1|sd|MSS1|sqp-qn p_R=5/6 p_arm=1/3
+ROBUST-LOSS-ACCEPTABLE TRAIN-238|sd|MSS1|sqp-qn p_R=5/6 p_arm=1/3
+ROBUST-LOSSES optimal+acceptable: 2
