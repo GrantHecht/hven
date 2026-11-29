@@ -128,3 +128,12 @@ Written at launch (2026-11-26) by the freeze agent. Each item says what the decl
     every output line printed (the `tail -3` dropped), evidence under `gate-QPC/N2/r3/`, diagnostic verdict required for wall candidates, N2 STOP evidence commit under `N2/r3`.
     (v) `chain/env.sh` `gcommit`: pushes only if `QPC_NO_PUSH` is unset; the r3 drivers are launched with `QPC_NO_PUSH=1` (the settler's instruction: do not push). Evidence restored:
     run-1 `N2-QPC.txt` from ca37fe42b to `gate-QPC/N2/run1/`; the r2-comparer diagnosis outputs to `gate-QPC/N2/r2/`. No bar is computed by any of this glue.
+
+15. **DECLARATION-QPC-r4 certificate-leg glue (appended 2026-11-29; the declaration is `DECLARATION-QPC-r4.md`, committed before any rehearsal or re-run it governs).**
+    Answers the certificate-leg STOP (rc 1 on all three arms, no certificate false). (i) `chain/cert_leg.sh` (new): `cert_leg`, ONE `~/.local/bin/box-lane --` around the whole
+    `i19_run.py certs` invocation with `env PATH=<shim>:$PATH`; rc 0 continues, rc 3 -> STOP with the harness STOP text, other rc -> STOP `CERT-NOT-READ harness-crash`
+    (never "false certificate"). (ii) `chain/shim/box-lane` (new): `exec "$@"` after dropping a leading `--`; the harness's bare `box-lane` call at `dump_point` resolves to it, so
+    its `timeout=wall+60` covers the solve only; the harness (e806548) is unchanged. The real lane still pins CPUs (inherited through exec). (iii) `chain/driverEA.sh`: the certificate block
+    sources `cert_leg.sh` and calls it (the old block with the unreachable "false certificate" label is replaced; the E-A and pilot blocks are untouched). (iv) `legs/qpc_r4_rehearsal.sh`
+    (new): the four rehearsal cases against a throwaway store copy. Partial point files of the failed attempt (`qpc-store/points/*__QPC*`, 333) were moved to
+    `.scratch/qpcrun/certs-run1-partial/` and STOP.txt to `.scratch/qpcrun/STOP-certs-run1.txt`; the three STOP logs are kept in `gate-QPC/certs-run1/`. No bar is computed by this glue.
