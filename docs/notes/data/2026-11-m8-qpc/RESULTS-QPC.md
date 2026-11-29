@@ -63,7 +63,7 @@ declared mover under r3. The reader shows YORKNET as GAINED (p 0 to 1/3, STATUS-
    earlier-leg bars cited above. **Exactly one passes: VERDICT = QPC-C1 ships alone** (stands after the audit correction) (the shipping commit is the revert of the C2
    component, section 2). QPC and QPC-C2 do not ship.
 
-Caveat stated plainly: QPC-C1 was exercised on 0 stable-solved cells of the ensemble (power table) and its ensemble rows are identical to R's (every class transition R = arm), so its pass
+Caveat stated plainly: QPC-C1 was exercised on 0 stable-solved cells of the ensemble (power table) and its stability classes are unchanged from R's (every class transition is R = arm, `reads/vstab-QPC-C1-{TRAIN,NLP46}.txt`; the rows themselves are NOT all identical, see the refine-counter differences below), so its pass
 is a no-harm result on this ensemble, not evidence of benefit (stated exactly: the power read counted exercised cells on member 0 only, DECLARATION-QPC P-POWER, and `reads/qm-QPC-C1-TRAIN.txt` shows
 non-zero C1 differences in the summed refine counters on TRAIN seed 5 (eqp_refine_steps +886, border_refine_steps +33, eqp_refine_iters -11); the pooled QM geomean is 1.0000 in every seed and the
 reader found no cost, class or robust-loss difference; what was measured is therefore "no outcome or cost difference on the ensemble cells", not "C1 never executed"); its case rests on SENS-Q (A1/A4, V-HONEST 0 exceptions), as section 5.2 says. I did not re-derive the A1-A4, V-QP and
@@ -85,7 +85,7 @@ outputs `gate-QPC/reads/sigma-r4-*` (corrected), `sigma-r4-AA-*` (exclusion off)
 2. *r4 violation.* The pinned reader's sigma iterates over all cell ids and gives an absent/not-ended record p = 0, so the 10 NOT-REACHED (`dnf_wall`) NLP-46 cells sat in the sigma population (23 cells per
    NLP-46 family instead of 18). r4-4 says such rows are never counted and never zero-filled. The r4 reader excludes them by name (`reads/not-reached-NLP46.txt`) from BOTH the H0 and the arm side.
    Effect measured: none on any number. Each excluded cell has p = 0 on both sides (not-ended in every member of H0 and of the arm), so every sum is unchanged; only the cell counts move (NLP-46 families 23 -> 18).
-   The three NLP-46 cells that some members did not reach but others did (13 cells not-ended in at least one H0 member, 10 of them in all) are not NOT-REACHED and stay in the population (listed in the `partial_not_excluded` field of the JSON).
+   The NLP-46 cells that some members did not reach but others did (3 cells, listed in the `partial_not_excluded` field of `sigma-r4-<arm>-NLP46.json`) are not NOT-REACHED and stay in the population.
 3. *Overstatements fixed in the text above:* the "Source: committed artifacts only" line (certificate counts now cited from the committed `certs-*.log`); the "Reader Pass is false only because cost_plus=False" sentence
    (true only for QPC-C1); the no-harm basis of the QPC-C1 caveat (power read is member-0 only; non-zero C1 refine-counter differences on TRAIN seed 5 are in `qm-QPC-C1-TRAIN.txt`); and the claim that QPC-C1
    "passes all conditions" (now: every condition read, with the sigma condition evidenced here).
@@ -95,7 +95,7 @@ cells, sum_p_base, sum_p_arm and ok all equal, 0 mismatches (`sigma-r4-AA-result
 **Rehearsal (fail-closed).** Nine cases on a throwaway symlink store (`sigma-r4-rehearsal.txt`): the control prints a table (rc 0); a listed name absent from the store, an incomplete list (a derived NOT-REACHED
 cell unlisted), a listed cell that was reached, an empty list, a malformed list, a store without the arm, a store missing an arm member and a store missing a baseline member each exit nonzero with a STOP and no table.
 
-**Corrected sigma (exclusion on; margin = sum p_H - sum p_R + 0.5, pass iff margin >= 0).** Full per-family rows in `sigma-r4-<arm>-<corpus>.txt`. Every row passes except one.
+**Corrected sigma (exclusion on; margin = sum p_H - sum p_R + 0.5, pass iff margin >= 0).** Full per-family rows in `sigma-r4-<arm>-<corpus>.txt`. Every row passes except two: QPC-C2 on NLP-46 nlp-x, once on the strict reading (`sigma-r4-QPC-C2-NLP46.txt` line 4) and once on the optimal+acceptable reading (line 5).
 
 | arm | corpus | reading | worst family (smallest margin) | sum p_H / sum p_R | margin | result |
 |---|---|---|---|---|---|---|
