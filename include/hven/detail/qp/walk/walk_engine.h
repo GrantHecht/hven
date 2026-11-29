@@ -2512,11 +2512,15 @@ class QpEngine {
         // constraint released here that re-enters here is drop-exempt until
         // the iterate moves; members that entered here are not exchanged out
         // by a step that does not move. `pt_events` counts releases and re-entries at this point,
-        // capped at 2(n + mi). `pt_touched`: row j as j, bound i as -(i + 1).
+        // capped at 2(n + mi + pt_repair_rereleases): the dead-end rank repair may release a
+        // member already released (and re-entered) here, and each such re-release is one of the
+        // per-solve kRankRepairBudget repairs' releases, not a cycle (design amendment QPD-A2,
+        // section 2.5). `pt_touched`: row j as j, bound i as -(i + 1).
         std::vector<std::uint8_t> pt_ineq;
         std::vector<std::uint8_t> pt_bound;
         std::vector<Index> pt_touched;
         Index pt_events = 0;
+        Index pt_repair_rereleases = 0;
         // QPD R1a (degeneracy_band.h): the lifetime budget, the closing flag and the ratio test's
         // note on its last pick. Inert (enabled == false) unless QpOptions::degeneracy_ratio_band.
         detail::BandState band;

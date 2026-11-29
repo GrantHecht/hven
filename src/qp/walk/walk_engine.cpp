@@ -1004,10 +1004,17 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // members have all left W clears.
         detail::band_pass_top(seen.band, counters, ws);
 
-        // THE ZERO-MOTION CAP: at most 2(n + mi) releases and re-entries at
-        // one iterate (each constraint is released at most once there, and a
-        // re-entry is drop-exempt).
-        if (eff_opts.independent_working_set && seen.pt_events > 2 * (n + mi)) {
+        // THE ZERO-MOTION CAP (design amendment QPD-A2, section 2.5): at one iterate, a constraint's
+        // FIRST release there is one of at most n + mi; drop_worst and the exchange's zero-motion
+        // leaver never release a member re-entered there (drop exemption, exchange lock); the
+        // dead-end rank repair can, and each such re-release is counted (pt_repair_rereleases,
+        // finite: kRankRepairBudget repairs per solve); a re-entry needs a release since the
+        // member's last entry. So the releases and re-entries of a walk whose only repeat releases
+        // are the repair's number at most 2 (n + mi + pt_repair_rereleases). Only a repeat release
+        // by a mechanism with no budget (the zero-multiplier probe's drop, the dependency check's
+        // removal) can reach the cap, and the cap is what bounds those.
+        if (eff_opts.independent_working_set &&
+            seen.pt_events > 2 * (n + mi + seen.pt_repair_rereleases)) {
             ++counters.zero_motion_cap_hits;
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING
@@ -2948,6 +2955,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // A release is a drop for the net identity (QpCounters).
                         ++counters.ws_drops;
                         ++counters.rank_repair_releases;
+                        if ((pt_flags(seen, row, m.idx) & kPtReleased) != 0) {
+                            ++seen.pt_repair_rereleases; // THE ZERO-MOTION CAP's repair term
+                        }
                         pt_release(seen, row, m.idx);
                         // A consistent-case release is implied by the rest of the set: the
                         // regularized test's undecided answer must not re-admit it at this point
@@ -5528,6 +5538,7 @@ void QpEngine::pt_clear(WalkSeen &seen) {
         }
     }
     seen.pt_touched.clear();
+    seen.pt_repair_rereleases = 0;
     seen.pt_events = 0;
 }
 
