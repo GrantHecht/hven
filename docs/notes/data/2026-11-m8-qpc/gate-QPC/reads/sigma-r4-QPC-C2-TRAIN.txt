@@ -1,0 +1,18 @@
+SIGMA-R4 arm=QPC-C2 corpora=TRAIN-238,CAP-238-1,CAP-238-01 members=6 exclusion=True excluded=0 partial_kept=0
+SIGMA cap01-q   strict     cells=119 sum_p_H= 100.667 sum_p_R= 100.833 margin= +0.333 PASS
+SIGMA cap01-q   acceptable cells=119 sum_p_H= 101.667 sum_p_R= 101.167 margin= +1.000 PASS
+SIGMA cap01-x   strict     cells=119 sum_p_H= 100.833 sum_p_R= 100.833 margin= +0.500 PASS
+SIGMA cap01-x   acceptable cells=119 sum_p_H= 100.833 sum_p_R= 100.833 margin= +0.500 PASS
+SIGMA cap1-q    strict     cells=119 sum_p_H= 101.833 sum_p_R= 101.667 margin= +0.667 PASS
+SIGMA cap1-q    acceptable cells=119 sum_p_H= 102.500 sum_p_R= 102.667 margin= +0.333 PASS
+SIGMA cap1-x    strict     cells=119 sum_p_H= 100.333 sum_p_R= 100.333 margin= +0.500 PASS
+SIGMA cap1-x    acceptable cells=119 sum_p_H= 100.333 sum_p_R= 100.333 margin= +0.500 PASS
+SIGMA hs-q      strict     cells= 22 sum_p_H=  22.000 sum_p_R=  22.000 margin= +0.500 PASS
+SIGMA hs-q      acceptable cells= 22 sum_p_H=  22.000 sum_p_R=  22.000 margin= +0.500 PASS
+SIGMA hs-x      strict     cells= 22 sum_p_H=  22.000 sum_p_R=  22.000 margin= +0.500 PASS
+SIGMA hs-x      acceptable cells= 22 sum_p_H=  22.000 sum_p_R=  22.000 margin= +0.500 PASS
+SIGMA sd-q      strict     cells= 97 sum_p_H=  80.167 sum_p_R=  80.000 margin= +0.667 PASS
+SIGMA sd-q      acceptable cells= 97 sum_p_H=  81.000 sum_p_R=  81.167 margin= +0.333 PASS
+SIGMA sd-x      strict     cells= 97 sum_p_H=  79.500 sum_p_R=  79.500 margin= +0.500 PASS
+SIGMA sd-x      acceptable cells= 97 sum_p_H=  79.833 sum_p_R=  79.500 margin= +0.833 PASS
+SIGMA-R4 ALL PASS

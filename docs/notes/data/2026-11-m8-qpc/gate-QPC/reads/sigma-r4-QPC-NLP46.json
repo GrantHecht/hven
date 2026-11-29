@@ -1,0 +1,60 @@
+{
+ "arm": "QPC",
+ "freeze": "FREEZE-NLP46.json",
+ "corpora": [
+  "NLP-46"
+ ],
+ "members": 3,
+ "exclusion": true,
+ "excluded": [
+  "NLP-46|nlp|BIGBANK|sqp-qn",
+  "NLP-46|nlp|MSS2|default",
+  "NLP-46|nlp|MSS3|default",
+  "NLP-46|nlp|MSS3|sqp-qn",
+  "NLP-46|nlp|READING8|default",
+  "NLP-46|nlp|READING8|sqp-qn",
+  "NLP-46|nlp|TAX213322|default",
+  "NLP-46|nlp|TAX213322|sqp-qn",
+  "NLP-46|nlp|TAX53322|default",
+  "NLP-46|nlp|TAX53322|sqp-qn"
+ ],
+ "partial_not_excluded": [
+  "NLP-46|nlp|ACOPR118|sqp-qn",
+  "NLP-46|nlp|BRITGAS|default",
+  "NLP-46|nlp|YORKNET|sqp-qn"
+ ],
+ "slack": 0.5,
+ "families": {
+  "nlp-q": {
+   "cells": 18,
+   "strict": {
+    "sum_p_H": 6.0,
+    "sum_p_R": 6.0,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 7.666666666666667,
+    "sum_p_R": 7.333333333333333,
+    "margin": 0.8333333333333334,
+    "pass": true
+   }
+  },
+  "nlp-x": {
+   "cells": 18,
+   "strict": {
+    "sum_p_H": 15.666666666666666,
+    "sum_p_R": 16.0,
+    "margin": 0.16666666666666666,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 15.666666666666666,
+    "sum_p_R": 16.0,
+    "margin": 0.16666666666666666,
+    "pass": true
+   }
+  }
+ },
+ "all_pass": true
+}

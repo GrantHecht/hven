@@ -1,0 +1,6 @@
+SIGMA-R4 arm=QPC corpora=NLP-46 members=3 exclusion=True excluded=10 partial_kept=3
+SIGMA nlp-q     strict     cells= 18 sum_p_H=   6.000 sum_p_R=   6.000 margin= +0.500 PASS
+SIGMA nlp-q     acceptable cells= 18 sum_p_H=   7.667 sum_p_R=   7.333 margin= +0.833 PASS
+SIGMA nlp-x     strict     cells= 18 sum_p_H=  15.667 sum_p_R=  16.000 margin= +0.167 PASS
+SIGMA nlp-x     acceptable cells= 18 sum_p_H=  15.667 sum_p_R=  16.000 margin= +0.167 PASS
+SIGMA-R4 ALL PASS
