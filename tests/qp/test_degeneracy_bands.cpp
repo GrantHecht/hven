@@ -16,7 +16,12 @@
 
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
+
+#ifdef _WIN32
+#include <process.h>
+#else
 #include <unistd.h>
+#endif
 
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
@@ -35,6 +40,14 @@ using hven::detail::QpSolution;
 using hven::detail::WorkingSet;
 
 namespace {
+
+long test_pid() {
+#ifdef _WIN32
+    return static_cast<long>(_getpid());
+#else
+    return static_cast<long>(getpid());
+#endif
+}
 
 using hven::test_support::qpd_closing_options;
 using hven::test_support::qpd_closing_scenario;
@@ -1565,7 +1578,7 @@ TEST(Perturb, RestoreClampsFreeCoordinates) {
 TEST(QpdDump, OptionsRoundTrip) {
     namespace fs = std::filesystem;
     const fs::path dir =
-        fs::temp_directory_path() / ("hven_qpd_dump_rt_" + std::to_string(::getpid()));
+        fs::temp_directory_path() / ("hven_qpd_dump_rt_" + std::to_string(test_pid()));
     fs::remove_all(dir);
     const QpProblem qp = qpd_closing_scenario();
     const QpSolveOverrides ov;
