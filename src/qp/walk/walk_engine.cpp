@@ -5554,6 +5554,11 @@ bool QpEngine::pt_admit(WalkSeen &seen, QpCounters &counters, bool is_ineq, Inde
     if (seen.pt_ineq.empty() && seen.pt_bound.empty()) {
         return false;
     }
+    // h_first_entry (design amendment QPD-A2, section 2.3; Lean `firstEntry`): every exit from W at a
+    // point is a release, so a member that entered at this point and is admitted again was released
+    // in between.
+    assert((pt_flags(seen, is_ineq, idx) & kPtEntered) == 0 ||
+           (pt_flags(seen, is_ineq, idx) & kPtReleased) != 0);
     const bool reentry = (pt_flags(seen, is_ineq, idx) & kPtReleased) != 0;
     pt_mark(seen, is_ineq, idx, static_cast<std::uint8_t>(kPtEntered | (reentry ? kPtExempt : 0)));
     if (reentry) {
