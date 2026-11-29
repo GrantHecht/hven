@@ -1220,6 +1220,18 @@ NOT pin, by measurement: on RDV_YORKNET_qp5 the 373 passes after the repair abso
 units on the first read (`YorknetQp5CertifiedGrayRowIsReturnedToTheWalk*`), red on the base engine (ratio 6.88,
 one gray exit counted, the Intel numbers: residual 2.082e-7, row scale 30.26, lambda 0.198474).
 
+### The zero-motion cap's size (QPD rider N4)
+
+`certificate_seam.h` also holds `QpZeroMotionCapSeam`, on the same terms (`HVEN_TESTING` only, per-thread, read
+only by `hven_qp_seam_tests`, no deviation, no `notices/` entry). One guarded point in
+`src/qp/walk/walk_engine.cpp`: armed (`cap >= 0`), THE ZERO-MOTION CAP's size reads `cap` in place of the derived
+2 (n + mi + repair re-releases); the test `pt_events > cap` that ends the solve is the production statement. Unarmed
+it does nothing. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
+reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the
+cap's ending of the solve had no fixture that holds in every build. What it pins: `QpdWalkSeam.ZeroMotionCapEndsTheSolve`
+(mutant M-N4-4). What it does NOT pin: the cap's size, which `QpdWalkSeam.ZeroMotionCapCountsRepairReReleases` pins
+on a natural walk (mutants M-N4-1, M-N4-2).
+
 ## A fifth seam, in the SQP driver: the equality basis (M7 W2 E1b)
 
 `hven/detail/sqp/equality_basis_testing.h` declares
