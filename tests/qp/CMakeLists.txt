@@ -36,6 +36,7 @@ list(APPEND _hven_qp_sources
     test_walk_engine_border.cpp
     test_walk_engine_indefinite.cpp
     test_walk_engine_tr.cpp
+    test_walk_polish_stale_face.cpp
 )
 
 hven_add_test_executable(hven_qp_tests
