@@ -380,3 +380,74 @@ TEST(QpdWalkSeam, KnownGapFreeBoundRepick77529) {
     const Walk off = observed(QpOptions{}, qp);
     EXPECT_EQ(off.solution.status, QpStatus::kOptimal);
 }
+
+// Rider N4 (design section 2.5), killer of M-N4-1 / M-N4-2 and the backing of the Lean cap's
+// accounting: qpd_cap_repair_rerelease_scenario's point sees 2 (n + mi) + 1 releases and re-entries,
+// eight of the releases the repair's re-releases. The derived cap 2 (n + mi + re-releases) lets the
+// walk reach the dead end after the eighth repair (the per-solve budget, not the cap, ends it); v3.1's
+// 2 (n + mi) capped it there. Rider N7's caveat applies: a seeded-search QP on the sparse backend, so
+// the minors are not asserted.
+TEST(QpdWalkSeam, ZeroMotionCapCountsRepairReReleases) {
+    const detail::QpProblem qp = hven::test_support::qpd_cap_repair_rerelease_scenario();
+    for (int v = 0; v < 4; ++v) {
+        SCOPED_TRACE(v);
+        const Walk w = observed(a2_variant(v), qp);
+        const QpCounters &c = w.solution.counters;
+        EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
+        EXPECT_EQ(c.zero_motion_cap_hits, 0) << "the repair's re-releases are not a cycle";
+        EXPECT_EQ(c.rank_repairs, 8);
+        EXPECT_EQ(c.dep_blocker_terminations, 1);
+    }
+}
+
+// Rider N5, killer of M-R1-2 (the repair budget reset per point): qpd_repair_budget_scenario repairs
+// at more than one point (a moving pass between two repairs on the records) and spends exactly
+// kRankRepairBudget = 8 repairs in the solve.
+TEST(QpdWalkSeam, RepairBudgetIsPerSolve) {
+    const detail::QpProblem qp = hven::test_support::qpd_repair_budget_scenario();
+    for (int v = 0; v < 4; ++v) {
+        SCOPED_TRACE(v);
+        const Walk w = observed(a2_variant(v), qp);
+        EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
+        EXPECT_EQ(w.solution.counters.rank_repairs + w.solution.counters.rank_repair_misses, 8);
+        Index points_with_repairs = 0;
+        bool repaired_here = false;
+        for (const Record &r : w.records) {
+            if (r.action == detail::testing::QpWalkAction::kRankRepair) {
+                points_with_repairs += repaired_here ? 0 : 1;
+                repaired_here = true;
+            } else if (r.dx_inf > r.step_tol) {
+                repaired_here = false;
+            }
+        }
+        EXPECT_GE(points_with_repairs, 2) << "the repairs must span more than one point";
+    }
+}
+
+// Rider N4, the backing of the Lean model's cap premise and killer of M-N4-4 (no cap): the cap ENDS
+// the solve. After the correction the cap is reached only by rare search QPs whose walks are
+// build-sensitive (design section 2.5: seeds 452769 and 696874 in Release, neither in Debug), so the
+// cap's SIZE is overridden through QpZeroMotionCapSeam (docs/testing.md) and the test that ends the
+// walk is the production one: qpd_exhaustion_scenario's loop point makes far more than one release
+// and re-entry, so with the cap at 1 the walk ends there, kNumericalError, one cap hit, on a terminal
+// record; unarmed, the same walk never caps.
+TEST(QpdWalkSeam, ZeroMotionCapEndsTheSolve) {
+    QpOptions o;
+    o.degeneracy_ratio_band = true;
+    const Walk unarmed = observed(o, qpd_exhaustion_scenario());
+    EXPECT_EQ(unarmed.solution.counters.zero_motion_cap_hits, 0);
+    struct Arm {
+        Arm() { detail::testing::QpZeroMotionCapSeam::cap = 1; }
+        ~Arm() { detail::testing::QpZeroMotionCapSeam::cap = -1; }
+    };
+    Walk w;
+    {
+        const Arm arm;
+        w = observed(o, qpd_exhaustion_scenario());
+    }
+    EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
+    EXPECT_EQ(w.solution.counters.zero_motion_cap_hits, 1);
+    EXPECT_LT(w.solution.counters.minor_iters, unarmed.solution.counters.minor_iters);
+    ASSERT_FALSE(w.records.empty());
+    EXPECT_EQ(w.records.back().action, detail::testing::QpWalkAction::kTerminal);
+}
