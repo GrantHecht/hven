@@ -12,6 +12,8 @@
 // flagged pass that closes the residual (x1 moves 1e-8, x2 moves 0.5) and completes with alpha = 1,
 // pass 3 is the KKT point.
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include <gtest/gtest.h>
@@ -155,100 +157,129 @@ TEST(QpdWalkSeam, BudgetExhaustsOnTheLedger) {
 }
 
 
-// QPD rider R1 (the exit-class criterion): a FREE band re-pick (rho <= phi + E: an exact tie or
-// evaluation noise, no unit spent) of a member the rank repair just released, against its BILLED
-// twin -- the same QP with b4 moved so that the same re-add is closing. qpd_exhaustion_scenario
-// with b4 at the loop point's computed Aix_4 = 0x1.4ed780fd43f46p-44 (a fixed point: the walk to
-// the loop does not move with b4 at this scale):
-//   exact tie  b4 = Aix_4            rho = 0                  free
-//   demoted    b4 = Aix_4 + 1 ulp    rho = 1.26e-29 <= E = 2.48e-29 (phi = 4.5e-44)   free
-//   twin       b4 = Aix_4 + 2 ulps   rho = 2.52e-29 >  phi + E                        closing
-// (decisions read off the walk with a scratch print; the members are MEASURED, a snapshot
-// characterization, not hand-derived). From minor 11 the walk sits at ONE point: eight times the
-// dead-end rank repair releases row 4 (minors 11, 13, ..., 25) and the ratio test re-adds it with
-// a zero step (minors 12, 14, ..., 26) -- a member released, re-entered and released again at one
-// point, so "each member is released at most once per point" (v3.1 L1) is false; what bounds the
-// loop is the per-solve kRankRepairBudget = 8. All three members then end at the dead end with
-// kNumericalError and one dependent-blocker termination, as R does with the band off: the free
-// members exit in the SAME class as their billed twin, and nothing caps. So no remedy (rider R1).
-// Killer of M-R1-1 (a ninth repair).
+// QPD rider R1, restated per riders N1/N2: a REPAIR-LOOP / L1 CHARACTERIZATION, not evidence for the
+// no-remedy ruling (that rests on the decision-level proxy of design section 4.4; the billed member
+// below already exits in the worst class, kNumericalError, so this family cannot show a worse one).
+// qpd_exhaustion_scenario with b4 moved around the loop point's computed Aix_4. Row 4 is
+// (-3e-6, 0, 0): its Aix_4 = fl(-3e-6 x0) is ONE rounded product, the same in every build, so b4 is
+// CALIBRATED here, not hard-coded: to a fixed point of b4 -> Aix_4 at the loop a free walk reaches
+// with that b4 (it ends at the dead end from that point with zero motion), found by iteration: the iterate comes from the sparse backend and its last
+// digits are the backend's (rider N1). Members b4 = Aix_4 + {0, 1, 4} ulps; at the loop the re-add
+// of row 4 has alpha = 0, so rho = b4 - Aix_4 against phi + E ~ 1.5-3 ulps of Aix_4 (E = gamma_3
+// |a_4 x| (1 + gamma_12)): 0 and 1 ulp are FREE (exact tie, demoted), 4 ulps is BILLED. Each
+// member's class is CONFIRMED from the walk's records (a billed re-add ends flagged) before the
+// family is asserted. Each member's walk must end at the same loop point (the fixed point,
+// re-read). What every member shows: from the first repair the walk sits at one point (the memory
+// never clears) where the dead-end rank repair releases row 4 again and again and the ratio test
+// re-adds it -- a member released, re-entered and released again at one point, so v3.1's L1 is
+// false -- and the per-solve kRankRepairBudget = 8 ends the loop (killer of M-R1-1, a ninth repair).
+// All members, and R (band off), end kNumericalError with one dependent-blocker termination and no
+// cap. MEASURED, a snapshot characterization.
 namespace {
-struct R1Member {
-    double b4;
-    const char *name;
-    bool free;
+double r1_aix4(const detail::QpSolution &s) { return -3.0000000000000001e-06 * s.x(0); }
+
+struct R1Loop {
+    Index repairs = 0;   // kRankRepair records
+    Index readds = 0;    // zero-step adds of row 4 after the first repair
+    Index flagged = 0;   // of those, the ones that end flagged (billed)
+    bool one_point = true;
 };
-constexpr R1Member kR1Members[] = {{0x1.4ed780fd43f46p-44, "exact tie", true},
-                                   {0x1.4ed780fd43f47p-44, "demoted", true},
-                                   {0x1.4ed780fd43f48p-44, "billed twin", false}};
+
+R1Loop r1_loop(const std::vector<Record> &recs) {
+    R1Loop l;
+    std::size_t first = recs.size();
+    std::size_t last = 0;
+    for (std::size_t k = 0; k < recs.size(); ++k) {
+        if (recs[k].action == detail::testing::QpWalkAction::kRankRepair) {
+            first = std::min(first, k);
+            last = k;
+            ++l.repairs;
+        }
+    }
+    for (std::size_t k = first; k < recs.size(); ++k) {
+        const Record &r = recs[k];
+        if (r.action == detail::testing::QpWalkAction::kAdd &&
+            r.block == detail::testing::QpWalkBlock::kIneq && r.block_index == 4 && r.dx_inf == 0.0) {
+            ++l.readds;
+            l.flagged += r.band_active_end == 1 ? 1 : 0;
+        }
+        // One point from the first repair to the last: nothing moves, the memory never clears.
+        if (k <= last && (r.dx_inf > 0.0 || r.pt_memory_end == 0)) {
+            l.one_point = false;
+        }
+    }
+    return l;
+}
 } // namespace
 
-TEST(QpdWalkSeam, R1FreeRepickExitsLikeItsBilledTwin) {
+TEST(QpdWalkSeam, R1RepairLoopCharacterization) {
     QpOptions o;
     o.degeneracy_ratio_band = true;
-    for (const R1Member &m : kR1Members) {
+    // Calibration: b4 at a FIXED POINT of b4 -> Aix_4(loop(b4)). The loop's iterate moves weakly
+    // with b4 (slope ~1e-4 measured), so iterate b4 <- Aix_4 at the walk's exit, starting 1e-6
+    // relative below the reference build's fixed point 0x1.4ed780fd43f46p-44: from below, every
+    // iterate leaves row 4 slack 0 at the loop (an exact tie, free), so every walk ends at its
+    // loop point, and the iterates increase to the fixed point. At it, b4 equals the loop's own
+    // Aix_4, whatever the backend's last digits.
+    double aix4 = 0x1.4ed780fd43f46p-44 * (1.0 - 1e-6);
+    bool fixed = false;
+    for (int it = 0; it < 20 && !fixed; ++it) {
+        detail::QpProblem probe = qpd_exhaustion_scenario();
+        probe.bi(4) = aix4;
+        const Walk wp = observed(o, probe);
+        ASSERT_EQ(wp.solution.status, QpStatus::kNumericalError);
+        const double next = r1_aix4(wp.solution);
+        fixed = next == aix4;
+        aix4 = next;
+    }
+    ASSERT_TRUE(fixed) << "no fixed point of b4 -> Aix_4(loop) in 20 iterations";
+    struct Member {
+        int ulps;
+        bool free;
+        const char *name;
+    };
+    constexpr Member kMembers[] = {{0, true, "exact tie"}, {1, true, "demoted"}, {4, false, "billed"}};
+    for (const Member &m : kMembers) {
         SCOPED_TRACE(m.name);
+        double b4 = aix4;
+        for (int k = 0; k < m.ulps; ++k) {
+            b4 = std::nextafter(b4, 1.0);
+        }
         detail::QpProblem qp = qpd_exhaustion_scenario();
-        qp.bi(4) = m.b4;
+        qp.bi(4) = b4;
         const Walk w = observed(o, qp);
         const QpCounters &c = w.solution.counters;
-        // The exit class: the twin's, R's.
+        const R1Loop l = r1_loop(w.records);
+        // The fixed point, re-read: a free member's walk ends at the same loop point (a billed one
+        // exhausts the budget and steps off it after the loop).
+        if (m.free) {
+            ASSERT_EQ(r1_aix4(w.solution), aix4) << "the loop point moved with b4";
+        }
+        // The class, confirmed from the records before the family is asserted.
+        ASSERT_GE(l.readds, 7);
+        if (m.free) {
+            ASSERT_EQ(l.flagged, 0) << "a free re-add spends nothing and ends unflagged";
+        } else {
+            ASSERT_GE(l.flagged, 1) << "a billed re-add ends flagged";
+        }
+        // The loop: one point, eight repairs, row 4 released and re-added at it repeatedly.
+        EXPECT_TRUE(l.one_point) << "the loop moved or cleared the point memory";
+        EXPECT_EQ(l.repairs, 8);
+        EXPECT_EQ(c.rank_repairs, 8);
+        EXPECT_EQ(c.rank_repair_releases, 8);
+        EXPECT_EQ(c.band_budget_exhausted, m.free ? 0 : 1);
+        // The exit: R's class, and nothing caps.
         EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
         EXPECT_EQ(c.dep_blocker_terminations, 1);
         EXPECT_EQ(c.zero_motion_cap_hits, 0);
         EXPECT_EQ(c.zero_motion_exhausted, 0);
         EXPECT_LT(c.minor_iters, 40);
-        // The repair budget is what ends the loop: exactly kRankRepairBudget = 8 releases.
-        EXPECT_EQ(c.rank_repairs, 8);
-        EXPECT_EQ(c.rank_repair_releases, 8);
-        // Free re-picks spend nothing; the twin's are billed until the 24th unit exhausts.
-        EXPECT_EQ(c.band_budget_exhausted, m.free ? 0 : 1);
-        EXPECT_EQ(c.band_closing_repicks, m.free ? 3 : 9);
-        // The loop on the walk's records: the repairs at minors 11, 13, ..., 25 and the zero-step
-        // re-adds of row 4 between them (minors 12, ..., 24), all at one point.
-        Index repairs = 0;
-        Index readds = 0;
-        for (const Record &r : w.records) {
-            if (r.minor < 11 || r.minor > 25) {
-                continue;
-            }
-            if (r.minor % 2 == 1) {
-                EXPECT_EQ(r.action, detail::testing::QpWalkAction::kRankRepair) << "minor " << r.minor;
-                repairs += r.action == detail::testing::QpWalkAction::kRankRepair ? 1 : 0;
-                continue;
-            }
-            ASSERT_EQ(r.action, detail::testing::QpWalkAction::kAdd) << "minor " << r.minor;
-            EXPECT_EQ(r.block, detail::testing::QpWalkBlock::kIneq);
-            EXPECT_EQ(r.block_index, 4);
-            EXPECT_EQ(r.dx_inf, 0.0) << "minor " << r.minor << ": the loop does not move";
-            EXPECT_EQ(r.pt_memory_end, 4) << "minor " << r.minor << ": the memory is never cleared";
-            // Free re-adds end unflagged; the twin's end flagged until the exhausting add (minor 24).
-            EXPECT_EQ(r.band_active_end, (!m.free && r.minor < 24) ? 1 : 0) << "minor " << r.minor;
-            ++readds;
-        }
-        EXPECT_EQ(repairs, 8);
-        EXPECT_EQ(readds, 7);
-        // After the eighth repair: a free member re-adds row 4 once more with a zero step (minor 26);
-        // the exhausted twin takes production's pick, row 2, first. Both then reach the dead end.
-        const auto at = [&](Index minor) -> const Record * {
-            for (const Record &r : w.records) {
-                if (r.minor == minor) {
-                    return &r;
-                }
-            }
-            return nullptr;
-        };
-        const Record *m26 = at(26);
-        ASSERT_NE(m26, nullptr);
-        EXPECT_EQ(m26->action, detail::testing::QpWalkAction::kAdd);
-        EXPECT_EQ(m26->block_index, m.free ? 4 : 2);
-        EXPECT_EQ(m26->dx_inf, 0.0);
         ASSERT_FALSE(w.records.empty());
         EXPECT_EQ(w.records.back().action, detail::testing::QpWalkAction::kTerminal);
     }
     // R itself (band off) on the tie member: the same exit class.
     detail::QpProblem qp = qpd_exhaustion_scenario();
-    qp.bi(4) = kR1Members[0].b4;
+    qp.bi(4) = aix4;
     const Walk off = observed(QpOptions{}, qp);
     EXPECT_EQ(off.solution.status, QpStatus::kNumericalError);
     EXPECT_EQ(off.solution.counters.dep_blocker_terminations, 1);
@@ -293,4 +324,24 @@ TEST(QpdWalkSeam, NoStaleExhaustion) {
         EXPECT_EQ(w.solution.counters.zero_motion_exhausted, 0);
         EXPECT_EQ(w.solution.counters.band_closing_repicks, 1);
     }
+}
+
+// KNOWN GAP (design rider N2, open risk 9): a labelled SNAPSHOT of a worse exit, kept as the
+// regression target for the band-level legs -- NOT an accepted behaviour. qpd_known_gap_bound_
+// repick_scenario (search seed 77529): a bound released at zero motion is re-picked by the band at
+// the same point as an exact tie (its slack is 0 exactly, so no data twin exists); with the band on
+// the walk spends the eight rank repairs and ends kNumericalError, while R (band off) reaches
+// kOptimal. When a band-level change fixes this QP, this test fails on purpose: update it to the
+// new exit and say so.
+TEST(QpdWalkSeam, KnownGapFreeBoundRepick77529) {
+    const detail::QpProblem qp = hven::test_support::qpd_known_gap_bound_repick_scenario();
+    for (int v = 0; v < 4; ++v) {
+        SCOPED_TRACE(v);
+        const Walk w = observed(a2_variant(v), qp);
+        EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
+        EXPECT_EQ(w.solution.counters.rank_repairs, 8);
+        EXPECT_GE(w.solution.counters.reentry_exemptions, 1);
+    }
+    const Walk off = observed(QpOptions{}, qp);
+    EXPECT_EQ(off.solution.status, QpStatus::kOptimal);
 }
