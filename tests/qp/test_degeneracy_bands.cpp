@@ -1077,6 +1077,111 @@ TEST(ClosingFloor, HelperValues) {
     EXPECT_EQ(detail::band_bound_eval_error(0.0, 0.0, 0.5), 4.0 * 4.5 * kMin);
 }
 
+// M-A1-12 / M-A1-13 killer (rider N5): the factors that cover computing the magnitude in floating
+// point. Exact rational values rounded once to binary64 (computed offline):
+//   row, nnz = 2^40, abs_ax = 1, alpha = 0: gamma_{2^40+2} (1 + gamma_{2^41+10}) = 0x1.001801c020028p-13;
+//     without the factor it is gamma_{2^40+2} = 0x1.0008004004003p-13, a relative 2.4e-4 lower (the
+//     absolute part, 2 (2^41 + 3) DBL_MIN = 2e-296, is below any ulp here);
+//   bound, |bound| + slack = 1, alpha = 0: gamma_2 (1 + gamma_8) = 0x1.0000000000005p-52; without the
+//     factor gamma_2 = 0x1.0000000000001p-52, FOUR ulps lower (1 + gamma_8 rounds to 1 + 4 * 2^-52).
+// The row is compared to a relative 1e-14; the bound to 2 ulps (2^-103), which fast-math's
+// reassociation or reciprocal of gamma's division (at most an ulp each) stays inside and the
+// factor's 4 ulps do not.
+TEST(ClosingFloor, HelperMagnitudeFactors) {
+    const double row = detail::band_row_eval_error(Index{1} << 40, 1.0, 0.0, 0.0, 0.0);
+    EXPECT_NEAR(row, 0x1.001801c020028p-13, 1e-14 * 0x1p-13);
+    const double bnd = detail::band_bound_eval_error(1.0, 0.0, 0.0);
+    EXPECT_NEAR(bnd, 0x1.0000000000005p-52, 0x1p-103);
+}
+
+// M-A1-20 / M-A1-21 killer (rider N5): the row's term count is exact, not one short or one over.
+// FloorRow's row a = (1, 0, 1) has nnz = 2, so eval = gamma_4 (2e6 + 4) (1 + gamma_14) = 8.882e-10
+// (phi = 2.8e-14). rho = 3 * 2^-32 = 6.98e-10 lies above gamma_3 (2e6 + 4) = 6.66e-10: not closing,
+// but a count one short calls it closing; rho = 2^-30 = 9.31e-10 lies below gamma_5 (2e6 + 4) =
+// 1.11e-9: closing, but a count one over does not. Through the ratio test and the pass-over scan.
+TEST(ClosingFloor, TermCountIsExact) {
+    const Vec p = v3(4.0, 1.0, 0.0);
+    for (const bool scan : {false, true}) {
+        SCOPED_TRACE(scan ? "pass-over scan" : "ratio test");
+        EXPECT_EQ(floor_row_commit(3.0 * std::ldexp(1.0, -32), p, scan), 0);
+        EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -30), p, scan), 1);
+    }
+}
+
+// M-A1-14 killer (rider N5): StepTermScalesWithAlpha through the pass-over scan, whose note is
+// formed at the scan's own step `best` = 0.5, not at 1.
+TEST(ClosingFloor, PassOverScanStepTermScalesWithAlpha) {
+    const Vec p = v3(1e6 + 4.0, 1.0, -1e6);
+    EXPECT_EQ(floor_row_commit(5.0 * std::ldexp(1.0, -33), p, true, Vec::Zero(3), 1e-3, 0.5, 2.0),
+              1);
+    EXPECT_EQ(floor_row_commit(std::ldexp(1.0, -33), p, true, Vec::Zero(3), 1e-3, 0.5, 2.0), 0);
+}
+
+// M-A1-16..19 killer (rider N5): the absolute part of the row floor reads the row's stored l1 norm,
+// 2 (1 + alpha) (2 nnz + 4 |a|_1 + 3) DBL_MIN. Its only engine-visible effect is at DBL_MIN scale,
+// so the data are multiples of m = DBL_MIN, every one a NORMAL double (flush-to-zero and
+// denormals-are-zero leave them alone): x = 0, p = (2, 1, 0); the upper bound m * 30 of x1 is the
+// first pass's pick at alpha = 30 m exactly (pivot 1); row 0, a = (1, 0, 1), b = 60 m + rho, has rate
+// 2 (pivot 2 / sqrt 2 > 1) and residual rho = b - alpha 2. eval = gamma_4 alpha 2 (~ 1e-321, below
+// m) + 2 (1 + alpha) (4 + 4 * 2 + 3) m = 30 m (1 + alpha rounds to 1); phi = 16 eps (b + 60 m) is
+// below m. rho = 20 m: not closing; with |a|_1 read as 0 (or as sum |a||x| = 0) the absolute part
+// is 2 (4 + 3) m = 14 m and it would be. rho = 40 m: closing either way.
+TEST(ClosingFloor, RowAbsoluteTermReadsTheRowNorm) {
+    constexpr double m = std::numeric_limits<double>::min();
+    const Vec p = v3(2.0, 1.0, 0.0);
+    for (const bool scan : {false, true}) {
+        SCOPED_TRACE(scan ? "pass-over scan" : "ratio test");
+        EXPECT_EQ(floor_row_commit(20.0 * m, p, scan, Vec::Zero(3), 1e-9, 30.0 * m, 60.0 * m), 0);
+        EXPECT_EQ(floor_row_commit(40.0 * m, p, scan, Vec::Zero(3), 1e-9, 30.0 * m, 60.0 * m), 1);
+    }
+}
+
+// M-A1-15 / M-A1-22 killer (rider N5): a bound's floor is formed at the step actually taken. Its
+// alpha enters only the absolute part 4 (4 + alpha) DBL_MIN, so again the data are normal multiples
+// of m = DBL_MIN: x = 0, p = (1, 2, 0); the upper bound 30 m of x0 is the first pass's pick at
+// alpha = 30 m (pivot 1); the upper bound 60 m + rho of x1 (pivot 2) is the band's, residual rho;
+// working row 0, a = (0, 1, 0), sits in x1's column so a closing pin tracks it. eval = gamma_2
+// (|bound| + slack) (1 + gamma_8) (~ 1e-321) + 4 (4 + 30 m) m = 16 m; phi is below m. rho = 18 m:
+// closing; a floor formed at alpha = 1 is 20 m and would not call it closing. rho = 14 m: not
+// closing either way. Through the ratio test and the pass-over scan.
+Index floor_bound_alpha_commit(double rho, bool scan) {
+    constexpr double m = std::numeric_limits<double>::min();
+    BandFixture f(3, {{v3(0.0, 1.0, 0.0), 1.0}});
+    f.qp.upper(0) = 30.0 * m;
+    f.qp.upper(1) = 60.0 * m + rho;
+    const Vec x = Vec::Zero(3);
+    const Vec Aix = Vec::Zero(1);
+    const Vec p = v3(1.0, 2.0, 0.0);
+    WorkingSet ws(3, 1);
+    ws.add_ineq(0);
+    QpCounters c;
+    const detail::BandCtx ctx = f.ctx(x);
+    if (scan) {
+        Access::Scan sc(f.qp, ws, x, Aix, p, &ctx, &c);
+        const auto a = Access::scan_next(sc, p, true);
+        EXPECT_EQ(a.kind, 2);
+        EXPECT_EQ(a.idx, 1);
+    } else {
+        const auto a = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
+        EXPECT_EQ(a.kind, 2);
+        EXPECT_EQ(a.idx, 1);
+        EXPECT_EQ(a.alpha, 30.0 * m); // H-min: x0's ratio, bitwise
+    }
+    EXPECT_EQ(c.ratio_band_repicks, 1);
+    detail::band_commit(f.st, c, f.qp, ws, false, 1);
+    EXPECT_EQ(c.band_pin_shift_admits, c.band_closing_repicks);
+    return c.band_closing_repicks;
+}
+
+TEST(ClosingFloor, BoundFloorUsesTheStepTaken) {
+    constexpr double m = std::numeric_limits<double>::min();
+    for (const bool scan : {false, true}) {
+        SCOPED_TRACE(scan ? "pass-over scan" : "ratio test");
+        EXPECT_EQ(floor_bound_alpha_commit(18.0 * m, scan), 1);
+        EXPECT_EQ(floor_bound_alpha_commit(14.0 * m, scan), 0);
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // R1c: the exchange band
 // ---------------------------------------------------------------------------------------------
