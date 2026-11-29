@@ -10,5 +10,5 @@ cert_leg() {
   if [ $rc -eq 3 ]; then
     stop "certificate leg harness STOP (rc 3): $(grep -m1 '^STOP' $log) (log $log)"
   fi
-  stop "CERT-NOT-READ harness-crash rc=$rc, $(tail -1 $log | cut -c1-200) (log $log); V2 is NOT assumed, the leg is NOT a false certificate"
+  stop "CERT-NOT-READ harness-crash rc=$rc, $(tail -1 $log | cut -c1-200) (log $log); V2 is NOT assumed"
 }
