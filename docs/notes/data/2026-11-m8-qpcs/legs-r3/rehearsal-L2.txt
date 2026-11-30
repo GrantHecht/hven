@@ -1,8 +1,8 @@
 # rehearsal evidence L2 -- DECLARATION-QPCS-legs-r3 r3-8 (r4: base B' = f02e11035), corpus-side instruments
-# provenance: python 3.13.12, git 2.56.1, host fedora, utc 2026-11-30T13:58:38Z, instrument commit 040098a1ac7134635c8310755c991374e90f0230
+# provenance: python 3.13.12, git 2.56.1, host fedora, utc 2026-11-30T17:32:23Z, instrument commit 3161e09fe58a348c6d7a0132fab08ff0cf86da4d
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py blob=6397c5bdde82d3ae9a28c3c783881eb913eb94be
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py blob=a4027ef15a0893e5244d60bce3f1748178db45a0
-# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=1403020832d553cac616baf0f6e92c5da1d4f5ba
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=a0ed74a6b9860a1258cf9d03391ee76d940995d6
 # inputs: SYNTHETIC health set (legs-r3/rehearsal/gen_synth_r3.py + synth_seed.json), regenerated fresh; health-check rows only, never leg rows
 CASE 20 A.L2 20a-pristine expected=0/PASS observed=0/PASS tokens=- verdict=PASS
