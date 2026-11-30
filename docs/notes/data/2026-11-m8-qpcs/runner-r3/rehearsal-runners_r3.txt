@@ -1,13 +1,13 @@
 # rehearsal evidence runner-r3 (run_arm_r3.sh, sensq_r3.sh, postcheck_r3.py, harness_binaries_r3.py) -- planted inputs, no solve run
-# instrument commit: d1d16d4fefaf195e1a5ffc8abe87109f3bd32c65
-# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/run_arm_r3.sh blob d466db4b4d7b824cbff8cb7f178a3f9e043ce576
+# instrument commit: 770a6b6708529b43eaaf1cc5713ee1970cce07d4
+# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/run_arm_r3.sh blob cbdf50395bc2b459f1683b75540af0075b07be8c
 # instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/sensq_r3.sh blob b456bc3de5b183b67dd36c3926b12f7e044cda95
 # instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/postcheck_r3.py blob 9d6cf83ce32cdb7e1aee1506645e8b1b79d00005
 # instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/harness_binaries_r3.py blob c4f179d8c874cc6180509e12cceba1309ac12f8a
 # instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/health_r3.py blob ab4cefb9d5464bfbb0e3ea745868ff96c4c1bd3a
 # instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/env_r3.sh blob 6f187a483728fab9f6d7d0d0d5cf73c7bb95edba
-# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/rehearse_runners_r3.sh blob 0e76489e1fb1e2d69eb4a8580b2aefda12d40bb6
-# provenance: Python 3.13.12, git version 2.56.1, host fedora, utc 2026-11-30T17:38:11Z
+# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/rehearse_runners_r3.sh blob 192b6a6c83319b12938fd08218ee564b8fdc8d33
+# provenance: Python 3.13.12, git version 2.56.1, host fedora, utc 2026-11-30T18:07:50Z
 CASE runners harness-binaries-derive expected=0 observed=0 verdict=PASS
 CASE runners harness-binaries-RD8ON-set-and-pin-sha-pair expected=0 observed=0 verdict=PASS
 CASE runners harness-binaries-refuses-overwrite expected=2 observed=2 verdict=PASS
@@ -19,6 +19,8 @@ CASE runners run_arm-inside-box-lane expected=2 observed=2 verdict=PASS
 CASE runners run_arm-nonempty-arm-directory expected=2 observed=2 verdict=PASS
 CASE runners run_arm-no-BINARIES-line-for-arm expected=2 observed=2 verdict=PASS
 CASE runners run_arm-BINARIES-missing expected=2 observed=2 verdict=PASS
+CASE runners run_arm-harness-rc0-empty-store-refused expected=2 observed=2 verdict=PASS
+CASE runners run_arm-reaches-postcheck-with-parsed-declare-line expected=0 observed=0 verdict=PASS
 CASE runners postcheck-100pct-error-store-refused expected=2 observed=2 verdict=PASS
 CASE runners postcheck-some-error-rows expected=1 observed=1 verdict=PASS
 CASE runners postcheck-clean-store expected=0 observed=0 verdict=PASS
