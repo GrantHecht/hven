@@ -1183,3 +1183,13 @@ inline void qp_walk_note_inertia(const hven::linear::InertiaEvidence &e, Index e
 } // namespace hven::detail::testing
 
 #endif // HVEN_TESTING
+
+// QPD rider N4: the zero-motion cap's SIZE in `walk_engine.cpp`'s cap test. Production: the
+// derived size itself, `(derived)`, so the test is the production expression and the seam
+// leaves no symbol. Under HVEN_TESTING: the per-thread override (certificate_seam.h). Defined
+// outside the HVEN_TESTING block, after it, so no line above it moves (docs/testing.md).
+#ifdef HVEN_TESTING
+#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived) ::hven::detail::testing::QpZeroMotionCapSeam::size(derived)
+#else
+#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived) (derived)
+#endif

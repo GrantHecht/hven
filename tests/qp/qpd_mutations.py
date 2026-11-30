@@ -252,16 +252,16 @@ mut("M-R1-2", "the repair budget is per point, not per solve (reset on every mov
 
 # ---- rider N4 (the zero-motion cap's sizing) ----------------------------------------------------
 mut("M-N4-1", "the zero-motion cap without its repair term (v3.1's 2 (n + mi))", WE,
-    "                                                                    2 * (n + mi + seen.pt_repair_rereleases))) {\n#else",
-    "                                                                    2 * (n + mi))) {\n#else",
+    "n + mi + seen.pt_repair_rereleases))) {",
+    "n + mi))) {",
     "", seam="QpdWalkSeam.ZeroMotionCapCountsRepairReReleases")
 mut("M-N4-2", "a repair re-release is not counted (the repair term never grows)", WE,
     "                            ++seen.pt_repair_rereleases; // THE ZERO-MOTION CAP's repair term",
     "                            (void)0; // MUTANT",
     "", seam="QpdWalkSeam.ZeroMotionCapCountsRepairReReleases")
 mut("M-N4-4", "no zero-motion cap", WE,
-    "        if (eff_opts.independent_working_set && seen.pt_events > detail::testing::QpZeroMotionCapSeam::size(",
-    "        if (false && eff_opts.independent_working_set && seen.pt_events > detail::testing::QpZeroMotionCapSeam::size(",
+    "        if (eff_opts.independent_working_set && seen.pt_events > HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
+    "        if (false && eff_opts.independent_working_set && seen.pt_events > HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
     "", seam="QpdWalkSeam.ZeroMotionCapEndsTheSolve")
 
 # ---- R1c -------------------------------------------------------------------------------------
