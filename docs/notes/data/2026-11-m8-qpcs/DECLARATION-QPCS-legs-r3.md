@@ -178,8 +178,11 @@ r2 per-corpus lines plus the R-ERR counts.
   `MKL_NUM_THREADS`/`OMP_NUM_THREADS`).
 - **Comparer.** Replaces qpcs-c3 `legs/sensq_compare.py`, whose column list is the intersection `[c for c in B[k] if c in A[k]]`
   (:21-38); no intersection is used. It applies R-SELF, R-NAMES, R-SCHEMA, R-EXCLUDE, R-MODE, R-COUNT (duplicate key rc 2, malformed
-  row rc 2, 134 rows), and R-PIN/R-PROV against `<arm>.prov` and BINARIES.txt (missing `.prov`, missing field or mismatch rc 2). A
-  `CELL_FAIL` line in the run log is rc 1. `--witness` adds the L3 witness rules (identity (b)-(d), positive controls (e): a missing
+  row rc 2, 134 rows), and R-PIN/R-PROV against `<arm>.prov` and BINARIES.txt (missing `.prov`, missing field or mismatch rc 2).
+  Option-off witness-zero (the L2 bar, SENS-Q half): on an option-off arm (RD8, the only option-off arm that carries `witness.*`
+  columns; B8 and X8 carry none, R-SCHEMA), any non-zero `witness.*` value in any row is rc 1, printed with the rule token
+  `WITNESS-OFF` and the (file, algebra) key, a STOP (r3-7); it is the same rule the corpora comparer applies (r3-4.2).
+  A `CELL_FAIL` line in the run log is rc 1. `--witness` adds the L3 witness rules (identity (b)-(d), positive controls (e): a missing
   control row is rc 2, a control row with witness_reads 0 is rc 3).
 
 ### r3-4.4 `legs-r3/qpcs_l3_reader.py` (L3 corpora)
@@ -375,7 +378,7 @@ named in the matrix (`R-PIN`, `R-SCHEMA`, ...).
 16. A counters row on one side only -> rc 1.
 17. Missing arm store; empty arm store -> rc 2 each.
 18. A cell missing on one arm (count short) -> rc 2.
-19. A non-zero `witness.*` value in an option-off row -> rc 1.
+19. A non-zero `witness.*` value in an option-off row (a corpora counters row, and a SENS-Q row of the RD8 arm) -> rc 1, token `WITNESS-OFF`.
 20. A positive control: each comparer on two identical copies of one real health store -> rc 0.
 
 *Errors (C617)*
@@ -479,7 +482,7 @@ run store; `n/a-input` = it does not read the artifact the case mutates.
 | 16 | 1/DIFF | n/a-input | 1/DIFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
 | 17 | 2/R-COUNT | 2/R-COUNT | 2/R-COUNT | 2/R-COUNT | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
 | 18 | 2/R-COUNT | n/a-input | 2/R-COUNT | 2/R-COUNT | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
-| 19 | 1/WITNESS-OFF | n/a-input | 1/WITNESS-OFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 19 | 1/WITNESS-OFF | 1/WITNESS-OFF | 1/WITNESS-OFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
 | 20 | 0/PASS | 0/PASS | 0/PASS | 0/PASS | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
 | 21 | 1/R-ERR | n/a-input | 1/R-ERR | 1/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 1/R-ERR | 1/R-ERR | n/a-store | n/a-store | n/a-store |
 | 22 | 1,2/R-ERR | n/a-input | 1,2/R-ERR | 1,2/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 1,2/R-ERR | 1,2/R-ERR | n/a-store | n/a-store | n/a-store |
@@ -501,6 +504,11 @@ run store; `n/a-input` = it does not read the artifact the case mutates.
 | 38 | n/a-input | n/a-input | n/a-input | n/a-input | 2/UNREADABLE | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
 | 39 | n/a-input | n/a-input | n/a-input | n/a-input | 2/BAD-COMMIT | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
 | 40 | n/a-input | n/a-input | n/a-input | n/a-input | 2/EMPTY-SET | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+
+Option-off witness-zero audit of the other comparers: `qpcs_compare_r3.py` (r3-4.2) and `sensq_compare_r3.py` (r3-4.3) carry the rule;
+`qpcs_l3_reader.py` applies it to B8 through the r3-4.2 comparison core (its RD8ON rows are option-on by design); `l2w_cells_r3.py`
+only derives a cell list and asserts no witness bar (the zero bar for those stores is `qpcs_compare_r3.py`'s); `l5_cells_r3.py` and
+`qpcs_l5_report.py` serve an informational leg with no witness bar. No further gap found, so no other cell changes.
 
 Coverage, by construction: every case row has at least one non-`n/a` cell; every instrument column has at least one fail-closed (rc 2)
 cell (A-D, I, J by cases 1-13 and 17-18; E by 36-40; F by 29; G by 31; H, K, L, M by 35, with K also by 33 and L also by 34).
