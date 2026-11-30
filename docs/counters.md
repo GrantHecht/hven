@@ -268,8 +268,60 @@ one of those three therefore cannot silently miss the trace.
   the certificate's data half, which m8 does not enforce.
   `QpCounters::witness` is the FIRST nested group in `QpCounters` (`SqpCounters` already
   nests `ssn` and `ipqp`); both structs have a defaulted `operator==`, so a neutrality
-  check compares whole structs with `.witness` zeroed. In this revision no reading code
-  exists: every field is 0.
+  check compares whole structs with `.witness` zeroed.
+
+  THE READING (`detail::stationarity_witness_reading`, `detail/qp/walk/stationarity_witness.h`).
+  It runs at the walk's single kOptimal site, only when the production data-half verdict
+  holds (read before the testing seam can refuse it) and the option is on. `witness_reads` is
+  incremented at that call site, so the identity is
+  `column_local + exact + floor + component_only_{k4,k8,k16,kinf} + rowless_refusals + refusals
+  + size_skips + numerical_skips + contract_errors == witness_reads` (one tier per read; a
+  contract error -- `std::invalid_argument` / `std::logic_error` inside the reading, a shape bug
+  or a non-positive/non-finite tolerance, and any exception that is not a backend failure
+  (`std::bad_alloc`, ...) -- is counted ONLY in `witness_contract_errors`, which must be zero in every leg). The
+  identity is over data-half-HOLDS verdicts, not over kOptimal exits: a seam-forced refusal is
+  read and then exits kNumericalError. Pass tiers: column-local (rho at the exported
+  multipliers <= 1; no search), exact (a candidate meets every free column of the component at
+  `tau t*` beyond the evaluation rounding `c u m*` of the witness's OWN multipliers; the tier is
+  NOT floor-free), floor (the same plus the column-local allowance `100 u mA*`).
+  **EXACT vs FLOOR is a rounding-level sub-classification of PASS** (settler ruling on the
+  row-snap L4 result): the two differ only in whether the winning residual sits within `c u m*`
+  or within `c u m* + 100 u mA*`, and on a self-relative column (g = Hx = 0, t = |r|) balanced by
+  large multipliers a few-ulp change in a least-squares update (FMA contraction, LAPACK, summation
+  order) can move a read across. So `witness_exact_passes` and `witness_floor_passes`
+  individually MAY DIFFER between builds and platforms; the asserted quantity is their sum
+  `witness_exact_passes + witness_floor_passes` (with `witness_column_local_passes` and every
+  non-pass tier). A pin, battery or replay asserts the sum, never the split. Measured on
+  Linux/MKL (production flags, and a strict `-fno-fast-math -ffp-contract=off` test build of the
+  reading): the split differed on one corpus case; Apple/Accelerate is UNOBSERVED. For the same
+  reason, by definition, `witness_rounding_excused_passes` and
+  `witness_magnitude_dependent_passes` (each compares a residual that lies inside the rounding
+  allowance against `tau t*`, the second with a tier-dependent allowance) may differ between builds
+  and are not asserted across them; `witness_clean_passes` (a function of the sign, flip and
+  data-half readings on the pass class) is. `component_only`
+  is diagnostic and never a pass: some candidate would pass under a component-wide floor; it is
+  bucketed by the smallest rounding multiple `kappa_req` any candidate needs (A8 literal: the
+  minimum over ALL evaluated candidates, so the bucket is a property of the read, not of the
+  winning candidate; a refusal's bucket is recorded as -1, a component-only read's is 0-3). `rowless_refusals`
+  counts refusals where a failing column of the best candidate touches no working row (no
+  multiplier can help; the forward-error class). The three witness readings and the three
+  allowance readings are taken on exact and floor passes only; `witness_clean_passes` is a pass
+  of those tiers with sign, bound-flip and data-half readings all clean;
+  `witness_rounding_excused_passes` has a component column with `|r*| > tau t*`;
+  `witness_magnitude_dependent_passes` fails with `min(m*, m^)` in the allowance. The sign
+  counter reads the first exact candidate: a continued search could find a different `lambda*`.
+  Candidates (settler C621 amendment): lambda^, snap(lambda^), null, then the stage-1 and stage-2
+  least-squares iterates each READ THROUGH the row snap -- the REMOVABLE rows of the component
+  read as exactly 0.0: a row is removable when, at every column it touches whose remaining scale
+  T_k (data, Hx, and the rows that stay) is positive, its term is at most 100 u T_k; a column with
+  T_k = 0 (every term on it removable) imposes no test, so rows that only balance each other on
+  such columns are removable whatever their size (the rule is in the header). The set is the
+  fixed point of that test, independent of row order but not the largest such set. So a tier
+  never rests on whether a cancellation rounded to 0.0. `witness_bound_sign_flips` reads each
+  side's z without the share the removable rows put there. Neither changes what a pass claims:
+  every candidate is checked from scratch.
+  `witness_scale_*` read the plain relative-only scale `S_rel` (no 1 in it) on every read verdict
+  that reached it. `witness_factorizations` counts dense factorizations (at most 2 per read).
 
   **THE FAILED-SUBPROBLEM STEP GROUP FOLDS WHOLE** (M7 W2 R2).
   `qp_failure_steps_judged`, `qp_failure_steps_accepted` and

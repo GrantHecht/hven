@@ -678,6 +678,11 @@ default) and, in the revision that added it, always (the reading itself lands la
 | `witness_contract_errors` | `...witness_contract_errors` | reading-internal contract violations, never a pass (settler C601) |
 | `witness_exit_data_half_refusals` | `...witness_exit_data_half_refusals` | readings whose EXPORTED point and multipliers fail the certificate's data half (non-enforcing; not a tier) |
 
+`witness_exact_passes` and `witness_floor_passes` are a rounding-level split of one pass class:
+which of the two a read lands in may differ between builds and platforms (docs/counters.md, the
+stationarity-witness group). The asserted quantity is their SUM; a consumer comparing traces
+across builds compares `witness_exact_passes + witness_floor_passes`, never the split.
+
 The tier partition holds one tier per read verdict and sums to the kOptimal exits read.
 
 **TWO of the direct fields are enums, written as strings.** `start_level_used`

@@ -133,8 +133,13 @@ struct QpCertificateGateSeam {
     /// option is on: the SQP fold fixtures' way to put a known nonzero value into every witness
     /// counter, so a fold dropped at a driver site shows as a field short of the read count.
     static inline thread_local bool stamp_witness = false;
+    /// Witness readings taken on this thread (M8 QPC-S, settler C601 A7): incremented at the
+    /// walk's call site, inside the option-on branch and before the verdict, so over a run whose
+    /// every walk had the option on, witness_reads == gate_reads (a forced refusal is read too).
+    static inline thread_local Index witness_reads = 0;
 
     static void reset() {
+        witness_reads = 0;
         stamp_witness = false;
         armed = false;
         refuse_from = 0;
@@ -157,6 +162,9 @@ inline bool qp_certificate_gate_verdict(bool holds) {
     }
     return holds;
 }
+
+/// Counts one witness reading at the call site (inside the option-on branch).
+inline void qp_certificate_note_witness_read() { ++QpCertificateGateSeam::witness_reads; }
 
 /// The hook beside the verdict's, called at every certified exit: adds 1 to every witness counter
 /// when stamping is armed.

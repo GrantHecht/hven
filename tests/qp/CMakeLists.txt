@@ -33,6 +33,7 @@ list(APPEND _hven_qp_sources
     test_qp_ws_independence.cpp
     test_route_reference.cpp
     test_ssn_engine.cpp
+    test_stationarity_witness.cpp
     test_walk_engine.cpp
     test_walk_engine_border.cpp
     test_walk_engine_indefinite.cpp
@@ -96,3 +97,17 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qp_witness_seams.cpp
     DEFINITIONS
         HVEN_QP_E2D4_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/e2-d4")
+
+################################################################################
+# L4 replay tool (stationarity-witness reading round, design v3 delta section 7): a TEST-ONLY
+# plain executable (no gtest, no ctest registration, not linked into hven::hven) that loads
+# QPCSDUMP files and prints the library's reading per dump for tests/qp/witness_replay/
+# compare_l4.py to set against the offline reference. Its source is outside the globbed
+# tests/qp/*.cpp set on purpose (it is a tool, not a test). Run by hand under box-lane.
+################################################################################
+
+add_executable(hven_witness_replay witness_replay/witness_replay.cpp)
+target_link_libraries(hven_witness_replay PRIVATE hven::hven)
+target_compile_options(hven_witness_replay PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_witness_replay PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_witness_replay)

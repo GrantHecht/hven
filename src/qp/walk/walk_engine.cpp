@@ -37,6 +37,7 @@
 #include <utility>
 
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/walk/stationarity_witness.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
 using namespace hven::detail;
@@ -1955,6 +1956,22 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         } else {
                             if (gate.row_gray) {
                                 ++counters.optimal_row_gray_exits;
+                            }
+                            // M8 QPC-S: the stationarity-witness reading, NON-ENFORCING, at every
+                            // kOptimal exit (kind == kNone). Read before the status and before the
+                            // testing exit seam can force a refusal, so a forced refusal is still
+                            // read; written only to counters.witness. With the option off nothing
+                            // below runs: no reading, no allocation, no witness counter.
+                            // witness_reads is counted here, apart from the tiers it audits.
+                            if (eff_opts.stationarity_witness_reading) {
+                                ++counters.witness.witness_reads;
+#ifdef HVEN_TESTING
+                                detail::testing::qp_certificate_note_witness_read();
+#endif
+                                const detail::StationarityWitnessReading reading =
+                                    detail::stationarity_witness_reading(qp, ws, x, lambda_e,
+                                                                         lambda_i, z, eff_opts);
+                                detail::fold_witness_reading(counters.witness, reading);
                             }
                             // kind == kNone: the bound half, the sign half and the row contract
                             // held. No data half is read (QPC shipped C1 alone, 191b6d310).

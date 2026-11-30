@@ -24,16 +24,16 @@ namespace hven {
 /// when `QpOptions::stationarity_witness_reading` is true, the exported point is
 /// searched for a multiplier vector under which every free column's stationarity residual passes,
 /// and the outcome is only COUNTED here. With the option off (the default) every field is 0 and
-/// nothing is read; in this scaffolding commit no reading code exists yet, so every field is 0
-/// whatever the option says.
+/// nothing is read. The reading and the semantics of every field are in
+/// detail/qp/walk/stationarity_witness.h and docs/counters.md.
 ///
 /// One instance lives inside QpCounters (one walk) and one inside SqpCounters (summed over every
 /// walk subproblem by `detail::accumulate_witness_counters`; every field sums).
 ///
 /// TIER PARTITION (exactly one per read verdict): column_local_passes, exact_passes,
 /// floor_passes, component_only_k4/k8/k16/kinf, rowless_refusals, refusals, size_skips,
-/// numerical_skips. Identity: the partition sums to the number of kOptimal walk exits read with
-/// the option on. A skip is never a pass.
+/// numerical_skips. Identity: the partition plus contract_errors sums to witness_reads, the
+/// data-half-holds verdicts read with the option on. A skip is never a pass.
 ///
 /// Members are bare snake_case in the aggregate's own style, and carry the `witness_` prefix as
 /// `SsnCounters` carries `ssn_` and `IpqpCounters` carries `ipqp_`.

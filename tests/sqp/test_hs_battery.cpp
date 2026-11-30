@@ -410,6 +410,57 @@ TEST(HsBattery, ModeStatusDivergenceIsEmpty) {
            "docs/notes/2026-07-29-hs-battery-results.md";
 }
 
+// M8 QPC-S F19 -- the stationarity-witness reading's PARTITION IDENTITY across the whole battery,
+// with the option on, on both algebras: every read verdict lands in exactly one tier, so the tier
+// counters (plus the contract-error counter, which must be 0) sum to `witness_reads`, which the
+// walk's call site increments apart from them. The reading is non-enforcing, so the option on and
+// off give the same status, the same objective and the same driver counters; with it off every
+// witness counter is 0 (the production default path reads nothing).
+TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
+    Index total_reads = 0;
+    for (const auto alg : {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+        for (const Expect &e : border_table()) {
+            SCOPED_TRACE(fmt::format("HS{} alg={}", e.number, static_cast<int>(alg)));
+            const HsProblem p = make_hs(e.number);
+            SqpOptions off = options_for(e, alg);
+            SqpOptions onn = off;
+            onn.qp.stationarity_witness_reading = true;
+            const SqpResult a =
+                SqpSolver(off).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
+            const SqpResult b =
+                SqpSolver(onn).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
+            EXPECT_EQ(a.counters.witness, hven::StationarityWitnessCounters{});
+            EXPECT_EQ(a.status, b.status);
+            // f: byte equal, or the suite's calibrated near-ulp gate (CLAUDE.md section 7;
+            // |a - b| <= max(1e-5 max(|a|,|b|), 1e-13), the rule of residual_columns_agree in
+            // tests/bench/test_corpus_cells.cpp): MKL kernels are address-sensitive, so two solves
+            // of identical code may differ in the last digits. Statuses and counters stay exact.
+            EXPECT_TRUE(std::isfinite(a.f) == std::isfinite(b.f));
+            EXPECT_TRUE(a.f == b.f ||
+                        std::abs(a.f - b.f) <=
+                            std::max(1e-5 * std::max(std::abs(a.f), std::abs(b.f)), 1e-13))
+                << a.f << " vs " << b.f;
+            EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
+            EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
+            EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
+            EXPECT_EQ(a.counters.certificate_gate_refusals, b.counters.certificate_gate_refusals);
+            const hven::StationarityWitnessCounters &w = b.counters.witness;
+            const Index tiers = w.witness_column_local_passes + w.witness_exact_passes +
+                                w.witness_floor_passes + w.witness_component_only_k4 +
+                                w.witness_component_only_k8 + w.witness_component_only_k16 +
+                                w.witness_component_only_kinf + w.witness_rowless_refusals +
+                                w.witness_refusals + w.witness_size_skips +
+                                w.witness_numerical_skips;
+            EXPECT_EQ(tiers + w.witness_contract_errors, w.witness_reads);
+            EXPECT_EQ(w.witness_contract_errors, 0);
+            // a read verdict is a data-half HOLD, which is a would-be kOptimal walk exit: the walk
+            // exits that were refused later (the data half) are not read.
+            total_reads += w.witness_reads;
+        }
+    }
+    EXPECT_GT(total_reads, 0);
+}
+
 // TASK 11b'S REGRESSION TEST -- the bug that was, reduced away from the driver
 // entirely: HS26's FIRST subproblem, transcribed by hand from the model at
 // x0 = (-2.6, 2, 2) with lambda_e = 0 and the default radius 1.

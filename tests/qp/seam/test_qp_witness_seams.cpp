@@ -11,8 +11,17 @@
 // fixture QpCertificateData.AnOffStationaryExportedPointIsRefused, d = 10.1 opt_tol) and asserts
 // the walk certifies it kOptimal on both working-set algebras with no refusal counted. A gate that
 // re-reads the data half fails it. (AMENDMENT-QPCS-M8 section 1.3.)
+//
+// THE EXIT SEAM's ANCHOR (re-homed from the deleted test_qp_certificate_data.cpp, settler C601 A7):
+// `witness_reads` is incremented at the walk's call site, inside the option-on branch, apart from
+// the tiers it audits, and is anchored on the exit seam's own counts. On m8 nothing refuses at the
+// certified exit, so over a run whose every walk has the option on and no forced refusal,
+//   ExitSeam::witness_reads == ExitSeam::gate_reads,  ExitSeam::gate_refusals == 0,
+// and a seam-forced refusal is read before it is forced (AMENDMENT-QPCS-M8 sections 4 and 5 row 7).
+// With the option off the walk takes no reading at all (QpWitnessSeam.OptionOffTakesNoReading).
 
 #include <cmath>
+#include <utility>
 
 #include <Eigen/Dense>
 #include <gtest/gtest.h>
@@ -63,6 +72,37 @@ QpProblem line_qp(double c) {
     return qp;
 }
 
+/// min 1/2|x|^2 + (-c, -c, big)'x  s.t.  x0 + x1 <= 1, x2 >= 0: the row decoupled from x2's bound
+/// (x2 pinned at 0 with z2 = big). Copied verbatim from the B-era test_qp_certificate_data.cpp.
+QpProblem decoupled_ineq_qp(double c, double big) {
+    QpProblem qp;
+    const Index n = 3;
+    qp.H = Eigen::MatrixXd::Identity(n, n).sparseView();
+    qp.g = Vec(n);
+    qp.g << -c, -c, big;
+    Eigen::MatrixXd A(1, n);
+    A << 1.0, 1.0, 0.0;
+    qp.Ai = A.sparseView();
+    qp.bi = Vec::Constant(1, 1.0);
+    qp.Ae.resize(0, n);
+    qp.be = Vec(0);
+    qp.lower = Vec(n);
+    qp.lower << -10.0, -10.0, 0.0;
+    qp.upper = Vec::Constant(n, 10.0);
+    return qp;
+}
+
+constexpr std::pair<double, double> kDecoupledCases[] = {{1.0, 1e9}, {1.0, 1e8}, {0.5, 0.0}};
+
+/// The 11 tier counters plus witness_contract_errors: one per read verdict.
+Index tier_sum(const StationarityWitnessCounters &w) {
+    return w.witness_column_local_passes + w.witness_exact_passes + w.witness_floor_passes +
+           w.witness_component_only_k4 + w.witness_component_only_k8 +
+           w.witness_component_only_k16 + w.witness_component_only_kinf +
+           w.witness_rowless_refusals + w.witness_refusals + w.witness_size_skips +
+           w.witness_numerical_skips + w.witness_contract_errors;
+}
+
 /// The frozen presentation (AMENDMENT-QPCS-M8 section 3.6): x = (0.5 + d, 0.5 - d) with
 /// d = 10.1 opt_tol, z = 0, lambda_e = (0.5), lambda_i the walk's own (size 0), every read.
 /// On the row (residual 0 up to rounding), off-stationary by d relative.
@@ -106,5 +146,63 @@ TEST(QpWitnessSeam, C2Guard_DataHalfFailingPointCertifiesKOptimal) {
         EXPECT_EQ(s.x(0), px(0));
         EXPECT_EQ(s.x(1), px(1));
         EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{});
+    }
+}
+
+TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
+    for (const auto alg : kAlgebras) {
+        SCOPED_TRACE(static_cast<int>(alg));
+        QpOptions opts;
+        opts.working_set_algebra = alg;
+        opts.stationarity_witness_reading = true;
+        SeamGuard guard;
+        Index reads = 0, tiers = 0;
+        for (const auto &[c, big] : kDecoupledCases) {
+            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+            const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
+            ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+            reads += s.counters.witness.witness_reads;
+            tiers += tier_sum(s.counters.witness);
+        }
+        EXPECT_GT(reads, 0);
+        EXPECT_EQ(tiers, reads);
+        EXPECT_EQ(ExitSeam::witness_reads, reads);
+        // m8's form of the old `== gate_reads - gate_refusals`: nothing refuses unarmed.
+        EXPECT_EQ(ExitSeam::witness_reads, ExitSeam::gate_reads);
+        EXPECT_EQ(ExitSeam::gate_refusals, 0);
+        // A forced refusal is still read.
+        ExitSeam::reset();
+        ExitSeam::armed = true;
+        ExitSeam::refuse_from = 0;
+        ExitSeam::refuse_to = 1;
+        QpEngine forced{opts, 0, hven::linear::DensePolicy::kNever};
+        const QpSolution s = forced.solve(decoupled_ineq_qp(1.0, 1e8));
+        ExitSeam::armed = false;
+        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
+        EXPECT_EQ(ExitSeam::gate_refusals, 1);
+        EXPECT_EQ(s.counters.witness.witness_reads, 1);
+        EXPECT_EQ(tier_sum(s.counters.witness), 1);
+        EXPECT_EQ(ExitSeam::witness_reads, 1);
+        EXPECT_EQ(ExitSeam::witness_reads, ExitSeam::gate_reads - ExitSeam::gate_refusals + 1);
+        EXPECT_EQ(s.counters.certificate_gate_refusals, 0);
+    }
+}
+
+TEST(QpWitnessSeam, OptionOffTakesNoReading) {
+    for (const auto alg : kAlgebras) {
+        SCOPED_TRACE(static_cast<int>(alg));
+        QpOptions opts;
+        opts.working_set_algebra = alg;
+        ASSERT_FALSE(opts.stationarity_witness_reading);
+        SeamGuard guard;
+        for (const auto &[c, big] : kDecoupledCases) {
+            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+            const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
+            EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{}) << c << " " << big;
+        }
+        const QpSolution p = solve_presented(alg, /*witness_on=*/false);
+        EXPECT_EQ(p.counters.witness, StationarityWitnessCounters{});
+        EXPECT_EQ(ExitSeam::witness_reads, 0);
+        EXPECT_GT(ExitSeam::gate_reads, 0);
     }
 }

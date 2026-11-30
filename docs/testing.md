@@ -1249,6 +1249,30 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
   `tests/qp/seam/test_qp_witness_seams.cpp` (`hven_qp_seam_tests`, `QpWitnessSeam.*`) holds the walk-level
   fixtures on the same seams: the C2 guard (a point the reverted data half refused is certified kOptimal).
 
+### The stationarity-witness reading's tests and mutation dry run (M8 QPC-S)
+
+`tests/qp/test_stationarity_witness.cpp` (in `hven_qp_tests`, ordinary build, no seam) holds the reading's
+fixtures: reading-level ones hand a hand-built exported point to `detail::stationarity_witness_reading` and
+read the tier; engine-level ones run `QpEngine` with `QpOptions::stationarity_witness_reading` on and read
+`QpCounters::witness` (F18 pins neutrality: the `QpSolution` bitwise equal and `QpCounters` equal with `.witness`
+zeroed, over both algebras). The partition identity over the HS battery is
+`HsBattery.WitnessReadingPartitionIdentityAndNeutrality`. The seam counter
+`QpCertificateGateSeam::witness_reads` (HVEN_TESTING) is incremented at the call site, so a seam fixture asserts
+`witness_reads == gate_reads - gate_refusals` over a run whose every walk had the option on and no forced refusal.
+
+`tests/qp/witness_mutations/run_mutations.py <build dir>` is the mutation dry run: each mutation is a list of exact
+string replacements on a COPY of `src/qp/walk/stationarity_witness.cpp` (an anchor that does not occur exactly once
+fails loudly), compiled with the real TU's flags and linked AHEAD of `libhven.a` into a copy of `hven_qp_tests`,
+and a mutation is KILLED when at least one of its named killer tests fails under it (SURVIVED otherwise). A
+BASELINE run of the unmutated executable comes first and aborts the script if any named killer fails there, so a
+kill is never a failure of clean code. The link command is the single `&&`-separated segment of ninja's
+`-t commands` output that writes the test executable. Nothing in the tree is modified. Run it under `box-lane`.
+The row-snap mutations (MS*, MF1; settler C621 amendment) and the completeness mutations C3/C4 are completeness or
+reading mutations, not soundness ones: a snap only generates candidates, and every verdict is the from-scratch check
+of the snapped vector. C3/C4's killers (FH, FR) read the winning candidate, not the tier: stage 2 repairs a stage-1
+accuracy loss one solve later, and a fixture on which the tier moves needs a conditioning that makes it move under
+rounding too.
+
 ## A fifth seam, in the SQP driver: the equality basis (M7 W2 E1b)
 
 `hven/detail/sqp/equality_basis_testing.h` declares

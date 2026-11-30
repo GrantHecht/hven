@@ -164,9 +164,10 @@ TEST_F(Gate, SignPrecedesRowContract) {
 }
 
 TEST(Witness, ScaffoldingIsNeutral) {
-    // M8 QPC-S scaffolding: the option on or off returns the same QpCounters with `.witness`
-    // zeroed (whole-struct operator==, never a hand-listed field set), and no reading exists to
-    // write a witness counter, so both are all-zero.
+    // M8 QPC-S: the option on or off returns the same QpCounters with `.witness` zeroed
+    // (whole-struct operator==, never a hand-listed field set). Off writes no witness counter; on
+    // reads this optimal point once (witness_reads = 1) and it passes column-locally: the
+    // multipliers the walk exports already meet the stationarity residual, so no search runs.
     const QpProblem qp = active_row_qp();
     QpOptions off;
     QpOptions on;
@@ -176,7 +177,9 @@ TEST(Witness, ScaffoldingIsNeutral) {
     ASSERT_EQ(a.status, QpStatus::kOptimal);
     EXPECT_EQ(a.status, b.status);
     EXPECT_EQ(a.counters.witness, StationarityWitnessCounters{});
-    EXPECT_EQ(b.counters.witness, StationarityWitnessCounters{});
+    EXPECT_EQ(b.counters.witness.witness_reads, 1);
+    EXPECT_EQ(b.counters.witness.witness_column_local_passes, 1);
+    EXPECT_EQ(b.counters.witness.witness_contract_errors, 0);
     a.counters.witness = {};
     b.counters.witness = {};
     EXPECT_TRUE(a.counters == b.counters);
