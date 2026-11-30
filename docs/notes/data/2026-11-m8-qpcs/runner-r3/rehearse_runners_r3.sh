@@ -27,6 +27,9 @@ mkdir -p "$S/store/TRAIN-238/B8/x"; touch "$S/store/TRAIN-238/B8/x/results.csv"
 bash "$here/run_arm_r3.sh" B8 --store "$S/store" --corpora TRAIN-238 >/dev/null 2>&1; case_ "run_arm-nonempty-arm-directory" 2 $?
 bash "$here/run_arm_r3.sh" X8 --store "$S/s2/store" >/dev/null 2>&1; case_ "run_arm-no-BINARIES-line-for-arm" 2 $?
 BINARIES="$S/absent.txt" bash "$here/run_arm_r3.sh" B8 --store "$S/store" >/dev/null 2>&1; case_ "run_arm-BINARIES-missing" 2 $?
+# a harness that exits 0 and writes nothing (the C617 class): the declared line parses, the run proceeds, the postcheck refuses (rc 2)
+PY=/bin/true BENCH="$S" bash "$here/run_arm_r3.sh" B8 --store "$S/s3/store" --corpora TRAIN-238 > "$S/s3.out" 2>&1; rc=$?; case_ "run_arm-harness-rc0-empty-store-refused" 2 $rc
+grep -q 'POSTCHECK TRAIN-238 B8 rows=0' "$S/s3.out" && grep -q '^R-ERR TRAIN-238 B8: no rows' "$S/s3.out"; case_ "run_arm-reaches-postcheck-with-parsed-declare-line" 0 $?
 # --- postcheck_r3.py : planted stores
 mkr() { mkdir -p "$1"; printf '# run.mode: x\nproblem,outcome\n' > "$1/results.csv"; shift; for o in "$@"; do echo "p,$o" >> "$S/_last"; done; }
 mkdir -p "$S/pc/TRAIN-238/B8/a" "$S/pc/CAP-238-1/B8/a" "$S/pc/NLP-46/B8/a"

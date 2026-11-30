@@ -28,7 +28,7 @@ for c in "${cs[@]}"; do
 done
 hb="$SCR/harness-binaries.txt"
 [ -f "$hb" ] || python3 "$here/harness_binaries_r3.py" "$BINARIES" "$hb" || exit 2
-line="$(grep "^$arm " "$hb")"
+line="$(grep "^declare $arm " "$hb")"
 bin="$(echo "$line" | tr ' ' '\n' | grep '^bin=' | cut -d= -f2-)"; prefix="$(echo "$line" | tr ' ' '\n' | grep '^prefix=' | cut -d= -f2-)"; sha="$(echo "$line" | awk '{print $(NF-1)}')"
 [ -x "$bin" ] && [ -d "$prefix" ] || { echo "run_arm_r3: lane $bin or prefix $prefix missing" >&2; exit 2; }
 echo "RUN_ARM_R3 $arm start $(date -Is) pid=$$ store=$store corpora=$corpora phase=$phase health=$health"
