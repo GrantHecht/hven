@@ -23,6 +23,7 @@ unparseable XML, a duplicate test name in one XML, or a testcase whose status is
 passed/failed/skipped. Test names are the ctest names (gtest_discover_tests: `Suite.Name`). A testcase
 is `failed` when it has a <failure> or <error> child, `skipped` when it has a <skipped> child, and
 `passed` when ctest ran it (status="run") with neither; any other shape is rc 2.
+(status="disabled", ctest's `Not Run (Disabled)`, carries no <skipped> child and is read as skipped).
 
 Output: first lines the R-SELF blob line and a provenance stamp; then per build type the counts and
 one line per offending name beginning with its token; the last line `RESULT rc=<n> <tokens>`.
@@ -185,6 +186,8 @@ def read_junit(path):
             failed.add(name)
         elif "skipped" in tags:
             skipped.add(name)
+        elif tc.get("status") == "disabled":
+            skipped.add(name)  # ctest's `Not Run (Disabled)`: a not-run test, read as skipped
         elif tc.get("status") == "run":
             pass
         else:
