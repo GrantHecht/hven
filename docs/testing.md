@@ -1251,9 +1251,11 @@ derived 2 (n + mi + repair re-releases) otherwise. Because the file carries no s
 in it depends on the seam, and nothing needs re-deriving when lines move (the earlier `#ifdef`/`#else` pair needed a
 `#line` directive whose number went stale on every rebase). Cost
 evidence: the production `libhven.a` built with the macro is byte-identical to the build before it in Release; Debug
-differs from the pre-macro commit only in `.debug_line`/line immediates of `walk_engine.cpp.o` below the edit (the
-macro form occupies fewer physical lines than the `#ifdef` form faking the numbering), and is byte-identical to the
-same source with the macro replaced by `(derived)` textually; `nm` of the library shows no seam symbol. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
+differs from the pre-macro commit only in the line numbers of `walk_engine.cpp.o` below the edit (assert `__LINE__`
+immediates and `.debug_line`; the macro form occupies fewer physical lines than the `#ifdef` form that faked the
+numbering with `#line`). Against the same source with the macro replaced by `(derived)` textually, the code and data
+are byte-identical and only four `.debug_line` column entries on the cap's own line differ (the macro call's column);
+`nm` of the library shows no seam symbol. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
 reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the
 cap's ending of the solve had no fixture that holds in every build. What it pins: `QpdWalkSeam.ZeroMotionCapEndsTheSolve`
 (mutant M-N4-4). What it does NOT pin: the cap's size, which `QpdWalkSeam.ZeroMotionCapCountsRepairReReleases` pins
