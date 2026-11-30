@@ -1016,7 +1016,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         if (eff_opts.independent_working_set &&
             seen.pt_events > 2 * (n + mi + seen.pt_repair_rereleases)) {
 #endif
-#line 1006 // the seam's preprocessor lines must not move any later line (docs/testing.md)
+#line 1018 // the seam's preprocessor lines must not move any later line (docs/testing.md)
             ++counters.zero_motion_cap_hits;
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING

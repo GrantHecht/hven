@@ -1245,8 +1245,9 @@ only by `hven_qp_seam_tests`, no deviation, no `notices/` entry). One guarded po
 production statement verbatim (`independent_working_set && pt_events > 2 (n + mi + pt_repair_rereleases)`, its
 short circuit intact); the testing arm reads `QpZeroMotionCapSeam::size(derived)`, which returns `cap` when armed
 (`cap >= 0`) and the derived 2 (n + mi + repair re-releases) otherwise. The seam's preprocessor lines are physical
-lines, so a `#line 1006` directive after the `#endif` renumbers the rest of the file to the pre-seam numbers: no later
-`__LINE__` (Debug assert strings, line immediates) and no `.debug_line` entry moves in the production build. Cost
+lines, so a `#line` directive after the `#endif` renumbers the rest of the file to the pre-seam numbers (its number
+is re-derived whenever lines above it move, as on the rebase onto M8 QPC-C1: 1006 -> 1018): no later `__LINE__`
+(Debug assert strings, line immediates) and no `.debug_line` entry moves in the production build. Cost
 evidence: the production objects of `walk_engine.cpp` built with and without the seam commit are byte-identical in
 Release and Debug, and `nm` of the library shows no seam symbol (commit message of the amendment). Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
 reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the

@@ -2949,9 +2949,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // `sparse_retake_refusals`); 1368 -> 1384 at M8 PF-4 (`backend_symbolic_analyses`,
     // `backend_symbolic_repeats`); 1384 -> 1480 at M8 PF-2b (the twelve `backend_solve*` tally
     // counters); 1480 -> 1488 at M8 PF-5 (`symbolic_analysis_reuses`); 1488 -> 1552 at M8 RF-1
-    // (eight retry-ladder / floor / SOC counters); 1552 -> 1568 at M8 QPC (`converged_refinement_arms`,
-    // `certificate_gate_refusals`); 1568 -> 1680 at M8 QPD (the nested `QpdCounters qpd`, fourteen
-    // `Index`).
+    // (eight retry-ladder / floor / SOC counters); 1552 -> 1568 at M8 QPC
+    // (`converged_refinement_arms`, `certificate_gate_refusals`); 1568 -> 1680 at M8 QPD (the
+    // nested `QpdCounters qpd`, fourteen `Index`).
     static_assert(sizeof(hven::SqpCounters) == 1680,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
