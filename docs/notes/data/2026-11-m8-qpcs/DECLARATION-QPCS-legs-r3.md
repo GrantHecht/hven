@@ -198,7 +198,10 @@ cells" (L2W vacuous by rule, not by failure). For the L2W store, every results r
 ### r3-4.6 `legs-r3/c2_static_guard.py` (L0; R1 on each commit)
 
 Spec: AMENDMENT-QPCS-M8 section 1.2, rules G1-G6 and its fail-closed list. Inputs: repository path, `191b6d310`, the commit under
-check. Output: per rule PASS or the offending file:line. rc 0 iff G1-G6 pass; rc 1 on any rule failure; rc 2 on the fail-closed cases.
+check, and the optional flag `--require-src-change`. Output: per rule PASS or the offending file:line. rc 0 iff G1-G6 pass; rc 1 on any
+rule failure; rc 2 on the five fail-closed branches of AMENDMENT section 1.2 (non-canonical preprocessing, unbalanced preprocessing,
+unreadable file, unresolvable commit, and, only with the flag, an empty changed-file list). The guard is a lexical screen, necessary
+and not sufficient (AMENDMENT section 1.2, last paragraph); a rc 0 from it is not evidence that C2 is absent, and no leg treats it so.
 
 ### r3-4.7 `legs-r3/ctest_passset.py` (L0)
 
@@ -212,7 +215,7 @@ passed/failed/skipped.
 
 `l4_identity.sh`: `git diff --quiet 7121e69a4 <RDA'> --` over src/qp/walk/stationarity_witness.cpp,
 include/hven/detail/qp/walk/stationarity_witness.h, include/hven/detail/qp/walk/walk_engine.h, include/hven/detail/qp/working_set.h,
-include/hven/detail/qp/qp_problem.h, tests/qp/witness_replay/; prints IDENTICAL or CHANGED with the changed paths; rc 2 if either
+include/hven/detail/qp/qp_problem.h, tests/qp/witness_replay/; prints IDENTICAL or CHANGED with the changed paths; rc 0 on IDENTICAL, rc 1 on CHANGED, rc 2 if either
 commit does not resolve. `tests/qp/witness_replay/compare_l4.py` (as amended 1c4508361, gaining the exit field) against
 `witness_eval_aligned.py` (gaining the exit reading): rc 0 iff every asserted field agrees on 1116/1116 in all three pairings and
 exact/floor differs only on the named dumps; rc 1 otherwise; rc 2 on a dump count other than 1116 or a missing reading field.
@@ -340,8 +343,11 @@ Pre-flight, at the start of R3 (its rows are health rows, discarded, and never r
 - one exclusive L5 health cell, from which `L5-RUNMODE.txt` is written;
 - the grid built per arm.
 
-Each instrument must produce the stated rc on each case below (synthetic inputs derived from the health stores; evidence
-`legs-r3/rehearsal-<leg>.txt`; all must PASS before the leg's first row):
+Each case below applies to the instruments the applicability matrix (end of this section) marks, and only those: every cell of the
+matrix is the expected rc and output token for that (case, instrument) pair, or `n/a` with a one-word reason. A case is not required
+of an instrument whose cell is `n/a`. Synthetic inputs are derived from the health stores; evidence `legs-r3/rehearsal-<leg>.txt`;
+all applicable cells must PASS before the leg's first row. Every refusal an instrument prints begins its line with the rule token
+named in the matrix (`R-PIN`, `R-SCHEMA`, ...).
 
 *Pins, names, roots, provenance (every store reader)*
 1. `hven.pin.sha` of ff371b35e in a store under `B8` -> rc 2.
@@ -394,15 +400,42 @@ Each instrument must produce the stated rc on each case below (synthetic inputs 
 29. `ctest_passset.py` with one planted FAILED and one MISSING name -> rc 1; with one UNDECLARED new name (`StationarityWitness.FX7_Extra`)
     -> rc 1; with one r3-5 name removed from RDA' (ABSENT) -> rc 1; with one r3-5 name skipped -> rc 1; with one r3-5 name present in
     B' (COLLIDING) -> rc 1; with the Debug XML of RDA' missing -> rc 2.
-30. `c2_static_guard.py`: 191b6d310 against itself -> rc 0; qpcs-c3 98e109d45 (carries `kDataHalf`) -> rc 1 (G1); a scratch commit on
-    191b6d310 adding each of: `kDataHalf` to an enum (G1, G2), `++counters.certificate_gate_refusals;` in walk_engine.cpp production
-    code (G3), the same line inside `#ifdef HVEN_TESTING` (G3, test view), a `certificate_data_half_holds(` call in walk_engine.cpp
-    (G4), `status = QpStatus::kNumericalError;` in a new branch at the certified exit (G6), a `QpStatus` token in
-    stationarity_witness.cpp (G5) -> rc 1 each; an `#if defined(HVEN_TESTING)` block -> rc 2. Scratch commits live on a throwaway
-    branch, deleted after the rehearsal; only their SHAs and the outputs are recorded.
+30. `c2_static_guard.py`, controls and rule mutants. Every mutant is a committed patch file
+    `legs-r3/rehearsal/guard-mutants/<id>.patch`, applied to the named base SHA `191b6d310` in a throwaway worktree and committed
+    there; the case records base SHA + patch blob sha + resulting scratch SHA -> rc. The throwaway worktree and branch may be deleted
+    after the run; the patch is the durable input and the scratch SHA is only its record. Sub-cases:
+
+    | id | base | patch effect | expected rc / rule |
+    |---|---|---|---|
+    | 30a | 191b6d310 | none (191b6d310 against itself, no `--require-src-change`; G2 passes because the type is absent) | 0 |
+    | 30b | 191b6d310 | rename one local variable in `src/qp/walk/walk_engine.cpp` (benign) | 0 |
+    | 30c | 191b6d310 | move m8's `status = QpStatus::kOptimal;` within its file (multiset unchanged) | 0 (G6 does not see moves) |
+    | 30d | 191b6d310 | declare `enum class CertificateRefusal { kNone, kBound, kSign, kRowGrayDefer };` in `walk_engine.h` | 0 (G2 positive control) |
+    | 30e | 191b6d310 | declare that enum with `kDataHalf` as a fifth enumerator | 1 (G1 and G2) |
+    | 30f | 191b6d310 | declare that enum with a fifth enumerator `kExtra` (no `kDataHalf`) | 1 (G2 only) |
+    | 30g | 191b6d310 | `++counters.certificate_gate_refusals;` in `walk_engine.cpp` production code | 1 (G3) |
+    | 30h | 191b6d310 | the same line inside `#ifdef HVEN_TESTING` | 1 (G3, test view) |
+    | 30i | 191b6d310 | a `certificate_data_half_holds(` call in `walk_engine.cpp` | 1 (G4) |
+    | 30j | 191b6d310 | `status = QpStatus::kNumericalError;` in a new branch at the certified exit | 1 (G6) |
+    | 30k | 191b6d310 | a `QpStatus` token in `src/qp/walk/stationarity_witness.cpp` | 1 (G5) |
+
+    Also the existing commit qpcs-c3 98e109d45 (carries `kDataHalf`) -> rc 1 (G1); it is a repository commit, not a scratch one, and the
+    evidence records `git cat-file -e 98e109d45` succeeding.
+36. `c2_static_guard.py`, fail-closed branch 1 (non-canonical preprocessing): patches `36a-if-defined.patch`
+    (`#if defined(HVEN_TESTING)`), `36b-ifndef.patch` (`#ifndef HVEN_TESTING`), `36c-elif.patch` (an `#elif` after `#ifdef HVEN_TESTING`),
+    each on base `191b6d310`, each in a changed file under `src/` -> rc 2 each.
+37. fail-closed branch 2 (unbalanced preprocessing): `37a-unclosed.patch` (`#ifdef HVEN_TESTING` with no `#endif`),
+    `37b-stray-endif.patch` (an `#endif` with no opener), base `191b6d310` -> rc 2 each.
+38. fail-closed branch 3 (unreadable file): `38a-invalid-utf8.patch` (a `git diff --binary` patch adding `src/qp/walk/garbage.cpp` whose
+    bytes are not valid UTF-8), base `191b6d310` -> rc 2.
+39. fail-closed branch 4 (unresolvable commit): the committed argv files `guard-mutants/39a.argv` (commit under check `0000000`) and
+    `39b.argv` (the base argument `0000000`) -> rc 2 each.
+40. fail-closed branch 5 (empty changed-file list): `191b6d310` against itself with `--require-src-change` (no patch; argv file
+    `40a.argv`), and `40b-docs-only.patch` (a patch touching only `docs/`) on base `191b6d310` with the flag -> rc 2 each.
 
 *L4, L6, L7, self-check*
-31. `l4_identity.sh` with one input byte changed -> reports CHANGED; with an unresolvable commit -> rc 2.
+31. `l4_identity.sh` with one input byte changed (committed patch `legs-r3/rehearsal/l4-mutants/31a-byte.patch` against base `7121e69a4`)
+    -> reports CHANGED, rc 1; with an unresolvable commit (committed argv file `31b.argv`) -> rc 2.
 32. `compare_l4.py` with one planted `exit_data_half_refusal` disagreement -> rc 1.
 33. `run_mutations.py` with a rehearsal-only mutant whose anchor matches nothing -> INVALID, rc 2; with a parity table naming a killer
     that does not kill its mutant -> rc 1.
@@ -411,7 +444,66 @@ Each instrument must produce the stated rc on each case below (synthetic inputs 
 35. Every instrument run with its INSTRUMENTS.txt blob sha altered -> rc 2 (R-SELF). `preflight_leg.sh` with one instrument missing
     from INSTRUMENTS.txt -> rc 1.
 
-The rehearsal scripts, their synthetic inputs and their evidence are committed before the first row of the leg they cover (stage 2).
+**Durable inputs.** The rehearsal scripts, their synthetic inputs and their evidence are committed before the first row of the leg they
+cover (stage 2), under `legs-r3/rehearsal/`: every git-based mutant (the guard mutants of cases 30 and 36-40 and the L4 mutant of case
+31) as a `.patch` file applied to a named base SHA, every unresolvable-argument case as a committed argv file, and every store-,
+XML- or JSON-derived input as the derived file itself (or its generator script together with the committed health-store file it
+reads). Scratch worktrees and branches are not inputs and may be deleted; a case's record is base SHA + patch blob sha (or argv
+file) -> expected rc, reproducible from the committed files alone.
+
+### Applicability matrix (instrument by case)
+
+Instruments: **A** `qpcs_compare_r3.py`; **B** `sensq_compare_r3.py`; **C** `qpcs_l3_reader.py`; **D** `l2w_cells_r3.py`;
+**E** `c2_static_guard.py`; **F** `ctest_passset.py`; **G** `l4_identity.sh`; **H** `compare_l4.py`; **I** `l5_cells_r3.py`;
+**J** `qpcs_l5_report.py`; **K** `run_mutations.py`; **L** `l7_check.py`; **M** `preflight_leg.sh`. (`run_l4_mutations.py` declares
+no rc and no bar in r3-4.10 and is not an instrument of this matrix.) A cell is `rc/token`; `n/a-store` = the instrument reads no
+run store; `n/a-input` = it does not read the artifact the case mutates.
+
+| case | A | B | C | D | E | F | G | H | I | J | K | L | M |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | 2/R-PIN | 2/R-PIN | 2/R-PIN | 2/R-PIN | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-PIN | n/a-input | n/a-store | n/a-store | n/a-store |
+| 2 | 2/R-PIN | 2/R-PIN | 2/R-PIN | 2/R-PIN | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-PIN | 2/R-PIN | n/a-store | n/a-store | n/a-store |
+| 3 | 2/R-NAMES | 2/R-NAMES | 2/R-NAMES | 2/R-NAMES | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-NAMES | 2/R-NAMES | n/a-store | n/a-store | n/a-store |
+| 4 | 2/R-PIN | 2/R-PIN | 2/R-PIN | 2/R-PIN | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-PIN | 2/R-PIN | n/a-store | n/a-store | n/a-store |
+| 5 | 2/R-PIN | 2/R-PIN | 2/R-PIN | 2/R-PIN | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-PIN | 2/R-PIN | n/a-store | n/a-store | n/a-store |
+| 6 | 2/R-PROV | 2/R-PROV | 2/R-PROV | 2/R-PROV | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-PROV | 2/R-PROV | n/a-store | n/a-store | n/a-store |
+| 7 | 2/R-PROTO | n/a-input | 2/R-PROTO | 2/R-PROTO | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-PROTO | n/a-input | n/a-store | n/a-store | n/a-store |
+| 8 | 2/R-ROOT | 2/R-ROOT | 2/R-ROOT | 2/R-ROOT | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-ROOT | 2/R-ROOT | n/a-store | n/a-store | n/a-store |
+| 9 | 2/R-SCHEMA | n/a-input | 2/R-SCHEMA | 2/R-SCHEMA | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-SCHEMA | n/a-input | n/a-store | n/a-store | n/a-store |
+| 10 | 2/R-SCHEMA | 2/R-SCHEMA | 2/R-SCHEMA | 2/R-SCHEMA | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 11 | 2/R-MODE | n/a-input | 2/R-MODE | 2/R-MODE | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-MODE | 2/R-MODE | n/a-store | n/a-store | n/a-store |
+| 12 | n/a-input | 2/R-MODE | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 13 | n/a-input | 2/R-COUNT | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 14 | 1/DIFF | 1/DIFF | 1/DIFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 15 | 1/DIFF | n/a-input | 1/DIFF | 1/DIFF | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 16 | 1/DIFF | n/a-input | 1/DIFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 17 | 2/R-COUNT | 2/R-COUNT | 2/R-COUNT | 2/R-COUNT | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 18 | 2/R-COUNT | n/a-input | 2/R-COUNT | 2/R-COUNT | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 19 | 1/WITNESS-OFF | n/a-input | 1/WITNESS-OFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 20 | 0/PASS | 0/PASS | 0/PASS | 0/PASS | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 21 | 1/R-ERR | n/a-input | 1/R-ERR | 1/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 1/R-ERR | 1/R-ERR | n/a-store | n/a-store | n/a-store |
+| 22 | 1,2/R-ERR | n/a-input | 1,2/R-ERR | 1,2/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 1,2/R-ERR | 1,2/R-ERR | n/a-store | n/a-store | n/a-store |
+| 23 | 2/R-ERR | n/a-input | 2/R-ERR | 2/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-ERR | 2/R-ERR | n/a-store | n/a-store | n/a-store |
+| 24 | 2/R-ERR | n/a-input | 2/R-ERR | 2/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-ERR | 2/R-ERR | n/a-store | n/a-store | n/a-store |
+| 25 | n/a-input | 1/L3-ID | 1/L3-ID | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 26 | n/a-input | 3,2/NONVAC,R-COUNT | 3/NONVAC | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 27 | n/a-input | n/a-input | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | 2,3/R-COUNT,NONVAC | 2/RUNMODE | n/a-store | n/a-store | n/a-store |
+| 28 | n/a-input | n/a-input | n/a-input | 1,2,2/DIFF,R-COUNT,BUDGET | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 29 | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | 1,1,1,1,1,2/FAILED+MISSING,UNDECLARED,ABSENT,SKIP-MISMATCH,COLLIDING,XML | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 30 | n/a-input | n/a-input | n/a-input | n/a-input | 0 on 30a-d; 1 on 30e-k (+98e109d45) / G-token per sub-case | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 31 | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | 1,2/CHANGED,UNRESOLVED | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 32 | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | 1/DISAGREE | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 33 | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | 2,1/INVALID,PARITY | n/a-input | n/a-input |
+| 34 | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | 1,1,1,1,2/JOB-FAIL,JOB-MISSING,JOB-CANCELLED,JOB-UNDECLARED,SHA | n/a-input |
+| 35 | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2/R-SELF | 2,1/R-SELF,INSTR-MISSING |
+| 36 | n/a-input | n/a-input | n/a-input | n/a-input | 2/PP-FORM | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 37 | n/a-input | n/a-input | n/a-input | n/a-input | 2/PP-UNBALANCED | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 38 | n/a-input | n/a-input | n/a-input | n/a-input | 2/UNREADABLE | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 39 | n/a-input | n/a-input | n/a-input | n/a-input | 2/BAD-COMMIT | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 40 | n/a-input | n/a-input | n/a-input | n/a-input | 2/EMPTY-SET | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+
+Coverage, by construction: every case row has at least one non-`n/a` cell; every instrument column has at least one fail-closed (rc 2)
+cell (A-D, I, J by cases 1-13 and 17-18; E by 36-40; F by 29; G by 31; H, K, L, M by 35, with K also by 33 and L also by 34).
 
 ## r3-9 dnf_wall rule (unchanged from r2-1; restated)
 

@@ -62,29 +62,50 @@ compiled only with `HVEN_TESTING` removed, the `#else` arm kept) and the **test 
 in both views before matching. It rejects (rc 1), naming file and line:
 
 - **G1.** The token `kDataHalf` anywhere under `src/` or `include/` at `<commit>`, in either view (whole tree, not only the diff).
-- **G2.** The `CertificateRefusal` enumerator set at `<commit>` is anything other than exactly {kNone, kBound, kSign, kRowGrayDefer}.
+- **G2.** No `enum class CertificateRefusal` declaration, in either view of any changed file, lists an enumerator outside
+  {kNone, kBound, kSign, kRowGrayDefer}. G2 bans adding `kDataHalf`, or any other enumerator beyond those four. It does not require
+  the type to exist: at 191b6d310 there is no `CertificateRefusal` (section 0), so G2 passes there with nothing to inspect, and an
+  opaque declaration (`enum class CertificateRefusal;`) lists nothing and passes. That the extraction does introduce all four is a
+  build and test fact (the walk compiles against them), not G2's.
 - **G3.** Any write of `certificate_gate_refusals` (prefix or postfix `++`/`--`, or any assignment operator other than `==`) in either
   view of any changed file, beyond the writes present at 191b6d310 in that file. At 191b6d310 the only writes are the five `+=`
   folds in `src/sqp/sqp_solver.cpp`; every other file's allowance is zero. The test view is checked too: the re-homed forced refusal
   (section 4) writes no counter.
-- **G4.** Any occurrence of `certificate_reading(` or `certificate_data_half_holds(` in either view of any changed file other than
+- **G4.** Direct call syntax only: any occurrence of the text `certificate_reading(` or `certificate_data_half_holds(` in either view of any changed file other than
   `src/qp/walk/stationarity_witness.cpp`, beyond the occurrences present in that file and view at 191b6d310. At 191b6d310 the only
   occurrences are the three inline definitions in `include/hven/detail/qp/walk/walk_engine.h` (:1138, :1594, :1734); every other
-  file's allowance, `src/qp/walk/walk_engine.cpp` included, is zero.
+  file's allowance, `src/qp/walk/walk_engine.cpp` included, is zero. G4 does not see a function pointer, an alias, a `using`, or a
+  wrapper that reaches those functions.
 - **G5.** In `src/qp/walk/stationarity_witness.cpp` (both views): any token `QpStatus`, `status =`, `certificate_gate_refusals`,
   `certificate_bound_refusals` or `certificate_sign_refusals`. The reading cannot set a status or touch a non-witness counter.
-- **G6.** A certified-exit status branch absent from m8. For every changed file under `src/`, take the production-view lines that
+- **G6.** A lexical multiset check of direct status assignments. For every changed file under `src/`, take the production-view lines that
   match `status\s*=\s*QpStatus::k\w+` and diff them (as a multiset of their right-hand values) against the same file at 191b6d310:
   the added values must be a sub-multiset of the removed values. A refactor may move or merge m8's status assignments; it may not add
-  one. At m8 the certified exit carries `kNumericalError` twice (bound, sign) and `kOptimal` once (:1960, :1963, :1985). In the test
+  one by this syntax. G6 does not see an assignment made through a variable or a ternary, and it does not see an existing assignment
+  moved under a new branch (the multiset is unchanged). At m8 the certified exit carries `kNumericalError` twice (bound, sign) and `kOptimal` once (:1960, :1963, :1985). In the test
   view, exactly one additional `status = QpStatus::kNumericalError` is allowed, inside the re-homed seam block of section 4, and
   nothing else.
-- **Fail closed (rc 2):** an `HVEN_TESTING` conditional in any form other than `#ifdef HVEN_TESTING` / `#else` / `#endif` (for example
-  `#if defined(HVEN_TESTING)`, `#ifndef HVEN_TESTING`, `#elif`), unbalanced preprocessor nesting, an unreadable file, a commit that
-  does not resolve, or an empty changed-file list at 2', 3', 4' or RDA' (those commits must change `src/`).
+- **Fail closed (rc 2).** Five branches, each rehearsed by its own case (DECLARATION-QPCS-legs-r3 r3-8 cases 36-40):
+  1. an `HVEN_TESTING` conditional in any form other than `#ifdef HVEN_TESTING` / `#else` / `#endif` (for example
+     `#if defined(HVEN_TESTING)`, `#ifndef HVEN_TESTING`, `#elif`);
+  2. unbalanced preprocessor nesting (an unclosed `#ifdef`/`#if`, or an `#endif`/`#else` with no opener);
+  3. an unreadable file: `git show <rev>:<path>` fails, or the bytes are not valid UTF-8;
+  4. a commit (either revision argument) that does not resolve;
+  5. with `--require-src-change`, an empty changed-file list. R1 passes that flag at 2', 3', 4' and RDA' (those commits must change
+     `src/` or `include/`). Without the flag an empty list is rc 0 (the m8-against-itself control runs without it).
 
-The guard is necessary, not sufficient: it catches the shapes by which C2 came back on qpcs-c3 (an enumerator, a counter write, a
-data-half call in the walk, a status branch). The behavioural proof is the fixture below, and the corpus proof is L1 (X' against B').
+**What the static guard is and is not.** It is a lexical screen, necessary and not sufficient. It sees the shapes by which C2 came
+back on qpcs-c3 when they are written in the direct syntax above (an enumerator, a counter write, a direct data-half call in a
+changed file, a direct status assignment), and nothing else. It does not see: indirect calls (pointers, aliases, wrappers), status
+assignment through a variable or ternary, an existing assignment moved under a new branch, or enforcement routed through one of the
+four permitted refusal kinds (kBound, kSign, kRowGrayDefer used to refuse on a data-half condition), which is outside G1-G3 by
+construction. The guarantees against C2 re-entry are these three, not the guard:
+
+- (a) the behavioural fixture `QpWitnessSeam.C2Guard_*` (section 1.3), on both algebras;
+- (b) L1 neutrality: B8 and X8 counters identical on the corpora (DECLARATION-QPCS-legs-r3 L1);
+- (c) the R2 review of the rebase diff.
+
+The guard's value is that it fails fast and cheaply on the known shapes; a pass from it is never evidence that C2 is absent.
 
 ### 1.3 The C2 behavioural guard fixture
 
