@@ -3,8 +3,7 @@
 > **Status: DRAFT r4 (2026-11-30). Not frozen. No arm is pinned, and no row governed by this file exists.** r3 applied
 > the settler's rulings on the eleven findings of the Codex review of r2 (verdict REWORK); r4 applies the settler's
 > rulings on the five riders of the Codex review of r3 (verdict FREEZE-WITH-RIDERS); both lists are at the end of
-> D-14. **One item blocks the freeze (OPEN-1, D-2.4.1): the per-site tally names of the `reach-r2` side file cannot be
-> known before the patch exists.** Freezing is a
+> D-14. The `reach-r2` site tally names are settled by ruling as stage-2 data under binding conditions (OPEN-1, D-2.4.1). Freezing is a
 > settler act: one commit sets this status line, and the one in `PREFREEZE-GATES-r4.md`, to FROZEN (stage 1, D-3).
 > Nothing in it may change after an arm row is read. A correction is a successor `DECLARATION-QPD-r2.md`, committed
 > before any row it governs.
@@ -162,7 +161,23 @@ refuses a diagnostic row: rc 2, token `DIAG-IN-PROD`.
 **Reproduction control (required, else the leg is VOID, rc 2):**
 - Corpus rows (`reach-r2`): the diagnostic rows with the diagnostic environment on equal the canonical arm's
   non-diagnostic rows of the same (cell, member), exactly, on every column outside `diag_columns`, the pin, the lane
-  binary hash and R-EXCLUDE.
+  binary hash and R-EXCLUDE. **The two sides are in different forms** (the diagnostic rows are runcells2 `.row` files,
+  run through I-25; the canonical rows are `results.csv` and `counters-hven-sqp.csv` rows), so the comparison is
+  defined here (ruling, 2026-11-30), and it is the one I-4 (N-CAP) applies:
+  - **Join key:** k = (problem_set, problem, options_label) of D-6.1 R-MODE, at member 0. A `.row` file is keyed by its
+    task's (problem, label) and the corpus; the canonical row by the same three fields.
+  - **Column map:** `legs/ROW-MAP.txt`, written at stage 2 from one health cell run both ways and committed with I-4. It
+    maps every `.row` key to a canonical column of `results.csv` or `counters-hven-sqp.csv`, or to `none` (pin, lane
+    path, `CELL_END`). A `.row` key not in the map, or a canonical column neither mapped nor in the R-EXCLUDE list, is
+    rc 2 `ROW-MAP`.
+  - **Compared:** the status (`outcome` and the solver status) and every counter of the canonical schema, exactly;
+    measure columns by R-MEASURE; the closed `diag_columns` of D-2.4.1 excluded (none for `reach-r2`).
+  - **Missing or extra:** a k present on one side only, a duplicate k, or a member other than 0 on either side is rc 2
+    `COUNT`.
+  - **Walls:** R-WALL first. A `.row` without `CELL_END` plus a timeout record is `dnf_wall` (R-ERR); a canonical
+    `dnf_wall` row is a wall; the pair is classified BOTH-REACHED, NOT-REACHED or ONE-WALL (DIFF, re-run alone by I-21)
+    before any column is compared. A wall row has no counters row and is never compared on counters.
+  - Rehearsed by case 48.
 - pdiv rows (`pdiv6`): the G1.2 form with the r3 exclusion. H0 and P diagnostic rows against the canonical arm's
   non-diagnostic i19 rows (52 rows). X1 and X2 diagnostic rows against the same diagnostic binary run with only the
   seed variable set (52 rows), because the X members exist only through the diagnostic seed. Compared outside
@@ -197,20 +212,21 @@ documents derived from the patches.
   so). **A patch that forces an option is refused**: `build_arm.sh --diag` (I-1) refuses (rc 2, `DIAG-SCHEMA`) any
   `reach-r2` patch whose text contains `HVEN_QPD_FORCE` (the model patch has it; r2 must not, because the arms carry
   their options by build and a forcing variable would make a Q0 diagnostic row a different configuration).
-- **OPEN-1 (blocks the freeze; stated, not invented).** The per-site tally names of the `reach-r2` side file (the part
-  of the model patch's `kNames` that precedes the `ctr.` entries) cannot be known before the r2 patch exists: A0 and A2
-  move the sites the model names (for example the model's `r1a_flag_moves_lock` is N/A by construction under A2), and
-  I-8's reading of the four frozen killer-less sites (D-7 N-R) needs a map from each site to its tally names. They never
-  reach a row, so they do not touch the row schema above, but I-8 cannot be specified to its end without them. The
-  settler decides before the freeze commit, either (a) to have the r2 patch written first and its names added to this
-  table by a draft revision, or (b) to accept the stage-2 naming of those names from the patch, committed with I-8 as
-  `legs/reach/SITES.txt` before the first N-CAP row, mapping each of the four sites of P17 to its tally names. Neither
-  is decided here.
-- **A second requirement on the `reach-r2` patch, from the counts, not from a name.** N-R reads 26 pdiv cells ×
-  {H0, P, X1, X2} on `QP+reach-r2` (D-7, D-14 budget), and the X members exist only through the seed reader of
-  a70c79e34's `sqp_solver_handle.cpp` hunk. The r2 patch must therefore carry that hunk byte for byte; `build_arm.sh
-  --diag` compares the hunk against a70c79e34's (rc 2 `DIAG-SCHEMA` if absent or altered). If the settler prefers not
-  to, N-R's pdiv rows are H0 and P only (52 and 52 control rows) and D-7, D-14 are changed in a successor draft.
+- **OPEN-1 (settled by ruling, 2026-11-30): the per-site tally names of the `reach-r2` side file** (the part of the model
+  patch's `kNames` that precedes the `ctr.` entries) cannot be known before the r2 patch exists: A0 and A2 move the
+  sites the model names. They never reach a row, so the row schema above is closed without them. They are named at
+  stage 2 from the patch in `legs/reach/SITES.txt`, under these binding conditions:
+  1. SITES.txt is committed before the stage-2 commit of the first reach-dependent leg (N-CAP, N-R), with I-8.
+  2. It maps exactly the four frozen killer-less sites of P17 (D-7 N-R) to tally names: every one of the four has at
+     least one tally name, and no other site is mapped.
+  3. I-8 refuses (rc 2, token `SITES`) any tally name in a `.reach` file that is not in SITES.txt or in the closed list
+     above (`qp_solves`, `old_cap_would_fire`, the 14 `ctr.<f>`), and any frozen site that has no mapping.
+  4. SITES.txt never changes after the first row of its leg (STOP 14); a change is a successor.
+  5. Site tally names never enter a row schema, a `diag_columns` list or a COLUMNS file. Rehearsed by case 47.
+- **Two requirements on the `reach-r2` patch (ruling, 2026-11-30).** (1) It carries the seed hunk of a70c79e34's
+  `sqp_solver_handle.cpp` (`HVEN_PDIV_X0_SEED`) byte for byte, because N-R reads 26 pdiv cells × {H0, P, X1, X2} on
+  `QP+reach-r2` and the X members exist only through that reader. (2) Its text contains no `HVEN_QPD_FORCE`. I-1
+  `--diag` verifies both (rc 2 `DIAG-SCHEMA`); case 44 (f).
 
 **Allowed environment profiles (closed; nothing else is accepted).** A profile is the complete set of `HVEN_*`
 variables in the child process's environment, plus `MKL_NUM_THREADS=1` and `OMP_NUM_THREADS=1` always (D-6.1 R-PROTO).
@@ -692,7 +708,8 @@ rule token.
     before power.py.
 - **I-4 n_cap.py (N-CAP). Scope: member 0 of the four corpora, and nothing else (D-9.4).**
   - Inputs: Q0 and QB member-0 stores (four corpora); the `Q0+reach-r2` diagnostic rows of the same cells (D-2.4,
-    env on), after their reproduction control.
+    profile `REACH-ON`), after their reproduction control, whose `.row`-against-store comparison (join key k at
+    member 0, `legs/ROW-MAP.txt`, columns compared, missing or extra rows rc 2, R-WALL first) is defined in D-2.4.
   - Bars, each over member-0 cells only:
     - (a) every (cell) whose Q0 and QB rows differ (outside R-EXCLUDE) carries `old_cap_would_fire` > 0 in its Q0-diag
       row: CAP-MOVER, listed with its counters;
@@ -739,6 +756,8 @@ rule token.
     pdiv form. Else rc 2 VOID.
   - Positive control: `qpd_exhaustion_scenario` seed 4718 (the old cap fired, the derived one does not) yields
     `old_cap_would_fire` > 0, else rc 3.
+  - Reads `legs/SITES.txt` (D-2.4.1). rc 2 `SITES` on a tally name outside SITES.txt and the closed list, or on a
+    frozen site with no mapping.
   - Output: per frozen site (D-7 N-R), REACHED (tally > 0, cells listed) or UNTESTED. rc 0 iff every killer-less site
     is REACHED; rc 1 if any is UNTESTED.
 - **I-9 ens.py / i19_run.py.** Used as the harness provides them, after I-3 passes on the same root. Relied on for:
@@ -1516,7 +1535,8 @@ Scratch worktrees are not inputs.
     `diag_columns`: the reproduction control is VOID (rc 2), and the same row with the column added to `diag_columns` is
     still rc 2 by (a), so the control cannot be made to pass by widening the list; (e) a `pdiv6` row differing in one
     of the three detector keys only: reproduction control passes (rc 0); (f) a `reach-r2` patch containing
-    `HVEN_QPD_FORCE`, and one lacking the seed hunk: rc 2 `DIAG-SCHEMA` at `build_arm.sh --diag`.
+    `HVEN_QPD_FORCE`, and one lacking the seed hunk or carrying it altered: rc 2 `DIAG-SCHEMA` at `build_arm.sh
+    --diag` (I-1 verifies both).
 45. **Environment profiles** (D-2.4.1): (a) one run of each allowed profile id through I-25: rc 0, `RUN.prov` carries
     `env_profile` and the exact `env_hven`; (b) `PDIV-DIAG` launched with `HVEN_PDIV_QPDUMP` set in the caller's
     environment: I-25 drops it, `RUN.prov` shows the profile's list, rc 0; the same variable set in the task file's sixth
@@ -1533,6 +1553,18 @@ Scratch worktrees are not inputs.
     NOT-REACHED, output equal to the store with the pair removed; (e) the same zero-work row with `outcome = error`
     (not a wall): rc 1 `VOID`, so the void test still binds every non-wall row; (f) a replacing solo row that is
     itself void: rc 1 `VOID`.
+47. **Reach site names** (D-2.4.1 OPEN-1; I-8). On a committed synthetic `.reach` file and SITES.txt: (a) a tally name
+    in the `.reach` file that is neither in SITES.txt nor in the closed list: rc 2 `SITES`; (b) a SITES.txt in which one
+    of the four frozen killer-less sites has no mapping: rc 2 `SITES`; (c) a SITES.txt mapping a fifth site: rc 2;
+    (d) the clean file: rc 0; (e) preflight with SITES.txt not committed, or its blob not equal to its INSTRUMENTS.txt
+    line: rc 1; (f) a site tally name appearing in a `diag_columns` list: rc 2 `DIAG-SCHEMA`.
+48. **Diagnostic `.row` against canonical store** (D-2.4 corpus control; I-4). On synthetic member-0 `.row` sets and
+    store rows for the four corpora: (a) identical content: rc 0; (b) one counter differing: control VOID, rc 2; (c) a k
+    on the `.row` side only, a k on the store side only, and a duplicate k: rc 2 `COUNT`; (d) a member other than 0 on
+    either side: rc 2; (e) a `.row` key absent from ROW-MAP.txt: rc 2 `ROW-MAP`; (f) a `.row` without `CELL_END` plus a
+    timeout record against a canonical `dnf_wall` row: rc 0, NOT-REACHED, listed; against a reached canonical row: rc 1
+    DIFF (R-WALL first, not a counter comparison); (g) a `.row` with a mismatching `options_label` for the same
+    problem: rc 2 `COUNT`.
 
 ### Applicability matrix (instrument by case)
 
@@ -1598,6 +1630,8 @@ Scratch worktrees are not inputs.
 | 44 | 2 | 2 | 2 | 2 | 2 | 2 | ni | 2 | 2 | →A | ni | ni | 2 | si | si | si | si | si | si | ni | ni | 2 | 2 | si | ni | ni | ni | si |
 | 45 | 2 | 2 | ni | ni | ni | ni | ni | 2 | 2 | →A | ni | ni | 2 | si | si | si | si | si | si | ni | ni | ni | ni | si | ni | 0,0,2,2,2,2 | ni | si |
 | 46 | see | see | see | see | see | see | 2,0,0,ni,1,1 | see | see | →A | ni | ni | see | si | si | si | si | si | si | ni | 0 | ni | see | si | ni | ni | ni | si |
+| 47 | ni | ni | ni | ni | ni | ni | ni | 2,2,2,0,2 | ni | ni | ni | ni | ni | si | si | si | si | si | si | 1 | ni | ni | ni | si | ni | ni | ni | si |
+| 48 | 2 | see | ni | ni | ni | ni | ni | ni | ni | →A | ni | ni | ni | si | si | si | si | si | si | ni | 0 | ni | ni | si | ni | ni | ni | si |
 
 **Notes on the matrix:**
 - **Case 9, G = 2** (`WALL-NORERUN`). G6 has one arm, so a wall without a solo record is refused, never a DIFF.
@@ -1624,6 +1658,9 @@ Scratch worktrees are not inputs.
 - **Case 43, `see`**: (a) rc 0; (b), (c), (d), (e), (f), (g), (i) rc 2; (h) is T's cell (rc 1). A-F and W read rows (W reads the
   landing head's rows against the arm's); (f) and (g) are A's stage-2 derivation. All use committed synthetic dumps for
   the five configurations.
+- **Case 47, H** (I-8): (a), (b), (c) rc 2, (d) rc 0, (f) rc 2; T's cell is (e).
+- **Case 48, `see`** (B, I-4): (a) rc 0, (b) 2, (c) 2, (d) 2, (e) 2, (f) rc 0 against a wall and rc 1 against a reached row,
+  (g) 2. A: (e) is A's map check. U runs (f)'s DIFF under the box-lane shim.
 - **Case 44.** (a) and (b) rc 2 in every diagnostic reader (B, H, I, M), in A's core and in V (`build_arm.sh --diag`);
   C-F and W given a diagnostic store refuse it (rc 2, `DIAG-IN-PROD`, as case 39 (e)).
 - **Case 45, Z**: (a) 0; (b) 0 for the caller's environment, 2 for the task-file column; (c) 2; (d) 2; (f) 2. A, B, H, I,
@@ -1647,6 +1684,8 @@ Scratch worktrees are not inputs.
 - The options configuration is rehearsed per k, on the default, `sqp-qn`, CAP and `@t` configurations (43). The closed
   diagnostic schema (44) and the allowed environment profiles (45) are rehearsed, including a production column
   placed in `diag_columns`, which must fail.
+- The reach site names are rehearsed against the SITES.txt conditions (47), and the diagnostic `.row`-against-store
+  join, with its missing, extra and wall cases, is rehearsed (48).
 - I-27's install-tree and executable coverage is rehearsed on a header-only change that leaves `libhven.a` identical
   (41 (k)), on the SENS-Q grid (41 (l)) and on a link-line-only change (41 (m)).
 - Every decision truth-table row is rehearsed (42).
@@ -1785,7 +1824,7 @@ Every number is tagged [off] or [prod]. RESULTS never restates a verdict that a 
    re-running LAND, I-27 and CI under it; D-9.8 has two ship paths (T4, T8) (D-9.3, D-9.8, case 42 T9).
 4. Diagnostic schema closure: the diagnostic binaries add no row column; `diag_columns` is the closed list (empty for
    `reach-r2`; the three detector keys for `pdiv6`); the environment profiles are a closed table recorded in `RUN.prov`
-   (D-2.4.1; cases 44, 45). **OPEN-1: the per-site tally names of the `reach-r2` side file are not frozen, because the
-   patch does not exist (D-2.4.1).**
+   (D-2.4.1; cases 44, 45). OPEN-1 settled: the per-site tally names are stage-2 data in `legs/SITES.txt` under five
+   binding conditions (D-2.4.1; case 47).
 5. LAND is a row-producing leg: it is in I-21's legs, D-7, D-11 and case 37; R-ERR's void test applies only to non-wall
    outcomes, so a zero-work `dnf_wall` row is a wall first (D-6.1 R-ERR; case 46).
