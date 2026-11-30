@@ -66,8 +66,10 @@ G6 stands as written in PREFREEZE-GATES.md section G6, with these changes. All o
 3. **Walls.** power.py maps a row without `CELL_END` (runcells2) or with `ended` false (store) to class F (lines 15-17).
    G6 has one arm only, so "NOT-REACHED" (a wall on every arm of a comparison) cannot arise. Every QB `dnf_wall` row
    among the G6 rows is re-run alone, `box-lane --exclusive`, under the same wall, by `legs/wall_rerun.sh`
-   (DECLARATION-QPD D-8). If the re-run reaches a status, that solo row replaces the co-run row, and both are kept in
-   the record. If it walls again, the row stays and is class F: it is QB's own outcome under the declared wall, as
+   (DECLARATION-QPD D-8), into the re-run store and mapping file of DECLARATION-QPD D-5.1 (P18, resolved by observation
+   before G6's stage-2 commit; unresolved is a STOP). If the re-run reaches a status, that solo row replaces the co-run
+   row: `g6_run.sh` builds the view's arm files as derived copies with the mapped rows substituted (sha256 of each
+   derived file recorded); the co-run store is never edited, and both rows are kept in the record. If it walls again, the row stays and is class F: it is QB's own outcome under the declared wall, as
    power.py reads it. `g6_input_check.py` refuses (rc 2) a view with any `dnf_wall` row that lacks a solo re-run record.
 4. **Input check (before power.py; any rc other than 0 is a STOP).** `legs/g6_input_check.py` applies the store rules
    of DECLARATION-QPD D-6.1 (R-SELF, R-NAMES, R-ROOT, R-PIN against QB's BINARIES line, R-PROV, R-SCHEMA against

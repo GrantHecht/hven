@@ -25,7 +25,7 @@
 | item | content | where (qpd-amend-m8, on m8 f02e11035) | class |
 |---|---|---|---|
 | R1a-R1d | v3.1 primary: R1d repair key; R1b drop band; R1a two-pass ratio band, closing flag, lifetime budget kBandBudget = 2(n + mi); R1c exchange band. Option-gated, every default `false` | `QpOptions::degeneracy_{repair_key, drop_band, ratio_band, exchange_band}` (qp_types.h:183-205) | components (D-9) |
-| QPD-P | perturbation | `degeneracy_perturbation` (qp_types.h:215) | experimental; never ships (C570 Q4) |
+| QPD-P | perturbation | `degeneracy_perturbation` (qp_types.h:215) | NOT MEASURED this round (settler ruling, 2026-11-30): a dormant default-off option inside the shipped commit; its evidence is its existing fixtures and mutants; a candidate for a later dedicated round |
 | A0 | the refine site's dead `&& !seen.band.active` becomes `assert(!seen.band.active)` | walk_engine.cpp, the stagnation refine site | declared neutral edit. Behaviour-identical, object NOT identical (C642) |
 | A1 | closing floor: a re-pick is closing iff ρ > φ + E (rows: E_j = γ_{nnz+2}(X_j + αP_j)(1 + γ_{2nnz+10}) + 2(1+α)(2nnz + 4‖a_j‖₁ + 3)·DBL_MIN; bounds: γ₂(\|bound\| + slack)(1 + γ₈) + 4(4+α)·DBL_MIN); R1c unchanged | degeneracy_band.h helpers, band_repick, PassOverScan | acts only with R1a or R1c on |
 | A2 | option (a): R's `pt_clear` restored on moving flagged steps; the exchange lock reads `moves` | walk_engine.cpp | acts only with R1a on |
@@ -79,9 +79,8 @@ pin event.
 | **QmB** | H + defaults commit | rk, rb, eb | C − R1b |
 | **QmC** | H + defaults commit | rk, db, rb | C − R1c |
 | **QmD** | H + defaults commit | db, rb, eb | C − R1d |
-| **QX** | H + defaults commit | rk, pt | QPD-P, experimental, reported only (precedent; C570 Q4) |
 
-**Every reader refuses (rc 2)** the names `R`, `R'`, `H0`, `QPD`, `PRIMARY`, `OFF`, `-R1a`..`-R1d`, `QPD-P`, `B8`,
+**Every reader refuses (rc 2)** the names `R`, `R'`, `H0`, `QPD`, `PRIMARY`, `OFF`, `-R1a`..`-R1d`, `QPD-P`, `QX`, `B8`,
 `QPC`, `QPC-C1` and `QPC-C2`, and any name not in the table. So no row from an earlier round can be read under a QPD
 name.
 
@@ -181,7 +180,7 @@ E-A per QPD arm: 4,284 + 138 = **4,422** cell-runs, plus 1,190 @t and 372 PILOT-
 | P1 | Q0 behaves like QB except where the old cap would have fired. Reasons: A0 is behaviour-identical (proof, QPD-AMEND-DESIGN 3). A1/A2 and R1a-d act only with an option on. The fold is additive columns | [prod] code-read; [derived] confirmed by N-CAP | N-CAP, N0, rule 4 | STOP (N-CAP) |
 | P2 | The new cap is ≥ the old cap on every trajectory (Q ≥ 0). So a Q0 row differs from QB only if the old cap fired in some QP solve of that cell | [prod] code-read | N-CAP attribution | STOP |
 | P3 | A cell whose arm row has all 14 `qpd.*` counters 0 follows Q0's trajectory exactly (`ratio_band_ties` > 0 with zero re-picks is neutral, I-1a.1) | [prod] code-read | N0 | STOP |
-| P4 | The lane at the harness sha prints the nested `qpd.*` fields through the SqpCounters X-macro with no lane change | [derived] (C620 A-2 text; never observed on this harness) | R-SCHEMA | STOP for every leg reading `qpd.*` (a harness change needs a successor) |
+| P4 | The lane at the harness sha prints the nested `qpd.*` fields through the SqpCounters X-macro with no lane change | [derived] (C620 A-2 text; never observed on this harness) | R-SCHEMA | RESOLVED by observation on the stage-2 health cells before ANY leg's stage-2 commit: the Q0 health row carries exactly the 14 `qpd.<f>` columns. If not, or unresolved: STOP before any leg (a harness change needs a successor) |
 | P5 | The zero-motion cap's hits reach a row only as `harness_qpsum_zero_motion_cap_hits`, a ledger sum over the primary QpEngine only: a LOWER BOUND | [prod] (lane hven_bench_cell.cpp:1330-1396; solver_counters.h:483) | reported columns only; no bar reads it | none (that is why N-CAP attributes by the diagnostic tally, not by this column) |
 | P6 | The cap exit is `status = kNumericalError` (walk_engine.cpp ~1019) | [prod] | D-9.4 prediction | prediction re-stated |
 | P7 | No stored A coefficient is subnormal (A1's DAZ count, design P5) | [prod] input premise, NOT enforced | A1 soundness claim | the floor is unsound for that QP; disclosed, not a bar |
@@ -190,11 +189,27 @@ E-A per QPD arm: 4,284 + 138 = **4,422** cell-runs, plus 1,190 @t and 372 PILOT-
 | P10 | The polish-fix stale-face reach on QPD paths: 22 stale entries in 1,200,006 S-1 solves (6 variants, seeds 0..200,000), every one refused at stage 1, then stage 2 ran; 0 throws, 0 Debug asserts; seed 457563 stale only with bands on, kOptimal (C687) | **[off]** scratch counter, never committed, Debug | nothing; context for D-9.6 | none |
 | P11 | Seed 172210 ends kNumericalError in all six variants, on m8 and on QPD alike (C687) | **[off]** | GEN (D-9.6) | listed as observed |
 | P12 | The band-off risk figures of D-9.5 were measured at the search tree a91b1f74f, which is before R4, R7 and N4 | [off] | D-9.5 | stated, not re-derived |
-| P13 | The options dump of each corpus row (`options/<problem>-hven-sqp.txt`) prints the five `qp.degeneracy_*` values | [derived], unverified | R-MODE (second half) | R-MODE falls back to `options_digest` alone; recorded in INSTRUMENTS.txt at stage 2 (the spec allows both, D-6.1) |
-| P14 | The ens-lane store files carry `mkl.num_threads` / `run.corun.*` headers | [derived], unverified (QPC-S's harness has them; ens 27c0268 not checked) | D-11 | the condition is PROCESS-ATTESTED (D-11 says which) |
+| P13 | The options dump of each corpus row (`options/<problem>-hven-sqp.txt`) prints the five `qp.degeneracy_*` values | [derived], unverified | R-MODE (second half) | RESOLVED by observation (D-5.1) before the leg's stage-2 commit. Branch (a) the dump carries the five values: R-MODE checks digest and values. Branch (b) it does not: R-MODE checks `options_digest` alone. Unresolved: STOP for the leg |
+| P14 | The ens-lane store files carry `mkl.num_threads` / `run.corun.*` headers | [derived], unverified (QPC-S's harness has them; ens 27c0268 not checked) | D-11 | RESOLVED by observation (D-5.1). Branch (a) headers present: R-PROTO checks them (INSTRUMENT-CHECKED). Branch (b) absent: PROCESS-ATTESTED. Unresolved: STOP for the leg |
 | P15 | The S-1 generator source builds against the arm builds as a test-only target with no src change | [derived] | GEN | GEN STOPPED (reported leg; no decision depends on it) |
 | P16 | `make_arm_defaults.py`, the pdiv tools (`cmp.py`, `qpflip.py`, `harm.py`) and the S-1 generator (`scratch_s1.cpp`) exist only in git-ignored `.scratch/` trees. They are NOT durable | [process] | I-1, I-13, I-16 | committed verbatim at stage 2 with sha256 against the scratch copies |
+| P18 | A solo re-run of a walled row (I-21) produces a row the store readers can read: same schema, pin and provenance, and identifiable as the re-run of exactly one (arm, cell, member) | [derived], unverified (the harness's own re-run mechanism was not inspected) | D-8, PREFREEZE-GATES-r4 r4-3.3 | RESOLVED by observation (D-5.1). Unresolved: STOP for every corpus leg and G6 |
 | P17 | The killer-less site list of D-7 N-R is derived from the old draft's §7/§11 table, as changed by C638 (engine killers for the refused-blocker restore and budget exhaustion; terminal-refine site proven unreachable, so now A0's assert) and by A2 (the moves_lock row is N/A by construction). It was not re-audited against all 61 mutants of `qpd_mutations.py` | [derived] | REACH | the list is frozen as written; a listed site later found to have an engine killer stays listed (stricter, never looser) |
+
+### D-5.1 Resolving the conditional premises (P4, P13, P14, P18)
+
+Each is RESOLVED by observation on the stage-2 health cells, before the stage-2 commit of the first leg that depends on
+it. The observation and the branch that applies are recorded in `legs/PREMISES-RESOLVED.txt` (premise, branch,
+evidence path, health-cell names) and committed with that stage-2 commit. From then on the leg's instrument runs ONLY
+that branch: the other branch's code path refuses to run (rc 2, token `PREMISE-BRANCH`). An unresolved premise at stage
+2 is a STOP for the leg. The branch can change only by a successor.
+
+| premise | observation |
+|---|---|
+| P4 | The Q0 health cell's `counters-hven-sqp.csv` header, read against QB's. Resolved iff the difference is exactly the 14 `qpd.<f>` names. If not: STOP before any leg |
+| P13 | The options dump of one health cell per arm. Branch (a) iff every QPD arm's dump has exactly one line per `qp.degeneracy_*` field, with the arm's D-2.2 values; branch (b) iff no dump has any such line. Anything else (some arms, some fields, wrong values): unresolved, STOP |
+| P14 | The headers of every health store file. Branch (a) iff every file carries `mkl.num_threads` and `run.corun.*`; branch (b) iff none does. Mixed: unresolved, STOP |
+| P18 | One health cell per corpus harness (corpus lane; i19 lane) run co-run with a deliberately short wall (`budget_wall_s` 1 s on a cell known to need more), so it walls. Then `wall_rerun.sh` re-runs it alone under `box-lane --exclusive` with that same short wall, and again with the cell's normal wall. `wall_rerun.sh` writes each re-run to its own store `.scratch/qpd-store-rerun/<leg>/` plus a mapping line (arm, cell, member, co-run file, re-run file). Resolved iff I-3 reads both re-run rows with R-SCHEMA, R-PIN and R-PROV passing, maps each to exactly one co-run (arm, cell, member), classifies the short-wall re-run as a reproduced wall and the normal-wall re-run as a replacing row, and the co-run store is byte-unchanged. Otherwise: STOP |
 
 ## D-6 Instruments (spec frozen at stage 1; spec status per instrument in the table)
 
@@ -271,7 +286,7 @@ rule token.
   Each excluded column is checked by its own rule (R-MODE, R-PIN, N1). Counters and statuses compare exactly. Measure
   columns compare by the schema's near-ulp gate, with the CLAUDE.md §7 residual exemption.
 - **R-MODE.** Each row's `options_digest` equals the arm's entry in `OPTIONS-DIGESTS.txt` (stage 2, from the health
-  cells). If P13 holds (INSTRUMENTS.txt records which), the options dump's five `qp.degeneracy_*` values must also equal
+  cells). Under P13's resolved branch (a) (D-5.1), the options dump's five `qp.degeneracy_*` values must also equal
   the arm's D-2.2 set. Else rc 2.
 - **R-COUNT.** Unique cell keys per arm. The per-corpus count equals D-4's. Key sets equal across the arms compared. A
   malformed row (field count, non-integer counter, empty status) is rc 2.
@@ -420,7 +435,8 @@ rule token.
   rows exactly (outside `hven_pin_sha`, `options_digest`, `options_label`, `wall_s`), else rc 1. rc 2 per D-6.1.
 - **I-21 wall_rerun.sh.**
   - Re-runs each DIFF (arm, cell, member) alone under `box-lane --exclusive` with the leg's own wall, and records the
-    run, the hold lines and the row.
+    run, the hold lines and the row, in the re-run store and mapping file of D-5.1 (P18). The co-run store is never
+    edited; I-3 applies the replacement through the mapping.
   - rc 2 if the box-lane log shows no exclusive hold, or if the leg's DIFF count exceeds its budget (D-8).
 - **I-22 decide.py.** Reads the verdict JSONs of I-4..I-8, I-10..I-14, I-15/I-9 V2, I-18, I-19 and the LAND result.
   Applies D-9.3 verbatim. Prints exactly one outcome token: `SHIP-QP`, `SHIP-QmA`..`SHIP-QmD`, `CONFIRM <arm>`,
@@ -451,10 +467,10 @@ rule token.
 | **E-R** | QB E-A (members 0, x1..x5; NLP-46 0, x1, x2; @t; PILOT-62), then the baseline certificate leg, then `ens.py freeze` ×2 (TRAIN/CAP, NLP-46) | full counts; freeze files committed before any QPD-arm row; **a false certificate on any QB row is a STOP** (a baseline defect; it blocks QPD until dispositioned) | I-3, I-9, I-15, I-21 |
 | **N-CAP** | Q0 vs QB, member 0, four corpora; Q0 reach diagnostic | I-4 (a)-(d) | I-4, I-8 |
 | **N0 / N1** | each band arm vs Q0, member 0, four corpora | I-5 | I-5 |
-| **N-R** | the reach diagnostic at QP: member 0 of the four corpora + the 26 pdiv cells | every killer-less site REACHED (S-1 ruling C620). **Frozen killer-less sites (P17):** (1) R1a ride ratio test, with the ride band_commit and the declined-ride full_step argument; (2) R1a set-aside restore carrying a re-pick note, and a closing commit after it; (3) R1a PassOverScan band and its budget guard (unit killers only); (4) R1c select_exchange band at the refused-blocker site (unit killers only). QPD-P's restore sites are reported only (QPD-P never ships) | I-8 |
+| **N-R** | the reach diagnostic at QP: member 0 of the four corpora + the 26 pdiv cells | every killer-less site REACHED (S-1 ruling C620). **Frozen killer-less sites (P17):** (1) R1a ride ratio test, with the ride band_commit and the declined-ride full_step argument; (2) R1a set-aside restore carrying a re-pick note, and a closing commit after it; (3) R1a PassOverScan band and its budget guard (unit killers only); (4) R1c select_exchange band at the refused-blocker site (unit killers only). QPD-P's restore sites are not read: QPD-P is not measured this round | I-8 |
 | **E-A** | each QPD arm's E-A (as E-R), then its certificate leg | inputs to D-9.2 | I-3, I-9, I-15, I-21 |
 | **Q** | SENS-Q grids, QB and every QPD arm, both algebras | V-QP (D-9.2) | I-14 |
-| **STAB** | STAB-E at K: QB' (null seeds), QP, QmA..QmD, QX | inputs to G-STAB-I, G-STAB-H, J1, NULL | I-3, I-12, I-21 |
+| **STAB** | STAB-E at K: QB' (null seeds), QP, QmA..QmD | inputs to G-STAB-I, G-STAB-H, J1, NULL | I-3, I-12, I-21 |
 | **COMP** | complement at K: QP first; a leave-one-out arm only once D-9.3 makes it a candidate | G-STAB-C | I-3, I-12, I-21 |
 | **CONF** | x301..x300+K, only under D-9.3 rule 2 or 3 | as named there | I-3, I-12, I-21 |
 | **EP** | endpoint (I-13) | J2 inputs | I-13, I-25 |
@@ -541,7 +557,9 @@ C = QP. C − X = QmA, QmB, QmC or QmD for X = R1a, R1b, R1c or R1d.
 > - more than one: `SETTLER interaction`. Nothing ships by this file; the reads go to the settler;
 > - none: no band arm ships.
 >
-> **Rule 4.** If no band arm ships by rules 1-3: **the cap ships alone** iff Q0 satisfies S1 ∧ S2 ∧ R1 ∧ V-QP ∧ V2 ∧
+> **Rule 4.** Rationale: the N4 cap is a termination guard and the declared production change, correcting a defect
+> that m8 carries whatever the QPD options, so it can ship on its own no-harm evidence. If no band arm ships by rules
+> 1-3: **the cap ships alone** iff Q0 satisfies S1 ∧ S2 ∧ R1 ∧ V-QP ∧ V2 ∧
 > G-STAB-1 against QB (N-CAP having passed as a precondition). It ships as a cap-only landing, which must pass LAND
 > against Q0's member-0 rows. Otherwise **nothing ships.**
 >
@@ -552,7 +570,7 @@ C = QP. C − X = QmA, QmB, QmC or QmD for X = R1a, R1b, R1c or R1d.
 > - Every `SHIP-*` outcome passes LAND and then CI before merge. A LAND or CI failure means nothing ships: STOP.
 > - Test-only adjustments needed by flipped defaults are one declared test-only commit: no src/include change, checked
 >   lexically (necessary, not sufficient). LAND is the real check.
-> - **QX never ships.**
+> - QPD-P is not an arm. It ships only as the dormant, default-off option inside a shipped defaults commit.
 >
 > **What is a STOP.** Every D-12 rule. In particular: any neutrality-leg failure (N-CAP, N0, N1); NULL rejecting; an
 > endpoint VOID; a G1-B constant not standing; a false NLP certificate on QB; a false QP certificate under a QPD arm;
@@ -649,7 +667,7 @@ its fixtures (`QpPolishFace.*`, required by I-6).
      of 46) [off], and C620 D-2 keeps the literal rule. R1b's class is predicted empty at C and at C − R1b, so strict
      decrease (J2) is impossible.
    - So rule 1 is predicted not to fire. The expected path is rule 2 with C − R1b = QmB, at α/4 = 0.0125.
-2. **QX is reported only.**
+2. **QPD-P is not measured** (dropped by settler ruling; a candidate for a later dedicated round).
 3. **QPC-C1 was exercised on 0 stable-solved ensemble cells** (RESULTS-QPC). QB's classes may differ from the census
    classes that selected STAB-E (D-4).
 
@@ -705,7 +723,7 @@ Classical.choice and Quot.sound (L-LEAN re-checks this).
 
 | condition | status | checker or attestation |
 |---|---|---|
-| Counter legs (E-R, E-A, STAB, COMP, CONF, N-R, EP, G1-B, G6): one process per pinned PHYSICAL core of one 4-core box lane, SMT siblings idle, `MKL_NUM_THREADS=1 OMP_NUM_THREADS=1`; counters, statuses, objectives asserted; wall-clock informational, never quoted | MKL threads: INSTRUMENT-CHECKED iff P14 holds (R-PROTO tokens then added to I-3 and recorded in INSTRUMENTS.txt); otherwise PROCESS-ATTESTED. Pinning: PROCESS-ATTESTED | runner logs, box-lane hold lines |
+| Counter legs (E-R, E-A, STAB, COMP, CONF, N-R, EP, G1-B, G6): one process per pinned PHYSICAL core of one 4-core box lane, SMT siblings idle, `MKL_NUM_THREADS=1 OMP_NUM_THREADS=1`; counters, statuses, objectives asserted; wall-clock informational, never quoted | MKL threads: per P14's resolved branch (D-5.1): (a) INSTRUMENT-CHECKED by R-PROTO in I-3; (b) PROCESS-ATTESTED. Pinning: PROCESS-ATTESTED | runner logs, box-lane hold lines |
 | NLP-46's 10 declared solo problems, and every DIFF re-run, under `box-lane --exclusive`, sliced in 60-90 min resumable holds | PROCESS-ATTESTED; I-21 refuses a re-run with no exclusive hold in its log | I-21 |
 | No wall-asserting leg exists in this round; no timing claim is made | by construction | — |
 | Build recipe and flags identical across arms | INSTRUMENT-CHECKED against BINARIES (R-PIN); the record itself PROCESS-ATTESTED | I-1, I-3 |
@@ -725,7 +743,8 @@ Classical.choice and Quot.sound (L-LEAN re-checks this).
 7. A false NLP certificate on a QB row; a false QP certificate on SENS-Q under a QPD arm; `CERT-NOT-READ`.
 8. L-BUILD, L-MUT, L-LEAN or L-SEAM failing.
 9. The walls budget exceeded (D-8).
-10. P4 refuted (no `qpd.*` columns on the lane), or any other premise of D-5 whose "if false" column says STOP.
+10. P4 refuted or unresolved (STOP before any leg); P13, P14 or P18 unresolved at a leg's stage 2 (STOP for that leg);
+    or any other premise of D-5 whose "if false" column says STOP.
 11. A leg whose instruments are not committed and rehearsed (`preflight_leg.sh` rc ≠ 0).
 12. LAND or CI failing after a `SHIP-*` outcome.
 13. origin/m8 moving between the pin event and the first row without D-2.1's re-pin. After the first row, an m8 move
@@ -742,8 +761,8 @@ Classical.choice and Quot.sound (L-LEAN re-checks this).
 - One SENS-Q row per arm.
 - One runcells2 row per arm (i19).
 - One GEN seed per variant.
-- From these: `COLUMNS-QB-<kind>.txt`, `OPTIONS-DIGESTS.txt`, the runcells2 key set, and whether P4, P13 and P14 hold.
-  This is recorded in INSTRUMENTS.txt. If P4 fails, that is STOP 10.
+- From these: `COLUMNS-QB-<kind>.txt`, `OPTIONS-DIGESTS.txt`, the runcells2 key set, and the resolution of P4, P13,
+  P14 and P18 (D-5.1, `legs/PREMISES-RESOLVED.txt`). If P4 fails, that is STOP 10 before any leg.
 
 **Durable inputs.** Every rehearsal input is committed under `legs/rehearsal/` before the leg it covers:
 - synthetic stores and `.row` sets, as the files themselves, or as `legs/rehearsal/gen_synth.py` plus seed plus the
@@ -925,7 +944,7 @@ Scratch worktrees are not inputs.
 7. G1-B.
 8. G6 (`gate-QPD/G6.md` committed).
 9. E-R (QB).
-10. E-A for Q0, then QP, QmA..QmD, QX, each with its certificate leg.
+10. E-A for Q0, then QP, QmA..QmD, each with its certificate leg.
 11. N-CAP, N0/N1.
 12. N-R.
 13. Q.
@@ -943,8 +962,8 @@ Scratch worktrees are not inputs.
 | leg | cell-runs | lane-hours |
 |---|---|---|
 | G6 | 29,479 | 3-12 |
-| E-A, 8 arms | about 6,000 each (4,422 + 1,190 @t + 372 PILOT) | about 15 lane-min per TRAIN/CAP member, plus the NLP-46 exclusive tier |
-| STAB, 7 binaries | 1,302·K | — |
+| E-A, 7 arms (QB, Q0, QP, QmA..QmD) | about 6,000 each (about 42,000 in all) (4,422 + 1,190 @t + 372 PILOT) | about 15 lane-min per TRAIN/CAP member, plus the NLP-46 exclusive tier |
+| STAB, 6 binaries (QB' null seeds, QP, QmA..QmD) | 1,116·K | — |
 | COMP | 533·K | — |
 | EP | 6 arms × 104 × 2 | — |
 
@@ -982,13 +1001,12 @@ Every number is tagged [off] or [prod]. RESULTS never restates a verdict that a 
 7. The ledger-only columns (`harness_qpsum_*`, including the zero-motion cap and exhaustion sums) are lower bounds
    (P5). No bar reads them.
 
-**Open items for the settler (before freeze).**
-1. Confirm rule 4: the cap may ship alone, via the cap-only landing with LAND against Q0. The old draft had no cap and
-   no rule 4; ruling C653(2) puts the cap inside the QPD declaration but did not say what happens if no band arm ships.
-2. Confirm QX (QPD-P) is kept in E-A and STAB. Precedent keeps it; its cost is one arm's E-A plus 186·K. Dropping it is
-   a stage-1 edit.
-3. The walls budget of 60 solo re-runs per leg (D-8).
-4. G1-B: confirm that re-reading at QB (r4-2) is needed, because the polish fix is outside C620 R-2's bracket. The
-   alternative is to accept the bracket.
-5. P13 and P14 are unverified. The spec allows for both outcomes, and the stage-2 health cells decide them. Confirm
-   that this conditional form is acceptable.
+**Settler rulings on the open items (2026-11-30), applied in this draft.**
+1. Rule 4 CONFIRMED (D-9.3, with its rationale).
+2. QPD-P DROPPED as an arm, from legs, counts and the matrix. It remains a dormant default-off option in the shipped
+   commit, evidenced by its existing fixtures and mutants, and is a candidate for a later dedicated round.
+3. The walls budget of 60 solo re-runs per leg ACCEPTED; exceeding it is a STOP (D-8).
+4. G1-B re-read at QB KEPT (PREFREEZE-GATES-r4 r4-2).
+5. The conditional specs ACCEPTED with resolution by observation before the leg's stage-2 commit; extended to P4 and to
+   the wall-row replacement P18 (D-5.1).
+6. Importing the gate files byte for byte from `qpd` 846377366 by blob sha ACCEPTED.
