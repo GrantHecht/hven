@@ -65,6 +65,13 @@ AMENDMENT EDITS (settler C621, after leg L4; the library amendment of the same c
  E15 The bound-sign-flip reading subtracts nu_k = sum over S rows through k of |a_uk lambda_u| from
      each side's wrongness (z^ side at S(lambda^), z* side at S(lambda*)).
 
+ E16 The exit data-half reading (AMENDMENT-QPCS-M8 section 3, adopted by settler ruling; AMENDMENT
+     section 5 row 12): `exit_data_half_refusal` = NOT data_half_holds on the EXPORTED point and
+     multipliers (x, lambda^_e, lambda^_i, z^) with the dump's own tolerances (feasibility_tol,
+     optimality_tol). It is computed for every dump whatever its tier (including the early skips: a
+     non-finite exported vector reads as a refusal) and is not a term of `clean`. Output column
+     `exit_data_half_refusal`, appended last.
+
  Diagnostic switches (all default to the reference; none is used to produce the L4 reference):
  SNAPMODE=none (E14 off: the pre-amendment candidate list and ids), FLIPNOISE=0 (E15 off),
  LIVE=own (the delta's literal one-shot own-excluded scale) or LIVE=data (only columns with g or Hx
@@ -77,7 +84,8 @@ Output: one line per dump, columns as hven_witness_replay prints them plus rho_l
 kappa_min of the selected candidate (the deciding quantities compare_l4.py reads at a boundary), and
 nsnap (rows the snap zeroed in the winning candidate), snapnear / snapcalls / snapmargin (snap
 decisions within a factor 2 of the threshold, snap evaluations, and the smallest |log2| margin), and
-the report-only exact/floor columns dcol / r_over_exact / r_over_floor (exact and floor tiers).
+the report-only exact/floor columns dcol / r_over_exact / r_over_floor (exact and floor tiers), and
+the last column exit_data_half_refusal (E16).
 Run with the numpy/scipy venv, `python -I`.
 """
 import glob
@@ -696,6 +704,24 @@ def analyse(d):
     return res
 
 
+def exit_data_half_refusal(d):
+    """E16: the data half read on the exported (x, lambda^, z^), whatever the tier."""
+    n, me, mi = d["n"], d["me"], d["mi"]
+    H, x = d["H"], d["x"]
+    Ae = d["Ae"] if me else np.zeros((0, n))
+    Ai = d["Ai"] if mi else np.zeros((0, n))
+    be = d["be"] if me else np.zeros(0)
+    bi = d["bi"] if mi else np.zeros(0)
+    le = d["lambda_e"] if me else np.zeros(0)
+    li = d["lambda_i"] if mi else np.zeros(0)
+    bs = np.array(d["bound_state"])
+    aw = sorted(d["active_ineq"])
+    with np.errstate(invalid="ignore", over="ignore"):
+        hx = H @ x
+        cnt = (H != 0).sum(1) + 1.0 + (Ae != 0).sum(0) + (Ai != 0).sum(0)
+        return int(not data_half_holds(d, x, le, li, d["z"], bs, aw, hx, Ae, Ai, be, bi, cnt, d["ftol"], d["otol"]))
+
+
 def data_half_holds(d, x, le, li, z, bs, aw, hx, Ae, Ai, be, bi, cnt, ftol, otol):
     """certificate_reading + certificate_data_half_holds (walk_engine.h), in numpy."""
     n, me, mi = d["n"], d["me"], d["mi"]
@@ -781,7 +807,7 @@ def data_half_holds(d, x, le, li, z, bs, aw, hx, Ae, Ai, be, bi, cnt, ftol, otol
 
 HEADER = ("file\tF\tC\tU\trho_hat\ttier\tbucket\twinning_candidate\trho\tsign_refusal\tbound_sign_flip\t"
           "data_half_refusal\tfactorizations\trho_loc\trho_comp\tkappa_min\tnsnap\tsnapnear\tsnapcalls\tsnapmargin\t"
-          "dcol\tr_over_exact\tr_over_floor")
+          "dcol\tr_over_exact\tr_over_floor\texit_data_half_refusal")
 
 
 def main():
@@ -801,10 +827,10 @@ def main():
                 _rng = np.random.default_rng(int(PERTURB) * 1000003 + zlib.crc32(os.path.basename(p).encode()))
             d = load(p)
             r = analyse(d)
-            out.write("%s\t%d\t%d\t%d\t%.17g\t%s\t%d\t%d\t%.17g\t%d\t%d\t%d\t%d\t%.17g\t%.17g\t%.17g\t%d\t%d\t%d\t%.6g\t%d\t%.17g\t%.17g\n" % (
+            out.write("%s\t%d\t%d\t%d\t%.17g\t%s\t%d\t%d\t%.17g\t%d\t%d\t%d\t%d\t%.17g\t%.17g\t%.17g\t%d\t%d\t%d\t%.6g\t%d\t%.17g\t%.17g\t%d\n" % (
                 os.path.basename(p), r["F"], r["C"], r["U"], r["rho_hat"], r["tier"], r["bucket"], r["win"],
                 r["rho"], r["sign"], r["flip"], r["dhalf"], r["nfac"], r["rho_loc"], r["rho_comp"], r["kmin"], r["nsnap"], r["snapnear"], r["snapcalls"], r["snapmargin"],
-                r["dcol"], r["r_over_exact"], r["r_over_floor"]))
+                r["dcol"], r["r_over_exact"], r["r_over_floor"], exit_data_half_refusal(d)))
             out.flush()
 
 

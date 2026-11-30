@@ -16,8 +16,10 @@
 // A directory contributes its qpcs_*.txt files in sorted order. Columns (see kHeader): the file,
 // the failing-column count F, the component size C (columns) and U (rows), rho(lambda^), the tier
 // and component-only bucket, the winning candidate, rho of the winning candidate, and the three
-// witness flags, the cost, the snapped rows, and the report-only exact/floor residual columns
-// (see PassResidual). Doubles are written %.17g so nothing is lost to the text.
+// witness flags, the cost, the snapped rows, the report-only exact/floor residual columns
+// (see PassResidual), and the last column `exit_data_half_refusal` (AMENDMENT-QPCS-M8 section 3:
+// the certificate's data half read on the exported point and multipliers, whatever the tier).
+// Doubles are written %.17g so nothing is lost to the text.
 
 #include <algorithm>
 #include <cmath>
@@ -25,8 +27,8 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
-#include <limits>
 #include <fstream>
+#include <limits>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -211,7 +213,8 @@ const char *tier_name(hven::detail::WitnessTier t) {
 constexpr const char *kHeader =
     "file\tF\tC\tU\trho_hat\ttier\tbucket\twinning_candidate\trho\tsign_refusal\t"
     "bound_sign_flip\tdata_half_refusal\tfactorizations\tfactor_threads\tsnapped_rows\t"
-    "rho_loc\tdcol\tr_over_exact\tr_over_floor\trounding_excused\tmagnitude_dependent\tclean";
+    "rho_loc\tdcol\tr_over_exact\tr_over_floor\trounding_excused\tmagnitude_dependent\tclean\t"
+    "exit_data_half_refusal";
 
 // The exact/floor sub-classification report (settler ruling on L4, option (a)): exact vs floor is a
 // rounding-level split of PASS, reported and not asserted across builds, listed with the winning
@@ -280,7 +283,8 @@ PassResidual pass_residual(const Dump &d, const hven::detail::StationarityWitnes
         const double ex = c(i) * u * m, fl = ex + hven::detail::kWitnessFloorFactor * u * mA;
         const double rho_i = ratio(std::max(0.0, std::abs(r) - ex), t);
         const double rl_i = ratio(std::max(0.0, std::abs(r) - fl), t);
-        const double rx = ex > 0.0 ? std::abs(r) / ex : (r == 0.0 ? 0.0 : std::numeric_limits<double>::infinity());
+        const double rx = ex > 0.0 ? std::abs(r) / ex
+                                   : (r == 0.0 ? 0.0 : std::numeric_limits<double>::infinity());
         out.rho = std::max(out.rho, rho_i);
         out.rho_loc = std::max(out.rho_loc, rl_i);
         if (rho_i > best_rho || (rho_i == best_rho && rx > best_rx)) {
@@ -288,7 +292,9 @@ PassResidual pass_residual(const Dump &d, const hven::detail::StationarityWitnes
             best_rx = rx;
             out.dcol = static_cast<long>(i);
             out.r_over_exact = rx;
-            out.r_over_floor = fl > 0.0 ? std::abs(r) / fl : (r == 0.0 ? 0.0 : std::numeric_limits<double>::infinity());
+            out.r_over_floor = fl > 0.0
+                                   ? std::abs(r) / fl
+                                   : (r == 0.0 ? 0.0 : std::numeric_limits<double>::infinity());
         }
     }
     return out;
@@ -336,18 +342,18 @@ int main(int argc, char **argv) {
                                    r.tier == hven::detail::WitnessTier::kFloor;
             const PassResidual pr = pass_tier ? pass_residual(d, r) : PassResidual{};
             char buf[1024];
-            std::snprintf(buf, sizeof(buf),
-                          "%s\t%ld\t%ld\t%ld\t%.17g\t%s\t%d\t%d\t%.17g\t%d\t%d\t%d\t%ld\t%d\t%ld"
-                          "\t%.17g\t%ld\t%.17g\t%.17g\t%d\t%d\t%d",
-                          base.c_str(), static_cast<long>(r.failing_columns),
-                          static_cast<long>(r.component_columns),
-                          static_cast<long>(r.component_rows), r.rho_hat, tier_name(r.tier),
-                          r.bucket, r.winning_candidate, r.rho, r.sign_refusal ? 1 : 0,
-                          r.bound_sign_flip ? 1 : 0, r.data_half_refusal ? 1 : 0,
-                          static_cast<long>(r.factorizations), r.factor_threads,
-                          static_cast<long>(r.snapped_rows), pr.rho_loc, pr.dcol,
-                          pr.r_over_exact, pr.r_over_floor, r.rounding_excused ? 1 : 0,
-                          r.magnitude_dependent ? 1 : 0, r.clean ? 1 : 0);
+            std::snprintf(
+                buf, sizeof(buf),
+                "%s\t%ld\t%ld\t%ld\t%.17g\t%s\t%d\t%d\t%.17g\t%d\t%d\t%d\t%ld\t%d\t%ld"
+                "\t%.17g\t%ld\t%.17g\t%.17g\t%d\t%d\t%d\t%d",
+                base.c_str(), static_cast<long>(r.failing_columns),
+                static_cast<long>(r.component_columns), static_cast<long>(r.component_rows),
+                r.rho_hat, tier_name(r.tier), r.bucket, r.winning_candidate, r.rho,
+                r.sign_refusal ? 1 : 0, r.bound_sign_flip ? 1 : 0, r.data_half_refusal ? 1 : 0,
+                static_cast<long>(r.factorizations), r.factor_threads,
+                static_cast<long>(r.snapped_rows), pr.rho_loc, pr.dcol, pr.r_over_exact,
+                pr.r_over_floor, r.rounding_excused ? 1 : 0, r.magnitude_dependent ? 1 : 0,
+                r.clean ? 1 : 0, r.exit_data_half_refusal ? 1 : 0);
             out << buf << "\n";
             if (const char *probe = std::getenv("HVEN_REPLAY_PROBE")) {
                 const Index k = std::strtol(probe, nullptr, 10);

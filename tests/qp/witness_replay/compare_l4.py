@@ -4,7 +4,18 @@
 """Compares the L4 replay (hven_witness_replay) against the aligned offline reference
 (witness_eval_aligned.py), dump by dump.
 
-usage: compare_l4.py <offline.tsv> <replay.tsv> [--name NAME] [--quiet]
+usage: compare_l4.py <offline.tsv> <replay.tsv> [--name NAME] [--quiet] [--expect N]
+                     [--instruments FILE]
+
+THE EXIT DATA-HALF FIELD (AMENDMENT-QPCS-M8 section 3 and section 5 row 12; DECLARATION-QPCS-legs-r3
+r3-4.8). `exit_data_half_refusal` (the certificate's data half read on the EXPORTED point and
+multipliers, whatever the tier) is ASSERTED: any dump on which the two sides disagree is a DISAGREE,
+rc 1, with no band tolerance (it is a verdict, not a rounding-scale sub-classification). Both inputs
+must carry the column, and exactly N dumps (`--expect`, default 1116: the p7 corpus), or the run is
+refused (rc 2, tokens FIELD and COUNT). The first output lines are the R-SELF blob line and a
+provenance stamp (r3-4.1 R-SELF; `--instruments` names the INSTRUMENTS.txt to check, default
+legs-r3/INSTRUMENTS.txt of the repository; absent, the instrument reports UNPINNED and runs). The last
+line is `RESULT rc=<n> <tokens>`.
 
 Pass condition (design v3 delta section 7, L4; settler C601 A12; amended by the settler's ruling
 on the row-snap L4 result, option (a)): tier agreement on every dump outside the band rho in
@@ -49,9 +60,16 @@ clean) are counted and listed apart from the tier, with the same band rule appli
 winning candidate class, the rows the snap zeroed, rounding_excused and magnitude_dependent are
 compared and REPORTED only.
 
-Exit status: 0 = pass (no STOP and no unexplained field difference), 1 = otherwise.
+Exit status: 0 = pass (no STOP, no unexplained field difference and no exit data-half DISAGREE),
+1 = otherwise (tokens STOP, DISAGREE); 2 = input refused (tokens FIELD, COUNT, R-SELF).
 """
 import collections
+import datetime
+import hashlib
+import os
+import platform
+import socket
+import subprocess
 import sys
 
 BAND = (0.5, 2.0)
@@ -63,6 +81,53 @@ PASS_SUB = ("exact", "floor")
 PREDICTED = frozenset("qpcs_%s.txt" % s for s in (
     "150727_00021", "150945_00001", "151002_00001", "151323_00001", "151385_00001"))
 RTOL = 1e-2  # rho comparisons: rho = (|r| - c u m) / (tau t) cancels, so summation-order noise reaches ~7e-3 relative on the corpus
+
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REQUIRED = ("file", "F", "C", "U", "rho_hat", "tier", "bucket", "winning_candidate", "rho", "sign_refusal",
+            "bound_sign_flip", "data_half_refusal", "exit_data_half_refusal")
+
+
+def self_blob():
+    r = subprocess.run(["git", "hash-object", os.path.abspath(__file__)], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else hashlib.sha1(
+        b"blob %d\0" % os.path.getsize(__file__) + open(__file__, "rb").read()).hexdigest()
+
+
+def stamp(blob):
+    r = subprocess.run(["git", "-C", HERE, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    top = r.stdout.strip() if r.returncode == 0 else None
+    commit = "unknown"
+    if top:
+        r = subprocess.run(["git", "-C", top, "rev-parse", "HEAD"], capture_output=True, text=True)
+        commit = r.stdout.strip() or "unknown"
+    print("R-SELF blob %s %s" % (blob, os.path.relpath(os.path.abspath(__file__), top) if top else __file__))
+    print("STAMP toolchain=python%s host=%s utc=%s qpcs-m8=%s"
+          % (platform.python_version(), socket.gethostname(),
+             datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), commit))
+    return top
+
+
+def check_self(blob, top, instruments):
+    path = instruments or (os.path.join(top, "docs", "notes", "data", "2026-11-m8-qpcs", "legs-r3", "INSTRUMENTS.txt")
+                           if top else None)
+    if not path or not os.path.exists(path):
+        if instruments:
+            return "INSTRUMENTS file %s does not exist" % instruments
+        print("R-SELF UNPINNED (no legs-r3/INSTRUMENTS.txt; stage-2 rehearsal use)")
+        return None
+    rel = os.path.relpath(os.path.abspath(__file__), top) if top else os.path.basename(__file__)
+    seen = 0
+    for line in open(path):
+        f = line.split()
+        if len(f) >= 3 and (f[1] == rel or f[1].endswith("/" + os.path.basename(__file__))):
+            seen += 1
+            if f[2] != blob:
+                return "blob %s differs from the INSTRUMENTS.txt line (%s)" % (blob, f[2])
+    if seen == 0:
+        return "no INSTRUMENTS.txt line names this instrument"
+    print("R-SELF PASS (%d INSTRUMENTS.txt line(s))" % seen)
+    return None
 
 
 def read(path):
@@ -137,6 +202,8 @@ def compare(off, rep):
         for k in ("sign_refusal", "bound_sign_flip", "data_half_refusal"):
             if o[k] != r[k]:
                 fields.append(k)
+        if o["exit_data_half_refusal"] != r["exit_data_half_refusal"]:
+            fields.append("exit_data_half_refusal")  # asserted, no band tolerance (see usage)
         # rows the snap zeroed in the winning candidate (offline `nsnap`, replay `snapped_rows`)
         so = o.get("nsnap", o.get("snapped_rows"))
         if so is not None and "snapped_rows" in r and so != r["snapped_rows"]:
@@ -153,12 +220,42 @@ def compare(off, rep):
 
 
 def main():
-    argv = [a for a in sys.argv[1:] if not a.startswith("--")]
-    name = "corpus"
-    if "--name" in sys.argv:
-        name = sys.argv[sys.argv.index("--name") + 1]
-        argv = [a for a in argv if a != name]
-    quiet = "--quiet" in sys.argv
+    args = sys.argv[1:]
+    opt = {}
+    for key in ("--name", "--expect", "--instruments"):
+        if key in args:
+            k = args.index(key)
+            opt[key] = args[k + 1]
+            del args[k:k + 2]
+    quiet = "--quiet" in args
+    argv = [a for a in args if not a.startswith("--")]
+    name = opt.get("--name", "corpus")
+    if len(argv) != 2:
+        print(__doc__)
+        return 2
+    blob = self_blob()
+    top = stamp(blob)
+    bad = check_self(blob, top, opt.get("--instruments"))
+    if bad:
+        print("R-SELF %s" % bad)
+        print("RESULT rc=2 R-SELF")
+        return 2
+    expect = int(opt.get("--expect", "1116"))
+    refused = []
+    for label, path in (("offline", argv[0]), ("replay", argv[1])):
+        with open(path) as fh:
+            head = fh.readline().rstrip("\n").split("\t")
+            nrows = sum(1 for ln in fh if ln.strip())
+        miss = [c for c in REQUIRED if c not in head]
+        if miss:
+            refused.append("FIELD %s input %s lacks the reading field(s) %s" % (label, path, miss))
+        if nrows != expect:
+            refused.append("COUNT %s input %s has %d dumps, expected %d" % (label, path, nrows, expect))
+    if refused:
+        for line in refused:
+            print(line)
+        print("RESULT rc=2 %s" % " ".join(sorted({l.split()[0] for l in refused})))
+        return 2
     off, rep = read(argv[0]), read(argv[1])
     diffs = compare(off, rep)
     both = [n for n in off if n in rep and "LOADERROR" not in off[n] and "LOADERROR" not in rep[n]]
@@ -272,9 +369,20 @@ def main():
         print("  %s tier offline=%s replay=%s | offline rho_hat=%.4g rho=%.4g rho_loc=%.4g rho_comp=%.4g | replay rho_hat=%.4g rho=%.4g%s"
               % (n, o["tier"], r["tier"], fl(o["rho_hat"]), fl(o["rho"]), fl(o.get("rho_loc", "nan")), fl(o.get("rho_comp", "nan")),
                  fl(r["rho_hat"]), fl(r["rho"]), "" if o["tier"] == r["tier"] else "  <-- tiers differ"))
-    ok = not tier_stop and not ef_stop and not other_stop
+    exit_dis = [d for d in diffs if "exit_data_half_refusal" in d.get("fields", [])]
+    print("exit data-half (exit_data_half_refusal, asserted, no band): %d of %d agree, %d DISAGREE"
+          % (len(both) - len(exit_dis), len(both), len(exit_dis)))
+    for d in exit_dis:
+        if "o" in d:
+            print("DISAGREE %s offline=%s replay=%s" % (d["file"], d["o"]["exit_data_half_refusal"],
+                                                        d["r"]["exit_data_half_refusal"]))
+        else:
+            print("DISAGREE %s %s" % (d["file"], d["kind"]))
+    ok = not tier_stop and not ef_stop and not other_stop and not exit_dis
     print()
     print("L4 %s: %s" % (name, "PASS" if ok else "STOP"))
+    toks = [t for t, c in (("STOP", tier_stop or ef_stop or other_stop), ("DISAGREE", exit_dis)) if c]
+    print("RESULT rc=%d %s" % (0 if ok else 1, " ".join(toks) if toks else "PASS"))
     return 0 if ok else 1
 
 
