@@ -1,0 +1,12 @@
+diff --git a/src/qp/walk/stationarity_witness.cpp b/src/qp/walk/stationarity_witness.cpp
+new file mode 100644
+index 000000000..d3a440736
+--- /dev/null
++++ b/src/qp/walk/stationarity_witness.cpp
+@@ -0,0 +1,6 @@
++// A lexical-guard rehearsal input: adds the witness TU with a QpStatus token.
++namespace hven::detail {
++struct QpStatusHolderForGuardRehearsal {
++    QpStatus last_status{};
++};
++} // namespace hven::detail

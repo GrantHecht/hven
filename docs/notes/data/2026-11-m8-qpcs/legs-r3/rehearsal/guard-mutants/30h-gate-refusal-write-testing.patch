@@ -1,0 +1,14 @@
+diff --git a/src/qp/walk/walk_engine.cpp b/src/qp/walk/walk_engine.cpp
+index bf557c31c..9721f0a49 100644
+--- a/src/qp/walk/walk_engine.cpp
++++ b/src/qp/walk/walk_engine.cpp
+@@ -1986,6 +1986,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+                                 }
+                                 ++counters.optimal_row_gray_exits;
+                             }
++#ifdef HVEN_TESTING
++                            ++counters.certificate_gate_refusals;
++#endif
+                             // QPC-C1 ARM (C2 reverted, the round's component arm; never shipped as
+                             // such): no data half, R's certified exit.
+                             status = QpStatus::kOptimal;

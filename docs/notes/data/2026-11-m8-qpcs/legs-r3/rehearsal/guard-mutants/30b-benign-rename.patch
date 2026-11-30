@@ -1,0 +1,25 @@
+diff --git a/src/qp/walk/walk_engine.cpp b/src/qp/walk/walk_engine.cpp
+index bf557c31c..d53085742 100644
+--- a/src/qp/walk/walk_engine.cpp
++++ b/src/qp/walk/walk_engine.cpp
+@@ -764,7 +764,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+     // KOPT-1X R2: a return from the certifying site (kGrayReturnBudget) forces the next KKT point's
+     // hold, and the returns left.
+     bool gray_return_pending = false;
+-    Index gray_returns_left = detail::kGrayReturnBudget;
++    Index gray_returns_remaining = detail::kGrayReturnBudget;
+     // A return is taken only if the previous one's ordinary step made structural progress (it added
+     // a working-set member): a return whose step changes nothing cannot change the next read.
+     bool gray_return_progress = true;
+@@ -1974,9 +1974,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+                             // remains is counted.
+                             if (!(worst_row_ratio(qp, ws, x, ai_row_norm1, lambda_i, ae_row_norm1,
+                                                   lambda_e, eff_opts) <= 1.0)) {
+-                                if (gray_returns_left > 0 && gray_return_progress &&
++                                if (gray_returns_remaining > 0 && gray_return_progress &&
+                                     iter + 1 < eff_max_iter) {
+-                                    --gray_returns_left;
++                                    --gray_returns_remaining;
+                                     gray_return_pending = true;
+                                     gray_return_progress = false;
+                                     refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift,
