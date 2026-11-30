@@ -1,6 +1,6 @@
 # PREFREEZE-GATES r4: R re-pointed to QB; G1 re-read at QB; G6 population and input checks
 
-> **Status: DRAFT r4 (2026-11-30). Not frozen.** Frozen together with `DECLARATION-QPD.md` (this directory) by one settler
+> **Status: FROZEN 2026-11-30 at stage 1 (bars and instrument specs); stage-2 instruments per D-3. Review chain: Codex REWORK, FREEZE-WITH-RIDERS, settler verification.** Frozen together with `DECLARATION-QPD.md` (this directory) by one settler
 > commit (DECLARATION-QPD section D-3, stage 1). No G1-B or G6 row may be produced before that commit.
 
 Follows `PREFREEZE-GATES.md` (qpd 846377366, blob 460f0ffcb7a876acc009b3ee6de1048a62e1533b), `-r2` (blob

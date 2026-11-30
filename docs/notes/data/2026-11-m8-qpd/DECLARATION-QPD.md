@@ -1,6 +1,6 @@
 # DECLARATION-QPD: the measured round for the degeneracy-robust QP walk (primary R1a-d) with amendments A0-A2 and the zero-motion cap correction
 
-> **Status: DRAFT r4 (2026-11-30). Not frozen. No arm is pinned, and no row governed by this file exists.** r3 applied
+> **Status: FROZEN 2026-11-30 at stage 1 (bars and instrument specs); stage-2 instruments per D-3. Review chain: Codex REWORK, FREEZE-WITH-RIDERS, settler verification. No arm is pinned, and no row governed by this file exists.** r3 applied
 > the settler's rulings on the eleven findings of the Codex review of r2 (verdict REWORK); r4 applies the settler's
 > rulings on the five riders of the Codex review of r3 (verdict FREEZE-WITH-RIDERS); both lists are at the end of
 > D-14. The `reach-r2` site tally names are settled by ruling as stage-2 data under binding conditions (OPEN-1, D-2.4.1). Freezing is a
