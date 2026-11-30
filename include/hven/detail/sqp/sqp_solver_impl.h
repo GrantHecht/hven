@@ -516,6 +516,14 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 ///              overwritten, and every other field sums.
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
+/// @brief Folds one walk subproblem's stationarity-witness counters (M8 QPC-S) into a solve's
+///        running total.
+/// @param total The running total, updated in place.
+/// @param one   The subproblem's counters. Every field sums (generated from
+///              `HVEN_WITNESS_COUNTERS_FIELDS`, so a new field cannot be left unfolded).
+void accumulate_witness_counters(StationarityWitnessCounters &total,
+                                 const StationarityWitnessCounters &one);
+
 /// @brief True iff this tier exit is a step the routing chain may use.
 /// @param res   The tier's result.
 /// @param opts  The QpOptions the tier ran under -- its tolerances.

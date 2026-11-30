@@ -1751,6 +1751,9 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.ipqp.f, b.ipqp.f) << #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.witness.f, b.witness.f) << #f;
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
 }
 
 TEST(JsonLinesTraceSink, OnAWalkCellTheSinkChangesNoCounterAndWritesOnlyRows) {
@@ -3208,8 +3211,12 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     EXPECT_EQ(kSqpCountersFieldCount, 131u);
     EXPECT_EQ(::hven::detail::kAggregateArity<SsnCounters>, kSsnCountersFieldCount);
     EXPECT_EQ(::hven::detail::kAggregateArity<IpqpCounters>, kIpqpCountersFieldCount);
-    // PLUS TWO: `ssn` and `ipqp` are nested aggregates, one initializer each.
-    EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 2);
+    EXPECT_EQ(::hven::detail::kAggregateArity<StationarityWitnessCounters>,
+              kWitnessCountersFieldCount);
+    EXPECT_EQ(kWitnessCountersFieldCount, 26u);
+    // PLUS THREE: `ssn`, `ipqp` and (M8 QPC-S) `witness` are nested aggregates, one initializer
+    // each.
+    EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 3);
 }
 
 // ===========================================================================
@@ -3264,6 +3271,10 @@ void expect_end_line_counters(const std::string &line, const SqpCounters &c) {
 #undef HVEN_TEST_CHECK_FIELD
 #define HVEN_TEST_CHECK_FIELD(f, absent) expect_counter_field(line, #f, c.ipqp.f, absent(c.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
+#undef HVEN_TEST_CHECK_FIELD
+#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+    expect_counter_field(line, #f, c.witness.f, absent(c.witness.f));
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
 }
 
@@ -3749,6 +3760,9 @@ SqpCounters distinct_counters() {
 #define HVEN_TEST_FILL(f, absent) assign_distinct(c.ipqp.f, next);
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
+#define HVEN_TEST_FILL(f, absent) assign_distinct(c.witness.f, next);
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_FILL)
+#undef HVEN_TEST_FILL
     return c;
 }
 
@@ -3877,7 +3891,18 @@ std::string distinct_counters_json() {
            "qp_escape_numerical\":187,\"ipqp_escape_infeasible_suspect\":188,\"ipqp_alpha_p_"
            "min\":189,\"ipqp_alpha_d_min\":190,\"ipqp_read_kept_tight_sides\":191,\"ipqp_rea"
            "d_barrier_noise_sides\":192,\"ipqp_mu0_derived\":193,\"ipqp_mu0_fallbacks\":194,"
-           "\"ipqp_mu_floor_binds\":195,\"ipqp_ladder_zero_trial_skips\":196}}";
+           "\"ipqp_mu_floor_binds\":195,\"ipqp_ladder_zero_trial_skips\":196}"
+           ",\"witness\":{\"witness_column_local_passes\":197,\"witness_exact_passes\":198,"
+           "\"witness_floor_passes\":199,\"witness_component_only_k4\":200,\"witness_component_"
+           "only_k8\":201,\"witness_component_only_k16\":202,\"witness_component_only_kinf\":203,"
+           "\"witness_rowless_refusals\":204,\"witness_refusals\":205,\"witness_size_skips\":206,"
+           "\"witness_numerical_skips\":207,\"witness_sign_refusals\":208,\"witness_bound_sign_"
+           "flips\":209,\"witness_data_half_refusals\":210,\"witness_scale_floor_binds\":211,"
+           "\"witness_scale_relative_stationarity_refusals\":212,\"witness_scale_relative_sign_"
+           "refusals\":213,\"witness_scale_relative_witnessed\":214,\"witness_factorizations\":215,"
+           "\"witness_factorization_work\":216,\"witness_reads\":217,\"witness_rounding_excused_"
+           "passes\":218,\"witness_magnitude_dependent_passes\":219,\"witness_clean_passes\":220,"
+           "\"witness_contract_errors\":221,\"witness_exit_data_half_refusals\":222}}";
 }
 
 /// The `counters` object for a default-constructed `SqpCounters`.
@@ -3947,7 +3972,18 @@ std::string default_counters_json() {
            "al\":0,\"ipqp_escape_infeasible_suspect\":0,\"ipqp_alpha_p_min\":null,\"ipqp_alp"
            "ha_d_min\":null,\"ipqp_read_kept_tight_sides\":0,\"ipqp_read_barrier_noise_sides"
            "\":0,\"ipqp_mu0_derived\":0,\"ipqp_mu0_fallbacks\":0,\"ipqp_mu_floor_binds\":0,"
-           "\"ipqp_ladder_zero_trial_skips\":0}}";
+           "\"ipqp_ladder_zero_trial_skips\":0}"
+           ",\"witness\":{\"witness_column_local_passes\":0,\"witness_exact_passes\":0,\"witness_"
+           "floor_passes\":0,\"witness_component_only_k4\":0,\"witness_component_only_k8\":0,"
+           "\"witness_component_only_k16\":0,\"witness_component_only_kinf\":0,\"witness_rowless_"
+           "refusals\":0,\"witness_refusals\":0,\"witness_size_skips\":0,\"witness_numerical_"
+           "skips\":0,\"witness_sign_refusals\":0,\"witness_bound_sign_flips\":0,\"witness_data_"
+           "half_refusals\":0,\"witness_scale_floor_binds\":0,\"witness_scale_relative_"
+           "stationarity_refusals\":0,\"witness_scale_relative_sign_refusals\":0,\"witness_scale_"
+           "relative_witnessed\":0,\"witness_factorizations\":0,\"witness_factorization_work\":0,"
+           "\"witness_reads\":0,\"witness_rounding_excused_passes\":0,\"witness_magnitude_"
+           "dependent_passes\":0,\"witness_clean_passes\":0,\"witness_contract_errors\":0,"
+           "\"witness_exit_data_half_refusals\":0}}";
 }
 
 TEST(JsonLinesTraceSink, GoldenLineSolveEndSqpBlockWithEveryCounterDistinct) {
@@ -4046,13 +4082,14 @@ TEST(JsonLinesTraceSink, SqpSolveEndKeysAreExactlyTheTablesAndAllDistinct) {
     JsonLinesTraceSink sink(os);
     sink.on_solve_end(default_sqp_end(c));
     const std::vector<std::string> keys = counters_keys(os.str());
-    // The two nesting keys are the tables' own structure, not fields.
-    EXPECT_EQ(keys.size(),
-              kSqpCountersFieldCount + kSsnCountersFieldCount + kIpqpCountersFieldCount + 2);
+    // The three nesting keys are the tables' own structure, not fields.
+    EXPECT_EQ(keys.size(), kSqpCountersFieldCount + kSsnCountersFieldCount +
+                               kIpqpCountersFieldCount + kWitnessCountersFieldCount + 3);
     const std::set<std::string> unique(keys.begin(), keys.end());
     EXPECT_EQ(unique.size(), keys.size()) << "a key is emitted twice";
     EXPECT_EQ(unique.count("ssn"), 1u);
     EXPECT_EQ(unique.count("ipqp"), 1u);
+    EXPECT_EQ(unique.count("witness"), 1u);
 }
 
 TEST(JsonLinesTraceSink, SqpSolveEndReadsTheReturnedSolutionAndNotAMovedFromLocal) {

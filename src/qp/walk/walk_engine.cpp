@@ -117,6 +117,10 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     if (opts.hessian_known_convex) {
         fold(1);
     }
+    // Likewise (M8 QPC-S): a reading-only option, folded only when set.
+    if (opts.stationarity_witness_reading) {
+        fold(2);
+    }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
     fold(static_cast<std::uint64_t>(static_cast<std::int64_t>(threads)));
@@ -1955,6 +1959,15 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // kind == kNone: the bound half, the sign half and the row contract
                             // held. No data half is read (QPC shipped C1 alone, 191b6d310).
                             status = QpStatus::kOptimal;
+#ifdef HVEN_TESTING
+                            // Exit seam (certificate_seam.h): stamps the witness counters when
+                            // armed, counts every certified-exit verdict, and an armed fixture
+                            // forces a refusal. The forced refusal writes no counter.
+                            detail::testing::qp_certificate_stamp_witness(counters.witness);
+                            if (!detail::testing::qp_certificate_gate_verdict(true)) {
+                                status = QpStatus::kNumericalError;
+                            }
+#endif
                         }
                     }
                 }

@@ -162,3 +162,23 @@ TEST_F(Gate, SignPrecedesRowContract) {
     EXPECT_EQ(v.kind, CertificateRefusal::kSign);
     EXPECT_FALSE(v.signs_hold);
 }
+
+TEST(Witness, ScaffoldingIsNeutral) {
+    // M8 QPC-S scaffolding: the option on or off returns the same QpCounters with `.witness`
+    // zeroed (whole-struct operator==, never a hand-listed field set), and no reading exists to
+    // write a witness counter, so both are all-zero.
+    const QpProblem qp = active_row_qp();
+    QpOptions off;
+    QpOptions on;
+    on.stationarity_witness_reading = true;
+    QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    ASSERT_EQ(a.status, QpStatus::kOptimal);
+    EXPECT_EQ(a.status, b.status);
+    EXPECT_EQ(a.counters.witness, StationarityWitnessCounters{});
+    EXPECT_EQ(b.counters.witness, StationarityWitnessCounters{});
+    a.counters.witness = {};
+    b.counters.witness = {};
+    EXPECT_TRUE(a.counters == b.counters);
+    EXPECT_EQ((a.x - b.x).lpNorm<Eigen::Infinity>(), 0.0);
+}

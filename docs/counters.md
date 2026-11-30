@@ -103,6 +103,7 @@ believe. This table says only what exists, where, and how many.
 | `SsnCounters` | `core/solver_counters.h:210-348` | 18 | the SSN QP tier, `qp/` |
 | `IpqpCounters` | `core/solver_counters.h:849-1300` | 43 | the IPQP QP tier, `qp/` |
 | `SqpCounters` | `core/solver_counters.h:1048-1683` | 50 direct, plus the nested `ssn` and `ipqp` | the SQP driver, `sqp/` |
+| `StationarityWitnessCounters` | `core/solver_counters.h` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:646-682` | 5 | every sparse symmetric factor, `linear/` |
 
 131 fields across the four `core/` groups; `SqpCounters`' 50 do not include the
@@ -243,6 +244,32 @@ one of those three therefore cannot silently miss the trace.
   sites as `eqp_row_drift_refusals`. A refine_on_face call (SSN tier 3) runs no
   walk and contributes 0 to both. QpCounters::`dual_regularization_decreases` is
   identically 0 since QPC (the rung it counted was replaced).
+
+  **THE STATIONARITY-WITNESS GROUP FOLDS WHOLE** (M8 QPC-S).
+  `StationarityWitnessCounters` (26 `witness_*` fields; HVEN_WITNESS_COUNTERS_FIELDS) is
+  nested as `QpCounters::witness` and `SqpCounters::witness` and summed, every field,
+  by `detail::accumulate_witness_counters` at the same five sites as
+  `certificate_gate_refusals`. It records a NON-ENFORCING reading taken at the walk's
+  kOptimal exit when `QpOptions::stationarity_witness_reading` is true (default false):
+  the reading writes only these counters, so status, point, multipliers and every other
+  counter are bit-identical with the option on or off. The tier partition
+  (`witness_column_local_passes`, `_exact_passes`, `_floor_passes`,
+  `_component_only_k4/_k8/_k16/_kinf`, `_rowless_refusals`, `_refusals`, `_size_skips`,
+  `_numerical_skips`) holds exactly one tier per read verdict and sums to the number of
+  kOptimal exits read; a skip is never a pass. `witness_sign_refusals`,
+  `_bound_sign_flips` and `_data_half_refusals` are the witness's own readings (exact
+  and floor tiers only); `witness_scale_floor_binds` and the three
+  `witness_scale_relative_*` fields read the unit scale floor on every certified exit;
+  `witness_factorizations` and `witness_factorization_work` (sum of ceil(N^3/3)) are the
+  search's cost; `witness_reads` (counted at the call site, independent of the tiers),
+  `witness_rounding_excused_passes`, `witness_magnitude_dependent_passes`,
+  `witness_clean_passes` and `witness_contract_errors` are the settler C601 audit fields;
+  `witness_exit_data_half_refusals` (appended last) counts readings whose EXPORTED point fails
+  the certificate's data half, which m8 does not enforce.
+  `QpCounters::witness` is the FIRST nested group in `QpCounters` (`SqpCounters` already
+  nests `ssn` and `ipqp`); both structs have a defaulted `operator==`, so a neutrality
+  check compares whole structs with `.witness` zeroed. In this revision no reading code
+  exists: every field is 0.
 
   **THE FAILED-SUBPROBLEM STEP GROUP FOLDS WHOLE** (M7 W2 R2).
   `qp_failure_steps_judged`, `qp_failure_steps_accepted` and

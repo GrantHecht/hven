@@ -2949,9 +2949,10 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // `sparse_retake_refusals`); 1368 -> 1384 at M8 PF-4 (`backend_symbolic_analyses`,
     // `backend_symbolic_repeats`); 1384 -> 1480 at M8 PF-2b (the twelve `backend_solve*` tally
     // counters); 1480 -> 1488 at M8 PF-5 (`symbolic_analysis_reuses`); 1488 -> 1552 at M8 RF-1
-    // (eight retry-ladder / floor / SOC counters); 1552 -> 1568 at M8 QPC (`converged_refinement_arms`,
-    // `certificate_gate_refusals`).
-    static_assert(sizeof(hven::SqpCounters) == 1568,
+    // (eight retry-ladder / floor / SOC counters); 1552 -> 1568 at M8 QPC
+    // (`converged_refinement_arms`, `certificate_gate_refusals`); 1568 -> 1776 at M8 QPC-S (the
+    // nested `StationarityWitnessCounters witness`, 26 `Index`).
+    static_assert(sizeof(hven::SqpCounters) == 1776,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");
@@ -2959,6 +2960,8 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
                   "SsnCounters moved -- extend HVEN_T2_SSN_COUNTER_FIELDS");
     static_assert(sizeof(hven::IpqpCounters) == 344,
                   "IpqpCounters moved -- extend HVEN_T2_IPQP_COUNTER_FIELDS");
+    static_assert(sizeof(hven::StationarityWitnessCounters) == 208,
+                  "StationarityWitnessCounters moved -- HVEN_WITNESS_COUNTERS_FIELDS is the mask");
 #endif
 #define X(field) EXPECT_EQ(a.field, b.field) << #field;
     HVEN_T2_SQP_COUNTER_FIELDS(X)
@@ -2970,6 +2973,11 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
 #undef X
 #define X(field) EXPECT_EQ(a.ipqp.field, b.ipqp.field) << "ipqp." #field;
     HVEN_T2_IPQP_COUNTER_FIELDS(X)
+#undef X
+    // The third nested group (M8 QPC-S), compared through the library's own field table so the
+    // mask cannot drift from the struct.
+#define X(field, absent) EXPECT_EQ(a.witness.field, b.witness.field) << "witness." #field;
+    HVEN_WITNESS_COUNTERS_FIELDS(X)
 #undef X
 }
 

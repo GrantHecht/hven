@@ -175,6 +175,14 @@ struct QpOptions {
     /// first-order point stand where the saddle exit would have searched. The default keeps the
     /// structural test alone, so default-constructed options behave exactly as before.
     bool hessian_known_convex = false;
+
+    /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
+    /// in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on the
+    /// walk reads the exported point once more at every kOptimal exit, writes
+    /// only `counters.witness`, and returns exactly the status, point, multipliers and every other
+    /// counter it returns with this off. The default (false) reads nothing and costs nothing. (No
+    /// reading code exists yet in this revision: the option and its counters are scaffolding.)
+    bool stationarity_witness_reading = false;
 };
 
 /// @brief A field-wise hash of the options a QpEngine was built under, plus the
@@ -191,11 +199,12 @@ struct QpOptions {
 /// for other settings. This value closes that gap: `hot_state()` stamps it and
 /// `run()` adopts only a handle whose stamp equals the adopting engine's own.
 ///
-/// EVERY FIELD OF QpOptions IS COVERED -- all eleven (primal_regularization,
+/// EVERY FIELD OF QpOptions IS COVERED -- all twelve (primal_regularization,
 /// dual_regularization, feasibility_tol, optimality_tol, max_iterations,
 /// max_schur_border_dimension, schur_condition_max, working_set_algebra,
-/// trust_region_radius, independent_working_set, hessian_known_convex; the last is folded
-/// only when set, so a default value hashes as it did before the field existed)
+/// trust_region_radius, independent_working_set, hessian_known_convex,
+/// stationarity_witness_reading; the last two are folded only when set, so a default
+/// value hashes as it did before either field existed)
 /// -- because a field left out is a hole of exactly the kind above.
 /// Add a field to QpOptions and you add it here; the field-coverage test in
 /// tests/solver/test_options.cpp flips each one alone and requires the hash to

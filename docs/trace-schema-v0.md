@@ -78,7 +78,7 @@ point's two SCALARS, never the point; `ipm.iter` carries none of the callback's
 `XSL` / `RHS`.
 
 **Nesting.** Three events carry a nested object: `ipqp.escape`'s `evidence`,
-`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` sub-objects.
+`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `witness` sub-objects.
 `evidence` is **not flattenable** — `fired` and `window` appear in both of its
 blocks with different meanings.
 
@@ -645,6 +645,40 @@ that record (below) and 50 until **M7 W2 E4 fix round 1** appended the QP
 engine's six-field E4 GROUP (below) and 56 until **M7 W2 E4 fix round 2** made
 that group SEVEN with `eqp_row_drift_refusals` (below); this section carried the
 37 until W5 T9 fix2.
+
+**THE `witness` SUB-OBJECT (M8 QPC-S).** After `ipqp`, `counters` carries
+`"witness": { 26 fields }`, generated from `HVEN_WITNESS_COUNTERS_FIELDS` like the other
+two, a declared additive trailing key: no existing key moves. Every value is an integer
+with no sentinel, 0 whenever `QpOptions::stationarity_witness_reading` is false (the
+default) and, in the revision that added it, always (the reading itself lands later).
+
+| key | source | meaning |
+|---|---|---|
+| `witness_column_local_passes` | `SqpCounters::witness.witness_column_local_passes` | read verdicts whose free columns all passed the column-local stationarity test at the exported multipliers |
+| `witness_exact_passes` | `...witness_exact_passes` | multiplier vector found whose from-scratch residual passes every free column with no floor |
+| `witness_floor_passes` | `...witness_floor_passes` | pass only under the column-local witness rounding floor |
+| `witness_component_only_k4`, `_k8`, `_k16`, `_kinf` | `...witness_component_only_*` | pass only under the diagnostic component floor, by rounding multiple required: (1e2,1e4], (1e4,1e8], (1e8,1e16], above or unbounded; never a pass |
+| `witness_rowless_refusals` | `...witness_rowless_refusals` | refusals with no working row in the failing component |
+| `witness_refusals` | `...witness_refusals` | every other refusal |
+| `witness_size_skips` | `...witness_size_skips` | component beyond the dense search's limit (N > 1500); never a pass |
+| `witness_numerical_skips` | `...witness_numerical_skips` | non-finite input or iterate, failed factorization or solve; never a pass |
+| `witness_sign_refusals` | `...witness_sign_refusals` | exact or floor tier whose multipliers fail the gate's own sign half |
+| `witness_bound_sign_flips` | `...witness_bound_sign_flips` | exact or floor tier that flips a pinned bound's multiplier to a wrong sign |
+| `witness_data_half_refusals` | `...witness_data_half_refusals` | exact or floor tier whose multipliers fail the certificate's data half |
+| `witness_scale_floor_binds` | `...witness_scale_floor_binds` | certified exits whose relative scale is below the unit floor |
+| `witness_scale_relative_stationarity_refusals` | `...witness_scale_relative_stationarity_refusals` | of those, refused by a relative-only stationarity test |
+| `witness_scale_relative_sign_refusals` | `...witness_scale_relative_sign_refusals` | of those, refused by a relative-only sign test |
+| `witness_scale_relative_witnessed` | `...witness_scale_relative_witnessed` | relative stationarity refusals whose tier is exact or floor |
+| `witness_factorizations` | `...witness_factorizations` | dense factorizations the search spent |
+| `witness_factorization_work` | `...witness_factorization_work` | sum of ceil(N^3/3) over those factorizations |
+| `witness_reads` | `...witness_reads` | read verdicts, counted at the call site independently of the tiers (settler C601) |
+| `witness_rounding_excused_passes` | `...witness_rounding_excused_passes` | pass classification counter (settler C601), 0 until the reading lands |
+| `witness_magnitude_dependent_passes` | `...witness_magnitude_dependent_passes` | pass classification counter (settler C601), 0 until the reading lands |
+| `witness_clean_passes` | `...witness_clean_passes` | pass classification counter (settler C601), 0 until the reading lands |
+| `witness_contract_errors` | `...witness_contract_errors` | reading-internal contract violations, never a pass (settler C601) |
+| `witness_exit_data_half_refusals` | `...witness_exit_data_half_refusals` | readings whose EXPORTED point and multipliers fail the certificate's data half (non-enforcing; not a tier) |
+
+The tier partition holds one tier per read verdict and sums to the kOptimal exits read.
 
 **TWO of the direct fields are enums, written as strings.** `start_level_used`
 is written `cold\|seeded\|warm\|hot`, and `restoration_sub_status` takes

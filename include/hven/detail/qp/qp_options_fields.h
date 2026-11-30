@@ -42,7 +42,11 @@
       "Keep the walk's working set linearly independent. False disables the check.")               \
     X(hessian_known_convex, r_any(),                                                               \
       "Caller assertion that H is positive semidefinite, accepted by the walk's convexity "        \
-      "certificate in place of its structural test. Never verified.")
+      "certificate in place of its structural test. Never verified.")                              \
+    X(stationarity_witness_reading, r_any(),                                                       \
+      "Read the stationarity witness at the walk's kOptimal exit and count the outcome in "        \
+      "the witness counters. Non-enforcing: status, point and every other counter are "            \
+      "unchanged. Off reads nothing.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

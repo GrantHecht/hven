@@ -35,6 +35,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/qp/qp_types.h>
@@ -112,21 +113,29 @@ inline void qp_certificate_present(Vec &x, Vec &z, Vec &lambda_e, Vec &lambda_i,
     ++S::presentations;
 }
 
-/// THE DATA HALF's VERDICT, observed and optionally forced (M8 QPC: the SQP fold fixtures). Every
-/// data-half verdict on this thread is numbered (`gate_reads`, the 0-based ordinal of the read) and
-/// every refusal, read or forced, is counted (`gate_refusals`), so a driver-level fixture can
-/// compare the certificate_gate_refusals its driver FOLDED against the walk solves that actually
-/// refused, whatever site of the driver ran them. Armed, a read whose ordinal lies in [refuse_from,
-/// refuse_to) is refused whatever the reading says (the production statements after the verdict --
-/// the status, the counter -- run unmodified).
+/// THE CERTIFIED-EXIT VERDICT, observed and optionally forced (M8 QPC; re-homed by QPC-S after
+/// QPC shipped C1 alone, 191b6d310). The hook sits at the walk's single kOptimal site, after the
+/// extracted gate returned kNone and the status was set. Every verdict there on this thread is
+/// numbered (`gate_reads`, the 0-based ordinal of the read), so a driver-level fixture can count
+/// the certified exits of every walk solve, whatever site of the driver ran them. Nothing in
+/// production refuses at this point any more, so `gate_refusals` counts FORCED refusals only:
+/// armed, a read whose ordinal lies in [refuse_from, refuse_to) is refused, and the walk sets
+/// kNumericalError (the status the bound and sign refusals set). A forced refusal writes NO
+/// counter -- in particular not certificate_gate_refusals.
 struct QpCertificateGateSeam {
     static inline thread_local bool armed = false;
     static inline thread_local Index refuse_from = 0;
     static inline thread_local Index refuse_to = 0;
     static inline thread_local Index gate_reads = 0;
     static inline thread_local Index gate_refusals = 0;
+    /// Armed, every certified-exit verdict also adds 1 to every field of the exit's
+    /// QpCounters::witness (qp_certificate_stamp_witness), whether or not the witness reading's
+    /// option is on: the SQP fold fixtures' way to put a known nonzero value into every witness
+    /// counter, so a fold dropped at a driver site shows as a field short of the read count.
+    static inline thread_local bool stamp_witness = false;
 
     static void reset() {
+        stamp_witness = false;
         armed = false;
         refuse_from = 0;
         refuse_to = 0;
@@ -135,8 +144,8 @@ struct QpCertificateGateSeam {
     }
 };
 
-/// The hook, called with the data half's verdict at the certified exit; returns the verdict the
-/// exit acts on.
+/// The hook, called at the certified exit with `holds = true`; returns the verdict the exit acts
+/// on (false only when forced).
 inline bool qp_certificate_gate_verdict(bool holds) {
     using S = QpCertificateGateSeam;
     const Index k = S::gate_reads++;
@@ -147,6 +156,17 @@ inline bool qp_certificate_gate_verdict(bool holds) {
         ++S::gate_refusals;
     }
     return holds;
+}
+
+/// The hook beside the verdict's, called at every certified exit: adds 1 to every witness counter
+/// when stamping is armed.
+inline void qp_certificate_stamp_witness(StationarityWitnessCounters &w) {
+    if (!QpCertificateGateSeam::stamp_witness) {
+        return;
+    }
+#define HVEN_WITNESS_STAMP(f, absent) ++w.f;
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_STAMP)
+#undef HVEN_WITNESS_STAMP
 }
 
 /// KOPT-1X R2: a REPAIR-PATH injector. Armed, it moves the iterate along one equality row's

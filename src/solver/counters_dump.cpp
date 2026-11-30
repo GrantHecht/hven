@@ -110,6 +110,10 @@ void dump_counters(const SqpResult &r, std::ostream &os) {
 #define HVEN_DUMP_FIELD(f, absent) put(out, ipqp, #f, c.ipqp.f, absent(c.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
+    const std::string witness = "witness.";
+#define HVEN_DUMP_FIELD(f, absent) put(out, witness, #f, c.witness.f, absent(c.witness.f));
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
+#undef HVEN_DUMP_FIELD
     os << out;
 }
 

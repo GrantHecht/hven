@@ -18,6 +18,85 @@
 
 namespace hven {
 
+/// @brief The stationarity-witness reading's counters (M8 QPC-S).
+///
+/// The reading is NON-ENFORCING: at every kOptimal exit of the walk (m8 enforces no data half),
+/// when `QpOptions::stationarity_witness_reading` is true, the exported point is
+/// searched for a multiplier vector under which every free column's stationarity residual passes,
+/// and the outcome is only COUNTED here. With the option off (the default) every field is 0 and
+/// nothing is read; in this scaffolding commit no reading code exists yet, so every field is 0
+/// whatever the option says.
+///
+/// One instance lives inside QpCounters (one walk) and one inside SqpCounters (summed over every
+/// walk subproblem by `detail::accumulate_witness_counters`; every field sums).
+///
+/// TIER PARTITION (exactly one per read verdict): column_local_passes, exact_passes,
+/// floor_passes, component_only_k4/k8/k16/kinf, rowless_refusals, refusals, size_skips,
+/// numerical_skips. Identity: the partition sums to the number of kOptimal walk exits read with
+/// the option on. A skip is never a pass.
+///
+/// Members are bare snake_case in the aggregate's own style, and carry the `witness_` prefix as
+/// `SsnCounters` carries `ssn_` and `IpqpCounters` carries `ipqp_`.
+struct StationarityWitnessCounters {
+    // --- the tier partition ---
+    /// Column-local stationarity test passed at the exported multipliers; no search.
+    Index witness_column_local_passes = 0;
+    /// A multiplier vector found whose from-scratch residual meets every free column's
+    /// threshold, with no floor.
+    Index witness_exact_passes = 0;
+    /// A vector found that passes only under the column-local witness rounding floor.
+    Index witness_floor_passes = 0;
+    /// Passes only under the diagnostic component floor, bucketed by the rounding multiple
+    /// required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
+    Index witness_component_only_k4 = 0;
+    Index witness_component_only_k8 = 0;
+    Index witness_component_only_k16 = 0;
+    Index witness_component_only_kinf = 0;
+    /// Refusals with no working row in the failing component (no multiplier can help).
+    Index witness_rowless_refusals = 0;
+    /// Every other refusal.
+    Index witness_refusals = 0;
+    /// Component too large for the dense search (N > 1500); never a pass.
+    Index witness_size_skips = 0;
+    /// A non-finite input or iterate, or a failed factorization or solve; never a pass.
+    Index witness_numerical_skips = 0;
+
+    // --- witness readings (exact and floor tiers only) ---
+    Index witness_sign_refusals = 0;
+    Index witness_bound_sign_flips = 0;
+    Index witness_data_half_refusals = 0;
+
+    // --- scale-floor readings (every certified exit) ---
+    Index witness_scale_floor_binds = 0;
+    Index witness_scale_relative_stationarity_refusals = 0;
+    Index witness_scale_relative_sign_refusals = 0;
+    Index witness_scale_relative_witnessed = 0;
+
+    // --- cost ---
+    /// Dense factorizations the search spent.
+    Index witness_factorizations = 0;
+    /// Sum of ceil(N^3 / 3) over those factorizations.
+    Index witness_factorization_work = 0;
+
+    // --- amendments (settler C601; semantics defined by the reading that writes them) ---
+    /// Read verdicts, incremented at the call site independently of the tiers, so the tier
+    /// partition can be audited against it.
+    Index witness_reads = 0;
+    Index witness_rounding_excused_passes = 0;
+    Index witness_magnitude_dependent_passes = 0;
+    Index witness_clean_passes = 0;
+    /// Reading-internal contract violations (never a pass).
+    Index witness_contract_errors = 0;
+
+    // --- the exit data-half reading (AMENDMENT-QPCS-M8 section 3; appended last) ---
+    /// Readings whose EXPORTED point and multipliers fail the certificate's data half
+    /// (non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;
+    /// <= witness_reads - witness_contract_errors.
+    Index witness_exit_data_half_refusals = 0;
+
+    bool operator==(const StationarityWitnessCounters &) const = default;
+};
+
 /// @brief QP solver performance counters.
 ///
 /// The two EQP refinement counters below count different things: border_refine_steps
@@ -679,6 +758,13 @@ struct QpCounters {
     // value, read from the QP's data); each ends kNumericalError.
     Index converged_refinement_arms = 0;
     Index certificate_gate_refusals = 0;
+    // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
+    // The first NESTED group in QpCounters.
+    StationarityWitnessCounters witness;
+
+    /// Whole-struct equality (every field, `witness` included): a neutrality check compares two
+    /// QpCounters with `.witness` zeroed on both, never a hand-listed field set.
+    bool operator==(const QpCounters &) const = default;
 };
 
 /// @brief Work counters for the semismooth-Newton kernel.
@@ -1462,6 +1548,58 @@ static_assert(counters_offsets_increase(kOffsetsIpqpCounters, kIpqpCountersField
               "IpqpCounters and HVEN_IPQP_COUNTERS_FIELDS disagree about ORDER: an entry is out of "
               "declaration position. The JSON key order is the table's, so this must be the "
               "struct's.");
+
+// --- the stationarity-witness table (M8 QPC-S) -----------------------------
+//
+// The table holds the struct's 26 fields in declaration order, like the SSN and IPQP
+// tables; the arity pin is in src/trace/json_lines_trace_sink.cpp beside theirs. The
+// struct nests inside QpCounters and SqpCounters as `witness`.
+
+#define HVEN_WITNESS_COUNTERS_FIELDS(X)                                                            \
+    X(witness_column_local_passes, counter_never_absent)                                           \
+    X(witness_exact_passes, counter_never_absent)                                                  \
+    X(witness_floor_passes, counter_never_absent)                                                  \
+    X(witness_component_only_k4, counter_never_absent)                                             \
+    X(witness_component_only_k8, counter_never_absent)                                             \
+    X(witness_component_only_k16, counter_never_absent)                                            \
+    X(witness_component_only_kinf, counter_never_absent)                                           \
+    X(witness_rowless_refusals, counter_never_absent)                                              \
+    X(witness_refusals, counter_never_absent)                                                      \
+    X(witness_size_skips, counter_never_absent)                                                    \
+    X(witness_numerical_skips, counter_never_absent)                                               \
+    X(witness_sign_refusals, counter_never_absent)                                                 \
+    X(witness_bound_sign_flips, counter_never_absent)                                              \
+    X(witness_data_half_refusals, counter_never_absent)                                            \
+    X(witness_scale_floor_binds, counter_never_absent)                                             \
+    X(witness_scale_relative_stationarity_refusals, counter_never_absent)                          \
+    X(witness_scale_relative_sign_refusals, counter_never_absent)                                  \
+    X(witness_scale_relative_witnessed, counter_never_absent)                                      \
+    X(witness_factorizations, counter_never_absent)                                                \
+    X(witness_factorization_work, counter_never_absent)                                            \
+    X(witness_reads, counter_never_absent)                                                         \
+    X(witness_rounding_excused_passes, counter_never_absent)                                       \
+    X(witness_magnitude_dependent_passes, counter_never_absent)                                    \
+    X(witness_clean_passes, counter_never_absent)                                                  \
+    X(witness_contract_errors, counter_never_absent)                                               \
+    X(witness_exit_data_half_refusals, counter_never_absent)
+
+/// @brief `HVEN_WITNESS_COUNTERS_FIELDS`' entry count.
+inline constexpr std::size_t kWitnessCountersFieldCount =
+    0 HVEN_WITNESS_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
+
+/// The StationarityWitnessCounters table's field offsets, in table order.
+static_assert(std::is_standard_layout_v<StationarityWitnessCounters>,
+              "StationarityWitnessCounters must stay standard-layout for the "
+              "offsetof order check below to be portable.");
+inline constexpr std::size_t kOffsetsWitnessCounters[] = {
+#define HVEN_COUNTERS_OFFSET_ONE(f, absent) offsetof(StationarityWitnessCounters, f),
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_COUNTERS_OFFSET_ONE)
+#undef HVEN_COUNTERS_OFFSET_ONE
+};
+static_assert(counters_offsets_increase(kOffsetsWitnessCounters, kWitnessCountersFieldCount),
+              "StationarityWitnessCounters and HVEN_WITNESS_COUNTERS_FIELDS disagree about ORDER: "
+              "an entry is out of declaration position. The JSON key order is the table's, so "
+              "this must be the struct's.");
 
 /// @brief Aggregate work counters for a whole solve.
 ///
@@ -2574,6 +2712,14 @@ struct SqpCounters {
     /// certificate_gate_refusals: M8 QPC -- QpCounters' field summed the same way: would-be
     /// kOptimal walk exits refused by the certificate's data half (each a kNumericalError).
     Index certificate_gate_refusals = 0;
+
+    /// M8 QPC-S: the stationarity-witness reading's counters, QpCounters::witness summed over every
+    /// walk subproblem by `detail::accumulate_witness_counters` at the same five sites as
+    /// `certificate_gate_refusals`. A third nested aggregate, serialized through its own table
+    /// (HVEN_WITNESS_COUNTERS_FIELDS). Zero unless `QpOptions::stationarity_witness_reading`.
+    ///
+    /// DECLARED LAST, so every field offset this struct already had is unmoved.
+    StationarityWitnessCounters witness;
 };
 
 #define HVEN_SQP_COUNTERS_FIELDS(X)                                                                \
@@ -2714,9 +2860,9 @@ inline constexpr std::size_t kSqpCountersFieldCount =
     0 HVEN_SQP_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
 #undef HVEN_COUNTERS_COUNT_ONE
 
-// PLUS TWO: `ssn` and `ipqp` are nested aggregates, each counted as ONE
+// PLUS THREE: `ssn`, `ipqp` and `witness` are nested aggregates, each counted as ONE
 // initializer by the arity trick and serialized through its own table above, so
-// the struct takes `kSqpCountersFieldCount + 2` initializers.
+// the struct takes `kSqpCountersFieldCount + 3` initializers.
 //
 // The three arity pins (SsnCounters, IpqpCounters, SqpCounters against their tables)
 // live in src/trace/json_lines_trace_sink.cpp, which already includes this header: a

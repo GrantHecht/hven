@@ -27,6 +27,7 @@ qp.working_set_algebra = kSchurBorder
 qp.trust_region_radius = inf
 qp.independent_working_set = true
 qp.hessian_known_convex = false
+qp.stationarity_witness_reading = false
 qp_mode = kWalk
 row_scaling = false
 scaling_max_gradient = 100

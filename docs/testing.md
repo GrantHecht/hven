@@ -1229,13 +1229,25 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
   (`qp_certificate_present(x, z, lambda_e, lambda_i, eff_opts)`); an empty vector (the reset state) presents nothing.
   They let a fixture put a NaN or a nonzero off-working-set multiplier in front of the certificate's DATA HALF
   (`QpCertificateData.ANanExportedMultiplierIsRefusedByTheDataHalf`, `...AMultiplierOffTheWorkingSetIsRefused`).
-* `QpCertificateGateSeam` and its hook `qp_certificate_gate_verdict(holds)`, one call in `src/qp/walk/walk_engine.cpp`
-  immediately after the data half's verdict: it numbers every verdict on the thread (`gate_reads`), counts every
-  refusal (`gate_refusals`) and, armed, forces the refusal of the reads whose ordinal is in `[refuse_from, refuse_to)`.
-  The status and the counter after it are the production statements. Its purpose is the SQP fold fixtures
-  (`hven_sqp_seam_tests`, `SqpQpcFold.*`): a driver folds `certificate_gate_refusals` from its walk solves at five
-  sites, and the only observation that sees every walk solve whatever site ran it is the walk's own verdict, so the
-  fixtures compare the folded total against `gate_refusals`.
+* `QpCertificateGateSeam` and its hook `qp_certificate_gate_verdict(true)`, THE EXIT SEAM: one `#ifdef HVEN_TESTING`
+  block in `src/qp/walk/walk_engine.cpp` at the walk's single kOptimal site, immediately after
+  `status = QpStatus::kOptimal;` (the extracted `terminal_certificate_gate` returned `kNone`). Since QPC shipped C1
+  alone (191b6d310) nothing in production refuses there, so the block is the certified-exit verdict: it numbers
+  every verdict on the thread (`gate_reads`) and, armed, forces the refusal of the reads whose ordinal is in
+  `[refuse_from, refuse_to)` by setting `status = QpStatus::kNumericalError` (the status the bound and sign refusals
+  set; every statement after the status is production's). A forced refusal writes NO counter, so `gate_refusals`
+  counts forced refusals only and `certificate_gate_refusals` stays 0. The block is hven's own Apache-2.0 code, not
+  a session file: no deviation, no `notices/` entry. Its purpose is the SQP fold fixtures (`hven_sqp_seam_tests`,
+  `tests/sqp/seam/test_sqp_witness_fold_seams.cpp`, `SqpWitnessFold.*`): a driver folds its walk solves' counters at
+  five sites, and the only observation that sees every walk solve whatever site ran it is the walk's own exit, so
+  the fixtures attribute exit-seam reads to sites through the `qp.mode` trace event and compare folded totals
+  against `gate_reads`; forced refusals drive the cap-retry, elastic and restoration sites.
+  Its second knob, `stamp_witness` and the hook `qp_certificate_stamp_witness(counters.witness)` in the same block,
+  adds 1 to every `StationarityWitnessCounters` field at every exit-seam verdict, whether or not the reading's
+  option is on (M8 QPC-S): the fold fixtures run with the option OFF, so every witness field they see is pure
+  stamp, and they assert each folded field equals `gate_reads` at all five sites together.
+  `tests/qp/seam/test_qp_witness_seams.cpp` (`hven_qp_seam_tests`, `QpWitnessSeam.*`) holds the walk-level
+  fixtures on the same seams: the C2 guard (a point the reverted data half refused is certified kOptimal).
 
 ## A fifth seam, in the SQP driver: the equality basis (M7 W2 E1b)
 
