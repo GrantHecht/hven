@@ -150,7 +150,21 @@ QpOptions with_algebra(QpWorkingSetAlgebra a) {
     return o;
 }
 
-void expect_returns_finite(const QpProblem &qp) {
+// `polish_solves[a]` is the number of terminal-polish stage-2 re-solves the solve must have made on
+// algebra `a` (index 0 = kSchurBorder, 1 = kRefactorize, the order the loop runs them); -1 = not
+// asserted. That counter is the witness of the stale-face fallback: stage 1 prices the pass's EQP
+// answer only on the face it was solved on, so on these QPs (where the face grew after the answer)
+// it is REFUSED and the polish falls to stage 2, which re-solves the face the walk stands on and is
+// counted in terminal_polish_solves. A build that skipped the terminal polish, or dropped stage 2,
+// would read 0 here. Every counted stage-2 solve is also decided (adopted or rejected), which is
+// asserted too. WHAT IS NOT ASSERTED: adopted vs rejected (the verdict on the re-solved point is a
+// numerical judgement that moves with the factorization backend), and the count on a cell whose
+// observed run ends before the polish (seed 254806 on kSchurBorder ends status 3 with no polish on
+// Linux/MKL). The counts below were observed on Linux/MKL (Debug and Release); they are NOT
+// asserted on Apple (Accelerate walks its own path and no value has been observed there:
+// UNOBSERVED, never assumed).
+void expect_returns_finite(const QpProblem &qp, const Index (&polish_solves)[2]) {
+    int slot = 0;
     for (const QpWorkingSetAlgebra a :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(a == QpWorkingSetAlgebra::kSchurBorder ? "schur-border" : "refactorize");
@@ -161,19 +175,29 @@ void expect_returns_finite(const QpProblem &qp) {
         EXPECT_EQ(s.lambda_i.size(), qp.mi());
         EXPECT_EQ(s.lambda_e.size(), qp.me());
         EXPECT_EQ(s.z.size(), qp.n());
+#ifndef __APPLE__
+        if (polish_solves[slot] >= 0) {
+            EXPECT_EQ(s.counters.terminal_polish_solves, polish_solves[slot]);
+            EXPECT_EQ(s.counters.terminal_polish_adopted + s.counters.terminal_polish_rejected,
+                      s.counters.terminal_polish_solves);
+        }
+#else
+        (void)polish_solves;
+#endif
+        ++slot;
     }
 }
 
 } // namespace
 
 TEST(WalkPolishStaleFace, Seed1002099EmptyFaceGainsOneRow) {
-    expect_returns_finite(s1_seed_1002099());
+    expect_returns_finite(s1_seed_1002099(), {2, 2});
 }
 
 TEST(WalkPolishStaleFace, Seed136513FaceOfTwoGainsOneRow) {
-    expect_returns_finite(s1_seed_136513());
+    expect_returns_finite(s1_seed_136513(), {1, 1});
 }
 
 TEST(WalkPolishStaleFace, Seed254806EmptyFaceGainsThreeRows) {
-    expect_returns_finite(s1_seed_254806());
+    expect_returns_finite(s1_seed_254806(), {-1, 1});
 }
