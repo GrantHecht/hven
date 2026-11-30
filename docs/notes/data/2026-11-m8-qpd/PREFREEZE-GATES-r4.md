@@ -1,6 +1,6 @@
 # PREFREEZE-GATES r4: R re-pointed to QB; G1 re-read at QB; G6 population and input checks
 
-> **Status: DRAFT (2026-11-30). Not frozen.** Frozen together with `DECLARATION-QPD.md` (this directory) by one settler
+> **Status: DRAFT r3 (2026-11-30). Not frozen.** Frozen together with `DECLARATION-QPD.md` (this directory) by one settler
 > commit (DECLARATION-QPD section D-3, stage 1). No G1-B or G6 row may be produced before that commit.
 
 Follows `PREFREEZE-GATES.md` (qpd 846377366, blob 460f0ffcb7a876acc009b3ee6de1048a62e1533b), `-r2` (blob
@@ -12,14 +12,32 @@ except as stated here. Those three files, `readings/stabe-cells.txt` (blob ec8bc
 tasks_nlp5_x.tsv blob a2508b8b33e49794fd80dc313c1f8006665776a3) live on branch `qpd` at 846377366. They are imported
 into this directory byte for byte, and the blob shas checked, as part of the stage-1 freeze commit. **No G6 row exists.
 No G1 row has been taken at QB.** Written 2026-11-30, after the QPC verdict (QPC-C1 shipped alone, m8 191b6d310) and the
-polish fix (m8 f02e11035). Premise tags as in DECLARATION-QPD section D-0.
+polish fix (m8 f02e11035). Premise tags as in the header of DECLARATION-QPD.
+
+## r4-0 The G4 population: what was run, and what governs
+
+`PREFREEZE-GATES.md` section G4.1 describes NLP-46 as "46 problems × {default, sqp-qn}", which reads as 92 cells. That
+wording is wrong. The facts, from the record on branch `qpd`:
+- **G4 itself was never run. Its row count is 0.** G3 failed its bar 7 and CANON was dropped (`readings/G3.txt`,
+  ae3fd1866), so C3-CANON (G4) had nothing to project and was closed without a reading (r4-1 below: moot or closed,
+  C603, C608).
+- The G4.1 cell set as actually executed is the member-0 task list `tools/tasks_m0.tsv` (afa9c14f2): **760 tasks =
+  714 TRAIN/CAP cells + 46 NLP-46 cells (23 problems × {default, sqp-qn})**. G5 ran "the G4.1 cells" on it
+  (`readings/G5.txt`, 5622af325, diagnostic branch `qpd-dep`, never pushed): 760 tasks, 753 read, 7 NLP-46 cells
+  wall-truncated and reported as timeouts.
+- NLP-46 is therefore 46 cells, as DECLARATION-QPD D-4 freezes it.
+
+**The erroneous "46 problems × {default, sqp-qn}" wording neither governs this round nor contributes evidence to it.**
+No G4 reading exists to contribute; G5's reading is not an input to any bar of DECLARATION-QPD; and wherever an NLP-46
+count enters this round, DECLARATION-QPD D-4 (46 cells) governs. The earlier file stays unedited, as a frozen file
+must; this paragraph is the correction.
 
 ## r4-1 R is QB (ruling C620 R-1, R-3)
 
 Every gate reading still to be taken (G1-B below, G6) uses **R := QB**, the base arm of DECLARATION-QPD section D-2:
 origin/m8 at the arm-pin event (f02e11035 expected), with the QPD commits absent. Its pin rule is D-2's. f0ba4e101 (QPC's
-frozen head, which carries C2) is kept only as the record of the G1, G3, G4 and G5 readings already taken. Those readings
-are not re-taken. Their marking (GATE- or PATH-DEPENDENT) is unchanged. G2, G3, G4 and G5 are moot or closed (C603, C608).
+frozen head, which carries C2) is kept only as the record of the gate readings already taken (G1, G3 and G5; no G4
+reading exists, r4-0). Those readings are not re-taken. Their marking (GATE- or PATH-DEPENDENT) is unchanged. G2, G3, G4 and G5 are moot or closed (C603, C608).
 
 ## r4-2 G1-B: the calibration re-read at QB (ruling C620 R-2, extended)
 
@@ -32,8 +50,12 @@ bracket does not cover QB.
 **Rule.**
 1. Run: `tools/tasks_pdiv26.tsv` (104 rows) on QB + the pdiv diagnostic commits (a70c79e34, 1b3b5e06d, c3b4b8f1d,
    964ea80ec, 10f0b4699, fd8fb73f7, cherry-picked onto a local branch made from QB; never pushed), i19 harness 56fa03f,
-   `tools/runcells2.py`, diagnostic lines on, as in G1.1. Run `g1b`.
-2. Control (else VOID, which is a STOP): the G1.2 comparison with the r3 three-key exclusion, run `g1b` against QB's
+   `tools/runcells2.py` through `legs/runcells_qpd.sh` (DECLARATION-QPD I-25), diagnostic lines on, as in G1.1. Run
+   `g1b`. That binary is the diagnostic binary `QB+pdiv6` of DECLARATION-QPD D-2.4: it is recorded by its own `diag`
+   line (base QB, the six patches in this order, derived tree, binary hash, flags, permitted diagnostic columns), its
+   rows are pinned to that record, and it is never stamped as QB.
+2. Control (else VOID, which is a STOP; this is D-2.4's pdiv reproduction control): the G1.2 comparison with the r3
+   three-key exclusion, run `g1b` against QB's
    non-diagnostic i19 lane (run `g1bR`, H0 and P rows) and against the diagnostic build with only `HVEN_PDIV_X0_SEED` set
    (run `g1bS`, X1 and X2 rows).
 3. Readers `tools/band.py` and `tools/calib_extra.py` (qpd 846377366 blobs). Then the G1.4 stand rule against the
@@ -42,8 +64,9 @@ bracket does not cover QB.
 4. **Bar.** Every constant stands. A constant that does not stand is a **STOP**. It is never re-derived inside this
    round. The constants are compiled into the QPD head, so a new value is a design amendment and a successor round.
 5. R1b's G1.5 share (≥ 0.5% of drops) is re-read and reported. Below 0.5% is a STOP for a settler ruling on R1b.
-6. Instrument: `legs/g1b_read.py` (DECLARATION-QPD D-6, I-19). It wraps the three committed tools and applies items 2-5.
-   Marking: PATH-DEPENDENT.
+6. Instrument: `legs/g1b_read.py` (DECLARATION-QPD D-6, I-19). It wraps the three committed tools and applies items 2-5
+   and the reader rules of DECLARATION-QPD D-6.1. A wall in any of the three runs is handled by D-8 (I-21). Marking:
+   PATH-DEPENDENT.
 
 ## r4-3 G6 at QB
 
@@ -77,7 +100,9 @@ G6 stands as written in PREFREEZE-GATES.md section G6, with these changes. All o
    every file holds `CELL_END`, `threw=0` and a status other than `error`, and carries QB's pin. Then the wall rule of
    item 3. Then `stabe-cells-r4.txt`: exactly 714 lines, equal to stabe-cells.txt minus exactly the five item-2 lines;
    its sha256 must equal the one committed with `stabe_r4.py`'s rehearsal.
-5. **Decision.** Unchanged (G6.7): K is the smallest grid value with min over (a), (b), (c) of the improvement power
+5. **Decision.** Unchanged (G6.7). G6's improvement power is computed at α = 0.05 (G6.4), which is the level of QP's
+   G-STAB-I test in DECLARATION-QPD D-9.3/D-9.8; no power is computed for the leave-one-out arms' second-stage level
+   0.0125. The rule: K is the smallest grid value with min over (a), (b), (c) of the improvement power
    ≥ 0.8. At that K, the complement power under (d) must be ≥ 0.8. Otherwise K is raised. If either fails at K = 41,
    the stability claim is EXPLORATORY and no improvement-gated ship is possible (DECLARATION-QPD D-9.3 then reaches
    rule 4 only). Also reported, as G6.7 lists: the held-out improvement power and the null rejection rate at K. The
