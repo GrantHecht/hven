@@ -1,8 +1,10 @@
 # DECLARATION-QPD: the measured round for the degeneracy-robust QP walk (primary R1a-d) with amendments A0-A2 and the zero-motion cap correction
 
-> **Status: DRAFT r3 (2026-11-30). Not frozen. No arm is pinned, and no row governed by this file exists.** r3 applies
-> the settler's rulings on the eleven findings of the Codex review of r2 (verdict REWORK); the list is at the end of
-> D-14. Freezing is a
+> **Status: DRAFT r4 (2026-11-30). Not frozen. No arm is pinned, and no row governed by this file exists.** r3 applied
+> the settler's rulings on the eleven findings of the Codex review of r2 (verdict REWORK); r4 applies the settler's
+> rulings on the five riders of the Codex review of r3 (verdict FREEZE-WITH-RIDERS); both lists are at the end of
+> D-14. **One item blocks the freeze (OPEN-1, D-2.4.1): the per-site tally names of the `reach-r2` side file cannot be
+> known before the patch exists.** Freezing is a
 > settler act: one commit sets this status line, and the one in `PREFREEZE-GATES-r4.md`, to FROZEN (stage 1, D-3).
 > Nothing in it may change after an arm row is read. A correction is a successor `DECLARATION-QPD-r2.md`, committed
 > before any row it governs.
@@ -60,8 +62,9 @@ the pinned QPD head with origin/m8 [process; checked by `build_arm.sh`, I-1].
   never moves QB.
 - **QPD lands on frozen QB (D-2.5).** If origin/m8 still equals QB at landing, the shipping commit lands as measured.
   If origin/m8 has moved past QB by landing time, a narrow replay (LAND, I-20) is acceptable ONLY together with the
-  object-level proof of D-2.5 (I-27): every object linked into every arm executable is byte-identical between the
-  QB-based and the m8-based build of that arm. Otherwise the round's evidence does not cover the landing base: a
+  object-level proof of D-2.5 (I-27): the normalized install tree (public headers, package and config files) and every
+  decision-relevant executable's own objects and link line are byte-identical between the QB-based and the m8-based
+  build of that arm. Otherwise the round's evidence does not cover the landing base: a
   successor declaration, and a re-run of every decision-relevant leg on the new base, before anything lands.
 - **QB's rows are run fresh, for every leg.** No census, QPC or earlier QPD row is reused. Reasons:
   - (i) QB differs from the census pin 99712ec32 by QPC-C1 and the polish fix.
@@ -136,12 +139,12 @@ binary's first row.** Fields, all required, in this order:
    `base_sha` produced. The tree SHA is the reproducible identity (it does not depend on commit dates).
 5. `binary`: install prefix, lane binary path and its sha256.
 6. `flags`: the `census_build.sh` blob sha, CMAKE_BUILD_TYPE, the compiler line, and every `-D` cache entry. All must
-   equal the base arm's `declare` line except the prefix. Also the runtime diagnostic environment the leg sets (for
-   example `HVEN_PDIV_X0_SEED`, the reach diagnostic's enable variable), as `NAME=value` pairs.
-7. `diag_columns`: the exact list of columns or `.row` keys the diagnostic binary may add to, or change in, a row
-   relative to the base arm's rows: for `reach-r2`, the per-site tallies, the 14 process-wide sums and
-   `old_cap_would_fire`, named at stage 2 from the patch and committed as `legs/reach/DIAG-COLUMNS.txt`; for `pdiv6`,
-   the diagnostic `.row` keys of G1.1 and the three r3 detector-solve keys, committed as `legs/diag/DIAG-COLUMNS.txt`.
+   equal the base arm's `declare` line except the prefix. Also `env_profiles`: the ids, from the closed table of
+   D-2.4.1, that this diagnostic id may run under (the table gives the id's complete list; nothing else is accepted).
+7. `diag_columns`: the row columns or `.row` keys the diagnostic binary may change in a row relative to the base arm's
+   rows, or add to it. **It is not free text.** It is the closed list of D-2.4.1, copied verbatim: empty for `reach-r2`,
+   the three detector keys for `pdiv6`. Any other content, and above all any production status, outcome, counter or
+   measure column, is rc 2 token `DIAG-SCHEMA`, at `build_arm.sh --diag` (I-1) and at every reader.
 
 **R-PIN for diagnostic rows (D-6.1):** a row is a diagnostic row iff its pin SHA is a `derived_commit` of some `diag`
 line. Then:
@@ -165,6 +168,85 @@ refuses a diagnostic row: rc 2, token `DIAG-IN-PROD`.
   seed variable set (52 rows), because the X members exist only through the diagnostic seed. Compared outside
   `diag_columns`, the pin and the lane binary hash.
 
+### D-2.4.1 The closed diagnostic schema and the allowed environment profiles (frozen at stage 1)
+
+**What a diagnostic binary may add to a row: nothing.** Neither diagnostic family writes any row column. Both observe
+through side files. The closed lists below are therefore the whole schema, and `legs/reach/DIAG-COLUMNS.txt` and
+`legs/diag/DIAG-COLUMNS.txt` are committed at stage 2 as byte copies of the `diag_columns` cells of this table, not as
+documents derived from the patches.
+
+| diag ids | row columns or `.row` keys ADDED | row keys whose VALUE may differ from the canonical arm's row (`diag_columns`) | side outputs (never read as a row; never an input to a bar except where I-8 reads the `.reach` file) |
+|---|---|---|---|
+| `Q0+reach-r2`, `QP+reach-r2` | none | none | `<task>.reach`: one line `<name> <integer>` per tally |
+| the six `<arm>+pdiv6` ids | none | exactly `side.backend_solves_detector`, `side.backend_solve_rhs_detector`, `side.backend_solve_refine_detector` | `<task>.diag` (`HVEN_PDIV_LOG`), `<task>.vec` (`HVEN_PDIV_VEC`) |
+
+- **`pdiv6`: source of the closure [prod, code-read of a70c79e34, 1b3b5e06d, c3b4b8f1d, 964ea80ec, 10f0b4699,
+  fd8fb73f7].** The six commits touch `include/hven/detail/pdiv_diag.h` (new), `include/hven/detail/qp/walk/ws_independence.h`
+  (one declaration), `src/qp/walk/walk_engine.cpp`, `src/qp/walk/ws_independence.cpp`, `src/sqp/globalization/funnel.cpp`,
+  `src/sqp/sqp_solver.cpp` and `src/sqp/sqp_solver_handle.cpp`. None touches a counter struct, a lane file or a row
+  writer, so no row key is added. The three detector keys are the only fields the observation moves (PREFREEZE-GATES-r3:
+  the env-gated `pdiv_dep_probe` inflates the detector solve tallies). They are excluded from the equality of the
+  reproduction control and nothing else is. The seeded start perturbation (`HVEN_PDIV_X0_SEED`, a70c79e34) changes
+  the run's input, not a column: it is why the X members exist only on a diagnostic binary (D-2.4).
+- **`reach-r2`: what is frozen now.** The `.reach` side file carries exactly these names, spelled as here: `qp_solves`,
+  `old_cap_would_fire`, and the 14 process-wide sums `ctr.repair_order_snaps`, `ctr.drop_band_repicks`,
+  `ctr.ratio_band_ties`, `ctr.ratio_band_repicks`, `ctr.band_closing_repicks`, `ctr.band_pin_shift_admits`,
+  `ctr.band_flag_extra_passes`, `ctr.band_closing_passes`, `ctr.band_budget_exhausted`, `ctr.exchange_band_repicks`,
+  `ctr.exchange_leaver_residual_drops`, `ctr.perturb_activations`, `ctr.perturb_resets`, `ctr.perturb_resumes`
+  (the `HVEN_QPD_COUNTERS_FIELDS` of solver_counters.h at H, with the prefix `ctr.`; the model, bd3603a23, spells them
+  so). **A patch that forces an option is refused**: `build_arm.sh --diag` (I-1) refuses (rc 2, `DIAG-SCHEMA`) any
+  `reach-r2` patch whose text contains `HVEN_QPD_FORCE` (the model patch has it; r2 must not, because the arms carry
+  their options by build and a forcing variable would make a Q0 diagnostic row a different configuration).
+- **OPEN-1 (blocks the freeze; stated, not invented).** The per-site tally names of the `reach-r2` side file (the part
+  of the model patch's `kNames` that precedes the `ctr.` entries) cannot be known before the r2 patch exists: A0 and A2
+  move the sites the model names (for example the model's `r1a_flag_moves_lock` is N/A by construction under A2), and
+  I-8's reading of the four frozen killer-less sites (D-7 N-R) needs a map from each site to its tally names. They never
+  reach a row, so they do not touch the row schema above, but I-8 cannot be specified to its end without them. The
+  settler decides before the freeze commit, either (a) to have the r2 patch written first and its names added to this
+  table by a draft revision, or (b) to accept the stage-2 naming of those names from the patch, committed with I-8 as
+  `legs/reach/SITES.txt` before the first N-CAP row, mapping each of the four sites of P17 to its tally names. Neither
+  is decided here.
+- **A second requirement on the `reach-r2` patch, from the counts, not from a name.** N-R reads 26 pdiv cells ×
+  {H0, P, X1, X2} on `QP+reach-r2` (D-7, D-14 budget), and the X members exist only through the seed reader of
+  a70c79e34's `sqp_solver_handle.cpp` hunk. The r2 patch must therefore carry that hunk byte for byte; `build_arm.sh
+  --diag` compares the hunk against a70c79e34's (rc 2 `DIAG-SCHEMA` if absent or altered). If the settler prefers not
+  to, N-R's pdiv rows are H0 and P only (52 and 52 control rows) and D-7, D-14 are changed in a successor draft.
+
+**Allowed environment profiles (closed; nothing else is accepted).** A profile is the complete set of `HVEN_*`
+variables in the child process's environment, plus `MKL_NUM_THREADS=1` and `OMP_NUM_THREADS=1` always (D-6.1 R-PROTO).
+`<run>` is the run directory, `<task>` the task name of the task file. An empty value is spelled `NAME=` and is, for the
+two logging variables, inert: `pdiv::log()` and `pdiv_vec_file()` return null on an empty or unset variable (the same
+spelling the earlier reach runs used through `runcells2.py`'s `NAME=value` extra arguments).
+
+| profile id | run type | `HVEN_*` set, exactly | allowed on |
+|---|---|---|---|
+| `PROD-S` | every production row of a store leg (run_serial) | none | production arms |
+| `PROD-R` | every production row of a runcells2 run (G6's NLP5 cells; the canonical rows of a pdiv reproduction control) | `HVEN_PDIV_LOG=`, `HVEN_PDIV_VEC=` | production arms (the arms contain no pdiv code, so these are inert) |
+| `PDIV-DIAG` | `pdiv6` diagnostic run, members H0 and P | `HVEN_PDIV_LOG=<run>/<task>.diag`, `HVEN_PDIV_VEC=<run>/<task>.vec` | the six `pdiv6` ids |
+| `PDIV-DIAG-SEED-1`, `PDIV-DIAG-SEED-2` | `pdiv6` diagnostic run, member X1 (seed 1), member X2 (seed 2) | `PDIV-DIAG` plus `HVEN_PDIV_X0_SEED=1` or `=2` | the six `pdiv6` ids |
+| `PDIV-SEEDONLY-1`, `PDIV-SEEDONLY-2` | the seed-only control of X1, X2 (D-2.4) | `HVEN_PDIV_LOG=`, `HVEN_PDIV_VEC=`, `HVEN_PDIV_X0_SEED=1` or `=2` | the six `pdiv6` ids |
+| `REACH-ON` | `reach-r2` diagnostic run, corpus cells and pdiv members H0, P | `HVEN_PDIV_LOG=`, `HVEN_PDIV_VEC=`, `HVEN_QPD_REACH=<run>/<task>.reach` | `Q0+reach-r2`, `QP+reach-r2` |
+| `REACH-ON-SEED-1`, `REACH-ON-SEED-2` | `reach-r2` diagnostic run, pdiv members X1, X2 | `REACH-ON` plus `HVEN_PDIV_X0_SEED=1` or `=2` | `QP+reach-r2` |
+| `REACH-SEEDONLY-1`, `REACH-SEEDONLY-2` | the seed-only control of X1, X2 on `reach-r2` | `HVEN_PDIV_LOG=`, `HVEN_PDIV_VEC=`, `HVEN_PDIV_X0_SEED=1` or `=2` | `QP+reach-r2` |
+
+- **The seed is a function of the member, not a choice.** X1 runs under seed 1 and X2 under seed 2 (the `x0seed` column of
+  `tools/tasks_pdiv26.tsv`); H0 and P run with no seed variable. Any other seed value, any seed on an H0 or P member,
+  and no seed on an X member, is refused.
+- **Refused in every profile:** every `HVEN_*` variable not named in the profile's row, in particular
+  `HVEN_QPD_FORCE`, `HVEN_PDIV_QPDUMP`, `HVEN_PDIV_WSQ`, `HVEN_PDIV_WSMINOR`, `HVEN_PDIV_DUMPQ`, `HVEN_PDIV_DUMPSITE`
+  and `HVEN_PDIV_DUMPMAX` (the extra output and dump knobs of the pdiv patches). The task file's optional sixth column
+  (per-task `ENV=VAL`) must be empty, except the one entry `HVEN_QPD_REACH={OUT}/<task>.reach` of a `REACH-*ON*` task.
+- **Selection and record.** The profile is a function of (leg, binary, member): D-7 and this table fix it. I-25 chooses
+  it and builds the child environment from it, so a caller's environment contributes nothing (as for the thread
+  variables). It writes into `RUN.prov` `env_profile=<id>` and `env_hven=<the sorted NAME=value list actually
+  exported, after {OUT} substitution>`. A reader refuses (rc 2 `ENV-PROFILE`) a `RUN.prov` that lacks either field, whose
+  id is not allowed for the row's (leg, binary, member), or whose `env_hven` is not the exact expansion of its id.
+  Store files carry no environment field; their profile is `PROD-S`, recorded in the leg log's header line
+  `env.profile: PROD-S` (PROCESS-ATTESTED, D-11).
+- **Reproduction controls compare like with like.** A diagnostic row of profile P is compared, outside `diag_columns`,
+  only with the row of its control profile: `PDIV-DIAG` and `REACH-ON` rows with the canonical arm's `PROD-R` or
+  `PROD-S` rows; `*-SEED-n` rows with the `*-SEEDONLY-n` rows of the same binary.
+
 ### D-2.5 The landing base
 
 QB is frozen at the first row (D-2.1). **Landing.**
@@ -172,25 +254,51 @@ QB is frozen at the first row (D-2.1). **Landing.**
    declared test-only commit of D-9.3, if any). LAND (I-20) and I-27 (the test-only commit against the shipping
    commit) run; then CI.
 2. If origin/m8 has moved to M′ ≠ QB: I-27 runs for EVERY arm of D-2.2 (QB against M′; each QPD arm against its own
-   commits rebased onto M′). rc 0 for all seven, and then LAND (I-20) on the rebased shipping commit: the narrow
+   commits rebased onto M′), over its whole target list. rc 0 for all seven, and then LAND (I-20) on the rebased shipping commit: the narrow
    replay is accepted and the landing proceeds to CI. Any rc ≠ 0 (an object differs, or a rebase conflicts): nothing
    lands from this round. A successor declaration names M′ as its base and re-runs every decision-relevant leg.
 
-**The object-identity instrument (I-27, `legs/base_move_identity.sh`).** It uses the established `-ffile-prefix-map`
-method of the seam identity (I-24; the C658/C687 recipe):
+**The identity instrument (I-27, `legs/base_move_identity.sh`).** D-2.1 promises that everything decision-relevant is
+identical between the measured arm and the m8-based landing build. Identity of `libhven.a` alone does not deliver that: a
+public header that no library TU includes, or an inline function only an executable instantiates, changes what a consumer
+or an executable runs without changing one archive member. So I-27 compares three things, and all three must be
+identical. It uses the established `-ffile-prefix-map` method of the seam identity (I-24; the C658/C687 recipe):
 - Inputs: the arm name, the measured arm SHA (on QB), and M′.
 - It makes the m8-based arm tree: QB itself is replaced by M′; a QPD arm's commits above QB (the QPD commits and, for a
   band arm, the defaults commit) are rebased onto M′ with `git rebase --onto`. A conflict is rc 1, token
   `NOT-NARROW`.
 - It builds both trees with the `census_build.sh` recipe of D-2.3, each in its own empty directory, with the same
-  added flag `-ffile-prefix-map=<source root>=/hven-src` (and the same for the lane's source root), so that no
-  absolute path enters an object. It then builds the arm's lane executable against each install.
-- It compares, for each arm: the `ar t` member list of `libhven.a` (names and order); every archive member, byte for
-  byte; every object file of the lane executable's own target; and the lane's link line after the prefix mapping
-  (the external libraries are named by path and sha256 on both sides).
-- rc 0 iff all are identical. rc 1 `OBJECT-DIFFERS` on any difference, with the differing members listed. rc 2 on an
-  unresolvable SHA, a recipe or `-D` mismatch between the two builds, or a missing prefix-map flag in either build's
-  compile commands.
+  added flag `-ffile-prefix-map=<source root>=/hven-src` (and the same for each executable's own source root), so that no
+  absolute path enters an object. It installs both (`cmake --install`), and builds every executable of the target list
+  below against each install.
+- **(1) The library.** The `ar t` member list of `libhven.a` (names and order) and every archive member, byte for byte.
+- **(2) The normalized install tree.** The sorted list of relative paths under each install prefix, and every file
+  under it byte for byte: the flattened public headers (hven's own and the vendored Eigen and fmt), `hvenConfig.cmake`,
+  `hvenConfigVersion.cmake`, `hvenTargets*.cmake` and every other installed file. Before comparison each file has its
+  install prefix and each build's source root replaced by the fixed tokens `/hven-install` and `/hven-src`, and nothing
+  else is normalized. A path present on one side only, or a byte differing, is `INSTALL-DIFFERS`. This catches a header-only
+  change that leaves `libhven.a` identical.
+- **(3) Every decision-relevant executable.** For each executable of the target list: every object file of that
+  executable's own target, byte for byte, and its link line after the prefix mapping (each external library named by
+  path and sha256 on both sides). A difference is `OBJECT-DIFFERS`, naming the executable and the member.
+- **The target list is closed and read from the record, not chosen by the caller.** It is every executable that has a
+  line in BINARIES.txt, plus the SENS-Q grid and the GEN generator, which have no lane line:
+  | executable | built from | used by |
+  |---|---|---|
+  | the corpus lane (`hven_bench_cell` at the corpus harness sha, D-2.3), one per arm of D-2.2 | the arm's `declare` line | E-R, E-A, STAB, COMP, G6, V2 (cert leg), LAND |
+  | the i19 lane (pdiv-cell harness, D-2.3), one per arm that has canonical pdiv rows | the arm's `declare` line | the canonical rows of the pdiv reproduction controls (G1-B, N-R, EP) |
+  | the SENS-Q grid (`legs/grid/qp_dump_grid.cpp`, I-14), one per arm | the arm's grid tag line (D-2.3) | Q (V-QP) |
+  | the S-1 generator (`legs/gen/s1_generator.cpp`, I-16), for QB, Q0 and QP | the generator source | GEN (reported; listed so that the proof is complete, and a difference here is rc 1 like any other) |
+  | the eight diagnostic binaries of D-2.4 | the `diag` line: the patches applied, in order, to the rebased arm | N-CAP, N-R, G1-B, EP |
+  The test executables (`hven_tests` and the rest of ctest) are not in the list: no row of the round reads them, and
+  they are re-run on the landing head by the CI leg. Every other executable a leg uses is Python or shell and carries
+  its own blob check (R-SELF). I-27 enumerates the list from BINARIES.txt and refuses (rc 2, token `TARGET-UNLISTED`)
+  a BINARIES line or a built executable that this table does not name.
+- rc 0 iff (1), (2) and (3) are identical for every target. rc 1 `OBJECT-DIFFERS` or `INSTALL-DIFFERS` on any
+  difference, with the differing members or paths listed; rc 1 `NOT-NARROW` on a rebase conflict. rc 2 on an
+  unresolvable SHA, a recipe or `-D` mismatch between the two builds, a missing prefix-map flag in either build's compile
+  commands, or `TARGET-UNLISTED`. **Any difference, in any target, forces the successor / full-rerun branch above.** No
+  difference is classified as harmless by the instrument or by the caller.
 - These identity builds are proofs, not measured binaries: no row is ever produced from them.
 
 ## D-3 The two-stage freeze (standing rule; neither stage can be waived)
@@ -200,7 +308,8 @@ method of the seam identity (I-24; the C658/C687 recipe):
 - corpora, members, seeds, counts and populations (D-4);
 - every bar and condition (D-7, D-9);
 - the decision rule, its truth table and its familywise proof (D-9.3, D-9.8);
-- the diagnostic-binary record and the landing-base rule (D-2.4, D-2.5);
+- the diagnostic-binary record, its closed schema and allowed environment profiles, and the landing-base rule with its
+  install-tree and executable identity (D-2.4, D-2.4.1, D-2.5);
 - the STOP rules (D-12);
 - the SPEC of every instrument (D-6): inputs, outputs, rc semantics, fail-closed cases;
 - the rehearsal case list and the applicability matrix (D-13).
@@ -281,7 +390,7 @@ E-A per QPD arm: 4,284 + 138 = **4,422** cell-runs, plus 1,190 @t and 372 PILOT-
 | P10 | The polish-fix stale-face reach on QPD paths: 22 stale entries in 1,200,006 S-1 solves (6 variants, seeds 0..200,000), every one refused at stage 1, then stage 2 ran; 0 throws, 0 Debug asserts; seed 457563 stale only with bands on, kOptimal (C687) | **[off]** scratch counter, never committed, Debug | nothing; context for D-9.6 | none |
 | P11 | Seed 172210 ends kNumericalError in all six variants, on m8 and on QPD alike (C687) | **[off]** | GEN (D-9.6) | listed as observed |
 | P12 | The band-off risk figures of D-9.5 were measured at the search tree a91b1f74f, which is before R4, R7 and N4 | [off] | D-9.5 | stated, not re-derived |
-| P13 | The options dump of each corpus row (`options/<problem>-hven-sqp.txt`, whose sha256 is the row's `options_digest`, harness `runners/run_serial.py` `sha256_file(dump_path)`) prints the five `qp.degeneracy_*` values, one line each, in the `dump_options` format | [derived] (code-read: the five fields are in `HVEN_QP_OPTIONS_FIELDS`, include/hven/detail/qp/qp_options_fields.h at H, which `dump_options(const SqpOptions &)` renders; never observed on this harness) | R-MODE (D-6.1) | RESOLVED by observation (D-5.1) before the first corpus leg's stage-2 commit. Branch (a) the dump carries the five lines: R-MODE checks every row against digests computed INDEPENDENTLY from QB's dump and the declared option values (D-6.1 R-MODE). Branch (b) it does not: the expected digest cannot be computed independently of the arm's own rows, so branch (b) is a **STOP** for every corpus leg (a successor must supply another independent mode check). Unresolved: STOP |
+| P13 | The options dump of each corpus row (`options/<problem>-hven-sqp.txt`, whose sha256 is the row's `options_digest`, harness `runners/run_serial.py` `sha256_file(dump_path)`) prints the five `qp.degeneracy_*` values, one line each, in the `dump_options` format, and differs between options configurations k (D-6.1 R-MODE) exactly as their labels do | [derived] (code-read: the five fields are in `HVEN_QP_OPTIONS_FIELDS`, include/hven/detail/qp/qp_options_fields.h at H, which `dump_options(const SqpOptions &)` renders; never observed on this harness) | R-MODE (D-6.1) | RESOLVED by observation (D-5.1) before the first corpus leg's stage-2 commit. Branch (a) the dump carries the five lines: R-MODE checks every row, per options configuration k, against digests computed INDEPENDENTLY from QB's dump of that k and the declared option values (D-6.1 R-MODE). Branch (b) it does not: the expected digest cannot be computed independently of the arm's own rows, so branch (b) is a **STOP** for every corpus leg (a successor must supply another independent mode check). Unresolved: STOP |
 | P14 | The ens-lane store files carry `mkl.num_threads` / `run.corun.*` headers | [derived] (code-read: harness `runners/run_serial.py` at e80654847 writes `mkl.num_threads`, `run.mode` and, under `--corun-width`, the `run.corun.*` lines (lines 737-750, 812); never observed on an ens store) | D-11, R-PROTO | RESOLVED by observation (D-5.1). Branch (a) headers present: R-PROTO checks them (INSTRUMENT-CHECKED). Branch (b) absent: R-PROTO checks the runner log and box-lane hold lines instead (D-6.1); the thread count is then PROCESS-ATTESTED. Unresolved: STOP for the leg |
 | P15 | The S-1 generator source builds against the arm builds as a test-only target with no src change | [derived] | GEN | GEN STOPPED (reported leg; no decision depends on it) |
 | P16 | `make_arm_defaults.py`, the pdiv tools (`cmp.py`, `qpflip.py`, `harm.py`) and the S-1 generator (`scratch_s1.cpp`) exist only in git-ignored `.scratch/` trees. They are NOT durable | [process] | I-1, I-13, I-16 | committed verbatim at stage 2 with sha256 against the scratch copies |
@@ -300,7 +409,7 @@ that branch: the other branch's code path refuses to run (rc 2, token `PREMISE-B
 | premise | observation |
 |---|---|
 | P4 | The Q0 health cell's `counters-hven-sqp.csv` header, read against QB's. Resolved iff the difference is exactly the 14 `qpd.<f>` names. If not: STOP before any leg |
-| P13 | The options dump of one health cell per arm. Branch (a) iff every QPD arm's dump has exactly one line per `qp.degeneracy_*` field, with the arm's D-2.2 values, and QB's dump has none; branch (b) iff no dump has any such line. Branch (b) is a STOP (D-5). Anything else (some arms, some fields, wrong values): unresolved, STOP |
+| P13 | The options dump of one health cell per arm and per configuration class (default, `sqp-qn`, CAP at 1, CAP at 0.1, `@t`, an ensemble member, an evaluation member; D-6.1 R-MODE). Branch (a) iff every QPD arm's dump of every class has exactly one line per `qp.degeneracy_*` field, with the arm's D-2.2 values, and QB's dump of every class has none; branch (b) iff no dump has any such line. Branch (b) is a STOP (D-5). Anything else (some arms, some fields, wrong values): unresolved, STOP |
 | P14 | The headers of every health store file. Branch (a) iff every file carries `mkl.num_threads` and, for every co-run file, all the `run.corun.*` fields R-PROTO names (D-6.1); branch (b) iff none does. Mixed: unresolved, STOP |
 | P18 | One health cell per corpus harness (corpus lane; i19 lane) run co-run with a deliberately short wall (`budget_wall_s` 1 s on a cell known to need more), so it walls. Then `wall_rerun.sh` re-runs it alone under `box-lane --exclusive` with that same short wall, and again with the cell's normal wall. `wall_rerun.sh` writes each re-run to its own store `.scratch/qpd-store-rerun/<leg>/` plus a mapping line (arm, cell, member, co-run file, re-run file). Resolved iff I-3 reads both re-run rows with R-SCHEMA, R-PIN and R-PROV passing, maps each to exactly one co-run (arm, cell, member), classifies the short-wall re-run as a reproduced wall and the normal-wall re-run as a replacing row, and the co-run store is byte-unchanged. Otherwise: STOP |
 
@@ -333,13 +442,13 @@ Spec status words:
 | I-18 | `tools/power.py` (24f19fa29, blob 335aa1d63add…) + `legs/g6_run.sh` + `legs/g6_input_check.py` + `legs/stabe_r4.py` | G6 | power.py EXISTS (frozen before any row, selftest only); the other three SPEC |
 | I-19 | `legs/g1b_read.py` around `tools/band.py`, `tools/calib_extra.py`, `tools/g1_control.py` (qpd 846377366) | G1-B | wrapper SPEC; tools EXISTS |
 | I-20 | `legs/land_check.py` | LAND | SPEC |
-| I-21 | `legs/wall_rerun.sh` | every row-producing leg: G1-B, G6, E-R, E-A, N-CAP (diagnostic rows), N-R, STAB, COMP, EP | SPEC |
+| I-21 | `legs/wall_rerun.sh` | every row-producing leg: G1-B, G6, E-R, E-A, N-CAP (diagnostic rows), N-R, STAB, COMP, EP, LAND | SPEC |
 | I-22 | `legs/decide.py` | the decision | SPEC |
 | I-23 | `legs/lean_check.sh` | L-LEAN | SPEC |
 | I-24 | `legs/seam_identity.sh` | L-SEAM | SPEC (the C658/C687 recipe) |
-| I-25 | `legs/runcells_qpd.sh` (calls `tools/runcells2.py`, blob 64f99796bdab…) | G1-B, N-R, EP, G6 (NLP5 cells) | wrapper SPEC; runcells2 EXISTS |
+| I-25 | `legs/runcells_qpd.sh` (calls `tools/runcells2.py`, blob 64f99796bdab…) | G1-B, N-CAP (diagnostic rows), N-R, EP, G6 (NLP5 cells) | wrapper SPEC; runcells2 EXISTS |
 | I-26 | `legs/holdout_check.py` + the harness's `schema/holdout_guard.py` (blob d15c06df947d…, at the harness sha) | every leg that runs or reads a named problem (via I-2, I-25 and R-NAMES) | wrapper SPEC; holdout_guard EXISTS |
-| I-27 | `legs/base_move_identity.sh` | LAND (D-2.5) | SPEC (the I-24 `-ffile-prefix-map` method) |
+| I-27 | `legs/base_move_identity.sh` | LAND (D-2.5) | SPEC (the I-24 `-ffile-prefix-map` method; library, normalized install tree and every decision-relevant executable's objects and link line) |
 
 ### D-6.1 Rules every store and row reader applies (I-3 core; I-4, I-5, I-8, I-10..I-13, I-18 g6_input_check, I-19, I-20)
 
@@ -413,7 +522,8 @@ step that fails, with that step's rc. Every step prints its line first.
   carries `--exclusive`.
 - **runcells2 runs.** `RUN.prov` (written by I-25) must carry `mkl_num_threads=1`, `omp_num_threads=1`,
   `width=<4 co-run | 1 exclusive>`, `core_map=<cpu list>` (same core-map rule), `box_lane_log=<path>` and
-  `exclusive=<0|1>` consistent with the width.
+  `exclusive=<0|1>` consistent with the width, `env_profile=<id>` and `env_hven=<list>` (D-2.4.1: the closed profile
+  table; the id must be allowed for the row's leg, binary and member, and the list must be the exact expansion of the id).
 - **Store files, branch (b).** The leg's runner log must carry, for every store file, the harness's
   `run_serial: CO-RUN width 4 (…) core map …` line (co-run) and the hold line; the core-map rule applies to it. The
   thread count is then PROCESS-ATTESTED (D-11).
@@ -456,35 +566,76 @@ rule token.
   - `results.csv`: `wall_s`, `options_label`, `options_digest`;
   - `counters-hven-sqp.csv`: the 14 `qpd.*` columns, when one side is QB;
   - runcells2 `.row`: `hven_pin_sha`;
-  - in a diagnostic-vs-canonical reproduction control only: the `diag_columns` of the `diag` line (D-2.4), which
-    include the three r3 detector keys for `pdiv6`.
+  - in a diagnostic-vs-canonical reproduction control only: the `diag_columns` of the `diag` line (D-2.4), which are
+    the closed list of D-2.4.1: the three r3 detector keys for `pdiv6`, and no column at all for `reach-r2`.
 
   Each excluded column is checked by its own rule (R-MODE, R-PIN, N1). Counters and statuses compare exactly. Measure
   columns compare by R-MEASURE.
-- **R-MODE (independent expected digests; P13 branch (a) only).** The expected options dump of each arm is computed
-  from declared values, never from that arm's rows:
-  - E(QB) := QB's health-cell options dump, byte for byte (QB has no QPD option).
-  - E(Q0) := E(QB) with the five lines `qp.degeneracy_repair_key = false`, `qp.degeneracy_drop_band = false`,
+- **R-MODE (independent expected digests, per options configuration; P13 branch (a) only).** The expected options dump
+  of an arm is computed from declared values and QB's dumps, never from that arm's rows. **The unit is the options
+  configuration k, not the arm.** The populations mix configurations whose non-QPD option dumps differ: the default and
+  `sqp-qn` labels, the CAP corpora (`caller_step_limit` 1 and 0.1), the `trust_region_initial` perturbations of `@t`
+  and of the pdiv member P, and the ensemble members (whose labels carry `ens_member=`, `x0_perturb_rel=` and
+  `x0_perturb_seed=`, as `tools/tasks_nlp5_x.tsv` shows). One dump per arm would therefore be wrong for most rows.
+  - **k := (problem_set, problem, options_label)**, the three fields of the row, with `options_label` the full label
+    string as the row records it (base label and every `+key=value` override). Every dump, digest and expected text
+    below is keyed by (arm, k). The key never omits the member or the override.
+  - **E_QB(k)** := the options dump of a QB run of k, byte for byte (QB has no QPD option). Its source is QB's own rows:
+    every k that a QPD arm runs (E-A, @t, PILOT-62, STAB-E and complement at x101..x100+K, the pdiv cells) is also a k
+    of QB's E-R or G6 rows, so QB's own dump files are the independent source. A k that no QB row covers gets one QB
+    health run (dump only), recorded as such. QB's dump is never the dump of a QPD-arm row.
+  - **E_Q0(k)** := E_QB(k) with the five lines `qp.degeneracy_repair_key = false`, `qp.degeneracy_drop_band = false`,
     `qp.degeneracy_ratio_band = false`, `qp.degeneracy_exchange_band = false`, `qp.degeneracy_perturbation = false`
     inserted immediately after the `qp.hessian_known_convex` line, in that order (the order of `HVEN_QP_OPTIONS_FIELDS`
-    at H, include/hven/detail/qp/qp_options_fields.h). Each inserted line copies the key prefix, separator and
-    boolean spelling of that neighbouring `hessian_known_convex` line in E(QB), so nothing about the format is taken
-    from a QPD arm's own output.
-  - E(A) for a band arm := E(Q0) with exactly the lines of the options the arm enables (D-2.2) set to `true`.
-  - The expected digest is sha256 over the bytes of E(A) (the harness's `run_serial.sha256_file` algorithm, which is
-    what `options_digest` is). `OPTIONS-DIGESTS.txt` records E(A)'s sha256 per arm, computed by I-3's committed code
-    at stage 2 from QB's health dump alone.
-  - Stage-2 cross-check: Q0's and each band arm's health-cell dump equal E(Q0) and E(A) byte for byte. A difference
-    is a STOP for every corpus leg (the dump format or a default is not what the declaration says).
-  - Per row: `options_digest` = sha256(E(arm)), and the row's dump file hashes to it and equals E(arm) byte for byte.
-    Else rc 2, token `MODE`.
-  - Under P13 branch (b) no independent E(A) exists; that branch is a STOP (D-5), and R-MODE refuses to run in it.
+    at H, include/hven/detail/qp/qp_options_fields.h). Each inserted line copies the key prefix, separator and boolean
+    spelling of that neighbouring `hessian_known_convex` line in E_QB(k), so nothing about the format is taken from a
+    QPD arm's output. E_QB(k) must carry that line exactly once, else rc 2 `MODE`.
+  - **E_A(k)** for a band arm := E_Q0(k) with exactly the lines of the options the arm enables (D-2.2) set to `true`.
+    **E_A(k) differs from E_QB(k) in those five fields only**: every other line, including `trust_region_initial`,
+    `caller_step_limit`, the member keys and every non-QPD default, is copied from E_QB(k) for that same k.
+  - The expected digest is sha256 over the bytes of E_A(k) (the harness's `run_serial.sha256_file`, which is what
+    `options_digest` is).
+  - **The k-mapping is frozen before any QPD-arm row.** It is two committed files, written by I-3's committed code
+    (subcommand `optkeys`, the same blob as the reader, so the reader and the generator cannot differ):
+    - `legs/OPTIONS-KEYS.txt`: one line per k: the k-id (sha256 of the canonical string `problem_set|problem|options_label`),
+      the three fields, the sha256 of E_QB(k), and the path of the QB row or health run whose dump is the source.
+    - `legs/OPTIONS-DIGESTS.txt`: one line per (arm, k): arm, k-id, sha256 of E_arm(k), for the seven arms of D-2.2.
+    The expected dump texts are committed under `legs/optdumps/<arm>/<k-id>.txt`.
+  - **The k set is derived from the declared rosters, not from any row.** I-3 enumerates the k that D-4's populations and
+    the task files imply (`tu/i19_spec.json`, `tools/tasks_pdiv26.tsv`, `tools/tasks_nlp5_x.tsv`, `readings/stabe-cells-r4.txt`,
+    the @t and PILOT-62 label rules at the harness sha) and requires every one to have an E_QB(k) source. A k with no
+    source, a source dump that lacks the `hessian_known_convex` line, or two sources of one k with different bytes, is
+    rc 2 `MODE-KEY`. Mapping and stage-2 cross-check: **the mapping is committed (with I-3's rehearsal evidence)
+    before the first row of any QPD arm in any corpus leg**, which is D-14 step 9b; `preflight_leg.sh` (I-2) refuses
+    (rc 1) a QPD-arm corpus leg without it.
+  - **Stage-2 cross-check, per configuration class.** The health cell of each arm (D-13 pre-flight) is run for each
+    class of k that differs in a non-QPD option: default, `sqp-qn`, CAP at 1, CAP at 0.1, a `trust_region_initial`
+    perturbation (`@t`), an ensemble member x1 and an evaluation member x101. For a health k, E_QB(k) is QB's own health
+    dump of that k, and each arm's health dump equals E_Q0(k) or E_A(k) computed from it, byte for byte. A difference is a STOP for every corpus leg (the dump format or a default is not what the
+    declaration says).
+  - **Per row:** the row's k must be in OPTIONS-KEYS.txt (else rc 2 `MODE-KEY`); its `options_digest` must equal the
+    OPTIONS-DIGESTS.txt entry for (arm, k); and the row's dump file hashes to it and equals the committed E_arm(k)
+    byte for byte. Else rc 2, token `MODE`. A QPD arm's digest for another k, or another arm's digest for this k, is
+    `MODE`. For a QB row the check is that its dump equals the committed E_QB(k) and carries no `qp.degeneracy_*`
+    line. The one exception is a k that only QB runs (the null-seed members x201.. of QB'): it is listed in
+    OPTIONS-KEYS.txt with source `SELF`, and its row's check is that the dump carries no `qp.degeneracy_*` line and that
+    its digest is the sha256 of its own dump. No QPD arm runs such a k.
+  - Under P13 branch (b) no independent E_A(k) exists; that branch is a STOP (D-5), and R-MODE refuses to run in it.
+  - `.row` sets (runcells2): the same per-k rule applies to a `.row` key set that carries an options digest; whether
+    the harness's `.row` carries one is read from `COLUMNS-QB-row.txt` at stage 2, and where it does not, no R-MODE
+    claim is made for those rows beyond I-1's lexical screen and the arm's R-PIN.
 - **R-COUNT.** Unique cell keys per arm. The per-corpus count equals D-4's (REL-RES). RES key sets are equal across the
   arms compared; CNT key sets are governed by REL-CNT and are not compared across arms. A seed outside the leg's
   declared members (for example x301 or above) is rc 2. A malformed row (field count, non-integer counter, empty
   status) is rc 2.
 - **R-ERR (C617; a harness exit 0 is never read alone).**
-  - A void row (0 iterations and 0 f-evaluations) is rc 1.
+  - **Wall first.** The void and exception tests below apply only to rows whose `outcome` is not `dnf_wall` (and to
+    runcells2 `.row` files that are not the wall analogue defined below). A `dnf_wall` row has null measures and, when
+    the cell walled before its first iteration, zero iterations and zero f-evaluations: it is a wall, not a void row. It
+    is classified at R-WALL (step 8) and nowhere else, so it is never rc 1 `VOID` here. A wall row is also not an
+    `error` row, and is not counted in the 100%-error test. A replacing solo row (I-21) is a non-wall row and is
+    itself subject to the tests below. Rehearsed by case 46.
+  - A void row (0 iterations and 0 f-evaluations, outcome not `dnf_wall`) is rc 1.
   - A non-empty `solver_exceptions.csv` is rc 1.
   - An `outcome` outside {optimal, infeasible, dnf_budget, dnf_wall, error} is rc 2.
   - An `error` row with an empty or `null` status is rc 2.
@@ -514,7 +665,9 @@ rule token.
     across arms.
   - `--diag <diag_id>`: builds a diagnostic binary from its base arm's `declare` SHA and the committed patch files, and
     writes the `diag` line of D-2.4. rc 2 on an unknown id, a patch that does not apply, a patch blob not matching
-    its file, or flags differing from the base arm's.
+    its file, or flags differing from the base arm's. Also rc 2 `DIAG-SCHEMA`: `diag_columns` or `env_profiles` not
+    equal to the closed lists of D-2.4.1 for that id; a `reach-r2` patch containing `HVEN_QPD_FORCE` or lacking the
+    a70c79e34 seed hunk byte for byte.
 - **I-2 preflight_leg.sh.**
   - rc 0 iff all of these hold:
     - every instrument the leg names has an INSTRUMENTS line and a matching working-tree blob, with rehearsal evidence
@@ -523,11 +676,18 @@ rule token.
     - the harness checkout is at its declared SHA;
     - decoded `libpb.so` exists for every CUTEst problem of the leg's corpora;
     - I-26 returns rc 0 over every problem name of the leg's task lists;
-    - `legs/PREMISES-RESOLVED.txt` records the leg's premises as resolved, and P13 is in branch (a) for a corpus leg.
+    - `legs/PREMISES-RESOLVED.txt` records the leg's premises as resolved, and P13 is in branch (a) for a corpus leg;
+    - for a corpus leg of any QPD arm, `legs/OPTIONS-KEYS.txt`, `legs/OPTIONS-DIGESTS.txt` and `legs/optdumps/` are
+      committed, their blobs equal their INSTRUMENTS.txt lines, and every k of the leg's task lists is in them
+      (D-6.1 R-MODE).
   - rc 1 otherwise. rc 2 on an unknown leg or a missing INSTRUMENTS.txt.
 - **I-3 qpd_store_check.py.**
   - Inputs: store root, arms, corpora with counts.
   - Applies D-6.1. Writes `manifest-<leg>.json` (files, sha256, classification of every (cell, member)).
+  - Subcommand `optkeys`: generates `legs/OPTIONS-KEYS.txt`, `legs/OPTIONS-DIGESTS.txt` and `legs/optdumps/` (D-6.1
+    R-MODE) from QB's dumps and the declared option values, deriving the k set from the rosters. It is the same blob as
+    the reader, so the generator and the checker cannot differ. rc 2 `MODE-KEY` on a k without a QB dump, a duplicate k
+    with differing bytes, or a QB dump without exactly one `qp.hessian_known_convex` line.
   - rc as D-6.1. Every reader of the leg re-runs it in-process (qpdcore). It also runs standalone before I-9 and
     before power.py.
 - **I-4 n_cap.py (N-CAP). Scope: member 0 of the four corpora, and nothing else (D-9.4).**
@@ -647,6 +807,13 @@ rule token.
   exactly (outside `hven_pin_sha`, `options_digest`, `options_label`, `wall_s`; measures by R-MEASURE), else rc 1. When
   origin/m8 has moved (D-2.5 case 2), it refuses to run (rc 2, token `NO-OBJECT-PROOF`) unless I-27's rc-0 records for
   all seven arms are committed. rc 2 per D-6.1.
+  - **LAND is a row-producing leg and has walls.** Its 760 landing-head rows are produced co-run under D-11 (R-PROTO
+    applies to them) and a cell can wall. Each (cell) of the comparison is classified by R-WALL (D-6.1) with the I-21
+    mapping applied: a one-arm wall is a DIFF, re-run alone (I-21) before it is called anything; a landing-head wall
+    reproduced alone where the shipping arm's row reached a status is a DEVIATION, which is rc 1 here (nothing ships,
+    STOP 12); a cell walled on both sides is NOT-REACHED, listed on a `LAND-NOT-REACHED` line and excluded from the
+    comparison (it adds no evidence and removes none). Non-vacuity: compared cells per corpus > 0, else rc 3. The
+    per-leg walls budget of D-8 applies.
 - **I-21 wall_rerun.sh.**
   - Re-runs each DIFF (arm, cell, member) alone under `box-lane --exclusive` with the leg's own wall, and records the
     run, the hold lines and the row, in the re-run store and mapping file of D-5.1 (P18). The co-run store is never
@@ -661,7 +828,7 @@ rule token.
   `NOTHING`, `STOP <reason>`. `<arms>` lists the arms in the fixed order QmA, QmB, QmC, QmD. There is no `CONFIRM`
   token (D-9.8).
   - `RUN-COMP`, `SETTLER`, `STOP` are terminal for the invocation: nothing else is evaluated after them. After
-    `RUN-COMP` the COMP leg runs the listed arms in the listed order, and decide.py is invoked again on the same
+    `SETTLER` nothing ships under this declaration (D-9.3). After `RUN-COMP` the COMP leg runs the listed arms in the listed order, and decide.py is invoked again on the same
     verdicts plus the new complement verdicts.
   - rc 0 = an outcome.
   - rc 2 = a missing verdict JSON, a JSON whose producer blob is not in INSTRUMENTS.txt, a JSON for a different arm
@@ -680,8 +847,15 @@ rule token.
     `legs/TOPOLOGY.txt`.
   - It sets `MKL_NUM_THREADS=1` and `OMP_NUM_THREADS=1` itself, overriding the caller's environment, and pins one
     `runcells2.py` process per chosen CPU with `taskset`.
-  - Writes `RUN.prov` with the fields R-PROTO requires (D-6.1), plus the R-PROV fields and the pin.
-  - rc 0 = run complete. rc 2 = any pre-launch check failing (tokens `BINARIES`, `HOLDOUT`, `WIDTH`, `HOLD`, `PINNING`).
+  - **Environment profile (D-2.4.1).** It chooses the profile id from (leg, binary, member), builds the child
+    environment from the id (the `HVEN_PDIV_LOG=` and `HVEN_PDIV_VEC=` empty spellings are passed as `runcells2.py`
+    extra arguments; a seed and `HVEN_QPD_REACH` come from the task file), and takes nothing from the caller's
+    environment. It refuses before launch (rc 2, token `ENV-PROFILE`) a task file whose seed column disagrees with the
+    member, a non-empty sixth column other than the one reach entry, and any `HVEN_*` variable outside the profile.
+  - Writes `RUN.prov` with the fields R-PROTO requires (D-6.1, including `env_profile` and `env_hven`), plus the R-PROV
+    fields and the pin.
+  - rc 0 = run complete. rc 2 = any pre-launch check failing (tokens `BINARIES`, `HOLDOUT`, `WIDTH`, `HOLD`, `PINNING`,
+    `ENV-PROFILE`).
 - **I-26 holdout_check.py.**
   - Inputs: a list of (set, problem) pairs, or a task file or store.
   - For each name it applies the harness's own split lookup (`tu/i19_run.py` `split_of`, imported from the harness at
@@ -690,7 +864,7 @@ rule token.
     the `sd` names (that guard covers the small-dense set only, by its own docstring).
   - rc 0 iff every name is TRAIN. rc 2 (token `HOLDOUT`) on any HOLDOUT or unknown name, a pin that fails
     `--verify`, or `holdout_guard.py` rc 3.
-- **I-27 base_move_identity.sh.** As D-2.5. rc 0 identical; rc 1 `OBJECT-DIFFERS` or `NOT-NARROW`; rc 2 per D-2.5.
+- **I-27 base_move_identity.sh.** As D-2.5. rc 0 identical in library, install tree and every target; rc 1 `OBJECT-DIFFERS`, `INSTALL-DIFFERS` or `NOT-NARROW`; rc 2 per D-2.5 (including `TARGET-UNLISTED`).
 
 ## D-7 Legs and bars
 
@@ -703,7 +877,7 @@ rule token.
 | **G1-B** | calibration at QB (PREFREEZE-GATES-r4 r4-2) | every constant stands | I-19, I-21, I-25, I-26 |
 | **G6** | QB's 41 evaluation members (r4-3) | K chosen, or EXPLORATORY | I-18, I-21, I-25, I-26 |
 | **E-R** | QB E-A (members 0, x1..x5; NLP-46 0, x1, x2; @t; PILOT-62), then the baseline certificate leg, then `ens.py freeze` ×2 (TRAIN/CAP, NLP-46) | full counts; freeze files committed before any QPD-arm row; **a false certificate on any QB row is a STOP** (a baseline defect; it blocks QPD until dispositioned) | I-3, I-9, I-15, I-21, I-26 |
-| **N-CAP** | Q0 vs QB, member 0 ONLY, four corpora; the `Q0+reach-r2` diagnostic rows (D-2.4) | I-4 (a)-(d), scoped to member 0 (D-9.4) | I-4, I-8, I-21, I-26 |
+| **N-CAP** | Q0 vs QB, member 0 ONLY, four corpora; the `Q0+reach-r2` diagnostic rows (D-2.4) | I-4 (a)-(d), scoped to member 0 (D-9.4) | I-4, I-8, I-21, I-25, I-26 |
 | **N0 / N1** | each band arm vs Q0, member 0, four corpora | I-5 | I-5 |
 | **N-R** | the reach diagnostic (`QP+reach-r2`, D-2.4) at QP: member 0 of the four corpora + the 26 pdiv cells | every killer-less site REACHED (S-1 ruling C620). **Frozen killer-less sites (P17):** (1) R1a ride ratio test, with the ride band_commit and the declined-ride full_step argument; (2) R1a set-aside restore carrying a re-pick note, and a closing commit after it; (3) R1a PassOverScan band and its budget guard (unit killers only); (4) R1c select_exchange band at the refused-blocker site (unit killers only). QPD-P's restore sites are not read: QPD-P is not measured this round | I-8, I-21, I-25, I-26 |
 | **E-A** | each QPD arm's E-A (as E-R), then its certificate leg | inputs to D-9.2 | I-3, I-9, I-15, I-21, I-26 |
@@ -712,7 +886,7 @@ rule token.
 | **COMP** | complement at K: QP first; a leave-one-out arm only when decide.py prints `RUN-COMP` naming it (D-9.3), in the listed order | G-STAB-C | I-3, I-12, I-21, I-26 |
 | **EP** | endpoint (I-13), on the `<arm>+pdiv6` diagnostic binaries (D-2.4) | J2 inputs | I-13, I-21, I-25, I-26 |
 | **GEN** | the S-1 generator (I-16) | REPORTED; no bar. Mechanical: 0 throws | I-16 |
-| **LAND** | POST-selection, after decide.py prints `SHIP-*` (never an input to it): the landing head per D-2.5 (the shipping commit on QB; or, if origin/m8 moved, that commit rebased onto M′ after I-27 passes for all seven arms) vs the shipping arm's member-0 rows | identical (I-20) and, when m8 moved, I-27 rc 0 for every arm; else nothing ships and STOP | I-20, I-27 |
+| **LAND** | POST-selection, after decide.py prints `SHIP-*` (never an input to it): the landing head per D-2.5 (the shipping commit on QB; or, if origin/m8 moved, that commit rebased onto M′ after I-27 passes for all seven arms) vs the shipping arm's member-0 rows. Row-producing: co-run per D-11, walls per D-8 | identical (I-20) and, when m8 moved, I-27 rc 0 for every arm; else nothing ships and STOP | I-20, I-21, I-26, I-27 |
 | **CI** | landing PR | I-17 | I-17 |
 
 ## D-8 dnf_wall rule and walls budget
@@ -810,7 +984,7 @@ N. Every combination of inputs therefore maps to exactly one row, and every row 
 | T6 | PRE ∧ ¬EXPL ∧ ¬g ∧ ¬N | `NOTHING` | NO-BAND → rule 4 |
 | T7 | B ∧ Need ≠ ∅ | `RUN-COMP <Need, in order>` | terminal for the invocation; COMP runs the listed arms in order, then decide.py is invoked again |
 | T8 | B ∧ Need = ∅ ∧ \|Qual\| = 1 | `SHIP-Qm<X>` for the one X ∈ Qual | rules 2/3 |
-| T9 | B ∧ Need = ∅ ∧ \|Qual\| ≥ 2 | `SETTLER interaction <Qual, in order>` | terminal; rule 4 is NOT applied |
+| T9 | B ∧ Need = ∅ ∧ \|Qual\| ≥ 2 | `SETTLER interaction <Qual, in order>` | terminal; nothing ships under this declaration, and rule 4 is NOT applied. A choice among the printed Qual needs a successor declaration (below) |
 | T10 | B ∧ Need = ∅ ∧ Qual = ∅ ∧ N | `SHIP-CAP` | NO-BAND → rule 4 |
 | T11 | B ∧ Need = ∅ ∧ Qual = ∅ ∧ ¬N | `NOTHING` | NO-BAND → rule 4 |
 
@@ -829,8 +1003,12 @@ N. Every combination of inputs therefore maps to exactly one row, and every row 
 - **Terminal states.** `RUN-COMP`, `SETTLER`, `STOP`, and each `SHIP-*` and `NOTHING`, end the invocation. **Rule 4
   (T2, T3, T5, T6, T10, T11) is reached only from a terminal no-band-candidate state** (EXPLORATORY, a closed gate, or
   an empty Qual with Need empty). It is never reached from T9: under `SETTLER` no band arm and no cap ships by this
-  file. A settler ruling after T9 may ship only an arm in the printed Qual (the familywise bound, D-9.8, covers exactly
-  that choice); shipping anything else, the cap included, needs a successor.
+  file.
+- **T9 cannot ship within this declaration (ruling, 2026-11-30).** No settler ruling after T9 ships anything under
+  this file: not an arm of the printed Qual, not the cap. A settler's choice among Qual requires a **successor
+  declaration** that is committed before any LAND row, names the one chosen arm, states its own familywise argument
+  (this declaration's bound, D-9.8, claims nothing for that choice), and re-runs LAND, I-27 and CI under that arm's
+  commits. It re-runs no decision-relevant leg, because the choice reads no new row. Until it is frozen, nothing lands.
 - **No gray zone.** An arm with p ∈ (0.0125, 0.05] fails G⁻_X and is not a candidate. There is no confirmation leg and
   no `CONFIRM` token (D-9.8).
 - **Re-invocation after `RUN-COMP`.** The second invocation reads the same verdicts plus the new complement verdicts.
@@ -852,7 +1030,7 @@ in a member N-CAP does not examine, still counts in S1, S2, R1, V2 and G-STAB-1 
   identity, which such a commit cannot have against Q0).
 - Landing base and narrow replay: D-2.5.
 - Test-only adjustments needed by flipped defaults are one declared test-only commit: no src/include change, checked
-  lexically (necessary, not sufficient) and then by I-27 against the shipping commit (every linked object identical).
+  lexically (necessary, not sufficient) and then by I-27 against the shipping commit (library, install tree, and every target's objects and link line identical).
 - QPD-P is not an arm. It ships only as the dormant, default-off option inside a shipped commit.
 - A LAND, I-27 or CI failure after a `SHIP-*` token means nothing ships: STOP.
 
@@ -986,11 +1164,14 @@ every a (P19, [assumption]). A **false ship** is the shipping of any arm A whose
 
 **The ship paths and their necessary conditions** (from D-9.3; every other condition of a path only shrinks it):
 - QP ships only at T4, which requires G, hence g: **p_QP ≤ 0.05**.
-- C − X ships only at T8, or by a settler ruling after T9 restricted to Qual. Both require X ∈ Qual ⊆ Cand ⊆ B, so they
-  require g (**p_QP ≤ 0.05**, the gate) and G⁻_X, hence **p_{C−X} ≤ 0.0125**.
+- C − X ships only at T8. (A settler's choice after T9 is not a path of this declaration: it needs a successor
+  declaration, D-9.3, and its error control is that successor's to state.) T8 requires X ∈ Qual ⊆ Cand ⊆ B, so it
+  requires g (**p_QP ≤ 0.05**, the gate) and G⁻_X, hence **p_{C−X} ≤ 0.0125**.
 - Rule 4 (`SHIP-CAP`, `NOTHING`) ships no band arm and makes no improvement claim; it is outside the family (below).
 - There is no other path: the gray-zone confirmation of r2 is removed, so no arm with p_{C−X} > 0.0125 can ship, and no
-  second set of rows is ever tested.
+  second set of rows is ever tested. The ship paths are T4 and T8, two; r3's third (a settler ruling after T9) is
+  removed (D-9.3), and the proof below holds with one fewer path: it never used that path's extra condition, and
+  removing a path can only lower the probability of a false ship.
 - Re-invocation after `RUN-COMP` re-reads the same p-values (no STAB-E row is added after the first invocation, D-9.3),
   so the procedure tests each H_A exactly once.
 
@@ -1006,7 +1187,7 @@ every a (P19, [assumption]). A **false ship** is the shipping of any arm A whose
 
 **Why the gate's logical condition actually holds for this rule.** The serial argument needs exactly one thing: no
 leave-one-out arm can ship unless H_QP was rejected at 0.05. In D-9.3 that is structural: the region B, which contains
-every leave-one-out ship (T8, and the settler's choice after T9), is defined with g as a conjunct, and the closed-gate
+every leave-one-out ship (T8, the only one), is defined with g as a conjunct, and the closed-gate
 rows T5/T6 go to rule 4. The gate is the statistical rejection of H_QP (p_QP ≤ 0.05), not "QP passes GATES": a C − X may
 ship when QP fails another bar (S1, G-STAB-C, …) or a JUST, as long as H_QP was rejected. That is what the proof uses,
 and it is all the proof uses.
@@ -1087,8 +1268,8 @@ Classical.choice and Quot.sound (L-LEAN re-checks this).
 
 | condition | status | checker or attestation |
 |---|---|---|
-| Counter legs (E-R, E-A, STAB, COMP, N-CAP diagnostic rows, N-R, EP, G1-B, G6): one process per pinned PHYSICAL core of one 4-core box lane, SMT siblings idle, `MKL_NUM_THREADS=1 OMP_NUM_THREADS=1`; counters, statuses, objectives asserted (measures by R-MEASURE); wall-clock informational, never quoted | Store files: per P14's resolved branch (D-5.1): (a) threads, width and pinning INSTRUMENT-CHECKED by R-PROTO (D-6.1); (b) width and pinning INSTRUMENT-CHECKED by R-PROTO against the runner log and hold lines, threads PROCESS-ATTESTED. runcells2 runs: INSTRUMENT-CHECKED by R-PROTO on I-25's `RUN.prov` (I-25 sets the thread variables itself and is rehearsed, D-13) | R-PROTO; runner logs; box-lane hold lines; `legs/TOPOLOGY.txt` |
-| NLP-46's 10 declared solo problems, and every DIFF re-run, under `box-lane --exclusive`, sliced in 60-90 min resumable holds | PROCESS-ATTESTED; I-21 refuses a re-run with no exclusive hold in its log | I-21 |
+| Counter legs (E-R, E-A, STAB, COMP, N-CAP diagnostic rows, N-R, EP, G1-B, G6, LAND): one process per pinned PHYSICAL core of one 4-core box lane, SMT siblings idle, `MKL_NUM_THREADS=1 OMP_NUM_THREADS=1`; counters, statuses, objectives asserted (measures by R-MEASURE); wall-clock informational, never quoted | Store files: per P14's resolved branch (D-5.1): (a) threads, width and pinning INSTRUMENT-CHECKED by R-PROTO (D-6.1); (b) width and pinning INSTRUMENT-CHECKED by R-PROTO against the runner log and hold lines, threads PROCESS-ATTESTED. runcells2 runs: INSTRUMENT-CHECKED by R-PROTO on I-25's `RUN.prov` (I-25 sets the thread variables itself and is rehearsed, D-13) | R-PROTO; runner logs; box-lane hold lines; `legs/TOPOLOGY.txt` |
+| NLP-46's 10 declared solo problems (E-R, E-A and LAND alike), and every DIFF re-run, under `box-lane --exclusive`, sliced in 60-90 min resumable holds | PROCESS-ATTESTED; I-21 refuses a re-run with no exclusive hold in its log | I-21 |
 | No wall-asserting leg exists in this round; no timing claim is made | by construction | — |
 | Build recipe and flags identical across arms | INSTRUMENT-CHECKED against BINARIES (R-PIN); the record itself PROCESS-ATTESTED | I-1, I-3 |
 | Fresh store; no row older than its instrument | INSTRUMENT-CHECKED | arm runner refusal; R-PROV |
@@ -1109,7 +1290,7 @@ Classical.choice and Quot.sound (L-LEAN re-checks this).
 9. The walls budget exceeded (D-8).
 10. P4 refuted or unresolved (STOP before any leg); P13 in branch (b) or unresolved (STOP for every corpus leg); P14 or
     P18 unresolved at a leg's stage 2 (STOP for that leg); a health-cell options dump differing from its independent
-    expected text E(A) (D-6.1 R-MODE); or any other premise of D-5 whose "if false" column says STOP.
+    expected text E_A(k) (D-6.1 R-MODE), or a `MODE-KEY` miss in the k-mapping; or any other premise of D-5 whose "if false" column says STOP.
 11. A leg whose instruments are not committed and rehearsed (`preflight_leg.sh` rc ≠ 0).
 12. LAND, I-27 or CI failing after a `SHIP-*` outcome.
 13. origin/m8 moving between the pin event and the first row without D-2.1's re-pin. After the first row, an m8 move
@@ -1118,21 +1299,23 @@ Classical.choice and Quot.sound (L-LEAN re-checks this).
 14. An instrument changed after its leg's first row: the leg's rows are void.
 15. A harness exit 0 read as success without R-ERR and R-COUNT.
 16. A HOLDOUT or unknown problem name in any leg's task list, store or `.row` set (I-26).
-17. A diagnostic row read as a production row, or a production SHA stamped on a diagnostic binary's row (D-2.4).
+17. A diagnostic row read as a production row, or a production SHA stamped on a diagnostic binary's row (D-2.4); a `diag_columns` or `env_profiles` outside the closed lists of D-2.4.1 (`DIAG-SCHEMA`); a run whose environment is not the exact expansion of an allowed profile (`ENV-PROFILE`).
 
 ## D-13 Rehearsal (stage 2; rows health-only and discarded)
 
 **Pre-flight, at the start of stage 2.** Its rows are health rows, discarded, never read by a leg.
 - Decoded instances present, with the manifest equal.
 - Every arm built and its BINARIES line written.
-- One health cell per arm and corpus.
+- One health cell per arm and corpus, and, for the options-dump check, one per arm and per configuration class of
+  D-6.1 R-MODE (default, `sqp-qn`, CAP at 1, CAP at 0.1, `@t`, an ensemble member x1, an evaluation member x101).
 - One SENS-Q row per arm.
 - One runcells2 row per arm (i19).
 - One GEN seed per variant.
 - One diagnostic health row per `diag` id (D-2.4).
-- From these: `COLUMNS-QB-<kind>.txt`, `legs/MEASURE-COLUMNS.txt` (R-MEASURE), the expected dumps E(A) and
-  `OPTIONS-DIGESTS.txt` computed from QB's dump alone (R-MODE) and the byte cross-check of every arm's health dump
-  against E(A), the runcells2 key set, the two `DIAG-COLUMNS.txt` files, `legs/TOPOLOGY.txt` (sysfs), and the
+- From these: `COLUMNS-QB-<kind>.txt`, `legs/MEASURE-COLUMNS.txt` (R-MEASURE), the expected dumps E_A(k) of the health
+  classes computed from QB's health dump of the same k alone (R-MODE) and the byte cross-check of every arm's health
+  dump against E_A(k). The full k-mapping (`legs/OPTIONS-KEYS.txt`, `legs/OPTIONS-DIGESTS.txt`, `legs/optdumps/`) is
+  produced after E-R and G6, at D-14 step 9b, and committed before any QPD-arm row, the runcells2 key set, the two `DIAG-COLUMNS.txt` files, `legs/TOPOLOGY.txt` (sysfs), and the
   resolution of P4, P13, P14 and P18 (D-5.1, `legs/PREMISES-RESOLVED.txt`). If P4 fails, or P13 resolves to branch
   (b), that is STOP 10 before any corpus leg.
 
@@ -1247,11 +1430,11 @@ Scratch worktrees are not inputs.
 36. **HOLDOUT**: (a) a task file with `hs001` (HOLDOUT in `sets/split-v1.json`); (b) a store with a row for a HOLDOUT
     name; (c) an unknown name; (d) `sets/split-v1.json` altered so that `split.py --verify` fails; (e) a small-dense
     HOLDOUT name (`holdout_guard.py` rc 3).
-37. **Walls, for every row-producing leg** (G1-B, G6, E-R, E-A, N-CAP diagnostic rows, N-R, STAB, COMP, EP), on a
-    synthetic store or `.row` set of that leg's shape: (a) a one-arm wall with no re-run record; (b) the same with a
+37. **Walls, for every row-producing leg** (G1-B, G6, E-R, E-A, N-CAP diagnostic rows, N-R, STAB, COMP, EP, LAND), on a
+    synthetic store or `.row` set of that leg's shape (LAND's shape is the landing head's member-0 rows against the shipping arm's): (a) a one-arm wall with no re-run record; (b) the same with a
     replacing solo record; (c) the same with a reproduced-wall record. Expected: (a) rc 1 DIFF (G6: rc 2
     `WALL-NORERUN`); (b) rc 0, output equal to that of the store with the solo row in place; (c) rc 0 with the
-    `DEVIATION` line and class F for the walling arm (G6: class F). For runcells2 legs the wall is a `.row` without
+    `DEVIATION` line and class F for the walling arm (G6: class F; LAND: rc 1, STOP 12, because the landing head walls where the measured arm reached). LAND also rehearses (d) a cell walled on both sides: rc 0, listed on `LAND-NOT-REACHED`, and the output equals that of the store with the pair removed. For runcells2 legs the wall is a `.row` without
     `CELL_END` plus a timeout record; the same `.row` without a timeout record is rc 1 (crash), not a wall.
 38. **Relational schema and measure gate** (D-6.1): (a) a counters row for a `dnf_wall` key: rc 2 `REL-CNT-EXTRA`;
     (b) a reached key without its counters row: rc 2 `REL-CNT-MISSING`; (c) a one-arm wall whose other arm carries a
@@ -1271,7 +1454,7 @@ Scratch worktrees are not inputs.
     (QmB built as rk + eb only), and every row's `options_digest` is the sha256 of its own dump (internally
     consistent): R-MODE rc 2 `MODE`, and I-1's lexical screen passes it (rc 0, showing that the screen is not
     sufficient); (b) an arm commit that also flips `independent_working_set`, digest internally consistent: R-MODE
-    rc 2, I-1 rc 1; (c) a Q0 health dump that differs from E(Q0) in one non-degeneracy line: the stage-2 cross-check
+    rc 2, I-1 rc 1; (c) a Q0 health dump that differs from E_Q0(k) in one non-degeneracy line: the stage-2 cross-check
     fails (rc 2, STOP 10); (d) health dumps without any `qp.degeneracy_*` line (branch b): R-MODE refuses
     (`PREMISE-BRANCH`, rc 2) and preflight fails (rc 1).
 41. **Base-move identity** (I-27): (a) the same SHA built twice in two directories: rc 0; (b) QB against QB + a
@@ -1279,7 +1462,16 @@ Scratch worktrees are not inputs.
     changed in a public header that only the lane's TU instantiates: rc 1 (the lane objects are covered); (e) a new
     src TU (an extra archive member): rc 1; (f) a rebase conflict: rc 1 `NOT-NARROW`; (g) one build without
     `-ffile-prefix-map`: rc 2; (h) an unresolvable SHA or unknown arm: rc 2; (i) a test-only commit (tests/ only): rc 0;
-    (j) LAND (I-20) invoked with origin/m8 moved and no I-27 records: rc 2 `NO-OBJECT-PROOF`.
+    (j) LAND (I-20) invoked with origin/m8 moved and no I-27 records: rc 2 `NO-OBJECT-PROOF`; **(k) a header-only
+    change that leaves `libhven.a` byte-identical (an installed public header edited in a comment, and, separately, a
+    new installed header that no library TU includes): rc 1 `INSTALL-DIFFERS`, with every archive member identical and
+    every executable object identical (this is the case the library-only comparison passed); (l) a change in
+    `legs/grid/qp_dump_grid.cpp` only: rc 1 `OBJECT-DIFFERS` naming the SENS-Q grid, library and lane identical;
+    (m) a link-line-only difference on one executable (a different external library sha256 for the lane), objects
+    identical: rc 1 `OBJECT-DIFFERS`; (n) a diagnostic binary whose derived objects differ (a patch applied to a base
+    whose `walk_engine.cpp` moved) while the base arm's objects are identical: rc 1 `OBJECT-DIFFERS` naming the
+    `diag_id`; (o) a BINARIES line for an executable that the target table of D-2.5 does not name: rc 2
+    `TARGET-UNLISTED`.**
 42. **decide, every truth-table row** (D-9.3), each a committed synthetic verdict set with its expected line:
     - T1: (i) NULL rejects; (ii) N-CAP failed; (iii) QP's COMP verdict missing: `STOP … [T1]`.
     - T2: G6 EXPLORATORY, N true, QP otherwise passing everything: `SHIP-CAP [T2]` (not `SHIP-QP`).
@@ -1296,7 +1488,7 @@ Scratch worktrees are not inputs.
       `SHIP-QmB [T8]`.
     - T8 (ii): g, QP fails G-STAB-C, J_all, only QmD passes GATES⁻ and its complement: `SHIP-QmD [T8]`.
     - T9, simultaneous qualifiers: as T7 (ii) with both complements present and passing, N true:
-      `SETTLER interaction QmA QmC [T9]` (rule 4 not applied although N holds).
+      `SETTLER interaction QmA QmC [T9]` (rule 4 not applied although N holds; nothing ships under this declaration).
     - T10 (i), the formerly unmapped case: G, JUST(R1b) fails, QmB fails S2: `SHIP-CAP [T10]`.
     - T10 (ii): G, JUST(R1b) fails, GATES⁻(QmB) holds, QmB's complement fails G-STAB-C: `SHIP-CAP [T10]`.
     - T10 (iii): g, JUST fails for R1a and R1b, every leave-one-out arm otherwise passing: `SHIP-CAP [T10]`.
@@ -1304,6 +1496,43 @@ Scratch worktrees are not inputs.
       `CONFIRM`.
     - T11: T10 (i) with N false: `NOTHING [T11]`.
     - Determinism: the T9 set with its verdict JSONs supplied in another order prints the same line.
+43. **R-MODE per options configuration** (D-6.1; P13 branch (a)). Committed synthetic dumps for five configurations of
+    one problem (default, `sqp-qn`, CAP at 1, CAP at 0.1, and a `trust_region_initial` perturbation `@t`), with QB
+    dumps that differ from one another in non-QPD lines, and an `OPTIONS-KEYS.txt` / `OPTIONS-DIGESTS.txt` generated
+    from them by I-3 `optkeys`. (a) the clean store, QP and Q0 rows for every configuration: rc 0, and each row's dump
+    differs from QB's dump of the same k in the five QPD lines only; (b) a QP row on the `sqp-qn` cell carrying the
+    digest of the default cell's E_QP (a one-dump-per-arm error): rc 2 `MODE`; (c) the same on a CAP cell and on an `@t`
+    cell: rc 2 `MODE`; (d) an `@t` row whose dump has a different `trust_region_initial` line from E_QB(k), digest
+    internally consistent: rc 2 `MODE`; (e) a row whose k is not in OPTIONS-KEYS.txt: rc 2 `MODE-KEY`; (f) `optkeys`
+    given a k with no QB dump, and a QB dump without the `hessian_known_convex` line: rc 2 `MODE-KEY`; (g) the
+    stage-2 per-class cross-check with a QmB health dump on the CAP class only that differs from E_QmB(k) in one
+    non-degeneracy line: rc 2, STOP 10; (h) a QPD-arm corpus leg's preflight without the committed mapping: rc 1;
+    (i) a QB null-seed row (source `SELF`) with a `qp.degeneracy_*` line: rc 2 `MODE`.
+44. **Diagnostic schema closure** (D-2.4.1): (a) a `diag` line whose `diag_columns` contains a production column
+    (`status`, `outcome`, `factorizations`, `qp_numerical_exits`, or `qpd.drop_band_repicks`): rc 2 `DIAG-SCHEMA`, at
+    `build_arm.sh --diag` and at every diagnostic reader; (b) a `diag` line whose `diag_columns` is the closed list
+    plus one more key (`side.backend_solves`): rc 2; (c) a `reach-r2` line with a non-empty `diag_columns`: rc 2;
+    (d) a diagnostic row that differs from its canonical row in a production column while that column is NOT in
+    `diag_columns`: the reproduction control is VOID (rc 2), and the same row with the column added to `diag_columns` is
+    still rc 2 by (a), so the control cannot be made to pass by widening the list; (e) a `pdiv6` row differing in one
+    of the three detector keys only: reproduction control passes (rc 0); (f) a `reach-r2` patch containing
+    `HVEN_QPD_FORCE`, and one lacking the seed hunk: rc 2 `DIAG-SCHEMA` at `build_arm.sh --diag`.
+45. **Environment profiles** (D-2.4.1): (a) one run of each allowed profile id through I-25: rc 0, `RUN.prov` carries
+    `env_profile` and the exact `env_hven`; (b) `PDIV-DIAG` launched with `HVEN_PDIV_QPDUMP` set in the caller's
+    environment: I-25 drops it, `RUN.prov` shows the profile's list, rc 0; the same variable set in the task file's sixth
+    column: rc 2 `ENV-PROFILE`; (c) an X1 task with seed 3, an H0 task with a seed, and an X2 task with no seed: rc 2;
+    (d) `HVEN_QPD_FORCE` in a `REACH-ON` task: rc 2; (e) a `RUN.prov` without `env_profile`, or with an id not allowed for
+    its (leg, binary, member) (`PDIV-SEEDONLY-1` on an H0 row; `REACH-ON` on a `pdiv6` binary), or with an `env_hven`
+    that is not the profile's expansion: rc 2 `ENV-PROFILE` in the readers; (f) a seed-only control run whose
+    `HVEN_PDIV_LOG` is a path: rc 2.
+46. **Zero-work walls** (R-ERR, R-WALL; D-6.1), on a synthetic store and a `.row` set: a `dnf_wall` row with 0
+    iterations, 0 f-evaluations and null measures (and, for runcells2, a `.row` without `CELL_END` plus a timeout
+    record). (a) a one-arm zero-work wall with no re-run record: rc 1 with the `R-WALL` DIFF line, NOT the `VOID` line
+    (G6: rc 2 `WALL-NORERUN`); (b) with a replacing solo row: rc 0, output equal to the store with the solo row in
+    place; (c) with a reproduced-wall record: rc 0, `DEVIATION` line, class F; (d) walled on every arm: rc 0, listed
+    NOT-REACHED, output equal to the store with the pair removed; (e) the same zero-work row with `outcome = error`
+    (not a wall): rc 1 `VOID`, so the void test still binds every non-wall row; (f) a replacing solo row that is
+    itself void: rc 1 `VOID`.
 
 ### Applicability matrix (instrument by case)
 
@@ -1359,12 +1588,16 @@ Scratch worktrees are not inputs.
 | 34 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | →A | ni | ni | 2 | si | si | si | si | si | si | ni | ni | ni | 2 | si | ni | 2,2 | ni | si |
 | 35 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | →A | ni | ni | 2 | si | si | si | si | si | si | 1 | ni | ni | 2 | si | ni | 2 | ni | si |
 | 36 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | 2 | →A | ni | ni | 2 | si | si | si | si | si | si | 1 | ni | ni | 2 | si | ni | 2 | 2,2,2,2,2 | si |
-| 37 | 1,0,0 | 1,0,0 | 1,0,0 | 1,0,0 | 1,0,0 | 1,0,0 | 2,0,0 | 1,0,0 | 1,0,0 | →A | ni | ni | 1,0,0 | si | si | si | si | si | si | ni | 0 | ni | 1,0,0 | si | ni | ni | ni | si |
+| 37 | 1,0,0 | 1,0,0 | 1,0,0 | 1,0,0 | 1,0,0 | 1,0,0 | 2,0,0 | 1,0,0 | 1,0,0 | →A | ni | ni | 1,0,0 | si | si | si | si | si | si | ni | 0 | ni | 1,0,1,0 | si | ni | ni | ni | si |
 | 38 | see | see | see | see | see | see | see | see | see | →A | ni | ni | see | si | si | si | si | si | si | ni | ni | ni | see | si | ni | ni | ni | si |
 | 39 | 2 | see | 2 | 2 | 2 | 2 | ni | see | see | →A | ni | ni | see | si | si | si | si | si | si | ni | ni | 2 | 2 | si | ni | ni | ni | si |
 | 40 | see | see | see | see | see | see | ni | ni | ni | →A | ni | ni | ni | si | si | si | si | si | si | 1 | ni | 0,1 | see | si | ni | ni | ni | si |
-| 41 | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | 2 | si | si | si | si | 0,0,1,1,1,1,2,2,0 |
+| 41 | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | 2 | si | si | si | si | 0,0,1,1,1,1,2,2,0,1,1,1,1,2 |
 | 42 | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | si | 0 | si | si | si | si | si | si | si | si | si |
+| 43 | see | see | see | see | see | see | ni | ni | ni | →A | ni | ni | ni | si | si | si | si | si | si | 1 | ni | ni | see | si | ni | ni | ni | si |
+| 44 | 2 | 2 | 2 | 2 | 2 | 2 | ni | 2 | 2 | →A | ni | ni | 2 | si | si | si | si | si | si | ni | ni | 2 | 2 | si | ni | ni | ni | si |
+| 45 | 2 | 2 | ni | ni | ni | ni | ni | 2 | 2 | →A | ni | ni | 2 | si | si | si | si | si | si | ni | ni | ni | ni | si | ni | 0,0,2,2,2,2 | ni | si |
+| 46 | see | see | see | see | see | see | 2,0,0,ni,1,1 | see | see | →A | ni | ni | see | si | si | si | si | si | si | ni | 0 | ni | see | si | ni | ni | ni | si |
 
 **Notes on the matrix:**
 - **Case 9, G = 2** (`WALL-NORERUN`). G6 has one arm, so a wall without a solo record is refused, never a DIFF.
@@ -1384,7 +1617,19 @@ Scratch worktrees are not inputs.
 - **Case 38, `see`**: (a), (b), (d) rc 2; (c) rc 1; (e) per pair; (f) rc 0.
 - **Case 39, `see`**: (a)-(d), (f), (g) rc 2 for the diagnostic readers B, H, I, M; A, C-F, W are given (e).
 - **Case 40, `see`**: (a), (b), (d) rc 2 for every R-MODE reader; (c) is A's stage-2 derivation (rc 2).
-- **Case 41**: AB's nine cells are (a)-(i); W's is (j).
+- **Case 41**: AB's fourteen cells are (a)-(i) and (k)-(o); W's is (j). In (k)-(o) every comparison other than the one
+  named is identical, so the failing component is the one the case isolates.
+- **Case 37 and LAND.** W is I-20: its cells are (a) rc 1 DIFF, (b) 0, (c) rc 1 (a reproduced landing-head wall is a
+  DEVIATION that stops the landing), (d) 0 (`LAND-NOT-REACHED`).
+- **Case 43, `see`**: (a) rc 0; (b), (c), (d), (e), (f), (g), (i) rc 2; (h) is T's cell (rc 1). A-F and W read rows (W reads the
+  landing head's rows against the arm's); (f) and (g) are A's stage-2 derivation. All use committed synthetic dumps for
+  the five configurations.
+- **Case 44.** (a) and (b) rc 2 in every diagnostic reader (B, H, I, M), in A's core and in V (`build_arm.sh --diag`);
+  C-F and W given a diagnostic store refuse it (rc 2, `DIAG-IN-PROD`, as case 39 (e)).
+- **Case 45, Z**: (a) 0; (b) 0 for the caller's environment, 2 for the task-file column; (c) 2; (d) 2; (f) 2. A, B, H, I,
+  M: (e) rc 2 `ENV-PROFILE`.
+- **Case 46, `see`**: (a), (e), (f) rc 1; (b), (c), (d) rc 0. G: (a) 2 `WALL-NORERUN`, (b) 0, (c) 0 (class F), (d) not
+  applicable (one-arm leg), (e), (f) 1. U is rehearsed with the box-lane shim on (a)'s DIFF.
 - **Case 29**: A's three cells are the deleted line, the Debug build type and the stale base. V's three cells are the
   stale base, the unknown arm and the defaults patch touching `walk_engine.cpp` (lexical: rc 1). Every other
   applicable instrument is rehearsed on the deleted line.
@@ -1396,8 +1641,14 @@ Scratch worktrees are not inputs.
   34 and 35; AA by 36; AB by 41.
 - The co-run enforcement path (R-PROTO, I-25) is rehearsed on wrong thread count (33), wrong width or pinning (34) and
   missing header, log or premise branch (35), in both P14 branches.
-- Walls are rehearsed for every leg where a wall can occur (37), and the relational order that turns a one-arm wall
-  into a DIFF rather than a count refusal (38 (c)).
+- Walls are rehearsed for every leg where a wall can occur, LAND included (37), the relational order that turns a
+  one-arm wall into a DIFF rather than a count refusal (38 (c)), and the order that classifies a zero-work wall as a
+  wall before the void test (46).
+- The options configuration is rehearsed per k, on the default, `sqp-qn`, CAP and `@t` configurations (43). The closed
+  diagnostic schema (44) and the allowed environment profiles (45) are rehearsed, including a production column
+  placed in `diag_columns`, which must fail.
+- I-27's install-tree and executable coverage is rehearsed on a header-only change that leaves `libhven.a` identical
+  (41 (k)), on the SENS-Q grid (41 (l)) and on a link-line-only change (41 (m)).
 - Every decision truth-table row is rehearsed (42).
 - J's fail-closed behaviour is delegated to A and T, by declaration (I-9), and is not claimed.
 
@@ -1413,6 +1664,8 @@ Scratch worktrees are not inputs.
 7. G1-B.
 8. G6 (`gate-QPD/G6.md` committed).
 9. E-R (QB).
+9b. The options k-mapping (D-6.1 R-MODE): I-3 `optkeys` from QB's E-R and G6 dumps (and one QB health run for any k they
+    do not cover), committed with its rehearsal evidence. No QPD-arm row exists before it.
 10. E-A for Q0, then QP, QmA..QmD, each with its certificate leg.
 11. N-CAP, N0/N1.
 12. N-R.
@@ -1424,7 +1677,9 @@ Scratch worktrees are not inputs.
 18. Readers.
 19. `decide.py` (truth table, D-9.3); after `RUN-COMP`, COMP for the listed arms in the listed order, then `decide.py`
     again.
-20. After a `SHIP-*` token only: the D-2.5 landing-base check (I-27 when origin/m8 has moved), then LAND (I-20).
+20. After a `SHIP-*` token only: the D-2.5 landing-base check (I-27 when origin/m8 has moved), then LAND (I-20, a
+    row-producing leg, co-run, with I-21). After a `SETTLER` token nothing is landed: a successor declaration naming
+    the chosen arm of the printed Qual is frozen first, and this step then runs under it (D-9.3).
 21. CI.
 
 **Budget (informational; co-run lane-hours, central estimates from the old draft and from QPC's E-A).**
@@ -1439,7 +1694,8 @@ Scratch worktrees are not inputs.
 | N-CAP | 760 `Q0+reach-r2` rows (member 0 of the four corpora; its control reads the existing E-A member-0 rows) | — |
 | N-R | 760 `QP+reach-r2` corpus rows + 104 pdiv rows + 104 pdiv control rows = 968 | — |
 | EP | 6 arms × 104 × 2 (self-reproduction) = 1,248, + 6 × 104 control rows = 624: 1,872 | — |
-| LAND | 760 member-0 rows of the landing head; I-27 builds (no rows) | — |
+| LAND | 760 member-0 rows of the landing head, co-run, with its own walls budget (D-8); I-27 builds (no rows) | — |
+| options k-mapping (D-14 step 9b) | no row of its own: QB's E-R and G6 dumps; one QB dump-only health run for each k they do not cover, if any (the count is recorded in `OPTIONS-KEYS.txt`) | — |
 
 GEN is in-process QP solves, about 1.2M per run.
 
@@ -1516,3 +1772,20 @@ Every number is tagged [off] or [prod]. RESULTS never restates a verdict that a 
    governs nor contributes evidence.
 10. Band-off wording: "may show up"; PR-BAND non-governing (D-9.5).
 11. `[assumption]` premise tag added; P7 re-tagged; P19 added under it.
+
+**Settler rulings on the Codex review of r3 (verdict FREEZE-WITH-RIDERS, 5 riders; 2026-11-30), applied in r4.**
+1. R-MODE per options configuration: the expected dump is E_QB(k) per (problem_set, problem, options_label), and E_A(k) is
+   E_QB(k) with the five QPD fields changed and nothing else; dumps and digests are keyed by (arm, k); the k-mapping is
+   generated by I-3 `optkeys` from QB's own dumps and committed before any QPD-arm row (D-14 step 9b); the default,
+   `sqp-qn`, CAP and `@t` configurations are rehearsed (D-6.1, D-13 case 43; P13, D-5.1).
+2. I-27 compares the normalized install tree (headers, package and config files) and, for every decision-relevant
+   executable (the corpus lane, the i19 lane, the SENS-Q grid, the S-1 generator, the diagnostic binaries), its own
+   objects and link line; any difference forces the successor branch (D-2.5; case 41 (k)-(o)).
+3. T9 cannot ship within this declaration. A choice among Qual needs a successor declaration naming the chosen arm and
+   re-running LAND, I-27 and CI under it; D-9.8 has two ship paths (T4, T8) (D-9.3, D-9.8, case 42 T9).
+4. Diagnostic schema closure: the diagnostic binaries add no row column; `diag_columns` is the closed list (empty for
+   `reach-r2`; the three detector keys for `pdiv6`); the environment profiles are a closed table recorded in `RUN.prov`
+   (D-2.4.1; cases 44, 45). **OPEN-1: the per-site tally names of the `reach-r2` side file are not frozen, because the
+   patch does not exist (D-2.4.1).**
+5. LAND is a row-producing leg: it is in I-21's legs, D-7, D-11 and case 37; R-ERR's void test applies only to non-wall
+   outcomes, so a zero-work `dnf_wall` row is a wall first (D-6.1 R-ERR; case 46).

@@ -1,6 +1,6 @@
 # PREFREEZE-GATES r4: R re-pointed to QB; G1 re-read at QB; G6 population and input checks
 
-> **Status: DRAFT r3 (2026-11-30). Not frozen.** Frozen together with `DECLARATION-QPD.md` (this directory) by one settler
+> **Status: DRAFT r4 (2026-11-30). Not frozen.** Frozen together with `DECLARATION-QPD.md` (this directory) by one settler
 > commit (DECLARATION-QPD section D-3, stage 1). No G1-B or G6 row may be produced before that commit.
 
 Follows `PREFREEZE-GATES.md` (qpd 846377366, blob 460f0ffcb7a876acc009b3ee6de1048a62e1533b), `-r2` (blob
@@ -50,14 +50,17 @@ bracket does not cover QB.
 **Rule.**
 1. Run: `tools/tasks_pdiv26.tsv` (104 rows) on QB + the pdiv diagnostic commits (a70c79e34, 1b3b5e06d, c3b4b8f1d,
    964ea80ec, 10f0b4699, fd8fb73f7, cherry-picked onto a local branch made from QB; never pushed), i19 harness 56fa03f,
-   `tools/runcells2.py` through `legs/runcells_qpd.sh` (DECLARATION-QPD I-25), diagnostic lines on, as in G1.1. Run
+   `tools/runcells2.py` through `legs/runcells_qpd.sh` (DECLARATION-QPD I-25), diagnostic lines on, as in G1.1, under
+   the closed environment profiles of DECLARATION-QPD D-2.4.1 (`PDIV-DIAG` for H0 and P, `PDIV-DIAG-SEED-1` and `-2`
+   for X1 and X2; nothing else is accepted, and the selected profile is recorded in `RUN.prov`). Run
    `g1b`. That binary is the diagnostic binary `QB+pdiv6` of DECLARATION-QPD D-2.4: it is recorded by its own `diag`
    line (base QB, the six patches in this order, derived tree, binary hash, flags, permitted diagnostic columns), its
    rows are pinned to that record, and it is never stamped as QB.
 2. Control (else VOID, which is a STOP; this is D-2.4's pdiv reproduction control): the G1.2 comparison with the r3
    three-key exclusion, run `g1b` against QB's
-   non-diagnostic i19 lane (run `g1bR`, H0 and P rows) and against the diagnostic build with only `HVEN_PDIV_X0_SEED` set
-   (run `g1bS`, X1 and X2 rows).
+   non-diagnostic i19 lane (run `g1bR`, H0 and P rows, profile `PROD-R`) and against the diagnostic build with only
+   `HVEN_PDIV_X0_SEED` set (run `g1bS`, X1 and X2 rows, profiles `PDIV-SEEDONLY-1` and `-2`: the two logging variables
+   empty, the seed set). The three excluded keys are the closed `diag_columns` of DECLARATION-QPD D-2.4.1.
 3. Readers `tools/band.py` and `tools/calib_extra.py` (qpd 846377366 blobs). Then the G1.4 stand rule against the
    frozen constants: κ_H 3.16e-4, η 1.78e-6, δ_m 3.16e-4·otol. Also η_d 1.78e-6 and τ_d 1e-20 must equal the
    calib_extra rule picks, or lie one grid step from them.
