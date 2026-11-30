@@ -1006,11 +1006,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 
         // THE ZERO-MOTION CAP (design amendment QPD-A2, section 2.5): a walk's releases and
         // re-entries at one iterate number at most 2 (n + mi + pt_repair_rereleases), the dead-end
-        // repair's re-releases being counted and budgeted; only a repeat release by a mechanism with
-        // no budget (the zero-multiplier probe's drop, the dependency check's removal) reaches it.
-        // HVEN_QPD_ZERO_MOTION_CAP_SIZE is the identity in production and, under HVEN_TESTING, the
-        // cap-size seam (walk_trace.h, docs/testing.md).
-        if (eff_opts.independent_working_set && seen.pt_events > HVEN_QPD_ZERO_MOTION_CAP_SIZE(2 * (n + mi + seen.pt_repair_rereleases))) {
+        // repair's re-releases being counted and budgeted; only a repeat release by a mechanism
+        // with no budget (the zero-multiplier probe's drop, the dependency check's removal) reaches
+        // it. HVEN_QPD_ZERO_MOTION_CAP_SIZE is the identity in production and, under HVEN_TESTING,
+        // the cap-size seam (walk_trace.h, docs/testing.md).
+        if (eff_opts.independent_working_set &&
+            seen.pt_events >
+                HVEN_QPD_ZERO_MOTION_CAP_SIZE(2 * (n + mi + seen.pt_repair_rereleases))) {
             ++counters.zero_motion_cap_hits;
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING
@@ -5550,9 +5552,9 @@ bool QpEngine::pt_admit(WalkSeen &seen, QpCounters &counters, bool is_ineq, Inde
     if (seen.pt_ineq.empty() && seen.pt_bound.empty()) {
         return false;
     }
-    // h_first_entry (design amendment QPD-A2, section 2.3; Lean `firstEntry`): every exit from W at a
-    // point is a release, so a member that entered at this point and is admitted again was released
-    // in between.
+    // h_first_entry (design amendment QPD-A2, section 2.3; Lean `firstEntry`): every exit from W at
+    // a point is a release, so a member that entered at this point and is admitted again was
+    // released in between.
     assert((pt_flags(seen, is_ineq, idx) & kPtEntered) == 0 ||
            (pt_flags(seen, is_ineq, idx) & kPtReleased) != 0);
     const bool reentry = (pt_flags(seen, is_ineq, idx) & kPtReleased) != 0;
@@ -8024,8 +8026,8 @@ void QpEngine::band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec 
             note.eval = detail::band_row_eval_error(nnz, abs_ax, alpha_min, abs_ap,
                                                     (*st.ai_row_norm1)(pick.idx));
         } else {
-            const double bound = pick.hit == BoundState::kAtUpper ? qp.upper(pick.idx)
-                                                                  : qp.lower(pick.idx);
+            const double bound =
+                pick.hit == BoundState::kAtUpper ? qp.upper(pick.idx) : qp.lower(pick.idx);
             note.eval = detail::band_bound_eval_error(bound, pick.slack, alpha_min);
         }
     }

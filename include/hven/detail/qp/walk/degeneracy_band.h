@@ -49,19 +49,20 @@ inline double band_gamma(double k) {
 /// sum |a_jk| |p_k| and abs_a = sum |a_jk|, each as computed. Relative part (standard model, any
 /// summation order, with or without FMA): the dot products Aix_j, Aip_j and the update x + alpha p
 /// leave the computed rho within gamma_{nnz+2} (abs_ax + alpha abs_ap) of the exact residual of the
-/// stored step; the factor (1 + gamma_{2 nnz + 10}) covers computing that magnitude and this product
-/// in floating point. Absolute part (flush-to-zero and denormals-are-zero under Release's
+/// stored step; the factor (1 + gamma_{2 nnz + 10}) covers computing that magnitude and this
+/// product in floating point. Absolute part (flush-to-zero and denormals-are-zero under Release's
 /// -ffast-math; it also bounds gradual underflow): 2 (1 + alpha) (2 nnz + 4 abs_a + 3) DBL_MIN. A
-/// re-pick is closing only when rho > phi + this. Premises: denormals-are-zero on the stored x_k and
-/// p_k is covered (each such read loses at most |a_jk| DBL_MIN, carried by the 4 abs_a term); a
-/// SUBNORMAL STORED COEFFICIENT a_jk is not (DAZ reads it as zero and loses |a_jk| |x_k|, bounded by
-/// no count in nnz and abs_a), so the bound assumes no stored A coefficient is subnormal (design
+/// re-pick is closing only when rho > phi + this. Premises: denormals-are-zero on the stored x_k
+/// and p_k is covered (each such read loses at most |a_jk| DBL_MIN, carried by the 4 abs_a term); a
+/// SUBNORMAL STORED COEFFICIENT a_jk is not (DAZ reads it as zero and loses |a_jk| |x_k|, bounded
+/// by no count in nnz and abs_a), so the bound assumes no stored A coefficient is subnormal (design
 /// amendment QPD-A1, premise P5; an input premise, not enforced).
 inline double band_row_eval_error(Index nnz, double abs_ax, double alpha, double abs_ap,
                                   double abs_a) {
     const double kn = static_cast<double>(nnz);
     return band_gamma(kn + 2.0) * (abs_ax + alpha * abs_ap) * (1.0 + band_gamma(2.0 * kn + 10.0)) +
-           2.0 * (1.0 + alpha) * (2.0 * kn + 4.0 * abs_a + 3.0) * std::numeric_limits<double>::min();
+           2.0 * (1.0 + alpha) * (2.0 * kn + 4.0 * abs_a + 3.0) *
+               std::numeric_limits<double>::min();
 }
 
 /// The same for a bound: slack = |bound - x_i| is one subtraction of stored values (inside phi);
@@ -146,7 +147,8 @@ struct BandState {
         Index idx = -1;
         double rho = 0.0;
         double phi = 0.0;
-        double eval = 0.0; ///< the evaluation-error term beyond phi (QPD-A1); 0 for an unchanged pick
+        double eval =
+            0.0; ///< the evaluation-error term beyond phi (QPD-A1); 0 for an unchanged pick
     };
     /// The pass's notes, oldest first (cleared at the top of every pass). Keyed by (kind, idx) and
     /// not a single "latest" slot: the pass-over scan overwrites a latest slot with each later
@@ -248,10 +250,11 @@ bool band_member_in_w(const BandMember &m, const WorkingSet &ws);
 
 /// A committed blocker (kind, idx) is checked against the pass's note for it (the latest matching
 /// note decides; every note of that blocker is consumed). A re-pick whose
-/// residual exceeds phi + its evaluation-error term (QPD-A1) is CLOSING: it consumes one budget unit and, if it has a
-/// tracked set, sets the flag (a bound pin tracks the working rows and equalities with a nonzero in
-/// its column; with none, the unit is consumed and nothing is flagged). The budget reaching 0
-/// exhausts the state instead of flagging. Call before the pass's pt_clear decision.
+/// residual exceeds phi + its evaluation-error term (QPD-A1) is CLOSING: it consumes one budget
+/// unit and, if it has a tracked set, sets the flag (a bound pin tracks the working rows and
+/// equalities with a nonzero in its column; with none, the unit is consumed and nothing is
+/// flagged). The budget reaching 0 exhausts the state instead of flagging. Call before the pass's
+/// pt_clear decision.
 void band_commit(BandState &st, QpCounters &counters, const QpProblem &qp, const WorkingSet &ws,
                  bool is_ineq, Index idx);
 

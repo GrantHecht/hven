@@ -1189,7 +1189,8 @@ inline void qp_walk_note_inertia(const hven::linear::InertiaEvidence &e, Index e
 // leaves no symbol. Under HVEN_TESTING: the per-thread override (certificate_seam.h). Defined
 // outside the HVEN_TESTING block, after it, so no line above it moves (docs/testing.md).
 #ifdef HVEN_TESTING
-#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived) ::hven::detail::testing::QpZeroMotionCapSeam::size(derived)
+#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived)                                                     \
+    ::hven::detail::testing::QpZeroMotionCapSeam::size(derived)
 #else
 #define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived) (derived)
 #endif

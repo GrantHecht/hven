@@ -260,8 +260,8 @@ mut("M-N4-2", "a repair re-release is not counted (the repair term never grows)"
     "                            (void)0; // MUTANT",
     "", seam="QpdWalkSeam.ZeroMotionCapCountsRepairReReleases")
 mut("M-N4-4", "no zero-motion cap", WE,
-    "        if (eff_opts.independent_working_set && seen.pt_events > HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
-    "        if (false && eff_opts.independent_working_set && seen.pt_events > HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
+    "        if (eff_opts.independent_working_set &&\n            seen.pt_events >\n                HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
+    "        if (false && eff_opts.independent_working_set &&\n            seen.pt_events >\n                HVEN_QPD_ZERO_MOTION_CAP_SIZE(",
     "", seam="QpdWalkSeam.ZeroMotionCapEndsTheSolve")
 
 # ---- R1c -------------------------------------------------------------------------------------

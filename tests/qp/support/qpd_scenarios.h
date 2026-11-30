@@ -142,13 +142,13 @@ inline hven::detail::QpProblem qpd_refused_closing_scenario() {
 /// (row 4; flag on) and its flagged step moves (dx 3e-9 > step_tol), as do passes 5 and 7 -- each
 /// clears the point memory. Passes 4-10 enter flagged with a tracked member in W (7 units); the
 /// zero-motion cycle then alternates a rank repair (passes 11, 13, ..., 23: each enters flagged, 7
-/// units, and releases row 4) with the re-add of row 4 (passes 12, ..., 24: the top prune clears the
-/// flag for free, the add is a new closing commit). Closing commits: row 4 at passes 3, 7, 12, 14,
-/// 16, 18, 20, 22 and (inferred from the counter, the add that keeps the flag across pass 7's top)
-/// row 0 at pass 5: 9 units. 14 + 9 = 23, so the 24th unit is pass 24's own commit of row 4 -- it
-/// exhausts the budget instead of flagging: pass 24 ends UNFLAGGED with band_budget_exhausted = 1,
-/// and every later pick is production's. (Under v3.1's suppression the cycle ran at 9-19: 16 + 7.)
-/// The walk ends kNumericalError (as it does with R1a off).
+/// units, and releases row 4) with the re-add of row 4 (passes 12, ..., 24: the top prune clears
+/// the flag for free, the add is a new closing commit). Closing commits: row 4 at passes 3, 7, 12,
+/// 14, 16, 18, 20, 22 and (inferred from the counter, the add that keeps the flag across pass 7's
+/// top) row 0 at pass 5: 9 units. 14 + 9 = 23, so the 24th unit is pass 24's own commit of row 4 --
+/// it exhausts the budget instead of flagging: pass 24 ends UNFLAGGED with band_budget_exhausted =
+/// 1, and every later pick is production's. (Under v3.1's suppression the cycle ran at 9-19: 16
+/// + 7.) The walk ends kNumericalError (as it does with R1a off).
 inline hven::detail::QpProblem qpd_exhaustion_scenario() {
     Eigen::MatrixXd H(3, 3);
     H << 9.9999999999999995e-07, 0, 0,               //
@@ -180,16 +180,17 @@ inline hven::detail::QpProblem qpd_exhaustion_scenario() {
 /// blocker reads the exchange lock as `moves` -- off -- so its exchange may release a member that
 /// entered at the previous point. n = 4, me = 2, mi = 8. Found by the seeded random search of the
 /// S-1 killers (generator seed 13578; data copied bit-exact): with the band on (ratio band, either
-/// exchange band, either working-set algebra) the walk reaches kOptimal in 3 minors with one closing
-/// re-pick; with the lock restored to `moves && !band.active` the same walk ends kNumericalError.
-/// MEASURED (a snapshot characterization), not hand-derived.
+/// exchange band, either working-set algebra) the walk reaches kOptimal in 3 minors with one
+/// closing re-pick; with the lock restored to `moves && !band.active` the same walk ends
+/// kNumericalError. MEASURED (a snapshot characterization), not hand-derived.
 inline hven::detail::QpProblem qpd_moving_lock_scenario() {
     hven::detail::QpProblem qp;
     Eigen::MatrixXd H = Eigen::MatrixXd::Zero(4, 4);
     H.diagonal() << 0x1p+0, 0x1.47ae147ae147bp-7, 0x1p+0, 0x1.a36e2eb1c432dp-14;
     qp.H = qpd_upper_from(H);
     qp.g = Vec(4);
-    qp.g << 0x1.a80a7353990f2p+3, -0x1.7f3110129f313p-3, -0x1.4fe0b0c17f7aap+2, -0x1.5c39a491b0516p-5;
+    qp.g << 0x1.a80a7353990f2p+3, -0x1.7f3110129f313p-3, -0x1.4fe0b0c17f7aap+2,
+        -0x1.5c39a491b0516p-5;
     Eigen::MatrixXd E(2, 4);
     E << -1, 1, 2, -1, //
         0, 0, 1, 2;
@@ -197,13 +198,14 @@ inline hven::detail::QpProblem qpd_moving_lock_scenario() {
     qp.be = Vec(2);
     qp.be << 0x1.cp+2, 0x1p+2;
     Eigen::MatrixXd A(8, 4);
-    A << 0, -2, 1, 2,                                                                       //
-        0, 0, 0, -1,                                                                        //
-        1, 0, 0, 2,                                                                         //
-        0, 0, 0x1.00003254e6e22p+0, 1,                                                      //
-        0, 2, -2, 0,                                                                        //
-        -0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-9, -0x1.0624dd2f1a9fcp-10, //
-        0, 0, 2, 0,                                                                         //
+    A << 0, -2, 1, 2,                  //
+        0, 0, 0, -1,                   //
+        1, 0, 0, 2,                    //
+        0, 0, 0x1.00003254e6e22p+0, 1, //
+        0, 2, -2, 0,                   //
+        -0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-9,
+        -0x1.0624dd2f1a9fcp-10, //
+        0, 0, 2, 0,             //
         -0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-10, 0x1.0624dd2f1a9fcp-9, -0x1.0624dd2f1a9fcp-10;
     qp.Ai = A.sparseView();
     qp.bi = Vec(8);
@@ -228,7 +230,8 @@ inline hven::detail::QpProblem qpd_stale_memory_scenario() {
     H.diagonal() << 0x1.47ae147ae147bp-7, 0x1p+0, 0x1.0c6f7a0b5ed8dp-20, 0x1p+0;
     qp.H = qpd_upper_from(H);
     qp.g = Vec(4);
-    qp.g << 0x1.2f7236a7f3f61p-3, -0x1.2bb8b2e663a7ep+4, 0x1.b948406a50d0bp-6, -0x1.c79bcdf9a12b3p+0;
+    qp.g << 0x1.2f7236a7f3f61p-3, -0x1.2bb8b2e663a7ep+4, 0x1.b948406a50d0bp-6,
+        -0x1.c79bcdf9a12b3p+0;
     Eigen::MatrixXd E(1, 4);
     E << 0, 2, 0, 1;
     qp.Ae = E.sparseView();
@@ -260,15 +263,16 @@ inline hven::detail::QpProblem qpd_known_gap_bound_repick_scenario() {
     H.diagonal() << 0x1p+0, 0x1.c28f5c28f5c29p-4, 0x1p+0, 0x1p+0;
     qp.H = qpd_upper_from(H);
     qp.g = Vec(4);
-    qp.g << -0x1.933b81c2802b1p+0, -0x1.532c014556cf5p-1, -0x1.05869af69cd6fp+4, 0x1.270eb3bf85bf4p+4;
+    qp.g << -0x1.933b81c2802b1p+0, -0x1.532c014556cf5p-1, -0x1.05869af69cd6fp+4,
+        0x1.270eb3bf85bf4p+4;
     qp.Ae.resize(0, 4);
     qp.be = Vec(0);
     Eigen::MatrixXd A(6, 4);
-    A << 0, -2, 2, -2,                                 //
-        0, 0, 0, 1,                                    //
-        2, 1, -1, -1,                                  //
-        0x1.000053e2d6239p+1, -1, 1, -0x1.8p+1,       //
-        0, 0, 0, 1,                                    //
+    A << 0, -2, 2, -2,                          //
+        0, 0, 0, 1,                             //
+        2, 1, -1, -1,                           //
+        0x1.000053e2d6239p+1, -1, 1, -0x1.8p+1, //
+        0, 0, 0, 1,                             //
         0, 0, 0x1.4f8b588e368f1p-17, 2;
     qp.Ai = A.sparseView();
     qp.bi = Vec(6);
@@ -281,26 +285,27 @@ inline hven::detail::QpProblem qpd_known_gap_bound_repick_scenario() {
     return qp;
 }
 
-/// THE ZERO-MOTION CAP's sizing (design rider N4, section 2.5): at one point the dead-end rank repair
-/// re-releases members already released (and re-entered) there, so the point's releases and
-/// re-entries exceed v3.1's cap 2 (n + mi) by repair re-releases alone. n = 5, me = 2, mi = 5. Found by
-/// the seeded random search of the S-1 generator (seed 4718; data copied bit-exact). With the band on
-/// the point's events reach 21 = 2 (n + mi) + 1 with eight repair re-releases: under the old cap the
-/// walk ended there (zero_motion_cap_hits 1); under the derived cap 2 (n + mi + re-releases) it runs to
-/// the dead end after the eighth repair (kNumericalError, one dependent-blocker termination). MEASURED
-/// (a snapshot characterization), not hand-derived.
+/// THE ZERO-MOTION CAP's sizing (design rider N4, section 2.5): at one point the dead-end rank
+/// repair re-releases members already released (and re-entered) there, so the point's releases and
+/// re-entries exceed v3.1's cap 2 (n + mi) by repair re-releases alone. n = 5, me = 2, mi = 5.
+/// Found by the seeded random search of the S-1 generator (seed 4718; data copied bit-exact). With
+/// the band on the point's events reach 21 = 2 (n + mi) + 1 with eight repair re-releases: under
+/// the old cap the walk ended there (zero_motion_cap_hits 1); under the derived cap 2 (n + mi +
+/// re-releases) it runs to the dead end after the eighth repair (kNumericalError, one
+/// dependent-blocker termination). MEASURED (a snapshot characterization), not hand-derived.
 inline hven::detail::QpProblem qpd_cap_repair_rerelease_scenario() {
     hven::detail::QpProblem qp;
     Eigen::MatrixXd H(5, 5);
-    H << 0x1.c28f5c28f5c29p-4, -0x1.999999999999ap-4, 0, -0x1.999999999999ap-4, -0x1.999999999999ap-4, //
-        0, 0x1.199999999999ap+0, 0, 0x1.999999999999ap-4, 0x1.999999999999ap-4,                        //
-        0, 0, 0x1p+0, 0, 0,                                                                            //
-        0, 0, 0, 0x1.c28f5c28f5c29p-4, 0x1.999999999999ap-4,                                           //
+    H << 0x1.c28f5c28f5c29p-4, -0x1.999999999999ap-4, 0, -0x1.999999999999ap-4,
+        -0x1.999999999999ap-4,                                                  //
+        0, 0x1.199999999999ap+0, 0, 0x1.999999999999ap-4, 0x1.999999999999ap-4, //
+        0, 0, 0x1p+0, 0, 0,                                                     //
+        0, 0, 0, 0x1.c28f5c28f5c29p-4, 0x1.999999999999ap-4,                    //
         0, 0, 0, 0, 0x1.c28f5c28f5c29p-4;
     qp.H = H.sparseView(); // upper triangle, as stored by the generator
     qp.g = Vec(5);
-    qp.g << 0x1.76095e07abd7bp+1, -0x1.f6930b8461024p+2, -0x1.22e69425caeabp+4, -0x1.575bd5a5d7df9p+1,
-        -0x1.79a9869a2f39ep+1;
+    qp.g << 0x1.76095e07abd7bp+1, -0x1.f6930b8461024p+2, -0x1.22e69425caeabp+4,
+        -0x1.575bd5a5d7df9p+1, -0x1.79a9869a2f39ep+1;
     Eigen::MatrixXd E(2, 5);
     E << -2, 2, 0, 0, -2, //
         -2, 0, 0, 0, 2;
@@ -308,10 +313,10 @@ inline hven::detail::QpProblem qpd_cap_repair_rerelease_scenario() {
     qp.be = Vec(2);
     qp.be << 0x0p+0, -0x1.8p+2;
     Eigen::MatrixXd A(5, 5);
-    A << 0, -2, 0, 0, -2,                       //
-        -8, 2, 0, 0, 4,                         //
-        0, -2, 0, -1, 0,                        //
-        0, -4, 0x1.4f8b588e368f1p-17, 0, -4,    //
+    A << 0, -2, 0, 0, -2,                    //
+        -8, 2, 0, 0, 4,                      //
+        0, -2, 0, -1, 0,                     //
+        0, -4, 0x1.4f8b588e368f1p-17, 0, -4, //
         0, 0, -2, 0, 0;
     qp.Ai = A.sparseView();
     qp.bi = Vec(5);
@@ -325,9 +330,9 @@ inline hven::detail::QpProblem qpd_cap_repair_rerelease_scenario() {
 
 /// The rank repair's budget is PER SOLVE (kRankRepairBudget = 8), not per point (design rider N5,
 /// killer of M-R1-2): the walk repairs at more than one point and spends all eight. n = 3, me = 1,
-/// mi = 7. Found by the seeded random search (seed 114121; data copied bit-exact): with the band on the
-/// walk ends kNumericalError after eight repairs; a budget reset at each moving step's clear spends a
-/// ninth. MEASURED (a snapshot characterization), not hand-derived.
+/// mi = 7. Found by the seeded random search (seed 114121; data copied bit-exact): with the band on
+/// the walk ends kNumericalError after eight repairs; a budget reset at each moving step's clear
+/// spends a ninth. MEASURED (a snapshot characterization), not hand-derived.
 inline hven::detail::QpProblem qpd_repair_budget_scenario() {
     hven::detail::QpProblem qp;
     Eigen::MatrixXd H = Eigen::MatrixXd::Zero(3, 3);
@@ -340,12 +345,12 @@ inline hven::detail::QpProblem qpd_repair_budget_scenario() {
     qp.Ae = E.sparseView();
     qp.be = Vec::Constant(1, -0x1p+1);
     Eigen::MatrixXd A(7, 3);
-    A << 0, 2, 2,                                     //
-        -2, 0, 0,                                     //
-        -2, 0, -0x1.fff972474538fp+0,                 //
-        1, 0, 0,                                      //
-        -0x1.0624dd2f1a9fcp-9, 0, 0,                  //
-        -0x1.0624dd2f1a9fcp-9, 0, 0,                  //
+    A << 0, 2, 2,                     //
+        -2, 0, 0,                     //
+        -2, 0, -0x1.fff972474538fp+0, //
+        1, 0, 0,                      //
+        -0x1.0624dd2f1a9fcp-9, 0, 0,  //
+        -0x1.0624dd2f1a9fcp-9, 0, 0,  //
         0, 0x1.0624dd2f1a9fcp-9, 0x1.0624dd2f1a9fcp-9;
     qp.Ai = A.sparseView();
     qp.bi = Vec(7);

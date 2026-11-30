@@ -156,32 +156,32 @@ TEST(QpdWalkSeam, BudgetExhaustsOnTheLedger) {
     }
 }
 
-
-// QPD rider R1, restated per riders N1/N2: a REPAIR-LOOP / L1 CHARACTERIZATION, not evidence for the
-// no-remedy ruling (that rests on the decision-level proxy of design section 4.4; the billed member
-// below already exits in the worst class, kNumericalError, so this family cannot show a worse one).
-// qpd_exhaustion_scenario with b4 moved around the loop point's computed Aix_4. Row 4 is
+// QPD rider R1, restated per riders N1/N2: a REPAIR-LOOP / L1 CHARACTERIZATION, not evidence for
+// the no-remedy ruling (that rests on the decision-level proxy of design section 4.4; the billed
+// member below already exits in the worst class, kNumericalError, so this family cannot show a
+// worse one). qpd_exhaustion_scenario with b4 moved around the loop point's computed Aix_4. Row 4
+// is
 // (-3e-6, 0, 0): its Aix_4 = fl(-3e-6 x0) is ONE rounded product, the same in every build, so b4 is
 // CALIBRATED here, not hard-coded: to a fixed point of b4 -> Aix_4 at the loop a free walk reaches
-// with that b4 (it ends at the dead end from that point with zero motion), found by iteration: the iterate comes from the sparse backend and its last
-// digits are the backend's (rider N1). Members b4 = Aix_4 + {0, 1, 4} ulps; at the loop the re-add
-// of row 4 has alpha = 0, so rho = b4 - Aix_4 against phi + E ~ 1.5-3 ulps of Aix_4 (E = gamma_3
-// |a_4 x| (1 + gamma_12)): 0 and 1 ulp are FREE (exact tie, demoted), 4 ulps is BILLED. Each
-// member's class is CONFIRMED from the walk's records (a billed re-add ends flagged) before the
-// family is asserted. Each member's walk must end at the same loop point (the fixed point,
-// re-read). What every member shows: from the first repair the walk sits at one point (the memory
-// never clears) where the dead-end rank repair releases row 4 again and again and the ratio test
-// re-adds it -- a member released, re-entered and released again at one point, so v3.1's L1 is
-// false -- and the per-solve kRankRepairBudget = 8 ends the loop (killer of M-R1-1, a ninth repair).
-// All members, and R (band off), end kNumericalError with one dependent-blocker termination and no
-// cap. MEASURED, a snapshot characterization.
+// with that b4 (it ends at the dead end from that point with zero motion), found by iteration: the
+// iterate comes from the sparse backend and its last digits are the backend's (rider N1). Members
+// b4 = Aix_4 + {0, 1, 4} ulps; at the loop the re-add of row 4 has alpha = 0, so rho = b4 - Aix_4
+// against phi + E ~ 1.5-3 ulps of Aix_4 (E = gamma_3 |a_4 x| (1 + gamma_12)): 0 and 1 ulp are FREE
+// (exact tie, demoted), 4 ulps is BILLED. Each member's class is CONFIRMED from the walk's records
+// (a billed re-add ends flagged) before the family is asserted. Each member's walk must end at the
+// same loop point (the fixed point, re-read). What every member shows: from the first repair the
+// walk sits at one point (the memory never clears) where the dead-end rank repair releases row 4
+// again and again and the ratio test re-adds it -- a member released, re-entered and released again
+// at one point, so v3.1's L1 is false -- and the per-solve kRankRepairBudget = 8 ends the loop
+// (killer of M-R1-1, a ninth repair). All members, and R (band off), end kNumericalError with one
+// dependent-blocker termination and no cap. MEASURED, a snapshot characterization.
 namespace {
 double r1_aix4(const detail::QpSolution &s) { return -3.0000000000000001e-06 * s.x(0); }
 
 struct R1Loop {
-    Index repairs = 0;   // kRankRepair records
-    Index readds = 0;    // zero-step adds of row 4 after the first repair
-    Index flagged = 0;   // of those, the ones that end flagged (billed)
+    Index repairs = 0; // kRankRepair records
+    Index readds = 0;  // zero-step adds of row 4 after the first repair
+    Index flagged = 0; // of those, the ones that end flagged (billed)
     bool one_point = true;
 };
 
@@ -199,7 +199,8 @@ R1Loop r1_loop(const std::vector<Record> &recs) {
     for (std::size_t k = first; k < recs.size(); ++k) {
         const Record &r = recs[k];
         if (r.action == detail::testing::QpWalkAction::kAdd &&
-            r.block == detail::testing::QpWalkBlock::kIneq && r.block_index == 4 && r.dx_inf == 0.0) {
+            r.block == detail::testing::QpWalkBlock::kIneq && r.block_index == 4 &&
+            r.dx_inf == 0.0) {
             ++l.readds;
             l.flagged += r.band_active_end == 1 ? 1 : 0;
         }
@@ -238,7 +239,8 @@ TEST(QpdWalkSeam, R1RepairLoopCharacterization) {
         bool free;
         const char *name;
     };
-    constexpr Member kMembers[] = {{0, true, "exact tie"}, {1, true, "demoted"}, {4, false, "billed"}};
+    constexpr Member kMembers[] = {
+        {0, true, "exact tie"}, {1, true, "demoted"}, {4, false, "billed"}};
     for (const Member &m : kMembers) {
         SCOPED_TRACE(m.name);
         double b4 = aix4;
@@ -382,11 +384,11 @@ TEST(QpdWalkSeam, KnownGapFreeBoundRepick77529) {
 }
 
 // Rider N4 (design section 2.5), killer of M-N4-1 / M-N4-2 and the backing of the Lean cap's
-// accounting: qpd_cap_repair_rerelease_scenario's point sees 2 (n + mi) + 1 releases and re-entries,
-// eight of the releases the repair's re-releases. The derived cap 2 (n + mi + re-releases) lets the
-// walk reach the dead end after the eighth repair (the per-solve budget, not the cap, ends it); v3.1's
-// 2 (n + mi) capped it there. Rider N7's caveat applies: a seeded-search QP on the sparse backend, so
-// the minors are not asserted.
+// accounting: qpd_cap_repair_rerelease_scenario's point sees 2 (n + mi) + 1 releases and
+// re-entries, eight of the releases the repair's re-releases. The derived cap 2 (n + mi +
+// re-releases) lets the walk reach the dead end after the eighth repair (the per-solve budget, not
+// the cap, ends it); v3.1's 2 (n + mi) capped it there. Rider N7's caveat applies: a seeded-search
+// QP on the sparse backend, so the minors are not asserted.
 TEST(QpdWalkSeam, ZeroMotionCapCountsRepairReReleases) {
     const detail::QpProblem qp = hven::test_support::qpd_cap_repair_rerelease_scenario();
     for (int v = 0; v < 4; ++v) {
@@ -400,9 +402,9 @@ TEST(QpdWalkSeam, ZeroMotionCapCountsRepairReReleases) {
     }
 }
 
-// Rider N5, killer of M-R1-2 (the repair budget reset per point): qpd_repair_budget_scenario repairs
-// at more than one point (a moving pass between two repairs on the records) and spends exactly
-// kRankRepairBudget = 8 repairs in the solve.
+// Rider N5, killer of M-R1-2 (the repair budget reset per point): qpd_repair_budget_scenario
+// repairs at more than one point (a moving pass between two repairs on the records) and spends
+// exactly kRankRepairBudget = 8 repairs in the solve.
 TEST(QpdWalkSeam, RepairBudgetIsPerSolve) {
     const detail::QpProblem qp = hven::test_support::qpd_repair_budget_scenario();
     for (int v = 0; v < 4; ++v) {
@@ -426,11 +428,11 @@ TEST(QpdWalkSeam, RepairBudgetIsPerSolve) {
 
 // Rider N4, the backing of the Lean model's cap premise and killer of M-N4-4 (no cap): the cap ENDS
 // the solve. After the correction the cap is reached only by rare search QPs whose walks are
-// build-sensitive (design section 2.5: seeds 452769 and 696874 in Release, neither in Debug), so the
-// cap's SIZE is overridden through QpZeroMotionCapSeam (docs/testing.md) and the test that ends the
-// walk is the production one: qpd_exhaustion_scenario's loop point makes far more than one release
-// and re-entry, so with the cap at 1 the walk ends there, kNumericalError, one cap hit, on a terminal
-// record; unarmed, the same walk never caps.
+// build-sensitive (design section 2.5: seeds 452769 and 696874 in Release, neither in Debug), so
+// the cap's SIZE is overridden through QpZeroMotionCapSeam (docs/testing.md) and the test that ends
+// the walk is the production one: qpd_exhaustion_scenario's loop point makes far more than one
+// release and re-entry, so with the cap at 1 the walk ends there, kNumericalError, one cap hit, on
+// a terminal record; unarmed, the same walk never caps.
 TEST(QpdWalkSeam, ZeroMotionCapEndsTheSolve) {
     QpOptions o;
     o.degeneracy_ratio_band = true;

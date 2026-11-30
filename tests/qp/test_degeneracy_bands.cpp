@@ -1011,8 +1011,8 @@ TEST(ClosingFloor, FloorIsTheSumNotTheMax) {
     EXPECT_EQ(floor_row_commit(80.0 * std::ldexp(1.0, -50), p, false, x), 1);
 }
 
-// M-A1-8 killer. The step term is alpha * sum |a||p|, not sum |a||p|: x = 0, p = (1e6 + 4, 1, -1e6),
-// the bound x1 <= 0.5 makes alpha = 0.5 (the row's alpha * rate = 2, so b = 2 + rho). eval =
+// M-A1-8 killer. The step term is alpha * sum |a||p|, not sum |a||p|: x = 0, p = (1e6 + 4, 1,
+// -1e6), the bound x1 <= 0.5 makes alpha = 0.5 (the row's alpha * rate = 2, so b = 2 + rho). eval =
 // gamma_4 * 0.5 (2e6 + 4) = 4.4e-10; rho = 5 * 2^-33 = 5.8e-10 is closing. Without alpha the floor
 // is gamma_4 (2e6 + 4) = 8.9e-10 and the same rho is not.
 TEST(ClosingFloor, StepTermScalesWithAlpha) {
@@ -1065,9 +1065,10 @@ TEST(ClosingFloor, PassOverScanBoundFloor) {
 }
 
 // The helpers against hand literals, not against their own formula (kills an off-by-one in a term
-// count). gamma_2 = 2u / (1 - 2u) = 0x1.0000000000001p-52, gamma_4 = 0x1.0000000000002p-51, gamma_6 =
-// 0x1.8000000000005p-51 (binary64 roundings, checked offline). Everything with a relative part is
-// compared to relative 1e-14 (fast-math may move the last bit); a wrong term count moves it by 1/3+.
+// count). gamma_2 = 2u / (1 - 2u) = 0x1.0000000000001p-52, gamma_4 = 0x1.0000000000002p-51, gamma_6
+// = 0x1.8000000000005p-51 (binary64 roundings, checked offline). Everything with a relative part is
+// compared to relative 1e-14 (fast-math may move the last bit); a wrong term count moves it by
+// 1/3+.
 TEST(ClosingFloor, HelperValues) {
     constexpr double kMin = std::numeric_limits<double>::min();
     EXPECT_NEAR(detail::band_gamma(2.0), 0x1.0000000000001p-52, 1e-14 * 0x1p-52);
@@ -1075,7 +1076,8 @@ TEST(ClosingFloor, HelperValues) {
     EXPECT_NEAR(detail::band_gamma(6.0), 0x1.8000000000005p-51, 1e-14 * 0x1p-51);
     // nnz = 2: gamma_4 (2e6 + 1 * 4) (1 + gamma_14); absolute 2 (1 + 1) (4 + 4 * 2 + 3) DBL_MIN.
     const double row = detail::band_row_eval_error(2, 2e6, 1.0, 4.0, 2.0);
-    const double row_hand = 0x1.0000000000002p-51 * 2000004.0 * (1.0 + 14.0 * 0x1p-53) + 60.0 * kMin;
+    const double row_hand =
+        0x1.0000000000002p-51 * 2000004.0 * (1.0 + 14.0 * 0x1p-53) + 60.0 * kMin;
     EXPECT_NEAR(row, row_hand, 1e-14 * row_hand);
     // nnz = 4: gamma_6 (both magnitudes); a different term count moves it by a third or more.
     const double row4 = detail::band_row_eval_error(4, 1.0, 0.5, 2.0, 4.0);
@@ -1086,17 +1088,21 @@ TEST(ClosingFloor, HelperValues) {
     const double bnd_hand = 0x1.0000000000001p-52 * 4.0;
     EXPECT_NEAR(bnd, bnd_hand, 1e-14 * bnd_hand);
     // The absolute (flush-to-zero) parts alone, at zero magnitudes: exact multiples of DBL_MIN.
-    EXPECT_EQ(detail::band_row_eval_error(3, 0.0, 0.5, 0.0, 2.5), 2.0 * 1.5 * (6.0 + 10.0 + 3.0) * kMin);
+    EXPECT_EQ(detail::band_row_eval_error(3, 0.0, 0.5, 0.0, 2.5),
+              2.0 * 1.5 * (6.0 + 10.0 + 3.0) * kMin);
     EXPECT_EQ(detail::band_bound_eval_error(0.0, 0.0, 0.5), 4.0 * 4.5 * kMin);
 }
 
 // M-A1-12 / M-A1-13 killer (rider N5): the factors that cover computing the magnitude in floating
 // point. Exact rational values rounded once to binary64 (computed offline):
-//   row, nnz = 2^40, abs_ax = 1, alpha = 0: gamma_{2^40+2} (1 + gamma_{2^41+10}) = 0x1.001801c020028p-13;
+//   row, nnz = 2^40, abs_ax = 1, alpha = 0: gamma_{2^40+2} (1 + gamma_{2^41+10}) =
+//   0x1.001801c020028p-13;
 //     without the factor it is gamma_{2^40+2} = 0x1.0008004004003p-13, a relative 2.4e-4 lower (the
 //     absolute part, 2 (2^41 + 3) DBL_MIN = 2e-296, is below any ulp here);
-//   bound, |bound| + slack = 1, alpha = 0: gamma_2 (1 + gamma_8) = 0x1.0000000000005p-52; without the
-//     factor gamma_2 = 0x1.0000000000001p-52, FOUR ulps lower (1 + gamma_8 rounds to 1 + 4 * 2^-52).
+//   bound, |bound| + slack = 1, alpha = 0: gamma_2 (1 + gamma_8) = 0x1.0000000000005p-52; without
+//   the
+//     factor gamma_2 = 0x1.0000000000001p-52, FOUR ulps lower (1 + gamma_8 rounds to 1 + 4 *
+//     2^-52).
 // The row is compared to a relative 1e-14; the bound to 2 ulps (2^-103), which fast-math's
 // reassociation or reciprocal of gamma's division (at most an ulp each) stays inside and the
 // factor's 4 ulps do not.
@@ -1134,11 +1140,11 @@ TEST(ClosingFloor, PassOverScanStepTermScalesWithAlpha) {
 // 2 (1 + alpha) (2 nnz + 4 |a|_1 + 3) DBL_MIN. Its only engine-visible effect is at DBL_MIN scale,
 // so the data are multiples of m = DBL_MIN, every one a NORMAL double (flush-to-zero and
 // denormals-are-zero leave them alone): x = 0, p = (2, 1, 0); the upper bound m * 30 of x1 is the
-// first pass's pick at alpha = 30 m exactly (pivot 1); row 0, a = (1, 0, 1), b = 60 m + rho, has rate
-// 2 (pivot 2 / sqrt 2 > 1) and residual rho = b - alpha 2. eval = gamma_4 alpha 2 (~ 1e-321, below
-// m) + 2 (1 + alpha) (4 + 4 * 2 + 3) m = 30 m (1 + alpha rounds to 1); phi = 16 eps (b + 60 m) is
-// below m. rho = 20 m: not closing; with |a|_1 read as 0 (or as sum |a||x| = 0) the absolute part
-// is 2 (4 + 3) m = 14 m and it would be. rho = 40 m: closing either way.
+// first pass's pick at alpha = 30 m exactly (pivot 1); row 0, a = (1, 0, 1), b = 60 m + rho, has
+// rate 2 (pivot 2 / sqrt 2 > 1) and residual rho = b - alpha 2. eval = gamma_4 alpha 2 (~ 1e-321,
+// below m) + 2 (1 + alpha) (4 + 4 * 2 + 3) m = 30 m (1 + alpha rounds to 1); phi = 16 eps (b + 60
+// m) is below m. rho = 20 m: not closing; with |a|_1 read as 0 (or as sum |a||x| = 0) the absolute
+// part is 2 (4 + 3) m = 14 m and it would be. rho = 40 m: closing either way.
 TEST(ClosingFloor, RowAbsoluteTermReadsTheRowNorm) {
     constexpr double m = std::numeric_limits<double>::min();
     const Vec p = v3(2.0, 1.0, 0.0);
