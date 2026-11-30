@@ -1,39 +1,83 @@
 #!/usr/bin/env python3
 # Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 # (see LICENSE).
-"""Mutation dry run for the stationarity-witness reading (M8 QPC-S).
+"""Mutation runner for the stationarity-witness reading (M8 QPC-S; leg L6).
 
-usage: run_mutations.py <build dir> [--only M5,M6] [--jobs-lane]
+Spec: DECLARATION-QPCS-legs-r3 r3-4.10 (rc semantics), AMENDMENT-QPCS-M8 sections 3.5 and 5 row 8.
 
-The build dir must hold a built `hven_qp_tests` (ninja). Each mutation copies
-src/qp/walk/stationarity_witness.cpp, applies a list of exact (old, new) string replacements
-(each `old` must occur EXACTLY ONCE: a stale anchor fails loudly, never silently), compiles that
-one translation unit with the flags the build recorded for the real one, links the test executable
-with the mutated object AHEAD of libhven.a (so the engine's own call resolves to the mutant), runs
-`StationarityWitness.*`, and runs `StationarityWitness.*`. A BASELINE run of the UNMUTATED build comes first and aborts the
-script if any named killer fails there (a killer that fails on clean code would "kill" every
-mutation for the wrong reason). A mutation is KILLED when at least one of its named killers fails
-under it, and SURVIVED otherwise (the script then exits non-zero).
+usage: run_mutations.py <build dir> [--only M5,ME2] [--extra FILE.json] [--anchors-only]
+                        [--instruments FILE]
 
-The production tree is never touched: everything is written under <build dir>/witness_mutations/.
-Run it under box-lane; it compiles one TU and links per mutation.
+The build dir must hold built `hven_qp_tests`, `hven_qp_seam_tests` and `hven_sqp_seam_tests`
+(ninja; Release for the L6 leg). Each mutation copies ONE source file (src/qp/walk/stationarity_witness.cpp,
+or src/sqp/sqp_solver.cpp for MF1-MF5), applies exact (old, new) string replacements (each `old` must
+occur EXACTLY ONCE: otherwise the mutant is INVALID), compiles that one translation unit with the flags
+the build recorded for the real one, links the executables its killers live in with the mutated object
+(hven_qp_tests: ahead of libhven.a, so the engine's own call resolves to the mutant; the seam
+executables, which carry the whole library as HVEN_TESTING objects and do not link libhven.a: in place
+of the original object, compiled with the seam flags), runs the killers' suites and reads the failing
+tests. The production tree is never touched: everything is written under <build dir>/witness_mutations/.
+
+Killer naming. A bare name is a `StationarityWitness.` test of hven_qp_tests. A dotted name is a full
+gtest name; its suite picks the executable: StationarityWitness -> hven_qp_tests, QpWitnessSeam ->
+hven_qp_seam_tests, SqpWitnessFold -> hven_sqp_seam_tests. Each executable's suite runs whole.
+
+Kill rules. A mutation is KILLED when at least one named killer fails under it. The ME1-ME5 and
+MF1-MF5 mutants (AMENDMENT 3.5, 5 row 8) are PARITY mutants: EVERY named killer must fail under them
+(killer parity); one that kills fewer is PARITY (broken) even if another named killer fires.
+
+rc (r3-4.10), exactly:
+  0  the baseline passes, no mutant survives, no anchor is INVALID, every parity mutant is killed by
+     all its named killers
+  1  a mutant SURVIVED, or killer parity is broken
+  2  the baseline fails (a named killer fails on the unmutated build, an executable is missing or does
+     not run), or any mutant is INVALID (an anchor that does not occur exactly once, a mutant that does
+     not compile or link), or R-SELF fails (this script's blob sha differs from its INSTRUMENTS.txt line)
+  (rc 2 takes precedence over rc 1.) The first output lines are the R-SELF blob line and a provenance
+  stamp. The last line is `RESULT rc=<n> <tokens>`.
+
+--extra FILE.json adds rehearsal-only mutants (case 33): a list of objects
+{"id", "desc", "file", "repl": [[old, new], ...], "killers": [...], "parity": bool}.
+
+ID MAPPING (the amendment's MF1-MF5 are the sqp_solver.cpp fold drops; this runner's two flip mutants
+that were called MF1 and MF2 before the amendment are renamed FL1 and FL2):
+  FL1 (was MF1)  the flip reading's noise share nu removed on both sides   killer FF_FlipCountsBeyondTheNoiseShare
+  FL2 (was MF2)  the flip reading's noise share removed on the star side   killer FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare
+  MF1 fold dropped at the main subproblem          (mj.qs)      killer SqpWitnessFold.MainSubproblemReadsAreFolded
+  MF2 fold dropped at the SOC resolve              (mj.qs_soc)  killer SqpWitnessFold.SocResolveReadsAreFolded
+  MF3 fold dropped at the cap retry                (retried)    killer SqpWitnessFold.CapRetryReadsAreFolded
+  MF4 fold dropped at the elastic rung             (qs_e)       killer SqpWitnessFold.ElasticRungReadsAreFolded
+  MF5 fold dropped at the restoration phase        (phase)      killer SqpWitnessFold.RestorationPhaseReadsAreFolded
+(MFk follows the order of the five SqpWitnessFold tests in AMENDMENT-QPCS-M8 section 5 row 8.)
 """
+import datetime
+import hashlib
 import json
 import os
+import platform
 import re
 import shlex
+import socket
 import subprocess
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-SRC = os.path.join(ROOT, "src", "qp", "walk", "stationarity_witness.cpp")
+HERE = os.path.dirname(os.path.abspath(__file__))
+WITNESS = "src/qp/walk/stationarity_witness.cpp"
+SQP = "src/sqp/sqp_solver.cpp"
+EXE_OF_SUITE = {"StationarityWitness": "hven_qp_tests", "QpWitnessSeam": "hven_qp_seam_tests",
+                "SqpWitnessFold": "hven_sqp_seam_tests"}
 
-# id -> (description, [(old, new), ...], [killer test names (suffix after StationarityWitness.)])
+PARITY_IDS = {"ME1", "ME2", "ME3", "ME4", "ME5", "MF1", "MF2", "MF3", "MF4", "MF5"}
+# id -> dict(desc, file, repl [(old, new)], killers, parity)
 MUT = {}
 
 
-def mut(mid, desc, repl, killers):
-    MUT[mid] = (desc, repl, killers)
+def mut(mid, desc, repl, killers, file=WITNESS, parity=None):
+    MUT[mid] = dict(desc=desc, file=file, repl=repl, killers=killers,
+                    parity=(mid in PARITY_IDS) if parity is None else parity)
+
+
 
 
 mut("M1", "component-maximum floor admitted as a pass rank (ev.rho_comp in rank)",
@@ -42,12 +86,12 @@ mut("M1", "component-maximum floor admitted as a pass rank (ev.rho_comp in rank)
 
 mut("M2", "local floor joined through the global gradient magnitude (a pinned column's |g|)",
     [("const double e_loc = std::max(0.0, base - kKw * kUnitRoundoff * mA);",
-      "const double e_loc = std::max(0.0, base - kKw * kUnitRoundoff * (mA + f.qp.g.lpNorm<Eigen::Infinity>()));")],
+      "const double e_loc = std::max(0.0, base - kKw * kUnitRoundoff * (mA + f.qp_.g.lpNorm<Eigen::Infinity>()));")],
     ["F3_ReviewProbe_RowlessRefusal"])
 
 mut("M3", "a global u-floor on the column residual (over the whole problem's magnitude)",
-    [("return std::abs(v.r) - f.c(i) * kUnitRoundoff * v.m;",
-      "return std::abs(v.r) - f.c(i) * kUnitRoundoff * v.m - 100.0 * kUnitRoundoff * f.mhg.lpNorm<Eigen::Infinity>();")],
+    [("return std::abs(v.r) - f.c_(i) * kUnitRoundoff * v.m;",
+      "return std::abs(v.r) - f.c_(i) * kUnitRoundoff * v.m - 100.0 * kUnitRoundoff * f.mhg_.lpNorm<Eigen::Infinity>();")],
     ["F4_DecoupledSmallCRowlessRefusal"])
 
 mut("M4", "absorption over non-working inequality rows",
@@ -56,14 +100,14 @@ mut("M4", "absorption over non-working inequality rows",
     ["F3_ReviewProbe_RowlessRefusal"])
 
 mut("M5", "tau 1x instead of 10x",
-    [("tau(kCertificateGateStationarityFactor * otol)", "tau(1.0 * otol)")],
+    [("tau_(kCertificateGateStationarityFactor * otol)", "tau_(1.0 * otol)")],
     ["F10_ResidualAtFiveOtolIsColumnLocal"])
 
 mut("M6", "component join over explicit stored zeros",
-    [("if (it.value() != 0.0 && f.is_free[static_cast<std::size_t>(k)] &&\n                !col_in[static_cast<std::size_t>(k)]) {",
-      "if (f.is_free[static_cast<std::size_t>(k)] &&\n                !col_in[static_cast<std::size_t>(k)]) {"),
-     ("for (SpMatCM::InnerIterator it(f.ae_cm, i); it; ++it) {\n                const Index j = it.row();\n                if (it.value() != 0.0 && !eq_in",
-      "for (SpMatCM::InnerIterator it(f.ae_cm, i); it; ++it) {\n                const Index j = it.row();\n                if (!eq_in")],
+    [("if (it.value() != 0.0 && f.is_free_[static_cast<std::size_t>(k)] &&\n                !col_in[static_cast<std::size_t>(k)]) {",
+      "if (f.is_free_[static_cast<std::size_t>(k)] &&\n                !col_in[static_cast<std::size_t>(k)]) {"),
+     ("for (SpMatCM::InnerIterator it(f.ae_cm_, i); it; ++it) {\n                const Index j = it.row();\n                if (it.value() != 0.0 && !eq_in",
+      "for (SpMatCM::InnerIterator it(f.ae_cm_, i); it; ++it) {\n                const Index j = it.row();\n                if (!eq_in")],
     ["F13b_ExplicitStoredZeroNeverJoins"])
 
 mut("M7", "no finiteness guard and a NaN-dropping comparison: a non-finite column reads as a pass",
@@ -103,7 +147,7 @@ mut("M11", "one-hop component (columns joined by a row are not expanded)",
 
 mut("M12", "v2 data weights 1/max|a_ji| instead of 1/m_i (not row-scale invariant)",
     [("w1(a) = hat_ev.m(a) > 0.0 ? 1.0 / hat_ev.m(a) : 0.0;",
-      "{ double mx = 0.0; for (Index j = 0; j < comp.nu(); ++j) { mx = std::max(mx, std::abs(comp.B(a, j))); } w1(a) = mx > 0.0 ? 1.0 / mx : 0.0; }")],
+      "{ double mx = 0.0; for (Index j = 0; j < comp.nu(); ++j) { mx = std::max(mx, std::abs(comp.b(a, j))); } w1(a) = mx > 0.0 ? 1.0 / mx : 0.0; }")],
     ["F15_PowerOfTwoMetamorphic"])  # killed by base 2 (inconsistent LS over a two-row column)
 
 STALE_DECL = "namespace {\n\nconstexpr double kUnitRoundoff"
@@ -112,19 +156,19 @@ STALE_FILL = ("    out.lambda_e = lambda_e;\n    out.lambda_i = lambda_i;\n    o
               "    g_stale_atl = Vec::Zero(n);\n    g_stale_m = Vec::Zero(n);\n"
               "    for (Index si = 0; si < n; ++si) {\n"
               "        const ColumnVals sv = read_column(f, si, lambda_e, lambda_i);\n"
-              "        g_stale_atl(si) = sv.r - f.hx(si) - qp.g(si);\n        g_stale_m(si) = sv.m;\n    }\n")
+              "        g_stale_atl(si) = sv.r - f.hx_(si) - qp.g(si);\n        g_stale_m(si) = sv.m;\n    }\n")
 STALE_GLOBALS = (STALE_DECL, "namespace {\nthread_local Vec g_stale_atl;\nthread_local Vec g_stale_m;\nthread_local std::vector<char> g_in_f;\n\nconstexpr double kUnitRoundoff")
 
 mut("M13", "stale scale: the candidate check reads t(lambda^) instead of its own t*",
     [STALE_GLOBALS, STALE_FILL,
-     ("const double r = v.r, m = v.m, mA = v.mA, t = v.t;",
-      "const double r = v.r, m = v.m, mA = v.mA;\n        const double t = std::max({std::abs(f.qp.g(i)), std::abs(f.hx(i)), std::abs(g_stale_atl(i))});")],
+     ("const double r = v.r, m = v.m, mA = v.m_a, t = v.t;",
+      "const double r = v.r, m = v.m, mA = v.m_a;\n        const double t = std::max({std::abs(f.qp_.g(i)), std::abs(f.hx_(i)), std::abs(g_stale_atl(i))});")],
     ["F6_StaleScaleIsARefusal"])
 
 mut("M13b", "stale magnitude: the rounding allowance reads m(lambda^) instead of m*",
     [STALE_GLOBALS, STALE_FILL,
-     ("return std::abs(v.r) - f.c(i) * kUnitRoundoff * v.m;",
-      "return std::abs(v.r) - f.c(i) * kUnitRoundoff * (static_cast<Index>(g_stale_m.size()) > i ? std::max(v.m, g_stale_m(i)) : v.m);")],
+     ("return std::abs(v.r) - f.c_(i) * kUnitRoundoff * v.m;",
+      "return std::abs(v.r) - f.c_(i) * kUnitRoundoff * (static_cast<Index>(g_stale_m.size()) > i ? std::max(v.m, g_stale_m(i)) : v.m);")],
     ["F6_StaleScaleIsARefusal"])
 
 # The write goes into x: the engine's export invariant zeroes z on every FREE variable after the
@@ -158,7 +202,7 @@ mut("M23", "the candidate check runs over the failing columns F, not the compone
      ("    out.failing_columns = static_cast<Index>(failing.size());\n",
       "    out.failing_columns = static_cast<Index>(failing.size());\n    g_in_f.assign(static_cast<std::size_t>(n), 0);\n    for (Index fi : failing) { g_in_f[static_cast<std::size_t>(fi)] = 1; }\n"),
      ("        const Index i = comp.cols[static_cast<std::size_t>(a)];\n        const ColumnVals v = read_column(f, i, le, li);",
-      "        const Index i = comp.cols[static_cast<std::size_t>(a)];\n        if (!g_in_f[static_cast<std::size_t>(i)]) { ev.r(a) = 0; ev.m(a) = 0; ev.mA(a) = 0; ev.t(a) = 0; continue; }\n        const ColumnVals v = read_column(f, i, le, li);")],
+      "        const Index i = comp.cols[static_cast<std::size_t>(a)];\n        if (!g_in_f[static_cast<std::size_t>(i)]) { ev.r(a) = 0; ev.m(a) = 0; ev.m_a(a) = 0; ev.t(a) = 0; continue; }\n        const ColumnVals v = read_column(f, i, le, li);")],
     ["F23_CheckRunsOverTheComponentNotTheFailingColumns"])
 
 
@@ -207,14 +251,14 @@ mut("MS8", "one pass instead of the fixed point",
     [("        if (!changed) {\n            return in_s;\n        }\n        in_s = std::move(keep);", "        return keep;")],
     ["FS2_SmallNeededMultiplierIsNeverSnapped"])
 
-mut("MF1", "the flip reading's noise share nu removed (both sides)",
+mut("FL1", "the flip reading's noise share nu removed (both sides)",
     [("hv.m - nu_hat(k);", "hv.m;"), ("sv.m - nu_star(k);", "sv.m;")],
     ["FF_FlipCountsBeyondTheNoiseShare"])
 
 # ---- the review riders (M4) and the exact/floor ruling: one mutant per newly covered site.
 mut("MEF", "exact turned into floor at the boundary: the candidate evaluation's exact allowance halved",
     [("        const double e = column_excess(f, i, v);",
-      "        const double e = std::max(0.0, std::abs(v.r) - 0.5 * f.c(i) * kUnitRoundoff * v.m);")],
+      "        const double e = std::max(0.0, std::abs(v.r) - 0.5 * f.c_(i) * kUnitRoundoff * v.m);")],
     ["FBd_ResidualInsideTheExactAllowanceIsExact"])
 
 mut("MT1", "t_out ignores equality rows outside U",
@@ -223,11 +267,11 @@ mut("MT1", "t_out ignores equality rows outside U",
 
 mut("MP1", "the snap test skips pinned columns (entries on free columns only)",
     [("            if (it.value() != 0.0) {\n                sd.row_entries",
-      "            if (it.value() != 0.0 && f.is_free[static_cast<std::size_t>(it.col())]) {\n                sd.row_entries")],
+      "            if (it.value() != 0.0 && f.is_free_[static_cast<std::size_t>(it.col())]) {\n                sd.row_entries")],
     ["FT_RowOutsideUOnAPinnedColumnKeepsTheRowVisible", "FHx_HessianTermOnADataFreeColumnKeepsTheRowVisible"])
 
 mut("MH1", "|Hx| dropped from t_out (data liveness through g only)",
-    [("        double tk = std::max(std::abs(qp.g(k)), std::abs(f.hx(k)));", "        double tk = std::abs(qp.g(k));")],
+    [("        double tk = std::max(std::abs(qp.g(k)), std::abs(f.hx_(k)));", "        double tk = std::abs(qp.g(k));")],
     ["FHx_HessianTermOnADataFreeColumnKeepsTheRowVisible"])
 
 mut("MI1", "t_out's in_in test inverted (inequality rows inside U counted, outside ignored)",
@@ -249,7 +293,7 @@ mut("MSW", "stage-2 iterates not read through the snap",
       "add_candidate(kCandidateStage2 + static_cast<int>(k), its2[k], 0);")],
     ["FS2W_StageTwoWinnerIsReadThroughTheSnap"])
 
-mut("MF2", "the flip reading's noise share removed on the star side only",
+mut("FL2", "the flip reading's noise share removed on the star side only",
     [("sv.m - nu_star(k);", "sv.m;")],
     ["FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare"])
 
@@ -265,11 +309,10 @@ mut("C4", "refinement steps 2 -> 0",
     ["FR_RefinementWinsInStageOne"])
 
 
-# ---- the exit data-half reading (AMENDMENT-QPCS-M8 section 3.5). Each names its reading-level
-# killer(s) here; FX3 (QpWitnessSeam.FX3_*, hven_qp_seam_tests), the engine-level killer the
-# amendment also lists for ME2 and ME3, is not run by this runner (it runs hven_qp_tests only).
-# MF1-MF5 of AMENDMENT-QPCS-M8 section 5 row 8 (fold drops at the five SQP sites, killed by
-# SqpWitnessFold.*) mutate src/sqp/sqp_solver.cpp and need hven_sqp_seam_tests: not wired here.
+# ---- the exit data-half reading (AMENDMENT-QPCS-M8 section 3.5). Each names its killers; FX3
+# (QpWitnessSeam.FX3_*, hven_qp_seam_tests) is the engine-level killer of ME2 and ME3. All are PARITY
+# mutants: every named killer must fail under them.
+FX3 = "QpWitnessSeam.FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras"
 EXIT_CALL = ("            !certificate_data_half_holds(certificate_reading(qp, ws, x, lambda_e, lambda_i, z),\n"
              "                                         opts.feasibility_tol, opts.optimality_tol);")
 
@@ -286,13 +329,13 @@ mut("ME2", "the exit reading is constant false",
     [("        out.exit_data_half_refusal =\n            !certificate_data_half_holds(",
       "        out.exit_data_half_refusal =\n            false && !certificate_data_half_holds(")],
     ["FX1_ColumnLocalExitRowPastTenFeasTolRefuses",
-     "FX5_SearchedExactTierReadsTheExportedMultipliers", "FX6_NonPassTierStillReadsTheExit"])
+     "FX5_SearchedExactTierReadsTheExportedMultipliers", "FX6_NonPassTierStillReadsTheExit", FX3])
 
 mut("ME3", "the exit reading is skipped (false) on non-pass tiers",
     [("        out.exit_data_half_refusal =\n            !certificate_data_half_holds(",
       "        out.exit_data_half_refusal =\n            (out.tier == WitnessTier::kColumnLocal || out.tier == WitnessTier::kExact ||\n"
       "             out.tier == WitnessTier::kFloor) && !certificate_data_half_holds(")],
-    ["FX6_NonPassTierStillReadsTheExit"])
+    ["FX6_NonPassTierStillReadsTheExit", FX3])
 
 mut("ME4", "feasibility_tol and optimality_tol swapped in the exit call",
     [(EXIT_CALL,
@@ -305,6 +348,18 @@ mut("ME5", "an exit refusal counted on contract errors",
       "        ++w.witness_contract_errors;\n        ++w.witness_exit_data_half_refusals;\n        return;")],
     ["FX4_ContractErrorCountsNoExitRefusal"])
 
+# ---- the five fold-drop mutants (AMENDMENT-QPCS-M8 section 5 row 8): `accumulate_witness_counters`
+# dropped at SQP fold site k, killed by the SqpWitnessFold test of site k.
+FOLD = "detail::accumulate_witness_counters(%s);"
+for _mid, _args, _killer, _site in (
+        ("MF1", "st.out.counters.witness, mj.qs.counters.witness", "MainSubproblemReadsAreFolded", "main subproblem"),
+        ("MF2", "st.out.counters.witness, mj.qs_soc.counters.witness", "SocResolveReadsAreFolded", "SOC resolve"),
+        ("MF3", "st.out.counters.witness, retried.counters.witness", "CapRetryReadsAreFolded", "cap retry"),
+        ("MF4", "out.witness, qs_e.counters.witness", "ElasticRungReadsAreFolded", "elastic rung"),
+        ("MF5", "st.out.counters.witness, phase.counters.witness", "RestorationPhaseReadsAreFolded", "restoration phase")):
+    mut(_mid, "the witness fold dropped at the %s site" % _site, [(FOLD % _args, "(void)0;")],
+        ["SqpWitnessFold." + _killer], file=SQP)
+
 
 def run(cmd, cwd, check=True, capture=True):
     r = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), capture_output=capture, text=True)
@@ -313,35 +368,63 @@ def run(cmd, cwd, check=True, capture=True):
     return r
 
 
-def main():
-    argv = sys.argv[1:]
-    if not argv:
-        print(__doc__)
-        return 2
-    build = os.path.abspath(argv[0])
-    only = None
-    if "--only" in argv:
-        only = argv[argv.index("--only") + 1].split(",")
-    work = os.path.join(build, "witness_mutations")
-    os.makedirs(work, exist_ok=True)
-    src = open(SRC).read()
-    # every anchor must occur exactly once BEFORE any compile: a drifted anchor (clang-format
-    # re-indents multi-line anchors) is found here, not after the first mutants have been built
-    anchor_bad = [(mid, old[:70]) for mid, (_d, repl, _k) in MUT.items() for old, _n in repl
-                  if src.count(old) != 1]
-    if anchor_bad:
-        print("ANCHOR CHECK FAILED: %s" % anchor_bad)
-        return 4
-    if "--anchors-only" in argv:
-        print("all anchors occur exactly once")
-        return 0
-    # the compile command of the real TU
-    cc = json.load(open(os.path.join(build, "compile_commands.json")))
-    entry = [e for e in cc if e["file"].endswith("src/qp/walk/stationarity_witness.cpp")]
-    if not entry:
-        raise RuntimeError("no compile_commands entry for stationarity_witness.cpp")
-    cmd = shlex.split(entry[0]["command"])
-    # drop -o X, -c, -MD/-MT/-MF groups and the source; keep flags
+# ---- R-SELF and the provenance stamp -----------------------------------------------------------------
+def self_blob():
+    r = subprocess.run(["git", "hash-object", os.path.abspath(__file__)], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else hashlib.sha1(
+        b"blob %d\0" % os.path.getsize(__file__) + open(__file__, "rb").read()).hexdigest()
+
+
+def stamp(blob):
+    r = subprocess.run(["git", "-C", HERE, "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    top = r.stdout.strip() if r.returncode == 0 else None
+    commit = "unknown"
+    if top:
+        r = subprocess.run(["git", "-C", top, "rev-parse", "HEAD"], capture_output=True, text=True)
+        commit = r.stdout.strip() or "unknown"
+    print("R-SELF blob %s %s" % (blob, os.path.relpath(os.path.abspath(__file__), top) if top else __file__))
+    print("STAMP toolchain=python%s host=%s utc=%s qpcs-m8=%s"
+          % (platform.python_version(), socket.gethostname(),
+             datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), commit))
+    return top
+
+
+def check_self(blob, top, instruments):
+    path = instruments or os.path.join(ROOT, "docs", "notes", "data", "2026-11-m8-qpcs", "legs-r3", "INSTRUMENTS.txt")
+    if not os.path.exists(path):
+        if instruments:
+            return "INSTRUMENTS file %s does not exist" % instruments
+        print("R-SELF UNPINNED (no legs-r3/INSTRUMENTS.txt; stage-2 rehearsal use)")
+        return None
+    rel = os.path.relpath(os.path.abspath(__file__), top) if top else os.path.basename(__file__)
+    seen = 0
+    for line in open(path):
+        f = line.split()
+        if len(f) >= 3 and (f[1] == rel or f[1].endswith("/" + os.path.basename(__file__))):
+            seen += 1
+            if f[2] != blob:
+                return "blob %s differs from the INSTRUMENTS.txt line (%s)" % (blob, f[2])
+    if seen == 0:
+        return "no INSTRUMENTS.txt line names this instrument"
+    print("R-SELF PASS (%d INSTRUMENTS.txt line(s))" % seen)
+    return None
+
+
+# ---- build plumbing ----------------------------------------------------------------------------------
+def compile_flags(cc, tu, where):
+    """The compiler and flags the build recorded for `tu` compiled into `where` ('hven.dir' for the
+    production library, 'hven_testing_library.dir' for the HVEN_TESTING objects the seam executables
+    link)."""
+    entry = []
+    for e in cc:
+        if not e["file"].endswith(tu):
+            continue
+        toks = shlex.split(e["command"])
+        if "-o" in toks and ("/" + where + "/") in toks[toks.index("-o") + 1]:
+            entry.append(toks)
+    if len(entry) != 1:
+        raise RuntimeError("expected exactly one compile_commands entry for %s in %s, got %d" % (tu, where, len(entry)))
+    cmd = entry[0]
     flags, i = [], 1
     while i < len(cmd):
         a = cmd[i]
@@ -351,72 +434,203 @@ def main():
         if a in ("-c", "-MD", "-MMD"):
             i += 1
             continue
-        if a.endswith("stationarity_witness.cpp"):
+        if a.endswith(tu):
             i += 1
             continue
         flags.append(a)
         i += 1
-    # the link command of the test executable: ninja prints `: && <link> && :`, split on `&&` and
-    # keep only the segment that links (the one writing -o <executable>)
-    raw = run(["ninja", "-t", "commands", "hven_qp_tests"], build).stdout.strip().splitlines()[-1]
+    return cmd[0], flags
+
+
+def link_command(build, exe):
+    """(link tokens, index of -o, index of the libhven.a token or None)."""
+    raw = run(["ninja", "-t", "commands", exe], build).stdout.strip().splitlines()[-1]
     segs = [sg.strip() for sg in raw.split("&&")]
-    segs = [sg for sg in segs if sg and sg != ":" and "libhven.a" in sg and " -o " in sg]
+    segs = [sg for sg in segs if sg and sg != ":" and " -o " in sg]
     if len(segs) != 1:
-        raise RuntimeError("expected exactly one link segment in the ninja command, got %d" % len(segs))
-    ltoks = shlex.split(segs[0])
-    li = [k for k, t in enumerate(ltoks) if t.endswith("libhven.a")]
-    oi = ltoks.index("-o")
-    # BASELINE: the unmutated test executable must pass every named killer, or a "kill" below
-    # would be a failure of clean code.
-    base_exe = [t for t in ltoks[oi + 1:oi + 2]][0]
-    base_exe = base_exe if os.path.isabs(base_exe) else os.path.join(build, base_exe)
-    all_killers = sorted({k for (_d, _r, ks) in MUT.values() for k in ks})
-    r0 = run([base_exe, "--gtest_filter=StationarityWitness.*"], build, check=False)
-    out0 = r0.stdout + r0.stderr
-    failed0 = set(re.findall(r"\[  FAILED  \] StationarityWitness\.(\w+)", out0))
-    bad = [k for k in all_killers if k in failed0]
+        raise RuntimeError("expected exactly one link segment for %s, got %d" % (exe, len(segs)))
+    toks = shlex.split(segs[0])
+    li = [k for k, t in enumerate(toks) if t.endswith("libhven.a")]
+    return toks, toks.index("-o"), (li[0] if li else None)
+
+
+def gtest_failures(out):
+    names = set()
+    for m in re.finditer(r"\[  FAILED  \] ([\w./]+)", out):
+        if "." in m.group(1):
+            names.add(m.group(1))
+    return names
+
+
+def full_name(k):
+    return k if "." in k else "StationarityWitness." + k
+
+
+def exe_of(killer):
+    return EXE_OF_SUITE[full_name(killer).split(".")[0]]
+
+
+def suite_of(killer):
+    return full_name(killer).split(".")[0]
+
+
+def run_suite(exe_path, suite, build):
+    r = run([exe_path, "--gtest_filter=%s.*" % suite], build, check=False)
+    return r.returncode, gtest_failures(r.stdout + r.stderr), (r.stdout + r.stderr)
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv or argv[0].startswith("--"):
+        print(__doc__)
+        return 2
+    blob = self_blob()
+    top = stamp(blob)
+    instruments = argv[argv.index("--instruments") + 1] if "--instruments" in argv else None
+    bad = check_self(blob, top, instruments)
     if bad:
-        print("BASELINE FAILED on the unmutated build: named killers %s fail (all failing: %s); aborting" % (bad, sorted(failed0)))
-        return 3
-    if failed0:
-        print("note: baseline failures outside the named killers: %s" % sorted(failed0))
-    print("baseline: all %d named killers pass on the unmutated build" % len(all_killers), flush=True)
-    results = {}
-    for mid, (desc, repl, killers) in MUT.items():
-        if only and mid not in only:
-            continue
-        text = src
-        for old, new in repl:
-            n = text.count(old)
+        print("R-SELF %s" % bad)
+        print("RESULT rc=2 R-SELF")
+        return 2
+    build = os.path.abspath(argv[0])
+    only = argv[argv.index("--only") + 1].split(",") if "--only" in argv else None
+    if "--extra" in argv:
+        for m in json.load(open(argv[argv.index("--extra") + 1])):
+            mut(m["id"], m["desc"], [tuple(p) for p in m["repl"]], m["killers"], file=m.get("file", WITNESS),
+                parity=bool(m.get("parity", False)))
+    work = os.path.join(build, "witness_mutations")
+    os.makedirs(work, exist_ok=True)
+    selected = [mid for mid in MUT if not only or mid in only]
+    missing = [o for o in (only or []) if o not in MUT]
+    if missing:
+        print("INVALID unknown mutant id(s) %s" % missing)
+        print("RESULT rc=2 INVALID")
+        return 2
+    srcs = {f: open(os.path.join(ROOT, f)).read() for f in {MUT[m]["file"] for m in selected}}
+    # every anchor must occur exactly once BEFORE any compile or run
+    invalid = []
+    for mid in selected:
+        for old, _new in MUT[mid]["repl"]:
+            n = srcs[MUT[mid]["file"]].count(old)
             if n != 1:
-                raise RuntimeError("%s: anchor occurs %d times (want 1): %r" % (mid, n, old[:70]))
+                invalid.append(mid)
+                print("INVALID %s: anchor occurs %d times (want 1) in %s: %r" % (mid, n, MUT[mid]["file"], old[:70]))
+    if invalid:
+        print("RESULT rc=2 INVALID %s" % " ".join(sorted(set(invalid))))
+        return 2
+    if "--anchors-only" in argv:
+        print("all anchors occur exactly once (%d mutants)" % len(selected))
+        print("RESULT rc=0 ANCHORS")
+        return 0
+
+    try:
+        cc = json.load(open(os.path.join(build, "compile_commands.json")))
+        need = sorted({exe_of(k) for m in selected for k in MUT[m]["killers"]})
+        links = {e: link_command(build, e) for e in need}
+    except (OSError, RuntimeError, ValueError) as ex:
+        print("BASELINE the build is not usable: %s" % str(ex)[-400:].replace("\n", " | "))
+        print("RESULT rc=2 BASELINE")
+        return 2
+
+    def exe_path(exe):
+        toks, oi, _li = links[exe]
+        p = toks[oi + 1]
+        return p if os.path.isabs(p) else os.path.join(build, p)
+
+    # BASELINE: the unmutated executables must pass every named killer, or a "kill" below would be a
+    # failure of clean code.
+    killers_of_exe = {e: sorted({full_name(k) for m in selected for k in MUT[m]["killers"] if exe_of(k) == e}) for e in need}
+    base_failed = {}
+    for e in need:
+        suite_names = sorted({n.split(".")[0] for n in killers_of_exe[e]})
+        failed_all = set()
+        for su in suite_names:
+            rc0, failed0, out0 = run_suite(exe_path(e), su, build)
+            if rc0 != 0 and not failed0:
+                print("BASELINE %s --gtest_filter=%s.* exited %d with no failed test (crash or no tests): %s"
+                      % (e, su, rc0, out0[-300:].replace("\n", " | ")))
+                print("RESULT rc=2 BASELINE")
+                return 2
+            failed_all |= failed0
+        bad_k = [k for k in killers_of_exe[e] if k in failed_all]
+        if bad_k:
+            print("BASELINE FAILED on the unmutated %s: named killers %s fail (all failing: %s)"
+                  % (e, bad_k, sorted(failed_all)))
+            print("RESULT rc=2 BASELINE")
+            return 2
+        base_failed[e] = failed_all
+        if failed_all:
+            print("note: baseline failures outside the named killers in %s: %s" % (e, sorted(failed_all)))
+        print("baseline: %s passes all %d named killers" % (e, len(killers_of_exe[e])), flush=True)
+
+    results = {}
+    for mid in selected:
+        m = MUT[mid]
+        text = srcs[m["file"]]
+        for old, new in m["repl"]:
             text = text.replace(old, new)
         mpath = os.path.join(work, mid + ".cpp")
         open(mpath, "w").write(text)
-        obj = os.path.join(work, mid + ".o")
-        lt = list(ltoks)
-        exe = os.path.join(work, "exe_" + mid)
-        lt[oi + 1] = exe
-        lt.insert(li[0], obj)
+        exes = sorted({exe_of(k) for k in m["killers"]})
+        failed_by_exe = {}
         try:
-            run([cmd[0]] + flags + ["-c", mpath, "-o", obj], build)
-            run(lt, build)
+            for e in exes:
+                where = "hven.dir" if e == "hven_qp_tests" else "hven_testing_library.dir"
+                cxx, flags = compile_flags(cc, m["file"], where)
+                obj = os.path.join(work, "%s.%s.o" % (mid, "prod" if e == "hven_qp_tests" else "seam"))
+                run([cxx] + flags + ["-c", mpath, "-o", obj], build)
+                toks, oi, li = links[e]
+                lt = list(toks)
+                exe = os.path.join(work, "exe_%s_%s" % (mid, e))
+                lt[oi + 1] = exe
+                if e == "hven_qp_tests":
+                    lt.insert(li, obj)
+                else:
+                    orig = [k for k, t in enumerate(lt)
+                            if "hven_testing_library.dir/" in t and t.endswith("/" + m["file"] + ".o")]
+                    if len(orig) != 1:
+                        raise RuntimeError("expected exactly one object of %s in the %s link line, got %d"
+                                           % (m["file"], e, len(orig)))
+                    lt[orig[0]] = obj
+                run(lt, build)
+                failed = set()
+                for su in sorted({suite_of(k) for k in m["killers"] if exe_of(k) == e}):
+                    rc1, f1, out1 = run_suite(exe, su, build)
+                    if rc1 != 0 and not f1:
+                        raise RuntimeError("mutant executable %s crashed or ran no tests (exit %d)" % (e, rc1))
+                    failed |= f1
+                failed_by_exe[e] = failed
+                os.remove(exe)
         except RuntimeError as ex:
-            # an uncompilable mutant is a defect of the mutation text, never a kill
-            results[mid] = ("INVALID", [], desc)
-            print("%-5s INVALID  (mutant does not compile/link): %s" % (mid, str(ex)[-600:].replace("\n", " | ")), flush=True)
+            # an uncompilable or unrunnable mutant is a defect of the mutation text, never a kill
+            results[mid] = ("INVALID", [], m["desc"])
+            print("INVALID %s (mutant does not compile/link/run): %s" % (mid, str(ex)[-600:].replace("\n", " | ")), flush=True)
             continue
-        r = run([exe, "--gtest_filter=StationarityWitness.*"], build, check=False)
-        out = r.stdout + r.stderr
-        failed = set(re.findall(r"\[  FAILED  \] StationarityWitness\.(\w+)", out))
-        killed = [k for k in killers if k in failed]
-        status = "KILLED" if killed else "SURVIVED"
-        results[mid] = (status, sorted(failed), desc)
-        print("%-5s %-8s killers=%s failed=%s  # %s" % (mid, status, killers, sorted(failed), desc), flush=True)
-        os.remove(exe)
-    surv = [m for m, v in results.items() if v[0] != "KILLED"]
-    print("summary: %d mutations, %d killed, %d survived %s" % (len(results), len(results) - len(surv), len(surv), surv))
-    return 1 if surv else 0
+        failed_all = set().union(*failed_by_exe.values()) if failed_by_exe else set()
+        want = [full_name(k) for k in m["killers"]]
+        killed = [k for k in want if k in failed_all]
+        if m["parity"]:
+            status = "KILLED" if len(killed) == len(want) else ("PARITY" if killed else "SURVIVED")
+        else:
+            status = "KILLED" if killed else "SURVIVED"
+        results[mid] = (status, sorted(failed_all), m["desc"])
+        print("%s %s killers=%s killed_by=%s failed=%s  # %s" % (status, mid, want, killed, sorted(failed_all), m["desc"]),
+              flush=True)
+
+    inval = sorted(m for m, v in results.items() if v[0] == "INVALID")
+    surv = sorted(m for m, v in results.items() if v[0] == "SURVIVED")
+    par = sorted(m for m, v in results.items() if v[0] == "PARITY")
+    print("summary: %d mutations, %d killed, %d survived %s, %d parity-broken %s, %d invalid %s"
+          % (len(results), sum(1 for v in results.values() if v[0] == "KILLED"), len(surv), surv, len(par), par,
+             len(inval), inval))
+    if inval:
+        print("RESULT rc=2 INVALID %s" % " ".join(inval))
+        return 2
+    if surv or par:
+        print("RESULT rc=1 %s" % " ".join(["SURVIVED"] * bool(surv) + ["PARITY"] * bool(par)))
+        return 1
+    print("RESULT rc=0 PASS")
+    return 0
 
 
 if __name__ == "__main__":
