@@ -2138,6 +2138,24 @@ struct HotState {
     std::uint64_t engine_options_hash = 0;
 };
 
+// THE TERMINAL CERTIFICATE GATE's verdict (QpEngine::terminal_certificate_gate). `kind` is the
+// first half that refused, in the gate's own order; kNone means the bound half, the sign half and
+// the row contract held. No data half is read (QPC shipped C1 alone, 191b6d310). The walk-side
+// actions (polish revert, gray return, counters, status) belong to the caller. No witness.
+enum class CertificateRefusal {
+    kNone,
+    kBound,        // a structural bound violation
+    kSign,         // a wrong-signed multiplier past the sign tolerance
+    kRowGrayDefer, // row contract past 1x and the caller asked to defer
+};
+struct TerminalGateVerdict {
+    bool holds = false; // holds == (kind == kNone)
+    CertificateRefusal kind = CertificateRefusal::kNone;
+    double bound_worst = 0.0; // the bound half's reading
+    bool signs_hold = true;   // the sign half's reading
+    bool row_gray = false;    // the row contract read past 1x (not deferred)
+};
+
 class QpEngine {
   public:
     // `threads` is the thread count in force for this engine's factor paths --
@@ -2308,6 +2326,20 @@ class QpEngine {
     /// through its iteration-budget exit, and the driver discards that answer.
     void set_stop_flag(const std::atomic<bool> *flag) noexcept { stop_flag_ = flag; }
     const std::atomic<bool> *stop_flag() const noexcept { return stop_flag_; }
+
+    // THE TERMINAL CERTIFICATE GATE: the walk's complete kOptimal certification sequence on an
+    // exported point -- bound half, sign half (RDV-5), the row contract (worst_row_ratio, 1x) --
+    // stopping at the first that refuses. It reads NO data half (QPC shipped C1 alone,
+    // 191b6d310; certificate_reading / certificate_data_half_holds are reading functions only).
+    // Judges only: it changes no state and returns no witness. With `defer_on_row_gray` a row
+    // ratio past 1x returns kRowGrayDefer (the caller takes a gray return); without, it is
+    // recorded in `row_gray` and the point holds. The HVEN_TESTING seams stay at the call site.
+    // (ai_row_norm1 / ae_row_norm1: the rows' 1-norms, as worst_row_ratio's.)
+    detail::TerminalGateVerdict
+    terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                              const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                              const Vec &ai_row_norm1, const Vec &ae_row_norm1,
+                              bool defer_on_row_gray, const QpOptions &opts) const;
 
   private:
     // R5's PIN TAKEN DIRECTLY: probe_inertia is private, and the test that

@@ -29,6 +29,7 @@ list(APPEND _hven_qp_sources
     test_qp_row_contract.cpp
     test_qp_types.cpp
     test_qp_warm_start.cpp
+    test_terminal_certificate_gate.cpp
     test_qp_ws_independence.cpp
     test_route_reference.cpp
     test_ssn_engine.cpp
