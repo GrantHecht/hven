@@ -56,7 +56,7 @@ expectation.
 ### 1.2 The C2 static guard (`legs-r3/c2_static_guard.py`; instrument spec frozen in DECLARATION-QPCS-legs-r3 r3-4.6)
 
 Run by R1 on each of commits 1', 2', 3', 4' and again on the pinned RDA' head as part of L0. Any rc != 0 is a STOP. It reads every
-file under `src/` and `include/` that `git diff --name-only 191b6d310 <commit> -- src include` lists (added files included), at both
+file under `src/` and `include/` that `git diff --name-only 191b6d310 <commit> -- src include` lists (added and deleted files included), at both
 191b6d310 and `<commit>`, in two views: the **production view** (every `#ifdef HVEN_TESTING` ... `#else`/`#endif` arm that is
 compiled only with `HVEN_TESTING` removed, the `#else` arm kept) and the **test view** (`HVEN_TESTING` defined). Comments are stripped
 in both views before matching. It rejects (rc 1), naming file and line:
@@ -85,11 +85,15 @@ in both views before matching. It rejects (rc 1), naming file and line:
   moved under a new branch (the multiset is unchanged). At m8 the certified exit carries `kNumericalError` twice (bound, sign) and `kOptimal` once (:1960, :1963, :1985). In the test
   view, exactly one additional `status = QpStatus::kNumericalError` is allowed, inside the re-homed seam block of section 4, and
   nothing else.
-- **Fail closed (rc 2).** Five branches, each rehearsed by its own case (DECLARATION-QPCS-legs-r3 r3-8 cases 36-40):
+- **Fail closed (rc 2).** Five branches, each rehearsed by its own case (DECLARATION-QPCS-legs-r3 r3-8 cases 36-40; case 41 rehearses the expected-absence rule):
   1. an `HVEN_TESTING` conditional in any form other than `#ifdef HVEN_TESTING` / `#else` / `#endif` (for example
      `#if defined(HVEN_TESTING)`, `#ifndef HVEN_TESTING`, `#elif`);
   2. unbalanced preprocessor nesting (an unclosed `#ifdef`/`#if`, or an `#endif`/`#else` with no opener);
-  3. an unreadable file: `git show <rev>:<path>` fails, or the bytes are not valid UTF-8;
+  3. an unreadable file: a path that `git diff --name-status` says exists at a revision (status A: exists at `<commit>`; D: exists at
+     191b6d310; M: both), where `git show <rev>:<path>` fails or the bytes are not valid UTF-8. A path absent on one side (status A at
+     191b6d310, status D at `<commit>`) is an EXPECTED absence, not an error: it is read as the empty file for G3, G4 and G6 counting
+     and allowances (an added file's baseline is zero writes, zero occurrences, no status assignments; a deleted file's head side is
+     empty), and G5 applies to an added `stationarity_witness.cpp` in full;
   4. a commit (either revision argument) that does not resolve;
   5. with `--require-src-change`, an empty changed-file list. R1 passes that flag at 2', 3', 4' and RDA' (those commits must change
      `src/` or `include/`). Without the flag an empty list is rc 0 (the m8-against-itself control runs without it).

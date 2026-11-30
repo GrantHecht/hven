@@ -365,8 +365,9 @@ named in the matrix (`R-PIN`, `R-SCHEMA`, ...).
 *Schemas and modes*
 9. A counter column deleted from one B8 counters file; the same from every arm's file -> rc 2 each (the second against
    `COLUMNS-<kind>.txt`).
-10. One `witness.*` column deleted from an RD8 file (25 present); one renamed (`witness.witness_exit_data_half_refusal`); one extra
-    unknown column -> rc 2 each.
+10. One `witness.*` column deleted from an RD8 file or an RD8ON file (25 present); one renamed (`witness.witness_exit_data_half_refusal`); one
+    extra unknown column; a `witness.*` column present in a B8 file (the B8 set carries none) -> rc 2 each, token `R-SCHEMA`. This
+    is the case that gives the L3 reader (B8 and RD8ON only) its rc 2 on a witness column: it never sees an option-off witness row.
 11. An RD8ON cell whose options dump says `= false`; one whose label lacks the suffix; an RD8 cell whose dump says `= true`; a B8 cell
     whose dump contains the key; a row with an `options_digest` not in OPTIONS-DIGESTS.txt -> rc 2 each.
 12. A SENS-Q row with `grid_witness_mode` 0 under RD8ON; one with a wrong `grid_hven_pin_sha`; a missing `<arm>.prov` -> rc 2 each.
@@ -379,7 +380,9 @@ named in the matrix (`R-PIN`, `R-SCHEMA`, ...).
 17. Missing arm store; empty arm store -> rc 2 each.
 18. A cell missing on one arm (count short) -> rc 2.
 19. A non-zero `witness.*` value in an option-off row (a corpora counters row, and a SENS-Q row of the RD8 arm) -> rc 1, token `WITNESS-OFF`.
-20. A positive control: each comparer on two identical copies of one real health store -> rc 0.
+20. A positive control: `qpcs_compare_r3.py`, `sensq_compare_r3.py` and `qpcs_l3_reader.py` each on two identical copies of one real
+    health store -> rc 0; `l2w_cells_r3.py` (which derives cells across B8, X8 and RD8) on three identical copies of one real health
+    store, one per arm, with no NOT-REACHED cell -> rc 0, n = 0 recorded.
 
 *Errors (C617)*
 21. A non-empty `solver_exceptions.csv` -> rc 1.
@@ -420,7 +423,7 @@ named in the matrix (`R-PIN`, `R-SCHEMA`, ...).
     | 30h | 191b6d310 | the same line inside `#ifdef HVEN_TESTING` | 1 (G3, test view) |
     | 30i | 191b6d310 | a `certificate_data_half_holds(` call in `walk_engine.cpp` | 1 (G4) |
     | 30j | 191b6d310 | `status = QpStatus::kNumericalError;` in a new branch at the certified exit | 1 (G6) |
-    | 30k | 191b6d310 | a `QpStatus` token in `src/qp/walk/stationarity_witness.cpp` | 1 (G5) |
+    | 30k | 191b6d310 | add `src/qp/walk/stationarity_witness.cpp` (absent at 191b6d310, so an added file with an empty baseline) containing a `QpStatus` token | 1 (G5, not rc 2) |
 
     Also the existing commit qpcs-c3 98e109d45 (carries `kDataHalf`) -> rc 1 (G1); it is a repository commit, not a scratch one, and the
     evidence records `git cat-file -e 98e109d45` succeeding.
@@ -435,6 +438,10 @@ named in the matrix (`R-PIN`, `R-SCHEMA`, ...).
     `39b.argv` (the base argument `0000000`) -> rc 2 each.
 40. fail-closed branch 5 (empty changed-file list): `191b6d310` against itself with `--require-src-change` (no patch; argv file
     `40a.argv`), and `40b-docs-only.patch` (a patch touching only `docs/`) on base `191b6d310` with the flag -> rc 2 each.
+41. added and deleted source files are expected absences, not fail-closed: `41a-benign-added-file.patch` (adds a benign
+    `src/qp/walk/benign_added.cpp` with no status assignment, counter write or checked token) -> rc 0; `41b-benign-deleted-file.patch`
+    (deletes a benign existing `src/` file carrying none of the checked tokens) -> rc 0; both on base `191b6d310`, with
+    `--require-src-change`.
 
 *L4, L6, L7, self-check*
 31. `l4_identity.sh` with one input byte changed (committed patch `legs-r3/rehearsal/l4-mutants/31a-byte.patch` against base `7121e69a4`)
@@ -448,7 +455,7 @@ named in the matrix (`R-PIN`, `R-SCHEMA`, ...).
     from INSTRUMENTS.txt -> rc 1.
 
 **Durable inputs.** The rehearsal scripts, their synthetic inputs and their evidence are committed before the first row of the leg they
-cover (stage 2), under `legs-r3/rehearsal/`: every git-based mutant (the guard mutants of cases 30 and 36-40 and the L4 mutant of case
+cover (stage 2), under `legs-r3/rehearsal/`: every git-based mutant (the guard mutants of cases 30 and 36-41 and the L4 mutant of case
 31) as a `.patch` file applied to a named base SHA, every unresolvable-argument case as a committed argv file, and every store-,
 XML- or JSON-derived input as the derived file itself (or its generator script together with the committed health-store file it
 reads). Scratch worktrees and branches are not inputs and may be deleted; a case's record is base SHA + patch blob sha (or argv
@@ -482,8 +489,8 @@ run store; `n/a-input` = it does not read the artifact the case mutates.
 | 16 | 1/DIFF | n/a-input | 1/DIFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
 | 17 | 2/R-COUNT | 2/R-COUNT | 2/R-COUNT | 2/R-COUNT | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
 | 18 | 2/R-COUNT | n/a-input | 2/R-COUNT | 2/R-COUNT | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
-| 19 | 1/WITNESS-OFF | 1/WITNESS-OFF | 1/WITNESS-OFF | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
-| 20 | 0/PASS | 0/PASS | 0/PASS | 0/PASS | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 19 | 1/WITNESS-OFF | 1/WITNESS-OFF | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
+| 20 | 0/PASS | 0/PASS | 0/PASS | 0/PASS(3 arms, n=0) | n/a-store | n/a-store | n/a-store | n/a-store | n/a-input | n/a-input | n/a-store | n/a-store | n/a-store |
 | 21 | 1/R-ERR | n/a-input | 1/R-ERR | 1/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 1/R-ERR | 1/R-ERR | n/a-store | n/a-store | n/a-store |
 | 22 | 1,2/R-ERR | n/a-input | 1,2/R-ERR | 1,2/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 1,2/R-ERR | 1,2/R-ERR | n/a-store | n/a-store | n/a-store |
 | 23 | 2/R-ERR | n/a-input | 2/R-ERR | 2/R-ERR | n/a-store | n/a-store | n/a-store | n/a-store | 2/R-ERR | 2/R-ERR | n/a-store | n/a-store | n/a-store |
@@ -504,9 +511,11 @@ run store; `n/a-input` = it does not read the artifact the case mutates.
 | 38 | n/a-input | n/a-input | n/a-input | n/a-input | 2/UNREADABLE | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
 | 39 | n/a-input | n/a-input | n/a-input | n/a-input | 2/BAD-COMMIT | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
 | 40 | n/a-input | n/a-input | n/a-input | n/a-input | 2/EMPTY-SET | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
+| 41 | n/a-input | n/a-input | n/a-input | n/a-input | 0/PASS | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input | n/a-input |
 
 Option-off witness-zero audit of the other comparers: `qpcs_compare_r3.py` (r3-4.2) and `sensq_compare_r3.py` (r3-4.3) carry the rule;
-`qpcs_l3_reader.py` applies it to B8 through the r3-4.2 comparison core (its RD8ON rows are option-on by design); `l2w_cells_r3.py`
+`qpcs_l3_reader.py` has no valid input on which to apply it (it accepts only B8, which may carry no `witness.*` column, and RD8ON, which is
+option-on; a B8 row carrying a witness column is rc 2 R-SCHEMA, cases 9 and 10); `l2w_cells_r3.py`
 only derives a cell list and asserts no witness bar (the zero bar for those stores is `qpcs_compare_r3.py`'s); `l5_cells_r3.py` and
 `qpcs_l5_report.py` serve an informational leg with no witness bar. No further gap found, so no other cell changes.
 
