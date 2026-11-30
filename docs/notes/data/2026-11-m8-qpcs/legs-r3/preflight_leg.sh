@@ -28,7 +28,7 @@ case "$leg" in
   L3)  want="$D/legs-r3/qpcs_l3_reader.py $D/legs-r3/sensq_compare_r3.py $D/legs-r3/r3core.py" ;;
   L4)  want="$D/legs-r3/l4_identity.sh tests/qp/witness_replay/compare_l4.py" ;;
   L5)  want="$D/legs-r3/l5_cells_r3.py $D/legs-r3/qpcs_l5_report.py $D/legs-r3/r3core.py" ;;
-  L6)  want="tests/qp/witness_mutations/run_mutations.py tests/qp/witness_replay/run_l4_mutations.py" ;;
+  L6)  want="tests/qp/witness_mutations/run_mutations.py" ;;   # run_l4_mutations.py declares no rc and no bar (r3-4.10): not a preflight instrument (INTERPRETATIONS-r4 reading 15)
   L7)  want="$D/legs-r3/l7_check.py" ;;
   *) echo "R-SELF unknown leg '$leg' (L0 L1 L2 L2W L3 L4 L5 L6 L7)"; exit 2 ;;
 esac

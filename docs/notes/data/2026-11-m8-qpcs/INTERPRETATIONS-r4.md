@@ -18,4 +18,4 @@
 12. **G3 "writes".** G3 "writes" excludes member declarations.
 13. **`certificate_gate_refusals` is RESERVED.** Nothing writes it, including the seam.
 14. **DISCLOSURE (L4 exit data-half).** L4's exit data-half field is 0 on all 1116 p7 dumps, so L4 agreement on that field is vacuous. The field's correctness is covered non-vacuously by L0 (FX3, FX5 and FX6 assert an exit refusal of true). RESULTS must state this.
-15. **`run_l4_mutations.py`.** It declares no rc and no bar (r3-4.10). It is not a preflight instrument for L6.
+15. **`run_l4_mutations.py`.** It declares no rc and no bar (r3-4.10). It is not a preflight instrument for L6, and `preflight_leg.sh` no longer lists it in L6's instrument set (amended before any leg row; the script's blob, every INSTRUMENTS line for it, and its rehearsal evidence were regenerated).
