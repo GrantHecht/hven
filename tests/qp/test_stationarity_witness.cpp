@@ -163,7 +163,7 @@ Vec vec(std::initializer_list<double> v) {
     return out;
 }
 
-Trip T(Index r, Index c, double v) { return Trip(static_cast<int>(r), static_cast<int>(c), v); }
+Trip trip(Index r, Index c, double v) { return Trip(static_cast<int>(r), static_cast<int>(c), v); }
 
 QpOptions on() {
     QpOptions o;
@@ -179,10 +179,10 @@ QpOptions on() {
 // le0 = +c and le0 = -c: the least-squares residual is c. F = {0, 1}, C = {0,1,2,3} (eps != 0
 // joins column 2, and e1 joins column 3), U = {e0, e1}.
 QpProblem probe_w(double eps) {
-    return make_qp(4, {T(0, 0, 1), T(1, 1, 1), T(2, 2, 1), T(3, 3, 1)},
+    return make_qp(4, {trip(0, 0, 1), trip(1, 1, 1), trip(2, 2, 1), trip(3, 3, 1)},
                    vec({-0.1, -0.1, 1e13, 1e13}), 2,
-                   {T(0, 0, 1), T(0, 1, -1), T(0, 2, eps), T(1, 2, 1), T(1, 3, 1)}, 1,
-                   {T(0, 0, 1), T(0, 1, 1)});
+                   {trip(0, 0, 1), trip(0, 1, -1), trip(0, 2, eps), trip(1, 2, 1), trip(1, 3, 1)},
+                   1, {trip(0, 0, 1), trip(0, 1, 1)});
 }
 
 Pt probe_w_point(const QpProblem &qp, double le0) {
@@ -274,9 +274,10 @@ TEST(StationarityWitness, F1_ProbeW_NoPassTier) {
 TEST(StationarityWitness, F2_ProbeZ_RowlessRefusal) {
     for (const auto &[s, big] : {std::pair{1e-12, 1e6}, std::pair{1e-14, 1e4}}) {
         SCOPED_TRACE(s);
-        QpProblem qp =
-            make_qp(3, {T(0, 0, s), T(1, 1, s), T(2, 2, 1.0), T(0, 2, 1e-200), T(1, 2, 1e-200)},
-                    vec({-s / 2, -s / 2, 1.0}), 0, {}, 1, {T(0, 0, 1), T(0, 1, 1)});
+        QpProblem qp = make_qp(
+            3,
+            {trip(0, 0, s), trip(1, 1, s), trip(2, 2, 1.0), trip(0, 2, 1e-200), trip(1, 2, 1e-200)},
+            vec({-s / 2, -s / 2, 1.0}), 0, {}, 1, {trip(0, 0, 1), trip(0, 1, 1)});
         qp.lower(2) = big; // the pinned column's bound is finite (x2 sits at it)
         Pt p = point(qp);
         p.x = vec({1e-5, 1e-5, big});
@@ -328,10 +329,11 @@ TEST(StationarityWitness, F4_DecoupledSmallCRowlessRefusal) {
 TEST(StationarityWitness, F5_InflationRecipeIsNotAPassTier) {
     for (const auto &[dl, rho] : {std::pair{1.0, 1e-5}, std::pair{1e-3, 1e-8}}) {
         SCOPED_TRACE(dl);
-        const QpProblem qp = make_qp(4, {}, vec({dl, 0.0, -rho, rho}), 3,
-                                     {T(0, 0, 1), T(0, 1, 1), T(1, 0, 1), T(1, 1, 1 + 1e-10),
-                                      T(2, 1, 1), T(2, 2, 1), T(2, 3, 1)},
-                                     0, {});
+        const QpProblem qp =
+            make_qp(4, {}, vec({dl, 0.0, -rho, rho}), 3,
+                    {trip(0, 0, 1), trip(0, 1, 1), trip(1, 0, 1), trip(1, 1, 1 + 1e-10),
+                     trip(2, 1, 1), trip(2, 2, 1), trip(2, 3, 1)},
+                    0, {});
         const StationarityWitnessReading r = read(qp, point(qp));
         EXPECT_FALSE(is_pass(r.tier)) << static_cast<int>(r.tier);
     }
@@ -347,8 +349,8 @@ TEST(StationarityWitness, F5_InflationRecipeIsNotAPassTier) {
 TEST(StationarityWitness, F6_StaleScaleIsARefusal) {
     for (double L : {1e13, 1e17}) {
         SCOPED_TRACE(L);
-        const QpProblem qp =
-            make_qp(2, {T(1, 1, 1.0)}, vec({-0.1, 0.0}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+        const QpProblem qp = make_qp(2, {trip(1, 1, 1.0)}, vec({-0.1, 0.0}), 1,
+                                     {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
         Pt p = point(qp);
         p.le = vec({L});
         const StationarityWitnessReading r = read(qp, p);
@@ -365,7 +367,7 @@ TEST(StationarityWitness, F6_StaleScaleIsARefusal) {
 // delta's F7 wording, restored with the snap by the C621 amendment).
 // =============================================================================================
 TEST(StationarityWitness, F7_NoiseRowMultiplierIsExactViaSnap) {
-    const QpProblem qp = make_qp(2, {}, Vec::Zero(2), 1, {T(0, 0, 1.0)}, 0, {});
+    const QpProblem qp = make_qp(2, {}, Vec::Zero(2), 1, {trip(0, 0, 1.0)}, 0, {});
     Pt p = point(qp);
     p.le = vec({1e-16});
     const StationarityWitnessReading r = read(qp, p);
@@ -388,7 +390,8 @@ TEST(StationarityWitness, F7_NoiseRowMultiplierIsExactViaSnap) {
 // =============================================================================================
 TEST(StationarityWitness, F8_ZeroObjectiveScaleFloorReadings) {
     const QpProblem qp =
-        make_qp(3, {}, Vec::Zero(3), 2, {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1), T(1, 2, 1)}, 0, {});
+        make_qp(3, {}, Vec::Zero(3), 2,
+                {trip(0, 0, 1), trip(0, 1, 1), trip(1, 1, 1), trip(1, 2, 1)}, 0, {});
     {
         Pt p = point(qp);
         p.le = vec({1e-17, -3e-17});
@@ -419,7 +422,7 @@ TEST(StationarityWitness, F8_ZeroObjectiveScaleFloorReadings) {
 // d = 400 u (200 u mA): e_loc = 400u - 6u - 200u > 0 and relative to t = r it is > 1: not floor.
 // =============================================================================================
 TEST(StationarityWitness, F9_LocalFloorBoundary) {
-    const QpProblem qp = make_qp(1, {}, Vec::Zero(1), 0, {}, 2, {T(0, 0, 1), T(1, 0, 1)});
+    const QpProblem qp = make_qp(1, {}, Vec::Zero(1), 0, {}, 2, {trip(0, 0, 1), trip(1, 0, 1)});
     for (const auto &[d_over_u, expect_floor] : {std::pair{100.0, true}, std::pair{400.0, false}}) {
         SCOPED_TRACE(d_over_u);
         Pt p = point(qp);
@@ -439,7 +442,7 @@ TEST(StationarityWitness, F9_LocalFloorBoundary) {
 // tau 1x makes it a search, which finds the exact multiplier and lands in the exact tier).
 TEST(StationarityWitness, F10_ResidualAtFiveOtolIsColumnLocal) {
     const double otol = QpOptions{}.optimality_tol;
-    const QpProblem qp = make_qp(1, {}, vec({1.0}), 1, {T(0, 0, 1.0)}, 0, {});
+    const QpProblem qp = make_qp(1, {}, vec({1.0}), 1, {trip(0, 0, 1.0)}, 0, {});
     Pt p = point(qp);
     p.le = vec({-(1.0 - 5.0 * otol)}); // r = g + lambda = 5 otol, t = max(|g| = 1, 0, 1 - 5 otol)
     const StationarityWitnessReading r = read(qp, p);
@@ -461,7 +464,7 @@ TEST(StationarityWitness, F11_BoundSignFlipAndSignRefusal) {
     // flip), but the INCREMENTAL z^1 + a * dlambda = 5 - 2 = 3 would show no flip at z^1 = 5.
     for (double z1 : {1.0, 5.0}) {
         SCOPED_TRACE(z1);
-        QpProblem qp = make_qp(2, {}, vec({2.0, 1.0}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+        QpProblem qp = make_qp(2, {}, vec({2.0, 1.0}), 1, {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
         qp.lower(1) = 0.0;
         Pt p = point(qp);
         p.bs[1] = BoundState::kAtLower;
@@ -484,8 +487,8 @@ TEST(StationarityWitness, F11_BoundSignFlipAndSignRefusal) {
 // (exact); the row then carries 0.5 of slack under a priced multiplier, so the data half refuses
 // on (x, lambda*). Read on lambda^ instead it would not.
 TEST(StationarityWitness, F12_SlackRowPricedOnlyByTheWitness) {
-    QpProblem qp =
-        make_qp(2, {T(0, 0, 1.0), T(1, 1, 1.0)}, vec({-1.0, 1e9}), 0, {}, 1, {T(0, 0, 1.0)});
+    QpProblem qp = make_qp(2, {trip(0, 0, 1.0), trip(1, 1, 1.0)}, vec({-1.0, 1e9}), 0, {}, 1,
+                           {trip(0, 0, 1.0)});
     qp.bi = vec({1.0});
     qp.lower(1) = 0.0; // the pinned column's bound is finite (an infinite one reads inf/inf = NaN)
     Pt p = point(qp);
@@ -515,8 +518,8 @@ namespace {
 QpProblem chain_qp(Index cols, Index rows, double first_g, std::vector<Trip> extra = {}) {
     std::vector<Trip> ae = std::move(extra);
     for (Index k = 0; k < rows; ++k) {
-        ae.push_back(T(k, k, 1.0));
-        ae.push_back(T(k, k + 1, 1.0));
+        ae.push_back(trip(k, k, 1.0));
+        ae.push_back(trip(k, k + 1, 1.0));
     }
     Vec g = Vec::Zero(cols);
     g(0) = first_g;
@@ -534,9 +537,9 @@ TEST(StationarityWitness, F13_OversizeComponentIsASizeSkip) {
     // column k to k+1 for k < 749 plus a last row on column 749 alone): solvable, not skipped.
     std::vector<Trip> ae;
     for (Index k = 0; k < 750; ++k) {
-        ae.push_back(T(k, k, 1.0));
+        ae.push_back(trip(k, k, 1.0));
         if (k + 1 < 750) {
-            ae.push_back(T(k, k + 1, 1.0));
+            ae.push_back(trip(k, k + 1, 1.0));
         }
     }
     Vec g = Vec::Zero(750);
@@ -554,10 +557,10 @@ TEST(StationarityWitness, F13_OversizeComponentIsASizeSkip) {
 // zero joined. The zero never joins: the component is {0} x {e0} and the reading is exact.
 TEST(StationarityWitness, F13b_ExplicitStoredZeroNeverJoins) {
     // Row 0 = e0: a 1 at column 0 and a stored zero at column 1; rows 1..800 chain columns 1..801.
-    std::vector<Trip> ae = {T(0, 0, 1.0), T(0, 1, 0.0)};
+    std::vector<Trip> ae = {trip(0, 0, 1.0), trip(0, 1, 0.0)};
     for (Index k = 1; k <= 800; ++k) {
-        ae.push_back(T(k, k, 1.0));
-        ae.push_back(T(k, k + 1, 1.0));
+        ae.push_back(trip(k, k, 1.0));
+        ae.push_back(trip(k, k + 1, 1.0));
     }
     Vec g = Vec::Zero(802);
     g(0) = 1.0;
@@ -574,14 +577,15 @@ TEST(StationarityWitness, F13b_ExplicitStoredZeroNeverJoins) {
 // max). lambda^ = 1e308 on a coefficient-10 row overflows A'lambda; a NaN multiplier is a
 // non-finite input.
 TEST(StationarityWitness, F14_OverflowAndNaNAreNumericalSkips) {
-    const QpProblem qp = make_qp(2, {}, vec({1.0, 0.0}), 1, {T(0, 0, 10.0), T(0, 1, 1.0)}, 0, {});
+    const QpProblem qp =
+        make_qp(2, {}, vec({1.0, 0.0}), 1, {trip(0, 0, 10.0), trip(0, 1, 1.0)}, 0, {});
     Pt p = point(qp);
     p.le = vec({1e308});
     EXPECT_EQ(read(qp, p).tier, WitnessTier::kNumericalSkip);
     {
         // The single non-finite column (M7 would read it as a column-local pass): n = 1, g = 1,
         // row (10), lambda^ = 1e308 -> A'lambda overflows to +inf on the only column.
-        const QpProblem one = make_qp(1, {}, vec({1.0}), 1, {T(0, 0, 10.0)}, 0, {});
+        const QpProblem one = make_qp(1, {}, vec({1.0}), 1, {trip(0, 0, 10.0)}, 0, {});
         Pt q1 = point(one);
         q1.le = vec({1e308});
         EXPECT_EQ(read(one, q1).tier, WitnessTier::kNumericalSkip);
@@ -601,7 +605,8 @@ TEST(StationarityWitness, SkipsFoldAsSkipsNeverPasses) {
     StationarityWitnessCounters w;
     fold_witness_reading(w, read(big, point(big)));
     EXPECT_EQ(w.witness_size_skips, 1);
-    const QpProblem qp = make_qp(2, {}, vec({1.0, 0.0}), 1, {T(0, 0, 10.0), T(0, 1, 1.0)}, 0, {});
+    const QpProblem qp =
+        make_qp(2, {}, vec({1.0, 0.0}), 1, {trip(0, 0, 10.0), trip(0, 1, 1.0)}, 0, {});
     Pt p = point(qp);
     p.le = vec({1e308});
     fold_witness_reading(w, read(qp, p));
@@ -664,8 +669,8 @@ Scaled scaled(const QpProblem &qp0, const Pt &p0, int rk, int ck, int ok) {
 // touched by two differently scaled rows (a refusal; kills M12).
 std::pair<QpProblem, Pt> metamorphic_base(int which) {
     if (which == 0) {
-        QpProblem qp = make_qp(4, {T(3, 3, 1.0)}, vec({2.0, -2.0, 0.0, -0.5}), 2,
-                               {T(0, 0, 1), T(0, 1, -1), T(1, 2, 1.0)}, 0, {});
+        QpProblem qp = make_qp(4, {trip(3, 3, 1.0)}, vec({2.0, -2.0, 0.0, -0.5}), 2,
+                               {trip(0, 0, 1), trip(0, 1, -1), trip(1, 2, 1.0)}, 0, {});
         Pt p = point(qp);
         p.x = vec({0.0, 0.0, 0.0, 0.5});
         p.le = vec({0.0, std::ldexp(1.0, -53)}); // lambda^_1 = 2^-53: a noise row, still a pass
@@ -676,11 +681,11 @@ std::pair<QpProblem, Pt> metamorphic_base(int which) {
         // No lambda zeroes all three columns, so the result is a refusal whose rho depends on the
         // stage-1 compromise -- which row scaling must not move (M12's 1/max|a| weights move it).
         QpProblem qp = make_qp(3, {}, vec({1.0, 0.5, 1.0}), 2,
-                               {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1), T(1, 2, 1)}, 0, {});
+                               {trip(0, 0, 1), trip(0, 1, 1), trip(1, 1, 1), trip(1, 2, 1)}, 0, {});
         return {qp, point(qp)};
     }
     // F11-like: a pinned column and an equality that fixes the free one
-    QpProblem qp = make_qp(2, {}, vec({2.0, 1.0}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+    QpProblem qp = make_qp(2, {}, vec({2.0, 1.0}), 1, {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
     qp.lower(1) = 0.0;
     Pt p = point(qp);
     p.bs[1] = BoundState::kAtLower;
@@ -748,8 +753,8 @@ TEST(StationarityWitness, F16_SmallObjectiveTiersAreIdentical) {
 // =============================================================================================
 TEST(StationarityWitness, F17_TestedWeightsRecoverTheSmallColumn) {
     const double b = 1e-3, a = b + 1e-6;
-    const QpProblem qp =
-        make_qp(2, {T(0, 0, 1.0)}, vec({-1e3 - a, -b}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+    const QpProblem qp = make_qp(2, {trip(0, 0, 1.0)}, vec({-1e3 - a, -b}), 1,
+                                 {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
     Pt p = point(qp);
     p.x = vec({1e3, 0.0});
     p.le = vec({2e3});
@@ -860,8 +865,8 @@ std::vector<QpProblem> neutrality_set() {
     {
         // a small equality-constrained QP with a bound: min 1/2 |x|^2 - x0 - 2 x1, x0 + x1 = 1, x
         // >= 0
-        QpProblem qp = make_qp(2, {T(0, 0, 1), T(1, 1, 1)}, vec({-1.0, -2.0}), 1,
-                               {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+        QpProblem qp = make_qp(2, {trip(0, 0, 1), trip(1, 1, 1)}, vec({-1.0, -2.0}), 1,
+                               {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
         qp.be = vec({1.0});
         qp.lower = Vec::Zero(2);
         v.push_back(qp);
@@ -942,7 +947,7 @@ QpProblem big_consistent_qp() {
         }
         for (Index c : cs) {
             const double v = uni(rng);
-            ae.push_back(T(j, c, v));
+            ae.push_back(trip(j, c, v));
             g(c) -= v * lam(j);
         }
     }
@@ -980,7 +985,7 @@ TEST(StationarityWitness, F22_ThreadInvariant) {
 // pass it. Over C: refusal.
 // =============================================================================================
 TEST(StationarityWitness, F23_CheckRunsOverTheComponentNotTheFailingColumns) {
-    const QpProblem qp = make_qp(2, {}, vec({0.0, -1.0}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+    const QpProblem qp = make_qp(2, {}, vec({0.0, -1.0}), 1, {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
     Pt p = point(qp);
     p.le = vec({1.0});
     const StationarityWitnessReading r = read(qp, p);
@@ -995,7 +1000,7 @@ TEST(StationarityWitness, F23_CheckRunsOverTheComponentNotTheFailingColumns) {
 // never a numerical skip; the fold writes exactly one tier per reading.
 // =============================================================================================
 TEST(StationarityWitness, ShapeMismatchIsAContractErrorNotASkip) {
-    const QpProblem qp = make_qp(2, {}, vec({1.0, 0.0}), 1, {T(0, 0, 1)}, 0, {});
+    const QpProblem qp = make_qp(2, {}, vec({1.0, 0.0}), 1, {trip(0, 0, 1)}, 0, {});
     Pt p = point(qp);
     p.le = Vec::Zero(3); // wrong size
     WorkingSet ws(qp.n(), qp.mi());
@@ -1012,7 +1017,7 @@ TEST(StationarityWitness, ShapeMismatchIsAContractErrorNotASkip) {
 // A non-finite or non-positive optimality_tol is a contract error (never a verdict), whichever
 // way it is read: tau = 10 otol must be a positive finite number.
 TEST(StationarityWitness, NonPositiveOrNonFiniteToleranceIsAContractError) {
-    const QpProblem qp = make_qp(2, {}, vec({1.0, 0.0}), 1, {T(0, 0, 1)}, 0, {});
+    const QpProblem qp = make_qp(2, {}, vec({1.0, 0.0}), 1, {trip(0, 0, 1)}, 0, {});
     for (double tol : {0.0, -1e-9, std::numeric_limits<double>::quiet_NaN(), kInfty}) {
         SCOPED_TRACE(tol);
         QpOptions o;
@@ -1024,7 +1029,7 @@ TEST(StationarityWitness, NonPositiveOrNonFiniteToleranceIsAContractError) {
 }
 
 TEST(StationarityWitness, FoldWritesExactlyOneTierPerReading) {
-    QpProblem qp = make_qp(2, {}, vec({2.0, 1.0}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+    QpProblem qp = make_qp(2, {}, vec({2.0, 1.0}), 1, {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
     qp.lower(1) = 0.0;
     Pt p = point(qp);
     p.bs[1] = BoundState::kAtLower;
@@ -1047,7 +1052,7 @@ TEST(StationarityWitness, FoldWritesExactlyOneTierPerReading) {
 // A clean exact pass is counted clean, and the rounding-excused / magnitude-dependent readings
 // separate it from residual-dominated ones. F7's noise row: residual exactly 0 at lambda*.
 TEST(StationarityWitness, CleanExactPassAndAllowanceReadings) {
-    const QpProblem qp = make_qp(2, {}, Vec::Zero(2), 1, {T(0, 0, 1.0)}, 0, {});
+    const QpProblem qp = make_qp(2, {}, Vec::Zero(2), 1, {trip(0, 0, 1.0)}, 0, {});
     Pt p = point(qp);
     p.le = vec({1e-16});
     const StationarityWitnessReading r = read(qp, p);
@@ -1075,7 +1080,7 @@ TEST(StationarityWitness, CleanExactPassAndAllowanceReadings) {
 // binary: 2^-47 = 64 u fires; 2^-46 = 128 u does not (that point is then won by the search).
 TEST(StationarityWitness, FS1_NoiseRowSnapsWhateverTheNoise) {
     const QpProblem qp =
-        make_qp(2, {}, vec({1.0, 0.0}), 2, {T(0, 0, 1), T(0, 1, 1), T(1, 0, 1)}, 0, {});
+        make_qp(2, {}, vec({1.0, 0.0}), 2, {trip(0, 0, 1), trip(0, 1, 1), trip(1, 0, 1)}, 0, {});
     for (double noise : {1e-21, -1e-21, 1e-37, 3e-30, 1e-25, std::ldexp(1.0, -47)}) {
         SCOPED_TRACE(noise);
         Pt p = point(qp);
@@ -1110,7 +1115,7 @@ TEST(StationarityWitness, FS1_NoiseRowSnapsWhateverTheNoise) {
 // still in S_0) would zero e1 in every candidate and the reading would refuse.
 TEST(StationarityWitness, FS2_SmallNeededMultiplierIsNeverSnapped) {
     const QpProblem qp =
-        make_qp(2, {}, vec({-1e-20, 0.0}), 2, {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1)}, 0, {});
+        make_qp(2, {}, vec({-1e-20, 0.0}), 2, {trip(0, 0, 1), trip(0, 1, 1), trip(1, 1, 1)}, 0, {});
     Pt p = point(qp);
     p.le = vec({1e-20, 0.0});
     const StationarityWitnessReading r = read(qp, p);
@@ -1129,9 +1134,10 @@ TEST(StationarityWitness, FS2_SmallNeededMultiplierIsNeverSnapped) {
 // stay, snap(lambda^) is exact. Under the literal rule each noise row is scaled at column 2 by the
 // OTHER's term (3e-21 vs 1e-21) and neither snaps, so candidate 1 is never built.
 TEST(StationarityWitness, FS3_JointNoiseRowsSnapTogether) {
-    const QpProblem qp =
-        make_qp(3, {}, vec({1.0, -1.0, 0.0}), 4,
-                {T(0, 0, 1), T(0, 2, 1), T(1, 1, 1), T(1, 2, 1), T(2, 0, 1), T(3, 1, 1)}, 0, {});
+    const QpProblem qp = make_qp(
+        3, {}, vec({1.0, -1.0, 0.0}), 4,
+        {trip(0, 0, 1), trip(0, 2, 1), trip(1, 1, 1), trip(1, 2, 1), trip(2, 0, 1), trip(3, 1, 1)},
+        0, {});
     Pt p = point(qp);
     p.le = vec({1e-21, -3e-21, -1.0, 1.0});
     const StationarityWitnessReading r = read(qp, p);
@@ -1152,7 +1158,7 @@ TEST(StationarityWitness, FS3_JointNoiseRowsSnapTogether) {
 // otol 1e-21) and no flip is counted.
 TEST(StationarityWitness, FF_FlipCountsBeyondTheNoiseShare) {
     QpProblem qp = make_qp(3, {}, vec({2.0, 0.0, 0.0}), 2,
-                           {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1), T(1, 2, 1)}, 0, {});
+                           {trip(0, 0, 1), trip(0, 1, 1), trip(1, 1, 1), trip(1, 2, 1)}, 0, {});
     qp.lower = vec({-10.0, 0.0, -10.0});
     qp.upper = vec({10.0, 10.0, 10.0});
     Pt p = point(qp);
@@ -1180,8 +1186,8 @@ TEST(StationarityWitness, FF_FlipCountsBeyondTheNoiseShare) {
 // production build (k = 2), so the fixture asserts the class: a stage-1 refinement candidate (4 or
 // 5). Without refinement stage 1 has only candidate 3 and the pass moves to stage 2 (candidate 6).
 TEST(StationarityWitness, FR_RefinementWinsInStageOne) {
-    const QpProblem qp =
-        make_qp(2, {}, vec({1.0, 1e-6}), 2, {T(0, 1, -1), T(1, 0, -1), T(1, 1, -1)}, 0, {});
+    const QpProblem qp = make_qp(2, {}, vec({1.0, 1e-6}), 2,
+                                 {trip(0, 1, -1), trip(1, 0, -1), trip(1, 1, -1)}, 0, {});
     const Pt p = point(qp);
     const StationarityWitnessReading r = read(qp, p);
     ASSERT_EQ(r.tier, WitnessTier::kExact);
@@ -1202,9 +1208,10 @@ TEST(StationarityWitness, FR_RefinementWinsInStageOne) {
 // every stage-1 iterate leaves lambda_e1 between 1e-13 and 3e-5, column 0 reads rho = 1/tau, and
 // the pass moves to stage 2.
 TEST(StationarityWitness, FH_ZeroMagnitudeColumnHeldInStageOne) {
-    const QpProblem qp =
-        make_qp(3, {}, vec({0.0, -1.0, 1e-6}), 3,
-                {T(0, 1, 2), T(0, 2, 1), T(1, 0, 1), T(1, 1, 1), T(1, 2, 1e-6), T(2, 2, 1)}, 0, {});
+    const QpProblem qp = make_qp(3, {}, vec({0.0, -1.0, 1e-6}), 3,
+                                 {trip(0, 1, 2), trip(0, 2, 1), trip(1, 0, 1), trip(1, 1, 1),
+                                  trip(1, 2, 1e-6), trip(2, 2, 1)},
+                                 0, {});
     const Pt p = point(qp);
     const StationarityWitnessReading r = read(qp, p);
     ASSERT_EQ(r.tier, WitnessTier::kExact);
@@ -1225,7 +1232,7 @@ TEST(StationarityWitness, FH_ZeroMagnitudeColumnHeldInStageOne) {
 // candidate 2, no factorization.
 TEST(StationarityWitness, FN_NullWinsWhenTheRowIsVisible) {
     const QpProblem qp =
-        make_qp(2, {T(0, 0, 1.0)}, vec({-1.0, 0.0}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+        make_qp(2, {trip(0, 0, 1.0)}, vec({-1.0, 0.0}), 1, {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
     Pt p = point(qp);
     p.x = vec({1.0, 0.0});
     p.le = vec({1e-3});
@@ -1255,10 +1262,11 @@ namespace {
 // structure: column 5 fails at lambda^ and snap(lambda^) zeroes e0 (candidate 1, no
 // factorization). Columns: 0 (g 1), 1 (homogeneous), 2..4 (data), 5 (homogeneous).
 std::pair<QpProblem, Pt> balanced_column(double l1, double l2, double l3, double noise) {
-    const QpProblem qp = make_qp(6, {}, vec({1.0, 0.0, -l1, -l2, -l3, 0.0}), 5,
-                                 {T(0, 0, 1), T(0, 1, 1), T(0, 5, 1), T(1, 1, 1), T(1, 2, 1),
-                                  T(2, 1, 1), T(2, 3, 1), T(3, 1, 1), T(3, 4, 1), T(4, 0, 1)},
-                                 0, {});
+    const QpProblem qp =
+        make_qp(6, {}, vec({1.0, 0.0, -l1, -l2, -l3, 0.0}), 5,
+                {trip(0, 0, 1), trip(0, 1, 1), trip(0, 5, 1), trip(1, 1, 1), trip(1, 2, 1),
+                 trip(2, 1, 1), trip(2, 3, 1), trip(3, 1, 1), trip(3, 4, 1), trip(4, 0, 1)},
+                0, {});
     Pt p = point(qp);
     p.le = vec({noise, l1, l2, l3, -1.0});
     return {qp, p};
@@ -1276,9 +1284,10 @@ std::pair<QpProblem, Pt> balanced_column(double l1, double l2, double l3, double
 TEST(StationarityWitness, FB_BoundaryCaseIsAPassEitherSubTier) {
     {
         const double a = -24.975, b = -0.0999, l3 = -(a + b) + 11.0 * std::ldexp(1.0, -48);
-        const QpProblem qp = make_qp(
-            4, {}, vec({0.0, -a, -b, -l3}), 3,
-            {T(0, 0, 1), T(0, 1, 1), T(1, 0, 1), T(1, 2, 1), T(2, 0, 1), T(2, 3, 1)}, 0, {});
+        const QpProblem qp = make_qp(4, {}, vec({0.0, -a, -b, -l3}), 3,
+                                     {trip(0, 0, 1), trip(0, 1, 1), trip(1, 0, 1), trip(1, 2, 1),
+                                      trip(2, 0, 1), trip(2, 3, 1)},
+                                     0, {});
         Pt p = point(qp);
         p.le = vec({a, b, l3});
         const StationarityWitnessReading r = read(qp, p);
@@ -1332,7 +1341,8 @@ TEST(StationarityWitness, FBd_ResidualInsideTheExactAllowanceIsExact) {
 // built, and null (e0 = 0) is exact: candidate 2. With lambda_e1 = 0, T_1 = 0 (no test) and
 // e0 snaps: candidate 1. Either mutant sees T_1 = 0 in the first leg and answers candidate 1.
 TEST(StationarityWitness, FT_RowOutsideUOnAPinnedColumnKeepsTheRowVisible) {
-    QpProblem qp = make_qp(2, {}, Vec::Zero(2), 2, {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1)}, 0, {});
+    QpProblem qp =
+        make_qp(2, {}, Vec::Zero(2), 2, {trip(0, 0, 1), trip(0, 1, 1), trip(1, 1, 1)}, 0, {});
     qp.lower = vec({-10.0, 0.0});
     qp.upper = vec({10.0, 10.0});
     for (const auto &[outside, expect_cand] : {std::pair{1e-20, 2}, std::pair{0.0, 1}}) {
@@ -1356,7 +1366,8 @@ TEST(StationarityWitness, FT_RowOutsideUOnAPinnedColumnKeepsTheRowVisible) {
 // (lambda^ 1e-20). Column 0 fails; at column 1, T_1 = |(Hx)_1| = e0's term: not removable, null
 // is exact (candidate 2). Without |Hx| in T, T_1 = 0, e0 snaps (candidate 1).
 TEST(StationarityWitness, FHx_HessianTermOnADataFreeColumnKeepsTheRowVisible) {
-    QpProblem qp = make_qp(2, {T(1, 1, 1e-20)}, Vec::Zero(2), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+    QpProblem qp =
+        make_qp(2, {trip(1, 1, 1e-20)}, Vec::Zero(2), 1, {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
     qp.lower = vec({-10.0, 1.0});
     qp.upper = vec({10.0, 10.0});
     Pt p = point(qp);
@@ -1378,7 +1389,8 @@ TEST(StationarityWitness, FHx_HessianTermOnADataFreeColumnKeepsTheRowVisible) {
 // visible, null wins, candidate 2 (MUTATION KILLER MI2, inequality rows given no snap entries:
 // i0 is then vacuously removable and snaps, candidate 1).
 TEST(StationarityWitness, FI_InequalityRowSnapAndOutsideInequalityRow) {
-    QpProblem qp = make_qp(2, {}, Vec::Zero(2), 0, {}, 2, {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1)});
+    QpProblem qp =
+        make_qp(2, {}, Vec::Zero(2), 0, {}, 2, {trip(0, 0, 1), trip(0, 1, 1), trip(1, 1, 1)});
     qp.lower = vec({-10.0, 0.0});
     qp.upper = vec({10.0, 10.0});
     for (const auto &[outside, expect_cand] : {std::pair{0.0, 1}, std::pair{1e-20, 2}}) {
@@ -1406,11 +1418,11 @@ TEST(StationarityWitness, FI_InequalityRowSnapAndOutsideInequalityRow) {
 TEST(StationarityWitness, F3P_ThreePassEvictionChain) {
     std::vector<Trip> ae;
     for (Index j = 0; j < 5; ++j) {
-        ae.push_back(T(j, j, 1.0));
-        ae.push_back(T(j, j + 1, -1.0));
+        ae.push_back(trip(j, j, 1.0));
+        ae.push_back(trip(j, j + 1, -1.0));
     }
-    ae.push_back(T(5, 1, 1.0));
-    ae.push_back(T(5, 6, 1.0));
+    ae.push_back(trip(5, 1, 1.0));
+    ae.push_back(trip(5, 6, 1.0));
     const QpProblem qp = make_qp(7, {}, vec({-1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0}), 6, ae, 0, {});
     Pt p = point(qp);
     p.le = vec({1.0, 1.0, 1.0, 1.0, 1.0, 1e-21});
@@ -1432,8 +1444,9 @@ TEST(StationarityWitness, F3P_ThreePassEvictionChain) {
 // that value (rho = 1/tau) and no stage-2 candidate is exact.
 TEST(StationarityWitness, FS2W_StageTwoWinnerIsReadThroughTheSnap) {
     const double b = 1e-3, a = b + 1e-6;
-    const QpProblem qp = make_qp(3, {T(0, 0, 1.0)}, vec({-1e3 - a, -b, 0.0}), 2,
-                                 {T(0, 0, 1), T(0, 1, 1), T(1, 0, 1), T(1, 2, 1)}, 0, {});
+    const QpProblem qp =
+        make_qp(3, {trip(0, 0, 1.0)}, vec({-1e3 - a, -b, 0.0}), 2,
+                {trip(0, 0, 1), trip(0, 1, 1), trip(1, 0, 1), trip(1, 2, 1)}, 0, {});
     Pt p = point(qp);
     p.x = vec({1e3, 0.0, 0.0});
     p.le = vec({2e3, 1e-21});
@@ -1457,8 +1470,8 @@ TEST(StationarityWitness, FS2W_StageTwoWinnerIsReadThroughTheSnap) {
 // bound: wrong_star = 1e-20 - c u m* - nu*_1 = -2 u 1e-20 <= 0 with nu*_1 = 1e-20; no flip.
 // Without nu_star, 1e-20 (1 - 2u) > otol t*_1 = 1e-26 and a flip is counted on a noise sign.
 TEST(StationarityWitness, FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare) {
-    QpProblem qp =
-        make_qp(2, {}, Vec::Zero(2), 1, {T(0, 0, 1), T(0, 1, 1)}, 2, {T(0, 0, 1), T(1, 0, 1)});
+    QpProblem qp = make_qp(2, {}, Vec::Zero(2), 1, {trip(0, 0, 1), trip(0, 1, 1)}, 2,
+                           {trip(0, 0, 1), trip(1, 0, 1)});
     qp.lower = vec({-10.0, 0.0});
     qp.upper = vec({10.0, 10.0});
     Pt p = point(qp);
@@ -1482,9 +1495,10 @@ TEST(StationarityWitness, FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare) {
 // 50 u <= 0: not wrong. Without nu, 40 u > otol t^_1 (t^_1 = |atl^_1| = 50 u): wrong, no flip.
 // The witness needs lambda*_e0 = -2, z*_1 = -2 + 1 - 1 = -2: wrong at a lower bound. One flip.
 TEST(StationarityWitness, FF2_FlipNoiseShareOnAPinnedColumnWithPositiveScale) {
-    QpProblem qp =
-        make_qp(3, {}, vec({2.0, 0.0, 0.0}), 4,
-                {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1), T(1, 2, 1), T(2, 1, 1), T(3, 1, 1)}, 0, {});
+    QpProblem qp = make_qp(
+        3, {}, vec({2.0, 0.0, 0.0}), 4,
+        {trip(0, 0, 1), trip(0, 1, 1), trip(1, 1, 1), trip(1, 2, 1), trip(2, 1, 1), trip(3, 1, 1)},
+        0, {});
     qp.lower = vec({-10.0, 0.0, -10.0});
     qp.upper = vec({10.0, 10.0, 10.0});
     Pt p = point(qp);
@@ -1510,8 +1524,8 @@ TEST(StationarityWitness, FF2_FlipNoiseShareOnAPinnedColumnWithPositiveScale) {
 // =============================================================================================
 namespace {
 QpProblem line_l(double c) {
-    QpProblem qp =
-        make_qp(2, {T(0, 0, 1), T(1, 1, 1)}, vec({-c, -c}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+    QpProblem qp = make_qp(2, {trip(0, 0, 1), trip(1, 1, 1)}, vec({-c, -c}), 1,
+                           {trip(0, 0, 1), trip(0, 1, 1)}, 0, {});
     qp.be = vec({1.0});
     return qp;
 }

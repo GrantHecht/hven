@@ -238,14 +238,14 @@ one of those three therefore cannot silently miss the trace.
   **THE QPC PAIR FOLDS LIKE THE E4 GROUP** (M8 QPC). `converged_refinement_arms`
   (walks that re-admitted a released row and converged every EQP solve's mu-free
   refinement from then on; 0 or 1 per walk) and `certificate_gate_refusals`
-  (would-be kOptimal walk exits the certificate's data half refused, each a
-  kNumericalError) are QpCounters fields summed over every walk subproblem -- main,
+  (RESERVED: it counted would-be kOptimal walk exits the certificate's data half
+  refused; that half is reverted and nothing writes it) are QpCounters fields summed over every walk subproblem -- main,
   SOC, elastic rungs, retries and the restoration sub-solve -- at the same five
   sites as `eqp_row_drift_refusals`. A refine_on_face call (SSN tier 3) runs no
   walk and contributes 0 to both. QpCounters::`dual_regularization_decreases` is
   identically 0 since QPC (the rung it counted was replaced). Since 191b6d310 (QPC shipped
-  C1 alone, its data half reverted) nothing writes a walk's `certificate_gate_refusals`, so
-  it reads 0 (observed; the field and its folds are unchanged).
+  C1 alone, its data half reverted) nothing writes a walk's `certificate_gate_refusals` (not even the test seam's
+  forced refusal), so it is reserved and reads 0 (observed; the field and its folds are unchanged).
 
   **THE STATIONARITY-WITNESS GROUP FOLDS WHOLE** (M8 QPC-S).
   `StationarityWitnessCounters` (26 `witness_*` fields; HVEN_WITNESS_COUNTERS_FIELDS) is

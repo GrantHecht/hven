@@ -752,10 +752,10 @@ struct QpCounters {
     // M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).
     // `converged_refinement_arms`: walks that re-admitted a released row and from then on
     // converged every EQP solve's mu-free refinement (0 or 1 per walk).
-    // `certificate_gate_refusals`: would-be kOptimal exits whose exported point failed the
-    // certificate's DATA HALF (rows, row-local complementarity product, slack under a priced
-    // multiplier, stationarity beyond rounding, a multiplier off the working set or a non-finite
-    // value, read from the QP's data); each ends kNumericalError.
+    // `certificate_gate_refusals`: RESERVED. It counted would-be kOptimal exits refused by the
+    // certificate's data half (each a kNumericalError); that half was reverted (QPC shipped C1
+    // alone), and no code path writes the field now -- not even the test seam's forced refusal.
+    // It stays 0; only the SQP driver's folds sum it.
     Index converged_refinement_arms = 0;
     Index certificate_gate_refusals = 0;
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
@@ -2709,8 +2709,8 @@ struct SqpCounters {
     /// (main, SOC, elastic rungs, retries, restoration sub-solves): walks that re-admitted a
     /// released row and converged their mu-free refinement from then on.
     Index converged_refinement_arms = 0;
-    /// certificate_gate_refusals: M8 QPC -- QpCounters' field summed the same way: would-be
-    /// kOptimal walk exits refused by the certificate's data half (each a kNumericalError).
+    /// certificate_gate_refusals: RESERVED -- QpCounters' field summed the same way. Nothing
+    /// writes it since the data half was reverted, so it stays 0.
     Index certificate_gate_refusals = 0;
 
     /// M8 QPC-S: the stationarity-witness reading's counters, QpCounters::witness summed over every

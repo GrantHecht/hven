@@ -51,42 +51,43 @@ double column_ratio(double e, double t, double tau) {
 }
 
 // The multiplier-independent data of a reading: Hx, the |H||x| + |g| magnitude, the nonzero counts.
-struct Fixed {
-    const QpProblem &qp;
-    const WorkingSet &ws;
-    Index n = 0;
-    double tau = 0.0;
-    Vec hx;  // H x
-    Vec mhg; // (|H||x|)_i + |g_i|
-    Vec c;   // c_i, certificate_reading's nonzero count
-    SpMatRM ae_abs, ai_abs;
-    SpMatCM ae_cm, ai_cm; // column access (all rows)
-    std::vector<char> is_free;
+class Fixed {
+  public:
+    const QpProblem &qp_;
+    const WorkingSet &ws_;
+    Index n_ = 0;
+    double tau_ = 0.0;
+    Vec hx_;  // H x
+    Vec mhg_; // (|H||x|)_i + |g_i|
+    Vec c_;   // c_i, certificate_reading's nonzero count
+    SpMatRM ae_abs_, ai_abs_;
+    SpMatCM ae_cm_, ai_cm_; // column access (all rows)
+    std::vector<char> is_free_;
 
     Fixed(const QpProblem &q, const WorkingSet &w, const Vec &x, double otol)
-        : qp(q), ws(w), n(q.n()), tau(kCertificateGateStationarityFactor * otol) {
-        hx = qp.H.selfadjointView<Eigen::Upper>() * x;
-        const SpMatRM h_abs = qp.H.cwiseAbs();
+        : qp_(q), ws_(w), n_(q.n()), tau_(kCertificateGateStationarityFactor * otol) {
+        hx_ = qp_.H.selfadjointView<Eigen::Upper>() * x;
+        const SpMatRM h_abs = qp_.H.cwiseAbs();
         const SpMatRM h_pat = h_abs.cwiseSign();
-        mhg = h_abs.selfadjointView<Eigen::Upper>() * x.cwiseAbs() + qp.g.cwiseAbs();
-        const Vec ones_n = Vec::Ones(n);
-        c = h_pat.selfadjointView<Eigen::Upper>() * ones_n + Vec::Constant(n, 1.0);
-        if (qp.me() > 0) {
-            ae_abs = qp.Ae.cwiseAbs();
-            const Vec ones_e = Vec::Ones(qp.me());
-            c += SpMatRM(ae_abs.cwiseSign()).transpose() * ones_e;
-            ae_cm = SpMatCM(qp.Ae);
+        mhg_ = h_abs.selfadjointView<Eigen::Upper>() * x.cwiseAbs() + qp_.g.cwiseAbs();
+        const Vec ones_n = Vec::Ones(n_);
+        c_ = h_pat.selfadjointView<Eigen::Upper>() * ones_n + Vec::Constant(n_, 1.0);
+        if (qp_.me() > 0) {
+            ae_abs_ = qp_.Ae.cwiseAbs();
+            const Vec ones_e = Vec::Ones(qp_.me());
+            c_ += SpMatRM(ae_abs_.cwiseSign()).transpose() * ones_e;
+            ae_cm_ = SpMatCM(qp_.Ae);
         }
-        if (qp.mi() > 0) {
-            ai_abs = qp.Ai.cwiseAbs();
-            const Vec ones_i = Vec::Ones(qp.mi());
-            c += SpMatRM(ai_abs.cwiseSign()).transpose() * ones_i;
-            ai_cm = SpMatCM(qp.Ai);
+        if (qp_.mi() > 0) {
+            ai_abs_ = qp_.Ai.cwiseAbs();
+            const Vec ones_i = Vec::Ones(qp_.mi());
+            c_ += SpMatRM(ai_abs_.cwiseSign()).transpose() * ones_i;
+            ai_cm_ = SpMatCM(qp_.Ai);
         }
-        is_free.assign(static_cast<std::size_t>(n), 0);
-        for (Index i = 0; i < n; ++i) {
-            is_free[static_cast<std::size_t>(i)] =
-                ws.bound_state()[static_cast<std::size_t>(i)] == BoundState::kFree ? 1 : 0;
+        is_free_.assign(static_cast<std::size_t>(n_), 0);
+        for (Index i = 0; i < n_; ++i) {
+            is_free_[static_cast<std::size_t>(i)] =
+                ws_.bound_state()[static_cast<std::size_t>(i)] == BoundState::kFree ? 1 : 0;
         }
     }
 };
@@ -95,36 +96,36 @@ struct Fixed {
 // candidate, the witness readings): column i of R(lambda), from scratch, in one fixed summation
 // order, so no two readings of the same multipliers can differ.
 struct ColumnVals {
-    double r = 0.0, m = 0.0, mA = 0.0, t = 0.0;
+    double r = 0.0, m = 0.0, m_a = 0.0, t = 0.0;
     bool finite() const { return std::isfinite(r) && std::isfinite(m) && std::isfinite(t); }
 };
 
 ColumnVals read_column(const Fixed &f, Index i, const Vec &le, const Vec &li) {
-    const QpProblem &qp = f.qp;
+    const QpProblem &qp = f.qp_;
     double atl = 0.0, mA = 0.0;
     if (qp.me() > 0) {
-        for (SpMatCM::InnerIterator it(f.ae_cm, i); it; ++it) {
+        for (SpMatCM::InnerIterator it(f.ae_cm_, i); it; ++it) {
             atl += it.value() * le(it.row());
             mA += std::abs(it.value()) * std::abs(le(it.row()));
         }
     }
     if (qp.mi() > 0) {
-        for (SpMatCM::InnerIterator it(f.ai_cm, i); it; ++it) {
+        for (SpMatCM::InnerIterator it(f.ai_cm_, i); it; ++it) {
             atl += it.value() * li(it.row());
             mA += std::abs(it.value()) * std::abs(li(it.row()));
         }
     }
     ColumnVals v;
-    v.r = f.hx(i) + qp.g(i) + atl;
-    v.m = f.mhg(i) + mA;
-    v.mA = mA;
-    v.t = std::max({std::abs(qp.g(i)), std::abs(f.hx(i)), std::abs(atl)});
+    v.r = f.hx_(i) + qp.g(i) + atl;
+    v.m = f.mhg_(i) + mA;
+    v.m_a = mA;
+    v.t = std::max({std::abs(qp.g(i)), std::abs(f.hx_(i)), std::abs(atl)});
     return v;
 }
 
 // |r_i| - c_i u m_i, and e_i = max(0, that): the evaluation-rounding excess every verdict reads.
 double column_base(const Fixed &f, Index i, const ColumnVals &v) {
-    return std::abs(v.r) - f.c(i) * kUnitRoundoff * v.m;
+    return std::abs(v.r) - f.c_(i) * kUnitRoundoff * v.m;
 }
 
 double column_excess(const Fixed &f, Index i, const ColumnVals &v) {
@@ -139,7 +140,7 @@ struct Component {
     std::vector<Index> col_pos;        // full column -> position in C, or -1
     std::vector<Index> col_row_degree; // per C position: stored nonzeros over U rows
     Vec col_row_abs_sum;               // per C position: sum_{j in U} |a_ji|
-    Mat B;                             // nc x nu, B(i, j) = a_{U_j, C_i}
+    Mat b;                             // nc x nu, b(i, j) = a_{U_j, C_i}
 
     Index nc() const { return static_cast<Index>(cols.size()); }
     Index nu() const { return static_cast<Index>(rows.size()); }
@@ -151,7 +152,7 @@ struct CandidateEval {
     double rho = 0.0, rho_loc = 0.0, rho_comp = 0.0;
     double kappa_req = 0.0;
     Vec rho_col; // per C position, the column ratio
-    Vec r, m, mA, t;
+    Vec r, m, m_a, t;
 };
 
 struct Candidate {
@@ -276,7 +277,7 @@ CandidateEval evaluate(const Fixed &f, const Component &comp, const Vec &le, con
     ev.rho_col = Vec::Zero(nc);
     ev.r.resize(nc);
     ev.m.resize(nc);
-    ev.mA.resize(nc);
+    ev.m_a.resize(nc);
     ev.t.resize(nc);
     double lam_max = 0.0;
     for (Index u = 0; u < comp.nu(); ++u) {
@@ -295,24 +296,24 @@ CandidateEval evaluate(const Fixed &f, const Component &comp, const Vec &le, con
             ev.finite = false;
             return ev;
         }
-        const double r = v.r, m = v.m, mA = v.mA, t = v.t;
+        const double r = v.r, m = v.m, mA = v.m_a, t = v.t;
         ev.r(a) = r;
         ev.m(a) = m;
-        ev.mA(a) = mA;
+        ev.m_a(a) = mA;
         ev.t(a) = t;
         const double base = column_base(f, i, v);
         const double e = column_excess(f, i, v);
         const double e_loc = std::max(0.0, base - kKw * kUnitRoundoff * mA);
         const double e_comp =
             std::max(0.0, base - kKw * kUnitRoundoff * comp.col_row_abs_sum(a) * lam_max);
-        const double ri = column_ratio(e, t, f.tau);
+        const double ri = column_ratio(e, t, f.tau_);
         ev.rho_col(a) = ri;
         rho = std::max(rho, ri);
-        rho_loc = std::max(rho_loc, column_ratio(e_loc, t, f.tau));
-        rho_comp = std::max(rho_comp, column_ratio(e_comp, t, f.tau));
-        if (e > f.tau * t) {
+        rho_loc = std::max(rho_loc, column_ratio(e_loc, t, f.tau_));
+        rho_comp = std::max(rho_comp, column_ratio(e_comp, t, f.tau_));
+        if (e > f.tau_ * t) {
             const double den = kUnitRoundoff * mA;
-            const double req = den > 0.0 ? (e - f.tau * t) / den : kInf;
+            const double req = den > 0.0 ? (e - f.tau_ * t) / den : kInf;
             kappa = std::max(kappa, req);
         }
     }
@@ -365,7 +366,7 @@ bool run_stage(const Component &comp, const Vec &omega, const Vec &lam_start, co
     for (Index j = 0; j < nu; ++j) {
         double sq = 0.0;
         for (Index i = 0; i < nc; ++i) {
-            const double v = omega(i) * comp.B(i, j);
+            const double v = omega(i) * comp.b(i, j);
             M(i, j) = v;
             sq += v * v;
         }
@@ -475,7 +476,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
     double rho_hat = 0.0;
     double worst_e = 0.0;
     for (Index i = 0; i < n; ++i) {
-        if (!f.is_free[static_cast<std::size_t>(i)]) {
+        if (!f.is_free_[static_cast<std::size_t>(i)]) {
             continue;
         }
         const ColumnVals hv = read_column(f, i, lambda_e, lambda_i);
@@ -485,7 +486,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
         }
         const double e = column_excess(f, i, hv);
         worst_e = std::max(worst_e, e);
-        const double ri = column_ratio(e, hv.t, f.tau);
+        const double ri = column_ratio(e, hv.t, f.tau_);
         rho_hat = std::max(rho_hat, ri);
         if (!(ri <= 1.0)) {
             failing.push_back(i);
@@ -539,7 +540,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
     const auto join_row = [&](const SpMatRM &A, Index row) {
         for (SpMatRM::InnerIterator it(A, row); it; ++it) {
             const Index k = it.col();
-            if (it.value() != 0.0 && f.is_free[static_cast<std::size_t>(k)] &&
+            if (it.value() != 0.0 && f.is_free_[static_cast<std::size_t>(k)] &&
                 !col_in[static_cast<std::size_t>(k)]) {
                 col_in[static_cast<std::size_t>(k)] = 1;
                 stack.push_back(k);
@@ -550,7 +551,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
         const Index i = stack.back();
         stack.pop_back();
         if (qp.me() > 0) { // ae_cm is default-constructed (no outer array) when me == 0
-            for (SpMatCM::InnerIterator it(f.ae_cm, i); it; ++it) {
+            for (SpMatCM::InnerIterator it(f.ae_cm_, i); it; ++it) {
                 const Index j = it.row();
                 if (it.value() != 0.0 && !eq_in[static_cast<std::size_t>(j)]) {
                     eq_in[static_cast<std::size_t>(j)] = 1;
@@ -559,7 +560,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
             }
         }
         if (qp.mi() > 0) {
-            for (SpMatCM::InnerIterator it(f.ai_cm, i); it; ++it) {
+            for (SpMatCM::InnerIterator it(f.ai_cm_, i); it; ++it) {
                 const Index j = it.row();
                 if (it.value() != 0.0 && working[static_cast<std::size_t>(j)] &&
                     !in_in[static_cast<std::size_t>(j)]) {
@@ -595,7 +596,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
     for (Index a = 0; a < comp.nc(); ++a) {
         comp.col_pos[static_cast<std::size_t>(comp.cols[static_cast<std::size_t>(a)])] = a;
     }
-    comp.B = Mat::Zero(comp.nc(), comp.nu());
+    comp.b = Mat::Zero(comp.nc(), comp.nu());
     comp.col_row_degree.assign(static_cast<std::size_t>(comp.nc()), 0);
     comp.col_row_abs_sum = Vec::Zero(comp.nc());
     Vec lam_hat_u(comp.nu());
@@ -608,7 +609,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
         for (SpMatRM::InnerIterator it(A, row); it; ++it) {
             const Index a = comp.col_pos[static_cast<std::size_t>(it.col())];
             if (it.value() != 0.0 && a >= 0) {
-                comp.B(a, u) += it.value();
+                comp.b(a, u) += it.value();
                 ++comp.col_row_degree[static_cast<std::size_t>(a)];
                 comp.col_row_abs_sum(a) += std::abs(it.value());
             }
@@ -637,16 +638,16 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
             continue;
         }
         sd.cols.push_back(k);
-        double tk = std::max(std::abs(qp.g(k)), std::abs(f.hx(k)));
+        double tk = std::max(std::abs(qp.g(k)), std::abs(f.hx_(k)));
         if (qp.me() > 0) {
-            for (SpMatCM::InnerIterator it(f.ae_cm, k); it; ++it) {
+            for (SpMatCM::InnerIterator it(f.ae_cm_, k); it; ++it) {
                 if (!eq_in[static_cast<std::size_t>(it.row())]) {
                     tk = std::max(tk, std::abs(it.value()) * std::abs(lambda_e(it.row())));
                 }
             }
         }
         if (qp.mi() > 0) {
-            for (SpMatCM::InnerIterator it(f.ai_cm, k); it; ++it) {
+            for (SpMatCM::InnerIterator it(f.ai_cm_, k); it; ++it) {
                 if (!in_in[static_cast<std::size_t>(it.row())]) {
                     tk = std::max(tk, std::abs(it.value()) * std::abs(lambda_i(it.row())));
                 }
@@ -704,7 +705,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
             }
             std::vector<Vec> its1, its2;
             if (!found_exact &&
-                !run_stage(comp, fill_zero_weights(w1, comp.B), lam_hat_u, hat_ev.r, out, its1)) {
+                !run_stage(comp, fill_zero_weights(w1, comp.b), lam_hat_u, hat_ev.r, out, its1)) {
                 skip();
                 return;
             }
@@ -725,10 +726,11 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
                 Vec w2(comp.nc());
                 for (Index a = 0; a < comp.nc(); ++a) {
                     const Index i = comp.cols[static_cast<std::size_t>(a)];
-                    const double tol = f.tau * seed.ev.t(a) + f.c(i) * kUnitRoundoff * seed.ev.m(a);
+                    const double tol =
+                        f.tau_ * seed.ev.t(a) + f.c_(i) * kUnitRoundoff * seed.ev.m(a);
                     w2(a) = tol > 0.0 ? 1.0 / tol : 0.0;
                 }
-                if (!run_stage(comp, fill_zero_weights(w2, comp.B), seed.lam_u, seed.ev.r, out,
+                if (!run_stage(comp, fill_zero_weights(w2, comp.b), seed.lam_u, seed.ev.r, out,
                                its2)) {
                     skip();
                     return;
@@ -801,7 +803,7 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
         const bool eq = id < me;
         const SpMatRM &A = eq ? qp.Ae : qp.Ai;
         for (SpMatRM::InnerIterator it(A, eq ? id : id - me); it; ++it) {
-            if (it.value() != 0.0 && !f.is_free[static_cast<std::size_t>(it.col())]) {
+            if (it.value() != 0.0 && !f.is_free_[static_cast<std::size_t>(it.col())]) {
                 touched[static_cast<std::size_t>(it.col())] = 1;
             }
         }
@@ -838,8 +840,8 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
         const double sgn = st == BoundState::kAtLower ? -1.0 : 1.0;
         const ColumnVals hv = read_column(f, k, lambda_e, lambda_i);
         const ColumnVals sv = read_column(f, k, le_star, li_star);
-        const double wrong_hat = sgn * z(k) - f.c(k) * kUnitRoundoff * hv.m - nu_hat(k);
-        const double wrong_star = sgn * z_star(k) - f.c(k) * kUnitRoundoff * sv.m - nu_star(k);
+        const double wrong_hat = sgn * z(k) - f.c_(k) * kUnitRoundoff * hv.m - nu_hat(k);
+        const double wrong_star = sgn * z_star(k) - f.c_(k) * kUnitRoundoff * sv.m - nu_star(k);
         const bool hat_wrong = wrong_hat > opts.optimality_tol * hv.t;
         const bool star_wrong = wrong_star > opts.optimality_tol * sv.t;
         if (star_wrong && !hat_wrong) {
@@ -856,16 +858,16 @@ void read_body(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Ve
     for (Index a = 0; a < comp.nc(); ++a) {
         const Index i = comp.cols[static_cast<std::size_t>(a)];
         const double absr = std::abs(best->ev.r(a));
-        if (absr > f.tau * best->ev.t(a)) {
+        if (absr > f.tau_ * best->ev.t(a)) {
             out.rounding_excused = true;
         }
         const double m_min = std::min(best->ev.m(a), hat_ev.m(a));
-        double allowance = f.c(i) * kUnitRoundoff * m_min;
+        double allowance = f.c_(i) * kUnitRoundoff * m_min;
         if (floor_tier) {
             allowance +=
-                kWitnessFloorFactor * kUnitRoundoff * std::min(best->ev.mA(a), hat_ev.mA(a));
+                kWitnessFloorFactor * kUnitRoundoff * std::min(best->ev.m_a(a), hat_ev.m_a(a));
         }
-        if (absr - allowance > f.tau * best->ev.t(a)) {
+        if (absr - allowance > f.tau_ * best->ev.t(a)) {
             out.magnitude_dependent = true;
         }
     }
