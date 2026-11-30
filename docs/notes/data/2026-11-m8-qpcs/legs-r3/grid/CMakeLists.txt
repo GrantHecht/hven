@@ -1,0 +1,17 @@
+# QPC-S r3 SENS-Q grid (DECLARATION-QPCS-legs-r3 r3-4.3: + grid_hven_pin_sha, grid_witness_mode)
+# QPC-S SENS-Q grid (copy of the QPC grid + --witness and witness.* columns) (DECLARATION-QPC section 3): hven_qp_dump_grid built against one arm's hven INSTALL (find_package),
+# the same source for every arm. HVEN_TESTS_DIR = an hven tree's tests/ (for qp/support/qp_dump.h, unchanged by QPC).
+cmake_minimum_required(VERSION 3.24)
+project(hven_qpcs_grid LANGUAGES CXX)
+find_package(hven REQUIRED)
+if(NOT HVEN_TESTS_DIR)
+    message(FATAL_ERROR "pass -DHVEN_TESTS_DIR=<hven tree>/tests")
+endif()
+add_executable(hven_qp_dump_grid qp_dump_grid.cpp)
+target_compile_features(hven_qp_dump_grid PRIVATE cxx_std_20)
+if(NOT HVEN_GRID_PIN_SHA)
+    message(FATAL_ERROR "pass -DHVEN_GRID_PIN_SHA=<the arm's 40-hex hven SHA>")
+endif()
+target_compile_definitions(hven_qp_dump_grid PRIVATE HVEN_GRID_PIN_SHA="${HVEN_GRID_PIN_SHA}")
+target_include_directories(hven_qp_dump_grid PRIVATE "${HVEN_TESTS_DIR}")
+target_link_libraries(hven_qp_dump_grid PRIVATE hven::hven)
