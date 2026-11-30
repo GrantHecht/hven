@@ -1,6 +1,6 @@
 # AMENDMENT-QPCS-M8 -- QPC-S re-premised on m8 after QPC shipped QPC-C1 alone (settler ruling C671 follow-up, option (a))
 
-Status: DRAFT (rework after the Codex REWORK review; not frozen). R0 desk work. No source edited, nothing run. Base: m8 191b6d310
+Status: FROZEN 2026-11-30 at stage 1 (bars and instrument specs); stage-2 instruments per r3-3. Review chain: Codex session 01a22a8f..., REWORK x3, then settler verification. R0 desk work. No source edited, nothing run. Base: m8 191b6d310
 (branch `qpcs-m8`). This amends the QPC-S design (the frozen `.superpowers/qpcs-design-v3-delta-2026-11-26.md` as amended by settler
 C601 A1-A12, and the row-snap amendment `AMENDMENT-QPCS-SNAP.md` at qpcs-amend 7121e69a4, settler C640). Everything in those stands
 except what is changed below. The legs are declared separately in `DECLARATION-QPCS-legs-r3.md` (this directory).

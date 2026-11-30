@@ -1,6 +1,6 @@
-# DECLARATION-QPCS-legs-r3 -- successor to DECLARATION-QPCS-legs-r2 (QPC-S re-premised on m8; DRAFT for review, not frozen)
+# DECLARATION-QPCS-legs-r3 -- successor to DECLARATION-QPCS-legs-r2 (QPC-S re-premised on m8)
 
-> Status: DRAFT (rework after the Codex REWORK review; not frozen). Successor, by the QPC convention, to the frozen legs table
+> Status: FROZEN 2026-11-30 at stage 1 (bars and instrument specs); stage-2 instruments per r3-3. Review chain: Codex session 01a22a8f..., REWORK x3, then settler verification. Successor, by the QPC convention, to the frozen legs table
 > (`.superpowers/qpcs-design-v3-delta-2026-11-26.md` section 7, legs L0-L7) and to `DECLARATION-QPCS-legs-r2.md` (qpcs-c3 deabef9f2 +
 > addendum 55e4a00ac). The design premise change is `AMENDMENT-QPCS-M8.md` (this directory). Freezing this file is a settler act
 > recorded on its status line (stage 1, r3-3). No leg row, rehearsal row or arm build used for evidence may be produced before that
