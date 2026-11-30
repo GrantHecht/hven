@@ -180,6 +180,7 @@ TEST(Witness, ScaffoldingIsNeutral) {
     EXPECT_EQ(b.counters.witness.witness_reads, 1);
     EXPECT_EQ(b.counters.witness.witness_column_local_passes, 1);
     EXPECT_EQ(b.counters.witness.witness_contract_errors, 0);
+    EXPECT_EQ(b.counters.witness.witness_exit_data_half_refusals, 0); // the exact point holds
     a.counters.witness = {};
     b.counters.witness = {};
     EXPECT_TRUE(a.counters == b.counters);

@@ -243,14 +243,16 @@ one of those three therefore cannot silently miss the trace.
   SOC, elastic rungs, retries and the restoration sub-solve -- at the same five
   sites as `eqp_row_drift_refusals`. A refine_on_face call (SSN tier 3) runs no
   walk and contributes 0 to both. QpCounters::`dual_regularization_decreases` is
-  identically 0 since QPC (the rung it counted was replaced).
+  identically 0 since QPC (the rung it counted was replaced). Since 191b6d310 (QPC shipped
+  C1 alone, its data half reverted) nothing writes a walk's `certificate_gate_refusals`, so
+  it reads 0 (observed; the field and its folds are unchanged).
 
   **THE STATIONARITY-WITNESS GROUP FOLDS WHOLE** (M8 QPC-S).
   `StationarityWitnessCounters` (26 `witness_*` fields; HVEN_WITNESS_COUNTERS_FIELDS) is
   nested as `QpCounters::witness` and `SqpCounters::witness` and summed, every field,
   by `detail::accumulate_witness_counters` at the same five sites as
   `certificate_gate_refusals`. It records a NON-ENFORCING reading taken at the walk's
-  kOptimal exit when `QpOptions::stationarity_witness_reading` is true (default false):
+  kOptimal exits when `QpOptions::stationarity_witness_reading` is true (default false):
   the reading writes only these counters, so status, point, multipliers and every other
   counter are bit-identical with the option on or off. The tier partition
   (`witness_column_local_passes`, `_exact_passes`, `_floor_passes`,
@@ -271,16 +273,24 @@ one of those three therefore cannot silently miss the trace.
   check compares whole structs with `.witness` zeroed.
 
   THE READING (`detail::stationarity_witness_reading`, `detail/qp/walk/stationarity_witness.h`).
-  It runs at the walk's single kOptimal site, only when the production data-half verdict
-  holds (read before the testing seam can refuse it) and the option is on. `witness_reads` is
-  incremented at that call site, so the identity is
+  It runs at EVERY kOptimal exit of the walk (m8 enforces no data half; the walk's single
+  kOptimal site, before the status and before the testing exit seam can force a refusal) when
+  the option is on; with the option off nothing is read, allocated or counted. `witness_reads`
+  is incremented at that call site, so the identity is
   `column_local + exact + floor + component_only_{k4,k8,k16,kinf} + rowless_refusals + refusals
   + size_skips + numerical_skips + contract_errors == witness_reads` (one tier per read; a
   contract error -- `std::invalid_argument` / `std::logic_error` inside the reading, a shape bug
   or a non-positive/non-finite tolerance, and any exception that is not a backend failure
-  (`std::bad_alloc`, ...) -- is counted ONLY in `witness_contract_errors`, which must be zero in every leg). The
-  identity is over data-half-HOLDS verdicts, not over kOptimal exits: a seam-forced refusal is
-  read and then exits kNumericalError. Pass tiers: column-local (rho at the exported
+  (`std::bad_alloc`, ...) -- is counted ONLY in `witness_contract_errors`, which must be zero in every leg). Every
+  certified exit is read: a seam-forced refusal is read and then exits kNumericalError.
+  THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3): every reading that does not end in a
+  contract error, whatever its tier, also reads the certificate's data half on the EXPORTED
+  point and multipliers and counts a refusal in `witness_exit_data_half_refusals` (non-enforcing;
+  a non-finite exported vector refuses). It is distinct from `witness_data_half_refusals` (the
+  WITNESS's multipliers, exact and floor tiers only), it is not a tier and not a term of
+  `witness_clean_passes`, and `witness_exit_data_half_refusals <= witness_reads -
+  witness_contract_errors`. It is asserted across builds (a verdict). It gives no per-tier split.
+  Pass tiers: column-local (rho at the exported
   multipliers <= 1; no search), exact (a candidate meets every free column of the component at
   `tau t*` beyond the evaluation rounding `c u m*` of the witness's OWN multipliers; the tier is
   NOT floor-free), floor (the same plus the column-local allowance `100 u mA*`).

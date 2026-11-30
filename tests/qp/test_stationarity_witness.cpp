@@ -135,8 +135,8 @@ void expect_pass_condition(const QpProblem &qp, const Pt &p, const StationarityW
         const double allowance = ci * kU * m + (floor_tier ? kWitnessFloorFactor * kU * mA : 0.0);
         const double e = std::max(0.0, std::abs(res) - allowance);
         const double ratio = e == 0.0 ? 0.0 : (t > 0.0 ? e / (tau * t) : kInfty);
-        EXPECT_LE(ratio, 1.0) << "pass condition fails at free column " << i << ": |r| = "
-                              << std::abs(res) << ", allowance = " << allowance
+        EXPECT_LE(ratio, 1.0) << "pass condition fails at free column " << i
+                              << ": |r| = " << std::abs(res) << ", allowance = " << allowance
                               << ", tau t = " << tau * t;
     }
 }
@@ -895,6 +895,10 @@ TEST(StationarityWitness, F18_ReadingIsNeutral) {
             EXPECT_EQ(tier_sum(onn.counters.witness) + onn.counters.witness.witness_contract_errors,
                       onn.counters.witness.witness_reads);
             EXPECT_EQ(onn.counters.witness.witness_contract_errors, 0);
+            // The exit identity (AMENDMENT-QPCS-M8 section 3.2).
+            EXPECT_LE(onn.counters.witness.witness_exit_data_half_refusals,
+                      onn.counters.witness.witness_reads -
+                          onn.counters.witness.witness_contract_errors);
             a.witness = StationarityWitnessCounters{};
             b.witness = StationarityWitnessCounters{};
             EXPECT_TRUE(a == b);
@@ -1035,6 +1039,9 @@ TEST(StationarityWitness, FoldWritesExactlyOneTierPerReading) {
     EXPECT_EQ(w.witness_clean_passes, 0);
     EXPECT_EQ(w.witness_sign_refusals, 1);
     EXPECT_EQ(w.witness_bound_sign_flips, 1);
+    // The exit identity (AMENDMENT-QPCS-M8 section 3.2) at fold level: `witness_reads` is the call
+    // site's, so the readings folded here (one) stand in for it.
+    EXPECT_LE(w.witness_exit_data_half_refusals, 1 - w.witness_contract_errors);
 }
 
 // A clean exact pass is counted clean, and the rounding-excused / magnitude-dependent readings
@@ -1248,11 +1255,10 @@ namespace {
 // structure: column 5 fails at lambda^ and snap(lambda^) zeroes e0 (candidate 1, no
 // factorization). Columns: 0 (g 1), 1 (homogeneous), 2..4 (data), 5 (homogeneous).
 std::pair<QpProblem, Pt> balanced_column(double l1, double l2, double l3, double noise) {
-    const QpProblem qp = make_qp(
-        6, {}, vec({1.0, 0.0, -l1, -l2, -l3, 0.0}), 5,
-        {T(0, 0, 1), T(0, 1, 1), T(0, 5, 1), T(1, 1, 1), T(1, 2, 1), T(2, 1, 1), T(2, 3, 1),
-         T(3, 1, 1), T(3, 4, 1), T(4, 0, 1)},
-        0, {});
+    const QpProblem qp = make_qp(6, {}, vec({1.0, 0.0, -l1, -l2, -l3, 0.0}), 5,
+                                 {T(0, 0, 1), T(0, 1, 1), T(0, 5, 1), T(1, 1, 1), T(1, 2, 1),
+                                  T(2, 1, 1), T(2, 3, 1), T(3, 1, 1), T(3, 4, 1), T(4, 0, 1)},
+                                 0, {});
     Pt p = point(qp);
     p.le = vec({noise, l1, l2, l3, -1.0});
     return {qp, p};
@@ -1270,10 +1276,9 @@ std::pair<QpProblem, Pt> balanced_column(double l1, double l2, double l3, double
 TEST(StationarityWitness, FB_BoundaryCaseIsAPassEitherSubTier) {
     {
         const double a = -24.975, b = -0.0999, l3 = -(a + b) + 11.0 * std::ldexp(1.0, -48);
-        const QpProblem qp = make_qp(4, {}, vec({0.0, -a, -b, -l3}), 3,
-                                     {T(0, 0, 1), T(0, 1, 1), T(1, 0, 1), T(1, 2, 1), T(2, 0, 1),
-                                      T(2, 3, 1)},
-                                     0, {});
+        const QpProblem qp = make_qp(
+            4, {}, vec({0.0, -a, -b, -l3}), 3,
+            {T(0, 0, 1), T(0, 1, 1), T(1, 0, 1), T(1, 2, 1), T(2, 0, 1), T(2, 3, 1)}, 0, {});
         Pt p = point(qp);
         p.le = vec({a, b, l3});
         const StationarityWitnessReading r = read(qp, p);
@@ -1452,8 +1457,8 @@ TEST(StationarityWitness, FS2W_StageTwoWinnerIsReadThroughTheSnap) {
 // bound: wrong_star = 1e-20 - c u m* - nu*_1 = -2 u 1e-20 <= 0 with nu*_1 = 1e-20; no flip.
 // Without nu_star, 1e-20 (1 - 2u) > otol t*_1 = 1e-26 and a flip is counted on a noise sign.
 TEST(StationarityWitness, FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare) {
-    QpProblem qp = make_qp(2, {}, Vec::Zero(2), 1, {T(0, 0, 1), T(0, 1, 1)}, 2,
-                           {T(0, 0, 1), T(1, 0, 1)});
+    QpProblem qp =
+        make_qp(2, {}, Vec::Zero(2), 1, {T(0, 0, 1), T(0, 1, 1)}, 2, {T(0, 0, 1), T(1, 0, 1)});
     qp.lower = vec({-10.0, 0.0});
     qp.upper = vec({10.0, 10.0});
     Pt p = point(qp);
@@ -1477,9 +1482,9 @@ TEST(StationarityWitness, FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare) {
 // 50 u <= 0: not wrong. Without nu, 40 u > otol t^_1 (t^_1 = |atl^_1| = 50 u): wrong, no flip.
 // The witness needs lambda*_e0 = -2, z*_1 = -2 + 1 - 1 = -2: wrong at a lower bound. One flip.
 TEST(StationarityWitness, FF2_FlipNoiseShareOnAPinnedColumnWithPositiveScale) {
-    QpProblem qp = make_qp(3, {}, vec({2.0, 0.0, 0.0}), 4,
-                           {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1), T(1, 2, 1), T(2, 1, 1), T(3, 1, 1)},
-                           0, {});
+    QpProblem qp =
+        make_qp(3, {}, vec({2.0, 0.0, 0.0}), 4,
+                {T(0, 0, 1), T(0, 1, 1), T(1, 1, 1), T(1, 2, 1), T(2, 1, 1), T(3, 1, 1)}, 0, {});
     qp.lower = vec({-10.0, 0.0, -10.0});
     qp.upper = vec({10.0, 10.0, 10.0});
     Pt p = point(qp);
@@ -1493,4 +1498,100 @@ TEST(StationarityWitness, FF2_FlipNoiseShareOnAPinnedColumnWithPositiveScale) {
     EXPECT_EQ(r.lambda_e(1), 0.0);
     EXPECT_NEAR(r.z(1), -2.0, 1e-12);
     EXPECT_TRUE(r.bound_sign_flip);
+}
+
+// =============================================================================================
+// THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3): the certificate's data half read,
+// non-enforcing, on the EXPORTED point and multipliers, on every reading but a contract error. It
+// is not a tier and not a term of `clean`. L(c): min 1/2|x|^2 - c (x0 + x1) s.t. x0 + x1 = 1, the
+// box the whole line, both columns free; optimum x = (0.5, 0.5), lambda_e = c - 0.5. Column i's
+// residual is r_i = x_i - c + lambda_e, its scale t_i = 1 at c = 1; the row's scale is
+// max(1, |b|, |a|_1 |x|inf). Expectations are hand-derived in the amendment (sections 3.4, 3.6).
+// =============================================================================================
+namespace {
+QpProblem line_l(double c) {
+    QpProblem qp =
+        make_qp(2, {T(0, 0, 1), T(1, 1, 1)}, vec({-c, -c}), 1, {T(0, 0, 1), T(0, 1, 1)}, 0, {});
+    qp.be = vec({1.0});
+    return qp;
+}
+} // namespace
+
+// FX1 (MUTATION KILLERS ME2, ME4): the row 2e-8 off at row scale 1 + 2e-8 is 20 feas_tol, past the
+// data half's 10 feas_tol; stationarity is 0 up to rounding, so the tier is column-local.
+TEST(StationarityWitness, FX1_ColumnLocalExitRowPastTenFeasTolRefuses) {
+    const QpProblem qp = line_l(1.0);
+    Pt p = point(qp);
+    p.x = vec({0.5 + 1e-8, 0.5 + 1e-8});
+    p.le = vec({0.5 - 1e-8});
+    QpOptions opts;
+    opts.feasibility_tol = 1e-9;
+    opts.optimality_tol = 1e-6;
+    const StationarityWitnessReading r = read(qp, p, opts);
+    EXPECT_EQ(r.tier, WitnessTier::kColumnLocal);
+    EXPECT_TRUE(r.exit_data_half_refusal);
+    EXPECT_FALSE(r.data_half_refusal); // not a searched tier
+}
+
+// FX2: the exact KKT point holds the exit data half.
+TEST(StationarityWitness, FX2_ExactKktPointExitHolds) {
+    const QpProblem qp = line_l(1.0);
+    Pt p = point(qp);
+    p.x = vec({0.5, 0.5});
+    p.le = vec({0.5});
+    const StationarityWitnessReading r = read(qp, p);
+    EXPECT_EQ(r.tier, WitnessTier::kColumnLocal);
+    EXPECT_FALSE(r.exit_data_half_refusal);
+}
+
+// FX4 (MUTATION KILLER ME5): a contract error reads no exit data half and counts none.
+TEST(StationarityWitness, FX4_ContractErrorCountsNoExitRefusal) {
+    const QpProblem qp = line_l(1.0);
+    Pt p = point(qp);
+    p.x = vec({0.5, 0.5});
+    p.le = vec({0.5});
+    QpOptions opts;
+    opts.optimality_tol = 0.0;
+    const StationarityWitnessReading r = read(qp, p, opts);
+    EXPECT_EQ(r.tier, WitnessTier::kContractError);
+    EXPECT_FALSE(r.exit_data_half_refusal);
+    StationarityWitnessCounters w;
+    fold_witness_reading(w, r);
+    EXPECT_EQ(w.witness_contract_errors, 1);
+    EXPECT_EQ(w.witness_exit_data_half_refusals, 0);
+}
+
+// FX5 (MUTATION KILLERS ME1, ME2): a searched exact tier whose witness lambda* = 0.5 differs from
+// the exported lambda^ = 0.5 + 2e-8 by >= 1.9e-8. The data half holds at lambda* and refuses at
+// lambda^ (exported stationarity 2e-8 = 20 opt_tol, past 10 opt_tol): the exit reading reads the
+// exported multipliers. Clean, since `clean` does not include the exit reading.
+TEST(StationarityWitness, FX5_SearchedExactTierReadsTheExportedMultipliers) {
+    const QpProblem qp = line_l(1.0);
+    Pt p = point(qp);
+    p.x = vec({0.5, 0.5});
+    p.le = vec({0.5 + 2e-8});
+    const StationarityWitnessReading r = read(qp, p);
+    EXPECT_EQ(r.tier, WitnessTier::kExact);
+    EXPECT_GE(r.winning_candidate, 2);
+    ASSERT_EQ(r.lambda_e.size(), 1);
+    EXPECT_LE(std::abs(r.lambda_e(0) - 0.5), 1e-12);
+    EXPECT_TRUE(r.exit_data_half_refusal);
+    EXPECT_FALSE(r.data_half_refusal);
+    EXPECT_TRUE(r.clean);
+}
+
+// FX6 (MUTATION KILLERS ME2, ME3): x = (0.5 + d, 0.5 - d), d = 10.1 opt_tol, on the row; the best
+// multiplier leaves residual d on both columns, so no candidate passes and both failing columns
+// touch e0: kRefusal. The exported stationarity d = 10.1 opt_tol refuses the exit data half.
+TEST(StationarityWitness, FX6_NonPassTierStillReadsTheExit) {
+    const QpProblem qp = line_l(1.0);
+    Pt p = point(qp);
+    const double d = 10.1e-9;
+    p.x = vec({0.5 + d, 0.5 - d});
+    p.le = vec({0.5});
+    const StationarityWitnessReading r = read(qp, p);
+    EXPECT_EQ(r.tier, WitnessTier::kRefusal);
+    EXPECT_TRUE(r.exit_data_half_refusal);
+    EXPECT_FALSE(r.data_half_refusal);
+    EXPECT_FALSE(r.clean);
 }

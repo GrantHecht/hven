@@ -265,6 +265,47 @@ mut("C4", "refinement steps 2 -> 0",
     ["FR_RefinementWinsInStageOne"])
 
 
+# ---- the exit data-half reading (AMENDMENT-QPCS-M8 section 3.5). Each names its reading-level
+# killer(s) here; FX3 (QpWitnessSeam.FX3_*, hven_qp_seam_tests), the engine-level killer the
+# amendment also lists for ME2 and ME3, is not run by this runner (it runs hven_qp_tests only).
+# MF1-MF5 of AMENDMENT-QPCS-M8 section 5 row 8 (fold drops at the five SQP sites, killed by
+# SqpWitnessFold.*) mutate src/sqp/sqp_solver.cpp and need hven_sqp_seam_tests: not wired here.
+EXIT_CALL = ("            !certificate_data_half_holds(certificate_reading(qp, ws, x, lambda_e, lambda_i, z),\n"
+             "                                         opts.feasibility_tol, opts.optimality_tol);")
+
+mut("ME1", "the exit reading reads (lambda*, z*) instead of the exported multipliers",
+    [(EXIT_CALL,
+      "            !certificate_data_half_holds(certificate_reading(qp, ws, x,\n"
+      "                out.lambda_e.size() == lambda_e.size() ? out.lambda_e : lambda_e,\n"
+      "                out.lambda_i.size() == lambda_i.size() ? out.lambda_i : lambda_i,\n"
+      "                out.z.size() == z.size() ? out.z : z),\n"
+      "                                         opts.feasibility_tol, opts.optimality_tol);")],
+    ["FX5_SearchedExactTierReadsTheExportedMultipliers"])
+
+mut("ME2", "the exit reading is constant false",
+    [("        out.exit_data_half_refusal =\n            !certificate_data_half_holds(",
+      "        out.exit_data_half_refusal =\n            false && !certificate_data_half_holds(")],
+    ["FX1_ColumnLocalExitRowPastTenFeasTolRefuses",
+     "FX5_SearchedExactTierReadsTheExportedMultipliers", "FX6_NonPassTierStillReadsTheExit"])
+
+mut("ME3", "the exit reading is skipped (false) on non-pass tiers",
+    [("        out.exit_data_half_refusal =\n            !certificate_data_half_holds(",
+      "        out.exit_data_half_refusal =\n            (out.tier == WitnessTier::kColumnLocal || out.tier == WitnessTier::kExact ||\n"
+      "             out.tier == WitnessTier::kFloor) && !certificate_data_half_holds(")],
+    ["FX6_NonPassTierStillReadsTheExit"])
+
+mut("ME4", "feasibility_tol and optimality_tol swapped in the exit call",
+    [(EXIT_CALL,
+      "            !certificate_data_half_holds(certificate_reading(qp, ws, x, lambda_e, lambda_i, z),\n"
+      "                                         opts.optimality_tol, opts.feasibility_tol);")],
+    ["FX1_ColumnLocalExitRowPastTenFeasTolRefuses"])
+
+mut("ME5", "an exit refusal counted on contract errors",
+    [("        ++w.witness_contract_errors;\n        return; // no other reading survives a contract error",
+      "        ++w.witness_contract_errors;\n        ++w.witness_exit_data_half_refusals;\n        return;")],
+    ["FX4_ContractErrorCountsNoExitRefusal"])
+
+
 def run(cmd, cwd, check=True, capture=True):
     r = subprocess.run(cmd, cwd=cwd, shell=isinstance(cmd, str), capture_output=capture, text=True)
     if check and r.returncode != 0:

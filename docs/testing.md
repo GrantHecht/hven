@@ -1227,8 +1227,9 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
 
 * `QpCertificateSeam::lambda_e` / `lambda_i`: OPTIONAL multipliers presented with `x` and `z` by the same hook
   (`qp_certificate_present(x, z, lambda_e, lambda_i, eff_opts)`); an empty vector (the reset state) presents nothing.
-  They let a fixture put a NaN or a nonzero off-working-set multiplier in front of the certificate's DATA HALF
-  (`QpCertificateData.ANanExportedMultiplierIsRefusedByTheDataHalf`, `...AMultiplierOffTheWorkingSetIsRefused`).
+  They let a fixture fix every input of the certificate (the B-era `QpCertificateData.*` fixtures that used them
+  were removed with the data half at 191b6d310; `QpWitnessSeam.C2Guard_*` and `QpWitnessSeam.FX3_*` present
+  `lambda_e` now).
 * `QpCertificateGateSeam` and its hook `qp_certificate_gate_verdict(true)`, THE EXIT SEAM: one `#ifdef HVEN_TESTING`
   block in `src/qp/walk/walk_engine.cpp` at the walk's single kOptimal site, immediately after
   `status = QpStatus::kOptimal;` (the extracted `terminal_certificate_gate` returned `kNone`). Since QPC shipped C1
@@ -1257,8 +1258,11 @@ read the tier; engine-level ones run `QpEngine` with `QpOptions::stationarity_wi
 `QpCounters::witness` (F18 pins neutrality: the `QpSolution` bitwise equal and `QpCounters` equal with `.witness`
 zeroed, over both algebras). The partition identity over the HS battery is
 `HsBattery.WitnessReadingPartitionIdentityAndNeutrality`. The seam counter
-`QpCertificateGateSeam::witness_reads` (HVEN_TESTING) is incremented at the call site, so a seam fixture asserts
-`witness_reads == gate_reads - gate_refusals` over a run whose every walk had the option on and no forced refusal.
+`QpCertificateGateSeam::witness_reads` (HVEN_TESTING) is incremented at the call site, so a seam fixture
+(`QpWitnessSeam.WitnessReadsAnchorTheExitSeamCounts`) asserts `witness_reads == gate_reads` and `gate_refusals == 0`
+over a run whose every walk had the option on and no forced refusal, and that a forced refusal is read;
+`QpWitnessSeam.OptionOffTakesNoReading` asserts the option-off walk takes no reading. The exit data-half reading's
+fixtures are FX1-FX6 (FX3, engine level, in `tests/qp/seam/test_qp_witness_seams.cpp`).
 
 `tests/qp/witness_mutations/run_mutations.py <build dir>` is the mutation dry run: each mutation is a list of exact
 string replacements on a COPY of `src/qp/walk/stationarity_witness.cpp` (an anchor that does not occur exactly once
@@ -1267,6 +1271,9 @@ and a mutation is KILLED when at least one of its named killer tests fails under
 BASELINE run of the unmutated executable comes first and aborts the script if any named killer fails there, so a
 kill is never a failure of clean code. The link command is the single `&&`-separated segment of ninja's
 `-t commands` output that writes the test executable. Nothing in the tree is modified. Run it under `box-lane`.
+The exit-reading mutations ME1-ME5 (AMENDMENT-QPCS-M8 section 3.5) are listed with their reading-level killers;
+FX3 and the five SQP fold-drop mutations of that amendment's section 5 row 8 (named MF1-MF5 there, a name clash with
+the flip mutations MF1/MF2 below) need the seam executables and are not run by this runner.
 The row-snap mutations (MS*, MF1; settler C621 amendment) and the completeness mutations C3/C4 are completeness or
 reading mutations, not soundness ones: a snap only generates candidates, and every verdict is the from-scratch check
 of the snapped vector. C3/C4's killers (FH, FR) read the winning candidate, not the tier: stage 2 repairs a stage-1

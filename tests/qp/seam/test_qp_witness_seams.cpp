@@ -206,3 +206,43 @@ TEST(QpWitnessSeam, OptionOffTakesNoReading) {
         EXPECT_GT(ExitSeam::gate_reads, 0);
     }
 }
+
+// FX3 (AMENDMENT-QPCS-M8 section 3.6, frozen; MUTATION KILLERS ME2, ME3 at engine level): the C2
+// guard's presentation with the reading on. m8 certifies it kOptimal (bound half: inside the box,
+// z = 0; sign half: no inequality rows; row contract: on the row up to rounding). The reading's
+// tier is kRefusal (residual d = 10.1 opt_tol on both columns at the best multiplier, both
+// columns touching e0), and the exported point fails the data half's stationarity bound, so the
+// exit data-half reading counts it once.
+TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
+    for (const auto alg : kAlgebras) {
+        SCOPED_TRACE(static_cast<int>(alg));
+        SeamGuard guard;
+        const QpSolution s = solve_presented(alg, /*witness_on=*/true);
+        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+        EXPECT_EQ(s.counters.certificate_gate_refusals, 0);
+        EXPECT_EQ(s.counters.certificate_bound_refusals, 0);
+        EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+        EXPECT_GE(Cert::presentations, 1) << "the certificate never read the presented point";
+        ASSERT_EQ(s.x.size(), 2);
+        const Vec px = presented_x();
+        EXPECT_EQ(s.x(0), px(0));
+        EXPECT_EQ(s.x(1), px(1));
+        const StationarityWitnessCounters &w = s.counters.witness;
+        EXPECT_EQ(w.witness_reads, 1);
+        EXPECT_EQ(w.witness_refusals, 1);
+        EXPECT_EQ(w.witness_column_local_passes, 0);
+        EXPECT_EQ(w.witness_exact_passes, 0);
+        EXPECT_EQ(w.witness_floor_passes, 0);
+        EXPECT_EQ(w.witness_component_only_k4, 0);
+        EXPECT_EQ(w.witness_component_only_k8, 0);
+        EXPECT_EQ(w.witness_component_only_k16, 0);
+        EXPECT_EQ(w.witness_component_only_kinf, 0);
+        EXPECT_EQ(w.witness_rowless_refusals, 0);
+        EXPECT_EQ(w.witness_size_skips, 0);
+        EXPECT_EQ(w.witness_numerical_skips, 0);
+        EXPECT_EQ(w.witness_contract_errors, 0);
+        EXPECT_EQ(w.witness_exit_data_half_refusals, 1);
+        EXPECT_EQ(w.witness_data_half_refusals, 0);
+        EXPECT_EQ(ExitSeam::witness_reads, 1);
+    }
+}

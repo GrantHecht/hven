@@ -7,10 +7,20 @@
 /// @brief The stationarity-witness READING (M8 QPC-S): a non-enforcing read of the walk's exported
 ///        kOptimal point, counted in `StationarityWitnessCounters` and nothing else.
 ///
-/// WHAT IT ASKS. At an exported point (x, lambda_e, lambda_i, z) whose production data half has
-/// held, is there a multiplier vector under which EVERY free column's stationarity equation holds
-/// at tau times its own scale, beyond the evaluation rounding of the multipliers it is evaluated
-/// with? It never changes a verdict, a point or a counter other than `counters.witness`.
+/// WHAT IT ASKS. At an exported point (x, lambda_e, lambda_i, z), at every kOptimal exit of the
+/// walk (m8 enforces no data half), is there a multiplier vector under which EVERY free column's
+/// stationarity equation holds at tau times its own scale, beyond the evaluation rounding of the
+/// multipliers it is evaluated with? It never changes a verdict, a point or a counter other than
+/// `counters.witness`.
+///
+/// THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3). Every reading that does not end in
+/// a contract error, whatever its tier, also reads the certificate's data half
+/// (certificate_reading / certificate_data_half_holds, under the reading's feasibility_tol and
+/// optimality_tol) on the EXPORTED point and multipliers: `exit_data_half_refusal`, counted in
+/// `witness_exit_data_half_refusals`. It is distinct from `data_half_refusal`, which reads the data
+/// half on the WITNESS's (lambda*, z*) in the exact and floor tiers. It is not a tier and not a
+/// term of `clean`; identity: witness_exit_data_half_refusals <= witness_reads -
+/// witness_contract_errors.
 ///
 /// THE READING R(lambda), on any multiplier pair, for free column i:
 ///   r = Hx + g + Ae'le + Ai'li;   m_i = (|H||x|)_i + |g_i| + mA_i, mA = |Ae|'|le| + |Ai|'|li|;
@@ -129,6 +139,14 @@ struct StationarityWitnessReading {
     bool rounding_excused = false;  ///< some column of C has |r*_i| > tau t*_i
     bool magnitude_dependent = false; ///< the pass fails with min(m*, m^) in the allowance
     bool clean = false;               ///< pass tier, and all three readings clean
+
+    // --- the exit data-half reading (AMENDMENT-QPCS-M8 section 3; every tier but kContractError)
+    /// The certificate's data half fails on the EXPORTED (x, lambda_e, lambda_i, z) -- not on the
+    /// witness's (lambda*, z*), which `data_half_refusal` reads -- under the reading's own
+    /// feasibility_tol and optimality_tol. Non-enforcing (m8 enforces no data half). NOT a tier
+    /// and NOT a term of `clean`: a reading can be clean and carry it. A non-finite exported
+    /// vector reads as a refusal.
+    bool exit_data_half_refusal = false;
 
     // --- scale-floor readings (every certified exit the reading got to) ---
     bool scale_floor_binds = false;

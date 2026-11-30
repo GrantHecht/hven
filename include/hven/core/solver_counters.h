@@ -33,7 +33,7 @@ namespace hven {
 /// TIER PARTITION (exactly one per read verdict): column_local_passes, exact_passes,
 /// floor_passes, component_only_k4/k8/k16/kinf, rowless_refusals, refusals, size_skips,
 /// numerical_skips. Identity: the partition plus contract_errors sums to witness_reads, the
-/// data-half-holds verdicts read with the option on. A skip is never a pass.
+/// kOptimal exits read with the option on. A skip is never a pass.
 ///
 /// Members are bare snake_case in the aggregate's own style, and carry the `witness_` prefix as
 /// `SsnCounters` carries `ssn_` and `IpqpCounters` carries `ipqp_`.

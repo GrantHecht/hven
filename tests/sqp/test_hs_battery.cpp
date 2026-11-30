@@ -453,8 +453,10 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
                                 w.witness_numerical_skips;
             EXPECT_EQ(tiers + w.witness_contract_errors, w.witness_reads);
             EXPECT_EQ(w.witness_contract_errors, 0);
-            // a read verdict is a data-half HOLD, which is a would-be kOptimal walk exit: the walk
-            // exits that were refused later (the data half) are not read.
+            // The exit identity (AMENDMENT-QPCS-M8 section 3.2).
+            EXPECT_LE(w.witness_exit_data_half_refusals,
+                      w.witness_reads - w.witness_contract_errors);
+            // Every certified exit is read (m8 enforces no data half).
             total_reads += w.witness_reads;
         }
     }

@@ -912,6 +912,20 @@ StationarityWitnessReading stationarity_witness_reading(const QpProblem &qp, con
         err.factorization_work = out.factorization_work;
         return err;
     }
+    // THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3): the certificate's data half read on
+    // the EXPORTED point and multipliers, on every reading that did not end in a contract error,
+    // whatever its tier. Non-enforcing; a non-finite exported vector refuses (finite == false).
+    try {
+        out.exit_data_half_refusal =
+            !certificate_data_half_holds(certificate_reading(qp, ws, x, lambda_e, lambda_i, z),
+                                         opts.feasibility_tol, opts.optimality_tol);
+    } catch (const std::exception &) {
+        StationarityWitnessReading err;
+        err.tier = WitnessTier::kContractError;
+        err.factorizations = out.factorizations;
+        err.factorization_work = out.factorization_work;
+        return err;
+    }
     return out;
 }
 
@@ -970,6 +984,7 @@ void fold_witness_reading(StationarityWitnessCounters &w, const StationarityWitn
     w.witness_scale_relative_stationarity_refusals += r.scale_relative_stationarity_refusal ? 1 : 0;
     w.witness_scale_relative_sign_refusals += r.scale_relative_sign_refusal ? 1 : 0;
     w.witness_scale_relative_witnessed += r.scale_relative_witnessed ? 1 : 0;
+    w.witness_exit_data_half_refusals += r.exit_data_half_refusal ? 1 : 0;
 }
 
 } // namespace hven::detail
