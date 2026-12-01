@@ -30,6 +30,9 @@ BINARIES="$S/absent.txt" bash "$here/run_arm_r3.sh" B8 --store "$S/store" >/dev/
 # a harness that exits 0 and writes nothing (the C617 class): the declared line parses, the run proceeds, the postcheck refuses (rc 2)
 PY=/bin/true BENCH="$S" bash "$here/run_arm_r3.sh" B8 --store "$S/s3/store" --corpora TRAIN-238 > "$S/s3.out" 2>&1; rc=$?; case_ "run_arm-harness-rc0-empty-store-refused" 2 $rc
 grep -q 'POSTCHECK TRAIN-238 B8 rows=0' "$S/s3.out" && grep -q '^R-ERR TRAIN-238 B8: no rows' "$S/s3.out"; case_ "run_arm-reaches-postcheck-with-parsed-declare-line" 0 $?
+# the one-lane health mode refuses outside box-lane and for the exclusive phase
+( unset BOX_LANE; python3 "$here/health_r3.py" --one-lane B8 --store "$S/hs" --binary x --binaries "$S/hb.txt" --hven-sha $SHA --hven-prefix "$S/inst/install" --phase corun >/dev/null 2>&1 ); rc=$?; [ "$rc" != 0 ]; case_ "health-one-lane-refuses-outside-box-lane" 0 $?
+( export BOX_LANE=0; python3 "$here/health_r3.py" --one-lane B8 --store "$S/hs" --binary x --binaries "$S/hb.txt" --hven-sha $SHA --hven-prefix "$S/inst/install" --phase exclusive >/dev/null 2>&1 ); rc=$?; [ "$rc" != 0 ]; case_ "health-one-lane-refuses-exclusive-phase" 0 $?
 # --- postcheck_r3.py : planted stores
 mkr() { mkdir -p "$1"; printf '# run.mode: x\nproblem,outcome\n' > "$1/results.csv"; shift; for o in "$@"; do echo "p,$o" >> "$S/_last"; done; }
 mkdir -p "$S/pc/TRAIN-238/B8/a" "$S/pc/CAP-238-1/B8/a" "$S/pc/NLP-46/B8/a"

@@ -20,6 +20,7 @@ ap.add_argument("--hven-sha", required=True)
 ap.add_argument("--hven-prefix", required=True)
 ap.add_argument("--corpora", default="TRAIN-238,CAP-238-1,CAP-238-01,NLP-46")
 ap.add_argument("--phase", default="all")
+ap.add_argument("--one-lane", action="store_true", help="the whole health set inside ONE box-lane acquisition (BOX_LANE must be set): legs are not individually wrapped")
 a = ap.parse_args()
 spec = H.load_spec()
 if not H.check_declared_arm(spec, a.arm, a.binary, a.binaries, a.hven_sha):
@@ -36,5 +37,10 @@ def first_cell(spec_, corpus):
 
 
 H.problems_by_set = first_cell
-H.run_arm(spec, a.store, a.arm, a.corpora.split(","), a.phase, a.binary, env=H.arm_env(a.hven_sha, a.hven_prefix))
+if a.one_lane and not os.environ.get("BOX_LANE"):
+    sys.exit("health_r3: --one-lane needs BOX_LANE (run under box-lane)")
+if a.one_lane and a.phase != "corun":
+    sys.exit("health_r3: --one-lane is the co-run phase only (exclusive legs take box-lane --exclusive)")
+H.run_arm(spec, a.store, a.arm, a.corpora.split(","), a.phase, a.binary, box_lane=None if a.one_lane else "box-lane",
+          env=H.arm_env(a.hven_sha, a.hven_prefix))
 print("HEALTH_DONE %s" % a.arm)
