@@ -15,7 +15,8 @@ Interface files this core reads (their format is defined HERE and is what build_
                                 grid_sha256=<64hex> census_build_blob=<sha> CMAKE_BUILD_TYPE=<t> compiler=<quoted line> D:<name>=<value>...`
                                 (shell-quoted tokens; at least one D: entry).
   runner-r3/COLUMNS-<kind>.txt  one column name per line, kind in {results, counters-hven-sqp, sensq}; the B8 column set.
-  runner-r3/OPTIONS-DIGESTS.txt lines `<arm> <options_label> <options_digest>`.
+  runner-r3/OPTIONS-DIGESTS.txt lines `<arm> <options_label> <set_version...> <options_digest>` (INTERPRETATIONS-r4 reading 17: the
+                                expected digest is keyed by (arm, label, set_version); set_version may hold spaces).
   runner-r3/L5-RUNMODE.txt      one line: the serial `run.mode` value.
   <store>/sensq/<arm>.csv, .prov, .log   `.prov` lines `key: value` (hven.pin.sha, grid.binary.sha256, hven.pin.compiler, host.name,
                                 host.cpu, generated.utc, mkl.num_threads, omp.num_threads).
@@ -254,9 +255,12 @@ def load_digests(rdir):
         if not ln or ln.startswith("#"):
             continue
         t = ln.split()
-        if len(t) != 3:
-            raise Stop("R-MODE", "malformed OPTIONS-DIGESTS line: %s" % ln)
-        d[(t[0], t[1])] = t[2]
+        if len(t) < 4:
+            raise Stop("R-MODE", "malformed OPTIONS-DIGESTS line (need arm label set_version digest): %s" % ln)
+        key = (t[0], t[1], " ".join(t[2:-1]))
+        if key in d:
+            raise Stop("R-MODE", "OPTIONS-DIGESTS has two lines for %s" % (key,))
+        d[key] = t[-1]
     return d
 
 
@@ -583,9 +587,10 @@ def check_mode(ctx, rep, corpus, arm, leaf, d):
             rep.refuse("R-MODE", "%s %s %s: options_label %r does not end in %s" % (corpus, arm, cid, label, SUF))
         if arm == "RD8" and label.endswith(SUF):
             rep.refuse("R-MODE", "%s %s %s: RD8 options_label carries the on-suffix" % (corpus, arm, cid))
-    dg = ctx.digests.get((arm, label))
+    sv = d.get("set_version", "")
+    dg = ctx.digests.get((arm, label, sv))
     if dg is None:
-        rep.refuse("R-MODE", "%s %s %s: no OPTIONS-DIGESTS entry for (%s, %s)" % (corpus, arm, cid, arm, label))
+        rep.refuse("R-MODE", "%s %s %s: no OPTIONS-DIGESTS entry for (%s, %s, %s)" % (corpus, arm, cid, arm, label, sv))
     elif dg != d.get("options_digest"):
         rep.refuse("R-MODE", "%s %s %s: options_digest %s != OPTIONS-DIGESTS %s" % (corpus, arm, cid, d.get("options_digest"), dg))
 

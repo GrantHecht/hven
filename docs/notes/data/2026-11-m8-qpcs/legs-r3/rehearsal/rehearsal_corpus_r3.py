@@ -342,6 +342,18 @@ def m_digest(cx, arm):
                                          for k, r in enumerate(rows)])
 
 
+def m_digest_other_sv(cx, arm):
+    """11f: row 0 carries the digest the table holds for the SAME (arm, label) under ANOTHER set_version -> the reader refuses it."""
+    p = cx.results(arm)[0]
+    com, cols, rows = load(p)
+    ix = {c: i for i, c in enumerate(cols)}
+    foreign = "e" * 64
+    rows[0][ix["options_digest"]] = foreign
+    save(p, com, cols, rows)
+    tp = os.path.join(cx.w, "runner", "OPTIONS-DIGESTS.txt")
+    open(tp, "a").write("%s %s some-other-set v9 %s\n" % (arm, rows[0][ix["options_label"]], foreign))
+
+
 def m_sq_mode(bad):
     def f(cx, arm):
         rows_edit(cx.sens(arm), lambda cols, ix, rows: [[(bad if cols[i] == "grid_witness_mode" else v) for i, v in enumerate(r)] if k == 0 else r
@@ -597,6 +609,7 @@ v(11, "11b-RD8ON-label-no-suffix", m_label_no_suffix, "RD8ON", C_)
 v(11, "11c-RD8-dump-true", m_dump("false", "qp.stationarity_witness_reading = true"), "RD8", C_)
 v(11, "11d-B8-dump-has-key", m_dump(None, None), "B8", C_)
 v(11, "11e-digest-unknown", m_digest, "last", C_)
+v(11, "11f-digest-of-another-set-version", m_digest_other_sv, "last", C_)
 v(12, "12a-mode-wrong", m_sq_mode("0"), "RD8ON", S_)
 v(12, "12a-mode-wrong", m_sq_mode("1"), "RD8", S_)
 v(12, "12a-mode-wrong", m_sq_mode("0"), "X8", S_)
@@ -856,6 +869,40 @@ def main():
             covered[("M", 35)] = covered.get(("M", 35), 0) + (ok and tag.startswith("35a"))
         record(leg, 35, "M.preflight", "35d-unknown-leg", (2, "R-SELF"), *pf("L99", base_instr))
         record(leg, 35, "M.preflight", "35e-instruments-missing", (2, "R-SELF"), *pf(leg, os.path.join(scratch, "absent.txt")))
+
+    # ---- case 11 (reading 17): the expected options digest is keyed by (arm, label, set_version) -- make_columns_r3.py
+    def mk_cols(tag, edit):
+        w = os.path.join(scratch, "mk-" + tag)
+        shutil.copytree(os.path.join(sets["syn"], "store"), w, symlinks=True)
+        edit(w)
+        outd = os.path.join(scratch, "mk-out-" + tag)
+        p = subprocess.run([sys.executable, os.path.join(LEGS, "make_columns_r3.py"), "--health", w, "--out", outd], capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr, outd
+
+    def twin_leaf(w, new_sv, new_digest, same_key_second_digest=False):
+        d0 = os.path.join(w, "NLP-46", "B8")
+        src = None
+        for dp, _, fn in os.walk(d0):
+            if "results.csv" in fn:
+                src = dp
+                break
+        twin = src + "-twin"
+        shutil.copytree(src, twin)
+        com, cols, rows = load(os.path.join(twin, "results.csv"))
+        ix = {c: i for i, c in enumerate(cols)}
+        for r in rows:
+            r[ix["set_version"]] = new_sv
+            r[ix["options_digest"]] = new_digest
+        save(os.path.join(twin, "results.csv"), com, cols, rows)
+    rc, out, outd = mk_cols("two-sv", lambda w: twin_leaf(w, "synthetic v1", "d" * 64))
+    lines = [l.split() for l in open(os.path.join(outd, "OPTIONS-DIGESTS.txt"))] if rc == 0 else []
+    two = {tuple(l[:2]) for l in lines if l[0] == "B8"}
+    ok2 = rc == 0 and any(l[:4] == ["B8", "default", "synthetic", "v0"] for l in lines) and any(l[:4] == ["B8", "default", "synthetic", "v1"] for l in lines)
+    results["L1"].append("CASE 11 M.make_columns 11g-same-label-two-set-versions-two-digests-passes expected=0/PASS observed=%d/%s tokens=- verdict=%s" % (
+        rc, "PASS" if ok2 else "-", "PASS" if ok2 else "FAIL"))
+    st["fail"] += (not ok2)
+    rc, out, _ = mk_cols("one-sv", lambda w: twin_leaf(w, "synthetic v0", "d" * 64))
+    record("L1", 11, "M.make_columns", "11h-one-set-version-two-digests-refused", (2, "R-SCHEMA"), rc, out)
 
     def evidence(leg, final):
         hdr = ["# rehearsal evidence %s -- DECLARATION-QPCS-legs-r3 r3-8 (r4: base B' = f02e11035), corpus-side instruments" % leg,
