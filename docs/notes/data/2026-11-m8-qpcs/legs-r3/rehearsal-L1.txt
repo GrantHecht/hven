@@ -1,9 +1,9 @@
 # rehearsal evidence L1 -- DECLARATION-QPCS-legs-r3 r3-8 (r4: base B' = f02e11035), corpus-side instruments
-# provenance: python 3.13.12, git 2.56.1, host fedora, utc 2026-11-30T17:32:23Z, instrument commit 3161e09fe58a348c6d7a0132fab08ff0cf86da4d
+# provenance: python 3.13.12, git 2.56.1, host fedora, utc 2026-12-01T00:44:27Z, instrument commit 3eca43abc0be9d3f7f8fc406668787626fa6d881
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py blob=6397c5bdde82d3ae9a28c3c783881eb913eb94be
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py blob=a4027ef15a0893e5244d60bce3f1748178db45a0
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2
-# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=a0ed74a6b9860a1258cf9d03391ee76d940995d6
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=fcd96dedd63223697e2ccde71556bee456e1c0e2
 # inputs: SYNTHETIC health set (legs-r3/rehearsal/gen_synth_r3.py + synth_seed.json), regenerated fresh; health-check rows only, never leg rows
 CASE 20 A.L1 20a-pristine expected=0/PASS observed=0/PASS tokens=- verdict=PASS
 CASE 1 A.L1 1a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
@@ -39,6 +39,7 @@ NA 11 A.L1 11b-RD8ON-label-no-suffix variant mutates RD8ON, which this invocatio
 NA 11 A.L1 11c-RD8-dump-true variant mutates RD8, which this invocation does not read
 CASE 11 A.L1 11d-B8-dump-has-key expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
 CASE 11 A.L1 11e-digest-unknown expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 11 A.L1 11f-digest-of-another-set-version expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
 CASE 14 A.L1 14a-planted expected=1/DIFF observed=1/DIFF tokens=DIFF verdict=PASS
 CASE 15 A.L1 15a-one-arm-wall expected=1/DIFF observed=1/DIFF tokens=DIFF cell-named=True verdict=PASS
 CASE 16 A.L1 16a-counters-one-side expected=1/DIFF observed=1/DIFF tokens=DIFF verdict=PASS
@@ -104,7 +105,9 @@ CASE 35 M.preflight 35b-instrument-line-missing expected=1/INSTR-MISSING observe
 CASE 35 M.preflight 35c-other-blob-altered expected=1/INSTR-BLOB observed=1/INSTR-BLOB tokens=INSTR-BLOB,OK,EVIDENCE verdict=PASS
 CASE 35 M.preflight 35d-unknown-leg expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
 CASE 35 M.preflight 35e-instruments-missing expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 11 M.make_columns 11g-same-label-two-set-versions-two-digests-passes expected=0/PASS observed=0/PASS tokens=- verdict=PASS
+CASE 11 M.make_columns 11h-one-set-version-two-digests-refused expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
 CASE 35 M.preflight 35p-positive-control expected=0/OK observed=0/OK tokens=OK verdict=PASS
 CASE 35 M.preflight 35f-evidence-holds-FAIL expected=1/EVIDENCE observed=1/EVIDENCE tokens=OK,EVIDENCE verdict=PASS
 CASE 35 M.preflight 35g-evidence-missing expected=1/EVIDENCE observed=1/EVIDENCE tokens=OK,EVIDENCE verdict=PASS
-SUMMARY L1 cases=80 fail=0 na=22
+SUMMARY L1 cases=83 fail=0 na=22

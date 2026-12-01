@@ -1,9 +1,9 @@
 # rehearsal evidence L5 -- DECLARATION-QPCS-legs-r3 r3-8 (r4: base B' = f02e11035), corpus-side instruments
-# provenance: python 3.13.12, git 2.56.1, host fedora, utc 2026-11-30T17:32:23Z, instrument commit 3161e09fe58a348c6d7a0132fab08ff0cf86da4d
+# provenance: python 3.13.12, git 2.56.1, host fedora, utc 2026-12-01T00:44:27Z, instrument commit 3eca43abc0be9d3f7f8fc406668787626fa6d881
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/l5_cells_r3.py blob=df40b696ac0be834153d3671c6fcf2ff2561da4a
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5_report.py blob=d64bf1967b9d3fb9fd629db4a268b1fcabfd4ae2
 # instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2
-# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=a0ed74a6b9860a1258cf9d03391ee76d940995d6
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=fcd96dedd63223697e2ccde71556bee456e1c0e2
 # inputs: SYNTHETIC health set (legs-r3/rehearsal/gen_synth_r3.py + synth_seed.json), regenerated fresh; health-check rows only, never leg rows
 CASE 0 I.L5 0-pristine-control expected=0/PASS observed=0/PASS tokens=- verdict=PASS
 CASE 1 I.L5 1a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
@@ -33,6 +33,7 @@ CASE 11 I.L5 11b-RD8ON-label-no-suffix expected=2/R-MODE observed=2/R-MODE token
 NA 11 I.L5 11c-RD8-dump-true variant mutates RD8, which this invocation does not read
 CASE 11 I.L5 11d-B8-dump-has-key expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
 CASE 11 I.L5 11e-digest-unknown expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 11 I.L5 11f-digest-of-another-set-version expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
 CASE 21 I.L5 21a-exception expected=1/R-ERR observed=1/R-ERR tokens=R-ERR verdict=PASS
 CASE 22 I.L5 22a-some-void expected=1/R-ERR observed=1/R-ERR tokens=R-ERR verdict=PASS
 CASE 22 I.L5 22b-all-void expected=2/R-ERR observed=2/R-ERR tokens=R-ERR verdict=PASS
@@ -67,6 +68,7 @@ CASE 11 J.L5 11b-RD8ON-label-no-suffix expected=2/R-MODE observed=2/R-MODE token
 CASE 11 J.L5 11c-RD8-dump-true expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
 NA 11 J.L5 11d-B8-dump-has-key variant mutates B8, which this invocation does not read
 CASE 11 J.L5 11e-digest-unknown expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 11 J.L5 11f-digest-of-another-set-version expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
 CASE 21 J.L5 21a-exception expected=1/R-ERR observed=1/R-ERR tokens=R-ERR verdict=PASS
 CASE 22 J.L5 22a-some-void expected=1/R-ERR observed=1/R-ERR tokens=R-ERR verdict=PASS
 CASE 22 J.L5 22b-all-void expected=2/R-ERR observed=2/R-ERR tokens=R-ERR verdict=PASS
@@ -85,4 +87,4 @@ CASE 35 M.preflight 35e-instruments-missing expected=2/R-SELF observed=2/R-SELF 
 CASE 35 M.preflight 35p-positive-control expected=0/OK observed=0/OK tokens=OK verdict=PASS
 CASE 35 M.preflight 35f-evidence-holds-FAIL expected=1/EVIDENCE observed=1/EVIDENCE tokens=OK,EVIDENCE verdict=PASS
 CASE 35 M.preflight 35g-evidence-missing expected=1/EVIDENCE observed=1/EVIDENCE tokens=OK,EVIDENCE verdict=PASS
-SUMMARY L5 cases=76 fail=0 na=4
+SUMMARY L5 cases=78 fail=0 na=4
