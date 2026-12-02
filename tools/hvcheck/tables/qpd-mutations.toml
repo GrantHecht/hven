@@ -1,0 +1,199 @@
+# hvcheck mutations table: QPD I-7 (DECLARATION-QPD D-6.2 I-7; D-13 case 25).
+# Provenance: derived mechanically from MUTATIONS in tests/qp/qpd_mutations.py at hven
+# qpd-amend-m8 6399124ff35fb456c0e72d5f6e9cc7177d100bab (file blob b8e6df66f51e5dd01324b07d0fcf2e869e1de36e).
+# 61 mutants at 6399124ff, re-counted (also 61 at c1f8522f3). Each mutant's `killers` are the runner's
+# named killers: its `killers` field (ordinary executable) then its `seam` field (seam executable),
+# split on ":"; a gtest filter pattern each. Re-derive (never edit by hand) when the runner changes.
+# The runner's output is `| id | mutation | killers | result | failing killers |` rows
+# (format "qpd-md"). expected_count counts the runner's rows. The A0 re-add is NOT a runner mutant
+# (the runner has no A0 row); it is declared here as equivalent (unkillable by construction), so it
+# is listed and never a survivor.
+format = "qpd-md"
+expected_count = 61
+
+[equivalent]
+A0-readd = "A0 re-add: unkillable by construction (D-6.2 I-7)"
+
+[mutants."M1d-1"]
+killers = ["RepairOrder.NoiseSnap"]
+
+[mutants."M1d-2"]
+killers = ["RepairOrder.RelativeScale"]
+
+[mutants."M1b-1"]
+killers = ["DropBand.AngleNearTie", "DropBand.EngineRepicksOnNearEqualAngles"]
+
+[mutants."M1a-1"]
+killers = ["RatioBand.LargestPivotWins"]
+
+[mutants."M1a-2"]
+killers = ["RatioBand.ExactTieLowestKey"]
+
+[mutants."M1a-3"]
+killers = ["RatioBand.HMinStepBitwise"]
+
+[mutants."M1a-4"]
+killers = ["RatioBand.ColumnAwareBoundBand"]
+
+[mutants."M1a-5"]
+killers = ["RatioBand.PassOverUsesBand"]
+
+[mutants."M1a-7"]
+killers = ["RatioBand.BudgetReverts"]
+
+[mutants."M1a-8"]
+killers = ["RatioBand.ReadOnlyNoBudget"]
+
+[mutants."M1a-9"]
+killers = ["RatioBand.BoundRepickClosing", "QpdWalkSeam.ClosingFlagLifetime"]
+
+[mutants."M1a-10"]
+killers = ["RatioBand.FlagClearsOnFullStep"]
+
+[mutants."M1a-11"]
+killers = ["RatioBand.LifetimeCharged"]
+
+[mutants."M1a-13"]
+killers = ["RatioBand.NoteSurvivesLaterDecisions", "RatioBand.RefusedRestoreClosingCommit", "QpdWalkSeam.RefusedRestoreEndsFlagged"]
+
+[mutants."M1a-13b"]
+killers = ["RatioBand.NoteSurvivesLaterDecisions"]
+
+[mutants."M1a-14"]
+killers = ["RatioBand.EventClearsOnlyEntryMembers"]
+
+[mutants."M1a-15"]
+killers = ["RatioBand.PrunesMembersThatLeftW"]
+
+[mutants."M1a-16"]
+killers = ["RatioBand.PassOverScanBudgetGuard"]
+
+[mutants."M1a-17"]
+killers = ["QpdWalkSeam.ClosingFlagLifetime"]
+
+[mutants."M1a-18"]
+killers = ["RatioBand.RefusedRestoreClosingCommit", "QpdWalkSeam.RefusedRestoreEndsFlagged"]
+
+[mutants."M1a-19"]
+killers = ["RatioBand.EngineBudgetExhaustion", "QpdWalkSeam.BudgetExhaustsOnTheLedger"]
+
+[mutants."M1a-20"]
+killers = ["RatioBand.EngineBudgetExhaustion", "QpdWalkSeam.BudgetExhaustsOnTheLedger"]
+
+[mutants."M-A1-1"]
+killers = ["ClosingFloor.RowNoiseIsNotClosing", "ClosingFloor.BoundUsesItsMagnitude"]
+
+[mutants."M-A1-2"]
+killers = ["ClosingFloor.RowNoiseIsNotClosing", "ClosingFloor.HelperValues"]
+
+[mutants."M-A1-3"]
+killers = ["ClosingFloor.StepTermCounts"]
+
+[mutants."M-A1-4"]
+killers = ["ClosingFloor.PassOverScanFloor"]
+
+[mutants."M-A1-5"]
+killers = ["ClosingFloor.RowNoiseIsNotClosing"]
+
+[mutants."M-A1-6"]
+killers = ["ClosingFloor.BoundUsesItsMagnitude"]
+
+[mutants."M-A1-7"]
+killers = ["ClosingFloor.FloorIsTheSumNotTheMax"]
+
+[mutants."M-A1-8"]
+killers = ["ClosingFloor.StepTermScalesWithAlpha"]
+
+[mutants."M-A1-9"]
+killers = ["ClosingFloor.PassOverScanFloor"]
+
+[mutants."M-A1-10"]
+killers = ["ClosingFloor.PassOverScanStepTerm"]
+
+[mutants."M-A1-11"]
+killers = ["ClosingFloor.PassOverScanBoundFloor"]
+
+[mutants."M-A1-12"]
+killers = ["ClosingFloor.HelperMagnitudeFactors"]
+
+[mutants."M-A1-13"]
+killers = ["ClosingFloor.HelperMagnitudeFactors"]
+
+[mutants."M-A1-14"]
+killers = ["ClosingFloor.PassOverScanStepTermScalesWithAlpha"]
+
+[mutants."M-A1-15"]
+killers = ["ClosingFloor.BoundFloorUsesTheStepTaken"]
+
+[mutants."M-A1-16"]
+killers = ["ClosingFloor.RowAbsoluteTermReadsTheRowNorm"]
+
+[mutants."M-A1-17"]
+killers = ["ClosingFloor.RowAbsoluteTermReadsTheRowNorm"]
+
+[mutants."M-A1-18"]
+killers = ["ClosingFloor.RowAbsoluteTermReadsTheRowNorm"]
+
+[mutants."M-A1-19"]
+killers = ["ClosingFloor.RowAbsoluteTermReadsTheRowNorm"]
+
+[mutants."M-A1-20"]
+killers = ["ClosingFloor.TermCountIsExact"]
+
+[mutants."M-A1-21"]
+killers = ["ClosingFloor.TermCountIsExact"]
+
+[mutants."M-A1-22"]
+killers = ["ClosingFloor.BoundFloorUsesTheStepTaken"]
+
+[mutants."M-A2-1"]
+killers = ["QpdWalkSeam.ClosingFlagLifetime", "QpdWalkSeam.NoStaleExhaustion"]
+
+[mutants."M-A2-2"]
+killers = ["QpdWalkSeam.FlaggedMovingExchangeReadsMoves"]
+
+[mutants."M-R1-1"]
+killers = ["QpdWalkSeam.R1RepairLoopCharacterization"]
+
+[mutants."M-R1-2"]
+killers = ["QpdWalkSeam.RepairBudgetIsPerSolve"]
+
+[mutants."M-N4-1"]
+killers = ["QpdWalkSeam.ZeroMotionCapCountsRepairReReleases"]
+
+[mutants."M-N4-2"]
+killers = ["QpdWalkSeam.ZeroMotionCapCountsRepairReReleases"]
+
+[mutants."M-N4-4"]
+killers = ["QpdWalkSeam.ZeroMotionCapEndsTheSolve"]
+
+[mutants."M1c-1"]
+killers = ["ExchangeBand.SigmaMinKeepsSigns"]
+
+[mutants."M1c-2"]
+killers = ["ExchangeBand.ExactSigmaTieKey"]
+
+[mutants."M1c-3"]
+killers = ["ExchangeBand.TieBreakDeleted"]
+
+[mutants."M1c-4"]
+killers = ["ExchangeBand.SelectExchangeWritesTheBandPick"]
+
+[mutants."M1a-12b"]
+killers = ["ExchangeBand.CommitTracksTheEnteringBlocker"]
+
+[mutants."M1a-12"]
+killers = ["ExchangeBand.TracksEntering"]
+
+[mutants."M-P1"]
+killers = ["Perturb.TerminalRestores"]
+
+[mutants."M-P2"]
+killers = ["Perturb.RestoreIsExact"]
+
+[mutants."M-P4"]
+killers = ["Perturb.RestoreClampsFreeCoordinates"]
+
+[mutants."M-P3"]
+killers = ["Perturb.ActivationBreaksTie"]
+

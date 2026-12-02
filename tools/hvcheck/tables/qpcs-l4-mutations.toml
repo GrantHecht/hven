@@ -1,0 +1,23 @@
+# hvcheck mutations table: QPC-S leg L4 completeness mutants (design v3 delta section 5).
+# Provenance: derived from MUT in tests/qp/witness_replay/run_l4_mutations.py at hven qpcs-m8
+# 63b840325bfdf25be16e3988e6e919a68e19d53b (file blob 2112523489edb1cf7552c0e71db6d801c4ec302b).
+# This runner names no killer tests: a mutant is KILLED when its replay differs from offline/baseline, so the
+# verdict is the runner's own per-row status (format "l4-run", status-only). DIAG rows are not mutants.
+format = "l4-run"
+expected_count = 5
+
+[mutants."C1_stage2_removed"]
+killers = []
+
+[mutants."C2_null_removed"]
+killers = []
+
+[mutants."C3_hard_factor_1"]
+killers = []
+
+[mutants."C5_snap_removed"]
+killers = []
+
+[mutants."C4_refinement_0"]
+killers = []
+
