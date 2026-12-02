@@ -108,3 +108,26 @@ in one place, where execution differs from or fills a gap in its text.
     `i19_run.py certs`, shim first on PATH, rc mapping unchanged) with `--binaries BINARIES-n0r.txt` and the positional arm name `N0r` (a first attempt with `--name N0r` was refused by argparse, rc 2, before any cell ran) (the step script `chain/certs_n0r.sh` differs from `certs_real.sh`
     only in those two lines). Harness `rstb-harness` 8a3d2f97 (unchanged). Only N0r's certified cells are re-run (`--dump-point` with the N0r lane); nothing else in the store is
     touched; the marker `certs-done.json` gains the key `N0r`. Existing rows are not rewritten (the done-set skip is unchanged).
+
+12. **Supplementary readers for the measured round (appended 2026-12-02; committed BEFORE any supplementary figure is computed).** The pinned readers (hven-bench `rstb-harness` 8a3d2f97:
+    `tu/rstb_read.py`, `tu/rstb_nleg.py`, `tu/ens.py`) were run first and their outputs are stored unchanged (`gate-RST-B/readers/`, `gate-RST-B/nlegs/`). Reading them against the data
+    showed five places where the pinned reader STOPS, fails or counts a row that was not reached; none touches a row-producing path. The supplementary script
+    `gate-RST-B/readers/supp/rstb_supp.py` (imports the pinned modules, changes only the items below) is the declared remedy. **No not-reached row (`outcome = dnf_wall`, or `rc = KILL`
+    after the alone re-run) is ever counted, compared or zero-filled by it: it is set aside and listed.**
+    - **pcell, U (TU2-48).** The pinned `pcell` STOPS on any KILL row ("re-run it alone before any read"). The alone pass is already done (`TU2-48/<arm>/alone/rows.csv`) and the KILL rows of
+      YORKNET cells in H0@x1/x2, C'@x1/x2, F@x1/x2, F+B1@x1/x2, F2@x2, F2'@x1/x2 are KILL AGAIN alone (wall kill at 900 s), so the pinned reader can never read U. `--nr exclude`: a cell with a
+      KILL row in any member of the base or the arm is NOT-REACHED for that pair, listed, and left out of robust losses/gains and of sum p; the pinned `pcell_compare` runs on the others.
+    - **robust, N (NLP-46).** The pinned robust/sum-p reading (`ens.strict_fraction`, `rstb_read.robust_compare`) counts a not-reached member row as a non-solve in p (10-12 of 46 cells per
+      member on NLP-46 are `dnf_wall` at the 300 s wall; none on T+CAP). `--nr exclude`: cells with a not-reached member row in the base or the arm are listed and left out. The pinned
+      figures stay the declared reading; the supplementary figure is reported beside them wherever it differs.
+    - **N-legs (`rstb_nleg.py`).** S1: on the pilot-format corpora (TU2-48, PILOT-62) the `label` column differs between two arms by construction (the arm's option overrides are in it; pairs are
+      matched by base label), so it is not a difference. S2 (N0 only): on TU2-48 a column the base binary does not emit (blank in H0) and the C' binary does is a "C' counter" (declared allowed). S3:
+      the N0 relabel test reads `restoration_no_progress_requests >= 1`, a P-line name; the C' binary's counter is `restoration_no_progress_refusals` (side file), so the supplementary test accepts either
+      name on the C' row. S4 (N1): the F3 relabel (`trust_region_floor` -> `subproblem_failure`) moves `trust_region_floor_exits` from 1 to 0 and nothing else; allowed only as exactly 1 -> 0 and listed.
+      S5: a cell whose row is not reached in either arm is set aside and listed; a selection column absent from a row that RAN makes that cell (not the whole member) not evaluable and listed;
+      PILOT-62 rows carry no selection column (declared) so N1-N5 stay NOT-EVALUABLE on PILOT-62. N0 is read through `rstb_nleg.py` over the round's own x0 members of every corpus; the declaration's
+      `scripts/compare_replay.py` (walk/ssn/ipm replay corpora) was NOT run (those corpora are not part of this round's store).
+    - **N0r** is read with a small script (`rstb_supp.py n0r`): `rstb_nleg.compare_sets`, no selection, N0r vs `F+B1+B2` member 0, every corpus, exactly as STATE specified; a second reading sets aside not-reached rows.
+    **A/A check (stored with the outputs, `gate-RST-B/readers/supp/aa/`).** With the switches OFF (`pcell --nr off`, `robust --nr off`, `nleg --supp off`) the script calls the pinned `main` and its output
+    is byte-compared with the pinned CLI output saved earlier (N0-N5: all six; robust and pcell: every arm on the corpora without a not-reached row, T+CAP and PILOT-62). With the switches ON on those
+    corpora (nothing to set aside) `pcell --nr exclude` and `robust --nr exclude` must reproduce the pinned reading's numbers exactly. A failed A/A voids the supplementary figure.
