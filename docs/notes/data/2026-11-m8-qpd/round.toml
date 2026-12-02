@@ -1114,7 +1114,7 @@ B = "PRE and not EXPL and I-QP and not (G and Jall)"
 
 [[decision.composite]]
 name = "PRE"
-all = ["L-F1", "L-F3", "L-MUT", "L-LEAN", "L-SEAM", "G1-B", "N-CAP", "NULL", "V2-QB", "N0-QP", "N0-QmA", "N0-QmB", "N0-QmC", "N0-QmD"]
+all = ["L-F1", "L-F3", "L-MUT", "L-LEAN", "L-SEAM", "G1-B", "N-CAP", "NULL", "V2-QB", "REACH-QP", "N0-QP", "N0-QmA", "N0-QmB", "N0-QmC", "N0-QmD"]
 [[decision.composite]]
 name = "G"
 all = ["S1rl-QP", "S1sp-QP", "S2TC-QP", "S2NLP-QP", "S2F-QP", "R1-QP", "VQP-QP", "V2-QP", "I-QP", "H-QP", "C-QP", "CN-QP", "ONETRAIN-QP", "ONECAP1-QP", "ONECAP01-QP", "ONENLP46-QP", "REACH-QP"]

@@ -1,8 +1,8 @@
-KIT version=1.0.0 tree=6c06f8f38253c8b911ddf829aa754672d5ba4aab dirty=0
-STAMP python=3.13.12 host=fedora utc=2026-12-02T22:00:24Z argv=render /home/ghecht/Projects/hven/.claude/worktrees/hvcheck-m8/docs/notes/data/2026-11-m8-qpd/round.toml
+KIT version=1.0.0 tree=6c06f8f38253c8b911ddf829aa754672d5ba4aab dirty=1
+STAMP python=3.13.12 host=fedora utc=2026-12-02T22:02:53Z argv=render /home/ghecht/Projects/hven/.claude/worktrees/hvcheck-m8/docs/notes/data/2026-11-m8-qpd/round.toml
 # Round 2026-12-qpd
 
-tier T2; kit 1.0.0; config_sha256 `182612d141d41e079f3c955b07aa09e7a7a6860c1ab5849b92784bc53540840e`; raw_sha256 `e9631b8a82301a4c2c95795209b6e7143e840b0410070fa6cd1995d781513d07`; baseline QB; wall rule solo-confirm; co-run width 4
+tier T2; kit 1.0.0; config_sha256 `9e724cebd2542f29c09402845ec159760a4d38f27544bcfe1785d4f018264ff1`; raw_sha256 `8ad6bd7ab3ca66d5f85610802540a537966eb1e1b28b97a4fc3c8ec6c17882a1`; baseline QB; wall rule solo-confirm; co-run width 4
 
 ## Arms
 
@@ -222,7 +222,7 @@ Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 
 | input | kind | true iff |
 |---|---|---|
-| PRE | composite | L-F1, L-F3, L-MUT, L-LEAN, L-SEAM, G1-B, N-CAP, NULL, V2-QB, N0-QP, N0-QmA, N0-QmB, N0-QmC, N0-QmD |
+| PRE | composite | L-F1, L-F3, L-MUT, L-LEAN, L-SEAM, G1-B, N-CAP, NULL, V2-QB, REACH-QP, N0-QP, N0-QmA, N0-QmB, N0-QmC, N0-QmD |
 | G6 | precondition | G6 |
 | I-QP | condition | I-QP |
 | G | composite | S1rl-QP, S1sp-QP, S2TC-QP, S2NLP-QP, S2F-QP, R1-QP, VQP-QP, V2-QP, I-QP, H-QP, C-QP, CN-QP, ONETRAIN-QP, ONECAP1-QP, ONECAP01-QP, ONENLP46-QP, REACH-QP |
