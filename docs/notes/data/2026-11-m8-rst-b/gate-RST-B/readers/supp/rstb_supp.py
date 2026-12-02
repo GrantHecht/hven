@@ -347,7 +347,11 @@ def main(argv):
     z = sub.add_parser("n0r")
     z.add_argument("--store", required=True)
     z.add_argument("--nr-aware", action="store_true", help="set aside rows that did not run (dnf_wall / KILL) instead of comparing them")
+    for sp in (n, z):
+        sp.add_argument("--binaries", help="the declared-binaries file (registers the declared arms, needed to pair pilot-format rows)")
     a = ap.parse_args(argv[1:])
+    if a.cmd in ("nleg", "n0r"):
+        rr._register(a.binaries)
     return {"pcell": cmd_pcell, "robust": cmd_robust, "nleg": cmd_nleg, "n0r": cmd_n0r}[a.cmd](a)
 
 
