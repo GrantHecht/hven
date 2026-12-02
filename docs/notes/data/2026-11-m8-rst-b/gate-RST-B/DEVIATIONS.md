@@ -91,3 +91,13 @@ in one place, where execution differs from or fills a gap in its text.
     exactly the driver's `certs` step (`--binary` = the H0 lane, `--binaries` = `BINARIES.txt`, all arms: spec arms, composites, declared binary arms and every member store). The rehearsal
     script `legs/rstb_certs_rehearsal.sh` runs the four QPC cases (a forced timeout, b planted NOT STATIONARY point, c missing point, d lanes held with queue wait excluded) with arm `F`
     against a throwaway copy of the store; its evidence goes under `gate-RST-B/rehearsal-certs/`. No bar or verdict is computed by this glue; the readers and the decision rule are a separate step.
+    **Addendum to item 10 (2026-12-02): second harness defect and second sha change (committed BEFORE the re-run; coordinator ruling).** The first wrapped run of the real step
+    (`rstb-run/logs/certs-all-r2.log`, `certs-real-r2.out`) read 800 certificate cells (28 arm names; all STATIONARY, none NOT STATIONARY, none NOT REPRODUCED, from the log only)
+    and then crashed with `OSError: [Errno 36] File name too long` on the point file of `F2'@x1` (member plus `advanced.*` labels exceed 255 bytes). The wrapper reported it as
+    `CERT-NOT-READ harness-crash rc=1`, as designed. `run_certs` wrote its rows only at the end, so none of the 800 reached `certificates.csv` (still the 288 census H0 lines); they
+    are log-only and are SUPERSEDED by the re-run's stored rows. **Fix (harness only; no verdict path).** (i) `i19_run.point_file`: every point path (corpus and PILOT-62) goes through
+    one function; a name over 200 bytes becomes a readable prefix + `~` + sha256(full stem)[:32], deterministic, and two different stems mapping to one path is a Stop. (ii) `append_certs` writes
+    one fsynced O_APPEND write per row and `run_certs` calls it per cell, so a crash keeps the rows already read; the done/skip logic is unchanged and a resumed run does not duplicate
+    rows. Tests: name over 255 bytes, collision refusal, rows surviving a mid-run crash with no duplicate on resume. rstb-harness moved `ec32111` -> `8a3d2f97d8348ab7bce7e70780a54eb0e18b3042`;
+    on hven-bench the two fixes are separate commits on branch `rstb-cert-fixes` (based on main 39c38a4; `1e50cef` member_stores, `a0a2de8` this fix); main was not pushed. The rehearsal smoke
+    (case a) is re-run at the new sha before the real step.
