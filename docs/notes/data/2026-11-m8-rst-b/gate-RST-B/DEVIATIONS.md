@@ -145,3 +145,10 @@ in one place, where execution differs from or fills a gap in its text.
     **A/A check (stored with the outputs, `gate-RST-B/readers/supp/aa/`).** With the switches OFF (`pcell --nr off`, `robust --nr off`, `nleg --supp off`) the script calls the pinned `main` and its output
     is byte-compared with the pinned CLI output saved earlier (N0-N5: all six; robust and pcell: every arm on the corpora without a not-reached row, T+CAP and PILOT-62). With the switches ON on those
     corpora (nothing to set aside) `pcell --nr exclude` and `robust --nr exclude` must reproduce the pinned reading's numbers exactly. A failed A/A voids the supplementary figure.
+
+13. **Section 3e reports and prediction scoring (appended 2026-12-02; committed BEFORE the figures are computed).** The pinned readers produce the 26-cell endpoint (`pdiv`) but none produces the 33-cell
+    table, the hit/miss scoring or the h-at-B1-refusal list that section 3e requires. `gate-RST-B/readers/supp/report_3e.py` reads the stored rows and prints them; the scoring applies the declaration's
+    scoring text literally (member 0 unless stated; PILOT-62 on status and factorizations only), and where the text names a quantity no row carries (the stop reason `restoration_work_limit`, the
+    major index of a refusal) the prediction is scored on the observable parts and says so. A not-reached row prints `NR` and makes the prediction NOT-SCOREABLE for that member (never a hit or a miss). The
+    "(per member) restoration counters" and the h list use the C562 counters (`restoration_entries`, `restoration_budget_cuts`, `restoration_no_accept_refusals`, `restoration_refusal_feasibility`). The
+    informational owner replay (issue-#19 variants) was NOT run. Nothing here feeds the decision rule.
