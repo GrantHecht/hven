@@ -127,6 +127,10 @@ in one place, where execution differs from or fills a gap in its text.
       S5: a cell whose row is not reached in either arm is set aside and listed; a selection column absent from a row that RAN makes that cell (not the whole member) not evaluable and listed;
       PILOT-62 rows carry no selection column (declared) so N1-N5 stay NOT-EVALUABLE on PILOT-62. N0 is read through `rstb_nleg.py` over the round's own x0 members of every corpus; the declaration's
       `scripts/compare_replay.py` (walk/ssn/ipm replay corpora) was NOT run (those corpora are not part of this round's store).
+    - **S6 (found after the first supplementary run on the flat corpora, before any figure was kept; committed before the re-run).** The pinned `rstb_nleg.load_flat` keys the pilot-format rows
+      by (problem, `base_label(label)`), so PILOT-62's 62 cells collapse to 10 keys and TU2-48's 48 cells to 8 (the last row of a key wins): the pinned N-legs on PILOT-62 and TU2-48 compare 10 and 8
+      cells, not 62 and 48. The supplementary reader pairs these rows by the DECLARED CELL LIST (`i19_cells.pilot62()`; `tu2_cells.tsv`, copied to `readers/supp/`) through
+      `i19_cells.merge_pilot_label`, exactly as the pinned `pcell` does. The first supplementary run (which still used the collapsing loader) is superseded and not stored.
     - **N0r** is read with a small script (`rstb_supp.py n0r`): `rstb_nleg.compare_sets`, no selection, N0r vs `F+B1+B2` member 0, every corpus, exactly as STATE specified; a second reading sets aside not-reached rows.
     **A/A check (stored with the outputs, `gate-RST-B/readers/supp/aa/`).** With the switches OFF (`pcell --nr off`, `robust --nr off`, `nleg --supp off`) the script calls the pinned `main` and its output
     is byte-compared with the pinned CLI output saved earlier (N0-N5: all six; robust and pcell: every arm on the corpora without a not-reached row, T+CAP and PILOT-62). With the switches ON on those
