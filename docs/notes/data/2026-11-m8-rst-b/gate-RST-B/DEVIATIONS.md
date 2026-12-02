@@ -101,3 +101,10 @@ in one place, where execution differs from or fills a gap in its text.
     rows. Tests: name over 255 bytes, collision refusal, rows surviving a mid-run crash with no duplicate on resume. rstb-harness moved `ec32111` -> `8a3d2f97d8348ab7bce7e70780a54eb0e18b3042`;
     on hven-bench the two fixes are separate commits on branch `rstb-cert-fixes` (based on main 39c38a4; `1e50cef` member_stores, `a0a2de8` this fix); main was not pushed. The rehearsal smoke
     (case a) is re-run at the new sha before the real step.
+
+11. **N0r certificate cells (appended 2026-12-02; committed BEFORE the run it governs).** N0r (`F+B1+B2` on the pre-rider P-line binary `70d67680f`, lane sha
+    `fcce15e1...`) is declared only in `rstb-run/BINARIES-n0r.txt` (copied to `gate-RST-B/BINARIES-n0r.txt`), not in `gate-RST-B/BINARIES.txt`, so the certificate step of item 10
+    (`certs_real.sh`, `--binaries BINARIES.txt`) never covered its certified cells. They are read now through the SAME wrapper (`chain/cert_leg.sh`: one `box-lane --` around the whole
+    `i19_run.py certs`, shim first on PATH, rc mapping unchanged) with `--binaries BINARIES-n0r.txt` and `--name N0r` (the step script `chain/certs_n0r.sh` differs from `certs_real.sh`
+    only in those two lines). Harness `rstb-harness` 8a3d2f97 (unchanged). Only N0r's certified cells are re-run (`--dump-point` with the N0r lane); nothing else in the store is
+    touched; the marker `certs-done.json` gains the key `N0r`. Existing rows are not rewritten (the done-set skip is unchanged).
