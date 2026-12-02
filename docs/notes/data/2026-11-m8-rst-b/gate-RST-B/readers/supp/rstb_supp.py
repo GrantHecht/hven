@@ -10,7 +10,7 @@ the output is byte-identical to the pinned reader (the A/A check, run and stored
   robust  --nr off|exclude   the pinned robust_compare on two ensembles.  The pinned reader counts a not-reached member row as
                              "not strict-optimal" in p (a non-solve).  `exclude`: a cell with a not-reached member row in the
                              base or the arm is listed and left out of robust losses/gains and sum p.
-  nleg    --supp off|on      the pinned N0..N5 comparator.  `on` makes the changes S1-S5 listed in DEVIATIONS item 12.
+  nleg    --supp off|on      the pinned N0..N5 comparator.  `on` makes the changes S1-S6 listed in DEVIATIONS item 12.
   n0r                        N0r (the pre-rider binary) vs F+B1+B2 member 0, every column, no selection, on every corpus.
 """
 import argparse
@@ -127,6 +127,31 @@ F3_COUNTERS = ("side.trust_region_floor_exits",)
 C_PRIME_REFUSAL_COLS = ("restoration_no_progress_refusals", "restoration_no_progress_requests")
 
 
+TU2_CELLS = os.environ.get("RSTB_TU2_CELLS", os.path.join(HB, ".scratch/rstb-run/tu2_cells.tsv"))
+
+
+def load_flat_cells(store, corpus, member):
+    """S6: {(problem, cell label): (row, None)} of one member's pilot-format rows, paired by the DECLARED CELL LIST (as the pinned
+    `rstb_read.pilot_member_rows` does: each cell's row label is `i19_cells.merge_pilot_label(cell label, member config)`).  The
+    pinned `rstb_nleg.load_flat` keys by (problem, base_label(label)), which collapses PILOT-62's 62 cells to 10 keys and TU2-48's 48
+    cells to 8 (the last row of a key wins): it compares 10 and 8 cells.  An absent file -> {}; a cell with no row is simply absent
+    (reported as MISSING by the comparison)."""
+    path = os.path.join(store, corpus, member, "pilot_rows.csv" if corpus == "PILOT-62" else "rows.csv")
+    if not os.path.exists(path):
+        return {}
+    spec = i19_cells.load_spec()
+    cells = list(i19_cells.pilot62()) if corpus == "PILOT-62" else rr.read_cells(TU2_CELLS)
+    rows = rr.read_pilot_rows(path)
+    cfg = i19_cells.arm_config(spec, member)
+    out = {}
+    for problem, lab in cells:
+        merged, _ = i19_cells.merge_pilot_label(spec, lab, cfg)
+        r = rows.get((problem, merged))
+        if r is not None:
+            out[(problem, lab)] = (r, None)
+    return out
+
+
 def is_nr(row):
     return row.get("outcome") == "dnf_wall" or row.get("rc") == "KILL"
 
@@ -229,9 +254,9 @@ def supp_run(store, name, kinds, out=sys.stdout):
         if kind not in kinds:
             continue
         for j in range(6):
-            sets.append(("TU2-48" if kind == "tu2" else "PILOT-62", j, True,
-                         nl.load_flat(os.path.join(store, rel % nl.member_name(leg["base"], j))),
-                         nl.load_flat(os.path.join(store, rel % nl.member_name(leg["arm"], j))), None))
+            corpus = "TU2-48" if kind == "tu2" else "PILOT-62"
+            sets.append((corpus, j, True, load_flat_cells(store, corpus, nl.member_name(leg["base"], j)),
+                         load_flat_cells(store, corpus, nl.member_name(leg["arm"], j)), None))
     for corpus, j, flat, a, b, m in sets:
         if not a or not b:
             out.write("NLEG %s %s m%d: NO ROWS (base %d, arm %d)\n" % (name, corpus, j, len(a), len(b)))
@@ -272,8 +297,7 @@ def cmd_n0r(a):
                                  ("NLP-46", False, None), ("TU2-48", True, "TU2-48/%s/rows.csv"),
                                  ("PILOT-62", True, "PILOT-62/%s/pilot_rows.csv")):
         if flat:
-            x = nl.load_flat(os.path.join(a.store, loader % "F+B1+B2"))
-            y = nl.load_flat(os.path.join(a.store, loader % "N0r"))
+            x, y = load_flat_cells(a.store, corpus, "F+B1+B2"), load_flat_cells(a.store, corpus, "N0r")
         else:
             x, y = nl.load_ens(a.store, corpus, "F+B1+B2"), nl.load_ens(a.store, corpus, "N0r")
         if not x or not y:
