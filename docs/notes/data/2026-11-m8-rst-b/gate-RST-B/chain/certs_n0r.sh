@@ -3,4 +3,4 @@
 # log: $RUN/logs/certs-n0r.log
 source "$(dirname "$0")/env.sh"; source "$(dirname "$0")/cert_leg.sh"
 export BIN=$RUN/BINARIES-n0r.txt
-cert_leg $RUN/logs/certs-n0r.log --name N0r
+cert_leg $RUN/logs/certs-n0r.log N0r
