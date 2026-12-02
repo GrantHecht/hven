@@ -25,13 +25,22 @@ is `failed` when it has a <failure> or <error> child, `skipped` when it has a <s
 `passed` when ctest ran it (status="run") with neither; any other shape is rc 2.
 (status="disabled", ctest's `Not Run (Disabled)`, carries no <skipped> child and is read as skipped).
 
+Canonical identity (reading 18 of INTERPRETATIONS-r4): a value-parametrized gtest name whose printed
+parameter is gtest's raw byte dump (`<N>-byte object <hex ...>`, alone or inside a tuple) carries
+memory addresses, so the raw name differs between two builds. Each dump is canonicalized to
+`<N>-byte object <*>` (N kept). Names with no dump keep exact string identity. Per canonical name the
+two builds are compared as a multiset: the instance COUNTS must be equal, the FAILED count is read per
+instance, and the skipped COUNTS must be equal. A raw duplicate name in one XML is still rc 2.
+
 Output: first lines the R-SELF blob line and a provenance stamp; then per build type the counts and
 one line per offending name beginning with its token; the last line `RESULT rc=<n> <tokens>`.
 """
+import collections
 import datetime
 import hashlib
 import os
 import platform
+import re
 import socket
 import subprocess
 import sys
@@ -162,15 +171,24 @@ def check_self(blob, instruments):
     return None
 
 
+DUMP_RE = re.compile(r"(\d+)-byte object <[0-9A-Fa-f -]*>")
+
+
+def canon(name):
+    """The canonical test identity: every gtest byte dump reduced to its size."""
+    return DUMP_RE.sub(lambda m: "%s-byte object <*>" % m.group(1), name)
+
+
 def read_junit(path):
-    """-> (names, failed, skipped) as sets. Raises XmlRefusal."""
+    """-> (names, failed, skipped) as Counters keyed by canonical name. Raises XmlRefusal."""
     if not os.path.isfile(path):
         raise XmlRefusal("%s: missing" % path)
     try:
         root = ET.parse(path).getroot()
     except (ET.ParseError, OSError) as e:
         raise XmlRefusal("%s: unparseable (%s)" % (path, e))
-    names, failed, skipped = set(), set(), set()
+    raw = set()
+    names, failed, skipped = collections.Counter(), collections.Counter(), collections.Counter()
     cases = list(root.iter("testcase"))
     if not cases:
         raise XmlRefusal("%s: no testcase element" % path)
@@ -178,16 +196,18 @@ def read_junit(path):
         name = tc.get("name")
         if not name:
             raise XmlRefusal("%s: a testcase without a name" % path)
-        if name in names:
+        if name in raw:
             raise XmlRefusal("%s: duplicate test name %s" % (path, name))
-        names.add(name)
+        raw.add(name)
+        name = canon(name)
+        names[name] += 1
         tags = {c.tag for c in tc}
         if "failure" in tags or "error" in tags:
-            failed.add(name)
+            failed[name] += 1
         elif "skipped" in tags:
-            skipped.add(name)
+            skipped[name] += 1
         elif tc.get("status") == "disabled":
-            skipped.add(name)  # ctest's `Not Run (Disabled)`: a not-run test, read as skipped
+            skipped[name] += 1  # ctest's `Not Run (Disabled)`: a not-run test, read as skipped
         elif tc.get("status") == "run":
             pass
         else:
@@ -234,16 +254,24 @@ def main():
             print("XML %s: %s" % (bt, e))
             print("RESULT rc=2 XML")
             return 2
+
+        def lab(nm, a, b):
+            # plain names print as before; a dumped (canonical) name also shows its instance counts
+            return nm if "-byte object <*>" not in nm else "%s (B' %d, RDA' %d)" % (nm, a, b)
+
         res = {
-            "MISSING": sorted(bn - rn),
-            "UNDECLARED": sorted(rn - bn - new),
-            "ABSENT": sorted(new - rn),
-            "COLLIDING": sorted(new & bn),
-            "FAILED": sorted((bf | rf)),
-            "SKIP-MISMATCH": sorted(bs ^ rs),
+            "MISSING": sorted(lab(n, bn[n], rn[n]) for n in bn if bn[n] > rn[n]),
+            "UNDECLARED": sorted(lab(n, bn[n], rn[n]) for n in rn if n not in new and rn[n] > bn[n]),
+            "ABSENT": sorted(n for n in new if rn[n] == 0),
+            "COLLIDING": sorted(n for n in new if bn[n] > 0),
+            "FAILED": sorted(n if "-byte object <*>" not in n else "%s (failed instances: B' %d, RDA' %d)" % (n, bf[n], rf[n])
+                             for n in set(bf) | set(rf)),
+            "SKIP-MISMATCH": sorted(n if "-byte object <*>" not in n else "%s (skipped: B' %d, RDA' %d)" % (n, bs[n], rs[n])
+                                    for n in set(bs) | set(rs) if bs[n] != rs[n]),
         }
         print("%s: B' %d tests (%d skipped, %d failed), RDA' %d tests (%d skipped, %d failed), NEW %d"
-              % (bt, len(bn), len(bs), len(bf), len(rn), len(rs), len(rf), len(new)))
+              % (bt, sum(bn.values()), sum(bs.values()), sum(bf.values()), sum(rn.values()),
+                 sum(rs.values()), sum(rf.values()), len(new)))
         for tok, lst in res.items():
             if lst:
                 tokens.append(tok)

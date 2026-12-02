@@ -117,6 +117,30 @@ def main():
     cases.append(("29g", "RDA' Release: duplicate test name %s" % first, build("g", rda_rel=rda + [(first, "passed")]), 2, {"XML"}))
     cases.append(("29h", "RDA' Release: %s with status 'weird'" % first, build("h", rda_rel=mark(rda, first, "weird")), 2,
                   {"XML"}))
+    # reading 18: value-parametrized names whose printed parameter is gtest's raw byte dump
+    dumped = [n for n, st in bprime if "-byte object <" in n and st == "passed"]
+    assert len(dumped) > 10, "the names file carries no byte-dump names"
+    d0 = dumped[0]
+    d0canon = re.sub(r"(\d+)-byte object <[0-9A-Fa-f -]*>", r"\1-byte object <*>", d0)
+    group = [n for n in dumped if re.sub(r"(\d+)-byte object <[0-9A-Fa-f -]*>", r"\1-byte object <*>", n) == d0canon]
+    swap = str.maketrans("01", "10")
+
+    def respell(n):  # a bijective respelling of the dump bytes: what a different address would do
+        return re.sub(r"<[0-9A-Fa-f -]*>", lambda m: m.group(0).translate(swap), n) if "-byte object <" in n else n
+
+    cases.append(("R18a", "dump bytes respelled in RDA' Release+Debug (%d dumped names), %s" % (
+        sum(1 for n, _ in rda if "-byte object <" in n), "addresses differ only"),
+        build("r18a", rda_rel=[(respell(n), s) for n, s in rda], rda_dbg=[(respell(n), s) for n, s in rda]), 0, {"PASS"}))
+    cases.append(("R18b", "one of %d instances of canonical %s dropped from RDA' Release (count %d vs %d)" % (
+        len(group), d0canon, len(group), len(group) - 1),
+        build("r18b", rda_rel=[(n, s) for n, s in rda if n != d0]), 1, {"MISSING"}))
+    cases.append(("R18b2", "an extra instance of canonical %s in RDA' Release (count %d vs %d)" % (
+        d0canon, len(group), len(group) + 1),
+        build("r18b2", rda_rel=rda + [(respell(d0).replace("<", "<AB-", 1), "passed")]), 1, {"UNDECLARED"}))
+    cases.append(("R18c", "one dumped instance (%s) failed in RDA' Release" % d0canon,
+                  build("r18c", rda_rel=mark(rda, d0, "failed")), 1, {"FAILED"}))
+    cases.append(("R18d", "one dumped instance skipped in RDA' Release only",
+                  build("r18d", rda_rel=mark(rda, d0, "skipped")), 1, {"SKIP-MISMATCH"}))
     print("passset rehearsal: tool blob %s; input %s (%d names, %d in B')" % (blob(TOOL), os.path.relpath(NAMES, HERE),
                                                                               len(names), len(bprime)))
     print("| case | planted defect | expected | observed | match |")
