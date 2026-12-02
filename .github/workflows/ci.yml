@@ -861,3 +861,13 @@ jobs:
             installer*
           retention-days: 7
           if-no-files-found: ignore
+
+  # tools/hvcheck self-tests: a cheap Linux step (Python standard library only, no build, no MKL).
+  hvcheck-selftest:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: hvcheck unit tests
+        run: python3 -m unittest discover -v tools/hvcheck/tests
