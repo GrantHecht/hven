@@ -1,0 +1,15 @@
+box-lane: lane 1 acquired 2026-12-02T09:14:00-05:00
+Traceback (most recent call last):
+  File "/home/ghecht/Projects/hven-bench-rstb/tu/i19_run.py", line 1501, in <module>
+    sys.exit(main(sys.argv))
+             ~~~~^^^^^^^^^^
+  File "/home/ghecht/Projects/hven-bench-rstb/tu/i19_run.py", line 1469, in main
+    run_certs(spec, args.store, args.binary, arms=args.name or None, binary_of=certs_binary_of(spec, args))
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ghecht/Projects/hven-bench-rstb/tu/i19_run.py", line 788, in run_certs
+    reading = stationarity.check_point(stationarity.read_dump(point))
+                                       ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^
+  File "/home/ghecht/Projects/hven-bench-rstb/tu/stationarity.py", line 47, in read_dump
+    with open(path) as handle:
+         ~~~~^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/store-c/points/TRAIN-238__F__cutest_BURKEHAN_hven-sqp_default+advanced.max_unproductive_restoration_entries=1000000000+advanced.restoration_max_total_factorizations=1000000000000.txt'

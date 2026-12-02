@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+[ "$1" = "--" ] && shift; pt=""; prev=""; for a in "$@"; do [ "$prev" = "--dump-point" ] && pt=$a; prev=$a; done
+"$@"; rc=$?
+if [ ! -f /home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/b.first ]; then touch /home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/b.first; cp /home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/fake_ns.txt "$pt"; fi
+exit $rc

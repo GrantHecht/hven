@@ -1,0 +1,1 @@
+STOP 2026-12-02T09:13:49-05:00 CERT-NOT-READ harness-crash rc=1, subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/rst-b/.scratch/lane-P/lanes/hven/hven_bench_cell', '--lane', 'hven-sqp', '--problem', 'BURKEHAN', ' (log /home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/leg-a.log); V2 is NOT assumed

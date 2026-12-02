@@ -1,0 +1,6 @@
+Cases a-c ran in the first invocation (09:07-09:14). Its case (d) waited for BOTH dummies to hold a lane at once; a foreign job held lane 0, so my two dummies
+ran in sequence on lane 1 and the wait never completed; that invocation was killed by exact pid (the script's own wait loop was the defect, not the glue) and
+case (d) was re-run alone (script edited: dummies queued, the wrapped leg queued behind them, evidence = the leg's own `lane N acquired` line vs its queue time).
+(d): leg queued 09:29:05, lane acquired 09:43:11 (queue wait 846 s > the 360 s harness timeout), rc 0, 21 CERT lines all STATIONARY.
+All four cases behaved as specified: (a) rc 3 CERT-NOT-READ after 360 s timeout; (b) rc 0, planted point read NOT STATIONARY -> V2_no_false_certificates False;
+(c) rc 3 CERT-NOT-READ (FileNotFoundError); (d) rc 0 with the queue wait excluded.

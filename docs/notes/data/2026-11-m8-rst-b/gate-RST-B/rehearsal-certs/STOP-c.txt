@@ -1,0 +1,1 @@
+STOP 2026-12-02T09:14:00-05:00 CERT-NOT-READ harness-crash rc=1, FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/store-c/points/TRAIN-238__F__cutest_BURKEHAN_hven-sqp_default+advanced. (log /home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/leg-c.log); V2 is NOT assumed

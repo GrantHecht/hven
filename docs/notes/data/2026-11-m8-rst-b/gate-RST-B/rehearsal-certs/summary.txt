@@ -1,0 +1,16 @@
+rehearsal start 2026-12-02T09:07:45-05:00 harness ec32111df42598609c3b80f8af9e30a72c623c5e
+(a) rc=3 elapsed=360s
+(a) stop text: STOP 2026-12-02T09:13:49-05:00 CERT-NOT-READ harness-crash rc=1, subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/rst-b/.scratch/lane-P/lanes/hven/hven_bench_cell', '--lane', 'hven-sqp', '--problem', 'BURKEHA
+(a) harness: subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/rst-b/.scratch/lane
+(b) rc=0
+(b) false_certificates(F) = [('cutest', 'BURKEHAN', 'hven-sqp')] -> V2_no_false_certificates = False arm pass = False
+(c) rc=3
+(c) stop text: STOP 2026-12-02T09:14:00-05:00 CERT-NOT-READ harness-crash rc=1, FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/store-c/points/TRAIN-238__F__cutest_BURKEHAN_hven-sqp_default+adva
+(c) harness: FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/rehearsal-certs/store-c/poi
+rehearsal start 2026-12-02T09:28:55-05:00 harness ec32111df42598609c3b80f8af9e30a72c623c5e
+(d) leg queued at 2026-12-02T09:29:05-05:00; dummies queued: 1986333 1986334 
+(d) rc=0 elapsed=849s
+(d) box-lane acquisition line: box-lane: lane 1 acquired 2026-12-02T09:43:11-05:00
+(d) CERT lines: 21
+(d) harness tail: CERT F cutest/MSS1/hven-sqp/sqp-qn+advanced.max_unproductive_restoration_entries=1000000000+advanced.restoration_max_total_factorizations=10
+REHEARSAL DONE 2026-12-02T09:43:14-05:00
