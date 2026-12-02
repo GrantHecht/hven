@@ -139,6 +139,8 @@ in one place, where execution differs from or fills a gap in its text.
       ledger counter (tolerance 1, solved accepts only) does not mirror. The supplementary classifier lists a cell whose ONLY difference is `status numerical_error -> stalled` as its own kind
       (`RELABEL(status-only)`), beside the counter-evidenced `RELABEL(noprog)`; whether status-only relabels satisfy N0's allowance is the settler's reading (the argument that no other C' path changes a
       status is code-level, not row-level).
+    - **pdiv-nlp.** The pinned `rstb_read.py pdiv` cannot read the endpoint's five NLP-46 cells (its CLI refuses a pooled corpus list and its NLP-only branch loads an empty list); `rstb_supp.py pdiv-nlp`
+      calls the same `pdiv_report` on the NLP-46 ensemble (member 0 + x1, x2). A not-reached member prints status `not-reached` with `la=None`, never a number.
     - **N0r** is read with a small script (`rstb_supp.py n0r`): `rstb_nleg.compare_sets`, no selection, N0r vs `F+B1+B2` member 0, every corpus, exactly as STATE specified; a second reading sets aside not-reached rows.
     **A/A check (stored with the outputs, `gate-RST-B/readers/supp/aa/`).** With the switches OFF (`pcell --nr off`, `robust --nr off`, `nleg --supp off`) the script calls the pinned `main` and its output
     is byte-compared with the pinned CLI output saved earlier (N0-N5: all six; robust and pcell: every arm on the corpora without a not-reached row, T+CAP and PILOT-62). With the switches ON on those

@@ -330,6 +330,20 @@ def cmd_n0r(a):
     return 0
 
 
+def cmd_pdiv_nlp(a):
+    """The 26-cell endpoint's NLP-46 cells (the pinned `rstb_read.py pdiv` cannot load NLP-46: its CLI refuses a pooled corpus list and
+    its own NLP-only branch loads an empty one).  Same `pdiv_report`, same print format, NLP-46 ensemble (member 0 + x1, x2)."""
+    rr._register(a.binaries)
+    e = rr._load(a.store, a.arm, ["NLP-46"], 2, "x0")
+    for row in rr.pdiv_report({"NLP-46": e}, [c for c in rr.PDIV_CELLS if c[0] == "NLP-46"]):
+        print("PDIV %s %s/%s/%s classes=%s" % (a.arm, row["cell"][0], row["cell"][1], row["cell"][2], ",".join(row["classes"])))
+        for j, mrow in enumerate(row["members"]):
+            print("  m%d %s la=%s entries=%s iters=%s resto_facts=%s b1=%s b2=%s" % (
+                j, mrow["status"] or "not-reached", mrow["la"], mrow["entries"], mrow["iters"], mrow["resto_facts"],
+                int(mrow["b1_refusal"]), int(mrow["b2_cut"])))
+    return 0
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="rstb_supp.py")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -357,10 +371,14 @@ def main(argv):
     z.add_argument("--nr-aware", action="store_true", help="set aside rows that did not run (dnf_wall / KILL) instead of comparing them")
     for sp in (n, z):
         sp.add_argument("--binaries", help="the declared-binaries file (registers the declared arms, needed to pair pilot-format rows)")
+    d = sub.add_parser("pdiv-nlp")
+    d.add_argument("--store", required=True)
+    d.add_argument("--arm", required=True)
+    d.add_argument("--binaries")
     a = ap.parse_args(argv[1:])
     if a.cmd in ("nleg", "n0r"):
         rr._register(a.binaries)
-    return {"pcell": cmd_pcell, "robust": cmd_robust, "nleg": cmd_nleg, "n0r": cmd_n0r}[a.cmd](a)
+    return {"pcell": cmd_pcell, "robust": cmd_robust, "nleg": cmd_nleg, "n0r": cmd_n0r, "pdiv-nlp": cmd_pdiv_nlp}[a.cmd](a)
 
 
 if __name__ == "__main__":
