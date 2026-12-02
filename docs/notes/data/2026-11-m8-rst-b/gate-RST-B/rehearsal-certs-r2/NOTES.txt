@@ -1,0 +1,1 @@
+Smoke at harness 8a3d2f97 (case a only, arm F, throwaway store copy): rc 3 CERT-NOT-READ on the forced TimeoutExpired, as at ec32111. Elapsed 735 s includes queue wait for the wrapper's single acquisition.

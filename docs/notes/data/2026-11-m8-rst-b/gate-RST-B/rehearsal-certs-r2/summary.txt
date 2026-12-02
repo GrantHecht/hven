@@ -1,0 +1,5 @@
+rehearsal start 2026-12-02T09:53:26-05:00 harness 8a3d2f97d8348ab7bce7e70780a54eb0e18b3042
+(a) rc=3 elapsed=735s
+(a) stop text: STOP 2026-12-02T10:05:45-05:00 CERT-NOT-READ harness-crash rc=1, subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/rst-b/.scratch/lane-P/lanes/hven/hven_bench_cell', '--lane', 'hven-sqp', '--problem', 'BURKEHA
+(a) harness: subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/rst-b/.scratch/lane
+REHEARSAL DONE 2026-12-02T10:05:46-05:00
