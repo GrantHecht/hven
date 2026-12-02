@@ -1,0 +1,147 @@
+PDIV F+B1+B2 TRAIN-238/default/BT7 classes=different-minimum,different-minimum,different-minimum,different-minimum,different-minimum
+  m0 optimal la=1428 entries=1 iters=15 resto_facts=37 b1=0 b2=0
+  m1 optimal la=271 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=269 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=269 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=272 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=269 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/CRESC100 classes=benign,status-loss,benign,benign,status-loss
+  m0 optimal la=16943 entries=2 iters=34 resto_facts=12109 b1=0 b2=0
+  m1 optimal la=22433 entries=3 iters=56 resto_facts=19476 b1=0 b2=0
+  m2 stalled la=23165 entries=3 iters=44 resto_facts=20582 b1=0 b2=1
+  m3 optimal la=9538 entries=2 iters=18 resto_facts=7619 b1=0 b2=0
+  m4 optimal la=11534 entries=1 iters=16 resto_facts=8474 b1=0 b2=0
+  m5 max_iter la=19994 entries=3 iters=33 resto_facts=13092 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/DEMBO7 classes=benign,benign,benign,benign,cost>=3x
+  m0 optimal la=885 entries=1 iters=29 resto_facts=564 b1=0 b2=0
+  m1 optimal la=875 entries=1 iters=29 resto_facts=562 b1=0 b2=0
+  m2 optimal la=1826 entries=2 iters=25 resto_facts=442 b1=0 b2=0
+  m3 optimal la=1355 entries=1 iters=29 resto_facts=1032 b1=0 b2=0
+  m4 optimal la=1741 entries=1 iters=24 resto_facts=437 b1=0 b2=0
+  m5 optimal la=4491 entries=6 iters=31 resto_facts=700 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/HS101 classes=benign,benign,benign,benign,benign
+  m0 optimal la=419 entries=1 iters=19 resto_facts=332 b1=0 b2=0
+  m1 optimal la=418 entries=1 iters=19 resto_facts=331 b1=0 b2=0
+  m2 optimal la=418 entries=1 iters=19 resto_facts=331 b1=0 b2=0
+  m3 optimal la=418 entries=1 iters=19 resto_facts=331 b1=0 b2=0
+  m4 optimal la=418 entries=1 iters=19 resto_facts=331 b1=0 b2=0
+  m5 optimal la=418 entries=1 iters=19 resto_facts=331 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/OPTPRLOC classes=benign,benign,benign,benign,benign
+  m0 optimal la=842 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=849 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=845 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=846 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=856 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=852 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/MISTAKE classes=benign,benign,benign,benign,benign
+  m0 optimal la=52 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=41 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=44 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=41 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=41 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=40 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/WATER classes=benign,benign,benign,benign,benign
+  m0 optimal la=243 entries=1 iters=14 resto_facts=22 b1=0 b2=0
+  m1 optimal la=154 entries=1 iters=14 resto_facts=21 b1=0 b2=0
+  m2 optimal la=148 entries=1 iters=14 resto_facts=21 b1=0 b2=0
+  m3 optimal la=158 entries=1 iters=14 resto_facts=21 b1=0 b2=0
+  m4 optimal la=162 entries=1 iters=14 resto_facts=22 b1=0 b2=0
+  m5 optimal la=123 entries=1 iters=14 resto_facts=23 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/ACOPP30 classes=cost>=3x,benign,benign,benign,benign
+  m0 optimal la=408 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=63 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=371 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=202 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=226 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=249 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/HS56 classes=benign,benign,benign,cost>=3x,cost>=3x
+  m0 optimal la=401 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=404 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=404 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=404 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=35 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=35 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/LAKES classes=both-fail,both-fail,both-fail,both-fail,both-fail
+  m0 numerical_error la=6312 entries=1 iters=11 resto_facts=3109 b1=0 b2=0
+  m1 stalled la=8588 entries=1 iters=16 resto_facts=5884 b1=0 b2=0
+  m2 stalled la=8307 entries=1 iters=15 resto_facts=5482 b1=0 b2=0
+  m3 stalled la=8600 entries=1 iters=15 resto_facts=5776 b1=0 b2=0
+  m4 stalled la=8812 entries=1 iters=15 resto_facts=5539 b1=0 b2=0
+  m5 stalled la=8477 entries=1 iters=15 resto_facts=5511 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/MESH classes=both-fail,both-fail,both-fail,both-fail,both-fail
+  m0 max_iter la=7402 entries=1 iters=27 resto_facts=2680 b1=0 b2=0
+  m1 max_iter la=5170 entries=1 iters=27 resto_facts=448 b1=0 b2=0
+  m2 max_iter la=7498 entries=1 iters=27 resto_facts=2702 b1=0 b2=0
+  m3 max_iter la=5306 entries=1 iters=27 resto_facts=524 b1=0 b2=0
+  m4 max_iter la=5167 entries=1 iters=27 resto_facts=445 b1=0 b2=0
+  m5 max_iter la=5245 entries=1 iters=27 resto_facts=443 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/default/MSS1 classes=both-fail,both-fail,both-fail,both-fail,both-fail
+  m0 stalled la=8550 entries=2 iters=28 resto_facts=7994 b1=1 b2=0
+  m1 stalled la=12702 entries=2 iters=38 resto_facts=9805 b1=1 b2=0
+  m2 stalled la=20113 entries=2 iters=53 resto_facts=18496 b1=1 b2=0
+  m3 stalled la=9274 entries=2 iters=35 resto_facts=7908 b1=1 b2=0
+  m4 stalled la=4880 entries=2 iters=33 resto_facts=4246 b1=1 b2=0
+  m5 stalled la=5040 entries=2 iters=31 resto_facts=4163 b1=1 b2=0
+PDIV F+B1+B2 TRAIN-238/default/NET1 classes=benign,benign,cost>=3x,benign,benign
+  m0 optimal la=407 entries=1 iters=15 resto_facts=233 b1=0 b2=0
+  m1 optimal la=1075 entries=1 iters=15 resto_facts=104 b1=0 b2=0
+  m2 optimal la=452 entries=1 iters=15 resto_facts=242 b1=0 b2=0
+  m3 optimal la=4726 entries=1 iters=16 resto_facts=173 b1=0 b2=0
+  m4 optimal la=320 entries=1 iters=15 resto_facts=216 b1=0 b2=0
+  m5 optimal la=623 entries=1 iters=14 resto_facts=127 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/sqp-qn/ACOPP30 classes=benign,benign,benign,benign,benign
+  m0 optimal la=39 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=39 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=39 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=39 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=39 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=39 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/sqp-qn/DEMBO7 classes=benign,benign,benign,benign,benign
+  m0 optimal la=6471 entries=1 iters=9 resto_facts=52 b1=0 b2=0
+  m1 optimal la=8688 entries=1 iters=9 resto_facts=61 b1=0 b2=0
+  m2 optimal la=8662 entries=1 iters=9 resto_facts=59 b1=0 b2=0
+  m3 optimal la=5983 entries=1 iters=9 resto_facts=69 b1=0 b2=0
+  m4 optimal la=8729 entries=1 iters=9 resto_facts=65 b1=0 b2=0
+  m5 optimal la=6251 entries=1 iters=9 resto_facts=51 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/sqp-qn/HS117 classes=benign,benign,benign,benign,benign
+  m0 optimal la=111 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=119 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=119 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=111 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=119 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=111 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 TRAIN-238/sqp-qn/CRESC50 classes=status-gain,status-gain,status-gain,both-fail,status-gain
+  m0 max_iter la=4218 entries=2 iters=11 resto_facts=2439 b1=0 b2=0
+  m1 acceptable la=8314 entries=2 iters=26 resto_facts=3974 b1=0 b2=0
+  m2 acceptable la=3840 entries=2 iters=12 resto_facts=2088 b1=0 b2=0
+  m3 acceptable la=3970 entries=2 iters=12 resto_facts=2117 b1=0 b2=0
+  m4 max_iter la=9301 entries=2 iters=26 resto_facts=4645 b1=0 b2=0
+  m5 acceptable la=8809 entries=3 iters=26 resto_facts=4601 b1=0 b2=0
+PDIV F+B1+B2 CAP-238-01/default/DEMBO7 classes=benign,benign,benign,benign,benign
+  m0 optimal la=1514 entries=1 iters=25 resto_facts=728 b1=0 b2=0
+  m1 optimal la=1286 entries=1 iters=25 resto_facts=756 b1=0 b2=0
+  m2 optimal la=2337 entries=1 iters=24 resto_facts=586 b1=0 b2=0
+  m3 optimal la=2833 entries=2 iters=25 resto_facts=647 b1=0 b2=0
+  m4 optimal la=2283 entries=2 iters=25 resto_facts=621 b1=0 b2=0
+  m5 optimal la=2005 entries=2 iters=25 resto_facts=593 b1=0 b2=0
+PDIV F+B1+B2 CAP-238-01/sqp-qn/DEMBO7 classes=status-gain,status-gain,both-fail,both-fail,status-gain
+  m0 numerical_error la=1929 entries=5 iters=24 resto_facts=248 b1=0 b2=0
+  m1 optimal la=5798 entries=9 iters=33 resto_facts=412 b1=0 b2=0
+  m2 optimal la=5011 entries=7 iters=26 resto_facts=353 b1=0 b2=0
+  m3 stalled la=2751 entries=4 iters=26 resto_facts=253 b1=0 b2=0
+  m4 numerical_error la=3371 entries=6 iters=27 resto_facts=311 b1=0 b2=0
+  m5 optimal la=1718 entries=5 iters=23 resto_facts=245 b1=0 b2=0
+PDIV F+B1+B2 CAP-238-01/sqp-qn/CRESC50 classes=status-gain,both-fail,status-gain,status-gain,both-fail
+  m0 stalled la=1072 entries=2 iters=13 resto_facts=556 b1=0 b2=0
+  m1 acceptable la=973 entries=2 iters=15 resto_facts=562 b1=0 b2=0
+  m2 max_iter la=1110 entries=2 iters=13 resto_facts=556 b1=0 b2=0
+  m3 optimal la=841 entries=1 iters=13 resto_facts=556 b1=0 b2=0
+  m4 acceptable la=1146 entries=1 iters=13 resto_facts=556 b1=0 b2=0
+  m5 stalled la=955 entries=5 iters=15 resto_facts=562 b1=0 b2=0
+PDIV F+B1+B2 CAP-238-1/default/HS56 classes=benign,benign,benign,benign,benign
+  m0 optimal la=243 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=84 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=102 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m3 optimal la=84 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m4 optimal la=102 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m5 optimal la=83 entries=0 iters=0 resto_facts=0 b1=0 b2=0

@@ -1,0 +1,3 @@
+PCELL PILOT-62 F2 vs H0 strict: robust_losses=1 robust_gains=0 sum_p 18.500 -> 19.167 sigma_p_ok=True
+  LOST ACOPR57 sqp-qn+advanced.adaptive_dual_regularization_max=1e-10
+PCELL PILOT-62 F2 vs H0 optacc: robust_losses=0 robust_gains=0 sum_p 29.333 -> 30.500 sigma_p_ok=True

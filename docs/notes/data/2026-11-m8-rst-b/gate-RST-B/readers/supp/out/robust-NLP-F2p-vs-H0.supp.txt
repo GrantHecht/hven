@@ -1,0 +1,5 @@
+ROBUST-NR-EXCLUDED F2' vs base H0 NLP-46 members=3 cells=33 of 46 (cells with a not-reached member row in the base or the arm are left out, never counted): robust_losses=0 cells / 0 names robust_gains=0 cells / 0 names sigma_p_ok=True (loss: base p>=5/6 and arm p<=1/2; gain mirrored; sum p(arm) >= sum p(base) - 0.5)
+  SUMP nlp-q          cells=16 sum_p 6.000 -> 6.000 ok=True
+  SUMP nlp-x          cells=17 sum_p 15.333 -> 15.333 ok=True
+  SUMP POOLED         cells=33 sum_p 21.333 -> 21.333 ok=True
+  NR-EXCLUDED cells: 13

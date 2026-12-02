@@ -1,0 +1,6 @@
+CUTS F2+B1+B2 TRAIN-238,CAP-238-1,CAP-238-01 members=6: 3 rows with restoration_budget_cuts>=1 over 1 distinct names (B2 is a measured default only if it binds on >= 3 distinct names)
+  corpus       set/problem              base           member           status            cuts factorizations    resto_facts
+  CAP-238-1    sd/CRESC100              default        F2+B1+B2@x2      stalled              1          29604          23745
+  TRAIN-238    sd/CRESC100              default        F2+B1+B2@x2      stalled              1          23165          20582
+  CAP-238-1    sd/CRESC100              default        F2+B1+B2@x5      stalled              2          23501          20122
+  names: sd/CRESC100

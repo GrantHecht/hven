@@ -1,0 +1,20 @@
+PCELL TU2-48 F+B1+B2 vs H0 strict: robust_losses=6 robust_gains=0 sum_p 25.333 -> 18.333 sigma_p_ok=False
+  LOST NET3 default
+  LOST NET3 default+advanced.second_order_correction=false
+  LOST NET3 default+advanced.trust_region_growth=kRatioOrFeasibilityStep
+  LOST NET3 default+advanced.trust_region_growth=kAnyAccepted
+  LOST NET3 default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted
+  LOST NET3 default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep
+PCELL TU2-48 F+B1+B2 vs H0 optacc: robust_losses=6 robust_gains=0 sum_p 25.500 -> 18.500 sigma_p_ok=False
+  LOST NET3 default
+  LOST NET3 default+advanced.second_order_correction=false
+  LOST NET3 default+advanced.trust_region_growth=kRatioOrFeasibilityStep
+  LOST NET3 default+advanced.trust_region_growth=kAnyAccepted
+  LOST NET3 default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted
+  LOST NET3 default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep
+PCELL-NR TU2-48 F+B1+B2 vs H0: 5 of 48 cells have a wall-killed (not reached) row in a member of the base or the arm and are EXCLUDED from both readings above (never counted, never zero-filled); read over the other 43 cells
+  NR YORKNET sqp-qn+advanced.second_order_correction=false: base m2
+  NR YORKNET sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep: base m1
+  NR YORKNET sqp-qn+advanced.trust_region_growth=kAnyAccepted: base m1
+  NR YORKNET sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted: base m2
+  NR YORKNET sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep: base m2

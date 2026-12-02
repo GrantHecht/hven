@@ -1,0 +1,172 @@
+{
+ "n_members": 3,
+ "votes_needed": 3,
+ "cells": 46,
+ "params": {
+  "members": 2,
+  "kind": "x0",
+  "win_percent": 10,
+  "votes_num": 5,
+  "votes_den": 6,
+  "max_geomean": 0.97,
+  "robust_base_min": "5/6",
+  "robust_arm_max": "1/2",
+  "sigma_p_slack": 0.5,
+  "tail_add": 20,
+  "tail_mult": 3,
+  "tail_base_min": "5/6",
+  "same_solution_rtol": 1e-06,
+  "dedup_names": true,
+  "pooled_minus_vetoes": true,
+  "max_unknown_objectives": 2
+ },
+ "cost": {
+  "pooled": {
+   "LA": {
+    "T": [
+     0,
+     0,
+     0
+    ],
+    "floor": 2,
+    "plus_votes": 0,
+    "minus_votes": 0,
+    "median_geomean": 1.0,
+    "plus": false,
+    "minus": false
+   },
+   "EV": {
+    "T": [
+     0,
+     0,
+     0
+    ],
+    "floor": 2,
+    "plus_votes": 0,
+    "minus_votes": 0,
+    "median_geomean": 1.0,
+    "plus": false,
+    "minus": false
+   }
+  },
+  "families": {
+   "nlp-q": {
+    "LA": {
+     "T": [
+      0,
+      0,
+      0
+     ],
+     "floor": 1,
+     "plus_votes": 0,
+     "minus_votes": 0,
+     "plus": false,
+     "minus": false
+    },
+    "EV": {
+     "T": [
+      0,
+      0,
+      0
+     ],
+     "floor": 2,
+     "plus_votes": 0,
+     "minus_votes": 0,
+     "plus": false,
+     "minus": false
+    }
+   },
+   "nlp-x": {
+    "LA": {
+     "T": [
+      0,
+      0,
+      0
+     ],
+     "floor": 3,
+     "plus_votes": 0,
+     "minus_votes": 0,
+     "plus": false,
+     "minus": false
+    },
+    "EV": {
+     "T": [
+      0,
+      0,
+      0
+     ],
+     "floor": 2,
+     "plus_votes": 0,
+     "minus_votes": 0,
+     "plus": false,
+     "minus": false
+    }
+   }
+  }
+ },
+ "pooled_plus": [],
+ "pooled_minus": [],
+ "family_minus": [],
+ "robust_losses": [],
+ "robust_loss_names": [],
+ "robust_gains": [],
+ "lost": [],
+ "gained": [],
+ "sigma_p": {
+  "nlp-q": {
+   "cells": 23,
+   "sum_p_base": 6.0,
+   "sum_p_arm": 6.0,
+   "ok": true
+  },
+  "nlp-x": {
+   "cells": 23,
+   "sum_p_base": 16.0,
+   "sum_p_arm": 16.0,
+   "ok": true
+  }
+ },
+ "sigma_p_ok": true,
+ "tail_violations": [],
+ "unknown_objectives": [
+  0,
+  0,
+  0
+ ],
+ "different_solution": [],
+ "different_solution_by_family": {
+  "nlp-q": {
+   "better": 0,
+   "worse": 0,
+   "unknown": 0
+  },
+  "nlp-x": {
+   "better": 0,
+   "worse": 0,
+   "unknown": 0
+  }
+ },
+ "class_counts": {
+  "COST-UNSTABLE": 16,
+  "NOT-REACHED": 10,
+  "STABLE": 9,
+  "STATUS-UNSTABLE": 11
+ },
+ "robust_losses_by_class": {},
+ "pooled_solved": {
+  "base": 22.0,
+  "arm": 22.0
+ },
+ "hven_diff_stat": "include/hven/core/solver_counters.h                |  38 +++++-\n include/hven/core/solver_status.h                  |  17 ++-\n .../hven/detail/sqp/globalization/restoration.h    | 104 ++++++++++++++\n include/hven/detail/sqp/ladder_testing.h           |   3 +\n include/hven/detail/sqp/sqp_options_fields.h       |   9 ++\n include/hven/detail/sqp/sqp_solver_impl.h          |   6 +-\n include/hven/sqp/sqp_options.h                     |  32 ++++-\n src/core/enum_names.cpp                            |   2 +\n src/solver/result_message.cpp                      |   4 +\n src/sqp/sqp_options.cpp                            |  12 ++\n src/sqp/sqp_solver.cpp                             | 151 +++++++++++++++------\n 11 files changed, 325 insertions(+), 53 deletions(-)",
+ "conditions": {
+  "cost_plus": false,
+  "no_family_minus": true,
+  "no_pooled_minus": true,
+  "no_robust_loss": true,
+  "sigma_p": true,
+  "tail_guard": true,
+  "V2_no_false_certificates": true
+ },
+ "pass": false,
+ "false_certificates": {}
+}

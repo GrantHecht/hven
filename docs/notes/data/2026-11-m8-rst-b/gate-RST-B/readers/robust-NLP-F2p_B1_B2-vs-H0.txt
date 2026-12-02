@@ -1,0 +1,7 @@
+ROBUST F2'+B1+B2 vs base H0 NLP-46 members=3 cells=46: robust_losses=1 cells / 1 names robust_gains=0 cells / 0 names sigma_p_ok=False (loss: base p>=5/6 and arm p<=1/2; gain mirrored; sum p(arm) >= sum p(base) - 0.5)
+  LOST NLP-46/nlp/NET3/default p 1 -> 1/3
+  loss names: nlp/NET3
+  gain names: 
+  SUMP nlp-q          cells=23 sum_p 6.000 -> 5.333 ok=False
+  SUMP nlp-x          cells=23 sum_p 16.000 -> 15.000 ok=False
+  SUMP POOLED         cells=46 sum_p 22.000 -> 20.333 ok=False

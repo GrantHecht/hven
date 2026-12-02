@@ -1,0 +1,45 @@
+COF-FULL F2 vs H0: NEUTRAL below=0 above=0 net_ok=5 minus=0 votes=5 null ratio band [0.8231, 1.2150] floor=12 (R-only: 15 baseline member pairs) median ratio=0.9997 median geomean=0.9985
+  seed 0: names=32 cells=85 net=+1 ratio=0.9682 geomean=0.9867 la_base=326626 la_arm=316237 not_reached=0
+  seed 1: names=44 cells=112 net=+0 ratio=1.0004 geomean=1.0012 la_base=325848 la_arm=325975 not_reached=0
+  seed 2: names=40 cells=104 net=-1 ratio=1.0030 geomean=1.0023 la_base=356286 la_arm=357367 not_reached=0
+  seed 3: names=42 cells=106 net=+0 ratio=1.0027 geomean=0.9900 la_base=387489 la_arm=388524 not_reached=0
+  seed 4: names=44 cells=111 net=+1 ratio=0.9955 geomean=0.9993 la_base=353301 la_arm=351708 not_reached=0
+  seed 5: names=41 cells=106 net=+1 ratio=0.9989 geomean=0.9977 la_base=344827 la_arm=344455 not_reached=0
+COF-CONTRIB F2 vs H0: each NAME's share of the BASE's summed factorizations on cells unsolved in both (infeasible counts as unsolved), per seed, max over seeds, pooled over seeds; sorted by pooled base share
+  name                          s0      s1      s2      s3      s4      s5      max   pooled arm_pool
+  sd/SPANHYD                0.4014  0.2175  0.2992  0.2803  0.2524  0.2990   0.4014   0.2910   0.2934
+  sd/LAKES                  0.1718  0.1726  0.1674  0.1572  0.1732  0.1625   0.1732   0.1672   0.1680
+  sd/CRESC50                0.1256  0.1357  0.1119  0.0807  0.1457  0.1454   0.1457   0.1232   0.1238
+  sd/MSS1                   0.0767  0.1257  0.1493  0.1356  0.0563  0.0663   0.1493   0.1024   0.0990
+  sd/CRESC100               0.0885  0.0863  0.0473  0.0499  0.0429  0.0954   0.0954   0.0674   0.0642
+  sd/HS99EXP                0.0747  0.0619  0.0594  0.0590  0.0642  0.0688   0.0747   0.0645   0.0649
+  sd/MESH                   0.0441  0.0409  0.0430  0.0470  0.0607  0.0429   0.0607   0.0466   0.0489
+  sd/BT12                   0.0000  0.0458  0.0450  0.0491  0.0545  0.0480   0.0545   0.0410   0.0412
+  sd/HS101                  0.0000  0.0000  0.0000  0.0610  0.0669  0.0000   0.0669   0.0226   0.0227
+  sd/BT8                    0.0000  0.0324  0.0212  0.0161  0.0202  0.0201   0.0324   0.0183   0.0184
+  sd/NET1                   0.0111  0.0179  0.0100  0.0214  0.0099  0.0113   0.0214   0.0137   0.0138
+  sd/S365MOD                0.0000  0.0129  0.0089  0.0070  0.0069  0.0100   0.0129   0.0076   0.0077
+  sd/S365                   0.0000  0.0090  0.0078  0.0062  0.0078  0.0071   0.0090   0.0064   0.0064
+  sd/ALLINITC               0.0010  0.0079  0.0072  0.0066  0.0072  0.0079   0.0079   0.0064   0.0064
+  sd/HS61                   0.0000  0.0053  0.0130  0.0064  0.0062  0.0053   0.0130   0.0061   0.0062
+  sd/TRY-B                  0.0000  0.0045  0.0041  0.0047  0.0041  0.0048   0.0048   0.0037   0.0038
+  sd/HS33                   0.0000  0.0000  0.0000  0.0000  0.0158  0.0000   0.0158   0.0027   0.0027
+  hs/hs033                  0.0000  0.0171  0.0000  0.0000  0.0000  0.0000   0.0171   0.0027   0.0027
+  sd/BURKEHAN               0.0025  0.0025  0.0023  0.0021  0.0023  0.0024   0.0025   0.0023   0.0024
+  sd/DEMBO7                 0.0000  0.0000  0.0000  0.0071  0.0000  0.0000   0.0071   0.0013   0.0008
+  sd/LEWISPOL               0.0010  0.0010  0.0009  0.0008  0.0009  0.0009   0.0010   0.0009   0.0009
+  sd/LOOTSMA                0.0007  0.0012  0.0006  0.0006  0.0007  0.0006   0.0012   0.0007   0.0007
+  sd/FLETCHER               0.0003  0.0003  0.0008  0.0004  0.0005  0.0006   0.0008   0.0005   0.0005
+  sd/HS92                   0.0004  0.0004  0.0004  0.0004  0.0004  0.0004   0.0004   0.0004   0.0004
+  sd/DECONVC                0.0000  0.0010  0.0000  0.0000  0.0000  0.0000   0.0010   0.0002   0.0002
+  sd/HS88                   0.0002  0.0002  0.0002  0.0001  0.0002  0.0002   0.0002   0.0002   0.0002
+  sd/HS90                   0.0000  0.0000  0.0000  0.0000  0.0000  0.0000   0.0000   0.0000   0.0000
+COF-CUT removed the largest pooled base contributor sd/SPANHYD (null band and ratios recomputed without it)
+COF-CUT F2 vs H0: NEUTRAL below=0 above=0 net_ok=5 minus=0 votes=5 null ratio band [0.8133, 1.2296] floor=13 (R-only: 15 baseline member pairs) median ratio=0.9981 median geomean=0.9984
+  seed 0: names=30 cells=79 net=+1 ratio=0.9465 geomean=0.9858 la_base=195519 la_arm=185062 not_reached=0
+  seed 1: names=42 cells=106 net=+0 ratio=1.0005 geomean=1.0012 la_base=254965 la_arm=255101 not_reached=0
+  seed 2: names=38 cells=98 net=-1 ratio=1.0033 geomean=1.0023 la_base=249687 la_arm=250500 not_reached=0
+  seed 3: names=40 cells=100 net=+0 ratio=0.9977 geomean=0.9892 la_base=278877 la_arm=278241 not_reached=0
+  seed 4: names=42 cells=105 net=+1 ratio=0.9940 geomean=0.9993 la_base=264124 la_arm=262540 not_reached=0
+  seed 5: names=39 cells=100 net=+1 ratio=0.9985 geomean=0.9976 la_base=241716 la_arm=241353 not_reached=0
+COF F2 vs H0: NEUTRAL (full NEUTRAL; without sd/SPANHYD: NEUTRAL)

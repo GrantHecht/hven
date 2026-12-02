@@ -1,0 +1,14 @@
+ROBUST F2+B1+B2 vs base H0 TRAIN-238,CAP-238-1,CAP-238-01 members=6 cells=714: robust_losses=1 cells / 1 names robust_gains=1 cells / 1 names sigma_p_ok=True (loss: base p>=5/6 and arm p<=1/2; gain mirrored; sum p(arm) >= sum p(base) - 0.5)
+  LOST CAP-238-1/sd/CRESC100/default p 5/6 -> 1/2
+  GAINED CAP-238-01/sd/DEMBO7/sqp-qn p 1/2 -> 5/6
+  loss names: sd/CRESC100
+  gain names: sd/DEMBO7
+  SUMP cap01-q        cells=119 sum_p 100.833 -> 101.167 ok=True
+  SUMP cap01-x        cells=119 sum_p 100.833 -> 100.833 ok=True
+  SUMP cap1-q         cells=119 sum_p 101.667 -> 101.667 ok=True
+  SUMP cap1-x         cells=119 sum_p 100.333 -> 100.000 ok=True
+  SUMP hs-q           cells=22 sum_p 22.000 -> 22.000 ok=True
+  SUMP hs-x           cells=22 sum_p 22.000 -> 22.000 ok=True
+  SUMP sd-q           cells=97 sum_p 80.000 -> 80.000 ok=True
+  SUMP sd-x           cells=97 sum_p 79.500 -> 79.333 ok=True
+  SUMP POOLED         cells=714 sum_p 607.167 -> 607.000 ok=True

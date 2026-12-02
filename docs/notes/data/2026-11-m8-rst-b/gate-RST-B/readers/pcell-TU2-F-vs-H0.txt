@@ -1,0 +1,1 @@
+STOP: H0@x1: YORKNET / sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep is a KILL row; re-run it alone before any read (census rule)

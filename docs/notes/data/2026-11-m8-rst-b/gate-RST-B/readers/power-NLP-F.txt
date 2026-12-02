@@ -1,0 +1,9 @@
+POWER-BASE F NLP-46 members=3 cells=46 classes={'STABLE': 9, 'COST-UNSTABLE': 15, 'STATUS-UNSTABLE': 12, 'NOT-REACHED': 10}
+POWER restoration_entries>=2: stable-solved 6 cells / 5 names; member0 0 cells / 0 names; any 0 / 0; all 0 / 0
+  names(any): 
+BENEFIT restoration_entries>=2: failing>=3/3 21 cells / 15 names; with event member0 4 / 4; any 5 / 5
+  names(any): MSS2 NET3 STEENBRC STEENBRG YORKNET
+POWER restoration_unproductive_entries>=2: stable-solved 6 cells / 5 names; member0 0 cells / 0 names; any 0 / 0; all 0 / 0
+  names(any): 
+BENEFIT restoration_unproductive_entries>=2: failing>=3/3 21 cells / 15 names; with event member0 0 / 0; any 0 / 0
+  names(any): 

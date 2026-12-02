@@ -1,0 +1,18 @@
+N0R TRAIN-238 member 0: compared=238 differences=0 missing=0 not_reached_set_aside=0
+N0R CAP-238-1 member 0: compared=238 differences=0 missing=0 not_reached_set_aside=0
+N0R CAP-238-01 member 0: compared=238 differences=0 missing=0 not_reached_set_aside=0
+N0R NLP-46 member 0: compared=36 differences=0 missing=0 not_reached_set_aside=10
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+N0R TU2-48 member 0: compared=48 differences=0 missing=0 not_reached_set_aside=0
+N0R PILOT-62 member 0: compared=62 differences=1 missing=0 not_reached_set_aside=0
+  DIFF ('YORKNET', 'default+qp.working_set_algebra=kRefactorize'): factorizations 39229 != 50072; status stalled != numerical_error
+N0R VERDICT FAIL: 1 differences over 860 compared cells; 10 not-reached cells set aside; 0 corpora without rows

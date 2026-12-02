@@ -1,0 +1,26 @@
+ENS F members=6 votes_needed=5 cells=714 pass=False
+  CONDITIONS cost_plus=False no_family_minus=True no_pooled_minus=True no_robust_loss=True sigma_p=True tail_guard=True V2_no_false_certificates=True unknown_objectives=[0, 0, 0, 0, 0, 0]
+  CLASSES COST-UNSTABLE=104 NOT-REACHED=0 STABLE=535 STATUS-UNSTABLE=75
+  POOLED LA T=[0, 0, 0, 0, 0, 0] floor=11 plus_votes=0 minus_votes=0 median_geomean=1.0000 plus=False minus=False
+  POOLED EV T=[0, 0, 0, 0, 0, 0] floor=8 plus_votes=0 minus_votes=0 median_geomean=1.0000 plus=False minus=False
+  SIGMA-P cap01-q base=100.833 arm=100.833 ok=True
+  SIGMA-P cap01-x base=100.833 arm=100.833 ok=True
+  SIGMA-P cap1-q base=101.667 arm=101.667 ok=True
+  SIGMA-P cap1-x base=100.333 arm=100.333 ok=True
+  SIGMA-P hs-q base=22.000 arm=22.000 ok=True
+  SIGMA-P hs-x base=22.000 arm=22.000 ok=True
+  SIGMA-P sd-q base=80.000 arm=80.000 ok=True
+  SIGMA-P sd-x base=79.500 arm=79.500 ok=True
+  HVEN-DIFF (git diff --stat base..arm -- src include)
+    include/hven/core/solver_counters.h                |  38 +++++-
+     include/hven/core/solver_status.h                  |  17 ++-
+     .../hven/detail/sqp/globalization/restoration.h    | 104 ++++++++++++++
+     include/hven/detail/sqp/ladder_testing.h           |   3 +
+     include/hven/detail/sqp/sqp_options_fields.h       |   9 ++
+     include/hven/detail/sqp/sqp_solver_impl.h          |   6 +-
+     include/hven/sqp/sqp_options.h                     |  32 ++++-
+     src/core/enum_names.cpp                            |   2 +
+     src/solver/result_message.cpp                      |   4 +
+     src/sqp/sqp_options.cpp                            |  12 ++
+     src/sqp/sqp_solver.cpp                             | 151 +++++++++++++++------
+     11 files changed, 325 insertions(+), 53 deletions(-)

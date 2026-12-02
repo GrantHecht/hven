@@ -1,0 +1,722 @@
+## 3e-1 the 33 confounded cells: status/factorizations per member (NR = not reached, never a number)
+ARM H0
+  NLP-46 BRITGAS  default m0 optimal/74805  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 numerical_error/32503  m1 numerical_error/28044  m2 numerical_error/54302
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18809  m1 NR  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/129132  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/142512  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 numerical_error/178441  m1 numerical_error/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 numerical_error/178441  m1 numerical_error/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 numerical_error/68400  m1 numerical_error/85912  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 numerical_error/75120  m1 numerical_error/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 numerical_error/75120  m1 numerical_error/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 optimal/204501  m1 numerical_error/77781  m2 optimal/60434  m3 optimal/121057  m4 numerical_error/101058  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-031 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-032 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-050 YORKNET  m0 numerical_error/32503  m1 numerical_error/28044  m2 numerical_error/54302  m3 numerical_error/25239  m4 numerical_error/76820  m5 numerical_error/31318
+  PILOT-051 YORKNET  m0 numerical_error/46433  m1 numerical_error/71165  m2 numerical_error/58855  m3 numerical_error/61174  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 numerical_error/18878  m1 numerical_error/99792  m2 numerical_error/42718  m3 numerical_error/25002  m4 numerical_error/91766  m5 numerical_error/55845
+  PILOT-053 YORKNET  m0 numerical_error/15758  m1 numerical_error/11097  m2 numerical_error/35890  m3 optimal/52316  m4 numerical_error/20360  m5 numerical_error/8851
+  PILOT-054 YORKNET  m0 numerical_error/22907  m1 numerical_error/55354  m2 numerical_error/33645  m3 numerical_error/29568  m4 numerical_error/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 numerical_error/51053  m1 numerical_error/63785  m2 numerical_error/92068  m3 numerical_error/59301  m4 numerical_error/72972  m5 numerical_error/30160
+  PILOT-056 YORKNET  m0 numerical_error/46808  m1 numerical_error/63785  m2 numerical_error/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 numerical_error/30160
+  PILOT-057 YORKNET  m0 numerical_error/46779  m1 numerical_error/63785  m2 numerical_error/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 numerical_error/30160
+  PILOT-058 YORKNET  m0 numerical_error/27593  m1 numerical_error/27964  m2 numerical_error/54154  m3 numerical_error/25025  m4 numerical_error/53631  m5 numerical_error/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26837  m2 numerical_error/55947  m3 numerical_error/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 numerical_error/7920  m2 numerical_error/61011  m3 numerical_error/14752  m4 optimal/34954  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 numerical_error/7920  m2 numerical_error/61011  m3 numerical_error/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 numerical_error/40260  m1 numerical_error/27845  m2 numerical_error/62709  m3 numerical_error/9674  m4 numerical_error/11972  m5 numerical_error/64805
+ARM C'
+  NLP-46 BRITGAS  default m0 optimal/74805  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18809  m1 NR  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/129132  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/142512  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 stalled/178441  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 stalled/178441  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 numerical_error/68400  m1 stalled/85912  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 numerical_error/75120  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 numerical_error/75120  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 optimal/204501  m1 stalled/77781  m2 optimal/60434  m3 optimal/121057  m4 stalled/101058  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-031 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-032 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-050 YORKNET  m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302  m3 stalled/25239  m4 numerical_error/76820  m5 stalled/31318
+  PILOT-051 YORKNET  m0 numerical_error/46433  m1 numerical_error/71165  m2 numerical_error/58855  m3 stalled/61174  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 numerical_error/18878  m1 numerical_error/99792  m2 stalled/42718  m3 stalled/25002  m4 stalled/91766  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 optimal/52316  m4 numerical_error/20360  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 stalled/33645  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/51053  m1 stalled/63785  m2 stalled/92068  m3 stalled/59301  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-056 YORKNET  m0 numerical_error/46808  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-057 YORKNET  m0 numerical_error/46779  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/54154  m3 stalled/25025  m4 numerical_error/53631  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26837  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/34954  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 numerical_error/40260  m1 stalled/27845  m2 stalled/62709  m3 stalled/9674  m4 stalled/11972  m5 numerical_error/64805
+ARM F
+  NLP-46 BRITGAS  default m0 optimal/74805  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18842  m1 NR  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/129132  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/142512  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 stalled/178441  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 stalled/178441  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 numerical_error/68400  m1 stalled/85912  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 numerical_error/75120  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 numerical_error/75120  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 optimal/207624  m1 stalled/77781  m2 optimal/60434  m3 optimal/121057  m4 stalled/101058  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-031 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-032 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-050 YORKNET  m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302  m3 stalled/25239  m4 numerical_error/76820  m5 stalled/31318
+  PILOT-051 YORKNET  m0 numerical_error/46433  m1 numerical_error/71165  m2 numerical_error/58855  m3 stalled/61174  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 numerical_error/18878  m1 numerical_error/99792  m2 stalled/42718  m3 stalled/25002  m4 stalled/91766  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 optimal/52316  m4 numerical_error/20360  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 stalled/33645  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/51053  m1 stalled/63785  m2 stalled/92068  m3 stalled/59301  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-056 YORKNET  m0 numerical_error/46808  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-057 YORKNET  m0 numerical_error/46779  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/54154  m3 stalled/25025  m4 stalled/36763  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26837  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/34954  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 numerical_error/40260  m1 stalled/27417  m2 stalled/62709  m3 stalled/9674  m4 stalled/11972  m5 numerical_error/64805
+ARM F+B1
+  NLP-46 BRITGAS  default m0 optimal/74805  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18842  m1 NR  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/129132  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/142512  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 stalled/102404  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 stalled/102404  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 numerical_error/68400  m1 stalled/85912  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 numerical_error/75120  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 numerical_error/75120  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 optimal/207624  m1 stalled/77781  m2 optimal/60434  m3 optimal/121057  m4 stalled/101058  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-031 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-032 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-050 YORKNET  m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302  m3 stalled/25239  m4 numerical_error/76820  m5 stalled/31318
+  PILOT-051 YORKNET  m0 numerical_error/46433  m1 numerical_error/71165  m2 numerical_error/58855  m3 stalled/61174  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 numerical_error/18878  m1 numerical_error/99792  m2 stalled/42718  m3 stalled/25002  m4 stalled/91766  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 optimal/52316  m4 stalled/12282  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 stalled/33645  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/51053  m1 stalled/63785  m2 stalled/92068  m3 stalled/59301  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-056 YORKNET  m0 numerical_error/46808  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-057 YORKNET  m0 numerical_error/46779  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72972  m5 stalled/30160
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/54154  m3 stalled/25025  m4 stalled/36763  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26837  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/34954  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 numerical_error/40260  m1 stalled/27417  m2 stalled/62709  m3 stalled/9674  m4 stalled/11972  m5 numerical_error/64805
+ARM F+B1+B2
+  NLP-46 BRITGAS  default m0 stalled/27096  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18842  m1 stalled/26031  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/120444  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/142512  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 stalled/30849  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 stalled/30849  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 stalled/25937  m1 stalled/85912  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 stalled/32657  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 stalled/32657  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 stalled/25373  m1 stalled/77781  m2 optimal/60434  m3 optimal/121057  m4 stalled/101058  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-031 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-032 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-050 YORKNET  m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/54302  m3 stalled/25239  m4 stalled/37491  m5 stalled/31318
+  PILOT-051 YORKNET  m0 numerical_error/46433  m1 stalled/50781  m2 numerical_error/58855  m3 stalled/61174  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 numerical_error/18878  m1 numerical_error/99792  m2 stalled/24422  m3 stalled/25002  m4 stalled/38349  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 numerical_error/39378  m4 stalled/12282  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 stalled/27364  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-056 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-057 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/54154  m3 stalled/25025  m4 stalled/38269  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26277  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/53330  m3 stalled/14752  m4 stalled/32751  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/53330  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 stalled/39229  m1 stalled/27417  m2 numerical_error/51940  m3 stalled/9674  m4 stalled/11972  m5 stalled/57010
+ARM F2
+  NLP-46 BRITGAS  default m0 optimal/74805  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/27406
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18965  m1 stalled/67145  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/129132  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/156004  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 optimal/163682  m1 optimal/103160  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 optimal/163682  m1 optimal/103160  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 optimal/168981  m1 optimal/63478  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 optimal/202769  m1 optimal/66670  m2 optimal/114188  m3 optimal/124673  m4 optimal/139223  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 stalled/194082  m1 optimal/66670  m2 optimal/114188  m3 optimal/124673  m4 optimal/139223  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 optimal/178718  m1 numerical_error/183310  m2 optimal/60434  m3 numerical_error/189391  m4 numerical_error/110291  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-031 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-032 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-050 YORKNET  m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/27406  m3 stalled/25239  m4 numerical_error/29298  m5 stalled/31318
+  PILOT-051 YORKNET  m0 numerical_error/46433  m1 numerical_error/71165  m2 numerical_error/58669  m3 stalled/68213  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 stalled/51801  m1 stalled/111262  m2 stalled/42718  m3 stalled/25009  m4 stalled/91766  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 optimal/40502  m4 numerical_error/20360  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 numerical_error/24394  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/51053  m1 stalled/63785  m2 stalled/88803  m3 stalled/59276  m4 numerical_error/72610  m5 stalled/30160
+  PILOT-056 YORKNET  m0 numerical_error/46808  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72610  m5 stalled/30160
+  PILOT-057 YORKNET  m0 numerical_error/46779  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 numerical_error/72610  m5 stalled/30160
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/27406  m3 stalled/25025  m4 max_iter/91290  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26791  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/34954  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 numerical_error/40260  m1 stalled/27417  m2 stalled/62709  m3 stalled/9674  m4 stalled/11972  m5 numerical_error/64805
+ARM F2'
+  NLP-46 BRITGAS  default m0 optimal/74805  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 stalled/32503  m1 numerical_error/28044  m2 stalled/54302
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18842  m1 NR  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/129132  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/142512  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 numerical_error/150329  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 numerical_error/150329  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 max_iter/250407  m1 stalled/85912  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 max_iter/281590  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 max_iter/279674  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 numerical_error/217220  m1 stalled/78123  m2 optimal/60434  m3 optimal/121057  m4 stalled/100683  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-031 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-032 DALLASM  m0 numerical_error/3299  m1 numerical_error/3169  m2 numerical_error/3237  m3 numerical_error/3216  m4 numerical_error/3232  m5 numerical_error/3279
+  PILOT-050 YORKNET  m0 stalled/32503  m1 numerical_error/28044  m2 stalled/54302  m3 stalled/25239  m4 numerical_error/104028  m5 stalled/31318
+  PILOT-051 YORKNET  m0 stalled/46433  m1 numerical_error/71165  m2 numerical_error/58855  m3 stalled/61174  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 stalled/18878  m1 numerical_error/99792  m2 stalled/42718  m3 stalled/25002  m4 stalled/91766  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 optimal/52316  m4 numerical_error/20360  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 stalled/33645  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/51053  m1 stalled/63785  m2 stalled/92068  m3 stalled/59301  m4 stalled/72972  m5 stalled/30160
+  PILOT-056 YORKNET  m0 numerical_error/46808  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 stalled/72972  m5 stalled/30160
+  PILOT-057 YORKNET  m0 numerical_error/46779  m1 stalled/63785  m2 stalled/47798  m3 numerical_error/28284  m4 stalled/72972  m5 stalled/30160
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/54154  m3 stalled/25025  m4 stalled/36763  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26837  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/34954  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/61011  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 numerical_error/40260  m1 stalled/27417  m2 stalled/62709  m3 stalled/9674  m4 stalled/11972  m5 numerical_error/64805
+ARM F2+B1+B2
+  NLP-46 BRITGAS  default m0 stalled/27096  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/24342
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18965  m1 stalled/26031  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/120444  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/156004  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 stalled/30849  m1 optimal/103160  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 stalled/30849  m1 optimal/103160  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 stalled/25937  m1 optimal/63478  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 stalled/32657  m1 optimal/66670  m2 optimal/114188  m3 optimal/124673  m4 optimal/139223  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 stalled/32657  m1 optimal/66670  m2 optimal/114188  m3 optimal/124673  m4 optimal/139223  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 stalled/25373  m1 numerical_error/183310  m2 optimal/60434  m3 numerical_error/189391  m4 numerical_error/110291  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-031 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-032 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-050 YORKNET  m0 numerical_error/32503  m1 numerical_error/28044  m2 stalled/24342  m3 stalled/25239  m4 numerical_error/29298  m5 stalled/31318
+  PILOT-051 YORKNET  m0 numerical_error/46433  m1 stalled/50781  m2 numerical_error/58669  m3 stalled/68213  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 stalled/35045  m1 stalled/111262  m2 stalled/24422  m3 stalled/25009  m4 stalled/38349  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 numerical_error/39378  m4 stalled/12282  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 numerical_error/24394  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-056 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-057 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/24342  m3 stalled/25025  m4 max_iter/91290  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26277  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/53330  m3 stalled/14752  m4 stalled/32751  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/53330  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 stalled/39229  m1 stalled/27417  m2 numerical_error/51940  m3 stalled/9674  m4 stalled/11972  m5 stalled/57010
+ARM F2'+B1+B2
+  NLP-46 BRITGAS  default m0 stalled/27096  m1 optimal/67545  m2 NR
+  NLP-46 BRITGAS  sqp-qn  m0 optimal/3990  m1 optimal/10302  m2 optimal/4325
+  NLP-46 DALLASM  default m0 optimal/413  m1 optimal/1077  m2 optimal/563
+  NLP-46 DALLASM  sqp-qn  m0 optimal/694  m1 acceptable/565  m2 optimal/643
+  NLP-46 YORKNET  default m0 stalled/32503  m1 numerical_error/28044  m2 stalled/54302
+  NLP-46 YORKNET  sqp-qn  m0 numerical_error/18842  m1 stalled/26031  m2 numerical_error/26328
+  PILOT-019 BRITGAS  m0 max_iter/10055  m1 optimal/120444  m2 optimal/31591  m3 optimal/37080  m4 optimal/28529  m5 optimal/47999
+  PILOT-020 BRITGAS  m0 max_iter/18227  m1 optimal/103167  m2 optimal/142512  m3 optimal/61024  m4 optimal/103304  m5 optimal/54071
+  PILOT-021 BRITGAS  m0 max_iter/18227  m1 optimal/96541  m2 optimal/78934  m3 optimal/63981  m4 optimal/107681  m5 optimal/46716
+  PILOT-022 BRITGAS  m0 stalled/30849  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-023 BRITGAS  m0 stalled/30849  m1 stalled/87520  m2 optimal/99473  m3 optimal/111741  m4 optimal/97614  m5 optimal/110910
+  PILOT-024 BRITGAS  m0 stalled/25937  m1 stalled/85912  m2 optimal/105663  m3 optimal/120037  m4 optimal/158784  m5 optimal/98987
+  PILOT-025 BRITGAS  m0 stalled/32657  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-026 BRITGAS  m0 stalled/32657  m1 stalled/89104  m2 optimal/114188  m3 optimal/124673  m4 optimal/160877  m5 optimal/137007
+  PILOT-027 BRITGAS  m0 stalled/25373  m1 stalled/78123  m2 optimal/60434  m3 optimal/121057  m4 stalled/100683  m5 optimal/99270
+  PILOT-028 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-029 DALLASM  m0 numerical_error/4742  m1 numerical_error/4726  m2 numerical_error/4718  m3 numerical_error/4722  m4 numerical_error/4720  m5 numerical_error/4719
+  PILOT-030 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-031 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-032 DALLASM  m0 stalled/869  m1 stalled/853  m2 stalled/864  m3 stalled/842  m4 stalled/916  m5 stalled/849
+  PILOT-050 YORKNET  m0 stalled/32503  m1 numerical_error/28044  m2 stalled/54302  m3 stalled/25239  m4 stalled/37491  m5 stalled/31318
+  PILOT-051 YORKNET  m0 stalled/46433  m1 stalled/50781  m2 numerical_error/58855  m3 stalled/61174  m4 numerical_error/62168  m5 numerical_error/27023
+  PILOT-052 YORKNET  m0 stalled/18878  m1 numerical_error/99792  m2 stalled/24422  m3 stalled/25002  m4 stalled/38349  m5 stalled/55845
+  PILOT-053 YORKNET  m0 stalled/15758  m1 stalled/11097  m2 stalled/35890  m3 numerical_error/39378  m4 stalled/12282  m5 stalled/8851
+  PILOT-054 YORKNET  m0 stalled/22907  m1 numerical_error/55354  m2 stalled/27364  m3 numerical_error/29568  m4 stalled/9479  m5 optimal/10011
+  PILOT-055 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-056 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-057 YORKNET  m0 stalled/20364  m1 stalled/21106  m2 stalled/21140  m3 stalled/20637  m4 stalled/20769  m5 stalled/20513
+  PILOT-058 YORKNET  m0 stalled/27593  m1 numerical_error/27964  m2 stalled/54154  m3 stalled/25025  m4 stalled/38269  m5 stalled/31152
+  PILOT-059 YORKNET  m0 numerical_error/22747  m1 optimal/26277  m2 numerical_error/55947  m3 stalled/14702  m4 optimal/10240  m5 numerical_error/10689
+  PILOT-060 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/53330  m3 stalled/14752  m4 stalled/32751  m5 numerical_error/10726
+  PILOT-061 YORKNET  m0 numerical_error/22765  m1 stalled/7920  m2 stalled/53330  m3 stalled/14752  m4 optimal/30715  m5 numerical_error/10726
+  PILOT-062 YORKNET  m0 stalled/39229  m1 stalled/27417  m2 numerical_error/51940  m3 stalled/9674  m4 stalled/11972  m5 stalled/57010
+## restoration counters of the P arms on the NLP-46 cells (entries/cuts/no_accept_refusals), per member
+  F          BRITGAS  default m0 2/0/0  m1 2/0/0  m2 NR
+  F          BRITGAS  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F          DALLASM  default m0 0/0/0  m1 0/0/0  m2 0/0/0
+  F          DALLASM  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F          YORKNET  default m0 2/0/0  m1 3/0/0  m2 6/0/1
+  F          YORKNET  sqp-qn  m0 1/0/0  m1 NR  m2 1/0/0
+  F+B1       BRITGAS  default m0 2/0/0  m1 2/0/0  m2 NR
+  F+B1       BRITGAS  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F+B1       DALLASM  default m0 0/0/0  m1 0/0/0  m2 0/0/0
+  F+B1       DALLASM  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F+B1       YORKNET  default m0 2/0/0  m1 3/0/0  m2 6/0/1
+  F+B1       YORKNET  sqp-qn  m0 1/0/0  m1 NR  m2 1/0/0
+  F+B1+B2    BRITGAS  default m0 1/1/0  m1 2/0/0  m2 NR
+  F+B1+B2    BRITGAS  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F+B1+B2    DALLASM  default m0 0/0/0  m1 0/0/0  m2 0/0/0
+  F+B1+B2    DALLASM  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F+B1+B2    YORKNET  default m0 2/0/0  m1 3/0/0  m2 6/0/1
+  F+B1+B2    YORKNET  sqp-qn  m0 1/0/0  m1 1/1/0  m2 1/0/0
+  F2         BRITGAS  default m0 2/0/0  m1 2/0/0  m2 NR
+  F2         BRITGAS  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2         DALLASM  default m0 0/0/0  m1 0/0/0  m2 0/0/0
+  F2         DALLASM  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2         YORKNET  default m0 2/0/0  m1 3/0/0  m2 6/0/1
+  F2         YORKNET  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2'        BRITGAS  default m0 2/0/0  m1 2/0/0  m2 NR
+  F2'        BRITGAS  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2'        DALLASM  default m0 0/0/0  m1 0/0/0  m2 0/0/0
+  F2'        DALLASM  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2'        YORKNET  default m0 2/0/1  m1 3/0/0  m2 6/0/1
+  F2'        YORKNET  sqp-qn  m0 1/0/0  m1 NR  m2 1/0/0
+  F2+B1+B2   BRITGAS  default m0 1/1/0  m1 2/0/0  m2 NR
+  F2+B1+B2   BRITGAS  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2+B1+B2   DALLASM  default m0 0/0/0  m1 0/0/0  m2 0/0/0
+  F2+B1+B2   DALLASM  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2+B1+B2   YORKNET  default m0 2/0/0  m1 3/0/0  m2 4/0/0
+  F2+B1+B2   YORKNET  sqp-qn  m0 1/0/0  m1 1/1/0  m2 1/0/0
+  F2'+B1+B2  BRITGAS  default m0 1/1/0  m1 2/0/0  m2 NR
+  F2'+B1+B2  BRITGAS  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2'+B1+B2  DALLASM  default m0 0/0/0  m1 0/0/0  m2 0/0/0
+  F2'+B1+B2  DALLASM  sqp-qn  m0 1/0/0  m1 1/0/0  m2 1/0/0
+  F2'+B1+B2  YORKNET  default m0 2/0/1  m1 3/0/0  m2 6/0/1
+  F2'+B1+B2  YORKNET  sqp-qn  m0 1/0/0  m1 1/1/0  m2 1/0/0
+## 3e-2 predictions scored (declaration 3e scoring text; member 0 unless stated)
+P30 F+B1: HIT  (F+B1 m0 stalled/869; R m0 numerical_error/3299)  [scored: status stalled AND factorizations below R's m0]
+P22 F+B1: HIT  (F+B1 m0 stalled/102404; R m0 numerical_error/178441)  [scored: status stalled AND factorizations below R's m0]
+PILOT 025 F+B1 inert: HIT  (F+B1 m0 numerical_error/75120; F m0 numerical_error/75120)  [scored: status and factorizations equal to F's]
+TU-2 A0 BRITGAS default F+B1 inert: HIT  (F+B1 m0 optimal/74805; F m0 optimal/74805)  [scored: every row column but the label equal to F's m0]
+B2-first-entry F+B1+B2 TU-2 A0 BRITGAS default: MISS  | m0 HIT (stalled/27096 cuts=1 majors=1); m1 MISS (optimal/67545 cuts=0 majors=48); m2 MISS (optimal/107706 cuts=0 majors=65); m3 MISS (optimal/92663 cuts=0 majors=48); m4 MISS (acceptable/93999 cuts=0 majors=107); m5 MISS (optimal/93736 cuts=0 majors=51)  [scored literally: cuts=1, stalled, majors<=2, 25000<=factorizations<=30000, in EVERY reached member; the stop reason restoration_work_limit is not a row column]
+B2-first-entry F+B1+B2 NLP-46 BRITGAS default: MISS  | m0 HIT (stalled/27096 cuts=1 majors=1); m1 MISS (optimal/67545 cuts=0 majors=48); m2 NR  [scored literally: cuts=1, stalled, majors<=2, 25000<=factorizations<=30000, in EVERY reached member; the stop reason restoration_work_limit is not a row column]
+B2-first-entry F2+B1+B2 TU-2 A0 BRITGAS default: MISS  | m0 HIT (stalled/27096 cuts=1 majors=1); m1 MISS (optimal/67545 cuts=0 majors=48); m2 MISS (optimal/107706 cuts=0 majors=65); m3 MISS (optimal/92663 cuts=0 majors=48); m4 MISS (optimal/49524 cuts=0 majors=51); m5 MISS (optimal/93736 cuts=0 majors=51)  [scored literally: cuts=1, stalled, majors<=2, 25000<=factorizations<=30000, in EVERY reached member; the stop reason restoration_work_limit is not a row column]
+B2-first-entry F2+B1+B2 NLP-46 BRITGAS default: MISS  | m0 HIT (stalled/27096 cuts=1 majors=1); m1 MISS (optimal/67545 cuts=0 majors=48); m2 NR  [scored literally: cuts=1, stalled, majors<=2, 25000<=factorizations<=30000, in EVERY reached member; the stop reason restoration_work_limit is not a row column]
+B2-first-entry F2'+B1+B2 TU-2 A0 BRITGAS default: MISS  | m0 HIT (stalled/27096 cuts=1 majors=1); m1 MISS (optimal/67545 cuts=0 majors=48); m2 MISS (optimal/107706 cuts=0 majors=65); m3 MISS (optimal/92663 cuts=0 majors=48); m4 MISS (acceptable/93999 cuts=0 majors=107); m5 MISS (optimal/93736 cuts=0 majors=51)  [scored literally: cuts=1, stalled, majors<=2, 25000<=factorizations<=30000, in EVERY reached member; the stop reason restoration_work_limit is not a row column]
+B2-first-entry F2'+B1+B2 NLP-46 BRITGAS default: MISS  | m0 HIT (stalled/27096 cuts=1 majors=1); m1 MISS (optimal/67545 cuts=0 majors=48); m2 NR  [scored literally: cuts=1, stalled, majors<=2, 25000<=factorizations<=30000, in EVERY reached member; the stop reason restoration_work_limit is not a row column]
+PILOT 025 F2 long unsolved run: MISS  (F2 m0 optimal/202769; R m0 numerical_error/75120)  [scored: not optimal/acceptable AND factorizations above R's m0]
+NLP-46 BRITGAS default F+B1+B2, 'the members R loses by a restoration crawl': R's members ['optimal/74805', 'optimal/67545', 'NR']; members R LOST (reached and not solved): []; NOT-REACHED members: [2] -> NOT-SCOREABLE (R loses no reached member; the only failing member is not reached)
+TRAIN MSS1 default F+B1: HIT  (F+B1 m0 stalled/8550 entries=2; R m0 numerical_error/10711; R entries per member [9, 5, 8, 6, 10, 10])  [scored: entries<=2, not solved, factorizations below R's m0]
+gains kept TRAIN-238 default DEMBO7 F+B1+B2: HIT  (members R solves strictly: [0, 1, 2, 3, 4, 5]; arm status there: ['optimal/885', 'optimal/875', 'optimal/1826', 'optimal/1355', 'optimal/1741', 'optimal/4491'])  [scored: every member R solves strictly stays optimal]
+gains kept TRAIN-238 sqp-qn DEMBO7 F+B1+B2: HIT  (members R solves strictly: [0, 1, 2, 3, 4, 5]; arm status there: ['optimal/6471', 'optimal/8688', 'optimal/8662', 'optimal/5983', 'optimal/8729', 'optimal/6251'])  [scored: every member R solves strictly stays optimal]
+gains kept CAP-238-01 default DEMBO7 F+B1+B2: HIT  (members R solves strictly: [0, 1, 2, 3, 4, 5]; arm status there: ['optimal/1514', 'optimal/1286', 'optimal/2337', 'optimal/2833', 'optimal/2283', 'optimal/2005'])  [scored: every member R solves strictly stays optimal]
+gains kept CAP-238-01 sqp-qn DEMBO7 F+B1+B2: HIT  (members R solves strictly: [1, 2, 5]; arm status there: ['optimal/5798', 'optimal/5011', 'optimal/1718'])  [scored: every member R solves strictly stays optimal]
+gains kept TRAIN-238 sqp-qn CRESC50 F+B1+B2: NOT-SCOREABLE (R solves none)  (members R solves strictly: []; arm status there: [])  [scored: every member R solves strictly stays optimal]
+gains kept CAP-238-01 sqp-qn CRESC50 F+B1+B2: HIT  (members R solves strictly: [3]; arm status there: ['optimal/841'])  [scored: every member R solves strictly stays optimal]
+## 3e-3 h at every B1 refusal (restoration_no_accept_refusals >= 1): restoration_refusal_feasibility; * = above feasibility_tol 1e-06
+  F+B1       T+CAP      m0 CAP-238-01/ALLINITC/sqp-qn status=stalled refusals=1 h=2.38489628046068e-09
+  F+B1       T+CAP      m1 CAP-238-01/BT12/default status=stalled refusals=1 h=0.3771157093495881  *
+  F+B1       T+CAP      m5 CAP-238-01/BT8/sqp-qn status=stalled refusals=1 h=0.035810811259561155  *
+  F+B1       T+CAP      m0 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618619  *
+  F+B1       T+CAP      m3 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.1424454461868  *
+  F+B1       T+CAP      m4 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618593  *
+  F+B1       T+CAP      m5 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618484  *
+  F+B1       T+CAP      m0 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=3.907985046680551e-14
+  F+B1       T+CAP      m5 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=9.325873406851315e-15
+  F+B1       T+CAP      m0 CAP-238-01/MESH/default status=stalled refusals=1 h=1.2536702206172153e-10
+  F+B1       T+CAP      m1 CAP-238-01/MESH/default status=stalled refusals=1 h=4.440892098500626e-16
+  F+B1       T+CAP      m5 CAP-238-01/MESH/default status=stalled refusals=1 h=5.784780804032927e-07
+  F+B1       T+CAP      m1 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=2.245580982443233e-08
+  F+B1       T+CAP      m2 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=5.2139801129939164e-08
+  F+B1       T+CAP      m1 CAP-238-01/SPANHYD/default status=stalled refusals=1 h=4.791975243279012e-07
+  F+B1       T+CAP      m0 CAP-238-1/MESH/default status=stalled refusals=1 h=1.953454454220376e-07
+  F+B1       T+CAP      m1 CAP-238-1/MESH/default status=stalled refusals=1 h=1.9548420806432407e-07
+  F+B1       T+CAP      m0 CAP-238-1/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F+B1       T+CAP      m1 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1       T+CAP      m2 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1       T+CAP      m3 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1       T+CAP      m4 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1       T+CAP      m1 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993481597803111e-10
+  F+B1       T+CAP      m4 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993392779961141e-10
+  F+B1       T+CAP      m0 TRAIN-238/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F+B1       T+CAP      m1 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.868335731269326e-07
+  F+B1       T+CAP      m2 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=4.831690603168681e-13
+  F+B1       T+CAP      m4 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.115396899986081e-08
+  F+B1       NLP-46     m0 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=2.5750559867677832e-11
+  F+B1       NLP-46     m2 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=1.0185801938951813e-08
+  F+B1       NLP-46     m2 NLP-46/YORKNET/default status=stalled refusals=1 h=6.3317677483575e-07
+  F+B1       TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=2.9976945370435715e-09
+  F+B1       TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=2.9976945370435715e-09
+  F+B1       TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=2.9976945370435715e-09
+  F+B1       TU2-48 m0 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=6.17153172620437e-07
+  F+B1       TU2-48 m0 YORKNET/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=0.00021852539399870068  *
+  F+B1       TU2-48 m1 BRITGAS/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1       TU2-48 m1 BRITGAS/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1       TU2-48 m1 BRITGAS/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1       TU2-48 m1 BRITGAS/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1       TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=2.88082446786575e-10
+  F+B1       TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=2.88082446786575e-10
+  F+B1       TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=2.88082446786575e-10
+  F+B1       TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=7.672542288295853e-07
+  F+B1       TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=7.672542288295853e-07
+  F+B1       TU2-48 m1 YORKNET/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=23.569900981601045  *
+  F+B1       TU2-48 m1 YORKNET/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=23.569900981601045  *
+  F+B1       TU2-48 m1 YORKNET/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=23.569900981601045  *
+  F+B1       TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=1.3833196135237814e-09
+  F+B1       TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=1.3833196135237814e-09
+  F+B1       TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=1.3833196135237814e-09
+  F+B1       TU2-48 m2 YORKNET/default status=stalled refusals=1 h=6.3317677483575e-07
+  F+B1       TU2-48 m2 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=6.3317677483575e-07
+  F+B1       TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.78463994355995e-07
+  F+B1       TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.78463994355995e-07
+  F+B1       TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=1.5665136743336916e-11
+  F+B1       TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=1.5665136743336916e-11
+  F+B1       TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=1.5665136743336916e-11
+  F+B1       TU2-48 m3 YORKNET/default status=stalled refusals=1 h=3.405116367213227e-07
+  F+B1       TU2-48 m3 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=3.405116367213227e-07
+  F+B1       TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1       TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1       TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1       TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1       TU2-48 m3 YORKNET/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=0.7727129747648066  *
+  F+B1       TU2-48 m3 YORKNET/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=0.7727129747648066  *
+  F+B1       TU2-48 m3 YORKNET/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=0.7727129747648066  *
+  F+B1       TU2-48 m4 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=8.972700487053231e-05  *
+  F+B1       TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=3.159220796078444e-11
+  F+B1       TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=3.159220796078444e-11
+  F+B1       TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=3.159220796078444e-11
+  F+B1       TU2-48 m5 SAWPATH/sqp-qn status=stalled refusals=1 h=0.0029309311357581963  *
+  F+B1       TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=0.0029309311357581963  *
+  F+B1       TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=0.0029309311357581963  *
+  F+B1       TU2-48 m5 YORKNET/default status=stalled refusals=1 h=8.671617115217973e-07
+  F+B1       TU2-48 m5 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=8.671617115217973e-07
+  F+B1       TU2-48 m5 YORKNET/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=23.569900981108002  *
+  F+B1       TU2-48 m5 YORKNET/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=23.569900981108002  *
+  F+B1       TU2-48 m5 YORKNET/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=23.569900981108002  *
+  F+B1: 79 refused rows listed (PILOT-62 rows carry no counters: not evaluable)
+  F+B1+B2    T+CAP      m0 CAP-238-01/ALLINITC/sqp-qn status=stalled refusals=1 h=2.38489628046068e-09
+  F+B1+B2    T+CAP      m1 CAP-238-01/BT12/default status=stalled refusals=1 h=0.3771157093495881  *
+  F+B1+B2    T+CAP      m5 CAP-238-01/BT8/sqp-qn status=stalled refusals=1 h=0.035810811259561155  *
+  F+B1+B2    T+CAP      m0 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618619  *
+  F+B1+B2    T+CAP      m3 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.1424454461868  *
+  F+B1+B2    T+CAP      m4 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618593  *
+  F+B1+B2    T+CAP      m5 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618484  *
+  F+B1+B2    T+CAP      m0 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=3.907985046680551e-14
+  F+B1+B2    T+CAP      m5 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=9.325873406851315e-15
+  F+B1+B2    T+CAP      m0 CAP-238-01/MESH/default status=stalled refusals=1 h=1.2536702206172153e-10
+  F+B1+B2    T+CAP      m1 CAP-238-01/MESH/default status=stalled refusals=1 h=4.440892098500626e-16
+  F+B1+B2    T+CAP      m5 CAP-238-01/MESH/default status=stalled refusals=1 h=5.784780804032927e-07
+  F+B1+B2    T+CAP      m1 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=2.245580982443233e-08
+  F+B1+B2    T+CAP      m2 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=5.2139801129939164e-08
+  F+B1+B2    T+CAP      m1 CAP-238-01/SPANHYD/default status=stalled refusals=1 h=4.791975243279012e-07
+  F+B1+B2    T+CAP      m0 CAP-238-1/MESH/default status=stalled refusals=1 h=1.953454454220376e-07
+  F+B1+B2    T+CAP      m1 CAP-238-1/MESH/default status=stalled refusals=1 h=1.9548420806432407e-07
+  F+B1+B2    T+CAP      m0 CAP-238-1/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F+B1+B2    T+CAP      m1 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1+B2    T+CAP      m2 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1+B2    T+CAP      m3 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1+B2    T+CAP      m4 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F+B1+B2    T+CAP      m1 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993481597803111e-10
+  F+B1+B2    T+CAP      m4 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993392779961141e-10
+  F+B1+B2    T+CAP      m0 TRAIN-238/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F+B1+B2    T+CAP      m1 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.868335731269326e-07
+  F+B1+B2    T+CAP      m2 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=4.831690603168681e-13
+  F+B1+B2    T+CAP      m4 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.115396899986081e-08
+  F+B1+B2    NLP-46     m0 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=2.5750559867677832e-11
+  F+B1+B2    NLP-46     m2 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=1.0185801938951813e-08
+  F+B1+B2    NLP-46     m1 NLP-46/SAWPATH/sqp-qn status=stalled refusals=1 h=0.00028335013449527985  *
+  F+B1+B2    NLP-46     m2 NLP-46/YORKNET/default status=stalled refusals=1 h=6.3317677483575e-07
+  F+B1+B2    TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=582.1700000000002  *
+  F+B1+B2    TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=582.1700000000002  *
+  F+B1+B2    TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=582.1700000000002  *
+  F+B1+B2    TU2-48 m0 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=6.17153172620437e-07
+  F+B1+B2    TU2-48 m1 BRITGAS/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1+B2    TU2-48 m1 BRITGAS/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1+B2    TU2-48 m1 BRITGAS/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1+B2    TU2-48 m1 BRITGAS/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=9.134429324042515e-13
+  F+B1+B2    TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=443.32675983084005  *
+  F+B1+B2    TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=443.32675983084005  *
+  F+B1+B2    TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=443.32675983084005  *
+  F+B1+B2    TU2-48 m1 SAWPATH/sqp-qn status=stalled refusals=1 h=0.00028335013449527985  *
+  F+B1+B2    TU2-48 m1 SAWPATH/sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=0.00028335013449527985  *
+  F+B1+B2    TU2-48 m1 SAWPATH/sqp-qn+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=0.00028335013449527985  *
+  F+B1+B2    TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=7.672542288295853e-07
+  F+B1+B2    TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=7.672542288295853e-07
+  F+B1+B2    TU2-48 m2 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=869.1699999999978  *
+  F+B1+B2    TU2-48 m2 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999978  *
+  F+B1+B2    TU2-48 m2 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999978  *
+  F+B1+B2    TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=550.1699999999977  *
+  F+B1+B2    TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=550.1699999999977  *
+  F+B1+B2    TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=550.1699999999977  *
+  F+B1+B2    TU2-48 m2 YORKNET/default status=stalled refusals=1 h=6.3317677483575e-07
+  F+B1+B2    TU2-48 m2 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=6.3317677483575e-07
+  F+B1+B2    TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.78463994355995e-07
+  F+B1+B2    TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.78463994355995e-07
+  F+B1+B2    TU2-48 m3 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=869.1699999999976  *
+  F+B1+B2    TU2-48 m3 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999976  *
+  F+B1+B2    TU2-48 m3 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999976  *
+  F+B1+B2    TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=614.1699999999977  *
+  F+B1+B2    TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=614.1699999999977  *
+  F+B1+B2    TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=614.1699999999977  *
+  F+B1+B2    TU2-48 m3 YORKNET/default status=stalled refusals=1 h=3.405116367213227e-07
+  F+B1+B2    TU2-48 m3 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=3.405116367213227e-07
+  F+B1+B2    TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1+B2    TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1+B2    TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1+B2    TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F+B1+B2    TU2-48 m4 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=1187.1699999999928  *
+  F+B1+B2    TU2-48 m4 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1187.1699999999928  *
+  F+B1+B2    TU2-48 m4 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1187.1699999999928  *
+  F+B1+B2    TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=294.16999999999837  *
+  F+B1+B2    TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999837  *
+  F+B1+B2    TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999837  *
+  F+B1+B2    TU2-48 m5 NET3/default status=stalled refusals=1 h=615.1699999999942  *
+  F+B1+B2    TU2-48 m5 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=1671.1699999999944  *
+  F+B1+B2    TU2-48 m5 NET3/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=615.1699999999942  *
+  F+B1+B2    TU2-48 m5 NET3/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=615.1699999999942  *
+  F+B1+B2    TU2-48 m5 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1671.1699999999944  *
+  F+B1+B2    TU2-48 m5 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1671.1699999999944  *
+  F+B1+B2    TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=294.16999999999416  *
+  F+B1+B2    TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999416  *
+  F+B1+B2    TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999416  *
+  F+B1+B2    TU2-48 m5 SAWPATH/sqp-qn status=stalled refusals=1 h=0.0038533665103160507  *
+  F+B1+B2    TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=0.0038533665103160507  *
+  F+B1+B2    TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=0.0038533665103160507  *
+  F+B1+B2    TU2-48 m5 YORKNET/default status=stalled refusals=1 h=8.671617115217973e-07
+  F+B1+B2    TU2-48 m5 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=8.671617115217973e-07
+  F+B1+B2    TU2-48 m5 YORKNET/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=1.3603270994424964e-05  *
+  F+B1+B2: 91 refused rows listed (PILOT-62 rows carry no counters: not evaluable)
+  F2+B1+B2   T+CAP      m0 CAP-238-01/ALLINITC/sqp-qn status=stalled refusals=1 h=2.38489628046068e-09
+  F2+B1+B2   T+CAP      m1 CAP-238-01/BT12/default status=stalled refusals=1 h=0.3771157093495881  *
+  F2+B1+B2   T+CAP      m5 CAP-238-01/BT8/sqp-qn status=stalled refusals=1 h=0.035810811259561155  *
+  F2+B1+B2   T+CAP      m0 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618619  *
+  F2+B1+B2   T+CAP      m3 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.1424454461868  *
+  F2+B1+B2   T+CAP      m4 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618593  *
+  F2+B1+B2   T+CAP      m5 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618484  *
+  F2+B1+B2   T+CAP      m0 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=3.907985046680551e-14
+  F2+B1+B2   T+CAP      m5 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=9.325873406851315e-15
+  F2+B1+B2   T+CAP      m1 CAP-238-01/MESH/default status=stalled refusals=1 h=4.440892098500626e-16
+  F2+B1+B2   T+CAP      m5 CAP-238-01/MESH/default status=stalled refusals=1 h=5.784780804032927e-07
+  F2+B1+B2   T+CAP      m1 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=2.245580982443233e-08
+  F2+B1+B2   T+CAP      m2 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=5.2139801129939164e-08
+  F2+B1+B2   T+CAP      m1 CAP-238-01/SPANHYD/default status=stalled refusals=1 h=4.791975243279012e-07
+  F2+B1+B2   T+CAP      m0 CAP-238-1/MESH/default status=stalled refusals=1 h=1.953454454220376e-07
+  F2+B1+B2   T+CAP      m1 CAP-238-1/MESH/default status=stalled refusals=1 h=1.9548420806432407e-07
+  F2+B1+B2   T+CAP      m0 CAP-238-1/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F2+B1+B2   T+CAP      m1 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2+B1+B2   T+CAP      m2 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2+B1+B2   T+CAP      m3 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2+B1+B2   T+CAP      m4 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2+B1+B2   T+CAP      m1 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993481597803111e-10
+  F2+B1+B2   T+CAP      m4 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993392779961141e-10
+  F2+B1+B2   T+CAP      m0 TRAIN-238/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F2+B1+B2   T+CAP      m1 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.868335731269326e-07
+  F2+B1+B2   T+CAP      m2 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=4.831690603168681e-13
+  F2+B1+B2   T+CAP      m4 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.115396899986081e-08
+  F2+B1+B2   NLP-46     m0 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=2.5750559867677832e-11
+  F2+B1+B2   NLP-46     m2 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=1.0185801938951813e-08
+  F2+B1+B2   NLP-46     m0 NLP-46/SAWPATH/sqp-qn status=stalled refusals=1 h=0.0037912598154006293  *
+  F2+B1+B2   TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=582.1700000000002  *
+  F2+B1+B2   TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=582.1700000000002  *
+  F2+B1+B2   TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=582.1700000000002  *
+  F2+B1+B2   TU2-48 m0 SAWPATH/sqp-qn status=stalled refusals=1 h=0.0037912598154006293  *
+  F2+B1+B2   TU2-48 m0 SAWPATH/sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=0.0037912598154006293  *
+  F2+B1+B2   TU2-48 m0 SAWPATH/sqp-qn+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=0.0037912598154006293  *
+  F2+B1+B2   TU2-48 m0 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=6.17153172620437e-07
+  F2+B1+B2   TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=443.32675983084005  *
+  F2+B1+B2   TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=443.32675983084005  *
+  F2+B1+B2   TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=443.32675983084005  *
+  F2+B1+B2   TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=7.672542288295853e-07
+  F2+B1+B2   TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=7.672542288295853e-07
+  F2+B1+B2   TU2-48 m2 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=869.1699999999978  *
+  F2+B1+B2   TU2-48 m2 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999978  *
+  F2+B1+B2   TU2-48 m2 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999978  *
+  F2+B1+B2   TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=550.1699999999977  *
+  F2+B1+B2   TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=550.1699999999977  *
+  F2+B1+B2   TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=550.1699999999977  *
+  F2+B1+B2   TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.78463994355995e-07
+  F2+B1+B2   TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.78463994355995e-07
+  F2+B1+B2   TU2-48 m3 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=869.1699999999976  *
+  F2+B1+B2   TU2-48 m3 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999976  *
+  F2+B1+B2   TU2-48 m3 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999976  *
+  F2+B1+B2   TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=614.1699999999977  *
+  F2+B1+B2   TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=614.1699999999977  *
+  F2+B1+B2   TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=614.1699999999977  *
+  F2+B1+B2   TU2-48 m3 YORKNET/default status=stalled refusals=1 h=3.405116367213227e-07
+  F2+B1+B2   TU2-48 m3 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=3.405116367213227e-07
+  F2+B1+B2   TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.192976212914583e-07
+  F2+B1+B2   TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.192976212914583e-07
+  F2+B1+B2   TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F2+B1+B2   TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F2+B1+B2   TU2-48 m4 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=1187.1699999999928  *
+  F2+B1+B2   TU2-48 m4 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1187.1699999999928  *
+  F2+B1+B2   TU2-48 m4 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1187.1699999999928  *
+  F2+B1+B2   TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=294.16999999999837  *
+  F2+B1+B2   TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999837  *
+  F2+B1+B2   TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999837  *
+  F2+B1+B2   TU2-48 m5 NET3/default status=stalled refusals=1 h=615.1699999999942  *
+  F2+B1+B2   TU2-48 m5 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=1671.1699999999944  *
+  F2+B1+B2   TU2-48 m5 NET3/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=615.1699999999942  *
+  F2+B1+B2   TU2-48 m5 NET3/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=615.1699999999942  *
+  F2+B1+B2   TU2-48 m5 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1671.1699999999944  *
+  F2+B1+B2   TU2-48 m5 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1671.1699999999944  *
+  F2+B1+B2   TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=294.16999999999416  *
+  F2+B1+B2   TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999416  *
+  F2+B1+B2   TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999416  *
+  F2+B1+B2   TU2-48 m5 SAWPATH/sqp-qn status=stalled refusals=1 h=0.0038533665103160507  *
+  F2+B1+B2   TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=0.0038533665103160507  *
+  F2+B1+B2   TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=0.0038533665103160507  *
+  F2+B1+B2   TU2-48 m5 YORKNET/default status=stalled refusals=1 h=8.671617115217973e-07
+  F2+B1+B2   TU2-48 m5 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=8.671617115217973e-07
+  F2+B1+B2   TU2-48 m5 YORKNET/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=1.3603270994424964e-05  *
+  F2+B1+B2: 83 refused rows listed (PILOT-62 rows carry no counters: not evaluable)
+  F2'+B1+B2  T+CAP      m0 CAP-238-01/ALLINITC/sqp-qn status=stalled refusals=1 h=2.38489628046068e-09
+  F2'+B1+B2  T+CAP      m1 CAP-238-01/BT12/default status=stalled refusals=1 h=0.3771157093495881  *
+  F2'+B1+B2  T+CAP      m5 CAP-238-01/BT8/sqp-qn status=stalled refusals=1 h=0.035810811259561155  *
+  F2'+B1+B2  T+CAP      m0 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618619  *
+  F2'+B1+B2  T+CAP      m3 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.1424454461868  *
+  F2'+B1+B2  T+CAP      m4 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618593  *
+  F2'+B1+B2  T+CAP      m5 CAP-238-01/CRESC100/default status=stalled refusals=1 h=67.14244544618484  *
+  F2'+B1+B2  T+CAP      m0 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=3.907985046680551e-14
+  F2'+B1+B2  T+CAP      m5 CAP-238-01/CRESC50/sqp-qn status=stalled refusals=1 h=9.325873406851315e-15
+  F2'+B1+B2  T+CAP      m0 CAP-238-01/MESH/default status=stalled refusals=1 h=1.2536702206172153e-10
+  F2'+B1+B2  T+CAP      m1 CAP-238-01/MESH/default status=stalled refusals=1 h=4.440892098500626e-16
+  F2'+B1+B2  T+CAP      m5 CAP-238-01/MESH/default status=stalled refusals=1 h=5.784780804032927e-07
+  F2'+B1+B2  T+CAP      m1 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=2.245580982443233e-08
+  F2'+B1+B2  T+CAP      m2 CAP-238-01/MSS1/sqp-qn status=stalled refusals=1 h=5.2139801129939164e-08
+  F2'+B1+B2  T+CAP      m1 CAP-238-01/SPANHYD/default status=stalled refusals=1 h=4.791975243279012e-07
+  F2'+B1+B2  T+CAP      m0 CAP-238-1/MESH/default status=stalled refusals=1 h=1.953454454220376e-07
+  F2'+B1+B2  T+CAP      m1 CAP-238-1/MESH/default status=stalled refusals=1 h=1.9548420806432407e-07
+  F2'+B1+B2  T+CAP      m0 CAP-238-1/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F2'+B1+B2  T+CAP      m1 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2'+B1+B2  T+CAP      m2 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2'+B1+B2  T+CAP      m3 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2'+B1+B2  T+CAP      m4 TRAIN-238/ALLINITC/sqp-qn status=stalled refusals=1 h=0
+  F2'+B1+B2  T+CAP      m1 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993481597803111e-10
+  F2'+B1+B2  T+CAP      m4 TRAIN-238/CRESC50/default status=stalled refusals=1 h=9.993392779961141e-10
+  F2'+B1+B2  T+CAP      m0 TRAIN-238/MSS1/sqp-qn status=stalled refusals=1 h=1.590549365944869e-08
+  F2'+B1+B2  T+CAP      m1 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.868335731269326e-07
+  F2'+B1+B2  T+CAP      m2 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=4.831690603168681e-13
+  F2'+B1+B2  T+CAP      m4 TRAIN-238/SPANHYD/default status=stalled refusals=1 h=6.115396899986081e-08
+  F2'+B1+B2  NLP-46     m0 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=2.5750559867677832e-11
+  F2'+B1+B2  NLP-46     m1 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=2.095956601319795e-09
+  F2'+B1+B2  NLP-46     m2 NLP-46/MSS2/sqp-qn status=stalled refusals=1 h=1.0185801938951813e-08
+  F2'+B1+B2  NLP-46     m1 NLP-46/SAWPATH/sqp-qn status=stalled refusals=1 h=0.00028335013449527985  *
+  F2'+B1+B2  NLP-46     m0 NLP-46/YORKNET/default status=stalled refusals=1 h=2.871803392061851e-07
+  F2'+B1+B2  NLP-46     m2 NLP-46/YORKNET/default status=stalled refusals=1 h=6.3317677483575e-07
+  F2'+B1+B2  TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=582.1700000000002  *
+  F2'+B1+B2  TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=582.1700000000002  *
+  F2'+B1+B2  TU2-48 m0 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=582.1700000000002  *
+  F2'+B1+B2  TU2-48 m0 YORKNET/default status=stalled refusals=1 h=2.871803392061851e-07
+  F2'+B1+B2  TU2-48 m0 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=6.17153172620437e-07
+  F2'+B1+B2  TU2-48 m1 BRITGAS/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=9.134429324042515e-13
+  F2'+B1+B2  TU2-48 m1 BRITGAS/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=9.134429324042515e-13
+  F2'+B1+B2  TU2-48 m1 BRITGAS/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=9.134429324042515e-13
+  F2'+B1+B2  TU2-48 m1 BRITGAS/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=9.134429324042515e-13
+  F2'+B1+B2  TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=443.32675983084005  *
+  F2'+B1+B2  TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=443.32675983084005  *
+  F2'+B1+B2  TU2-48 m1 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=443.32675983084005  *
+  F2'+B1+B2  TU2-48 m1 SAWPATH/sqp-qn status=stalled refusals=1 h=0.00028335013449527985  *
+  F2'+B1+B2  TU2-48 m1 SAWPATH/sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=0.00028335013449527985  *
+  F2'+B1+B2  TU2-48 m1 SAWPATH/sqp-qn+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=0.00028335013449527985  *
+  F2'+B1+B2  TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=7.672542288295853e-07
+  F2'+B1+B2  TU2-48 m1 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=7.672542288295853e-07
+  F2'+B1+B2  TU2-48 m2 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=869.1699999999978  *
+  F2'+B1+B2  TU2-48 m2 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999978  *
+  F2'+B1+B2  TU2-48 m2 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999978  *
+  F2'+B1+B2  TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=550.1699999999977  *
+  F2'+B1+B2  TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=550.1699999999977  *
+  F2'+B1+B2  TU2-48 m2 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=550.1699999999977  *
+  F2'+B1+B2  TU2-48 m2 YORKNET/default status=stalled refusals=1 h=6.3317677483575e-07
+  F2'+B1+B2  TU2-48 m2 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=6.3317677483575e-07
+  F2'+B1+B2  TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.78463994355995e-07
+  F2'+B1+B2  TU2-48 m2 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.78463994355995e-07
+  F2'+B1+B2  TU2-48 m3 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=869.1699999999976  *
+  F2'+B1+B2  TU2-48 m3 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999976  *
+  F2'+B1+B2  TU2-48 m3 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=869.1699999999976  *
+  F2'+B1+B2  TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=614.1699999999977  *
+  F2'+B1+B2  TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=614.1699999999977  *
+  F2'+B1+B2  TU2-48 m3 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=614.1699999999977  *
+  F2'+B1+B2  TU2-48 m3 YORKNET/default status=stalled refusals=1 h=3.405116367213227e-07
+  F2'+B1+B2  TU2-48 m3 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=3.405116367213227e-07
+  F2'+B1+B2  TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=4.192976212914583e-07
+  F2'+B1+B2  TU2-48 m3 YORKNET/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=4.192976212914583e-07
+  F2'+B1+B2  TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F2'+B1+B2  TU2-48 m3 YORKNET/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=4.192976212914583e-07
+  F2'+B1+B2  TU2-48 m4 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=1187.1699999999928  *
+  F2'+B1+B2  TU2-48 m4 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1187.1699999999928  *
+  F2'+B1+B2  TU2-48 m4 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1187.1699999999928  *
+  F2'+B1+B2  TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=294.16999999999837  *
+  F2'+B1+B2  TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999837  *
+  F2'+B1+B2  TU2-48 m4 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999837  *
+  F2'+B1+B2  TU2-48 m5 NET3/default status=stalled refusals=1 h=615.1699999999942  *
+  F2'+B1+B2  TU2-48 m5 NET3/default+advanced.second_order_correction=false status=stalled refusals=1 h=1671.1699999999944  *
+  F2'+B1+B2  TU2-48 m5 NET3/default+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=615.1699999999942  *
+  F2'+B1+B2  TU2-48 m5 NET3/default+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=615.1699999999942  *
+  F2'+B1+B2  TU2-48 m5 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1671.1699999999944  *
+  F2'+B1+B2  TU2-48 m5 NET3/default+advanced.second_order_correction=false+advanced.trus status=stalled refusals=1 h=1671.1699999999944  *
+  F2'+B1+B2  TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=294.16999999999416  *
+  F2'+B1+B2  TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999416  *
+  F2'+B1+B2  TU2-48 m5 NET3/sqp-qn+advanced.second_order_correction=false+advanced.trust status=stalled refusals=1 h=294.16999999999416  *
+  F2'+B1+B2  TU2-48 m5 SAWPATH/sqp-qn status=stalled refusals=1 h=0.0038533665103160507  *
+  F2'+B1+B2  TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep status=stalled refusals=1 h=0.0038533665103160507  *
+  F2'+B1+B2  TU2-48 m5 SAWPATH/sqp-qn+advanced.trust_region_growth=kAnyAccepted status=stalled refusals=1 h=0.0038533665103160507  *
+  F2'+B1+B2  TU2-48 m5 YORKNET/default status=stalled refusals=1 h=8.671617115217973e-07
+  F2'+B1+B2  TU2-48 m5 YORKNET/default+advanced.second_order_correction=false status=stalled refusals=1 h=8.671617115217973e-07
+  F2'+B1+B2  TU2-48 m5 YORKNET/sqp-qn+advanced.second_order_correction=false status=stalled refusals=1 h=1.3603270994424964e-05  *
+  F2'+B1+B2: 94 refused rows listed (PILOT-62 rows carry no counters: not evaluable)

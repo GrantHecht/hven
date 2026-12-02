@@ -1,0 +1,10 @@
+CUTS F2'+B1+B2 NLP-46 members=3: 7 rows with restoration_budget_cuts>=1 over 4 distinct names (B2 is a measured default only if it binds on >= 3 distinct names)
+  corpus       set/problem              base           member           status            cuts factorizations    resto_facts
+  NLP-46       nlp/BRITGAS              default        F2'+B1+B2        stalled              1          27096          24417
+  NLP-46       nlp/NET3                 default        F2'+B1+B2        stalled              1          20647          20096
+  NLP-46       nlp/SAWPATH              sqp-qn         F2'+B1+B2        stalled              1          20137          20054
+  NLP-46       nlp/NET3                 default        F2'+B1+B2@x1     stalled              1          20950          20172
+  NLP-46       nlp/SAWPATH              sqp-qn         F2'+B1+B2@x1     stalled              1          24262          24138
+  NLP-46       nlp/YORKNET              sqp-qn         F2'+B1+B2@x1     stalled              1          26031          25418
+  NLP-46       nlp/SAWPATH              sqp-qn         F2'+B1+B2@x2     stalled              1          26591          26448
+  names: nlp/BRITGAS nlp/NET3 nlp/SAWPATH nlp/YORKNET

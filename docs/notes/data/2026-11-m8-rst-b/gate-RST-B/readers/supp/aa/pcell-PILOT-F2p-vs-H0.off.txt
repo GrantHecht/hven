@@ -1,0 +1,2 @@
+PCELL PILOT-62 F2' vs H0 strict: robust_losses=0 robust_gains=0 sum_p 18.500 -> 18.333 sigma_p_ok=True
+PCELL PILOT-62 F2' vs H0 optacc: robust_losses=0 robust_gains=0 sum_p 29.333 -> 28.833 sigma_p_ok=True

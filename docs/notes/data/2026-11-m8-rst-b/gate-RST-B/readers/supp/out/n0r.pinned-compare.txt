@@ -1,0 +1,56 @@
+N0R TRAIN-238 member 0: compared=238 differences=0 missing=0 not_reached_set_aside=0
+N0R CAP-238-1 member 0: compared=238 differences=0 missing=0 not_reached_set_aside=0
+N0R CAP-238-01 member 0: compared=238 differences=0 missing=0 not_reached_set_aside=0
+N0R NLP-46 member 0: compared=46 differences=0 missing=0 not_reached_set_aside=0
+N0R TU2-48 member 0: compared=48 differences=48 missing=0 not_reached_set_aside=0
+  DIFF ('BRITGAS', 'default'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'default+advanced.second_order_correction=false'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'sqp-qn'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'default'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'default+advanced.second_order_correction=false'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'sqp-qn'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 1 != ; restoration_refusal_feasibility 582.1700000000002 != 
+  DIFF ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 1 != ; restoration_refusal_feasibility 582.1700000000002 != 
+  DIFF ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 1 != ; restoration_refusal_feasibility 582.1700000000002 != 
+  DIFF ('NET3', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('NET3', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'default'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'default+advanced.second_order_correction=false'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'sqp-qn'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 1 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'default'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'default+advanced.second_order_correction=false'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 1 != ; restoration_refusal_feasibility 6.17153172620437e-07 != 
+  DIFF ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'sqp-qn'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts 2 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 2 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 2 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+  DIFF ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 != ; restoration_no_accept_refusals 0 != ; restoration_refusal_feasibility null != 
+N0R PILOT-62 member 0: compared=62 differences=1 missing=0 not_reached_set_aside=0
+  DIFF ('YORKNET', 'default+qp.working_set_algebra=kRefactorize'): factorizations 39229 != 50072; status stalled != numerical_error
+N0R VERDICT FAIL: 49 differences over 870 compared cells; 0 not-reached cells set aside; 0 corpora without rows

@@ -1,0 +1,145 @@
+NLEG N0 TRAIN-238 m0: selected=238 differences=3 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MSS1', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 TRAIN-238 m1: selected=238 differences=5 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'CRESC50', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 TRAIN-238 m2: selected=238 differences=4 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 TRAIN-238 m3: selected=238 differences=2 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 TRAIN-238 m4: selected=238 differences=4 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'CRESC50', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 TRAIN-238 m5: selected=238 differences=1 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-1 m0: selected=238 differences=3 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MESH', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-1 m1: selected=238 differences=3 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MESH', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-1 m2: selected=238 differences=3 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MESH', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-1 m3: selected=238 differences=2 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MESH', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-1 m4: selected=238 differences=1 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-1 m5: selected=238 differences=1 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-01 m0: selected=238 differences=5 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'CRESC100', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'CRESC50', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'MESH', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-01 m1: selected=238 differences=5 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'BT12', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MESH', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-01 m2: selected=238 differences=2 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MSS1', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-01 m3: selected=238 differences=3 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'CRESC100', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'MSS1', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-01 m4: selected=238 differences=2 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'CRESC100', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 CAP-238-01 m5: selected=238 differences=5 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'BT8', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'CRESC100', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'CRESC50', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'MESH', 'default'): status numerical_error != stalled
+  DIFF ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 NLP-46 m0: selected=46 differences=1 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MSS2', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 NLP-46 m1: selected=46 differences=0 relabels=0 missing=0 | complement=0 movers=0
+NLEG N0 NLP-46 m2: selected=46 differences=2 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('cutest', 'MSS2', 'sqp-qn'): status numerical_error != stalled
+  DIFF ('cutest', 'YORKNET', 'default'): status numerical_error != stalled
+NLEG N0 TU2-48 m0: selected=8 differences=8 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): restoration_factorizations  != 30090; restoration_unproductive_entries  != 0
+  DIFF ('BRITGAS', 'sqp-qn'): restoration_factorizations  != 1670; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'default'): restoration_factorizations  != 34034; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'sqp-qn'): restoration_factorizations  != 21161; restoration_unproductive_entries  != 1; status numerical_error != stalled
+  DIFF ('SAWPATH', 'default'): restoration_factorizations  != 0; restoration_unproductive_entries  != 0
+  DIFF ('SAWPATH', 'sqp-qn'): restoration_factorizations  != 82195; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'default'): restoration_factorizations  != 13197; restoration_unproductive_entries  != 1
+  DIFF ('YORKNET', 'sqp-qn'): restoration_factorizations  != 73242; restoration_unproductive_entries  != 1; status numerical_error != stalled
+NLEG N0 TU2-48 m1: selected=8 differences=8 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): restoration_factorizations  != 40661; restoration_unproductive_entries  != 1; status numerical_error != stalled
+  DIFF ('BRITGAS', 'sqp-qn'): restoration_factorizations  != 1610; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'default'): restoration_factorizations  != 41306; restoration_unproductive_entries  != 1
+  DIFF ('NET3', 'sqp-qn'): restoration_factorizations  != 21000; restoration_unproductive_entries  != 1; status numerical_error != stalled
+  DIFF ('SAWPATH', 'default'): restoration_factorizations  != 0; restoration_unproductive_entries  != 0
+  DIFF ('SAWPATH', 'sqp-qn'): restoration_factorizations  != 23941; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'default'): restoration_factorizations  != 22549; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'sqp-qn'): restoration_factorizations  != 29193; restoration_unproductive_entries  != 1; status numerical_error != stalled
+NLEG N0 TU2-48 m2: selected=8 differences=7 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): restoration_factorizations  != 14208; restoration_unproductive_entries  != 1
+  DIFF ('BRITGAS', 'sqp-qn'): restoration_factorizations  != 1601; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'default'): restoration_factorizations  != 23582; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'sqp-qn'): restoration_factorizations  != 21299; restoration_unproductive_entries  != 1; status numerical_error != stalled
+  DIFF ('SAWPATH', 'default'): restoration_factorizations  != 0; restoration_unproductive_entries  != 0
+  DIFF ('SAWPATH', 'sqp-qn'): restoration_factorizations  != 13341; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'default'): restoration_factorizations  != 38554; restoration_unproductive_entries  != 0
+NLEG N0 TU2-48 m3: selected=8 differences=8 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): restoration_factorizations  != 21663; restoration_unproductive_entries  != 0
+  DIFF ('BRITGAS', 'sqp-qn'): restoration_factorizations  != 1613; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'default'): restoration_factorizations  != 31441; restoration_unproductive_entries  != 3
+  DIFF ('NET3', 'sqp-qn'): restoration_factorizations  != 21449; restoration_unproductive_entries  != 1; status numerical_error != stalled
+  DIFF ('SAWPATH', 'default'): restoration_factorizations  != 129434; restoration_unproductive_entries  != 0
+  DIFF ('SAWPATH', 'sqp-qn'): restoration_factorizations  != 25354; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'default'): restoration_factorizations  != 4727; restoration_unproductive_entries  != 1; status numerical_error != stalled
+  DIFF ('YORKNET', 'sqp-qn'): restoration_factorizations  != 52017; restoration_unproductive_entries  != 1; status numerical_error != stalled
+NLEG N0 TU2-48 m4: selected=8 differences=8 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): restoration_factorizations  != 22545; restoration_unproductive_entries  != 0
+  DIFF ('BRITGAS', 'sqp-qn'): restoration_factorizations  != 1612; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'default'): restoration_factorizations  != 22767; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'sqp-qn'): restoration_factorizations  != 23122; restoration_unproductive_entries  != 1
+  DIFF ('SAWPATH', 'default'): restoration_factorizations  != 115968; restoration_unproductive_entries  != 0
+  DIFF ('SAWPATH', 'sqp-qn'): restoration_factorizations  != 6801; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'default'): restoration_factorizations  != 5886; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'sqp-qn'): restoration_factorizations  != 92334; restoration_unproductive_entries  != 0
+NLEG N0 TU2-48 m5: selected=8 differences=8 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): restoration_factorizations  != 14103; restoration_unproductive_entries  != 0
+  DIFF ('BRITGAS', 'sqp-qn'): restoration_factorizations  != 1588; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'default'): restoration_factorizations  != 25754; restoration_unproductive_entries  != 0
+  DIFF ('NET3', 'sqp-qn'): restoration_factorizations  != 21101; restoration_unproductive_entries  != 1; status numerical_error != stalled
+  DIFF ('SAWPATH', 'default'): restoration_factorizations  != 0; restoration_unproductive_entries  != 0
+  DIFF ('SAWPATH', 'sqp-qn'): restoration_factorizations  != 22283; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'default'): restoration_factorizations  != 1534; restoration_unproductive_entries  != 0
+  DIFF ('YORKNET', 'sqp-qn'): restoration_factorizations  != 29258; restoration_unproductive_entries  != 1; status numerical_error != stalled
+NLEG N0 PILOT-62 m0: selected=10 differences=1 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('MSS2', 'sqp-qn'): status numerical_error != stalled
+NLEG N0 PILOT-62 m1: selected=10 differences=2 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): status numerical_error != stalled
+  DIFF ('YORKNET', 'default'): status numerical_error != stalled
+NLEG N0 PILOT-62 m2: selected=10 differences=1 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('YORKNET', 'default'): status numerical_error != stalled
+NLEG N0 PILOT-62 m3: selected=10 differences=1 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('YORKNET', 'default'): status numerical_error != stalled
+NLEG N0 PILOT-62 m4: selected=10 differences=2 relabels=0 missing=0 | complement=0 movers=0
+  DIFF ('BRITGAS', 'default'): status numerical_error != stalled
+  DIFF ('YORKNET', 'default'): status numerical_error != stalled
+NLEG N0 PILOT-62 m5: selected=10 differences=0 relabels=0 missing=0 | complement=0 movers=0
+NLEG N0 VERDICT FAIL: 111 unexplained differences; 0 member-sets without rows; 0 not evaluable

@@ -1,0 +1,405 @@
+NLEG N1 TRAIN-238 m0: selected=198 differences=0 relabels=0 missing=0 | complement=40 movers=1 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 TRAIN-238 m1: selected=188 differences=0 relabels=1 missing=0 | complement=50 movers=2 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 21 -> 22; factorizations 5675 -> 5718; side.backend_solve_refine_border_refine 17415 -> 17851; side.backend_solve_refine_detector 34106 -> 34455
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 TRAIN-238 m2: selected=186 differences=0 relabels=1 missing=0 | complement=52 movers=2 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 17 -> 18; factorizations 4336 -> 4343; side.backend_solve_refine_border_refine 12951 -> 13023; side.backend_solve_refine_detector 22708 -> 22760
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 TRAIN-238 m3: selected=187 differences=0 relabels=1 missing=0 | complement=51 movers=1 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 16 -> 17; factorizations 5551 -> 5600; side.backend_solve_refine_border_refine 14433 -> 14773; side.backend_solve_refine_detector 37575 -> 37933
+NLEG N1 TRAIN-238 m4: selected=184 differences=0 relabels=1 missing=0 | complement=54 movers=1 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 15 -> 16; factorizations 3671 -> 3691; side.backend_solve_refine_border_refine 10475 -> 10595; side.backend_solve_refine_detector 32439 -> 32707
+NLEG N1 TRAIN-238 m5: selected=188 differences=0 relabels=1 missing=0 | complement=50 movers=1 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): factorizations 2543 -> 2547; side.backend_solve_refine_border_refine 10226 -> 10306; side.backend_solve_refine_detector 14667 -> 14735; side.backend_solve_refine_ordinary 13901 -> 13967
+NLEG N1 CAP-238-1 m0: selected=198 differences=0 relabels=0 missing=0 | complement=40 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1491 -> 1513; iterations 78 -> 79
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-1 m1: selected=189 differences=0 relabels=1 missing=0 | complement=49 movers=3 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 21 -> 22; factorizations 5667 -> 5710; side.backend_solve_refine_border_refine 17427 -> 17863; side.backend_solve_refine_detector 34096 -> 34445
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1494 -> 1516; iterations 78 -> 79
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-1 m2: selected=189 differences=0 relabels=1 missing=0 | complement=49 movers=3 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 92 -> 93; eval_g 134 -> 135; factorizations 1449 -> 1473; iterations 67 -> 68
+  MOVER ('cutest', 'MESH', 'default'): eval_f 71 -> 75; eval_g 125 -> 137; eval_hess 95 -> 102; eval_jac 110 -> 120
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-1 m3: selected=188 differences=0 relabels=1 missing=0 | complement=50 movers=2 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 16 -> 17; factorizations 5545 -> 5594; side.backend_solve_refine_border_refine 14457 -> 14797; side.backend_solve_refine_detector 37603 -> 37961
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 113 -> 114; eval_g 155 -> 156; factorizations 1462 -> 1486; iterations 78 -> 79
+NLEG N1 CAP-238-1 m4: selected=186 differences=0 relabels=1 missing=0 | complement=52 movers=2 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 15 -> 16; factorizations 3666 -> 3686; side.backend_solve_refine_border_refine 10455 -> 10575; side.backend_solve_refine_detector 32427 -> 32695
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1492 -> 1514; iterations 78 -> 79
+NLEG N1 CAP-238-1 m5: selected=190 differences=0 relabels=1 missing=0 | complement=48 movers=2 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): factorizations 2533 -> 2537; side.backend_solve_refine_border_refine 10226 -> 10306; side.backend_solve_refine_detector 14667 -> 14735; side.backend_solve_refine_ordinary 13901 -> 13967
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1488 -> 1510; iterations 78 -> 79
+NLEG N1 CAP-238-01 m0: selected=201 differences=0 relabels=0 missing=0 | complement=37 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'DEMBO7', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'MESH', 'default'): eval_g 97 -> 98; factorizations 2288 -> 2330; side.backend_solve_refine_border_refine 4312 -> 4352; side.backend_solve_refine_detector 3120 -> 3236
+NLEG N1 CAP-238-01 m1: selected=187 differences=0 relabels=1 missing=0 | complement=51 movers=2 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'MESH', 'default'): eval_f 81 -> 83; eval_g 107 -> 109; factorizations 4440 -> 4449; iterations 75 -> 77
+  MOVER ('cutest', 'MSS1', 'default'): side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-01 m2: selected=187 differences=0 relabels=1 missing=0 | complement=51 movers=1 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'CRESC50', 'sqp-qn'): eval_g 446 -> 447; factorizations 1108 -> 1110; side.backend_solve_rhs_border_refine 5180 -> 5198; side.backend_solve_rhs_detector 8995 -> 9023
+NLEG N1 CAP-238-01 m3: selected=190 differences=0 relabels=1 missing=0 | complement=48 movers=1 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'DEMBO7', 'sqp-qn'): side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-01 m4: selected=186 differences=0 relabels=1 missing=0 | complement=52 movers=1 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'DEMBO7', 'sqp-qn'): eval_f 55 -> 56; eval_g 76 -> 77; factorizations 3365 -> 3371; iterations 54 -> 55
+NLEG N1 CAP-238-01 m5: selected=188 differences=0 relabels=1 missing=0 | complement=50 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 -> 0
+NLEG N1 NLP-46 m0: selected=17 differences=0 relabels=1 missing=0 | complement=19 movers=1 | not_reached=10 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ACOPR118', 'sqp-qn'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'YORKNET', 'sqp-qn'): eval_g 75 -> 76; factorizations 18809 -> 18842; side.backend_solve_refine_detector 35665 -> 35613; side.backend_solve_refine_ordinary 82408 -> 82554
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+NLEG N1 NLP-46 m1: selected=14 differences=0 relabels=1 missing=0 | complement=21 movers=2 | not_reached=11 cell_not_evaluable=0
+  RELABEL(f3) ('cutest', 'ACOPR118', 'sqp-qn'): side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'MSS2', 'sqp-qn'): factorizations 21901 -> 21902; iterations 115 -> 116; status stalled -> numerical_error; side.backend_solve_refine_border_refine 4274 -> 4382
+  MOVER ('cutest', 'READING6', 'sqp-qn'): eval_g 55 -> 56; factorizations 747 -> 737; side.backend_solve_refine_border_refine 8844 -> 9204; side.backend_solve_refine_detector 45658 -> 48464
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'YORKNET', 'sqp-qn'): base arm
+NLEG N1 NLP-46 m2: selected=14 differences=0 relabels=0 missing=0 | complement=20 movers=1 | not_reached=12 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS2', 'sqp-qn'): eval_f 146 -> 147; eval_g 164 -> 165; factorizations 40011 -> 40012; iterations 108 -> 109
+  NOT-REACHED ('cutest', 'ACOPR118', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'BRITGAS', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+NLEG N1 TU2-48 m0: selected=0 differences=0 relabels=0 missing=0 | complement=29 movers=29 | not_reached=0 cell_not_evaluable=19
+  MOVER ('BRITGAS', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 6.17153172620437e-07
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn'): factorizations 18809 -> 18842; harness_qpsum_zero_motion_exhausted 3 -> 4; qp_retry_rung_regularization 0 -> 1; restoration_budget_cuts  -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 0.00021852539399870068
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 18809 -> 18842; harness_qpsum_zero_motion_exhausted 3 -> 4; qp_retry_rung_regularization 0 -> 1; restoration_budget_cuts  -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 18809 -> 18842; harness_qpsum_zero_motion_exhausted 3 -> 4; qp_retry_rung_regularization 0 -> 1; restoration_budget_cuts  -> 0
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+NLEG N1 TU2-48 m1: selected=0 differences=0 relabels=0 missing=0 | complement=26 movers=26 | not_reached=2 cell_not_evaluable=20
+  MOVER ('BRITGAS', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 9.134429324042515e-13
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 9.134429324042515e-13
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 9.134429324042515e-13
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 9.134429324042515e-13
+  MOVER ('NET3', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 23.569900981601045
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 23.569900981601045
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 23.569900981601045
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): base arm
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): base arm
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+NLEG N1 TU2-48 m2: selected=0 differences=0 relabels=0 missing=0 | complement=25 movers=25 | not_reached=3 cell_not_evaluable=20
+  MOVER ('BRITGAS', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 6.3317677483575e-07
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 6.3317677483575e-07
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): base arm
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): base arm
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): base arm
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+NLEG N1 TU2-48 m3: selected=0 differences=0 relabels=0 missing=0 | complement=27 movers=27 | not_reached=0 cell_not_evaluable=21
+  MOVER ('BRITGAS', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 1.011621003272012e-05
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 1.011621003272012e-05
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 1.011621003272012e-05
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 0.7727129747648066
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 0.7727129747648066
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 0.7727129747648066
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+NLEG N1 TU2-48 m4: selected=0 differences=0 relabels=0 missing=0 | complement=32 movers=32 | not_reached=0 cell_not_evaluable=16
+  MOVER ('BRITGAS', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false'): factorizations 53631 -> 36763; harness_qpsum_zero_motion_exhausted 3 -> 2; major_iters 81 -> 24; restoration_budget_cuts  -> 0
+  MOVER ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): factorizations 99649 -> 99533; harness_qpsum_zero_motion_exhausted 3 -> 2; major_iters 75 -> 74; qp_retry_rung_regularization 0 -> 1
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 119893 -> 119778; harness_qpsum_zero_motion_exhausted 4 -> 3; qp_retry_rung_regularization 0 -> 1; restoration_budget_cuts  -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 95622 -> 95507; harness_qpsum_zero_motion_exhausted 3 -> 2; qp_retry_rung_regularization 0 -> 1; restoration_budget_cuts  -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+NLEG N1 TU2-48 m5: selected=0 differences=0 relabels=0 missing=0 | complement=23 movers=23 | not_reached=0 cell_not_evaluable=25
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 7.628507568733767e-05
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 7.628507568733767e-05
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 7.628507568733767e-05
+  MOVER ('SAWPATH', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 0.0029309311357581963
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 0.0029309311357581963
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 0.0029309311357581963
+  MOVER ('YORKNET', 'sqp-qn'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 23.569900981108002
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 23.569900981108002
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 1; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> 23.569900981108002
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts  -> 0; restoration_no_accept_refusals  -> 0; restoration_no_progress_requests  -> 0; restoration_refusal_feasibility  -> null
+  CELL-NOT-EVALUABLE ('BRITGAS', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('BRITGAS', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('NET3', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): selection column nonfinite_step_rollbacks absent from a row that ran
+  CELL-NOT-EVALUABLE ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): selection column nonfinite_step_rollbacks absent from a row that ran
+NLEG N1 PILOT-62 m0: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N1 PILOT-62 m1: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N1 PILOT-62 m2: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N1 PILOT-62 m3: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N1 PILOT-62 m4: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N1 PILOT-62 m5: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG-SUPP N1 VERDICT INCOMPLETE: 0 unexplained differences; 17 listed relabels; 3455 selected cells compared; 38 not-reached cells set aside (never compared, never zero-filled); 121 cells and 6 member-sets not evaluable (selection column absent); 0 member-sets without rows

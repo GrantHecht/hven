@@ -1,0 +1,4 @@
+problem,label,rc,status,outcome,factorizations,certified,major_iters,restoration_entries,restoration_iters,restoration_factorizations,restoration_unproductive_entries,restoration_no_progress_requests,restoration_budget_cuts,restoration_no_accept_refusals,restoration_refusal_feasibility,harness_qpsum_zero_motion_exhausted,qp_retry_rung_regularization,sqp_feasibility
+YORKNET,sqp-qn+advanced.second_order_correction=false+ens_member=x2+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=2,KILL,,kill,,,,,,,,,,,,,,
+YORKNET,sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted+ens_member=x2+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=2,KILL,,kill,,,,,,,,,,,,,,
+YORKNET,sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep+ens_member=x2+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=2,KILL,,kill,,,,,,,,,,,,,,

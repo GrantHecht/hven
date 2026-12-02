@@ -1,0 +1,16 @@
+STABILITY-COUNTS base: stable-solved 508 cells / 97 names; sum p(1-p) 7.750; always-solved 587, LA spread median 1.000 max 848.000
+STABILITY-COUNTS arm: stable-solved 508 cells / 97 names; sum p(1-p) 7.944; always-solved 587, LA spread median 1.000 max 848.000
+STABILITY-COUNTS base-tr: stable-solved 585 cells / 105 names; sum p(1-p) 1.417; always-solved 625, LA spread median 1.000 max 13.176
+STABILITY-NULL H0 split halves (R-only: the base's own x0 members; each half is n=3, an approximation of the n=6 ensemble): 10 splits, floor=2 (max over splits of max(|net|, lost) by name)
+  split 012|345: names lost=0 gained=2 net=+2; cells lost=14 gained=24 net=+10
+  split 013|245: names lost=0 gained=2 net=+2; cells lost=17 gained=20 net=+3
+  split 014|235: names lost=0 gained=2 net=+2; cells lost=15 gained=25 net=+10
+  split 015|234: names lost=0 gained=2 net=+2; cells lost=13 gained=25 net=+12
+  split 023|145: names lost=1 gained=0 net=-1; cells lost=16 gained=18 net=+2  lost: HS33
+  split 024|135: names lost=0 gained=0 net=+0; cells lost=10 gained=26 net=+16
+  split 025|134: names lost=0 gained=0 net=+0; cells lost=7 gained=25 net=+18
+  split 034|125: names lost=0 gained=1 net=+1; cells lost=14 gained=21 net=+7
+  split 035|124: names lost=0 gained=0 net=+0; cells lost=11 gained=19 net=+8
+  split 045|123: names lost=0 gained=1 net=+1; cells lost=7 gained=27 net=+20
+STABILITY-REPORT x0-vs-tr (report only, not the floor): names lost=0 gained=8 net=+8; cells lost=3 gained=80; max(|net|, lost)=8
+STABILITY F+B1+B2 vs H0: PASS net=+0 floor=2; cells lost=0 gained=0 net=+0; lost= gained=

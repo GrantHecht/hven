@@ -1,0 +1,23 @@
+COF-FULL F2 vs F: NEUTRAL below=0 above=0 net_ok=3 minus=0 votes=3 null ratio band [0.7893, 1.2669] floor=3 (R-only: 3 baseline member pairs) median ratio=0.9997 median geomean=0.9890
+  seed 0: names=11 cells=11 net=+0 ratio=1.0005 geomean=1.0007 la_base=276961 la_arm=277089 not_reached=10
+  seed 1: names=12 cells=12 net=+1 ratio=0.9997 geomean=0.9890 la_base=279698 la_arm=279609 not_reached=11
+  seed 2: names=11 cells=11 net=+1 ratio=0.9225 geomean=0.9397 la_base=347248 la_arm=320352 not_reached=12
+COF-CONTRIB F2 vs F: each NAME's share of the BASE's summed factorizations on cells unsolved in both (infeasible counts as unsolved), per seed, max over seeds, pooled over seeds; sorted by pooled base share
+  name                          s0      s1      s2      max   pooled arm_pool
+  nlp/STEENBRC              0.2451  0.2391  0.2094   0.2451   0.2295   0.2365
+  nlp/STEENBRG              0.2017  0.2461  0.1777   0.2461   0.2062   0.2125
+  nlp/YORKNET               0.1854  0.1003  0.2322   0.2322   0.1770   0.1519
+  nlp/STEENBRE              0.1206  0.1179  0.0993   0.1206   0.1116   0.1150
+  nlp/MSS2                  0.0275  0.0783  0.1152   0.1152   0.0769   0.0793
+  nlp/STEENBRD              0.0788  0.0782  0.0617   0.0788   0.0720   0.0742
+  nlp/STEENBRB              0.0663  0.0654  0.0528   0.0663   0.0608   0.0627
+  nlp/NET3                  0.0520  0.0503  0.0393   0.0520   0.0466   0.0480
+  nlp/READING6              0.0000  0.0164  0.0124   0.0164   0.0098   0.0100
+  nlp/ACOPR118              0.0197  0.0024  0.0000   0.0197   0.0068   0.0070
+  nlp/ACOPR57               0.0030  0.0057  0.0000   0.0057   0.0027   0.0027
+COF-CUT removed the largest pooled base contributor nlp/STEENBRC (null band and ratios recomputed without it)
+COF-CUT F2 vs F: NEUTRAL below=0 above=0 net_ok=3 minus=0 votes=3 null ratio band [0.7505, 1.3324] floor=3 (R-only: 3 baseline member pairs) median ratio=0.9996 median geomean=0.9880
+  seed 0: names=10 cells=10 net=+0 ratio=1.0006 geomean=1.0007 la_base=209091 la_arm=209219 not_reached=10
+  seed 1: names=11 cells=11 net=+1 ratio=0.9996 geomean=0.9880 la_base=212819 la_arm=212730 not_reached=11
+  seed 2: names=10 cells=10 net=+1 ratio=0.9020 geomean=0.9339 la_base=274535 la_arm=247639 not_reached=12
+COF F2 vs F: NEUTRAL (full NEUTRAL; without nlp/STEENBRC: NEUTRAL)

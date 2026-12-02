@@ -1,0 +1,247 @@
+NLEG N0 TRAIN-238 m0: selected=238 differences=0 relabels=3 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(noprog) ('cutest', 'MSS1', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'MSS1', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 TRAIN-238 m1: selected=238 differences=0 relabels=5 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'CRESC50', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'MSS1', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'SPANHYD', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 TRAIN-238 m2: selected=238 differences=0 relabels=4 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'MSS1', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'SPANHYD', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 TRAIN-238 m3: selected=238 differences=0 relabels=2 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 TRAIN-238 m4: selected=238 differences=0 relabels=4 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'CRESC50', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 TRAIN-238 m5: selected=238 differences=0 relabels=1 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-1 m0: selected=238 differences=0 relabels=3 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'MESH', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'MSS1', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-1 m1: selected=238 differences=0 relabels=3 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'MESH', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'MSS1', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-1 m2: selected=238 differences=0 relabels=3 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'MESH', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'MSS1', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-1 m3: selected=238 differences=0 relabels=2 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(noprog) ('cutest', 'MESH', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-1 m4: selected=238 differences=0 relabels=1 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-1 m5: selected=238 differences=0 relabels=1 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-01 m0: selected=238 differences=0 relabels=5 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'ALLINITC', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'CRESC100', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'CRESC50', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'MESH', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-01 m1: selected=238 differences=0 relabels=5 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'BT12', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'MESH', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'MSS1', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'SPANHYD', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-01 m2: selected=238 differences=0 relabels=2 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'MSS1', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-01 m3: selected=238 differences=0 relabels=3 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'CRESC100', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'MSS1', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-01 m4: selected=238 differences=0 relabels=2 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'CRESC100', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 CAP-238-01 m5: selected=238 differences=0 relabels=5 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'BT8', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'CRESC100', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'CRESC50', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'MESH', 'default'): status numerical_error -> stalled
+  RELABEL(noprog) ('cutest', 'SPANHYD', 'sqp-qn'): status numerical_error -> stalled
+NLEG N0 NLP-46 m0: selected=36 differences=0 relabels=1 missing=0 | complement=0 movers=0 | not_reached=10 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'MSS2', 'sqp-qn'): status numerical_error -> stalled
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+NLEG N0 NLP-46 m1: selected=35 differences=0 relabels=0 missing=0 | complement=0 movers=0 | not_reached=11 cell_not_evaluable=0
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'YORKNET', 'sqp-qn'): base arm
+NLEG N0 NLP-46 m2: selected=34 differences=0 relabels=2 missing=0 | complement=0 movers=0 | not_reached=12 cell_not_evaluable=0
+  RELABEL(status-only) ('cutest', 'MSS2', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('cutest', 'YORKNET', 'default'): status numerical_error -> stalled
+  NOT-REACHED ('cutest', 'ACOPR118', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'BRITGAS', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+NLEG N0 TU2-48 m0: selected=48 differences=0 relabels=5 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+NLEG N0 TU2-48 m1: selected=46 differences=0 relabels=12 missing=0 | complement=0 movers=0 | not_reached=2 cell_not_evaluable=0
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): base arm
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): base arm
+NLEG N0 TU2-48 m2: selected=45 differences=0 relabels=7 missing=0 | complement=0 movers=0 | not_reached=3 cell_not_evaluable=0
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): base arm
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): base arm
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): base arm
+NLEG N0 TU2-48 m3: selected=48 differences=0 relabels=12 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+NLEG N0 TU2-48 m4: selected=48 differences=0 relabels=0 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+NLEG N0 TU2-48 m5: selected=48 differences=0 relabels=11 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('SAWPATH', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+NLEG N0 PILOT-62 m0: selected=62 differences=0 relabels=12 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-6'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-6+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+NLEG N0 PILOT-62 m1: selected=62 differences=0 relabels=13 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('BRITGAS', 'default+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-6'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+NLEG N0 PILOT-62 m2: selected=62 differences=0 relabels=16 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('MSS2', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-10+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-6'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-6+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+NLEG N0 PILOT-62 m3: selected=62 differences=0 relabels=11 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('MSS2', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-10'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-10+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+NLEG N0 PILOT-62 m4: selected=62 differences=0 relabels=7 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('BRITGAS', 'default+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-10+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-6+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+NLEG N0 PILOT-62 m5: selected=62 differences=0 relabels=12 missing=0 | complement=0 movers=0 | not_reached=0 cell_not_evaluable=0
+  RELABEL(status-only) ('MSS2', 'sqp-qn'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('MSS2', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-10+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted+qp.working_set_algebra=kRefactorize'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.adaptive_dual_regularization_max=1e-6'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kAnyAccepted'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.elastic_rung_engine=kTier+advanced.trust_region_growth=kRatioOrFeasibilityStep'): status numerical_error -> stalled
+  RELABEL(status-only) ('YORKNET', 'default+advanced.second_order_correction=false'): status numerical_error -> stalled
+NLEG-SUPP N0 VERDICT PASS: 0 unexplained differences; 175 listed relabels; 5044 selected cells compared; 38 not-reached cells set aside (never compared, never zero-filled); 0 cells and 0 member-sets not evaluable (selection column absent); 0 member-sets without rows

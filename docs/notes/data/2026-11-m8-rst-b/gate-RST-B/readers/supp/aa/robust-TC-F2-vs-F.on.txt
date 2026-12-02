@@ -1,0 +1,12 @@
+ROBUST-NR-EXCLUDED F2 vs base F TRAIN-238,CAP-238-1,CAP-238-01 members=6 cells=714 of 714 (cells with a not-reached member row in the base or the arm are left out, never counted): robust_losses=0 cells / 0 names robust_gains=1 cells / 1 names sigma_p_ok=True (loss: base p>=5/6 and arm p<=1/2; gain mirrored; sum p(arm) >= sum p(base) - 0.5)
+  GAINED CAP-238-01/sd/DEMBO7/sqp-qn p 1/2 -> 5/6
+  SUMP cap01-q        cells=119 sum_p 100.833 -> 101.167 ok=True
+  SUMP cap01-x        cells=119 sum_p 100.833 -> 100.833 ok=True
+  SUMP cap1-q         cells=119 sum_p 101.667 -> 101.667 ok=True
+  SUMP cap1-x         cells=119 sum_p 100.333 -> 100.333 ok=True
+  SUMP hs-q           cells=22 sum_p 22.000 -> 22.000 ok=True
+  SUMP hs-x           cells=22 sum_p 22.000 -> 22.000 ok=True
+  SUMP sd-q           cells=97 sum_p 80.000 -> 80.000 ok=True
+  SUMP sd-x           cells=97 sum_p 79.500 -> 79.500 ok=True
+  SUMP POOLED         cells=714 sum_p 607.167 -> 607.500 ok=True
+  NR-EXCLUDED cells: 0

@@ -1,0 +1,78 @@
+NLEG N1 TRAIN-238 m0: selected=198 differences=0 relabels=0 missing=0 | complement=40 movers=1
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 TRAIN-238 m1: selected=188 differences=1 relabels=0 missing=0 | complement=50 movers=2
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 21 -> 22; factorizations 5675 -> 5718; side.backend_solve_refine_border_refine 17415 -> 17851; side.backend_solve_refine_detector 34106 -> 34455
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 TRAIN-238 m2: selected=186 differences=1 relabels=0 missing=0 | complement=52 movers=2
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 17 -> 18; factorizations 4336 -> 4343; side.backend_solve_refine_border_refine 12951 -> 13023; side.backend_solve_refine_detector 22708 -> 22760
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 TRAIN-238 m3: selected=187 differences=1 relabels=0 missing=0 | complement=51 movers=1
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 16 -> 17; factorizations 5551 -> 5600; side.backend_solve_refine_border_refine 14433 -> 14773; side.backend_solve_refine_detector 37575 -> 37933
+NLEG N1 TRAIN-238 m4: selected=184 differences=1 relabels=0 missing=0 | complement=54 movers=1
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 15 -> 16; factorizations 3671 -> 3691; side.backend_solve_refine_border_refine 10475 -> 10595; side.backend_solve_refine_detector 32439 -> 32707
+NLEG N1 TRAIN-238 m5: selected=188 differences=1 relabels=0 missing=0 | complement=50 movers=1
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): factorizations 2543 -> 2547; side.backend_solve_refine_border_refine 10226 -> 10306; side.backend_solve_refine_detector 14667 -> 14735; side.backend_solve_refine_ordinary 13901 -> 13967
+NLEG N1 CAP-238-1 m0: selected=198 differences=0 relabels=0 missing=0 | complement=40 movers=2
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1491 -> 1513; iterations 78 -> 79
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-1 m1: selected=189 differences=1 relabels=0 missing=0 | complement=49 movers=3
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 21 -> 22; factorizations 5667 -> 5710; side.backend_solve_refine_border_refine 17427 -> 17863; side.backend_solve_refine_detector 34096 -> 34445
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1494 -> 1516; iterations 78 -> 79
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-1 m2: selected=189 differences=1 relabels=0 missing=0 | complement=49 movers=3
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 92 -> 93; eval_g 134 -> 135; factorizations 1449 -> 1473; iterations 67 -> 68
+  MOVER ('cutest', 'MESH', 'default'): eval_f 71 -> 75; eval_g 125 -> 137; eval_hess 95 -> 102; eval_jac 110 -> 120
+  MOVER ('cutest', 'MESH', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-1 m3: selected=188 differences=1 relabels=0 missing=0 | complement=50 movers=2
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 16 -> 17; factorizations 5545 -> 5594; side.backend_solve_refine_border_refine 14457 -> 14797; side.backend_solve_refine_detector 37603 -> 37961
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 113 -> 114; eval_g 155 -> 156; factorizations 1462 -> 1486; iterations 78 -> 79
+NLEG N1 CAP-238-1 m4: selected=186 differences=1 relabels=0 missing=0 | complement=52 movers=2
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): eval_g 15 -> 16; factorizations 3666 -> 3686; side.backend_solve_refine_border_refine 10455 -> 10575; side.backend_solve_refine_detector 32427 -> 32695
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1492 -> 1514; iterations 78 -> 79
+NLEG N1 CAP-238-1 m5: selected=190 differences=1 relabels=0 missing=0 | complement=48 movers=2
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC100', 'sqp-qn'): factorizations 2533 -> 2537; side.backend_solve_refine_border_refine 10226 -> 10306; side.backend_solve_refine_detector 14667 -> 14735; side.backend_solve_refine_ordinary 13901 -> 13967
+  MOVER ('cutest', 'CRESC4', 'default'): eval_f 112 -> 113; eval_g 154 -> 155; factorizations 1488 -> 1510; iterations 78 -> 79
+NLEG N1 CAP-238-01 m0: selected=201 differences=0 relabels=0 missing=0 | complement=37 movers=2
+  MOVER ('cutest', 'DEMBO7', 'sqp-qn'): status stalled -> numerical_error; side.trust_region_floor_exits 1 -> 0
+  MOVER ('cutest', 'MESH', 'default'): eval_g 97 -> 98; factorizations 2288 -> 2330; side.backend_solve_refine_border_refine 4312 -> 4352; side.backend_solve_refine_detector 3120 -> 3236
+NLEG N1 CAP-238-01 m1: selected=187 differences=1 relabels=0 missing=0 | complement=51 movers=2
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'MESH', 'default'): eval_f 81 -> 83; eval_g 107 -> 109; factorizations 4440 -> 4449; iterations 75 -> 77
+  MOVER ('cutest', 'MSS1', 'default'): side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-01 m2: selected=187 differences=1 relabels=0 missing=0 | complement=51 movers=1
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'CRESC50', 'sqp-qn'): eval_g 446 -> 447; factorizations 1108 -> 1110; side.backend_solve_rhs_border_refine 5180 -> 5198; side.backend_solve_rhs_detector 8995 -> 9023
+NLEG N1 CAP-238-01 m3: selected=190 differences=1 relabels=0 missing=0 | complement=48 movers=1
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'DEMBO7', 'sqp-qn'): side.trust_region_floor_exits 1 -> 0
+NLEG N1 CAP-238-01 m4: selected=186 differences=1 relabels=0 missing=0 | complement=52 movers=1
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+  MOVER ('cutest', 'DEMBO7', 'sqp-qn'): eval_f 55 -> 56; eval_g 76 -> 77; factorizations 3365 -> 3371; iterations 54 -> 55
+NLEG N1 CAP-238-01 m5: selected=188 differences=1 relabels=0 missing=0 | complement=50 movers=0
+  DIFF ('cutest', 'ALLINITC', 'default'): side.trust_region_floor_exits 1 != 0
+NLEG N1 NLP-46 m0: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 NLP-46 m1: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 NLP-46 m2: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 TU2-48 m0: NOT-EVALUABLE (selection column nonfinite_step_rollbacks absent)
+NLEG N1 TU2-48 m1: NOT-EVALUABLE (selection column nonfinite_step_rollbacks absent)
+NLEG N1 TU2-48 m2: NOT-EVALUABLE (selection column nonfinite_step_rollbacks absent)
+NLEG N1 TU2-48 m3: NOT-EVALUABLE (selection column nonfinite_step_rollbacks absent)
+NLEG N1 TU2-48 m4: NOT-EVALUABLE (selection column nonfinite_step_rollbacks absent)
+NLEG N1 TU2-48 m5: NOT-EVALUABLE (selection column nonfinite_step_rollbacks absent)
+NLEG N1 PILOT-62 m0: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 PILOT-62 m1: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 PILOT-62 m2: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 PILOT-62 m3: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 PILOT-62 m4: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 PILOT-62 m5: NOT-EVALUABLE (selection column harness_qpsum_zero_motion_exhausted absent)
+NLEG N1 VERDICT FAIL: 15 unexplained differences; 0 member-sets without rows; 15 not evaluable

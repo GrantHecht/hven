@@ -1,0 +1,20 @@
+PDIV F+B1+B2 NLP-46/default/ACOPP118 classes=cost>=3x,cost>=3x
+  m0 optimal la=34235 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m1 optimal la=5393 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+  m2 optimal la=5246 entries=0 iters=0 resto_facts=0 b1=0 b2=0
+PDIV F+B1+B2 NLP-46/default/STEENBRD classes=different-minimum,different-minimum
+  m0 optimal la=29308 entries=1 iters=11 resto_facts=3551 b1=0 b2=0
+  m1 optimal la=26015 entries=1 iters=11 resto_facts=3629 b1=0 b2=0
+  m2 optimal la=30170 entries=1 iters=11 resto_facts=3151 b1=0 b2=0
+PDIV F+B1+B2 NLP-46/default/STEENBRE classes=different-minimum,different-minimum
+  m0 optimal la=28100 entries=1 iters=14 resto_facts=5241 b1=0 b2=0
+  m1 optimal la=37928 entries=1 iters=14 resto_facts=5310 b1=0 b2=0
+  m2 optimal la=40192 entries=1 iters=14 resto_facts=5248 b1=0 b2=0
+PDIV F+B1+B2 NLP-46/default/BRITGAS classes=status-gain,both-fail
+  m0 stalled la=27096 entries=1 iters=9 resto_facts=24417 b1=0 b2=1
+  m1 optimal la=67545 entries=2 iters=83 resto_facts=21646 b1=0 b2=0
+  m2 not-reached la=None entries= iters= resto_facts= b1=0 b2=0
+PDIV F+B1+B2 NLP-46/sqp-qn/SAWPATH classes=both-fail,both-fail
+  m0 stalled la=20137 entries=1 iters=3 resto_facts=20054 b1=0 b2=1
+  m1 stalled la=24262 entries=1 iters=54 resto_facts=24138 b1=0 b2=1
+  m2 stalled la=26591 entries=2 iters=54 resto_facts=26448 b1=0 b2=1

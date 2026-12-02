@@ -1,0 +1,5 @@
+== certs rc=1 2026-12-02T09:50:19-05:00
+    with open(path) as handle:
+         ~~~~^^^^^^
+OSError: [Errno 36] File name too long: "/home/ghecht/Projects/hven-bench-rstb/.scratch/store-rstb/points/TRAIN-238__F2'@x1__cutest_BURKEHAN_hven-sqp_default+advanced.max_consecutive_qp_failures=4+advanced.max_unproductive_restoration_entries=1000000000+advanced.restoration_max_total_factorizations=1000000000000+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1.txt"
+STOP 2026-12-02T09:50:19-05:00 CERT-NOT-READ harness-crash rc=1, OSError: [Errno 36] File name too long: "/home/ghecht/Projects/hven-bench-rstb/.scratch/store-rstb/points/TRAIN-238__F2'@x1__cutest_BURKEHAN_hven-sqp_default+advanced.max_consecutive_qp_failures=4+adv (log /home/ghecht/Projects/hven-bench-rstb/.scratch/rstb-run/logs/certs-all-r2.log); V2 is NOT assumed

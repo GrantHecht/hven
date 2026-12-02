@@ -1,0 +1,227 @@
+NLEG N4 TRAIN-238 m0: selected=237 differences=0 relabels=0 missing=0 | complement=1 movers=1 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 TRAIN-238 m1: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 22 -> 14; eval_g 64 -> 48; eval_hess 48 -> 34; eval_jac 58 -> 42
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 TRAIN-238 m2: selected=235 differences=0 relabels=0 missing=0 | complement=3 movers=3 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'CRESC100', 'default'): eval_f 45 -> 33; eval_g 110 -> 91; eval_hess 59 -> 44; eval_jac 72 -> 57
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 39 -> 16; eval_g 110 -> 72; eval_hess 76 -> 47; eval_jac 84 -> 52
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 TRAIN-238 m3: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 26 -> 16; eval_g 82 -> 48; eval_hess 61 -> 31; eval_jac 73 -> 41
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 TRAIN-238 m4: selected=235 differences=0 relabels=0 missing=0 | complement=3 movers=3 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 35 -> 9; eval_g 86 -> 31; eval_hess 54 -> 14; eval_jac 83 -> 30
+  MOVER ('cutest', 'SPANHYD', 'default'): side.restoration_no_progress_requests 0 -> 1
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 TRAIN-238 m5: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 39 -> 11; eval_g 89 -> 37; eval_hess 58 -> 18; eval_jac 81 -> 34
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-1 m0: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'SPANHYD', 'default'): side.restoration_no_progress_requests 0 -> 1
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-1 m1: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 22 -> 14; eval_g 64 -> 48; eval_hess 48 -> 34; eval_jac 58 -> 42
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-1 m2: selected=234 differences=0 relabels=0 missing=0 | complement=4 movers=4 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'CRESC100', 'default'): eval_f 87 -> 31; eval_g 158 -> 91; eval_hess 101 -> 40; eval_jac 114 -> 53
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 39 -> 16; eval_g 110 -> 72; eval_hess 76 -> 47; eval_jac 84 -> 52
+  MOVER ('cutest', 'SPANHYD', 'default'): side.restoration_no_progress_requests 0 -> 1
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-1 m3: selected=235 differences=0 relabels=0 missing=0 | complement=3 movers=3 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MESH', 'default'): eval_f 52 -> 34; eval_g 96 -> 66; eval_hess 75 -> 53; eval_jac 78 -> 59
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 26 -> 16; eval_g 82 -> 48; eval_hess 61 -> 31; eval_jac 73 -> 41
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-1 m4: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 35 -> 9; eval_g 86 -> 31; eval_hess 54 -> 14; eval_jac 83 -> 30
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-1 m5: selected=235 differences=0 relabels=0 missing=0 | complement=3 movers=3 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'CRESC100', 'default'): eval_f 85 -> 29; eval_g 174 -> 73; eval_hess 98 -> 44; eval_jac 101 -> 46
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 39 -> 11; eval_g 89 -> 37; eval_hess 58 -> 18; eval_jac 81 -> 34
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-01 m0: selected=237 differences=0 relabels=0 missing=0 | complement=1 movers=1 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-01 m1: selected=237 differences=0 relabels=0 missing=0 | complement=1 movers=1 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-01 m2: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 20 -> 14; eval_g 46 -> 33; eval_hess 25 -> 21; eval_jac 43 -> 34
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-01 m3: selected=236 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'MSS1', 'default'): eval_f 39 -> 14; eval_g 92 -> 49; eval_hess 61 -> 32; eval_jac 68 -> 37
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-01 m4: selected=237 differences=0 relabels=0 missing=0 | complement=1 movers=1 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 CAP-238-01 m5: selected=237 differences=0 relabels=0 missing=0 | complement=1 movers=1 | not_reached=0 cell_not_evaluable=0
+  MOVER ('cutest', 'SPANHYD', 'sqp-qn'): eval_f 25 -> 6; eval_g 34 -> 8; eval_hess 10 -> 3; eval_jac 29 -> 9
+NLEG N4 NLP-46 m0: selected=33 differences=0 relabels=0 missing=0 | complement=3 movers=3 | not_reached=10 cell_not_evaluable=0
+  MOVER ('cutest', 'BRITGAS', 'default'): eval_f 56 -> 3; eval_g 94 -> 13; eval_hess 56 -> 11; eval_jac 77 -> 9
+  MOVER ('cutest', 'NET3', 'default'): eval_f 21 -> 3; eval_g 91 -> 17; eval_hess 26 -> 4; eval_jac 49 -> 11
+  MOVER ('cutest', 'SAWPATH', 'sqp-qn'): eval_g 76 -> 74; factorizations 56385 -> 21332; side.backend_solve_refine_border_refine 4084 -> 4036; side.backend_solve_refine_detector 114106 -> 56783
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+NLEG N4 NLP-46 m1: selected=34 differences=0 relabels=0 missing=0 | complement=2 movers=2 | not_reached=10 cell_not_evaluable=0
+  MOVER ('cutest', 'NET3', 'default'): eval_f 38 -> 3; eval_g 120 -> 18; eval_hess 57 -> 4; eval_jac 68 -> 12
+  MOVER ('cutest', 'YORKNET', 'sqp-qn'): eval_g 105 -> 80; eval_jac 43 -> 32; factorizations 67145 -> 26031; side.backend_solve_refine_border_refine 3428 -> 2156
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+NLEG N4 NLP-46 m2: selected=33 differences=0 relabels=0 missing=0 | complement=1 movers=1 | not_reached=12 cell_not_evaluable=0
+  MOVER ('cutest', 'YORKNET', 'default'): eval_f 51 -> 46; eval_g 83 -> 71; eval_hess 72 -> 63; eval_jac 76 -> 64
+  NOT-REACHED ('cutest', 'ACOPR118', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'BIGBANK', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'BRITGAS', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS2', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'default'): base arm
+  NOT-REACHED ('cutest', 'MSS3', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'default'): base arm
+  NOT-REACHED ('cutest', 'READING8', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX213322', 'sqp-qn'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'default'): base arm
+  NOT-REACHED ('cutest', 'TAX53322', 'sqp-qn'): base arm
+NLEG N4 TU2-48 m0: selected=27 differences=0 relabels=0 missing=0 | complement=21 movers=21 | not_reached=0 cell_not_evaluable=0
+  MOVER ('BRITGAS', 'default'): factorizations 74805 -> 27096; harness_qpsum_zero_motion_exhausted 9 -> 2; major_iters 50 -> 1; outcome optimal -> error
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 168981 -> 25937; harness_qpsum_zero_motion_exhausted 29 -> 1; major_iters 138 -> 1; outcome optimal -> error
+  MOVER ('BRITGAS', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 197465 -> 25937; harness_qpsum_zero_motion_exhausted 31 -> 1; major_iters 137 -> 1; outcome optimal -> error
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 202769 -> 32657; harness_qpsum_zero_motion_exhausted 28 -> 1; major_iters 137 -> 1; outcome optimal -> error
+  MOVER ('BRITGAS', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 194082 -> 32657; harness_qpsum_zero_motion_exhausted 22 -> 1; major_iters 88 -> 1; qp_retry_rung_regularization 1 -> 0
+  MOVER ('NET3', 'default'): factorizations 31868 -> 20647; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 18 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): factorizations 36799 -> 20581; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 36 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 36799 -> 20581; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 36 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 36799 -> 20581; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 36 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 31868 -> 20647; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 18 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 31868 -> 20647; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 18 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false'): factorizations 21275 -> 20148; restoration_budget_cuts 0 -> 1; restoration_factorizations 21161 -> 20021; restoration_iters 190 -> 133
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 21275 -> 20148; restoration_budget_cuts 0 -> 1; restoration_factorizations 21161 -> 20021; restoration_iters 190 -> 133
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 21275 -> 20148; restoration_budget_cuts 0 -> 1; restoration_factorizations 21161 -> 20021; restoration_iters 190 -> 133
+  MOVER ('SAWPATH', 'sqp-qn'): factorizations 56385 -> 21332; restoration_budget_cuts 0 -> 1; restoration_factorizations 56297 -> 21244; restoration_iters 43 -> 41
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 56385 -> 21332; restoration_budget_cuts 0 -> 1; restoration_factorizations 56297 -> 21244; restoration_iters 43 -> 41
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 56385 -> 21332; restoration_budget_cuts 0 -> 1; restoration_factorizations 56297 -> 21244; restoration_iters 43 -> 41
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false'): restoration_no_progress_requests 0 -> 1
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): factorizations 61590 -> 24208; harness_qpsum_zero_motion_exhausted 22 -> 0; major_iters 5 -> 16; qp_retry_rung_regularization 4 -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 58846 -> 22987; harness_qpsum_zero_motion_exhausted 11 -> 0; major_iters 37 -> 19; outcome dnf_budget -> error
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 58743 -> 22987; harness_qpsum_zero_motion_exhausted 11 -> 0; major_iters 41 -> 19; outcome dnf_budget -> error
+NLEG N4 TU2-48 m1: selected=31 differences=0 relabels=0 missing=0 | complement=17 movers=17 | not_reached=0 cell_not_evaluable=0
+  MOVER ('NET3', 'default'): factorizations 42918 -> 20950; harness_qpsum_zero_motion_exhausted 2 -> 0; major_iters 34 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): factorizations 36993 -> 20885; harness_qpsum_zero_motion_exhausted 2 -> 0; major_iters 17 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 36993 -> 20885; harness_qpsum_zero_motion_exhausted 2 -> 0; major_iters 17 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 36993 -> 20885; harness_qpsum_zero_motion_exhausted 2 -> 0; major_iters 17 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 42918 -> 20950; harness_qpsum_zero_motion_exhausted 2 -> 0; major_iters 34 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 42918 -> 20950; harness_qpsum_zero_motion_exhausted 2 -> 0; major_iters 34 -> 1; outcome optimal -> error
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false'): factorizations 21040 -> 20128; restoration_budget_cuts 0 -> 1; restoration_factorizations 21000 -> 20006; restoration_iters 191 -> 137
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 21040 -> 20128; restoration_budget_cuts 0 -> 1; restoration_factorizations 21000 -> 20006; restoration_iters 191 -> 137
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 21040 -> 20128; restoration_budget_cuts 0 -> 1; restoration_factorizations 21000 -> 20006; restoration_iters 191 -> 137
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 26791 -> 26277; harness_qpsum_zero_motion_exhausted 2 -> 0; qp_retry_rung_regularization 1 -> 0; restoration_budget_cuts 0 -> 1
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 26791 -> 26277; harness_qpsum_zero_motion_exhausted 2 -> 0; qp_retry_rung_regularization 1 -> 0; restoration_budget_cuts 0 -> 1
+  MOVER ('YORKNET', 'sqp-qn'): factorizations 67145 -> 26031; harness_qpsum_zero_motion_exhausted 11 -> 5; qp_retry_rung_regularization 2 -> 0; restoration_budget_cuts 0 -> 1
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): factorizations 30237 -> 55385; harness_qpsum_zero_motion_exhausted 1 -> 4; major_iters 2 -> 24; qp_retry_rung_regularization 1 -> 2
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 30237 -> 23081; major_iters 2 -> 14; qp_retry_rung_regularization 1 -> 0; restoration_budget_cuts 0 -> 2
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 30237 -> 23081; major_iters 2 -> 14; qp_retry_rung_regularization 1 -> 0; restoration_budget_cuts 0 -> 2
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 67145 -> 26031; harness_qpsum_zero_motion_exhausted 11 -> 5; qp_retry_rung_regularization 2 -> 0; restoration_budget_cuts 0 -> 1
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 67145 -> 26031; harness_qpsum_zero_motion_exhausted 11 -> 5; qp_retry_rung_regularization 2 -> 0; restoration_budget_cuts 0 -> 1
+NLEG N4 TU2-48 m2: selected=35 differences=0 relabels=0 missing=0 | complement=10 movers=10 | not_reached=3 cell_not_evaluable=0
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): factorizations 26144 -> 21047; major_iters 16 -> 2; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 26144 -> 21047; major_iters 16 -> 2; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 26144 -> 21047; major_iters 16 -> 2; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false'): factorizations 21399 -> 20139; restoration_budget_cuts 0 -> 1; restoration_factorizations 21299 -> 20033; restoration_iters 191 -> 132
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 21399 -> 20139; restoration_budget_cuts 0 -> 1; restoration_factorizations 21299 -> 20033; restoration_iters 191 -> 132
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 21399 -> 20139; restoration_budget_cuts 0 -> 1; restoration_factorizations 21299 -> 20033; restoration_iters 191 -> 132
+  MOVER ('YORKNET', 'default'): factorizations 27406 -> 24342; major_iters 48 -> 45; restoration_entries 6 -> 4; restoration_factorizations 16170 -> 13421
+  MOVER ('YORKNET', 'default+advanced.second_order_correction=false'): factorizations 27406 -> 24342; major_iters 48 -> 45; restoration_entries 6 -> 4; restoration_factorizations 16170 -> 13421
+  MOVER ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 61011 -> 53330; restoration_budget_cuts 0 -> 1; restoration_factorizations 49731 -> 42050; restoration_iters 18 -> 17
+  MOVER ('YORKNET', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 61011 -> 53330; restoration_budget_cuts 0 -> 1; restoration_factorizations 49731 -> 42050; restoration_iters 18 -> 17
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): base
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): base
+  NOT-REACHED ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): base
+NLEG N4 TU2-48 m3: selected=24 differences=0 relabels=0 missing=0 | complement=24 movers=24 | not_reached=0 cell_not_evaluable=0
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): factorizations 40317 -> 21896; harness_qpsum_zero_motion_exhausted 5 -> 1; major_iters 33 -> 2; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 40317 -> 21896; harness_qpsum_zero_motion_exhausted 5 -> 1; major_iters 33 -> 2; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 40317 -> 21896; harness_qpsum_zero_motion_exhausted 5 -> 1; major_iters 33 -> 2; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false'): factorizations 21536 -> 22401; restoration_budget_cuts 0 -> 1; restoration_factorizations 21449 -> 20000; restoration_iters 192 -> 129
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 21536 -> 22401; restoration_budget_cuts 0 -> 1; restoration_factorizations 21449 -> 20000; restoration_iters 192 -> 129
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 21536 -> 22401; restoration_budget_cuts 0 -> 1; restoration_factorizations 21449 -> 20000; restoration_iters 192 -> 129
+  MOVER ('SAWPATH', 'default'): factorizations 93593 -> 36337; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 19 -> 4; outcome optimal -> error
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false'): factorizations 129841 -> 36337; harness_qpsum_zero_motion_exhausted 3 -> 0; major_iters 15 -> 4; restoration_budget_cuts 0 -> 1
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 129841 -> 36337; harness_qpsum_zero_motion_exhausted 3 -> 0; major_iters 15 -> 4; restoration_budget_cuts 0 -> 1
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 129841 -> 36337; harness_qpsum_zero_motion_exhausted 3 -> 0; major_iters 15 -> 4; restoration_budget_cuts 0 -> 1
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 93593 -> 36337; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 19 -> 4; outcome optimal -> error
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 93593 -> 36337; harness_qpsum_zero_motion_exhausted 1 -> 0; major_iters 19 -> 4; outcome optimal -> error
+  MOVER ('SAWPATH', 'sqp-qn'): factorizations 25540 -> 23991; restoration_budget_cuts 0 -> 1; restoration_factorizations 25420 -> 23873; restoration_iters 55 -> 48
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): factorizations 25463 -> 23921; restoration_budget_cuts 0 -> 1; restoration_factorizations 25354 -> 23807; restoration_iters 55 -> 48
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 25463 -> 23921; restoration_budget_cuts 0 -> 1; restoration_factorizations 25354 -> 23807; restoration_iters 55 -> 48
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 25463 -> 23921; restoration_budget_cuts 0 -> 1; restoration_factorizations 25354 -> 23807; restoration_iters 55 -> 48
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 25540 -> 23991; restoration_budget_cuts 0 -> 1; restoration_factorizations 25420 -> 23873; restoration_iters 55 -> 48
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 25540 -> 23991; restoration_budget_cuts 0 -> 1; restoration_factorizations 25420 -> 23873; restoration_iters 55 -> 48
+  MOVER ('YORKNET', 'sqp-qn'): factorizations 33316 -> 24776; restoration_budget_cuts 0 -> 1; restoration_factorizations 32720 -> 24180; restoration_iters 49 -> 47
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): factorizations 52618 -> 48333; harness_qpsum_zero_motion_exhausted 12 -> 3; major_iters 2 -> 50; qp_retry_rung_regularization 0 -> 2
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 52618 -> 23222; harness_qpsum_zero_motion_exhausted 12 -> 1; major_iters 2 -> 14; restoration_budget_cuts 0 -> 2
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 52618 -> 23222; harness_qpsum_zero_motion_exhausted 12 -> 1; major_iters 2 -> 14; restoration_budget_cuts 0 -> 2
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 33316 -> 24776; restoration_budget_cuts 0 -> 1; restoration_factorizations 32720 -> 24180; restoration_iters 49 -> 47
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 33316 -> 24776; restoration_budget_cuts 0 -> 1; restoration_factorizations 32720 -> 24180; restoration_iters 49 -> 47
+NLEG N4 TU2-48 m4: selected=26 differences=0 relabels=0 missing=0 | complement=22 movers=22 | not_reached=0 cell_not_evaluable=0
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): factorizations 25464 -> 20859; major_iters 14 -> 2; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 25464 -> 20859; major_iters 14 -> 2; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 25464 -> 20859; major_iters 14 -> 2; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false'): factorizations 23356 -> 20161; major_iters 4 -> 2; outcome dnf_budget -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 23356 -> 20161; major_iters 4 -> 2; outcome dnf_budget -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 23356 -> 20161; major_iters 4 -> 2; outcome dnf_budget -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('SAWPATH', 'default'): factorizations 75111 -> 20685; major_iters 20 -> 4; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false'): factorizations 114668 -> 20685; harness_qpsum_zero_motion_exhausted 3 -> 1; major_iters 18 -> 4; outcome optimal -> error
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 114668 -> 20685; harness_qpsum_zero_motion_exhausted 3 -> 1; major_iters 18 -> 4; outcome optimal -> error
+  MOVER ('SAWPATH', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 114668 -> 20685; harness_qpsum_zero_motion_exhausted 3 -> 1; major_iters 18 -> 4; outcome optimal -> error
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 75111 -> 20685; major_iters 20 -> 4; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('SAWPATH', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 75111 -> 20685; major_iters 20 -> 4; outcome optimal -> error; restoration_budget_cuts 0 -> 1
+  MOVER ('SAWPATH', 'sqp-qn'): factorizations 59732 -> 24425; major_iters 244 -> 28; outcome dnf_budget -> error; restoration_budget_cuts 0 -> 2
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 59732 -> 24425; major_iters 244 -> 28; outcome dnf_budget -> error; restoration_budget_cuts 0 -> 2
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 59732 -> 24425; major_iters 244 -> 28; outcome dnf_budget -> error; restoration_budget_cuts 0 -> 2
+  MOVER ('YORKNET', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 34954 -> 32751; major_iters 43 -> 33; outcome optimal -> error; restoration_budget_cuts 0 -> 2
+  MOVER ('YORKNET', 'sqp-qn'): factorizations 23901 -> 23710; harness_qpsum_zero_motion_exhausted 2 -> 1; restoration_budget_cuts 0 -> 1; restoration_factorizations 23332 -> 23141
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): factorizations 98105 -> 24466; harness_qpsum_zero_motion_exhausted 2 -> 1; major_iters 75 -> 16; outcome dnf_budget -> error
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 116772 -> 23070; harness_qpsum_zero_motion_exhausted 0 -> 1; major_iters 34 -> 14; qp_retry_rung_regularization 3 -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 116758 -> 23070; harness_qpsum_zero_motion_exhausted 0 -> 1; major_iters 38 -> 14; qp_retry_rung_regularization 3 -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 23901 -> 23710; harness_qpsum_zero_motion_exhausted 2 -> 1; restoration_budget_cuts 0 -> 1; restoration_factorizations 23332 -> 23141
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 23901 -> 23710; harness_qpsum_zero_motion_exhausted 2 -> 1; restoration_budget_cuts 0 -> 1; restoration_factorizations 23332 -> 23141
+NLEG N4 TU2-48 m5: selected=27 differences=0 relabels=0 missing=0 | complement=21 movers=21 | not_reached=0 cell_not_evaluable=0
+  MOVER ('NET3', 'default'): factorizations 40111 -> 21948; major_iters 27 -> 2; restoration_budget_cuts 0 -> 1; restoration_entries 10 -> 1
+  MOVER ('NET3', 'default+advanced.second_order_correction=false'): factorizations 30496 -> 21827; harness_qpsum_zero_motion_exhausted 2 -> 1; major_iters 32 -> 2; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 30496 -> 21827; harness_qpsum_zero_motion_exhausted 2 -> 1; major_iters 32 -> 2; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 30496 -> 21827; harness_qpsum_zero_motion_exhausted 2 -> 1; major_iters 32 -> 2; outcome optimal -> error
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kAnyAccepted'): factorizations 40111 -> 21948; major_iters 27 -> 2; restoration_budget_cuts 0 -> 1; restoration_entries 10 -> 1
+  MOVER ('NET3', 'default+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 40111 -> 21948; major_iters 27 -> 2; restoration_budget_cuts 0 -> 1; restoration_entries 10 -> 1
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false'): factorizations 21170 -> 20118; restoration_budget_cuts 0 -> 1; restoration_factorizations 21101 -> 20013; restoration_iters 192 -> 140
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 21170 -> 20118; restoration_budget_cuts 0 -> 1; restoration_factorizations 21101 -> 20013; restoration_iters 192 -> 140
+  MOVER ('NET3', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 21170 -> 20118; restoration_budget_cuts 0 -> 1; restoration_factorizations 21101 -> 20013; restoration_iters 192 -> 140
+  MOVER ('SAWPATH', 'sqp-qn'): factorizations 39844 -> 22080; restoration_budget_cuts 0 -> 1; restoration_factorizations 39757 -> 21992; restoration_iters 57 -> 42
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false'): factorizations 22588 -> 22584; major_iters 239 -> 240; restoration_budget_cuts 0 -> 1; restoration_factorizations 22283 -> 22278
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 22588 -> 22584; major_iters 239 -> 240; restoration_budget_cuts 0 -> 1; restoration_factorizations 22283 -> 22278
+  MOVER ('SAWPATH', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 22588 -> 22584; major_iters 239 -> 240; restoration_budget_cuts 0 -> 1; restoration_factorizations 22283 -> 22278
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): factorizations 39844 -> 22080; restoration_budget_cuts 0 -> 1; restoration_factorizations 39757 -> 21992; restoration_iters 57 -> 42
+  MOVER ('SAWPATH', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 39844 -> 22080; restoration_budget_cuts 0 -> 1; restoration_factorizations 39757 -> 21992; restoration_iters 57 -> 42
+  MOVER ('YORKNET', 'sqp-qn'): restoration_budget_cuts 0 -> 1
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false'): factorizations 30268 -> 55982; harness_qpsum_zero_motion_exhausted 2 -> 1; major_iters 2 -> 23; qp_retry_rung_regularization 1 -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kAnyAccepted'): factorizations 30268 -> 23198; harness_qpsum_zero_motion_exhausted 2 -> 1; major_iters 2 -> 14; qp_retry_rung_regularization 1 -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.second_order_correction=false+advanced.trust_region_growth=kRatioOrFeasibilityStep'): factorizations 30268 -> 23198; harness_qpsum_zero_motion_exhausted 2 -> 1; major_iters 2 -> 14; qp_retry_rung_regularization 1 -> 0
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kAnyAccepted'): restoration_budget_cuts 0 -> 1
+  MOVER ('YORKNET', 'sqp-qn+advanced.trust_region_growth=kRatioOrFeasibilityStep'): restoration_budget_cuts 0 -> 1
+NLEG N4 PILOT-62 m0: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N4 PILOT-62 m1: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N4 PILOT-62 m2: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N4 PILOT-62 m3: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N4 PILOT-62 m4: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG N4 PILOT-62 m5: NOT-EVALUABLE (PILOT-62 rows carry no selection column; declared, section 3)
+NLEG-SUPP N4 VERDICT INCOMPLETE: 0 unexplained differences; 0 listed relabels; 4517 selected cells compared; 35 not-reached cells set aside (never compared, never zero-filled); 0 cells and 6 member-sets not evaluable (selection column absent); 0 member-sets without rows

@@ -1,0 +1,5 @@
+POWER-BASE H0 TRAIN-238,CAP-238-1,CAP-238-01 members=6 cells=714 classes={'STABLE': 535, 'COST-UNSTABLE': 104, 'STATUS-UNSTABLE': 75, 'NOT-REACHED': 0}
+POWER restoration_entries>=2: stable-solved 508 cells / 97 names; member0 0 cells / 0 names; any 0 / 0; all 0 / 0
+  names(any): 
+BENEFIT restoration_entries>=2: failing>=5/6 104 cells / 22 names; with event member0 20 / 6; any 28 / 9
+  names(any): ALLINITC BT12 BT8 CRESC100 CRESC50 HS99EXP MESH MSS1 SPANHYD
