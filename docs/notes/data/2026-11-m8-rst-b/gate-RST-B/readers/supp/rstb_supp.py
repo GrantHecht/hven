@@ -124,6 +124,8 @@ def cmd_robust(a):
 
 # ----------------------------------------------------------------------------------------------- nleg
 F3_COUNTERS = ("side.trust_region_floor_exits",)
+COUNTER_COLS = ("restoration_factorizations", "restoration_unproductive_entries", "restoration_no_progress_requests",
+                "restoration_budget_cuts", "restoration_no_accept_refusals", "restoration_refusal_feasibility")
 C_PRIME_REFUSAL_COLS = ("restoration_no_progress_refusals", "restoration_no_progress_requests")
 
 
@@ -162,7 +164,7 @@ def supp_diff_cell(leg, name, flat, ra, sa, rb, sb, measures):
     for col, va, vb in d:
         if flat and col == "label":                                  # S1
             continue
-        if flat and name == "N0" and va in (None, "") and vb not in (None, ""):   # S2: a column only the arm's binary emits
+        if flat and name in ("N0", "N0r") and col in COUNTER_COLS and (va in (None, "")) != (vb in (None, "")):   # S2: a counter column only one binary emits
             continue
         out.append((col, va, vb))
     return out
@@ -185,6 +187,12 @@ def supp_classify(leg, name, diffs, rb, sb):
                     return "noprog"
             except nl.NotEvaluable:
                 continue
+        # S7: the C' relabel fires at "below the cap and no step accepted since the resume", a test the ledger counter
+        # (read at tolerance 1 over SOLVED accepts only) does not mirror, so the counter can read 0 on a relabelled row.  The
+        # exact form numerical_error -> stalled in the status column, every other column equal, can only be that relabel
+        # (the C' commit changes no other status); it is listed as its own kind, not as counter-evidenced.
+        if [(c, va, vb) for c, va, vb in diffs] == [("status", "numerical_error", "stalled")]:
+            return "status-only"
         return ""
     return "f3"
 

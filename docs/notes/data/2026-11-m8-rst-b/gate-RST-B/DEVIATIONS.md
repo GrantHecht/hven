@@ -131,6 +131,14 @@ in one place, where execution differs from or fills a gap in its text.
       by (problem, `base_label(label)`), so PILOT-62's 62 cells collapse to 10 keys and TU2-48's 48 cells to 8 (the last row of a key wins): the pinned N-legs on PILOT-62 and TU2-48 compare 10 and 8
       cells, not 62 and 48. The supplementary reader pairs these rows by the DECLARED CELL LIST (`i19_cells.pilot62()`; `tu2_cells.tsv`, copied to `readers/supp/`) through
       `i19_cells.merge_pilot_label`, exactly as the pinned `pcell` does. The first supplementary run (which still used the collapsing loader) is superseded and not stored.
+    - **S2 amended, S7 (found on the first full supplementary run; committed before the re-run).** S2 also covers N0r and both directions, and only the six P/C' counter columns
+      (`restoration_factorizations`, `restoration_unproductive_entries`, `restoration_no_progress_requests`, `restoration_budget_cuts`, `restoration_no_accept_refusals`,
+      `restoration_refusal_feasibility`): the pre-rider N0r binary (70d67680f) does not emit the last three, so on the pilot-format corpora they are blank in N0r and filled in F+B1+B2. S7: on
+      the first run 149 N0 cells differed ONLY in `status`, always `numerical_error` (R) -> `stalled` (C'), and the C' ledger counter that was to evidence the relabel
+      (`restoration_no_progress_refusals >= 1`) read 0 on some of them: the relabel fires at "below the entry cap and no step accepted since the resume" (`sqp_solver.cpp`, commit 46761076f), which the
+      ledger counter (tolerance 1, solved accepts only) does not mirror. The supplementary classifier lists a cell whose ONLY difference is `status numerical_error -> stalled` as its own kind
+      (`RELABEL(status-only)`), beside the counter-evidenced `RELABEL(noprog)`; whether status-only relabels satisfy N0's allowance is the settler's reading (the argument that no other C' path changes a
+      status is code-level, not row-level).
     - **N0r** is read with a small script (`rstb_supp.py n0r`): `rstb_nleg.compare_sets`, no selection, N0r vs `F+B1+B2` member 0, every corpus, exactly as STATE specified; a second reading sets aside not-reached rows.
     **A/A check (stored with the outputs, `gate-RST-B/readers/supp/aa/`).** With the switches OFF (`pcell --nr off`, `robust --nr off`, `nleg --supp off`) the script calls the pinned `main` and its output
     is byte-compared with the pinned CLI output saved earlier (N0-N5: all six; robust and pcell: every arm on the corpora without a not-reached row, T+CAP and PILOT-62). With the switches ON on those
