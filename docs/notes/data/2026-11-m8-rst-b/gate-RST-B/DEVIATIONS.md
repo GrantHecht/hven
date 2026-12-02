@@ -67,3 +67,27 @@ in one place, where execution differs from or fills a gap in its text.
    `rstb-run/chain<X>.pid`: A 72506, B 72507, X 72580, Z 72605, N 72630. The relaunched stream log lines carry the new date; the pre-outage
    stream logs are in `run1-outage/logs/`. Co-run width and pinning are unchanged (one process per physical core of a lane, SMT idle,
    MKL_NUM_THREADS=1); wall-clock stays informational.
+
+10. **Certificate-leg harness crash and its repair (appended 2026-12-02; committed BEFORE the rehearsal and the re-run it governs).**
+    **The crash.** The first `driver.py certs Z` (`i19_run.py certs`, log `rstb-run/logs/certs-all.log`, `stream-Z.log` `END certs-all rc=1`) crashed at once, before any
+    certificate was read or any lane was run: `ValueError: not a member arm name` in `ens_members.split_arm`, called from `i19_run.member_stores`. `member_stores` listed every
+    entry of every directory under the store and treated the point-dump FILES under `points/` (names such as `TRAIN-238__H0@x1__cutest_BURKEHAN_hven-sqp_default+ens_member=x1+....txt`,
+    the census H0 certificate points copied in with the store) as member arm names because they contain `@`. **The certificate leg therefore produced no rows: NO RST-B arm has a
+    certificate row, and NO certificate verdict (STATIONARY or NOT STATIONARY) exists for any RST-B arm.** The store's `certificates.csv` / `certs-done.json` are the census H0 rows
+    copied in on 2026-11-25 (288 lines / 5 corpora per H0 member), untouched by the crash; copies of both were taken at `rstb-run/certificates.csv.pre-r2`, `certs-done.json.pre-r2`
+    before the re-run.
+    **The fix (harness only; no row-producing path).** hven-bench `i19_run.member_stores` now considers only directory entries (`os.path.isdir`) whose name contains `@`: arm stores are
+    directories; a file is never an arm. A regression test (`tests/test_ens.py::test_member_stores_skip_point_dump_files_with_an_at_sign`: a `points/` directory and a corpus-level stray
+    file with `@`-bearing names beside a real `F@x1` arm directory) fails on the old code with the same ValueError and passes on the new. Harness `rstb-harness` moved from `6ff0dd4`
+    to `ec32111df42598609c3b80f8af9e30a72c623c5e` (a descendant, one commit touching `tu/i19_run.py` and `tests/test_ens.py`); the same change was applied as a separate commit to
+    hven-bench `main` (`bb69c59e1`). Rows written by the re-run carry harness sha `ec32111`; every earlier row keeps its own header. The certificate step reads the same certified cells,
+    runs the same `--dump-point` re-runs with the same binaries and applies the same section 9 LP as before; nothing but the arm enumeration changed.
+    **The known sibling defect.** The same certificate code runs one `box-lane` acquisition per cell with `subprocess.run(..., timeout=wall+60)` (`dump_point`), so a queue wait counts
+    against the timeout and an uncaught `TimeoutExpired` kills the leg (found in the QPC round; QPC `gate-QPC/DEVIATIONS.md` item 15, `DECLARATION-QPC-r4.md`). **The QPC-r4-style wrapper
+    is adopted here for the certificate leg** (evidence: QPC `gate-QPC/rehearsal-r4/summary.txt`, rehearsal cases a-d all as specified, and the QPC certificate re-run): `gate-RST-B/chain/cert_leg.sh`
+    (ported; ONE `~/.local/bin/box-lane --` around the whole `i19_run.py certs` with `env PATH=<shim>:$PATH`; rc 0 continues, rc 3 = harness STOP text, any other non-zero rc =
+    `CERT-NOT-READ harness-crash`, never "false certificate"), `gate-RST-B/chain/shim/box-lane` (byte-identical to QPC's pass-through shim: drops a leading `--`, `exec "$@"`; the real lane
+    still pins CPUs and is inherited through exec), `gate-RST-B/chain/env.sh`, `gate-RST-B/chain/certs_real.sh` (the real step). The harness's `dump_point` is unchanged. The binary and arms are
+    exactly the driver's `certs` step (`--binary` = the H0 lane, `--binaries` = `BINARIES.txt`, all arms: spec arms, composites, declared binary arms and every member store). The rehearsal
+    script `legs/rstb_certs_rehearsal.sh` runs the four QPC cases (a forced timeout, b planted NOT STATIONARY point, c missing point, d lanes held with queue wait excluded) with arm `F`
+    against a throwaway copy of the store; its evidence goes under `gate-RST-B/rehearsal-certs/`. No bar or verdict is computed by this glue; the readers and the decision rule are a separate step.
