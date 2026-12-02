@@ -1,8 +1,8 @@
-KIT version=1.0.0 tree=6c06f8f38253c8b911ddf829aa754672d5ba4aab dirty=1
-STAMP python=3.13.12 host=fedora utc=2026-12-02T22:02:53Z argv=render /home/ghecht/Projects/hven/.claude/worktrees/hvcheck-m8/docs/notes/data/2026-11-m8-qpd/round.toml
+KIT version=1.0.0 tree=30e6fed78421605c55b1d86bc72e794c85a4bc3e dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-02T23:47:47Z argv=render /home/ghecht/Projects/hven/.claude/worktrees/hvcheck-m8/docs/notes/data/2026-11-m8-qpd/round.toml
 # Round 2026-12-qpd
 
-tier T2; kit 1.0.0; config_sha256 `9e724cebd2542f29c09402845ec159760a4d38f27544bcfe1785d4f018264ff1`; raw_sha256 `8ad6bd7ab3ca66d5f85610802540a537966eb1e1b28b97a4fc3c8ec6c17882a1`; baseline QB; wall rule solo-confirm; co-run width 4
+tier T2; kit 1.0.0; config_sha256 `cf92dd0684b9f1869e4d85163cfc074a99cd73e01a37064274eb1666f9729105`; raw_sha256 `a1b9833cd1219d1179c3cba877018e5fafa0a81e5e08c417e0c33c815e84340d`; baseline QB; wall rule solo-confirm; co-run width 4
 
 ## Arms
 
@@ -43,10 +43,11 @@ Excluded from every population (spike-touched cells (C638): run and reported on 
 
 | leg | kind | arms | corpora | members | planned cells | post-selection | role |
 |---|---|---|---|---|---|---|---|
-| EA | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | train-238@1, cap-238-1@1, cap-238-01@1, nlp-46@1 | train-238@1: x0 m0, x1..x5; cap-238-1@1: x0 m0, x1..x5; cap-238-01@1: x0 m0, x1..x5; nlp-46@1: x0 m0, x1..x2 | 30954 (co-run 30534, exclusive 420) |  | E-R (QB) and E-A (each QPD arm): 4,422 cells per arm |
+| EA | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | train-238@1, cap-238-1@1, cap-238-01@1 | train-238@1: x0 m0, x1..x5; cap-238-1@1: x0 m0, x1..x5; cap-238-01@1: x0 m0, x1..x5 | 29988 (co-run 29988, exclusive 0) |  | E-R / E-A TRAIN/CAP: 4,284 cells per arm |
+| EAN | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | nlp-46@1 | nlp-46@1: x0 m0, x1..x2 | 966 (co-run 546, exclusive 420) |  | E-R / E-A NLP-46, its own ensemble: 138 cells per arm (EA + EAN = 4,422) |
 | EAT | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | train-238@1 | train-238@1: tr t1..t5 | 8330 (co-run 8330, exclusive 0) |  | E-A @t: trust_region_initial t1..t5 (REPORTED) |
 | PILOT | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | pilot-62@1 | pilot-62@1: x0 m0, x1..x5 | 2604 (co-run 0, exclusive 2604) |  | PILOT-62 (V2 only) |
-| CERT | certificates | QB, Q0, QP, QmA, QmB, QmC, QmD | of EA, PILOT |  | at run time |  |  |
+| CERT | certificates | QB, Q0, QP, QmA, QmB, QmC, QmD | of EA, EAN, PILOT |  | at run time |  |  |
 | G6 | ensemble | QB | train-238@1, cap-238-1@1, cap-238-01@1, qpd-stabe-nlp@1 | train-238@1: x0 x101..x141; cap-238-1@1: x0 x101..x141; cap-238-01@1: x0 x101..x141; qpd-stabe-nlp@1: x0 x101..x141 | 29479 (co-run 29397, exclusive 82) |  | G6: QB x101..x141 (29,479 cells) |
 | NUL | ensemble | QB, QBN | qpd-stabe-train@1, qpd-stabe-cap1@1, qpd-stabe-cap01@1, qpd-stabe-nlp@1 | qpd-stabe-train@1: x0 x101..x100+K; qpd-stabe-cap1@1: x0 x101..x100+K; qpd-stabe-cap01@1: x0 x101..x100+K; qpd-stabe-nlp@1: x0 x101..x100+K; QBN runs x0 x201..x200+K | 15252 (co-run 15088, exclusive 164) at K=41 (bound later) |  | NULL: QB x101..x100+K vs QB' x201..x200+K |
 | STAB | ensemble | QB, QP, QmA, QmB, QmC, QmD | qpd-stabe-train@1, qpd-stabe-cap1@1, qpd-stabe-cap01@1, qpd-stabe-nlp@1 | qpd-stabe-train@1: x0 x101..x100+K; qpd-stabe-cap1@1: x0 x101..x100+K; qpd-stabe-cap01@1: x0 x101..x100+K; qpd-stabe-nlp@1: x0 x101..x100+K | 45756 (co-run 45264, exclusive 492) at K=41 (bound later) |  | STAB-E at K |
@@ -68,7 +69,8 @@ Excluded from every population (spike-touched cells (C638): run and reported on 
 
 | leg | QB | QBN | Q0 | QP | QmA | QmB | QmC | QmD | total |
 |---|---|---|---|---|---|---|---|---|---|
-| EA | 4,422 |  | 4,422 | 4,422 | 4,422 | 4,422 | 4,422 | 4,422 | 30,954 |
+| EA | 4,284 |  | 4,284 | 4,284 | 4,284 | 4,284 | 4,284 | 4,284 | 29,988 |
+| EAN | 138 |  | 138 | 138 | 138 | 138 | 138 | 138 | 966 |
 | EAT | 1,190 |  | 1,190 | 1,190 | 1,190 | 1,190 | 1,190 | 1,190 | 8,330 |
 | PILOT | 372 |  | 372 | 372 | 372 | 372 | 372 | 372 | 2,604 |
 | G6 | 29,479 |  |  |  |  |  |  |  | 29,479 |
@@ -94,103 +96,127 @@ Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 |---|---|---|---|---|---|---|---|
 | NULL | signed_rank | NUL | guard |  |  | 1 | {"alpha":0.05,"alternative":"two_sided","arm":"QBN","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | V2-QB | certificates | CERT |  |  |  | 1 | {"arms":["QB"]} |
-| S1rl-QP | robust_loss | EA |  |  |  | 1 | {"arm":"QP","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
-| S1sp-QP | sum_p | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
-| S2TC-QP | geomean_ratio | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2NLP-QP | geomean_ratio | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB","corpora":["NLP-46"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2F-QP | family_sign | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB"} |
-| R1-QP | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QP","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlTC-QP | robust_loss | EA |  |  |  | 1 | {"arm":"QP","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spTC-QP | sum_p | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2TC-QP | geomean_ratio | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FTC-QP | family_sign | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB"} |
+| R1TC-QP | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QP","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlNLP-QP | robust_loss | EAN |  |  |  | 1 | {"arm":"QP","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spNLP-QP | sum_p | EAN |  |  |  | 1 | {"arm":"QP","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2NLP-QP | geomean_ratio | EAN |  |  |  | 1 | {"arm":"QP","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FNLP-QP | family_sign | EAN |  |  |  | 1 | {"arm":"QP","baseline":"QB"} |
+| R1NLP-QP | tail_guard | EAN |  |  |  | 1 | {"add":20,"arm":"QP","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
 | VQP-QP | qp_certificates | Q |  |  |  | 1 | {"arms":["QP"],"expected_rows":134,"report_only":[]} |
 | V2-QP | certificates | CERT |  |  |  | 1 | {"arms":["QP"]} |
 | ONETRAIN-QP | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","corpora":["TRAIN-238"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP1-QP | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","corpora":["CAP-238-1"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP01-QP | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","corpora":["CAP-238-01"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
-| ONENLP46-QP | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","corpora":["NLP-46"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
+| ONENLP46-QP | signed_rank | EAN | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | I-QP | signed_rank | STAB | improvement | 0.05 | H0-QP | 20 | {"alpha":0.05,"alternative":"arm_lower","arm":"QP","baseline":"QB","endpoint":"stability_D","unit":"problem"} |
 | H-QP | signed_rank | STAB | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","endpoint":"stability_D","exclude_names":["ACOPP118","ACOPP30","BRITGAS","BT7","CRESC100","CRESC50","DEMBO7","HS101","HS117","HS56","LAKES","MESH","MISTAKE","MSS1","NET1","OPTPRLOC","SAWPATH","STEENBRD","STEENBRE","WATER"],"expect":"no_reject","median_d_min":"0","unit":"problem"} |
 | C-QP | signed_rank | COMP-QP | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | CN-QP | signed_rank | STAB, COMP-QP | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"endpoint":"stability_D","expect":"any","net_sum_max":"0","unit":"problem"} |
 | REACH-QP | reach | NR |  |  |  | 1 | {"sites":[1,2,3,4]} |
-| S1rl-QmA | robust_loss | EA |  |  |  | 1 | {"arm":"QmA","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
-| S1sp-QmA | sum_p | EA |  |  |  | 1 | {"arm":"QmA","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
-| S2TC-QmA | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmA","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2NLP-QmA | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmA","baseline":"QB","corpora":["NLP-46"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2F-QmA | family_sign | EA |  |  |  | 1 | {"arm":"QmA","baseline":"QB"} |
-| R1-QmA | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmA","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlTC-QmA | robust_loss | EA |  |  |  | 1 | {"arm":"QmA","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spTC-QmA | sum_p | EA |  |  |  | 1 | {"arm":"QmA","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2TC-QmA | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmA","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FTC-QmA | family_sign | EA |  |  |  | 1 | {"arm":"QmA","baseline":"QB"} |
+| R1TC-QmA | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmA","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlNLP-QmA | robust_loss | EAN |  |  |  | 1 | {"arm":"QmA","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spNLP-QmA | sum_p | EAN |  |  |  | 1 | {"arm":"QmA","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2NLP-QmA | geomean_ratio | EAN |  |  |  | 1 | {"arm":"QmA","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FNLP-QmA | family_sign | EAN |  |  |  | 1 | {"arm":"QmA","baseline":"QB"} |
+| R1NLP-QmA | tail_guard | EAN |  |  |  | 1 | {"add":20,"arm":"QmA","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
 | VQP-QmA | qp_certificates | Q |  |  |  | 1 | {"arms":["QmA"],"expected_rows":134,"report_only":[]} |
 | V2-QmA | certificates | CERT |  |  |  | 1 | {"arms":["QmA"]} |
 | ONETRAIN-QmA | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","corpora":["TRAIN-238"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP1-QmA | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","corpora":["CAP-238-1"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP01-QmA | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","corpora":["CAP-238-01"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
-| ONENLP46-QmA | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","corpora":["NLP-46"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
+| ONENLP46-QmA | signed_rank | EAN | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | I-QmA | signed_rank | STAB | improvement | 0.0125 | H0-QmA | 20 | {"alpha":0.0125,"alternative":"arm_lower","arm":"QmA","baseline":"QB","endpoint":"stability_D","unit":"problem"} |
 | H-QmA | signed_rank | STAB | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","endpoint":"stability_D","exclude_names":["ACOPP118","ACOPP30","BRITGAS","BT7","CRESC100","CRESC50","DEMBO7","HS101","HS117","HS56","LAKES","MESH","MISTAKE","MSS1","NET1","OPTPRLOC","SAWPATH","STEENBRD","STEENBRE","WATER"],"expect":"no_reject","median_d_min":"0","unit":"problem"} |
 | C-QmA | signed_rank | COMP-A | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | CN-QmA | signed_rank | STAB, COMP-A | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmA","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"endpoint":"stability_D","expect":"any","net_sum_max":"0","unit":"problem"} |
 | REACH-QmA | reach | NR |  |  |  | 1 | {"sites":[4]} |
-| S1rl-QmB | robust_loss | EA |  |  |  | 1 | {"arm":"QmB","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
-| S1sp-QmB | sum_p | EA |  |  |  | 1 | {"arm":"QmB","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
-| S2TC-QmB | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmB","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2NLP-QmB | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmB","baseline":"QB","corpora":["NLP-46"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2F-QmB | family_sign | EA |  |  |  | 1 | {"arm":"QmB","baseline":"QB"} |
-| R1-QmB | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmB","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlTC-QmB | robust_loss | EA |  |  |  | 1 | {"arm":"QmB","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spTC-QmB | sum_p | EA |  |  |  | 1 | {"arm":"QmB","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2TC-QmB | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmB","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FTC-QmB | family_sign | EA |  |  |  | 1 | {"arm":"QmB","baseline":"QB"} |
+| R1TC-QmB | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmB","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlNLP-QmB | robust_loss | EAN |  |  |  | 1 | {"arm":"QmB","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spNLP-QmB | sum_p | EAN |  |  |  | 1 | {"arm":"QmB","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2NLP-QmB | geomean_ratio | EAN |  |  |  | 1 | {"arm":"QmB","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FNLP-QmB | family_sign | EAN |  |  |  | 1 | {"arm":"QmB","baseline":"QB"} |
+| R1NLP-QmB | tail_guard | EAN |  |  |  | 1 | {"add":20,"arm":"QmB","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
 | VQP-QmB | qp_certificates | Q |  |  |  | 1 | {"arms":["QmB"],"expected_rows":134,"report_only":[]} |
 | V2-QmB | certificates | CERT |  |  |  | 1 | {"arms":["QmB"]} |
 | ONETRAIN-QmB | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","corpora":["TRAIN-238"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP1-QmB | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","corpora":["CAP-238-1"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP01-QmB | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","corpora":["CAP-238-01"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
-| ONENLP46-QmB | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","corpora":["NLP-46"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
+| ONENLP46-QmB | signed_rank | EAN | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | I-QmB | signed_rank | STAB | improvement | 0.0125 | H0-QmB | 20 | {"alpha":0.0125,"alternative":"arm_lower","arm":"QmB","baseline":"QB","endpoint":"stability_D","unit":"problem"} |
 | H-QmB | signed_rank | STAB | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","endpoint":"stability_D","exclude_names":["ACOPP118","ACOPP30","BRITGAS","BT7","CRESC100","CRESC50","DEMBO7","HS101","HS117","HS56","LAKES","MESH","MISTAKE","MSS1","NET1","OPTPRLOC","SAWPATH","STEENBRD","STEENBRE","WATER"],"expect":"no_reject","median_d_min":"0","unit":"problem"} |
 | C-QmB | signed_rank | COMP-B | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | CN-QmB | signed_rank | STAB, COMP-B | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmB","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"endpoint":"stability_D","expect":"any","net_sum_max":"0","unit":"problem"} |
 | REACH-QmB | reach | NR |  |  |  | 1 | {"sites":[1,2,3,4]} |
-| S1rl-QmC | robust_loss | EA |  |  |  | 1 | {"arm":"QmC","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
-| S1sp-QmC | sum_p | EA |  |  |  | 1 | {"arm":"QmC","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
-| S2TC-QmC | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmC","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2NLP-QmC | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmC","baseline":"QB","corpora":["NLP-46"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2F-QmC | family_sign | EA |  |  |  | 1 | {"arm":"QmC","baseline":"QB"} |
-| R1-QmC | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmC","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlTC-QmC | robust_loss | EA |  |  |  | 1 | {"arm":"QmC","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spTC-QmC | sum_p | EA |  |  |  | 1 | {"arm":"QmC","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2TC-QmC | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmC","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FTC-QmC | family_sign | EA |  |  |  | 1 | {"arm":"QmC","baseline":"QB"} |
+| R1TC-QmC | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmC","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlNLP-QmC | robust_loss | EAN |  |  |  | 1 | {"arm":"QmC","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spNLP-QmC | sum_p | EAN |  |  |  | 1 | {"arm":"QmC","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2NLP-QmC | geomean_ratio | EAN |  |  |  | 1 | {"arm":"QmC","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FNLP-QmC | family_sign | EAN |  |  |  | 1 | {"arm":"QmC","baseline":"QB"} |
+| R1NLP-QmC | tail_guard | EAN |  |  |  | 1 | {"add":20,"arm":"QmC","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
 | VQP-QmC | qp_certificates | Q |  |  |  | 1 | {"arms":["QmC"],"expected_rows":134,"report_only":[]} |
 | V2-QmC | certificates | CERT |  |  |  | 1 | {"arms":["QmC"]} |
 | ONETRAIN-QmC | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","corpora":["TRAIN-238"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP1-QmC | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","corpora":["CAP-238-1"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP01-QmC | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","corpora":["CAP-238-01"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
-| ONENLP46-QmC | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","corpora":["NLP-46"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
+| ONENLP46-QmC | signed_rank | EAN | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | I-QmC | signed_rank | STAB | improvement | 0.0125 | H0-QmC | 20 | {"alpha":0.0125,"alternative":"arm_lower","arm":"QmC","baseline":"QB","endpoint":"stability_D","unit":"problem"} |
 | H-QmC | signed_rank | STAB | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","endpoint":"stability_D","exclude_names":["ACOPP118","ACOPP30","BRITGAS","BT7","CRESC100","CRESC50","DEMBO7","HS101","HS117","HS56","LAKES","MESH","MISTAKE","MSS1","NET1","OPTPRLOC","SAWPATH","STEENBRD","STEENBRE","WATER"],"expect":"no_reject","median_d_min":"0","unit":"problem"} |
 | C-QmC | signed_rank | COMP-C | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | CN-QmC | signed_rank | STAB, COMP-C | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmC","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"endpoint":"stability_D","expect":"any","net_sum_max":"0","unit":"problem"} |
 | REACH-QmC | reach | NR |  |  |  | 1 | {"sites":[1,2,3]} |
-| S1rl-QmD | robust_loss | EA |  |  |  | 1 | {"arm":"QmD","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
-| S1sp-QmD | sum_p | EA |  |  |  | 1 | {"arm":"QmD","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
-| S2TC-QmD | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmD","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2NLP-QmD | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmD","baseline":"QB","corpora":["NLP-46"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2F-QmD | family_sign | EA |  |  |  | 1 | {"arm":"QmD","baseline":"QB"} |
-| R1-QmD | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmD","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlTC-QmD | robust_loss | EA |  |  |  | 1 | {"arm":"QmD","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spTC-QmD | sum_p | EA |  |  |  | 1 | {"arm":"QmD","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2TC-QmD | geomean_ratio | EA |  |  |  | 1 | {"arm":"QmD","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FTC-QmD | family_sign | EA |  |  |  | 1 | {"arm":"QmD","baseline":"QB"} |
+| R1TC-QmD | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"QmD","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlNLP-QmD | robust_loss | EAN |  |  |  | 1 | {"arm":"QmD","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spNLP-QmD | sum_p | EAN |  |  |  | 1 | {"arm":"QmD","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2NLP-QmD | geomean_ratio | EAN |  |  |  | 1 | {"arm":"QmD","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FNLP-QmD | family_sign | EAN |  |  |  | 1 | {"arm":"QmD","baseline":"QB"} |
+| R1NLP-QmD | tail_guard | EAN |  |  |  | 1 | {"add":20,"arm":"QmD","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
 | VQP-QmD | qp_certificates | Q |  |  |  | 1 | {"arms":["QmD"],"expected_rows":134,"report_only":[]} |
 | V2-QmD | certificates | CERT |  |  |  | 1 | {"arms":["QmD"]} |
 | ONETRAIN-QmD | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","corpora":["TRAIN-238"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP1-QmD | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","corpora":["CAP-238-1"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP01-QmD | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","corpora":["CAP-238-01"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
-| ONENLP46-QmD | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","corpora":["NLP-46"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
+| ONENLP46-QmD | signed_rank | EAN | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | I-QmD | signed_rank | STAB | improvement | 0.0125 | H0-QmD | 20 | {"alpha":0.0125,"alternative":"arm_lower","arm":"QmD","baseline":"QB","endpoint":"stability_D","unit":"problem"} |
 | H-QmD | signed_rank | STAB | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","endpoint":"stability_D","exclude_names":["ACOPP118","ACOPP30","BRITGAS","BT7","CRESC100","CRESC50","DEMBO7","HS101","HS117","HS56","LAKES","MESH","MISTAKE","MSS1","NET1","OPTPRLOC","SAWPATH","STEENBRD","STEENBRE","WATER"],"expect":"no_reject","median_d_min":"0","unit":"problem"} |
 | C-QmD | signed_rank | COMP-D | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | CN-QmD | signed_rank | STAB, COMP-D | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QmD","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"endpoint":"stability_D","expect":"any","net_sum_max":"0","unit":"problem"} |
 | REACH-QmD | reach | NR |  |  |  | 1 | {"sites":[1,2,3,4]} |
-| S1rl-Q0 | robust_loss | EA |  |  |  | 1 | {"arm":"Q0","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
-| S1sp-Q0 | sum_p | EA |  |  |  | 1 | {"arm":"Q0","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
-| S2TC-Q0 | geomean_ratio | EA |  |  |  | 1 | {"arm":"Q0","baseline":"QB","corpora":["TRAIN-238","CAP-238-1","CAP-238-01"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2NLP-Q0 | geomean_ratio | EA |  |  |  | 1 | {"arm":"Q0","baseline":"QB","corpora":["NLP-46"],"currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
-| S2F-Q0 | family_sign | EA |  |  |  | 1 | {"arm":"Q0","baseline":"QB"} |
-| R1-Q0 | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"Q0","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlTC-Q0 | robust_loss | EA |  |  |  | 1 | {"arm":"Q0","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spTC-Q0 | sum_p | EA |  |  |  | 1 | {"arm":"Q0","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2TC-Q0 | geomean_ratio | EA |  |  |  | 1 | {"arm":"Q0","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FTC-Q0 | family_sign | EA |  |  |  | 1 | {"arm":"Q0","baseline":"QB"} |
+| R1TC-Q0 | tail_guard | EA |  |  |  | 1 | {"add":20,"arm":"Q0","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
+| S1rlNLP-Q0 | robust_loss | EAN |  |  |  | 1 | {"arm":"Q0","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
+| S1spNLP-Q0 | sum_p | EAN |  |  |  | 1 | {"arm":"Q0","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
+| S2NLP-Q0 | geomean_ratio | EAN |  |  |  | 1 | {"arm":"Q0","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
+| S2FNLP-Q0 | family_sign | EAN |  |  |  | 1 | {"arm":"Q0","baseline":"QB"} |
+| R1NLP-Q0 | tail_guard | EAN |  |  |  | 1 | {"add":20,"arm":"Q0","base_min":"5/6","baseline":"QB","counters":["majors","EV","rejected_steps","reject_funnel_ceiling"],"mult":3} |
 | VQP-Q0 | qp_certificates | Q |  |  |  | 1 | {"arms":["Q0"],"expected_rows":134,"report_only":[]} |
 | V2-Q0 | certificates | CERT |  |  |  | 1 | {"arms":["Q0"]} |
 | ONETRAIN-Q0 | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"Q0","baseline":"QB","corpora":["TRAIN-238"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP1-Q0 | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"Q0","baseline":"QB","corpora":["CAP-238-1"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | ONECAP01-Q0 | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"Q0","baseline":"QB","corpora":["CAP-238-01"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
-| ONENLP46-Q0 | signed_rank | EA | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"Q0","baseline":"QB","corpora":["NLP-46"],"endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
+| ONENLP46-Q0 | signed_rank | EAN | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"Q0","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | N0-QP | identity | N0-QP |  |  |  | 1 |  |
 | N0-QmA | identity | N0-A |  |  |  | 1 |  |
 | N0-QmB | identity | N0-B |  |  |  | 1 |  |
@@ -225,15 +251,15 @@ Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 | PRE | composite | L-F1, L-F3, L-MUT, L-LEAN, L-SEAM, G1-B, N-CAP, NULL, V2-QB, REACH-QP, N0-QP, N0-QmA, N0-QmB, N0-QmC, N0-QmD |
 | G6 | precondition | G6 |
 | I-QP | condition | I-QP |
-| G | composite | S1rl-QP, S1sp-QP, S2TC-QP, S2NLP-QP, S2F-QP, R1-QP, VQP-QP, V2-QP, I-QP, H-QP, C-QP, CN-QP, ONETRAIN-QP, ONECAP1-QP, ONECAP01-QP, ONENLP46-QP, REACH-QP |
+| G | composite | S1rlTC-QP, S1rlNLP-QP, S1spTC-QP, S1spNLP-QP, S2TC-QP, S2NLP-QP, S2FTC-QP, S2FNLP-QP, R1TC-QP, R1NLP-QP, VQP-QP, V2-QP, I-QP, H-QP, C-QP, CN-QP, ONETRAIN-QP, ONECAP1-QP, ONECAP01-QP, ONENLP46-QP, REACH-QP |
 | JA | composite | J1-A, J2-A |
 | JB | composite | J1-B, J2-B |
 | JC | composite | J1-C, J2-C |
 | JD | composite | J1-D, J2-D |
-| GmA | composite | S1rl-QmA, S1sp-QmA, S2TC-QmA, S2NLP-QmA, S2F-QmA, R1-QmA, VQP-QmA, V2-QmA, I-QmA, H-QmA, ONETRAIN-QmA, ONECAP1-QmA, ONECAP01-QmA, ONENLP46-QmA, REACH-QmA |
-| GmB | composite | S1rl-QmB, S1sp-QmB, S2TC-QmB, S2NLP-QmB, S2F-QmB, R1-QmB, VQP-QmB, V2-QmB, I-QmB, H-QmB, ONETRAIN-QmB, ONECAP1-QmB, ONECAP01-QmB, ONENLP46-QmB, REACH-QmB |
-| GmC | composite | S1rl-QmC, S1sp-QmC, S2TC-QmC, S2NLP-QmC, S2F-QmC, R1-QmC, VQP-QmC, V2-QmC, I-QmC, H-QmC, ONETRAIN-QmC, ONECAP1-QmC, ONECAP01-QmC, ONENLP46-QmC, REACH-QmC |
-| GmD | composite | S1rl-QmD, S1sp-QmD, S2TC-QmD, S2NLP-QmD, S2F-QmD, R1-QmD, VQP-QmD, V2-QmD, I-QmD, H-QmD, ONETRAIN-QmD, ONECAP1-QmD, ONECAP01-QmD, ONENLP46-QmD, REACH-QmD |
+| GmA | composite | S1rlTC-QmA, S1rlNLP-QmA, S1spTC-QmA, S1spNLP-QmA, S2TC-QmA, S2NLP-QmA, S2FTC-QmA, S2FNLP-QmA, R1TC-QmA, R1NLP-QmA, VQP-QmA, V2-QmA, I-QmA, H-QmA, ONETRAIN-QmA, ONECAP1-QmA, ONECAP01-QmA, ONENLP46-QmA, REACH-QmA |
+| GmB | composite | S1rlTC-QmB, S1rlNLP-QmB, S1spTC-QmB, S1spNLP-QmB, S2TC-QmB, S2NLP-QmB, S2FTC-QmB, S2FNLP-QmB, R1TC-QmB, R1NLP-QmB, VQP-QmB, V2-QmB, I-QmB, H-QmB, ONETRAIN-QmB, ONECAP1-QmB, ONECAP01-QmB, ONENLP46-QmB, REACH-QmB |
+| GmC | composite | S1rlTC-QmC, S1rlNLP-QmC, S1spTC-QmC, S1spNLP-QmC, S2TC-QmC, S2NLP-QmC, S2FTC-QmC, S2FNLP-QmC, R1TC-QmC, R1NLP-QmC, VQP-QmC, V2-QmC, I-QmC, H-QmC, ONETRAIN-QmC, ONECAP1-QmC, ONECAP01-QmC, ONENLP46-QmC, REACH-QmC |
+| GmD | composite | S1rlTC-QmD, S1rlNLP-QmD, S1spTC-QmD, S1spNLP-QmD, S2TC-QmD, S2NLP-QmD, S2FTC-QmD, S2FNLP-QmD, R1TC-QmD, R1NLP-QmD, VQP-QmD, V2-QmD, I-QmD, H-QmD, ONETRAIN-QmD, ONECAP1-QmD, ONECAP01-QmD, ONENLP46-QmD, REACH-QmD |
 | cA | presence | verdict file(s) for C-QmA, CN-QmA given |
 | cB | presence | verdict file(s) for C-QmB, CN-QmB given |
 | cC | presence | verdict file(s) for C-QmC, CN-QmC given |
@@ -242,7 +268,7 @@ Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 | GCB | composite | C-QmB, CN-QmB |
 | GCC | composite | C-QmC, CN-QmC |
 | GCD | composite | C-QmD, CN-QmD |
-| N | composite | S1rl-Q0, S1sp-Q0, S2TC-Q0, S2NLP-Q0, S2F-Q0, R1-Q0, VQP-Q0, V2-Q0, ONETRAIN-Q0, ONECAP1-Q0, ONECAP01-Q0, ONENLP46-Q0 |
+| N | composite | S1rlTC-Q0, S1rlNLP-Q0, S1spTC-Q0, S1spNLP-Q0, S2TC-Q0, S2NLP-Q0, S2FTC-Q0, S2FNLP-Q0, R1TC-Q0, R1NLP-Q0, VQP-Q0, V2-Q0, ONETRAIN-Q0, ONECAP1-Q0, ONECAP01-Q0, ONENLP46-Q0 |
 
 | define | expression |
 |---|---|
@@ -310,10 +336,11 @@ Procedure serial-gatekeeping, family alpha 0.05; gate I-QP.
 
 | leg | kind | cells | co-run | exclusive | co-run lane-h at cap | exclusive h at cap | by tier/arm |
 |---|---|---|---|---|---|---|---|
-| EA | ensemble | 30954 | 30534 | 420 | 636.12 | 35.00 | corun/Q0=4362 corun/QB=4362 corun/QP=4362 corun/QmA=4362 corun/QmB=4362 corun/QmC=4362 corun/QmD=4362 exclusive/Q0=60 exclusive/QB=60 exclusive/QP=60 exclusive/QmA=60 exclusive/QmB=60 exclusive/QmC=60 exclusive/QmD=60 |
+| EA | ensemble | 29988 | 29988 | 0 | 624.75 | 0.00 | corun/Q0=4284 corun/QB=4284 corun/QP=4284 corun/QmA=4284 corun/QmB=4284 corun/QmC=4284 corun/QmD=4284 |
+| EAN | ensemble | 966 | 546 | 420 | 11.38 | 35.00 | corun/Q0=78 corun/QB=78 corun/QP=78 corun/QmA=78 corun/QmB=78 corun/QmC=78 corun/QmD=78 exclusive/Q0=60 exclusive/QB=60 exclusive/QP=60 exclusive/QmA=60 exclusive/QmB=60 exclusive/QmC=60 exclusive/QmD=60 |
 | EAT | ensemble | 8330 | 8330 | 0 | 173.54 | 0.00 | corun/Q0=1190 corun/QB=1190 corun/QP=1190 corun/QmA=1190 corun/QmB=1190 corun/QmC=1190 corun/QmD=1190 |
 | PILOT | ensemble | 2604 | 0 | 2604 | 0.00 | 651.00 | exclusive/Q0=372 exclusive/QB=372 exclusive/QP=372 exclusive/QmA=372 exclusive/QmB=372 exclusive/QmC=372 exclusive/QmD=372 |
-| CERT | certificates |  |  |  |  |  | planned at run time from EA, PILOT |
+| CERT | certificates |  |  |  |  |  | planned at run time from EA, EAN, PILOT |
 | G6 | ensemble | 29479 | 29397 | 82 | 612.44 | 6.83 | corun/QB=29397 exclusive/QB=82 |
 | NUL | ensemble | 15252 | 15088 | 164 | 314.33 | 13.67 | corun/QB=7544 corun/QBN=7544 exclusive/QB=82 exclusive/QBN=82 (bound later: costed at K=max(grid)=41) |
 | STAB | ensemble | 45756 | 45264 | 492 | 943.00 | 41.00 | corun/QB=7544 corun/QP=7544 corun/QmA=7544 corun/QmB=7544 corun/QmC=7544 corun/QmD=7544 exclusive/QB=82 exclusive/QP=82 exclusive/QmA=82 exclusive/QmB=82 exclusive/QmC=82 exclusive/QmD=82 (bound later: costed at K=max(grid)=41) |

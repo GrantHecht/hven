@@ -186,8 +186,15 @@ nonvac = ["members"]
 id = "EA"
 kind = "ensemble"
 arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
-corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "nlp-46@1"]
-role = "E-R (QB) and E-A (each QPD arm): 4,422 cells per arm"
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
+role = "E-R / E-A TRAIN/CAP: 4,284 cells per arm"
+
+[[leg]]
+id = "EAN"
+kind = "ensemble"
+arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+corpora = ["nlp-46@1"]
+role = "E-R / E-A NLP-46, its own ensemble: 138 cells per arm (EA + EAN = 4,422)"
 
 [[leg]]
 id = "EAT"
@@ -208,7 +215,7 @@ role = "PILOT-62 (V2 only)"
 id = "CERT"
 kind = "certificates"
 arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
-of_legs = ["EA", "PILOT"]
+of_legs = ["EA", "EAN", "PILOT"]
 baseline_false = "STOP"
 arm_false = "FAIL"
 
@@ -362,13 +369,13 @@ params = {arms = ["QB"]}
 
 # ---- QP
 [[condition]]
-id = "S1rl-QP"
+id = "S1rlTC-QP"
 test = "robust_loss"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QP", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
 
 [[condition]]
-id = "S1sp-QP"
+id = "S1spTC-QP"
 test = "sum_p"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QP", slack = 0.5, readings = ["strict", "acceptable"]}
@@ -377,24 +384,48 @@ params = {baseline = "QB", arm = "QP", slack = 0.5, readings = ["strict", "accep
 id = "S2TC-QP"
 test = "geomean_ratio"
 legs = ["EA"]
-params = {baseline = "QB", arm = "QP", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+params = {baseline = "QB", arm = "QP", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
 
 [[condition]]
-id = "S2NLP-QP"
-test = "geomean_ratio"
-legs = ["EA"]
-params = {baseline = "QB", arm = "QP", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["NLP-46"]}
-
-[[condition]]
-id = "S2F-QP"
+id = "S2FTC-QP"
 test = "family_sign"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QP"}
 
 [[condition]]
-id = "R1-QP"
+id = "R1TC-QP"
 test = "tail_guard"
 legs = ["EA"]
+params = {baseline = "QB", arm = "QP", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QP"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QP"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QP"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QP"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP"}
+
+[[condition]]
+id = "R1NLP-QP"
+test = "tail_guard"
+legs = ["EAN"]
 params = {baseline = "QB", arm = "QP", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
 
 [[condition]]
@@ -433,9 +464,9 @@ params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem
 [[condition]]
 id = "ONENLP46-QP"
 test = "signed_rank"
-legs = ["EA"]
+legs = ["EAN"]
 claim = "guard"
-params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["NLP-46"]}
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
 
 [[condition]]
 id = "I-QP"
@@ -476,13 +507,13 @@ params = {sites = [1, 2, 3, 4]}
 
 # ---- QmA
 [[condition]]
-id = "S1rl-QmA"
+id = "S1rlTC-QmA"
 test = "robust_loss"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmA", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
 
 [[condition]]
-id = "S1sp-QmA"
+id = "S1spTC-QmA"
 test = "sum_p"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmA", slack = 0.5, readings = ["strict", "acceptable"]}
@@ -491,24 +522,48 @@ params = {baseline = "QB", arm = "QmA", slack = 0.5, readings = ["strict", "acce
 id = "S2TC-QmA"
 test = "geomean_ratio"
 legs = ["EA"]
-params = {baseline = "QB", arm = "QmA", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+params = {baseline = "QB", arm = "QmA", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
 
 [[condition]]
-id = "S2NLP-QmA"
-test = "geomean_ratio"
-legs = ["EA"]
-params = {baseline = "QB", arm = "QmA", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["NLP-46"]}
-
-[[condition]]
-id = "S2F-QmA"
+id = "S2FTC-QmA"
 test = "family_sign"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmA"}
 
 [[condition]]
-id = "R1-QmA"
+id = "R1TC-QmA"
 test = "tail_guard"
 legs = ["EA"]
+params = {baseline = "QB", arm = "QmA", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmA"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmA"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmA"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmA"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA"}
+
+[[condition]]
+id = "R1NLP-QmA"
+test = "tail_guard"
+legs = ["EAN"]
 params = {baseline = "QB", arm = "QmA", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
 
 [[condition]]
@@ -547,9 +602,9 @@ params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "proble
 [[condition]]
 id = "ONENLP46-QmA"
 test = "signed_rank"
-legs = ["EA"]
+legs = ["EAN"]
 claim = "guard"
-params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["NLP-46"]}
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
 
 [[condition]]
 id = "I-QmA"
@@ -590,13 +645,13 @@ params = {sites = [4]}
 
 # ---- QmB
 [[condition]]
-id = "S1rl-QmB"
+id = "S1rlTC-QmB"
 test = "robust_loss"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmB", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
 
 [[condition]]
-id = "S1sp-QmB"
+id = "S1spTC-QmB"
 test = "sum_p"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmB", slack = 0.5, readings = ["strict", "acceptable"]}
@@ -605,24 +660,48 @@ params = {baseline = "QB", arm = "QmB", slack = 0.5, readings = ["strict", "acce
 id = "S2TC-QmB"
 test = "geomean_ratio"
 legs = ["EA"]
-params = {baseline = "QB", arm = "QmB", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+params = {baseline = "QB", arm = "QmB", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
 
 [[condition]]
-id = "S2NLP-QmB"
-test = "geomean_ratio"
-legs = ["EA"]
-params = {baseline = "QB", arm = "QmB", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["NLP-46"]}
-
-[[condition]]
-id = "S2F-QmB"
+id = "S2FTC-QmB"
 test = "family_sign"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmB"}
 
 [[condition]]
-id = "R1-QmB"
+id = "R1TC-QmB"
 test = "tail_guard"
 legs = ["EA"]
+params = {baseline = "QB", arm = "QmB", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmB"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmB"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmB"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmB"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB"}
+
+[[condition]]
+id = "R1NLP-QmB"
+test = "tail_guard"
+legs = ["EAN"]
 params = {baseline = "QB", arm = "QmB", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
 
 [[condition]]
@@ -661,9 +740,9 @@ params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "proble
 [[condition]]
 id = "ONENLP46-QmB"
 test = "signed_rank"
-legs = ["EA"]
+legs = ["EAN"]
 claim = "guard"
-params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["NLP-46"]}
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
 
 [[condition]]
 id = "I-QmB"
@@ -704,13 +783,13 @@ params = {sites = [1, 2, 3, 4]}
 
 # ---- QmC
 [[condition]]
-id = "S1rl-QmC"
+id = "S1rlTC-QmC"
 test = "robust_loss"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmC", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
 
 [[condition]]
-id = "S1sp-QmC"
+id = "S1spTC-QmC"
 test = "sum_p"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmC", slack = 0.5, readings = ["strict", "acceptable"]}
@@ -719,24 +798,48 @@ params = {baseline = "QB", arm = "QmC", slack = 0.5, readings = ["strict", "acce
 id = "S2TC-QmC"
 test = "geomean_ratio"
 legs = ["EA"]
-params = {baseline = "QB", arm = "QmC", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+params = {baseline = "QB", arm = "QmC", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
 
 [[condition]]
-id = "S2NLP-QmC"
-test = "geomean_ratio"
-legs = ["EA"]
-params = {baseline = "QB", arm = "QmC", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["NLP-46"]}
-
-[[condition]]
-id = "S2F-QmC"
+id = "S2FTC-QmC"
 test = "family_sign"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmC"}
 
 [[condition]]
-id = "R1-QmC"
+id = "R1TC-QmC"
 test = "tail_guard"
 legs = ["EA"]
+params = {baseline = "QB", arm = "QmC", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmC"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmC"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmC"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmC"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC"}
+
+[[condition]]
+id = "R1NLP-QmC"
+test = "tail_guard"
+legs = ["EAN"]
 params = {baseline = "QB", arm = "QmC", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
 
 [[condition]]
@@ -775,9 +878,9 @@ params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "proble
 [[condition]]
 id = "ONENLP46-QmC"
 test = "signed_rank"
-legs = ["EA"]
+legs = ["EAN"]
 claim = "guard"
-params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["NLP-46"]}
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
 
 [[condition]]
 id = "I-QmC"
@@ -818,13 +921,13 @@ params = {sites = [1, 2, 3]}
 
 # ---- QmD
 [[condition]]
-id = "S1rl-QmD"
+id = "S1rlTC-QmD"
 test = "robust_loss"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmD", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
 
 [[condition]]
-id = "S1sp-QmD"
+id = "S1spTC-QmD"
 test = "sum_p"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmD", slack = 0.5, readings = ["strict", "acceptable"]}
@@ -833,24 +936,48 @@ params = {baseline = "QB", arm = "QmD", slack = 0.5, readings = ["strict", "acce
 id = "S2TC-QmD"
 test = "geomean_ratio"
 legs = ["EA"]
-params = {baseline = "QB", arm = "QmD", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+params = {baseline = "QB", arm = "QmD", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
 
 [[condition]]
-id = "S2NLP-QmD"
-test = "geomean_ratio"
-legs = ["EA"]
-params = {baseline = "QB", arm = "QmD", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["NLP-46"]}
-
-[[condition]]
-id = "S2F-QmD"
+id = "S2FTC-QmD"
 test = "family_sign"
 legs = ["EA"]
 params = {baseline = "QB", arm = "QmD"}
 
 [[condition]]
-id = "R1-QmD"
+id = "R1TC-QmD"
 test = "tail_guard"
 legs = ["EA"]
+params = {baseline = "QB", arm = "QmD", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmD"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmD"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmD"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmD"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD"}
+
+[[condition]]
+id = "R1NLP-QmD"
+test = "tail_guard"
+legs = ["EAN"]
 params = {baseline = "QB", arm = "QmD", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
 
 [[condition]]
@@ -889,9 +1016,9 @@ params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "proble
 [[condition]]
 id = "ONENLP46-QmD"
 test = "signed_rank"
-legs = ["EA"]
+legs = ["EAN"]
 claim = "guard"
-params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["NLP-46"]}
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
 
 [[condition]]
 id = "I-QmD"
@@ -932,13 +1059,13 @@ params = {sites = [1, 2, 3, 4]}
 
 # ---- Q0: rule 4's no-harm conditions N (D-9.3)
 [[condition]]
-id = "S1rl-Q0"
+id = "S1rlTC-Q0"
 test = "robust_loss"
 legs = ["EA"]
 params = {baseline = "QB", arm = "Q0", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
 
 [[condition]]
-id = "S1sp-Q0"
+id = "S1spTC-Q0"
 test = "sum_p"
 legs = ["EA"]
 params = {baseline = "QB", arm = "Q0", slack = 0.5, readings = ["strict", "acceptable"]}
@@ -947,24 +1074,48 @@ params = {baseline = "QB", arm = "Q0", slack = 0.5, readings = ["strict", "accep
 id = "S2TC-Q0"
 test = "geomean_ratio"
 legs = ["EA"]
-params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
 
 [[condition]]
-id = "S2NLP-Q0"
-test = "geomean_ratio"
-legs = ["EA"]
-params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06, corpora = ["NLP-46"]}
-
-[[condition]]
-id = "S2F-Q0"
+id = "S2FTC-Q0"
 test = "family_sign"
 legs = ["EA"]
 params = {baseline = "QB", arm = "Q0"}
 
 [[condition]]
-id = "R1-Q0"
+id = "R1TC-Q0"
 test = "tail_guard"
 legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-Q0"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-Q0"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-Q0"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-Q0"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0"}
+
+[[condition]]
+id = "R1NLP-Q0"
+test = "tail_guard"
+legs = ["EAN"]
 params = {baseline = "QB", arm = "Q0", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
 
 [[condition]]
@@ -1003,9 +1154,9 @@ params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem
 [[condition]]
 id = "ONENLP46-Q0"
 test = "signed_rank"
-legs = ["EA"]
+legs = ["EAN"]
 claim = "guard"
-params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["NLP-46"]}
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
 
 # ---- N0/N1 (I-5): each band arm vs Q0, member 0; movers only where an enabled component's counter is positive
 [[condition]]
@@ -1117,7 +1268,7 @@ name = "PRE"
 all = ["L-F1", "L-F3", "L-MUT", "L-LEAN", "L-SEAM", "G1-B", "N-CAP", "NULL", "V2-QB", "REACH-QP", "N0-QP", "N0-QmA", "N0-QmB", "N0-QmC", "N0-QmD"]
 [[decision.composite]]
 name = "G"
-all = ["S1rl-QP", "S1sp-QP", "S2TC-QP", "S2NLP-QP", "S2F-QP", "R1-QP", "VQP-QP", "V2-QP", "I-QP", "H-QP", "C-QP", "CN-QP", "ONETRAIN-QP", "ONECAP1-QP", "ONECAP01-QP", "ONENLP46-QP", "REACH-QP"]
+all = ["S1rlTC-QP", "S1rlNLP-QP", "S1spTC-QP", "S1spNLP-QP", "S2TC-QP", "S2NLP-QP", "S2FTC-QP", "S2FNLP-QP", "R1TC-QP", "R1NLP-QP", "VQP-QP", "V2-QP", "I-QP", "H-QP", "C-QP", "CN-QP", "ONETRAIN-QP", "ONECAP1-QP", "ONECAP01-QP", "ONENLP46-QP", "REACH-QP"]
 [[decision.composite]]
 name = "JA"
 all = ["J1-A", "J2-A"]
@@ -1132,16 +1283,16 @@ name = "JD"
 all = ["J1-D", "J2-D"]
 [[decision.composite]]
 name = "GmA"
-all = ["S1rl-QmA", "S1sp-QmA", "S2TC-QmA", "S2NLP-QmA", "S2F-QmA", "R1-QmA", "VQP-QmA", "V2-QmA", "I-QmA", "H-QmA", "ONETRAIN-QmA", "ONECAP1-QmA", "ONECAP01-QmA", "ONENLP46-QmA", "REACH-QmA"]
+all = ["S1rlTC-QmA", "S1rlNLP-QmA", "S1spTC-QmA", "S1spNLP-QmA", "S2TC-QmA", "S2NLP-QmA", "S2FTC-QmA", "S2FNLP-QmA", "R1TC-QmA", "R1NLP-QmA", "VQP-QmA", "V2-QmA", "I-QmA", "H-QmA", "ONETRAIN-QmA", "ONECAP1-QmA", "ONECAP01-QmA", "ONENLP46-QmA", "REACH-QmA"]
 [[decision.composite]]
 name = "GmB"
-all = ["S1rl-QmB", "S1sp-QmB", "S2TC-QmB", "S2NLP-QmB", "S2F-QmB", "R1-QmB", "VQP-QmB", "V2-QmB", "I-QmB", "H-QmB", "ONETRAIN-QmB", "ONECAP1-QmB", "ONECAP01-QmB", "ONENLP46-QmB", "REACH-QmB"]
+all = ["S1rlTC-QmB", "S1rlNLP-QmB", "S1spTC-QmB", "S1spNLP-QmB", "S2TC-QmB", "S2NLP-QmB", "S2FTC-QmB", "S2FNLP-QmB", "R1TC-QmB", "R1NLP-QmB", "VQP-QmB", "V2-QmB", "I-QmB", "H-QmB", "ONETRAIN-QmB", "ONECAP1-QmB", "ONECAP01-QmB", "ONENLP46-QmB", "REACH-QmB"]
 [[decision.composite]]
 name = "GmC"
-all = ["S1rl-QmC", "S1sp-QmC", "S2TC-QmC", "S2NLP-QmC", "S2F-QmC", "R1-QmC", "VQP-QmC", "V2-QmC", "I-QmC", "H-QmC", "ONETRAIN-QmC", "ONECAP1-QmC", "ONECAP01-QmC", "ONENLP46-QmC", "REACH-QmC"]
+all = ["S1rlTC-QmC", "S1rlNLP-QmC", "S1spTC-QmC", "S1spNLP-QmC", "S2TC-QmC", "S2NLP-QmC", "S2FTC-QmC", "S2FNLP-QmC", "R1TC-QmC", "R1NLP-QmC", "VQP-QmC", "V2-QmC", "I-QmC", "H-QmC", "ONETRAIN-QmC", "ONECAP1-QmC", "ONECAP01-QmC", "ONENLP46-QmC", "REACH-QmC"]
 [[decision.composite]]
 name = "GmD"
-all = ["S1rl-QmD", "S1sp-QmD", "S2TC-QmD", "S2NLP-QmD", "S2F-QmD", "R1-QmD", "VQP-QmD", "V2-QmD", "I-QmD", "H-QmD", "ONETRAIN-QmD", "ONECAP1-QmD", "ONECAP01-QmD", "ONENLP46-QmD", "REACH-QmD"]
+all = ["S1rlTC-QmD", "S1rlNLP-QmD", "S1spTC-QmD", "S1spNLP-QmD", "S2TC-QmD", "S2NLP-QmD", "S2FTC-QmD", "S2FNLP-QmD", "R1TC-QmD", "R1NLP-QmD", "VQP-QmD", "V2-QmD", "I-QmD", "H-QmD", "ONETRAIN-QmD", "ONECAP1-QmD", "ONECAP01-QmD", "ONENLP46-QmD", "REACH-QmD"]
 [[decision.composite]]
 name = "GCA"
 all = ["C-QmA", "CN-QmA"]
@@ -1156,7 +1307,7 @@ name = "GCD"
 all = ["C-QmD", "CN-QmD"]
 [[decision.composite]]
 name = "N"
-all = ["S1rl-Q0", "S1sp-Q0", "S2TC-Q0", "S2NLP-Q0", "S2F-Q0", "R1-Q0", "VQP-Q0", "V2-Q0", "ONETRAIN-Q0", "ONECAP1-Q0", "ONECAP01-Q0", "ONENLP46-Q0"]
+all = ["S1rlTC-Q0", "S1rlNLP-Q0", "S1spTC-Q0", "S1spNLP-Q0", "S2TC-Q0", "S2NLP-Q0", "S2FTC-Q0", "S2FNLP-Q0", "R1TC-Q0", "R1NLP-Q0", "VQP-Q0", "V2-Q0", "ONETRAIN-Q0", "ONECAP1-Q0", "ONECAP01-Q0", "ONENLP46-Q0"]
 
 [[decision.family]]
 name = "J"
