@@ -1,6 +1,6 @@
 # INSTRUMENTS lines for the code-side instruments (stage 2, r3-3 item 3). Fields: leg path git-blob-sha rehearsal-evidence commit-holding-instrument-and-evidence.
-L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/c2_static_guard.py 49c482aded8bb90ce58aa77ec4e3fedc362ecceb docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 10667c8a20d60416993c6bfcdc68799ef54ae9f9
-L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py 0977d290dabaa6dfdd55f92863473c9805ed1ed9 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 10667c8a20d60416993c6bfcdc68799ef54ae9f9
+L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/c2_static_guard.py 49c482aded8bb90ce58aa77ec4e3fedc362ecceb docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 7b0f0e7b1922f5c9dd96bdad5fe025ec4355ff70
+L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py b918fe31cad02b8ab593cfbfe772ec5d779440ed docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 7b0f0e7b1922f5c9dd96bdad5fe025ec4355ff70
 L4 docs/notes/data/2026-11-m8-qpcs/legs-r3/l4_identity.sh 2db850491968ce46043bbcc07ed5e760ae5175ab docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L4.txt 0300e2548dc64d4388c065d3eb14b0b994b138b8
 L4 tests/qp/witness_replay/compare_l4.py c4fd93f030cb273486d72cc6ce34145d3bce78c4 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L4.txt 0300e2548dc64d4388c065d3eb14b0b994b138b8
 L4 tests/qp/witness_replay/witness_eval_aligned.py 10f0b3b76f4bced38fc9fcce6335d5cded2600cf docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L4.txt 0300e2548dc64d4388c065d3eb14b0b994b138b8
