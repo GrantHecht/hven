@@ -1,0 +1,26 @@
+# rehearsal evidence L5b -- INTERPRETATIONS-r4 reading 21 (settler ruling C755 item 2)
+# provenance: python 3.13.12, host fedora, utc 2026-12-03T22:58:48Z, qpcs-m8 HEAD bd5e636459c99fd51df1e30679ff871a647dfecd
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5b_report.py blob=0d473880236f0a9654650b4e72b573119c0bc1df
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=fcd96dedd63223697e2ccde71556bee456e1c0e2
+# driver: docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/rehearse_l5b.py blob=1c444066040f4b30e0ef20ed2b588092c8561c9a
+# inputs: the committed L5 RD8 store (real serial rows) as RD8 and a B8 arm DERIVED from it (rehearsal rows, never leg rows);
+#         cell list docs/notes/data/2026-11-m8-qpcs/gate-r3/L5/L5-cells.txt; rehearsal INSTRUMENTS stage-2 commit bd5e63645
+CASE pristine-control expected=0/-/flags=[] observed=0 tokens=- flags=[] verdict=PASS
+CASE planted-side-counter-diff expected=1/DIFF/flags=- observed=1 tokens=DIFF flags=[] verdict=PASS
+CASE planted-results-counter-diff expected=1/DIFF/flags=- observed=1 tokens=DIFF flags=[] verdict=PASS
+CASE planted-status-diff expected=1/DIFF/flags=- observed=1 tokens=DIFF flags=[] verdict=PASS
+CASE planted-measure-beyond-gate expected=1/DIFF/flags=- observed=1 tokens=DIFF flags=[] verdict=PASS
+CASE planted-measure-within-gate expected=0/GATE/flags=[] observed=0 tokens=GATE flags=[] verdict=PASS
+CASE planted-witness-nonzero-RD8 expected=1/WITNESS-OFF/flags=- observed=1 tokens=WITNESS-OFF flags=[] verdict=PASS
+CASE planted-dnf-wall-one-arm expected=1/DIFF/flags=- observed=1 tokens=DIFF flags=[] verdict=PASS
+CASE planted-ratio-1.06-flagged expected=0/FLAG/flags=['cutest/ACOPP118/hven-sqp/default'] observed=0 tokens=FLAG flags=['cutest/ACOPP118/hven-sqp/default'] verdict=PASS
+CASE planted-ratio-0.94-flagged expected=0/FLAG/flags=['cutest/STEENBRB/hven-sqp/sqp-qn'] observed=0 tokens=FLAG flags=['cutest/STEENBRB/hven-sqp/sqp-qn'] verdict=PASS
+CASE planted-ratio-1.049-not-flagged expected=0/-/flags=[] observed=0 tokens=- flags=[] verdict=PASS
+CASE planted-missing-cell-RD8 expected=2/R-COUNT/flags=- observed=2 tokens=R-COUNT flags=[] verdict=PASS
+CASE arm-pair-RD8-RD8ON-refused expected=2/R-NAMES/flags=- observed=2 tokens=R-NAMES flags=[] verdict=PASS
+CASE arm-pair-reversed-refused expected=2/R-NAMES/flags=- observed=2 tokens=R-NAMES flags=[] verdict=PASS
+CASE planted-B8-pin-sha expected=2/R-PIN/flags=- observed=2 tokens=R-PIN flags=[] verdict=PASS
+CASE planted-runmode-corun expected=2/RUNMODE/flags=- observed=2 tokens=RUNMODE flags=[] verdict=PASS
+CASE planted-utc-before-stage2 expected=2/R-PROV/flags=- observed=2 tokens=R-PROV flags=[] verdict=PASS
+CASE planted-B8-digest expected=2/R-MODE/flags=- observed=2 tokens=R-MODE flags=[] verdict=PASS
+RESULT rehearse_l5b cases=18 fail=0

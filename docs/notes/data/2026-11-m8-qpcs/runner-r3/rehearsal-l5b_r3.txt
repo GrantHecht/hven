@@ -1,0 +1,46 @@
+# rehearsal of runner-r3/l5b_r3.sh + l5b_r3.py (INTERPRETATIONS-r4 reading 21; dry: plans only, no box, no row)
+# l5b_r3.sh blob=f44ac564b03df0622fbf3d4873d210c244da3024 l5b_r3.py blob=1ecb957a38f6d1cc3a0e60be052ea112b2de9ec3 driver blob=e0226c98dbb15ec2f868a06192637666fcf5cd5f
+# host=fedora utc=2026-12-03T22:58:35Z qpcs-m8=bd5e636459c99fd51df1e30679ff871a647dfecd cells=gate-r3/L5/L5-cells.txt sha256=f0e1beef8cd755cf
+  | L5B_R3 B8 start 2026-12-03T17:58:35-05:00 pid=3836922 BOX_LANE= MKL_NUM_THREADS=1 store=/home/ghecht/hvb-data/tmp/qpcs-l5b/store-l5b cells=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L5/L5-cells.txt dry=1 lane_sha256=6c4163c4a29b52a68a26c9b4bec72b357ad452ec0691a6f25a0571420cbd0efc
+  | LEG NLP-46 B8 nlp/default exclusive: 14 cells
+  | LEG NLP-46 B8 nlp/sqp-qn exclusive: 14 cells
+  | L5B_DRY B8 legs=2 cells_listed=28 cells_planned=28 unmatched=[] corun_legs=0
+  | L5B_DRY_LEG boxlane_wrapped=False corun=False problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,BRITGAS,NET3,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET,ZAMB2-8
+  | L5B_DRY_LEG boxlane_wrapped=False corun=False problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,DALLASM,NET3,SAWPATH,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET
+  | L5B_R3 B8 nlp46 rc=0 2026-12-03T17:58:35-05:00
+CASE dry-B8 expected_rc=0 observed_rc=0 expect='L5B_DRY B8 legs=2 cells_listed=28 cells_planned=28 unmatched=\[\] corun_legs=0' verdict=PASS
+  | L5B_R3 RD8 start 2026-12-03T17:58:35-05:00 pid=3836960 BOX_LANE= MKL_NUM_THREADS=1 store=/home/ghecht/hvb-data/tmp/qpcs-l5b/store-l5b cells=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L5/L5-cells.txt dry=1 lane_sha256=baebd1f31cae21227942431fdfca47615dd1b6a52d01bb8f6cb420a31eeee087
+  | LEG NLP-46 RD8 nlp/default exclusive: 14 cells
+  | LEG NLP-46 RD8 nlp/sqp-qn exclusive: 14 cells
+  | L5B_DRY RD8 legs=2 cells_listed=28 cells_planned=28 unmatched=[] corun_legs=0
+  | L5B_DRY_LEG boxlane_wrapped=False corun=False problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,BRITGAS,NET3,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET,ZAMB2-8
+  | L5B_DRY_LEG boxlane_wrapped=False corun=False problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,DALLASM,NET3,SAWPATH,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET
+  | L5B_R3 RD8 nlp46 rc=0 2026-12-03T17:58:35-05:00
+CASE dry-RD8 expected_rc=0 observed_rc=0 expect='L5B_DRY RD8 legs=2 cells_listed=28 cells_planned=28 unmatched=\[\] corun_legs=0' verdict=PASS
+  | L5B_R3 B8 start 2026-12-03T17:58:35-05:00 pid=3836998 BOX_LANE= MKL_NUM_THREADS=1 store=/home/ghecht/hvb-data/tmp/qpcs-l5b/store-l5b cells=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L5/L5-cells.txt dry=1 lane_sha256=6c4163c4a29b52a68a26c9b4bec72b357ad452ec0691a6f25a0571420cbd0efc
+  | LEG NLP-46 B8 nlp/default exclusive: 14 cells
+  | LEG NLP-46 B8 nlp/sqp-qn exclusive: 14 cells
+  | L5B_DRY B8 legs=2 cells_listed=28 cells_planned=28 unmatched=[] corun_legs=0
+  | L5B_DRY_LEG boxlane_wrapped=False corun=False problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,BRITGAS,NET3,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET,ZAMB2-8
+  | L5B_DRY_LEG boxlane_wrapped=False corun=False problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,DALLASM,NET3,SAWPATH,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET
+  | L5B_R3 B8 nlp46 rc=0 2026-12-03T17:58:35-05:00
+CASE dry-legs-not-boxlane-wrapped expected_rc=0 observed_rc=0 expect='boxlane_wrapped=False corun=False' verdict=PASS
+  | l5b_r3: arm 'RD8ON' is not B8 or RD8
+CASE arm-RD8ON-refused expected_rc=2 observed_rc=2 expect='is not B8 or RD8' verdict=PASS
+  | l5b_r3: run inside box-lane --exclusive (BOX_LANE=all), got ''
+CASE outside-exclusive-refused expected_rc=2 observed_rc=2 expect='run inside box-lane --exclusive' verdict=PASS
+  | l5b_r3: run inside box-lane --exclusive (BOX_LANE=all), got '0'
+CASE lane-hold-not-exclusive-refused expected_rc=2 observed_rc=2 expect='run inside box-lane --exclusive' verdict=PASS
+  | l5b_r3: must run inside `box-lane --exclusive -- setsid -w` (BOX_LANE=all), got BOX_LANE=None
+CASE py-outside-exclusive-refused expected_rc=1 observed_rc=1 expect='must run inside' verdict=PASS
+  | l5b_r3: store root '/home/ghecht/hvb-data/tmp/qpcs-l5b/store-l5' is not store-l5b or store-l5b-rerun
+CASE wrong-store-root-refused expected_rc=2 observed_rc=2 expect='is not store-l5b or store-l5b-rerun' verdict=PASS
+  | l5b_r3: --cells /home/ghecht/hvb-data/tmp/qpcs-l5b/nonexistent.txt is missing
+CASE cells-missing-refused expected_rc=2 observed_rc=2 expect='is missing' verdict=PASS
+  | L5B_R3 B8 start 2026-12-03T17:58:36-05:00 pid=3837083 BOX_LANE= MKL_NUM_THREADS=1 store=/home/ghecht/hvb-data/tmp/qpcs-l5b/store-l5b cells=/home/ghecht/hvb-data/tmp/qpcs-l5b/cells-unknown.txt dry=1 lane_sha256=6c4163c4a29b52a68a26c9b4bec72b357ad452ec0691a6f25a0571420cbd0efc
+  | L5B_DRY B8 legs=0 cells_listed=1 cells_planned=0 unmatched=[('NOSUCHPROB', 'default')] corun_legs=0
+  | L5B_R3 B8 nlp46 rc=2 2026-12-03T17:58:36-05:00
+CASE cell-not-in-corpus-refused expected_rc=2 observed_rc=2 expect='unmatched=\[('NOSUCHPROB', 'default')\]' verdict=PASS
+  | l5b_r3: lane binary sha256 6c4163c4a29b52a68a26c9b4bec72b357ad452ec0691a6f25a0571420cbd0efc != BINARIES lane_sha256 '00000000a29b52a68a26c9b4bec72b357ad452ec0691a6f25a0571420cbd0efc' for B8
+CASE lane-sha-mismatch-refused expected_rc=2 observed_rc=2 expect='lane binary sha256' verdict=PASS
+RESULT rehearse_l5b_r3 fail=0
