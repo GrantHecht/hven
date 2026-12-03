@@ -228,12 +228,13 @@ no exceptions:
   sign-off is not a merge gate.
 - **MKL redistribution terms are sensitive.** Flag any change touching
   MKL integration or redistribution for manual review.
-- **Math-only license discipline for GPL/LGPL-tainted references.**
-  Papers describing GPL/LGPL-licensed solvers (e.g. QPALM, Cyqlone,
-  FATROP, PIQP) may be read and used as algorithmic references; their
-  source may never be read or incorporated. PIQP's sparse backend
-  specifically is LGPL-tainted — it may be used only as a numerical
-  oracle for comparison, never vendored into this repository.
+- **Reading other solvers' source.** Reading other solvers' source is allowed,
+  including GPL/LGPL solvers such as PIQP, QPALM and IPOPT, as a reference for
+  understanding algorithms and behaviour. Their code is never copied, translated
+  line by line or vendored into this repository. Ideas are reimplemented in
+  hven's own words and structure, and the source is cited in a comment or note.
+  The rule against GPL dependencies is unchanged; LGPL dependencies are still a
+  last resort.
 - **Never fabricate Apple/Accelerate values.** A value that has not been
   observed on real Mac hardware is recorded as `UNOBSERVED`, never
   zero-filled or interpolated. Absent evidence is reported as absent.
