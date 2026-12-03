@@ -1,0 +1,28 @@
+# hvcheck object-identity table: QPD I-24 seam identity (DECLARATION-QPD D-6.2 I-24; D-13 case 28).
+# "Production libhven.a and walk_engine.o at H against H with the seam's src/include delta reverted, built in
+# Release and in Debug with -ffile-prefix-map: byte-identical, and nm shows no seam symbol."
+# Tree A = H, tree B = H with the seam delta reverted; each tree root holds the two builds the later BUILD leg
+# produces. The relative layout below (build-release/, build-debug/, the CMake object path of walk_engine.cpp)
+# is this table's assumption about that leg's output, to be confirmed when that leg is written; it is data, so
+# changing it is a table edit with a new blob pin, not a code change.
+# walk_engine.o: the single object, byte for byte (also a member of each archive below).
+objects = ["build-release/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o",
+           "build-debug/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o"]
+
+[prefix_map]
+require = true
+compile_commands = ["build-release/compile_commands.json", "build-debug/compile_commands.json"]
+
+[[archive]]
+path = "build-release/libhven.a"
+
+[[archive]]
+path = "build-debug/libhven.a"
+
+# No seam symbol (hven::detail::testing::qp_walk_* / qp_repair_seam_*; the seam compiles to nothing
+# without HVEN_TESTING) in either archive or the walk object. Demangled nm output is matched.
+[nm]
+regex = "detail::testing::|qp_walk_(mix|token|ws_signature|ws_size|reset_eqp|note_inertia)|qp_repair_seam"
+targets = ["build-release/libhven.a", "build-debug/libhven.a",
+           "build-release/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o",
+           "build-debug/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o"]

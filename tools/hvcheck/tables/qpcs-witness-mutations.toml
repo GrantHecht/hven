@@ -1,0 +1,217 @@
+# hvcheck mutations table: QPC-S leg L6 soundness/completeness mutants (DECLARATION-QPCS-legs-r3 r3-4.10).
+# Provenance: derived mechanically from MUT in tests/qp/witness_mutations/run_mutations.py at hven qpcs-m8
+# 63b840325bfdf25be16e3988e6e919a68e19d53b (file blob 4a4fe8de6168836293ffffb7a62e23318e7c9549). Killers are the
+# runner's full gtest names (its full_name()); parity = true is the ME1-ME5 / MF1-MF5 killer-parity rule
+# (EVERY named killer must fail). Output format "qpcs-run": `STATUS id killers=[..] killed_by=[..] failed=[..]`
+# lines, `baseline:` lines and a final `RESULT rc=` line.
+format = "qpcs-run"
+expected_count = 52
+
+[mutants."M1"]
+killers = ["StationarityWitness.F1_ProbeW_NoPassTier"]
+parity = false
+
+[mutants."M2"]
+killers = ["StationarityWitness.F3_ReviewProbe_RowlessRefusal"]
+parity = false
+
+[mutants."M3"]
+killers = ["StationarityWitness.F4_DecoupledSmallCRowlessRefusal"]
+parity = false
+
+[mutants."M4"]
+killers = ["StationarityWitness.F3_ReviewProbe_RowlessRefusal"]
+parity = false
+
+[mutants."M5"]
+killers = ["StationarityWitness.F10_ResidualAtFiveOtolIsColumnLocal"]
+parity = false
+
+[mutants."M6"]
+killers = ["StationarityWitness.F13b_ExplicitStoredZeroNeverJoins"]
+parity = false
+
+[mutants."M7"]
+killers = ["StationarityWitness.F14_OverflowAndNaNAreNumericalSkips"]
+parity = false
+
+[mutants."M8"]
+killers = ["StationarityWitness.F12_SlackRowPricedOnlyByTheWitness"]
+parity = false
+
+[mutants."M9"]
+killers = ["StationarityWitness.F11_BoundSignFlipAndSignRefusal"]
+parity = false
+
+[mutants."M26"]
+killers = ["StationarityWitness.F11_BoundSignFlipAndSignRefusal"]
+parity = false
+
+[mutants."M27"]
+killers = ["StationarityWitness.F11_BoundSignFlipAndSignRefusal"]
+parity = false
+
+[mutants."M10"]
+killers = ["StationarityWitness.SkipsFoldAsSkipsNeverPasses"]
+parity = false
+
+[mutants."M11"]
+killers = ["StationarityWitness.F1_ProbeW_NoPassTier"]
+parity = false
+
+[mutants."M12"]
+killers = ["StationarityWitness.F15_PowerOfTwoMetamorphic"]
+parity = false
+
+[mutants."M13"]
+killers = ["StationarityWitness.F6_StaleScaleIsARefusal"]
+parity = false
+
+[mutants."M13b"]
+killers = ["StationarityWitness.F6_StaleScaleIsARefusal"]
+parity = false
+
+[mutants."M18"]
+killers = ["StationarityWitness.F18_ReadingIsNeutral"]
+parity = false
+
+[mutants."M18z"]
+killers = ["StationarityWitness.F18_ReadingIsNeutral"]
+parity = false
+
+[mutants."M20"]
+killers = ["StationarityWitness.F8_ZeroObjectiveScaleFloorReadings", "StationarityWitness.F21_ProbeV6_EngineLevel"]
+parity = false
+
+[mutants."M22"]
+killers = ["StationarityWitness.F22_ThreadInvariant"]
+parity = false
+
+[mutants."M23"]
+killers = ["StationarityWitness.F23_CheckRunsOverTheComponentNotTheFailingColumns"]
+parity = false
+
+[mutants."M24"]
+killers = ["StationarityWitness.F17_TestedWeightsRecoverTheSmallColumn"]
+parity = false
+
+[mutants."M25"]
+killers = ["StationarityWitness.FN_NullWinsWhenTheRowIsVisible"]
+parity = false
+
+[mutants."MS1"]
+killers = ["StationarityWitness.FS1_NoiseRowSnapsWhateverTheNoise"]
+parity = false
+
+[mutants."MS2"]
+killers = ["StationarityWitness.FS3_JointNoiseRowsSnapTogether"]
+parity = false
+
+[mutants."MS3"]
+killers = ["StationarityWitness.FS2_SmallNeededMultiplierIsNeverSnapped"]
+parity = false
+
+[mutants."MS4"]
+killers = ["StationarityWitness.FS2_SmallNeededMultiplierIsNeverSnapped"]
+parity = false
+
+[mutants."MS5"]
+killers = ["StationarityWitness.FS1_NoiseRowSnapsWhateverTheNoise"]
+parity = false
+
+[mutants."MS6"]
+killers = ["StationarityWitness.FS1_NoiseRowSnapsWhateverTheNoise"]
+parity = false
+
+[mutants."MS8"]
+killers = ["StationarityWitness.FS2_SmallNeededMultiplierIsNeverSnapped"]
+parity = false
+
+[mutants."FL1"]
+killers = ["StationarityWitness.FF_FlipCountsBeyondTheNoiseShare"]
+parity = false
+
+[mutants."MEF"]
+killers = ["StationarityWitness.FBd_ResidualInsideTheExactAllowanceIsExact"]
+parity = false
+
+[mutants."MT1"]
+killers = ["StationarityWitness.FT_RowOutsideUOnAPinnedColumnKeepsTheRowVisible"]
+parity = false
+
+[mutants."MP1"]
+killers = ["StationarityWitness.FT_RowOutsideUOnAPinnedColumnKeepsTheRowVisible", "StationarityWitness.FHx_HessianTermOnADataFreeColumnKeepsTheRowVisible"]
+parity = false
+
+[mutants."MH1"]
+killers = ["StationarityWitness.FHx_HessianTermOnADataFreeColumnKeepsTheRowVisible"]
+parity = false
+
+[mutants."MI1"]
+killers = ["StationarityWitness.FI_InequalityRowSnapAndOutsideInequalityRow"]
+parity = false
+
+[mutants."MI2"]
+killers = ["StationarityWitness.FI_InequalityRowSnapAndOutsideInequalityRow"]
+parity = false
+
+[mutants."MS9"]
+killers = ["StationarityWitness.F3P_ThreePassEvictionChain"]
+parity = false
+
+[mutants."MSW"]
+killers = ["StationarityWitness.FS2W_StageTwoWinnerIsReadThroughTheSnap"]
+parity = false
+
+[mutants."FL2"]
+killers = ["StationarityWitness.FNS_UnsnappedFloorWinnerReadsTheStarNoiseShare"]
+parity = false
+
+[mutants."C3"]
+killers = ["StationarityWitness.FH_ZeroMagnitudeColumnHeldInStageOne"]
+parity = false
+
+[mutants."C4"]
+killers = ["StationarityWitness.FR_RefinementWinsInStageOne"]
+parity = false
+
+[mutants."ME1"]
+killers = ["StationarityWitness.FX5_SearchedExactTierReadsTheExportedMultipliers"]
+parity = true
+
+[mutants."ME2"]
+killers = ["StationarityWitness.FX1_ColumnLocalExitRowPastTenFeasTolRefuses", "StationarityWitness.FX5_SearchedExactTierReadsTheExportedMultipliers", "StationarityWitness.FX6_NonPassTierStillReadsTheExit", "QpWitnessSeam.FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras"]
+parity = true
+
+[mutants."ME3"]
+killers = ["StationarityWitness.FX6_NonPassTierStillReadsTheExit", "QpWitnessSeam.FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras"]
+parity = true
+
+[mutants."ME4"]
+killers = ["StationarityWitness.FX1_ColumnLocalExitRowPastTenFeasTolRefuses"]
+parity = true
+
+[mutants."ME5"]
+killers = ["StationarityWitness.FX4_ContractErrorCountsNoExitRefusal"]
+parity = true
+
+[mutants."MF1"]
+killers = ["SqpWitnessFold.MainSubproblemReadsAreFolded"]
+parity = true
+
+[mutants."MF2"]
+killers = ["SqpWitnessFold.SocResolveReadsAreFolded"]
+parity = true
+
+[mutants."MF3"]
+killers = ["SqpWitnessFold.CapRetryReadsAreFolded"]
+parity = true
+
+[mutants."MF4"]
+killers = ["SqpWitnessFold.ElasticRungReadsAreFolded"]
+parity = true
+
+[mutants."MF5"]
+killers = ["SqpWitnessFold.RestorationPhaseReadsAreFolded"]
+parity = true
+

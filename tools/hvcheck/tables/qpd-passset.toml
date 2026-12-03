@@ -1,0 +1,19 @@
+# hvcheck pass-set table: QPD I-6 (DECLARATION-QPD D-6.2 I-6; D-7 L-BUILD N2/N3; D-13 case 26).
+# Provenance: the required-name list of D-6.2 I-6 in docs/notes/data/2026-11-m8-qpd/DECLARATION-QPD.md
+# (read from the frozen declaration in the qpd-decl worktree). Names verified to exist as TEST() names at hven
+# qpd-amend-m8 6399124ff35fb456c0e72d5f6e9cc7177d100bab (the globs below expand to ClosingFloor.* 14 names,
+# QpdWalkSeam.ZeroMotionCap* 2 names, QpPolishFace.* 3 names by TEST() grep of tests/qp).
+# Globs stay globs here; stage 2 expands them against H's XML with `hvcheck pass-set --expand` and embeds the
+# resulting explicit list (the expanded table then replaces this one at stage 2, by its own blob pin).
+required = [
+  "RatioBand.UnchangedPickIdentical",
+  "ExchangeBand.NondegenerateNeutral",
+  "RepairOrder.NoNoiseIsNeutral",
+  "DropBand.EqualNormsAreNeutral",
+  "QpdWalkSeam.FlagOffWhenOptionOff",
+  "ClosingFloor.*",
+  "QpdWalkSeam.ZeroMotionCap*",
+  "QpdWalkSeam.R1RepairLoopCharacterization",
+  "QpdWalkSeam.KnownGapFreeBoundRepick77529",
+  "QpPolishFace.*",
+]
