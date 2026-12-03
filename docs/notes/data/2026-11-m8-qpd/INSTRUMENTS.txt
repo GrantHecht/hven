@@ -1,0 +1,40 @@
+# INSTRUMENTS -- QPD stage 2 (settler ruling C732 F2): an instrument's identity is the git blob sha of its shim on this
+# branch plus the tagged, read-only kit export it calls.  A shim, tool or kit tree that differs from this file is not the
+# declared instrument (D-13 case 14 / R-SELF).  Paths are relative to docs/notes/data/2026-11-m8-qpd/.
+#
+# KIT        tag kit-p3-qpd-8d91377 (hven-bench, branch kit-p3, commit 8d91377edd18732c5e4b7a0ce6b3df3af975113a), version 1.0.0, KIT-TREE 1773dabce5943d62288f8206ba77ffe3775b4215
+#            read-only export: $HVB_DATA/kits/kit-p3-qpd-8d91377/ (git archive of hvb corpora lanes sets pyproject.toml; KIT-TREE
+#            verified by hvb on every start).  Every `hvb` call of every leg runs from this export:
+#            HVB="python3 -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p3-qpd-8d91377.
+#            Builds (hvb build) run from the kit CHECKOUT at the same commit (an export holds no git objects); lanes are
+#            built from [build] lanes_tree = 4319ab1512e2de6dbc385eb964be182f0af4eb70 (F1).
+# HVCHECK    hven branch hvcheck-m8 commit 2a54e2c34800333fcb7ff1caf358b6c169cd2c47 (tools/hvcheck; lands on m8); HVCHECK_ROOT = a checkout at that commit
+#            tools/hvcheck/hvcheck.py                 638c509f41ef46bb0a706a7e4a6c94f01583f7f5
+#            tools/hvcheck/tables/qpd-passset.toml     7d1e3a6d0af9b90a5104debfd610228a4705fac8
+#            tools/hvcheck/tables/qpd-mutations.toml   ca1bf8475b4ccd8f91f9b67bcf113cd8427ae377
+#            tools/hvcheck/tables/qpd-seam.toml        2e108c5ecec23a8ebdd9b8e89781de24121469b6
+#
+# id    | declared instrument (D-6.2)   | shim blob (this branch)                    | runs
+#   L-F1, L-F3 | I-6 ctest pass-set           | f3c28efb101bd6f207fd7237d2265b6fd6ed9710 legs/ctest_passset_qpd.py   | via legs/l_build.sh F1|F3 -> hvcheck pass-set -> hvb precondition record
+#   L-BUILD    | I-1 build (kit)              | 13b8859df94c3289a1e104d00b733eb7637ede87 legs/l_build.sh             | hvb build (lanes from [build] lanes_tree), then the F1/F3 ctest steps
+#   L-MUT      | I-7 mutations                | 5f2fd35b93b01ac4cc796b44d192e3c59cd00bda legs/mut_verdict.py         | via legs/l_mut.sh -> hvcheck mutations -> hvb precondition record
+#   L-MUT      | I-7 wrapper                  | 63422b0469066caa627725a12157c2013f6311da legs/l_mut.sh               | box-lane step; records L-MUT
+#   L-SEAM     | I-24 object identity         | 68503f848f21390aff7bca745741c32a22eea273 legs/seam_identity.sh       | hvcheck object-identity over two pre-built trees
+#   arms       | D-2.2 defaults commits       | f0e427c777e2abf23a10192b83af67c85d7b7197 legs/make_arm_defaults.py   | pin event (done: --base 6399124ff --prefix qpd-arm-h6399124-)
+#
+# Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2
+# commit of the first leg that uses it; until then that leg cannot start):
+#   I-4 legs/n_cap.py (N-CAP (a), (b), (d); (c) is the kit reader zero_counters, F10)
+#   I-8 legs/reach_read.py (producer of the NR artifact leg)       I-13 legs/endpoint.py (EP)     I-14 legs/vqp_qpd.py (Q)
+#   I-18 legs/g6_run.sh (G6 gate)      I-19 legs/g1b_read.py (G1-B)      I-21 legs/wall_rerun.sh (superseded by the kit's
+#   solo-confirm re-run for kit legs; still needed for runcells2 legs)      I-23 legs/lean_check.sh (L-LEAN)
+#   I-25 legs/runcells_qpd.sh (runcells2 wrapper: G1-B, N-CAP diagnostic rows, N-R, EP, and the F3 lane check H5R)
+#
+# Kit-side instruments (no shim: the kit export above IS the instrument): every row leg (hvb run / verify), the
+# readers of every [[condition]] (hvb read: signed_rank, certificates, robust_loss, sum_p, geomean_ratio, family_sign,
+# tail_guard, solved_count, identity, reach, endpoint_classes, qp_certificates, zero_counters (NCAPc, N1-*), row_identity
+# (LANE-NLP5)), hvb ingest (artifact legs NR, EP, Q, H5R), hvb precondition record, hvb bind (K from G6), hvb decide.
+#
+# Rehearsal of this round on this kit: legs/rehearsal/hvb-rehearse.json (hvb rehearse --problems-per-set 1, governed;
+# round raw sha256 e945bf44c509d9299f73a75795b372298f1070cbec0c8f6bcfc0ec279a24e5d1, kit tree as above):
+# 21 instruments x 123 faults = 2,583 cells, 2,583 pass, rc 0.  Synthetic, never evidence.
