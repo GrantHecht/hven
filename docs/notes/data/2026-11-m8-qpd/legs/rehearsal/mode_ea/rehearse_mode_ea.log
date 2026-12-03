@@ -1,0 +1,15 @@
+CASE m0 expect rc=0 got rc=0 [RESULT mode_ea_check rc=0] PASS -- unmutated copy of the store's MODE/
+CASE m1 expect rc=2 MODE got rc=2 [RESULT mode_ea_check rc=2 MODE] PASS -- QP dump: two inserted degeneracy lines swapped (order of DECL:603-606)
+CASE m2 expect rc=2 MODE got rc=2 [RESULT mode_ea_check rc=2 MODE] PASS -- QP dump: ratio_band flipped (arm's declared values)
+CASE m3 expect rc=2 MODE got rc=2 [RESULT mode_ea_check rc=2 MODE] PASS -- Q0 dump: perturbation flipped to true (E_Q0 all false)
+CASE m4 expect rc=2 MODE got rc=2 [RESULT mode_ea_check rc=2 MODE] PASS -- QmA dump: a non-QPD line differs from QB's (E_A copies every other line)
+CASE m5 expect rc=2 MODE got rc=2 [RESULT mode_ea_check rc=2 MODE] PASS -- QB dump carries a qp.degeneracy_* line
+CASE m6 expect rc=2 MODE got rc=2 [RESULT mode_ea_check rc=2 MODE] PASS -- QBN dump carries a qp.degeneracy_* line
+CASE m7 expect rc=2 MODE got rc=2 [RESULT mode_ea_check rc=2 MODE] PASS -- QB dump with the hessian_known_convex line twice
+CASE m8 expect rc=2 MODE-COLUMNS got rc=2 [RESULT mode_ea_check rc=2 MODE-COLUMNS] PASS -- P4: QP columns lose one qpd.<f>
+CASE m9 expect rc=2 MODE-COLUMNS got rc=2 [RESULT mode_ea_check rc=2 MODE-COLUMNS] PASS -- P4: Q0 columns gain a non-qpd column
+CASE m10 expect rc=2 MODE-COLUMNS got rc=2 [RESULT mode_ea_check rc=2 MODE-COLUMNS] PASS -- P4: QmD columns reorder two of QB's columns
+CASE m11 expect rc=2 MODE-KEY got rc=2 [RESULT mode_ea_check rc=2 MODE-KEY] PASS -- a QPD entry with no QB entry of the same (lane, label, budget_facts)
+CASE m12 expect rc=2 MODE-TABLE got rc=2 [RESULT mode_ea_check rc=2 MODE-TABLE] PASS -- MODE.json bound to another config_sha256
+CASE m13 expect rc=2 MODE-TABLE got rc=2 [RESULT mode_ea_check rc=2 MODE-TABLE] PASS -- MANIFEST not resealed after a dump edit (kit load_mode_table refusal)
+RESULT rehearse_mode_ea rc=0 cases=14 pass=14

@@ -94,6 +94,11 @@
 #   R-SELF-REH | I-21 solo re-run (runcells2) | 2424b87ce62ea3beb03c5aa7662c85fd8530d360 legs/wall_rerun.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (run 3, sha256 d55b1293eaf26b8d..., 42/42 PASS, 40/40 preconditions) (I-21's D-13 cases owed)
 #   R-SELF-REH | I-2 preflight                | 324d4faafd75f0827b6e1b1da51d6f81969c2803 legs/preflight_leg.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (run 3, sha256 d55b1293eaf26b8d..., 42/42 PASS, 40/40 preconditions) (R-SELF + PIN-INPUT ambiguity; I-2's other cases owed)
 #
+# EXECUTION SUCCESSOR (DECLARATION-QPD-EXEC, FROZEN bb1467bbb; round 2026-12-qpd-x, config_sha256 b95e1df754568e36...,
+# store $HVB_DATA/stores/2026-12-qpd-x).  Owed instruments of M-14, each with its rehearsal / mutation evidence:
+#   MODE (M-6) | P4/P13 mode-table check     | ab5c73c5ca0e02d0ee0a5b1029823869c067dc6e legs/mode_ea_check.py legs={MODE} | M-17 step 3; evidence legs/xstore/mode_ea_check.log rc 0;
+#              rehearsal legs/rehearsal/mode_ea/rehearse_mode_ea.py (ee9d472f2dbed689f0dca7aef1f954003218111d), log rehearse_mode_ea.log 14/14 PASS
+#
 # Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2
 # commit of the first leg that uses it; until then that leg cannot start):
 #   I-4 legs/n_cap.py (N-CAP (a), (b), (d); (c) is the kit reader zero_counters, F10)
