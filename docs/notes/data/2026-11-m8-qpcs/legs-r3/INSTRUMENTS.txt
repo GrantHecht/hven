@@ -31,3 +31,5 @@ L4 docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh 69f4bc5e81c816a26855
 L6 docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh 69f4bc5e81c816a26855625169c2805b38cf29b2 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt b796af75402d4ac19083b26fd8014f68512a3839
 L7 docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh 69f4bc5e81c816a26855625169c2805b38cf29b2 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt b796af75402d4ac19083b26fd8014f68512a3839
 L7 docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py d25f56da9346d415ac1d74f88429b4dff7afc1b0 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L7.txt 9ef4427845976c99616f6a808cf61115875ad4b4
+L5b docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5b_report.py 0d473880236f0a9654650b4e72b573119c0bc1df docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L5b.txt c40235fe989bf690264d34f225845d41c0c2e903
+L5b docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py fcd96dedd63223697e2ccde71556bee456e1c0e2 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L5b.txt c40235fe989bf690264d34f225845d41c0c2e903
