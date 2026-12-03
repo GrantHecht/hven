@@ -1,0 +1,36 @@
+{
+ "format": "hvcheck-result/1",
+ "check": "mutations",
+ "rc": 0,
+ "tokens": [],
+ "counts": {
+  "mutants": 61,
+  "killed": 61,
+  "equivalent": 1,
+  "survivors": 0
+ },
+ "table": {
+  "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/hvcheck-root/tools/hvcheck/tables/qpd-mutations.toml",
+  "sha256": "62cc17998ca44f470cc62e576c6c557041a1483198ece283738fe0f04ccb3e01"
+ },
+ "inputs": [
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/hvcheck-root/tools/hvcheck/tables/qpd-mutations.toml",
+   "sha256": "62cc17998ca44f470cc62e576c6c557041a1483198ece283738fe0f04ccb3e01"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lbuild/res3/mut-output.txt",
+   "sha256": "fdeed12b2d13c498222ae7fa945662043a4fcae6fa2e399b0ad36dd32afc30db"
+  }
+ ],
+ "tool": {
+  "files": {
+   "tools/hvcheck/hvcheck.py": "638c509f41ef46bb0a706a7e4a6c94f01583f7f5"
+  }
+ },
+ "hven_sha": "d3d0aef75f5fc913f9fb75ee2245bdd61f355739",
+ "lines": [
+  "EQUIVALENT A0-readd: A0 re-add: unkillable by construction (D-6.2 I-7)"
+ ],
+ "utc": "2026-12-03T12:54:30Z"
+}

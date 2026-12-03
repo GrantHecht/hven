@@ -74,3 +74,8 @@ need the solo rule).
 - **hvcheck strict readings** (pass-set, mutations, object-identity) are approved as implemented in `tools/hvcheck`.
 - **L-BUILD** -- the Debug (L-F1) and Release (L-F3) build + ctest at H run as a standard tool step under `box-lane`,
   each result recorded with `hvb precondition record`.
+- **I-1 -- `build_arm.sh` is superseded by kit `hvb build`** (settler ruling): the arm BINARIES are the kit's, recorded in
+  the store's BINARIES.json. `hvb build` runs from a detached hven-bench checkout at the pinned kit commit 8d91377 (KIT-TREE
+  verified); every other kit call runs from the read-only export.
+- **I-27 -- D-13 case 41 (f) NOT-NARROW and (o) BINARIES-target refusal** are not object-identity behaviours; their
+  coverage is `legs/base_move_identity.sh`, which is needed before LAND, not before L-MUT.
