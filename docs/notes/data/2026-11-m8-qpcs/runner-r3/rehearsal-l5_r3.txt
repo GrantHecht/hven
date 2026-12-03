@@ -1,0 +1,32 @@
+# rehearsal of runner-r3/l5_r3.sh + l5_r3.py (dry: plans only, no box, no row)
+# l5_r3.sh blob=938aa2ed13d8d8620b4aabb115d195de622c14c2 l5_r3.py blob=640e31d9050c2f7ac5b42b8fcc4272c5c3d8cc5a sensq_r3.sh blob=0c3496052daaaa0453eecca875a9f282a4af41c5
+# host=fedora utc=2026-12-03T20:21:19Z qpcs-m8=6792d4f35c8154ec0635b12e41e1c50d1455db06 harness=903675bc42ed8122862d09c87977f7cb3cb085a3
+# cells-derived.txt = l5_cells_r3.py output on the L3 store (n=28); the leg's own copy is regenerated under gate-r3/L5/ at the leg
+  | L5_R3 RD8 start 2026-12-03T15:21:19-05:00 pid=3778585 store=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store-l5 cells=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/runner-r3/rehearsal-l5/cells-derived.txt dry=1
+  | LEG NLP-46 RD8 nlp/default exclusive: 14 cells
+  | LEG NLP-46 RD8 nlp/sqp-qn exclusive: 14 cells
+  | L5_DRY RD8 legs=2 cells_listed=28 cells_planned=28 unmatched=[]
+  | L5_DRY_LEG exclusive=True problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,BRITGAS,NET3,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET,ZAMB2-8
+  | L5_DRY_LEG exclusive=True problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,DALLASM,NET3,SAWPATH,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET
+  | L5_R3 RD8 nlp46 rc=0 2026-12-03T15:21:20-05:00
+CASE dry-RD8 expected_rc=0 observed_rc=0 verdict=PASS
+  | L5_R3 RD8ON start 2026-12-03T15:21:20-05:00 pid=3778612 store=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store-l5 cells=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/runner-r3/rehearsal-l5/cells-derived.txt dry=1
+  | LEG NLP-46 RD8ON nlp/default exclusive: 14 cells
+  | LEG NLP-46 RD8ON nlp/sqp-qn exclusive: 14 cells
+  | L5_DRY RD8ON legs=2 cells_listed=28 cells_planned=28 unmatched=[]
+  | L5_DRY_LEG exclusive=True problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,BRITGAS,NET3,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET,ZAMB2-8
+  | L5_DRY_LEG exclusive=True problems=ACOPP118,ACOPP57,ACOPR118,ACOPR57,DALLASM,NET3,SAWPATH,SMBANK,STEENBRB,STEENBRC,STEENBRD,STEENBRE,STEENBRG,YORKNET
+  | L5_R3 RD8ON nlp46 rc=0 2026-12-03T15:21:20-05:00
+CASE dry-RD8ON expected_rc=0 observed_rc=0 verdict=PASS
+  | l5_r3: arm 'B8' is not RD8 or RD8ON
+CASE arm-B8-refused expected_rc=2 observed_rc=2 verdict=PASS
+  | l5_r3: run outside box-lane (each step takes its own --exclusive acquisition)
+CASE inside-box-lane-refused expected_rc=2 observed_rc=2 verdict=PASS
+  | l5_r3: --cells docs/notes/data/2026-11-m8-qpcs/runner-r3/rehearsal-l5/nonexistent.txt is missing
+CASE cells-missing-refused expected_rc=2 observed_rc=2 verdict=PASS
+  | L5_R3 RD8 start 2026-12-03T15:21:20-05:00 pid=3778660 store=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store-l5 cells=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/runner-r3/rehearsal-l5/cells-unknown.txt dry=1
+  | L5_DRY RD8 legs=0 cells_listed=1 cells_planned=0 unmatched=[('NOSUCHPROB', 'default')]
+  | L5_R3 RD8 nlp46 rc=2 2026-12-03T15:21:20-05:00
+CASE cell-not-in-corpus-refused expected_rc=2 observed_rc=2 verdict=PASS
+  | sensq_r3: store root /tmp/claude-1000/-home-ghecht-Projects-hven/0c17d1d8-660f-4914-9feb-e49a88005c27/scratchpad/notastore is not store, store-l5 (L5, serial) or health*
+CASE sensq-wrong-root-refused expected_rc=2 observed_rc=2 verdict=PASS

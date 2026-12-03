@@ -17,7 +17,7 @@ while [ $# -gt 0 ]; do case "$1" in
 case "$arm" in B8|X8|RD8|RD8ON) ;; *) echo "sensq_r3: arm '$arm' is not B8 X8 RD8 RD8ON" >&2; exit 2 ;; esac
 [ -n "${BOX_LANE:-}" ] || { echo "sensq_r3: refusing to run outside box-lane (BOX_LANE unset)" >&2; exit 2; }
 [ -n "$store" ] || { echo "sensq_r3: --store is required" >&2; exit 2; }
-case "$(basename "$store")" in store|health*) ;; *) echo "sensq_r3: store root $store is not store or health*" >&2; exit 2 ;; esac
+case "$(basename "$store")" in store|store-l5|health*) ;; *) echo "sensq_r3: store root $store is not store, store-l5 (L5, serial) or health*" >&2; exit 2 ;; esac
 [ -f "$BINARIES" ] && line="$(grep "^declare $arm " "$BINARIES")" || { echo "sensq_r3: BINARIES has no line for $arm" >&2; exit 2; }
 tok() { echo "$line" | python3 -c 'import shlex,sys; t=shlex.split(sys.stdin.read()); print(dict(x.split("=",1) for x in t[2:] if not x.startswith("D:"))[sys.argv[1]])' "$1"; }
 sha="$(tok hven_sha)"; gsha="$(tok grid_sha256)"; comp="$(tok compiler)"; prefix="$(tok prefix)"
