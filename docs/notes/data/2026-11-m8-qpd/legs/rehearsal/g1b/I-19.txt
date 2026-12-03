@@ -1,0 +1,1932 @@
+box-lane: lane 1 acquired 2026-12-03T10:51:21-05:00
+REHEARSAL I-19 legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd + legs/qpdcore.py blob 14917bd3da98b582f1cc8b5b69664bf978155ac0; commit b680384f2a70bed609d7d4acdfd5a97cb8f73ecc; stage2 b680384f2; utc 2026-12-03T15:51:21Z host fedora python 3.13.12
+----- case 16: positive control: the clean synthetic set
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/16/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=3d658a50ed1b50552013eb3b179a03fb640e942544de50d195f2f5fb34433b86
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/16/out.json sha256=0d8117aef4a8b81498e6ff4e771f7cefb91a9c90b495b37cfcf970239e052f7a
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 16 PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 44e: a pdiv6 row differing in the detector keys only: the control passes
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44e/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=5bc14cd213b7b51eef7bb531303e5326e7c381541b2f55f2dcd72a2436da7e3a
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44e/out.json sha256=83c9e606a506099cb4f486852afca620321b9e4c659986f3666fd563c4eb6177
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 44e PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 1: QB (g1bR) rows stamped 99712ec32
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/ACOPP118__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/ACOPP118__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/ACOPP30__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/ACOPP30__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/ACOPP30__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/ACOPP30__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/BRITGAS__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/BRITGAS__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/BT7__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/BT7__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/CRESC100__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/CRESC100__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/CRESC50__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/CRESC50__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/CRESC50__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/CRESC50__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__default_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__default_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/DEMBO7__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS101__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS101__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS117__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS117__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS56__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS56__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS56__default_caller_step_limit1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/HS56__default_caller_step_limit1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/LAKES__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/LAKES__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/MESH__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/MESH__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/MISTAKE__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/MSS1__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/MSS1__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/NET1__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/NET1__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/OPTPRLOC__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/OPTPRLOC__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/SAWPATH__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/SAWPATH__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/STEENBRD__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/STEENBRD__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/STEENBRE__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/STEENBRE__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/WATER__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/1/root/PROD-R/WATER__default__P.row changed
+    STAMP host=fedora utc=2026-12-03T15:52:44Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/1/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/1/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/1/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/1/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN ACOPP118__default__H0.row: hven_pin_sha 99712ec324716e6d08ee0545a43d595ca15eec3f != f02e11035d117c17a76fcf4528cff4e2acaa4e6a (a stale pin)
+    RESULT g1b_read rc=2 R-PIN
+CASE 1 PASS want rc=2 token=R-PIN got: RESULT g1b_read rc=2 R-PIN
+----- case 3: 
+    PRECONDITION ok: key binary_id present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/3/root/PROD-R/RUN.prov changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T15:53:25Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/3/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/3/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/3/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/3/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-NAMES /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/3/root/PROD-R: binary id 'R' is not a D-2.2 arm or a D-2.4 diag id
+    RESULT g1b_read rc=2 R-NAMES
+CASE 3 PASS want rc=2 token=R-NAMES got: RESULT g1b_read rc=2 R-NAMES
+----- case 4a: 
+    PRECONDITION ok: key side.factorizations present
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/4a/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-SCHEMA MISTAKE__default__H0.row: key set != COLUMNS-QB-row.txt (missing ['side.factorizations'], extra [])
+    RESULT g1b_read rc=2 R-SCHEMA
+CASE 4a PASS want rc=2 token=R-SCHEMA got: RESULT g1b_read rc=2 R-SCHEMA
+----- case 4c: 
+    PRECONDITION ok: key qpd.drop_band_repicks absent before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/4c/root/PROD-R/MISTAKE__default__H0.row changed
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-SCHEMA MISTAKE__default__H0.row: key set != COLUMNS-QB-row.txt (missing [], extra ['qpd.drop_band_repicks'])
+    RESULT g1b_read rc=2 R-SCHEMA
+CASE 4c PASS want rc=2 token=R-SCHEMA got: RESULT g1b_read rc=2 R-SCHEMA
+----- case 4d: 
+    PRECONDITION ok: key status present
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/4d/root/PROD-R/MISTAKE__default__H0.row changed
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-SCHEMA MISTAKE__default__H0.row: key set != COLUMNS-QB-row.txt (missing ['status'], extra [])
+    RESULT g1b_read rc=2 R-SCHEMA
+CASE 4d PASS want rc=2 token=R-SCHEMA got: RESULT g1b_read rc=2 R-SCHEMA
+----- case 37b: one-arm wall + a replacing solo record: as the store with the solo row in place
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/37b/root/PROD-R/runcells2.log changed
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/37b/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=8bfd502b038a5baa84ad79f5dfe71e90472406db70e1eb2a80bf0fee69ad18b2
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/37b/out.json sha256=450b17076adbaa805ca75c197791bb3ed8dbb4aec8de68490d9270774c62ac8c
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 37b PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 46b: 
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/46b/root/PROD-R/runcells2.log changed
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46b/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=50d57ab5d9140a565b6b2898711ca0d6ea7feba5ad897ef86c59b207bf70cca7
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46b/out.json sha256=2a96107707f5467cad1731eef16d16d83bfd24c8369119e9bf21e2ea101265fc
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 46b PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 46d: walled on both arms: NOT-REACHED, listed, its diag excluded
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/46d/root/PDIV-DIAG/runcells2.log changed
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/46d/root/PROD-R/runcells2.log changed
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 51 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46d/work/view-diag files=25 excluded=1 VIEW-diag.json sha256=e5b0b2a5dfac932ae6f5d080e87494f5e807c7a763238459b4b779157323ee0e
+    BAND files 25 decision tests 1200 R 0 X 700 drops 25000; CALIB drops 25000 in-window gaps 500 HR ratios 775+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 250/25000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46d/out.json sha256=e4f899bfc46bc343018e57cc138117c2e20e71385bb189267a1228b60f470fb4
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 46d PASS want rc=0 token=- got: RESULT g1b_read rc=0
+EQUIV 37b PASS: verdict fields and counts (except `replaced`) equal the clean set's: the store with the solo row in place
+EQUIV 46b PASS: verdict fields and counts (except `replaced`) equal the clean set's: the store with the solo row in place
+EQUIV 46d PASS: verdict fields equal the clean set's; the pair is absent from both sides (band files and BOTH-REACHED one fewer, never zero-filled)
+
+| case | want rc | want token | result | got |
+|---|---|---|---|---|
+| 16 | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 44e | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 1 | 2 | R-PIN | PASS | RESULT g1b_read rc=2 R-PIN |
+| 3 | 2 | R-NAMES | PASS | RESULT g1b_read rc=2 R-NAMES |
+| 4a | 2 | R-SCHEMA | PASS | RESULT g1b_read rc=2 R-SCHEMA |
+| 4c | 2 | R-SCHEMA | PASS | RESULT g1b_read rc=2 R-SCHEMA |
+| 4d | 2 | R-SCHEMA | PASS | RESULT g1b_read rc=2 R-SCHEMA |
+| 37b | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 46b | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 46d | 0 | - | PASS | RESULT g1b_read rc=0 |
+REHEARSAL I-19 cases=10 equiv=3 pass=10 fails=0  open=0 
+box-lane: lane 1 acquired 2026-12-03T10:58:24-05:00
+REHEARSAL I-19 legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd + legs/qpdcore.py blob 14917bd3da98b582f1cc8b5b69664bf978155ac0; commit eecbe457ddce902d8faf0748f7dac552f189ca7d; stage2 b680384f2; utc 2026-12-03T15:58:24Z host fedora python 3.13.12
+----- case 5: 
+    PRECONDITION ok: key side.unknown_key absent before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/5/root/PROD-R/MISTAKE__default__H0.row changed
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-SCHEMA MISTAKE__default__H0.row: key set != COLUMNS-QB-row.txt (missing [], extra ['side.unknown_key'])
+    RESULT g1b_read rc=2 R-SCHEMA
+CASE 5 PASS want rc=2 token=R-SCHEMA got: RESULT g1b_read rc=2 R-SCHEMA
+----- case 7c: 
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/ACOPP118__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/ACOPP118__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/ACOPP30__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/ACOPP30__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/ACOPP30__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/ACOPP30__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/BRITGAS__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/BRITGAS__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/BT7__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/BT7__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/CRESC100__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/CRESC100__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/CRESC50__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/CRESC50__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/CRESC50__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/CRESC50__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__default_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__default_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/DEMBO7__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS101__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS101__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS117__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS117__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS56__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS56__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS56__default_caller_step_limit1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/HS56__default_caller_step_limit1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/LAKES__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/LAKES__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/MESH__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/MESH__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/MISTAKE__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/MSS1__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/MSS1__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/NET1__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/NET1__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/OPTPRLOC__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/OPTPRLOC__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/SAWPATH__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/SAWPATH__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/STEENBRD__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/STEENBRD__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/STEENBRE__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/STEENBRE__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/WATER__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG/WATER__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/ACOPP118__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/ACOPP30__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/ACOPP30__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/BRITGAS__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/BT7__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/CRESC100__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/CRESC50__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/CRESC50__sqp-qn_caller_step_limit0.1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/DEMBO7__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/DEMBO7__default_caller_step_limit0.1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/DEMBO7__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/DEMBO7__sqp-qn_caller_step_limit0.1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/HS101__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/HS117__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/HS56__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/HS56__default_caller_step_limit1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/LAKES__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/MESH__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/MISTAKE__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/MSS1__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/NET1__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/OPTPRLOC__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/SAWPATH__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/STEENBRD__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/STEENBRE__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-1/WATER__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/ACOPP118__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/ACOPP30__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/ACOPP30__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/BRITGAS__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/BT7__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/CRESC100__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/CRESC50__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/CRESC50__sqp-qn_caller_step_limit0.1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/DEMBO7__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/DEMBO7__default_caller_step_limit0.1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/DEMBO7__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/DEMBO7__sqp-qn_caller_step_limit0.1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/HS101__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/HS117__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/HS56__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/HS56__default_caller_step_limit1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/LAKES__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/MESH__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/MISTAKE__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/MSS1__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/NET1__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/OPTPRLOC__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/SAWPATH__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/STEENBRD__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/STEENBRE__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG-SEED-2/WATER__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/ACOPP118__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/ACOPP118__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/ACOPP30__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/ACOPP30__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/ACOPP30__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/ACOPP30__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/BRITGAS__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/BRITGAS__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/BT7__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/BT7__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/CRESC100__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/CRESC100__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/CRESC50__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/CRESC50__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/CRESC50__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/CRESC50__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__default_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__default_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/DEMBO7__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS101__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS101__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS117__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS117__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS56__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS56__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS56__default_caller_step_limit1__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/HS56__default_caller_step_limit1__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/LAKES__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/LAKES__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/MESH__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/MESH__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/MISTAKE__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/MSS1__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/MSS1__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/NET1__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/NET1__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/OPTPRLOC__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/OPTPRLOC__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/SAWPATH__sqp-qn__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/SAWPATH__sqp-qn__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/STEENBRD__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/STEENBRD__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/STEENBRE__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/STEENBRE__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/WATER__default__H0.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PROD-R/WATER__default__P.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/ACOPP118__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/ACOPP30__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/ACOPP30__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/BRITGAS__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/BT7__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/CRESC100__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/CRESC50__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/CRESC50__sqp-qn_caller_step_limit0.1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/DEMBO7__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/DEMBO7__default_caller_step_limit0.1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/DEMBO7__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/DEMBO7__sqp-qn_caller_step_limit0.1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/HS101__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/HS117__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/HS56__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/HS56__default_caller_step_limit1__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/LAKES__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/MESH__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/MISTAKE__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/MSS1__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/NET1__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/OPTPRLOC__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/SAWPATH__sqp-qn__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/STEENBRD__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/STEENBRE__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-1/WATER__default__X1.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/ACOPP118__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/ACOPP30__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/ACOPP30__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/BRITGAS__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/BT7__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/CRESC100__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/CRESC50__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/CRESC50__sqp-qn_caller_step_limit0.1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/DEMBO7__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/DEMBO7__default_caller_step_limit0.1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/DEMBO7__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/DEMBO7__sqp-qn_caller_step_limit0.1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/HS101__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/HS117__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/HS56__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/HS56__default_caller_step_limit1__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/LAKES__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/MESH__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/MISTAKE__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/MSS1__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/NET1__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/OPTPRLOC__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/SAWPATH__sqp-qn__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/STEENBRD__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/STEENBRE__default__X2.row changed
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-SEEDONLY-2/WATER__default__X2.row changed
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG: rows 52 reached 0 walls 0 errors 52 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/7c/root/PDIV-DIAG: 100% of rows are error rows (52)
+    RESULT g1b_read rc=2 R-ERR
+CASE 7c PASS want rc=2 token=R-ERR got: RESULT g1b_read rc=2 R-ERR
+----- case 8: 
+    PRECONDITION ok: key threw present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/8/root/PROD-R/MISTAKE__default__H0.row changed
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/8/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/8/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/8/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/8/root/PROD-R: rows 52 reached 51 walls 0 errors 1 void 0
+    R-ERR THREW MISTAKE__default__H0: threw=1
+    RESULT g1b_read rc=1 R-ERR
+CASE 8 PASS want rc=1 token=R-ERR got: RESULT g1b_read rc=1 R-ERR
+----- case 9: 
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/9/root/PROD-R/runcells2.log changed
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/9/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/9/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/9/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/9/root/PROD-R: rows 52 reached 51 walls 1 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/9/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/9/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 103  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    R-WALL DIFF one-arm wall(s) with no re-run record -> D-8 (I-21): MISTAKE__default__H0
+    RESULT g1b_read rc=1 R-WALL
+CASE 9 PASS want rc=1 token=R-WALL got: RESULT g1b_read rc=1 R-WALL
+----- case 11a: 
+    PRECONDITION ok: row exists
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/11a/root/PROD-R: .row set != task set (missing ['MISTAKE__default__H0'], extra [])
+    RESULT g1b_read rc=2 COUNT
+CASE 11a PASS want rc=2 token=COUNT got: RESULT g1b_read rc=2 COUNT
+----- case 11b: 
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/11b/root/PROD-R/tasks.tsv changed
+    PRECONDITION ok: key tasks_sha256 present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/11b/root/PROD-R/RUN.prov changed
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/11b/root/PROD-R: a task listed twice in tasks.tsv
+    RESULT g1b_read rc=2 COUNT
+CASE 11b PASS want rc=2 token=COUNT got: RESULT g1b_read rc=2 COUNT
+----- case 12: 
+    PRECONDITION ok: key utc present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/12/root/PROD-R/RUN.prov changed
+    STAMP host=fedora utc=2026-12-03T16:02:31Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/12/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/12/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/12/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/12/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PROV /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/12/root/PROD-R: RUN.prov utc 2026-11-01T00:00:00Z is not later than the leg's stage-2 commit b680384f2 (2026-12-03T15:47:16Z)
+    RESULT g1b_read rc=2 R-PROV
+CASE 12 PASS want rc=2 token=R-PROV got: RESULT g1b_read rc=2 R-PROV
+----- case 13: 
+    PRECONDITION ok: row is a symlink out of the root
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:03:11Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/13/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/13/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/13/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/13/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-ROOT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/13/root/PROD-R/MISTAKE__default__H0.row resolves to /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/13/outside.row, outside the root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/13/root
+    RESULT g1b_read rc=2 R-ROOT
+CASE 13 PASS want rc=2 token=R-ROOT got: RESULT g1b_read rc=2 R-ROOT
+----- case 14i: 
+    INSTRUMENT legs/g1b_read.py blob 40f430952f9e0f04f6d606b0441f782b5beb36cb
+    STAMP host=fedora utc=2026-12-03T16:03:50Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14i/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14i/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14i/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14i/work
+    R-SELF legs/g1b_read.py blob 40f430952f9e0f04f6d606b0441f782b5beb36cb != INSTRUMENTS.txt 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    RESULT g1b_read rc=2 R-SELF
+CASE 14i PASS want rc=2 token=R-SELF got: RESULT g1b_read rc=2 R-SELF
+----- case 14ii: 
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/14ii/mirror/INSTRUMENTS.txt changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:03:50Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14ii/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14ii/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14ii/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14ii/work
+    R-SELF INSTRUMENTS.txt has 0 blob lines for legs/g1b_read.py (need exactly 1)
+    RESULT g1b_read rc=2 R-SELF
+CASE 14ii PASS want rc=2 token=R-SELF got: RESULT g1b_read rc=2 R-SELF
+----- case 14iii: 
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:03:51Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14iii/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14iii/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14iii/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/14iii/work
+    R-SELF legs/qpdcore.py blob 4521896e4a8f16f616d63523282b51b28a927ecd != INSTRUMENTS.txt 14917bd3da98b582f1cc8b5b69664bf978155ac0
+    RESULT g1b_read rc=2 R-SELF
+CASE 14iii PASS want rc=2 token=R-SELF got: RESULT g1b_read rc=2 R-SELF
+----- case 15: 
+    PRECONDITION ok: key factorizations present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/15/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/15/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/15/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/15/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/15/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/15/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['factorizations', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF factorizations on 1 pair(s), e.g. MISTAKE__default__H0: '409' vs '408' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['factorizations'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 15 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 29: 
+    PRECONDITION ok: one diag line in the mirror's BINARIES-extra.txt
+    PRECONDITION ok: the diag line changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:04:32Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/29/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/29/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/29/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/29/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN no diag line for QB+pdiv6
+    RESULT g1b_read rc=2 R-PIN
+CASE 29 PASS want rc=2 token=R-PIN got: RESULT g1b_read rc=2 R-PIN
+----- case 33b: 
+    PRECONDITION ok: key mkl_num_threads present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/33b/root/PROD-R/RUN.prov changed
+    STAMP host=fedora utc=2026-12-03T16:04:33Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/33b/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/33b/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/33b/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/33b/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    PROTO /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/33b/root/PROD-R: mkl_num_threads=4 omp_num_threads=1 (both must be 1)
+    RESULT g1b_read rc=2 PROTO
+CASE 33b PASS want rc=2 token=PROTO got: RESULT g1b_read rc=2 PROTO
+----- case 34a: 
+    PRECONDITION ok: key width present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/34a/root/PROD-R/RUN.prov changed
+    STAMP host=fedora utc=2026-12-03T16:05:13Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34a/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34a/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34a/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34a/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    PROTO /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34a/root/PROD-R: width=3 exclusive=0 (4/0 co-run or 1/1 exclusive)
+    RESULT g1b_read rc=2 PROTO
+CASE 34a PASS want rc=2 token=PROTO got: RESULT g1b_read rc=2 PROTO
+----- case 34b: 
+    PRECONDITION ok: key core_map present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/34b/root/PROD-R/RUN.prov changed
+    STAMP host=fedora utc=2026-12-03T16:05:53Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34b/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34b/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34b/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34b/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    PROTO /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/34b/root/PROD-R: core_map [4, 12, 5, 6] puts two processes on one physical core (legs/TOPOLOGY.txt)
+    RESULT g1b_read rc=2 PROTO
+CASE 34b PASS want rc=2 token=PROTO got: RESULT g1b_read rc=2 PROTO
+----- case 35b: 
+    PRECONDITION ok: key box_lane_log present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/35b/root/PROD-R/RUN.prov changed
+    STAMP host=fedora utc=2026-12-03T16:06:33Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35b/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35b/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35b/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35b/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    PROTO /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35b/root/PROD-R: no HOLD line lane=1 start=2026-12-03T16:06:33Z in /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35b/nohold.log
+    RESULT g1b_read rc=2 PROTO
+CASE 35b PASS want rc=2 token=PROTO got: RESULT g1b_read rc=2 PROTO
+----- case 35c: 
+    PRECONDITION ok: key box_lane_log present
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/35c/root/PROD-R/RUN.prov changed
+    STAMP host=fedora utc=2026-12-03T16:07:14Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35c/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35c/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35c/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35c/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    PROTO /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/35c/root/PROD-R: RUN.prov has no box_lane_log
+    RESULT g1b_read rc=2 PROTO
+CASE 35c PASS want rc=2 token=PROTO got: RESULT g1b_read rc=2 PROTO
+----- case 36a: 
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/36a/root/PROD-R/tasks.tsv changed
+    PRECONDITION ok: key tasks_sha256 present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/36a/root/PROD-R/RUN.prov changed
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 HOLDOUT hs/hs001 is a HOLDOUT member (HOLDOUT)
+      I-26 RESULT holdout_check rc=2 HOLDOUT names=21
+    HOLDOUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/36a/root/PROD-R: I-26 rc 2
+    RESULT g1b_read rc=2 HOLDOUT
+CASE 36a PASS want rc=2 token=HOLDOUT got: RESULT g1b_read rc=2 HOLDOUT
+----- case 36b: 
+    PRECONDITION ok: key problem present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/36b/root/PROD-R/MISTAKE__default__H0.row changed
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 HOLDOUT cutest/READING7 is a HOLDOUT member (HOLDOUT)
+      I-26 RESULT holdout_check rc=2 HOLDOUT names=21
+    HOLDOUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/36b/root/PROD-R: I-26 rc 2
+    RESULT g1b_read rc=2 HOLDOUT
+CASE 36b PASS want rc=2 token=HOLDOUT got: RESULT g1b_read rc=2 HOLDOUT
+----- case 37c: one-arm wall + a reproduced-wall record
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/37c/root/PROD-R/runcells2.log changed
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 51 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/37c/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=632696776d91ba909e989794748925ac8848338edc14883b84951e40d20b0e1f
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/37c/out.json sha256=c467e86258b9be12107d03de60c6087aaa38507a941e8b2f5f6cc7b5324b9a94
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 37c PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 38a: 
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38a/root/PROD-R/runcells2.log changed
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38a/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38a/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38a/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38a/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38a/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38a/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    REL-CNT-EXTRA MISTAKE__default__H0.row: a complete row with a timeout record (a counters row for a dnf_wall key)
+    RESULT g1b_read rc=2 REL-CNT-EXTRA
+CASE 38a PASS want rc=2 token=REL-CNT-EXTRA got: RESULT g1b_read rc=2 REL-CNT-EXTRA
+----- case 38b: 
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38b/root/PROD-R/MISTAKE__default__H0.row changed
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-SCHEMA MISTAKE__default__H0.row: key set != COLUMNS-QB-row.txt (missing ['side.accepted_f_type', 'side.accepted_h_type', 'side.active_set_delta_peak', 'side.active_set_delta_total', 'side.backend_solve_refine_border_refine'], extra [])
+    RESULT g1b_read rc=2 R-SCHEMA
+CASE 38b PASS want rc=2 token=R-SCHEMA got: RESULT g1b_read rc=2 R-SCHEMA
+----- case 38c: = case 9: the other arm carries a counters row; rc 1, not rc 2
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38c/root/PROD-R/runcells2.log changed
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38c/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38c/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38c/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38c/root/PROD-R: rows 52 reached 51 walls 1 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38c/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38c/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 103  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    R-WALL DIFF one-arm wall(s) with no re-run record -> D-8 (I-21): MISTAKE__default__H0
+    RESULT g1b_read rc=1 R-WALL
+CASE 38c PASS want rc=1 token=R-WALL got: RESULT g1b_read rc=1 R-WALL
+----- case 38d: 
+    PRECONDITION ok: row exists
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38d/root/PROD-R: .row set != task set (missing ['MISTAKE__default__H0'], extra [])
+    RESULT g1b_read rc=2 COUNT
+CASE 38d PASS want rc=2 token=COUNT got: RESULT g1b_read rc=2 COUNT
+----- case 38e1: (1.0, 1.00001): D-13 38(e) expects agree, rc 0
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e1/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e1/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e1/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e1/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e1/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e1/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e1/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['objective', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF objective on 1 pair(s), e.g. MISTAKE__default__H0: '1.0' vs '1.00001' (measure key, gate agrees)
+    CONTROL-FORM every difference is a measure key that the R-MEASURE gate accepts but G1.2's string rule refuses: the frozen texts disagree here (r4-2/G1.2 vs D-6.1 R-MEASURE, D-13 38(e)); STOP for the settler's ruling
+    RESULT g1b_read rc=2 CONTROL-FORM
+CASE 38e1 OPEN want rc=0 token=- got: RESULT g1b_read rc=2 CONTROL-FORM -- OPEN: the frozen expectation is unmet because I-19 fails closed (CONTROL-FORM) pending the settler's ruling
+----- case 38e2: 
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e2/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e2/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e2/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e2/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e2/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e2/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e2/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['objective', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF objective on 1 pair(s), e.g. MISTAKE__default__H0: '1.0' vs '1.0000200001' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['objective'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 38e2 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 38e3: (1e-14, 9e-14): D-13 38(e) expects agree (floor), rc 0
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e3/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e3/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e3/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e3/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e3/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e3/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e3/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['objective', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF objective on 1 pair(s), e.g. MISTAKE__default__H0: '1e-14' vs '9e-14' (measure key, gate agrees)
+    CONTROL-FORM every difference is a measure key that the R-MEASURE gate accepts but G1.2's string rule refuses: the frozen texts disagree here (r4-2/G1.2 vs D-6.1 R-MEASURE, D-13 38(e)); STOP for the settler's ruling
+    RESULT g1b_read rc=2 CONTROL-FORM
+CASE 38e3 OPEN want rc=0 token=- got: RESULT g1b_read rc=2 CONTROL-FORM -- OPEN: the frozen expectation is unmet because I-19 fails closed (CONTROL-FORM) pending the settler's ruling
+----- case 38e4: 
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e4/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e4/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e4/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e4/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e4/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e4/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e4/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['objective', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF objective on 1 pair(s), e.g. MISTAKE__default__H0: '0' vs '1.1e-13' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['objective'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 38e4 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 38e5: 
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e5/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e5/root/PROD-R/MISTAKE__default__H0.row changed
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e5/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=e64b9e3f797a030df20099892ad6dc80326f7f0ae6c216e2780aba8beba8b131
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e5/out.json sha256=af3c74118fa0a904550814d251f8e8b07b272e7866ad0d8062daa71a598b7c5d
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 38e5 PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 38e6: 
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e6/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e6/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e6/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e6/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e6/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e6/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e6/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['objective', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF objective on 1 pair(s), e.g. MISTAKE__default__H0: 'inf' vs '1e308' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['objective'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 38e6 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 38e7: also 38(f): a non-finite objective on both sides
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e7/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e7/root/PROD-R/MISTAKE__default__H0.row changed
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e7/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=5ed0f33f7daf5c223e3818df7dd283200620d579f8cb8c8a7775ef171268982f
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e7/out.json sha256=35afd8d4ba42bc166ef14a4720589b448d5bcea3efe1f8c916ad3fc65d1ba391
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 38e7 PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 38e8: 
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e8/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e8/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e8/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e8/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e8/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e8/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e8/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['objective', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF objective on 1 pair(s), e.g. MISTAKE__default__H0: 'nan' vs '1.0' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['objective'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 38e8 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 38e9: 
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e9/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key objective present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e9/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e9/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e9/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e9/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e9/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e9/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['objective', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF objective on 1 pair(s), e.g. MISTAKE__default__H0: 'null' vs '0' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['objective'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 38e9 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 38e10: a counter differing by 1 differs (no gate)
+    PRECONDITION ok: key side.qp_minor_iters present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e10/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key side.qp_minor_iters present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e10/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e10/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e10/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e10/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e10/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e10/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector', 'side.qp_minor_iters']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF side.qp_minor_iters on 1 pair(s), e.g. MISTAKE__default__H0: '1' vs '2' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['side.qp_minor_iters'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 38e10 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 38e11: a float key outside the measure list, last digit
+    PRECONDITION ok: key side.restoration_h_in present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e11/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key side.restoration_h_in present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/38e11/root/PROD-R/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e11/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e11/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e11/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e11/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/38e11/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector', 'side.restoration_h_in']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF side.restoration_h_in on 1 pair(s), e.g. MISTAKE__default__H0: '0.30000000000000004' vs '0.3' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['side.restoration_h_in'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 38e11 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 39a: 
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/ACOPP118__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/ACOPP118__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/ACOPP30__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/ACOPP30__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/ACOPP30__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/ACOPP30__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/BRITGAS__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/BRITGAS__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/BT7__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/BT7__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/CRESC100__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/CRESC100__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/CRESC50__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/CRESC50__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/CRESC50__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/CRESC50__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__default_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__default_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__sqp-qn_caller_step_limit0.1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/DEMBO7__sqp-qn_caller_step_limit0.1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS101__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS101__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS117__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS117__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS56__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS56__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS56__default_caller_step_limit1__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/HS56__default_caller_step_limit1__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/LAKES__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/LAKES__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/MESH__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/MESH__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/MISTAKE__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/MSS1__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/MSS1__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/NET1__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/NET1__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/OPTPRLOC__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/OPTPRLOC__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/SAWPATH__sqp-qn__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/SAWPATH__sqp-qn__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/STEENBRD__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/STEENBRD__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/STEENBRE__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/STEENBRE__default__P.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/WATER__default__H0.row changed
+    PRECONDITION ok: key hven_pin_sha present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG/WATER__default__P.row changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:20:16Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39a/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39a/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39a/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39a/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+    DIAG-STAMP /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39a/root/PDIV-DIAG: rows of diag binary QB+pdiv6 stamped 9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 / ['f02e11035d117c17a76fcf4528cff4e2acaa4e6a'], not its derived_commit 9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57
+    RESULT g1b_read rc=2 DIAG-STAMP
+CASE 39a PASS want rc=2 token=DIAG-STAMP got: RESULT g1b_read rc=2 DIAG-STAMP
+----- case 39b: 
+    PRECONDITION ok: one diag line in the mirror's BINARIES-extra.txt
+    PRECONDITION ok: field patches present once
+    PRECONDITION ok: the diag line changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:20:55Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39b/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39b/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39b/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39b/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: patch 1 is legs/diag/pdiv-2-1b3b5e06d.patch, D-2.4's order needs legs/diag/pdiv-1-a70c79e34.patch
+    RESULT g1b_read rc=2 R-PIN
+CASE 39b PASS want rc=2 token=R-PIN got: RESULT g1b_read rc=2 R-PIN
+----- case 39c: 
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:20:56Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39c/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39c/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39c/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39c/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: legs/diag/pdiv-3-c3b4b8f1d.patch does not match its recorded blob/sha256 (864a47c1f44b/d93eebf45f69)
+    RESULT g1b_read rc=2 R-PIN
+CASE 39c PASS want rc=2 token=R-PIN got: RESULT g1b_read rc=2 R-PIN
+----- case 39d: 
+    PRECONDITION ok: key side.extra_diag absent before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/39d/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    R-SCHEMA MISTAKE__default__H0.row: key set != COLUMNS-QB-row.txt (missing [], extra ['side.extra_diag'])
+    RESULT g1b_read rc=2 R-SCHEMA
+CASE 39d PASS want rc=2 token=R-SCHEMA got: RESULT g1b_read rc=2 R-SCHEMA
+----- case 39f: 
+    PRECONDITION ok: one diag line in the mirror's BINARIES-extra.txt
+    PRECONDITION ok: field D:HVEN_LINK_TIME_OPT present once
+    PRECONDITION ok: the diag line changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:21:39Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39f/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39f/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39f/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39f/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+    R-PIN diag QB+pdiv6: flags differ from the base arm's (except prefix/sha): [('HVEN_LINK_TIME_OPT', 'OFF'), ('HVEN_LINK_TIME_OPT', 'ON')]
+    RESULT g1b_read rc=2 R-PIN
+CASE 39f PASS want rc=2 token=R-PIN got: RESULT g1b_read rc=2 R-PIN
+----- case 39g: 
+    PRECONDITION ok: one diag line in the mirror's BINARIES-extra.txt
+    PRECONDITION ok: field base_sha present once
+    PRECONDITION ok: the diag line changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:22:17Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39g/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39g/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39g/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/39g/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: base QB 99712ec324716e6d08ee0545a43d595ca15eec3f != QB's declare sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a
+    RESULT g1b_read rc=2 R-PIN
+CASE 39g PASS want rc=2 token=R-PIN got: RESULT g1b_read rc=2 R-PIN
+----- case 44a: 
+    PRECONDITION ok: one diag line in the mirror's BINARIES-extra.txt
+    PRECONDITION ok: field diag_columns present once
+    PRECONDITION ok: the diag line changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:22:18Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44a/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44a/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44a/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44a/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    DIAG-SCHEMA diag QB+pdiv6: diag_columns ['side.backend_solves_detector', 'side.backend_solve_rhs_detector', 'side.backend_solve_refine_detector', 'status'] != the D-2.4.1 closed list ['side.backend_solves_detector', 'side.backend_solve_rhs_detector', 'side.backend_solve_refine_detector']
+    RESULT g1b_read rc=2 DIAG-SCHEMA
+CASE 44a PASS want rc=2 token=DIAG-SCHEMA got: RESULT g1b_read rc=2 DIAG-SCHEMA
+----- case 44b: 
+    PRECONDITION ok: one diag line in the mirror's BINARIES-extra.txt
+    PRECONDITION ok: field diag_columns present once
+    PRECONDITION ok: the diag line changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:22:19Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44b/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44b/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44b/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44b/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    DIAG-SCHEMA diag QB+pdiv6: diag_columns ['side.backend_solves_detector', 'side.backend_solve_rhs_detector', 'side.backend_solve_refine_detector', 'side.backend_solves'] != the D-2.4.1 closed list ['side.backend_solves_detector', 'side.backend_solve_rhs_detector', 'side.backend_solve_refine_detector']
+    RESULT g1b_read rc=2 DIAG-SCHEMA
+CASE 44b PASS want rc=2 token=DIAG-SCHEMA got: RESULT g1b_read rc=2 DIAG-SCHEMA
+----- case 44d1: 
+    PRECONDITION ok: key factorizations present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/44d1/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d1/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d1/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d1/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d1/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d1/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['factorizations', 'side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL-DIFF factorizations on 1 pair(s), e.g. MISTAKE__default__H0: '15' vs '408' (exact compare fails)
+    VOID the reproduction control fails outside the three diag_columns keys: ['factorizations'] (r4-2 item 2: VOID, a STOP)
+    RESULT g1b_read rc=2 VOID
+CASE 44d1 PASS want rc=2 token=VOID got: RESULT g1b_read rc=2 VOID
+----- case 44d2: 
+    PRECONDITION ok: key factorizations present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/44d2/root/PDIV-DIAG/MISTAKE__default__H0.row changed
+    PRECONDITION ok: one diag line in the mirror's BINARIES-extra.txt
+    PRECONDITION ok: field diag_columns present once
+    PRECONDITION ok: the diag line changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:23:01Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d2/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d2/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d2/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/44d2/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    DIAG-SCHEMA diag QB+pdiv6: diag_columns ['side.backend_solves_detector', 'side.backend_solve_rhs_detector', 'side.backend_solve_refine_detector', 'factorizations'] != the D-2.4.1 closed list ['side.backend_solves_detector', 'side.backend_solve_rhs_detector', 'side.backend_solve_refine_detector']
+    RESULT g1b_read rc=2 DIAG-SCHEMA
+CASE 44d2 PASS want rc=2 token=DIAG-SCHEMA got: RESULT g1b_read rc=2 DIAG-SCHEMA
+----- case 45e1: 
+    PRECONDITION ok: key env_profile present
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/45e1/root/PROD-R/RUN.prov changed
+    STAMP host=fedora utc=2026-12-03T16:23:02Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e1/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e1/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e1/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e1/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    ENV-PROFILE /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e1/root/PROD-R: RUN.prov lacks env_profile or env_hven
+    RESULT g1b_read rc=2 ENV-PROFILE
+CASE 45e1 PASS want rc=2 token=ENV-PROFILE got: RESULT g1b_read rc=2 ENV-PROFILE
+----- case 45e2: 
+    PRECONDITION ok: key env_profile present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/45e2/root/PDIV-DIAG/RUN.prov changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:23:42Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e2/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e2/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e2/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e2/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+    ENV-PROFILE /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e2/root/PDIV-DIAG: profile PDIV-SEEDONLY-1 is not allowed for (G1-B, g1b, QB+pdiv6, H0) (task BRITGAS__default__H0)
+    RESULT g1b_read rc=2 ENV-PROFILE
+CASE 45e2 PASS want rc=2 token=ENV-PROFILE got: RESULT g1b_read rc=2 ENV-PROFILE
+----- case 45e3: 
+    PRECONDITION ok: key env_profile present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/45e3/root/PDIV-DIAG/RUN.prov changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:24:21Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e3/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e3/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e3/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e3/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+    ENV-PROFILE /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e3/root/PDIV-DIAG: env_profile REACH-ON is not an allowed profile of a QB+pdiv6 run
+    RESULT g1b_read rc=2 ENV-PROFILE
+CASE 45e3 PASS want rc=2 token=ENV-PROFILE got: RESULT g1b_read rc=2 ENV-PROFILE
+----- case 45e4: 
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/45e4/root/PDIV-DIAG/RUN.prov changed
+    INSTRUMENT legs/g1b_read.py blob 9813ab984fb5c45064a6f06aa3a34cb98ab503dd
+    STAMP host=fedora utc=2026-12-03T16:25:00Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e4/root --rerun-root /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e4/rerun --stage2 b680384f2 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e4/out.json --work /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e4/work
+    R-SELF legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+    ENV-PROFILE /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e4/root/PDIV-DIAG: env_hven 'HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e4/root/PDIV-DIAG/<task>.diag,HVEN_PDIV_QPDUMP=1,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i19/45e4/root/PDIV-DIAG/<task>.vec' is not the expansion of PDIV-DIAG for this run directory
+    RESULT g1b_read rc=2 ENV-PROFILE
+CASE 45e4 PASS want rc=2 token=ENV-PROFILE got: RESULT g1b_read rc=2 ENV-PROFILE
+----- case 46a: a zero-work wall is a wall first: the R-WALL DIFF line, not VOID
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/46a/root/PROD-R/runcells2.log changed
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46a/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46a/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46a/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46a/root/PROD-R: rows 52 reached 51 walls 1 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46a/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46a/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 103  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    R-WALL DIFF one-arm wall(s) with no re-run record -> D-8 (I-21): MISTAKE__default__H0
+    RESULT g1b_read rc=1 R-WALL
+CASE 46a PASS want rc=1 token=R-WALL got: RESULT g1b_read rc=1 R-WALL
+----- case 46c: 
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/46c/root/PROD-R/runcells2.log changed
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 51 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46c/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=d41d900c063e595b60b40831cd31b75389e4a7bd44d8c1d4e8650fc1d81b302a
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46c/out.json sha256=89bc0f34ac92c799ebedffcf9dc2b21392bc7f9dd358983d3713be6cd38fe39f
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=0
+CASE 46c PASS want rc=0 token=- got: RESULT g1b_read rc=0
+----- case 46e: 
+    PRECONDITION ok: key iterations present once
+    PRECONDITION ok: key eval_f present once
+    PRECONDITION ok: key outcome present once
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/46e/root/PROD-R/MISTAKE__default__H0.row changed
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46e/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46e/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46e/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46e/root/PROD-R: rows 52 reached 51 walls 0 errors 0 void 1
+    VOID VOID MISTAKE__default__H0: 0 iterations and 0 f-evaluations, outcome error
+    RESULT g1b_read rc=1 VOID
+CASE 46e PASS want rc=1 token=VOID got: RESULT g1b_read rc=1 VOID
+----- case 46f: a replacing solo row that is itself void
+    PRECONDITION ok: MISTAKE__default__H0 reached a status before
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/46f/root/PROD-R/runcells2.log changed
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46f/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46f/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46f/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46f/root/PROD-R: rows 52 reached 51 walls 1 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46f/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46f/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+      I-26 RESULT holdout_check rc=0 names=1
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/46f/rerun/001-MISTAKE__default__H0-w3600/PROD-R: rows 1 reached 0 walls 0 errors 0 void 1
+    VOID VOID MISTAKE__default__H0: 0 iterations and 0 f-evaluations, outcome optimal
+    RESULT g1b_read rc=1 VOID
+CASE 46f PASS want rc=1 token=VOID got: RESULT g1b_read rc=1 VOID
+----- case bar-kappa: rc 1: a constant that does not stand (STOP 4)
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/ACOPP118__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/ACOPP30__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/ACOPP30__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/BRITGAS__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/BT7__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/CRESC100__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/CRESC50__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/CRESC50__sqp-qn_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/DEMBO7__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/DEMBO7__default_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/DEMBO7__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/DEMBO7__sqp-qn_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/HS101__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/HS117__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/HS56__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/HS56__default_caller_step_limit1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/LAKES__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/MESH__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/MISTAKE__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/MSS1__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/NET1__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/OPTPRLOC__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/SAWPATH__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/STEENBRD__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/STEENBRE__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-kappa/root/PDIV-DIAG/WATER__default__H0.diag changed
+    PRECONDITION ok: 26 H0 diag files rewritten
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/bar-kappa/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=4bbc5857225bd05e19ac1d7bb9d7ed1411751b942989c210f1ab6f037f8f54c4
+    BAND files 26 decision tests 1352 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 28 (provisional 6) NOT within one step; mass at provisional 104 vs 1.5 x grid min 78 -> ok => DOES NOT STAND
+    ETA-REREAD A/A ok at band.py's kappa_H pick 100
+    ETA read at band.py's kappa_H pick (kappa_H does not stand: the round STOPs on kappa_H; eta reported)
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 260/26000 = 1.000% of drops -> >= 0.5%
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/bar-kappa/out.json sha256=a45afb3ff9ec573efd882ea97216e6ea8c6448b090083928f3565ee2061edab9
+    VERDICT constants standing 4/5 (kappa_H NOT standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+    RESULT g1b_read rc=1
+CASE bar-kappa PASS want rc=1 token=- got: RESULT g1b_read rc=1
+----- case bar-r1b: rc 1: R1b below 0.5% (STOP 4)
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/ACOPP118__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/ACOPP30__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/ACOPP30__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/BRITGAS__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/BT7__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/CRESC100__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/CRESC50__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/CRESC50__sqp-qn_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/DEMBO7__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/DEMBO7__default_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/DEMBO7__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/DEMBO7__sqp-qn_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/HS101__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/HS117__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/HS56__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/HS56__default_caller_step_limit1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/LAKES__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/MESH__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/MISTAKE__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/MSS1__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/NET1__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/OPTPRLOC__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/SAWPATH__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/STEENBRD__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/STEENBRE__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/bar-r1b/root/PDIV-DIAG/WATER__default__H0.diag changed
+    PRECONDITION ok: 26 H0 diag files rewritten
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/bar-r1b/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=67360a051053c121159759790cd66e053dd042c086810f43d64c22189dbc27c4
+    BAND files 26 decision tests 1248 R 0 X 728 drops 26000; CALIB drops 26000 in-window gaps 520 HR ratios 806+0
+    STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+    STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 0 vs 1.5 x grid min 0 -> ok => STANDS
+    STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+    STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+    R1b share 0/26000 = 0.000% of drops -> BELOW 0.5% (STOP for a settler ruling on R1b)
+    OUT /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/bar-r1b/out.json sha256=4fd3bf4b68d7da0d9716aad9f13088003714dc807bebf11f9a06e3a8931d107f
+    VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b BELOW 0.5%
+    RESULT g1b_read rc=1
+CASE bar-r1b PASS want rc=1 token=- got: RESULT g1b_read rc=1
+----- case nonvac: rc 3: the H0 diag files carry no line
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/ACOPP118__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/ACOPP30__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/ACOPP30__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/BRITGAS__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/BT7__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/CRESC100__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/CRESC50__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/CRESC50__sqp-qn_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/DEMBO7__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/DEMBO7__default_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/DEMBO7__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/DEMBO7__sqp-qn_caller_step_limit0.1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/HS101__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/HS117__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/HS56__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/HS56__default_caller_step_limit1__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/LAKES__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/MESH__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/MISTAKE__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/MSS1__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/NET1__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/OPTPRLOC__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/SAWPATH__sqp-qn__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/STEENBRD__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/STEENBRE__default__H0.diag changed
+    PRECONDITION ok: ../../../../../../../../../hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-DIAG/WATER__default__H0.diag changed
+    PRECONDITION ok: 26 H0 diag files rewritten
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/nonvac/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+    SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+    g1_control.py: rows compared 104, exactly equal 0; differing keys ['side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+    CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+    CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys
+    VIEW diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/nonvac/work/view-diag files=26 excluded=0 VIEW-diag.json sha256=9130c6f7f1055e65bc81533cb8b16051db51fe02e410841440f422033570f170
+    BAND files 26 decision tests 0 R 0 X 0 drops 0; CALIB drops 0 in-window gaps 0 HR ratios 0+0
+    NONVAC empty input set(s) for the constants: decision ratio tests, exchange decisions, drops, in-window angle gaps (eta_d), HR ratios (tau_d) (a pick over an empty set is a tie-break, not a reading)
+    RESULT g1b_read rc=3 NONVAC
+CASE nonvac PASS want rc=3 token=NONVAC got: RESULT g1b_read rc=3 NONVAC
+----- case mapping: a re-run record for a cell that reached a status
+      I-26 RESULT holdout_check rc=0 names=20
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+      I-26 RESULT holdout_check rc=0 names=20
+    R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+    COUNT g1b=104 g1bR=52 g1bS=52 ok
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/mapping/root/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/mapping/root/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/mapping/root/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/mapping/root/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/mapping/root/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/mapping/root/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+    MAPPING mapping re-runs MISTAKE__default__H0, which is not a wall in /home/ghecht/hvb-data/tmp/g1b-rehearse/i19/mapping/root/PROD-R
+    RESULT g1b_read rc=2 MAPPING
+CASE mapping PASS want rc=2 token=MAPPING got: RESULT g1b_read rc=2 MAPPING
+
+| case | want rc | want token | result | got |
+|---|---|---|---|---|
+| 5 | 2 | R-SCHEMA | PASS | RESULT g1b_read rc=2 R-SCHEMA |
+| 7c | 2 | R-ERR | PASS | RESULT g1b_read rc=2 R-ERR |
+| 8 | 1 | R-ERR | PASS | RESULT g1b_read rc=1 R-ERR |
+| 9 | 1 | R-WALL | PASS | RESULT g1b_read rc=1 R-WALL |
+| 11a | 2 | COUNT | PASS | RESULT g1b_read rc=2 COUNT |
+| 11b | 2 | COUNT | PASS | RESULT g1b_read rc=2 COUNT |
+| 12 | 2 | R-PROV | PASS | RESULT g1b_read rc=2 R-PROV |
+| 13 | 2 | R-ROOT | PASS | RESULT g1b_read rc=2 R-ROOT |
+| 14i | 2 | R-SELF | PASS | RESULT g1b_read rc=2 R-SELF |
+| 14ii | 2 | R-SELF | PASS | RESULT g1b_read rc=2 R-SELF |
+| 14iii | 2 | R-SELF | PASS | RESULT g1b_read rc=2 R-SELF |
+| 15 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 29 | 2 | R-PIN | PASS | RESULT g1b_read rc=2 R-PIN |
+| 33b | 2 | PROTO | PASS | RESULT g1b_read rc=2 PROTO |
+| 34a | 2 | PROTO | PASS | RESULT g1b_read rc=2 PROTO |
+| 34b | 2 | PROTO | PASS | RESULT g1b_read rc=2 PROTO |
+| 35b | 2 | PROTO | PASS | RESULT g1b_read rc=2 PROTO |
+| 35c | 2 | PROTO | PASS | RESULT g1b_read rc=2 PROTO |
+| 36a | 2 | HOLDOUT | PASS | RESULT g1b_read rc=2 HOLDOUT |
+| 36b | 2 | HOLDOUT | PASS | RESULT g1b_read rc=2 HOLDOUT |
+| 37c | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 38a | 2 | REL-CNT-EXTRA | PASS | RESULT g1b_read rc=2 REL-CNT-EXTRA |
+| 38b | 2 | R-SCHEMA | PASS | RESULT g1b_read rc=2 R-SCHEMA |
+| 38c | 1 | R-WALL | PASS | RESULT g1b_read rc=1 R-WALL |
+| 38d | 2 | COUNT | PASS | RESULT g1b_read rc=2 COUNT |
+| 38e1 | 0 | - | OPEN | RESULT g1b_read rc=2 CONTROL-FORM |
+| 38e2 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 38e3 | 0 | - | OPEN | RESULT g1b_read rc=2 CONTROL-FORM |
+| 38e4 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 38e5 | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 38e6 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 38e7 | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 38e8 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 38e9 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 38e10 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 38e11 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 39a | 2 | DIAG-STAMP | PASS | RESULT g1b_read rc=2 DIAG-STAMP |
+| 39b | 2 | R-PIN | PASS | RESULT g1b_read rc=2 R-PIN |
+| 39c | 2 | R-PIN | PASS | RESULT g1b_read rc=2 R-PIN |
+| 39d | 2 | R-SCHEMA | PASS | RESULT g1b_read rc=2 R-SCHEMA |
+| 39f | 2 | R-PIN | PASS | RESULT g1b_read rc=2 R-PIN |
+| 39g | 2 | R-PIN | PASS | RESULT g1b_read rc=2 R-PIN |
+| 44a | 2 | DIAG-SCHEMA | PASS | RESULT g1b_read rc=2 DIAG-SCHEMA |
+| 44b | 2 | DIAG-SCHEMA | PASS | RESULT g1b_read rc=2 DIAG-SCHEMA |
+| 44d1 | 2 | VOID | PASS | RESULT g1b_read rc=2 VOID |
+| 44d2 | 2 | DIAG-SCHEMA | PASS | RESULT g1b_read rc=2 DIAG-SCHEMA |
+| 45e1 | 2 | ENV-PROFILE | PASS | RESULT g1b_read rc=2 ENV-PROFILE |
+| 45e2 | 2 | ENV-PROFILE | PASS | RESULT g1b_read rc=2 ENV-PROFILE |
+| 45e3 | 2 | ENV-PROFILE | PASS | RESULT g1b_read rc=2 ENV-PROFILE |
+| 45e4 | 2 | ENV-PROFILE | PASS | RESULT g1b_read rc=2 ENV-PROFILE |
+| 46a | 1 | R-WALL | PASS | RESULT g1b_read rc=1 R-WALL |
+| 46c | 0 | - | PASS | RESULT g1b_read rc=0 |
+| 46e | 1 | VOID | PASS | RESULT g1b_read rc=1 VOID |
+| 46f | 1 | VOID | PASS | RESULT g1b_read rc=1 VOID |
+| bar-kappa | 1 | - | PASS | RESULT g1b_read rc=1 |
+| bar-r1b | 1 | - | PASS | RESULT g1b_read rc=1 |
+| nonvac | 3 | NONVAC | PASS | RESULT g1b_read rc=3 NONVAC |
+| mapping | 2 | MAPPING | PASS | RESULT g1b_read rc=2 MAPPING |
+REHEARSAL I-19 cases=58 equiv=0 pass=56 fails=0  open=2 38e1 38e3
