@@ -93,3 +93,15 @@ uses no cache, and `hvb decide` validates it by round id, config_sha256, kind, s
 re-pin moves (kit-p5's `precondition.value` is byte-identical to kit-p3's; read from the kit-p5 export, all five
 records evaluate true). At the re-pin `hvb cache stats` (kit-p5) reports governed=0, old-format=46, conflicts=0.
 
+
+## I-IMPORT -- the stage-1 import of the gate files and tools/, made late (C739 ruling 7; disclosed 2026-12-03)
+
+PREFREEZE-GATES-r4 (header) and DECLARATION-QPD D-3 say the stage-1 freeze commit imports `PREFREEZE-GATES.md`, `-r2`,
+`-r3`, `readings/stabe-cells.txt`, `readings/G1.txt` and `tools/` from branch `qpd` at 846377366 byte for byte, blob-checked.
+**That import was not made at stage 1** (the freeze commit 496022437 carries no `tools/` or `readings/`). It is made now, at
+stage 2 for G1-B, before any G1-B or G6 row exists: every file is `git cat-file blob 846377366:<path>`, and each file's git
+blob equals the 846377366 blob and, where r4 names one, the r4-declared blob (PREFREEZE-GATES 460f0ffc, -r2 274c007e,
+-r3 0e5ea655, stabe-cells ec8bc88e, G1 26ec7bef, power.py 335aa1d6, runcells2.py 64f99796, tasks_pdiv26.tsv d214416a,
+tasks_nlp5_x.tsv a2508b8b; diaglines.py 97fbefdd per C739). No byte differs from the frozen source, so no frozen content
+changes; what changes is only that the files now live in this directory. `tools/diaglines.py` is imported by `band.py` and
+`calib_extra.py` (sys.path of their own directory) and is therefore in I-19's closure; INSTRUMENTS.txt lists it.

@@ -1,0 +1,115 @@
+From c3b4b8f1ded9532148bdee7f2ff3769c57ac8416 Mon Sep 17 00:00:00 2001
+From: Grant Hecht <grantrhecht@icloud.com>
+Date: Wed, 25 Nov 2026 02:00:43 -0500
+Subject: [PATCH] DIAGNOSTIC ONLY (pdiv scratch): minor-level R (ratio
+ best/second), P (drop-threshold proximity), D (dependency rho) lines
+
+---
+ src/qp/walk/walk_engine.cpp     | 28 ++++++++++++++++++++++++++++
+ src/qp/walk/ws_independence.cpp |  5 +++++
+ 2 files changed, 33 insertions(+)
+
+diff --git a/src/qp/walk/walk_engine.cpp b/src/qp/walk/walk_engine.cpp
+index c8035b3ea..0a7aff3ec 100644
+--- a/src/qp/walk/walk_engine.cpp
++++ b/src/qp/walk/walk_engine.cpp
+@@ -6517,6 +6517,20 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
+         });
+     }
+ #endif
++    if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (pdiv): the member nearest the drop threshold
++        double nearest = std::numeric_limits<double>::infinity();
++        const double tol = opts_.optimality_tol;
++        for (Index row : ws.active_ineq()) {
++            if (shift(row) > 0.0) continue;
++            nearest = std::min(nearest, std::abs(-lambda_i(row) - tol) / tol);
++        }
++        for (Index i = 0; i < qp.n(); ++i) {
++            const BoundState st = ws.bound_state()[static_cast<std::size_t>(i)];
++            if (st == BoundState::kAtLower) nearest = std::min(nearest, std::abs(-z(i) - tol) / tol);
++            else if (st == BoundState::kAtUpper) nearest = std::min(nearest, std::abs(z(i) - tol) / tol);
++        }
++        std::fprintf(pf, "P %zu %.6g\n", cands.size(), nearest);
++    }
+     if (cands.empty()) {
+         return false;
+     }
+@@ -7329,6 +7343,7 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
+     }
+ #endif
+     double best = std::numeric_limits<double>::infinity();
++    double pdiv_second = std::numeric_limits<double>::infinity(); // DIAGNOSTIC (pdiv)
+     kind = BlockKind::kNone;
+     Index tied = 0;
+ 
+@@ -7347,12 +7362,16 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
+             const double slack = std::max(0.0, qp.bi(j) - Aix(j));
+             const double ratio = slack / Aip(j);
+             if (ratio < best) {
++                pdiv_second = best;
+                 best = ratio;
+                 kind = BlockKind::kIneq;
+                 block_idx = j;
+                 tied = 1; // observation only -- see this function's note
+             } else if (ratio == best) {
+                 ++tied; // observation only
++                pdiv_second = ratio;
++            } else if (ratio < pdiv_second) {
++                pdiv_second = ratio;
+             }
+         }
+     }
+@@ -7370,6 +7389,7 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
+             hit = BoundState::kAtLower;
+         }
+         if (ratio < best) {
++            pdiv_second = best;
+             best = ratio;
+             kind = BlockKind::kBound;
+             block_idx = i;
+@@ -7377,11 +7397,19 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
+             tied = 1; // observation only
+         } else if (hit != BoundState::kFree && ratio == best) {
+             ++tied; // observation only
++            pdiv_second = ratio;
++        } else if (hit != BoundState::kFree && ratio < pdiv_second) {
++            pdiv_second = ratio;
+         }
+     }
+     if (kind != BlockKind::kNone && tied > 1) {
+         ++counters.ratio_ties; // observation only -- see QpCounters
+     }
++    if (std::FILE *pf = pdiv::log(); pf != nullptr && kind != BlockKind::kNone) { // DIAGNOSTIC (pdiv)
++        std::fprintf(pf, "R %d %lld %.17g %.17g %lld %d\n", static_cast<int>(kind),
++                     static_cast<long long>(block_idx), best, pdiv_second,
++                     static_cast<long long>(tied), cap_at_unit ? 1 : 0);
++    }
+ #ifdef HVEN_TESTING
+     // ARM L, the ratio-test half: re-decide the TIE -- and only the tie --
+     // by the fixed lexicographic order. `best` is the uncapped minimum, so the
+diff --git a/src/qp/walk/ws_independence.cpp b/src/qp/walk/ws_independence.cpp
+index 6736ffb80..4ba0af347 100644
+--- a/src/qp/walk/ws_independence.cpp
++++ b/src/qp/walk/ws_independence.cpp
+@@ -13,6 +13,8 @@
+ #include <hven/detail/core/inf_norm.h>
+ #include <hven/detail/qp/walk/bordered_eqp.h>
+ #include <hven/detail/qp/walk/ws_independence.h>
++#include <hven/detail/pdiv_diag.h>
++#include <cstdio>
+ #include <hven/linear/symmetric_factor.h>
+ 
+ namespace hven::detail {
+@@ -343,6 +345,9 @@ DepTest dependency_test_to(const QpProblem &qp, const WorkingSet &ws, const DepF
+     // independent, including kDepTol < rho < kDepUndecidable; a stall below
+     // kDepUndecidable is undecidable; a stall at or above it is admitted as
+     // independent and flagged for the caller's dep_stall_admits.
++    if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (pdiv)
++        std::fprintf(pf, "D %.6g %d %d\n", t.rho, converged ? 1 : 0, t.screen ? 1 : 0);
++    }
+     if (t.screen || t.rho <= kDepTol) {
+         t.verdict = DepVerdict::kDependent;
+     } else if (!converged && t.rho < kDepUndecidable) {
+-- 
+2.56.1
+
