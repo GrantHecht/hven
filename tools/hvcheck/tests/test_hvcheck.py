@@ -620,9 +620,17 @@ object_globs = ["build/lane/extra*.o"]
 link_file = "build/lane/link.txt"
 """
 
+# OI_TABLE plus the SENS-Q grid as its own executable (D-2.5's target table names it; case 41 (l)).
+OI_TABLE_GRID = OI_TABLE + """
+[[executable]]
+name = "sensq_grid"
+objects = ["build/grid/qp_dump_grid.o"]
+"""
+
 
 def make_tree(root, *, member_b=b"bbbb", extra_member=None, flag=True, header="// hven public header\n",
               extra_header=None, ext_lib=b"EXTLIB", link_extra="", lane_obj=b"MAIN", walk_obj=b"WALK",
+              grid_obj=b"GRID", tests_src=b"// a unit test\n",
               order=("a_very_long_member_name_one.o", "b.o")):
     """A small synthetic build+install tree. Every path-bearing file embeds the tree's own roots."""
     root = os.path.abspath(root)
@@ -653,7 +661,10 @@ def make_tree(root, *, member_b=b"bbbb", extra_member=None, flag=True, header="/
     if extra_header:
         with open(os.path.join(inst, "include", extra_header), "w") as f:
             f.write("// new\n")
-    for rel, data in (("build/lane/main.o", lane_obj), ("build/walk_engine.o", walk_obj)):
+    os.makedirs(os.path.join(root, "build", "grid"), exist_ok=True)
+    os.makedirs(os.path.join(src, "tests"), exist_ok=True)
+    for rel, data in (("build/lane/main.o", lane_obj), ("build/walk_engine.o", walk_obj),
+                      ("build/grid/qp_dump_grid.o", grid_obj), ("src-root/tests/test_x.cpp", tests_src)):
         with open(os.path.join(root, rel), "wb") as f:
             f.write(data)
     with open(os.path.join(root, "ext", "libfoo.a"), "wb") as f:
@@ -736,6 +747,34 @@ class ObjectIdentity(Tmp):
         rc, res, out = self.go(a, b)
         self.assertEqual((rc, res["tokens"]), (1, ["INSTALL-DIFFERS"]))
         self.assertIn("include/new.h: only in B", out)
+
+    def test_i_test_only_change_rc0(self):  # case 41(i)
+        # a tests/-only commit changes a source-tree file that no archive member, installed file, executable object
+        # or link line is built from: the comparison is clean, rc 0 (the trees really do differ in tests/)
+        a, b = self.trees(tests_src=b"// a unit test, edited\n")
+        self.assertNotEqual(open(os.path.join(a, "src-root", "tests", "test_x.cpp"), "rb").read(),
+                            open(os.path.join(b, "src-root", "tests", "test_x.cpp"), "rb").read())
+        rc, res, out = self.go(a, b)
+        self.assertEqual((rc, res["tokens"]), (0, []), out)
+        self.assertEqual(res["counts"]["archive_members"], 2)
+
+    def test_l_grid_only_change_rc1_names_the_grid(self):  # case 41(l)
+        t = self.toml("tg.toml", OI_TABLE_GRID)
+        a, b = self.trees(grid_obj=b"GRID2")
+        rc, res, out = self.go(a, b, table=t)
+        self.assertEqual((rc, res["tokens"]), (1, ["OBJECT-DIFFERS"]), out)
+        self.assertIn("sensq_grid: object build/grid/qp_dump_grid.o bytes differ", out)
+        # library and lane identical: nothing else is named
+        self.assertNotIn("lane:", out)
+        self.assertNotIn("member", out)
+        self.assertEqual(res["counts"]["executables"], 2)
+        # the same trees under a table that does not name the grid are identical (the table is what makes it a target)
+        rc, res, out = self.go(a, b)
+        self.assertEqual((rc, res["tokens"]), (0, []), out)
+        # same grid on both sides: clean under the grid table
+        a, b = self.trees()
+        rc, res, out = self.go(a, b, table=t)
+        self.assertEqual((rc, res["tokens"]), (0, []), out)
 
     def test_install_normalizes_only_the_two_roots(self):
         a, b = self.trees()
