@@ -1,0 +1,1381 @@
+# QPD on the measurement kit: the mechanical translation of DECLARATION-QPD.md (FROZEN at stage 1, hven qpd-decl
+# 496022437) and PREFREEZE-GATES-r4.md.  The declaration governs; this file is its stage-2 kit configuration, and every
+# difference between the two is listed in the equivalence argument that accompanies it (settler ruling required before
+# any leg).  Tables in RESULTS are pasted from `hvb render` of this file, never typed.
+#
+# PIN-PENDING: the five band arms' hven_sha are placeholders until the pin event (D-2.2: "No arm SHA is named here").
+# The pin event runs legs/make_arm_defaults.py on H, writes the five defaults-commit SHAs here, and this file is then
+# committed before L-BUILD's first act.  `hvb build` refuses a SHA that does not resolve, so a placeholder can never
+# build or run.
+
+[round]
+id = "2026-12-qpd"
+tier = "T2"
+kit = "1.0.0"
+
+[baseline]
+arm = "QB"
+
+# ================================================================ arms (D-2.1, D-2.2)
+# Every non-QB arm declares all FIVE qp.degeneracy_* values (perturbation false everywhere; Q0 every one false): the kit's
+# mode binding refuses a dump key absent from QB's dump unless it is a declared option (invariant 9; D-6.1 R-MODE's
+# E_Q0 / E_A by value).
+[[arm]]
+name = "QB"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+role = "base (D-2.1)"
+
+[[arm]]
+name = "QBN"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+seed_offset = 100
+role = "QB' (the null arm: QB's binary at x201..x200+K, D-4)"
+
+[[arm]]
+name = "Q0"
+hven_sha = "6399124ff35fb456c0e72d5f6e9cc7177d100bab"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
+options = {"qp.degeneracy_repair_key" = "false", "qp.degeneracy_drop_band" = "false", "qp.degeneracy_ratio_band" = "false", "qp.degeneracy_exchange_band" = "false", "qp.degeneracy_perturbation" = "false"}
+role = "H as-is: the N4 mover class in isolation"
+
+[[arm]]
+name = "QP"
+hven_sha = "0000000000000000000000000000000000000001"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
+options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
+role = "PRIMARY (C): rk db rb eb"
+
+[[arm]]
+name = "QmA"
+hven_sha = "0000000000000000000000000000000000000002"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
+options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "false", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
+role = "C - R1a: rk db eb"
+
+[[arm]]
+name = "QmB"
+hven_sha = "0000000000000000000000000000000000000003"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
+options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "false", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
+role = "C - R1b: rk rb eb"
+
+[[arm]]
+name = "QmC"
+hven_sha = "0000000000000000000000000000000000000004"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
+options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "false", "qp.degeneracy_perturbation" = "false"}
+role = "C - R1c: rk db rb"
+
+[[arm]]
+name = "QmD"
+hven_sha = "0000000000000000000000000000000000000005"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
+options = {"qp.degeneracy_repair_key" = "false", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
+role = "C - R1d: db rb eb"
+
+# ================================================================ corpora (D-4)
+[[corpus]]
+use = "train-238@1"
+members = {kind = "x0", seeds = "0..5"}     # E-A TRAIN/CAP: 0, x1..x5
+[[corpus]]
+use = "cap-238-1@1"
+members = {kind = "x0", seeds = "0..5"}     # E-A TRAIN/CAP: 0, x1..x5
+[[corpus]]
+use = "cap-238-01@1"
+members = {kind = "x0", seeds = "0..5"}     # E-A TRAIN/CAP: 0, x1..x5
+[[corpus]]
+use = "nlp-46@1"
+members = {kind = "x0", seeds = "0..2"}     # E-A NLP-46: 0, x1, x2 (own ensemble)
+own_ensemble = true
+[[corpus]]
+use = "pilot-62@1"
+members = {kind = "x0", seeds = "0..5"}     # PILOT-62: 6 members, V2 only
+[[corpus]]
+use = "qpd-stabe-train@1"
+members = {kind = "x0", seeds = "101..100+K"}     # evaluation members x101..x100+K
+[[corpus]]
+use = "qpd-stabe-cap1@1"
+members = {kind = "x0", seeds = "101..100+K"}     # evaluation members x101..x100+K
+[[corpus]]
+use = "qpd-stabe-cap01@1"
+members = {kind = "x0", seeds = "101..100+K"}     # evaluation members x101..x100+K
+[[corpus]]
+use = "qpd-stabe-nlp@1"
+members = {kind = "x0", seeds = "101..100+K"}     # evaluation members x101..x100+K
+[[corpus]]
+use = "qpd-comp-train@1"
+members = {kind = "x0", seeds = "101..100+K"}     # evaluation members x101..x100+K
+[[corpus]]
+use = "qpd-comp-cap1@1"
+members = {kind = "x0", seeds = "101..100+K"}     # evaluation members x101..x100+K
+[[corpus]]
+use = "qpd-comp-cap01@1"
+members = {kind = "x0", seeds = "101..100+K"}     # evaluation members x101..x100+K
+
+[exclude]
+cells = ["TRAIN-238/cutest/CRESC100/hven-sqp/default", "TRAIN-238/cutest/CRESC50/hven-sqp/sqp-qn", "CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn", "NLP-46/cutest/BRITGAS/hven-sqp/default", "NLP-46/cutest/STEENBRE/hven-sqp/default"]
+reason = "spike-touched cells (C638): run and reported on a SPIKE line, absent from every population a bar reads (D-4)"
+
+# ================================================================ bindings
+[[binding]]
+name = "K"
+grid = [11, 16, 21, 26, 31, 36, 41]
+source = "G6"
+
+# ================================================================ preconditions (D-9.3 PRE; D-7 non-row legs)
+# L-BUILD: F1 Debug full ctest at H, N2/N3 names (I-6)
+[[precondition]]
+id = "L-F1"
+kind = "pass-set"
+instrument = "legs/ctest_passset_qpd.py"
+
+# L-BUILD: F3 Release full ctest at H (I-6)
+[[precondition]]
+id = "L-F3"
+kind = "pass-set"
+instrument = "legs/ctest_passset_qpd.py"
+
+# L-MUT: qpd_mutations.py at H, every must-kill mutant killed by a named killer (I-7)
+[[precondition]]
+id = "L-MUT"
+kind = "mutations"
+instrument = "legs/mut_verdict.py"
+
+# L-LEAN (I-23)
+[[precondition]]
+id = "L-LEAN"
+kind = "lean"
+instrument = "legs/lean_check.sh"
+nonvac = ["theorems"]
+
+# L-SEAM (I-24)
+[[precondition]]
+id = "L-SEAM"
+kind = "object-identity"
+instrument = "legs/seam_identity.sh"
+
+# G1-B: every constant stands at QB (I-19; PREFREEZE-GATES-r4 r4-2)
+[[precondition]]
+id = "G1-B"
+kind = "external"
+instrument = "legs/g1b_read.py"
+nonvac = ["constants_checked"]
+
+# N-CAP: member-0 Q0-vs-QB attribution by the Q0+reach-r2 tally (I-4)
+[[precondition]]
+id = "N-CAP"
+kind = "external"
+instrument = "legs/n_cap.py"
+nonvac = ["compared_cells"]
+
+# G6: K chosen (values.K) or EXPLORATORY (rc 1, no K) (I-18; r4-3)
+[[precondition]]
+id = "G6"
+kind = "gate"
+instrument = "legs/g6_run.sh"
+nonvac = ["members"]
+
+# ================================================================ legs (D-7)
+[[leg]]
+id = "EA"
+kind = "ensemble"
+arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
+role = "E-R / E-A TRAIN/CAP: 4,284 cells per arm"
+
+[[leg]]
+id = "EAN"
+kind = "ensemble"
+arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+corpora = ["nlp-46@1"]
+role = "E-R / E-A NLP-46, its own ensemble: 138 cells per arm (EA + EAN = 4,422)"
+
+[[leg]]
+id = "EAT"
+kind = "ensemble"
+arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+corpora = ["train-238@1"]
+members = {kind = "tr", seeds = "1..5"}
+role = "E-A @t: trust_region_initial t1..t5 (REPORTED)"
+
+[[leg]]
+id = "PILOT"
+kind = "ensemble"
+arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+corpora = ["pilot-62@1"]
+role = "PILOT-62 (V2 only)"
+
+[[leg]]
+id = "CERT"
+kind = "certificates"
+arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+of_legs = ["EA", "EAN", "PILOT"]
+baseline_false = "STOP"
+arm_false = "FAIL"
+
+[[leg]]
+id = "G6"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "qpd-stabe-nlp@1"]
+members = {kind = "x0", seeds = "101..141"}
+role = "G6: QB x101..x141 (29,479 cells)"
+
+[[leg]]
+id = "NUL"
+kind = "ensemble"
+arms = ["QB", "QBN"]
+corpora = ["qpd-stabe-train@1", "qpd-stabe-cap1@1", "qpd-stabe-cap01@1", "qpd-stabe-nlp@1"]
+role = "NULL: QB x101..x100+K vs QB' x201..x200+K"
+
+[[leg]]
+id = "STAB"
+kind = "ensemble"
+arms = ["QB", "QP", "QmA", "QmB", "QmC", "QmD"]
+corpora = ["qpd-stabe-train@1", "qpd-stabe-cap1@1", "qpd-stabe-cap01@1", "qpd-stabe-nlp@1"]
+role = "STAB-E at K"
+
+[[leg]]
+id = "COMP-QP"
+kind = "ensemble"
+arms = ["QB", "QP"]
+corpora = ["qpd-comp-train@1", "qpd-comp-cap1@1", "qpd-comp-cap01@1"]
+role = "complement at K (QP first; runs before decide)"
+
+[[leg]]
+id = "COMP-A"
+kind = "ensemble"
+arms = ["QB", "QmA"]
+corpora = ["qpd-comp-train@1", "qpd-comp-cap1@1", "qpd-comp-cap01@1"]
+role = "complement at K (only after RUN-COMP names it)"
+
+[[leg]]
+id = "COMP-B"
+kind = "ensemble"
+arms = ["QB", "QmB"]
+corpora = ["qpd-comp-train@1", "qpd-comp-cap1@1", "qpd-comp-cap01@1"]
+role = "complement at K (only after RUN-COMP names it)"
+
+[[leg]]
+id = "COMP-C"
+kind = "ensemble"
+arms = ["QB", "QmC"]
+corpora = ["qpd-comp-train@1", "qpd-comp-cap1@1", "qpd-comp-cap01@1"]
+role = "complement at K (only after RUN-COMP names it)"
+
+[[leg]]
+id = "COMP-D"
+kind = "ensemble"
+arms = ["QB", "QmD"]
+corpora = ["qpd-comp-train@1", "qpd-comp-cap1@1", "qpd-comp-cap01@1"]
+role = "complement at K (only after RUN-COMP names it)"
+
+[[leg]]
+id = "N0-QP"
+kind = "identity"
+a = "Q0"
+b = "QP"
+members = [0]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "nlp-46@1"]
+movers = {any_positive = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops"]}
+
+[[leg]]
+id = "N0-A"
+kind = "identity"
+a = "Q0"
+b = "QmA"
+members = [0]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "nlp-46@1"]
+movers = {any_positive = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops"]}
+
+[[leg]]
+id = "N0-B"
+kind = "identity"
+a = "Q0"
+b = "QmB"
+members = [0]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "nlp-46@1"]
+movers = {any_positive = ["qpd.repair_order_snaps", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops"]}
+
+[[leg]]
+id = "N0-C"
+kind = "identity"
+a = "Q0"
+b = "QmC"
+members = [0]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "nlp-46@1"]
+movers = {any_positive = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted"]}
+
+[[leg]]
+id = "N0-D"
+kind = "identity"
+a = "Q0"
+b = "QmD"
+members = [0]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "nlp-46@1"]
+movers = {any_positive = ["qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops"]}
+
+[[leg]]
+id = "NR"
+kind = "artifact"
+artifact = "reach"
+arms = ["QP"]
+producer = "legs/reach_read.py"
+
+[[leg]]
+id = "EP"
+kind = "artifact"
+artifact = "endpoint"
+arms = ["QB", "QP", "QmA", "QmB", "QmC", "QmD"]
+producer = "legs/endpoint.py"
+
+[[leg]]
+id = "Q"
+kind = "artifact"
+artifact = "sensq"
+arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+producer = "legs/vqp_qpd.py"
+
+[wall]
+rule = "solo-confirm"
+
+[run]
+corun_width = 4
+
+[[accept_relaxed]]
+legs = ["NR", "EP", "Q"]
+relaxations = ["ungoverned-kit"]
+reason = "artifact legs: the reach tallies, endpoint classes and SENS-Q grid re-checks are produced by the declared instruments (I-8, I-13, I-14) outside the kit runner; the kit validates and seals them, it did not run them"
+
+# ================================================================ conditions (D-9.2), generated in the order of D-9.2
+[[condition]]
+id = "NULL"
+test = "signed_rank"
+legs = ["NUL"]
+claim = "guard"
+params = {baseline = "QB", arm = "QBN", endpoint = "stability_D", unit = "problem", alternative = "two_sided", alpha = 0.05, expect = "no_reject"}
+
+[[condition]]
+id = "V2-QB"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["QB"]}
+
+# ---- QP
+[[condition]]
+id = "S1rlTC-QP"
+test = "robust_loss"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QP", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spTC-QP"
+test = "sum_p"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QP", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2TC-QP"
+test = "geomean_ratio"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QP", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FTC-QP"
+test = "family_sign"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QP"}
+
+[[condition]]
+id = "R1TC-QP"
+test = "tail_guard"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QP", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QP"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QP"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QP"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QP"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP"}
+
+[[condition]]
+id = "R1NLP-QP"
+test = "tail_guard"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QP", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "VQP-QP"
+test = "qp_certificates"
+legs = ["Q"]
+params = {arms = ["QP"], report_only = [], expected_rows = 134}
+
+[[condition]]
+id = "V2-QP"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["QP"]}
+
+[[condition]]
+id = "ONETRAIN-QP"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["TRAIN-238"]}
+
+[[condition]]
+id = "ONECAP1-QP"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-1"]}
+
+[[condition]]
+id = "ONECAP01-QP"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-01"]}
+
+[[condition]]
+id = "ONENLP46-QP"
+test = "signed_rank"
+legs = ["EAN"]
+claim = "guard"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "I-QP"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "improvement"
+alpha = 0.05
+min_population = 20
+hypothesis = "H0-QP"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_lower", alpha = 0.05}
+
+[[condition]]
+id = "H-QP"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", exclude_names = ["ACOPP118", "ACOPP30", "BRITGAS", "BT7", "CRESC100", "CRESC50", "DEMBO7", "HS101", "HS117", "HS56", "LAKES", "MESH", "MISTAKE", "MSS1", "NET1", "OPTPRLOC", "SAWPATH", "STEENBRD", "STEENBRE", "WATER"], median_d_min = "0"}
+
+[[condition]]
+id = "C-QP"
+test = "signed_rank"
+legs = ["COMP-QP"]
+claim = "guard"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "CN-QP"
+test = "signed_rank"
+legs = ["STAB", "COMP-QP"]
+claim = "guard"
+params = {baseline = "QB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "any", net_sum_max = "0", corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+
+[[condition]]
+id = "REACH-QP"
+test = "reach"
+legs = ["NR"]
+params = {sites = [1, 2, 3, 4]}
+
+# ---- QmA
+[[condition]]
+id = "S1rlTC-QmA"
+test = "robust_loss"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmA", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spTC-QmA"
+test = "sum_p"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmA", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2TC-QmA"
+test = "geomean_ratio"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmA", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FTC-QmA"
+test = "family_sign"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmA"}
+
+[[condition]]
+id = "R1TC-QmA"
+test = "tail_guard"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmA", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmA"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmA"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmA"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmA"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA"}
+
+[[condition]]
+id = "R1NLP-QmA"
+test = "tail_guard"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmA", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "VQP-QmA"
+test = "qp_certificates"
+legs = ["Q"]
+params = {arms = ["QmA"], report_only = [], expected_rows = 134}
+
+[[condition]]
+id = "V2-QmA"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["QmA"]}
+
+[[condition]]
+id = "ONETRAIN-QmA"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["TRAIN-238"]}
+
+[[condition]]
+id = "ONECAP1-QmA"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-1"]}
+
+[[condition]]
+id = "ONECAP01-QmA"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-01"]}
+
+[[condition]]
+id = "ONENLP46-QmA"
+test = "signed_rank"
+legs = ["EAN"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "I-QmA"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "improvement"
+alpha = 0.0125
+min_population = 20
+hypothesis = "H0-QmA"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_lower", alpha = 0.0125}
+
+[[condition]]
+id = "H-QmA"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", exclude_names = ["ACOPP118", "ACOPP30", "BRITGAS", "BT7", "CRESC100", "CRESC50", "DEMBO7", "HS101", "HS117", "HS56", "LAKES", "MESH", "MISTAKE", "MSS1", "NET1", "OPTPRLOC", "SAWPATH", "STEENBRD", "STEENBRE", "WATER"], median_d_min = "0"}
+
+[[condition]]
+id = "C-QmA"
+test = "signed_rank"
+legs = ["COMP-A"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "CN-QmA"
+test = "signed_rank"
+legs = ["STAB", "COMP-A"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmA", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "any", net_sum_max = "0", corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+
+[[condition]]
+id = "REACH-QmA"
+test = "reach"
+legs = ["NR"]
+params = {sites = [4]}
+
+# ---- QmB
+[[condition]]
+id = "S1rlTC-QmB"
+test = "robust_loss"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmB", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spTC-QmB"
+test = "sum_p"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmB", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2TC-QmB"
+test = "geomean_ratio"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmB", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FTC-QmB"
+test = "family_sign"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmB"}
+
+[[condition]]
+id = "R1TC-QmB"
+test = "tail_guard"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmB", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmB"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmB"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmB"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmB"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB"}
+
+[[condition]]
+id = "R1NLP-QmB"
+test = "tail_guard"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmB", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "VQP-QmB"
+test = "qp_certificates"
+legs = ["Q"]
+params = {arms = ["QmB"], report_only = [], expected_rows = 134}
+
+[[condition]]
+id = "V2-QmB"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["QmB"]}
+
+[[condition]]
+id = "ONETRAIN-QmB"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["TRAIN-238"]}
+
+[[condition]]
+id = "ONECAP1-QmB"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-1"]}
+
+[[condition]]
+id = "ONECAP01-QmB"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-01"]}
+
+[[condition]]
+id = "ONENLP46-QmB"
+test = "signed_rank"
+legs = ["EAN"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "I-QmB"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "improvement"
+alpha = 0.0125
+min_population = 20
+hypothesis = "H0-QmB"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_lower", alpha = 0.0125}
+
+[[condition]]
+id = "H-QmB"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", exclude_names = ["ACOPP118", "ACOPP30", "BRITGAS", "BT7", "CRESC100", "CRESC50", "DEMBO7", "HS101", "HS117", "HS56", "LAKES", "MESH", "MISTAKE", "MSS1", "NET1", "OPTPRLOC", "SAWPATH", "STEENBRD", "STEENBRE", "WATER"], median_d_min = "0"}
+
+[[condition]]
+id = "C-QmB"
+test = "signed_rank"
+legs = ["COMP-B"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "CN-QmB"
+test = "signed_rank"
+legs = ["STAB", "COMP-B"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmB", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "any", net_sum_max = "0", corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+
+[[condition]]
+id = "REACH-QmB"
+test = "reach"
+legs = ["NR"]
+params = {sites = [1, 2, 3, 4]}
+
+# ---- QmC
+[[condition]]
+id = "S1rlTC-QmC"
+test = "robust_loss"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmC", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spTC-QmC"
+test = "sum_p"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmC", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2TC-QmC"
+test = "geomean_ratio"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmC", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FTC-QmC"
+test = "family_sign"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmC"}
+
+[[condition]]
+id = "R1TC-QmC"
+test = "tail_guard"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmC", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmC"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmC"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmC"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmC"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC"}
+
+[[condition]]
+id = "R1NLP-QmC"
+test = "tail_guard"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmC", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "VQP-QmC"
+test = "qp_certificates"
+legs = ["Q"]
+params = {arms = ["QmC"], report_only = [], expected_rows = 134}
+
+[[condition]]
+id = "V2-QmC"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["QmC"]}
+
+[[condition]]
+id = "ONETRAIN-QmC"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["TRAIN-238"]}
+
+[[condition]]
+id = "ONECAP1-QmC"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-1"]}
+
+[[condition]]
+id = "ONECAP01-QmC"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-01"]}
+
+[[condition]]
+id = "ONENLP46-QmC"
+test = "signed_rank"
+legs = ["EAN"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "I-QmC"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "improvement"
+alpha = 0.0125
+min_population = 20
+hypothesis = "H0-QmC"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_lower", alpha = 0.0125}
+
+[[condition]]
+id = "H-QmC"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", exclude_names = ["ACOPP118", "ACOPP30", "BRITGAS", "BT7", "CRESC100", "CRESC50", "DEMBO7", "HS101", "HS117", "HS56", "LAKES", "MESH", "MISTAKE", "MSS1", "NET1", "OPTPRLOC", "SAWPATH", "STEENBRD", "STEENBRE", "WATER"], median_d_min = "0"}
+
+[[condition]]
+id = "C-QmC"
+test = "signed_rank"
+legs = ["COMP-C"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "CN-QmC"
+test = "signed_rank"
+legs = ["STAB", "COMP-C"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmC", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "any", net_sum_max = "0", corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+
+[[condition]]
+id = "REACH-QmC"
+test = "reach"
+legs = ["NR"]
+params = {sites = [1, 2, 3]}
+
+# ---- QmD
+[[condition]]
+id = "S1rlTC-QmD"
+test = "robust_loss"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmD", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spTC-QmD"
+test = "sum_p"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmD", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2TC-QmD"
+test = "geomean_ratio"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmD", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FTC-QmD"
+test = "family_sign"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmD"}
+
+[[condition]]
+id = "R1TC-QmD"
+test = "tail_guard"
+legs = ["EA"]
+params = {baseline = "QB", arm = "QmD", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-QmD"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-QmD"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-QmD"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-QmD"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD"}
+
+[[condition]]
+id = "R1NLP-QmD"
+test = "tail_guard"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "QmD", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "VQP-QmD"
+test = "qp_certificates"
+legs = ["Q"]
+params = {arms = ["QmD"], report_only = [], expected_rows = 134}
+
+[[condition]]
+id = "V2-QmD"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["QmD"]}
+
+[[condition]]
+id = "ONETRAIN-QmD"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["TRAIN-238"]}
+
+[[condition]]
+id = "ONECAP1-QmD"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-1"]}
+
+[[condition]]
+id = "ONECAP01-QmD"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-01"]}
+
+[[condition]]
+id = "ONENLP46-QmD"
+test = "signed_rank"
+legs = ["EAN"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "I-QmD"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "improvement"
+alpha = 0.0125
+min_population = 20
+hypothesis = "H0-QmD"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_lower", alpha = 0.0125}
+
+[[condition]]
+id = "H-QmD"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", exclude_names = ["ACOPP118", "ACOPP30", "BRITGAS", "BT7", "CRESC100", "CRESC50", "DEMBO7", "HS101", "HS117", "HS56", "LAKES", "MESH", "MISTAKE", "MSS1", "NET1", "OPTPRLOC", "SAWPATH", "STEENBRD", "STEENBRE", "WATER"], median_d_min = "0"}
+
+[[condition]]
+id = "C-QmD"
+test = "signed_rank"
+legs = ["COMP-D"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "CN-QmD"
+test = "signed_rank"
+legs = ["STAB", "COMP-D"]
+claim = "guard"
+params = {baseline = "QB", arm = "QmD", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "any", net_sum_max = "0", corpora = ["TRAIN-238", "CAP-238-1", "CAP-238-01"]}
+
+[[condition]]
+id = "REACH-QmD"
+test = "reach"
+legs = ["NR"]
+params = {sites = [1, 2, 3, 4]}
+
+# ---- Q0: rule 4's no-harm conditions N (D-9.3)
+[[condition]]
+id = "S1rlTC-Q0"
+test = "robust_loss"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spTC-Q0"
+test = "sum_p"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2TC-Q0"
+test = "geomean_ratio"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FTC-Q0"
+test = "family_sign"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0"}
+
+[[condition]]
+id = "R1TC-Q0"
+test = "tail_guard"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-Q0"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-Q0"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-Q0"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-Q0"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0"}
+
+[[condition]]
+id = "R1NLP-Q0"
+test = "tail_guard"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "VQP-Q0"
+test = "qp_certificates"
+legs = ["Q"]
+params = {arms = ["Q0"], report_only = [], expected_rows = 134}
+
+[[condition]]
+id = "V2-Q0"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["Q0"]}
+
+[[condition]]
+id = "ONETRAIN-Q0"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["TRAIN-238"]}
+
+[[condition]]
+id = "ONECAP1-Q0"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-1"]}
+
+[[condition]]
+id = "ONECAP01-Q0"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-01"]}
+
+[[condition]]
+id = "ONENLP46-Q0"
+test = "signed_rank"
+legs = ["EAN"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+# ---- N0/N1 (I-5): each band arm vs Q0, member 0; movers only where an enabled component's counter is positive
+[[condition]]
+id = "N0-QP"
+test = "identity"
+legs = ["N0-QP"]
+
+[[condition]]
+id = "N0-QmA"
+test = "identity"
+legs = ["N0-A"]
+
+[[condition]]
+id = "N0-QmB"
+test = "identity"
+legs = ["N0-B"]
+
+[[condition]]
+id = "N0-QmC"
+test = "identity"
+legs = ["N0-C"]
+
+[[condition]]
+id = "N0-QmD"
+test = "identity"
+legs = ["N0-D"]
+
+# ---- JUST(R1a) = J1 and J2, C = QP against QmA
+[[condition]]
+id = "J1-A"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QmA", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "J2-A"
+test = "endpoint_classes"
+legs = ["EP"]
+params = {component = "R1a", c_arm = "QP", cx_arm = "QmA"}
+
+# ---- JUST(R1b) = J1 and J2, C = QP against QmB
+[[condition]]
+id = "J1-B"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QmB", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "J2-B"
+test = "endpoint_classes"
+legs = ["EP"]
+params = {component = "R1b", c_arm = "QP", cx_arm = "QmB"}
+
+# ---- JUST(R1c) = J1 and J2, C = QP against QmC
+[[condition]]
+id = "J1-C"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QmC", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "J2-C"
+test = "endpoint_classes"
+legs = ["EP"]
+params = {component = "R1c", c_arm = "QP", cx_arm = "QmC"}
+
+# ---- JUST(R1d) = J1 and J2, C = QP against QmD
+[[condition]]
+id = "J1-D"
+test = "signed_rank"
+legs = ["STAB"]
+claim = "guard"
+params = {baseline = "QmD", arm = "QP", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+[[condition]]
+id = "J2-D"
+test = "endpoint_classes"
+legs = ["EP"]
+params = {component = "R1d", c_arm = "QP", cx_arm = "QmD"}
+
+# ================================================================ decision (D-9.3; D-9.8)
+[decision]
+inputs = ["PRE", "G6", "I-QP", "G", "JA", "JB", "JC", "JD", "GmA", "GmB", "GmC", "GmD", "cA", "cB", "cC", "cD", "GCA", "GCB", "GCC", "GCD", "N"]
+presence = {cA = ["C-QmA", "CN-QmA"], cB = ["C-QmB", "CN-QmB"], cC = ["C-QmC", "CN-QmC"], cD = ["C-QmD", "CN-QmD"]}    # c_X: C - X's complement verdicts exist (COMP-X ran)
+post_selection = []    # LAND and CI run only after a SHIP-* token and are never inputs (D-9.3, I-20, I-22)
+
+[decision.define]
+EXPL = "not G6"
+Jall = "all(J)"
+CandA = "JB and JC and JD and GmA"
+CandB = "JA and JC and JD and GmB"
+CandC = "JA and JB and JD and GmC"
+CandD = "JA and JB and JC and GmD"
+NeedA = "CandA and not cA"
+NeedB = "CandB and not cB"
+NeedC = "CandC and not cC"
+NeedD = "CandD and not cD"
+QualA = "CandA and cA and GCA"
+QualB = "CandB and cB and GCB"
+QualC = "CandC and cC and GCC"
+QualD = "CandD and cD and GCD"
+B = "PRE and not EXPL and I-QP and not (G and Jall)"
+
+[[decision.composite]]
+name = "PRE"
+all = ["L-F1", "L-F3", "L-MUT", "L-LEAN", "L-SEAM", "G1-B", "N-CAP", "NULL", "V2-QB", "REACH-QP", "N0-QP", "N0-QmA", "N0-QmB", "N0-QmC", "N0-QmD"]
+[[decision.composite]]
+name = "G"
+all = ["S1rlTC-QP", "S1rlNLP-QP", "S1spTC-QP", "S1spNLP-QP", "S2TC-QP", "S2NLP-QP", "S2FTC-QP", "S2FNLP-QP", "R1TC-QP", "R1NLP-QP", "VQP-QP", "V2-QP", "I-QP", "H-QP", "C-QP", "CN-QP", "ONETRAIN-QP", "ONECAP1-QP", "ONECAP01-QP", "ONENLP46-QP", "REACH-QP"]
+[[decision.composite]]
+name = "JA"
+all = ["J1-A", "J2-A"]
+[[decision.composite]]
+name = "JB"
+all = ["J1-B", "J2-B"]
+[[decision.composite]]
+name = "JC"
+all = ["J1-C", "J2-C"]
+[[decision.composite]]
+name = "JD"
+all = ["J1-D", "J2-D"]
+[[decision.composite]]
+name = "GmA"
+all = ["S1rlTC-QmA", "S1rlNLP-QmA", "S1spTC-QmA", "S1spNLP-QmA", "S2TC-QmA", "S2NLP-QmA", "S2FTC-QmA", "S2FNLP-QmA", "R1TC-QmA", "R1NLP-QmA", "VQP-QmA", "V2-QmA", "I-QmA", "H-QmA", "ONETRAIN-QmA", "ONECAP1-QmA", "ONECAP01-QmA", "ONENLP46-QmA", "REACH-QmA"]
+[[decision.composite]]
+name = "GmB"
+all = ["S1rlTC-QmB", "S1rlNLP-QmB", "S1spTC-QmB", "S1spNLP-QmB", "S2TC-QmB", "S2NLP-QmB", "S2FTC-QmB", "S2FNLP-QmB", "R1TC-QmB", "R1NLP-QmB", "VQP-QmB", "V2-QmB", "I-QmB", "H-QmB", "ONETRAIN-QmB", "ONECAP1-QmB", "ONECAP01-QmB", "ONENLP46-QmB", "REACH-QmB"]
+[[decision.composite]]
+name = "GmC"
+all = ["S1rlTC-QmC", "S1rlNLP-QmC", "S1spTC-QmC", "S1spNLP-QmC", "S2TC-QmC", "S2NLP-QmC", "S2FTC-QmC", "S2FNLP-QmC", "R1TC-QmC", "R1NLP-QmC", "VQP-QmC", "V2-QmC", "I-QmC", "H-QmC", "ONETRAIN-QmC", "ONECAP1-QmC", "ONECAP01-QmC", "ONENLP46-QmC", "REACH-QmC"]
+[[decision.composite]]
+name = "GmD"
+all = ["S1rlTC-QmD", "S1rlNLP-QmD", "S1spTC-QmD", "S1spNLP-QmD", "S2TC-QmD", "S2NLP-QmD", "S2FTC-QmD", "S2FNLP-QmD", "R1TC-QmD", "R1NLP-QmD", "VQP-QmD", "V2-QmD", "I-QmD", "H-QmD", "ONETRAIN-QmD", "ONECAP1-QmD", "ONECAP01-QmD", "ONENLP46-QmD", "REACH-QmD"]
+[[decision.composite]]
+name = "GCA"
+all = ["C-QmA", "CN-QmA"]
+[[decision.composite]]
+name = "GCB"
+all = ["C-QmB", "CN-QmB"]
+[[decision.composite]]
+name = "GCC"
+all = ["C-QmC", "CN-QmC"]
+[[decision.composite]]
+name = "GCD"
+all = ["C-QmD", "CN-QmD"]
+[[decision.composite]]
+name = "N"
+all = ["S1rlTC-Q0", "S1rlNLP-Q0", "S1spTC-Q0", "S1spNLP-Q0", "S2TC-Q0", "S2NLP-Q0", "S2FTC-Q0", "S2FNLP-Q0", "R1TC-Q0", "R1NLP-Q0", "VQP-Q0", "V2-Q0", "ONETRAIN-Q0", "ONECAP1-Q0", "ONECAP01-Q0", "ONENLP46-Q0"]
+
+[[decision.family]]
+name = "J"
+members = ["JA", "JB", "JC", "JD"]
+[[decision.family]]
+name = "Need"
+members = ["NeedA", "NeedB", "NeedC", "NeedD"]
+labels = ["QmA", "QmB", "QmC", "QmD"]
+[[decision.family]]
+name = "Qual"
+members = ["QualA", "QualB", "QualC", "QualD"]
+labels = ["QmA", "QmB", "QmC", "QmD"]
+hypotheses = ["H0-QmA", "H0-QmB", "H0-QmC", "H0-QmD"]    # SHIP-Qm<X> claims C - X improves stability (D-9.8)
+
+[decision.fwer]
+alpha = 0.05
+procedure = "serial-gatekeeping"
+gate = ["I-QP"]    # D-9.8: every leave-one-out ship requires p_QP <= 0.05
+[[decision.row]]
+id = "T1"
+when = "not PRE"
+outcome = "STOP"
+arg = {pick = "first_false", of = "PRE"}
+[[decision.row]]
+id = "T2"
+when = "PRE and EXPL and N"
+outcome = "SHIP-CAP"
+hypothesis = "none"    # rule 4: a no-harm ship; it claims no improvement (D-9.8)
+[[decision.row]]
+id = "T3"
+when = "PRE and EXPL and not N"
+outcome = "NOTHING"
+[[decision.row]]
+id = "T4"
+when = "PRE and not EXPL and G and Jall"
+outcome = "SHIP-QP"
+hypothesis = "H0-QP"
+[[decision.row]]
+id = "T5"
+when = "PRE and not EXPL and not I-QP and N"
+outcome = "SHIP-CAP"
+hypothesis = "none"    # rule 4: a no-harm ship; it claims no improvement (D-9.8)
+[[decision.row]]
+id = "T6"
+when = "PRE and not EXPL and not I-QP and not N"
+outcome = "NOTHING"
+[[decision.row]]
+id = "T7"
+when = "B and any(Need)"
+outcome = "RUN-COMP"
+arg = {pick = "all_true", of = "Need"}
+[[decision.row]]
+id = "T8"
+when = "B and not any(Need) and count(Qual) == 1"
+outcome = "SHIP"
+arg = {pick = "the_true", of = "Qual", attach = "suffix"}
+[[decision.row]]
+id = "T9"
+when = "B and not any(Need) and count(Qual) >= 2"
+outcome = "SETTLER"
+arg = {pick = "all_true", of = "Qual", lead = "interaction"}
+# T9 cannot ship within this declaration (ruling 2026-11-30): SETTLER is terminal, rule 4 is not applied
+[[decision.row]]
+id = "T10"
+when = "B and not any(Need) and count(Qual) == 0 and N"
+outcome = "SHIP-CAP"
+hypothesis = "none"    # rule 4: a no-harm ship; it claims no improvement (D-9.8)
+[[decision.row]]
+id = "T11"
+when = "B and not any(Need) and count(Qual) == 0 and not N"
+outcome = "NOTHING"
