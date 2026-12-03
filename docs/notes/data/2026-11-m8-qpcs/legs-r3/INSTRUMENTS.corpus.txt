@@ -1,3 +1,5 @@
+# SUPERSEDED 2026-12-03 (settler ruling C755 item 5) by legs-r3/INSTRUMENTS.txt, the only INSTRUMENTS file that preflight_leg.sh and the
+# readers' R-SELF read. This file is a stage-2 working copy kept as history and is NOT current: its r3core.py (a0ed74a6) and preflight_leg.sh (14030208) blobs and its stage-2 commit 2a1fff248 predate the merged lines (r3core fcd96ded, preflight_leg.sh 69f4bc5e, stage-2 77d8d29e3), and it lacks L5b.
 # INSTRUMENTS lines of the corpus-side instruments (leg, repo path, git blob sha, rehearsal evidence, stage-2 commit). To be merged into INSTRUMENTS.txt.
 L1 docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py 6397c5bdde82d3ae9a28c3c783881eb913eb94be docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt 2a1fff248948e3aefdf382a320cf8729dae1ae65
 L1 docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py a4027ef15a0893e5244d60bce3f1748178db45a0 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt 2a1fff248948e3aefdf382a320cf8729dae1ae65

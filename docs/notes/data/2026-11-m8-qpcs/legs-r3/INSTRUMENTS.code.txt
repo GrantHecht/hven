@@ -1,3 +1,5 @@
+# SUPERSEDED 2026-12-03 (settler ruling C755 item 5) by legs-r3/INSTRUMENTS.txt, the only INSTRUMENTS file that preflight_leg.sh and the
+# readers' R-SELF read. This file is a stage-2 working copy kept as history and is NOT current: its eight lines still equal their INSTRUMENTS.txt lines, but it lacks every line added after the merge (L5b, and the preflight_leg.sh lines).
 # INSTRUMENTS lines for the code-side instruments (stage 2, r3-3 item 3). Fields: leg path git-blob-sha rehearsal-evidence commit-holding-instrument-and-evidence.
 L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/c2_static_guard.py 49c482aded8bb90ce58aa77ec4e3fedc362ecceb docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 7b0f0e7b1922f5c9dd96bdad5fe025ec4355ff70
 L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py b918fe31cad02b8ab593cfbfe772ec5d779440ed docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 7b0f0e7b1922f5c9dd96bdad5fe025ec4355ff70

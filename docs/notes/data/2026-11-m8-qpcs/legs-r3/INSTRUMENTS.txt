@@ -1,4 +1,5 @@
-# INSTRUMENTS.txt = union of INSTRUMENTS.code.txt and INSTRUMENTS.corpus.txt (settler stage-2 merge). Fields: leg path git-blob-sha rehearsal-evidence stage-2-commit.
+# INSTRUMENTS.txt: began as the union of INSTRUMENTS.code.txt and INSTRUMENTS.corpus.txt (settler stage-2 merge); since then it is the
+# only authority (those two files are marked SUPERSEDED, C755 item 5), with every later line added here only. Fields: leg path git-blob-sha rehearsal-evidence stage-2-commit.
 L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/c2_static_guard.py 49c482aded8bb90ce58aa77ec4e3fedc362ecceb docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 7b0f0e7b1922f5c9dd96bdad5fe025ec4355ff70
 L0 docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py b918fe31cad02b8ab593cfbfe772ec5d779440ed docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L0.txt 7b0f0e7b1922f5c9dd96bdad5fe025ec4355ff70
 L4 docs/notes/data/2026-11-m8-qpcs/legs-r3/l4_identity.sh 2db850491968ce46043bbcc07ed5e760ae5175ab docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L4.txt 0300e2548dc64d4388c065d3eb14b0b994b138b8

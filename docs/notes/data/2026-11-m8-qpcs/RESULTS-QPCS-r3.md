@@ -694,7 +694,60 @@ qpcs-m8 only. `preflight_leg.sh L7` returned rc 0 before the reads and after the
 - **Changes to the PR head.** Moving `qpcs-land` (for example, to carry this section) gives a new head SHA and new CI runs. L7 would
   then be re-read on that head.
 
-### 9.5 Provenance (this addendum)
+- **Settler rulings of 2026-12-03 (ledger C755), recorded here after the paragraphs above were committed.**
+  - *Which run is L7 (ruling 1).* L7 is read on the `workflow_dispatch` run **47207423667** at the PR head SHA 5e8e96634: `l7_check.py`
+    rc 0, all four declared jobs `success` exactly once, no other job failed. **L7 = PASS.** The `pull_request` run 47207412146 of the same
+    SHA returned rc 1 (JOB-NOT-SUCCESS on `linux-clang-coverage`) only because `ci.yml` skips that job on `pull_request` events (section
+    9.3). Its rc 1 is recorded and disclosed here. It is **not** a STOP 13, because that run cannot run the coverage job whatever the code
+    does.
+  - *SENS-Q in L5 (ruling 3).* L5's SENS-Q rows stand as run: 134 rows per arm, 0 CELL_FAIL. **No SENS-Q wall figure exists or is
+    quoted** (reading 8: the SENS-Q CSV has no wall column, and the L5 report reads none).
+  - *The landing branch (ruling 4).* `qpcs-land` stays pinned at 5e8e96634, the SHA that L7 read. Every later piece of evidence (reading
+    21 and L5b, the reading 19 demonstration, this section) is committed on `qpcs-m8` only, so the PR head and its CI reading do not move.
+
+### 9.6 Reading 19 demonstration (settler ruling C755 item 6; no solver rows)
+
+Reading 19 appended 24 alias-derived entries to the R-MODE digest table `runner-r3/OPTIONS-DIGESTS.txt` (commit 63b840325) after
+L1's first row. Section 4.3 and section 5 item 2 asked whether that was a reading. The ruling asked for two demonstrations. Both use
+`legs-r3/reading19_check.py` (blob fa15ace7), committed with its outputs under `gate-r3/R19/` (`SHA256SUMS`).
+
+- **(a) The 24 entries are derived mechanically, with no choice** (`gate-r3/R19/derive.txt`, rc 0). The script reads only the frozen
+  inputs: the table as frozen at 423274bc0 (56 entries, read with `git show`), the declared alias `set_pin_alias` = {"h1-bootstrap":
+  "hs-27"} in the harness's `tu/tu2_spec.json`, and the alias line `out["h1-bootstrap"] = out["hs-27 v2"]` in `tu/i19_run.py` (harness
+  903675bc4, the round's pin, clean tree). The alias target's set_version is fixed twice over: `i19_run.py` names `hs-27 v2`, and that is
+  the only `hs-27` set_version in the frozen table. The frozen table holds no `h1-bootstrap` entry. So the rule is "every frozen entry
+  under `hs-27 v2` gives one entry (arm, label, `h1-bootstrap`, the same digest)", and it leaves nothing to choose. It yields 24 entries.
+  The 24 derived entries are **equal** to the 24 lines that 63b840325 added (none only derived, none only added, no line removed). The
+  HEAD table is **equal** to the frozen table plus the derived set (80 = 56 + 24).
+- **(b) Re-reading every R-MODE row under the extended table reproduces the recorded verdicts exactly.**
+  - *Independent re-read* (`gate-r3/R19/rmode.txt`, rc 0). All 3040 corpora `results.csv` rows of the L1/L2/L3 store (4 arms x 760) were
+    read. Under the extended table: 0 rows lack an entry and 0 digests disagree. Under the frozen table, exactly 24 rows lack an entry:
+    the HS071 `h1-bootstrap` rows, 6 per arm. The 12 of those on B8 and X8 equal, line for line, the 12 R-MODE refusals recorded in
+    `gate-r3/L1/corpora-run1.txt` (REPRODUCED). The recorded L1 relaunch, L2 and L3 outputs carry 0 R-MODE lines, and the extended table
+    predicts 0 for each (REPRODUCED).
+  - *Instrument re-read* (`gate-r3/R19/reread.txt`). The round's own readers were re-run at their INSTRUMENTS blobs on the unchanged
+    store: `qpcs_compare_r3.py` for L1 (X8 vs B8) and L2 (RD8 vs B8), and `qpcs_l3_reader.py` for L3 (B8, RD8ON). Each returned rc 0, and
+    its output equals the recorded `gate-r3/L1|L2|L3/corpora.txt` byte for byte except the STAMP line (0 diff lines). Run with the frozen
+    table (a `--runner-dir` copy whose `OPTIONS-DIGESTS.txt` is the 423274bc0 version), the L1 reader returned rc 2, and its output equals
+    the recorded `corpora-run1.txt` except the STAMP line.
+- **What this shows.** The extension adds exactly the entries the declared alias implies. Every row is still bound to exactly one
+  expected digest. Applied to the rows already produced, the extension changes no verdict except the refusal it was made to resolve.
+  **No difference was found in (a) or (b).**
+- **What it does not show.** It does not settle whether, under r3-3's non-waiver, writing an R-MODE input after a leg's first row is a
+  reading or needs a successor. That classification stays the settler's (section 5 item 2). This section supplies the facts for it.
+
+### 9.7 INSTRUMENTS working copies (settler ruling C755 item 5)
+
+`legs-r3/INSTRUMENTS.code.txt` and `legs-r3/INSTRUMENTS.corpus.txt` were the two stage-2 working copies that were merged into
+`legs-r3/INSTRUMENTS.txt`. Neither is read by any tool: `preflight_leg.sh` and the readers' R-SELF read `INSTRUMENTS.txt` only. Neither is
+current. `INSTRUMENTS.code.txt`'s eight lines still equal their `INSTRUMENTS.txt` lines (checked line by line), but it lacks every line
+added after the merge. None of `INSTRUMENTS.corpus.txt`'s 24 lines appears in `INSTRUMENTS.txt`: its r3core.py and preflight_leg.sh blobs
+and its stage-2 commit predate the merged lines. Both files are therefore marked **SUPERSEDED** by `INSTRUMENTS.txt` in a header line.
+Their existing lines are unchanged and kept as history. The `INSTRUMENTS.txt` header now says it is the only authority (a comment line;
+`read_instruments` skips comments). After the edit, `preflight_leg.sh` returns rc 0 on L0, L1, L2, L2W, L3, L4, L5, L6 and L7. The same
+file gained the leg `L5b` lines (section 9.5).
+
+### 9.8 Provenance (this addendum)
 
 clang version 22.1.8 (Fedora 22.1.8-4.fc44); python 3.13.12; git 2.56.1. Host `fedora`, AMD Ryzen 7 5800X3D (8 physical cores),
 Linux 7.2.12-200.fc44.x86_64. L5 2026-12-03T20:21:55Z to 21:29:07Z (report). Arms as in section 6 (RD8/RD8ON 5466e5367, harness
