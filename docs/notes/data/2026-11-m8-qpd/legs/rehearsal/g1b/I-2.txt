@@ -1,0 +1,69 @@
+box-lane: lane 1 acquired 2026-12-03T12:27:36-05:00
+REHEARSAL I-2 legs/preflight_leg.sh blob a2578fafbb3907710a90e5dff8eee59db078f13c base ac7161e51 utc 2026-12-03T17:27:37Z host fedora
+----- case 16a (BASE as committed): RESULT preflight rc=1
+    FAIL REHEARSAL legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd: evidence status OPEN (not all PASS)
+    SUMMARY leg G1-B failing checks: 1
+  PRECONDITION ok 16b-has-nonpass
+  committed 3622fa4b0
+----- case 16b (leg G1-B)
+    SUMMARY leg G1-B failing checks: 0
+    RESULT preflight rc=0
+CASE 16b PASS rc=0
+  PRECONDITION ok 2-mutated
+  committed 83ede2e04
+----- case 2 (leg G1-B)
+    FAIL INSTRUMENT legs/lbuild/BINARIES-extra.txt: 0 INSTRUMENTS.txt lines with its blob 300cd6ecaa6d36970601fdd832f02f7b718bc52f (need exactly 1)
+    FAIL REHEARSAL legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd: evidence status OPEN (not all PASS)
+    FAIL BINARIES /home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell does not hash to its line (1111111111111111111111111111111111111111111111111111111111111111)
+    SUMMARY leg G1-B failing checks: 3
+    RESULT preflight rc=1
+CASE 2 PASS rc=1
+  committed 318250262
+----- case 14i (leg G1-B)
+    R-SELF legs/preflight_leg.sh blob b6618075f669e44eb2bde86ecfbfee6a46189edf vs INSTRUMENTS.txt (1 lines: a2578fafbb3907710a90e5dff8eee59db078f13c)
+    RESULT preflight rc=2 R-SELF
+CASE 14i PASS rc=2
+  PRECONDITION ok 14ii-removed
+  committed 3efbb988f
+----- case 14ii (leg G1-B)
+    FAIL INSTRUMENT legs/wall_rerun.sh: 0 INSTRUMENTS.txt lines with its blob 004a8ed42202c43de012fe66b58d9a5d4dc00098 (need exactly 1)
+    FAIL REHEARSAL legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd: evidence status OPEN (not all PASS)
+    SUMMARY leg G1-B failing checks: 2
+    RESULT preflight rc=1
+CASE 14ii PASS rc=1
+  PRECONDITION ok 29-deleted
+  committed e1e706c10
+----- case 29 (leg G1-B)
+    FAIL INSTRUMENT legs/lbuild/BINARIES-extra.txt: 0 INSTRUMENTS.txt lines with its blob 30b31cf43cde7006c086333a603901f0c196d475 (need exactly 1)
+    FAIL REHEARSAL legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd: evidence status OPEN (not all PASS)
+    FAIL BINARIES declare arm=QB lane=i19 line count 0 (need 1)
+    SUMMARY leg G1-B failing checks: 3
+    RESULT preflight rc=1
+CASE 29 OPEN rc=1 (the frozen matrix expects rc 2; I-2's spec text gives rc 1 -- settler ruling)
+  PRECONDITION ok 35f-removed
+  committed b2ecd781b
+----- case 35f (leg G1-B)
+    FAIL REHEARSAL legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd: evidence status OPEN (not all PASS)
+    FAIL PREMISE P18 not recorded RESOLVED in legs/PREMISES-RESOLVED.txt
+    SUMMARY leg G1-B failing checks: 2
+    RESULT preflight rc=1
+CASE 35f PASS rc=1
+  PRECONDITION ok 36a-added
+  committed 01f611d69
+----- case 36a (leg G1-B)
+    FAIL REHEARSAL legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd: evidence status OPEN (not all PASS)
+    FAIL DECODED hs001: no decoded libpb.so
+    FAIL DECODED hs001: not in the decoded manifest
+    FAIL HOLDOUT legs/g1b/tasks_g1bR.tsv: I-26 rc 2: HOLDOUT hs/hs001 is a HOLDOUT member (HOLDOUT) 
+    SUMMARY leg G1-B failing checks: 4
+    RESULT preflight rc=1
+CASE 36a PASS rc=1
+----- case leg-unknown (leg QPD-X)
+    LEG unknown leg 'QPD-X' (D-7)
+    RESULT preflight rc=2 LEG
+CASE leg-unknown PASS rc=2
+----- case leg-notable (leg G6)
+    TABLE leg G6 has no check table at this blob (its instruments are not committed for it); not cleared
+    RESULT preflight rc=1 TABLE
+CASE leg-notable PASS rc=1
+REHEARSAL I-2 cases=9 fails=0 open=1 rc=0
