@@ -670,9 +670,29 @@ claimed. **The default-off landing's per-solve cost against m8 is not measured b
   case x0). So a PR-event run cannot meet the L7 bar, whatever the code does. A `workflow_dispatch` run at the same SHA (46341112851)
   runs all four jobs and reads rc 0.
 
-### 9.4 L7 verdict
+### 9.4 L7 verdict (added 2026-12-03, after the landing PR's CI)
 
-Pending the landing PR's CI; see section 9.5 when present.
+The landing PR is https://github.com/GrantHecht/hven/pull/21: head `qpcs-land` at 5e8e96634620c59250ff63f13092eb605662949c (this
+file with sections 9.1-9.3), base `m8`. The landing branch keeps the PR head on the SHA that L7 read, so this verdict is committed on
+qpcs-m8 only. `preflight_leg.sh L7` returned rc 0 before the reads and after them (`gate-r3/L7/preflight-pre.txt`,
+`preflight-post.txt`). Both runs of the head SHA were read with `l7_check.py` (blob d25f56da) on the committed
+`gh run view <id> --json headSha,jobs` output (`gate-r3/L7/`):
+
+| run id | event | headSha | linux-clang-release | macos-clang-release | linux-clang-coverage | windows-clang-release | other jobs | l7_check |
+|---|---|---|---|---|---|---|---|---|
+| 47207423667 | workflow_dispatch on qpcs-land | 5e8e96634 (= PR head) | success | success | success | success | none | **rc 0, PASS** |
+| 47207412146 | pull_request (PR #21) | 5e8e96634 (= PR head) | success | success | **skipped** | success | none | **rc 1**, JOB-NOT-SUCCESS linux-clang-coverage |
+
+- **Verdict: L7 = PASS on the dispatch run; it needs an owner ruling.** r3-4 names "CI on the landing PR", but it does not say which
+  run of the PR head is L7. `ci.yml` never runs `linux-clang-coverage` on a `pull_request` event (section 9.3), so the PR-event run
+  cannot meet the bar, whatever the code does. Read literally, STOP 13 fires on that run. The `workflow_dispatch` run at the same head
+  SHA meets every term of the bar: each of the four declared jobs exactly once with `success`, headSha equal to the PR head, and no
+  other job failed. This is the QPC landing's precedent (`qpc-land`, run 46341112851). Until the owner rules which run is L7, the
+  round decision of section 1 stands: nothing ships.
+- **Mac.** The `macos-clang-release` job concluded `success` on a GitHub-hosted macOS runner. L7 reads job conclusions only and records
+  no Accelerate or other hardware value, so nothing here stands for a value observed on Mac hardware. No value is filled in.
+- **Changes to the PR head.** Moving `qpcs-land` (for example, to carry this section) gives a new head SHA and new CI runs. L7 would
+  then be re-read on that head.
 
 ### 9.5 Provenance (this addendum)
 

@@ -1,0 +1,9 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py blob=d25f56da9346d415ac1d74f88429b4dff7afc1b0 leg=L7
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T22:50:39Z qpcs-m8=5e8e96634620c59250ff63f13092eb605662949c
+L7 run=47207412146 headSha=5e8e96634620c59250ff63f13092eb605662949c pr_head=5e8e96634620c59250ff63f13092eb605662949c jobs=4
+JOB linux-clang-release conclusion=success status=completed declared=yes
+JOB macos-clang-release conclusion=success status=completed declared=yes
+JOB windows-clang-release conclusion=success status=completed declared=yes
+JOB linux-clang-coverage conclusion=skipped status=completed declared=yes
+JOB-NOT-SUCCESS linux-clang-coverage: conclusion skipped, not success
+RESULT l7_check rc=1 refusals=0 failures=1
