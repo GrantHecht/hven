@@ -3,10 +3,10 @@
 # difference between the two is listed in the equivalence argument that accompanies it (settler ruling required before
 # any leg).  Tables in RESULTS are pasted from `hvb render` of this file, never typed.
 #
-# PIN-PENDING: the five band arms' hven_sha are placeholders until the pin event (D-2.2: "No arm SHA is named here").
-# The pin event runs legs/make_arm_defaults.py on H, writes the five defaults-commit SHAs here, and this file is then
-# committed before L-BUILD's first act.  `hvb build` refuses a SHA that does not resolve, so a placeholder can never
-# build or run.
+# PINNED (pin event, settler-approved): H = qpd-amend-m8 6399124ff35fb456c0e72d5f6e9cc7177d100bab (Q0's hven_sha).
+# legs/make_arm_defaults.py --base H --prefix qpd-arm-h6399124- made one defaults commit per band arm on a LOCAL branch
+# (never pushed): QP = primary 8eb8bb2c0efc, QmA = m-r1a 0eca6700300f, QmB = m-r1b a67c6d2bad84, QmC = m-r1c bc7c77ca11c4,
+# QmD = m-r1d b0694e3b49a1, each parent H, each diff only its `degeneracy_*` default lines (D-2.2).
 
 [round]
 id = "2026-12-qpd"
@@ -41,7 +41,7 @@ role = "H as-is: the N4 mover class in isolation"
 
 [[arm]]
 name = "QP"
-hven_sha = "0000000000000000000000000000000000000001"
+hven_sha = "8eb8bb2c0efccb347df47026d3d1eab7fbeb31e8"
 options_via = "build"
 extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
 options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
@@ -49,7 +49,7 @@ role = "PRIMARY (C): rk db rb eb"
 
 [[arm]]
 name = "QmA"
-hven_sha = "0000000000000000000000000000000000000002"
+hven_sha = "0eca6700300fc112e4285a91feeb921730096602"
 options_via = "build"
 extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
 options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "false", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
@@ -57,7 +57,7 @@ role = "C - R1a: rk db eb"
 
 [[arm]]
 name = "QmB"
-hven_sha = "0000000000000000000000000000000000000003"
+hven_sha = "a67c6d2bad84ead74341d9cbf86854e3894f0999"
 options_via = "build"
 extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
 options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "false", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
@@ -65,7 +65,7 @@ role = "C - R1b: rk rb eb"
 
 [[arm]]
 name = "QmC"
-hven_sha = "0000000000000000000000000000000000000004"
+hven_sha = "bc7c77ca11c4958074bb3ce3a0754fe1cbb05f94"
 options_via = "build"
 extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
 options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "false", "qp.degeneracy_perturbation" = "false"}
@@ -73,7 +73,7 @@ role = "C - R1c: rk db rb"
 
 [[arm]]
 name = "QmD"
-hven_sha = "0000000000000000000000000000000000000005"
+hven_sha = "b0694e3b49a1ae96a0677662c1bcd9f7c2f38025"
 options_via = "build"
 extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
 options = {"qp.degeneracy_repair_key" = "false", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
@@ -347,6 +347,9 @@ rule = "solo-confirm"
 
 [run]
 corun_width = 4
+
+[build]
+lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"    # F1 (C732): D-2.3's corpus harness, hven-bench qpc-harness-glue e80654847:lanes
 
 [[accept_relaxed]]
 legs = ["NR", "EP", "Q"]
