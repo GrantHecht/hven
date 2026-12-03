@@ -58,8 +58,8 @@
 - DECL:1315-1317 (STOP 13): "origin/m8 moving between the pin event and the first row without D-2.1's re-pin."
 
 **New text.** A move of origin/m8 whose diff against QB (`git diff --stat f02e11035 <new head>`) touches no path under
-`src/`, `include/`, `tests/`, `cmake/` or `bench/`, and no file named `CMakeLists.txt`, needs no D-2.1 re-pin and is not
-STOP 13. QB stays f02e11035. A move that touches any of those paths keeps the frozen rule. Whenever origin/m8 ≠ QB at
+`src/`, `include/`, `tests/`, `cmake/`, `bench/` or `dep/`, no file named `CMakeLists.txt`, and not `.gitmodules`
+(a submodule pointer move changes binaries), needs no D-2.1 re-pin and is not STOP 13 (ruling C751-4; `scripts/` stays out). QB stays f02e11035. A move that touches any of those paths keeps the frozen rule. Whenever origin/m8 ≠ QB at
 landing, **I-27 (`legs/base_move_identity.sh`) is mandatory for all seven arms** (D-2.5 case 2, DECL:272-275), against
 the m8 head of that day, before LAND.
 
@@ -69,7 +69,8 @@ the m8 head of that day, before LAND.
   (G1-B, 2026-12-03 19:17Z), so under the frozen text it is STOP 13.
 - b9b6fffc8 (parent b10ecc8f6; committed 2026-12-03T16:21:54-05:00; CLAUDE.md §6): `CLAUDE.md | 13 +++++++------`, one
   file. It is after G1-B's first row, so D-2.5 governs it.
-- origin/m8 = b9b6fffc8; `git diff --stat f02e11035 origin/m8` = `CLAUDE.md | 14 ++++++++------`, one file.
+- origin/m8 = b9b6fffc8; `git diff --stat f02e11035 origin/m8` = `CLAUDE.md | 14 ++++++++------`, one file. Re-verified
+  2026-12-03 after C751-4 (`git diff --name-only f02e11035 origin/m8` = `CLAUDE.md`): no path of the extended list is touched.
 
 **Why needed.** The frozen rule would re-pin QB to a head whose library, headers, tests and build files are byte-identical to
 f02e11035, and re-run L-BUILD, L-SEAM, L-LEAN and G1-B on that head, for a CLAUDE.md text change. It would also leave the
@@ -152,7 +153,8 @@ mandatory, so the landing guarantee of D-2.1 (DECL:62-67) is unchanged. Disclose
 **Disclosed plainly.** No corpus-lane normal-wall replacing row is observed. Three things support a REACHED exclusive re-run
 on the corpus lane: (i), which is the same rule on another harness; the kit's transition table (`store/journal.py:146-158`),
 which the loader re-applies at S3; and (ii)'s guard. **None of the 123 fault cases synthesizes a co-run wall followed by a
-reached exclusive attempt** (Open item 2).
+reached exclusive attempt**. Accepted with this disclosure (ruling C751-2); no case is added now.
+**Kit rider registered (C751-2):** a rehearsal fault "reached exclusive re-run replaces a co-run wall".
 
 **Why needed.** The frozen observation cannot be produced on the kit (above), so P18-corpus stays a STOP for every corpus leg
 and G6 (DECL:413) unless amended.
@@ -354,13 +356,21 @@ Frozen semantics are kept (settler ruling on B1).
 - **When the kit reading is the frozen reading.** If every CORUN-NR pair of a condition's population is also NOT_REACHED in
   the kit's own classification (each side's exclusive re-run walled), the kit's population equals the frozen one and its
   reading stands.
-- **PENDING RULING (Open item 1).** If the kit admits any CORUN-NR pair (some side's exclusive re-run reached), its reading of
-  that condition has used a solo result to admit a pair. **That reading is not a decision input (fail-closed).**
-  - The pinned kit has no way to exclude a member pair after the fact. `[exclude]` works at cell grain and is fixed in the
-    config (`store/reading.py:349-350`).
-  - The conservative rule's `corun-nr` tier does not fit either. It is keyed on the baseline's solo wall, not on a co-run wall
-    on every side (`run/wallrule.py:8-14`), and it is confined to cost readers (INT I-WALL, INT:27-29).
-  - How such a condition is then read is not decided here.
+- **The non-empty case: the round-local filter `legs/corun_nr.py` (owed; ruling C751-1, declared before any data).** If the
+  kit admits any CORUN-NR pair (some side's exclusive re-run reached), its own reading has used a solo result to admit a
+  pair. The pinned kit cannot exclude a member pair after the fact (`[exclude]` is cell-grain and fixed in the config,
+  `store/reading.py:349-350`; the `corun-nr` tier is keyed on the baseline's solo wall and confined to cost readers,
+  `run/wallrule.py:8-14`, INT:27-29). So:
+  - `legs/corun_nr.py` reads the `corun-ended-on-wall` flag from each uid's journal records, following a cache hit to its
+    source leg's journal as above, and forces every pair walled on all arms of the comparison in the co-run to NOT-REACHED,
+    whatever the solo result. It then computes the condition's reading on that filtered population.
+  - **Every decision input passes through it.** The kit's own reading is a decision input only if it agrees with the
+    filtered reading; when they differ, the filtered reading is the input and both are reported.
+  - **Rehearsal / mutation test (before its first use):** a planted solo-reached row for a both-wall pair must come out
+    NOT-REACHED, and removing the filter must change the answer on that fixture.
+  - If the instrument cannot be built, or its mutation test fails: STOP, and a successor.
+  - **Kit rider registered (C751-1):** classifier support for a co-run wall class (rider only; no re-pin now).
+  - The rule is deterministic and fixed here, so no reading depends on a ruling taken after rows are seen.
 - **Exclusive-tier cells** (NLP-46's declared solo problems, PILOT-62): the planned attempt already ran alone under the planned
   wall (D-11 row 2, DECL:1291), and the kit records it as final with no second solo run. A one-side wall there is a
   reproduced DEVIATION without a separate I-21 run; the frozen re-run would repeat the same solo run under the same wall.
@@ -379,6 +389,9 @@ STOP" (DECL:922-923).
   - plus the I-21 re-runs of the leg's runcells2 rows (G6's NLP5 `.row` tasks).
 
   Each uid counts once.
+- **Granularity (ruling C751-3).** D-8 says "per leg" (DECL:922), and a leg is one D-7 row: E-A has one cap over all six
+  QPD arms, COMP one, STAB (including NUL) one, LAND its own (DECL:1736). D-14 step 10 lists E-A per arm (DECL:1708); where
+  that listing reads otherwise, D-8 governs and the stricter per-leg reading is taken.
 - **Kit leg → declared leg** (a declared leg is one D-7 row):
   - ER, ERN, ERT, ERP → E-R;
   - EA, EAN, EAT, PILOT → E-A (a QB cell there is a cache hit, so its re-run belongs to E-R, where it ran);
@@ -595,6 +608,7 @@ Not built here. Each is committed, listed in INSTRUMENTS.txt with its leg set, a
 |---|---|---|
 | `legs/freeze_write.py` (M-7) | the round; the LAND round | FREEZE.json (M-17 step 8) |
 | `legs/preflight_leg.sh` kit-leg table + FREEZE (M-7) + RUNNER (M-5) checks; runcells2 tables FREEZE check (M-9) | every governed leg | each leg |
+| `legs/corun_nr.py` (M-2: CORUN-NR filter over every decision input; mutation test) | every condition that is a decision input | the first `hvb read` of a decision input |
 | `legs/journal_read.py` (`walls` M-2, `budget` M-3, `errors` A-7, `cache` M-10) | every kit leg | the first kit leg (H5) |
 | `legs/mode_ea_check.py` (M-6; prints P4's column difference, A-2) | every corpus leg | P4/P13 into PREMISES-RESOLVED |
 | `legs/nlp5_lane_check.py` + its `runcells_qpd.sh` table (LANE-NLP5, A-6) | LANE-NLP5 | G6 |
@@ -644,6 +658,9 @@ steps 20-21. LAND and CI are not in round.toml: they are never decide inputs (`p
   - (c) the D-2.5 case-2 rule (`NO-OBJECT-PROOF`) is kept.
 
   Otherwise rc 1: nothing ships (STOP 12).
+- **Condition of acceptance (ruling C751-5).** `land_check.py` (b) asserts EXACT equality of every counter and status between
+  the shipping arm's LAND rows and its decision rows; residual-class columns go by the calibrated near-ulp gate (CLAUDE.md §7,
+  R-MEASURE). Any mismatch is a STOP (STOP 12).
 - Disclosed: the shipping arm is re-measured in LAND (760 extra rows). The kit refuses non-baseline hits measured before a
   frozen round's freeze, so (b) ties the re-measured rows to the decision rows. That is stricter than the frozen comparison.
 - I-27 and CI run as declared. No row of the LAND round exists before the token, and nothing runs after a SETTLER token
@@ -722,7 +739,7 @@ other leg, every other condition's test and params, and the whole decision block
 
 | id | finding | resolved in |
 |---|---|---|
-| B1 | both-arm co-run walls became admissible through solo results | M-2: frozen classes from the journal; equality case specified; non-empty case PENDING (Open item 1) |
+| B1 | both-arm co-run walls became admissible through solo results | M-2: frozen classes from the journal; non-empty case by the owed filter `legs/corun_nr.py` (C751-1); M-14 row |
 | B2 | 60-cap per (arm, leg); both-arm re-runs counted | M-3: one cap per declared leg over the frozen re-run set; CORUN-NR re-runs logged, not counted (supersedes C748-3) |
 | B3 | QB's STAB/NUL NLP5 rows are not its G6 rows | A-5 (substantive amendment, disclosed) |
 | B4 | certificates omitted the @t rows | M-10; round.toml CERT-QB and CERT `of_legs` (M-18) |
@@ -749,24 +766,12 @@ other leg, every other condition's test and params, and the whole decision block
 - **Rulings on the review of r1** (2026-12-03): B1-B12, S1-S3 and N1, as mapped above. The amendment/mechanics restructure
   and the blindness standard are in the header.
 
-## Open for ruling
+## Rulings on the open items of r2 (C751, 2026-12-03)
 
-1. **B1, the non-empty case (cannot be implemented as stated on the pinned kit).** The co-run classification is read from the
-   journal (M-2), and the equality case is fully specified. But when a solo re-run has admitted a CORUN-NR pair, no kit-native
-   reading excludes it: `[exclude]` works at cell grain and is fixed in the config, and the kit's classifier reads final
-   records only. Options:
-   - (a) a STOP for a settler ruling;
-   - (b) a round-local re-reader that runs the kit statistic on a population with those pairs forced NOT-REACHED;
-   - (c) a kit re-pin adding a co-run-NR rule.
+1. B1 non-empty case: option (b), the filter `legs/corun_nr.py` (M-2, M-14); kit rider for a co-run wall class.
+2. B8 (ii): accepted with the disclosure (A-3); kit rider for a "reached exclusive re-run replaces a co-run wall" fault.
+3. B2 granularity: one cap per D-7 row; D-8 governs over D-14's per-arm listing (M-3).
+4. A-1 path list gains `dep/` and `.gitmodules`; re-verified against origin/m8 (A-1).
+5. LAND re-measurement accepted, conditional on exact counter/status equality in `land_check.py` (M-15).
 
-   Until ruled, such a reading is not a decision input.
-2. **B8 (ii).** No kit rehearsal fault synthesizes a REACHED exclusive re-run replacing a co-run wall; only
-   `exclusive-without-wall` exercises that path's guard. Accept (ii) with this disclosure, or require an added case (a
-   round-local journal-edit rehearsal, or a kit change).
-3. **B2 granularity.** "Declared leg" is read as one D-7 row. So E-A has one cap for all six QPD arms, COMP one cap for COMP-QP
-   and the leave-one-outs, and STAB one cap including NUL. Confirm, or rule E-A per arm (D-14 step 10 lists the E-A legs per
-   arm).
-4. **A-1's path list** omits `dep/` (the vendored Eigen and fmt submodules, which change binaries) and `scripts/`. As ruled,
-   a `dep/`-only move would not re-pin; I-27 at landing would still catch any object difference. Add `dep/`?
-5. **LAND re-measures the shipping arm** (M-15). This follows from the kit's option-free-baseline requirement and its refusal
-   of non-baseline pre-freeze hits; `land_check.py` (b) ties the re-measured rows to the decision rows. Confirm.
+No item is open.
