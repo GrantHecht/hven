@@ -39,3 +39,21 @@ instrument saw a clean checkout at the patched commit; the H tree was never modi
 | perturbed axioms.txt | last line deleted | 1 | rc 1 AXIOMS (14 lines; output differs) |
 | unresolvable SHA | --sha 0123...4567 | 2 | rc 2 SHA |
 | 14 R-SELF | a copy of the script with one comment line appended | 2 | rc 2 R-SELF |
+
+## Re-rehearsal from the committed inputs (D-13 "Durable inputs"), 2026-12-03
+The table above ran from inline patches in a scratch script, not from committed `legs/rehearsal/` files, and the L-LEAN
+run preceded the inputs' commit (91eea12fe); D-13 asks for the inputs committed before the leg. The cases were re-run from
+the committed files, each patch applied in a throwaway detached worktree of H and committed there (rehearse-durable.log;
+record = base SHA + patch blob -> rc). All nine as expected:
+
+| input (legs/rehearsal/lean/) | blob | expected | rc |
+|---|---|---|---|
+| sorry.patch | 85f4721b6b9f | 1 | 1 |
+| axiom.patch | 1c22cf6e1b8c | 1 | 1 |
+| type-error.patch | e2e310833d7c | 1 | 1 |
+| axioms-txt-quot-dropped.patch | 5b4e0b821df0 | 1 | 1 |
+| axioms-txt-line-deleted.patch | eefcf9aaac01 | 1 | 1 |
+| toolchain-uninstalled.patch | b7e05d6c3479 | 2 | 2 |
+| (none: clean head, case 16) | - | 0 | 0 |
+| missing-toolchain.env | 3d3821371e08 | 2 | 2 |
+| bad-sha.argv | da1f59f5ac5c | 2 | 2 |
