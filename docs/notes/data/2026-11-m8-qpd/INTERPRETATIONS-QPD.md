@@ -143,3 +143,40 @@ variable reaches a cell; RUN.prov records `timeout_s`. A solo re-run (I-21) uses
   recorded and its sha256 printed and written into I-19's JSON.
 - **Ruling 9.** G1-B reads no kit row cache. **Ruling 10.** Every shim prints INSTRUMENT/STAMP/INTERP (and KIT where it imports
   the kit); the one bare kit call (l_build.sh's build_arm) is preceded by a logged `HVB-CALL` line.
+
+## I-C741 -- the settler's C741 rulings for G1-B (dated reading, 2026-12-03)
+
+1. **I-19's reproduction control compares measure keys by the gate (ruling 1).** The near-ulp gate of D-6.1 R-MEASURE (D-13
+   case 38(e), column M) applies to measure (residual-class) keys only; counters, statuses and every non-measure key compare
+   exactly. When every remaining difference outside `hven_pin_sha` and the three closed `diag_columns` keys is a measure key on
+   which the gate accepts every pair, the control PASSES (rc 0 path; `CONTROL-DIFF ... gate agrees` lines, the keys and pair
+   count in I-19's JSON); `CONTROL-FORM` no longer exists. Any other difference is VOID (rc 2). The `.row` measure set is
+   `legs/MEASURE-COLUMNS.txt`, derived mechanically from the harness's `schema/columns.py` (klass `measure`) and
+   `schema/side_columns.py` `MEASURE_COLUMNS` at 56fa03f (command and source blobs in its header and its commit), replacing the
+   hard-coded result-column tuple that stood in for it in `legs/qpdcore.py`; qpdcore re-derives the list from the harness on
+   every read and STOPs (`R-MEASURE`) if they differ. D-6.1 names `COLUMNS-QB-counters-hven-sqp.txt` as the presence filter for
+   the side names; that file does not exist at G1-B's stage 2, so the filter is the committed `COLUMNS-QB-row.txt` (`side.<name>`
+   present). For `.row` comparisons the two filters have the same effect (a key absent from the `.row` cannot differ); the corpus
+   legs' re-derivation against the counters column list is theirs to make.
+2. **I-2 case 29 is rc 2 (ruling 2).** A deleted BINARIES line of the leg is a missing pin input, refusal class: rc 2, token
+   `PIN-INPUT` (the other checks still run and print). The frozen texts disagreed: D-13's matrix gives T = 2 for case 29, while
+   D-6.2 I-2's spec text lists rc 2 only for an unknown leg or a missing INSTRUMENTS.txt (rc 1 otherwise). The ruling follows
+   the matrix. A BINARIES key matched by more than one line stays an rc 1 failed check (not ruled; not a missing input).
+3. **Other rulings, recorded (C741 ruling 3):**
+   - `python -c` inside `legs/l_build.sh` is accepted (kit calls only).
+   - The five D-4 spike cells stay in G1-B's population (I-19 prints the SPIKE line, as it does now).
+   - I-19's rc 3 on an empty input set applies per constant (as implemented: the NONVAC check names each empty set).
+   - The profile key includes the run name (`allowed_profile(leg, run, binary, member)`, as implemented).
+   - Only `HVEN_I19_ARM_SHA` is normalised (sha) in the `-D` flag comparison of a diag record against its base arm's. As
+     implemented (`qpdcore._norm_flags`), the record's own commit sha is replaced in every `-D` value, and in the two G1-B
+     records (BINARIES-extra.txt) it occurs in `D:HVEN_I19_ARM_SHA` only, so the sha normalisation touches that key alone.
+     Separately, the per-build directory `<build>/install|lanesrc|src` is mapped to a placeholder (it differs by build id
+     by construction) in `CMAKE_CXX_FLAGS`, `CMAKE_INSTALL_PREFIX`, `CMAKE_PREFIX_PATH`, `HVEN_I19_ARM_PREFIX`; that path
+     mapping is not a sha normalisation and is kept as it is (blob unchanged per ruling 3), reported for confirmation.
+   - P18 is in G1-B's premise list (preflight `PREMISES="P18"`).
+   - The corpus-lane P18 (`P18-corpus`, UNRESOLVED) is deferred to before the first corpus leg; it does not gate G1-B.
+   - Later legs will use a leg-scoped R-SELF. It is NOT implemented now: G1-B's instruments keep their blobs except the I-19
+     (`g1b_read.py`, `qpdcore.py`, `MEASURE-COLUMNS.txt`) and I-2 (`preflight_leg.sh`) changes above.
+   The qpdcore change touches `measures_agree` / `is_measure_key` only, which nothing but I-19 calls; the I-21 (`wall_rerun.sh`
+   imports `qpdcore.corun_manifest`) and P18 (`qpdcore.py p18`) evidence taken at the old qpdcore blob exercised functions whose
+   text is unchanged.

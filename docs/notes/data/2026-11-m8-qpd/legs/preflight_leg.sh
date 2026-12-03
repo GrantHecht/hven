@@ -11,7 +11,9 @@
 #   - I-26 returns rc 0 over every problem name of the leg's task lists;
 #   - legs/PREMISES-RESOLVED.txt records the leg's premises as RESOLVED (and P13 branch (a) for a corpus leg);
 #   - for a corpus leg of a QPD arm, the R-MODE k-mapping is committed (no corpus leg has a table at this blob).
-# rc 1 otherwise; rc 2 on an unknown leg, a missing INSTRUMENTS.txt, or this script's own R-SELF.  Every failing check prints
+# rc 1 otherwise; rc 2 on an unknown leg, a missing INSTRUMENTS.txt, this script's own R-SELF, or a missing pin input -- a
+# BINARIES record line of the leg absent (C741 ruling 2: refusal class, D-13 case 29; REFUSE line, token PIN-INPUT; every other
+# check still runs and prints).  Every failing check prints
 # its line; nothing is fixed.  At this blob the check table is G1-B's; every other D-7 leg is rc 1 (no table: its instruments
 # are not yet committed), so the script never passes a leg it cannot check.
 set -uo pipefail
@@ -28,7 +30,7 @@ case "$leg" in
      echo "TABLE leg $leg has no check table at this blob (its instruments are not committed for it); not cleared"; echo "RESULT preflight rc=1 TABLE"; exit 1 ;;
   *) echo "LEG unknown leg '$leg' (D-7)"; echo "RESULT preflight rc=2 LEG"; exit 2 ;;
 esac
-bad=0; fail() { echo "FAIL $1 $2"; bad=$((bad+1)); }; ok() { echo "ok   $1 $2"; }
+bad=0; ref=0; fail() { echo "FAIL $1 $2"; bad=$((bad+1)); }; ok() { echo "ok   $1 $2"; }; refuse() { echo "REFUSE $1 $2"; ref=$((ref+1)); }
 : "${HVB_DATA:?HVB_DATA is not set}"; PY="$HVB_DATA/venvs/kit-p5/bin/python"
 # interpreter pin (ruling 10: shims print INTERP themselves)
 pin_sha=$(grep -oE 'kit-p5\.pip-freeze\.txt, sha256 [0-9a-f]{64}' "$instr" | awk '{print $3}')
@@ -41,7 +43,7 @@ else fail INTERP "python $PY $live_ver freeze $live_sha != pinned $pin_ver $pin_
 HARNESS=/home/ghecht/Projects/hven-bench-qpdr-i19; HARNESS_SHA=56fa03fdf40acb38275f0a46058ddbd2da925f0e
 REHEARSED_INSTR="legs/g1b_read.py legs/qpdcore.py legs/wall_rerun.sh legs/runcells_qpd.sh legs/holdout_check.py"
 CLOSURE="tools/band.py tools/calib_extra.py tools/g1_control.py tools/diaglines.py tools/runcells2.py tools/tasks_pdiv26.tsv legs/lbuild/BINARIES-extra.txt legs/TOPOLOGY.txt"
-DATA="legs/COLUMNS-QB-row.txt legs/diag/DIAG-COLUMNS.txt legs/g1b/tasks_g1bR.tsv legs/g1b/tasks_g1bS.tsv legs/g1b/decoded-i19.sha256 legs/PREMISES-RESOLVED.txt"
+DATA="legs/COLUMNS-QB-row.txt legs/MEASURE-COLUMNS.txt legs/diag/DIAG-COLUMNS.txt legs/g1b/tasks_g1bR.tsv legs/g1b/tasks_g1bS.tsv legs/g1b/decoded-i19.sha256 legs/PREMISES-RESOLVED.txt"
 TASKS="tools/tasks_pdiv26.tsv legs/g1b/tasks_g1bR.tsv legs/g1b/tasks_g1bS.tsv"
 PREMISES="P18"
 repo_sub=$(git -C "$round" rev-parse --show-prefix)
@@ -72,6 +74,7 @@ fi
 x="$round/legs/lbuild/BINARIES-extra.txt"
 for k in "declare	arm=QB	lane=i19	" "diag	diag_id=QB+pdiv6	"; do
   l=$(grep -F "$k" "$x" 2>/dev/null); c=$(printf '%s' "$l" | grep -c .)
+  [ "$c" = 0 ] && { refuse BINARIES "$(printf '%s' "$k" | tr '\t' ' ')line count 0 (need 1): a missing pin input (refusal class, C741 ruling 2)"; continue; }
   [ "$c" = 1 ] || { fail BINARIES "$(printf '%s' "$k" | tr '\t' ' ')line count $c (need 1)"; continue; }
   lp=$(printf '%s' "$l" | tr '\t' '\n' | sed -n 's/^lane_path=//p'); ls_=$(printf '%s' "$l" | tr '\t' '\n' | sed -n 's/^lane_sha256=//p')
   [ -f "$lp" ] && [ "$(sha256sum "$lp" | cut -c1-64)" = "$ls_" ] && ok BINARIES "$lp $ls_" || fail BINARIES "$lp does not hash to its line ($ls_)"
@@ -94,5 +97,6 @@ pr="$round/legs/PREMISES-RESOLVED.txt"
 for P in $PREMISES; do
   grep -qE "^$P[[:space:]].*RESOLVED" "$pr" 2>/dev/null && ok PREMISE "$P: $(grep -E "^$P[[:space:]]" "$pr" | head -1 | cut -c1-120)" || fail PREMISE "$P not recorded RESOLVED in legs/PREMISES-RESOLVED.txt"
 done
-echo "SUMMARY leg $leg failing checks: $bad"
+echo "SUMMARY leg $leg failing checks: $bad refusals: $ref"
+[ "$ref" = 0 ] || { echo "RESULT preflight rc=2 PIN-INPUT"; exit 2; }
 [ "$bad" = 0 ] && { echo "RESULT preflight rc=0"; exit 0; } || { echo "RESULT preflight rc=1"; exit 1; }

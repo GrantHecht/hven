@@ -16,7 +16,7 @@ pre() { if eval "$2"; then echo "  PRECONDITION ok $1"; else echo "  PRECONDITIO
 case_() {  # case_ ID RC TOKEN REGEX ALT_RC(or -) DIR LEGARG
   local id=$1 erc=$2 etok=$3 rx=$4 alt=$5 d=$6 lg=$7; n=$((n+1))
   local out; out=$(bash "$d/legs/preflight_leg.sh" "$lg" 2>&1); local rc=$?
-  echo "----- case $id (leg $lg)"; echo "$out" | grep -E '^(FAIL|R-SELF|LEG|TABLE|SUMMARY|RESULT)' | head -10 | sed 's/^/    /'
+  echo "----- case $id (leg $lg)"; echo "$out" | grep -E '^(FAIL|REFUSE|R-SELF|LEG|TABLE|SUMMARY|RESULT)' | head -10 | sed 's/^/    /'
   local res; res=$(echo "$out" | grep '^RESULT preflight' | tail -1)
   if [ "$rc" = "$erc" ] && { [ "$etok" = - ] || echo "$res" | grep -qE " $etok\$"; } && echo "$out" | grep -qE -- "$rx"; then echo "CASE $id PASS rc=$rc"
   elif [ "$alt" != - ] && [ "$rc" = "$alt" ] && echo "$out" | grep -qE -- "$rx"; then echo "CASE $id OPEN rc=$rc (the frozen matrix expects rc $erc; I-2's spec text gives rc $alt -- settler ruling)"; opens=$((opens+1))
@@ -37,9 +37,9 @@ d=$(wt 14i); echo "# case 14" >> "$d/legs/preflight_leg.sh"; commit "$d"
 case_ 14i 2 R-SELF "^R-SELF legs/preflight_leg.sh blob" - "$d" G1-B
 d=$(wt 14ii); sed -i '/ legs\/wall_rerun\.sh /d' "$d/INSTRUMENTS.txt"; pre 14ii-removed "! grep -q ' legs/wall_rerun.sh ' $d/INSTRUMENTS.txt"; commit "$d"
 case_ 14ii 1 - "^FAIL INSTRUMENT legs/wall_rerun.sh: 0 INSTRUMENTS.txt lines" - "$d" G1-B
-# 29: the leg's BINARIES line deleted (the matrix says T = 2; I-2's spec text says rc 1 for a failed check)
+# 29: the leg's BINARIES line deleted: rc 2 PIN-INPUT (C741 ruling 2: a missing pin input is refusal class; the matrix's T = 2)
 d=$(wt 29); x="$d/legs/lbuild/BINARIES-extra.txt"; sed -i '/^declare\t/d' "$x"; pre 29-deleted "! grep -q '^declare' $x"; commit "$d"
-case_ 29 2 - "^FAIL BINARIES declare arm=QB lane=i19 line count 0" 1 "$d" G1-B
+case_ 29 2 PIN-INPUT "^REFUSE BINARIES declare arm=QB lane=i19 line count 0" - "$d" G1-B
 # 35(f): PREMISES-RESOLVED.txt without the leg's premise line
 d=$(wt 35f); pr="$d/legs/PREMISES-RESOLVED.txt"; sed -i '/^P18[[:space:]]/d' "$pr"; pre 35f-removed "! grep -q '^P18[[:space:]]' $pr"; commit "$d"
 case_ 35f 1 - "^FAIL PREMISE P18 not recorded RESOLVED" - "$d" G1-B

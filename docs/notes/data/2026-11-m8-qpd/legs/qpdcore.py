@@ -3,7 +3,8 @@
 # sets with their I-25 RUN.prov.  Written once; I-19 and every later runcells2 reader import it (no reader keeps its own copy).
 # Where the kit implements a rule for its own artifacts its code is used: the `.row` parser (hvb.store.artifact.parse_row_file,
 # the rows-artifact syntax), the interpreter/kit identity (hvb.guard.self.kit_identity); the measure gate is the harness's own
-# schema/compare.py `measures_agree`, imported from the harness checkout at its pinned sha (D-6.1 R-MEASURE).
+# schema/compare.py `measures_agree`, imported from the harness checkout at its pinned sha (D-6.1 R-MEASURE), applied to the
+# measure keys of legs/MEASURE-COLUMNS.txt only (C741 ruling 1; the file re-derived from the harness on every read).
 #
 # Rules applied to one runcells2 sub-run (<out>/<profile>/ of I-25), in the D-6.1 processing order, each failure a Stop with
 # its rule token first and the D-6.1 rc:
@@ -27,6 +28,7 @@ SELF_REL = "legs/qpdcore.py"
 EXTRA = os.path.join(LEGS, "lbuild", "BINARIES-extra.txt")
 COLUMNS = os.path.join(LEGS, "COLUMNS-QB-row.txt")
 DIAGCOLS = os.path.join(LEGS, "diag", "DIAG-COLUMNS.txt")
+MEASURECOLS = os.path.join(LEGS, "MEASURE-COLUMNS.txt")
 TOPO = os.path.join(LEGS, "TOPOLOGY.txt")
 ROSTER = os.path.join(ROUND, "tools", "tasks_pdiv26.tsv")
 ROSTER_BLOB = "d214416a660b71e1d1bdba2c3277adfcf6f9a220"
@@ -67,7 +69,6 @@ def allowed_profile(leg, run, binary, member):
 LEG_WALLS = {"G1-B": (3600,), "REHEARSAL": (600,), "PREFLIGHT": (3600,), "P18": (1, 3600)}   # C739 ruling 4; I-25 table
 OUTCOMES = ("optimal", "infeasible", "dnf_budget", "dnf_wall", "error")
 INT_KEYS = ("iterations", "factorizations", "eval_f", "eval_g", "eval_jac", "eval_hess")
-RESULT_MEASURES = ("objective", "kkt_stationarity", "kkt_primal_eq", "kkt_primal_ineq", "kkt_complementarity")
 ECHO = ("problem_set", "problem", "options_label")
 
 
@@ -162,23 +163,46 @@ def start(rel, path, argv):
     return {"blob": blob, "core_blob": core, "kit_tree": kid.tree, "kit_root": kit_root, "hvb_data": hvb_data}
 
 
-def measures_agree():
-    """The harness's own gate (schema/compare.py at the pinned i19 sha), imported, never re-implemented (D-6.1 R-MEASURE)."""
+def measures_agree(mfile=MEASURECOLS, columns=COLUMNS):
+    """The harness's own gate (schema/compare.py at the pinned i19 sha), imported, never re-implemented (D-6.1 R-MEASURE),
+    and the .row measure key set: legs/MEASURE-COLUMNS.txt (C741 ruling 1), which must equal its re-derivation from the
+    harness's schema/columns.py (klass measure) and schema/side_columns.py MEASURE_COLUMNS (members whose `side.<name>` is a
+    COLUMNS-QB-row.txt key).  Returns (gate, frozenset of .row measure keys)."""
     head = subprocess.run(["git", "-C", HARNESS, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     if head != HARNESS_SHA:
         raise Stop("R-MEASURE", f"harness {HARNESS} at {head}, not {HARNESS_SHA}")
     sd = os.path.join(HARNESS, "schema")
+    if subprocess.run(["git", "-C", HARNESS, "diff", "--quiet", HARNESS_SHA, "--", "schema/columns.py", "schema/side_columns.py",
+                       "schema/compare.py"]).returncode != 0:
+        raise Stop("R-MEASURE", f"harness schema/columns.py, side_columns.py or compare.py differ from {HARNESS_SHA}")
     if sd not in sys.path:
         sys.path.insert(0, sd)
     import compare as harness_compare       # noqa: E402  (schema/compare.py; it fixes its own path)
     import side_columns as harness_side     # noqa: E402
-    if os.path.dirname(os.path.abspath(harness_compare.__file__)) != os.path.abspath(sd):
-        raise Stop("R-MEASURE", f"compare imported from {harness_compare.__file__}, not the harness")
-    return harness_compare.measures_agree, frozenset(harness_side.MEASURE_COLUMNS)
+    import columns as harness_columns       # noqa: E402
+    for mod in (harness_compare, harness_side, harness_columns):
+        if os.path.dirname(os.path.abspath(mod.__file__)) != os.path.abspath(sd):
+            raise Stop("R-MEASURE", f"{mod.__name__} imported from {mod.__file__}, not the harness")
+    try:
+        lines = [l.rstrip("\n").split("\t") for l in open(mfile) if l.strip() and not l.startswith("#")]
+    except OSError:
+        raise Stop("R-MEASURE", f"no {mfile}")
+    if any(len(t) != 2 or t[0] not in ("results", "side") for t in lines):
+        raise Stop("R-MEASURE", f"{mfile}: a line is not `results|side<TAB>name`")
+    row = {l.strip() for l in open(columns) if l.strip()}
+    derived = [["results", c.name] for c in harness_columns.COLUMNS if c.klass == "measure"] + \
+              [["side", n] for n in sorted(harness_side.MEASURE_COLUMNS) if "side." + n in row]
+    if lines != derived:
+        raise Stop("R-MEASURE", f"legs/MEASURE-COLUMNS.txt {lines} != its re-derivation from the harness {derived}")
+    keys = frozenset(n if kind == "results" else "side." + n for kind, n in lines)
+    if not keys or not keys <= row:
+        raise Stop("R-MEASURE", f"measure keys {sorted(keys - row)} are not COLUMNS-QB-row.txt keys (or the set is empty)")
+    print(f"R-MEASURE {len(keys)} measure keys from legs/MEASURE-COLUMNS.txt (sha256 {sha256f(mfile)}) = the harness re-derivation", flush=True)
+    return harness_compare.measures_agree, keys
 
 
-def is_measure_key(key, side_measures):
-    return key in RESULT_MEASURES or (key.startswith("side.") and key[5:] in side_measures)
+def is_measure_key(key, measure_keys):
+    return key in measure_keys
 
 
 # ------------------------------------------------------------------------------------------------ records (BINARIES)

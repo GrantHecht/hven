@@ -8,14 +8,15 @@
 # ROOT holds exactly the six I-25 sub-runs <profile>/.  Order (D-6.1): steps 1-6 per qpdcore on every sub-run (each step over
 # all six before the next), the leg's COUNT (the roster halves), step 8 R-WALL with I-21's mapping applied (replacing solo rows
 # substituted and journalled), step 9 the reproduction control (G1.2 form + r3 exclusion: every key=value line except
-# hven_pin_sha and the three closed diag_columns, over BOTH-REACHED pairs; tools/g1_control.py run on a view and cross-checked),
+# hven_pin_sha and the three closed diag_columns, over BOTH-REACHED pairs; tools/g1_control.py run on a view and cross-checked;
+# C741 ruling 1: the measure keys of legs/MEASURE-COLUMNS.txt compare by the D-6.1 R-MEASURE gate, every other key exactly),
 # step 10 the bars: tools/band.py and tools/calib_extra.py on the ruling-6 filtered *__H0.diag view, the G1.4 stand rule for
 # kappa_H 3.16e-4, eta 1.78e-6 (re-read at the standing kappa_H when band.py's own pick differs), delta_m 3.16e-4*otol; eta_d
 # 1.78e-6 and tau_d 1e-20 equal to the calib_extra picks or one grid step away; R1b's G1.5 share >= 0.5% of drops.
-# Measure keys: a difference that the frozen texts read two ways (G1.2/r3: strings exact; D-6.1 R-MEASURE and D-13 case 38(e):
-# the gate) is NOT resolved here: it is rc 2 CONTROL-FORM, a STOP for the settler's ruling.
+# Measure keys (C741 ruling 1): a measure (residual-class) key whose every differing pair the R-MEASURE gate accepts is not a
+# control failure (reported CONTROL-DIFF ... gate agrees); counters, statuses and every non-measure key compare exactly.
 # rc 0 PASS (every constant stands, R1b >= 0.5%); rc 1 a constant does not stand, R1b < 0.5%, a one-arm wall (DIFF -> D-8) or a
-# void/crashed row; rc 2 a VOID control, CONTROL-FORM, a D-2.4/D-6.1 refusal; rc 3 non-vacuity.  Marking: PATH-DEPENDENT.
+# void/crashed row; rc 2 a VOID control, a D-2.4/D-6.1 refusal; rc 3 non-vacuity.  Marking: PATH-DEPENDENT.
 import hashlib, json, math, os, re, subprocess, sys
 
 LEGS = os.path.dirname(os.path.abspath(__file__))
@@ -207,7 +208,7 @@ def main(argv):
     # ---- step 9: the reproduction control (G1.2 form, r3 three-key exclusion = the closed diag_columns of D-2.4.1)
     qc.step("CONTROL", "C-1 g1b H0/P vs g1bR (PROD-R); C-2 g1b X1/X2 vs g1bS (seed only)")
     excl = set(qc.DIAG_COLUMNS_PDIV6) | {"hven_pin_sha"}
-    agree, side_measures = qc.measures_agree()
+    agree, measure_keys = qc.measures_agree()
     diffs, cmp_n = {}, {"C-1": 0, "C-2": 0}
     vroot = os.path.join(a.work, "control-view")
     for d in ("r6", "r6R", "r6S"):
@@ -238,16 +239,16 @@ def main(argv):
         out(f"CONTROL excluded diag_columns key differs (allowed, D-2.4.1): {key}")
     if cmp_n["C-1"] == 0 or cmp_n["C-2"] == 0:
         raise qc.Stop("NONVAC", f"control pairs C-1 {cmp_n['C-1']}, C-2 {cmp_n['C-2']}: a half has no BOTH-REACHED pair", rc=3)
-    if diffs:
-        gate_only = all(qc.is_measure_key(key, side_measures) and all(agree(x, y) for _, x, y in v) for key, v in diffs.items())
-        for key, v in sorted(diffs.items()):
-            out(f"CONTROL-DIFF {key} on {len(v)} pair(s), e.g. {v[0][0]}: {v[0][1]!r} vs {v[0][2]!r}"
-                f" ({'measure key, gate agrees' if qc.is_measure_key(key, side_measures) and all(agree(x, y) for _, x, y in v) else 'exact compare fails'})")
-        if gate_only:
-            raise qc.Stop("CONTROL-FORM", "every difference is a measure key that the R-MEASURE gate accepts but G1.2's string rule refuses: "
-                                          "the frozen texts disagree here (r4-2/G1.2 vs D-6.1 R-MEASURE, D-13 38(e)); STOP for the settler's ruling")
-        raise qc.Stop("VOID", f"the reproduction control fails outside the three diag_columns keys: {sorted(diffs)[:6]} (r4-2 item 2: VOID, a STOP)")
-    out(f"CONTROL PASS C-1 {cmp_n['C-1']} pairs, C-2 {cmp_n['C-2']} pairs: identical outside hven_pin_sha and the three diag_columns keys")
+    gated, failing = {}, {}
+    for key, v in sorted(diffs.items()):
+        ok = qc.is_measure_key(key, measure_keys) and all(agree(x, y) for _, x, y in v)
+        (gated if ok else failing)[key] = v
+        out(f"CONTROL-DIFF {key} on {len(v)} pair(s), e.g. {v[0][0]}: {v[0][1]!r} vs {v[0][2]!r}"
+            f" ({'measure key, R-MEASURE gate agrees on every pair' if ok else ('measure key, R-MEASURE gate refuses' if qc.is_measure_key(key, measure_keys) else 'exact compare fails')})")
+    if failing:
+        raise qc.Stop("VOID", f"the reproduction control fails outside the three diag_columns keys: {sorted(failing)[:6]} (r4-2 item 2: VOID, a STOP)")
+    out(f"CONTROL PASS C-1 {cmp_n['C-1']} pairs, C-2 {cmp_n['C-2']} pairs: identical outside hven_pin_sha and the three diag_columns keys"
+        + (f", measure keys within the R-MEASURE gate: {' '.join(f'{k}({len(v)})' for k, v in gated.items())}" if gated else ", no measure-key difference"))
     # ---- step 10: the bars, on the ruling-6 filtered view
     g1b_states = {n: v for (run, n), v in states.items() if run == "g1b"}
     view, vsha, vman = qc.filtered_view(g1b_states, a.work, "H0", "diag")
@@ -302,7 +303,7 @@ def main(argv):
     standing = sum(verdict.values())
     rc = 0 if standing == 5 and r1b_in else 1
     res = {"format": "hvb-external/1", "rc": rc,
-           "counts": {"constants_checked": 5, "constants_standing": standing, "control_pairs_c1": cmp_n["C-1"], "control_pairs_c2": cmp_n["C-2"],
+           "counts": {"constants_checked": 5, "constants_standing": standing, "control_pairs_c1": cmp_n["C-1"], "control_pairs_c2": cmp_n["C-2"], "control_gated_pairs": sum(len(v) for v in gated.values()),
                       "both_reached": len(lists["BOTH-REACHED"]), "not_reached": len(lists["NOT-REACHED"]), "deviations": len(lists["DEVIATION"]),
                       "replaced": sum(1 for v in states.values() if v[3].startswith("REPLACE")), "band_files": nfiles, "decision_tests": ndec,
                       "drops": ndrop, "r1b_primary": prim, "exchange_decisions": nX, "eta_d_gaps": ngaps, "tau_d_ratios": nrat + nratz},
@@ -311,7 +312,7 @@ def main(argv):
                       "kappa_H_pick": f"{G_KAPPA[k_pick]:.3g}", "eta_pick": f"{G_ETA[e_pick]:.3g}", "delta_m_pick": f"{G_DELTA[d_pick]:.3g}",
                       "eta_d_pick": f"{G_ETAD[ed_pick]:.3g}", "tau_d_pick": f"{G_TAUD[td_pick]:.3g}",
                       **{f"stands_{c}": bool(v) for c, v in verdict.items()}, "r1b_share_pct": round(100.0 * prim / ndrop, 6),
-                      "not_reached": " ".join(lists["NOT-REACHED"]), "deviation": " ".join(lists["DEVIATION"]), "spike": " ".join(SPIKE),
+                      "control_gated_keys": " ".join(sorted(gated)), "not_reached": " ".join(lists["NOT-REACHED"]), "deviation": " ".join(lists["DEVIATION"]), "spike": " ".join(SPIKE),
                       "utc": qc.utcnow()},
            "inputs": sorted([{"path": p, "sha256": qc.sha256f(p)} for p in
                              [os.path.join(s.path, "RUN.prov") for s in subs] + [os.path.join(a.work, f) for f in ("band.txt", "calib_extra.txt", "g1_control.txt", "VIEW-diag.json")]

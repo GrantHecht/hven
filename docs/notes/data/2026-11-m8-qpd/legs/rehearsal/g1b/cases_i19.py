@@ -228,9 +228,9 @@ CASES = [
     C("38b", 2, "R-SCHEMA", r"key set != COLUMNS-QB-row\.txt", lambda r, rr, b, w: edit(row(r, R), lambda t: "\n".join(l for l in t.splitlines() if not l.startswith("side.")) + "\n")),
     C("38c", 1, "R-WALL", r"DIFF one-arm wall", lambda r, rr, b, w: wall(p(r, R), T), "= case 9: the other arm carries a counters row; rc 1, not rc 2"),
     C("38d", 2, "COUNT", r"missing \['" + T, lambda r, rr, b, w: [need(os.path.exists(row(r, R)), "row exists"), os.unlink(row(r, R))]),
-    C("38e1", 0, None, r"^VERDICT", m_pair_measure("1.0", "1.00001"), "(1.0, 1.00001): D-13 38(e) expects agree, rc 0", alt=(2, "CONTROL-FORM")),
+    C("38e1", 0, None, r"^CONTROL-DIFF objective on 1 pair\(s\), e\.g\. MISTAKE__default__H0: '1\.0' vs '1\.00001' \(measure key, R-MEASURE gate agrees on every pair\)$", m_pair_measure("1.0", "1.00001"), "(1.0, 1.00001): agree, rc 0 (C741 ruling 1)"),
     C("38e2", 2, "VOID", r"\['objective'\]", m_pair_measure("1.0", "1.0000200001")),
-    C("38e3", 0, None, r"^VERDICT", m_pair_measure("1e-14", "9e-14"), "(1e-14, 9e-14): D-13 38(e) expects agree (floor), rc 0", alt=(2, "CONTROL-FORM")),
+    C("38e3", 0, None, r"^CONTROL-DIFF objective on 1 pair\(s\), e\.g\. MISTAKE__default__H0: '1e-14' vs '9e-14' \(measure key, R-MEASURE gate agrees on every pair\)$", m_pair_measure("1e-14", "9e-14"), "(1e-14, 9e-14): agree (floor), rc 0 (C741 ruling 1)"),
     C("38e4", 2, "VOID", r"\['objective'\]", m_pair_measure("0", "1.1e-13")),
     C("38e5", 0, None, r"^VERDICT constants standing 5/5", m_pair_measure("inf", "inf")),
     C("38e6", 2, "VOID", r"\['objective'\]", m_pair_measure("inf", "1e308")),
@@ -239,6 +239,10 @@ CASES = [
     C("38e9", 2, "VOID", r"\['objective'\]", m_pair_measure("null", "0")),
     C("38e10", 2, "VOID", r"\['side\.qp_minor_iters'\]", m_pair_measure("1", "2", "side.qp_minor_iters"), "a counter differing by 1 differs (no gate)"),
     C("38e11", 2, "VOID", r"\['side\.restoration_h_in'\]", m_pair_measure("0.30000000000000004", "0.3", "side.restoration_h_in"), "a float key outside the measure list, last digit"),
+    C("38e12", 0, None, r"^CONTROL-DIFF side\.sqp_stationarity on 1 pair\(s\).*\(measure key, R-MEASURE gate agrees on every pair\)$", m_pair_measure("1.0", "1.000001", "side.sqp_stationarity"),
+      "C741 ruling 1 (added): a side measure key of legs/MEASURE-COLUMNS.txt within the gate: rc 0"),
+    C("38e13", 2, "VOID", r"fails outside the three diag_columns keys: \['side\.qp_minor_iters'\] ", lambda r, rr, b, w: [m_pair_measure("1.0", "1.00001")(r, rr, b, w), m_pair_measure("1", "2", "side.qp_minor_iters")(r, rr, b, w)],
+      "C741 ruling 1 (added): a gated measure pair plus a counter differing by 1: VOID naming the counter only"),
     C("39a", 2, "DIAG-STAMP", r"stamped", lambda r, rr, b, w: [edit(os.path.join(p(r, D), f), lambda t: setkey(t, "hven_pin_sha", QB)) for f in sorted(os.listdir(p(r, D))) if f.endswith(".row")]),
     C("39b", 2, "R-PIN", r"D-2\.4's order needs legs/diag/pdiv-1-a70c79e34\.patch", m_mirror(lambda m, r: extra_edit(m, "diag", lambda l: field_sub(l, "patches", lambda v: ",".join([v.split(",")[1], v.split(",")[0]] + v.split(",")[2:]))))),
     C("39c", 2, "R-PIN", r"pdiv-3-c3b4b8f1d\.patch does not match its recorded blob", m_mirror(lambda m, r: open(os.path.join(m, "legs/diag/pdiv-3-c3b4b8f1d.patch"), "a").write("\n"))),
@@ -313,7 +317,7 @@ def main():
         table.append((c["id"], c["rc"], c["tok"] or "-", ok, res[-1] if res else "(no RESULT)"))
         st = "OPEN" if ok == "OPEN" else ("PASS" if ok else "FAIL")
         print(f"CASE {c['id']} {st} want rc={c['rc']} token={c['tok'] or '-'} got: {res[-1] if res else '(none)'}"
-              + (" -- OPEN: the frozen expectation is unmet because I-19 fails closed (CONTROL-FORM) pending the settler's ruling" if st == "OPEN" else ""))
+              + (" -- OPEN: an alternate outcome, pending a settler ruling" if st == "OPEN" else ""))
     # equivalence checks: 37b/46b (solo row in place) and 46d (pair excluded) against the clean set
     def core_of(js):
         if not js:
