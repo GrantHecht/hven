@@ -1,8 +1,6 @@
-KIT version=1.0.0 tree=30e6fed78421605c55b1d86bc72e794c85a4bc3e dirty=0
-STAMP python=3.13.12 host=fedora utc=2026-12-02T23:47:47Z argv=render /home/ghecht/Projects/hven/.claude/worktrees/hvcheck-m8/docs/notes/data/2026-11-m8-qpd/round.toml
 # Round 2026-12-qpd
 
-tier T2; kit 1.0.0; config_sha256 `cf92dd0684b9f1869e4d85163cfc074a99cd73e01a37064274eb1666f9729105`; raw_sha256 `a1b9833cd1219d1179c3cba877018e5fafa0a81e5e08c417e0c33c815e84340d`; baseline QB; wall rule solo-confirm; co-run width 4
+tier T2; kit 1.0.0; config_sha256 `0294e4347a2cfec3e900cb50b9438ead84599d772a3d86815071adb3c1742921`; raw_sha256 `e945bf44c509d9299f73a75795b372298f1070cbec0c8f6bcfc0ec279a24e5d1`; baseline QB; wall rule solo-confirm; co-run width 4
 
 ## Arms
 
@@ -11,11 +9,11 @@ tier T2; kit 1.0.0; config_sha256 `cf92dd0684b9f1869e4d85163cfc074a99cd73e01a370
 | QB | `f02e11035d117c17a76fcf4528cff4e2acaa4e6a` | label |  |  |  |  | base (D-2.1) |
 | QBN | `f02e11035d117c17a76fcf4528cff4e2acaa4e6a` | label |  |  |  | +100 | QB' (the null arm: QB's binary at x201..x200+K, D-4) |
 | Q0 | `6399124ff35fb456c0e72d5f6e9cc7177d100bab` | build | {"qp.degeneracy_drop_band":"false","qp.degeneracy_exchange_band":"false","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"false","qp.degeneracy_repair_key":"false"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | H as-is: the N4 mover class in isolation |
-| QP | `0000000000000000000000000000000000000001` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | PRIMARY (C): rk db rb eb |
-| QmA | `0000000000000000000000000000000000000002` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"false","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1a: rk db eb |
-| QmB | `0000000000000000000000000000000000000003` | build | {"qp.degeneracy_drop_band":"false","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1b: rk rb eb |
-| QmC | `0000000000000000000000000000000000000004` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"false","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1c: rk db rb |
-| QmD | `0000000000000000000000000000000000000005` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"false"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1d: db rb eb |
+| QP | `8eb8bb2c0efccb347df47026d3d1eab7fbeb31e8` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | PRIMARY (C): rk db rb eb |
+| QmA | `0eca6700300fc112e4285a91feeb921730096602` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"false","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1a: rk db eb |
+| QmB | `a67c6d2bad84ead74341d9cbf86854e3894f0999` | build | {"qp.degeneracy_drop_band":"false","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1b: rk rb eb |
+| QmC | `bc7c77ca11c4958074bb3ce3a0754fe1cbb05f94` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"false","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"true"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1c: rk db rb |
+| QmD | `b0694e3b49a1ae96a0677662c1bcd9f7c2f38025` | build | {"qp.degeneracy_drop_band":"true","qp.degeneracy_exchange_band":"true","qp.degeneracy_perturbation":"false","qp.degeneracy_ratio_band":"true","qp.degeneracy_repair_key":"false"} | ["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"] |  |  | C - R1d: db rb eb |
 
 ## Corpora
 
@@ -64,6 +62,8 @@ Excluded from every population (spike-touched cells (C638): run and reported on 
 | NR | artifact | QP | artifact reach from legs/reach_read.py |  | none (ingested; grade LEGACY-RELAXED, ungoverned-kit) |  |  |
 | EP | artifact | QB, QP, QmA, QmB, QmC, QmD | artifact endpoint from legs/endpoint.py |  | none (ingested; grade LEGACY-RELAXED, ungoverned-kit) |  |  |
 | Q | artifact | QB, Q0, QP, QmA, QmB, QmC, QmD | artifact sensq from legs/vqp_qpd.py |  | none (ingested; grade LEGACY-RELAXED, ungoverned-kit) |  |  |
+| H5 | ensemble | QB | qpd-stabe-nlp@1 | qpd-stabe-nlp@1: x0 x101..x101 | 5 (co-run 3, exclusive 2) |  | F3 (C732): QB health cells on the 5 pdiv NLP5 cells, corpus lane, member x101 (the kit side of LANE-NLP5) |
+| H5R | artifact | QB | artifact rows from legs/runcells_qpd.sh |  | none (ingested; grade LEGACY-RELAXED, ungoverned-kit) |  |  |
 
 ## Cells per leg and arm
 
@@ -86,7 +86,8 @@ Excluded from every population (spike-touched cells (C638): run and reported on 
 | N0-B |  |  | 760 |  |  | 760 |  |  | 1,520 |
 | N0-C |  |  | 760 |  |  |  | 760 |  | 1,520 |
 | N0-D |  |  | 760 |  |  |  |  | 760 | 1,520 |
-| total | 35,463 + 3,037·K | 186·K | 9,784 | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 78,967 + 6,818·K |
+| H5 | 5 |  |  |  |  |  |  |  | 5 |
+| total | 35,468 + 3,037·K | 186·K | 9,784 | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 78,972 + 6,818·K |
 
 Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 
@@ -230,6 +231,13 @@ Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 | J2-C | endpoint_classes | EP |  |  |  | 1 | {"c_arm":"QP","component":"R1c","cx_arm":"QmC"} |
 | J1-D | signed_rank | STAB | guard |  |  | 1 | {"alpha":0.1,"alternative":"arm_higher","arm":"QP","baseline":"QmD","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
 | J2-D | endpoint_classes | EP |  |  |  | 1 | {"c_arm":"QP","component":"R1d","cx_arm":"QmD"} |
+| NCAPc | zero_counters | N0-QP |  |  |  | 1 | {"arm":"Q0","columns":["qpd.repair_order_snaps","qpd.drop_band_repicks","qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"],"token":"NCAP-NONZERO"} |
+| N1-QP | zero_counters | N0-QP |  |  |  | 1 | {"arm":"QP","columns":["qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"],"token":"ATTRIB"} |
+| N1-QmA | zero_counters | N0-A |  |  |  | 1 | {"arm":"QmA","columns":["qpd.ratio_band_ties","qpd.ratio_band_repicks","qpd.band_closing_repicks","qpd.band_pin_shift_admits","qpd.band_flag_extra_passes","qpd.band_closing_passes","qpd.band_budget_exhausted","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"],"token":"ATTRIB"} |
+| N1-QmB | zero_counters | N0-B |  |  |  | 1 | {"arm":"QmB","columns":["qpd.drop_band_repicks","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"],"token":"ATTRIB"} |
+| N1-QmC | zero_counters | N0-C |  |  |  | 1 | {"arm":"QmC","columns":["qpd.exchange_band_repicks","qpd.exchange_leaver_residual_drops","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"],"token":"ATTRIB"} |
+| N1-QmD | zero_counters | N0-D |  |  |  | 1 | {"arm":"QmD","columns":["qpd.repair_order_snaps","qpd.perturb_activations","qpd.perturb_resets","qpd.perturb_resumes"],"token":"ATTRIB"} |
+| LANE-NLP5 | row_identity | H5R, H5 |  |  |  | 1 | {"arm":"QB","exclude_columns":["wall_s","options_label","options_digest","cell_id","set_digest","split","budget_wall_s","counters.cell_id"],"member":"x101"} |
 
 ## Preconditions
 
@@ -248,7 +256,7 @@ Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 
 | input | kind | true iff |
 |---|---|---|
-| PRE | composite | L-F1, L-F3, L-MUT, L-LEAN, L-SEAM, G1-B, N-CAP, NULL, V2-QB, REACH-QP, N0-QP, N0-QmA, N0-QmB, N0-QmC, N0-QmD |
+| PRE | composite | L-F1, L-F3, L-MUT, L-LEAN, L-SEAM, G1-B, N-CAP, NCAPc, NULL, V2-QB, REACH-QP, N0-QP, N0-QmA, N0-QmB, N0-QmC, N0-QmD, N1-QP, N1-QmA, N1-QmB, N1-QmC, N1-QmD, LANE-NLP5 |
 | G6 | precondition | G6 |
 | I-QP | condition | I-QP |
 | G | composite | S1rlTC-QP, S1rlNLP-QP, S1spTC-QP, S1spNLP-QP, S2TC-QP, S2NLP-QP, S2FTC-QP, S2FNLP-QP, R1TC-QP, R1NLP-QP, VQP-QP, V2-QP, I-QP, H-QP, C-QP, CN-QP, ONETRAIN-QP, ONECAP1-QP, ONECAP01-QP, ONENLP46-QP, REACH-QP |
@@ -357,10 +365,11 @@ Procedure serial-gatekeeping, family alpha 0.05; gate I-QP.
 | NR | artifact |  |  |  |  |  | artifact (reach), ingested from legs/reach_read.py: no kit cells |
 | EP | artifact |  |  |  |  |  | artifact (endpoint), ingested from legs/endpoint.py: no kit cells |
 | Q | artifact |  |  |  |  |  | artifact (sensq), ingested from legs/vqp_qpd.py: no kit cells |
+| H5 | ensemble | 5 | 3 | 2 | 0.06 | 0.17 | corun/QB=3 exclusive/QB=2 |
+| H5R | artifact |  |  |  |  |  | artifact (rows), ingested from legs/runcells_qpd.sh: no kit cells |
 
 Wall estimates: unknown (no store given); every cell is counted at its wall cap, so the hours are upper bounds. No tier ceiling is configured, so the cost cannot refuse (C-17).
 
 ## Check (C-13 .. C-17)
 
 No findings.
-RESULT render rc=0

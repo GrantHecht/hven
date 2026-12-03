@@ -342,17 +342,33 @@ artifact = "sensq"
 arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
 producer = "legs/vqp_qpd.py"
 
+[[leg]]
+id = "H5"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["qpd-stabe-nlp@1"]
+members = {kind = "x0", seeds = "101..101"}
+role = "F3 (C732): QB health cells on the 5 pdiv NLP5 cells, corpus lane, member x101 (the kit side of LANE-NLP5)"
+
+[[leg]]
+id = "H5R"
+kind = "artifact"
+artifact = "rows"
+arms = ["QB"]
+producer = "legs/runcells_qpd.sh"    # F3 (C732): the same QB cells by runcells2 on the declared i19 lane (I-25): .row files + ROW-MAP.txt
+
 [wall]
 rule = "solo-confirm"
 
 [run]
 corun_width = 4
+cache = true    # F4 (C732): QPD's declared row reuse = row-cache hits with provenance (governed sources only; a non-baseline hit measured before the freeze is refused)
 
 [build]
 lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"    # F1 (C732): D-2.3's corpus harness, hven-bench qpc-harness-glue e80654847:lanes
 
 [[accept_relaxed]]
-legs = ["NR", "EP", "Q"]
+legs = ["NR", "EP", "Q", "H5R"]
 relaxations = ["ungoverned-kit"]
 reason = "artifact legs: the reach tallies, endpoint classes and SENS-Q grid re-checks are produced by the declared instruments (I-8, I-13, I-14) outside the kit runner; the kit validates and seals them, it did not run them"
 
@@ -1243,6 +1259,49 @@ test = "endpoint_classes"
 legs = ["EP"]
 params = {component = "R1d", c_arm = "QP", cx_arm = "QmD"}
 
+# ---- F10 (C732): N1 (I-5) and N-CAP (c) (I-4) as kit readers; F3: the NLP5 lane check
+[[condition]]
+id = "NCAPc"
+test = "zero_counters"
+legs = ["N0-QP"]
+params = {arm = "Q0", columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "NCAP-NONZERO"}
+
+[[condition]]
+id = "N1-QP"
+test = "zero_counters"
+legs = ["N0-QP"]
+params = {arm = "QP", columns = ["qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "ATTRIB"}
+
+[[condition]]
+id = "N1-QmA"
+test = "zero_counters"
+legs = ["N0-A"]
+params = {arm = "QmA", columns = ["qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "ATTRIB"}
+
+[[condition]]
+id = "N1-QmB"
+test = "zero_counters"
+legs = ["N0-B"]
+params = {arm = "QmB", columns = ["qpd.drop_band_repicks", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "ATTRIB"}
+
+[[condition]]
+id = "N1-QmC"
+test = "zero_counters"
+legs = ["N0-C"]
+params = {arm = "QmC", columns = ["qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "ATTRIB"}
+
+[[condition]]
+id = "N1-QmD"
+test = "zero_counters"
+legs = ["N0-D"]
+params = {arm = "QmD", columns = ["qpd.repair_order_snaps", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "ATTRIB"}
+
+[[condition]]
+id = "LANE-NLP5"
+test = "row_identity"
+legs = ["H5R", "H5"]
+params = {arm = "QB", member = "x101", exclude_columns = ["wall_s", "options_label", "options_digest", "cell_id", "set_digest", "split", "budget_wall_s", "counters.cell_id"]}
+
 # ================================================================ decision (D-9.3; D-9.8)
 [decision]
 inputs = ["PRE", "G6", "I-QP", "G", "JA", "JB", "JC", "JD", "GmA", "GmB", "GmC", "GmD", "cA", "cB", "cC", "cD", "GCA", "GCB", "GCC", "GCD", "N"]
@@ -1268,7 +1327,7 @@ B = "PRE and not EXPL and I-QP and not (G and Jall)"
 
 [[decision.composite]]
 name = "PRE"
-all = ["L-F1", "L-F3", "L-MUT", "L-LEAN", "L-SEAM", "G1-B", "N-CAP", "NULL", "V2-QB", "REACH-QP", "N0-QP", "N0-QmA", "N0-QmB", "N0-QmC", "N0-QmD"]
+all = ["L-F1", "L-F3", "L-MUT", "L-LEAN", "L-SEAM", "G1-B", "N-CAP", "NCAPc", "NULL", "V2-QB", "REACH-QP", "N0-QP", "N0-QmA", "N0-QmB", "N0-QmC", "N0-QmD", "N1-QP", "N1-QmA", "N1-QmB", "N1-QmC", "N1-QmD", "LANE-NLP5"]
 [[decision.composite]]
 name = "G"
 all = ["S1rlTC-QP", "S1rlNLP-QP", "S1spTC-QP", "S1spNLP-QP", "S2TC-QP", "S2NLP-QP", "S2FTC-QP", "S2FNLP-QP", "R1TC-QP", "R1NLP-QP", "VQP-QP", "V2-QP", "I-QP", "H-QP", "C-QP", "CN-QP", "ONETRAIN-QP", "ONECAP1-QP", "ONECAP01-QP", "ONENLP46-QP", "REACH-QP"]
