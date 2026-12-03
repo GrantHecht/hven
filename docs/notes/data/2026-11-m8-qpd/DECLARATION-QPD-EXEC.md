@@ -1,6 +1,6 @@
 # DECLARATION-QPD-EXEC: the execution successor of DECLARATION-QPD (part I substantive amendments, part II mechanics)
 
-> **Status: DRAFT r2 for settler re-review, 2026-12-03. Not frozen; governs nothing yet.** It is frozen by one settler commit
+> **Status: DRAFT r3 for settler re-review, 2026-12-03 (r2 + the rulings C752 on the Codex re-review of r2). Not frozen; governs nothing yet.** It is frozen by one settler commit
 > that sets this line to FROZEN, after which the steps of M-17 run in order. No row of any leg governed by this file exists,
 > and none may be produced under it before that commit.
 >
@@ -40,8 +40,11 @@
 - **The store** = `$HVB_DATA/stores/2026-12-qpd-x`, the fresh store of round id `2026-12-qpd-x` (M-1).
 - **The edit** = the one batched `round.toml` change relative to bc21c4052, committed with this file (M-18).
 - **Kit leg** = a `[[leg]]` of round.toml that the kit runs (`hvb run`). **Declared leg** = a row of D-7's table (DECL:890-909).
-- **Planned-tier outcome** of a kit uid (M-2) = `wall` iff one of its journal Attempt records carries the flag
-  `corun-ended-on-wall`, or (exclusive-tier cell) its one exclusive attempt has verdict `wall`; otherwise `reached`.
+- **Planned-tier outcome** of a kit uid (M-2; ruling C752-N1) = `wall` iff its journal record sequence holds an Attempt with
+  `phase = "pool"` and verdict `wall` (the POOL-phase wall transition, `store/journal.py:149`), or (exclusive-tier cell) its
+  one exclusive attempt has verdict `wall`; otherwise `reached`. A **solo-phase** wall (pool error, then a solo attempt that
+  walls, `store/journal.py:150`, `:153`) is NOT a co-run wall, although it carries the same flag `corun-ended-on-wall`: the
+  flag alone does not separate the two, the Attempt's `phase` field (`store/journal.py:64`) does (A-7, M-2).
 - **Owed** = an instrument this file specifies that does not yet exist. It is committed, listed in INSTRUMENTS.txt and
   rehearsed before its leg's first row (D-3 stage 2, DECL:335-342), never in this task (M-14).
 
@@ -268,6 +271,13 @@ bar reads, and none exists yet.
 - If that solo attempt reaches a status, the co-run error is **not** R-ERR rc 1 and **not** a STOP; the solo attempt is the
   cell's row. CLAUDE.md §7: a deviation seen under a co-run is a candidate until reproduced alone.
 - A solo-REPRODUCED error (final verdict `error`) stays R-ERR rc 1, a STOP (D-12 rule 1).
+- **Pool error → solo wall → exclusive (ruling C752-N1).** If the solo attempt walls, the kit flags it
+  `corun-ended-on-wall` and re-runs the cell once more in the exclusive phase (`store/journal.py:153`, `:155`). This is
+  **not a co-run wall**: the cell's planned-tier outcome is `reached` for M-2's classification (Terms), so it never makes a
+  pair CORUN-NR and never forces NOT-REACHED. The exclusive result governs: if it reached, it replaces the row; if it walled
+  again, the wall is a reproduced DEVIATION, class F for that arm (frozen D-8, DECL:913-921). The exclusive attempt is a solo
+  re-run and **counts toward its declared leg's cap of 60** (M-3). `journal_read.py errors` lists these cells too, with all
+  three attempts' verdicts.
 - `legs/journal_read.py errors` (owed) lists every replaced co-run error: leg, arm, uid, both attempts' verdicts and exit
   codes. RESULTS discloses the list.
 - Disclosed: the kit's solo phase holds one lane, not the whole box (`--exclusive`). Statuses and counters are deterministic
@@ -292,12 +302,19 @@ reproduction-control form); DECL:901 (N-R: "member 0 of the four corpora + the 2
   - H0 and P rows against QP's canonical i19-lane rows (PROD-R; a canonical QP i19-lane build, `l_build.sh i19-declare` QP,
     owed);
   - X1 and X2 against the REACH-SEEDONLY runs of the same corpus-lane binary.
-- A failing control is VOID (rc 2), never silent. It detects any cross-lane difference as well as a diagnostic one.
+- A failing control is VOID (rc 2), never silent.
+- **What the control does and does not test (ruling C752-N5).** H0 and P are the **cross-lane** controls: corpus-lane
+  `QP+reach-r2` rows against QP's canonical i19-lane rows. X1 and X2 are compared against the REACH-SEEDONLY runs of the
+  **same** corpus-lane diagnostic binary, so they test the diagnostic patch, not the lane. **Cross-lane equivalence of the X1
+  and X2 rows is untested**, and no build is added to test it. Disclosed in RESULTS.
 
 **Why needed.** The frozen layout would need two `QP+reach-r2` binaries (one per lane), which the closed id list does not
 allow.
 
-**Why blind.** No reach row exists. The control fails closed. The G-13 spike (one cell, four byte-identical `.row` files
+**Why blind.** No reach row exists, and the layout (which members get a cross-lane control and which do not) was fixed from
+the build constraint above, before any row. The controls fail closed. The untested part (X1/X2 across lanes) is disclosed,
+not argued away: it rests on the lanes diff being additive (harness-owned keys only, no row-writer change, M-11) and on the
+H0/P cross-lane controls of the same binary. The G-13 spike (one cell, four byte-identical `.row` files
 across both lanes and both cwd checkouts, `legs/spike-g13/SPIKE-G13.txt`) is the reason to expect the control to pass, not a
 substitute for it.
 
@@ -337,8 +354,14 @@ Frozen semantics are kept (settler ruling on B1).
 
 - **Where the co-run classification comes from.**
   - `JournalReplay.records[uid]` keeps every record of the uid, in order (`store/journal.py:114-127`).
-  - The uid's **planned-tier outcome** is `wall` iff one of its Attempt records carries the flag `corun-ended-on-wall`, which
-    is set exactly on a pool-phase or solo-phase wall (`store/journal.py:149`, `:153`; `run/leg.py:841-848`).
+  - The uid's **planned-tier outcome** is `wall` iff one of its Attempt records has `phase = "pool"` and verdict `wall`
+    (ruling C752-N1). The kit sets the flag `corun-ended-on-wall` on that transition (`store/journal.py:149`) AND on a solo
+    wall after a pool error (`:153`), so the flag alone does not identify a co-run wall. The Attempt's `phase` field
+    (`store/journal.py:64`) does; the replay has already checked each record's flag against the transition table
+    (`store/journal.py:365-367`), so a pool-phase `wall` record is exactly the `:149` transition.
+  - A uid whose sequence is pool `error` → solo `wall` → exclusive is a **solo wall** (A-7): planned-tier outcome `reached`,
+    never part of a CORUN-NR pair; its exclusive result governs (reached replaces the row; walled again = reproduced
+    DEVIATION, class F for that arm) and its exclusive attempt counts toward the cap (M-3).
   - For an exclusive-tier cell (state `P_EXCL` from the start, `store/journal.py:304`), the outcome is its one exclusive
     attempt's verdict.
   - For a cache hit (`CachedAttempt`, `store/journal.py:96-111`), the outcome is read from the SOURCE leg's journal at
@@ -354,20 +377,73 @@ Frozen semantics are kept (settler ruling on B1).
 - **Owed check `legs/journal_read.py walls`.** It lists, per comparison, every CORUN-NR pair with the kit's final class on each
   side.
 - **When the kit reading is the frozen reading.** If every CORUN-NR pair of a condition's population is also NOT_REACHED in
-  the kit's own classification (each side's exclusive re-run walled), the kit's population equals the frozen one and its
-  reading stands.
-- **The non-empty case: the round-local filter `legs/corun_nr.py` (owed; ruling C751-1, declared before any data).** If the
-  kit admits any CORUN-NR pair (some side's exclusive re-run reached), its own reading has used a solo result to admit a
-  pair. The pinned kit cannot exclude a member pair after the fact (`[exclude]` is cell-grain and fixed in the config,
+  the kit's own classification (each side's exclusive re-run walled), the kit's population equals the frozen one; the
+  filtered file then equals the kit's file byte for byte (m6), and the filtered file is still the input (C752-N2).
+- **The round-local filter `legs/corun_nr.py` (owed; ruling C751-1, declared before any data; it runs in every case,
+  C752-N2).** If the kit admits any CORUN-NR pair (some side's exclusive re-run reached), its own reading has used a solo
+  result to admit a pair. The pinned kit cannot exclude a member pair after the fact (`[exclude]` is cell-grain and fixed in the config,
   `store/reading.py:349-350`; the `corun-nr` tier is keyed on the baseline's solo wall and confined to cost readers,
   `run/wallrule.py:8-14`, INT:27-29). So:
-  - `legs/corun_nr.py` reads the `corun-ended-on-wall` flag from each uid's journal records, following a cache hit to its
-    source leg's journal as above, and forces every pair walled on all arms of the comparison in the co-run to NOT-REACHED,
-    whatever the solo result. It then computes the condition's reading on that filtered population.
-  - **Every decision input passes through it.** The kit's own reading is a decision input only if it agrees with the
-    filtered reading; when they differ, the filtered reading is the input and both are reported.
-  - **Rehearsal / mutation test (before its first use):** a planted solo-reached row for a both-wall pair must come out
-    NOT-REACHED, and removing the filter must change the answer on that fixture.
+  - `legs/corun_nr.py` reads each uid's journal record sequence (`JournalReplay.records`), following a cache hit to its
+    source leg's journal as above, and takes the planned-tier outcome by the POOL-phase wall rule above (phase and verdict,
+    never the flag alone). It forces every pair whose planned-tier outcome is `wall` on all arms of the comparison to
+    NOT-REACHED, whatever the exclusive result. It then computes the condition's reading on that filtered population.
+  - **Every decision input passes through it, and its artifacts are the SOLE inputs (ruling C752-N2)** accepted by
+    decide, the certificate reads and the LAND checks; the contract is below. The kit's own `hvb read` output is never
+    passed to decide; when it differs from the filtered reading, both are reported.
+  - **Rehearsal / mutation test (before its first use; one fixture per artifact class below):**
+    - (m1) standard condition: a planted solo-reached exclusive row for a pair pool-walled on all arms must come out
+      NOT-REACHED, and removing the filter must change the verdict on that fixture;
+    - (m2) the same planted pair in the N-CAP fixture must leave `NCAP-POP.json` with that pair NOT-REACHED and change
+      `n_cap.py`'s counts when the filter is removed;
+    - (m3) the same planted pair in a LAND-round fixture must come out NOT-REACHED in LAND-ID's filtered verdict and change
+      it when the filter is removed;
+    - (m4, C752-N1) a planted pool-`error` → solo-`wall` → exclusive-`reached` uid on one arm, with the other arm pool-walled,
+      must NOT be forced to NOT-REACHED (the pair is a DIFF; the exclusive row replaces);
+    - (m5, C752-N1) a planted pair pool-walled on all arms with one side's exclusive re-run reached MUST be forced to
+      NOT-REACHED;
+    - (m6) a reproduction case: with no CORUN-NR pair the filtered file must equal the kit's own `hvb read` file byte for
+      byte.
+- **The artifact and self-check contract (ruling C752-N2).** Mechanism, checked against the kit: decide never recomputes a
+  reader from rows. It accepts an `hvb-verdict/1` file whose round, config sha, condition, test, legs and
+  `declared_params` match the round, whose claim-reader rc follows its exact p at the declared α (`check_params`,
+  `decide/engine.py:81-110`), whose identity counts are present (`check_identity_counts`, `:113-137`), and whose cited
+  manifests re-hash, re-resolve, re-load to the claimed relaxations and re-derive the claimed cache-hit citation
+  (`bind_manifests`, `:140-223`; the input checks at `:275-306`). The answer is taken from the file's `rc` and `passed`
+  (`:332-337`, `:358-361`). So a filtered verdict file passes decide iff it passes those same functions, with no kit change:
+  - **(F1) Every affected standard condition** = every decision-input condition whose reader reads a `paired` or `identity`
+    population (`read/engine.py:172-184`, `:237-242`): ensemble readers on EA, EAN, STAB, NUL, COMP-*, and the identity
+    conditions N0-*. `corun_nr.py` loads the legs with the kit's `load_legs` (`read/engine.py:146`), builds the kit's own
+    population with `classify` exactly as `hvb read` does, and re-tags each CORUN-NR pair as
+    `("NOT_REACHED", key, corpus, frozenset())` in a new `PairedPopulation` (for identity, a new `IdentityInput`). The pinned
+    kit has no public constructor for either: they are built with the module sentinels `store/reading.py:20` `_PRIVATE` and
+    `stats/identity_read.py:21` `_TOKEN`, as the kit's own second loader does (`store/legacy.py:39`). That is a round-local
+    use of kit-internal names, not a kit change; disclosed. The payload is empty: a forced pair is an ordinary NOT-REACHED
+    pair under frozen D-8, not the kit's `corun-nr` unconfirmed class (`make_verdict`, `stats/verdict.py:123-127`).
+    The reader is `REGISTRY[test].fn(pop', params)` with the condition's params verbatim; the file is a `VerdictFile` with
+    `manifests` and `read_records` from the same load (`read/engine.py:281-284`); the cache-hit citation comes from the
+    unchanged legs (`stats/verdict.py:133`). It is self-checked with the kit's `self_check` (`read/engine.py:287-292`:
+    decide's own `check_params`, `check_identity_counts`, `bind_manifests`) and written with `write_verdict`
+    (`read/engine.py:295-308`) to `filtered/<COND>.verdict.json`, beside `filtered/<COND>.corun-nr.json` (the forced pairs
+    with every attempt's phase and verdict, the kit file's sha256, the filtered file's sha256). A condition whose reader
+    reads a `single`, `certs` or `artifact` population (V2-QB, V2-*, NCAPc, N1-*, REACH-*, VQP-*) has no pair to
+    force: its filtered file is the kit's file, asserted byte-equal. **decide is given exactly the `filtered/` directory's
+    verdict files, one per condition** (a second file for a condition is refused, `decide/engine.py:294-295`); the
+    certificate halt (V2-QB, M-10) reads the filtered V2-QB file.
+  - **(F2) N-CAP** (a precondition PRE consumes; its control reads E-A member-0 Q0-vs-QB rows, DECL:1733). `corun_nr.py`
+    writes `filtered/NCAP-POP.json`: the member-0 Q0-vs-QB pair classes of EA and EAN after the filter, the forced pairs,
+    and the sha256 of every cited manifest. `legs/n_cap.py` takes its Q0/QB population ONLY from that file; its
+    `hvb-external/1` ExternalResult (`store/precondition.py:79-84`) carries in `inputs` the file's path and sha256 and in
+    `values` the forced-pair count. n_cap.py refuses (rc 2) if `NCAP-POP.json` is absent, does not re-hash, or cites a
+    manifest whose live sha256 differs. decide reads the recorded precondition (`decide/engine.py:309-327`) and does not
+    inspect `inputs`, so this binding is n_cap.py's own check, rehearsed by (m2).
+  - **(F3) LAND** (M-15). The LAND round's LAND-ID verdict is produced by `corun_nr.py` on the LAND round's config, exactly as
+    (F1), with `self_check` against that round; `land_check.py` accepts only that filtered file and its `.corun-nr.json`,
+    and computes (b) and (d) of M-15 on the same filtered population.
+  - If any of these cannot be built as stated, or any self-check or mutation case fails: STOP, and a successor (unchanged).
+  - **Disclosed.** decide cannot tell a filtered file from a kit-read one; that it accepts the file proves the file's
+    provenance and params, not the filter's correctness. The filter's correctness rests on (m1)-(m6) and on the per-condition
+    `.corun-nr.json` record.
   - If the instrument cannot be built, or its mutation test fails: STOP, and a successor.
   - **Kit rider registered (C751-1):** classifier support for a co-run wall class (rider only; no re-pin now).
   - The rule is deterministic and fixed here, so no reading depends on a ruling taken after rows are seen.
@@ -386,9 +462,10 @@ STOP" (DECL:922-923).
   attempts that are I-21 re-runs under M-2:
   - uids whose planned-tier wall is a DIFF in at least one comparison;
   - in a one-arm population (G6), every wall;
+  - uids whose solo-phase wall after a pool error was re-run in the exclusive phase (A-7; ruling C752-N1);
   - plus the I-21 re-runs of the leg's runcells2 rows (G6's NLP5 `.row` tasks).
 
-  Each uid counts once.
+  Each uid counts once. Planned-tier outcomes are taken by the POOL-phase rule (Terms, M-2), never from the flag alone.
 - **Granularity (ruling C751-3).** D-8 says "per leg" (DECL:922), and a leg is one D-7 row: E-A has one cap over all six
   QPD arms, COMP one, STAB (including NUL) one, LAND its own (DECL:1736). D-14 step 10 lists E-A per arm (DECL:1708); where
   that listing reads otherwise, D-8 governs and the stricter per-leg reading is taken.
@@ -399,8 +476,12 @@ STOP" (DECL:922-923).
   - NUL, STAB → STAB;
   - COMP-QP, COMP-A..COMP-D → COMP;
   - N0-* → N0/N1;
+  - LAND (the LAND round's one kit leg, M-15) → LAND;
   - H5 → none (health cells; logged).
 - **More than 60 in one declared leg is STOP 9**, for a settler ruling (DECL:1309).
+- **LAND's cap is enforced (ruling C752-N4).** `journal_read.py budget` runs on the LAND round's store after the LAND leg and
+  before `land_check.py`, I-27 and CI (M-15, M-17 step 19). It is fail-closed: an unreadable journal, a missing leg, or more
+  than 60 qualifying re-runs on the LAND D-7 row is rc ≠ 0, STOP 9, and nothing after it runs.
 - **Logged, not counted:**
   - the kit's extra re-runs of CORUN-NR pairs (M-2), listed with leg, comparison, uid and both verdicts;
   - the solo attempts of replaced co-run errors (A-7), listed separately;
@@ -608,18 +689,18 @@ Not built here. Each is committed, listed in INSTRUMENTS.txt with its leg set, a
 |---|---|---|
 | `legs/freeze_write.py` (M-7) | the round; the LAND round | FREEZE.json (M-17 step 8) |
 | `legs/preflight_leg.sh` kit-leg table + FREEZE (M-7) + RUNNER (M-5) checks; runcells2 tables FREEZE check (M-9) | every governed leg | each leg |
-| `legs/corun_nr.py` (M-2: CORUN-NR filter over every decision input; mutation test) | every condition that is a decision input | the first `hvb read` of a decision input |
-| `legs/journal_read.py` (`walls` M-2, `budget` M-3, `errors` A-7, `cache` M-10) | every kit leg | the first kit leg (H5) |
+| `legs/corun_nr.py` (M-2: POOL-phase CORUN-NR filter; artifacts F1 standard conditions, F2 `NCAP-POP.json`, F3 LAND-ID; self-checks; mutation cases m1-m6) | every decision-input condition, N-CAP, LAND | the first `hvb read` of a decision input |
+| `legs/journal_read.py` (`walls` M-2, `budget` M-3 incl. the LAND run C752-N4, `errors` A-7, `cache` M-10) | every kit leg; LAND | the first kit leg (H5) |
 | `legs/mode_ea_check.py` (M-6; prints P4's column difference, A-2) | every corpus leg | P4/P13 into PREMISES-RESOLVED |
 | `legs/nlp5_lane_check.py` + its `runcells_qpd.sh` table (LANE-NLP5, A-6) | LANE-NLP5 | G6 |
 | `legs/g6_run.sh`, `legs/g6_input_check.py` (M-4), `legs/stabe_r4.py` (I-18) | G6 | G6 |
-| `legs/n_cap.py` (I-4 (a), (b), (d)) | N-CAP | N-CAP |
+| `legs/n_cap.py` (I-4 (a), (b), (d); population only from `filtered/NCAP-POP.json`, M-2 F2) | N-CAP | N-CAP |
 | `legs/reach_read.py` + `legs/reach/qpd-reach-diag-r2.patch` + `legs/reach/SITES.txt` (I-8) | N-CAP, N-R | the reach diag builds |
 | diag builds `Q0+reach-r2`, `QP+reach-r2` (corpus lane, M-11, A-8); canonical QP i19-lane build (A-8); `QP+pdiv6`, `QmA..QmD+pdiv6` (i19 lane) | N-CAP, N-R, EP | each diag's first row |
 | `legs/endpoint.py` + committed pdiv `cmp.py`, `qpflip.py`, `harm.py` (I-13; scratch sha256 a72f5291…, 39b03178…, bdda1d57…) | EP | EP |
 | `legs/vqp_qpd.py` + grid `legs/grid/qp_dump_grid.cpp` (I-14) | Q | Q |
 | `legs/srank_xcheck.py` (M-12) | STAB, NUL, COMP, EA | the first `hvb read` of a signed-rank condition |
-| `legs/ci_check.py` (I-17), `legs/land_check.py` (I-20, M-15), `legs/base_move_identity.sh` (I-27, A-1) | CI, LAND | LAND |
+| `legs/ci_check.py` (I-17), `legs/land_check.py` (I-20, M-15: (a)-(d), its own exact counter comparison incl. the 14 extras, C752-N3), `legs/base_move_identity.sh` (I-27, A-1) | CI, LAND | LAND |
 | `runcells_qpd.sh` tables: G6 NLP5, H5R, LANE-NLP5, reach, endpoint | G6, H5R, LANE-NLP5, N-CAP, N-R, EP | each leg |
 | `legs/gen_s1.py` (I-16) | GEN | none (GEN STOPPED, M-13) |
 
@@ -650,12 +731,28 @@ steps 20-21. LAND and CI are not in round.toml: they are never decide inputs (`p
 - **`hvb check`** of six placeholder renders, one per token, is rc 0 for each (`land/hvb-check-placeholder.log`). The
   placeholder landing sha is the shipping sha itself, i.e. D-2.5 case 1 with no test-only commit. The template, the table
   and the six render lines are in that log.
-- **`legs/land_check.py` (I-20, owed)** passes (rc 0) only if all of the following hold:
-  - (a) `hvb read` of LAND-ID is rc 0: the landing head equals the shipping arm under the kit identity rules (walls first;
-    exact outside `cell_id`, `wall_s`, `options_label`, `options_digest`; measures by R-MEASURE; per-corpus compared ≥ 1).
+- **Walls budget first (ruling C752-N4).** After the LAND leg and before anything below, `journal_read.py budget` reads the
+  LAND round's journal (M-3). More than 60 qualifying re-runs on the LAND D-7 row, or a reader failure, is STOP 9: `land_check.py`,
+  I-27 and CI do not run.
+- **`legs/land_check.py` (I-20, owed)** reads ONLY `corun_nr.py`'s filtered LAND-ID verdict and its `.corun-nr.json` (M-2
+  F3), and passes (rc 0) only if all of the following hold:
+  - (a) the filtered LAND-ID verdict is rc 0. **What the kit's identity rule compares (corrected, ruling C752-N3):** walls
+    first; results exact outside `cell_id`, `wall_s`, `options_label`, `options_digest`; measures by R-MEASURE; per-corpus
+    compared ≥ 1; and counters exact **except every counter either arm declares as an extra**, which the comparator drops
+    before comparing (`compare/identity.py:272-274`). Both LAND arms declare the 14 `qpd.*` counters as extras
+    (`land/round.toml.in:28`, `:36`), so (a) alone does NOT compare them; (d) does.
   - (b) the shipping arm's LAND-round member-0 rows equal its member-0 rows of round 2026-12-qpd-x (the final records of EA
-    and EAN), under the same rules.
+    and EAN), compared by `land_check.py` itself on the final records: status and every counter exact, including the 14
+    `qpd.*` extras; measures by R-MEASURE; residual-class columns by the calibrated near-ulp gate. Where either side's
+    planned-tier outcome (Terms) is `wall`, both must be `wall`, else it is a difference; such cells are listed.
   - (c) the D-2.5 case-2 rule (`NO-OBJECT-PROOF`) is kept.
+  - (d) **landing vs re-measured shipping, compared by `land_check.py` itself (ruling C752-N3):** for every pair that is
+    BOTH-REACHED in the filtered LAND population, the LAND arm's row equals the shipping arm's row exactly on status and on
+    every counter column of either side, **including all 14 `qpd.*` extra counters**; measures by R-MEASURE;
+    residual-class columns by the calibrated near-ulp gate. A column present on one side only is a difference.
+  - Rehearsal (before LAND's first row): a planted difference in one `qpd.*` counter between the two LAND arms, which the kit's
+    LAND-ID passes, must make `land_check.py` rc 1; a planted difference between the shipping arm's LAND row and its decision
+    row in one `qpd.*` counter must make it rc 1 under (b); plus mutation case (m3) of M-2.
 
   Otherwise rc 1: nothing ships (STOP 12).
 - **Condition of acceptance (ruling C751-5).** `land_check.py` (b) asserts EXACT equality of every counter and status between
@@ -663,7 +760,7 @@ steps 20-21. LAND and CI are not in round.toml: they are never decide inputs (`p
   R-MEASURE). Any mismatch is a STOP (STOP 12).
 - Disclosed: the shipping arm is re-measured in LAND (760 extra rows). The kit refuses non-baseline hits measured before a
   frozen round's freeze, so (b) ties the re-measured rows to the decision rows. That is stricter than the frozen comparison.
-- I-27 and CI run as declared. No row of the LAND round exists before the token, and nothing runs after a SETTLER token
+- I-27 and CI run as declared, after the walls budget and `land_check.py`. No row of the LAND round exists before the token, and nothing runs after a SETTLER token
   (DECL:1720-1721).
 
 ## M-16 The D-14 QB pilot: exact configuration (review S2)
@@ -696,7 +793,8 @@ Carries out D-14 (DECL:1741-1742). `pilot/round.toml` (committed; `hvb check` rc
 9. H5 and H5R, then RUNNER-NLP5 rc 0 (M-5). The LANE-NLP5 cross-lane check, recorded (A-6); false → the round stops (PRE
    false). Then G6: kit TRAIN/CAP plus I-25 NLP5 on the corpus-lane build, the view, `g6_input_check.py`, power.py,
    `gate-QPD/G6.md`, `hvb bind K`.
-10. ER, ERN, ERT, ERP, CERT-QB; `hvb read` V2-QB (false = STOP, M-10).
+10. ER, ERN, ERT, ERP, CERT-QB; `hvb read` V2-QB and its `corun_nr.py` pass-through (byte-equal, M-2 F1); false = STOP
+    (M-10).
 11. EA, EAN, EAT, PILOT, CERT (QPD arms).
 12. N-CAP (owed instruments, reach diag builds), then N0/N1.
 13. N-R.
@@ -704,8 +802,11 @@ Carries out D-14 (DECL:1741-1742). `pilot/round.toml` (committed; `hvb check` rc
 15. NUL, STAB.
 16. COMP-QP.
 17. EP.
-18. Readers (with M-2's walls check), `srank_xcheck.py`, the budget reader (M-3), decide.
-19. After `SHIP-*` only: M-15 (render, freeze, LAND, `land_check.py`), I-27 where D-2.5 case 2 applies, then CI.
+18. Readers (with M-2's walls check), `corun_nr.py` (the filtered artifacts, M-2 F1/F2; N-CAP's record is taken from
+    `NCAP-POP.json` at step 12, which therefore runs `corun_nr.py` on EA/EAN first), `srank_xcheck.py`, the budget reader
+    (M-3), decide on the `filtered/` verdict files only.
+19. After `SHIP-*` only: M-15 in this order: render, freeze, the LAND leg, the walls budget on LAND (`journal_read.py
+    budget`, > 60 = STOP 9), `corun_nr.py` on LAND-ID (F3), `land_check.py`, I-27 where D-2.5 case 2 applies, then CI.
 
 GEN is STOPPED (M-13).
 
@@ -739,8 +840,8 @@ other leg, every other condition's test and params, and the whole decision block
 
 | id | finding | resolved in |
 |---|---|---|
-| B1 | both-arm co-run walls became admissible through solo results | M-2: frozen classes from the journal; non-empty case by the owed filter `legs/corun_nr.py` (C751-1); M-14 row |
-| B2 | 60-cap per (arm, leg); both-arm re-runs counted | M-3: one cap per declared leg over the frozen re-run set; CORUN-NR re-runs logged, not counted (supersedes C748-3) |
+| B1 | both-arm co-run walls became admissible through solo results | M-2: frozen classes from the journal; non-empty case by the owed filter `legs/corun_nr.py` (C751-1); M-14 row. Re-review: co-run wall = POOL-phase wall only, pool-error→solo-wall→exclusive classified (Terms, A-7, M-2, M-3; C752-N1); filtered artifacts F1/F2/F3 are the sole inputs of decide, N-CAP and LAND, with self-checks and mutation cases m1-m6 (M-2; C752-N2) |
+| B2 | 60-cap per (arm, leg); both-arm re-runs counted | M-3: one cap per declared leg over the frozen re-run set; CORUN-NR re-runs logged, not counted (supersedes C748-3). Re-review: LAND's cap enforced by a fail-closed budget read after LAND, before `land_check.py`/I-27/CI (M-3, M-15, M-17 step 19; C752-N4) |
 | B3 | QB's STAB/NUL NLP5 rows are not its G6 rows | A-5 (substantive amendment, disclosed) |
 | B4 | certificates omitted the @t rows | M-10; round.toml CERT-QB and CERT `of_legs` (M-18) |
 | B5 | X-11 waived STOP 13 | A-1 (substantive amendment of the base-move rule; both commits verified CLAUDE.md-only) |
@@ -749,7 +850,7 @@ other leg, every other condition's test and params, and the whole decision block
 | B8 | P18 observation replaced by structural argument | A-3 (amendment: (i) i19 observation, (ii) rehearsal faults, (iii) real corpus-lane reproduced wall; no corpus normal-wall replacing row, disclosed) |
 | B9 | no FREEZE writer; absence not fail-closed | M-7 (writer + preflight refusal); M-14 rows |
 | B10 | records cannot be re-recorded in the old store | M-1 (fresh store `2026-12-qpd-x`, kit-verified), M-8 |
-| B11 | LAND round selectable after results | M-15 (template, substitution table, renderer committed; six `hvb check` rc 0) |
+| B11 | LAND round selectable after results | M-15 (template, substitution table, renderer committed; six `hvb check` rc 0). Re-review: the false "exact outside only…" claim corrected (the kit drops declared extras); `land_check.py` compares status and every counter incl. the 14 `qpd.*` itself, (b) and (d) (C752-N3); LAND-ID read through the filter (F3, C752-N2); walls budget (C752-N4) |
 | B12 | P14 branch (k) turned a STOP into RESOLVED | A-4 (amendment, disclosed as replacing frozen mixed → STOP) |
 | S1 | MODE called dump-only | M-6 (probe solves disclosed: the cell, the arms, names only) |
 | S2 | pilot config not committed | M-16; `pilot/round.toml` (`hvb check` rc 0, `pilot/hvb-check.log`) |
@@ -773,5 +874,17 @@ other leg, every other condition's test and params, and the whole decision block
 3. B2 granularity: one cap per D-7 row; D-8 governs over D-14's per-arm listing (M-3).
 4. A-1 path list gains `dep/` and `.gitmodules`; re-verified against origin/m8 (A-1).
 5. LAND re-measurement accepted, conditional on exact counter/status equality in `land_check.py` (M-15).
+
+## Rulings on the re-review (C752, 2026-12-03)
+
+The Codex scoped re-review of r2 (2026-12-03) left five blockers; the settler ruled each, and r3 folds them.
+
+| ruling | what | where |
+|---|---|---|
+| N1 | "co-run wall" = the POOL-phase wall transition only (`store/journal.py:149`), told from the solo wall (`:153`) by the Attempt's `phase`; pool-error→solo-wall→exclusive is not a co-run wall, never forces NOT-REACHED, its exclusive result governs and counts toward the cap | Terms; A-7; M-2 (outcome rule, `corun_nr.py`, mutation cases m4, m5); M-3 |
+| N2 | the filtered artifacts are the sole inputs of decide, the certificate reads and the LAND checks: F1 standard conditions, F2 `NCAP-POP.json` → N-CAP's ExternalResult, F3 LAND-ID; mechanism = decide's own validation functions (no kit change; kit-internal sentinels used, disclosed); mutation cases m1-m3, m6 | M-2 (contract); M-14; M-15; M-17 steps 10, 12, 18, 19 |
+| N3 | `land_check.py` itself compares landing vs re-measured shipping exactly on status and every counter incl. the 14 `qpd.*` extras, besides shipping vs decision rows; the "exact outside only…" claim corrected | M-15 (a), (b), (d); M-14 |
+| N4 | fail-closed walls-budget read after LAND, before `land_check.py`/I-27/CI; > 60 on the LAND D-7 row = STOP 9 | M-3; M-15; M-17 step 19 |
+| N5 | H0/P are the cross-lane controls; X1/X2 cross-lane equivalence untested (same corpus-lane binary), disclosed; "detects any cross-lane difference" removed; blindness re-argued; no build added | A-8 |
 
 No item is open.
