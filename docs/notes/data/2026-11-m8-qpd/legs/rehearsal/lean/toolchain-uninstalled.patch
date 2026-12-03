@@ -1,0 +1,7 @@
+diff --git a/proofs/lean/lean-toolchain b/proofs/lean/lean-toolchain
+index 00f8483..da0c68f 100644
+--- a/proofs/lean/lean-toolchain
++++ b/proofs/lean/lean-toolchain
+@@ -1 +1 @@
+-leanprover/lean4:v4.36.0
++leanprover/lean4:v4.99.0
