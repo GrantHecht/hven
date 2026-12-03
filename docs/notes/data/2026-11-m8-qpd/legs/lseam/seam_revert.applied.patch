@@ -1,0 +1,61 @@
+diff --git a/include/hven/detail/qp/walk/certificate_seam.h b/include/hven/detail/qp/walk/certificate_seam.h
+index bdc681d..eced658 100644
+--- a/include/hven/detail/qp/walk/certificate_seam.h
++++ b/include/hven/detail/qp/walk/certificate_seam.h
+@@ -219,18 +219,6 @@ inline void qp_post_repair_perturb(const QpProblem &qp, Vec &x, const QpOptions
+     ++S::fires;
+ }
+ 
+-/// QPD rider N4: THE ZERO-MOTION CAP's SIZE, overridden. Armed (`cap >= 0`), the walk's cap test
+-/// reads `cap` in place of the derived 2 (n + mi + repair re-releases) on this thread; the test
+-/// itself (`pt_events > cap` ends the solve kNumericalError, zero_motion_cap_hits) is the
+-/// production code. It exists because, after the cap was sized correctly, the cap is reached only
+-/// by rare QPs whose walks are build-sensitive, so the cap's ENDING of the solve (the Lean model's
+-/// cap premise) would otherwise have no fixture that holds in every build. Unarmed (-1) it does
+-/// nothing.
+-struct QpZeroMotionCapSeam {
+-    static inline thread_local Index cap = -1;
+-    static Index size(Index derived) { return cap >= 0 ? cap : derived; }
+-};
+-
+ } // namespace hven::detail::testing
+ 
+ #endif // HVEN_TESTING
+diff --git a/include/hven/detail/qp/walk/walk_trace.h b/include/hven/detail/qp/walk/walk_trace.h
+index a95b3ba..8b99e2d 100644
+--- a/include/hven/detail/qp/walk/walk_trace.h
++++ b/include/hven/detail/qp/walk/walk_trace.h
+@@ -1183,14 +1183,3 @@ inline void qp_walk_note_inertia(const hven::linear::InertiaEvidence &e, Index e
+ } // namespace hven::detail::testing
+ 
+ #endif // HVEN_TESTING
+-
+-// QPD rider N4: the zero-motion cap's SIZE in `walk_engine.cpp`'s cap test. Production: the
+-// derived size itself, `(derived)`, so the test is the production expression and the seam
+-// leaves no symbol. Under HVEN_TESTING: the per-thread override (certificate_seam.h). Defined
+-// outside the HVEN_TESTING block, after it, so no line above it moves (docs/testing.md).
+-#ifdef HVEN_TESTING
+-#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived)                                                     \
+-    ::hven::detail::testing::QpZeroMotionCapSeam::size(derived)
+-#else
+-#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived) (derived)
+-#endif
+diff --git a/src/qp/walk/walk_engine.cpp b/src/qp/walk/walk_engine.cpp
+index fe25fa4..1f6ee41 100644
+--- a/src/qp/walk/walk_engine.cpp
++++ b/src/qp/walk/walk_engine.cpp
+@@ -1008,11 +1008,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+         // re-entries at one iterate number at most 2 (n + mi + pt_repair_rereleases), the dead-end
+         // repair's re-releases being counted and budgeted; only a repeat release by a mechanism
+         // with no budget (the zero-multiplier probe's drop, the dependency check's removal) reaches
+-        // it. HVEN_QPD_ZERO_MOTION_CAP_SIZE is the identity in production and, under HVEN_TESTING,
+-        // the cap-size seam (walk_trace.h, docs/testing.md).
++        // it. (I-24 control: the seam reverted; the cap test is the production expression, its
++        // line layout kept so that no later line moves.)
+         if (eff_opts.independent_working_set &&
+             seen.pt_events >
+-                HVEN_QPD_ZERO_MOTION_CAP_SIZE(2 * (n + mi + seen.pt_repair_rereleases))) {
++                (2 * (n + mi + seen.pt_repair_rereleases))) {
+             ++counters.zero_motion_cap_hits;
+             status = QpStatus::kNumericalError;
+ #ifdef HVEN_TESTING
