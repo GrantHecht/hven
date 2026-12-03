@@ -1,0 +1,34 @@
+{
+ "format": "hvcheck-result/1",
+ "check": "pass-set",
+ "rc": 0,
+ "tokens": [],
+ "counts": {
+  "tests_total": 4332,
+  "required": 26,
+  "required_passed": 26,
+  "failed": 0
+ },
+ "table": {
+  "path": "/home/ghecht/Projects/hven/.claude/worktrees/hvcheck-m8/tools/hvcheck/tables/qpd-passset.toml",
+  "sha256": "79402bba3c1fbc4227d9f91754ee82bf88b2bc55a35ecb6f32e631af3ab4be6f"
+ },
+ "inputs": [
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/hvcheck-m8/tools/hvcheck/tables/qpd-passset.toml",
+   "sha256": "79402bba3c1fbc4227d9f91754ee82bf88b2bc55a35ecb6f32e631af3ab4be6f"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lbuild/res/ctest-release.xml",
+   "sha256": "ba700fb612fcc650d8d7dab700b10444e9a879699e12fc50fd55a4111fb975ca"
+  }
+ ],
+ "tool": {
+  "files": {
+   "tools/hvcheck/hvcheck.py": "638c509f41ef46bb0a706a7e4a6c94f01583f7f5"
+  }
+ },
+ "hven_sha": "2a54e2c34800333fcb7ff1caf358b6c169cd2c47",
+ "lines": [],
+ "utc": "2026-12-03T05:53:55Z"
+}
