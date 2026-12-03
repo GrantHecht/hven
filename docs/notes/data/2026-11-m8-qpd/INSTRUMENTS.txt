@@ -25,10 +25,13 @@
 #   L-MUT      | I-7 mutations                | 5f2fd35b93b01ac4cc796b44d192e3c59cd00bda legs/mut_verdict.py         | via legs/l_mut.sh -> hvcheck mutations -> hvb precondition record
 #   L-MUT      | I-7 wrapper                  | 63422b0469066caa627725a12157c2013f6311da legs/l_mut.sh               | box-lane step; records L-MUT
 #   L-LEAN     | I-23 Lean proofs             | 653e027fb7f0c067c8baeda3429f5702fd88ff14 legs/lean_check.sh          | lake build, sorry scan, axioms vs axioms.txt at H -> hvb-external/1 -> hvb precondition record
-#   L-SEAM     | I-24 object identity         | a8f3b970c6daf1c35a644216fadac831fb19d0e9 legs/seam_identity.sh       | builds H and H+SEAM_REVERT (Release, Debug, -ffile-prefix-map), then hvcheck object-identity
+#   L-SEAM     | I-24 object identity         | bf7658af9c633db8c49b75ad9dd076609ecfc7e5 legs/seam_identity.sh       | builds H and H+SEAM_REVERT (Release, Debug, -ffile-prefix-map), then hvcheck object-identity
 #              RE-WRITE (was 68503f848f21390aff7bca745741c32a22eea273, a comparator over two pre-built trees): the build half of I-24
 #              (SHA resolution with rc 2, the fixed seam reversal, the Release and Debug builds with -ffile-prefix-map) was missing.
 #              Allowed because L-SEAM has no rows; the comparator call (hvcheck object-identity, qpd-seam.toml, blobs above) is unchanged.
+#              FIX (was a8f3b970c, never recorded): it applied SEAM_REVERT with `git apply` inside a tree that lies within this
+#              repository's worktree, where git apply skips every path silently (rc 0), so its one run compared H against H. Now GNU
+#              patch -p1 (fails loudly), plus post-conditions: tree B names no seam identifier; a --patch must change tree A.
 #   arms       | D-2.2 defaults commits       | f0e427c777e2abf23a10192b83af67c85d7b7197 legs/make_arm_defaults.py   | pin event (done: --base 6399124ff --prefix qpd-arm-h6399124-)
 #
 # Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2

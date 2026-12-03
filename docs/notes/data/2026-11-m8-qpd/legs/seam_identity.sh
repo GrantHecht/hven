@@ -118,6 +118,11 @@ index fe25fa4..1f6ee41 100644
  #ifdef HVEN_TESTING
 PATCH
 }
+apply_in() {  # apply_in DIR < PATCH: GNU patch (never git apply: inside an enclosing repository it skips paths silently)
+  local d="$1" t; t=$(mktemp); cat > "$t"
+  ( cd "$d" && patch -p1 --dry-run --batch --forward -s < "$t" && patch -p1 --batch --forward -s --no-backup-if-mismatch < "$t" ); local rc=$?
+  rm -f "$t"; return $rc
+}
 build() {  # build TREE TYPE(release|debug)
   local t="$1" ty="$2" b="$1/build-$2"
   ( cd "$t/src" && cmake --preset "linux-clang-$ty" -B "$b" \
@@ -126,9 +131,17 @@ build() {  # build TREE TYPE(release|debug)
 }
 
 echo "TREE A = $full${patch:+ + --patch}"; extract "$work/A" || refuse INPUT "extracting tree A failed"
-if [ -n "$patch" ]; then ( cd "$work/A/src" && git apply --check "$patch" && git apply "$patch" ) || refuse INPUT "--patch does not apply at $full"; fi
+if [ -n "$patch" ]; then
+  pre=$(cd "$work/A/src" && find src include -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
+  apply_in "$work/A/src" < "$patch" || refuse INPUT "--patch does not apply at $full"
+  post=$(cd "$work/A/src" && find src include -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum)
+  [ "$pre" != "$post" ] || refuse INPUT "--patch changed nothing under src/ include/ of tree A"
+fi
 echo "TREE B = $full + SEAM_REVERT (sha256 $(seam_revert | sha256sum | cut -d' ' -f1))"; extract "$work/B" || refuse INPUT "extracting tree B failed"
-( cd "$work/B/src" && seam_revert | git apply --check && seam_revert | git apply ) || refuse REVERT "SEAM_REVERT does not apply at $full"
+seam_revert | apply_in "$work/B/src" || refuse REVERT "SEAM_REVERT does not apply at $full"
+left=$(grep -rlE 'QpZeroMotionCapSeam|HVEN_QPD_ZERO_MOTION_CAP_SIZE' "$work/B/src/src" "$work/B/src/include" || true)
+[ -z "$left" ] || refuse REVERT "tree B still names the seam after SEAM_REVERT: $left"
+echo "  tree B: no QpZeroMotionCapSeam / HVEN_QPD_ZERO_MOTION_CAP_SIZE under src/ include/"
 seam_revert > "$work/seam_revert.patch"
 for t in A B; do for ty in release debug; do
   echo "BUILD $t $ty"; build "$work/$t" "$ty" || refuse BUILD "tree $t $ty failed (logs $work/$t/$ty.{configure,build}.log)"
