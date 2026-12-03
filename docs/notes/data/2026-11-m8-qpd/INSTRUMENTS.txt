@@ -9,6 +9,17 @@
 #            HVB="<python> -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p5-qpd-f5a8437, <python> an interpreter holding the export's
 #            pyproject.toml dependencies (pydantic 2, numpy, scipy==1.18.1); used so far: $HVB_DATA/tmp/p5/venv/bin/python
 #            (3.13.12, scipy 1.18.1, numpy 2.5.5, pydantic 2.14.4).
+#            INTERPRETER PIN (settler ruling 2026-12-03; binding for every leg from G1-B on): <python> =
+#              $HVB_DATA/venvs/kit-p5/bin/python  (venv of /home/ghecht/miniconda3/bin/python3.13, sha256
+#              d33179fcaa27470df0da34dc1c1067a4fa67921a6f4b53559d5e29ee31ea3d81), Python 3.13.12, created from the export's
+#              pyproject.toml runtime dependencies only (pip install 'pydantic>=2,<3' numpy 'scipy==1.18.1'; hvb itself is NOT
+#              installed: it is imported from the export via PYTHONPATH).
+#              `pip freeze` = legs/interp/kit-p5.pip-freeze.txt, sha256 794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+#              (numpy 2.5.5, pydantic 2.14.4, pydantic_core 2.50.5, scipy 1.18.1, annotated-types 0.8.0, typing-inspection 0.4.5,
+#              typing_extensions 4.16.0). Every leg's shim verifies the live `pip freeze` sha256 and the version against this
+#              line before its first act and prints them on its STAMP line (the kit's own STAMP prints the version only).
+#              TMPDIR for every kit command: $HVB_DATA/tmp/<leg>. `hvb check` with this interpreter: rc 0
+#              (legs/interp/hvb-check-pinned.log). The earlier unpinned venv $HVB_DATA/tmp/p5/venv is retired.
 #            Builds (hvb build) run from a detached kit CHECKOUT at the same commit (an export holds no git objects), verified
 #            against this KIT-TREE; lanes are built from [build] lanes_tree = 4319ab1512e2de6dbc385eb964be182f0af4eb70 (F1).
 #            RE-PIN 2026-12-03 (was tag kit-p3-qpd-8d91377, commit 8d91377edd18732c5e4b7a0ce6b3df3af975113a, KIT-TREE
