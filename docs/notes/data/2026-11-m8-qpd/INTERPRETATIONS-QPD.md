@@ -79,3 +79,17 @@ need the solo rule).
   verified); every other kit call runs from the read-only export.
 - **I-27 -- D-13 case 41 (f) NOT-NARROW and (o) BINARIES-target refusal** are not object-identity behaviours; their
   coverage is `legs/base_move_identity.sh`, which is needed before LAND, not before L-MUT.
+
+## I-REPIN-P5 -- kit re-pin to kit-p5-qpd-f5a8437 (dated reading, 2026-12-03)
+
+The kit pin moves from kit-p3-qpd-8d91377 (KIT-TREE 1773dabce5943d62288f8206ba77ffe3775b4215) to kit-p5-qpd-f5a8437
+(hven-bench f5a8437, KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474) before G1-B, the first cache-using leg, because
+kit-p5 carries the cache-provenance fixes and cache entries must be re-derived from their source leg (rider 2, C733)
+before any cache-using leg. F2 and the I-1 entry above read with the new tag and commit in place of kit-p3 / 8d91377.
+round.toml is unchanged (`kit = "1.0.0"` holds for both), so config_sha256 is unchanged. The precondition records of
+L-BUILD (L-F1, L-F3), L-MUT, L-LEAN and L-SEAM were recorded under the old export and keep its KIT-TREE in their `kit`
+field; they are not re-taken or altered: a precondition record is a typed copy of an instrument output, reads no row and
+uses no cache, and `hvb decide` validates it by round id, config_sha256, kind, source hash and rc, none of which the
+re-pin moves (kit-p5's `precondition.value` is byte-identical to kit-p3's; read from the kit-p5 export, all five
+records evaluate true). At the re-pin `hvb cache stats` (kit-p5) reports governed=0, old-format=46, conflicts=0.
+

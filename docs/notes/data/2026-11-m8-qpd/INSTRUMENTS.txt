@@ -2,12 +2,21 @@
 # branch plus the tagged, read-only kit export it calls.  A shim, tool or kit tree that differs from this file is not the
 # declared instrument (D-13 case 14 / R-SELF).  Paths are relative to docs/notes/data/2026-11-m8-qpd/.
 #
-# KIT        tag kit-p3-qpd-8d91377 (hven-bench, branch kit-p3, commit 8d91377edd18732c5e4b7a0ce6b3df3af975113a), version 1.0.0, KIT-TREE 1773dabce5943d62288f8206ba77ffe3775b4215
-#            read-only export: $HVB_DATA/kits/kit-p3-qpd-8d91377/ (git archive of hvb corpora lanes sets pyproject.toml; KIT-TREE
+# KIT        tag kit-p5-qpd-f5a8437 (hven-bench, branch kit-p5, commit f5a8437ed823276dce699c231a950cca7f028af0; tag object 73b08802560527cdebf4a17c2f0b694d74b4bc62),
+#            version 1.0.0, KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474 (kit CI run 47054841115 green at f5a8437)
+#            read-only export: $HVB_DATA/kits/kit-p5-qpd-f5a8437/ (git archive of hvb corpora lanes sets pyproject.toml; KIT-TREE
 #            verified by hvb on every start).  Every `hvb` call of every leg runs from this export:
-#            HVB="python3 -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p3-qpd-8d91377.
-#            Builds (hvb build) run from the kit CHECKOUT at the same commit (an export holds no git objects); lanes are
-#            built from [build] lanes_tree = 4319ab1512e2de6dbc385eb964be182f0af4eb70 (F1).
+#            HVB="<python> -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p5-qpd-f5a8437, <python> an interpreter holding the export's
+#            pyproject.toml dependencies (pydantic 2, numpy, scipy==1.18.1); used so far: $HVB_DATA/tmp/p5/venv/bin/python
+#            (3.13.12, scipy 1.18.1, numpy 2.5.5, pydantic 2.14.4).
+#            Builds (hvb build) run from a detached kit CHECKOUT at the same commit (an export holds no git objects), verified
+#            against this KIT-TREE; lanes are built from [build] lanes_tree = 4319ab1512e2de6dbc385eb964be182f0af4eb70 (F1).
+#            RE-PIN 2026-12-03 (was tag kit-p3-qpd-8d91377, commit 8d91377edd18732c5e4b7a0ce6b3df3af975113a, KIT-TREE
+#            1773dabce5943d62288f8206ba77ffe3775b4215): kit-p5 carries the cache-provenance fixes; cache entries must be re-derived
+#            from their source leg (rider 2, C733) before any cache-using leg, and G1-B is the first. round.toml is unchanged
+#            (kit = "1.0.0" holds for both exports), so config_sha256 0294e434... is unchanged. The precondition records L-F1, L-F3
+#            (L-BUILD), L-MUT, L-LEAN and L-SEAM were taken under the OLD pin (their records carry KIT-TREE 1773dabc) and are not
+#            altered: a precondition record does not use the cache (INTERPRETATIONS-QPD I-REPIN-P5).
 # HVCHECK    hven branch hvcheck-m8 commit d3d0aef75f5fc913f9fb75ee2245bdd61f355739 (tools/hvcheck; lands on m8); HVCHECK_ROOT = a checkout at that commit
 #            RE-PIN (was 2a54e2c34800333fcb7ff1caf358b6c169cd2c47): d3d0aef75 adds only tests/test_hvcheck.py cases for D-13 case 41 (i) and (l)
 #            (CI run 47040825767 green, hvcheck-selftest success); hvcheck.py and the three tables are byte-identical (blobs below unchanged).
@@ -47,6 +56,11 @@
 # tail_guard, solved_count, identity, reach, endpoint_classes, qp_certificates, zero_counters (NCAPc, N1-*), row_identity
 # (LANE-NLP5)), hvb ingest (artifact legs NR, EP, Q, H5R), hvb precondition record, hvb bind (K from G6), hvb decide.
 #
-# Rehearsal of this round on this kit: legs/rehearsal/hvb-rehearse.json (hvb rehearse --problems-per-set 1, governed;
+# Rehearsal of this round on the OLD kit (kit-p3, KIT-TREE 1773dabc): legs/rehearsal/hvb-rehearse.json (hvb rehearse --problems-per-set 1, governed;
 # round raw sha256 e945bf44c509d9299f73a75795b372298f1070cbec0c8f6bcfc0ec279a24e5d1, kit tree as above):
 # 21 instruments x 123 faults = 2,583 cells, 2,583 pass, rc 0.  Synthetic, never evidence.
+# Rehearsal of this round on the PINNED kit (kit-p5, KIT-TREE d9b02673): legs/rehearsal/hvb-rehearse-p5.json (sha256
+# 12893d507ff4064551506db8fe40246dbb6c96b07854f23d54fb1b8fd8ab1a0b; log hvb-rehearse-p5.log): hvb rehearse --problems-per-set 1,
+# governed, round raw sha256 e945bf44..., config_sha256 0294e434...; 21 instruments x 123 faults = 2,583 cells, 2,583 pass, rc 0,
+# wall 3696 s, TMPDIR=$HVB_DATA/tmp/qpd-rehearse-p5 (two earlier attempts stopped on the environment, not the kit: system python3
+# without SciPy, and ENOSPC on the 16 GB /tmp tmpfs). Synthetic, never evidence. `hvb check` from this export: rc 0.
