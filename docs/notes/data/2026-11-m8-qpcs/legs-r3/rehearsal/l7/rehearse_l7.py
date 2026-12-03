@@ -59,6 +59,10 @@ def case(cid, argv, rc_exp, toks_exp, job=None, anchor=None, change=None, show=F
     if show or not ok:
         for ln in out.splitlines():
             print("  | " + ln)
+    else:  # every finding line, so each fault's cause is on the record
+        for t in sorted(toks):
+            for ln in toks[t]:
+                print("  | " + ln)
     fails += not ok
     print("CASE %s expected=%d/%s observed=%d/%s job=%s anchor=%s change=%s verdict=%s" % (
         cid, rc_exp, ",".join(sorted(toks_exp)) or "-", rc, ",".join(sorted(toks)) or "-", job or "-", anchor or "-",
