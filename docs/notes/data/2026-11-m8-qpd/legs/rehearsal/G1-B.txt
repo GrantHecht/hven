@@ -1,0 +1,17 @@
+# legs/rehearsal/G1-B.txt -- stage-2 rehearsal evidence of leg G1-B (DECLARATION-QPD D-3 stage 2 item 2; D-13 column M = I-19,
+# U = I-21, Z = I-25, AA = I-26; the I-3 core qpdcore.py is exercised by every one of them). Read by legs/preflight_leg.sh.
+# Instruments (blob, committed in): legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd 90b89fd89; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 90b89fd89;
+#   legs/wall_rerun.sh 004a8ed42202c43de012fe66b58d9a5d4dc00098 90b89fd89; legs/runcells_qpd.sh dee8685fcdb545d2bf36a68421a355a494883df9 6a2460789;
+#   legs/holdout_check.py b2e935598f031b4347557fa5307cdeaf0cd0fa41 b03c78745. Rehearsal stage-2 reference commit (R-PROV): b680384f2.
+# Provenance: host fedora, AMD Ryzen 7 5800X3D 8-Core Processor, clang version 22.1.8 (Fedora 22.1.8-4.fc44), interpreter
+#   $HVB_DATA/venvs/kit-p5 (Python 3.13.12, freeze 794c07d8...), kit export kit-p5-qpd-f5a8437 (KIT-TREE d9b02673); written 2026-12-03T17:27:23Z.
+# Results: I-19 68 cases (66 PASS, 0 FAIL, 2 OPEN: D-13 38(e) gate-agree measure pairs, I-19 rc 2 CONTROL-FORM, pending the
+#   settler's ruling on G1.2 strings vs D-6.1 R-MEASURE) + 3 equivalence checks PASS; I-25 27/27 PASS (real runs, every profile);
+#   I-21 9/9 PASS (prep 1 + exclusive 8, real re-runs); I-26 10/10 PASS (legs/i26/rehearse.log). Inputs committed before each run
+#   (legs/rehearsal/g1b/{gen_synth.py,cases_i19.py,run_i25.sh,run_i21.sh}, legs/rehearsal/holdout/); every input non-vacuity-checked.
+# Format: REHEARSED <path> <blob> <evidence> <sha256 of evidence> <PASS|OPEN|FAIL>
+REHEARSED legs/g1b_read.py 9813ab984fb5c45064a6f06aa3a34cb98ab503dd legs/rehearsal/g1b/I-19.txt 66d241ce8c16c00f41151a78fceb2cc2d8fcbf0fae058718054e9a564c9127f0 OPEN
+REHEARSED legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 legs/rehearsal/g1b/I-19.txt 66d241ce8c16c00f41151a78fceb2cc2d8fcbf0fae058718054e9a564c9127f0 PASS
+REHEARSED legs/wall_rerun.sh 004a8ed42202c43de012fe66b58d9a5d4dc00098 legs/rehearsal/g1b/I-21.txt 4a3aa5b43696f9d9ce577555a77c5f0c153d83445974ec2e897ac57f6e009238 PASS
+REHEARSED legs/runcells_qpd.sh dee8685fcdb545d2bf36a68421a355a494883df9 legs/rehearsal/g1b/I-25.txt 436b1b5c8eeee6902b267a4c6ccb4478780bbd89882f872539677b87a8591e3c PASS
+REHEARSED legs/holdout_check.py b2e935598f031b4347557fa5307cdeaf0cd0fa41 legs/i26/rehearse.log 696619b9b9e5aa096dc039927f0a5bd6e469dd17317e2d6280d02743604c1824 PASS

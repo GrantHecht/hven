@@ -1,0 +1,7 @@
+# legs/PREMISES-RESOLVED.txt -- DECLARATION-QPD D-5.1: premise, branch, evidence, health cells. A leg's instruments run only the
+# recorded branch (PREMISE-BRANCH otherwise). Read by legs/preflight_leg.sh. Lines are TAB-separated.
+P18	RESOLVED	branch=observed: i19 lane (runcells2 legs: G1-B; I-21 legs/wall_rerun.sh re-running through I-25)	evidence=legs/p18/ (corun/, rerun/, box-lane-corun.log, box-lane-rerun.log, p18-read.log = legs/qpdcore.py p18 rc 0)	cells=QB lane=i19 LAKES__default__H0 profile PROD-R: co-run (I-25 leg P18, lane 1, width 4, wall 1 s) walled at 1.2 s (runcells2 rc 124; empty .row given its echo lines by I-25); solo re-run under box-lane --exclusive at 1 s = REPRODUCED-WALL; at 3600 s = REPLACING (CELL_END, status numerical_error); both re-run rows pass R-SCHEMA, R-PIN, R-PROV, R-PROTO; each maps to exactly the co-run (QB, LAKES__default__H0, H0); co-run sub-run byte-unchanged (manifest d2b90333...)
+P18-corpus	UNRESOLVED	the corpus lane: its legs are kit legs (the kit's solo-confirm, not legs/wall_rerun.sh), so D-5.1's observation as written has no instrument there -- settler ruling requested (C739 follow-up); STOP for every corpus leg and G6 until resolved
+P4	UNRESOLVED	corpus-leg premise; not observed at G1-B's stage 2
+P13	UNRESOLVED	corpus-leg premise; not observed at G1-B's stage 2
+P14	UNRESOLVED	corpus-leg premise; not observed at G1-B's stage 2
