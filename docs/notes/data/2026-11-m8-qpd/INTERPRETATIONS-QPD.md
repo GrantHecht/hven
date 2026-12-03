@@ -105,3 +105,41 @@ blob equals the 846377366 blob and, where r4 names one, the r4-declared blob (PR
 tasks_nlp5_x.tsv a2508b8b; diaglines.py 97fbefdd per C739). No byte differs from the frozen source, so no frozen content
 changes; what changes is only that the files now live in this directory. `tools/diaglines.py` is imported by `band.py` and
 `calib_extra.py` (sys.path of their own directory) and is therefore in I-19's closure; INSTRUMENTS.txt lists it.
+
+## I-G1B-WALL -- the G1-B wall, a declaration gap (C739 ruling 4; recorded 2026-12-03)
+
+**Gap.** Neither DECLARATION-QPD (D-8, D-6.2 I-25) nor PREFREEZE-GATES-r4 r4-2 names the per-cell wall of the G1-B runcells2
+runs; `tools/runcells2.py` (blob 64f99796) takes it from `RUNCELLS_TIMEOUT` (default 3600 s) in whatever environment launches
+it. **Ruling C739-4:** G1-B uses the wall the original calibration run actually used. Evidence, read 2026-12-03 ~10:05 local:
+the G1 run of 2026-11-26 (`r6`, `r6R`, `r6S`; driver `hven/.claude/worktrees/qpd/.scratch/qpd/leg_g1.sh` under
+`chain_qpd.sh`) invoked the committed `tools/runcells2.py` three times without setting `RUNCELLS_TIMEOUT` (neither script
+mentions it), so the default 3600 s applied; its logs carry no `rc=124` (no cell walled); the earlier pdiv provisional run's
+runcells2 copy (`pdiv/.scratch/qpd/tools/runcells2.py`, blob 325905824) hard-codes `timeout 3600`. Both scratch directories
+were deleted by another process between ~10:05 and 10:25 the same morning, after they were read; this paragraph is the record
+of what they showed. **G1-B's wall is therefore 3600 s.** `legs/runcells_qpd.sh` (I-25) sets `RUNCELLS_TIMEOUT=3600` itself
+for leg G1-B and launches runcells2 under `env -i` with a declared environment (PATH, LC_ALL, HOME/TMPDIR under the sub-run,
+MKL_NUM_THREADS=1, OMP_NUM_THREADS=1, RUNCELLS_TIMEOUT, BOX_LANE_PHYS) plus the profile's HVEN_* values, so no caller
+variable reaches a cell; RUN.prov records `timeout_s`. A solo re-run (I-21) uses the same wall (D-8).
+
+## I-C739 -- how the C739 rulings were applied at stage 2 for G1-B (factual record)
+
+- **Ruling 1 (builders).** `qpd-diag-QB-pdiv6` = QB f02e11035 + `git am --keep-cr` of the six `legs/diag/pdiv-<n>-<commit>.patch`
+  (format-patch -1, D-2.4 order): commit 9400544ea7f3, tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (= the required tree); local,
+  never pushed. `hvb build` takes its lanes tree only from round.toml `[build]` (one tree per round) and builds round arms only,
+  so `legs/l_build.sh` gained `i19-declare` / `i19-diag`, which call the kit's own `hvb.data.builds.build_arm` from the detached
+  kit checkout at f5a8437 (KIT-TREE d9b02673 verified) with `lanes_tree` = hven-bench 56fa03f:lanes (2282ece2b): build_id,
+  recipe and library closure are the kit's computation, BUILD.json lands in `$HVB_DATA/builds/`, BINARIES.json is untouched, and
+  the records are `legs/lbuild/BINARIES-extra.txt` (QB lane=i19: build 41e9bd90f0a03ecf; QB+pdiv6: build 6b46c451c7f80aca).
+- **Ruling 3 (pre-flight artifacts).** `legs/TOPOLOGY.txt` (sysfs); health rows ACOPP30__default__H0 on QB lane=i19 (PROD-R)
+  and QB+pdiv6 (PDIV-DIAG) through I-25 leg PREFLIGHT (`legs/health/`); `legs/COLUMNS-QB-row.txt` (326 keys) and
+  `legs/diag/DIAG-COLUMNS.txt` derived from those rows by the commands in commit 358be3fab. The derived DIAG-COLUMNS equals the
+  D-2.4.1 closed list in set and order, so the frozen "byte copy" and the ruling's "derived from the health row" coincide.
+- **Ruling 5 (I-25).** runcells2.py (64f99796) was read before I-25 was written: it pins each solver child with `taskset -c <cpu>`
+  to one cpu of `BOX_LANE_PHYS` and runs at most one child per listed cpu; I-25 sets `BOX_LANE_PHYS` to `width` cpus on distinct
+  physical cores (TOPOLOGY.txt) whose SMT siblings lie inside the held lane (so they stay idle), and pins the runcells2 parent
+  (which only polls) to the same cpus. One runcells2 process per sub-run, one sub-run per profile (`<out>/<profile>/`).
+- **Ruling 6 (walled cells).** qpdcore `filtered_view` builds band.py's input: a reached cell's .diag (co-run, or the replacing
+  solo re-run's, journalled `REPLACE ...`), a walled cell's partial .diag excluded; `VIEW-diag.json` (task, source, sha256) is
+  recorded and its sha256 printed and written into I-19's JSON.
+- **Ruling 9.** G1-B reads no kit row cache. **Ruling 10.** Every shim prints INSTRUMENT/STAMP/INTERP (and KIT where it imports
+  the kit); the one bare kit call (l_build.sh's build_arm) is preceded by a logged `HVB-CALL` line.
