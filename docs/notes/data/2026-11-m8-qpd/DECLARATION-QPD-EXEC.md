@@ -1,6 +1,6 @@
 # DECLARATION-QPD-EXEC: the execution successor of DECLARATION-QPD (part I substantive amendments, part II mechanics)
 
-> **Status: DRAFT r3 for settler re-review, 2026-12-03 (r2 + the rulings C752 on the Codex re-review of r2). Not frozen; governs nothing yet.** It is frozen by one settler commit
+> **Status: FROZEN r3, 2026-12-03 -- frozen by settler ruling C753 at f1946d6ab + this commit (r3 = r2 + the rulings C752 on the Codex re-review of r2).** It is frozen by one settler commit
 > that sets this line to FROZEN, after which the steps of M-17 run in order. No row of any leg governed by this file exists,
 > and none may be produced under it before that commit.
 >
