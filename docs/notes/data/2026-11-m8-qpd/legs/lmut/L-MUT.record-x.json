@@ -1,0 +1,26 @@
+{
+ "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+ "counts": {
+  "equivalent": 1,
+  "killed": 61,
+  "mutants": 61,
+  "survivors": 0
+ },
+ "format": "hvb-precondition/1",
+ "kind": "mutations",
+ "kit": {
+  "tree": "d9b0267372d66188afd34e3b02fda32a05268474",
+  "version": "1.0.0"
+ },
+ "passed": true,
+ "precondition": "L-MUT",
+ "rc": 0,
+ "round_id": "2026-12-qpd-x",
+ "source": {
+  "format": "hvcheck-result/1",
+  "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-MUT.source.json",
+  "sha256": "09b3d53f84eec37e276cf3d32e42bb5f8833f32ddedec154f21c6396461f8016"
+ },
+ "utc": "2026-12-03T22:42:58Z",
+ "values": {}
+}
