@@ -1,0 +1,17 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py blob=6397c5bdde82d3ae9a28c3c783881eb913eb94be leg=L1
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T11:02:23Z qpcs-m8=63b840325bfdf25be16e3988e6e919a68e19d53b
+ERRCOUNT TRAIN-238 B8 errors=14 rows=238
+ERRCOUNT TRAIN-238 X8 errors=14 rows=238
+CORPUS TRAIN-238: cells=238 compared=238 NOT-REACHED=0 differences=0
+ERRCOUNT CAP-238-1 B8 errors=14 rows=238
+ERRCOUNT CAP-238-1 X8 errors=14 rows=238
+CORPUS CAP-238-1: cells=238 compared=238 NOT-REACHED=0 differences=0
+ERRCOUNT CAP-238-01 B8 errors=16 rows=238
+ERRCOUNT CAP-238-01 X8 errors=16 rows=238
+CORPUS CAP-238-01: cells=238 compared=238 NOT-REACHED=0 differences=0
+ERRCOUNT NLP-46 B8 errors=7 rows=46
+ERRCOUNT NLP-46 X8 errors=7 rows=46
+CORPUS NLP-46: cells=46 compared=36 NOT-REACHED=10 differences=0
+NOT-REACHED NLP-46 (dnf_wall on every arm, no counters row on any arm; compared on status/outcome only, NOT counted toward the pass): cutest/BIGBANK/hven-sqp/sqp-qn cutest/MSS2/hven-sqp/default cutest/MSS3/hven-sqp/default cutest/MSS3/hven-sqp/sqp-qn cutest/READING8/hven-sqp/default cutest/READING8/hven-sqp/sqp-qn cutest/TAX213322/hven-sqp/default cutest/TAX213322/hven-sqp/sqp-qn cutest/TAX53322/hven-sqp/default cutest/TAX53322/hven-sqp/sqp-qn
+TOTAL B8 vs X8: {'cells': 760, 'compared': 750, 'not_reached': 10}
+RESULT qpcs_compare_r3 rc=0 refusals=0 diffs=0 nonvac=0

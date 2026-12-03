@@ -1,0 +1,16 @@
+baseline (unmutated replay vs offline): 1116 dumps, 0 tier mismatches
+C1_stage2_removed    KILLED   tier-mismatches vs offline: 38 (baseline 0, newly mismatching 38, now matching 0); dumps changed vs baseline replay: 206  # stage 2 (the tested weights) removed
+    e.g. qpcs_150714_00009.txt, qpcs_150714_00010.txt, qpcs_150721_00001.txt, qpcs_150723_00001.txt, qpcs_150723_00003.txt, qpcs_150737_00008.txt
+    fields moved vs baseline replay: {'winning_class': 192, 'tie_class': 9, 'snapped_rows': 13, 'exact_floor_unpredicted': 5, 'exact_floor_class': 5, 'tier': 33, 'rounding_excused': 24, 'clean': 14, 'bucket': 11, 'bound_sign_flip': 9}
+C2_null_removed      KILLED   tier-mismatches vs offline: 0 (baseline 0, newly mismatching 0, now matching 0); dumps changed vs baseline replay: 27  # the null candidate (lambda*_U = 0) removed
+    fields moved vs baseline replay: {'winning_class': 19, 'tie_class': 8, 'snapped_rows': 4}
+C3_hard_factor_1     KILLED   tier-mismatches vs offline: 3 (baseline 0, newly mismatching 3, now matching 0); dumps changed vs baseline replay: 15  # the zero-magnitude weight factor 2^53 set to 1
+    e.g. qpcs_150723_00003.txt, qpcs_150945_00001.txt, qpcs_151323_00001.txt
+    fields moved vs baseline replay: {'winning_class': 12, 'snapped_rows': 6, 'tie_class': 2, 'exact_floor_unpredicted': 1, 'exact_floor_class': 1, 'tier': 2, 'bound_sign_flip': 2, 'rounding_excused': 2}
+C5_snap_removed      KILLED   tier-mismatches vs offline: 61 (baseline 0, newly mismatching 61, now matching 0); dumps changed vs baseline replay: 137  # the row snap removed (snap(lambda^) not built, iterates not read through)
+    e.g. qpcs_150626_00001.txt, qpcs_150633_00004.txt, qpcs_150633_00005.txt, qpcs_150633_00012.txt, qpcs_150633_00014.txt, qpcs_150633_00018.txt
+    fields moved vs baseline replay: {'tier': 60, 'winning_class': 75, 'bucket': 61, 'snapped_rows': 133, 'rounding_excused': 39, 'clean': 57, 'tie_class': 59, 'exact_floor_unpredicted': 1, 'exact_floor_class': 1, 'bound_sign_flip': 3}
+C4_refinement_0      SURVIVED tier-mismatches vs offline: 0 (baseline 0, newly mismatching 0, now matching 0); dumps changed vs baseline replay: 0  # refinement steps set to 0 (the first regularized solve only)
+    fields moved vs baseline replay: {}
+DIAG D1_strict_fp     tier-mismatches vs offline: 0 (baseline 0); dumps changed vs baseline replay: 25  # stationarity_witness.cpp compiled -fno-fast-math -ffp-contract=off
+summary: 5 mutants, 4 killed, 1 not killed ['C4_refinement_0']
