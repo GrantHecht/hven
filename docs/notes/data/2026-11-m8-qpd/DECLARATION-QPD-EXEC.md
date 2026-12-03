@@ -66,11 +66,14 @@ Amends D-8 (DECL:911-924), R-WALL (DECL:663-672), I-21 for kit legs (DECL:836-84
 - **Budget reader (owed, `legs/journal_read.py budget`).** From the journals of the kit legs it counts, per (arm,
   declared leg), the exclusive attempts that follow a `corun-ended-on-wall` flag. Kit leg -> declared leg: ER, ERN, ERT,
   ERP -> E-R; EA, EAN, EAT, PILOT -> E-A(arm); G6 -> G6; NUL, STAB -> STAB(arm); COMP-* -> COMP(arm); N0-* -> E-A(arm)
-  (their cells are cache hits of EA, X-10); H5 -> health (no budget). Every such re-run counts, both-arm walls included
-  (reading: the stricter count; PENDING confirmation, X-21 item 3). More than 60 for any (arm, declared leg) is STOP 9.
+  (their cells are cache hits of EA, X-10); H5 -> health (no budget). Every such re-run counts, **both-arm walls included**
+  (ruling C748-3). More than 60 for any (arm, declared leg) is STOP 9.
   Planned exclusive-tier cells (NLP-46 solo problems, PILOT-62) are not re-runs and are not counted.
-- The same reader prints every `corun-error` flag (a co-run error re-run alone, `hvb/store/journal.py:150`); how such a
-  replacement reads against R-ERR (DECL:647-662) is **PENDING RULING** (X-21 item 4).
+- **Co-run errors (ruling C748-4).** The kit re-runs a co-run `error` attempt (threw=1, non-zero exit, no fields) alone
+  (`hvb/store/journal.py:150`). A co-run error REPLACED by a reached solo attempt is **not** a STOP: under CLAUDE.md §7 a
+  deviation seen under a co-run is a candidate until reproduced alone. A solo-REPRODUCED error stays R-ERR rc 1 (DECL:647-662),
+  a STOP (D-12 rule 1). `legs/journal_read.py budget` lists every replaced co-run error (leg, arm, uid, both attempts'
+  verdicts and exit codes), and RESULTS discloses the list.
 
 ## X-3 G6's input view for power.py (G-3)
 
@@ -93,7 +96,7 @@ its first argument. The G6 rows now live in the kit store, so:
 - Both are rehearsed before any G6 row: D-13 cases 9, 21, 23, 37, 46 (G's cells) plus three view faults (a dropped row, a
   counter changed in the view, an extra row: each rc 2 `VIEW`).
 
-## X-4 NLP5 (G-4) — PART PENDING RULING
+## X-4 NLP5 (G-4; ruling C748-1)
 
 Amends r4-3 items 1, 4 (r4:76-104), F3 (INT, "pdiv NLP5 cells"), D-4 (DECL:363, 370-371).
 
@@ -101,7 +104,7 @@ Amends r4-3 items 1, 4 (r4:76-104), F3 (INT, "pdiv NLP5 cells"), D-4 (DECL:363, 
 a G6 table in `runcells_qpd.sh`); in STAB all arms including QB run NLP5 on the corpus lane gated by LANE-NLP5; QB's STAB
 NLP5 rows are disclosed as not being its G6 rows.
 
-**Finding that blocks "on the i19 lane" (2026-12-03, `legs/spike-g13/labelcheck.log`).** The frozen NLP5 task file
+**Finding that blocked "on the i19 lane" (2026-12-03, `legs/spike-g13/labelcheck.log`).** The frozen NLP5 task file
 `tools/tasks_nlp5_x.tsv` (blob a2508b8b) labels every task `…+ens_member=x<s>+x0_perturb_rel=3.552713678800501e-15+
 x0_perturb_seed=<s>`, budget_facts 250000. The i19 lane (lanes tree 2282ece2b, QB build 41e9bd90f0a03ecf) refuses that
 label: `--dump-options-only` exits 2, "'ens_member' is not an overridable hven-sqp key". The corpus lane (4319ab15, build
@@ -110,13 +113,26 @@ label: `--dump-options-only` exits 2, "'ens_member' is not an overridable hven-s
 `tools/runcells2.py` with the census labels plus the ens keys). The same refusal hits LANE-NLP5's runcells2 side H5R as
 F3 declares it ("runcells2 on the declared i19 lane", member x101) and F3's fallback (an i19 artifact leg).
 
-**Drafted regardless of the pending part** (true under every resolution): the edit removes `qpd-stabe-nlp@1` from the
-kit leg G6, so G6's kit cells are the 714 TRAIN/CAP cells × 41 = 29,274 and the 205 NLP5 rows reach power.py as `.row`
-files through I-25 (a G6 table in `runcells_qpd.sh`: run `g6`, profile PROD-R, width 4, wall 300 s, budget_facts from the
-task file; owed). STAB, NUL (QB and QBN) and the complement keep NLP5 on the corpus lane, read only after LANE-NLP5 is
-recorded rc 0 (X-19). Disclosure: QB's STAB/NUL NLP5 rows are kit rows, not its G6 `.row` rows.
-
-**Pending (X-21 item 1):** which lane binary I-25 runs for G6's NLP5 and for H5R.
+**Ruled (C748-1, option (a)).**
+- **G6's NLP5** (205 tasks, `tools/tasks_nlp5_x.tsv` unchanged) runs through I-25 on **QB's corpus-lane build 3eabb21723212e26**
+  (kit `BINARIES.json` QB; lane sha256 0fd3d30d…), which is the frozen G6.1 "R's ens lane" via runcells2. The edit removes
+  `qpd-stabe-nlp@1` from the kit leg G6, so G6's kit cells are the 714 TRAIN/CAP cells × 41 = 29,274, and the 205 NLP5
+  rows reach power.py as real `.row` files (owed: a G6 table in `runcells_qpd.sh` -- run `g6`, binary record for the
+  corpus-lane QB build, profile PROD-R, width 4, wall 300 s, budget_facts from the task file; walls re-run alone by I-21).
+- **H5R** (the runcells2 side of the kit condition LANE-NLP5) runs through I-25 on the same corpus-lane build at x101. The kit
+  condition is thereby runnable; it now checks the runcells2 path against the kit runner on one binary (round.toml's
+  condition text is unchanged).
+- **F3's i19 fallback is withdrawn** (it could not run: same refusal).
+- **LANE-NLP5 as declared (F3: i19 lane at x101) is unrunnable and is REPLACED (disclosed)** by an UNPERTURBED identity check:
+  the five NLP5 cells at H0 (their census labels, no `ens_member` / `x0_perturb_*` keys, budget_facts 250000, wall 300 s) run
+  through I-25 (profile PROD-R) on BOTH QB lane builds, i19 41e9bd90f0a03ecf and corpus 3eabb21723212e26, before G6. Compared
+  by the qpdcore `.row` rules (R-ERR, R-WALL first; every key exact except `hven_pin_sha`, which is equal by construction, and
+  measure keys by R-MEASURE). Any disagreement, a wall reproduced on one side only, or an rc ≠ 0 is a **STOP** (owed:
+  `legs/nlp5_lane_check.py` + the `runcells_qpd.sh` table, recorded as precondition `NLP5-LANE`). What it shows: the two
+  lanes agree on these five problems where both can run them; it does not test the perturbed members, which only the corpus
+  lane can run.
+- STAB, NUL (QB and QBN) and the complement keep NLP5 on the corpus lane, run only after LANE-NLP5 and NLP5-LANE are rc 0
+  (X-19). Disclosures: QB's STAB/NUL NLP5 rows are kit rows, not its G6 `.row` rows; LANE-NLP5's replacement as above.
 
 ## X-5 P14: a kit branch (G-5)
 
@@ -220,10 +236,12 @@ Not built here. Each is committed, listed in INSTRUMENTS.txt with its leg set an
 | `legs/gen_s1.py` (I-16) | GEN | — (GEN STOPPED, X-15) |
 | `legs/ci_check.py` (I-17), `legs/land_check.py` (I-20), `legs/base_move_identity.sh` (I-27) | CI, LAND | LAND |
 | diag builds: `Q0+reach-r2`, `QP+reach-r2` (corpus lane, X-13), `QP+pdiv6`, `QmA..QmD+pdiv6` (i19 lane) | N-CAP, N-R, EP | each diag's first row |
-| `legs/journal_read.py` (`budget` X-2, `cache` X-10) | every kit leg | the first kit leg (ER) |
+| `legs/journal_read.py` (`budget` X-2 incl. replaced co-run errors, `cache` X-10) | every kit leg | the first kit leg (ER) |
+| `legs/nlp5_lane_check.py` (NLP5-LANE, X-4) | G6 gate | G6 |
+| canonical QP i19-lane build (`l_build.sh i19-declare` QP; X-13) | N-R | N-R |
 | `legs/mode_ea_check.py` (X-6) | every corpus leg | FREEZE.json |
 | `legs/srank_xcheck.py` (X-14) | STAB, NUL, COMP, EA | the first `hvb read` of a signed-rank condition |
-| `runcells_qpd.sh` G6/H5R/reach/endpoint tables; `preflight_leg.sh` kit-leg table (X-9) | G6, H5R, N-CAP, N-R, EP | each leg |
+| `runcells_qpd.sh` G6/H5R/NLP5-LANE/reach/endpoint tables; `preflight_leg.sh` kit-leg table (X-9) | G6, H5R, NLP5-LANE, N-CAP, N-R, EP | each leg |
 
 ## X-13 Which lane each reach-r2 binary uses for corpus cells (G-13)
 
@@ -237,7 +255,13 @@ adds only harness-owned ensemble keys, RST-B overrides and `--print-x0`; no row 
 - `legs/ROW-MAP.txt` is derived from ONE health cell, ACOPP30__default__H0, run both ways on QB's corpus-lane build (I-25
   `.row` and the kit row); the spike shows the i19 lane's key list is the same, so the map does not depend on the lane.
 - The `pdiv6` binaries stay on the i19 lane (G1-B done; EP), as D-2.3 states.
-- N-R's 26 pdiv cells on `QP+reach-r2`: **PENDING RULING** (X-21 item 2).
+- **N-R's 26 pdiv cells (ruling C748-2, option (a)).** The corpus-lane `QP+reach-r2` build also runs the 26 pdiv cells × {H0,
+  P, X1, X2} (profiles `REACH-ON`, `REACH-ON-SEED-n`, `REACH-SEEDONLY-n`; the corpus lane accepts every i19 label, the lanes
+  diff being additive), and its pdiv reproduction control is the D-2.4 pdiv form against QP's canonical i19 rows (H0, P) and
+  the seed-only runs (X1, X2). The control itself detects any cross-lane difference: a failing control is VOID (rc 2), never
+  silent; the spike (one cell, byte-identical across lanes) is the reason to expect it to pass, not a substitute for it.
+  D-2.4's closed id list is unchanged (one `QP+reach-r2` record). This needs a canonical QP i19-lane build (`l_build.sh
+  i19-declare` for QP; owed).
 
 ## X-14 Signed-rank cross-check (G-14)
 
@@ -284,8 +308,8 @@ arm (G1-B reads QB `.row` files only), so no data is affected. P4 is resolved by
 
 1. Freeze this file (settler). 2. Re-record the six records; re-run `hvb rehearse` (X-8). 3. `hvb mode`; commit
 MODE.sha256; `mode_ea_check.py` rc 0; P4 and P13 into PREMISES-RESOLVED (X-6). 4. P18-corpus observations (X-1); P14 (k)
-(X-5). 5. FREEZE.json (X-7). 6. Owed G6 instruments, H5 + H5R + LANE-NLP5 rc 0 (once X-21 item 1 is ruled), G6 (kit
-TRAIN/CAP + I-25 NLP5), `gate-QPD/G6.md`, `hvb bind K`. 7. ER, ERN, ERT, ERP, CERT-QB; `hvb read` V2-QB (false =
+(X-5). 5. FREEZE.json (X-7). 6. Owed G6 instruments, NLP5-LANE rc 0, H5 + H5R + LANE-NLP5 rc 0 (X-4), G6 (kit
+TRAIN/CAP + I-25 NLP5 on the corpus-lane build), `gate-QPD/G6.md`, `hvb bind K`. 7. ER, ERN, ERT, ERP, CERT-QB; `hvb read` V2-QB (false =
 STOP, X-10). 8. EA, EAN, EAT, PILOT, CERT (QPD arms). 9. N-CAP (owed instruments, reach diag builds), N0/N1. 10. N-R. 11. Q. 12. NUL, STAB. 13. COMP-QP. 14. EP.
 15. Readers, `srank_xcheck.py`, decide. 16. After `SHIP-*`: X-16. The D-14 pilot (X-17) may run any time before G6.
 
@@ -299,15 +323,16 @@ unchanged) and `hvb render` regenerated `round-render.md`, both from KIT with th
 - before: config_sha256 `0294e4347a2cfec3e900cb50b9438ead84599d772a3d86815071adb3c1742921`, raw `e945bf44c509d9299f73a75795b372298f1070cbec0c8f6bcfc0ec279a24e5d1`
 - after: config_sha256 `0b5bc806bc45ddaa19d160ed149570ee698a83cd1ef053a76b64fadccaa2aa1d`, raw `821b579a83060b3a283787ce5387c1f3ffae9934af19179dd7ed6d5507abe5ff`
 
-## X-21 Items for settler ruling (not drafted as mechanics)
+## X-21 Settler rulings applied (ledger C748, 2026-12-03)
 
-1. **NLP5 lane (X-4).** The i19 lane refuses every frozen NLP5 label. Options: (a) G6's NLP5 and H5R run through I-25 on
-   QB's corpus-lane build (kit BINARIES.json build 3eabb217), which is the frozen G6.1 "R's ens lane" via runcells2; LANE-NLP5
-   then checks runcells2 against the kit runner on one binary, and F3's i19 fallback is withdrawn; (b) another choice.
-2. **N-R pdiv cells (X-13).** One `QP+reach-r2` id cannot carry two lanes (an ambiguous BINARIES key is rc 2, INT
-   I-RSELF-LEG item 2), yet N-R reads corpus cells (corpus harness) and pdiv cells (i19 harness, D-2.3). Options: (a) the
-   corpus-lane `QP+reach-r2` also runs the pdiv cells, controlled against QP's canonical i19 rows (cross-lane, on the spike's
-   evidence); (b) lane-qualified ids (a change to D-2.4's closed id list); (c) pdiv controls on corpus-lane QP rows.
-3. **Budget count (X-2).** Whether both-arm-wall re-runs count toward the 60 (drafted: yes, the stricter count).
-4. **Co-run errors (X-2).** The kit re-runs a co-run `error` attempt (threw=1, non-zero exit, no fields) alone and a reached
-   solo attempt replaces it; DECL's R-ERR makes a `threw=1` row rc 1. Whether a replaced co-run error is a STOP.
+1. **NLP5 lane: option (a)** (X-4). G6's NLP5 and H5R run through I-25 on QB's corpus-lane build 3eabb217 (frozen G6.1 "R's
+   ens lane"; the i19 lane rejects the frozen labels, `legs/spike-g13/labelcheck.log`). F3's i19 fallback withdrawn. LANE-NLP5
+   as declared (i19 at x101) is unrunnable; replaced, and disclosed, by the unperturbed H0 identity check NLP5-LANE of the five
+   NLP5 cells on both lane builds, before G6; any disagreement is a STOP.
+2. **N-R pdiv cells: option (a)** (X-13). The corpus-lane `QP+reach-r2` runs them, controlled against QP's i19 rows; a
+   cross-lane difference fails the control (VOID), never silently. D-2.4's id list unchanged.
+3. **D-8 budget** (X-2): re-runs of both-arm walls count toward the 60.
+4. **Co-run errors** (X-2): a co-run error replaced by a solo success is not a STOP (CLAUDE.md §7); a solo-reproduced error
+   stays R-ERR rc 1, a STOP. `journal_read.py` lists every replaced error; RESULTS discloses them.
+
+No item is open. The status stays DRAFT pending review.
