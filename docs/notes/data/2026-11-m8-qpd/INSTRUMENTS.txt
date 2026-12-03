@@ -41,7 +41,10 @@
 #
 # id    | declared instrument (D-6.2)   | shim blob (this branch)                    | runs
 #   L-F1, L-F3 | I-6 ctest pass-set           | f3c28efb101bd6f207fd7237d2265b6fd6ed9710 legs/ctest_passset_qpd.py   | via legs/l_build.sh F1|F3 -> hvcheck pass-set -> hvb precondition record
-#   L-BUILD    | I-1 build (kit)              | 13b8859df94c3289a1e104d00b733eb7637ede87 legs/l_build.sh             | hvb build (lanes from [build] lanes_tree), then the F1/F3 ctest steps
+#   L-BUILD    | I-1 build (kit)              | 11c13e7e9150ff04fa997da56f80019502823a05 legs/l_build.sh             | hvb build (lanes from [build] lanes_tree), then the F1/F3 ctest steps;
+#              i19-declare / i19-diag (C739 ruling 1): the kit's build_arm with lanes_tree = hven-bench 56fa03f:lanes (2282ece2b), records -> legs/lbuild/BINARIES-extra.txt
+#              EXTENDED (was 13b8859df94c3289a1e104d00b733eb7637ede87, the blob L-F1/L-F3 and the arms build ran under): the arms|F1|F3 branches are
+#              byte-identical in text; only the two i19 steps are added (ruling C739 1: `hvb build` takes no second lanes tree).
 #   L-MUT      | I-7 mutations                | 5f2fd35b93b01ac4cc796b44d192e3c59cd00bda legs/mut_verdict.py         | via legs/l_mut.sh -> hvcheck mutations -> hvb precondition record
 #   L-MUT      | I-7 wrapper                  | 63422b0469066caa627725a12157c2013f6311da legs/l_mut.sh               | box-lane step; records L-MUT
 #   L-LEAN     | I-23 Lean proofs             | 653e027fb7f0c067c8baeda3429f5702fd88ff14 legs/lean_check.sh          | lake build, sorry scan, axioms vs axioms.txt at H -> hvb-external/1 -> hvb precondition record
