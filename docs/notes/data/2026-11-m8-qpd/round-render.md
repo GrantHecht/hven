@@ -1,6 +1,6 @@
 # Round 2026-12-qpd
 
-tier T2; kit 1.0.0; config_sha256 `0294e4347a2cfec3e900cb50b9438ead84599d772a3d86815071adb3c1742921`; raw_sha256 `e945bf44c509d9299f73a75795b372298f1070cbec0c8f6bcfc0ec279a24e5d1`; baseline QB; wall rule solo-confirm; co-run width 4
+tier T2; kit 1.0.0; config_sha256 `0b5bc806bc45ddaa19d160ed149570ee698a83cd1ef053a76b64fadccaa2aa1d`; raw_sha256 `821b579a83060b3a283787ce5387c1f3ffae9934af19179dd7ed6d5507abe5ff`; baseline QB; wall rule solo-confirm; co-run width 4
 
 ## Arms
 
@@ -41,12 +41,17 @@ Excluded from every population (spike-touched cells (C638): run and reported on 
 
 | leg | kind | arms | corpora | members | planned cells | post-selection | role |
 |---|---|---|---|---|---|---|---|
+| ER | ensemble | QB | train-238@1, cap-238-1@1, cap-238-01@1 | train-238@1: x0 m0, x1..x5; cap-238-1@1: x0 m0, x1..x5; cap-238-01@1: x0 m0, x1..x5 | 4284 (co-run 4284, exclusive 0) |  | E-R TRAIN/CAP: QB alone, 4,284 cells (X-10) |
+| ERN | ensemble | QB | nlp-46@1 | nlp-46@1: x0 m0, x1..x2 | 138 (co-run 78, exclusive 60) |  | E-R NLP-46: QB alone, 138 cells (X-10) |
+| ERT | ensemble | QB | train-238@1 | train-238@1: tr t1..t5 | 1190 (co-run 1190, exclusive 0) |  | E-R @t: QB alone, t1..t5 (X-10; REPORTED) |
+| ERP | ensemble | QB | pilot-62@1 | pilot-62@1: x0 m0, x1..x5 | 372 (co-run 0, exclusive 372) |  | E-R PILOT-62: QB alone (X-10; V2 only) |
+| CERT-QB | certificates | QB | of ER, ERN, ERP |  | at run time |  |  |
 | EA | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | train-238@1, cap-238-1@1, cap-238-01@1 | train-238@1: x0 m0, x1..x5; cap-238-1@1: x0 m0, x1..x5; cap-238-01@1: x0 m0, x1..x5 | 29988 (co-run 29988, exclusive 0) |  | E-R / E-A TRAIN/CAP: 4,284 cells per arm |
 | EAN | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | nlp-46@1 | nlp-46@1: x0 m0, x1..x2 | 966 (co-run 546, exclusive 420) |  | E-R / E-A NLP-46, its own ensemble: 138 cells per arm (EA + EAN = 4,422) |
 | EAT | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | train-238@1 | train-238@1: tr t1..t5 | 8330 (co-run 8330, exclusive 0) |  | E-A @t: trust_region_initial t1..t5 (REPORTED) |
 | PILOT | ensemble | QB, Q0, QP, QmA, QmB, QmC, QmD | pilot-62@1 | pilot-62@1: x0 m0, x1..x5 | 2604 (co-run 0, exclusive 2604) |  | PILOT-62 (V2 only) |
-| CERT | certificates | QB, Q0, QP, QmA, QmB, QmC, QmD | of EA, EAN, PILOT |  | at run time |  |  |
-| G6 | ensemble | QB | train-238@1, cap-238-1@1, cap-238-01@1, qpd-stabe-nlp@1 | train-238@1: x0 x101..x141; cap-238-1@1: x0 x101..x141; cap-238-01@1: x0 x101..x141; qpd-stabe-nlp@1: x0 x101..x141 | 29479 (co-run 29397, exclusive 82) |  | G6: QB x101..x141 (29,479 cells) |
+| CERT | certificates | Q0, QP, QmA, QmB, QmC, QmD | of EA, EAN, PILOT |  | at run time |  |  |
+| G6 | ensemble | QB | train-238@1, cap-238-1@1, cap-238-01@1 | train-238@1: x0 x101..x141; cap-238-1@1: x0 x101..x141; cap-238-01@1: x0 x101..x141 | 29274 (co-run 29274, exclusive 0) |  | G6: QB x101..x141 on TRAIN/CAP (29,274 kit cells); the 5 NLP5 cells x 41 (205 .row files) reach power.py as .row files through I-25 (lane: X-4, pending ruling) |
 | NUL | ensemble | QB, QBN | qpd-stabe-train@1, qpd-stabe-cap1@1, qpd-stabe-cap01@1, qpd-stabe-nlp@1 | qpd-stabe-train@1: x0 x101..x100+K; qpd-stabe-cap1@1: x0 x101..x100+K; qpd-stabe-cap01@1: x0 x101..x100+K; qpd-stabe-nlp@1: x0 x101..x100+K; QBN runs x0 x201..x200+K | 15252 (co-run 15088, exclusive 164) at K=41 (bound later) |  | NULL: QB x101..x100+K vs QB' x201..x200+K |
 | STAB | ensemble | QB, QP, QmA, QmB, QmC, QmD | qpd-stabe-train@1, qpd-stabe-cap1@1, qpd-stabe-cap01@1, qpd-stabe-nlp@1 | qpd-stabe-train@1: x0 x101..x100+K; qpd-stabe-cap1@1: x0 x101..x100+K; qpd-stabe-cap01@1: x0 x101..x100+K; qpd-stabe-nlp@1: x0 x101..x100+K | 45756 (co-run 45264, exclusive 492) at K=41 (bound later) |  | STAB-E at K |
 | COMP-QP | ensemble | QB, QP | qpd-comp-train@1, qpd-comp-cap1@1, qpd-comp-cap01@1 | qpd-comp-train@1: x0 x101..x100+K; qpd-comp-cap1@1: x0 x101..x100+K; qpd-comp-cap01@1: x0 x101..x100+K | 43706 (co-run 43706, exclusive 0) at K=41 (bound later) |  | complement at K (QP first; runs before decide) |
@@ -69,11 +74,15 @@ Excluded from every population (spike-touched cells (C638): run and reported on 
 
 | leg | QB | QBN | Q0 | QP | QmA | QmB | QmC | QmD | total |
 |---|---|---|---|---|---|---|---|---|---|
+| ER | 4,284 |  |  |  |  |  |  |  | 4,284 |
+| ERN | 138 |  |  |  |  |  |  |  | 138 |
+| ERT | 1,190 |  |  |  |  |  |  |  | 1,190 |
+| ERP | 372 |  |  |  |  |  |  |  | 372 |
 | EA | 4,284 |  | 4,284 | 4,284 | 4,284 | 4,284 | 4,284 | 4,284 | 29,988 |
 | EAN | 138 |  | 138 | 138 | 138 | 138 | 138 | 138 | 966 |
 | EAT | 1,190 |  | 1,190 | 1,190 | 1,190 | 1,190 | 1,190 | 1,190 | 8,330 |
 | PILOT | 372 |  | 372 | 372 | 372 | 372 | 372 | 372 | 2,604 |
-| G6 | 29,479 |  |  |  |  |  |  |  | 29,479 |
+| G6 | 29,274 |  |  |  |  |  |  |  | 29,274 |
 | NUL | 186·K | 186·K |  |  |  |  |  |  | 372·K |
 | STAB | 186·K |  |  | 186·K | 186·K | 186·K | 186·K | 186·K | 1,116·K |
 | COMP-QP | 533·K |  |  | 533·K |  |  |  |  | 1,066·K |
@@ -87,7 +96,7 @@ Excluded from every population (spike-touched cells (C638): run and reported on 
 | N0-C |  |  | 760 |  |  |  | 760 |  | 1,520 |
 | N0-D |  |  | 760 |  |  |  |  | 760 | 1,520 |
 | H5 | 5 |  |  |  |  |  |  |  | 5 |
-| total | 35,468 + 3,037·K | 186·K | 9,784 | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 78,972 + 6,818·K |
+| total | 41,247 + 3,037·K | 186·K | 9,784 | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 6,744 + 719·K | 84,751 + 6,818·K |
 
 Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 
@@ -96,7 +105,7 @@ Bound later: K from precondition G6, grid [11, 16, 21, 26, 31, 36, 41]
 | condition | test | legs | claim | alpha | hypothesis | min population | params |
 |---|---|---|---|---|---|---|---|
 | NULL | signed_rank | NUL | guard |  |  | 1 | {"alpha":0.05,"alternative":"two_sided","arm":"QBN","baseline":"QB","endpoint":"stability_D","expect":"no_reject","unit":"problem"} |
-| V2-QB | certificates | CERT |  |  |  | 1 | {"arms":["QB"]} |
+| V2-QB | certificates | CERT-QB |  |  |  | 1 | {"arms":["QB"]} |
 | S1rlTC-QP | robust_loss | EA |  |  |  | 1 | {"arm":"QP","arm_max":"3/6","base_min":"5/6","baseline":"QB","readings":["strict","acceptable"]} |
 | S1spTC-QP | sum_p | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB","readings":["strict","acceptable"],"slack":0.5} |
 | S2TC-QP | geomean_ratio | EA |  |  |  | 1 | {"arm":"QP","baseline":"QB","currencies":["LA","EV"],"max":1.05,"same_solution":1e-06} |
@@ -344,12 +353,17 @@ Procedure serial-gatekeeping, family alpha 0.05; gate I-QP.
 
 | leg | kind | cells | co-run | exclusive | co-run lane-h at cap | exclusive h at cap | by tier/arm |
 |---|---|---|---|---|---|---|---|
+| ER | ensemble | 4284 | 4284 | 0 | 89.25 | 0.00 | corun/QB=4284 |
+| ERN | ensemble | 138 | 78 | 60 | 1.62 | 5.00 | corun/QB=78 exclusive/QB=60 |
+| ERT | ensemble | 1190 | 1190 | 0 | 24.79 | 0.00 | corun/QB=1190 |
+| ERP | ensemble | 372 | 0 | 372 | 0.00 | 93.00 | exclusive/QB=372 |
+| CERT-QB | certificates |  |  |  |  |  | planned at run time from ER, ERN, ERP |
 | EA | ensemble | 29988 | 29988 | 0 | 624.75 | 0.00 | corun/Q0=4284 corun/QB=4284 corun/QP=4284 corun/QmA=4284 corun/QmB=4284 corun/QmC=4284 corun/QmD=4284 |
 | EAN | ensemble | 966 | 546 | 420 | 11.38 | 35.00 | corun/Q0=78 corun/QB=78 corun/QP=78 corun/QmA=78 corun/QmB=78 corun/QmC=78 corun/QmD=78 exclusive/Q0=60 exclusive/QB=60 exclusive/QP=60 exclusive/QmA=60 exclusive/QmB=60 exclusive/QmC=60 exclusive/QmD=60 |
 | EAT | ensemble | 8330 | 8330 | 0 | 173.54 | 0.00 | corun/Q0=1190 corun/QB=1190 corun/QP=1190 corun/QmA=1190 corun/QmB=1190 corun/QmC=1190 corun/QmD=1190 |
 | PILOT | ensemble | 2604 | 0 | 2604 | 0.00 | 651.00 | exclusive/Q0=372 exclusive/QB=372 exclusive/QP=372 exclusive/QmA=372 exclusive/QmB=372 exclusive/QmC=372 exclusive/QmD=372 |
 | CERT | certificates |  |  |  |  |  | planned at run time from EA, EAN, PILOT |
-| G6 | ensemble | 29479 | 29397 | 82 | 612.44 | 6.83 | corun/QB=29397 exclusive/QB=82 |
+| G6 | ensemble | 29274 | 29274 | 0 | 609.88 | 0.00 | corun/QB=29274 |
 | NUL | ensemble | 15252 | 15088 | 164 | 314.33 | 13.67 | corun/QB=7544 corun/QBN=7544 exclusive/QB=82 exclusive/QBN=82 (bound later: costed at K=max(grid)=41) |
 | STAB | ensemble | 45756 | 45264 | 492 | 943.00 | 41.00 | corun/QB=7544 corun/QP=7544 corun/QmA=7544 corun/QmB=7544 corun/QmC=7544 corun/QmD=7544 exclusive/QB=82 exclusive/QP=82 exclusive/QmA=82 exclusive/QmB=82 exclusive/QmC=82 exclusive/QmD=82 (bound later: costed at K=max(grid)=41) |
 | COMP-QP | ensemble | 43706 | 43706 | 0 | 910.54 | 0.00 | corun/QB=21853 corun/QP=21853 (bound later: costed at K=max(grid)=41) |

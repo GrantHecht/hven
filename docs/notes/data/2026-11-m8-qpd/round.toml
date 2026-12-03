@@ -7,6 +7,11 @@
 # legs/make_arm_defaults.py --base H --prefix qpd-arm-h6399124- made one defaults commit per band arm on a LOCAL branch
 # (never pushed): QP = primary 8eb8bb2c0efc, QmA = m-r1a 0eca6700300f, QmB = m-r1b a67c6d2bad84, QmC = m-r1c bc7c77ca11c4,
 # QmD = m-r1d b0694e3b49a1, each parent H, each diff only its `degeneracy_*` default lines (D-2.2).
+#
+# EXECUTION SUCCESSOR (DECLARATION-QPD-EXEC.md, this directory; settler rulings on the 18 audit gaps, 2026-12-03): one batched
+# edit, mechanics only -- the QB-only legs ER, ERN, ERT, ERP and CERT-QB run first and EA/EAN/EAT/PILOT take QB from governed
+# cache hits (X-10); CERT covers the six QPD arms and V2-QB reads CERT-QB (X-10); G6's NLP5 cells leave the kit leg G6 and run
+# as frozen through I-25 on the i19 lane (X-4).  No arm, corpus, member set, bar, alpha, K rule or decision row changes.
 
 [round]
 id = "2026-12-qpd"
@@ -182,6 +187,46 @@ instrument = "legs/g6_run.sh"
 nonvac = ["members"]
 
 # ================================================================ legs (D-7)
+# X-10 (DECLARATION-QPD-EXEC): E-R, QB alone, before any QPD-arm row; V2-QB is read on CERT-QB before any QPD-arm row, which
+# keeps D-7's "a false certificate on any QB row is a STOP" (baseline_false is declarative; the kit enforces nothing from it).
+# The QPD-arm legs below list QB too: those QB cells are governed cache hits of these legs.
+[[leg]]
+id = "ER"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
+role = "E-R TRAIN/CAP: QB alone, 4,284 cells (X-10)"
+
+[[leg]]
+id = "ERN"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["nlp-46@1"]
+role = "E-R NLP-46: QB alone, 138 cells (X-10)"
+
+[[leg]]
+id = "ERT"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["train-238@1"]
+members = {kind = "tr", seeds = "1..5"}
+role = "E-R @t: QB alone, t1..t5 (X-10; REPORTED)"
+
+[[leg]]
+id = "ERP"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["pilot-62@1"]
+role = "E-R PILOT-62: QB alone (X-10; V2 only)"
+
+[[leg]]
+id = "CERT-QB"
+kind = "certificates"
+arms = ["QB"]
+of_legs = ["ER", "ERN", "ERP"]
+baseline_false = "STOP"
+arm_false = "FAIL"
+
 [[leg]]
 id = "EA"
 kind = "ensemble"
@@ -214,7 +259,7 @@ role = "PILOT-62 (V2 only)"
 [[leg]]
 id = "CERT"
 kind = "certificates"
-arms = ["QB", "Q0", "QP", "QmA", "QmB", "QmC", "QmD"]
+arms = ["Q0", "QP", "QmA", "QmB", "QmC", "QmD"]    # X-10: QB's certificates are CERT-QB's
 of_legs = ["EA", "EAN", "PILOT"]
 baseline_false = "STOP"
 arm_false = "FAIL"
@@ -223,9 +268,9 @@ arm_false = "FAIL"
 id = "G6"
 kind = "ensemble"
 arms = ["QB"]
-corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "qpd-stabe-nlp@1"]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
 members = {kind = "x0", seeds = "101..141"}
-role = "G6: QB x101..x141 (29,479 cells)"
+role = "G6: QB x101..x141 on TRAIN/CAP (29,274 kit cells); the 5 NLP5 cells x 41 (205 .row files) reach power.py as .row files through I-25 (lane: X-4, pending ruling)"
 
 [[leg]]
 id = "NUL"
@@ -383,7 +428,7 @@ params = {baseline = "QB", arm = "QBN", endpoint = "stability_D", unit = "proble
 [[condition]]
 id = "V2-QB"
 test = "certificates"
-legs = ["CERT"]
+legs = ["CERT-QB"]    # X-10
 params = {arms = ["QB"]}
 
 # ---- QP

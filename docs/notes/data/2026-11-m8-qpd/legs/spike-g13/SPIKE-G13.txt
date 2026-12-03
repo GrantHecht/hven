@@ -1,0 +1,40 @@
+SPIKE-G13 -- do the i19 lane and the corpus lane print the same .row column set for the same hven source? (audit gap G-13;
+settler ruling 2026-12-03; input to DECLARATION-QPD-EXEC.md section X-13)
+
+Question. The ROW-MAP rule (INTERPRETATIONS-QPD I-ROWMAP; DECLARATION-QPD D-2.4) maps runcells2 .row keys bijectively onto
+canonical kit columns. The reach-r2 diagnostic rows are .row files; the canonical rows they are compared against come from the
+corpus lane. If the two lanes trees print different column sets for the same hven source, the lane of each diagnostic binary
+changes the map. The declared ROW-MAP derivation names no health cell, so the ruling's default cell is used:
+ACOPP30__default__H0 (member 0, no seed, label `default`).
+
+Binaries (both existing builds, nothing rebuilt), same hven source QB = f02e11035d117c17a76fcf4528cff4e2acaa4e6a:
+  i19 lane    build 41e9bd90f0a03ecf  lane_src 2282ece2b66d77f5ce0ad656c4fe413fb5f7d41f (hven-bench 56fa03f:lanes)
+              lane sha256 9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc (legs/lbuild/BINARIES-extra.txt)
+  corpus lane build 3eabb21723212e26  lane_src 4319ab1512e2de6dbc385eb964be182f0af4eb70 (hven-bench e80654847:lanes, F1)
+              lane sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 ($HVB_DATA/stores/2026-12-qpd/BINARIES.json QB)
+  identical lib_closure_sha256 7fee999e..., recipe release-seqmkl-pm-1:447b4e28..., compiler clang 22.1.8.
+
+Procedure (spike.sh, this directory): the committed tools/runcells2.py (blob 64f99796) runs the one task under `box-lane`
+(lane 0, cpus 0-3, 2026-12-03T21:25:00Z..21:25:02Z, co-run lane hold, not exclusive: no wall-clock is read), environment
+built by `env -i` (PATH, LC_ALL=C, HOME/TMPDIR, BOX_LANE_PHYS, RUNCELLS_TIMEOUT=600, HVEN_PDIV_LOG= HVEN_PDIV_VEC=: the PROD-R
+profile spelling), interpreter $HVB_DATA/venvs/kit-p5/bin/python -I. Four runs: each binary from each harness checkout as cwd
+(i19 = hven-bench-qpdr-i19 @56fa03f, corpus = hven-bench-qpc @e80654847), so that a cwd effect cannot hide a lane effect.
+Ungoverned spike rows: health-class, never read by any leg, not a corpus-leg or G6 row.
+
+Result (rc 0 for all four; spike.log):
+  .row sha256, all four runs:                    29680952ef9ee2b5f32dcc3ef32293997537116222c865950f17f23f765e6bae
+  the committed G1-B preflight health row        29680952ef9ee2b5f32dcc3ef32293997537116222c865950f17f23f765e6bae
+    (legs/health/QB/PROD-R/ACOPP30__default__H0.row, i19 lane, 2026-12-03T15:20Z)
+  key list (in order) sha256, all four:          e7b9abfe066df181991ee9248feb0c0025242b398c96eb101adf9341a15e9983
+  328 lines each: CELL_BEGIN, the 326 keys of legs/COLUMNS-QB-row.txt in its order, CELL_END.
+  => THE PRINTED COLUMN SETS ARE EQUAL (same keys, same order); on this cell every value is byte-identical too.
+
+Structural corroboration (lanes-2282ece2b-to-4319ab15.diff, `git diff` of the two lanes trees in hven-bench): one file,
+hven/hven_bench_cell.cpp, +135/-2. It adds (1) the harness-owned ensemble label keys ens_member, x0_perturb_rel, x0_perturb_seed
+and the start-point perturbation they drive (with no perturbation keys the start point is source.x0(), as before); (2) the
+RST-B option overrides, compiled in only where hven has the field; (3) a --print-x0 mode that prints X0 lines and returns before
+any solve. No row writer, counter list or printed key changes; the only new printf is under --print-x0.
+
+What this does and does not show. It shows that the printed .row key set is a property of the hven source, not of the lanes tree,
+for these two trees; and it shows value identity on one member-0 cell only. It does not show value identity on other cells, and
+the i19 lane refuses the ensemble label keys (members x1.. of the corpus legs exist only on the corpus lane).
