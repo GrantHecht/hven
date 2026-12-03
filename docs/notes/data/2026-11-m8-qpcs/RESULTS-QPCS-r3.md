@@ -573,3 +573,109 @@ c4f21015de4b8c253fa8834d013d9fbd6f04e9a851a5ad929bc4448822a88235  runner-logs/se
 7ceb5173ed98e1bdda124da8aa7a61c61b8f46d8d76fd43181984ce5422da88f  runner-logs/sensq-RD8ON.log
 17d239e2b25f81ad4ef8eb79ae662db3cb3cf4e56cf02134f99a8b503b321d33  runner-logs/sensq-X8.log
 ```
+
+## 9. Addendum, 2026-12-03: reading 20, L5, L7 stage 2
+
+Added after sections 0-8 were written. Nothing above is changed: the sha256 values in sections 7 and 8 are those of the files when this
+file was first committed. Since then, `INTERPRETATIONS-r4.md` (now 46300b67db5595b1494913d2179575846bc9c540030cf7d4cf39ff0e7c19f073)
+gained reading 20, and `legs-r3/INSTRUMENTS.txt` (now d758f69c8777ae28fdd4d7c86cb1c212f9b8adc1a9927581e84fba1f83d8a2d6) gained the L7
+line. Every number below is [offline].
+
+### 9.1 Reading 20 (owner ruling: the L5 deferral recorded and lifted)
+
+`INTERPRETATIONS-r4.md` reading 20 (commit 6792d4f35) records the deferral's reason (the `chain_r3.sh` header and commit 7e315db91). It
+records the consequence: the landing's wall cost was unmeasured. It also records the owner ruling of 2026-12-03: L5 runs as declared,
+before the landing PR, informational and with no bar, because runtime neutrality is proven, not presumed. Section 5 item 1 is answered
+by it. Reading 20 also states the limit of what L5 can show. RD8 and RD8ON are one binary, and both run the scaffolding's folds, so the
+ratio RD8ON/RD8 prices the **option-on reading only**. The default-off scaffolding's cost against m8 (RD8 against B8) is not declared by
+L5, `qpcs_l5_report.py` refuses that pair, and it remains **unmeasured**. It is a ruling item.
+
+### 9.2 L5 (r3-4 row L5, r3-4.9): ran
+
+- **Preflight.** `preflight_leg.sh L5` returned rc 0 before the leg (`gate-r3/L5/preflight-pre.txt`) and after it
+  (`preflight-post.txt`). The L5 instruments are unchanged (stage 2 at 77d8d29e3).
+- **Cells.** `l5_cells_r3.py` on the L3 store gave rc 0 and **n = 28** (`gate-r3/L5/cells.txt`, `L5-cells.txt`). The list is non-empty,
+  so STOP 12's L5 clause was exercised and did not fire.
+- **How it ran (PROCESS-ATTESTED, r3-10).** The new runner `runner-r3/l5_r3.{sh,py}` (commit 74f11fb1b, rehearsal
+  `runner-r3/rehearsal-l5_r3.txt`) runs the harness's own planner and legs (`i19_run.py`, exclusive phase), cut to the 28 listed cells.
+  Each base-label leg and each SENS-Q arm took its own `box-lane --exclusive`, so the box was released between every step. One slice
+  per arm:
+  - Slice 1, RD8, 15:21:55-15:57:43 EST. NLP-46 legs acquired 15:21:55 and 15:36:15; SENS-Q acquired 15:53:44 after waiting for
+    other work.
+  - Slice 2, RD8ON, 15:57:50-16:29:02. Legs acquired 16:02:54 and 16:12:18; SENS-Q acquired 16:25:02.
+
+  Both slices were inside the 60-90 min bound. The logs are `gate-r3/L5/slice1-RD8.log` and `slice2-RD8ON.log`. Every row is
+  `run.mode: serial`, the stage-2 value, which the report checked (RUNMODE).
+- **SENS-Q.** 134 rows per arm, 0 CELL_FAIL. `sensq_r3.sh` was changed only to admit the `store-l5` root. The report reads no SENS-Q
+  wall (r3-4.9; reading 8), so **no SENS-Q wall figure exists or is quoted**.
+- **Outcomes (not a bar; counter identity is L3's).** On both arms the same 10 cells did not end optimal, with equal statuses and
+  iteration counts: 6 `error` (YORKNET default and sqp-qn, numerical_error; ACOPR118, STEENBRC and STEENBRG sqp-qn, stalled; STEENBRB
+  sqp-qn, numerical_error) and 4 `dnf_budget` (ACOPR57, NET3, STEENBRD and STEENBRE sqp-qn, max_iter). No cell walled. No void row and
+  no solver exception occurred, so the report's R-ERR passed.
+- **Report.** `qpcs_l5_report.py` returned rc 0 (`gate-r3/L5/report.txt`, blob d64bf196). The store it read is committed under
+  `gate-r3/L5/store-l5/` (a byte-identical copy; `gate-r3/L5/SHA256SUMS`).
+
+**L5 informational table** (the report's own rows; serial `box-lane --exclusive`, MKL_NUM_THREADS=1, one solve per arm per cell, no
+repeat; wall_s in seconds; informational only, no bar, never compared with a co-run timing):
+
+| cell (NLP-46, hven-sqp) | RD8 wall_s | RD8ON wall_s | ratio RD8ON/RD8 |
+|---|---|---|---|
+| ACOPP118 default | 42.3314 | 42.483 | 1.0036 |
+| ACOPP118 sqp-qn | 6.01614 | 6.20157 | 1.0308 |
+| ACOPP57 default | 0.079608 | 0.0819161 | 1.0290 |
+| ACOPP57 sqp-qn | 0.165462 | 0.164377 | 0.9934 |
+| ACOPR118 default | 49.3115 | 49.4477 | 1.0028 |
+| ACOPR118 sqp-qn | 179.175 | 179.162 | 0.9999 |
+| ACOPR57 default | 2.01281 | 2.03766 | 1.0123 |
+| ACOPR57 sqp-qn | 9.75394 | 9.99436 | 1.0246 |
+| BRITGAS default | 180.604 | 181.048 | 1.0025 |
+| DALLASM sqp-qn | 8.90392 | 8.97401 | 1.0079 |
+| NET3 default | 79.0622 | 80.2993 | 1.0156 |
+| NET3 sqp-qn | 78.0654 | 83.7954 | 1.0734 |
+| SAWPATH sqp-qn | 165.825 | 168.161 | 1.0141 |
+| SMBANK default | 0.11158 | 0.114945 | 1.0302 |
+| SMBANK sqp-qn | 4.05684 | 4.14086 | 1.0207 |
+| STEENBRB default | 25.2416 | 25.2744 | 1.0013 |
+| STEENBRB sqp-qn | 19.2292 | 19.2147 | 0.9993 |
+| STEENBRC default | 43.5326 | 43.4902 | 0.9990 |
+| STEENBRC sqp-qn | 48.5007 | 48.5026 | 1.0000 |
+| STEENBRD default | 26.9419 | 26.9692 | 1.0010 |
+| STEENBRD sqp-qn | 30.8564 | 31.4679 | 1.0198 |
+| STEENBRE default | 32.0204 | 32.0224 | 1.0001 |
+| STEENBRE sqp-qn | 44.0988 | 44.6098 | 1.0116 |
+| STEENBRG default | 39.785 | 40.4242 | 1.0161 |
+| STEENBRG sqp-qn | 44.2731 | 44.3516 | 1.0018 |
+| YORKNET default | 39.2311 | 39.413 | 1.0046 |
+| YORKNET sqp-qn | 113.154 | 113.294 | 1.0012 |
+| ZAMB2-8 default | 0.266486 | 0.274525 | 1.0302 |
+
+Read as what it is: 28 single-sample ratios, from 0.9934 to 1.0734, which price the option-on reading against the option-off run of
+the same binary. One sample per cell gives no noise estimate, so no cell's ratio is called a cost or a gain, and no aggregate is
+claimed. **The default-off landing's per-solve cost against m8 is not measured by this table** (section 9.1).
+
+### 9.3 L7 stage 2: complete
+
+- `legs-r3/l7_check.py` (blob d25f56da9346d415ac1d74f88429b4dff7afc1b0) was committed at f06f80c63, before its rehearsal.
+- Its inputs (04b664021, driver update b676832ea) are two real run JSONs and 16 variants derived from them. The variants are generated
+  deterministically, and each one's planted change is checked against the passing base.
+- The evidence `legs-r3/rehearsal-L7.txt` (9ef442784) has **30 cases PASS, 0 FAIL**. They cover r3-8 case 34 (JOB-FAIL, JOB-MISSING,
+  JOB-CANCELLED, JOB-UNDECLARED, SHA), case 35 (R-SELF on an altered blob, a missing line, a duplicated line, an unresolvable commit, a
+  malformed line, a missing file and the wrong leg; and `preflight_leg.sh` INSTR-MISSING), and every other rc class of r3-4.11
+  (JOB-DUPLICATE; JOB-NOT-SUCCESS for skipped, timed_out, null and still running; PARSE in seven forms; rc 2 outranking rc 1).
+- Two positive controls pass: the real dispatch run, and an undeclared `cancelled` job, which is not a finding.
+- The `INSTRUMENTS.txt` L7 line was added at a2892ab7d. `preflight_leg.sh L7` now returns rc 0, and every other leg's preflight still
+  returns rc 0. Section 5 item 3 is answered.
+- **Found while building the rehearsal.** `ci.yml` runs `linux-clang-coverage` only when `github.event_name != 'pull_request'`. A real
+  pull_request run at 191b6d310 (46347873200) shows that job `skipped`, and `l7_check.py` reads it as rc 1, JOB-NOT-SUCCESS (rehearsal
+  case x0). So a PR-event run cannot meet the L7 bar, whatever the code does. A `workflow_dispatch` run at the same SHA (46341112851)
+  runs all four jobs and reads rc 0.
+
+### 9.4 L7 verdict
+
+Pending the landing PR's CI; see section 9.5 when present.
+
+### 9.5 Provenance (this addendum)
+
+clang version 22.1.8 (Fedora 22.1.8-4.fc44); python 3.13.12; git 2.56.1. Host `fedora`, AMD Ryzen 7 5800X3D (8 physical cores),
+Linux 7.2.12-200.fc44.x86_64. L5 2026-12-03T20:21:55Z to 21:29:07Z (report). Arms as in section 6 (RD8/RD8ON 5466e5367, harness
+903675bc4). qpcs-m8 a2892ab7d when the report ran.
