@@ -8,7 +8,12 @@
 #            HVB="python3 -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p3-qpd-8d91377.
 #            Builds (hvb build) run from the kit CHECKOUT at the same commit (an export holds no git objects); lanes are
 #            built from [build] lanes_tree = 4319ab1512e2de6dbc385eb964be182f0af4eb70 (F1).
-# HVCHECK    hven branch hvcheck-m8 commit 2a54e2c34800333fcb7ff1caf358b6c169cd2c47 (tools/hvcheck; lands on m8); HVCHECK_ROOT = a checkout at that commit
+# HVCHECK    hven branch hvcheck-m8 commit d3d0aef75f5fc913f9fb75ee2245bdd61f355739 (tools/hvcheck; lands on m8); HVCHECK_ROOT = a checkout at that commit
+#            RE-PIN (was 2a54e2c34800333fcb7ff1caf358b6c169cd2c47): d3d0aef75 adds only tests/test_hvcheck.py cases for D-13 case 41 (i) and (l)
+#            (CI run 47040825767 green, hvcheck-selftest success); hvcheck.py and the three tables are byte-identical (blobs below unchanged).
+#            Allowed because L-MUT, L-SEAM and every later leg have no rows yet. L-BUILD (L-F1, L-F3, 2026-12-03) ran against 2a54e2c34 with the
+#            SAME four blobs, so its recorded results stand; its instrument blobs (ctest_passset_qpd.py, l_build.sh) are unchanged.
+#            41 (f) NOT-NARROW and (o) BINARIES-target refusal are not object-identity behaviours; they belong to I-27 legs/base_move_identity.sh (not yet written).
 #            tools/hvcheck/hvcheck.py                 638c509f41ef46bb0a706a7e4a6c94f01583f7f5
 #            tools/hvcheck/tables/qpd-passset.toml     7d1e3a6d0af9b90a5104debfd610228a4705fac8
 #            tools/hvcheck/tables/qpd-mutations.toml   ca1bf8475b4ccd8f91f9b67bcf113cd8427ae377
