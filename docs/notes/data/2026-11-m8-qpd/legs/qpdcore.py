@@ -879,7 +879,8 @@ def _cli(argv):
     q.add_argument("--root", required=True); q.add_argument("--rerun-root", required=True); q.add_argument("--stage2", required=True)
     q.add_argument("--corun", required=True); q.add_argument("--normal-wall", type=int, default=3600)
     rs = sp.add_parser("rself")
-    rs.add_argument("--rel", required=True); rs.add_argument("--path", required=True); rs.add_argument("--leg", required=True)
+    rs.add_argument("--rel", required=True); rs.add_argument("--path", required=True)
+    rs.add_argument("--leg", default="")          # absent or empty: self_check refuses with its own R-SELF line (rehearsal noleg)
     a = ap.parse_args(argv)
     if a.cmd == "rself":                 # the shell shims' R-SELF (their first check); no kit import, no INTERP here
         core = git_blob(os.path.abspath(__file__))

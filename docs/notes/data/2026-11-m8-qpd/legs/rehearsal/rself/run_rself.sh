@@ -101,7 +101,7 @@ pfpre() { local d=$1 tag=$2
 P0=$(wt pfctl); pfg1b "$P0"; commit "$P0"; pfpre "$P0" pfctl
 pre pfctl-one-declare "[ \$(grep -cP '^declare\\tarm=QB\\tlane=i19\\t' $P0/legs/lbuild/BINARIES-extra.txt) = 1 ]"
 case_ pfctl "$P0" legs/preflight_leg.sh G1-B 1 - "^SUMMARY leg G1-B failing checks: [1-9][0-9]* refusals: 0" "^REFUSE "
-P1=$(wt pfdup); pfg1b "$P1"; x="$P1/legs/lbuild/BINARIES-extra.txt"; grep -P '^declare\tarm=QB\tlane=i19\t' "$x" >> "$x"; commit "$P1"; pfpre "$P1" pfdup
+P1=$(wt pfdup); pfg1b "$P1"; x="$P1/legs/lbuild/BINARIES-extra.txt"; dl=$(grep -P '^declare\tarm=QB\tlane=i19\t' "$x"); printf '%s\n' "$dl" >> "$x"; commit "$P1"   # (run 1: grep x >> x is refused by grep); pfpre "$P1" pfdup
 pre pfdup-two-declare "[ \$(grep -cP '^declare\\tarm=QB\\tlane=i19\\t' $x) = 2 ]"
 case_ pfdup "$P1" legs/preflight_leg.sh G1-B 2 PIN-INPUT "^REFUSE BINARIES declare arm=QB lane=i19 line count 2 \(need 1\): an ambiguous pin input"
 P2=$(wt pfdel); pfg1b "$P2"; x2="$P2/legs/lbuild/BINARIES-extra.txt"; sed -i '/^declare\t/d' "$x2"; commit "$P2"; pfpre "$P2" pfdel
