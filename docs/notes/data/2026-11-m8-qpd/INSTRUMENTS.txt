@@ -56,6 +56,9 @@
 #              repository's worktree, where git apply skips every path silently (rc 0), so its one run compared H against H. Now GNU
 #              patch -p1 (fails loudly), plus post-conditions: tree B names no seam identifier; a --patch must change tree A.
 #   G1-B ff.   | I-26 HOLDOUT check (kit-backed: hvb.schema.split + hvb.guard.holdout on the harness pins; harness split.py --verify and holdout_guard.py d15c06df run too) | b2e935598f031b4347557fa5307cdeaf0cd0fa41 legs/holdout_check.py | via I-25, I-2, R-NAMES; rehearsal legs/rehearsal/holdout/ (cases 14, 16, 36, NONVAC)
+#   G1-B ff.   | I-25 runcells2 wrapper       | dee8685fcdb545d2bf36a68421a355a494883df9 legs/runcells_qpd.sh       | box-lane step (never nests); legs G1-B, PREFLIGHT, P18, REHEARSAL at this blob; tools/runcells2.py 64f99796, roster tools/tasks_pdiv26.tsv d214416a
+#   G1-B ff.   | records (data, not code)     | d0b5f2e4d812130e63fd0560b6e1ebf9d871e901 legs/lbuild/BINARIES-extra.txt | QB lane=i19 declare (build 41e9bd90f0a03ecf) + QB+pdiv6 diag (build 6b46c451c7f80aca), written by l_build.sh i19-*
+#   G1-B ff.   | topology (data)              | bd1eb72a791004b80188f9a10bc177f1c539d7c6 legs/TOPOLOGY.txt          | sysfs, R-PROTO core-map rule
 #   arms       | D-2.2 defaults commits       | f0e427c777e2abf23a10192b83af67c85d7b7197 legs/make_arm_defaults.py   | pin event (done: --base 6399124ff --prefix qpd-arm-h6399124-)
 #
 # Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2
