@@ -2,6 +2,17 @@
 # branch plus the tagged, read-only kit export it calls.  A shim, tool or kit tree that differs from this file is not the
 # declared instrument (D-13 case 14 / R-SELF).  Paths are relative to docs/notes/data/2026-11-m8-qpd/.
 #
+# LEG-SCOPED LINES (settler ruling 2026-12-03, INTERPRETATIONS-QPD I-RSELF-LEG).  An instrument line carries `<blob> <path>` and
+# exactly one `legs={L1,L2,...}` token: the legs that path serves AT THAT BLOB.  R-SELF for (path, leg) takes every line naming
+# the path, refuses one without exactly one legs={} token, and needs exactly one line whose leg set contains the leg, carrying
+# the file's blob (implemented once, legs/qpdcore.py self_check; rc 2 R-SELF on none, two or more, or another blob).  A new blob
+# of a path gets its own line with its own leg set, so an earlier leg stays pinned to its blob.  G1-B's lines are scoped to
+# {G1-B, P18, PREFLIGHT, REHEARSAL}; the closed L-* legs' lines to their own legs.  Shims at blobs older than the leg-scoped
+# R-SELF count every line naming their path (and ignore legs={}): the L-* shims still find exactly one line each; the five G1-B
+# paths that now have a second (leg-scoped) line -- qpdcore.py, holdout_check.py, runcells_qpd.sh, wall_rerun.sh,
+# preflight_leg.sh, and g1b_read.py through qpdcore -- reproduce G1-B against G1-B's own stage-2 commit (ba62a0e01 /
+# cb18bc97b), whose INSTRUMENTS.txt is unchanged in git.
+#
 # KIT        tag kit-p5-qpd-f5a8437 (hven-bench, branch kit-p5, commit f5a8437ed823276dce699c231a950cca7f028af0; tag object 73b08802560527cdebf4a17c2f0b694d74b4bc62),
 #            version 1.0.0, KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474 (kit CI run 47054841115 green at f5a8437)
 #            read-only export: $HVB_DATA/kits/kit-p5-qpd-f5a8437/ (git archive of hvb corpora lanes sets pyproject.toml; KIT-TREE
@@ -40,37 +51,48 @@
 #            tools/hvcheck/tables/qpd-seam.toml        2e108c5ecec23a8ebdd9b8e89781de24121469b6
 #
 # id    | declared instrument (D-6.2)   | shim blob (this branch)                    | runs
-#   L-F1, L-F3 | I-6 ctest pass-set           | f3c28efb101bd6f207fd7237d2265b6fd6ed9710 legs/ctest_passset_qpd.py   | via legs/l_build.sh F1|F3 -> hvcheck pass-set -> hvb precondition record
-#   L-BUILD    | I-1 build (kit)              | 11c13e7e9150ff04fa997da56f80019502823a05 legs/l_build.sh             | hvb build (lanes from [build] lanes_tree), then the F1/F3 ctest steps;
+#   L-F1, L-F3 | I-6 ctest pass-set           | f3c28efb101bd6f207fd7237d2265b6fd6ed9710 legs/ctest_passset_qpd.py legs={L-BUILD,L-F1,L-F3}   | via legs/l_build.sh F1|F3 -> hvcheck pass-set -> hvb precondition record
+#   L-BUILD    | I-1 build (kit)              | 11c13e7e9150ff04fa997da56f80019502823a05 legs/l_build.sh legs={L-BUILD}             | hvb build (lanes from [build] lanes_tree), then the F1/F3 ctest steps;
 #              i19-declare / i19-diag (C739 ruling 1): the kit's build_arm with lanes_tree = hven-bench 56fa03f:lanes (2282ece2b), records -> legs/lbuild/BINARIES-extra.txt
 #              EXTENDED (was 13b8859df94c3289a1e104d00b733eb7637ede87, the blob L-F1/L-F3 and the arms build ran under): the arms|F1|F3 branches are
 #              byte-identical in text; only the two i19 steps are added (ruling C739 1: `hvb build` takes no second lanes tree).
-#   L-MUT      | I-7 mutations                | 5f2fd35b93b01ac4cc796b44d192e3c59cd00bda legs/mut_verdict.py         | via legs/l_mut.sh -> hvcheck mutations -> hvb precondition record
-#   L-MUT      | I-7 wrapper                  | 63422b0469066caa627725a12157c2013f6311da legs/l_mut.sh               | box-lane step; records L-MUT
-#   L-LEAN     | I-23 Lean proofs             | 653e027fb7f0c067c8baeda3429f5702fd88ff14 legs/lean_check.sh          | lake build, sorry scan, axioms vs axioms.txt at H -> hvb-external/1 -> hvb precondition record
-#   L-SEAM     | I-24 object identity         | bf7658af9c633db8c49b75ad9dd076609ecfc7e5 legs/seam_identity.sh       | builds H and H+SEAM_REVERT (Release, Debug, -ffile-prefix-map), then hvcheck object-identity
+#   L-MUT      | I-7 mutations                | 5f2fd35b93b01ac4cc796b44d192e3c59cd00bda legs/mut_verdict.py legs={L-MUT}         | via legs/l_mut.sh -> hvcheck mutations -> hvb precondition record
+#   L-MUT      | I-7 wrapper                  | 63422b0469066caa627725a12157c2013f6311da legs/l_mut.sh legs={L-MUT}               | box-lane step; records L-MUT
+#   L-LEAN     | I-23 Lean proofs             | 653e027fb7f0c067c8baeda3429f5702fd88ff14 legs/lean_check.sh legs={L-LEAN}          | lake build, sorry scan, axioms vs axioms.txt at H -> hvb-external/1 -> hvb precondition record
+#   L-SEAM     | I-24 object identity         | bf7658af9c633db8c49b75ad9dd076609ecfc7e5 legs/seam_identity.sh legs={L-SEAM}       | builds H and H+SEAM_REVERT (Release, Debug, -ffile-prefix-map), then hvcheck object-identity
 #              RE-WRITE (was 68503f848f21390aff7bca745741c32a22eea273, a comparator over two pre-built trees): the build half of I-24
 #              (SHA resolution with rc 2, the fixed seam reversal, the Release and Debug builds with -ffile-prefix-map) was missing.
 #              Allowed because L-SEAM has no rows; the comparator call (hvcheck object-identity, qpd-seam.toml, blobs above) is unchanged.
 #              FIX (was a8f3b970c, never recorded): it applied SEAM_REVERT with `git apply` inside a tree that lies within this
 #              repository's worktree, where git apply skips every path silently (rc 0), so its one run compared H against H. Now GNU
 #              patch -p1 (fails loudly), plus post-conditions: tree B names no seam identifier; a --patch must change tree A.
-#   G1-B ff.   | I-26 HOLDOUT check (evidence legs/i26/rehearse.log 10/10 PASS, committed b03c78745) (kit-backed: hvb.schema.split + hvb.guard.holdout on the harness pins; harness split.py --verify and holdout_guard.py d15c06df run too) | b2e935598f031b4347557fa5307cdeaf0cd0fa41 legs/holdout_check.py | via I-25, I-2, R-NAMES; rehearsal legs/rehearsal/holdout/ (cases 14, 16, 36, NONVAC)
-#   G1-B ff.   | I-25 runcells2 wrapper       | dee8685fcdb545d2bf36a68421a355a494883df9 legs/runcells_qpd.sh       | evidence legs/rehearsal/g1b/I-25.txt (27/27 PASS), committed 6a2460789; box-lane step (never nests); legs G1-B, PREFLIGHT, P18, REHEARSAL at this blob; tools/runcells2.py 64f99796, roster tools/tasks_pdiv26.tsv d214416a
-#   G1-B ff.   | records (data, not code)     | d0b5f2e4d812130e63fd0560b6e1ebf9d871e901 legs/lbuild/BINARIES-extra.txt | QB lane=i19 declare (build 41e9bd90f0a03ecf) + QB+pdiv6 diag (build 6b46c451c7f80aca), written by l_build.sh i19-*
-#   G1-B ff.   | topology (data)              | bd1eb72a791004b80188f9a10bc177f1c539d7c6 legs/TOPOLOGY.txt          | sysfs, R-PROTO core-map rule
-#   G1-B ff.   | I-3 core (runcells2 .row)    | a85ebd94d8611ea3db6378c24513f35551c4fd5b legs/qpdcore.py            | C741 ruling 1 RE-PIN (was 14917bd3da98b582f1cc8b5b69664bf978155ac0, evidence 90b89fd89): the .row measure set is legs/MEASURE-COLUMNS.txt, re-derived from the harness on every read (measures_agree / is_measure_key only; every other function byte-identical in text); evidence legs/rehearsal/g1b/I-19.txt (re-rehearsal, C741); imported by I-19 (and every later runcells2 reader); CLI rows|p18 (the I-3 reading of .row sets, P18)
-#   G1-B       | I-19 G1-B reader             | da691593412efc123a6e09cdeecf377345474aa8 legs/g1b_read.py           | C741 ruling 1 RE-PIN (was 9813ab984fb5c45064a6f06aa3a34cb98ab503dd): control = measure keys by the R-MEASURE gate, every other key exact, no CONTROL-FORM; evidence legs/rehearsal/g1b/I-19.txt (re-rehearsal, C741); r4-2 items 2-5 + D-6.1 via qpdcore; tools below; hvb-external/1 JSON -> hvb precondition record G1-B
-#   G1-B ff.   | R-MEASURE list (data, I-3)   | dc50785c6f72c133f03b710eec3abd91fdc6fe80 legs/MEASURE-COLUMNS.txt  | C741 ruling 1: derived by the command in its header from hven-bench 56fa03f schema/columns.py 0f89082a + schema/side_columns.py b8c12d54 (5 results + 7 side keys); read by qpdcore.measures_agree
-#   G1-B ff.   | I-21 solo re-run (runcells2) | 004a8ed42202c43de012fe66b58d9a5d4dc00098 legs/wall_rerun.sh          | evidence legs/rehearsal/g1b/I-21.txt (9/9 PASS), committed 90b89fd89; box-lane --exclusive step; re-runs through I-25 --rerun; MAPPING.txt + CORUN-MANIFEST
-#   G1-B       | I-19 closure (qpd 846377366) | d2e9492b0c1c68a55b910e43532495e24c1a63c2 tools/band.py | imported by g1b_read.py's run
-#   G1-B       | I-19 closure (qpd 846377366) | feb68091be39d5c3e0459fa50b6d8cea3236b463 tools/calib_extra.py |
-#   G1-B       | I-19 closure (qpd 846377366) | 479f62a758445a9c4154c2690ed9ab23af3f83cd tools/g1_control.py |
-#   G1-B       | I-19 closure (qpd 846377366) | 97fbefdd75123de0302c0e100a3ab883db01d0c7 tools/diaglines.py | imported by band.py and calib_extra.py (C739 ruling 7)
-#   G1-B ff.   | I-25 closure (qpd 846377366) | 64f99796bdab704178b6ede4c95ff4853957a666 tools/runcells2.py | run by I-25
-#   G1-B       | roster (qpd 846377366)       | d214416a660b71e1d1bdba2c3277adfcf6f9a220 tools/tasks_pdiv26.tsv | g1b task file; halves legs/g1b/tasks_g1bR.tsv 85d3354d, legs/g1b/tasks_g1bS.tsv 9c1ca219
-#   every leg  | I-2 preflight                | 51892682b4c0d75069895ba158d3f40418ef687d legs/preflight_leg.sh       | C741 ruling 2 RE-PIN (was a2578fafbb3907710a90e5dff8eee59db078f13c, evidence b680384f2): a missing BINARIES line of the leg = rc 2 PIN-INPUT; legs/MEASURE-COLUMNS.txt in G1-B's committed data; evidence legs/rehearsal/g1b/I-2.txt (re-rehearsal, C741); every leg's first act (D-3 item 4); check table at this blob: G1-B only (other D-7 legs rc 1)
-#   arms       | D-2.2 defaults commits       | f0e427c777e2abf23a10192b83af67c85d7b7197 legs/make_arm_defaults.py   | pin event (done: --base 6399124ff --prefix qpd-arm-h6399124-)
+#   G1-B ff.   | I-26 HOLDOUT check (evidence legs/i26/rehearse.log 10/10 PASS, committed b03c78745) (kit-backed: hvb.schema.split + hvb.guard.holdout on the harness pins; harness split.py --verify and holdout_guard.py d15c06df run too) | b2e935598f031b4347557fa5307cdeaf0cd0fa41 legs/holdout_check.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | via I-25, I-2, R-NAMES; rehearsal legs/rehearsal/holdout/ (cases 14, 16, 36, NONVAC)
+#   G1-B ff.   | I-25 runcells2 wrapper       | dee8685fcdb545d2bf36a68421a355a494883df9 legs/runcells_qpd.sh legs={G1-B,P18,PREFLIGHT,REHEARSAL}       | evidence legs/rehearsal/g1b/I-25.txt (27/27 PASS), committed 6a2460789; box-lane step (never nests); legs G1-B, PREFLIGHT, P18, REHEARSAL at this blob; tools/runcells2.py 64f99796, roster tools/tasks_pdiv26.tsv d214416a
+#   G1-B ff.   | records (data, not code)     | d0b5f2e4d812130e63fd0560b6e1ebf9d871e901 legs/lbuild/BINARIES-extra.txt legs={G1-B,P18,PREFLIGHT,REHEARSAL} | QB lane=i19 declare (build 41e9bd90f0a03ecf) + QB+pdiv6 diag (build 6b46c451c7f80aca), written by l_build.sh i19-*
+#   G1-B ff.   | topology (data)              | bd1eb72a791004b80188f9a10bc177f1c539d7c6 legs/TOPOLOGY.txt legs={G1-B,P18,PREFLIGHT,REHEARSAL}          | sysfs, R-PROTO core-map rule
+#   G1-B ff.   | I-3 core (runcells2 .row)    | a85ebd94d8611ea3db6378c24513f35551c4fd5b legs/qpdcore.py legs={G1-B,P18,PREFLIGHT,REHEARSAL}            | C741 ruling 1 RE-PIN (was 14917bd3da98b582f1cc8b5b69664bf978155ac0, evidence 90b89fd89): the .row measure set is legs/MEASURE-COLUMNS.txt, re-derived from the harness on every read (measures_agree / is_measure_key only; every other function byte-identical in text); evidence legs/rehearsal/g1b/I-19.txt (re-rehearsal, C741); imported by I-19 (and every later runcells2 reader); CLI rows|p18 (the I-3 reading of .row sets, P18)
+#   G1-B       | I-19 G1-B reader             | da691593412efc123a6e09cdeecf377345474aa8 legs/g1b_read.py legs={G1-B,P18,PREFLIGHT,REHEARSAL}           | C741 ruling 1 RE-PIN (was 9813ab984fb5c45064a6f06aa3a34cb98ab503dd): control = measure keys by the R-MEASURE gate, every other key exact, no CONTROL-FORM; evidence legs/rehearsal/g1b/I-19.txt (re-rehearsal, C741); r4-2 items 2-5 + D-6.1 via qpdcore; tools below; hvb-external/1 JSON -> hvb precondition record G1-B
+#   G1-B ff.   | R-MEASURE list (data, I-3)   | dc50785c6f72c133f03b710eec3abd91fdc6fe80 legs/MEASURE-COLUMNS.txt legs={G1-B,P18,PREFLIGHT,REHEARSAL}  | C741 ruling 1: derived by the command in its header from hven-bench 56fa03f schema/columns.py 0f89082a + schema/side_columns.py b8c12d54 (5 results + 7 side keys); read by qpdcore.measures_agree
+#   G1-B ff.   | I-21 solo re-run (runcells2) | 004a8ed42202c43de012fe66b58d9a5d4dc00098 legs/wall_rerun.sh legs={G1-B,P18,PREFLIGHT,REHEARSAL}          | evidence legs/rehearsal/g1b/I-21.txt (9/9 PASS), committed 90b89fd89; box-lane --exclusive step; re-runs through I-25 --rerun; MAPPING.txt + CORUN-MANIFEST
+#   G1-B       | I-19 closure (qpd 846377366) | d2e9492b0c1c68a55b910e43532495e24c1a63c2 tools/band.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | imported by g1b_read.py's run
+#   G1-B       | I-19 closure (qpd 846377366) | feb68091be39d5c3e0459fa50b6d8cea3236b463 tools/calib_extra.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} |
+#   G1-B       | I-19 closure (qpd 846377366) | 479f62a758445a9c4154c2690ed9ab23af3f83cd tools/g1_control.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} |
+#   G1-B       | I-19 closure (qpd 846377366) | 97fbefdd75123de0302c0e100a3ab883db01d0c7 tools/diaglines.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | imported by band.py and calib_extra.py (C739 ruling 7)
+#   G1-B ff.   | I-25 closure (qpd 846377366) | 64f99796bdab704178b6ede4c95ff4853957a666 tools/runcells2.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | run by I-25
+#   G1-B       | roster (qpd 846377366)       | d214416a660b71e1d1bdba2c3277adfcf6f9a220 tools/tasks_pdiv26.tsv legs={G1-B,P18,PREFLIGHT,REHEARSAL} | g1b task file; halves legs/g1b/tasks_g1bR.tsv 85d3354d, legs/g1b/tasks_g1bS.tsv 9c1ca219
+#   every leg  | I-2 preflight                | 51892682b4c0d75069895ba158d3f40418ef687d legs/preflight_leg.sh legs={G1-B,P18,PREFLIGHT,REHEARSAL}       | C741 ruling 2 RE-PIN (was a2578fafbb3907710a90e5dff8eee59db078f13c, evidence b680384f2): a missing BINARIES line of the leg = rc 2 PIN-INPUT; legs/MEASURE-COLUMNS.txt in G1-B's committed data; evidence legs/rehearsal/g1b/I-2.txt (re-rehearsal, C741); every leg's first act (D-3 item 4); check table at this blob: G1-B only (other D-7 legs rc 1)
+#   arms       | D-2.2 defaults commits       | f0e427c777e2abf23a10192b83af67c85d7b7197 legs/make_arm_defaults.py legs={L-BUILD}   | pin event (done: --base 6399124ff --prefix qpd-arm-h6399124-)
+#
+# Leg-scoped R-SELF blobs (settler ruling 2026-12-03; I-RSELF-LEG).  Code change from the G1-B blob: R-SELF only (leg-scoped, after
+# a --leg pre-scan in the shell shims, through qpdcore.py `rself`), `--leg` passed to I-26, and in preflight_leg.sh the leg check
+# before R-SELF and an ambiguous BINARIES key (>1 line) = rc 2 PIN-INPUT.  Every other line of every file is byte-identical in text.
+# Their leg set is the R-SELF rehearsal's pseudo-leg only: they serve no D-7 leg until a leg's stage 2 adds that leg (its own
+# rehearsal evidence first); G6's stage 2 is STOPPED (P18 on the corpus lane; see legs/rehearsal/rself/RSELF.txt and the report).
+#   R-SELF-REH | I-3 core                     | edcd83d9d83cebf56de4f549d8eeb794e24c5116 legs/qpdcore.py legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt
+#   R-SELF-REH | I-26 HOLDOUT check           | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (I-26's own D-13 cases owed at the first leg's stage 2)
+#   R-SELF-REH | I-25 runcells2 wrapper       | 2ccf3a1d2f91a5b9db8615a480ae37e82085c798 legs/runcells_qpd.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (I-25's D-13 cases owed)
+#   R-SELF-REH | I-21 solo re-run (runcells2) | 2424b87ce62ea3beb03c5aa7662c85fd8530d360 legs/wall_rerun.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (I-21's D-13 cases owed)
+#   R-SELF-REH | I-2 preflight                | 324d4faafd75f0827b6e1b1da51d6f81969c2803 legs/preflight_leg.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (R-SELF + PIN-INPUT ambiguity; I-2's other cases owed)
 #
 # Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2
 # commit of the first leg that uses it; until then that leg cannot start):

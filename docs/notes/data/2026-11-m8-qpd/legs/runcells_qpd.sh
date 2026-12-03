@@ -3,7 +3,7 @@
 #   runcells_qpd.sh --leg LEG --run RUN --binary ID --tasks TSV --width W --out DIR --box-lane-log LOG [--rerun --wall S]
 # Runs inside a box-lane hold it does not take itself (box-lane is never nested):
 #   box-lane [--exclusive] -- setsid -w runcells_qpd.sh ... --box-lane-log LOG >> LOG 2>&1
-# Pre-launch checks, in order, each refusal rc 2 with its token first: R-SELF, INTERP, ARGS, BINARIES (the record line exists
+# Pre-launch checks, in order, each refusal rc 2 with its token first: R-SELF (leg-scoped, I-RSELF-LEG), INTERP, ARGS, BINARIES (the record line exists
 # and the lane binary on disk hashes to it), HOLDOUT (I-26 over the task file), ENV-PROFILE (task file vs the closed profile
 # table: seed column vs member, an empty sixth column), WIDTH (the leg's declared width: 4 co-run; 1 only with --rerun, I-21),
 # HOLD (BOX_LANE set, an ancestor holds the lane lock(s) -- the kit's own check -- and LOG's last box-lane line is this
@@ -31,13 +31,14 @@ blob=$(git hash-object "$self")
 echo "INSTRUMENT $SELF_REL blob $blob"
 echo "STAMP host=$(hostname) utc=$(utc) argv=$*"
 
-# ---- R-SELF
-n=$(grep -cE "\b[0-9a-f]{40} $SELF_REL\b" "$instr" 2>/dev/null); n=${n:-0}
-[ "$n" = 1 ] || refuse R-SELF "INSTRUMENTS.txt has $n blob lines for $SELF_REL (need exactly 1)"
-want=$(grep -oE "\b[0-9a-f]{40} $SELF_REL\b" "$instr" | cut -c1-40)
-[ "$want" = "$blob" ] || refuse R-SELF "blob $blob != INSTRUMENTS.txt $want"
-# ---- INTERP (INSTRUMENTS.txt INTERPRETER PIN; also the interpreter runcells2 and I-26 run under)
+# ---- R-SELF, leg-scoped (INTERPRETATIONS-QPD I-RSELF-LEG): the INSTRUMENTS.txt line for this file whose legs={...} covers
+# --leg (pre-scanned here; every other argument is parsed below), checked by legs/qpdcore.py's self_check (one implementation)
+pre_leg=""; prev=""; for a in "$@"; do [ "$prev" = --leg ] && pre_leg=$a; prev=$a; done
 : "${HVB_DATA:?HVB_DATA is not set}"; PY="$HVB_DATA/venvs/kit-p5/bin/python"
+rs=$("$PY" "$legs/qpdcore.py" rself --rel "$SELF_REL" --path "$self" --leg "$pre_leg" 2>&1); rsrc=$?
+[ "$rsrc" = 0 ] || refuse R-SELF "$(printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1 | sed 's/^R-SELF //') (qpdcore rself rc $rsrc)"
+printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1
+# ---- INTERP (INSTRUMENTS.txt INTERPRETER PIN; also the interpreter runcells2 and I-26 run under)
 pin_sha=$(grep -oE 'kit-p5\.pip-freeze\.txt, sha256 [0-9a-f]{64}' "$instr" | awk '{print $3}')
 pin_ver=$(grep -oE '\), Python [0-9]+\.[0-9]+\.[0-9]+, created' "$instr" | awk '{print $3}' | tr -d ,)
 live_sha=$("$PY" -m pip freeze 2>/dev/null | sha256sum | cut -c1-64); live_ver=$("$PY" -c 'import sys; print(sys.version.split()[0])' 2>/dev/null)
@@ -100,7 +101,7 @@ echo "BINARIES $bid pin=$pin lane=$lane sha256=$lane_sha record_blob=$(git hash-
 [ "$(git -C "$HARNESS" rev-parse HEAD)" = "$HARNESS_SHA" ] || refuse BINARIES "harness $HARNESS is not at $HARNESS_SHA"
 
 # ---- HOLDOUT (I-26 over the task file's names)
-hc=$(cd "$round" && "$PY" "$legs/holdout_check.py" --harness "$HARNESS" --harness-sha "$HARNESS_SHA" --task-file "$tasks" 2>&1); hrc=$?
+hc=$(cd "$round" && "$PY" "$legs/holdout_check.py" --leg "$leg" --harness "$HARNESS" --harness-sha "$HARNESS_SHA" --task-file "$tasks" 2>&1); hrc=$?
 echo "$hc" | grep -E '^(RESULT|TRAIN|HOLDOUT|R-SELF|INTERP|KIT|INPUT|NONVAC)' | sed 's/^/  I-26 /'
 [ "$hrc" = 0 ] || refuse HOLDOUT "I-26 rc $hrc over $tasks"
 
@@ -214,7 +215,7 @@ for prof in $(printf '%s\n' "${!groups[@]}" | sort); do
     if [ ! -s "$rf" ]; then
       tl=$(awk -F'\t' -v t="$t" '$1==t' "$sub/tasks.tsv")
       printf '%s\n' "$tl" > "$sub/tmp/one.tsv"
-      ps=$(cd "$round" && "$PY" "$legs/holdout_check.py" --harness "$HARNESS" --harness-sha "$HARNESS_SHA" --task-file "$sub/tmp/one.tsv" 2>/dev/null \
+      ps=$(cd "$round" && "$PY" "$legs/holdout_check.py" --leg "$leg" --harness "$HARNESS" --harness-sha "$HARNESS_SHA" --task-file "$sub/tmp/one.tsv" 2>/dev/null \
            | sed -nE 's/^TRAIN 1 name\(s\): ([^/]+)\/.*/\1/p')
       [ -n "$ps" ] || { echo "ECHO-FAIL $t: I-26 did not resolve a problem_set"; rrc=1; continue; }
       printf 'CELL_BEGIN\nproblem=%s\nproblem_set=%s\noptions_label=%s\n' "$(cut -f2 <<< "$tl")" "$ps" "$(cut -f3 <<< "$tl")" > "$rf"

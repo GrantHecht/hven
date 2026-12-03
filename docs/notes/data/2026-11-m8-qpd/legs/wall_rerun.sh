@@ -9,7 +9,7 @@
 # row, wall, outcome REPLACING | REPRODUCED-WALL | CRASH) is appended to RR/MAPPING.txt.  The co-run sub-run is never edited:
 # its file manifest (sha256 of every file) is recorded as RR/CORUN-MANIFEST.<profile>.json before the first re-run and checked
 # unchanged after the last; the reader (qpdcore) applies the replacement through the mapping.
-# rc 0 = every DIFF re-run and recorded; rc 1 = an I-25 re-run failed to complete; rc 2 = refused before any re-run: R-SELF,
+# rc 0 = every DIFF re-run and recorded; rc 1 = an I-25 re-run failed to complete; rc 2 = refused before any re-run: R-SELF (leg-scoped, I-RSELF-LEG),
 # INTERP, ARGS, HOLD (the box-lane log shows no exclusive hold / BOX_LANE is not all), NOT-A-WALL, BUDGET (the leg's re-runs,
 # recorded ones plus these, exceed D-8's 60), CORUN-CHANGED.
 set -uo pipefail
@@ -18,10 +18,13 @@ SELF_REL=legs/wall_rerun.sh; BUDGET=60
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 refuse() { echo "$1 $2"; echo "RESULT wall_rerun rc=2 $1"; exit 2; }
 blob=$(git hash-object "$self"); echo "INSTRUMENT $SELF_REL blob $blob"; echo "STAMP host=$(hostname) utc=$(utc) argv=$*"
-n=$(grep -cE "\b[0-9a-f]{40} $SELF_REL\b" "$instr" 2>/dev/null); n=${n:-0}
-[ "$n" = 1 ] || refuse R-SELF "INSTRUMENTS.txt has $n blob lines for $SELF_REL (need exactly 1)"
-want=$(grep -oE "\b[0-9a-f]{40} $SELF_REL\b" "$instr" | cut -c1-40); [ "$want" = "$blob" ] || refuse R-SELF "blob $blob != INSTRUMENTS.txt $want"
+# ---- R-SELF, leg-scoped (INTERPRETATIONS-QPD I-RSELF-LEG): the INSTRUMENTS.txt line for this file whose legs={...} covers
+# --leg (pre-scanned here; every other argument is parsed below), checked by legs/qpdcore.py's self_check (one implementation)
+pre_leg=""; prev=""; for a in "$@"; do [ "$prev" = --leg ] && pre_leg=$a; prev=$a; done
 : "${HVB_DATA:?HVB_DATA is not set}"; PY="$HVB_DATA/venvs/kit-p5/bin/python"
+rs=$("$PY" "$legs/qpdcore.py" rself --rel "$SELF_REL" --path "$self" --leg "$pre_leg" 2>&1); rsrc=$?
+[ "$rsrc" = 0 ] || refuse R-SELF "$(printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1 | sed 's/^R-SELF //') (qpdcore rself rc $rsrc)"
+printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1
 pin_sha=$(grep -oE 'kit-p5\.pip-freeze\.txt, sha256 [0-9a-f]{64}' "$instr" | awk '{print $3}')
 pin_ver=$(grep -oE '\), Python [0-9]+\.[0-9]+\.[0-9]+, created' "$instr" | awk '{print $3}' | tr -d ,)
 live_sha=$("$PY" -m pip freeze 2>/dev/null | sha256sum | cut -c1-64); live_ver=$("$PY" -c 'import sys; print(sys.version.split()[0])' 2>/dev/null)

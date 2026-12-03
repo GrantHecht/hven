@@ -2,6 +2,7 @@
 # QPD I-2 preflight_leg.sh <leg> (DECLARATION-QPD D-3 stage 2 item 4, D-6.2 I-2; C739 ruling 8): every leg's FIRST act.
 # rc 0 iff all of these hold for the leg (D-6.2 I-2):
 #   - every instrument the leg names (D-7) and every file of its declared closure has exactly one INSTRUMENTS.txt line whose
+#     legs={...} set covers the leg (leg-scoped, INTERPRETATIONS-QPD I-RSELF-LEG; checked by legs/qpdcore.py rself) and whose
 #     blob equals the working tree's, the file is committed at HEAD with that blob, and legs/rehearsal/<leg>.txt holds a
 #     `REHEARSED <path> <blob> <evidence> <sha256> PASS` line for each rehearsed instrument at its current blob, the evidence
 #     file committed and hashing to the sha256 (an OPEN or FAIL line, a stale blob, a missing line: not all PASS);
@@ -11,27 +12,34 @@
 #   - I-26 returns rc 0 over every problem name of the leg's task lists;
 #   - legs/PREMISES-RESOLVED.txt records the leg's premises as RESOLVED (and P13 branch (a) for a corpus leg);
 #   - for a corpus leg of a QPD arm, the R-MODE k-mapping is committed (no corpus leg has a table at this blob).
-# rc 1 otherwise; rc 2 on an unknown leg, a missing INSTRUMENTS.txt, this script's own R-SELF, or a missing pin input -- a
-# BINARIES record line of the leg absent (C741 ruling 2: refusal class, D-13 case 29; REFUSE line, token PIN-INPUT; every other
-# check still runs and prints).  Every failing check prints
+# rc 1 otherwise; rc 2 on an unknown leg, a missing INSTRUMENTS.txt, this script's own R-SELF (leg-scoped: the line whose
+# legs={...} covers <leg>), or a missing or ambiguous pin input -- a BINARIES record key of the leg matched by no line (C741
+# ruling 2: refusal class, D-13 case 29) or by more than one line (settler ruling 2026-12-03); REFUSE line, token PIN-INPUT;
+# every other check still runs and prints.  Every failing check prints
 # its line; nothing is fixed.  At this blob the check table is G1-B's; every other D-7 leg is rc 1 (no table: its instruments
-# are not yet committed), so the script never passes a leg it cannot check.
+# are not yet committed), so the script never passes a leg it cannot check.  The leg is checked against the closed D-7 list
+# (plus REHEARSAL-RSELF, the R-SELF rehearsal's pseudo-leg) BEFORE R-SELF, so an unknown leg is rc 2 LEG; R-SELF follows, so
+# a leg this blob's INSTRUMENTS.txt line does not cover is rc 2 R-SELF (G1-B itself stays pinned to the G1-B blob's line).
 set -uo pipefail
 legs=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); round=$(dirname "$legs"); self="$legs/preflight_leg.sh"; instr="$round/INSTRUMENTS.txt"
 SELF_REL=legs/preflight_leg.sh; leg=${1:-}
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 blob=$(git hash-object "$self"); echo "INSTRUMENT $SELF_REL blob $blob"; echo "STAMP host=$(hostname) utc=$(utc) leg=$leg commit=$(git -C "$round" rev-parse HEAD)"
 [ -f "$instr" ] || { echo "R-SELF no INSTRUMENTS.txt at $instr"; echo "RESULT preflight rc=2 R-SELF"; exit 2; }
-n=$(grep -cE "\b[0-9a-f]{40} $SELF_REL\b" "$instr"); want=$(grep -oE "\b[0-9a-f]{40} $SELF_REL\b" "$instr" | cut -c1-40)
-[ "$n" = 1 ] && [ "$want" = "$blob" ] || { echo "R-SELF $SELF_REL blob $blob vs INSTRUMENTS.txt ($n lines: $want)"; echo "RESULT preflight rc=2 R-SELF"; exit 2; }
 case "$leg" in
-  G1-B) ;;
-  L-BUILD|L-MUT|L-LEAN|L-SEAM|G6|E-R|N-CAP|N0|N1|N-R|E-A|Q|STAB|COMP|EP|GEN|LAND|CI)
-     echo "TABLE leg $leg has no check table at this blob (its instruments are not committed for it); not cleared"; echo "RESULT preflight rc=1 TABLE"; exit 1 ;;
+  G1-B|L-BUILD|L-MUT|L-LEAN|L-SEAM|G6|E-R|N-CAP|N0|N1|N-R|E-A|Q|STAB|COMP|EP|GEN|LAND|CI|REHEARSAL-RSELF) ;;
   *) echo "LEG unknown leg '$leg' (D-7)"; echo "RESULT preflight rc=2 LEG"; exit 2 ;;
 esac
-bad=0; ref=0; fail() { echo "FAIL $1 $2"; bad=$((bad+1)); }; ok() { echo "ok   $1 $2"; }; refuse() { echo "REFUSE $1 $2"; ref=$((ref+1)); }
 : "${HVB_DATA:?HVB_DATA is not set}"; PY="$HVB_DATA/venvs/kit-p5/bin/python"
+# R-SELF, leg-scoped (I-RSELF-LEG): this script's line whose legs={...} covers <leg>, through legs/qpdcore.py rself
+rs=$("$PY" "$legs/qpdcore.py" rself --rel "$SELF_REL" --path "$self" --leg "$leg" 2>&1); rsrc=$?
+[ "$rsrc" = 0 ] || { echo "R-SELF $(printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1 | sed 's/^R-SELF //') (qpdcore rself rc $rsrc)"; echo "RESULT preflight rc=2 R-SELF"; exit 2; }
+printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1
+case "$leg" in
+  G1-B) ;;
+  *) echo "TABLE leg $leg has no check table at this blob (its instruments are not committed for it); not cleared"; echo "RESULT preflight rc=1 TABLE"; exit 1 ;;
+esac
+bad=0; ref=0; fail() { echo "FAIL $1 $2"; bad=$((bad+1)); }; ok() { echo "ok   $1 $2"; }; refuse() { echo "REFUSE $1 $2"; ref=$((ref+1)); }
 # interpreter pin (ruling 10: shims print INTERP themselves)
 pin_sha=$(grep -oE 'kit-p5\.pip-freeze\.txt, sha256 [0-9a-f]{64}' "$instr" | awk '{print $3}')
 pin_ver=$(grep -oE '\), Python [0-9]+\.[0-9]+\.[0-9]+, created' "$instr" | awk '{print $3}' | tr -d ,)
@@ -52,8 +60,9 @@ for f in $REHEARSED_INSTR $CLOSURE $DATA; do
   b=$(git hash-object "$p"); hb=$(git -C "$round" rev-parse "HEAD:$repo_sub$f" 2>/dev/null)
   [ "$hb" = "$b" ] || { fail INSTRUMENT "$f working-tree blob $b != committed $hb (uncommitted or changed)"; continue; }
   case " $DATA " in *" $f "*) ok COMMITTED "$f $b"; continue ;; esac
-  c=$(grep -cE "\b$b $f\b" "$instr"); [ "$c" = 1 ] || { fail INSTRUMENT "$f: $c INSTRUMENTS.txt lines with its blob $b (need exactly 1)"; continue; }
-  ok INSTRUMENT "$f $b"
+  rs=$("$PY" "$legs/qpdcore.py" rself --rel "$f" --path "$p" --leg "$leg" 2>&1) \
+    || { fail INSTRUMENT "$f: $(printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1 | sed 's/^R-SELF //')"; continue; }
+  ok INSTRUMENT "$f $b (the line for leg $leg)"
 done
 ev="$legs/rehearsal/G1-B.txt"
 if [ ! -f "$ev" ] || [ "$(git -C "$round" rev-parse "HEAD:${repo_sub}legs/rehearsal/G1-B.txt" 2>/dev/null)" != "$(git hash-object "$ev")" ]; then
@@ -75,7 +84,7 @@ x="$round/legs/lbuild/BINARIES-extra.txt"
 for k in "declare	arm=QB	lane=i19	" "diag	diag_id=QB+pdiv6	"; do
   l=$(grep -F "$k" "$x" 2>/dev/null); c=$(printf '%s' "$l" | grep -c .)
   [ "$c" = 0 ] && { refuse BINARIES "$(printf '%s' "$k" | tr '\t' ' ')line count 0 (need 1): a missing pin input (refusal class, C741 ruling 2)"; continue; }
-  [ "$c" = 1 ] || { fail BINARIES "$(printf '%s' "$k" | tr '\t' ' ')line count $c (need 1)"; continue; }
+  [ "$c" = 1 ] || { refuse BINARIES "$(printf '%s' "$k" | tr '\t' ' ')line count $c (need 1): an ambiguous pin input (refusal class, settler ruling 2026-12-03)"; continue; }
   lp=$(printf '%s' "$l" | tr '\t' '\n' | sed -n 's/^lane_path=//p'); ls_=$(printf '%s' "$l" | tr '\t' '\n' | sed -n 's/^lane_sha256=//p')
   [ -f "$lp" ] && [ "$(sha256sum "$lp" | cut -c1-64)" = "$ls_" ] && ok BINARIES "$lp $ls_" || fail BINARIES "$lp does not hash to its line ($ls_)"
 done
@@ -89,7 +98,7 @@ done
 if (cd "$HARNESS/.scratch/h3/decoded" 2>/dev/null && sha256sum -c --quiet <(grep -v '^#' "$man") >/dev/null 2>&1); then ok DECODED "$(grep -c '  ' "$man") files equal legs/g1b/decoded-i19.sha256"
 else fail DECODED "the decoded instances differ from legs/g1b/decoded-i19.sha256"; fi
 for t in $TASKS; do
-  out=$(cd "$round" && "$PY" "$legs/holdout_check.py" --harness "$HARNESS" --harness-sha "$HARNESS_SHA" --task-file "$round/$t" 2>&1); hrc=$?
+  out=$(cd "$round" && "$PY" "$legs/holdout_check.py" --leg "$leg" --harness "$HARNESS" --harness-sha "$HARNESS_SHA" --task-file "$round/$t" 2>&1); hrc=$?
   [ "$hrc" = 0 ] && ok HOLDOUT "$t: $(echo "$out" | grep -E '^RESULT')" || fail HOLDOUT "$t: I-26 rc $hrc: $(echo "$out" | grep -E '^HOLDOUT' | head -2 | tr '\n' ' ')"
 done
 # ---- premises

@@ -180,3 +180,27 @@ variable reaches a cell; RUN.prov records `timeout_s`. A solo re-run (I-21) uses
    The qpdcore change touches `measures_agree` / `is_measure_key` only, which nothing but I-19 calls; the I-21 (`wall_rerun.sh`
    imports `qpdcore.corun_manifest`) and P18 (`qpdcore.py p18`) evidence taken at the old qpdcore blob exercised functions whose
    text is unchanged.
+
+## I-RSELF-LEG -- leg-scoped R-SELF; the ambiguous BINARIES key; the rulings for G6's stage 2 (dated reading, 2026-12-03)
+
+Settler rulings given with the G6 stage-2 dispatch (2026-12-03), recorded here as made:
+1. **Leg-scoped R-SELF, implemented before any instrument blob changes for G6.** An INSTRUMENTS.txt line carries path, blob and
+   the leg set it serves (`legs={...}`); R-SELF matches the line whose leg set includes the current leg. G1-B's existing lines are
+   scoped to {G1-B, P18, PREFLIGHT, REHEARSAL} so G1-B stays reproducible at its blobs. Rehearsed: right blob / wrong leg -> rc 2;
+   two lines covering one leg -> rc 2. **As implemented:** one implementation, `legs/qpdcore.py` `self_check(rel, path, leg)`
+   (CLI `qpdcore.py rself` for the shell shims): every line naming the path must carry exactly one `legs={}` token (an unscoped
+   line is refused), exactly one line's set must contain the leg, and that line's blob must be the file's; the core checks its own
+   line for the same leg. Adopted at new blobs of qpdcore.py, holdout_check.py (new required `--leg`), runcells_qpd.sh,
+   wall_rerun.sh and preflight_leg.sh (in the shell shims R-SELF now follows a `--leg` pre-scan; in preflight the closed leg list
+   is checked first, so an unknown leg stays rc 2 LEG). Those new-blob lines are scoped to the rehearsal pseudo-leg
+   `REHEARSAL-RSELF` only: they serve no D-7 leg until a leg's stage 2 adds it with that leg's own rehearsal. The L-* lines are
+   scoped to their own legs. Disclosed: shims at the pre-scoped blobs count every line naming their path, so the G1-B shims
+   reproduce G1-B against G1-B's stage-2 commit's INSTRUMENTS.txt (unchanged in git), not against the current file.
+2. **A BINARIES key matched by more than one line is rc 2 PIN-INPUT** (ambiguous pin input), in the next preflight_leg.sh blob
+   (324d4faa). This supersedes the last sentence of I-C741 item 2 ("stays an rc 1 failed check (not ruled)").
+3. **P18 on the corpus lane.** The declaration makes unresolved P18 a STOP for every corpus leg and G6. If G6 runs any cell on the
+   corpus lane, P18 is resolved there first by the D-5.1 (line 430) observation through the kit's solo-confirm path, recorded in
+   legs/PREMISES-RESOLVED.txt; if the kit cannot produce that observation, STOP and report.
+4. **MEASURE-COLUMNS for corpus rows** are re-derived against `COLUMNS-QB-counters-hven-sqp.txt` (created per the declaration
+   when a leg needs it), completing what I-C741 item 1 left to the corpus legs.
+5. **Walls: QPD legs run solo-confirm** -- every wall is re-run alone via I-21 under `box-lane --exclusive` before it counts.

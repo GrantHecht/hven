@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # QPD I-26 (DECLARATION-QPD D-6.2; D-4 HOLDOUT; D-12 STOP 16; rehearsal cases 14, 16, 36).
-#   holdout_check.py --harness HARNESS_CHECKOUT --harness-sha SHA (--pairs FILE | --task-file TSV | --rows DIR | --store DIR)...
+#   holdout_check.py --leg LEG --harness HARNESS_CHECKOUT --harness-sha SHA (--pairs FILE | --task-file TSV | --rows DIR | --store DIR)...
+# --leg names the leg the call serves: R-SELF is leg-scoped (INTERPRETATIONS-QPD I-RSELF-LEG), through legs/qpdcore.py's
+# self_check (the one implementation), for this file and for the core.
 # Every problem name must be TRAIN under the harness's split pins.  The split policy and the guard are the KIT's
 # (settler rule: call the kit where it provides the function): hvb.schema.split (the harness's schema/split.py, blob
 # 261455e9, import path only changed) and hvb.guard.holdout (the harness's schema/holdout_guard.py, blob d15c06df, import
@@ -48,16 +50,23 @@ hvb_data = os.environ.get("HVB_DATA", "")
 print(f"STAMP host={os.uname().nodename} utc={__import__('datetime').datetime.now(__import__('datetime').timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} "
       f"python={sys.executable} version={sys.version.split()[0]} argv={' '.join(sys.argv[1:])}")
 
-# --- R-SELF (D-6.1): this file's blob equals its single INSTRUMENTS.txt line
+# --- R-SELF (D-6.1), leg-scoped (I-RSELF-LEG): the line for this file whose legs={...} covers --leg, and the core's
+leg = None
+for j, a in enumerate(sys.argv[1:]):
+    if a == "--leg" and j + 2 < len(sys.argv):
+        leg = sys.argv[j + 2]
 try:
     itext = open(INSTR).read()
 except OSError:
     refuse("R-SELF", f"no INSTRUMENTS.txt at {INSTR}")
-want = re.findall(r"\b([0-9a-f]{40}) " + re.escape(SELF_REL) + r"\b", itext)
-if len(want) != 1:
-    refuse("R-SELF", f"INSTRUMENTS.txt has {len(want)} blob lines for {SELF_REL} (need exactly 1)")
-if want[0] != blob:
-    refuse("R-SELF", f"blob {blob} != INSTRUMENTS.txt {want[0]}")
+sys.path.insert(0, LEGS)
+import qpdcore as qc  # noqa: E402  (stdlib-only at import; its blob is checked next, scoped to the same leg)
+try:
+    qc.self_check(SELF_REL, os.path.abspath(__file__), leg, INSTR)
+    core = qc.self_check(qc.SELF_REL, os.path.abspath(qc.__file__), leg, INSTR)
+except qc.Stop as exc:
+    refuse(exc.token, exc.msg)
+print(f"R-SELF {SELF_REL} {blob} ok for leg {leg}; {qc.SELF_REL} {core} ok for leg {leg}")
 
 # --- interpreter pin (settler ruling 2026-12-03, INSTRUMENTS.txt INTERPRETER PIN)
 m = re.search(r"kit-p5\.pip-freeze\.txt, sha256 ([0-9a-f]{64})", itext)
@@ -106,8 +115,10 @@ sources = []
 i = 0
 while i < len(args):
     a = args[i]
-    if a in ("--harness", "--harness-sha", "--pairs", "--task-file", "--rows", "--store") and i + 1 < len(args):
-        if a == "--harness":
+    if a in ("--leg", "--harness", "--harness-sha", "--pairs", "--task-file", "--rows", "--store") and i + 1 < len(args):
+        if a == "--leg":
+            pass                                   # read above for R-SELF
+        elif a == "--harness":
             harness = os.path.abspath(args[i + 1])
         elif a == "--harness-sha":
             harness_sha = args[i + 1]

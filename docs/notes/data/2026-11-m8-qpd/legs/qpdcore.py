@@ -18,6 +18,11 @@
 # CLI (the I-3 reading of `.row` sets; used for the P18 observation, D-5.1):
 #   qpdcore.py rows --leg LEG --run RUN --root ROOT --stage2 SHA SUBRUN...      every rule above on each sub-run
 #   qpdcore.py p18 --root ROOT --rerun-root RR --stage2 SHA --corun SUBRUN      the D-5.1 P18 resolution test
+#   qpdcore.py rself --rel REL --path PATH --leg LEG                             leg-scoped R-SELF for the shell shims
+# R-SELF is LEG-SCOPED (settler ruling 2026-12-03, INTERPRETATIONS-QPD I-RSELF-LEG): an INSTRUMENTS.txt line carries
+# `<blob> <path>` and exactly one `legs={L1,L2,...}` token; R-SELF for (path, leg) takes the lines naming the path, refuses any
+# of them without exactly one legs={} token, and needs exactly one line whose leg set contains the leg, with the file's blob
+# (none, two or more, or another blob: rc 2 R-SELF).  The core checks its own line for the same leg.
 import datetime, glob, hashlib, json, os, re, shutil, subprocess, sys, tempfile
 
 LEGS = os.path.dirname(os.path.abspath(__file__))
@@ -110,26 +115,56 @@ def _instr_text(instr=INSTR):
         raise Stop("R-SELF", f"no INSTRUMENTS.txt at {instr}")
 
 
-def self_check(rel, path, instr=INSTR):
-    """R-SELF: `path`'s blob equals its single INSTRUMENTS.txt line for `rel`."""
+LEG_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*\Z")
+LEGSET = re.compile(r"\blegs=\{([^}]*)\}")
+
+
+def instrument_lines(rel, itext):
+    """[(blob, [leg-set strings], line)] of every INSTRUMENTS.txt line naming `<40-hex blob> <rel>`."""
+    pat = re.compile(r"(?<![0-9a-f])([0-9a-f]{40}) " + re.escape(rel) + r"(?=[\s|,;)]|$)")
+    out = []
+    for ln in itext.splitlines():
+        m = pat.search(ln)
+        if m:
+            out.append((m.group(1), LEGSET.findall(ln), ln))
+    return out
+
+
+def self_check(rel, path, leg, instr=INSTR):
+    """Leg-scoped R-SELF (I-RSELF-LEG): exactly one INSTRUMENTS.txt line for `rel` whose legs={...} set contains `leg`,
+    carrying `path`'s blob; every line naming `rel` must carry exactly one legs={...} token."""
+    if not isinstance(leg, str) or not LEG_NAME.match(leg):
+        raise Stop("R-SELF", f"no valid leg given for the leg-scoped R-SELF of {rel} ({leg!r})")
     blob = git_blob(path)
-    want = re.findall(r"\b([0-9a-f]{40}) " + re.escape(rel) + r"\b", _instr_text(instr))
-    if len(want) != 1:
-        raise Stop("R-SELF", f"INSTRUMENTS.txt has {len(want)} blob lines for {rel} (need exactly 1)")
-    if want[0] != blob:
-        raise Stop("R-SELF", f"{rel} blob {blob} != INSTRUMENTS.txt {want[0]}")
+    lines = instrument_lines(rel, _instr_text(instr))
+    if not lines:
+        raise Stop("R-SELF", f"INSTRUMENTS.txt has no blob line for {rel}")
+    for b, sets, _ln in lines:
+        if len(sets) != 1:
+            raise Stop("R-SELF", f"an INSTRUMENTS.txt line for {rel} (blob {b}) carries {len(sets)} legs={{...}} tokens "
+                                 f"(need exactly 1: an unscoped line is refused)")
+    cover = [(b, sets[0]) for b, sets, _ln in lines if leg in [x.strip() for x in sets[0].split(",")]]
+    if not cover:
+        raise Stop("R-SELF", f"no INSTRUMENTS.txt line for {rel} covers leg {leg} (lines: "
+                             + "; ".join(f"{b[:12]} legs={{{s[0]}}}" for b, s, _ in lines) + ")")
+    if len(cover) > 1:
+        raise Stop("R-SELF", f"{len(cover)} INSTRUMENTS.txt lines for {rel} cover leg {leg} (blobs "
+                             + ", ".join(b[:12] for b, _ in cover) + "): ambiguous")
+    if cover[0][0] != blob:
+        raise Stop("R-SELF", f"{rel} blob {blob} != {cover[0][0]}, the INSTRUMENTS.txt line for leg {leg} (legs={{{cover[0][1]}}})")
     return blob
 
 
-def start(rel, path, argv):
-    """Every reader's first lines: INSTRUMENT, STAMP, R-SELF of the reader and of this core, INTERP, KIT.  Returns kit info."""
+def start(rel, path, argv, *, leg):
+    """Every reader's first lines: INSTRUMENT, STAMP, R-SELF of the reader and of this core (both scoped to `leg`), INTERP,
+    KIT.  Returns kit info."""
     blob = git_blob(path)
     print(f"INSTRUMENT {rel} blob {blob}")
-    print(f"STAMP host={os.uname().nodename} utc={utcnow()} python={sys.executable} argv={' '.join(argv)}", flush=True)
+    print(f"STAMP host={os.uname().nodename} utc={utcnow()} python={sys.executable} leg={leg} argv={' '.join(argv)}", flush=True)
     step("R-SELF")
-    self_check(rel, path)
-    core = self_check(SELF_REL, os.path.abspath(__file__))
-    print(f"R-SELF {rel} {blob} ok; {SELF_REL} {core} ok")
+    self_check(rel, path, leg)
+    core = self_check(SELF_REL, os.path.abspath(__file__), leg)
+    print(f"R-SELF {rel} {blob} ok for leg {leg}; {SELF_REL} {core} ok for leg {leg}")
     itext = _instr_text()
     hvb_data = os.environ.get("HVB_DATA", "")
     m = re.search(r"kit-p5\.pip-freeze\.txt, sha256 ([0-9a-f]{64})", itext)
@@ -435,7 +470,7 @@ def file_level(sub, *, leg, run, root, stage2, records, hvb_data, mode, kit_root
     if p.get("leg") != leg or p.get("run") != run:
         raise Stop("R-NAMES", f"{sub.path}: RUN.prov leg/run {p.get('leg')}/{p.get('run')} != the reader's {leg}/{run}")
     if sub.row_files:
-        hc = subprocess.run([sys.executable, os.path.join(legs, "holdout_check.py"), "--harness", HARNESS, "--harness-sha", HARNESS_SHA,
+        hc = subprocess.run([sys.executable, os.path.join(legs, "holdout_check.py"), "--leg", leg, "--harness", HARNESS, "--harness-sha", HARNESS_SHA,
                              "--rows", sub.path, "--task-file", os.path.join(sub.path, "tasks.tsv")], capture_output=True, text=True)
         res = [l for l in hc.stdout.splitlines() if l.startswith(("RESULT", "HOLDOUT", "TRAIN", "R-SELF", "INPUT"))]
         for l in res[-3:]:
@@ -843,8 +878,17 @@ def _cli(argv):
     q = sp.add_parser("p18")
     q.add_argument("--root", required=True); q.add_argument("--rerun-root", required=True); q.add_argument("--stage2", required=True)
     q.add_argument("--corun", required=True); q.add_argument("--normal-wall", type=int, default=3600)
+    rs = sp.add_parser("rself")
+    rs.add_argument("--rel", required=True); rs.add_argument("--path", required=True); rs.add_argument("--leg", required=True)
     a = ap.parse_args(argv)
-    k = start(SELF_REL, os.path.abspath(__file__), argv)
+    if a.cmd == "rself":                 # the shell shims' R-SELF (their first check); no kit import, no INTERP here
+        core = git_blob(os.path.abspath(__file__))
+        print(f"INSTRUMENT {SELF_REL} blob {core} (rself)")
+        b = self_check(a.rel, a.path, a.leg)
+        self_check(SELF_REL, os.path.abspath(__file__), a.leg)
+        print(f"R-SELF {a.rel} {b} ok for leg {a.leg}; {SELF_REL} {core} ok for leg {a.leg}")
+        return 0
+    k = start(SELF_REL, os.path.abspath(__file__), argv, leg=a.leg if a.cmd == "rows" else "P18")
     recs = load_records()
     if a.cmd == "rows":
         for s in a.subruns:
