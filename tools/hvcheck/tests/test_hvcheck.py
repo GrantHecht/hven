@@ -19,7 +19,8 @@ TOOL_DIR = os.path.dirname(HERE)
 TOOL = os.path.join(TOOL_DIR, "hvcheck.py")
 TABLES = os.path.join(TOOL_DIR, "tables")
 REPO = os.path.abspath(os.path.join(TOOL_DIR, "..", ".."))
-LEGS = os.path.join(REPO, "docs", "notes", "data", "2026-11-m8-qpd", "legs")
+# QPD's shims live with the round (branch qpd-decl, stage 2); point QPD_LEGS at that legs/ directory to test them here
+LEGS = os.environ.get("QPD_LEGS") or os.path.join(REPO, "docs", "notes", "data", "2026-11-m8-qpd", "legs")
 sys.path.insert(0, TOOL_DIR)
 import hvcheck  # noqa: E402
 
@@ -822,6 +823,7 @@ class ObjectIdentity(Tmp):
 # ---------------------------------------------------------------------------------------------
 # the QPD shims at their declared instrument paths
 # ---------------------------------------------------------------------------------------------
+@unittest.skipUnless(os.path.isdir(LEGS), "QPD's shims are on branch qpd-decl: set QPD_LEGS to its legs/ directory")
 class Shims(Tmp):
     def test_shims_exist_and_are_thin(self):
         for n in ("ctest_passset_qpd.py", "mut_verdict.py", "seam_identity.sh", "make_arm_defaults.py"):
