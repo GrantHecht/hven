@@ -1,0 +1,11 @@
+CASE j1 PASS -- budget: DIFF + solo-wall re-runs counted, CORUN-NR re-run logged not counted :: rc=0 counted=3 planted DIFF/solo-wall/multi-comparison uids counted=1 CORUN-NR-only uid logged=1 | BUDGET E-A reruns=3 cap=60 ok
+CASE j2 PASS -- budget: more re-runs than the cap -> rc 1 BUDGET-EXCEEDED (STOP 9) :: cap lowered to 1: rc=1 RESULT journal_read budget rc=1 BUDGET-EXCEEDED
+CASE j3 PASS -- budget fail-closed: a missing leg -> rc 2 :: missing leg ER: rc=2 RESULT journal_read rc=2 CORUN-NR-JOURNAL
+CASE j4 PASS -- budget fail-closed: a leg with no declared-leg mapping -> rc 2 :: unmapped leg: rc=2 RESULT journal_read rc=2 JOURNAL-LEGS
+CASE j5 PASS -- budget fail-closed: an unreadable journal -> rc 2 :: corrupt journal: rc=2 RESULT journal_read rc=2 CORUN-NR-LOAD
+CASE j6 PASS -- errors: the replaced co-run error listed with all three attempts :: rc=0 ERROR-REPLACED EA QP QP@x2|CAP-238-01|hs/hs003/hven-sqp/default+caller_step_limit=0.1+ens_member=x2+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=2 pool:
+CASE j7 PASS -- walls: the planted CORUN-NR pair is listed with each side's final :: rc=0 planted CORUN-NR pair listed in 8 comparison(s); RESULT journal_read walls rc=0 corun_nr_pairs=1736
+CASE j8 PASS -- cache: a QB cell of EA measured there instead of a hit of ER -> rc 2 QB-NOT-CACHED :: fixture QB cells measured in EA: rc=2 RESULT journal_read rc=2 QB-NOT-CACHED
+CASE j9 PASS -- cache --keys-only on the real store: every QB TRAIN/CAP cell of NUL/STAB/COMP-* has one same-tier G6 key :: RESULT journal_read cache rc=0 keys_only=1 qb_cells=124107 g6_keys=29274
+CASE j10 PASS -- cache --keys-only: a STAB/NUL/COMP QB cell with no G6 key -> rc 2 QB-KEY-MISMATCH :: one G6 cell removed: rc=2 RESULT journal_read rc=2 QB-KEY-MISMATCH
+RESULT rehearse_journal_read rc=0 cases=10 pass=10 (synthetic, never evidence)
