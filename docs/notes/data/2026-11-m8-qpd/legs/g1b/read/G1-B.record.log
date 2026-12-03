@@ -1,0 +1,6 @@
+HVB-CALL hvb precondition record round.toml G1-B --from legs/g1b/read/I-19-G1-B.json (kit export kit-p5-qpd-f5a8437, interpreter $HVB_DATA/venvs/kit-p5) utc 2026-12-03T20:13:29Z
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-03T20:13:29Z argv=precondition record round.toml G1-B --from legs/g1b/read/I-19-G1-B.json
+PRECONDITION G1-B kind=external rc=0 passed=1 counts=band_files=26,both_reached=104,constants_checked=5,constants_standing=5,control_gated_pairs=0,control_pairs_c1=52,control_pairs_c2=52,decision_tests=130294,deviations=0,drops=65130,eta_d_gaps=1799,exchange_decisions=67302,not_reached=0,r1b_primary=1801,replaced=0,tau_d_ratios=97370 file=/home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/G1-B.json written
+RESULT precondition rc=0
+rc=0
