@@ -1,0 +1,10 @@
+box-lane: lane 0 acquired 2026-12-03T17:17:07-05:00
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-03T22:17:07Z argv=check --corpora-dir docs/notes/data/2026-11-m8-qpd/legs/p18c/corpora docs/notes/data/2026-11-m8-qpd/legs/p18c/round.toml
+COST leg P18C: 1 cells (corun 1, exclusive 0; corun/QB=1); at the wall cap: 0.00 co-run lane-h (width 4), 0.00 exclusive h
+COST total: 1 planned cells; upper bound at the wall cap 0.00 co-run lane-h + 0.00 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST P18C cells=1 cached=0 corun=1 exclusive=0 lane_h=0.000 exclusive_h=0.000 unknown=1
+COST-UNKNOWN P18C QB|P18C-LAKES|cutest/LAKES/hven-sqp/default (counted at its wall cap)
+COST TOTAL lane_h=0.000 exclusive_h=0.000 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0

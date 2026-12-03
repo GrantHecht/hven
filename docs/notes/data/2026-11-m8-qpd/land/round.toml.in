@@ -1,0 +1,82 @@
+# LAND -- the post-decision round of DECLARATION-QPD (I-20, D-7 LAND, D-2.5, D-14 step 20) on the kit; DECLARATION-QPD-EXEC M-15.
+# FROZEN TEMPLATE, committed before any decision-relevant row.  Exactly two runtime inputs, both fixed by events, never chosen:
+#   (1) the SHIP-* token decide prints, which selects ONE row of land/SUBSTITUTIONS.tsv (@SHIP_ARM@, @SHIP_SHA@, @SHIP_OPTIONS@;
+#       every row copied now from ../round.toml's [[arm]] blocks), and
+#   (2) @LANDING_SHA@, the landing head of D-2.5 (case 1: the shipping commit, plus the D-9.3 test-only commit if any;
+#       case 2: the shipping commit rebased onto M', only after I-27 rc 0 for all seven arms).
+# land/render_land.sh <token> <landing sha> writes land/round.toml from this file; nothing else in it may differ.  It is frozen
+# by its own FREEZE.json (legs/freeze_write.py) before its first row.  Written only after a SHIP-* token (never after SETTLER).
+[round]
+id = "2026-12-qpd-land"
+tier = "T2"
+kit = "1.0.0"
+
+[baseline]
+arm = "QB"
+
+# QB: the kit's options binding needs a baseline arm with no options (CONFIG-ARM; MODE-BIND binds each arm's dump to the
+# baseline's plus exactly its declared options).  Copied verbatim from ../round.toml; planned in no leg, so it runs nothing.
+[[arm]]
+name = "QB"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+role = "base (D-2.1); the options baseline only"
+
+[[arm]]
+name = "@SHIP_ARM@"
+hven_sha = "@SHIP_SHA@"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]
+options = @SHIP_OPTIONS@
+role = "the shipping arm, re-measured here; legs/land_check.py (I-20) requires these rows to equal its member-0 rows of round 2026-12-qpd-x"
+
+[[arm]]
+name = "LAND"
+hven_sha = "@LANDING_SHA@"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]
+options = @SHIP_OPTIONS@
+role = "the landing head (D-2.5)"
+
+# ================================================================ corpora: the four member-0 corpora of I-20 (760 cells)
+[[corpus]]
+use = "train-238@1"
+members = {kind = "x0", seeds = "0..0"}
+[[corpus]]
+use = "cap-238-1@1"
+members = {kind = "x0", seeds = "0..0"}
+[[corpus]]
+use = "cap-238-01@1"
+members = {kind = "x0", seeds = "0..0"}
+[[corpus]]
+use = "nlp-46@1"
+members = {kind = "x0", seeds = "0..0"}
+own_ensemble = true
+
+# ================================================================ the LAND leg (D-7 LAND; I-20)
+# Identity, member 0: walls by solo-confirm (D-8), a confirmed one-sided wall is a DIFF (rc 1: nothing ships, STOP 12), a
+# both-walled cell is NOT-REACHED and listed; compared cells per corpus >= 1 (I-20 non-vacuity).
+[[leg]]
+id = "LAND"
+kind = "identity"
+a = "@SHIP_ARM@"
+b = "LAND"
+members = [0]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1", "nlp-46@1"]
+one_wall_confirmed = "diff"
+min_compared = 1
+role = "I-20: the landing head's 760 member-0 rows vs the shipping arm's member-0 rows"
+
+[[condition]]
+id = "LAND-ID"
+test = "identity"
+legs = ["LAND"]
+
+[wall]
+rule = "solo-confirm"
+
+[run]
+corun_width = 4
+cache = false    # both arms measured here (a frozen round refuses non-baseline hits measured before its freeze anyway); I-20 ties the shipping arm's rows to the decision rows
+
+[build]
+lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"

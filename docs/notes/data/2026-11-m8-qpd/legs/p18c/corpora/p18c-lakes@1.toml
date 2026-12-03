@@ -1,0 +1,20 @@
+# P18-corpus observation (DECLARATION-QPD-EXEC amendment A-3 (iii)): ONE TRAIN-238 cell on the corpus lane with a deliberately
+# short wall, so that it walls.  Terms copied from the kit's corpora/train-238@1.toml (lane, set, set_version, budget_iters),
+# except wall_cap_s = 1.0 and the single problem.  LAKES walled at 1.2 s co-run on the i19 lane (legs/PREMISES-RESOLVED.txt P18).
+# Read only through `hvb --corpora-dir legs/p18c/corpora`, which makes the round UNGOVERNED (SELF-CORPORA).
+[corpus]
+name = "p18c-lakes"
+version = 1
+display = "P18C-LAKES"
+lane = "hven-sqp"
+base_labels = ["default"]
+label_suffix = {}
+wall_cap_s = 1.0
+budget_iters = 0
+exclusive_problems = []
+
+[[corpus.set]]
+id = "sd"
+problem_set = "cutest"
+set_version = "cutest-small-dense v1"
+problems = ["LAKES"]

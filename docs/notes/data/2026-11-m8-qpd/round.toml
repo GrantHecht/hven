@@ -8,13 +8,21 @@
 # (never pushed): QP = primary 8eb8bb2c0efc, QmA = m-r1a 0eca6700300f, QmB = m-r1b a67c6d2bad84, QmC = m-r1c bc7c77ca11c4,
 # QmD = m-r1d b0694e3b49a1, each parent H, each diff only its `degeneracy_*` default lines (D-2.2).
 #
-# EXECUTION SUCCESSOR (DECLARATION-QPD-EXEC.md, this directory; settler rulings on the 18 audit gaps, 2026-12-03): one batched
-# edit, mechanics only -- the QB-only legs ER, ERN, ERT, ERP and CERT-QB run first and EA/EAN/EAT/PILOT take QB from governed
-# cache hits (X-10); CERT covers the six QPD arms and V2-QB reads CERT-QB (X-10); G6's NLP5 cells leave the kit leg G6 and run
-# as frozen through I-25 on the i19 lane (X-4).  No arm, corpus, member set, bar, alpha, K rule or decision row changes.
+# EXECUTION SUCCESSOR (DECLARATION-QPD-EXEC.md, this directory): ONE batched edit relative to bc21c4052 (part II M-18 of
+# that file).  It carries both substantive amendments (part I) and mechanics (part II); it is NOT "mechanics only".
+# - round id 2026-12-qpd-x: a fresh store; the old store 2026-12-qpd stays read-only as provenance (M-1);
+# - the QB-only legs ER, ERN, ERT, ERP and CERT-QB (certificates of all four, @t included) run first; EA/EAN/EAT/PILOT take
+#   QB from governed cache hits; CERT covers the six QPD arms over EA, EAN, EAT and PILOT (@t included); V2-QB reads CERT-QB
+#   (M-10);
+# - G6's 5 NLP5 cells x 41 leave the kit leg G6: they run through I-25 on QB's corpus-lane build 3eabb217 as .row files
+#   for power.py (M-5); QB's STAB/NUL NLP5 rows are kit rows, not those .row files (amendment A-5);
+# - LANE-NLP5 keeps its id and its place in PRE, and becomes the recorded precondition of the unperturbed cross-lane check
+#   (amendment A-6); the runcells2-vs-kit same-binary check H5R/H5 is the non-decision condition RUNNER-NLP5, a preflight
+#   gate (M-5).
+# No arm, corpus, member set, bar, alpha, K rule, decision row or FWER term changes.
 
 [round]
-id = "2026-12-qpd"
+id = "2026-12-qpd-x"
 tier = "T2"
 kit = "1.0.0"
 
@@ -186,8 +194,17 @@ kind = "gate"
 instrument = "legs/g6_run.sh"
 nonvac = ["members"]
 
+# LANE-NLP5 (PRE member; DECLARATION-QPD-EXEC amendment A-6): the unperturbed cross-lane check -- the five NLP5 cells at H0
+# through I-25 (PROD-R) on QB's i19-lane build 41e9bd90f0a03ecf and on its corpus-lane build 3eabb21723212e26, compared by the
+# qpdcore .row rules.  Same id as the condition it replaces; the decision table is unchanged.
+[[precondition]]
+id = "LANE-NLP5"
+kind = "external"
+instrument = "legs/nlp5_lane_check.py"
+nonvac = ["compared_cells"]
+
 # ================================================================ legs (D-7)
-# X-10 (DECLARATION-QPD-EXEC): E-R, QB alone, before any QPD-arm row; V2-QB is read on CERT-QB before any QPD-arm row, which
+# M-10 (DECLARATION-QPD-EXEC): E-R, QB alone, before any QPD-arm row; V2-QB is read on CERT-QB before any QPD-arm row, which
 # keeps D-7's "a false certificate on any QB row is a STOP" (baseline_false is declarative; the kit enforces nothing from it).
 # The QPD-arm legs below list QB too: those QB cells are governed cache hits of these legs.
 [[leg]]
@@ -195,14 +212,14 @@ id = "ER"
 kind = "ensemble"
 arms = ["QB"]
 corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
-role = "E-R TRAIN/CAP: QB alone, 4,284 cells (X-10)"
+role = "E-R TRAIN/CAP: QB alone, 4,284 cells (M-10)"
 
 [[leg]]
 id = "ERN"
 kind = "ensemble"
 arms = ["QB"]
 corpora = ["nlp-46@1"]
-role = "E-R NLP-46: QB alone, 138 cells (X-10)"
+role = "E-R NLP-46: QB alone, 138 cells (M-10)"
 
 [[leg]]
 id = "ERT"
@@ -210,20 +227,20 @@ kind = "ensemble"
 arms = ["QB"]
 corpora = ["train-238@1"]
 members = {kind = "tr", seeds = "1..5"}
-role = "E-R @t: QB alone, t1..t5 (X-10; REPORTED)"
+role = "E-R @t: QB alone, t1..t5 (M-10; REPORTED)"
 
 [[leg]]
 id = "ERP"
 kind = "ensemble"
 arms = ["QB"]
 corpora = ["pilot-62@1"]
-role = "E-R PILOT-62: QB alone (X-10; V2 only)"
+role = "E-R PILOT-62: QB alone (M-10; V2 only)"
 
 [[leg]]
 id = "CERT-QB"
 kind = "certificates"
 arms = ["QB"]
-of_legs = ["ER", "ERN", "ERP"]
+of_legs = ["ER", "ERN", "ERT", "ERP"]    # M-10: every E-R row, @t included (D-7 E-R; a false certificate on any QB row is a STOP)
 baseline_false = "STOP"
 arm_false = "FAIL"
 
@@ -259,8 +276,8 @@ role = "PILOT-62 (V2 only)"
 [[leg]]
 id = "CERT"
 kind = "certificates"
-arms = ["Q0", "QP", "QmA", "QmB", "QmC", "QmD"]    # X-10: QB's certificates are CERT-QB's
-of_legs = ["EA", "EAN", "PILOT"]
+arms = ["Q0", "QP", "QmA", "QmB", "QmC", "QmD"]    # M-10: QB's certificates are CERT-QB's
+of_legs = ["EA", "EAN", "EAT", "PILOT"]    # M-10: every E-A row, @t included (D-7 E-A "as E-R")
 baseline_false = "STOP"
 arm_false = "FAIL"
 
@@ -270,7 +287,7 @@ kind = "ensemble"
 arms = ["QB"]
 corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
 members = {kind = "x0", seeds = "101..141"}
-role = "G6: QB x101..x141 on TRAIN/CAP (29,274 kit cells); the 5 NLP5 cells x 41 (205 .row files) reach power.py as .row files through I-25 (lane: X-4, pending ruling)"
+role = "G6: QB x101..x141 on TRAIN/CAP (29,274 kit cells); the 5 NLP5 cells x 41 (205 .row files) run through I-25 on QB's corpus-lane build 3eabb217 and reach power.py as .row files (M-5)"
 
 [[leg]]
 id = "NUL"
@@ -393,14 +410,14 @@ kind = "ensemble"
 arms = ["QB"]
 corpora = ["qpd-stabe-nlp@1"]
 members = {kind = "x0", seeds = "101..101"}
-role = "F3 (C732): QB health cells on the 5 pdiv NLP5 cells, corpus lane, member x101 (the kit side of LANE-NLP5)"
+role = "QB health cells on the 5 pdiv NLP5 cells, corpus lane, member x101: the kit side of the runner check RUNNER-NLP5 (M-5; a preflight gate, not a decision input)"
 
 [[leg]]
 id = "H5R"
 kind = "artifact"
 artifact = "rows"
 arms = ["QB"]
-producer = "legs/runcells_qpd.sh"    # F3 (C732): the same QB cells by runcells2 on the declared i19 lane (I-25): .row files + ROW-MAP.txt
+producer = "legs/runcells_qpd.sh"    # M-5: the same QB cells by runcells2 through I-25 on QB's CORPUS-lane build 3eabb217 (the i19 lane refuses the ens labels): .row files + ROW-MAP.txt
 
 [wall]
 rule = "solo-confirm"
@@ -428,7 +445,7 @@ params = {baseline = "QB", arm = "QBN", endpoint = "stability_D", unit = "proble
 [[condition]]
 id = "V2-QB"
 test = "certificates"
-legs = ["CERT-QB"]    # X-10
+legs = ["CERT-QB"]    # M-10
 params = {arms = ["QB"]}
 
 # ---- QP
@@ -1341,8 +1358,10 @@ test = "zero_counters"
 legs = ["N0-D"]
 params = {arm = "QmD", columns = ["qpd.repair_order_snaps", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "ATTRIB"}
 
+# M-5: the runcells2-vs-kit-runner check on ONE binary (QB's corpus-lane build), a preflight gate of G6, NUL and STAB (rc 0
+# required before their first row); not a decision input.  LANE-NLP5 itself is the precondition above (amendment A-6).
 [[condition]]
-id = "LANE-NLP5"
+id = "RUNNER-NLP5"
 test = "row_identity"
 legs = ["H5R", "H5"]
 params = {arm = "QB", member = "x101", exclude_columns = ["wall_s", "options_label", "options_digest", "cell_id", "set_digest", "split", "budget_wall_s", "counters.cell_id"]}

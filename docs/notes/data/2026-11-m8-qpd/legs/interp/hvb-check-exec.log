@@ -1,6 +1,6 @@
-box-lane: lane 0 acquired 2026-12-03T16:35:47-05:00
+box-lane: lane 0 acquired 2026-12-03T17:05:01-05:00
 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
-STAMP python=3.13.12 host=fedora utc=2026-12-03T21:35:47Z argv=check docs/notes/data/2026-11-m8-qpd/round.toml
+STAMP python=3.13.12 host=fedora utc=2026-12-03T22:05:01Z argv=check docs/notes/data/2026-11-m8-qpd/round.toml
 TOTAL decision: 21 inputs, 497664 valid assignments of 2097152, 11 rows
 IMPLIED G implies I-QP (from the declaration's shape)
 IMPLIED GCA implies cA (from the declaration's shape)
@@ -21,12 +21,12 @@ COST leg ER: 4284 cells (corun 4284, exclusive 0; corun/QB=4284); at the wall ca
 COST leg ERN: 138 cells (corun 78, exclusive 60; corun/QB=78 exclusive/QB=60); at the wall cap: 1.62 co-run lane-h (width 4), 5.00 exclusive h
 COST leg ERT: 1190 cells (corun 1190, exclusive 0; corun/QB=1190); at the wall cap: 24.79 co-run lane-h (width 4), 0.00 exclusive h
 COST leg ERP: 372 cells (corun 0, exclusive 372; exclusive/QB=372); at the wall cap: 0.00 co-run lane-h (width 4), 93.00 exclusive h
-COST leg CERT-QB: certificates, planned at run time from ER, ERN, ERP (no offline count)
+COST leg CERT-QB: certificates, planned at run time from ER, ERN, ERT, ERP (no offline count)
 COST leg EA: 29988 cells (corun 29988, exclusive 0; corun/Q0=4284 corun/QB=4284 corun/QP=4284 corun/QmA=4284 corun/QmB=4284 corun/QmC=4284 corun/QmD=4284); at the wall cap: 624.75 co-run lane-h (width 4), 0.00 exclusive h
 COST leg EAN: 966 cells (corun 546, exclusive 420; corun/Q0=78 corun/QB=78 corun/QP=78 corun/QmA=78 corun/QmB=78 corun/QmC=78 corun/QmD=78 exclusive/Q0=60 exclusive/QB=60 exclusive/QP=60 exclusive/QmA=60 exclusive/QmB=60 exclusive/QmC=60 exclusive/QmD=60); at the wall cap: 11.38 co-run lane-h (width 4), 35.00 exclusive h
 COST leg EAT: 8330 cells (corun 8330, exclusive 0; corun/Q0=1190 corun/QB=1190 corun/QP=1190 corun/QmA=1190 corun/QmB=1190 corun/QmC=1190 corun/QmD=1190); at the wall cap: 173.54 co-run lane-h (width 4), 0.00 exclusive h
 COST leg PILOT: 2604 cells (corun 0, exclusive 2604; exclusive/Q0=372 exclusive/QB=372 exclusive/QP=372 exclusive/QmA=372 exclusive/QmB=372 exclusive/QmC=372 exclusive/QmD=372); at the wall cap: 0.00 co-run lane-h (width 4), 651.00 exclusive h
-COST leg CERT: certificates, planned at run time from EA, EAN, PILOT (no offline count)
+COST leg CERT: certificates, planned at run time from EA, EAN, EAT, PILOT (no offline count)
 COST leg G6: 29274 cells (corun 29274, exclusive 0; corun/QB=29274); at the wall cap: 609.88 co-run lane-h (width 4), 0.00 exclusive h
 COST leg NUL: 15252 cells (corun 15088, exclusive 164; corun/QB=7544 corun/QBN=7544 exclusive/QB=82 exclusive/QBN=82); at the wall cap: 314.33 co-run lane-h (width 4), 13.67 exclusive h [bound later: costed at K=max(grid)=41]
 COST leg STAB: 45756 cells (corun 45264, exclusive 492; corun/QB=7544 corun/QP=7544 corun/QmA=7544 corun/QmB=7544 corun/QmC=7544 corun/QmD=7544 exclusive/QB=82 exclusive/QP=82 exclusive/QmA=82 exclusive/QmB=82 exclusive/QmC=82 exclusive/QmD=82); at the wall cap: 943.00 co-run lane-h (width 4), 41.00 exclusive h [bound later: costed at K=max(grid)=41]

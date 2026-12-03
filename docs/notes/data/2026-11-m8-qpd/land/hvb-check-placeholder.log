@@ -1,0 +1,57 @@
+# land/hvb-check-placeholder.log -- DECLARATION-QPD-EXEC M-15: hvb check of the LAND template rendered once per SHIP-* token
+# placeholder landing sha = the shipping sha (D-2.5 case 1, no test-only commit); renders written to a scratch dir, not committed
+# kit d9b0267372d66188afd34e3b02fda32a05268474 (kit-p5-qpd-f5a8437), interpreter $HVB_DATA/venvs/kit-p5/bin/python, 2026-12-03
+RENDER token=SHIP-CAP arm=Q0 ship_sha=6399124ff35fb456c0e72d5f6e9cc7177d100bab landing_sha=6399124ff35fb456c0e72d5f6e9cc7177d100bab template_sha256=a203089488164a4e9de879763af6b06d4b4ba682d4db092343fd2d201e2b1446 table_sha256=da7e7fc417b9f3837adaa1236096e270eb2ff7241e97f6156310877dc89eab88 out=<scratch>/SHIP-CAP/round.toml out_sha256=79402df8212515652d7a2359cc904c092258db6ab9fdeea5282a06bc493ac408
+RENDER token=SHIP-QP arm=QP ship_sha=8eb8bb2c0efccb347df47026d3d1eab7fbeb31e8 landing_sha=8eb8bb2c0efccb347df47026d3d1eab7fbeb31e8 template_sha256=a203089488164a4e9de879763af6b06d4b4ba682d4db092343fd2d201e2b1446 table_sha256=da7e7fc417b9f3837adaa1236096e270eb2ff7241e97f6156310877dc89eab88 out=<scratch>/SHIP-QP/round.toml out_sha256=083c35448016566e991f15caa6254c4c86ec045693677796c37102573f75e216
+RENDER token=SHIP-QmA arm=QmA ship_sha=0eca6700300fc112e4285a91feeb921730096602 landing_sha=0eca6700300fc112e4285a91feeb921730096602 template_sha256=a203089488164a4e9de879763af6b06d4b4ba682d4db092343fd2d201e2b1446 table_sha256=da7e7fc417b9f3837adaa1236096e270eb2ff7241e97f6156310877dc89eab88 out=<scratch>/SHIP-QmA/round.toml out_sha256=350b855434874a890e05ea53a5327aaa5fb179e006a2ce7d8a988b469c063126
+RENDER token=SHIP-QmB arm=QmB ship_sha=a67c6d2bad84ead74341d9cbf86854e3894f0999 landing_sha=a67c6d2bad84ead74341d9cbf86854e3894f0999 template_sha256=a203089488164a4e9de879763af6b06d4b4ba682d4db092343fd2d201e2b1446 table_sha256=da7e7fc417b9f3837adaa1236096e270eb2ff7241e97f6156310877dc89eab88 out=<scratch>/SHIP-QmB/round.toml out_sha256=255a2baca2905e07a73c1e116f6237e85ee8afdf14788ef04311994494109497
+RENDER token=SHIP-QmC arm=QmC ship_sha=bc7c77ca11c4958074bb3ce3a0754fe1cbb05f94 landing_sha=bc7c77ca11c4958074bb3ce3a0754fe1cbb05f94 template_sha256=a203089488164a4e9de879763af6b06d4b4ba682d4db092343fd2d201e2b1446 table_sha256=da7e7fc417b9f3837adaa1236096e270eb2ff7241e97f6156310877dc89eab88 out=<scratch>/SHIP-QmC/round.toml out_sha256=4e75cc3003039c06d2f3d7e3f84120bdca017ef0d7296fb45314de1a7e24c1cf
+RENDER token=SHIP-QmD arm=QmD ship_sha=b0694e3b49a1ae96a0677662c1bcd9f7c2f38025 landing_sha=b0694e3b49a1ae96a0677662c1bcd9f7c2f38025 template_sha256=a203089488164a4e9de879763af6b06d4b4ba682d4db092343fd2d201e2b1446 table_sha256=da7e7fc417b9f3837adaa1236096e270eb2ff7241e97f6156310877dc89eab88 out=<scratch>/SHIP-QmD/round.toml out_sha256=660b0a70d8c8105b0a6335a12dedd9f56a464519c7f69caf911190d8e51f33a7
+== SHIP-CAP
+box-lane: lane 0 acquired 2026-12-03T17:08:51-05:00
+COST leg LAND: 1520 cells (corun 1480, exclusive 40; corun/LAND=740 corun/Q0=740 exclusive/LAND=20 exclusive/Q0=20); at the wall cap: 30.83 co-run lane-h (width 4), 3.33 exclusive h
+COST total: 1520 planned cells; upper bound at the wall cap 30.83 co-run lane-h + 3.33 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST LAND cells=1520 cached=0 corun=1480 exclusive=40 lane_h=30.833 exclusive_h=3.333 unknown=1520
+COST TOTAL lane_h=30.833 exclusive_h=3.333 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0
+== SHIP-QP
+box-lane: lane 0 acquired 2026-12-03T17:08:51-05:00
+COST leg LAND: 1520 cells (corun 1480, exclusive 40; corun/LAND=740 corun/QP=740 exclusive/LAND=20 exclusive/QP=20); at the wall cap: 30.83 co-run lane-h (width 4), 3.33 exclusive h
+COST total: 1520 planned cells; upper bound at the wall cap 30.83 co-run lane-h + 3.33 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST LAND cells=1520 cached=0 corun=1480 exclusive=40 lane_h=30.833 exclusive_h=3.333 unknown=1520
+COST TOTAL lane_h=30.833 exclusive_h=3.333 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0
+== SHIP-QmA
+box-lane: lane 0 acquired 2026-12-03T17:08:51-05:00
+COST leg LAND: 1520 cells (corun 1480, exclusive 40; corun/LAND=740 corun/QmA=740 exclusive/LAND=20 exclusive/QmA=20); at the wall cap: 30.83 co-run lane-h (width 4), 3.33 exclusive h
+COST total: 1520 planned cells; upper bound at the wall cap 30.83 co-run lane-h + 3.33 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST LAND cells=1520 cached=0 corun=1480 exclusive=40 lane_h=30.833 exclusive_h=3.333 unknown=1520
+COST TOTAL lane_h=30.833 exclusive_h=3.333 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0
+== SHIP-QmB
+box-lane: lane 0 acquired 2026-12-03T17:08:52-05:00
+COST leg LAND: 1520 cells (corun 1480, exclusive 40; corun/LAND=740 corun/QmB=740 exclusive/LAND=20 exclusive/QmB=20); at the wall cap: 30.83 co-run lane-h (width 4), 3.33 exclusive h
+COST total: 1520 planned cells; upper bound at the wall cap 30.83 co-run lane-h + 3.33 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST LAND cells=1520 cached=0 corun=1480 exclusive=40 lane_h=30.833 exclusive_h=3.333 unknown=1520
+COST TOTAL lane_h=30.833 exclusive_h=3.333 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0
+== SHIP-QmC
+box-lane: lane 0 acquired 2026-12-03T17:08:52-05:00
+COST leg LAND: 1520 cells (corun 1480, exclusive 40; corun/LAND=740 corun/QmC=740 exclusive/LAND=20 exclusive/QmC=20); at the wall cap: 30.83 co-run lane-h (width 4), 3.33 exclusive h
+COST total: 1520 planned cells; upper bound at the wall cap 30.83 co-run lane-h + 3.33 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST LAND cells=1520 cached=0 corun=1480 exclusive=40 lane_h=30.833 exclusive_h=3.333 unknown=1520
+COST TOTAL lane_h=30.833 exclusive_h=3.333 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0
+== SHIP-QmD
+box-lane: lane 0 acquired 2026-12-03T17:08:52-05:00
+COST leg LAND: 1520 cells (corun 1480, exclusive 40; corun/LAND=740 corun/QmD=740 exclusive/LAND=20 exclusive/QmD=20); at the wall cap: 30.83 co-run lane-h (width 4), 3.33 exclusive h
+COST total: 1520 planned cells; upper bound at the wall cap 30.83 co-run lane-h + 3.33 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST LAND cells=1520 cached=0 corun=1480 exclusive=40 lane_h=30.833 exclusive_h=3.333 unknown=1520
+COST TOTAL lane_h=30.833 exclusive_h=3.333 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0
