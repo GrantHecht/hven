@@ -1,0 +1,51 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/reading19_check.py blob=fa15ace77cf97e94340e38c785484c39381b5dcc qpcs-m8=2eaccd015f738b76098f78944a8063344ed76956 python=3.13.12
+ROWS TRAIN-238 B8 read=238 superseded-skipped=0
+ROWS TRAIN-238 X8 read=238 superseded-skipped=0
+ROWS TRAIN-238 RD8 read=238 superseded-skipped=0
+ROWS TRAIN-238 RD8ON read=238 superseded-skipped=0
+ROWS CAP-238-1 B8 read=238 superseded-skipped=0
+ROWS CAP-238-1 X8 read=238 superseded-skipped=0
+ROWS CAP-238-1 RD8 read=238 superseded-skipped=0
+ROWS CAP-238-1 RD8ON read=238 superseded-skipped=0
+ROWS CAP-238-01 B8 read=238 superseded-skipped=0
+ROWS CAP-238-01 X8 read=238 superseded-skipped=0
+ROWS CAP-238-01 RD8 read=238 superseded-skipped=0
+ROWS CAP-238-01 RD8ON read=238 superseded-skipped=0
+ROWS NLP-46 B8 read=46 superseded-skipped=0
+ROWS NLP-46 X8 read=46 superseded-skipped=0
+ROWS NLP-46 RD8 read=46 superseded-skipped=0
+ROWS NLP-46 RD8ON read=46 superseded-skipped=0
+TOTAL rows read=3040
+FROZEN-TABLE missing=24 mismatched=0
+FROZEN-MISSING TRAIN-238 B8 hs/hs071/hven-sqp/default ('B8', 'default', 'h1-bootstrap')
+FROZEN-MISSING TRAIN-238 B8 hs/hs071/hven-sqp/sqp-qn ('B8', 'sqp-qn', 'h1-bootstrap')
+FROZEN-MISSING TRAIN-238 X8 hs/hs071/hven-sqp/default ('X8', 'default', 'h1-bootstrap')
+FROZEN-MISSING TRAIN-238 X8 hs/hs071/hven-sqp/sqp-qn ('X8', 'sqp-qn', 'h1-bootstrap')
+FROZEN-MISSING TRAIN-238 RD8 hs/hs071/hven-sqp/default ('RD8', 'default', 'h1-bootstrap')
+FROZEN-MISSING TRAIN-238 RD8 hs/hs071/hven-sqp/sqp-qn ('RD8', 'sqp-qn', 'h1-bootstrap')
+FROZEN-MISSING TRAIN-238 RD8ON hs/hs071/hven-sqp/default ('RD8ON', 'default+qp.stationarity_witness_reading=true', 'h1-bootstrap')
+FROZEN-MISSING TRAIN-238 RD8ON hs/hs071/hven-sqp/sqp-qn ('RD8ON', 'sqp-qn+qp.stationarity_witness_reading=true', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 B8 hs/hs071/hven-sqp/default+caller_step_limit=1 ('B8', 'default+caller_step_limit=1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 B8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=1 ('B8', 'sqp-qn+caller_step_limit=1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 X8 hs/hs071/hven-sqp/default+caller_step_limit=1 ('X8', 'default+caller_step_limit=1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 X8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=1 ('X8', 'sqp-qn+caller_step_limit=1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 RD8 hs/hs071/hven-sqp/default+caller_step_limit=1 ('RD8', 'default+caller_step_limit=1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 RD8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=1 ('RD8', 'sqp-qn+caller_step_limit=1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 RD8ON hs/hs071/hven-sqp/default+caller_step_limit=1 ('RD8ON', 'default+caller_step_limit=1+qp.stationarity_witness_reading=true', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-1 RD8ON hs/hs071/hven-sqp/sqp-qn+caller_step_limit=1 ('RD8ON', 'sqp-qn+caller_step_limit=1+qp.stationarity_witness_reading=true', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 B8 hs/hs071/hven-sqp/default+caller_step_limit=0.1 ('B8', 'default+caller_step_limit=0.1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 B8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=0.1 ('B8', 'sqp-qn+caller_step_limit=0.1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 X8 hs/hs071/hven-sqp/default+caller_step_limit=0.1 ('X8', 'default+caller_step_limit=0.1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 X8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=0.1 ('X8', 'sqp-qn+caller_step_limit=0.1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 RD8 hs/hs071/hven-sqp/default+caller_step_limit=0.1 ('RD8', 'default+caller_step_limit=0.1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 RD8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=0.1 ('RD8', 'sqp-qn+caller_step_limit=0.1', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 RD8ON hs/hs071/hven-sqp/default+caller_step_limit=0.1 ('RD8ON', 'default+caller_step_limit=0.1+qp.stationarity_witness_reading=true', 'h1-bootstrap')
+FROZEN-MISSING CAP-238-01 RD8ON hs/hs071/hven-sqp/sqp-qn+caller_step_limit=0.1 ('RD8ON', 'sqp-qn+caller_step_limit=0.1+qp.stationarity_witness_reading=true', 'h1-bootstrap')
+EXTENDED-TABLE missing=0 mismatched=0
+RECORDED L1 run 1 (frozen table, arms B8 X8): R-MODE lines recorded=12 predicted=12 -> REPRODUCED
+RECORDED L1 (extended table, arms B8 X8): R-MODE lines recorded=0 predicted=0; recorded RESULT qpcs_compare_r3 rc=0 refusals=0 diffs=0 nonvac=0 -> REPRODUCED
+RECORDED L2 (extended table, arms B8 RD8): R-MODE lines recorded=0 predicted=0; recorded RESULT qpcs_compare_r3 rc=0 refusals=0 diffs=0 nonvac=0 -> REPRODUCED
+RECORDED L3 (extended table, arms B8 RD8ON): R-MODE lines recorded=0 predicted=0; recorded RESULT qpcs_l3_reader rc=0 refusals=0 diffs=0 nonvac=0 -> REPRODUCED
+CONTEXT L2 under the frozen table would have refused 12 rows (B8 h1-bootstrap, RD8 h1-bootstrap)
+CONTEXT L3 under the frozen table would have refused 12 rows (B8 h1-bootstrap, RD8ON h1-bootstrap)
+RESULT reading19_check rmode rc=0

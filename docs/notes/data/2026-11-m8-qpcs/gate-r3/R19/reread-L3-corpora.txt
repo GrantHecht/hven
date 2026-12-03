@@ -1,0 +1,20 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l3_reader.py blob=654a63cdce2bb05d30c8140cb3ccc74306d9e4c9 leg=L3
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T23:01:14Z qpcs-m8=2eaccd015f738b76098f78944a8063344ed76956
+ERRCOUNT TRAIN-238 B8 errors=14 rows=238
+ERRCOUNT TRAIN-238 RD8ON errors=14 rows=238
+CORPUS TRAIN-238: cells=238 compared=238 NOT-REACHED=0 differences=0
+TIERS TRAIN-238 column_local_passes=13065 exact_passes=1125 floor_passes=1 component_only_k4=5 component_only_k8=6 component_only_k16=18 component_only_kinf=0 rowless_refusals=16 refusals=202 size_skips=0 numerical_skips=0 sign_refusals=1 bound_sign_flips=14 data_half_refusals=16 scale_floor_binds=998 scale_relative_stationarity_refusals=8 scale_relative_sign_refusals=38 scale_relative_witnessed=0 factorizations=810 factorization_work=201430159 reads=14438 rounding_excused_passes=205 magnitude_dependent_passes=0 clean_passes=1099 contract_errors=0 exit_data_half_refusals=143
+ERRCOUNT CAP-238-1 B8 errors=14 rows=238
+ERRCOUNT CAP-238-1 RD8ON errors=14 rows=238
+CORPUS CAP-238-1: cells=238 compared=238 NOT-REACHED=0 differences=0
+TIERS CAP-238-1 column_local_passes=12914 exact_passes=1084 floor_passes=1 component_only_k4=1 component_only_k8=3 component_only_k16=72 component_only_kinf=3 rowless_refusals=19 refusals=420 size_skips=0 numerical_skips=0 sign_refusals=1 bound_sign_flips=14 data_half_refusals=18 scale_floor_binds=1082 scale_relative_stationarity_refusals=8 scale_relative_sign_refusals=38 scale_relative_witnessed=0 factorizations=1402 factorization_work=383937760 reads=14517 rounding_excused_passes=220 magnitude_dependent_passes=0 clean_passes=1054 contract_errors=0 exit_data_half_refusals=143
+ERRCOUNT CAP-238-01 B8 errors=16 rows=238
+ERRCOUNT CAP-238-01 RD8ON errors=16 rows=238
+CORPUS CAP-238-01: cells=238 compared=238 NOT-REACHED=0 differences=0
+TIERS CAP-238-01 column_local_passes=16065 exact_passes=1257 floor_passes=3 component_only_k4=7 component_only_k8=15 component_only_k16=27 component_only_kinf=2 rowless_refusals=56 refusals=426 size_skips=0 numerical_skips=0 sign_refusals=0 bound_sign_flips=106 data_half_refusals=8 scale_floor_binds=1147 scale_relative_stationarity_refusals=2 scale_relative_sign_refusals=1 scale_relative_witnessed=0 factorizations=2004 factorization_work=292958258 reads=17858 rounding_excused_passes=765 magnitude_dependent_passes=0 clean_passes=1146 contract_errors=0 exit_data_half_refusals=26
+ERRCOUNT NLP-46 B8 errors=7 rows=46
+ERRCOUNT NLP-46 RD8ON errors=7 rows=46
+CORPUS NLP-46: cells=46 compared=36 NOT-REACHED=10 differences=0
+NOT-REACHED NLP-46 (dnf_wall on every arm, no counters row on any arm; compared on status/outcome only, NOT counted toward the pass): cutest/BIGBANK/hven-sqp/sqp-qn cutest/MSS2/hven-sqp/default cutest/MSS3/hven-sqp/default cutest/MSS3/hven-sqp/sqp-qn cutest/READING8/hven-sqp/default cutest/READING8/hven-sqp/sqp-qn cutest/TAX213322/hven-sqp/default cutest/TAX213322/hven-sqp/sqp-qn cutest/TAX53322/hven-sqp/default cutest/TAX53322/hven-sqp/sqp-qn
+TIERS NLP-46 column_local_passes=4094 exact_passes=370 floor_passes=4 component_only_k4=0 component_only_k8=1 component_only_k16=28 component_only_kinf=4 rowless_refusals=408 refusals=480 size_skips=20 numerical_skips=7 sign_refusals=6 bound_sign_flips=12 data_half_refusals=6 scale_floor_binds=145 scale_relative_stationarity_refusals=21 scale_relative_sign_refusals=4 scale_relative_witnessed=0 factorizations=1362 factorization_work=170068458110 reads=5416 rounding_excused_passes=170 magnitude_dependent_passes=1 clean_passes=362 contract_errors=0 exit_data_half_refusals=24
+RESULT qpcs_l3_reader rc=0 refusals=0 diffs=0 nonvac=0

@@ -1,0 +1,24 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py blob=6397c5bdde82d3ae9a28c3c783881eb913eb94be leg=L1
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T23:01:23Z qpcs-m8=2eaccd015f738b76098f78944a8063344ed76956
+R-MODE TRAIN-238 B8 hs/hs071/hven-sqp/default: no OPTIONS-DIGESTS entry for (B8, default, h1-bootstrap)
+R-MODE TRAIN-238 B8 hs/hs071/hven-sqp/sqp-qn: no OPTIONS-DIGESTS entry for (B8, sqp-qn, h1-bootstrap)
+ERRCOUNT TRAIN-238 B8 errors=14 rows=238
+R-MODE TRAIN-238 X8 hs/hs071/hven-sqp/default: no OPTIONS-DIGESTS entry for (X8, default, h1-bootstrap)
+R-MODE TRAIN-238 X8 hs/hs071/hven-sqp/sqp-qn: no OPTIONS-DIGESTS entry for (X8, sqp-qn, h1-bootstrap)
+ERRCOUNT TRAIN-238 X8 errors=14 rows=238
+R-MODE CAP-238-1 B8 hs/hs071/hven-sqp/default+caller_step_limit=1: no OPTIONS-DIGESTS entry for (B8, default+caller_step_limit=1, h1-bootstrap)
+R-MODE CAP-238-1 B8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=1: no OPTIONS-DIGESTS entry for (B8, sqp-qn+caller_step_limit=1, h1-bootstrap)
+ERRCOUNT CAP-238-1 B8 errors=14 rows=238
+R-MODE CAP-238-1 X8 hs/hs071/hven-sqp/default+caller_step_limit=1: no OPTIONS-DIGESTS entry for (X8, default+caller_step_limit=1, h1-bootstrap)
+R-MODE CAP-238-1 X8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=1: no OPTIONS-DIGESTS entry for (X8, sqp-qn+caller_step_limit=1, h1-bootstrap)
+ERRCOUNT CAP-238-1 X8 errors=14 rows=238
+R-MODE CAP-238-01 B8 hs/hs071/hven-sqp/default+caller_step_limit=0.1: no OPTIONS-DIGESTS entry for (B8, default+caller_step_limit=0.1, h1-bootstrap)
+R-MODE CAP-238-01 B8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=0.1: no OPTIONS-DIGESTS entry for (B8, sqp-qn+caller_step_limit=0.1, h1-bootstrap)
+ERRCOUNT CAP-238-01 B8 errors=16 rows=238
+R-MODE CAP-238-01 X8 hs/hs071/hven-sqp/default+caller_step_limit=0.1: no OPTIONS-DIGESTS entry for (X8, default+caller_step_limit=0.1, h1-bootstrap)
+R-MODE CAP-238-01 X8 hs/hs071/hven-sqp/sqp-qn+caller_step_limit=0.1: no OPTIONS-DIGESTS entry for (X8, sqp-qn+caller_step_limit=0.1, h1-bootstrap)
+ERRCOUNT CAP-238-01 X8 errors=16 rows=238
+ERRCOUNT NLP-46 B8 errors=7 rows=46
+ERRCOUNT NLP-46 X8 errors=7 rows=46
+TOTAL B8 vs X8: {'cells': 0, 'compared': 0, 'not_reached': 0}
+RESULT qpcs_compare_r3 rc=2 refusals=12 diffs=0 nonvac=0

@@ -1,0 +1,33 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/reading19_check.py blob=fa15ace77cf97e94340e38c785484c39381b5dcc qpcs-m8=2eaccd015f738b76098f78944a8063344ed76956 python=3.13.12
+INPUT frozen table 423274bc0:docs/notes/data/2026-11-m8-qpcs/runner-r3/OPTIONS-DIGESTS.txt entries=56
+INPUT HEAD table entries=80; diff 423274bc0..63b840325: +24 -0
+INPUT tu2_spec.json set_pin_alias={'h1-bootstrap': 'hs-27'}; i19_run.py alias assignments=[('h1-bootstrap', 'hs-27 v2')]; bench HEAD 903675bc42ed8122862d09c87977f7cb3cb085a3
+ALIAS h1-bootstrap -> hs-27: i19_run target set_version ['hs-27 v2']; frozen-table set_versions of hs-27: ['hs-27 v2']
+DERIVED n=24
+DERIVED B8 default h1-bootstrap e1b569ef3610f74471e1e8358fc5381558afd735c4b0655080c1d3f26f8594c0
+DERIVED B8 default+caller_step_limit=0.1 h1-bootstrap 94c6084f72a4a729dae6139d069a4614afa2b0bc60805d4604f2d3dc7aa220e0
+DERIVED B8 default+caller_step_limit=1 h1-bootstrap 8db7221e2cda6092ac4b737243799d9c0bd005ef60d478b125233f46f2bb437f
+DERIVED B8 sqp-qn h1-bootstrap 21ae361eb16e9db935cfd6a529de7bc91d2776bc9f0a0828fa64508133d68afe
+DERIVED B8 sqp-qn+caller_step_limit=0.1 h1-bootstrap c42e819e5c84a424a0d9231cfdd3a0554d3bf9356ede4a3ce2e2ba561b21a1b3
+DERIVED B8 sqp-qn+caller_step_limit=1 h1-bootstrap 24d4f5f99976287ef6a57f82b1a3e25b931e1f8a00d734a4223c56ca5d452833
+DERIVED RD8 default h1-bootstrap 50dc285b6749822868700d225eef4c3c0c39cb161c3eb40c10642a89c8cdd236
+DERIVED RD8 default+caller_step_limit=0.1 h1-bootstrap 608ca26a9833d5df66144cf02638c6a287dc11a22e9224d7466d680eca5c1e14
+DERIVED RD8 default+caller_step_limit=1 h1-bootstrap 57fbba8f11e920bb68ac44c62f3da3d74570b278fef7a4ac130da5887a99ed96
+DERIVED RD8 sqp-qn h1-bootstrap d7088456b7410ba1fff05af41417269ed3d73091cef7e440c3767dfbeea7a46b
+DERIVED RD8 sqp-qn+caller_step_limit=0.1 h1-bootstrap 7de393899311c608f73e55d004df5fa46ec67a124e27f4d44d13864c76c09449
+DERIVED RD8 sqp-qn+caller_step_limit=1 h1-bootstrap 1728e17afee85073969f218e7fbc6b6bc1197ee9b1820f4fcc45f4ebf17336a7
+DERIVED RD8ON default+caller_step_limit=0.1+qp.stationarity_witness_reading=true h1-bootstrap 85c136d2e7e760d6b452cb25beb6105271cb96a973729236eba1e6377f3a1840
+DERIVED RD8ON default+caller_step_limit=1+qp.stationarity_witness_reading=true h1-bootstrap 6be4f9bb40faca3ba511fb2a104d255653db4a655da44f32313b22728b156315
+DERIVED RD8ON default+qp.stationarity_witness_reading=true h1-bootstrap 8c59ce6cc1435adb3abffd7890897ea537cdbbe1f6d7247d990ff8119683a3d4
+DERIVED RD8ON sqp-qn+caller_step_limit=0.1+qp.stationarity_witness_reading=true h1-bootstrap 798158fd24cbc2c556b8179884d71a2ecec729d9544f7fad38e074225ed737a7
+DERIVED RD8ON sqp-qn+caller_step_limit=1+qp.stationarity_witness_reading=true h1-bootstrap ce4a6a89422349601c6bfc590024a7ca60f6cb25765f51eae9263e1f7290177d
+DERIVED RD8ON sqp-qn+qp.stationarity_witness_reading=true h1-bootstrap 757318366db6d09e4d502374222d0242f77b4762f4b1da6f278b0a12b98f6679
+DERIVED X8 default h1-bootstrap e1b569ef3610f74471e1e8358fc5381558afd735c4b0655080c1d3f26f8594c0
+DERIVED X8 default+caller_step_limit=0.1 h1-bootstrap 94c6084f72a4a729dae6139d069a4614afa2b0bc60805d4604f2d3dc7aa220e0
+DERIVED X8 default+caller_step_limit=1 h1-bootstrap 8db7221e2cda6092ac4b737243799d9c0bd005ef60d478b125233f46f2bb437f
+DERIVED X8 sqp-qn h1-bootstrap 21ae361eb16e9db935cfd6a529de7bc91d2776bc9f0a0828fa64508133d68afe
+DERIVED X8 sqp-qn+caller_step_limit=0.1 h1-bootstrap c42e819e5c84a424a0d9231cfdd3a0554d3bf9356ede4a3ce2e2ba561b21a1b3
+DERIVED X8 sqp-qn+caller_step_limit=1 h1-bootstrap 24d4f5f99976287ef6a57f82b1a3e25b931e1f8a00d734a4223c56ca5d452833
+DIFF derived vs 63b840325 added lines: only-derived=[] only-added=[] removed-lines=0 -> EQUAL
+DIFF HEAD table vs frozen + derived: only-HEAD=[] missing-from-HEAD=[] -> EQUAL
+RESULT reading19_check derive rc=0

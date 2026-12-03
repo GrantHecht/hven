@@ -1,0 +1,8 @@
+# reading 19 demonstration (b), instrument re-reads (settler ruling C755 item 6); no solver row; host fedora; 2026-12-03T23:01Z
+# store: .scratch/legs-r3/store (the L1/L2/L3 store, unchanged); bench /home/ghecht/Projects/hven-bench-qpcs 903675bc4; qpcs-m8 2eaccd015
+# readers: legs-r3/qpcs_compare_r3.py blob 6397c5bd (L1, L2), legs-r3/qpcs_l3_reader.py blob 654a63cd (L3); r3core.py blob fcd96ded -- the INSTRUMENTS blobs
+# extended table = runner-r3/OPTIONS-DIGESTS.txt at HEAD (80 entries); frozen table = git show 423274bc0:runner-r3/OPTIONS-DIGESTS.txt (56), via --runner-dir copy
+L1 extended  rc=0  output vs gate-r3/L1/corpora.txt         excluding the STAMP line: 0 diff lines (byte-identical otherwise)
+L2 extended  rc=0  output vs gate-r3/L2/corpora.txt         excluding the STAMP line: 0 diff lines
+L3 extended  rc=0  output vs gate-r3/L3/corpora.txt         excluding the STAMP line: 0 diff lines
+L1 frozen    rc=2  output vs gate-r3/L1/corpora-run1.txt    excluding the STAMP line: 0 diff lines (recorded rc=2, the 12 R-MODE refusals)
