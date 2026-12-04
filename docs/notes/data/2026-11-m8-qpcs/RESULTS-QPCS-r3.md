@@ -705,6 +705,93 @@ qpcs-m8 only. `preflight_leg.sh L7` returned rc 0 before the reads and after the
   - *The landing branch (ruling 4).* `qpcs-land` stays pinned at 5e8e96634, the SHA that L7 read. Every later piece of evidence (reading
     21 and L5b, the reading 19 demonstration, this section) is committed on `qpcs-m8` only, so the PR head and its CI reading do not move.
 
+### 9.5 L5b: the default-off code's wall cost against m8 (settler ruling C755 item 2; INTERPRETATIONS-r4 reading 21)
+
+L5b is an added informational leg, not a leg of r3/r4. It has **no bar**, and no aggregate is claimed from it. Its one hard condition can
+only stop the round. Every number is [offline].
+
+- **Arms and protocol.**
+  - B8 is the round's pinned m8 build (f02e11035). Its lane binary re-hashed to the BINARIES pin (6c4163c4..) before each slice, and its
+    source tree is clean at f02e11035. No new arm was built. RD8 is 5466e5367 with the option off (lane baebd1f3..).
+  - The cells are the 28 L5 NLP-46 cells: `gate-r3/L5/L5-cells.txt`, sha256 f0e1beef.. (pointer in `gate-r3/L5b/CELLS.txt`).
+  - Each arm was one slice, run as `~/.local/bin/box-lane --exclusive -- setsid -w bash runner-r3/l5b_r3.sh <arm>`, with nothing nested
+    inside the hold. The harness legs ran in the exclusive tier, one solve at a time, `run.mode: serial`, MKL_NUM_THREADS=1.
+  - Slice 1, B8: waited for the box from 17:59:36 EST, acquired 18:55:22, done 19:17:12. Slice 2, RD8: acquired 19:23:50, done 19:45:37.
+    Both slices were well inside the 90 min bound.
+  - Evidence is in `gate-r3/L5b/`: `DRIVE.txt`, `drive.log`, slice logs and rc files, `preflight-pre.txt` and `preflight-post.txt`
+    (R-SELF ok both times), `report.txt`, `report-rerun.txt`, `flags.txt`, and byte-identical copies of `store-l5b/` and
+    `store-l5b-rerun/`. Every file is listed in `SHA256SUMS`, checked with `sha256sum -c`.
+- **Slice rc 1 (expected).** Both full slices returned rc 1. That code comes from `postcheck_r3.py`, which `l5b_r3.sh` returns when "some
+  rows are error". Both arms had 28 rows, 6 of them `error`. The `l5_r3.sh` slices of L5 took the same exit path, with the same 6 error
+  rows per arm. The runner header, committed before any row, documents rc 1 this way, and the driver treats rc 0 or 1 as a completed slice.
+  - The decoded rows show the same 10 non-optimal cells on both arms with equal statuses: 6 `error` (ACOPR118, STEENBRC and STEENBRG
+    sqp-qn stalled; STEENBRB sqp-qn, YORKNET default and YORKNET sqp-qn numerical_error) and 4 `dnf_budget` (ACOPR57, NET3, STEENBRD and
+    STEENBRE sqp-qn, max_iter).
+  - On all 28 cells, B8 and RD8 both equal L5's RD8 rows on status, outcome, iterations, factorizations, eval_f and objective.
+  - No `solver_exceptions.csv` and no superseded row exist in either store. The reader's R-ERR (void rows, exceptions, 100% error) passed.
+    These rows are solver results, not harness errors.
+- **Hard condition: held.** `qpcs_l5b_report.py` (blob 0d473880) returned rc 0 with **`IDENTITY NLP-46 B8 vs RD8: cells=28
+  byte-identical=28 gate-only=0 differences=0`**. Every compared column was byte-identical: statuses, every results column except wall_s
+  and the R-MODE-checked label and digest, and every non-witness counters column. The near-ulp gate was never needed. Every `witness.*` on
+  RD8 is 0. The re-run store gives the same: cells=2, byte-identical=2, differences=0, rc 0.
+- **Flag rule and re-runs.** Two cells fell outside [0.95, 1.05], both **below** 0.95, meaning B8 was slower:
+  - ACOPP57 default: 0.7137 (B8 0.1076 s, RD8 0.0768 s).
+  - SMBANK default: 0.8968 (B8 0.1113 s, RD8 0.0998 s).
+
+  Each was re-run once, alone, on both arms. Slice 3 (B8) and slice 4 (RD8) each took their own exclusive hold at 19:45:43 and 19:45:50.
+  The logs show `run_serial` solving both cells (ACOPP57 optimal in 5 iterations, SMBANK optimal in 29) into a fresh store with new
+  `generated.utc`, so these were real solves. Each slice lasted about 7 s, mostly process start-up around two solves of about 0.1 s each.
+  Re-run ratios: **ACOPP57 default 1.0013** (B8 0.0765 s, RD8 0.0766 s) and **SMBANK default 0.9941** (B8 0.0999 s, RD8 0.0993 s). Both
+  are inside the window. The first-run outliers were B8 samples about 30% and 10% above their re-run values on 0.1 s solves.
+  **No cell reproduced a ratio > 1.05, so no cell is listed for the settler.**
+- **Range.** Over all 28 first-run cells the ratio ran from 0.7137 to 1.0030. Without the two flagged cells it ran from 0.9898 (ACOPP57
+  sqp-qn) to 1.0030 (STEENBRB default).
+
+**L5b table** (`report.txt` / `report-rerun.txt` rows; serial, exclusive, MKL_NUM_THREADS=1; one solve per arm per cell, plus one re-run of
+the flagged cells; wall_s in seconds; informational only, no bar):
+
+| cell (NLP-46, hven-sqp) | B8 wall_s | RD8 wall_s | ratio RD8/B8 | re-run |
+|---|---|---|---|---|
+| ACOPP118 default | 42.4552 | 42.2248 | 0.9946 |  |
+| ACOPP118 sqp-qn | 6.05764 | 6.00306 | 0.9910 |  |
+| ACOPP57 default | 0.107634 | 0.0768162 | 0.7137 (flagged) | re-run: B8 0.0764975, RD8 0.0765975, ratio 1.0013 |
+| ACOPP57 sqp-qn | 0.155266 | 0.153681 | 0.9898 |  |
+| ACOPR118 default | 49.3914 | 49.2635 | 0.9974 |  |
+| ACOPR118 sqp-qn | 178.656 | 178.211 | 0.9975 |  |
+| ACOPR57 default | 2.0037 | 1.99774 | 0.9970 |  |
+| ACOPR57 sqp-qn | 9.72655 | 9.66794 | 0.9940 |  |
+| BRITGAS default | 180.054 | 179.986 | 0.9996 |  |
+| DALLASM sqp-qn | 8.92384 | 8.87843 | 0.9949 |  |
+| NET3 default | 78.346 | 78.3661 | 1.0003 |  |
+| NET3 sqp-qn | 77.6069 | 77.7932 | 1.0024 |  |
+| SAWPATH sqp-qn | 165.897 | 165.262 | 0.9962 |  |
+| SMBANK default | 0.111331 | 0.0998396 | 0.8968 (flagged) | re-run: B8 0.0998992, RD8 0.0993094, ratio 0.9941 |
+| SMBANK sqp-qn | 4.08029 | 4.09224 | 1.0029 |  |
+| STEENBRB default | 25.0733 | 25.1482 | 1.0030 |  |
+| STEENBRB sqp-qn | 19.1742 | 19.145 | 0.9985 |  |
+| STEENBRC default | 43.2206 | 43.2909 | 1.0016 |  |
+| STEENBRC sqp-qn | 48.1581 | 48.147 | 0.9998 |  |
+| STEENBRD default | 26.837 | 26.857 | 1.0007 |  |
+| STEENBRD sqp-qn | 30.8029 | 30.8057 | 1.0001 |  |
+| STEENBRE default | 31.9052 | 31.8741 | 0.9990 |  |
+| STEENBRE sqp-qn | 44.0418 | 43.959 | 0.9981 |  |
+| STEENBRG default | 39.5796 | 39.5797 | 1.0000 |  |
+| STEENBRG sqp-qn | 44.0183 | 43.9437 | 0.9983 |  |
+| YORKNET default | 38.9344 | 38.9559 | 1.0006 |  |
+| YORKNET sqp-qn | 112.832 | 112.678 | 0.9986 |  |
+| ZAMB2-8 default | 0.263122 | 0.262727 | 0.9985 |  |
+
+**What this shows.** On these 28 cells, in single serial samples, the default-off landing (RD8) ran within a few percent of m8 (B8):
+26 cells between 0.9898 and 1.0030 at first reading, and the 2 out-of-window cells back inside the window on re-run. In the same
+processes the two binaries produced byte-identical statuses, counters and residuals. **What it does not show.**
+- It gives no measured per-solve cost and no error bar: one sample per arm per cell gives no noise estimate, so no ratio is called a cost or
+  a gain, and no aggregate is formed.
+- It says nothing about cells outside these 28. They were chosen by option-on witness activity, not by how often the default-off fold
+  runs.
+- It covers no SENS-Q wall, no other hardware, and no thread count other than 1.
+- The exclusive hold keeps other `box-lane` work off the box. It cannot exclude processes started outside `box-lane`, and none was
+  checked for.
+
 ### 9.6 Reading 19 demonstration (settler ruling C755 item 6; no solver rows)
 
 Reading 19 appended 24 alias-derived entries to the R-MODE digest table `runner-r3/OPTIONS-DIGESTS.txt` (commit 63b840325) after
@@ -751,4 +838,5 @@ file gained the leg `L5b` lines (section 9.5).
 
 clang version 22.1.8 (Fedora 22.1.8-4.fc44); python 3.13.12; git 2.56.1. Host `fedora`, AMD Ryzen 7 5800X3D (8 physical cores),
 Linux 7.2.12-200.fc44.x86_64. L5 2026-12-03T20:21:55Z to 21:29:07Z (report). Arms as in section 6 (RD8/RD8ON 5466e5367, harness
-903675bc4). qpcs-m8 a2892ab7d when the report ran.
+903675bc4). qpcs-m8 a2892ab7d when the report ran. L5b 2026-12-03T23:55:22Z (slice 1 acquired) to 2026-12-04T00:45:51Z (re-run report), qpcs-m8 2eaccd015 at launch;
+B8 f02e11035, RD8 5466e5367; the reading 19 demonstration at qpcs-m8 2eaccd015.

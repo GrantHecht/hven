@@ -1,0 +1,3 @@
+# L5b cell list = the L5 cell list, not copied: docs/notes/data/2026-11-m8-qpcs/gate-r3/L5/L5-cells.txt
+# committed at 5e8e96634, sha256 f0e1beef8cd755cf954e13baf90e57facb17d99a4d2a7dc8380fb0efe7ef0d4b, n=28 (INTERPRETATIONS-r4 reading 21)
+# re-run list = flags.txt (n=2), written by qpcs_l5b_report.py --flags-out from the slice 1/2 store

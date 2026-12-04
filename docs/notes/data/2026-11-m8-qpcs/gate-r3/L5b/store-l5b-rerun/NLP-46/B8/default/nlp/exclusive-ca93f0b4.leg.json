@@ -1,0 +1,14 @@
+{
+ "corpus": "NLP-46",
+ "arm": "B8",
+ "base": "default",
+ "set": "nlp",
+ "tier": "exclusive",
+ "label": "default",
+ "problems": [
+  "ACOPP57",
+  "SMBANK"
+ ],
+ "harness_commit": "903675bc42ed8122862d09c87977f7cb3cb085a3",
+ "protocol": "one box-lane acquisition; MKL_NUM_THREADS=1; co-run: one pinned physical core per process, SMT siblings idle; counters, statuses and objectives asserted, wall-clock informational"
+}

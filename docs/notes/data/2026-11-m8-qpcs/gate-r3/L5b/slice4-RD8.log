@@ -1,0 +1,10 @@
+box-lane: exclusive acquired 2026-12-03T19:45:50-05:00
+L5B_R3 RD8 start 2026-12-03T19:45:50-05:00 pid=3847907 BOX_LANE=all MKL_NUM_THREADS=1 store=/home/ghecht/hvb-data/tmp/qpcs-l5b/store-l5b-rerun cells=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L5b/flags.txt dry=0 lane_sha256=baebd1f31cae21227942431fdfca47615dd1b6a52d01bb8f6cb420a31eeee087
+LEG NLP-46 RD8 nlp/default exclusive: 2 cells
+run_serial: cutest/ACOPP57/hven-sqp/default
+run_serial: cutest/SMBANK/hven-sqp/default
+run_serial: 2 cells -> /home/ghecht/hvb-data/tmp/qpcs-l5b/store-l5b-rerun/NLP-46/RD8/default/nlp/exclusive-ca93f0b4/results.csv
+L5B_DONE RD8 cells=2
+L5B_R3 RD8 nlp46 rc=0 2026-12-03T19:45:51-05:00
+POSTCHECK NLP-46 RD8 rows=2 error=0
+L5B_R3_DONE RD8 2026-12-03T19:45:51-05:00

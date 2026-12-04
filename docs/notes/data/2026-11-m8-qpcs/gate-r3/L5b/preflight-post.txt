@@ -1,0 +1,3 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5b_report.py blob=0d473880236f0a9654650b4e72b573119c0bc1df leg=L5b
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-04T00:45:51Z qpcs-m8=097aa01df31acd2be3b9b014bf60a0d514cfafdc
+PREFLIGHT L5b R-SELF ok (reader + r3core blobs equal their INSTRUMENTS lines); stage-2 time 1796338758

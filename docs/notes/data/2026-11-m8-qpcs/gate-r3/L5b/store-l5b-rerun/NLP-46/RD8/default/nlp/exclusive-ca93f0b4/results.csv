@@ -1,0 +1,23 @@
+# problems.requested: ACOPP57,SMBANK
+# set.version: cutest-nlp-35 v2
+# schema: v1
+# harness.sha: 903675bc42ed8122862d09c87977f7cb3cb085a3
+# hven.pin.sha: 5466e5367680fdc6b39f3a1d4291b0ba7a52ef07
+# hven.pin.compiler: clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+# lane.binary.sha256: hven-sqp=baebd1f31cae21227942431fdfca47615dd1b6a52d01bb8f6cb420a31eeee087
+# host.name: fedora
+# host.cpu: AMD Ryzen 7 5800X3D 8-Core Processor
+# host.physical_cores: 8
+# generated.utc: 2026-12-04T00:45:51Z
+# mkl.num_threads: 1
+# run.mode: serial
+# wall.columns: wall_s
+# wall.quotable: true
+# split.policy: split-v1
+# apple.accelerate: UNOBSERVED
+# windows: UNOBSERVED
+# external.cutest: 2.7.1 (d76788ae042785ff6518378478057191ed884e53)
+# external.sifdecode: 3.1.1 (979967c923241c136c35f17630cfdcf614e6df17)
+cell_id,problem_set,problem,set_version,set_digest,split,lane,options_label,options_digest,hessian_provenance,budget_iters,budget_facts,budget_wall_s,traced,status,outcome,iterations,factorizations,eval_f,eval_g,eval_jac,eval_hess,objective,kkt_stationarity,kkt_primal_eq,kkt_primal_ineq,kkt_complementarity,wall_s
+cutest/ACOPP57/hven-sqp/default,cutest,ACOPP57,cutest-nlp-35 v2,3b7ed2b065d229e8cc992b5352621fc45043df228114a37bbcd09618a5477b25,TRAIN,hven-sqp,default,ac9f7c9e0d22b04df529a79fd8e4af672fdec82dd2d916492a825354425d019d,exact,300,250000,300,0,optimal,optimal,5,82,6,6,7,6,41737.786849846256,1.0016503966872789e-07,7.465003615259036e-11,0,0,0.076597479055635631
+cutest/SMBANK/hven-sqp/default,cutest,SMBANK,cutest-nlp-35 v2,8021b2235d72a6defba6b7e95f44c0b715889a133af1a6bc23af76f667099b82,TRAIN,hven-sqp,default,ac9f7c9e0d22b04df529a79fd8e4af672fdec82dd2d916492a825354425d019d,exact,300,250000,300,0,optimal,optimal,29,29,30,30,31,30,-7129292,9.251150398823216e-10,1.4188117347657681e-10,0,0,0.099309386103413999

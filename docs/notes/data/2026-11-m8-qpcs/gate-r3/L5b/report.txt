@@ -1,0 +1,39 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5b_report.py blob=0d473880236f0a9654650b4e72b573119c0bc1df leg=L5b
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-04T00:45:37Z qpcs-m8=097aa01df31acd2be3b9b014bf60a0d514cfafdc
+GATE-DEF measure columns ['kkt_complementarity', 'kkt_primal_eq', 'kkt_primal_ineq', 'kkt_stationarity', 'objective']; rel=1e-05 abs_floor=1e-13
+ERRCOUNT NLP-46 B8 errors=6 rows=28
+ERRCOUNT NLP-46 RD8 errors=6 rows=28
+IDENTITY NLP-46 B8 vs RD8: cells=28 byte-identical=28 gate-only=0 differences=0
+L5b informational wall ratio RD8/B8 (serial, run.mode=serial); no bar; flag window [0.95, 1.05]
+L5BCELL cutest/ACOPP118/hven-sqp/default B8=42.4552 RD8=42.2248 ratio=0.9946
+L5BCELL cutest/ACOPP118/hven-sqp/sqp-qn B8=6.05764 RD8=6.00306 ratio=0.9910
+L5BCELL cutest/ACOPP57/hven-sqp/default B8=0.107634 RD8=0.0768162 ratio=0.7137 FLAG
+L5BCELL cutest/ACOPP57/hven-sqp/sqp-qn B8=0.155266 RD8=0.153681 ratio=0.9898
+L5BCELL cutest/ACOPR118/hven-sqp/default B8=49.3914 RD8=49.2635 ratio=0.9974
+L5BCELL cutest/ACOPR118/hven-sqp/sqp-qn B8=178.656 RD8=178.211 ratio=0.9975
+L5BCELL cutest/ACOPR57/hven-sqp/default B8=2.0037 RD8=1.99774 ratio=0.9970
+L5BCELL cutest/ACOPR57/hven-sqp/sqp-qn B8=9.72655 RD8=9.66794 ratio=0.9940
+L5BCELL cutest/BRITGAS/hven-sqp/default B8=180.054 RD8=179.986 ratio=0.9996
+L5BCELL cutest/DALLASM/hven-sqp/sqp-qn B8=8.92384 RD8=8.87843 ratio=0.9949
+L5BCELL cutest/NET3/hven-sqp/default B8=78.346 RD8=78.3661 ratio=1.0003
+L5BCELL cutest/NET3/hven-sqp/sqp-qn B8=77.6069 RD8=77.7932 ratio=1.0024
+L5BCELL cutest/SAWPATH/hven-sqp/sqp-qn B8=165.897 RD8=165.262 ratio=0.9962
+L5BCELL cutest/SMBANK/hven-sqp/default B8=0.111331 RD8=0.0998396 ratio=0.8968 FLAG
+L5BCELL cutest/SMBANK/hven-sqp/sqp-qn B8=4.08029 RD8=4.09224 ratio=1.0029
+L5BCELL cutest/STEENBRB/hven-sqp/default B8=25.0733 RD8=25.1482 ratio=1.0030
+L5BCELL cutest/STEENBRB/hven-sqp/sqp-qn B8=19.1742 RD8=19.145 ratio=0.9985
+L5BCELL cutest/STEENBRC/hven-sqp/default B8=43.2206 RD8=43.2909 ratio=1.0016
+L5BCELL cutest/STEENBRC/hven-sqp/sqp-qn B8=48.1581 RD8=48.147 ratio=0.9998
+L5BCELL cutest/STEENBRD/hven-sqp/default B8=26.837 RD8=26.857 ratio=1.0007
+L5BCELL cutest/STEENBRD/hven-sqp/sqp-qn B8=30.8029 RD8=30.8057 ratio=1.0001
+L5BCELL cutest/STEENBRE/hven-sqp/default B8=31.9052 RD8=31.8741 ratio=0.9990
+L5BCELL cutest/STEENBRE/hven-sqp/sqp-qn B8=44.0418 RD8=43.959 ratio=0.9981
+L5BCELL cutest/STEENBRG/hven-sqp/default B8=39.5796 RD8=39.5797 ratio=1.0000
+L5BCELL cutest/STEENBRG/hven-sqp/sqp-qn B8=44.0183 RD8=43.9437 ratio=0.9983
+L5BCELL cutest/YORKNET/hven-sqp/default B8=38.9344 RD8=38.9559 ratio=1.0006
+L5BCELL cutest/YORKNET/hven-sqp/sqp-qn B8=112.832 RD8=112.678 ratio=0.9986
+L5BCELL cutest/ZAMB2-8/hven-sqp/default B8=0.263122 RD8=0.262727 ratio=0.9985
+FLAG cutest/ACOPP57/hven-sqp/default
+FLAG cutest/SMBANK/hven-sqp/default
+FLAGS n=2
+RESULT qpcs_l5b_report rc=0 refusals=0 diffs=0 nonvac=0

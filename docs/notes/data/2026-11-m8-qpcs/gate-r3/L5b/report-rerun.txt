@@ -1,0 +1,11 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5b_report.py blob=0d473880236f0a9654650b4e72b573119c0bc1df leg=L5b
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-04T00:45:51Z qpcs-m8=097aa01df31acd2be3b9b014bf60a0d514cfafdc
+GATE-DEF measure columns ['kkt_complementarity', 'kkt_primal_eq', 'kkt_primal_ineq', 'kkt_stationarity', 'objective']; rel=1e-05 abs_floor=1e-13
+ERRCOUNT NLP-46 B8 errors=0 rows=2
+ERRCOUNT NLP-46 RD8 errors=0 rows=2
+IDENTITY NLP-46 B8 vs RD8: cells=2 byte-identical=2 gate-only=0 differences=0
+L5b informational wall ratio RD8/B8 (serial, run.mode=serial); no bar; flag window [0.95, 1.05]
+L5BCELL cutest/ACOPP57/hven-sqp/default B8=0.0764975 RD8=0.0765975 ratio=1.0013
+L5BCELL cutest/SMBANK/hven-sqp/default B8=0.0998992 RD8=0.0993094 ratio=0.9941
+FLAGS n=0
+RESULT qpcs_l5b_report rc=0 refusals=0 diffs=0 nonvac=0
