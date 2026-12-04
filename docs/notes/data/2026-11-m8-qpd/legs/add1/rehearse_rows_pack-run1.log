@@ -1,0 +1,207 @@
+REHEARSAL rows_pack rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ROW-MAP 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 script f55c45d7c8a5fd852f6f05c3472f9cd599228e3f commit 0ff997c76f6b73250ccb4db1ec841c833eea8330 kit d87a6d8c6f959705499cfb10b36c21ab3fb267ff utc 2026-12-04T05:05:41Z sub0 /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R
+----- case pack-0: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/t0
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    PACKED leg=REHEARSAL-QC member=m0 rows=1 out=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/t0 rows_pack=2f8068c1d9592a994b55d7b8c8e11fa189677a61 row_map=83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3
+    INGEST-CMD /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb ingest <round.toml> REHEARSAL-QC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/t0  (PYTHONPATH=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1)
+    RESULT rows_pack rc=0
+CASE pack-0 PASS rc=0
+----- case tree-0: bash -c find '/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/t0' -type f | wc -l
+    3
+CASE tree-0 PASS rc=0
+----- case ingest-0: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RR0 /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/t0
+    INGESTED RR0 files=3 manifest=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1/legs/RR0/MANIFEST.json sha256=445ed4e349ee4bb993680a0f31ee163a6a4f066607d85688c08ac2e186e0a7a4 written
+    RESULT ingest rc=0
+CASE ingest-0 PASS rc=0
+## the RUNNER-NLP5-param read of the clean pack (task item 4: must be rc 0)
+----- case read-0: hvb read --corpora-dir legs/add1/corpora legs/add1/round.toml --condition RID-0 --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/v0
+    READ RID-0 test=row_identity rc=1 grade=LEGACY-RELAXED relaxations=ungoverned-kit written file=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/v0/RID-0.verdict.json sha256=90cb961f53e9315b5a2bce00c705fcbf1544ff2a8e23a6bdf28f07db5d4ba676 tokens=DIFF
+    RESULT read rc=1
+CASE read-0 FAIL rc=1 (want 0 /RESULT read/ /ROW-IDENTITY arm=QB member=m0/)
+----- case c-counter-mutated: grep -x side.qp_minor_iters=483 /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-c/ACOPP30__default__H0.row
+    side.qp_minor_iters=483
+CASE c-counter-mutated PASS rc=0
+----- case c-counter-pack: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-c --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tc
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    PACKED leg=REHEARSAL-QC member=m0 rows=1 out=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tc rows_pack=2f8068c1d9592a994b55d7b8c8e11fa189677a61 row_map=83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3
+    INGEST-CMD /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb ingest <round.toml> REHEARSAL-QC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tc  (PYTHONPATH=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1)
+    RESULT rows_pack rc=0
+CASE c-counter-pack PASS rc=0
+----- case c-counter-ingest: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RRC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tc
+    INGESTED RRC files=3 manifest=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1/legs/RRC/MANIFEST.json sha256=c9d95fbfcd514a6c124fe3e4a83b16207f1b9c99d4b95be5333a344a8cf8b9af written
+    RESULT ingest rc=0
+CASE c-counter-ingest PASS rc=0
+----- case c-counter-read: hvb read --corpora-dir legs/add1/corpora legs/add1/round.toml --condition RID-C --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/vc
+    READ RID-C test=row_identity rc=1 grade=LEGACY-RELAXED relaxations=ungoverned-kit written file=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/vc/RID-C.verdict.json sha256=bb24904a2df7eb00b0d4bd6ffb657d901b5edee12c400b5c280b1f39c25178e9 tokens=DIFF
+    RESULT read rc=1
+CASE c-counter-read FAIL rc=1 (want 1 /RESULT read/ /DIFF cutest/ACOPP30/default counters.qp_minor_iters 483 != 482/)
+----- case m-prov: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-m --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tm
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER task ACOPP30__default__H0 is not member x101 (RUN.prov members=x101)
+    RESULT rows_pack rc=2 MEMBER
+CASE m-prov PASS rc=2
+----- case m-prov-guardless: pack /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/mut-member/legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-m --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tmg
+    R-SELF legs/rows_pack.py f79cf9e9d0836dfcb47caa691a609f9de9940f42 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=x101 -> member=x101 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    PACKED leg=REHEARSAL-QC member=x101 rows=1 out=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tmg rows_pack=f79cf9e9d0836dfcb47caa691a609f9de9940f42 row_map=83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3
+    INGEST-CMD /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb ingest <round.toml> REHEARSAL-QC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tmg  (PYTHONPATH=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1)
+    RESULT rows_pack rc=0
+CASE m-prov-guardless PASS rc=0
+----- case m-two: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-m2 --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tm2
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER RUN.prov members='H0,x101': exactly one member per packed sub-run
+    RESULT rows_pack rc=2 MEMBER
+CASE m-two PASS rc=2
+----- case m-x101: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-x --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tx
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=x101 -> member=x101 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    PACKED leg=REHEARSAL-QC member=x101 rows=1 out=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tx rows_pack=2f8068c1d9592a994b55d7b8c8e11fa189677a61 row_map=83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3
+    INGEST-CMD /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb ingest <round.toml> REHEARSAL-QC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tx  (PYTHONPATH=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1)
+    RESULT rows_pack rc=0
+CASE m-x101 PASS rc=0
+----- case m-tree-ingest: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RRM /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/twm
+    INGESTED RRM files=3 manifest=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1/legs/RRM/MANIFEST.json sha256=4fe8bdcf108921e59bbf9603b97934daad8ca27f3fa2ca74e111aadce2cf1276 written
+    RESULT ingest rc=0
+CASE m-tree-ingest PASS rc=0
+----- case m-tree-read: hvb read --corpora-dir legs/add1/corpora legs/add1/round.toml --condition RID-M --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/vm
+    READ RID-M test=row_identity rc=2 grade=LEGACY-RELAXED relaxations=ungoverned-kit written file=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/vm/RID-M.verdict.json sha256=d99ecc8b355b650af57f542a64948cda91b0b597e0eebb4e2deb8e524808e2a4 tokens=STATS-PARAM
+    RESULT read rc=2
+CASE m-tree-read FAIL rc=2 (want 2 /STATS-PARAM/ /records member 'x101'/)
+----- case m-tree-nokey: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RRX /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tnm
+    ROWS-PROV QB/RUN.prov: required key member is missing or empty
+    RESULT ingest rc=2
+CASE m-tree-nokey PASS rc=2
+----- case x-tree-extra: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RRX /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tex
+    ARTIFACT-FILES arm QB: rows artifact files missing [], unexpected ['notes.txt']
+    RESULT ingest rc=2
+CASE x-tree-extra PASS rc=2
+----- case x-tree-extra-rows: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RRX /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tex2
+    ARTIFACT-FILES arm QB: rows artifact files missing [], unexpected ['rows/ACOPP30__default__H0.err']
+    RESULT ingest rc=2
+CASE x-tree-extra-rows PASS rc=2
+----- case r-tree-drop: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RRX /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tdr
+    ROW-MAP QB/ROW-MAP.txt: 1 row key(s) occur in a `.row` file and are not in ROW-MAP: side.major_iters (first in QB/rows/ACOPP30__default__H0.row)
+    RESULT ingest rc=2
+CASE r-tree-drop PASS rc=2
+----- case r-pack-drop: pack /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/mir-drop/legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tr1
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    R-SELF legs/ROW-MAP.txt blob 73e55ba10ed1bd56094fec36df201e49071f2db8 != 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3, the INSTRUMENTS.txt line for leg REHEARSAL-QC (legs={H5R,REHEARSAL-QC})
+    RESULT rows_pack rc=2 R-SELF
+CASE r-pack-drop PASS rc=2
+----- case r-pack-drop-noline: pack /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/mut-rmline/legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tr2
+    R-SELF legs/rows_pack.py 2e5ac0148d9d506480a9b25ed1d315b905891df3 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 73e55ba10ed1bd56094fec36df201e49071f2db8 keys=325
+    MEMBER members=H0 -> member=m0 tasks=1
+    ROW-MAP ACOPP30__default__H0.row keys not in legs/ROW-MAP.txt: ['side.major_iters']
+    RESULT rows_pack rc=2 ROW-MAP
+CASE r-pack-drop-noline PASS rc=2
+----- case r-pack-drop-nocover: pack /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/mut-rmline2/legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tr3
+    R-SELF legs/rows_pack.py 1466c5a0b086abac97d7f65d666e654b5a66957f ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 73e55ba10ed1bd56094fec36df201e49071f2db8 keys=325
+    MEMBER members=H0 -> member=m0 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    OUT the kit refuses the tree (left in place): ROW-MAP QB/ROW-MAP.txt: 1 row key(s) occur in a `.row` file and are not in ROW-MAP: side.major_iters (first in QB/rows/ACOPP30__default__H0.row)
+    RESULT rows_pack rc=2 OUT
+CASE r-pack-drop-nocover PASS rc=2
+----- case n-stray: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-n --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tn
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    COUNT .row set != tasks.tsv (missing [], extra ['STRAY__default__H0'])
+    RESULT rows_pack rc=2 COUNT
+CASE n-stray PASS rc=2
+----- case n-stray-guardless: pack /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/mut-extra/legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-n --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tng
+    R-SELF legs/rows_pack.py 74cbe42ac25736accb6636cc1726fd3f459dd3df ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    PACKED leg=REHEARSAL-QC member=m0 rows=1 out=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tng rows_pack=74cbe42ac25736accb6636cc1726fd3f459dd3df row_map=83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3
+    INGEST-CMD /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb ingest <round.toml> REHEARSAL-QC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tng  (PYTHONPATH=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1)
+    RESULT rows_pack rc=0
+CASE n-stray-guardless PASS rc=0
+----- case n-missing: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-n2 --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tn2
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    COUNT .row set != tasks.tsv (missing ['ACOPP30__default__H0'], extra [])
+    RESULT rows_pack rc=2 COUNT
+CASE n-missing PASS rc=2
+----- case n-dup: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-n3 --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tn3
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=2
+    COUNT a task listed twice in tasks.tsv
+    RESULT rows_pack rc=2 COUNT
+CASE n-dup PASS rc=2
+----- case s-rself: pack /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/mir-rself/legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/ts
+    R-SELF legs/rows_pack.py blob 056541645cb3e5d3c6e059cae77b2837f7be673f != 2f8068c1d9592a994b55d7b8c8e11fa189677a61, the INSTRUMENTS.txt line for leg REHEARSAL-QC (legs={H5R,REHEARSAL-QC})
+    RESULT rows_pack rc=2 R-SELF
+CASE s-rself PASS rc=2
+----- case s-rself-guardless: pack /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/mut-rself/legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tsg
+    R-SELF legs/rows_pack.py 5d32e98c8494c9e282eceded1077d019acc6c63c ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    PACKED leg=REHEARSAL-QC member=m0 rows=1 out=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tsg rows_pack=5d32e98c8494c9e282eceded1077d019acc6c63c row_map=83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3
+    INGEST-CMD /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb ingest <round.toml> REHEARSAL-QC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tsg  (PYTHONPATH=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1)
+    RESULT rows_pack rc=0
+CASE s-rself-guardless PASS rc=0
+----- case s-leg: pack legs/rows_pack.py --leg G6 --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tsl
+    R-SELF no INSTRUMENTS.txt line for legs/rows_pack.py covers leg G6 (lines: 2f8068c1d959 legs={H5R,REHEARSAL-QC})
+    RESULT rows_pack rc=2 R-SELF
+CASE s-leg PASS rc=2
+----- case s-legprov: pack legs/rows_pack.py --leg H5R --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tsp
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    PROV RUN.prov leg='REHEARSAL-QC', need 'H5R'
+    RESULT rows_pack rc=2 PROV
+CASE s-legprov PASS rc=2
+----- case o-exists: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/t0
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    OUT /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/t0 exists (a packed tree is never reused or overwritten)
+    RESULT rows_pack rc=2 OUT
+CASE o-exists PASS rc=2
+----- case p-rc: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-rc --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tp
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    PROV RUN.prov runcells2_rc='1', need '0'
+    RESULT rows_pack rc=2 PROV
+CASE p-rc PASS rc=2
+----- case p-tasksha: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-sha --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tp2
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    PROV tasks.tsv sha256 9e8786bd428274a7fecc5e8afb32b9c23906ab384a89ebd1b2fe62b8c1a3fc58 != RUN.prov tasks_sha256 28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097
+    RESULT rows_pack rc=2 PROV
+CASE p-tasksha PASS rc=2
+----- case d-label-pack: pack legs/rows_pack.py --leg REHEARSAL-QC --subrun /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/sub-l --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tl
+    R-SELF legs/rows_pack.py 2f8068c1d9592a994b55d7b8c8e11fa189677a61 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    ROW-MAP legs/ROW-MAP.txt blob 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 keys=326
+    MEMBER members=H0 -> member=m0 tasks=1
+    ECHO rows=1 reached=1 walls=0
+    PACKED leg=REHEARSAL-QC member=m0 rows=1 out=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tl rows_pack=2f8068c1d9592a994b55d7b8c8e11fa189677a61 row_map=83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3
+    INGEST-CMD /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb ingest <round.toml> REHEARSAL-QC /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tl  (PYTHONPATH=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1)
+    RESULT rows_pack rc=0
+CASE d-label-pack PASS rc=0
+----- case d-label-ingest: hvb ingest --corpora-dir legs/add1/corpora legs/add1/round.toml RRL /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/tl
+    INGESTED RRL files=3 manifest=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1/legs/RRL/MANIFEST.json sha256=f261acd211961024c1ff5f03259c4048905e7d562cf30cb74a8e5aa998bcadd0 written
+    RESULT ingest rc=0
+CASE d-label-ingest PASS rc=0
+----- case d-label-read: hvb read --corpora-dir legs/add1/corpora legs/add1/round.toml --condition RID-L --out /home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/vl
+    READ RID-L test=row_identity rc=2 grade=LEGACY-RELAXED relaxations=ungoverned-kit written file=/home/ghecht/hvb-data/tmp/qpd-x-add1/reh1/vl/RID-L.verdict.json sha256=9242ef792d7d5c718ba339328d1b4152cc79d968b8cb38e6b50007c3660a8d7b tokens=COUNT
+    RESULT read rc=2
+CASE d-label-read FAIL rc=2 (want 2 /COUNT/ /join is not one-to-one/)
+REHEARSAL rows_pack cases=35 fails=4 rc=1
