@@ -2,7 +2,11 @@
 """QPD owed instrument `legs/corun_nr.py` -- the round-local CORUN-NR filter (DECLARATION-QPD-EXEC M-2, rulings C751-1,
 C752-N1, C752-N2).  Run with the pinned interpreter, PYTHONPATH = the kit export, HVB_DATA set.
 
-    corun_nr.py <round.toml> --out DIR (--condition ID ... | --all) [--kit-dir DIR] [--ncap]
+    corun_nr.py <round.toml> --out DIR (--condition ID ... | --all) [--kit-dir DIR] [--ncap] [--corpora-dir DIR]
+
+--corpora-dir DIR is the kit's own option, passed to the kit's load_round: corpora read from DIR make the round UNGOVERNED
+(SELF-CORPORA; a line `UNGOVERNED ...` is printed).  It exists for rehearsal rounds only (case c5, ruling C759-1); round
+2026-12-qpd-x and the LAND round never pass it, and decide refuses an ungoverned verdict file of a governed round.
 
 Rule (M-2, Terms).  The PLANNED-TIER OUTCOME of a kit uid is `wall` iff its journal record sequence holds an Attempt with
 phase = "pool" and verdict = "wall" (the pool-phase wall transition, store/journal.py:149), or -- for an exclusive-tier cell --
@@ -22,6 +26,9 @@ Artifacts (M-2 F1/F2; the filtered files are the ONLY inputs of decide, the cert
       rowmap): the filtered file IS the kit's file.  With no forced pair the filtered bytes must equal the kit's bytes
       (else rc 2 CORUN-NR-REPRO, the m6 guard).  --kit-dir DIR: the kit's `hvb read` file of the condition in DIR must equal
       the kit bytes computed here (else rc 2 CORUN-NR-KITFILE).
+      The .corun-nr.json also lists every cache hit followed while the condition was filtered (`cache_hits_followed`: the
+      hit's leg/uid, its planned-tier outcome and the chain resolved from the SOURCE leg's journal), so the source lookup is
+      auditable for every examined pair, forced or not.
   F2  --ncap: DIR/filtered/NCAP-POP.json -- the member-0 Q0-vs-QB pair classes of legs EA and EAN after the filter, the forced
       pairs, and the sha256 of every cited manifest (the only population source of legs/n_cap.py).
   F3  the LAND round: the same F1 run on the LAND round's config (condition LAND-ID).
@@ -61,6 +68,7 @@ class Journals:
     def __init__(self, ctx):
         self.ctx = ctx
         self._rep: dict[str, Any] = {}
+        self.followed: list[dict] = []      # every cache hit followed, in order (audit record; never read by the rule)
 
     def plan_of(self, leg_id: str):
         from hvb.store.load import Loaded
@@ -96,7 +104,9 @@ class Journals:
             if src.round_id != self.ctx.lr.round.round.id:
                 raise Stop("CORUN-NR-SOURCE", f"{leg_id}/{uid}: cache hit from round {src.round_id}, not this round")
             out, chain = self.outcome(src.leg_id, src.uid, depth + 1)
-            return out, [{"leg": leg_id, "uid": uid, "cached_from": f"{src.leg_id}/{src.uid}"}] + chain
+            full = [{"leg": leg_id, "uid": uid, "cached_from": f"{src.leg_id}/{src.uid}"}] + chain
+            self.followed.append({"leg": leg_id, "uid": uid, "outcome": out, "chain": full})
+            return out, full
         tier = next(c.tier for c in plan.cells if c.uid == uid)
         chain = [{"leg": leg_id, "uid": uid, "phase": r.phase, "verdict": r.verdict, "flag": r.flag, "final": r.final,
                   "exit": r.exit} for r in recs if isinstance(r, Attempt)]
@@ -182,7 +192,9 @@ def filtered_verdict(ctx, cond, journals: Journals):
 def run_condition(ctx, cond, out: Path, journals: Journals, kit_dir: Path | None) -> dict:
     from hvb.read import engine
     from hvb.stats.verdict import canonical
+    n0 = len(journals.followed)
     kit_vf, vf, forced, kind = filtered_verdict(ctx, cond, journals)
+    followed = journals.followed[n0:]
     kb, fb = canonical(kit_vf), canonical(vf)
     if not forced and kb != fb:
         raise Stop("CORUN-NR-REPRO", f"{cond.id}: no CORUN-NR pair, yet the filtered file differs from the kit's file")
@@ -204,14 +216,15 @@ def run_condition(ctx, cond, out: Path, journals: Journals, kit_dir: Path | None
            "rule": "planned-tier outcome = wall iff an Attempt with phase=pool and verdict=wall (exclusive tier: its "
                    "exclusive attempt walled); a pair walled so on every arm is NOT_REACHED (DECLARATION-QPD-EXEC M-2)",
            "kit_file_sha256": sha(kb), "filtered_file_sha256": fsha, "byte_equal": kb == fb,
-           "forced_pairs": forced, "kit_verdict_rc": kit_vf.verdict.rc, "filtered_verdict_rc": vf.verdict.rc}
+           "forced_pairs": forced, "kit_verdict_rc": kit_vf.verdict.rc, "filtered_verdict_rc": vf.verdict.rc,
+           "cache_hits_followed": followed}
     rp = fdir / f"{cond.id}.corun-nr.json"
     data = (json.dumps(rec, sort_keys=True, indent=1) + "\n").encode()
     if rp.exists() and rp.read_bytes() != data:
         raise Stop("CORUN-NR-EXISTS", f"{rp} exists with different bytes")
     rp.write_bytes(data)
     print(f"FILTER {cond.id} test={cond.test} population={kind} forced={len(forced)} kit_rc={kit_vf.verdict.rc} "
-          f"filtered_rc={vf.verdict.rc} byte_equal={int(kb == fb)} file={path} sha256={fsha}")
+          f"filtered_rc={vf.verdict.rc} byte_equal={int(kb == fb)} cache_hits_followed={len(followed)} file={path} sha256={fsha}")
     return rec
 
 
@@ -276,10 +289,13 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--kit-dir")
     ap.add_argument("--ncap", action="store_true")
+    ap.add_argument("--corpora-dir")
     a = ap.parse_args(argv[1:])
     from hvb.config.load import load_round
     from hvb.read import engine
-    lr = load_round(Path(a.round))
+    lr = load_round(Path(a.round), corpora_dir=Path(a.corpora_dir) if a.corpora_dir else None)
+    if not lr.corpora_governed:
+        print(f"UNGOVERNED corpora read from {a.corpora_dir} (SELF-CORPORA): rehearsal use only, never a decision input")
     ctx = make_ctx(lr)
     journals = Journals(ctx)
     out = Path(a.out)

@@ -98,10 +98,16 @@
 # store $HVB_DATA/stores/2026-12-qpd-x).  Owed instruments of M-14, each with its rehearsal / mutation evidence:
 #   MODE (M-6) | P4/P13 mode-table check     | ab5c73c5ca0e02d0ee0a5b1029823869c067dc6e legs/mode_ea_check.py legs={MODE} | M-17 step 3; evidence legs/xstore/mode_ea_check.log rc 0;
 #              rehearsal legs/rehearsal/mode_ea/rehearse_mode_ea.py (ee9d472f2dbed689f0dca7aef1f954003218111d), log rehearse_mode_ea.log 14/14 PASS
-#   CORUN-NR (M-2) | POOL-phase CORUN-NR filter  | f908c391c51f9b87fe725524823730911f3f6bfb legs/corun_nr.py legs={E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | committed b330d0e62; F1/F2/F3 artifacts;
-#              rehearsal legs/rehearsal/corun_nr/rehearse_corun_nr.py: run 2 (rehearse_corun_nr.log) m1-m6 6/6 PASS; the cache-hit cases c1-c4
-#              (C757 item 4) are run 3 (rehearse_corun_nr-run3.log): RESULT rehearse_corun_nr rc=0 cases=10 pass=10 (m1-m6 + c1-c4, every
-#              filter-removed / lookup-removed variant changes the outcome) -- CLEARED; the full-path cache-hit case c5 (C759-1) is required before M-17 step 10
+#   CORUN-NR (M-2) | POOL-phase CORUN-NR filter  | ed835913b5fccd4371e1bd7144e35530b9dc5ce2 legs/corun_nr.py legs={E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | F1/F2/F3 artifacts;
+#              RE-PIN (was f908c391c51f9b87fe725524823730911f3f6bfb, committed b330d0e62; never used on a row): two additive changes for case c5
+#              (C759-1), the rule and every artifact byte of the verdict files unchanged: (1) --corpora-dir DIR passed to the kit's load_round
+#              (ungoverned rehearsal rounds only; prints UNGOVERNED); (2) the .corun-nr.json gains `cache_hits_followed` (every cache hit the
+#              filter followed, with the chain resolved from the source leg's journal).  Evidence at the OLD blob: run 2 (rehearse_corun_nr.log)
+#              m1-m6 6/6; run 3 (rehearse_corun_nr-run3.log) rc=0 cases=10 pass=10 (m1-m6 + c1-c4, every filter-removed / lookup-removed
+#              variant changes the outcome).  At THIS blob: c5 (legs/rehearsal/corun_nr/c5/: real ungoverned round 2026-12-qpd-c5, run_c5.log
+#              RESULT run_c5 rc=0; filtered C5-TG == the kit's hvb read file byte for byte, sha256 2049dfc9...; cache_hits_followed = C5H's QB
+#              BT7 hit resolved to C5S's pool ok attempt); run 4 of rehearse_corun_nr.py (m1-m6 + c1-c4 at this blob) PENDING -- not cleared
+#              for use until run 4 is 10/10
 #   JOURNAL (M-2, M-3, A-7, M-10) | kit-journal reader | 1aff4d17f5c89879a6a722fa5979b7c85351d900 legs/journal_read.py legs={H5,G6,E-R,E-A,N0,N1,STAB,COMP,LAND} | committed b330d0e62;
 #              walls / budget / errors / cache; rehearsal legs/rehearsal/journal_read/rehearse_journal_read.py, log rehearse_journal_read.log 10/10 PASS
 #   FREEZE (M-7) | FREEZE.json writer        | 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 legs/freeze_write.py legs={FREEZE,LAND} | committed b330d0e62; M-17 step 8 (and the LAND round's own FREEZE.json);

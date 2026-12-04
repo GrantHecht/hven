@@ -1,0 +1,68 @@
+# corun_nr.py case c5 (settler ruling C759-1): an UNGOVERNED round that produces a REAL, loader-accepted cache-hit leg, so that
+# legs/corun_nr.py's F1 path (load_legs -> classify -> filter -> self_check -> write_verdict) runs end to end over a cache hit.
+# Not a leg of round 2026-12-qpd-x; no reader of that round reads it.  Run only as `hvb <cmd> --corpora-dir <this dir>/corpora
+# <this file>` (legs/rehearsal/corun_nr/c5/run_c5.sh), store $HVB_DATA/stores/2026-12-qpd-c5.
+#   C5S  source leg, arm QB only (as ER): BT7 reaches; LAKES walls co-run at 1 s and again alone (exclusive) at 1 s.
+#   C5H  hit leg, arms QB + QP (as EA): every QB cell must be a cache hit of C5S; QP's cells run.
+#   C5-TG  a paired condition on C5H (R1TC-QP's reader and params verbatim, legs = ["C5H"]).
+# Arms QB and QP copied verbatim from round.toml (2026-12-qpd-x); their corpus-lane builds exist (3eabb217, fccef8dc).
+# [run] cache = true: lookup and ingest (hvb/run/leg.py:482, :825); entries are UNGOVERNED (SELF-CORPORA) and keyed on
+# wall_cap_s 77.0 / 1.0, which round 2026-12-qpd-x never plans.
+[round]
+id = "2026-12-qpd-c5"
+tier = "T2"
+kit = "1.0.0"
+
+[baseline]
+arm = "QB"
+
+[[arm]]
+name = "QB"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+role = "base (D-2.1); the corpus-lane build 3eabb21723212e26"
+
+[[arm]]
+name = "QP"
+hven_sha = "8eb8bb2c0efccb347df47026d3d1eab7fbeb31e8"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]
+options = {"qp.degeneracy_repair_key" = "true", "qp.degeneracy_drop_band" = "true", "qp.degeneracy_ratio_band" = "true", "qp.degeneracy_exchange_band" = "true", "qp.degeneracy_perturbation" = "false"}
+role = "PRIMARY (C): rk db rb eb"
+
+[[corpus]]
+use = "c5-reach@1"
+members = {kind = "x0", seeds = "0..0"}
+
+[[corpus]]
+use = "c5-wall@1"
+members = {kind = "x0", seeds = "0..0"}
+
+[[leg]]
+id = "C5S"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["c5-reach@1", "c5-wall@1"]
+role = "c5 source leg (as ER): QB only"
+
+[[leg]]
+id = "C5H"
+kind = "ensemble"
+arms = ["QB", "QP"]
+corpora = ["c5-reach@1", "c5-wall@1"]
+role = "c5 hit leg (as EA): QB cells are cache hits of C5S"
+
+[[condition]]
+id = "C5-TG"
+test = "tail_guard"
+legs = ["C5H"]
+params = {baseline = "QB", arm = "QP", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[wall]
+rule = "solo-confirm"
+
+[run]
+corun_width = 4
+cache = true
+
+[build]
+lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"
