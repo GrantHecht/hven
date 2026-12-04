@@ -2669,13 +2669,43 @@ struct SqpCounters {
     /// certificate_gate_refusals: M8 QPC -- QpCounters' field summed the same way: would-be
     /// kOptimal walk exits refused by the certificate's data half (each a kNumericalError).
     Index certificate_gate_refusals = 0;
+    /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
+    ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
+    ///        certification event only -- a kOptimal restoration sub-solve at a point whose
+    ///        violation it claims, past the first-order certificate gate -- so a solve that
+    ///        never reaches one reads 0 in all eight. `restoration_second_order_checks` = checks
+    ///        run = `_passed` (certified; the necessary condition holds on the cone, exhaustively)
+    ///        + `_limited` (certified to first order only; SolveResult::infeasibility_second_order
+    ///        says so) + `_escapes` (refuted by a confirmed local decrease of h; the phase
+    ///        restarted from the lower point) + `_refuted_stops` (refuted with no escape left, or
+    ///        an unevaluable lower point: kInfeasible UNCERTIFIED,
+    ///        StopReason::kRestorationSecondOrderRefuted) + `_limit_stops` (a work, time or stop
+    ///        limit inside the check: that limit's exit; the restoration sub-status then reads
+    ///        the limit). `_factorizations` is the breakdown of the check's LAPACK
+    ///        decompositions (SVD, symmetric eigen) and hven::linear factorizations, every one
+    ///        of which is ALSO in `factorizations` and counts against max_factorizations.
+    ///        `_jacobian_evals` are its Jacobian-only evaluations (directional differences;
+    ///        attempted calls), which no row-query counter carries. Its other model
+    ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
+    ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
+    ///        before it is made. Appended last among the direct fields (the nested
+    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    Index restoration_second_order_checks = 0;
+    Index restoration_second_order_passed = 0;
+    Index restoration_second_order_limited = 0;
+    Index restoration_second_order_escapes = 0;
+    Index restoration_second_order_refuted_stops = 0;
+    Index restoration_second_order_limit_stops = 0;
+    Index restoration_second_order_factorizations = 0;
+    Index restoration_second_order_jacobian_evals = 0;
 
     /// M8 QPD: the fourteen QPD counters (QpCounters' fields of the same names) summed over every
     /// QP solve this SQP solve performs -- primary, retry, SOC, elastic rungs, restoration -- by
     /// `detail::accumulate_qpd_counters`. A fourth nested aggregate, serialized through its own
     /// table (HVEN_QPD_COUNTERS_FIELDS). Zero wherever the QPD options are off.
     ///
-    /// DECLARED LAST, so every field offset this struct already had is unmoved.
+    /// DECLARED LAST, after the direct fields, so every field offset this struct already had
+    /// (the eight `restoration_second_order_*` included) is unmoved.
     QpdCounters qpd;
 };
 
@@ -2810,7 +2840,15 @@ struct SqpCounters {
     X(trust_region_floor_exits, counter_never_absent)                                              \
     X(soc_qp_iteration_limits, counter_never_absent)                                               \
     X(converged_refinement_arms, counter_never_absent)                                             \
-    X(certificate_gate_refusals, counter_never_absent)
+    X(certificate_gate_refusals, counter_never_absent)                                             \
+    X(restoration_second_order_checks, counter_never_absent)                                       \
+    X(restoration_second_order_passed, counter_never_absent)                                       \
+    X(restoration_second_order_limited, counter_never_absent)                                      \
+    X(restoration_second_order_escapes, counter_never_absent)                                      \
+    X(restoration_second_order_refuted_stops, counter_never_absent)                                \
+    X(restoration_second_order_limit_stops, counter_never_absent)                                  \
+    X(restoration_second_order_factorizations, counter_never_absent)                               \
+    X(restoration_second_order_jacobian_evals, counter_never_absent)
 
 /// @brief `HVEN_SQP_COUNTERS_FIELDS`' entry count -- the DIRECT fields only.
 inline constexpr std::size_t kSqpCountersFieldCount =

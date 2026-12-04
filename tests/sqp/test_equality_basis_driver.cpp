@@ -5,8 +5,9 @@
 //
 //   F1  two networks, one redundant balance row each: optimal under every qp_mode,
 //       x and the minimum-norm lambda_e match a dense oracle; warm round trips.
-//   F2  an inconsistent redundant row exits kInfeasible on two-iterate evidence; a
-//       sub-tolerance inconsistency is spread and converges.
+//   F2  two-iterate evidence of an inconsistent redundant row hands every row back and the
+//       restoration certifies kInfeasible (ainf-fix: the basis no longer ends the solve);
+//       a sub-tolerance inconsistency is spread and converges.
 //   F3  full-rank and no-gap models: ON and OFF are bit-identical.
 //   F4  a nonlinear dependence whose coefficient moves recomputes (and switches off);
 //       one whose coefficient is constant never recomputes.
@@ -15,12 +16,14 @@
 //   F7  OFF computes nothing.
 //   F8  a same-cardinality row swap drops the row-coordinate warm state (fix round 1).
 //   F9  a zero step at a suspected inconsistency hands the rows back (fix round 1).
+//   F11 a negligible (zero-gradient) row's two-iterate trigger is not evidence (ainf-fix).
 //   T5  OFF on a DEPENDENT QP is byte-identical to E1's pre-merge base (E1b).
 //   plus the row-subset model the restoration phase wraps.
 
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -30,6 +33,7 @@
 #include <fmt/format.h>
 #include <gtest/gtest.h>
 
+#include <hven/core/compiler.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/equality_basis.h>
@@ -183,6 +187,12 @@ struct KindCountingSink final : hven::TraceSink {
     void on_message(const hven::MessageTraceEvent &e) override { seen += e.kind == kind ? 1 : 0; }
 };
 
+// RE-DERIVED (ainf-fix, ruling C783.2): two-iterate evidence is not a certificate, so the
+// basis no longer ends the solve. Until then this pinned the basis's own exit
+// (kInconsistentEqualities, uncertified). Now the evidence is reported, the notice is emitted
+// once, every row is handed back to the QPs, and the elastic ladder and the restoration
+// certificate decide: an affine inconsistency is a convex violation, so the verdict is the
+// restoration's certified kInfeasible with stop reason kNone.
 TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     const TwoNetworks net;
     const QpAsNlpModel model = net.model(1e-3);
@@ -191,21 +201,29 @@ TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     solver.attach_trace(&inconsistent);
     const SqpResult res = solver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(res.status, SolveStatus::kInfeasible);
-    EXPECT_EQ(inconsistent.seen, 1) << "TR-B: at most once, and here exactly once";
-    // The equality-basis exit, named (M8 B5).
-    EXPECT_EQ(res.stop_reason, StopReason::kInconsistentEqualities);
-    EXPECT_EQ(res.message,
-              "locally infeasible (uncertified: the equality constraints are inconsistent)");
+    EXPECT_TRUE(res.infeasibility_certified);
+    EXPECT_EQ(inconsistent.seen, 1) << "TR-B: at most once, and here exactly once (the hand-off)";
+    EXPECT_EQ(res.stop_reason, StopReason::kNone) << "the basis's own exit is retired";
+    // RE-DERIVED (ainf-fix v2): the certified message names the second-order check's state; an
+    // affine pair's violation is convex, so the check passes.
+    EXPECT_EQ(res.message, "locally infeasible (certified: restoration reached a stationary point "
+                           "of the infeasibility measure, and it passed the second-order check)");
+    EXPECT_EQ(res.infeasibility_second_order, hven::SecondOrderCheckState::kPassed);
     const SqpEqualityBasisReport &rep = res.equality_basis;
+    EXPECT_TRUE(rep.handed_off);
+    EXPECT_TRUE(rep.dropped_rows.empty()) << "every row is back in the QPs";
     EXPECT_GE(rep.inconsistent_row, 4); // the second network's dropped row
+    EXPECT_EQ(rep.negligible_row, -1) << "a unit-coefficient balance row is not negligible";
     EXPECT_NEAR(std::abs(rep.inconsistent_gap), 1e-3, 1e-12);
     EXPECT_FALSE(rep.inconsistent_support.empty());
     EXPECT_GE(rep.evidence_major_first, 0);
     EXPECT_GT(rep.evidence_major_second, rep.evidence_major_first);
+    EXPECT_GE(res.counters.restoration_entries, 1);
 }
 
-// M8 AP-5 G-RB: the uncertified kInfeasible exit never substitutes the best iterate, under
-// every return-best value.
+// M8 AP-5 G-RB, RE-DERIVED (ainf-fix): the kInfeasible exit never substitutes the best
+// iterate, under every return-best value. It was the basis's uncertified exit; it is now the
+// restoration's certified one (the previous test), and the property is the same.
 TEST_P(EqualityBasisModes, F2InconsistentEqualitiesNeverSubstituteTheBestIterate) {
     const TwoNetworks net;
     const QpAsNlpModel model = net.model(1e-3);
@@ -216,8 +234,8 @@ TEST_P(EqualityBasisModes, F2InconsistentEqualitiesNeverSubstituteTheBestIterate
         SqpSolver solver(o);
         const SqpResult res = solver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(res.status, SolveStatus::kInfeasible);
-        ASSERT_EQ(res.stop_reason, StopReason::kInconsistentEqualities);
-        EXPECT_FALSE(res.infeasibility_certified);
+        ASSERT_NE(res.stop_reason, StopReason::kInconsistentEqualities);
+        EXPECT_TRUE(res.infeasibility_certified);
         EXPECT_FALSE(res.returned_best_iterate);
     }
 }
@@ -699,6 +717,73 @@ TEST(SqpEqualityBasis, F9ZeroStepAtAnInconsistencyHandsOffToTheLadder) {
             EXPECT_LE(res.counters.major_iters, o.common.max_iterations);
 #endif
         }
+}
+
+// F11 (ainf-fix, ruling C783.2): A NEGLIGIBLE ROW IS NOT EVIDENCE. cE = 1 - x1^2, f = (x2 - 3)^2,
+// from the origin, with a structural zero on x2. The row's gradient is identically zero along
+// the path (nothing moves x1), so the basis drops it as empty, the QPs move x2 alone, and the
+// two-iterate trigger fires on
+// a group whose values are byte-identical at both readings -- FLETCHER's shape. Before this fix
+// that ended the solve kInfeasible / kInconsistentEqualities, uncertified, asserting an
+// inconsistent AFFINE row the values say nothing about. Now the row is reported as negligible,
+// never named inconsistent, and every row is handed back: the restoration certificate decides
+// (here, after the second-order check, that the point is not infeasible at all --
+// test_restoration_second_order.cpp).
+HVEN_SUPPRESS_DEPRECATED_BEGIN
+class NegligibleRowModel final : public NlpModel {
+  public:
+    explicit NegligibleRowModel(double eps) : eps_(eps) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return (x(1) - 3.0) * (x(1) - 3.0); }
+    Vec eval_grad(const Vec &x) const override { return Vec{{0.0, 2.0 * (x(1) - 3.0)}}; }
+    Vec eval_ce(const Vec &x) const override { return Vec{{1.0 - x(0) * x(0) + eps_ * x(1)}}; }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM J(1, 2);
+        J.insert(0, 0) = -2.0 * x(0);
+        J.insert(0, 1) = eps_;
+        J.makeCompressed();
+        return J;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_hess(const Vec &, double s, const Vec &le, const Vec &) const override {
+        SpMatRM H(2, 2);
+        H.insert(0, 0) = -2.0 * le(0);
+        H.insert(1, 1) = 2.0 * s;
+        H.makeCompressed();
+        return H;
+    }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Zero(2); }
+
+  private:
+    double eps_;
+    Vec lower_ = Vec::Constant(2, -std::numeric_limits<double>::infinity());
+    Vec upper_ = Vec::Constant(2, std::numeric_limits<double>::infinity());
+};
+HVEN_SUPPRESS_DEPRECATED_END
+
+TEST(SqpEqualityBasis, F11ANegligibleRowIsNotEvidenceAndHandsEveryRowBack) {
+    {
+        const NegligibleRowModel model(0.0);
+        SqpOptions o = opts_for(QpMode::kWalk);
+        SqpSolver solver(o);
+        KindCountingSink inconsistent(hven::MessageKind::kInconsistentEqualities);
+        solver.attach_trace(&inconsistent);
+        const SqpResult res = solver.solve(hven::detail::problem_ref(model), model.start_point());
+        const SqpEqualityBasisReport &rep = res.equality_basis;
+        EXPECT_TRUE(rep.computed);
+        ASSERT_EQ(rep.split_dropped_rows.size(), 1u);
+        EXPECT_TRUE(rep.handed_off);
+        EXPECT_EQ(rep.negligible_row, 0);
+        EXPECT_EQ(rep.inconsistent_row, -1) << "identical zero values are not evidence of affinity";
+        EXPECT_EQ(inconsistent.seen, 0) << "no inconsistency notice on a negligible row";
+        EXPECT_NE(res.stop_reason, StopReason::kInconsistentEqualities);
+        EXPECT_GE(res.counters.restoration_entries, 1) << "the restoration certificate decides";
+    }
 }
 
 // The parent's first judgement is kRestore; everything else is the funnel's.

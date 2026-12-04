@@ -192,13 +192,21 @@ struct SqpEqualityBasisReport {
     /// Majors at which the QPs' equality rows changed; each dropped the warm state
     /// held in row coordinates (the QP seed, the IPQP carry, a staged IPQP seed).
     Index split_changes = 0;
-    /// A zero step at a suspected inconsistency returned every row to the QPs for
-    /// the rest of the solve.
+    /// Every row was returned to the QPs for the rest of the solve: a zero step at a
+    /// suspected inconsistency, or the two-iterate trigger below (either kind of row).
     bool handed_off = false;
-    /// The dropped row found inconsistent on two-iterate evidence (the exit is
-    /// kInfeasible), or -1. Evidence, not a proof: identical Jacobian values at two
-    /// iterates do not establish that the rows are linear.
+    /// The dropped row found inconsistent on two-iterate evidence, or -1. Evidence, not
+    /// a proof: identical Jacobian values at two iterates do not establish that the rows
+    /// are linear, so it ENDS NOTHING -- every row is handed back to the QPs and the
+    /// elastic ladder and the restoration certificate decide (SqpSolver no longer exits
+    /// StopReason::kInconsistentEqualities). Never a negligible row (below).
     Index inconsistent_row = -1;
+    /// The dropped row whose two-iterate trigger fired on a NEGLIGIBLE gradient, or -1:
+    /// sum_i |dc/dx_i| (|x_i| + |x_i - x'_i|) <= 1e-10 |c(x)| over the row's free columns,
+    /// x' the first reading (identically zero rows included). Its identical Jacobian values
+    /// say nothing about affinity, so it is not named in inconsistent_row; every row is
+    /// handed back all the same.
+    Index negligible_row = -1;
     /// Its combination gap, in the solver's units.
     double inconsistent_gap = 0.0;
     /// The retained rows its reconstruction uses.
@@ -219,6 +227,10 @@ struct SqpTiming {
     /// bridge or seam lay, the staged-value ingest or the ledger bookkeeping. The
     /// base's `wall_seconds` is the whole public call. 0 until a solve returns.
     double engine_seconds = 0.0;
+    /// Seconds inside the restoration certificate's second-order check (ainf-fix), summed
+    /// over the checks the solve ran (SqpCounters::restoration_second_order_checks); 0 when
+    /// none ran. Part of engine_seconds.
+    double restoration_second_order_seconds = 0.0;
 };
 
 /// @brief The SQP engine's own terminal KKT measurement, taken at the RETURNED

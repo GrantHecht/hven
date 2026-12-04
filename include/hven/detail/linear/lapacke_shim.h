@@ -17,8 +17,9 @@
 // `LAPACKE_dsytrf_work`/`LAPACKE_dsytrs_work` and their rook forms
 // `LAPACKE_dsytrf_rook_work`/`LAPACKE_dsytrs_rook_work`/
 // `LAPACKE_dsycon_rook_work` for the dense arm (dense_session.cpp; LAPACKE has
-// no dsycon_rook, so the MKL side wraps the Fortran entry there). Neither call
-// site needs `#ifdef` branching in its factor/solve logic once these names
+// no dsycon_rook, so the MKL side wraps the Fortran entry there), and
+// `LAPACKE_dsyev`/`LAPACKE_dgesvd` for the dense spectral helper (dense_spectral.cpp).
+// No call site needs `#ifdef` branching in its factor/solve logic once these names
 // resolve, whether to MKL's own LAPACKE header or to this shim.
 //
 // hven's build defines ACCELERATE_NEW_LAPACK project-wide on Apple, next to
@@ -177,6 +178,57 @@ inline lapack_int LAPACKE_dsycon_rook_work(int matrix_layout, char uplo, lapack_
     }
     lapack_int info = 0;
     dsycon_rook_(&uplo, &n, a, &lda, ipiv, &anorm, rcond, work, iwork, &info);
+    return info;
+}
+
+// The dense spectral helper's two entry points (dense_spectral.cpp, ainf-fix v2): the full
+// symmetric eigen-decomposition and the singular value decomposition with right singular
+// vectors, MKL LAPACKE's names and signatures, column-major only, workspace queried here as
+// LAPACKE does internally. `superb` (dgesvd's unconverged superdiagonal) is not filled: the
+// one caller reads only the info code.
+inline lapack_int LAPACKE_dsyev(int matrix_layout, char jobz, char uplo, lapack_int n, double *a,
+                                lapack_int lda, double *w) {
+    if (matrix_layout != LAPACK_COL_MAJOR) {
+        return -1;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    lapack_int info = 0;
+    double work_query = 0.0;
+    lapack_int lwork = -1;
+    dsyev_(&jobz, &uplo, &n, a, &lda, w, &work_query, &lwork, &info);
+    if (info != 0) {
+        return info;
+    }
+    const double query_max = static_cast<double>(std::numeric_limits<lapack_int>::max());
+    lwork = std::max<lapack_int>(1, static_cast<lapack_int>(std::min(work_query, query_max)));
+    std::vector<double> work(static_cast<std::size_t>(lwork));
+    dsyev_(&jobz, &uplo, &n, a, &lda, w, work.data(), &lwork, &info);
+    return info;
+}
+
+inline lapack_int LAPACKE_dgesvd(int matrix_layout, char jobu, char jobvt, lapack_int m,
+                                 lapack_int n, double *a, lapack_int lda, double *s, double *u,
+                                 lapack_int ldu, double *vt, lapack_int ldvt, double *superb) {
+    (void)superb;
+    if (matrix_layout != LAPACK_COL_MAJOR) {
+        return -1;
+    }
+    if (m == 0 || n == 0) {
+        return 0;
+    }
+    lapack_int info = 0;
+    double work_query = 0.0;
+    lapack_int lwork = -1;
+    dgesvd_(&jobu, &jobvt, &m, &n, a, &lda, s, u, &ldu, vt, &ldvt, &work_query, &lwork, &info);
+    if (info != 0) {
+        return info;
+    }
+    const double query_max = static_cast<double>(std::numeric_limits<lapack_int>::max());
+    lwork = std::max<lapack_int>(1, static_cast<lapack_int>(std::min(work_query, query_max)));
+    std::vector<double> work(static_cast<std::size_t>(lwork));
+    dgesvd_(&jobu, &jobvt, &m, &n, a, &lda, s, u, &ldu, vt, &ldvt, work.data(), &lwork, &info);
     return info;
 }
 

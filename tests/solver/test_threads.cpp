@@ -472,11 +472,11 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // PF-4 appended `backend_symbolic_analyses` and `backend_symbolic_repeats`; 124 since M8
 // PF-2b appended the twelve `backend_solve*` tally counters; 125 since M8 PF-5 appended
 // `symbolic_analysis_reuses`; 133 since M8 RF-1 appended its eight after it; 135 since M8 QPC
-// appended `converged_refinement_arms` and `certificate_gate_refusals`; plus the nested
-// `QpdCounters` since M8 QPD.)
+// appended `converged_refinement_arms` and `certificate_gate_refusals`; 143 since ainf-fix
+// appended the eight `restoration_second_order_*`; plus the nested `QpdCounters` since M8 QPD.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     static_assert(sizeof(SqpCounters) ==
-                      135 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters),
+                      143 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     HVEN_EXPECT_SAME(a, b, major_iters);
@@ -610,6 +610,14 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_EXPECT_SAME(a, b, soc_qp_iteration_limits);
     HVEN_EXPECT_SAME(a, b, converged_refinement_arms);
     HVEN_EXPECT_SAME(a, b, certificate_gate_refusals);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_checks);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_passed);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_limited);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_escapes);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_refuted_stops);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_limit_stops);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_factorizations);
+    HVEN_EXPECT_SAME(a, b, restoration_second_order_jacobian_evals);
     expect_ssn_counters_identical(a.ssn, b.ssn);
     expect_ipqp_counters_identical(a.ipqp, b.ipqp);
     expect_qpd_counters_identical(a.qpd, b.qpd);

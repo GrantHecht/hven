@@ -12964,8 +12964,13 @@ TEST(SqpSolverCertifiedFallback,
 // THE BASIS PATH on the movers' premise (M7 W2 E1 S3): the tests above turn the equality
 // basis OFF because their inconsistency is a dependent row pair. With it ON the
 // pair is split at x0, the dropped row's combination gap (4 s) is read at two distinct iterates
-// with identical Jacobian values, and the exit is the basis's certified kInfeasible -- in every
-// QP mode, without the elastic ladder the OFF path climbs.
+// with identical Jacobian values -- in every QP mode.
+//
+// RE-DERIVED (ainf-fix, ruling C783.2): that evidence no longer ends the solve. It was the
+// basis's own kInfeasible exit with no elastic activation; now the evidence is reported and
+// every row handed back, the QP on both rows is inconsistent, the elastic ladder and the
+// restoration run, and the verdict is the restoration's certified kInfeasible (the
+// violation of an affine pair is convex, so its first-order certificate is the right one).
 TEST(SqpSolverCertifiedFallback, E1TheDependentInconsistentPairIsCertifiedByTheEqualityBasis) {
     for (QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
         SCOPED_TRACE(static_cast<int>(mode));
@@ -12977,15 +12982,20 @@ TEST(SqpSolverCertifiedFallback, E1TheDependentInconsistentPairIsCertifiedByTheE
         const SqpResult sol =
             SqpSolver(opts).solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
+        EXPECT_TRUE(sol.infeasibility_certified);
+        EXPECT_NE(sol.stop_reason, StopReason::kInconsistentEqualities);
         const SqpEqualityBasisReport &rep = sol.equality_basis;
         EXPECT_TRUE(rep.computed);
-        ASSERT_EQ(rep.dropped_rows.size(), 1u);
-        EXPECT_EQ(rep.inconsistent_row, rep.dropped_rows[0]);
+        EXPECT_TRUE(rep.handed_off);
+        EXPECT_TRUE(rep.dropped_rows.empty());
+        ASSERT_EQ(rep.split_dropped_rows.size(), 1u);
+        EXPECT_EQ(rep.inconsistent_row, rep.split_dropped_rows[0]);
+        EXPECT_EQ(rep.negligible_row, -1);
         EXPECT_NEAR(std::abs(rep.inconsistent_gap), 4.0e2, 1e-9);
         EXPECT_EQ(rep.inconsistent_support.size(), 1u);
         EXPECT_GE(rep.evidence_major_first, 0);
         EXPECT_GT(rep.evidence_major_second, rep.evidence_major_first);
-        EXPECT_EQ(sol.counters.elastic_activations, 0);
+        EXPECT_GE(sol.counters.elastic_activations, 1) << "the rows reach the QPs again";
     }
 }
 
@@ -13385,7 +13395,7 @@ TEST(Rf1AcceptableLabel, OnlyTheFailureExitsAreLabelable) {
                                     SolveStatus::kWorkLimit,      SolveStatus::kTimeLimit};
     int labelable = 0;
     for (const SolveStatus s : statuses) {
-        for (int r = 0; r <= static_cast<int>(StopReason::kRestorationWorkLimit); ++r) {
+        for (int r = 0; r <= static_cast<int>(StopReason::kRestorationSecondOrderRefuted); ++r) {
             const auto reason = static_cast<StopReason>(r);
             const bool expect =
                 (s == SolveStatus::kNumericalError &&

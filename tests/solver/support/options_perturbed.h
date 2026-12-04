@@ -196,6 +196,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.max_lbfgs_full_memory_dimension = 200;
     a.restoration_curvature = SqpRestorationCurvature::kRegularized;
     a.max_restoration_entries = 7;
+    a.max_restoration_escapes = 2;
     a.trust_region_growth = SqpTrustRegionGrowth::kAnyAccepted;
     a.ssn_farkas_residual_tol = 1e-5;
     a.ssn_uncertain_tol = 0.2;
