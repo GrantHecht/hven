@@ -48,10 +48,11 @@ enum class QpStatus {
 ///   Byrd-Curtis-Nocedal rapid-detection conclusion), and the point was not refuted by
 ///   the second-order check. No first-order direction reduces the constraint violation
 ///   from `x`. SolveResult::infeasibility_second_order says how much more is known:
-///   kPassed (exact second derivatives: the second-order necessary condition holds on the
-///   critical cone to the stated tolerance, found by an exhaustive search) or kLimited (the
-///   check could not decide, or ran under differenced second derivatives and found nothing;
-///   a first-order certificate, as other solvers report).
+///   kPassed (the second-order necessary condition holds on the critical cone to the stated
+///   tolerance: under exact second derivatives found by an exhaustive search, or -- in either
+///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
+///   check could not decide, or ran under differenced second derivatives on a cone of
+///   dimension > 0 and found nothing; a first-order certificate, as other solvers report).
 /// - Not certified: the sub-solve converged with h above feasibility_tol but the
 ///   certificate gate refused it (restoration_proximity > 0, stop reason kNone), the QP
 ///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
@@ -240,20 +241,23 @@ enum class SecondOrderCheckState {
     /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
     /// engine, or a certificate gate that refused before the check could run. The default.
     kNotRun = 0,
-    /// Exact second derivatives only (differenced mode never passes): the single-multiplier
-    /// second-order necessary condition holds on the critical cone TO THE STATED TOLERANCE,
-    /// found by an exhaustive search -- n <= 105: every face fully eigen-decomposed, no reduced
-    /// eigenvalue below -max(64 n eps ||H||_F, ||H - H'||_F) (the eigen-solver's backward
-    /// error); n > 105: a clean inertia read on the cone's span, no reduced eigenvalue below
-    /// -1e-6 max|H_ij| (a shifted tolerance: negative curvature inside the shift is not seen).
-    /// It implies the necessary condition taken over the whole multiplier set, to that
-    /// tolerance.
+    /// The single-multiplier second-order necessary condition holds on the critical cone TO
+    /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --
+    /// n <= 105: every face fully eigen-decomposed, no reduced eigenvalue below
+    /// -max(64 n eps ||H||_F, ||H - H'||_F) (the eigen-solver's backward error); n > 105: a
+    /// clean inertia read on the cone's span, no reduced eigenvalue below -1e-6 max|H_ij| (a
+    /// shifted tolerance: negative curvature inside the shift is not seen). It implies the
+    /// necessary condition taken over the whole multiplier set, to that tolerance. In EITHER
+    /// mode, exact or differenced (quasi-Newton), a critical cone of dimension 0 passes: that
+    /// is a first-order fact (the exact Jacobian and the multipliers; no second derivative
+    /// enters) and the condition holds vacuously. Differenced mode never passes otherwise.
     kPassed = 1,
     /// The check could neither prove the condition nor find a lower point: an enumeration or
     /// evaluation bound, negative curvature without a confirmed decrease, differenced second
-    /// derivatives (whose search finding nothing proves nothing), unclean numerics, or a stop,
-    /// deadline or exhausted factorization budget already in force when it started (it then
-    /// does no work). The certificate is first-order only.
+    /// derivatives on a cone of dimension > 0 (whose search finding nothing proves nothing),
+    /// unclean numerics, or a stop (a stop token or a callback's stop, alike), deadline or
+    /// exhausted factorization budget already in force when it started (it then does no
+    /// work). The certificate is first-order only.
     kLimited = 2,
     /// The check found a lower-violation point no escape went to
     /// (StopReason::kRestorationSecondOrderRefuted, uncertified). Exact second derivatives: a

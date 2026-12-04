@@ -31,13 +31,16 @@
 //      capped local radius agreeing with the reading, what is verified is exactly: a strictly
 //      lower-violation point exists within the local radius of the point, confirmed at three
 //      shrinking scales. Nothing about local minimality is claimed in this mode.
-//  (ii) PASS (exact second derivatives only): the single-multiplier reduced Hessian
+//  (ii) PASS: the single-multiplier reduced Hessian
 //      H = sum_k m_k grad^2 c_k (m: selectors on violated rows, the phase's prices on kink rows)
 //      has no eigenvalue below the stated tolerance on the critical cone C, found by an
-//      EXHAUSTIVE search. Since m is a stationary multiplier and d'Hd <= h''(x; d) for every
-//      critical d, it implies the second-order necessary condition max over the multiplier set
-//      to that tolerance. Differenced mode NEVER passes: a symmetric difference bias can erase
-//      true curvature, so an exhaustive search that finds nothing is LIMITED.
+//      EXHAUSTIVE search (exact second derivatives only). Since m is a stationary multiplier and
+//      d'Hd <= h''(x; d) for every critical d, it implies the second-order necessary condition
+//      max over the multiplier set to that tolerance. A cone of DIMENSION 0 (the strong rows have
+//      full rank n) passes in BOTH modes: it is a first-order fact -- the exact Jacobian and the
+//      multipliers, no second derivative -- and the condition holds vacuously (ruling V3-7).
+//      Otherwise differenced mode NEVER passes on a curvature search: a symmetric difference bias
+//      can erase true curvature, so a search that finds nothing is LIMITED.
 //  H only GENERATES candidate directions; it never decides a refutation.
 //
 // TIERS. n <= kSecondOrderDenseMaxN (the SQP's dense threshold): rank-revealing SVD of the
@@ -48,10 +51,10 @@
 // direction verified; a pass only from a clean inertia read on the whole cone's span, to the
 // shifted tolerance kSecondOrderLargeShiftRel * max|H_ij|.
 //
-// OUTCOMES. kPassed (exact only, to the stated tolerance), kRefuted (exact: a proved local
-// decrease; differenced: a strictly lower point verified as above; x_escape is lower either
-// way), kLimited (neither: the first-order certificate stands, and the result says so --
-// including a limit already in force when the check starts, which does no work at all), and
+// OUTCOMES. kPassed (to the stated tolerance: exact only, or a cone {0} in either mode), kRefuted
+// (exact: a proved local decrease; differenced: a strictly lower point verified as above; x_escape
+// is lower either way), kLimited (neither: the first-order certificate stands, and the result says
+// so -- including a limit already in force when the check starts, which does no work at all), and
 // kStopped (a work, time or stop limit arriving inside the check, honoured before an operation:
 // no verdict). A limit arriving DURING the operation that completes a verdict leaves that
 // verdict standing.
@@ -121,8 +124,9 @@ enum class SecondOrderLimitedReason {
     kEvaluationFailed,       ///< a model evaluation threw or was not finite
     kLimitInForce,           ///< a stop, deadline or exhausted factorization budget was already
                              ///< in force at entry: no work done (stopped_by names it)
-    kDifferencedNoProof,     ///< differenced mode: the search found no negative curvature at the
-                             ///< differencing resolution, which proves nothing
+    kDifferencedNoProof,     ///< differenced mode, a cone of dimension > 0: the search found no
+                             ///< negative curvature at the differencing resolution, which proves
+                             ///< nothing (a cone {0} passes in both modes: V3-7)
     kCurvatureEvalBound,     ///< exact mode: the decision curvatures need more than
                              ///< kSecondOrderMaxCurvatureEvals Hessian evaluations
 };

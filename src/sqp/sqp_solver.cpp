@@ -7235,11 +7235,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // maxima of h). ORDER (R4): the existing first-order certificate gate runs FIRST -- the
     // CERT-1 claim test and `feasibility_subsolve_certifies` -- and the check runs only at a
     // point that passes it, so never at a point stationary only for h + the proximity term.
-    // Its outcomes: PASSED (exact second derivatives only, exhaustive, to the stated tolerance)
-    // certifies; REFUTED (exact: a proved local decrease of h; differenced: a strictly lower
-    // point verified within the local radius at three shrinking scales) restarts the phase from
-    // the lower point, at most `advanced.max_restoration_escapes` times per entry, past which
-    // (or when the lower point cannot be evaluated) the exit is kInfeasible UNCERTIFIED with
+    // Its outcomes: PASSED (exact second derivatives, exhaustive, to the stated tolerance; or a
+    // critical cone {0} in either mode, a first-order fact) certifies; REFUTED (exact: a proved
+    // local decrease of h; differenced: a strictly lower point verified within the local radius at
+    // three shrinking scales) restarts the phase from the lower point, at most
+    // `advanced.max_restoration_escapes` times per entry, past which (or when the lower point
+    // cannot be evaluated) the exit is kInfeasible UNCERTIFIED with
     // StopReason::kRestorationSecondOrderRefuted; LIMITED certifies to first order and says so
     // (SolveResult::infeasibility_second_order, and the message's detail); a work, time or stop
     // limit arriving inside the check is that limit's exit, never a verdict, while one already in
@@ -7261,8 +7262,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     bool second_order_refuted = false;
     SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     std::string second_order_detail; // the last check's message detail (limited / refuted exits)
-    while (rs.status == SolveStatus::kOptimal && !st.interrupted && reading.x.allFinite() &&
-           reading.kkt.finite && !(reading.kkt.feasibility <= opts_.common.feasibility_tol) &&
+    while (rs.status == SolveStatus::kOptimal && reading.x.allFinite() && reading.kkt.finite &&
+           !(reading.kkt.feasibility <= opts_.common.feasibility_tol) &&
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
                kCertificateViolationMargin * opts_.common.feasibility_tol &&
            passes_first_order_gate(reading)) {
@@ -7282,13 +7283,15 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
         }
         // LIMITS (ruling V3-3b, reversing v2's entry exemption): a stop or a deadline already in
-        // force when the check starts (e.g. a token requested on the phase's converged terminal
-        // row), or an exhausted factorization budget, makes the check do no work at all: LIMITED,
-        // the first-order certificate standing as for any other LIMITED (the phase's converged
-        // verdict is untouched: converged beats stop). One arriving later is honoured before the
-        // check's next operation and is that limit's exit.
+        // force when the check starts, or an exhausted factorization budget, makes the check do no
+        // work at all: LIMITED, the first-order certificate standing as for any other LIMITED (the
+        // phase's converged verdict is untouched: converged beats stop). ONE RULE FOR EVERY STOP
+        // SOURCE (ruling V3-8): a token requested on the phase's converged terminal row and a
+        // callback's kStop / kStopReturnBest returned on it (the latch `st.interrupted`, which the
+        // exits below clear as the phase's own) are the same stop in force. One arriving later is
+        // honoured before the check's next operation and is that limit's exit.
         check.poll = [&st, this] {
-            if (st.stop_token.stop_requested()) {
+            if (st.interrupted || st.stop_token.stop_requested()) {
                 return detail::SecondOrderLimit::kStop;
             }
             if (opts_.common.time_limit_seconds &&

@@ -514,6 +514,54 @@ FnModel large_constant() {
     return m;
 }
 
+// V3-7: A CRITICAL CONE OF DIMENSION 0. Kink equalities c1 = x1, c2 = x2 (prices -1/2 and -1/4,
+// strictly inside (-1, 1): two STRONG rows of full rank 2), violated c3 = 1 + x1/2 + x2/4 - |x|^2.
+// The cone is {0}: h = |t d1| + |t d2| + t (d1/2 + d2/4) + O(t^2) rises to first order along
+// every direction, whatever the (negative) curvature of c3. The rank of the strong rows comes from
+// the exact Jacobian and the prices alone, so no second derivative enters the pass.
+FnModel zero_cone() {
+    FnModel m(2, 3, 0);
+    m.x0_ << 0.3, -0.2;
+    m.ce = [](const Vec &x) {
+        return Vec{{x(0), x(1), 1.0 + 0.5 * x(0) + 0.25 * x(1) - x.squaredNorm()}};
+    };
+    m.je = [](const Vec &x) {
+        return Mat{{1.0, 0.0}, {0.0, 1.0}, {0.5 - 2.0 * x(0), 0.25 - 2.0 * x(1)}};
+    };
+    m.hess = [](const Vec &, double, const Vec &le, const Vec &) {
+        return Mat(-2.0 * le(2) * Mat::Identity(2, 2));
+    };
+    return m;
+}
+const Vec kZeroConePrices{{-0.5, -0.25, 1.0}};
+
+// The same shape in the large tier (n = 106): kink equalities c_k = x_k (prices -1/2), violated
+// c_n = 1 + sum x / 2 - |x|^2. n strong unit rows: the cone is {0}.
+FnModel large_zero_cone() {
+    FnModel m(kShiftN, kShiftN + 1, 0);
+    m.ce = [](const Vec &x) {
+        Vec c(kShiftN + 1);
+        c.head(kShiftN) = x;
+        c(kShiftN) = 1.0 + 0.5 * x.sum() - x.squaredNorm();
+        return c;
+    };
+    m.je = [](const Vec &x) {
+        Mat J = Mat::Zero(kShiftN + 1, kShiftN);
+        J.topRows(kShiftN) = Mat::Identity(kShiftN, kShiftN);
+        J.row(kShiftN) = (Vec::Constant(kShiftN, 0.5) - 2.0 * x).transpose();
+        return J;
+    };
+    m.hess = [](const Vec &, double, const Vec &le, const Vec &) {
+        return Mat(-2.0 * le(kShiftN) * Mat::Identity(kShiftN, kShiftN));
+    };
+    return m;
+}
+Vec large_zero_cone_prices() {
+    Vec le = Vec::Constant(kShiftN + 1, -0.5);
+    le(kShiftN) = 1.0;
+    return le;
+}
+
 /// A model that counts every callback the check makes and can act on the k-th one.
 struct CallCounting final : NlpModel {
     const NlpModel &inner;
@@ -1004,6 +1052,59 @@ TEST_P(SecondOrderCheck, V3_ExactCurvaturesAreBoundedAndShared) {
     }
 }
 
+// ---- V3-7 (corrects V3-2): a critical cone of dimension 0 is a FIRST-order fact ----------------
+
+TEST_P(SecondOrderCheck, V3_7_ACriticalConeOfDimensionZeroPassesInBothModes) {
+    // The dimension comes from the exact Jacobian and the multipliers: no second derivative, exact
+    // or differenced, is evaluated, so the pass stands under exact AND differenced derivatives.
+    {
+        const FnModel m = zero_cone();
+        const SecondOrderCheckResult r = check_restoration_second_order(
+            input_at(m, Vec::Zero(2), kZeroConePrices, Vec(0), GetParam()));
+        EXPECT_EQ(r.tier, SecondOrderTier::kDense);
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed)
+            << "reason " << static_cast<int>(r.limited_reason);
+        EXPECT_EQ(r.cone_dim, 0);
+        EXPECT_EQ(r.hessian_evals, 0) << "no second derivative enters";
+        EXPECT_EQ(r.jacobian_evals, 0) << "no Jacobian difference enters";
+        EXPECT_EQ(r.hv_products, 0) << "no operator product (assembled or differenced)";
+        EXPECT_EQ(r.value_evals, 0);
+        EXPECT_EQ(r.factorizations, 1) << "the strong rows' rank-revealing SVD only";
+        EXPECT_EQ(r.x_escape.size(), 0);
+    }
+    {
+        const FnModel m = large_zero_cone();
+        const SecondOrderCheckResult r = check_restoration_second_order(
+            input_at(m, Vec::Zero(kShiftN), large_zero_cone_prices(), Vec(0), GetParam()));
+        EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed)
+            << "reason " << static_cast<int>(r.limited_reason);
+        EXPECT_EQ(r.cone_dim, 0);
+        EXPECT_EQ(r.hessian_evals, 0) << "no second derivative enters";
+        EXPECT_EQ(r.jacobian_evals, 0) << "no Jacobian difference enters";
+        EXPECT_EQ(r.hv_products, 0);
+        EXPECT_EQ(r.value_evals, 0);
+        EXPECT_EQ(r.factorizations, 1) << "the strong rows' projector (full row rank) only";
+    }
+}
+
+TEST_P(SecondOrderCheck,
+       V3_7_ADifferencedConeOfPositiveDimensionWithoutNegativeCurvatureIsLimited) {
+    // The control: priced_bound's cone is span{e2} (dimension 1), where h curves up. Exact
+    // derivatives pass; differenced ones still never pass on a curvature search (V3-2 stands
+    // there): LIMITED, kDifferencedNoProof.
+    const FnModel m = priced_bound(false);
+    const SecondOrderCheckResult r =
+        check_restoration_second_order(input_at(m, Vec::Zero(2), Vec{{1.0}}, Vec(0), GetParam()));
+    EXPECT_EQ(r.cone_dim, 1);
+    if (GetParam()) {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed);
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kDifferencedNoProof);
+    }
+}
+
 INSTANTIATE_TEST_SUITE_P(ExactAndDifferenced, SecondOrderCheck, ::testing::Bool(),
                          [](const ::testing::TestParamInfo<bool> &p) {
                              return p.param ? std::string("Exact") : std::string("Differenced");
@@ -1476,6 +1577,24 @@ TEST_P(SqpSecondOrderCertificate, V3_5_AnUnevaluableLowerPointSaysSo) {
     EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
     EXPECT_NE(r.message.find("could not be evaluated"), std::string::npos) << r.message;
     EXPECT_EQ(r.message.find("escape budget was spent"), std::string::npos) << r.message;
+    expect_partition(r.counters);
+}
+
+// V3-7 end to end: a certificate at a point whose critical cone is {0} passes under exact AND
+// quasi-Newton second derivatives (LEWISPOL under sqp-qn is the sweep's instance).
+TEST_P(SqpSecondOrderCertificate, V3_7_AZeroDimensionalConePassesInBothModes) {
+    const FnModel m = zero_cone();
+    SecondOrderMessages msgs;
+    const SqpResult r = solve(m, options(GetParam()), &msgs);
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_TRUE(r.infeasibility_certified);
+    EXPECT_EQ(r.stop_reason, StopReason::kNone);
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
+    EXPECT_EQ(r.counters.restoration_second_order_passed, 1);
+    EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0);
+    EXPECT_NE(r.message.find("passed the second-order check"), std::string::npos) << r.message;
+    ASSERT_EQ(msgs.verdicts.size(), 1U);
+    EXPECT_EQ(msgs.verdicts.back(), "passed");
     expect_partition(r.counters);
 }
 

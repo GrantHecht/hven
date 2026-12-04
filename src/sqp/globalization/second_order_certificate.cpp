@@ -800,6 +800,34 @@ int Checker::svd(const Mat &A, Vec &s, Mat &V) {
 // completes.
 void Checker::run_dense() {
     res_.tier = SecondOrderTier::kDense;
+    // The cone's span: null(S) by a rank-revealing SVD of the strong rows.
+    Mat Z0;
+    if (strong_.empty()) {
+        Z0 = Mat::Identity(n_, n_);
+    } else {
+        Vec s;
+        Mat V;
+        if (svd(dense_rows(strong_, n_), s, V) != 0 || !s.allFinite() || !V.allFinite()) {
+            throw NumericalFailure{};
+        }
+        Index rank = 0;
+        for (Index i = 0; i < s.size(); ++i) {
+            if (s(i) > kSecondOrderRankRel * s(0)) {
+                ++rank;
+            }
+        }
+        Z0 = V.rightCols(n_ - rank);
+    }
+    const Index k0 = Z0.cols();
+    res_.cone_dim = k0;
+    if (k0 == 0) {
+        // THE CONE IS {0} (ruling V3-7, correcting V3-2): a FIRST-order fact. The strong rows come
+        // from the exact Jacobian at x and the sub-solve's prices (classify()), their rank from
+        // this SVD; no second derivative -- exact or differenced -- has been evaluated, so the
+        // second-order necessary condition holds vacuously and the pass stands in BOTH modes.
+        res_.outcome = SecondOrderOutcome::kPassed;
+        return;
+    }
     // The generator H = sum m_k grad^2 c_k, dense: one Hessian evaluation, or one Jacobian
     // difference per coordinate that is not held (each a single-coordinate step into the box).
     Mat H = Mat::Zero(n_, n_);
@@ -855,34 +883,6 @@ void Checker::run_dense() {
     const double scale = H.norm();
     const double eps_gen = std::max(64.0 * static_cast<double>(n_) * kEpsD * scale, asym);
 
-    // The cone's span: null(S) by a rank-revealing SVD of the strong rows.
-    Mat Z0;
-    if (strong_.empty()) {
-        Z0 = Mat::Identity(n_, n_);
-    } else {
-        Vec s;
-        Mat V;
-        if (svd(dense_rows(strong_, n_), s, V) != 0 || !s.allFinite() || !V.allFinite()) {
-            throw NumericalFailure{};
-        }
-        Index rank = 0;
-        for (Index i = 0; i < s.size(); ++i) {
-            if (s(i) > kSecondOrderRankRel * s(0)) {
-                ++rank;
-            }
-        }
-        Z0 = V.rightCols(n_ - rank);
-    }
-    const Index k0 = Z0.cols();
-    res_.cone_dim = k0;
-    if (k0 == 0) {
-        if (!in_.exact_hessian) {
-            limited(SecondOrderLimitedReason::kDifferencedNoProof); // never a pass (V3-2)
-            return;
-        }
-        res_.outcome = SecondOrderOutcome::kPassed; // the cone is {0}
-        return;
-    }
     const Mat H0 = Z0.transpose() * H * Z0;
     const Mat W = dense_rows(weak_, n_);
     const Mat WZ0 = W * Z0;
@@ -1042,7 +1042,7 @@ void Checker::run_large() {
     res_.tier = SecondOrderTier::kLarge;
     const bool exact = in_.exact_hessian;
     // Under differences the operator is only ever applied in the box: the weak-bound
-    // coordinates are held too (a smaller cone; this mode never claims a pass).
+    // coordinates are held too (a smaller cone; this mode never claims a pass from the search).
     std::vector<SparseRow> base = strong_;
     std::vector<char> held_bound(static_cast<std::size_t>(n_), 0);
     std::vector<char> weak_held(weak_.size(), 0);
@@ -1054,6 +1054,52 @@ void Checker::run_large() {
                 weak_held[static_cast<std::size_t>(weak_bound_row_[static_cast<std::size_t>(i)])] =
                     1;
             }
+        }
+    }
+    linear::SymmetricFactor::Options fopts;
+    fopts.threads = in_.threads;
+    const auto factor = [&](linear::SymmetricFactor &f, const SpMatRM &K,
+                            std::optional<Index> neg) -> std::optional<Index> {
+        before_factorization();
+        linear::FactorizeOutcome out;
+        try {
+            f.analyze(K);
+            out = f.factorize(K);
+        } catch (const std::exception &) {
+            return std::nullopt;
+        }
+#ifdef HVEN_TESTING
+        switch (testing::SecondOrderCheckSeam::sparse_fault) {
+        case 1:
+            out.status = linear::FactorizeOutcome::Status::kBackendError;
+            break;
+        case 2:
+            out.inertia.perturbed_pivots = 1;
+            break;
+        case 3:
+            out.inertia.perturbed_pivots.reset();
+            break;
+        default:
+            break;
+        }
+#endif
+        if (!clean_factor(f, out, K, neg)) {
+            return std::nullopt;
+        }
+        return out.inertia.negative;
+    };
+
+    // THE CONE IS {0} (ruling V3-7, correcting V3-2): n strong rows of full row rank -- the true
+    // projector [I S'; S 0] factors cleanly with exactly n negative pivots -- leave no critical
+    // direction. A FIRST-order fact (the exact Jacobian at x and the sub-solve's prices, no second
+    // derivative evaluated), so it passes in BOTH modes. A projector that does not factor cleanly
+    // establishes nothing here; the search below then decides as before.
+    if (static_cast<Index>(strong_.size()) == n_ && n_ > 0) {
+        linear::SymmetricFactor sf(fopts);
+        if (factor(sf, kkt_upper(nullptr, 0.0, 1.0, strong_, n_), n_)) {
+            res_.cone_dim = 0;
+            res_.outcome = SecondOrderOutcome::kPassed;
+            return;
         }
     }
     SpMatRM Hu;
@@ -1098,39 +1144,6 @@ void Checker::run_large() {
         qn_scale = std::max(qn_scale, y.norm() / v.norm());
         return y;
     };
-    linear::SymmetricFactor::Options fopts;
-    fopts.threads = in_.threads;
-    const auto factor = [&](linear::SymmetricFactor &f, const SpMatRM &K,
-                            std::optional<Index> neg) -> std::optional<Index> {
-        before_factorization();
-        linear::FactorizeOutcome out;
-        try {
-            f.analyze(K);
-            out = f.factorize(K);
-        } catch (const std::exception &) {
-            return std::nullopt;
-        }
-#ifdef HVEN_TESTING
-        switch (testing::SecondOrderCheckSeam::sparse_fault) {
-        case 1:
-            out.status = linear::FactorizeOutcome::Status::kBackendError;
-            break;
-        case 2:
-            out.inertia.perturbed_pivots = 1;
-            break;
-        case 3:
-            out.inertia.perturbed_pivots.reset();
-            break;
-        default:
-            break;
-        }
-#endif
-        if (!clean_factor(f, out, K, neg)) {
-            return std::nullopt;
-        }
-        return out.inertia.negative;
-    };
-
     // Faces: the held rows plus a set of weak rows (the two branches a direction leaving the
     // cone opens), at most kSecondOrderLargeMaxFaces.
     std::vector<std::vector<int>> faces{{}};
