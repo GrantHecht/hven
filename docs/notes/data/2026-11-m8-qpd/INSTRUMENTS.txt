@@ -152,6 +152,33 @@
 #              (one run per leg; log run_kit_legs.log)
 #   KIT-LEGS (M-9) | I-3 core                 | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={H5,G6,E-R,E-A,N0,STAB,COMP} | the R-SELF-REH blob,
 #              unchanged (imported by I-26; `rself` for the preflight's leg-scoped checks)
+#   EXEC-I25 (M-5, A-6, M-14; C763 task 2) | I-25 runcells2 wrapper, EXEC tables | 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 legs/runcells_qpd.sh legs={H5R,G6,LANE-NLP5,REHEARSAL-QC} |
+#              NEW BLOB (was 2ccf3a1d, R-SELF-REH): tables H5R (run h5r: QB corpus-lane build 3eabb217, the five x101 lines of
+#              tools/tasks_nlp5_x.tsv), G6 (run nlp5: the 205 lines of tools/tasks_nlp5_x.tsv, x101..x141; --rerun = I-21), LANE-NLP5
+#              (runs lane-i19 / lane-corpus: QB i19 build 41e9bd90 / corpus build 3eabb217, roster legs/lane_nlp5/tasks_lane_nlp5_h0.tsv),
+#              and the rehearsal pseudo-leg REHEARSAL-QC (runs rq-i19 / rq-corpus, roster legs/rehearsal/i25x/tasks_rehearsal_qc.tsv =
+#              ACOPP30 H0); all PROD-R, wall 300 s, width 4, harness hven-bench-qpc @ e80654847, seed column `-`; corpus-lane record =
+#              store BINARIES.json QB entry (sha256 = KIT-BINARIES) + $HVB_DATA/builds/3eabb21723212e26/BUILD.json (build_id, hven_sha,
+#              lane_sha256 equal; lane_src 4319ab15; binary re-hashed); --rerun refused for H5R and LANE-NLP5.  The G1-B/PREFLIGHT/
+#              P18/REHEARSAL tables are unchanged in behaviour but stay pinned to their own blobs.  Rehearsal (run 1, first run):
+#              legs/rehearsal/i25x/run_i25x.sh (93e8de1b00aa9ae502fa00d12330214a5c4e8c89; reader check_subrun.py ee436b7b34a78b3e72e28470049418d71078f7c2), log run_i25x.log (sha256 6d2eb48ebcb9483ac883eccc91137e07a6ecb45e39a54c6364b45f5a1eb2da33):
+#              REHEARSAL I-25x cases=43 fails=0 real_solves=4 rc=0, 19/19 preconditions -- D-13 Z cases 2, 3, 14 (i, ii, iii), 16 (both
+#              builds), 29, 33(c), 34(d)(e), 35(e), 36(a), 45(a) (PROD-R the only profile), 45(b) (QB-native knob
+#              HVEN_BENCH_REPORT_SPLIT_DEVIATION: writes on a direct run, dropped through I-25), 45(c)(d)(f), plus the store-record mirror
+#              cases (KIT-BINARIES pin, BUILD.json mismatch, wrong build Q0, QB entry deleted), the roster-blob pin, and H5R/G6/LANE-NLP5
+#              acceptance + refusal cases, every one refused before launch (no NLP5 cell solved) -- CLEARED.  Real solves: ACOPP30 H0 x4
+#              (QB corpus x2, QB i19 x1, one direct knob run), lane 0 co-run hold, 30 s wall; rows under $HVB_DATA/tmp, never ingested,
+#              deleted after commit.  NOT run: ACOPP30 x301 (STOP question, DECL:388-389).
+#   EXEC-I25 (C763 task 2) | I-26 HOLDOUT check       | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={H5R,REHEARSAL-QC} | the R-SELF-REH blob,
+#              unchanged, scoped to H5R and the I-25 rehearsal pseudo-leg (G6 and LANE-NLP5 are on their own lines above); I-26 rehearsal:
+#              legs/rehearsal/holdout/run_kit_legs.sh H5R and REHEARSAL-QC, log run_exec_i25_legs.log (sha256 12334d6c2f4073032a0c182ac97e64e4c654f797ad7e36d326c3e9a9e3a93f43):
+#              REHEARSAL I-26 leg=H5R cases=12 fails=0 rc=0; leg=REHEARSAL-QC cases=12 fails=0 rc=0 -- CLEARED
+#   EXEC-I25 (C763 task 2) | I-3 core                 | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={H5R,REHEARSAL-QC} | the R-SELF-REH blob,
+#              unchanged (imported by I-26; `rself` for runcells_qpd.sh's leg-scoped R-SELF)
+#   EXEC-I25 (A-6; C763 task 2) | LANE-NLP5 H0 roster (data) | f0b96a3f856bcd4bbeb990cbdbbdf23723758d49 legs/lane_nlp5/tasks_lane_nlp5_h0.tsv legs={LANE-NLP5} |
+#              derived by legs/lane_nlp5/derive_h0_roster.sh (2e6c50487992b577681253ce4c96593624452d5c) from readings/stabe-cells.txt
+#              (blob ec8bc88e, the STAB-E NLP-46 lines: each problem's census label) cross-checked against tools/tasks_nlp5_x.tsv
+#              (a2508b8b) base labels; budget_facts 250000 and no seed per A-6; pinned by blob in runcells_qpd.sh
 # KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186
 # KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1)
 # KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)

@@ -18,12 +18,33 @@
 # I-26 resolves it from the harness pins), problem, options_label written by this script (C739 ruling 5); a non-empty
 # partial .row is left as it is.  rc 0 = every sub-run complete (runcells2 rc 0); rc 1 = a runcells2 process failed;
 # rc 2 = a pre-launch refusal.
+# EXEC tables (DECLARATION-QPD-EXEC A-6, M-5, M-14; settler ruling C763 task 2), all profile PROD-R, wall 300 s, width 4,
+# harness = the CORPUS harness hven-bench-qpc at e80654847 (D-2.3: it serves NLP-46), binary QB only:
+#   H5R        run h5r:          QB corpus-lane build, the five x101 lines of tools/tasks_nlp5_x.tsv (RUNNER-NLP5's runcells2 half)
+#   G6         run nlp5:         QB corpus-lane build, the 205 lines of tools/tasks_nlp5_x.tsv (members x101..x141); walls re-run
+#                                alone by I-21 (--rerun, width 1, exclusive hold, wall 300 s)
+#   LANE-NLP5  run lane-i19 /    QB i19-lane build (legs/lbuild/BINARIES-extra.txt) / QB corpus-lane build, the committed H0 roster
+#              run lane-corpus:  legs/lane_nlp5/tasks_lane_nlp5_h0.tsv (legs/lane_nlp5/derive_h0_roster.sh: census labels)
+#   REHEARSAL-QC run rq-i19 /    the I-25 real-solve rehearsal pseudo-leg (ruling C763 task 2): the committed health roster
+#              run rq-corpus:    legs/rehearsal/i25x/tasks_rehearsal_qc.tsv (ACOPP30 H0, the G-13 spike's task line), either build,
+#                                --out under $HVB_DATA/tmp only; --rerun allowed (I-21 rehearsal)
+# The corpus-lane binary record = the round store's BINARIES.json QB entry (its sha256 = INSTRUMENTS.txt KIT-BINARIES) plus
+# $HVB_DATA/builds/<build_id>/BUILD.json (build_id, hven_sha, lane_sha256 equal to the store entry; lane_src = the round's
+# lanes_tree 4319ab15; the lane binary re-hashed).  Every task line is a line of the leg's roster verbatim, seed column `-`
+# (the ensemble members are label keys), member within the run's members.  --rerun is refused for H5R and LANE-NLP5.
 set -uo pipefail
 legs=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); round=$(dirname "$legs"); self="$legs/runcells_qpd.sh"
 instr="$round/INSTRUMENTS.txt"; extra="$legs/lbuild/BINARIES-extra.txt"; topo="$legs/TOPOLOGY.txt"
 SELF_REL=legs/runcells_qpd.sh
-HARNESS=/home/ghecht/Projects/hven-bench-qpdr-i19; HARNESS_SHA=56fa03fdf40acb38275f0a46058ddbd2da925f0e   # D-2.3 i19
+H_I19=/home/ghecht/Projects/hven-bench-qpdr-i19; H_I19_SHA=56fa03fdf40acb38275f0a46058ddbd2da925f0e   # D-2.3 i19 (pdiv-cell harness)
+H_COR=/home/ghecht/Projects/hven-bench-qpc; H_COR_SHA=e80654847013a53f5d5676b03a495811e2cc2907        # D-2.3 corpus harness
+HARNESS=$H_I19; HARNESS_SHA=$H_I19_SHA
 ROSTER="$round/tools/tasks_pdiv26.tsv"; ROSTER_BLOB=d214416a660b71e1d1bdba2c3277adfcf6f9a220
+R_NLP5="$round/tools/tasks_nlp5_x.tsv"; R_NLP5_BLOB=a2508b8b33e49794fd80dc313c1f8006665776a3
+R_LANE="$legs/lane_nlp5/tasks_lane_nlp5_h0.tsv"; R_LANE_BLOB=f0b96a3f856bcd4bbeb990cbdbbdf23723758d49
+R_RQC="$legs/rehearsal/i25x/tasks_rehearsal_qc.tsv"; R_RQC_BLOB=ed74b6b0183ca537f1f452fa416cbf7139546e96
+CORPUS_BUILD=3eabb21723212e26; LANES_TREE=4319ab1512e2de6dbc385eb964be182f0af4eb70
+STORE_BIN="${HVB_DATA:-/nonexistent}/stores/2026-12-qpd-x/BINARIES.json"
 RUNCELLS="$round/tools/runcells2.py"; RUNCELLS_BLOB=64f99796bdab704178b6ede4c95ff4853957a666
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 refuse() { echo "$1 $2"; echo "RESULT runcells_qpd rc=2 $1"; exit 2; }
@@ -69,35 +90,72 @@ done
 #   PREFLIGHT (D-13 pre-flight health rows, discarded): health = QB or QB+pdiv6, any member.  Wall 3600 s.
 #   P18 (D-5.1 P18 observation, i19 lane): p18 = QB H0 P.  Co-run wall 1 s; I-21's solo re-runs at 1 s and 3600 s.
 #   REHEARSAL (D-13; rows discarded): as G1-B, wall 600 s, --out must lie under $HVB_DATA/tmp.
+#   H5R, G6, LANE-NLP5, REHEARSAL-QC: the EXEC tables in the header.  lk = which QB lane build (i19 | corpus).
+lk=i19; rerun_ok=1
+seqx() { local i o=""; for i in $(seq "$1" "$2"); do o+="x$i "; done; echo "${o% }"; }
 case "$leg" in
   G1-B|REHEARSAL) case "$run" in g1b) rb="QB+pdiv6"; rm="H0 P X1 X2" ;; g1bR) rb=QB; rm="H0 P" ;; g1bS) rb="QB+pdiv6"; rm="X1 X2" ;;
                   *) refuse ARGS "leg $leg has no run $run (g1b, g1bR, g1bS)" ;; esac
                   dwall=3600; [ "$leg" = REHEARSAL ] && dwall=600; walls="$dwall" ;;
   PREFLIGHT) [ "$run" = health ] || refuse ARGS "leg PREFLIGHT has only run health"; rb="$bid"; rm="H0 P X1 X2"; dwall=3600; walls=3600 ;;
   P18) [ "$run" = p18 ] || refuse ARGS "leg P18 has only run p18"; rb=QB; rm="H0 P"; dwall=1; walls="1 3600" ;;
-  *) refuse ARGS "unknown leg $leg (this blob serves G1-B, PREFLIGHT, P18, REHEARSAL)" ;;
+  H5R) [ "$run" = h5r ] || refuse ARGS "leg H5R has only run h5r"; rb=QB; lk=corpus; rm="x101"; dwall=300; walls=300; rerun_ok=0
+       ROSTER=$R_NLP5; ROSTER_BLOB=$R_NLP5_BLOB ;;
+  G6) [ "$run" = nlp5 ] || refuse ARGS "leg G6 has only run nlp5 (its NLP5 tasks; the TRAIN/CAP cells are kit rows)"; rb=QB; lk=corpus
+      rm=$(seqx 101 141); dwall=300; walls=300; ROSTER=$R_NLP5; ROSTER_BLOB=$R_NLP5_BLOB ;;
+  LANE-NLP5) case "$run" in lane-i19) lk=i19 ;; lane-corpus) lk=corpus ;; *) refuse ARGS "leg LANE-NLP5 has runs lane-i19, lane-corpus, not $run" ;; esac
+             rb=QB; rm="H0"; dwall=300; walls=300; rerun_ok=0; ROSTER=$R_LANE; ROSTER_BLOB=$R_LANE_BLOB ;;
+  REHEARSAL-QC) case "$run" in rq-i19) lk=i19 ;; rq-corpus) lk=corpus ;; *) refuse ARGS "leg REHEARSAL-QC has runs rq-i19, rq-corpus, not $run" ;; esac
+                rb=QB; rm="H0"; dwall=300; walls=300; ROSTER=$R_RQC; ROSTER_BLOB=$R_RQC_BLOB ;;
+  *) refuse ARGS "unknown leg $leg (this blob serves G1-B, PREFLIGHT, P18, REHEARSAL, H5R, G6, LANE-NLP5, REHEARSAL-QC)" ;;
 esac
+case "$leg" in H5R|G6|LANE-NLP5|REHEARSAL-QC) exec_leg=1; HARNESS=$H_COR; HARNESS_SHA=$H_COR_SHA ;; *) exec_leg=0 ;; esac
+[ "$rerun" = 0 ] || [ "$rerun_ok" = 1 ] || refuse ARGS "leg $leg has no I-21 re-run (--rerun refused: A-6 for LANE-NLP5; H5R: none declared)"
 [ -n "$wall" ] || wall=$dwall
 case " $walls " in *" $wall "*) ;; *) refuse ARGS "wall $wall s is not a declared wall of leg $leg ($walls)" ;; esac
 [ "$rerun" = 1 ] || [ "$wall" = "$dwall" ] || refuse ARGS "wall $wall != leg $leg's co-run wall $dwall (other walls are I-21's --rerun)"
 case "$bid" in QB|QB+pdiv6) ;; *) refuse BINARIES "unknown arm or diagnostic id $bid (refused: R, R', H0, QPD, PRIMARY, OFF, -R1a..-R1d, QPD-P, QX, B8, QPC*; this blob runs QB and QB+pdiv6)" ;; esac
 [ "$bid" = "$rb" ] || refuse ARGS "run $run of leg $leg runs binary $rb, not $bid"
-if [ "$leg" = REHEARSAL ] || [ "$leg" = PREFLIGHT ]; then
+if [ "$leg" = REHEARSAL ] || [ "$leg" = PREFLIGHT ] || [ "$leg" = REHEARSAL-QC ]; then
   case "$(realpath -m "$out")/" in "$(realpath "$HVB_DATA/tmp")"/*) ;; *) refuse ARGS "leg $leg writes only under \$HVB_DATA/tmp, not $out" ;; esac
 fi
 
-# ---- BINARIES (C739 ruling 1 records, legs/lbuild/BINARIES-extra.txt)
-[ -f "$extra" ] || refuse BINARIES "no $extra"
-if [ "$bid" = QB ]; then rec=$(grep -P '^declare\tarm=QB\tlane=i19\t' "$extra"); pinkey=hven_sha
-else rec=$(grep -P '^diag\tdiag_id=QB\+pdiv6\t' "$extra"); pinkey=derived_commit; fi
-[ "$(printf '%s\n' "$rec" | grep -c .)" = 1 ] || refuse BINARIES "need exactly one record line for $bid in $extra"
-field() { printf '%s' "$rec" | tr '\t' '\n' | sed -n "s/^$1=//p" | head -1; }
-pin=$(field "$pinkey"); lane=$(field lane_path); lane_sha=$(field lane_sha256); compiler=$(field compiler)
-[[ "$pin" =~ ^[0-9a-f]{40}$ ]] && [ -x "$lane" ] || refuse BINARIES "record for $bid lacks a pin or an executable lane path"
+# ---- BINARIES (C739 ruling 1 records, legs/lbuild/BINARIES-extra.txt; the corpus-lane QB: store BINARIES.json + BUILD.json)
+if [ "$lk" = i19 ]; then
+  [ -f "$extra" ] || refuse BINARIES "no $extra"
+  if [ "$bid" = QB ]; then rec=$(grep -P '^declare\tarm=QB\tlane=i19\t' "$extra"); pinkey=hven_sha
+  else rec=$(grep -P '^diag\tdiag_id=QB\+pdiv6\t' "$extra"); pinkey=derived_commit; fi
+  [ "$(printf '%s\n' "$rec" | grep -c .)" = 1 ] || refuse BINARIES "need exactly one record line for $bid in $extra"
+  field() { printf '%s' "$rec" | tr '\t' '\n' | sed -n "s/^$1=//p" | head -1; }
+  pin=$(field "$pinkey"); lane=$(field lane_path); lane_sha=$(field lane_sha256); compiler=$(field compiler); build_id=$(field build_id)
+  binrec="legs/lbuild/BINARIES-extra.txt:$(git hash-object "$extra")"
+else
+  kb_pin=$(grep -oE '^# KIT-BINARIES sha256=[0-9a-f]{64}' "$instr" | head -1 | sed 's/.*=//')
+  [ -f "$STORE_BIN" ] || refuse BINARIES "no store BINARIES.json $STORE_BIN"
+  sb_sha=$(sha256sum "$STORE_BIN" | cut -c1-64)
+  [ -n "$kb_pin" ] && [ "$sb_sha" = "$kb_pin" ] || refuse BINARIES "store BINARIES.json sha256 $sb_sha != INSTRUMENTS.txt KIT-BINARIES '${kb_pin}'"
+  crec=$("$PY" -I -c 'import json, sys
+b = json.load(open(sys.argv[1])); e = b.get(sys.argv[2])
+if not isinstance(e, dict): print("ERR no entry " + sys.argv[2] + " in the store BINARIES.json"); sys.exit(0)
+bj = sys.argv[3] + "/builds/" + str(e.get("build_id")) + "/BUILD.json"
+try: d = json.load(open(bj))
+except Exception as x: print("ERR " + bj + ": " + type(x).__name__); sys.exit(0)
+for k in ("build_id", "hven_sha", "lane_sha256"):
+    if d.get(k) != e.get(k): print("ERR BUILD.json " + k + "=" + str(d.get(k)) + " != store entry " + str(e.get(k))); sys.exit(0)
+print("\t".join(["OK", d["build_id"], d["hven_sha"], d["lane_path"], d["lane_sha256"], d.get("lane_src", ""), d.get("compiler", ""), bj]))' \
+    "$STORE_BIN" "$bid" "$HVB_DATA" 2>&1)
+  [ "${crec%%$'\t'*}" = OK ] || refuse BINARIES "corpus-lane record for $bid: $crec"
+  IFS=$'\t' read -r _ok build_id pin lane lane_sha lsrc compiler bjson <<< "$crec"
+  [ "$build_id" = "$CORPUS_BUILD" ] || refuse BINARIES "store QB build_id $build_id != the corpus-lane build $CORPUS_BUILD (EXEC M-5)"
+  [ "$lsrc" = "$LANES_TREE" ] || refuse BINARIES "BUILD.json lane_src $lsrc != the round's lanes_tree $LANES_TREE"
+  [[ "$pin" =~ ^[0-9a-f]{40}$ ]] && [ -x "$lane" ] || refuse BINARIES "corpus-lane record for $bid lacks a pin or an executable lane path"
+  binrec="store:$STORE_BIN:sha256=$sb_sha;build:$bjson:sha256=$(sha256sum "$bjson" | cut -c1-64)"
+fi
+case "$(realpath -m "$lane")" in "$(realpath -m "$HVB_DATA/builds/$build_id")"/*) ;; *) refuse BINARIES "lane path $lane is not inside build $build_id" ;; esac
 got=$(sha256sum "$lane" | cut -c1-64); [ "$got" = "$lane_sha" ] || refuse BINARIES "lane binary $lane hashes to $got, record says $lane_sha"
-echo "BINARIES $bid pin=$pin lane=$lane sha256=$lane_sha record_blob=$(git hash-object "$extra")"
+echo "BINARIES $bid lane_build=$lk build_id=$build_id pin=$pin lane=$lane sha256=$lane_sha record=$binrec"
 [ "$(git hash-object "$RUNCELLS")" = "$RUNCELLS_BLOB" ] || refuse BINARIES "tools/runcells2.py blob != declared $RUNCELLS_BLOB"
-[ "$(git hash-object "$ROSTER")" = "$ROSTER_BLOB" ] || refuse BINARIES "tools/tasks_pdiv26.tsv blob != declared $ROSTER_BLOB"
+[ "$(git hash-object "$ROSTER")" = "$ROSTER_BLOB" ] || refuse BINARIES "roster ${ROSTER#$round/} blob != declared $ROSTER_BLOB"
 [ "$(git -C "$HARNESS" rev-parse HEAD)" = "$HARNESS_SHA" ] || refuse BINARIES "harness $HARNESS is not at $HARNESS_SHA"
 
 # ---- HOLDOUT (I-26 over the task file's names)
@@ -113,6 +171,7 @@ profile_of() {  # profile_of MEMBER -> profile id for (leg, run, binary, member)
     g1b:QB+pdiv6:X2|health:QB+pdiv6:X2) echo PDIV-DIAG-SEED-2 ;;
     g1bR:QB:H0|g1bR:QB:P|health:QB:H0|health:QB:P|p18:QB:H0|p18:QB:P) echo PROD-R ;;
     g1bS:QB+pdiv6:X1) echo PDIV-SEEDONLY-1 ;; g1bS:QB+pdiv6:X2) echo PDIV-SEEDONLY-2 ;;
+    h5r:QB:x101|nlp5:QB:x1[0-4][0-9]|lane-i19:QB:H0|lane-corpus:QB:H0|rq-i19:QB:H0|rq-corpus:QB:H0) echo PROD-R ;;
     *) echo "" ;;
   esac
 }
@@ -122,8 +181,9 @@ while IFS= read -r line || [ -n "$line" ]; do
   IFS=$'\t' read -r -a f <<< "$line"
   nf=$(printf '%s' "$line" | awk -F'\t' '{print NF}')
   [ "$nf" = 5 ] || { [ "$nf" = 6 ] && [ -z "${f[5]:-}" ]; } || refuse ENV-PROFILE "task ${f[0]}: a non-empty sixth column (per-task ENV=VAL) is refused for every profile of this leg: '${f[5]:-}'"
-  grep -qxF -- "$(printf '%s' "$line" | cut -f1-5)" "$ROSTER" || refuse ENV-PROFILE "task line '${f[0]}' is not a line of tools/tasks_pdiv26.tsv"
-  mem=${f[0]##*__}; case " $rm " in *" $mem "*) ;; *) refuse ENV-PROFILE "task ${f[0]}: member $mem is not a member of run $run ($rm)" ;; esac
+  grep -qxF -- "$(printf '%s' "$line" | cut -f1-5)" "$ROSTER" || refuse ENV-PROFILE "task line '${f[0]}' is not a line of ${ROSTER#$round/}"
+  mem=${f[0]##*__}; case " $rm " in *" $mem "*) ;; *) refuse ENV-PROFILE "task ${f[0]}: member $mem is not a member of run $run (${rm:0:60})" ;; esac
+  if [ "$exec_leg" = 1 ]; then [ "${f[4]}" = - ] || refuse ENV-PROFILE "task ${f[0]}: seed column ${f[4]} (EXEC tables run no seed: members are label keys)"; fi
   case "$mem" in H0|P) [ "${f[4]}" = - ] || refuse ENV-PROFILE "task ${f[0]}: member $mem carries seed ${f[4]} (H0/P run with no seed)" ;;
                  X1) [ "${f[4]}" = 1 ] || refuse ENV-PROFILE "task ${f[0]}: member X1 needs seed 1, has ${f[4]}" ;;
                  X2) [ "${f[4]}" = 2 ] || refuse ENV-PROFILE "task ${f[0]}: member X2 needs seed 2, has ${f[4]}" ;; esac
@@ -195,7 +255,7 @@ for prof in $(printf '%s\n' "${!groups[@]}" | sort); do
   start=$(utc)
   { echo "format=qpd-run-prov/1"; echo "leg=$leg"; echo "run=$run"; echo "env_profile=$prof"; echo "env_hven=$envh"
     echo "binary_id=$bid"; echo "hven_pin_sha=$pin"; echo "binary_path=$lane"; echo "binary_sha256=$lane_sha"
-    echo "binaries_record=legs/lbuild/BINARIES-extra.txt:$(git hash-object "$extra")"; echo "members=$members"
+    echo "binaries_record=$binrec"; echo "build_id=$build_id"; echo "lane_build=$lk"; echo "members=$members"
     echo "tasks_file=$sub/tasks.tsv"; echo "tasks_source=$(realpath "$tasks")"; echo "tasks_sha256=$(sha256sum "$sub/tasks.tsv" | cut -c1-64)"
     echo "tasks=$(grep -c . "$sub/tasks.tsv")"; echo "harness=$HARNESS"; echo "harness_sha=$HARNESS_SHA"
     echo "runcells2=tools/runcells2.py:$RUNCELLS_BLOB"; echo "instrument=$SELF_REL:$blob"; echo "timeout_s=$wall"
