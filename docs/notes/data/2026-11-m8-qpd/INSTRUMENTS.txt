@@ -236,6 +236,16 @@
 #              from blob 004a8ed4 (rehearsed at P18's 1 s wall, legs/rehearsal/g1b/I-21.txt).  C768-3 evidence: legs/rehearsal/i21x/
 #              BRANCH-37c-46c.txt + branch_identity.sh / branch_identity.log -- the re-run loop, 004a8ed4 lines 75-97 == 907a8149 lines
 #              92-114 (sha256 ad68585d...), RESULT branch_identity rc=0 BYTE-UNCHANGED.
+#   G6 (M-4, I-18; C768 task 4) | G6 view + gate source | 2a1fd4ba07565e27be553d0493b98364a829fcf4 legs/g6_run.sh legs={G6} | NEW: `view` writes the LEGACY-LAYOUT
+#              DERIVED VIEW (byte copies of the kit's final G6 part files under R@x<s>, NLP5 .row files with I-21 REPLACING rows
+#              substituted, VIEW-MANIFEST.tsv sha256 per derived file); `gate` = g6_input_check.py (rc != 0: STOP, no source) ->
+#              power.py 335aa1d6 on the corpus harness e80654847 -> hvb-external/1 (values.K, or rc 1 EXPLORATORY).  REHEARSAL-PENDING.
+#   G6 (M-4, I-18; C768 task 4) | G6 input check        | 3d39a9aceced38cfb9153d36fda55e895b85b1a8 legs/g6_input_check.py legs={G6} | NEW: R-SELF; (i) KIT-LOAD hvb verify
+#              --leg G6; (ii) VIEW manifest + row-for-row kit-vs-view, COUNT 714 x 41, REL-CNT, VOID, WALL-NORERUN / class F;
+#              (iii) 205 NLP5 .row re-derived from the co-run sub-run + MAPPING.txt; (iv) stabe-cells-r4.txt sha256
+#              f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67.  REHEARSAL-PENDING.
+#   G6 (r4-3 item 2; C768 task 4) | derived STAB-E list | 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a legs/stabe_r4.py legs={G6} | NEW: readings/stabe-cells.txt (blob
+#              ec8bc88e) minus exactly the five spike lines -> readings/stabe-cells-r4.txt (714 lines, sha256 f982fc03...).  REHEARSAL-PENDING.
 # KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186
 # KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1)
 # KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)
