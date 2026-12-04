@@ -124,6 +124,22 @@
 #              legs/rehearsal/holdout/run_lane_nlp5.sh, log run_lane_nlp5.log: REHEARSAL I-26 leg=LANE-NLP5 cases=12 fails=0 rc=0 -- CLEARED)
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 47423f0e6a37db7add592774a003d56fc5626ed6 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP} |
+#              NEW BLOB (was 324d4faa, R-SELF-REH): (a) FIX -- the premise check matched `^P<space>.*RESOLVED`, which UNRESOLVED satisfies;
+#              now field 2 must be exactly RESOLVED (one TAB line per premise; P13 branch (a), P14 branch (k) for kit legs); (b) ONE
+#              generic kit-leg table (M-9: the TRIPLE below, the round-local instruments with REHEARSED lines in legs/rehearsal/KIT-LEGS.txt,
+#              BINARIES, the corpus harness, DECODED, I-26 over the planned names, P4/P13/P14/P18-corpus, MODE, FREEZE via
+#              legs/freeze_check.py (M-7, rc 2 FREEZE), RUNNER-NLP5 via `hvb read` for G6/NUL/STAB (M-5, rc 2 RUNNER)); kit legs are
+#              scoped to their declared legs (M-3 map).  H5R and LANE-NLP5 have no table at this blob (not in this line: rc 2 R-SELF).  Rehearsal:
+#              legs/rehearsal/preflight_x/ (PENDING until its log is committed and listed here)
+#   KIT-LEGS (M-9) | I-26 HOLDOUT check       | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={H5,G6,E-R,E-A,N0,STAB,COMP} | the R-SELF-REH
+#              blob, unchanged, scoped to the kit legs' declared legs (called by the kit-leg table); rehearsal legs/rehearsal/holdout/run_kit_legs.sh
+#              (one run per leg; log run_kit_legs.log)
+#   KIT-LEGS (M-9) | I-3 core                 | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={H5,G6,E-R,E-A,N0,STAB,COMP} | the R-SELF-REH blob,
+#              unchanged (imported by I-26; `rself` for the preflight's leg-scoped checks)
+# KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186
+# KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1)
+# KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)
 #
 # Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2
 # commit of the first leg that uses it; until then that leg cannot start):
