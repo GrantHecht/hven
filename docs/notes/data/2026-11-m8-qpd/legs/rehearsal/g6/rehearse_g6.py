@@ -15,6 +15,12 @@ Cases (expected rc per D-13 column G / X): pos (+ power.py's own load_rows reads
 DEVIATION, class F); 46(e), 46(f) VOID rc 1; 23(b) an NLP5 .row missing; 23(c) and 21 for G and X; the three VIEW faults (a
 dropped row, a counter changed, an extra row) plus a view file edited outside the rows; spike rows required; R-SELF 14(i)(ii)
 for each instrument (mirror trees); and guard-removal mutations (each guard removed: a different, wrong outcome).
+Run 3 (settler ruling C786, the R-ERR fix): reached fixture rows carry work (iterations 5, eval_f 6; was every value 0, which
+the frozen void rule DECL:654 now refuses); added cases c786-*: solver failures (outcome error, statuses stalled / diverging /
+numerical_error / interrupted, work done) accepted as class F on the kit side and the .row side; zero-work non-wall rows rc 1
+VOID; harness failures (solver_exceptions.csv, status error, threw=1) rc 1 VOID; a null status rc 2 R-ERR (DECL:657); 100%
+error rows per corpus rc 2 R-ERR (DECL:658, D-13 case 7 (a)(b)(c), column G = 2); and the guard-removal mutations of the void,
+harness, null-status and 100% rules.
 """
 from __future__ import annotations
 
@@ -64,7 +70,8 @@ def res_row(cid, ps, prob, lab, setv, outcome="optimal", status="optimal", zero=
     v = {c: "0" for c in RES_COLS}
     v.update(cell_id=cid, problem_set=ps, problem=prob, set_version=setv, set_digest="0" * 64, split="TRAIN", lane="hven-sqp",
              options_label=lab, options_digest="0" * 64, hessian_provenance="exact", budget_iters="0", budget_facts="null",
-             budget_wall_s="300", traced="0", status=status, outcome=outcome, objective="1.0", wall_s="0.5")
+             budget_wall_s="300", traced="0", status=status, outcome=outcome, objective="1.0", wall_s="0.5",
+             iterations="0" if zero else "5", eval_f="0" if zero else "6")
     if outcome == "dnf_wall":
         for c in RES_COLS[RES_COLS.index("status"):]:
             v[c] = "null"
@@ -74,8 +81,9 @@ def res_row(cid, ps, prob, lab, setv, outcome="optimal", status="optimal", zero=
     return ",".join(v[c] for c in RES_COLS)
 
 
-def make_store(root: Path, edits=None):
-    """edits: {(corpus, seed, problem, base): (outcome, status, tiers_final_phase, zero)}."""
+def make_store(root: Path, edits=None, thrown=()):
+    """edits: {(corpus, seed, problem, base): (outcome, status, tiers_final_phase, zero)}; thrown: keys listed in the part's
+    solver_exceptions.csv."""
     edits = edits or {}
     parts = root / "store" / "legs" / "G6" / "parts"
     for s in range(101, 142):
@@ -87,7 +95,7 @@ def make_store(root: Path, edits=None):
             d.mkdir(parents=True, exist_ok=True)
             ps = gi.SET_PS[setid]
             setv = "hs-27 v2" if setid == "hs" else "cutest-small-dense v1"
-            rl, cl, tl = [], [], []
+            rl, cl, tl, xl = [], [], [], []
             for p in probs:
                 lab = label(base, s)
                 cid = f"{ps}/{p}/hven-sqp/{lab}"
@@ -95,6 +103,8 @@ def make_store(root: Path, edits=None):
                 if e == "DROP":
                     continue
                 outcome, status, phase, zero = e if e else ("optimal", "optimal", "pool", False)
+                if (corpus, s, p, base) in thrown:
+                    xl.append(f"{cid},synthetic exception")
                 rl.append(res_row(cid, ps, p, lab, setv, outcome, status, zero))
                 if outcome != "dnf_wall":
                     cl.append(",".join([cid] + ["0"] * (len(CNT_COLS) - 1)))
@@ -102,6 +112,8 @@ def make_store(root: Path, edits=None):
                 tl.append(f"{cid},corun,{phase},{flags},{2 if phase == 'exclusive' else 1},null")
             (d / "results.csv").write_text(HEAD + TEMPLATE[0] + "\n" + "".join(l + "\n" for l in rl))
             (d / "counters-hven-sqp.csv").write_text(HEAD + TEMPLATE[1] + "\n" + "".join(l + "\n" for l in cl))
+            if xl:
+                (d / "solver_exceptions.csv").write_text(HEAD + "cell_id,exception\n" + "".join(l + "\n" for l in xl))
             (d / "tiers.csv").write_text(HEAD + "cell_id,planned_tier,final_phase,flags,attempts,reference_ok\n"
                                          + "".join(l + "\n" for l in tl))
     return root / "store"
@@ -118,6 +130,12 @@ def row_text(task, kind="ok"):
         lines = ["threw=1" if l.startswith("threw=") else l for l in lines]
     if kind == "error":
         lines = ["status=error" if l.startswith("status=") else l for l in lines]
+    if kind.startswith(("se-", "void-")):         # a solver failure: outcome error, a solver status (void-: and zero work)
+        st = kind.split("-", 1)[1]
+        lines = [f"status={st}" if l.startswith("status=") else "outcome=error" if l.startswith("outcome=") else l for l in lines]
+        if kind.startswith("void-"):
+            lines = ["iterations=0" if l.startswith("iterations=") else "eval_f=0" if l.startswith("eval_f=") else l
+                     for l in lines]
     return "\n".join(lines) + "\n"
 
 
@@ -196,11 +214,11 @@ def check(cid, desc, want_rc, want_tok, root, store, corun, rr, mod=None, extra=
     return summ
 
 
-def fixture(cid, edits=None, walls=(), rows=None, maps=()):
+def fixture(cid, edits=None, walls=(), rows=None, maps=(), thrown=()):
     root = SCRATCH / cid
     if root.exists():
         shutil.rmtree(root)
-    store = make_store(root, edits)
+    store = make_store(root, edits, thrown)
     corun, rr = make_nlp5(root, walls, rows)
     for task, outcome, kind in maps:
         add_mapping(rr, corun, task, outcome, kind)
@@ -321,6 +339,47 @@ def main() -> int:
     check("46e-row", "an NLP5 row with status error: rc 1 VOID", 1, "VOID", *a[:4])
     a = fixture("46f", walls=(tw,), maps=((tw, "REPLACING", "threw"),))
     check("46f", "a replacing solo row that is itself void (threw=1): rc 1 VOID", 1, "VOID", *a[:4])
+    # ---- settler ruling C786: R-ERR to the frozen definition (DECL:647-661)
+    fourk = [("TRAIN-238", 117, "BT7", "default"), ("CAP-238-1", 130, "hs010", "sqp-qn"), ("TRAIN-238", 101, "BT7", "default"),
+             ("CAP-238-1", 141, "hs010", "sqp-qn")]
+    sst = ("stalled", "diverging", "numerical_error", "interrupted")
+    a = fixture("c786-se-kit", {k: ("error", st, "pool", False) for k, st in zip(fourk, sst)})
+    check("c786-se-kit", "four kit rows outcome error, statuses stalled/diverging/numerical_error/interrupted, iterations 5 and "
+          "eval_f 6 (solver failures): rc 0, class F (PREFREEZE-GATES.md:231)", 0, "", *a[:4],
+          extra=lambda ls: any(re.match(r"CLASS O=\d+ A=0 F=4 ", l) for l in ls))
+    a = fixture("c786-void-kit", {w_kit: ("error", "stalled", "pool", True)})
+    check("c786-void-kit", "a kit row outcome error status stalled with 0 iterations and 0 f-evaluations (not a wall): rc 1 VOID "
+          "(DECL:654)", 1, "VOID", *a[:4])
+    a = fixture("c786-void-kit-b", {w_cap: ("dnf_budget", "max_iter", "pool", True)})
+    check("c786-void-kit-b", "a kit row outcome dnf_budget status max_iter with 0 iterations and 0 f-evaluations: rc 1 VOID "
+          "(DECL:654, any non-wall outcome)", 1, "VOID", *a[:4])
+    a = fixture("c786-thrown-kit", {w_kit: ("error", "null", "pool", False)}, thrown=(w_kit,))
+    check("c786-thrown-kit", "a thrown kit cell (solver_exceptions.csv; outcome error, status null): rc 1 VOID (DECL:655)", 1,
+          "VOID", *a[:4])
+    a = fixture("c786-staterr-kit", {w_kit: ("error", "error", "pool", False)})
+    check("c786-staterr-kit", "a kit row with status error and work done (a harness error; the lane never writes it): rc 1 VOID",
+          1, "VOID", *a[:4])
+    a = fixture("c786-null-kit", {w_kit: ("error", "null", "pool", False)})
+    check("c786-null-kit", "a kit row outcome error with a null status, not thrown: rc 2 R-ERR (DECL:657)", 2, "R-ERR", *a[:4])
+    cap01 = [(t[1], s, t[3], t[4]) for t in CELLS if t[1] == "CAP-238-01" for s in range(101, 142)]
+    a = fixture("c786-all7b-kit", {k: ("error", "stalled", "pool", False) for k in cap01})
+    check("c786-all7b-kit", f"D-13 7(b): every CAP-238-01 row ({len(cap01)}) outcome error with iterations > 0: rc 2 R-ERR "
+          "(DECL:658)", 2, "R-ERR", *a[:4], extra=lambda ls: "DECL:658" in ls[-1])
+    a = fixture("c786-all7a-kit", {k: ("error", "null", "pool", True) for k in cap01})
+    check("c786-all7a-kit", "D-13 7(a): every CAP-238-01 row a void error, no solve: rc 2 R-ERR by the 100% rule (DECL:658)", 2, "R-ERR",
+          *a[:4], extra=lambda ls: "DECL:658" in ls[-1])
+    a = fixture("c786-se-row", rows={t[0]: f"se-{st}" for t, st in zip(TASKS[:4], sst)})
+    check("c786-se-row", "four NLP5 rows outcome error, statuses stalled/diverging/numerical_error/interrupted, work done: rc 0, "
+          "class F", 0, "", *a[:4], extra=lambda ls: any(re.match(r"CLASS O=\d+ A=0 F=4 ", l) for l in ls))
+    a = fixture("c786-void-row", rows={tw: "void-stalled"})
+    check("c786-void-row", "an NLP5 row (CELL_END) outcome error status stalled with 0 iterations and 0 eval_f: rc 1 VOID "
+          "(DECL:654)", 1, "VOID", *a[:4])
+    a = fixture("c786-thrown-row", rows={tw: "threw"})
+    check("c786-thrown-row", "an NLP5 co-run row with threw=1: rc 1 VOID (DECL:661)", 1, "VOID", *a[:4])
+    a = fixture("c786-all7b-row", rows={t[0]: "se-stalled" for t in TASKS})
+    check("c786-all7b-row", "D-13 7(b): every NLP5 row outcome error with work done: rc 2 R-ERR (DECL:658)", 2, "R-ERR", *a[:4])
+    a = fixture("c786-all7c-row", rows={t[0]: "threw" for t in TASKS})
+    check("c786-all7c-row", "D-13 7(c): every NLP5 row threw=1: rc 2 R-ERR (DECL:661)", 2, "R-ERR", *a[:4])
     # ---- 23(b): an NLP5 .row missing for one seed (view without it, manifest consistent)
     root, store, corun, rr, _ = fixture("23b")
     (root / "view" / "nlp5" / f"{tw}.row").unlink()
@@ -426,13 +485,31 @@ def main() -> int:
             raise''', '''        if False:
             raise''')])
     check("mut-manifest", "MUTATION: the manifest re-hash removed, v0's input: rc 0", 0, "", *vfiles["v0"][:4], mod=m)
-    m = mutant(gi, "novoid", [('''            if r.get("outcome") == "error" or r.get("status") == "error" or cid in thrown:''',
-                               '''            if False:''')])
-    check("mut-void-kit", "MUTATION: the kit VOID check removed, 46(e)'s input: rc 0", 0, "",
-          *(SCRATCH / "46e-kit", SCRATCH / "46e-kit" / "store", SCRATCH / "46e-kit" / "corun" / "PROD-R",
-            SCRATCH / "46e-kit" / "rr"), mod=m)
-    m = mutant(gi, "norowvoid", [('''        if kv.get("threw") != "0" or kv.get("status") in (None, "", "error"):''',
-                                  '''        if False:''')])
+    fx = lambda c: (SCRATCH / c, SCRATCH / c / "store", SCRATCH / c / "corun" / "PROD-R", SCRATCH / c / "rr")
+    m = mutant(gi, "noharness", [('''    if thrown or status == "error":''', '''    if False:''')])
+    check("mut-void-kit", "MUTATION: the harness-error guard removed (thrown / status error), c786-staterr-kit's input: rc 0",
+          0, "", *fx("c786-staterr-kit"), mod=m)
+    check("mut-harness-thrown", "MUTATION: the same, c786-thrown-kit's input: rc 2 R-ERR (null status) instead of rc 1 VOID",
+          2, "R-ERR", *fx("c786-thrown-kit"), mod=m)
+    m = mutant(gi, "novoidrule", [('''    if outcome != "dnf_wall" and iterations == "0" and eval_f == "0":''',
+                                   '''    if False:''')])
+    check("mut-void-rule-kit", "MUTATION: the void rule (DECL:654) removed, c786-void-kit's input: the zero-work row wrongly "
+          "passes, rc 0", 0, "", *fx("c786-void-kit"), mod=m)
+    check("mut-void-rule-row", "MUTATION: the void rule removed, c786-void-row's input: the zero-work .row wrongly passes, rc 0",
+          0, "", *fx("c786-void-row"), mod=m)
+    m = mutant(gi, "nonull", [('''    if status in (None, "", "null"):''', '''    if False:''')])
+    check("mut-null-kit", "MUTATION: the null-status rule (DECL:657) removed, c786-null-kit's input: rc 0", 0, "",
+          *fx("c786-null-kit"), mod=m)
+    m = mutant(gi, "noall", [('''        if n and bad == n:''', '''        if False:''')])
+    check("mut-all-kit", "MUTATION: the 100%-error rule (DECL:658) removed, c786-all7b-kit's input: rc 0", 0, "",
+          *fx("c786-all7b-kit"), mod=m)
+    check("mut-all-kit-7a", "MUTATION: the same, c786-all7a-kit's input: rc 2 R-ERR from the null status, not the 100% rule",
+          2, "R-ERR", *fx("c786-all7a-kit"), mod=m, extra=lambda ls: "null status" in ls[-1])
+    check("mut-all-row", "MUTATION: the same, c786-all7b-row's input: rc 0", 0, "", *fx("c786-all7b-row"), mod=m)
+    check("mut-all-row-7c", "MUTATION: the same, c786-all7c-row's input: rc 1 VOID instead of rc 2", 1, "VOID",
+          *fx("c786-all7c-row"), mod=m)
+    m = mutant(gi, "norowvoid", [('''        elif kv.get("threw") != "0" or kv.get("status") in (None, "", "error"):''',
+                                  '''        elif False:''')])
     check("mut-void-row", "MUTATION: the .row VOID check removed, 46(f)'s input (threw=1 re-run row): rc 0", 0, "",
           *(SCRATCH / "46f", SCRATCH / "46f" / "store", SCRATCH / "46f" / "corun" / "PROD-R", SCRATCH / "46f" / "rr"), mod=m)
     m = mutant(gi, "nocount5", [('''    if have != set(tasks):

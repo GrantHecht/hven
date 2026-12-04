@@ -306,7 +306,19 @@
 #              substituted, VIEW-MANIFEST.tsv sha256 per derived file); `gate` = g6_input_check.py (rc != 0: STOP, no source) ->
 #              power.py 335aa1d6 on the corpus harness e80654847 -> hvb-external/1 (values.K, or rc 1 EXPLORATORY).  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
 #              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 -- see the g6_input_check line.
-#   G6 (M-4, I-18; C768 task 4) | G6 input check        | 44b092988612d98e1d410524d1434ac0da5982d9 legs/g6_input_check.py legs={G6} | KIT RE-PIN (KITPIN; was 3d39a9aceced38cfb9153d36fda55e895b85b1a8, never used on a row:
+#   G6 (M-4, I-18; C768 task 4) | G6 input check        | 3e75d78781f7429b0d6ef2f6a9b76a87f3d726ca legs/g6_input_check.py legs={G6} | R-ERR FIX (settler ruling C786; was
+#              44b092988612d98e1d410524d1434ac0da5982d9, never used on a row): R-ERR to the frozen D-6.1 text (DECLARATION-QPD:647-661).
+#              44b09298 refused every kit row with outcome `error` as VOID rc 1 -- but the lane writes outcome `error` for every
+#              SOLVER failure (status stalled / diverging / numerical_error / interrupted; hven-bench lanes/hven/hven_bench_cell.cpp:
+#              166-184 at e80654847), so G6 would have stopped on its first one (the pilot had 106 in 1,428).  Now, on non-wall rows
+#              (kit and NLP5 .row alike): harness failures refused as before (solver_exceptions.csv / threw=1, status `error`, a
+#              crash: rc 1 VOID); a null or empty status rc 2 R-ERR (DECL:657); VOID = iterations 0 AND eval_f 0 with outcome not
+#              dnf_wall (DECL:654; the columns and test of qpdcore.r_err), rc 1 -- newly applied to the .row side too, which had no
+#              void test; a solver failure with work done is a legitimate row, class F (PREFREEZE-GATES.md:231, power.py:16-18);
+#              per corpus, every non-wall row an error row of any kind rc 2 R-ERR (DECL:658, :661; D-13 case 7, column G = 2),
+#              tested before the rc-1 row refusals (prints ERRCOUNT lines).  Rehearsal run 3: legs/rehearsal/g6/rehearse_g6.py
+#              (6be9084cf04cc2565488a9b9d788a15c8e48c5ca; reached fixture rows now carry work), log rehearse_g6-run3.log -- see
+#              legs/rehearsal/KIT-LEGS.txt.  Before C786, at 44b09298: KIT RE-PIN (KITPIN; was 3d39a9aceced38cfb9153d36fda55e895b85b1a8, never used on a row:
 #              kit_load's export path only; rehearsal rehearse_g6 run 2, see legs/rehearsal/KIT-LEGS.txt).  At 3d39a9ac: NEW: R-SELF; (i) KIT-LOAD hvb verify
 #              --leg G6; (ii) VIEW manifest + row-for-row kit-vs-view, COUNT 714 x 41, REL-CNT, VOID, WALL-NORERUN / class F;
 #              (iii) 205 NLP5 .row re-derived from the co-run sub-run + MAPPING.txt; (iv) stabe-cells-r4.txt sha256

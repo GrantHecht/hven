@@ -17,7 +17,14 @@ Checks, in order (each refusal prints its token line):
            carries `ens_member=x<s>+` of its member directory.
            Relational (D-6.1): a reached row without its counters line rc 2 REL-CNT-MISSING; a dnf_wall row with one rc 2
            REL-CNT-EXTRA.
-           R-ERR / void (D-13 46(e)): a row with outcome or status `error`, or a cell in solver_exceptions.csv, rc 1 VOID.
+           R-ERR (D-6.1, DECLARATION-QPD:647-661; wall first, so a dnf_wall row is never an error or void row): a HARNESS
+           failure -- a cell in solver_exceptions.csv (DECL:655) or status `error` (which the lane never writes) -- rc 1 VOID;
+           a non-wall row with a null or empty status rc 2 R-ERR (DECL:657); a VOID row, i.e. iterations 0 AND eval_f 0 with
+           outcome not dnf_wall (DECL:654, the columns and test of qpdcore.r_err), rc 1 VOID (D-13 46(e)).  A SOLVER failure
+           (outcome `error` with status stalled / diverging / numerical_error / interrupted, work done) is a legitimate row:
+           class F (PREFREEZE-GATES.md:231 "everything else -> F"; power.py klass, lines 16-18) (settler ruling C786).  Per
+           corpus, every non-wall row an error row of any kind (outcome `error`, harness failure or void) is rc 2 R-ERR
+           (DECL:658; D-13 case 7, column G = 2), tested before the rc-1 row refusals.
            Walls (r4-3 item 3; D-13 9, 37, 46): a dnf_wall view row needs the kit's solo re-run record: its part's tiers.csv
            line for the cell with final_phase `exclusive` (a co-run cell whose pool wall the kit re-ran alone,
            store/journal.py:149) -- else rc 2 WALL-NORERUN.  A dnf_wall row WITH that record is a reproduced wall: class F
@@ -27,9 +34,12 @@ Checks, in order (each refusal prints its token line):
            byte-equal to it (rc 2 VIEW): the co-run sub-run's row, or, where I-21's MAPPING.txt (leg G6) names the task with
            outcome REPLACING, that re-run row.  A co-run timeout (`done <task> rc=124` in runcells2.log, no CELL_END) without a
            mapping line is rc 2 WALL-NORERUN; a mapping line on a task that did not time out is rc 2 MAPPING.  Then every view
-           file: CELL_END, threw=0, status not `error`, hven_pin_sha = QB's pin f02e11035 -- except a REPRODUCED-WALL mapping,
-           which is class F (D-13 37(c)/46(c), column G: rc 0, class F).  threw=1 or status error: rc 1 VOID; no CELL_END on a
-           row that is not a reproduced wall: rc 1 VOID (a crash); a wrong pin: rc 2 R-PIN.
+           file: CELL_END, threw=0, status not `error`, not void, hven_pin_sha = QB's pin f02e11035 -- except a REPRODUCED-WALL
+           mapping, which is class F (D-13 37(c)/46(c), column G: rc 0, class F).  threw=1 or status error: rc 1 VOID; no
+           CELL_END on a row that is not a reproduced wall: rc 1 VOID (a crash); iterations 0 AND eval_f 0 with outcome not
+           dnf_wall: rc 1 VOID (DECL:654, qpdcore.r_err); a wrong pin: rc 2 R-PIN.  A solver failure (outcome `error`, work done)
+           is class F, as on the kit side.  Every non-wall row an error row of any kind: rc 2 R-ERR (DECL:658, :661; D-13 7(c)),
+           tested before the rc-1 row refusals.
   (iv)     readings/stabe-cells-r4.txt: exactly 714 lines, equal to readings/stabe-cells.txt (blob ec8bc88, else rc 2
            STABE-SRC) minus exactly the five r4-3 item-2 lines, sha256 = the one committed with stabe_r4.py's rehearsal
            (f982fc03...), else rc 2 STABE.
@@ -93,6 +103,33 @@ def kit_load(hvb_data: str) -> None:
     if r.returncode != 0:
         raise qc.Stop("KIT-LOAD", f"hvb verify --leg G6 rc {r.returncode}: {' | '.join(tail)}")
     print(f"KIT-LOAD hvb verify --leg G6 rc 0: {' | '.join(tail)}", flush=True)
+
+
+# ------------------------------------------------------------------------------------------------ R-ERR (D-6.1)
+def r_err_row(k, outcome, status, iterations, eval_f, thrown, crash=False):
+    """R-ERR on one NON-WALL row (DECLARATION-QPD:647-661; settler ruling C786): None for a legitimate row, else the refusal
+    (token, message, rc).  A harness failure (thrown / threw=1, status `error`, a crash) rc 1; a null status rc 2 (DECL:657); a
+    void row -- iterations 0 AND eval_f 0, outcome not dnf_wall, the columns and test of qpdcore.r_err -- rc 1 (DECL:654).
+    outcome `error` with a solver status and work done is a solver failure: None (a legitimate row, class F)."""
+    if thrown or status == "error":
+        return ("VOID", f"{k}: a harness error row (thrown {thrown}, status {status!r}, outcome {outcome!r})", 1)
+    if crash:
+        return ("VOID", f"{k}: no CELL_END and not a reproduced wall (a crash)", 1)
+    if status in (None, "", "null"):
+        return ("R-ERR", f"{k}: a non-wall row with a null status (outcome {outcome!r}; DECL:657)", 2)
+    if outcome != "dnf_wall" and iterations == "0" and eval_f == "0":
+        return ("VOID", f"{k}: a void row: 0 iterations and 0 f-evaluations, outcome {outcome!r} (DECL:654)", 1)
+    return None
+
+
+def raise_r_err(tally: dict, first_err, lines_out: list) -> None:
+    """DECL:658 (D-13 case 7): per corpus, every non-wall row an error row of any kind is rc 2 -- before the rc-1 row refusals."""
+    for c, (n, bad) in sorted(tally.items()):
+        lines_out.append(f"ERRCOUNT {c} non-wall rows {n} error rows (any kind) {bad}")
+        if n and bad == n:
+            raise qc.Stop("R-ERR", f"{c}: every non-wall row ({n}) is an error row of any kind (DECL:658)")
+    if first_err is not None:
+        raise qc.Stop(first_err[0], first_err[1], rc=first_err[2])
 
 
 # ------------------------------------------------------------------------------------------------ (ii)
@@ -175,6 +212,9 @@ def check_trains(store: Path, view: Path, classes: dict, lines_out: list) -> int
         raise qc.Stop("COUNT", f"readings/stabe-cells.txt names {len(want_cells)} TRAIN/CAP cells, not 714")
     seen = {s: set() for s in SEEDS}
     nrows = 0
+    nonwall = {c: 0 for c in CORPORA}
+    errrows = {c: 0 for c in CORPORA}
+    first_err = None
     for key in sorted(kp):
         corpus, s, slot, setid = key
         tiers = read_part_file(kp[key] / "tiers.csv")[2]
@@ -203,9 +243,6 @@ def check_trains(store: Path, view: Path, classes: dict, lines_out: list) -> int
             if f"ens_member=x{s}+" not in r.get("options_label", "") + "+":
                 raise qc.Stop("COUNT", f"{corpus}/x{s}/{cid}: label {r.get('options_label')!r} is not member x{s}")
             k = f"{corpus}/x{s}/{cid}"
-            if r.get("outcome") == "error" or r.get("status") == "error" or cid in thrown:
-                raise qc.Stop("VOID", f"{k}: a void row (outcome {r.get('outcome')}, status {r.get('status')}, thrown "
-                                      f"{cid in thrown})", rc=1)
             if r.get("outcome") == "dnf_wall":
                 if cid in cnt:
                     raise qc.Stop("REL-CNT-EXTRA", f"{k}: a dnf_wall row with a counters line")
@@ -217,12 +254,19 @@ def check_trains(store: Path, view: Path, classes: dict, lines_out: list) -> int
                 lines_out.append(f"DEVIATION {k} reproduced wall (kit exclusive re-run walled; tiers {t.get('planned_tier')}/"
                                  f"{t.get('final_phase')}/{t.get('flags')}): class F")
             else:
+                err = r_err_row(k, r.get("outcome"), r.get("status"), r.get("iterations"), r.get("eval_f"), cid in thrown)
+                nonwall[corpus] += 1
+                errrows[corpus] += err is not None or r.get("outcome") == "error"
+                if err is not None:
+                    first_err = first_err or err
+                    continue
                 if cid not in cnt:
                     raise qc.Stop("REL-CNT-MISSING", f"{k}: a reached row without its counters line")
                 classes[k] = "O" if r.get("status") == "optimal" else "A" if r.get("status") == "acceptable" else "F"
         extra = set(cnt) - set(res)
         if extra:
             raise qc.Stop("REL-CNT-EXTRA", f"{corpus}/x{s}: counters lines without a results row: {sorted(extra)[:3]}")
+    raise_r_err({c: (nonwall[c], errrows[c]) for c in CORPORA}, first_err, lines_out)
     for s in SEEDS:
         if seen[s] != want_cells:
             raise qc.Stop("COUNT", f"member x{s}: {len(seen[s])} TRAIN/CAP cells; missing {sorted(want_cells - seen[s])[:3]}, "
@@ -261,6 +305,8 @@ def check_nlp5(view: Path, corun: Path, rerun_root: Path, classes: dict, lines_o
     for t in sorted(maps):
         if t not in touts or t not in tasks:
             raise qc.Stop("MAPPING", f"mapping names {t}, which is not a timed-out task of {corun}")
+    nonwall = errrows = 0
+    first_err = None
     for t in tasks:
         crow = corun / f"{t}.row"
         cb = crow.read_bytes() if crow.is_file() else b""
@@ -283,15 +329,22 @@ def check_nlp5(view: Path, corun: Path, rerun_root: Path, classes: dict, lines_o
             classes[k] = "F"
             lines_out.append(f"DEVIATION {k} reproduced wall (I-21 re-run {m['rerun_row']} walled again): class F")
             continue
+        nonwall += 1
         if m is not None and m["outcome"] not in ("REPLACING", "REPRODUCED-WALL"):
-            raise qc.Stop("VOID", f"NLP5 {t}: re-run outcome {m['outcome']}", rc=1)
-        if kv.get("threw") != "0" or kv.get("status") in (None, "", "error"):
-            raise qc.Stop("VOID", f"NLP5 {t}: threw {kv.get('threw')!r} status {kv.get('status')!r}", rc=1)
-        if b"\nCELL_END" not in b"\n" + got:
-            raise qc.Stop("VOID", f"NLP5 {t}: no CELL_END and not a reproduced wall (a crash)", rc=1)
+            err = ("VOID", f"NLP5 {t}: re-run outcome {m['outcome']}", 1)
+        elif kv.get("threw") != "0" or kv.get("status") in (None, "", "error"):
+            err = ("VOID", f"NLP5 {t}: threw {kv.get('threw')!r} status {kv.get('status')!r}", 1)
+        else:
+            err = r_err_row(f"NLP5 {t}", kv.get("outcome"), kv.get("status"), kv.get("iterations"), kv.get("eval_f"), False,
+                            crash=b"\nCELL_END" not in b"\n" + got)
+        errrows += err is not None or kv.get("outcome") == "error"
+        if err is not None:
+            first_err = first_err or err
+            continue
         if kv.get("hven_pin_sha") != QB_PIN:
             raise qc.Stop("R-PIN", f"NLP5 {t}: hven_pin_sha {kv.get('hven_pin_sha')!r} != QB {QB_PIN}")
         classes[k] = "O" if kv.get("status") == "optimal" else "A" if kv.get("status") == "acceptable" else "F"
+    raise_r_err({"NLP-46 (NLP5 .row)": (nonwall, errrows)}, first_err, lines_out)
     print(f"NLP5 205 .row files re-derived from {corun} and {rerun_root} (replaced: "
           f"{sum(1 for m in maps.values() if m['outcome'] == 'REPLACING')}, reproduced walls: "
           f"{sum(1 for m in maps.values() if m['outcome'] == 'REPRODUCED-WALL')})", flush=True)
