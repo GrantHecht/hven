@@ -1,0 +1,78 @@
+box-lane: lane 1 acquired 2026-12-03T23:39:47-05:00
+PREFLIGHT-REAL (KIT RE-PIN, before FREEZE.json) 2026-12-04T04:39:47Z head=2a63005bd7d2c2a06fe737734167fab31151b270 FREEZE.json=absent
+== H5 rc=2 | SUMMARY leg H5 failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== ER rc=2 | SUMMARY leg ER failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== ERN rc=2 | SUMMARY leg ERN failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== ERT rc=2 | SUMMARY leg ERT failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== ERP rc=2 | SUMMARY leg ERP failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== CERT-QB rc=2 | SUMMARY leg CERT-QB failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== EA rc=2 | SUMMARY leg EA failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== EAN rc=2 | SUMMARY leg EAN failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== EAT rc=2 | SUMMARY leg EAT failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== PILOT rc=2 | SUMMARY leg PILOT failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== CERT rc=2 | SUMMARY leg CERT failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== G6 rc=2 | SUMMARY leg G6 failing checks: 0 refusals: 2 | RESULT preflight rc=2 FREEZE,RUNNER
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+     REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+== NUL rc=2 | SUMMARY leg NUL failing checks: 3 refusals: 2 | RESULT preflight rc=2 FREEZE,RUNNER
+     FAIL PLAN leg NUL: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+     REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+== STAB rc=2 | SUMMARY leg STAB failing checks: 3 refusals: 2 | RESULT preflight rc=2 FREEZE,RUNNER
+     FAIL PLAN leg STAB: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+     REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+== COMP-QP rc=2 | SUMMARY leg COMP-QP failing checks: 3 refusals: 1 | RESULT preflight rc=2 FREEZE
+     FAIL PLAN leg COMP-QP: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== COMP-A rc=2 | SUMMARY leg COMP-A failing checks: 3 refusals: 1 | RESULT preflight rc=2 FREEZE
+     FAIL PLAN leg COMP-A: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== COMP-B rc=2 | SUMMARY leg COMP-B failing checks: 3 refusals: 1 | RESULT preflight rc=2 FREEZE
+     FAIL PLAN leg COMP-B: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== COMP-C rc=2 | SUMMARY leg COMP-C failing checks: 3 refusals: 1 | RESULT preflight rc=2 FREEZE
+     FAIL PLAN leg COMP-C: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== COMP-D rc=2 | SUMMARY leg COMP-D failing checks: 3 refusals: 1 | RESULT preflight rc=2 FREEZE
+     FAIL PLAN leg COMP-D: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== N0-QP rc=2 | SUMMARY leg N0-QP failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== N0-A rc=2 | SUMMARY leg N0-A failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== N0-B rc=2 | SUMMARY leg N0-B failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== N0-C rc=2 | SUMMARY leg N0-C failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== N0-D rc=2 | SUMMARY leg N0-D failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== H5R rc=2 | SUMMARY leg H5R failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+== LANE-NLP5 rc=2 | SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 1 | RESULT preflight rc=2 FREEZE
+     REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
