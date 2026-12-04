@@ -4,7 +4,7 @@
 #pragma once
 
 // second_order_certificate.h -- the second-order check a restoration certificate of local
-// infeasibility must pass before it is certified (ainf-fix design v2). Defined in
+// infeasibility must pass before it is certified (ainf-fix design v3). Defined in
 // src/sqp/globalization/second_order_certificate.cpp; the derivation is
 // docs/notes/2026-12-ainf-second-order-certificate.md, which this note only summarizes.
 //
@@ -15,35 +15,46 @@
 // and the restoration sub-solve's kOptimal establishes first-order stationarity only. The
 // check runs only at a point that has already passed the first-order certificate gate.
 //
-// TWO SEPARATE QUESTIONS.
-//  (i) REFUTE: is there a critical direction d (h'(x; d) = 0, d feasible for the box) along
-//      which h decreases LOCALLY? Decided by the multiplier-free composite second directional
-//      derivative along the straight line,
+// TWO SEPARATE QUESTIONS, and what each MODE verifies.
+//  (i) REFUTE: along a critical direction d (h'(x; d) = 0, d feasible for the box), the
+//      composite second directional derivative along the straight line
 //          h''(x; d) = sum_viol sigma_k q_k + sum_{kink E, a.d = 0} |q_k|
 //                      + sum_{kink E, a.d != 0} sign(a.d) q_k
 //                      + sum_{kink I, b.d = 0} max(0, q_k) + sum_{kink I, b.d > 0} q_k,
-//      q_k = d' grad^2 c_k d, all rows at once from ONE directional difference of the
-//      Jacobian, and CONFIRMED by three shrinking probes of the true h inside a capped local
-//      radius whose decreases agree with h'' at every scale. Only a confirmed local decrease
-//      refutes; a remote one never does.
-//  (ii) PASS: the single-multiplier reduced Hessian H = sum_k m_k grad^2 c_k (m: selectors on
-//      violated rows, the phase's prices on kink rows) is positive semidefinite on the
-//      critical cone C, found by an EXHAUSTIVE search. Since m is a stationary multiplier and
-//      d'Hd <= h''(x; d) for every critical d, a pass implies the second-order necessary
-//      condition max over the multiplier set (and h''(x; d) >= 0 on C). It claims nothing
-//      about curvature on directions outside C or below the stated thresholds.
+//      q_k = d' grad^2 c_k d.
+//      EXACT second derivatives: q_k from the model's Hessian (the violated rows' sum from one
+//      evaluation with multipliers sigma, each kink row from its own with a unit multiplier,
+//      objective weight 0). h''(x; d) < 0 on a critical d PROVES x is not a local minimizer;
+//      three shrinking probes of the true h guard against evaluation noise only.
+//      DIFFERENCED (quasi-Newton): q_k from one forward difference of the Jacobian, whose
+//      truncation error has no a-priori bound. Confirmed by three shrinking probes inside a
+//      capped local radius agreeing with the reading, what is verified is exactly: a strictly
+//      lower-violation point exists within the local radius of the point, confirmed at three
+//      shrinking scales. Nothing about local minimality is claimed in this mode.
+//  (ii) PASS (exact second derivatives only): the single-multiplier reduced Hessian
+//      H = sum_k m_k grad^2 c_k (m: selectors on violated rows, the phase's prices on kink rows)
+//      has no eigenvalue below the stated tolerance on the critical cone C, found by an
+//      EXHAUSTIVE search. Since m is a stationary multiplier and d'Hd <= h''(x; d) for every
+//      critical d, it implies the second-order necessary condition max over the multiplier set
+//      to that tolerance. Differenced mode NEVER passes: a symmetric difference bias can erase
+//      true curvature, so an exhaustive search that finds nothing is LIMITED.
 //  H only GENERATES candidate directions; it never decides a refutation.
 //
 // TIERS. n <= kSecondOrderDenseMaxN (the SQP's dense threshold): rank-revealing SVD of the
 // strong rows, the explicit reduced operator, its full eigen-decomposition, and every face of
-// C (both branches of every weak row) enumerated up to kSecondOrderMaxFaces -- exhaustive when
-// the enumeration completes. Above it: the sparse path through hven::linear (the reduced KKT
-// inertia; a TRUE projector) and Lanczos with every direction verified; a pass only from a
-// clean inertia read on the whole cone's span, never under differences.
+// C (both branches of every weak row) enumerated up to kSecondOrderMaxFaces; a pass to the
+// eigen-solver's tolerance max(64 n eps ||H||_F, ||H - H'||_F). Above it: the sparse path
+// through hven::linear (the reduced KKT inertia; a TRUE projector) and Lanczos with every
+// direction verified; a pass only from a clean inertia read on the whole cone's span, to the
+// shifted tolerance kSecondOrderLargeShiftRel * max|H_ij|.
 //
-// OUTCOMES. kPassed (exhaustive), kRefuted (confirmed local decrease; x_escape is lower),
-// kLimited (neither proven: the first-order certificate stands, and the result says so), and
-// kStopped (a work, time or stop limit hit inside the check: no verdict).
+// OUTCOMES. kPassed (exact only, to the stated tolerance), kRefuted (exact: a proved local
+// decrease; differenced: a strictly lower point verified as above; x_escape is lower either
+// way), kLimited (neither: the first-order certificate stands, and the result says so --
+// including a limit already in force when the check starts, which does no work at all), and
+// kStopped (a work, time or stop limit arriving inside the check, honoured before an operation:
+// no verdict). A limit arriving DURING the operation that completes a verdict leaves that
+// verdict standing.
 
 #include <functional>
 #include <optional>
@@ -68,13 +79,18 @@ inline constexpr double kSecondOrderRankRel = 1e-10;
 /// A unit weak row w admits a unit direction d when w.d <= this; |a.d| <= this (unit a) is
 /// on the row's face.
 inline constexpr double kSecondOrderConeTol = 1e-9;
-/// A candidate's composite curvature must be below -this * sum_k |q_k| (plus the difference
-/// error bound) to be tried: cancellation-relative, so column-scale invariant.
+/// A candidate's composite curvature must be below -this * sum_k |q_k| (plus the rounding or
+/// difference error bound) to be tried: cancellation-relative, so column-scale invariant.
 inline constexpr double kSecondOrderCompositeRel = 1e-6;
 /// Dense tier: faces (each one SVD and one eigen-decomposition) and candidate directions
 /// (each one Jacobian evaluation) per check.
 inline constexpr int kSecondOrderMaxFaces = 64;
 inline constexpr int kSecondOrderMaxCandidates = 8;
+/// Exact mode: model Hessian evaluations the decision curvatures may take per check (the violated
+/// rows' sum, plus one per kink row that enters h''): the dense bound plus one, so the exact path
+/// never spends more curvature callbacks than the differenced dense generator does columns.
+/// Needing more is kLimited (kCurvatureEvalBound).
+inline constexpr Index kSecondOrderMaxCurvatureEvals = kSecondOrderDenseMaxN + 1;
 /// Large tier: the inertia shift as a fraction of max |H_ij| (above the backends' own pivot
 /// perturbation threshold, so a clean factorization stays clean), Lanczos steps, faces.
 inline constexpr double kSecondOrderLargeShiftRel = 1e-6;
@@ -103,11 +119,17 @@ enum class SecondOrderLimitedReason {
     kRankUnestablished,      ///< large tier: full row rank of the held rows not established
     kMultiplierInconsistent, ///< the multiplier is not stationary to kSecondOrderMultiplierGross
     kEvaluationFailed,       ///< a model evaluation threw or was not finite
+    kLimitInForce,           ///< a stop, deadline or exhausted factorization budget was already
+                             ///< in force at entry: no work done (stopped_by names it)
+    kDifferencedNoProof,     ///< differenced mode: the search found no negative curvature at the
+                             ///< differencing resolution, which proves nothing
+    kCurvatureEvalBound,     ///< exact mode: the decision curvatures need more than
+                             ///< kSecondOrderMaxCurvatureEvals Hessian evaluations
 };
 
 enum class SecondOrderTier { kDense, kLarge };
 
-/// Which limit a kStopped check hit.
+/// Which limit a kStopped check hit, or (kLimited, kLimitInForce) was in force at entry.
 enum class SecondOrderLimit { kNone, kWork, kTime, kStop };
 
 struct SecondOrderCheckInput {
@@ -120,7 +142,8 @@ struct SecondOrderCheckInput {
     int threads = 0;                 ///< Applied to every decomposition and factorization.
     /// Decompositions + factorizations the check may still perform; empty: unlimited.
     std::optional<Index> factorizations_left;
-    /// Polled between decompositions, products, evaluations and probes; empty: never stops.
+    /// Polled once at entry (a limit then in force: kLimited, no work) and before every
+    /// decomposition, product, evaluation and probe (kStopped); empty: never stops.
     std::function<SecondOrderLimit()> poll;
     /// The model's rows and Jacobians at x when the caller already holds them (ce, ci, Je, Ji
     /// are read); null: the check evaluates them (one full evaluation, counted).
@@ -145,13 +168,15 @@ struct SecondOrderCheckResult {
     Index hv_products = 0;            ///< operator products (assembled or differenced).
     Index full_evals = 0;             ///< rows AND Jacobians at the input point (0 or 1).
     Index value_evals = 0;            ///< row values only: the probes and the escape search.
-    Index hessian_evals = 0;          ///< model Hessian evaluations (0 or 1), attempted.
+    Index hessian_evals = 0;          ///< model Hessian evaluations, attempted (the generator,
+                                      ///< and exact mode's decision curvatures).
     Index jacobian_evals = 0;         ///< Jacobian-only evaluations, attempted (differences).
 };
 
 /// @brief The second-order check of a restoration certificate (file note). Never throws on a
 /// model failure: an evaluation that throws or is not finite makes the outcome kLimited
-/// (kEvaluationFailed), never kRefuted.
+/// (kEvaluationFailed), never kRefuted. A limit in force at entry (poll() not kNone, or
+/// factorizations_left == 0) makes it kLimited (kLimitInForce) with no callback or decomposition.
 /// @throws std::invalid_argument on a null model or mis-sized input.
 SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInput &in);
 

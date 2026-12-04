@@ -48,14 +48,17 @@ enum class QpStatus {
 ///   Byrd-Curtis-Nocedal rapid-detection conclusion), and the point was not refuted by
 ///   the second-order check. No first-order direction reduces the constraint violation
 ///   from `x`. SolveResult::infeasibility_second_order says how much more is known:
-///   kPassed (the second-order necessary condition holds on the critical cone, found by
-///   an exhaustive search) or kLimited (the check could not decide; a first-order
-///   certificate, as other solvers report).
+///   kPassed (exact second derivatives: the second-order necessary condition holds on the
+///   critical cone to the stated tolerance, found by an exhaustive search) or kLimited (the
+///   check could not decide, or ran under differenced second derivatives and found nothing;
+///   a first-order certificate, as other solvers report).
 /// - Not certified: the sub-solve converged with h above feasibility_tol but the
 ///   certificate gate refused it (restoration_proximity > 0, stop reason kNone), the QP
-///   subproblem was infeasible (kSubproblemFailure), or the second-order check refuted
-///   the point -- a confirmed local decrease of h -- with no escape left
-///   (kRestorationSecondOrderRefuted). No claim is made about the model.
+///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
+///   lower-violation point (exact second derivatives: a proved local decrease of h;
+///   differenced: a strictly lower point within the local radius at three shrinking scales)
+///   and no escape to it was taken (kRestorationSecondOrderRefuted). No claim is made about
+///   the model.
 /// An unserviceable restoration request (nested, or refused by the entry rule)
 /// is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
@@ -219,11 +222,15 @@ enum class StopReason {
     /// gates refused. Verdict kStalled (kAcceptable at an acceptable point). SQP.
     kRestorationWorkLimit = 17,
     /// The restoration phase converged to a first-order stationary point of the
-    /// infeasibility measure, and the second-order check refuted it -- a confirmed local
-    /// decrease of the violation along a critical direction -- with the restoration entry's
-    /// escape budget (SqpAdvancedOptions::max_restoration_escapes) spent, or the lower point
-    /// not evaluable. Verdict kInfeasible, uncertified: the point is NOT a local minimizer
-    /// of the violation. SQP.
+    /// infeasibility measure, and the second-order check found a point of lower violation that
+    /// no escape went to: the restoration entry's escape budget
+    /// (SqpAdvancedOptions::max_restoration_escapes) or the iteration budget was spent, or the
+    /// lower point could not be evaluated (the message says which). What was verified depends on
+    /// the second derivatives: EXACT -- the violation's composite second directional derivative
+    /// along a critical direction is negative, which proves the point is NOT a local minimizer
+    /// of the violation; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point exists
+    /// within the local radius of the point, confirmed at three shrinking scales, and nothing
+    /// more. Verdict kInfeasible, uncertified. SQP.
     kRestorationSecondOrderRefuted = 18,
 };
 
@@ -233,16 +240,25 @@ enum class SecondOrderCheckState {
     /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
     /// engine, or a certificate gate that refused before the check could run. The default.
     kNotRun = 0,
-    /// The single-multiplier second-order necessary condition holds on the critical cone,
-    /// found by an exhaustive search (the small-problem tier's full face enumeration, or a
-    /// clean inertia proof on the cone's span). It implies the necessary condition taken
-    /// over the whole multiplier set.
+    /// Exact second derivatives only (differenced mode never passes): the single-multiplier
+    /// second-order necessary condition holds on the critical cone TO THE STATED TOLERANCE,
+    /// found by an exhaustive search -- n <= 105: every face fully eigen-decomposed, no reduced
+    /// eigenvalue below -max(64 n eps ||H||_F, ||H - H'||_F) (the eigen-solver's backward
+    /// error); n > 105: a clean inertia read on the cone's span, no reduced eigenvalue below
+    /// -1e-6 max|H_ij| (a shifted tolerance: negative curvature inside the shift is not seen).
+    /// It implies the necessary condition taken over the whole multiplier set, to that
+    /// tolerance.
     kPassed = 1,
-    /// The check could neither prove the condition nor refute the point (an enumeration
-    /// bound, negative curvature without a confirmed local decrease, a quasi-Newton large
-    /// problem, unclean numerics): the certificate is first-order only.
+    /// The check could neither prove the condition nor find a lower point: an enumeration or
+    /// evaluation bound, negative curvature without a confirmed decrease, differenced second
+    /// derivatives (whose search finding nothing proves nothing), unclean numerics, or a stop,
+    /// deadline or exhausted factorization budget already in force when it started (it then
+    /// does no work). The certificate is first-order only.
     kLimited = 2,
-    /// The check refuted the point: StopReason::kRestorationSecondOrderRefuted, uncertified.
+    /// The check found a lower-violation point no escape went to
+    /// (StopReason::kRestorationSecondOrderRefuted, uncertified). Exact second derivatives: a
+    /// proof that the point is not a local minimizer of the violation; differenced: a strictly
+    /// lower-violation point within the local radius, confirmed at three shrinking scales.
     kRefuted = 3,
 };
 
@@ -294,8 +310,9 @@ enum class MessageKind {
     /// (SQP) The restoration certificate's second-order check ran at a would-be certificate of
     /// infeasibility: `s` passed|limited|stopped|escaped|refuted, `a` the violation h at the
     /// point, `b` h at the lower point found (escaped|refuted), `k` the dimension of the
-    /// critical cone's span. A notice unless refuted (escaped, or refuted past the escape
-    /// budget).
+    /// critical cone's span. escaped|refuted mean what the mode verified (SecondOrderCheckState::
+    /// kRefuted): under differenced second derivatives only that a strictly lower-violation
+    /// point exists within the local radius. A notice unless escaped|refuted.
     kRestorationSecondOrder = 17,
 };
 

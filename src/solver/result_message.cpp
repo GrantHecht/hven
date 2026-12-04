@@ -150,6 +150,16 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                        "the infeasibility measure, and it passed the second-order check)";
             }
             if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
+                // `detail` (the engine's) says why, where the reason is one a reader must see:
+                // a limit in force at the check's entry, or a differenced search that found no
+                // negative curvature (ainf-fix v3).
+                if (!detail.empty()) {
+                    return fmt::format("locally infeasible (certified to first order: restoration "
+                                       "reached a stationary point of the infeasibility measure; "
+                                       "the second-order check was limited and established "
+                                       "nothing more: {})",
+                                       detail);
+                }
                 return "locally infeasible (certified to first order: restoration reached a "
                        "stationary point of the infeasibility measure; the second-order check "
                        "was limited and established nothing more)";
@@ -158,9 +168,16 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                    "infeasibility measure)";
         }
         if (reason == StopReason::kRestorationSecondOrderRefuted) {
-            return "locally infeasible (uncertified: second-order evidence refuted the point -- "
-                   "the violation decreases locally along a critical direction -- and the "
-                   "restoration escape budget was spent)";
+            // `detail` (the engine's) states what the check verified -- exact second
+            // derivatives: a proved local decrease; differenced: a strictly lower point within
+            // the local radius at three shrinking scales -- and why no escape was taken (ainf-fix
+            // v3).
+            if (!detail.empty()) {
+                return fmt::format("locally infeasible (uncertified: {})", detail);
+            }
+            return "locally infeasible (uncertified: the second-order check found a "
+                   "lower-violation "
+                   "point and no escape to it was taken)";
         }
         if (reason == StopReason::kInconsistentEqualities) {
             return "locally infeasible (uncertified: the equality constraints are inconsistent)";

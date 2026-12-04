@@ -2,8 +2,8 @@
 // (see LICENSE).
 
 // test_restoration_second_order.cpp -- the restoration certificate's second-order check, design
-// v2 (detail/sqp/globalization/second_order_certificate.h and
-// docs/notes/2026-12-ainf-second-order-certificate.md).
+// v3 (detail/sqp/globalization/second_order_certificate.h and
+// docs/notes/2026-12-ainf-second-order-certificate.md, section 13 for v3).
 //
 //   SecondOrderCheck.*          the check alone at hand-derived points and prices, exact second
 //                               derivatives and differences: refutations (a saddle, a maximum, a
@@ -11,7 +11,10 @@
 //                               orientations of equality and inequality kinks), passes (a convex
 //                               and a flat minimum, priced and fixed bounds), LIMITED (a nonsmooth
 //                               genuine minimum), the review's three counterexamples, column-scaled
-//                               copies, difference noise, the large tier, and the limits.
+//                               copies, difference noise, the large tier, and the limits; v3: the
+//                               re-review's two counterexamples, limits at entry and during the
+//                               terminal operation, the large tier's in-shift pass. Under
+//                               differences nothing ever passes (V3-2): a pass fixture is LIMITED.
 //   SqpSecondOrderCertificate.* the driver: the false-infeasibility shapes now solve, controls stay
 //                               certified (passed or limited, said so), the refuted exit and its
 //                               stop reason, three completed escapes, the counterexamples end to
@@ -27,6 +30,8 @@
 #include <functional>
 #include <limits>
 #include <memory>
+#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -430,6 +435,128 @@ FnModel large_lewispol() {
     return m;
 }
 
+// V3 REVIEW FINDING 1 (Codex re-review, 2026-12-04): a STRICT local minimizer that a forward
+// difference reads as a maximum. eta = 2^-26 (the difference step at x = 0), K = 4096,
+// P(y) = y^2 - 33/8 y^3 + 63/16 y^4 - 3/2 y^5 + 3/16 y^6; kink row c1 = -K x^2 (price 1/2),
+// violated c2 = 1 + K eta^2 (P(x/eta) - (x/eta)^2). Near 0, h = 1 + K eta^2 P(x/eta) with
+// P(y) = y^2 + O(y^3) > 0: x = 0 is a strict local minimizer, and the EXACT composite is
+// |c1''| + c2'' = 2K + 0 > 0. The forward difference at eta reads q1 = -2K, q2 = -3K (h'' = -K),
+// and P(1) = -1/2, P(2) = -2, P(4) = -8 realise exactly the predicted decrease at eta, 2 eta,
+// 4 eta: three "confirming" probes outside the region where h curves up.
+constexpr double kF1K = 4096.0;
+const double kF1Eta = std::ldexp(1.0, -26);
+FnModel finding1() {
+    FnModel m(1, 2, 0);
+    m.ce = [](const Vec &x) {
+        const double y = x(0) / kF1Eta;
+        const double p_minus_y2 =
+            y * y * y * (-33.0 / 8.0 + y * (63.0 / 16.0 + y * (-1.5 + y * (3.0 / 16.0))));
+        return Vec{{-kF1K * x(0) * x(0), 1.0 + kF1K * kF1Eta * kF1Eta * p_minus_y2}};
+    };
+    m.je = [](const Vec &x) {
+        const double y = x(0) / kF1Eta;
+        const double dp_minus_2y =
+            y * y * (-99.0 / 8.0 + y * (63.0 / 4.0 + y * (-7.5 + y * (9.0 / 8.0))));
+        return Mat{{-2.0 * kF1K * x(0)}, {kF1K * kF1Eta * dp_minus_2y}};
+    };
+    m.hess = [](const Vec &x, double, const Vec &le, const Vec &) {
+        const double y = x(0) / kF1Eta;
+        const double ddp_minus_2 =
+            y * (-99.0 / 4.0 + y * (189.0 / 4.0 + y * (-30.0 + y * 45.0 / 8.0)));
+        return Mat{{le(0) * (-2.0 * kF1K) + le(1) * kF1K * ddp_minus_2}};
+    };
+    return m;
+}
+
+// V3 REVIEW FINDING 2: c = 1 - x^2 + 2/(3 eta) x^3, violated, at x = 0. c''(0) = -2: a strict
+// local maximum of h (h = 1 - t^2 + O(t^3)), but the forward difference of the Jacobian at the
+// step eta reads J(eta) = -2 eta + 2 eta = 0, a ZERO generator: v2's differenced dense tier passed.
+// Along -e1 h falls at every scale; along +e1 the cubic overtakes beyond t = 1.5 eta.
+FnModel finding2() {
+    FnModel m(1, 1, 0);
+    m.ce = [](const Vec &x) {
+        const double t = x(0);
+        return Vec{{1.0 - t * t + 2.0 / (3.0 * kF1Eta) * t * t * t}};
+    };
+    m.je = [](const Vec &x) {
+        const double t = x(0);
+        return Mat{{-2.0 * t + 2.0 / kF1Eta * t * t}};
+    };
+    m.hess = [](const Vec &x, double, const Vec &le, const Vec &) {
+        return Mat{{le(0) * (-2.0 + 4.0 / kF1Eta * x(0))}};
+    };
+    return m;
+}
+
+// V3-4: n = 106 (the large tier), violated c = 1 + x'Dx / 2, D = diag(-5e-7, 1, ..., 1), no held
+// rows. The true curvature along e1 is -5e-7, INSIDE the large tier's stated shift 1e-6 max|H_ij|.
+constexpr Index kShiftN = 106;
+FnModel in_shift() {
+    FnModel m(kShiftN, 1, 0);
+    Vec D = Vec::Ones(kShiftN);
+    D(0) = -5e-7;
+    m.ce = [D](const Vec &x) { return Vec{{1.0 + 0.5 * x.dot(D.cwiseProduct(x))}}; };
+    m.je = [D](const Vec &x) { return Mat(D.cwiseProduct(x).transpose()); };
+    m.hess = [D](const Vec &, double, const Vec &le, const Vec &) {
+        return Mat(le(0) * Mat(D.asDiagonal()));
+    };
+    return m;
+}
+
+// A constant violated row on n = 106 (large tier): H == 0, the exact tier's direct pass.
+FnModel large_constant() {
+    FnModel m(kShiftN, 1, 0);
+    m.ce = [](const Vec &) { return Vec{{1.0}}; };
+    m.je = [](const Vec &) { return Mat(Mat::Zero(1, kShiftN)); };
+    m.hess = [](const Vec &, double, const Vec &, const Vec &) {
+        return Mat(Mat::Zero(kShiftN, kShiftN));
+    };
+    return m;
+}
+
+/// A model that counts every callback the check makes and can act on the k-th one.
+struct CallCounting final : NlpModel {
+    const NlpModel &inner;
+    mutable Index calls = 0;
+    Index act_at = -1;
+    std::function<void()> act;
+    explicit CallCounting(const NlpModel &m) : inner(m) {}
+    void tick() const {
+        ++calls;
+        if (calls == act_at && act) {
+            act();
+        }
+    }
+    Index n() const override { return inner.n(); }
+    Index me() const override { return inner.me(); }
+    Index mi() const override { return inner.mi(); }
+    const Vec &lower() const override { return inner.lower(); }
+    const Vec &upper() const override { return inner.upper(); }
+    Vec start_point() const override { return inner.start_point(); }
+    double eval_f(const Vec &x) const override { return inner.eval_f(x); }
+    Vec eval_grad(const Vec &x) const override { return inner.eval_grad(x); }
+    Vec eval_ce(const Vec &x) const override {
+        tick();
+        return inner.eval_ce(x);
+    }
+    Vec eval_ci(const Vec &x) const override {
+        tick();
+        return inner.eval_ci(x);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        tick();
+        return inner.eval_jac_e(x);
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override {
+        tick();
+        return inner.eval_jac_i(x);
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &le, const Vec &li) const override {
+        tick();
+        return inner.eval_hess(x, s, le, li);
+    }
+};
+
 SecondOrderCheckInput input_at(const NlpModel &m, const Vec &x, const Vec &le, const Vec &li,
                                bool exact) {
     SecondOrderCheckInput in;
@@ -456,8 +583,13 @@ TEST_P(SecondOrderCheck, AZeroGradientMaximumIsRefuted) {
     EXPECT_EQ(r.cone_dim, 2);
     EXPECT_NEAR(r.composite_curvature, -2.0, 1e-5) << "sigma q = -2 along e1";
     EXPECT_GT(r.probe_step, 0.0);
-    EXPECT_EQ(r.hessian_evals, GetParam() ? 1 : 0);
-    EXPECT_GE(r.jacobian_evals, 1) << "the composite's one directional difference";
+    if (GetParam()) {
+        EXPECT_EQ(r.hessian_evals, 2) << "the generator, then the violated rows' exact curvature";
+        EXPECT_EQ(r.jacobian_evals, 0) << "exact mode differences nothing";
+    } else {
+        EXPECT_EQ(r.hessian_evals, 0);
+        EXPECT_GE(r.jacobian_evals, 1) << "the composite's one directional difference";
+    }
 }
 
 TEST_P(SecondOrderCheck, AnOriginSaddleIsRefuted) {
@@ -477,11 +609,24 @@ TEST_P(SecondOrderCheck, ARidgeOnAnUnpricedBoundIsRefutedIntoTheBox) {
     EXPECT_GT(r.x_escape(0), 0.0) << "into the box, the weak bound's allowed side";
 }
 
+/// The outcome a genuine minimum gets: kPassed under exact second derivatives; under
+/// differences never a pass (V3-2) -- kLimited, no negative curvature at the differencing
+/// resolution.
+void expect_pass_or_differenced_limited(const SecondOrderCheckResult &r, bool exact,
+                                        const std::string &what = std::string()) {
+    if (exact) {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed) << what;
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited) << what;
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kDifferencedNoProof) << what;
+    }
+}
+
 TEST_P(SecondOrderCheck, AConvexMinimumPasses) {
     const FnModel m = convex_pair();
     const SecondOrderCheckResult r = check_restoration_second_order(
         input_at(m, Vec{{0.75, 0.75}}, Vec{{1.0, -1.0}}, Vec(0), GetParam()));
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed);
+    expect_pass_or_differenced_limited(r, GetParam());
     EXPECT_EQ(r.x_escape.size(), 0);
 }
 
@@ -490,7 +635,7 @@ TEST_P(SecondOrderCheck, AFlatMinimumPassesZeroCurvatureNeverRefutes) {
     const double c = std::sqrt(0.25);
     const SecondOrderCheckResult r = check_restoration_second_order(
         input_at(m, Vec{{c, c}}, Vec(0), Vec{{1.0, 1.0}}, GetParam()));
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed);
+    expect_pass_or_differenced_limited(r, GetParam());
 }
 
 TEST_P(SecondOrderCheck, ANonsmoothGenuineMinimumIsLimitedNeverRefuted) {
@@ -573,7 +718,7 @@ TEST_P(SecondOrderCheck, PricedAndFixedBoundsHoldTheirCoordinateAndPass) {
         const FnModel m = priced_bound(fixed);
         const SecondOrderCheckResult r = check_restoration_second_order(
             input_at(m, Vec::Zero(2), Vec{{1.0}}, Vec(0), GetParam()));
-        EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed) << fixed;
+        expect_pass_or_differenced_limited(r, GetParam(), fixed ? "fixed" : "priced");
         EXPECT_EQ(r.cone_dim, 1) << fixed;
     }
 }
@@ -671,15 +816,29 @@ TEST_P(SecondOrderCheck, LargeTierIsLimitedWhenTheCompositeRefusesTheGenerator) 
 
 TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
     const FnModel m = fletcher();
-    // A work budget of zero decompositions.
+    // A work budget of zero decompositions is in force at entry: no work, kLimited (V3-3b).
     SecondOrderCheckInput in = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
     in.factorizations_left = 0;
     SecondOrderCheckResult r = check_restoration_second_order(in);
-    EXPECT_EQ(r.outcome, SecondOrderOutcome::kStopped);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+    EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kLimitInForce);
     EXPECT_EQ(r.stopped_by, SecondOrderLimit::kWork);
     EXPECT_EQ(r.factorizations, 0);
     EXPECT_EQ(r.x_escape.size(), 0);
-    // A time limit and a stop request landing at the k-th poll, for every k the check reaches.
+    // A budget of ONE decomposition on a check that needs two (dup_kinks: the strong rows' SVD,
+    // then a face's eigen-decomposition): the work limit arrives inside the check.
+    const FnModel dk = dup_kinks();
+    SecondOrderCheckInput one =
+        input_at(dk, Vec::Zero(2), Vec{{0.5, 0.5, 1.0}}, Vec(0), GetParam());
+    one.factorizations_left = 1;
+    r = check_restoration_second_order(one);
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kStopped);
+    EXPECT_EQ(r.stopped_by, SecondOrderLimit::kWork);
+    EXPECT_EQ(r.factorizations, 1);
+    EXPECT_EQ(r.x_escape.size(), 0);
+    // A time limit and a stop request landing at the k-th poll, for every k the check reaches:
+    // the first poll is the entry's (a limit in force there is kLimited with no work, V3-3b),
+    // every later one precedes an operation (kStopped).
     for (const SecondOrderLimit which : {SecondOrderLimit::kTime, SecondOrderLimit::kStop}) {
         SecondOrderCheckInput full = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
         int polls = 0;
@@ -695,9 +854,153 @@ TEST_P(SecondOrderCheck, LimitsInsideTheCheckStopItWithoutAVerdict) {
             int seen = 0;
             lim.poll = [&seen, k, which] { return ++seen >= k ? which : SecondOrderLimit::kNone; };
             r = check_restoration_second_order(lim);
-            EXPECT_EQ(r.outcome, SecondOrderOutcome::kStopped) << k;
+            EXPECT_EQ(r.outcome,
+                      k == 1 ? SecondOrderOutcome::kLimited : SecondOrderOutcome::kStopped)
+                << k;
             EXPECT_EQ(r.stopped_by, which) << k;
         }
+    }
+}
+
+// ---- design v3 (the Codex re-review's findings, the settler's rulings V3-1 .. V3-6) ----------
+
+TEST_P(SecondOrderCheck, V3Finding1_AStrictMinimizerUnderDifferenceBias) {
+    const FnModel m = finding1();
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(1), Vec{{0.5, 1.0}}, Vec(0), GetParam()));
+    EXPECT_DOUBLE_EQ(r.h0, 1.0);
+    if (GetParam()) {
+        // EXACT: the decision curvatures are the model's second derivatives, |q1| + q2 = 2K + 0.
+        EXPECT_NE(r.outcome, SecondOrderOutcome::kRefuted) << "a strict local minimizer";
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kUnconfirmed);
+        EXPECT_NEAR(r.generator_curvature, -kF1K, 1e-6 * kF1K) << "the generator proposes e1";
+        EXPECT_NEAR(r.composite_curvature, 2.0 * kF1K, 1e-6 * kF1K);
+        EXPECT_EQ(r.jacobian_evals, 0);
+        EXPECT_EQ(r.value_evals, 0) << "no probe is taken";
+    } else {
+        // DIFFERENCED: the probes find a point of strictly lower TRUE violation within the local
+        // radius at three shrinking scales -- which is all differenced mode claims.
+        ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+        ASSERT_EQ(r.x_escape.size(), 1);
+        const double h_true = detail::restoration_violation_l1(m, r.x_escape);
+        EXPECT_EQ(h_true, r.h_escape) << "the reported h is the evaluated one";
+        EXPECT_LT(h_true, r.h0) << "the escape lands strictly lower";
+        EXPECT_LE(std::abs(r.x_escape(0)), 0.1) << "inside the local radius";
+    }
+}
+
+TEST_P(SecondOrderCheck, V3Finding2_CurvatureErasedBySymmetricDifferenceBias) {
+    const FnModel m = finding2();
+    const SecondOrderCheckResult r =
+        check_restoration_second_order(input_at(m, Vec::Zero(1), Vec{{1.0}}, Vec(0), GetParam()));
+    EXPECT_NE(r.outcome, SecondOrderOutcome::kPassed) << "a strict local maximum never passes";
+    if (GetParam()) {
+        ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted) << "exact c'' = -2 on a critical line";
+        EXPECT_NEAR(r.composite_curvature, -2.0, 1e-9);
+        EXPECT_LT(r.x_escape(0), 0.0) << "along -e1, where h falls at every scale";
+        EXPECT_LT(detail::restoration_violation_l1(m, r.x_escape), r.h0);
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited);
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kDifferencedNoProof)
+            << "the difference reads a zero generator: no negative curvature at its resolution";
+    }
+}
+
+TEST_P(SecondOrderCheck, V3_3a_ALimitArrivingDuringTheTerminalOperationKeepsTheVerdict) {
+    // Limits are honoured BEFORE every operation; a verdict already computed is returned
+    // ("converged beats stop"). The stop is raised from inside the check's LAST model callback.
+    const FnModel base = fletcher();
+    CallCounting m(base);
+    SecondOrderCheckInput in = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
+    bool stop = false;
+    in.poll = [&stop] { return stop ? SecondOrderLimit::kStop : SecondOrderLimit::kNone; };
+    const SecondOrderCheckResult ref = check_restoration_second_order(in);
+    ASSERT_EQ(ref.outcome, SecondOrderOutcome::kRefuted);
+    const Index total = m.calls;
+    ASSERT_GE(total, 2);
+    m.calls = 0;
+    m.act_at = total;
+    m.act = [&stop] { stop = true; };
+    const SecondOrderCheckResult r = check_restoration_second_order(in);
+    EXPECT_TRUE(stop) << "the stop was raised inside the last callback";
+    EXPECT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+    EXPECT_EQ(r.h_escape, ref.h_escape);
+    // The review's concrete case: an exact large-tier problem with a zero generator whose Hessian
+    // callback requests the stop: the pass is returned.
+    if (GetParam()) {
+        const FnModel zb = large_constant();
+        CallCounting z(zb);
+        SecondOrderCheckInput zin = input_at(z, Vec::Zero(kShiftN), Vec{{1.0}}, Vec(0), GetParam());
+        bool zstop = false;
+        zin.poll = [&zstop] { return zstop ? SecondOrderLimit::kStop : SecondOrderLimit::kNone; };
+        zin.at_x = nullptr;
+        z.act_at = 3; // ce, Je (the point), then the Hessian
+        z.act = [&zstop] { zstop = true; };
+        const SecondOrderCheckResult zr = check_restoration_second_order(zin);
+        EXPECT_TRUE(zstop);
+        EXPECT_EQ(zr.tier, SecondOrderTier::kLarge);
+        EXPECT_EQ(zr.outcome, SecondOrderOutcome::kPassed);
+    }
+}
+
+TEST_P(SecondOrderCheck, V3_3b_ALimitInForceAtEntryDoesNoWorkAndIsLimited) {
+    const FnModel base = fletcher();
+    struct Case {
+        const char *name;
+        std::optional<SecondOrderLimit> poll;
+        std::optional<Index> work;
+    };
+    const std::vector<Case> cases = {{"stop", SecondOrderLimit::kStop, std::nullopt},
+                                     {"deadline", SecondOrderLimit::kTime, std::nullopt},
+                                     {"work", std::nullopt, Index{0}}};
+    for (const Case &c : cases) {
+        CallCounting m(base);
+        SecondOrderCheckInput in = input_at(m, Vec{{0.0, 3.0}}, Vec{{1.0}}, Vec(0), GetParam());
+        if (c.poll) {
+            const SecondOrderLimit l = *c.poll;
+            in.poll = [l] { return l; };
+        }
+        in.factorizations_left = c.work;
+        const SecondOrderCheckResult r = check_restoration_second_order(in);
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited) << c.name;
+        EXPECT_EQ(r.limited_reason, SecondOrderLimitedReason::kLimitInForce) << c.name;
+        EXPECT_EQ(r.stopped_by, c.poll ? *c.poll : SecondOrderLimit::kWork) << c.name;
+        EXPECT_EQ(m.calls, 0) << c.name << ": no model callback";
+        EXPECT_EQ(r.factorizations, 0) << c.name;
+        EXPECT_EQ(r.full_evals + r.value_evals + r.hessian_evals + r.jacobian_evals, 0) << c.name;
+        EXPECT_EQ(r.faces, 0) << c.name;
+        EXPECT_EQ(r.x_escape.size(), 0) << c.name;
+    }
+}
+
+TEST_P(SecondOrderCheck, V3_4_TheLargeTierPassesToItsStatedShiftedTolerance) {
+    // DOCUMENTED BEHAVIOUR, not a defect: the large tier's pass is "no reduced eigenvalue below
+    // -1e-6 max|H_ij|" (kSecondOrderLargeShiftRel). True curvature -5e-7 on the cone lies inside
+    // that shift and is not seen; the pass says so (SecondOrderCheckState::kPassed's
+    // documentation).
+    const FnModel m = in_shift();
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(kShiftN), Vec{{1.0}}, Vec(0), GetParam()));
+    EXPECT_EQ(r.tier, SecondOrderTier::kLarge);
+    if (GetParam()) {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kPassed) << "inside the stated shift";
+    } else {
+        EXPECT_EQ(r.outcome, SecondOrderOutcome::kLimited) << "differences never pass";
+    }
+}
+
+TEST_P(SecondOrderCheck, V3_ExactCurvaturesAreBoundedAndShared) {
+    // Exact mode evaluates the violated rows' sum once and each kink row once, shared by every
+    // candidate of the check; differenced mode evaluates no Hessian for the composite.
+    const FnModel m = two_weak_faces();
+    const SecondOrderCheckResult r = check_restoration_second_order(
+        input_at(m, Vec::Zero(2), Vec(0), Vec{{0.0, 0.0, 1.0}}, GetParam()));
+    ASSERT_EQ(r.outcome, SecondOrderOutcome::kRefuted);
+    if (GetParam()) {
+        EXPECT_GE(r.candidates, 1);
+        EXPECT_LE(r.hessian_evals, 1 + 1 + 2) << "generator + violated sum + the two kink rows";
+        EXPECT_EQ(r.jacobian_evals, 0);
     }
 }
 
@@ -777,6 +1080,8 @@ TEST_P(SqpSecondOrderCertificate, LootsmaLikeRidgeOnABoundSolves) {
 }
 
 TEST_P(SqpSecondOrderCertificate, AConvexInconsistentPairStaysCertifiedAndPasses) {
+    // Passes under exact second derivatives; under quasi-Newton never a pass (V3-2): certified to
+    // first order, LIMITED.
     const FnModel m = convex_pair();
     for (bool basis : {false, true}) {
         SqpOptions o = options(GetParam());
@@ -785,9 +1090,14 @@ TEST_P(SqpSecondOrderCertificate, AConvexInconsistentPairStaysCertifiedAndPasses
         ASSERT_EQ(r.status, SolveStatus::kInfeasible) << basis;
         EXPECT_TRUE(r.infeasibility_certified) << basis;
         EXPECT_EQ(r.stop_reason, StopReason::kNone) << basis;
-        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << basis;
+        EXPECT_EQ(r.infeasibility_second_order,
+                  GetParam() ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed)
+            << basis;
         EXPECT_EQ(r.counters.restoration_second_order_escapes, 0) << basis;
-        EXPECT_NE(r.message.find("passed the second-order check"), std::string::npos) << basis;
+        EXPECT_NE(r.message.find(GetParam() ? "certified to first order"
+                                            : "passed the second-order check"),
+                  std::string::npos)
+            << basis << " " << r.message;
         expect_partition(r.counters);
     }
 }
@@ -852,7 +1162,10 @@ TEST_P(SqpSecondOrderCertificate, ARefutedPointPastTheBudgetIsNeverCertifiedAndS
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
     EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.counters.restoration_second_order_refuted_stops, 1);
-    EXPECT_NE(r.message.find("second-order evidence refuted the point"), std::string::npos)
+    // What each mode verified (V3-1b): exact, a proved local decrease; quasi-Newton, a lower point.
+    EXPECT_NE(r.message.find(GetParam() ? "a strictly lower-violation point exists"
+                                        : "second-order evidence refuted the point"),
+              std::string::npos)
         << r.message;
     expect_partition(r.counters);
 }
@@ -911,24 +1224,6 @@ TEST(SqpSecondOrderCertificateEscapes, ThreeCompletedEscapesInOneEntry) {
     const SqpResult rx = solve(staircase(3), options(false));
     EXPECT_EQ(rx.status, SolveStatus::kOptimal);
     EXPECT_GE(rx.counters.restoration_second_order_escapes, 1);
-}
-
-TEST_P(SqpSecondOrderCertificate, AWorkLimitInsideTheCheckIsTheWorkLimitExit) {
-    const FnModel m = fletcher();
-    SqpOptions o = options(GetParam());
-    o.advanced.max_restoration_escapes = 0;
-    const SqpResult full = solve(m, o);
-    ASSERT_EQ(full.stop_reason, StopReason::kRestorationSecondOrderRefuted);
-    const Index check_f = full.counters.restoration_second_order_factorizations;
-    ASSERT_GE(check_f, 1);
-    o.common.max_factorizations = full.counters.factorizations - check_f;
-    const SqpResult r = solve(m, o);
-    EXPECT_EQ(r.status, SolveStatus::kWorkLimit);
-    EXPECT_FALSE(r.infeasibility_certified);
-    EXPECT_EQ(r.counters.restoration_second_order_limit_stops, 1);
-    EXPECT_EQ(r.counters.restoration_second_order_factorizations, 0);
-    EXPECT_EQ(r.counters.factorizations, *o.common.max_factorizations);
-    expect_partition(r.counters);
 }
 
 // The check's first column difference (quasi-Newton dense tier) evaluates the Jacobian at
@@ -1040,7 +1335,12 @@ TEST_P(SqpSecondOrderCertificate, PublicEvaluationCountersEqualTheModelsOwnTalli
         o.advanced.max_restoration_escapes = escapes;
         const SqpResult r = SqpSolver(o).solve(problem, Vec{{0.0, 3.0}});
         ASSERT_GE(r.counters.restoration_second_order_checks, 1) << escapes;
-        EXPECT_GE(r.counters.restoration_second_order_jacobian_evals, 1) << escapes;
+        if (GetParam()) {
+            EXPECT_GE(r.counters.restoration_second_order_jacobian_evals, 1) << escapes;
+        } else {
+            EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0)
+                << escapes << ": exact mode's curvatures are Hessian evaluations";
+        }
         EXPECT_EQ(r.work.objective_evals, nlp->f) << escapes;
         EXPECT_EQ(r.work.gradient_evals, nlp->g) << escapes;
         EXPECT_EQ(r.work.constraint_evals, nlp->c) << escapes;
@@ -1061,6 +1361,122 @@ TEST_P(SqpSecondOrderCertificate, ASolveThatNeverCertifiesNeverRunsTheCheck) {
     EXPECT_EQ(r.counters.restoration_second_order_factorizations, 0);
     EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0);
     EXPECT_EQ(r.timing.restoration_second_order_seconds, 0.0);
+}
+
+// ---- design v3, the driver ----------------------------------------------------------------
+
+TEST_P(SqpSecondOrderCertificate, V3_1b_TheRefutedExitSaysExactlyWhatEachModeVerified) {
+    const FnModel m = fletcher();
+    SqpOptions o = options(GetParam());
+    o.advanced.max_restoration_escapes = 0;
+    const SqpResult r = solve(m, o);
+    ASSERT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    EXPECT_NE(r.message.find("escape budget was spent"), std::string::npos) << r.message;
+    if (GetParam()) {
+        // Quasi-Newton: differenced second derivatives prove nothing about local minimality.
+        EXPECT_NE(r.message.find("a strictly lower-violation point exists within the local radius "
+                                 "of the point, confirmed at three shrinking scales"),
+                  std::string::npos)
+            << r.message;
+        EXPECT_EQ(r.message.find("refuted"), std::string::npos) << r.message;
+        EXPECT_EQ(r.message.find("decreases locally"), std::string::npos) << r.message;
+    } else {
+        EXPECT_NE(r.message.find("exact second derivatives"), std::string::npos) << r.message;
+    }
+}
+
+TEST_P(SqpSecondOrderCertificate, V3_2_DifferencedModeNeverPasses) {
+    const FnModel m = convex_pair();
+    const SqpResult r = solve(m, options(GetParam()));
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible);
+    EXPECT_TRUE(r.infeasibility_certified);
+    if (GetParam()) {
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
+        EXPECT_EQ(r.counters.restoration_second_order_passed, 0);
+        EXPECT_NE(r.message.find("no negative curvature was found at the differencing resolution"),
+                  std::string::npos)
+            << r.message;
+    } else {
+        EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed);
+    }
+    expect_partition(r.counters);
+}
+
+TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkBudgetExhaustedAtTheCheckIsLimitedAndDoesNoWork) {
+    const FnModel m = fletcher();
+    SqpOptions o = options(GetParam());
+    o.advanced.max_restoration_escapes = 0;
+    const SqpResult full = solve(m, o);
+    ASSERT_EQ(full.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    const Index check_f = full.counters.restoration_second_order_factorizations;
+    ASSERT_GE(check_f, 1);
+    o.common.max_factorizations = full.counters.factorizations - check_f;
+    const SqpResult r = solve(m, o);
+    EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_TRUE(r.infeasibility_certified) << "the first-order certificate stands";
+    EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
+    EXPECT_EQ(r.counters.restoration_second_order_limited, 1);
+    EXPECT_EQ(r.counters.restoration_second_order_limit_stops, 0);
+    EXPECT_EQ(r.counters.restoration_second_order_factorizations, 0);
+    EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0);
+    EXPECT_EQ(r.counters.factorizations, *o.common.max_factorizations);
+    EXPECT_NE(r.message.find("already in force"), std::string::npos) << r.message;
+    expect_partition(r.counters);
+}
+
+// FLETCHER WITH A KINK ROW: fletcher() plus cE2 = x2 - 3, feasible at the restored point (0, 3)
+// and priced inside (-1, 1) there: a STRONG row, so the check performs a strong-row SVD before its
+// face's eigen-decomposition (two decompositions), and the point is still a strict maximum of h
+// along e1. Optimum (+-1, 3).
+FnModel fletcher_kink() {
+    FnModel m(2, 2, 0);
+    m.f = [](const Vec &x) { return (x(1) - 3) * (x(1) - 3); };
+    m.grad = [](const Vec &x) { return Vec{{0.0, 2 * (x(1) - 3)}}; };
+    m.ce = [](const Vec &x) { return Vec{{1 - x(0) * x(0), x(1) - 3}}; };
+    m.je = [](const Vec &x) { return Mat{{-2 * x(0), 0.0}, {0.0, 1.0}}; };
+    m.hess = [](const Vec &, double s, const Vec &le, const Vec &) {
+        return Mat{{-2 * le(0), 0.0}, {0.0, 2 * s}};
+    };
+    return m;
+}
+
+TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkLimitArrivingInsideTheCheckIsTheWorkLimitExit) {
+    // fletcher_kink's check performs a strong-row SVD and then an eigen-decomposition: a budget
+    // with exactly one decomposition left lets the check start and stops it at the second.
+    const FnModel m = fletcher_kink();
+    SqpOptions o = options(GetParam());
+    o.advanced.max_restoration_escapes = 0;
+    const SqpResult full = solve(m, o);
+    ASSERT_EQ(full.stop_reason, StopReason::kRestorationSecondOrderRefuted) << full.message;
+    const Index check_f = full.counters.restoration_second_order_factorizations;
+    ASSERT_GE(check_f, 2);
+    o.common.max_factorizations = full.counters.factorizations - check_f + 1;
+    const SqpResult r = solve(m, o);
+    EXPECT_EQ(r.status, SolveStatus::kWorkLimit);
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_EQ(r.counters.restoration_second_order_limit_stops, 1);
+    EXPECT_EQ(r.counters.restoration_second_order_factorizations, 1);
+    EXPECT_EQ(r.counters.factorizations, *o.common.max_factorizations);
+    expect_partition(r.counters);
+}
+
+// V3-5: the probes find the lower point (constraint values only), but the full evaluation there
+// fails: the objective is not finite away from the line x1 = 0. The message names that cause.
+TEST_P(SqpSecondOrderCertificate, V3_5_AnUnevaluableLowerPointSaysSo) {
+    FnModel m = fletcher();
+    m.f = [](const Vec &x) {
+        return std::abs(x(0)) > 1e-3 ? std::numeric_limits<double>::quiet_NaN()
+                                     : (x(1) - 3) * (x(1) - 3);
+    };
+    const SqpResult r = solve(m, options(GetParam()));
+    ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
+    EXPECT_FALSE(r.infeasibility_certified);
+    EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    EXPECT_EQ(r.counters.restoration_second_order_refuted_stops, 1);
+    EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
+    EXPECT_NE(r.message.find("could not be evaluated"), std::string::npos) << r.message;
+    EXPECT_EQ(r.message.find("escape budget was spent"), std::string::npos) << r.message;
+    expect_partition(r.counters);
 }
 
 INSTANTIATE_TEST_SUITE_P(ExactAndQuasiNewton, SqpSecondOrderCertificate, ::testing::Bool(),

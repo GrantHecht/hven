@@ -1371,6 +1371,15 @@ TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheC
     EXPECT_TRUE(bit_equal(sol.z, reference.z));
     EXPECT_TRUE(bit_equal(hven::detail::engine_rows(sol).lambda_e,
                           hven::detail::engine_rows(reference).lambda_e));
+    // ainf-fix v3 (ruling V3-3b): the stop is already in force when the restoration certificate's
+    // second-order check starts, so the check does no work at all and is LIMITED; the first-order
+    // certificate stands (a no-op on the status, as above).
+    ASSERT_EQ(reference.counters.restoration_second_order_checks, 1);
+    EXPECT_EQ(sol.counters.restoration_second_order_checks, 1);
+    EXPECT_EQ(sol.counters.restoration_second_order_limited, 1);
+    EXPECT_EQ(sol.counters.restoration_second_order_factorizations, 0);
+    EXPECT_EQ(sol.counters.restoration_second_order_jacobian_evals, 0);
+    EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kLimited);
 }
 
 // C346 R1, the resuming half: a stop returned on the restoration sub-solve's

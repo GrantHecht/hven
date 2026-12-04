@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// second_order_certificate.cpp -- the restoration certificate's second-order check, design v2
+// second_order_certificate.cpp -- the restoration certificate's second-order check, design v3
 // (detail/sqp/globalization/second_order_certificate.h; the derivation is
 // docs/notes/2026-12-ainf-second-order-certificate.md).
 
@@ -61,6 +61,7 @@ struct LimitHit {
 };
 struct EvalFailed {};
 struct NumericalFailure {};
+struct CurvatureBound {};
 
 /// A unit row (column, value) in the engine's column metric.
 using SparseRow = std::vector<std::pair<Index, double>>;
@@ -100,6 +101,21 @@ Mat dense_rows(const std::vector<SparseRow> &rows, Index n) {
         }
     }
     return A;
+}
+
+/// d' S d for the symmetric S whose stored triangle is @p U (a model Hessian: every stored entry
+/// (r, c) stands for itself and its mirror), and the same sum with every term absolute.
+double quad_sym(const SpMatRM &U, const Vec &d, double &abs_sum) {
+    double q = 0.0;
+    abs_sum = 0.0;
+    for (Index r = 0; r < U.outerSize(); ++r) {
+        for (SpMatRM::InnerIterator it(U, r); it; ++it) {
+            const double w = (it.col() == r ? 1.0 : 2.0) * it.value() * d(r) * d(it.col());
+            q += w;
+            abs_sum += std::abs(w);
+        }
+    }
+    return q;
 }
 
 /// [D + shift I, A'; A, -delta I], upper triangle; D = h_scale * the upper triangle of @p Hu (or
@@ -215,6 +231,10 @@ class Checker {
         return g;
     }
 
+    // ---- exact decision curvatures (ruling V3-1a) -------------------------------------------
+    SpMatRM hessian_with(const Vec &le, const Vec &li);
+    void ensure_curvatures(const Vec &d);
+
     // ---- the pieces -----------------------------------------------------------------------
     bool read_point();
     bool classify();
@@ -250,7 +270,105 @@ class Checker {
     std::vector<Index> weak_bound_row_;    ///< weak_ index of a weak bound row, or -1
     double xinf_ = 0.0;
     int candidates_left_ = kSecondOrderMaxCandidates;
+    // Exact mode: sum_viol sigma_k grad^2 c_k (one evaluation) and each kink row's own grad^2 c_k
+    // (one evaluation each, unit multiplier), at x, objective weight 0, exact zeros pruned;
+    // evaluated on first need and kept for every later candidate of the check.
+    std::optional<SpMatRM> h_viol_;
+    std::vector<std::optional<SpMatRM>> h_row_e_, h_row_i_;
+    Index curvature_evals_ = 0;
 };
+
+/// One model Hessian at x with objective weight 0 and the given row multipliers: polled, counted
+/// when attempted, finite or EvalFailed; exact zeros dropped (they contribute nothing to d'H d).
+SpMatRM Checker::hessian_with(const Vec &le, const Vec &li) {
+    poll();
+    ++res_.hessian_evals;
+    ++curvature_evals_;
+    SpMatRM H;
+    try {
+        model_.eval_hess_in_place(x_, 0.0, le, li, H);
+    } catch (const std::exception &) {
+        throw EvalFailed{};
+    }
+    if (H.rows() != n_ || H.cols() != n_) {
+        throw EvalFailed{};
+    }
+    for (Index k = 0; k < H.nonZeros(); ++k) {
+        if (!std::isfinite(H.valuePtr()[k])) {
+            throw EvalFailed{};
+        }
+    }
+    H.prune([](auto, auto, double v) { return v != 0.0; });
+    return H;
+}
+
+/// The Hessians the exact composite reading along @p d needs and the check does not hold yet:
+/// the violated rows' sum (if any row is violated) and every kink row that enters h''(x; d) --
+/// all kink equalities, and the kink inequalities on their face or left on the violating side
+/// (one left strictly feasible contributes 0). CurvatureBound when evaluating them would take
+/// the check past kSecondOrderMaxCurvatureEvals.
+void Checker::ensure_curvatures(const Vec &d) {
+    if (h_row_e_.empty() && me_ > 0) {
+        h_row_e_.resize(static_cast<std::size_t>(me_));
+    }
+    if (h_row_i_.empty() && mi_ > 0) {
+        h_row_i_.resize(static_cast<std::size_t>(mi_));
+    }
+    bool any_violated = false;
+    std::vector<Index> need_e, need_i;
+    for (Index k = 0; k < me_; ++k) {
+        const RowInfo &ri = rows_e_[static_cast<std::size_t>(k)];
+        any_violated = any_violated || ri.kind == RowKind::kViolated;
+        if (ri.kind == RowKind::kKink && !h_row_e_[static_cast<std::size_t>(k)]) {
+            need_e.push_back(k);
+        }
+    }
+    for (Index j = 0; j < mi_; ++j) {
+        const RowInfo &ri = rows_i_[static_cast<std::size_t>(j)];
+        any_violated = any_violated || ri.kind == RowKind::kViolated;
+        if (ri.kind != RowKind::kKink || h_row_i_[static_cast<std::size_t>(j)]) {
+            continue;
+        }
+        double s = 0.0;
+        for (SpMatRM::InnerIterator it(Ji_, j); it; ++it) {
+            s += it.value() * d(it.col());
+        }
+        if (std::abs(s) <= kSecondOrderConeTol * ri.norm || s > 0.0) {
+            need_i.push_back(j);
+        }
+    }
+    const Index count = (any_violated && !h_viol_ ? 1 : 0) + static_cast<Index>(need_e.size()) +
+                        static_cast<Index>(need_i.size());
+    if (curvature_evals_ + count > kSecondOrderMaxCurvatureEvals) {
+        throw CurvatureBound{};
+    }
+    if (any_violated && !h_viol_) {
+        Vec le = Vec::Zero(me_), li = Vec::Zero(mi_);
+        for (Index k = 0; k < me_; ++k) {
+            const RowInfo &ri = rows_e_[static_cast<std::size_t>(k)];
+            if (ri.kind == RowKind::kViolated) {
+                le(k) = ri.sigma;
+            }
+        }
+        for (Index j = 0; j < mi_; ++j) {
+            const RowInfo &ri = rows_i_[static_cast<std::size_t>(j)];
+            if (ri.kind == RowKind::kViolated) {
+                li(j) = ri.sigma;
+            }
+        }
+        h_viol_ = hessian_with(le, li);
+    }
+    for (const Index k : need_e) {
+        Vec le = Vec::Zero(me_), li = Vec::Zero(mi_);
+        le(k) = 1.0;
+        h_row_e_[static_cast<std::size_t>(k)] = hessian_with(le, li);
+    }
+    for (const Index j : need_i) {
+        Vec le = Vec::Zero(me_), li = Vec::Zero(mi_);
+        li(j) = 1.0;
+        h_row_i_[static_cast<std::size_t>(j)] = hessian_with(le, li);
+    }
+}
 
 bool Checker::read_point() {
     if (in_.at_x != nullptr) {
@@ -459,21 +577,40 @@ bool Checker::clean_direction(Vec &d) const {
     return true;
 }
 
-// THE COMPOSITE READING (design note section 3): q_k = d' grad^2 c_k d for every row from one
-// forward difference of the Jacobian along d (x + eps d stays in the box; a centred difference
-// would leave it on the weak-bound coordinates), then h''(x; d) row by row.
+// THE COMPOSITE READING (design note section 3): q_k = d' grad^2 c_k d for every row that enters
+// h''(x; d), then h''(x; d) row by row. EXACT mode (ruling V3-1a): the model's own second
+// derivatives -- the violated rows' sigma-weighted sum from one Hessian evaluation, each kink row's
+// q_k from its own (ensure_curvatures) -- so h''(x; d) < 0 on a critical d is a proof of a local
+// decrease. DIFFERENCED mode: one forward difference of the Jacobian along d (x + eps d stays in
+// the box; a centred difference would leave it on the weak-bound coordinates), whose truncation
+// error has no a-priori bound: a reading, never a proof.
 Composite Checker::composite(const Vec &d, double t_box) {
+    const bool exact = in_.exact_hessian;
     const double eps =
         std::min(std::sqrt(kEpsD) * std::max(1.0, xinf_), 0.5 * t_box); // ||d||_2 = 1
-    if (!(eps > 0.0)) {
-        throw NumericalFailure{};
-    }
     SpMatRM Je1, Ji1;
-    jac_at(x_ + eps * d, Je1, Ji1);
+    double q_viol = 0.0, q_viol_abs = 0.0;
+    if (exact) {
+        ensure_curvatures(d);
+        if (h_viol_) {
+            q_viol = quad_sym(*h_viol_, d, q_viol_abs);
+        }
+    } else {
+        if (!(eps > 0.0)) {
+            throw NumericalFailure{};
+        }
+        jac_at(x_ + eps * d, Je1, Ji1);
+    }
+    const double qform_err = 2.0 * static_cast<double>(n_) * kEpsD; // a quadratic form's rounding
     const Vec dabs = d.cwiseAbs();
     const Vec xabs = x_.cwiseAbs();
     Composite cr;
     double curv_abs = 0.0, err = 0.0, slope = 0.0, slope_err = 0.0, noise = 0.0, kink_off = 0.0;
+    if (exact) {
+        cr.h2 += q_viol;
+        curv_abs += std::abs(q_viol);
+        err += qform_err * q_viol_abs;
+    }
     const auto row = [&](RowKind kind, double sigma, double c, double s, double s_scale, double q,
                          double q_err, double row_abs_x, double row_abs_d, bool equality) {
         if (kind == RowKind::kInactive) {
@@ -481,13 +618,17 @@ Composite Checker::composite(const Vec &d, double t_box) {
         }
         noise += std::abs(c) + row_abs_x;
         slope_err += row_abs_d;
-        curv_abs += std::abs(q);
-        err += q_err;
         if (kind == RowKind::kViolated) {
-            cr.h2 += sigma * q;
             slope += sigma * s;
+            if (!exact) { // exact: in q_viol above
+                cr.h2 += sigma * q;
+                curv_abs += std::abs(q);
+                err += q_err;
+            }
             return;
         }
+        curv_abs += std::abs(q);
+        err += q_err;
         const bool on_face = std::abs(s) <= kSecondOrderConeTol * s_scale;
         if (equality) {
             cr.h2 += on_face ? std::abs(q) : (s > 0.0 ? q : -q);
@@ -501,7 +642,8 @@ Composite Checker::composite(const Vec &d, double t_box) {
         }
     };
     const auto block = [&](const SpMatRM &J0, const SpMatRM &J1, const Vec &c,
-                           const std::vector<RowInfo> &info, bool equality) {
+                           const std::vector<RowInfo> &info,
+                           const std::vector<std::optional<SpMatRM>> &h_row, bool equality) {
         for (Index k = 0; k < J0.rows(); ++k) {
             double s0 = 0.0, a0 = 0.0, ax = 0.0;
             for (SpMatRM::InnerIterator it(J0, k); it; ++it) {
@@ -509,31 +651,45 @@ Composite Checker::composite(const Vec &d, double t_box) {
                 a0 += std::abs(it.value()) * dabs(it.col());
                 ax += std::abs(it.value()) * xabs(it.col());
             }
-            double s1 = 0.0, a1 = 0.0;
-            for (SpMatRM::InnerIterator it(J1, k); it; ++it) {
-                s1 += it.value() * d(it.col());
-                a1 += std::abs(it.value()) * dabs(it.col());
-            }
-            const double q = (s1 - s0) / eps;
-            const double q_err = 2.0 * kEpsD * (a0 + a1) / eps + 2.0 * kEpsD * std::abs(q);
             const RowInfo &ri = info[static_cast<std::size_t>(k)];
+            double q = 0.0, q_err = 0.0;
+            if (exact) {
+                if (ri.kind == RowKind::kKink && h_row[static_cast<std::size_t>(k)]) {
+                    double q_abs = 0.0;
+                    q = quad_sym(*h_row[static_cast<std::size_t>(k)], d, q_abs);
+                    q_err = qform_err * q_abs;
+                }
+            } else {
+                double s1 = 0.0, a1 = 0.0;
+                for (SpMatRM::InnerIterator it(J1, k); it; ++it) {
+                    s1 += it.value() * d(it.col());
+                    a1 += std::abs(it.value()) * dabs(it.col());
+                }
+                q = (s1 - s0) / eps;
+                q_err = 2.0 * kEpsD * (a0 + a1) / eps + 2.0 * kEpsD * std::abs(q);
+            }
             row(ri.kind, ri.sigma, c(k), s0, ri.norm, q, q_err, ax, a0, equality);
         }
     };
-    block(Je_, Je1, ce_, rows_e_, true);
-    block(Ji_, Ji1, ci_, rows_i_, false);
+    block(Je_, Je1, ce_, rows_e_, h_row_e_, true);
+    block(Ji_, Ji1, ci_, rows_i_, h_row_i_, false);
     cr.thr = kSecondOrderCompositeRel * curv_abs + err;
     cr.eps1 = std::abs(slope) + 4.0 * static_cast<double>(n_) * kEpsD * slope_err;
     cr.e0 = 8.0 * kEpsD * noise + kink_off;
     return cr;
 }
 
-// THE CONFIRMATION (design note section 4): three probes at t = 4 t1, 2 t1, t1, shrinking, all
-// inside the local radius and the box, each realising between half and twice the decrease
-// h''/2 t^2 predicts. t1 is the smallest step at which the prediction dominates the stated
-// remainder (evaluation noise, kink offsets, the first-order residual) by
-// kSecondOrderRemainderFactor. Then the escape point: doubling from 4 t1 while h keeps an
-// Armijo-like decrease (the escape need not be local; the refutation already is).
+// THE CONFIRMATION (design note sections 4 and 13): three probes of the true h at t = 4 t1, 2 t1,
+// t1, shrinking, all inside the local radius and the box. t1 is the smallest step at which the
+// prediction h''/2 t^2 dominates the stated remainder R(t) = e0 + t eps1 (evaluation noise, kink
+// offsets, the first-order residual) by kSecondOrderRemainderFactor.
+//  EXACT mode: the exact h'' < 0 is the proof; the probes are a guard against evaluation noise
+//  only -- each must realise a decrease h0 - h(t) > R(t), one the stated noise cannot produce.
+//  DIFFERENCED mode: each must realise between half and twice the predicted decrease; what that
+//  verifies is a strictly lower-violation point within the local radius at three shrinking
+//  scales, nothing about local minimality.
+// Then the escape point: doubling from 4 t1 while h keeps an Armijo-like decrease; it is a point
+// whose evaluated h is strictly below h0 (the last test), never an extrapolation.
 bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box) {
     const double kappa = std::abs(cr.h2);
     const double C = kSecondOrderRemainderFactor;
@@ -547,9 +703,15 @@ bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box
     double h_far = kInf;
     for (const double t : {4.0 * t1, 2.0 * t1, t1}) {
         const double ht = h_at(x_ + t * d);
-        const double ratio = (res_.h0 - ht) / (0.5 * kappa * t * t);
-        if (!(ratio >= kProbeRatioLow && ratio <= kProbeRatioHigh)) {
-            return false;
+        if (in_.exact_hessian) {
+            if (!(res_.h0 - ht > cr.e0 + t * cr.eps1)) {
+                return false;
+            }
+        } else {
+            const double ratio = (res_.h0 - ht) / (0.5 * kappa * t * t);
+            if (!(ratio >= kProbeRatioLow && ratio <= kProbeRatioHigh)) {
+                return false;
+            }
         }
         if (t == 4.0 * t1) {
             h_far = ht;
@@ -714,6 +876,10 @@ void Checker::run_dense() {
     const Index k0 = Z0.cols();
     res_.cone_dim = k0;
     if (k0 == 0) {
+        if (!in_.exact_hessian) {
+            limited(SecondOrderLimitedReason::kDifferencedNoProof); // never a pass (V3-2)
+            return;
+        }
         res_.outcome = SecondOrderOutcome::kPassed; // the cone is {0}
         return;
     }
@@ -822,6 +988,13 @@ void Checker::run_dense() {
     }
     if (found_negative) {
         limited(SecondOrderLimitedReason::kUnconfirmed);
+        return;
+    }
+    if (!in_.exact_hessian) {
+        // DIFFERENCED: an enumeration that finds nothing found no negative curvature at the
+        // differencing resolution -- a symmetric difference bias can erase true curvature (v3
+        // review finding 2), so it is never a pass (ruling V3-2).
+        limited(SecondOrderLimitedReason::kDifferencedNoProof);
         return;
     }
     res_.outcome = SecondOrderOutcome::kPassed;
@@ -1149,6 +1322,24 @@ void Checker::run_large() {
 
 void Checker::run() {
     res_.outcome = SecondOrderOutcome::kLimited;
+    // A LIMIT ALREADY IN FORCE AT ENTRY (ruling V3-3b): a stop request, a deadline or an exhausted
+    // factorization budget -- the check does no work at all (no callback, no decomposition) and is
+    // LIMITED, so the first-order certificate stands as for any other LIMITED. Limits arriving
+    // later are honoured before every operation (kStopped); one arriving DURING the operation that
+    // completes a verdict leaves that verdict standing ("converged beats stop", ruling V3-3a).
+    if (in_.poll) {
+        const SecondOrderLimit l = in_.poll();
+        if (l != SecondOrderLimit::kNone) {
+            limited(SecondOrderLimitedReason::kLimitInForce);
+            res_.stopped_by = l;
+            return;
+        }
+    }
+    if (in_.factorizations_left && *in_.factorizations_left <= 0) {
+        limited(SecondOrderLimitedReason::kLimitInForce);
+        res_.stopped_by = SecondOrderLimit::kWork;
+        return;
+    }
     try {
         if (!read_point()) {
             limited(SecondOrderLimitedReason::kEvaluationFailed);
@@ -1178,6 +1369,9 @@ void Checker::run() {
         res_.x_escape = Vec();
     } catch (const EvalFailed &) {
         limited(SecondOrderLimitedReason::kEvaluationFailed);
+        res_.x_escape = Vec();
+    } catch (const CurvatureBound &) {
+        limited(SecondOrderLimitedReason::kCurvatureEvalBound);
         res_.x_escape = Vec();
     } catch (const NumericalFailure &) {
         limited(SecondOrderLimitedReason::kNumerical);
