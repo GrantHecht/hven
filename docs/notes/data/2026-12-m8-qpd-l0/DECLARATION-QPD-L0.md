@@ -1,7 +1,7 @@
 # DECLARATION-QPD-L0: the landing check for the options-off QPD commit
 
-> **Status: DRAFT, 2026-12-04 (settler rulings C800, C802, C803, C804, C807).** No row exists and none is produced under this
-> draft. It cites the terminated round's frozen text rather than restating it: DECLARATION-QPD.md (DECL),
+> **Status: FROZEN, 2026-12-04 — frozen by settler ruling C808 at 3c0b454af + this commit (settler rulings C800, C802, C803,
+> C804, C807, C808).** No row existed at the freeze; FREEZE.json (section 8 step 6) names this commit. It cites the terminated round's frozen text rather than restating it: DECLARATION-QPD.md (DECL),
 > DECLARATION-QPD-EXEC.md (EXEC), and round.toml at 67b462a3a (Xtoml), all in `docs/notes/data/2026-11-m8-qpd/`. The closure
 > is recorded in CLOSE-QPD-X.md there. Nothing here reads that round's store, rows or verdicts.
 
