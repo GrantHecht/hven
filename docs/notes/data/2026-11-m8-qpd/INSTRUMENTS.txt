@@ -134,8 +134,13 @@
 #              legs/rehearsal/holdout/run_lane_nlp5.sh, log run_lane_nlp5.log: REHEARSAL I-26 leg=LANE-NLP5 cases=12 fails=0 rc=0 -- CLEARED)
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
-#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 47423f0e6a37db7add592774a003d56fc5626ed6 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP} |
-#              NEW BLOB (was 324d4faa, R-SELF-REH): (a) FIX -- the premise check matched `^P<space>.*RESOLVED`, which UNRESOLVED satisfies;
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 0d742596213db83bfdd0af74b9f93ee46de13651 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#              C763 task 3 RE-PIN (was 47423f0e6a37db7add592774a003d56fc5626ed6, never used on a row; its text and evidence follow):
+#              ADDS table (3), the runcells2 table for H5R and LANE-NLP5 (instruments with leg-scoped R-SELF + REHEARSED lines in
+#              legs/rehearsal/RUNCELLS-LEGS.txt, committed data/closure, corpus-lane QB record (+ i19 QB declare line for LANE-NLP5),
+#              harness(es), DECODED against the kit manifest in the corpus harness, I-26 over the roster, FREEZE via freeze_check.py
+#              rc 2 FREEZE); tables (1) and (2) unchanged in text.  Rehearsal at this blob: EVIDENCE PENDING.
+#              At 47423f0e: NEW BLOB (was 324d4faa, R-SELF-REH): (a) FIX -- the premise check matched `^P<space>.*RESOLVED`, which UNRESOLVED satisfies;
 #              now field 2 must be exactly RESOLVED (one TAB line per premise; P13 branch (a), P14 branch (k) for kit legs); (b) ONE
 #              generic kit-leg table (M-9: the TRIPLE below, the round-local instruments with REHEARSED lines in legs/rehearsal/KIT-LEGS.txt,
 #              BINARIES, the corpus harness, DECODED, I-26 over the planned names, P4/P13/P14/P18-corpus, MODE, FREEZE via

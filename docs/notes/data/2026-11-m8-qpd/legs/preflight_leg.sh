@@ -30,18 +30,39 @@
 #        rc 2 RUNNER.
 #      A planner refusal (an unbound K before `hvb bind K`, a leg the pinned planner cannot plan) is FAIL PLAN, and the checks
 #      that need the plan then fail too.
+#  (3) ONE runcells2 table (EXEC M-7, M-9, M-14; settler ruling C763 task 3) for the runcells2 legs H5R and LANE-NLP5 (I-25's
+#      EXEC tables).  It checks, each failing check printing its line:
+#      - INTERP and KIT (as (2));
+#      - the instruments, leg-scoped R-SELF (legs/qpdcore.py rself) and committed at HEAD: runcells_qpd.sh, holdout_check.py,
+#        qpdcore.py, freeze_check.py, and for LANE-NLP5 nlp5_lane_check.py and the roster legs/lane_nlp5/tasks_lane_nlp5_h0.tsv;
+#        each instrument (not the roster) with a `REHEARSED <path> <blob> <evidence> <sha256> PASS <legs>` line in
+#        legs/rehearsal/RUNCELLS-LEGS.txt whose comma-separated <legs> field holds the leg (committed; the evidence committed and
+#        hashing to the sha256);
+#      - COMMITTED data and closure at HEAD: tools/runcells2.py (blob 64f99796), legs/TOPOLOGY.txt, legs/COLUMNS-QB-row.txt,
+#        legs/MEASURE-COLUMNS.txt, tools/tasks_nlp5_x.tsv (blob a2508b8b); for LANE-NLP5 also readings/stabe-cells.txt (blob
+#        ec8bc88e), legs/lane_nlp5/derive_h0_roster.sh (whose output must equal the roster) and legs/lbuild/BINARIES-extra.txt;
+#      - BINARIES: the corpus-lane QB (store BINARIES.json hashing to KIT-BINARIES; its QB entry's BUILD.json naming the same
+#        build_id 3eabb21723212e26 and the round's lanes_tree; the lane binary re-hashing); for LANE-NLP5 also the i19 QB
+#        declare line of legs/lbuild/BINARIES-extra.txt (count 0 or > 1: REFUSE, rc 2 PIN-INPUT; the lane binary re-hashing);
+#      - HARNESS: the corpus harness at e80654847 (I-25's EXEC tables, I-26); for LANE-NLP5 also the i19 checkout at 56fa03f
+#        (nlp5_lane_check.py calls I-26 and the R-MEASURE re-derivation there);
+#      - DECODED: every file the kit manifest ($HVB_DATA/decoded/cutest.MANIFEST.sha256, hashing to KIT-DECODED) lists for the
+#        leg's problems equals the corpus harness's .scratch/h3/decoded copy (runcells2 runs there);
+#      - HOLDOUT: I-26 (--leg <leg>, the corpus harness) over the leg's roster (H5R: the x101 lines of tools/tasks_nlp5_x.tsv);
+#      - PREMISE: none -- D-5 names no premise these QB-only, no-re-run legs use (printed, not checked);
+#      - FREEZE (EXEC M-7): legs/freeze_check.py rc 0 on the live round file; otherwise REFUSE, rc 2 FREEZE.
 # rc 0 iff every check holds; rc 2 on an unknown leg, a missing INSTRUMENTS.txt, this script's own R-SELF, or any REFUSE line
 # (RESULT carries every refusal token, comma-joined: PIN-INPUT, FREEZE, RUNNER); rc 1 otherwise.  A D-7 leg with no table at
-# this blob (N-CAP, N-R, Q, EP, GEN, LAND, CI, the L-* legs, the runcells2 legs H5R and LANE-NLP5) is rc 1 TABLE where this
-# blob's INSTRUMENTS.txt line covers it, else rc 2 R-SELF: the script never passes a leg it cannot check.  The leg is checked
-# against the closed list BEFORE R-SELF (unknown: rc 2 LEG).
+# this blob (N-CAP, N-R, Q, EP, GEN, LAND, CI, the L-* legs) is rc 1 TABLE where this blob's INSTRUMENTS.txt line covers it,
+# else rc 2 R-SELF: the script never passes a leg it cannot check.  The leg is checked against the closed list BEFORE R-SELF
+# (unknown: rc 2 LEG).
 set -uo pipefail
 legs=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); round=$(dirname "$legs"); self="$legs/preflight_leg.sh"; instr="$round/INSTRUMENTS.txt"
 SELF_REL=legs/preflight_leg.sh; leg=${1:-}
 utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 blob=$(git hash-object "$self"); echo "INSTRUMENT $SELF_REL blob $blob"; echo "STAMP host=$(hostname) utc=$(utc) leg=$leg commit=$(git -C "$round" rev-parse HEAD)"
 [ -f "$instr" ] || { echo "R-SELF no INSTRUMENTS.txt at $instr"; echo "RESULT preflight rc=2 R-SELF"; exit 2; }
-kitleg=0; rleg=$leg
+kitleg=0; rcleg=0; rleg=$leg
 case "$leg" in
   ER|ERN|ERT|ERP|CERT-QB) kitleg=1; rleg=E-R ;;
   EA|EAN|EAT|PILOT|CERT) kitleg=1; rleg=E-A ;;
@@ -50,7 +71,8 @@ case "$leg" in
   COMP-QP|COMP-A|COMP-B|COMP-C|COMP-D) kitleg=1; rleg=COMP ;;
   N0-QP|N0-A|N0-B|N0-C|N0-D) kitleg=1; rleg=N0 ;;
   H5) kitleg=1; rleg=H5 ;;
-  G1-B|L-BUILD|L-MUT|L-LEAN|L-SEAM|E-R|N-CAP|N0|N1|N-R|E-A|Q|COMP|EP|GEN|LAND|CI|H5R|LANE-NLP5|REHEARSAL-RSELF) ;;
+  H5R|LANE-NLP5) rcleg=1 ;;
+  G1-B|L-BUILD|L-MUT|L-LEAN|L-SEAM|E-R|N-CAP|N0|N1|N-R|E-A|Q|COMP|EP|GEN|LAND|CI|REHEARSAL-RSELF) ;;
   *) echo "LEG unknown leg '$leg' (D-7, or a kit leg of round.toml)"; echo "RESULT preflight rc=2 LEG"; exit 2 ;;
 esac
 : "${HVB_DATA:?HVB_DATA is not set}"; PY="$HVB_DATA/venvs/kit-p5/bin/python"
@@ -58,7 +80,7 @@ esac
 rs=$("$PY" "$legs/qpdcore.py" rself --rel "$SELF_REL" --path "$self" --leg "$rleg" 2>&1); rsrc=$?
 [ "$rsrc" = 0 ] || { echo "R-SELF $(printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1 | sed 's/^R-SELF //') (qpdcore rself rc $rsrc)"; echo "RESULT preflight rc=2 R-SELF"; exit 2; }
 printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1
-[ "$leg" = G1-B ] || [ "$kitleg" = 1 ] || { echo "TABLE leg $leg has no check table at this blob (its instruments are not committed for it); not cleared"; echo "RESULT preflight rc=1 TABLE"; exit 1; }
+[ "$leg" = G1-B ] || [ "$kitleg" = 1 ] || [ "$rcleg" = 1 ] || { echo "TABLE leg $leg has no check table at this blob (its instruments are not committed for it); not cleared"; echo "RESULT preflight rc=1 TABLE"; exit 1; }
 bad=0; ref=0; fail() { echo "FAIL $1 $2"; bad=$((bad+1)); }; ok() { echo "ok   $1 $2"; }; rtok=""; refuse() { echo "REFUSE $1 $2"; ref=$((ref+1)); local t=${3:-PIN-INPUT}; case ",$rtok," in *",$t,"*) ;; *) rtok="${rtok:+$rtok,}$t" ;; esac; }
 # interpreter pin (ruling 10: shims print INTERP themselves)
 pin_sha=$(grep -oE 'kit-p5\.pip-freeze\.txt, sha256 [0-9a-f]{64}' "$instr" | awk '{print $3}')
@@ -199,6 +221,95 @@ case "$leg" in G6|NUL|STAB)
   [ "$urc" = 0 ] && ok RUNNER "hvb read RUNNER-NLP5 rc 0: $(echo "$out" | grep -E '^RESULT' | tail -1)" \
     || refuse RUNNER "hvb read RUNNER-NLP5 rc $urc: $(echo "$out" | grep -vE '^(KIT|STAMP|RESULT) ' | grep . | head -1 | cut -c1-200)" RUNNER ;;
 esac
+elif [ "$rcleg" = 1 ]; then
+# ---- the runcells2 table (H5R, LANE-NLP5; EXEC M-7, M-9, M-14, C763 task 3)
+KITX="$HVB_DATA/kits/kit-p5-qpd-f5a8437"; rtoml="$round/round.toml"; repo_sub=$(git -C "$round" rev-parse --show-prefix)
+CH=/home/ghecht/Projects/hven-bench-qpc; CH_SHA=e80654847013a53f5d5676b03a495811e2cc2907
+IH=/home/ghecht/Projects/hven-bench-qpdr-i19; IH_SHA=56fa03fdf40acb38275f0a46058ddbd2da925f0e
+work=$(mktemp -d "${TMPDIR:-$HVB_DATA/tmp}/preflight.XXXXXX"); trap 'rm -rf "$work"' EXIT
+committed() { [ -f "$round/$1" ] && [ "$(git -C "$round" rev-parse "HEAD:$repo_sub$1" 2>/dev/null)" = "$(git hash-object "$round/$1")" ]; }
+kv() { grep -oE "^# *$1 .*" "$instr" | head -1 | grep -oE "$2=[^ ]+" | head -1 | cut -d= -f2-; }
+kit_tree=$(grep -oE 'KIT-TREE [0-9a-f]{40}' "$instr" | head -1 | awk '{print $2}')
+kid=$(PYTHONPATH="$KITX" "$PY" -c 'import sys; from pathlib import Path; from hvb.guard.self import kit_identity
+k = kit_identity(Path(sys.argv[1])); print(k.version, k.tree, int(k.dirty))' "$KITX" 2>&1 | tail -1)
+set -- $kid; if [ "${2:-}" = "$kit_tree" ] && [ "${3:-}" = 0 ]; then ok KIT "export $KITX version=$1 tree=$2"; else fail KIT "export $KITX: '$kid' != KIT-TREE $kit_tree clean"; fi
+lanes_tree=$(cd "$work" && PYTHONPATH="$KITX" "$PY" -c 'import sys; from pathlib import Path; from hvb.config.load import load_round
+print(load_round(Path(sys.argv[1])).round.build.lanes_tree)' "$rtoml" 2>/dev/null | tail -1)
+[[ "$lanes_tree" =~ ^[0-9a-f]{40}$ ]] && ok KIT "round lanes_tree $lanes_tree" || fail KIT "the kit could not load $rtoml's lanes_tree"
+# INSTRUMENT + REHEARSAL (legs/rehearsal/RUNCELLS-LEGS.txt)
+RINSTR="legs/runcells_qpd.sh legs/holdout_check.py legs/qpdcore.py legs/freeze_check.py"; RDATA_SELF=""
+[ "$leg" = LANE-NLP5 ] && { RINSTR="$RINSTR legs/nlp5_lane_check.py"; RDATA_SELF="legs/lane_nlp5/tasks_lane_nlp5_h0.tsv"; }
+ev=legs/rehearsal/RUNCELLS-LEGS.txt; committed "$ev" || fail REHEARSAL "$ev missing or not committed"
+for f in $RINSTR $RDATA_SELF; do
+  committed "$f" || { fail INSTRUMENT "$f missing, or its working-tree blob differs from HEAD"; continue; }
+  b=$(git hash-object "$round/$f")
+  rs=$("$PY" "$legs/qpdcore.py" rself --rel "$f" --path "$round/$f" --leg "$leg" 2>&1) \
+    || { fail INSTRUMENT "$f: $(printf '%s\n' "$rs" | grep -E '^R-SELF ' | head -1 | sed 's/^R-SELF //')"; continue; }
+  ok INSTRUMENT "$f $b (the line for leg $leg)"
+  case " $RDATA_SELF " in *" $f "*) continue ;; esac
+  line=$(grep -E "^REHEARSED $f $b " "$round/$ev" 2>/dev/null | awk -v L="$leg" '{n=split($7, a, ","); for (i=1; i<=n; i++) if (a[i]==L) print}' | tail -1)
+  [ -n "$line" ] || { fail REHEARSAL "$f: no REHEARSED line for leg $leg at its current blob $b in $ev"; continue; }
+  set -- $line; evf=$4; evs=$5; st=$6
+  [ "$st" = PASS ] || { fail REHEARSAL "$f $b: evidence status $st (not PASS)"; continue; }
+  committed "$evf" && [ "$(sha256sum "$round/$evf" | cut -c1-64)" = "$evs" ] || { fail REHEARSAL "$f: evidence $evf missing, uncommitted or not hashing to $evs"; continue; }
+  ok REHEARSAL "$f $b $evf PASS ($leg)"
+done
+# COMMITTED data / closure (blob-pinned where the declaration pins it)
+pinned() { committed "$1" && { [ -z "$2" ] || [ "$(git hash-object "$round/$1")" = "$2" ]; } && ok COMMITTED "$1 $(git hash-object "$round/$1")" || fail COMMITTED "$1 missing, uncommitted${2:+ or not blob $2}"; }
+pinned tools/runcells2.py 64f99796bdab704178b6ede4c95ff4853957a666; pinned tools/tasks_nlp5_x.tsv a2508b8b33e49794fd80dc313c1f8006665776a3
+pinned legs/TOPOLOGY.txt ""; pinned legs/COLUMNS-QB-row.txt ""; pinned legs/MEASURE-COLUMNS.txt ""
+if [ "$leg" = LANE-NLP5 ]; then
+  pinned readings/stabe-cells.txt ec8bc88eae015e4de7c1fde27d6ddf9118a8a877; pinned legs/lane_nlp5/derive_h0_roster.sh ""; pinned legs/lbuild/BINARIES-extra.txt ""
+  cmp -s "$round/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv" <(bash "$round/legs/lane_nlp5/derive_h0_roster.sh" 2>/dev/null) \
+    && ok COMMITTED "legs/lane_nlp5/tasks_lane_nlp5_h0.tsv = derive_h0_roster.sh output (census labels)" \
+    || fail COMMITTED "legs/lane_nlp5/tasks_lane_nlp5_h0.tsv differs from derive_h0_roster.sh's output"
+  roster="$round/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv"
+else
+  awk -F'\t' '$1 ~ /__x101$/' "$round/tools/tasks_nlp5_x.tsv" > "$work/h5r.tsv"; roster="$work/h5r.tsv"
+  [ "$(grep -c . "$roster")" = 5 ] && ok COMMITTED "H5R roster: the 5 x101 lines of tools/tasks_nlp5_x.tsv" || fail COMMITTED "H5R roster has $(grep -c . "$roster") x101 lines, not 5"
+fi
+# BINARIES: the corpus-lane QB (store BINARIES.json + BUILD.json); LANE-NLP5 also the i19 QB declare line
+bj="$HVB_DATA/stores/2026-12-qpd-x/BINARIES.json"; t_bin=$(kv KIT-BINARIES sha256)
+if [ -f "$bj" ] && [ -n "$t_bin" ] && [ "$(sha256sum "$bj" | cut -c1-64)" = "$t_bin" ]; then ok BINARIES "$bj sha256=$t_bin"; else fail BINARIES "$bj absent or not hashing to the KIT-BINARIES line ($t_bin)"; fi
+e=$("$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); e=d.get("QB")
+if e is None: sys.exit(3)
+print(e["build_id"], e["lane_sha256"], e["hven_sha"])' "$bj" 2>/dev/null); erc=$?
+if [ "$erc" = 3 ]; then refuse BINARIES "arm QB: no entry in $bj (a missing pin input)" PIN-INPUT
+elif [ "$erc" != 0 ]; then fail BINARIES "$bj unreadable"
+else
+  set -- $e; bid=$1; lsha=$2; hsha=$3
+  r=$("$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["build_id"], d["lane_src"], d["lane_path"], d["lane_sha256"], d["hven_sha"])' "$HVB_DATA/builds/$bid/BUILD.json" 2>/dev/null)
+  set -- $r
+  if [ "$bid" = 3eabb21723212e26 ] && [ "${1:-}" = "$bid" ] && [ "${2:-}" = "$lanes_tree" ] && [ "${4:-}" = "$lsha" ] && [ "${5:-}" = "$hsha" ] && [ -f "${3:-/nonexistent}" ] && [ "$(sha256sum "$3" | cut -c1-64)" = "$lsha" ]; then
+    ok BINARIES "QB corpus-lane build $bid lane_src $2 lane $3 sha256=$lsha"
+  else fail BINARIES "QB build $bid: BUILD.json '$r' does not give build 3eabb21723212e26, lanes_tree $lanes_tree and a lane binary hashing to $lsha"; fi
+fi
+if [ "$leg" = LANE-NLP5 ]; then
+  x="$round/legs/lbuild/BINARIES-extra.txt"; l=$(grep -P '^declare\tarm=QB\tlane=i19\t' "$x" 2>/dev/null); c=$(printf '%s' "$l" | grep -c .)
+  if [ "$c" != 1 ]; then refuse BINARIES "declare arm=QB lane=i19 line count $c (need 1): a missing or ambiguous pin input" PIN-INPUT
+  else
+    lp=$(printf '%s' "$l" | tr '\t' '\n' | sed -n 's/^lane_path=//p'); ls_=$(printf '%s' "$l" | tr '\t' '\n' | sed -n 's/^lane_sha256=//p'); lb=$(printf '%s' "$l" | tr '\t' '\n' | sed -n 's/^build_id=//p')
+    [ "$lb" = 41e9bd90f0a03ecf ] && [ -f "$lp" ] && [ "$(sha256sum "$lp" | cut -c1-64)" = "$ls_" ] && ok BINARIES "QB i19-lane build $lb lane $lp sha256=$ls_" || fail BINARIES "QB i19 declare line: build '$lb' / $lp does not hash to $ls_"
+  fi
+fi
+# HARNESS
+[ "$(git -C "$CH" rev-parse HEAD 2>/dev/null)" = "$CH_SHA" ] && ok HARNESS "$CH $CH_SHA" || fail HARNESS "$CH is not at $CH_SHA"
+if [ "$leg" = LANE-NLP5 ]; then [ "$(git -C "$IH" rev-parse HEAD 2>/dev/null)" = "$IH_SHA" ] && ok HARNESS "$IH $IH_SHA" || fail HARNESS "$IH is not at $IH_SHA"; fi
+# DECODED: the kit manifest's files of the leg's problems = the corpus harness's copies
+man="$HVB_DATA/decoded/cutest.MANIFEST.sha256"; t_dec=$(kv KIT-DECODED manifest_sha256)
+if [ -f "$man" ] && [ "$(sha256sum "$man" | cut -c1-64)" = "$t_dec" ]; then
+  : > "$work/dec"; for pb in $(cut -f2 "$roster" | sort -u); do grep -E "^[0-9a-f]{64}  \./$pb/" "$man" >> "$work/dec" || fail DECODED "$pb: not in the kit manifest"; done
+  if [ -s "$work/dec" ] && (cd "$CH/.scratch/h3/decoded" 2>/dev/null && sha256sum -c --quiet "$work/dec" >/dev/null 2>&1); then ok DECODED "$(grep -c . "$work/dec") files of $(cut -f2 "$roster" | sort -u | grep -c .) problems equal the kit manifest (sha256=$t_dec) in $CH"
+  else fail DECODED "the corpus harness's decoded files of the leg's problems differ from the kit manifest"; fi
+else fail DECODED "$man absent or not hashing to the KIT-DECODED line ($t_dec)"; fi
+# HOLDOUT (I-26 over the roster)
+out=$(cd "$round" && "$PY" "$legs/holdout_check.py" --leg "$leg" --harness "$CH" --harness-sha "$CH_SHA" --task-file "$roster" 2>&1); hrc=$?
+[ "$hrc" = 0 ] && ok HOLDOUT "$(echo "$out" | grep -E '^RESULT' | tail -1) over $(grep -c . "$roster") roster lines" \
+  || fail HOLDOUT "I-26 rc $hrc: $(echo "$out" | grep -E '^(HOLDOUT|R-SELF|NONVAC|INPUT)' | head -2 | tr '\n' ' ')"
+echo "ok   PREMISE none (D-5 names no premise used by the QB-only, no-re-run runcells2 leg $leg)"
+# FREEZE (M-7)
+fz=$(PYTHONPATH="$KITX" "$PY" "$legs/freeze_check.py" "$rtoml" 2>&1); fzrc=$?
+[ "$fzrc" = 0 ] && ok FREEZE "$(echo "$fz" | grep -E '^FREEZE-OK' | head -1)" || refuse FREEZE "freeze_check rc $fzrc: $(echo "$fz" | grep -E '^FREEZE ' | head -1)" FREEZE
 else
 # ---- G1-B's table (D-7: I-19, I-21, I-25, I-26; the I-3 core; I-19's and I-25's declared closure; the data files they read)
 HARNESS=/home/ghecht/Projects/hven-bench-qpdr-i19; HARNESS_SHA=56fa03fdf40acb38275f0a46058ddbd2da925f0e
