@@ -829,4 +829,6 @@ verbatim from `src/CMakeLists.txt`. The current value and the tripwire's purpose
 # 65 as of M8 AP-4 G2 (the options-reference TU): runs once per reference, NOT a PCH source.
 # 66 as of ainf-fix (sqp/globalization/second_order_certificate.cpp, the restoration certificate's
 # second-order check): runs only at a would-be certificate of infeasibility, NOT a PCH source.
+# 67 as of ainf-fix v2 (linear/dense_spectral.cpp, LAPACK dsyev/dgesvd for that check's small
+# tier): runs only inside the check, NOT a PCH source.
 ```

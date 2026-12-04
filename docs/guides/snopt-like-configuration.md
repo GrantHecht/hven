@@ -263,8 +263,8 @@ SNOPT user guide:
 | --- | --- |
 | `kOptimal` | finished successfully (optimality conditions satisfied) |
 | `kAcceptable` | not reported by the SQP engine |
-| `kInfeasible`, `infeasibility_certified == true` | "problem appears to be infeasible" (nonlinear infeasibilities minimized) |
-| `kInfeasible`, not certified (`kSubproblemFailure`, `kInconsistentEqualities`) | infeasible family, weaker: no claim about the model. `kInconsistentEqualities` is nearest to the infeasible linear/nonlinear constraints codes. |
+| `kInfeasible`, `infeasibility_certified == true` | "problem appears to be infeasible" (nonlinear infeasibilities minimized). `SolveResult::infeasibility_second_order` says whether the point also passed hven's second-order check (`kPassed`) or the certificate is first-order only (`kLimited`, what SNOPT itself reports) |
+| `kInfeasible`, not certified (`kSubproblemFailure`, `kRestorationSecondOrderRefuted`) | infeasible family, weaker: no claim about the model. `kRestorationSecondOrderRefuted` means hven found the point is NOT a local minimizer of the violation but had no restoration escape left; nearest to SNOPT's "cannot satisfy the nonlinear constraints" codes. (`kInconsistentEqualities` is retired: no exit produces it.) |
 | `kIterationLimit` | iteration limit reached (major) |
 | `kWorkLimit` | iteration/work limit family (minor-iteration budget or factorization cap) |
 | `kTimeLimit` | no standard SNOPT INFO; the shim must choose (a resource-limit code, or its own) |

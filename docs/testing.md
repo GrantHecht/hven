@@ -1420,6 +1420,29 @@ the stop flag is withdrawn from the driver and every QP engine at a solve's exit
 read through `detail::SqpSolverAccess::qp_stop_disarmed`, the existing test access to
 the implementation, after each solve the file runs.
 
+## A ninth seam, in the restoration second-order check (ainf-fix v2)
+
+`hven/detail/sqp/globalization/second_order_certificate_testing.h` declares
+`hven::detail::testing::SecondOrderCheckSeam`, `#ifdef HVEN_TESTING` only, with three knobs read
+at guarded points in `src/sqp/globalization/second_order_certificate.cpp` (an Apache-2.0 file this
+repository wrote; no deviation, no `notices/` entry, nothing in the MPL-derived session files):
+
+- `force_large_tier` -- run the sparse (large-problem) tier at any n, so the fault paths below are
+  reachable on two- and three-variable fixtures.
+- `sparse_fault` -- applied to the `FactorizeOutcome` the check's own `hven::linear` factorizations
+  return, AFTER the real call: 1 a backend error status, 2 one perturbed pivot, 3 no perturbation
+  evidence at all (Accelerate's shape: the check must then verify by a residual), 4 every projector
+  solve returns NaN. Faithful in the sense that matters: the check reads only the outcome struct and
+  the solve vector, and each injected value is one a real backend can report.
+- `dense_fault` -- the small tier's LAPACK calls: 1 the eigen-decomposition reports info 1 (no
+  convergence), 2 its first eigenvalue comes back NaN, 3 the SVD reports info 1. The real call is
+  skipped (1, 3) or its output overwritten (2).
+
+Every fault must leave the check `kLimited` -- never `kPassed`, never `kRefuted` -- except fault 3,
+which a residual-verified solve may accept (`tests/sqp/seam/test_sqp_second_order_seams.cpp`,
+`SqpSecondOrderSeam.*`, in `hven_sqp_seam_tests`). Cost to production: none; the knobs and their
+reads are compiled only under `HVEN_TESTING`, which no production or ordinary test object sees.
+
 ## The linear injectors through the public handles (M8 B5 riders)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),
