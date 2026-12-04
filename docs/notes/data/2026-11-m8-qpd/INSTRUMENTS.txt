@@ -126,7 +126,21 @@
 #              I-26 call and R-MEASURE gate read that harness (blob dbffe24d read both from the i19 checkout 56fa03f); (iii) control
 #              HARNESS-SPLIT: the trees sets/ and schema/ (and sets/split-v1.json, sets/cutest-small-dense.json) are equal at i19
 #              56fa03f and corpus e80654847 (sets 2768aff4, schema fdd6a878), so the switch cannot change a verdict; unequal or
-#              unresolvable = rc 2 HARNESS-SPLIT.  Every other line unchanged in text.  Rehearsal: REHEARSAL-PENDING.
+#              unresolvable = rc 2 HARNESS-SPLIT.  Every other line unchanged in text.  Rehearsal (run 4, first run at this blob; base
+#              27a8e73bc): legs/rehearsal/nlp5_lane/rehearse_nlp5_lane.py (10ab82ad24a0d82bd9940e7237ced41ba316793a), log
+#              rehearse_nlp5_lane-run4.log (sha256 d6a6676d2d4d95868491c128116dec231fdede5ccda55738b5e328e48e2eebad):
+#              RESULT rehearse_nlp5_lane rc=0 cases=34 pass=34 preconditions=7/7 -- the 20 cases of run 3 (n0-n17; o13/o14, the old blob
+#              ae76805d, each in a fresh child process because it imports the R-MEASURE gate from the i19 checkout) with fixture
+#              RUN.prov now carrying the corpus harness; n18/n19 RUN.prov harness_sha / harness of the i19 checkout -> rc 2 R-PROV;
+#              h1/h2 a throwaway clone of the corpus harness with one committed change (sets/split-v1.json; schema/compare.py) -> rc 2
+#              HARNESS-SPLIT, h3 i19 sha unresolvable -> rc 2 HARNESS-SPLIT; e0 main() as a process with I-26 run: rc 0, I-26 HARNESS
+#              line and R-MEASURE line = hven-bench-qpc @ e80654847, SOURCE.json values.harness = it; R-SELF through main() in mirror
+#              trees: r1 14(i) appended comment, r2 14(ii) line removed, r3 line scoped to G6, r4 a second covering line, r5 the core's
+#              LANE-NLP5 line re-scoped -- each rc 2 R-SELF with NO SOURCE.json.  Mutations (guard removed -> different, wrong
+#              outcome): mut-rself rc 0 + a passing SOURCE.json vs r1 rc 2 R-SELF; mut-split rc 0 vs h1 rc 2 HARNESS-SPLIT; mut-prov
+#              rc 0 vs n18 rc 2 R-PROV -- CLEARED.  I-26's LANE-NLP5 rehearsal RE-RUN on the corpus harness (its harness input changed):
+#              legs/rehearsal/holdout/run_kit_legs.sh LANE-NLP5, log run_lane_nlp5_corpus.log (sha256
+#              73a8f5ac8966f56a740abc2e37e920253efd7b9b205469b9d2fad9d98a7091b7): REHEARSAL I-26 leg=LANE-NLP5 cases=12 fails=0 rc=0 -- CLEARED.
 #              At dbffe24d (C763 task 1 RE-PIN)
 #              (was ae76805dd3ae4ea188ee29460239bf032733ecfb, committed cc24c7404, never used on a row): DEFECT FIX -- the old blob refused
 #              any H0 task whose label is not `default`, but SAWPATH's census label is sqp-qn (readings/stabe-cells.txt:716; kit corpus
@@ -142,7 +156,8 @@
 #              a2508b8b) are unchanged.  Note (dbffe24d): no R-SELF self-check of its own (it never called qpdcore.self_check).  It calls I-26 with --leg LANE-NLP5 and
 #              imports the I-3 core; their LANE-NLP5 lines follow (the R-SELF-REH blobs, unchanged; I-26's LANE-NLP5 rehearsal:
 #              legs/rehearsal/holdout/run_lane_nlp5.sh, log run_lane_nlp5.log: REHEARSAL I-26 leg=LANE-NLP5 cases=12 fails=0 rc=0 -- CLEARED)
-#   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
+#   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged;
+#              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
 #   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 0d742596213db83bfdd0af74b9f93ee46de13651 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
 #              C763 task 3 RE-PIN (was 47423f0e6a37db7add592774a003d56fc5626ed6, never used on a row; its text and evidence follow):
@@ -218,7 +233,9 @@
 #              grepped `exclusive acquired` anywhere; I-25's HOLD lines quote it); run 2 (run_i21x-run2.log) 15/15.  Real solve: one
 #              ACOPP30 H0 re-run (QB corpus, REHEARSAL-QC) per run, 3 in all, exclusive holds of 8 s, 8 s, 11 s.  NOT expressible on
 #              the ruled roster: a REPRODUCED wall at 300 s (37(c), 46(c)): ACOPP30 reaches in ~1 s; that branch's text is unchanged
-#              from blob 004a8ed4 (rehearsed at P18's 1 s wall, legs/rehearsal/g1b/I-21.txt).
+#              from blob 004a8ed4 (rehearsed at P18's 1 s wall, legs/rehearsal/g1b/I-21.txt).  C768-3 evidence: legs/rehearsal/i21x/
+#              BRANCH-37c-46c.txt + branch_identity.sh / branch_identity.log -- the re-run loop, 004a8ed4 lines 75-97 == 907a8149 lines
+#              92-114 (sha256 ad68585d...), RESULT branch_identity rc=0 BYTE-UNCHANGED.
 # KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186
 # KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1)
 # KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)

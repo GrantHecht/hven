@@ -1,0 +1,271 @@
+RUN 4 (C768 task 2) 2026-12-04T01:54:20Z head=27a8e73bc672bc6a47b3628cb349cba0e3a92509 nlp5_lane_check.py blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b rehearse blob 10ab82ad24a0d82bd9940e7237ced41ba316793a (working tree; committed with this log)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n0/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n0 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- identical rows on both lanes: pass, compared 5
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n1/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n1 expect rc=1 got rc=1 counts={'compared_cells': 5, 'differing': 1, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- one counter differs on one cell
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n2/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n2 expect rc=1 got rc=1 counts={'compared_cells': 5, 'differing': 1, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- a non-measure status differs
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n3/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n3 expect rc=1 got rc=1 counts={'compared_cells': 5, 'differing': 1, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- hven_pin_sha differs (exact, no exception)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/cor: rows 5 reached 4 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n4/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n4 expect rc=1 got rc=1 counts={'compared_cells': 4, 'differing': 0, 'one_side_walls': 1, 'both_walls': 0, 'cells': 5} PASS -- a wall on one side only
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/i19: rows 5 reached 4 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/cor: rows 5 reached 4 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n5/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n5 expect rc=0 got rc=0 counts={'compared_cells': 4, 'differing': 0, 'one_side_walls': 0, 'both_walls': 1, 'cells': 5} PASS -- walled on both sides: not compared, still passes (compared 4)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n6/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n6/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n6/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n6/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n6/i19
+CASE n6 expect rc=2 R-PIN got rc=2 R-PIN counts={} PASS -- corpus sub-run run on the i19 binary (binary_path outside build 3eabb217)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+CASE n7 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- a perturbed member label (not H0)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+CASE n8 expect rc=2 R-PROV got rc=2 R-PROV counts={} PASS -- profile not PROD-R
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n9/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n9/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n9/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n9/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n9/i19
+CASE n9 expect rc=2 R-PROV got rc=2 R-PROV counts={} PASS -- wall 3600 s instead of 300 s
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n10/cor: rows 5 reached 4 walls 0 errors 1 void 0
+CASE n10 expect rc=1 R-ERR got rc=1 R-ERR counts={} PASS -- a threw=1 row (R-ERR before compare)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n11/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n11/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n11/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n11/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n11/i19
+CASE n11 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- a task missing from one side
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n12/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n12 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- a measure key within the R-MEASURE gate (last-digit residual) still passes
+CENSUS-LABELS {'BRITGAS': 'default', 'SAWPATH': 'sqp-qn', 'ACOPP118': 'default', 'STEENBRD': 'default', 'STEENBRE': 'default'}
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n13/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE n13 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- census-label non-default task: SAWPATH at sqp-qn on both lanes passes (compared 5)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+CASE n14 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- wrong label for SAWPATH (default, not its census sqp-qn) on both sides: refused
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+CASE n15 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- a census label of another problem on ACOPP118 (sqp-qn, census default) on both sides: refused
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+CASE n16 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- census file edited (SAWPATH default): blob pin refuses
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+CASE n17 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- census edited AND its blob pin moved: the tasks_nlp5_x.tsv cross-check refuses (base label sqp-qn)
+  [child] OLD-BLOB /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/_old/nlp5_lane_check_ae76805d.py blob ae76805dd3ae4ea188ee29460239bf032733ecfb
+  [child] CASE o13 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- OLD blob ae76805d on n13's positive input (SAWPATH at its census label): FAILS -- refuses sqp-qn
+CHILD o13 rc=0 PASS
+  [child] OLD-BLOB /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/_old/nlp5_lane_check_ae76805d.py blob ae76805dd3ae4ea188ee29460239bf032733ecfb
+  [child] R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/o14/i19: rows 5 reached 5 walls 0 errors 0 void 0
+  [child] R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/o14/cor: rows 5 reached 5 walls 0 errors 0 void 0
+  [child] R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+  [child] CASE o14 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- OLD blob ae76805d on n14's wrong-label input (SAWPATH at default): wrongly PASSES
+CHILD o14 rc=0 PASS
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n18/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n18/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n18/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n18/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/n18/i19
+CASE n18 expect rc=2 R-PROV got rc=2 R-PROV counts={} PASS -- corpus sub-run RUN.prov harness_sha = the i19 checkout's sha: refused
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+CASE n19 expect rc=2 R-PROV got rc=2 R-PROV counts={} PASS -- i19 sub-run RUN.prov harness = the i19 checkout: refused
+PRECONDITION ok h1-differs
+CASE h1 expect rc=2 HARNESS-SPLIT got rc=2 HARNESS-SPLIT counts={} PASS -- corpus harness whose sets/split-v1.json differs from the i19 checkout's: refused
+PRECONDITION ok h2-differs
+CASE h2 expect rc=2 HARNESS-SPLIT got rc=2 HARNESS-SPLIT counts={} PASS -- corpus harness whose schema/compare.py (R-MEASURE) differs: refused
+CASE h3 expect rc=2 HARNESS-SPLIT got rc=2 HARNESS-SPLIT counts={} PASS -- the i19 sha cannot be resolved in the i19 checkout: refused
+MUTANT noprov /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/_mut/nlp5_lane_check_noprov.py blob 62dd3a6e6c12c50c70662f461f828b2b897d197c (current blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b)
+HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-prov/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE mut-prov expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- MUTATION: the harness keys removed from the RUN.prov check, n18's input: NOT refused, rc 0 (guarded: n18 rc 2 R-PROV)
+  [child] MUTANT nosplit /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/_mut/nlp5_lane_check_nosplit.py blob 19ea4857689f5a7e74bff46dfaacf6e43476dd76 (current blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b)
+  [child] PRECONDITION ok h1m-differs
+  [child] R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-split/i19: rows 5 reached 5 walls 0 errors 0 void 0
+  [child] R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-split/cor: rows 5 reached 5 walls 0 errors 0 void 0
+  [child] R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+  [child] R-MEASURE harness=/home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/_harness/h1m sha=fa53cfed5c3612ebe3178866fcab8b2ae8d6ad13
+  [child] CASE mut-split expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- MUTATION: the HARNESS-SPLIT control call removed, h1's input (split-v1.json differs): NOT refused, rc 0 (guarded: h1 rc 2 HARNESS-SPLIT)
+CHILD mut-split rc=0 PASS
+----- case e0: /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/nlp5_lane_check.py /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19 /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor --out /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0.SOURCE.json
+    INSTRUMENT legs/nlp5_lane_check.py blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b
+    R-SELF legs/nlp5_lane_check.py 5a5a62767b91e6d89e036b64a71120be4a05ad9b ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+    I-26 HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0 | RESULT holdout_check rc=0 names=5
+    R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19: rows 5 reached 5 walls 0 errors 0 void 0
+    I-26 HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0 | RESULT holdout_check rc=0 names=5
+    R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor: rows 5 reached 5 walls 0 errors 0 void 0
+    R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+    R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+    SAME ('ACOPP118', 'default')
+    SAME ('BRITGAS', 'default')
+    SAME ('SAWPATH', 'sqp-qn')
+    SAME ('STEENBRD', 'default')
+    SAME ('STEENBRE', 'default')
+    LANE-NLP5 rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} out=/home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0.SOURCE.json sha256=da876069276a6417a23d2ddfcbf648ebb0a2e0b0f5287209b1a9f78e77c34dde
+    RESULT nlp5_lane_check rc=0
+CASE e0 expect rc=0 got rc=0 SOURCE.json written missing=[] PASS -- real tree, n0's fixtures, I-26 run: rc 0 on the corpus harness
+PRECONDITION ok r1-differs
+----- case r1: /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mirror-r1/legs/nlp5_lane_check.py /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19 /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor --out /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/r1.SOURCE.json
+    INSTRUMENT legs/nlp5_lane_check.py blob 27d27fccc72bd7458b93dd8013003560f8ae2c16
+    R-SELF legs/nlp5_lane_check.py blob 27d27fccc72bd7458b93dd8013003560f8ae2c16 != 5a5a62767b91e6d89e036b64a71120be4a05ad9b, the INSTRUMENTS.txt line for leg LANE-NLP5 (legs={LANE-NLP5})
+    RESULT nlp5_lane_check rc=2 R-SELF (no SOURCE.json written)
+CASE r1 expect rc=2 got rc=2 SOURCE.json absent missing=[] PASS -- R-SELF 14(i): the file with one appended comment line (blob mismatch): rc 2, no SOURCE.json
+PRECONDITION ok r2-removed
+----- case r2: /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mirror-r2/legs/nlp5_lane_check.py /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19 /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor --out /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/r2.SOURCE.json
+    INSTRUMENT legs/nlp5_lane_check.py blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b
+    R-SELF INSTRUMENTS.txt has no blob line for legs/nlp5_lane_check.py
+    RESULT nlp5_lane_check rc=2 R-SELF (no SOURCE.json written)
+CASE r2 expect rc=2 got rc=2 SOURCE.json absent missing=[] PASS -- R-SELF 14(ii): INSTRUMENTS.txt without the file's line: rc 2, no SOURCE.json
+PRECONDITION ok r3-rescoped
+----- case r3: /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mirror-r3/legs/nlp5_lane_check.py /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19 /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor --out /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/r3.SOURCE.json
+    INSTRUMENT legs/nlp5_lane_check.py blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b
+    R-SELF no INSTRUMENTS.txt line for legs/nlp5_lane_check.py covers leg LANE-NLP5 (lines: 5a5a62767b91 legs={G6})
+    RESULT nlp5_lane_check rc=2 R-SELF (no SOURCE.json written)
+CASE r3 expect rc=2 got rc=2 SOURCE.json absent missing=[] PASS -- R-SELF: the file's line scoped to another leg: rc 2
+PRECONDITION ok r4-dup
+----- case r4: /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mirror-r4/legs/nlp5_lane_check.py /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19 /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor --out /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/r4.SOURCE.json
+    INSTRUMENT legs/nlp5_lane_check.py blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b
+    R-SELF 2 INSTRUMENTS.txt lines for legs/nlp5_lane_check.py cover leg LANE-NLP5 (blobs 5a5a62767b91, 5a5a62767b91): ambiguous
+    RESULT nlp5_lane_check rc=2 R-SELF (no SOURCE.json written)
+CASE r4 expect rc=2 got rc=2 SOURCE.json absent missing=[] PASS -- R-SELF: two lines covering LANE-NLP5: rc 2 (ambiguous)
+PRECONDITION ok r5-rescoped
+----- case r5: /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mirror-r5/legs/nlp5_lane_check.py /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19 /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor --out /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/r5.SOURCE.json
+    INSTRUMENT legs/nlp5_lane_check.py blob 5a5a62767b91e6d89e036b64a71120be4a05ad9b
+    R-SELF no INSTRUMENTS.txt line for legs/qpdcore.py covers leg LANE-NLP5 (lines: a85ebd94d861 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; ad415c635a2c legs={REHEARSAL-RSELF}; ad415c635a2c legs={REHEARSAL-NONE}; ad415c635a2c legs={H5,G6,E-R,E-A,N0,STAB,COMP}; ad415c635a2c legs={H5R,REHEARSAL-QC})
+    RESULT nlp5_lane_check rc=2 R-SELF (no SOURCE.json written)
+CASE r5 expect rc=2 got rc=2 SOURCE.json absent missing=[] PASS -- R-SELF of the I-3 core: its LANE-NLP5 line re-scoped away: rc 2
+----- case mut-rself: /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mirror-mut-rself/legs/nlp5_lane_check.py /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19 /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor --out /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-rself.SOURCE.json
+    INSTRUMENT legs/nlp5_lane_check.py blob 3870adbe8ec08b078022ea47037549e92e027545
+    HARNESS-SPLIT equal at i19 56fa03fdf and corpus e80654847: sets=2768aff4b3ee schema=fdd6a878667e sets/split-v1.json=d1b6ea447192 sets/cutest-small-dense.json=620a59241dcb
+    I-26 HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0 | RESULT holdout_check rc=0 names=5
+    R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/i19: rows 5 reached 5 walls 0 errors 0 void 0
+    I-26 HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0 | RESULT holdout_check rc=0 names=5
+    R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/e0/cor: rows 5 reached 5 walls 0 errors 0 void 0
+    R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+    R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+    SAME ('ACOPP118', 'default')
+    SAME ('BRITGAS', 'default')
+    SAME ('SAWPATH', 'sqp-qn')
+    SAME ('STEENBRD', 'default')
+    SAME ('STEENBRE', 'default')
+    LANE-NLP5 rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} out=/home/ghecht/hvb-data/tmp/qpd-x-nlp5b/work4/mut-rself.SOURCE.json sha256=93fbf02c616809cd4b730d4751c19b99e44300e4950442d42b1930010ee355ae
+    RESULT nlp5_lane_check rc=0
+CASE mut-rself expect rc=0 got rc=0 SOURCE.json written missing=[] PASS -- MUTATION: the rself() call removed, r1's input (blob mismatch): NOT refused, rc 0 and a passing SOURCE.json from an undeclared file (guarded: r1 rc 2 R-SELF)
+RESULT rehearse_nlp5_lane rc=0 cases=34 pass=34 preconditions=7/7 (synthetic, never evidence; I-26 runs in e0 and r*/mut-rself; its own LANE-NLP5 rehearsal is run_kit_legs.sh LANE-NLP5)
+EXIT rc=0
