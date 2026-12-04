@@ -192,6 +192,23 @@
 #              derived by legs/lane_nlp5/derive_h0_roster.sh (2e6c50487992b577681253ce4c96593624452d5c) from readings/stabe-cells.txt
 #              (blob ec8bc88e, the STAB-E NLP-46 lines: each problem's census label) cross-checked against tools/tasks_nlp5_x.tsv
 #              (a2508b8b) base labels; budget_facts 250000 and no seed per A-6; pinned by blob in runcells_qpd.sh
+#   EXEC-I21 (D-8, r4-3.3, M-3; C763 task 4) | I-21 solo re-run, G6 scope | 907a8149aec1bc664956530f2e51f3ec5a05d3ee legs/wall_rerun.sh legs={G6,REHEARSAL-QC} |
+#              NEW BLOB (was 2424b87c, R-SELF-REH): legs G6 (I-25 run nlp5) and the rehearsal pseudo-leg REHEARSAL-QC, wall 300 s (the
+#              co-run's own); one arm, so the DIFF list must equal EVERY wall of the co-run sub-run (rc 2 WALLS-MISSING otherwise);
+#              exclusive hold required (BOX_LANE=all and the log's last hold exclusive, rc 2 HOLD); local budget over this rerun root's
+#              MAPPING.txt (60); G6's combined cap = journal_read.py budget --rows-reruns G6=<MAPPING.txt> (M-3).  Every other line
+#              unchanged in text.  Rehearsal legs/rehearsal/i21x/run_i21x.sh (b2ce37b108b42ffa63a44baa3e53c9197a634f89), under one box-lane --exclusive hold:
+#              run 3 (run_i21x-run3.log, sha256 ba34e88ba16422d289a4f902bec44ab4fcfbe049807414d726548356e98146f5): REHEARSAL I-21x cases=16 fails=0 real_solves=1 rc=0,
+#              19/19 preconditions -- 9/16/37(b)/46(b) a zero-work fixture wall re-run alone at 300 s -> REPLACING (rerun RUN.prov
+#              width 1, exclusive, box_lane all; MAPPING line; co-run byte-unchanged); G6: WALLS-MISSING, dispatch to I-25 (G6 re-run
+#              ARGS + corpus BINARIES accepted, refused ENV-PROFILE: no NLP5 solve), wall 600 refused; 31(a) BUDGET; 31(b) last hold a
+#              lane / no exclusive line / BOX_LANE=0 -> HOLD; 37 reached / crash -> NOT-A-WALL; leg mismatch; 14(i)(ii)(iii); 29 (I-25's
+#              corpus record missing -> rc 2 I-25); MUT mut-walls: guard removed -> rc 2 I-25 instead of WALLS-MISSING -- CLEARED.
+#              Run 1 (run_i21x-run1.log): every case passed, one precondition (31b-no-excl) failed on a fixture-check fault (it
+#              grepped `exclusive acquired` anywhere; I-25's HOLD lines quote it); run 2 (run_i21x-run2.log) 15/15.  Real solve: one
+#              ACOPP30 H0 re-run (QB corpus, REHEARSAL-QC) per run, 3 in all, exclusive holds of 8 s, 8 s, 11 s.  NOT expressible on
+#              the ruled roster: a REPRODUCED wall at 300 s (37(c), 46(c)): ACOPP30 reaches in ~1 s; that branch's text is unchanged
+#              from blob 004a8ed4 (rehearsed at P18's 1 s wall, legs/rehearsal/g1b/I-21.txt).
 # KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186
 # KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1)
 # KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)

@@ -11,7 +11,13 @@
 # unchanged after the last; the reader (qpdcore) applies the replacement through the mapping.
 # rc 0 = every DIFF re-run and recorded; rc 1 = an I-25 re-run failed to complete; rc 2 = refused before any re-run: R-SELF (leg-scoped, I-RSELF-LEG),
 # INTERP, ARGS, HOLD (the box-lane log shows no exclusive hold / BOX_LANE is not all), NOT-A-WALL, BUDGET (the leg's re-runs,
-# recorded ones plus these, exceed D-8's 60), CORUN-CHANGED.
+# recorded ones plus these, exceed D-8's 60), CORUN-CHANGED, WALLS-MISSING.
+# G6 SCOPE (settler ruling C763 task 4; DECLARATION-QPD D-8 last bullet, PREFREEZE-GATES-r4 r4-3.3; EXEC M-5): leg G6 (I-25 run
+# nlp5, QB corpus-lane build, wall 300 s) and the rehearsal pseudo-leg REHEARSAL-QC (I-25's committed health roster).  G6 has one
+# arm, so EVERY wall of the co-run sub-run is re-run alone ("every QB dnf_wall row among the G6 rows is re-run alone, box-lane
+# --exclusive, under the same wall"): the DIFF list must equal the sub-run's walls exactly (a wall left out: rc 2
+# WALLS-MISSING); the wall is the co-run's own (300 s).  The local BUDGET check counts this rerun root's MAPPING.txt only; G6's
+# cap of 60 over its kit exclusive re-runs AND these is `legs/journal_read.py budget --rows-reruns G6=<MAPPING.txt>` (EXEC M-3).
 set -uo pipefail
 legs=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); round=$(dirname "$legs"); self="$legs/wall_rerun.sh"; instr="$round/INSTRUMENTS.txt"
 SELF_REL=legs/wall_rerun.sh; BUDGET=60
@@ -43,7 +49,8 @@ corun=$(realpath "$corun"); prov() { sed -n "s/^$1=//p" "$corun/RUN.prov" | head
 [ "$(prov rerun)" = 0 ] && [ "$(prov width)" = 4 ] || refuse ARGS "co-run $corun is not a co-run sub-run (width $(prov width), rerun $(prov rerun))"
 run=$(prov run); bid=$(prov binary_id); prof=$(prov env_profile); cwall=$(prov timeout_s)
 [ -n "$wall" ] || wall=$cwall
-case "$leg" in G1-B) walls=3600 ;; REHEARSAL) walls=600 ;; P18) walls="1 3600" ;; *) refuse ARGS "leg $leg has no declared re-run (runcells2 legs at this blob: G1-B, P18, REHEARSAL)" ;; esac
+case "$leg" in G1-B) walls=3600 ;; REHEARSAL) walls=600 ;; P18) walls="1 3600" ;; G6|REHEARSAL-QC) walls=300 ;;
+  *) refuse ARGS "leg $leg has no declared re-run (runcells2 legs at this blob: G1-B, P18, REHEARSAL, G6, REHEARSAL-QC)" ;; esac
 case " $walls " in *" $wall "*) ;; *) refuse ARGS "wall $wall s is not a declared wall of leg $leg ($walls)" ;; esac
 [ "$leg" = P18 ] || [ "$wall" = "$cwall" ] || refuse ARGS "a $leg re-run uses the co-run's own wall $cwall s (D-8), not $wall"
 
@@ -63,6 +70,13 @@ for t in "${dl[@]}"; do
   ! grep -qx CELL_END "$corun/$t.row" 2>/dev/null || refuse NOT-A-WALL "$t.row has CELL_END: it reached a status"
   grep -qE "^ *[0-9.]+s done $t rc=124\$" "$corun/runcells2.log" || refuse NOT-A-WALL "$t has no timeout record in $corun/runcells2.log (a crash, not a wall)"
 done
+# ---- G6 (r4-3.3): every wall of the co-run sub-run is in the list (one arm: no NOT-REACHED; every wall is re-run)
+if [ "$leg" = G6 ] || [ "$leg" = REHEARSAL-QC ]; then
+  allw=$(sed -nE 's/^ *[0-9.]+s done (.+) rc=124$/\1/p' "$corun/runcells2.log" | while read -r t; do grep -qx CELL_END "$corun/$t.row" 2>/dev/null || echo "$t"; done | sort -u)
+  miss=$(comm -23 <(printf '%s\n' "$allw" | grep .) <(printf '%s\n' "${dl[@]}" | sort -u) | head -3 | paste -sd, -)
+  [ -z "$miss" ] || refuse WALLS-MISSING "leg $leg re-runs EVERY wall of $corun (r4-3.3); not listed: $miss"
+  echo "G6-WALLS $(printf '%s\n' "$allw" | grep -c .) walls in $corun, all listed"
+fi
 # ---- BUDGET (D-8: at most 60 solo re-runs per leg; the recorded ones count)
 mkdir -p "$rr"; map="$rr/MAPPING.txt"; touch "$map"
 done_n=$(grep -cP "\tleg=$leg\t" "$map" || true); done_n=${done_n:-0}
