@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Rehearsal of legs/ready_check.py (precondition READY; settler ruling C803 L0-2, L0-5): a positive control and ONE fault per
-item, each fault required to fail exactly its own item.  Synthetic, never evidence.
+item, each fault required to fail exactly its own item; C807 L0-11 adds A-1 record faults (each must fail A1 only) and C807
+L0-10 the --verify-record cases.  Synthetic, never evidence.
 
     rehearse_ready.py <round.toml> <scratch-dir>
 
@@ -12,7 +13,8 @@ OLD_BINARIES_SHA (a reference BINARIES.json written from the fixture's synthetic
 REHEARSAL item reads a scratch copy of this round directory (round.toml, INSTRUMENTS.txt, the legs/*.py instruments, the
 REHEARSE record) with a synthetic KIT-LEGS.txt naming each required instrument at its live blob with a stub evidence file;
 the rehearse record's config_sha256 must equal the live round's (the record is the committed one).  The runner log is a
-synthetic text with an A-1 line before each leg's first SLICE-START.
+synthetic text with an A-1 line before each leg's first SLICE-START, and A1.jsonl holds one synthetic A-1 record per leg in
+legs/run_l0.sh's format (C807 L0-11), each linked from its log line by record_sha256.
 
   p0     positive control: rc 0, counts legs_complete=4, rehearsals_checked>0; the document parses as the kit's
          hvb-external/1 and is accepted by `hvb precondition record` semantics (store.precondition.parse_source + nonvac_ok).
@@ -24,6 +26,24 @@ synthetic text with an A-1 line before each leg's first SLICE-START.
   f-att  a directory legs/EA.attempt-1 beside EA (an archived --new-attempt)           -> FAIL ATTEMPTS only
   f-err  a Q0 uid of EA rewritten on disk to pool-error -> solo-error (final error); the loader's earlier accepted load is
          kept, as in journal_read case j6b                                              -> FAIL ERRORS only
+  C807 L0-11 (A-1 evidence), each -> FAIL A1 only:
+  f-a1-fail   CERT's record is a failed git diff (ok false, rc diff 128, no names)
+  f-a1-sha    EAN's origin_m8 is a short sha
+  f-a1-none   no record for EA
+  f-a1-dup    two records for EAN
+  f-a1-forb   CERT-QB's names list src/x.cpp although ok is true
+  f-a1-empty  EA's names are empty against a moved origin/m8 (ok true)
+  f-a1-dig    EAN's names_sha256 does not match its names
+  C807 L0-10 (ready_check.py --verify-record; verify_doc against the fixture's round id and config and the live checker blob):
+  v0     p0's source, mode identity and mode full: no problem; recorded by the kit (store.precondition.record) into a scratch
+         store, the RECORD in mode full: no problem
+  v-rid / v-cfg / v-blob / v-legs / v-reh   p0's source with ONE of round_id, config_sha256, checker_blob, legs_complete (3),
+         rehearsals_checked (6) changed: exactly one problem in mode full (the two counts: none in mode identity)
+  v-forge  a minimal fabricated hvb-external/1 (rc 0, legs_complete 1, rehearsals_checked 1, no values) is ACCEPTED by the kit
+         recorder (passed=True: the recorder ignores values, the kit rider) and REFUSED by --verify-record mode full
+  v-cli  the CLI on the kit record of v0 against the live round.toml (the fixture's round id and config_sha256 equal the
+         live ones: config_sha256 hashes the round model, not the corpora) -> rc 0; with a wrong --want-config -> rc 1 and
+         exactly one VERIFY FAIL line
 """
 from __future__ import annotations
 
@@ -152,20 +172,46 @@ def main() -> int:
     # runner log
     log = SCRATCH / "run_l0.log"
 
+    a1j = SCRATCH / "A1.jsonl"
+    BASE = rc_mod.QB_SHA
+    MOVED = "b9b6fffc8a3ee238f8c81c30f41e33e3abea8130"
+
+    def a1rec(leg, **kw):
+        names = kw.pop("names", ["CLAUDE.md"])
+        r = {"type": "A-1", "leg": leg, "utc": "2026-12-04T00:00:00.000000Z", "base": BASE, "origin_m8": MOVED,
+             "rc": {"fetch": 0, "rev_parse": 0, "diff": 0}, "names": names,
+             "names_sha256": hashlib.sha256("".join(n + "\n" for n in names).encode()).hexdigest(), "ok": True, "why": ""}
+        r.update(kw)
+        return json.dumps(r, sort_keys=True, separators=(",", ":"))
+
+    A1MOD: dict = {}
+
     def write_log(cert_a1_late=False):
-        out = []
+        out, recs = [], []
         for i, leg in enumerate(("EA", "EAN", "CERT-QB", "CERT")):
-            a1 = f"A-1 {leg} origin/m8=b9b6fffc8 names: CLAUDE.md"
-            sl = f"SLICE-START {i + 1} leg={leg} tier=corun 2026-12-04T00:00:00Z"
-            out += [sl, a1] if (cert_a1_late and leg == "CERT") else [a1, sl]
+            mods = A1MOD.get(leg, [{}])
+            sl = f"SLICE-START {i + 1} leg={leg} tier=corun 2026-12-04T00:00:01Z"
+            a1s = []
+            for m in mods:
+                if m is None:
+                    continue
+                m = dict(m)
+                if cert_a1_late and leg == "CERT":
+                    m["utc"] = "2026-12-04T00:00:02.000000Z"
+                rec = a1rec(leg, **m)
+                recs.append(rec)
+                rs = hashlib.sha256((rec + "\n").encode()).hexdigest()
+                a1s.append(f"A-1 {leg} origin/m8={json.loads(rec)['origin_m8']} ok=true record_sha256={rs} rc=fetch:0,rev_parse:0,diff:0 names: CLAUDE.md")
+            out += ([sl] + a1s) if (cert_a1_late and leg == "CERT") else (a1s + [sl])
         log.write_text("\n".join(out) + "\n")
+        a1j.write_text("".join(r + "\n" for r in recs))
 
     def run_ready(tag):
         write_log()
         out = SCRATCH / f"ready-{tag}.json"
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = rc_mod.main(["ready_check.py", str(sround), "--out", str(out), "--runner-log", str(log)])
+            code = rc_mod.main(["ready_check.py", str(sround), "--out", str(out), "--runner-log", str(log), "--a1-records", str(a1j)])
         text = buf.getvalue()
         failed = sorted({ln.split()[1] for ln in text.splitlines() if ln.startswith("FAIL ")})
         return code, failed, text, out
@@ -184,7 +230,7 @@ def main() -> int:
         out = SCRATCH / "ready-f-a1.json"
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf):
-            code = rc_mod.main(["ready_check.py", str(sround), "--out", str(out), "--runner-log", str(log)])
+            code = rc_mod.main(["ready_check.py", str(sround), "--out", str(out), "--runner-log", str(log), "--a1-records", str(a1j)])
         text = buf.getvalue()
         return code, sorted({ln.split()[1] for ln in text.splitlines() if ln.startswith("FAIL ")}), text, out
 
@@ -248,6 +294,93 @@ def main() -> int:
         faults.unlock(st.root)
         jp.write_bytes(jgood)
     case("f-err", "a final reproduced error on disk -> FAIL ERRORS only", lambda: expect_only("f-err", "ERRORS", err_set, err_reset))
+
+    # ---------------------------------------------------------------- C807 L0-11: A-1 evidence faults (FAIL A1 only)
+    def a1case(cid, desc, mods):
+        def setup():
+            A1MOD.clear()
+            A1MOD.update(mods)
+
+        def teardown():
+            A1MOD.clear()
+        case(cid, desc + " -> FAIL A1 only", lambda: expect_only(cid, "A1", setup, teardown))
+    a1case("f-a1-fail", "CERT: a failed git diff (ok false, rc diff 128, no names)",
+           {"CERT": [{"ok": False, "rc": {"fetch": 0, "rev_parse": 0, "diff": 128}, "names": [], "why": "git diff rc=128"}]})
+    a1case("f-a1-sha", "EAN: origin_m8 a short sha", {"EAN": [{"origin_m8": "b9b6fffc8"}]})
+    a1case("f-a1-none", "no record for EA", {"EA": [None]})
+    a1case("f-a1-dup", "two records for EAN", {"EAN": [{}, {"utc": "2026-12-04T00:00:00.500000Z"}]})
+    a1case("f-a1-forb", "CERT-QB: names list src/x.cpp although ok is true", {"CERT-QB": [{"names": ["CLAUDE.md", "src/x.cpp"]}]})
+    a1case("f-a1-empty", "EA: empty names against a moved origin/m8 (ok true)", {"EA": [{"names": []}]})
+    a1case("f-a1-dig", "EAN: names_sha256 does not match its names", {"EAN": [{"names_sha256": "0" * 64}]})
+
+    # ---------------------------------------------------------------- C807 L0-10: --verify-record
+    from hvb.store import precondition as pc
+    code0, failed0, _t, src0 = run_ready("v0src")
+    sb = src0.read_bytes()
+    rid, cfg = st.lr.round.round.id, st.lr.config_sha256
+    blob = rc_mod.git_blob(Path(rc_mod.__file__).resolve().read_bytes())
+    kitinfo = {"version": "1.0.0", "tree": rc_mod.KIT_TREE}
+
+    def rec_into(tag, data):
+        sroot = SCRATCH / "verify-stores" / tag
+        if sroot.exists():
+            shutil.rmtree(sroot)
+        sroot.mkdir(parents=True)
+        f = SCRATCH / f"verify-{tag}.source.json"
+        f.write_bytes(data)
+        path, rec, _w = pc.record(st.lr, "READY", f, sroot, kit=kitinfo, utc="2026-12-04T00:00:00Z")
+        return path, rec
+
+    def v0():
+        a = rc_mod.verify_doc(sb, "identity", rid, cfg, blob)
+        b = rc_mod.verify_doc(sb, "full", rid, cfg, blob)
+        path, rec = rec_into("v0", sb)
+        c = rc_mod.verify_doc(path.read_bytes(), "full", rid, cfg, blob)
+        ok = code0 == 0 and not failed0 and not a and not b and not c and rec.passed
+        return ok, f"ready rc={code0} identity={a} full={b} record_full={c} record_passed={rec.passed} checker_blob={blob}"
+    case("v0", "p0's source (identity, full) and its kit record (full) verify clean", v0)
+
+    def tamper(fn):
+        d = json.loads(sb)
+        fn(d)
+        return json.dumps(d, sort_keys=True, indent=1).encode()
+
+    def vcase(cid, desc, fn, n_identity):
+        def run():
+            t = tamper(fn)
+            full = rc_mod.verify_doc(t, "full", rid, cfg, blob)
+            ident = rc_mod.verify_doc(t, "identity", rid, cfg, blob)
+            return len(full) == 1 and len(ident) == n_identity, f"full={full} identity={ident}"
+        case(cid, desc, run)
+    vcase("v-rid", "values.round_id of another round -> one problem", lambda d: d["values"].update(round_id="2026-12-qpd-x"), 1)
+    vcase("v-cfg", "values.config_sha256 another config -> one problem", lambda d: d["values"].update(config_sha256="0" * 64), 1)
+    vcase("v-blob", "values.checker_blob another checker -> one problem", lambda d: d["values"].update(checker_blob="1" * 40), 1)
+    vcase("v-legs", "counts.legs_complete 3 -> one problem (full only)", lambda d: d["counts"].update(legs_complete=3), 0)
+    vcase("v-reh", "counts.rehearsals_checked 6 -> one problem (full only)", lambda d: d["counts"].update(rehearsals_checked=6), 0)
+
+    def vforge():
+        forged = json.dumps({"format": "hvb-external/1", "rc": 0, "counts": {"legs_complete": 1, "rehearsals_checked": 1}}).encode()
+        path, rec = rec_into("forge", forged)
+        probs = rc_mod.verify_doc(path.read_bytes(), "full", rid, cfg, blob)
+        return rec.passed and len(probs) > 0, f"kit record passed={rec.passed} (the recorder ignores values) verify_full={probs}"
+    case("v-forge", "a fabricated minimal source: accepted by the kit recorder, refused by --verify-record", vforge)
+
+    def cli(record, want_cfg):
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            code = rc_mod.main(["ready_check.py", str(ROUND), "--verify-record", str(record), "--verify-mode", "full",
+                                "--want-config", want_cfg, "--want-blob", blob])
+        return code, buf.getvalue()
+
+    def vcli():
+        path, _rec = rec_into("cli", sb)
+        same = st.lr.config_sha256 == live.config_sha256 and st.lr.round.round.id == live.round.round.id
+        c1, t1 = cli(path, live.config_sha256)
+        c2, t2 = cli(path, "0" * 64)
+        f2 = [l for l in t2.splitlines() if l.startswith("VERIFY FAIL")]
+        ok = same and c1 == 0 and "VERIFY ok" in t1 and c2 == 1 and len(f2) == 1 and "--want-config" in f2[0]
+        return ok, f"fixture config == live: {same}; live want-config rc={c1}; wrong want-config rc={c2} fails={f2}"
+    case("v-cli", "the CLI: the kit record vs the live round -> rc 0; a wrong --want-config -> rc 1, one line", vcli)
 
     n = sum(R)
     rc = 0 if n == len(R) else 1

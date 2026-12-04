@@ -1,6 +1,6 @@
 # DECLARATION-QPD-L0: the landing check for the options-off QPD commit
 
-> **Status: DRAFT, 2026-12-04 (settler rulings C800, C802, C803, C804).** No row exists and none is produced under this
+> **Status: DRAFT, 2026-12-04 (settler rulings C800, C802, C803, C804, C807).** No row exists and none is produced under this
 > draft. It cites the terminated round's frozen text rather than restating it: DECLARATION-QPD.md (DECL),
 > DECLARATION-QPD-EXEC.md (EXEC), and round.toml at 67b462a3a (Xtoml), all in `docs/notes/data/2026-11-m8-qpd/`. The closure
 > is recorded in CLOSE-QPD-X.md there. Nothing here reads that round's store, rows or verdicts.
@@ -80,7 +80,13 @@
   - A non-zero value is DECL D-12 rule 2 and a STOP.
 - **READY (new precondition; C803 L0-2, L0-5).** Kind `external`, recorded by `hvb precondition record round.toml READY`
   from the source JSON of the pinned round-local `legs/ready_check.py`. It is true only if ALL hold:
-  1. A-1 passed before the first row of each of EA, EAN, CERT-QB and CERT (read from the runner log);
+  1. A-1 passed before the first row of each of EA, EAN, CERT-QB and CERT (C807 L0-11). The runner appends one structured
+     record per leg to `A1.jsonl` in its state directory: the 40-hex origin/m8 sha, the return codes of `git fetch`,
+     `git rev-parse` and `git diff` (each tested separately), the diff name list and its sha256, an ok flag, and the UTC time.
+     READY requires exactly one record per leg. Each record must have ok true and all three return codes 0, a 40-hex sha, a
+     name list that hashes to the recorded digest and passes the forbidden-path test, and a time no later than that leg's
+     first `SLICE-START`. The runner log's A-1 line must name the record's sha256 before that slice. An empty name list is
+     accepted only when origin/m8 is the base itself. An absent, empty or failed A-1 fails READY;
   2. the store's BINARIES.json is byte-equal, entry by entry, to 2026-12-qpd-x's for QB and Q0;
   3. the rehearsal records are present at their pins with rc 0: the `hvb rehearse` wrapper record of the live config, and a
      REHEARSED line at the live blob for each of rehearse_l0.py, corun_nr.py, journal_read.py, freeze_write.py,
@@ -91,6 +97,17 @@
   7. `journal_read.py errors` returns rc 0.
 
   READY is rehearsed with a positive control and one fault per item (`legs/rehearsal/ready/`, synthetic, never evidence).
+- **READY is bound to this round and to the pinned checker (C807 L0-10).** The source JSON carries `round_id`,
+  `config_sha256` (the kit loader's), `checker_blob` (the git blob of `ready_check.py` as run) and the counts `legs_complete`
+  and `rehearsals_checked`.
+  - The kit recorder itself ignores `values`: it validates only the format, rc and the non-vacuity counts. A source from
+    another round, or a fabricated minimal one, would record as true (rehearsal case v-forge). This is a kit rider.
+  - The binding is therefore checked by the runner, with `ready_check.py --verify-record`. Step 13 produces the source fresh
+    and checks its identity (round id, live config sha, checker blob = the INSTRUMENTS.txt pin) before recording it.
+  - Immediately before decide (step 15), the runner re-verifies the RECORDED READY (`preconditions/READY.json` and its cited
+    source): round id, the live config sha, the pinned checker blob, `legs_complete` == 4 and `rehearsals_checked` == 7.
+    Any mismatch is a STOP. A READY false by count therefore STOPs at this check, before decide; a READY false with exact
+    counts STOPs in decide (row L1).
 - **`--new-attempt` is forbidden** (C803 L0-5). The runner never passes it; any need for it is a settler STOP; READY item 6
   rejects any prior attempt.
 - **The `[exclude]` cells** are carried verbatim (Xtoml:134-136).
@@ -114,6 +131,8 @@
 ## 5 Rules carried unchanged (cited, not restated)
 
 - **A-1** base-pin check before the first row of each leg: EXEC:55-85. It is bound into the decision through READY item 1.
+  The runner tests `git fetch`, `git rev-parse` and `git diff` separately; any failure, or a forbidden path, is a STOP and
+  leaves a record with ok false (C807 L0-11).
 - **Walls.**
   - Pool-phase wall rule and classes: EXEC M-2, EXEC:343-455.
   - D-8 itself: DECL:911-924. A both-arm co-run wall is NOT-REACHED; a one-arm wall is re-run alone by the kit's
@@ -208,9 +227,23 @@ attempted, completed and walled in that hold, per-problem elapsed (informational
 It resumes (`run_l0.sh --continue`) only after the settler has taken the projection to the owner. Co-run slices hold a box
 lane and are never quoted as timings.
 
+The pause cannot be consumed without its report (C807 L0-13). The projection step's exit status (the whole pipeline) is
+checked BEFORE the first-exclusive marker and the pause state are written. If it fails, the runner enters FAILED and the
+pause stays pending. After `--clear-failed`, the next run reports that same hold first, before any new slice, and then
+pauses.
+
 ## 8 Run order (after the freeze; nothing below has run)
 
 `legs/run_l0.sh` executes steps 2-4 and 7-15 exactly as written here (state in `$HVB_DATA/tmp/qpd-l0/run/`; resumable).
+
+- **Every STOP is terminal (C807 L0-12).** It writes state FAILED with the interrupted state and the reason. `--continue`
+  and a fresh start refuse FAILED. It is cleared only by `run_l0.sh --clear-failed "<settler ruling id>"`, which logs the id
+  (`CLEAR-FAILED ruling=…`) and restores the interrupted state; `--continue` then resumes. No other path continues past a
+  declared failure.
+- **Plan discovery (C807 L0-12).** A certificate leg is planned at run time, so its first slice runs before its plan exists.
+  That slice may be a zero-attempt plan-discovery slice (rc 5, attempts 0), for example when every task inherits the
+  exclusive tier. The tiers are then recomputed from the plan. Any other zero-attempt slice with work pending is a STOP.
+
 Notation: run from the worktree root; `RT` = `docs/notes/data/2026-12-m8-qpd-l0/round.toml`; `hvb` =
 `env PYTHONPATH=$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1 $HVB_DATA/venvs/kit-p5/bin/python -m hvb`; `py` = the same interpreter
 and PYTHONPATH running a round-local script; `LANE` = `~/.local/bin/box-lane -- setsid -w`; `EXCL` =
@@ -231,9 +264,9 @@ and PYTHONPATH running a round-local script; `LANE` = `~/.local/bin/box-lane -- 
 | 10 | `hvb verify RT --leg EA` and `hvb verify RT --leg EAN` (ERRCOUNT exception=0, harness_error=0; rows 8,568 and 276); `py legs/journal_read.py walls RT --legs EA,EAN`; `py legs/journal_read.py errors RT --legs EA,EAN`; `py legs/journal_read.py budget RT --legs EA,EAN` | 0, 0, 0, 0 (errors rc 1 = a reproduced co-run error: STOP), 0 (budget rc 1 = STOP 9) |
 | 11 | CERT-QB: A-1, then `LANE hvb run RT --leg CERT-QB --tier corun` while co-run tasks are pending and `EXCL hvb run RT --leg CERT-QB --tier exclusive --slice-minutes 70` while exclusive tasks are pending; then `py legs/corun_nr.py RT --out OUT/v2qb --condition V2-QB` and read the filtered V2-QB verdict. A false certificate (verdict rc 1) or a refusal (rc 2/3) is a STOP here, before CERT | 5 / 0 as step 8; 0; verdict rc 0 |
 | 12 | CERT: A-1, then the same two commands with `--leg CERT` | 5 / 0 as step 8 |
-| 13 | `py legs/ready_check.py RT --out OUT/READY.source.json --runner-log $HVB_DATA/tmp/qpd-l0/run/run_l0.log` (rc 1 = READY false: recorded as is, the decision then STOPs on it), then `hvb precondition record RT READY --from OUT/READY.source.json` | 0 or 1; 0 |
+| 13 | `py legs/ready_check.py RT --out OUT/READY.source.json --runner-log $HVB_DATA/tmp/qpd-l0/run/run_l0.log --a1-records $HVB_DATA/tmp/qpd-l0/run/A1.jsonl`, produced fresh (rc 1 = READY false: recorded as is); `py legs/ready_check.py RT --verify-record OUT/READY.source.json --verify-mode identity --want-config <kit loader's config_sha256> --want-blob <INSTRUMENTS.txt pin of legs/ready_check.py>`; then `hvb precondition record RT READY --from OUT/READY.source.json` | 0 or 1; 0; 0 |
 | 14 | `py legs/corun_nr.py RT --out OUT --all` | 0 |
-| 15 | `hvb decide RT OUT/filtered/*.verdict.json` | 0, printing exactly one of `SHIP-CAP [L2]`, `NOTHING [L3]`, `STOP … [L1]`; any other rc is a decide refusal: STOP |
+| 15 | `py legs/ready_check.py RT --verify-record $HVB_DATA/stores/2026-12-qpd-l0/preconditions/READY.json --verify-mode full --want-config … --want-blob …` (any mismatch: STOP), then `hvb decide RT OUT/filtered/*.verdict.json` | 0; 0, the output holding exactly one `ROW L<n> when '…'` line and one `DECISION <token>` line, paired as `ROW L2` / `DECISION SHIP-CAP`, `ROW L3` / `DECISION NOTHING` or `ROW L1` / `DECISION STOP <first false>` (the runner greps both, C807 L0-14); any other rc or pairing is a STOP |
 | 16 | Only after SHIP-CAP: the LAND round (EXEC M-15 order), I-27 if m8 moved, then CI | as EXEC M-15 |
 
 `--new-attempt` appears nowhere in this order and is never passed.
@@ -248,6 +281,7 @@ and PYTHONPATH running a round-local script; `LANE` = `~/.local/bin/box-lane -- 
 - **C802 Q4.** ZC reads every member: decided. The shared EA+EAN walls cap of 60 stays: decided.
 - **C803.** The external review's findings 1-9, dispositions in section 10.
 - **C804.** ZC-Q0 split into ZC-Q0-EA and ZC-Q0-EAN, both in NOSTOP (section 4).
+- **C807.** The scoped re-review's findings 1-5, rulings L0-10 .. L0-14 (section 10).
 
 ## 10 Review
 
@@ -265,3 +299,16 @@ External review of 74b5fd1cf (NOT READY); dispositions by ruling C803, plus one 
 | 8 | byte-equal blocks do not imply an equal execution context | Reworded: frozen condition definitions on overlapping cell identities; the context differences listed (section 4) |
 | 9 | "only behaviour change is the cap" too broad | "The only algorithmic outcome change found is the cap"; the trace object and the 14 counter-dump fields listed separately (section 6.1) |
 | R | (rehearsal, not the review) ZC-Q0 over EA+EAN is refused STATS-MEMBERS (different member sets): a certain STOP | Split into ZC-Q0-EA and ZC-Q0-EAN (C804); rehearsal cases z1-z3 check every condition's member sets and both ZC conditions |
+
+Scoped re-review of b4919342b (NOT READY); dispositions by ruling C807. Prior findings 1 and 4-9 were CLOSED there, and 2-3
+were PARTIALLY closed pending the findings below.
+
+| # | finding | disposition |
+|---|---|---|
+| 1 | READY is not bound to the pinned checker or the target round (the kit recorder ignores `values`) | L0-10. The source carries round_id, config_sha256, checker_blob and the counts. The runner produces it fresh and checks its identity before recording, and re-verifies the RECORDED READY immediately before decide (exact counts 4 and 7); a mismatch is a STOP. The kit's indifference to `values` is a kit rider. Rehearsal: `legs/rehearsal/ready/` cases v0, v-rid, v-cfg, v-blob, v-legs, v-reh, v-forge, v-cli; `legs/rehearsal/runner/` cases ready-ok, ready-counts, ready-blob |
+| 2 | A-1 can pass with its comparison never completed (unchecked `git diff` / `git rev-parse`) | L0-11. The three git commands are tested separately, and each leg gets one structured record that READY validates (section 4, item 1). Rehearsal: runner cases a1-fetch, a1-revparse, a1-diff, a1-forb, a1-ok; READY cases f-a1-fail, f-a1-sha, f-a1-none, f-a1-dup, f-a1-forb, f-a1-empty, f-a1-dig (each fails A1 only) |
+| 3 | a valid zero-attempt certificate plan is treated as a STOP, and `--continue` runs past a declared failure | L0-12. A plan-discovery first slice is allowed for the certificate legs and the tiers are recomputed after it. `die` writes a terminal FAILED that only `--clear-failed "<ruling id>"` clears. Runner cases disc-excl, disc-zero, disc-noplan, disc-ea, failed |
+| 4 | the projection pause can be consumed without its report | L0-13. The projection status is checked before the marker and the pause state; on failure FAILED, the pause stays pending and is re-reported first on resume. Runner cases proj-fail, proj-resume, proj-next |
+| 5 | (nit) the declared decide output format is not the kit's | L0-14. Section 8 step 15 describes the `ROW …` and `DECISION …` lines, and the runner checks that exactly one of each is present and correctly paired. Runner cases decide-l1/l2/l3, decide-mismatch, decide-two, decide-oldform |
+
+The review cap is reached: there is no further external re-review. The settler verifies these dispositions.
