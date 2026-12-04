@@ -159,7 +159,14 @@
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged;
 #              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
-#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 0d742596213db83bfdd0af74b9f93ee46de13651 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | bc44e56b1fd80142de4f6d399219c8160779e7da legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#              C768 task 3 RE-PIN (was 0d742596213db83bfdd0af74b9f93ee46de13651, never used on a row): the kit-leg table for G6 also
+#              checks G6's runcells2 and gate instruments -- legs/runcells_qpd.sh, legs/wall_rerun.sh, legs/g6_run.sh,
+#              legs/g6_input_check.py, legs/stabe_r4.py, tools/power.py -- each leg-scoped R-SELF (the line covering G6), committed at
+#              HEAD, and a REHEARSED PASS line in legs/rehearsal/KIT-LEGS.txt (the same three checks as the other kit-leg
+#              instruments); the runcells2 table's HARNESS comment now names nlp5_lane_check.py's HARNESS-SPLIT control.  Every
+#              other line unchanged in text.  Rehearsal: REHEARSAL-PENDING-T3.
+#              At 0d742596 (C763 task 3 RE-PIN):
 #              C763 task 3 RE-PIN (was 47423f0e6a37db7add592774a003d56fc5626ed6, never used on a row; its text and evidence follow):
 #              ADDS table (3), the runcells2 table for H5R and LANE-NLP5 (instruments with leg-scoped R-SELF + REHEARSED lines in
 #              legs/rehearsal/RUNCELLS-LEGS.txt, committed data/closure, corpus-lane QB record (+ i19 QB declare line for LANE-NLP5),

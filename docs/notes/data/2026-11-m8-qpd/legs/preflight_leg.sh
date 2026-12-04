@@ -15,7 +15,9 @@
 #      - the round-local instruments the leg calls or is read by (freeze_check.py, holdout_check.py, qpdcore.py; journal_read.py
 #        and corun_nr.py where their leg set holds the declared leg): leg-scoped R-SELF (legs/qpdcore.py rself), committed at
 #        HEAD, and a `REHEARSED <path> <blob> <evidence> <sha256> PASS` line in legs/rehearsal/KIT-LEGS.txt (committed; the
-#        evidence committed and hashing to the sha256);
+#        evidence committed and hashing to the sha256); for G6 also G6's runcells2 and gate instruments (settler ruling
+#        C768-5): legs/runcells_qpd.sh (I-25, G6 nlp5 table), legs/wall_rerun.sh (I-21, G6 scope), legs/g6_run.sh,
+#        legs/g6_input_check.py, legs/stabe_r4.py (M-4, I-18) and tools/power.py (I-18, frozen), each with the same three checks;
 #      - BINARIES: the store's BINARIES.json hashes to INSTRUMENTS.txt's KIT-BINARIES line (EXEC M-1); every arm the leg plans
 #        has an entry (none: REFUSE, rc 2 PIN-INPUT) whose build record names the same build_id, the round's [build] lanes_tree
 #        as lane_src, and a lane binary on disk hashing to lane_sha256;
@@ -45,7 +47,7 @@
 #        build_id 3eabb21723212e26 and the round's lanes_tree; the lane binary re-hashing); for LANE-NLP5 also the i19 QB
 #        declare line of legs/lbuild/BINARIES-extra.txt (count 0 or > 1: REFUSE, rc 2 PIN-INPUT; the lane binary re-hashing);
 #      - HARNESS: the corpus harness at e80654847 (I-25's EXEC tables, I-26); for LANE-NLP5 also the i19 checkout at 56fa03f
-#        (nlp5_lane_check.py calls I-26 and the R-MEASURE re-derivation there);
+#        (nlp5_lane_check.py's HARNESS-SPLIT control reads its sets/ and schema/ trees; I-26 and R-MEASURE read the corpus harness);
 #      - DECODED: every file the kit manifest ($HVB_DATA/decoded/cutest.MANIFEST.sha256, hashing to KIT-DECODED) lists for the
 #        leg's problems equals the corpus harness's .scratch/h3/decoded copy (runcells2 runs there);
 #      - HOLDOUT: I-26 (--leg <leg>, the corpus harness) over the leg's roster (H5R: the x101 lines of tools/tasks_nlp5_x.tsv);
@@ -160,6 +162,8 @@ else fail TRIPLE "rehearse record '$t_reh' missing, uncommitted, not hashing to 
 KINSTR="legs/freeze_check.py legs/holdout_check.py legs/qpdcore.py"
 case "$rleg" in H5|G6|E-R|E-A|N0|STAB|COMP) KINSTR="$KINSTR legs/journal_read.py" ;; esac
 case "$rleg" in E-R|E-A|N0|STAB|COMP) KINSTR="$KINSTR legs/corun_nr.py" ;; esac
+# G6's runcells2 and gate instruments (C768-5): the NLP5 rows (I-25, I-21), the view, its check, the r4 list and power.py
+case "$rleg" in G6) KINSTR="$KINSTR legs/runcells_qpd.sh legs/wall_rerun.sh legs/g6_run.sh legs/g6_input_check.py legs/stabe_r4.py tools/power.py" ;; esac
 ev=legs/rehearsal/KIT-LEGS.txt; committed "$ev" || fail REHEARSAL "$ev missing or not committed"
 for f in $KINSTR; do
   committed "$f" || { fail INSTRUMENT "$f missing, or its working-tree blob differs from HEAD"; continue; }
