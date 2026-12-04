@@ -20,7 +20,7 @@ pack() { HVB_DATA=$REAL TMPDIR=$W "$PY" "$@"; }                                 
 hvb() { (cd "$SD/tmp" && HVB_DATA=$SD TMPDIR=$SD/tmp PYTHONPATH=$KIT "$PY" -m hvb "$@"); }
 readv() {  # readv COND OUTDIR: hvb read, then the verdict file's lines (the reader's messages live there, not on stdout)
   hvb read "${CD[@]}" "$RT" --condition "$1" --out "$2"; local rc=$?
-  "$PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); [print("VERDICT-LINE", l) for l in d.get("lines", [])]' "$2/$1.verdict.json"
+  "$PY" -I -c 'import json,sys; d=json.load(open(sys.argv[1])); [print("VERDICT-LINE", l) for l in d["verdict"]["lines"]]' "$2/$1.verdict.json"
   return $rc
 }
 case_() {  # case_ ID EXPECT_RC TOKEN_REGEX OUT_REGEX -- argv
