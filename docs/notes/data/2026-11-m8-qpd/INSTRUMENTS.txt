@@ -13,13 +13,18 @@
 # preflight_leg.sh, and g1b_read.py through qpdcore -- reproduce G1-B against G1-B's own stage-2 commit (ba62a0e01 /
 # cb18bc97b), whose INSTRUMENTS.txt is unchanged in git.
 #
-# KIT        tag kit-p5-qpd-f5a8437 (hven-bench, branch kit-p5, commit f5a8437ed823276dce699c231a950cca7f028af0; tag object 73b08802560527cdebf4a17c2f0b694d74b4bc62),
-#            version 1.0.0, KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474 (kit CI run 47054841115 green at f5a8437)
-#            read-only export: $HVB_DATA/kits/kit-p5-qpd-f5a8437/ (git archive of hvb corpora lanes sets pyproject.toml; KIT-TREE
-#            verified by hvb on every start).  Every `hvb` call of every leg runs from this export:
-#            HVB="<python> -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p5-qpd-f5a8437, <python> an interpreter holding the export's
-#            pyproject.toml dependencies (pydantic 2, numpy, scipy==1.18.1); used so far: $HVB_DATA/tmp/p5/venv/bin/python
-#            (3.13.12, scipy 1.18.1, numpy 2.5.5, pydantic 2.14.4).
+# KIT        hven-bench commit 1a1a0c1a93ec57d5a2fed7f5a782cc43cd5f291b (branch kit-p6b, PR #3, CI green; settler ruling C772 SAFE TO PIN; no tag),
+#            version 1.0.0, KIT-TREE d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+#            read-only export: $HVB_DATA/kits/kit-p6b-qpd-1a1a0c1/ (git archive of hvb corpora lanes sets pyproject.toml; KIT-TREE
+#            verified by hvb on every start; file manifest legs/kitpin/kit-p6b-export.sha256sum, sha256
+#            e277cd89aaa65c5254955c87c571fb8bc4303fee5ba9fc445ab0b07850768c87; procedure legs/kitpin/EXPORT.txt).  Every `hvb` call of every leg runs from this export:
+#            HVB="<python> -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1, <python> = the INTERPRETER PIN below.
+#            KIT RE-PIN 2026-12-03 (DECLARATION-QPD-EXEC-KITPIN.md, DRAFT for settler freeze; was tag kit-p5-qpd-f5a8437, hven-bench
+#            f5a8437ed823276dce699c231a950cca7f028af0, tag object 73b08802560527cdebf4a17c2f0b694d74b4bc62, kit CI run 47054841115,
+#            old KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474, export $HVB_DATA/kits/kit-p5-qpd-f5a8437 -- kept in place, cited by
+#            earlier evidence): the old kit's `hvb run` preflight crashed (KIT-BUG TypeError, int vs None budget_facts sort) on every
+#            leg mixing budgeted and unbudgeted sets.  pyproject.toml is byte-identical, so the interpreter pin stands.  round.toml is
+#            unchanged; config_sha256 b95e1df7... unchanged.
 #            INTERPRETER PIN (settler ruling 2026-12-03; binding for every leg from G1-B on): <python> =
 #              $HVB_DATA/venvs/kit-p5/bin/python  (venv of /home/ghecht/miniconda3/bin/python3.13, sha256
 #              d33179fcaa27470df0da34dc1c1067a4fa67921a6f4b53559d5e29ee31ea3d81), Python 3.13.12, created from the export's
@@ -31,7 +36,8 @@
 #              line before its first act and prints them on its STAMP line (the kit's own STAMP prints the version only).
 #              TMPDIR for every kit command: $HVB_DATA/tmp/<leg>. `hvb check` with this interpreter: rc 0
 #              (legs/interp/hvb-check-pinned.log). The earlier unpinned venv $HVB_DATA/tmp/p5/venv is retired.
-#            Builds (hvb build) run from a detached kit CHECKOUT at the same commit (an export holds no git objects), verified
+#            Builds (hvb build) run from a detached kit CHECKOUT at the same commit (an export holds no git objects; for 1a1a0c1 the
+#            clean hven-bench worktree .claude/worktrees/kit-p6b, legs/kitpin/hvb-build-p6b.log), verified
 #            against this KIT-TREE; lanes are built from [build] lanes_tree = 4319ab1512e2de6dbc385eb964be182f0af4eb70 (F1).
 #            RE-PIN 2026-12-03 (was tag kit-p3-qpd-8d91377, commit 8d91377edd18732c5e4b7a0ce6b3df3af975113a, KIT-TREE
 #            1773dabce5943d62288f8206ba77ffe3775b4215): kit-p5 carries the cache-provenance fixes; cache entries must be re-derived
@@ -117,7 +123,8 @@
 #   FREEZE (M-7, M-9) | fail-closed FREEZE check | 10fb953803a0f3cd65d2f7e056527db795596358 legs/freeze_check.py legs={H5,H5R,LANE-NLP5,G6,E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | committed b330d0e62;
 #              called by legs/preflight_leg.sh (kit-leg and runcells2 tables, owed); rehearsal as freeze_write.py (cases c0-c4: absent, config sha
 #              edited, kit tree edited, extra field; 12/12 PASS)
-#   LANE-NLP5 (A-6) | cross-lane comparator   | 5a5a62767b91e6d89e036b64a71120be4a05ad9b legs/nlp5_lane_check.py legs={LANE-NLP5} | C768 task 2 RE-PIN
+#   LANE-NLP5 (A-6) | cross-lane comparator   | a2b3706361e034cac72f9927b2f9eaa1d3cfa7d1 legs/nlp5_lane_check.py legs={LANE-NLP5} | KIT RE-PIN (KITPIN; was 5a5a62767b91e6d89e036b64a71120be4a05ad9b,
+#              never used on a row: the HVB_KIT default export path only; rehearsal rehearse_nlp5_lane run 5, see legs/rehearsal/RUNCELLS-LEGS.txt).  At 5a5a6276: C768 task 2 RE-PIN
 #              (was dbffe24d691978631cdea159f6fa4691f1fc3721, committed 867b7f8df, never used on a row; rulings C768-4b, 4c): (i) R-SELF in
 #              the house style before any input is read -- this file and the I-3 core, each against its one line covering LANE-NLP5
 #              (qpdcore.self_check); rc 2 R-SELF on a mismatch, a missing or an ambiguous line, and NO SOURCE.json is written;
@@ -159,7 +166,10 @@
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged;
 #              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
-#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | bc44e56b1fd80142de4f6d399219c8160779e7da legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | f0819552912173edb5d384d2ed9ffc6db73b2c6b legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#              KIT RE-PIN (KITPIN; was bc44e56b1fd80142de4f6d399219c8160779e7da, never used on a row): the two KITX lines name the export
+#              kit-p6b-qpd-1a1a0c1; every other line byte-identical.  Rehearsal: run_pfx.sh run 5 against the new KIT-LEG-TRIPLE -- PENDING
+#              (needs the committed hvb rehearse record of the new kit; the REHEARSED evidence of bc44e56b below does not cover this blob).
 #              C768 task 3 RE-PIN (was 0d742596213db83bfdd0af74b9f93ee46de13651, never used on a row): the kit-leg table for G6 also
 #              checks G6's runcells2 and gate instruments -- legs/runcells_qpd.sh, legs/wall_rerun.sh, legs/g6_run.sh,
 #              legs/g6_input_check.py, legs/stabe_r4.py, tools/power.py -- each leg-scoped R-SELF (the line covering G6), committed at
@@ -256,7 +266,8 @@
 #              substituted, VIEW-MANIFEST.tsv sha256 per derived file); `gate` = g6_input_check.py (rc != 0: STOP, no source) ->
 #              power.py 335aa1d6 on the corpus harness e80654847 -> hvb-external/1 (values.K, or rc 1 EXPLORATORY).  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
 #              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 -- see the g6_input_check line.
-#   G6 (M-4, I-18; C768 task 4) | G6 input check        | 3d39a9aceced38cfb9153d36fda55e895b85b1a8 legs/g6_input_check.py legs={G6} | NEW: R-SELF; (i) KIT-LOAD hvb verify
+#   G6 (M-4, I-18; C768 task 4) | G6 input check        | 44b092988612d98e1d410524d1434ac0da5982d9 legs/g6_input_check.py legs={G6} | KIT RE-PIN (KITPIN; was 3d39a9aceced38cfb9153d36fda55e895b85b1a8, never used on a row:
+#              kit_load's export path only; rehearsal rehearse_g6 run 2, see legs/rehearsal/KIT-LEGS.txt).  At 3d39a9ac: NEW: R-SELF; (i) KIT-LOAD hvb verify
 #              --leg G6; (ii) VIEW manifest + row-for-row kit-vs-view, COUNT 714 x 41, REL-CNT, VOID, WALL-NORERUN / class F;
 #              (iii) 205 NLP5 .row re-derived from the co-run sub-run + MAPPING.txt; (iv) stabe-cells-r4.txt sha256
 #              f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67.  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
@@ -282,8 +293,10 @@
 #              24f19fa29, unedited (DECLARATION-QPD I-18: frozen before any row, selftest only); run by legs/g6_run.sh gate with the
 #              corpus harness e80654847 (M-4).  Evidence: rehearse_g6-run1.log cases power-selftest (selftest ok) and pos-power
 #              (its load_rows reads a fixture view: 714 cells x 41 rows).  Listed so the kit-leg preflight can check it for G6 (C768-5).
-# KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186
-# KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1)
+# KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff rehearse=legs/rehearsal/hvb-rehearse-p6b.json rehearse_sha256=PENDING
+#   (KIT RE-PIN, KITPIN: was kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186;
+#   rehearse_sha256 is filled when the hvb rehearse of the new kit (legs/kitpin/run_rehearse_p6b.sh) is committed; until then every kit leg's TRIPLE check fails closed)
+# KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1; re-derived under kit-p6b: hvb build idempotent, unchanged, legs/kitpin/hvb-build-p6b.log)
 # KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)
 #
 # Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2

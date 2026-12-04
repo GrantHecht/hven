@@ -105,7 +105,7 @@ premise_check() {
 }
 if [ "$kitleg" = 1 ]; then
 # ---- the generic kit-leg table (EXEC M-9)
-KITX="$HVB_DATA/kits/kit-p5-qpd-f5a8437"; CHARNESS=/home/ghecht/Projects/hven-bench-qpc; CHARNESS_SHA=e80654847013a53f5d5676b03a495811e2cc2907
+KITX="$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1"; CHARNESS=/home/ghecht/Projects/hven-bench-qpc; CHARNESS_SHA=e80654847013a53f5d5676b03a495811e2cc2907
 rtoml="$round/round.toml"; repo_sub=$(git -C "$round" rev-parse --show-prefix); work=$(mktemp -d "${TMPDIR:-$HVB_DATA/tmp}/preflight.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 committed() { [ -f "$round/$1" ] && [ "$(git -C "$round" rev-parse "HEAD:$repo_sub$1" 2>/dev/null)" = "$(git hash-object "$round/$1")" ]; }
@@ -227,7 +227,7 @@ case "$leg" in G6|NUL|STAB)
 esac
 elif [ "$rcleg" = 1 ]; then
 # ---- the runcells2 table (H5R, LANE-NLP5; EXEC M-7, M-9, M-14, C763 task 3)
-KITX="$HVB_DATA/kits/kit-p5-qpd-f5a8437"; rtoml="$round/round.toml"; repo_sub=$(git -C "$round" rev-parse --show-prefix)
+KITX="$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1"; rtoml="$round/round.toml"; repo_sub=$(git -C "$round" rev-parse --show-prefix)
 CH=/home/ghecht/Projects/hven-bench-qpc; CH_SHA=e80654847013a53f5d5676b03a495811e2cc2907
 IH=/home/ghecht/Projects/hven-bench-qpdr-i19; IH_SHA=56fa03fdf40acb38275f0a46058ddbd2da925f0e
 work=$(mktemp -d "${TMPDIR:-$HVB_DATA/tmp}/preflight.XXXXXX"); trap 'rm -rf "$work"' EXIT

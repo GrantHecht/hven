@@ -83,7 +83,7 @@ def stabe_lines() -> list[list[str]]:
 
 # ------------------------------------------------------------------------------------------------ (i)
 def kit_load(hvb_data: str) -> None:
-    kit = os.path.join(hvb_data, "kits", "kit-p5-qpd-f5a8437")
+    kit = os.path.join(hvb_data, "kits", "kit-p6b-qpd-1a1a0c1")
     tmp = os.path.join(hvb_data, "tmp", "G6")
     os.makedirs(tmp, exist_ok=True)
     env = dict(os.environ, PYTHONPATH=kit, TMPDIR=tmp)

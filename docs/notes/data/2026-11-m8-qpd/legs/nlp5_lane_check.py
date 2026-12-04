@@ -51,7 +51,7 @@ LEGS = Path(__file__).resolve().parent
 sys.path.insert(0, str(LEGS))
 import qpdcore as qc                                  # noqa: E402
 
-KIT = os.environ.get("HVB_KIT", "/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437")
+KIT = os.environ.get("HVB_KIT", "/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1")
 BUILD_I19 = "41e9bd90f0a03ecf"
 BUILD_COR = "3eabb21723212e26"
 TASKS_NLP5 = LEGS.parent / "tools" / "tasks_nlp5_x.tsv"
