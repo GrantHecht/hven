@@ -4049,15 +4049,19 @@ void refuse_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep, 
 }
 
 struct EqualityRefresh {
-    bool split_changed = false; // the QP's equality block differs from the previous split's
-    bool inconsistent = false;  // two-iterate evidence of an inconsistency (the report names it)
+    bool split_changed = false;   // the QP's equality block differs from the previous split's
+    bool hand_off = false;        // two-iterate trigger fired: every row returns to the QPs
+    bool affine_evidence = false; // ... on a row the report names (not a negligible one)
 };
 
 // The per-major check at a new iterate: re-verify a reducing split when Je's
 // values moved, recompute when the check fails, then read the gaps and look for
 // two-iterate evidence of an inconsistent redundant row: the kInconsistent band at
 // two iterates that differ on a free column of the row's group, with the group's
-// Jacobian values byte-identical at both.
+// Jacobian values byte-identical at both. THE TRIGGER NEVER ENDS THE SOLVE (ruling
+// C783.2): it hands every row back to the QPs, and the elastic ladder and the
+// restoration certificate -- the solver's one infeasibility verdict -- decide. On a
+// non-negligible row the report names the evidence; on a negligible row it does not.
 EqualityRefresh refresh_equality_basis(EqualityBasisState &eb, SqpEqualityBasisReport &rep,
                                        const NlpEval &ev, const Vec &x, const Vec &lower,
                                        const Vec &upper, double feas_tol, Index major) {
@@ -4091,8 +4095,16 @@ EqualityRefresh refresh_equality_basis(EqualityBasisState &eb, SqpEqualityBasisR
         eb.suspect = true;
         const bool same_group = e.valid && e.group == gh &&
                                 e.bytes == eb.basis.group_bytes(ev.Je, static_cast<Index>(j));
-        if (same_group &&
-            differ_on(e.x, x, eb.basis.group_free_columns(ev.Je, static_cast<Index>(j)))) {
+        const std::vector<Index> free_cols =
+            same_group ? eb.basis.group_free_columns(ev.Je, static_cast<Index>(j))
+                       : std::vector<Index>();
+        if (same_group && differ_on(e.x, x, free_cols)) {
+            out.hand_off = true;
+            if (detail::equality_row_is_negligible(ev.Je, ev.ce, dropped[j], x, e.x, free_cols)) {
+                rep.negligible_row = dropped[j];
+                return out;
+            }
+            out.affine_evidence = true;
             rep.inconsistent_row = dropped[j];
             rep.inconsistent_gap = g;
             rep.inconsistent_support.clear();
@@ -4104,7 +4116,6 @@ EqualityRefresh refresh_equality_basis(EqualityBasisState &eb, SqpEqualityBasisR
             }
             rep.evidence_major_first = e.major;
             rep.evidence_major_second = major;
-            out.inconsistent = true;
             return out;
         }
         if (!same_group) {
@@ -8740,9 +8751,15 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (refresh.split_changed) {
             drop_row_coordinate_carries(st);
         }
-        if (refresh.inconsistent) {
-            push_history(mj.row);
-            return MajorOutcome::kFinishInconsistentEqualities;
+        if (refresh.hand_off) {
+            // Two-iterate evidence is not a certificate (ruling C783.2): every row goes
+            // back to the QPs from this major on, and the ladder and the restoration
+            // certificate decide. The notice is emitted on named evidence only.
+            if (refresh.affine_evidence && !is_restoration_sub_driver_) {
+                emit_note(MessageKind::kInconsistentEqualities, iter);
+            }
+            hand_off_equality_basis(st.eqb, st.out.equality_basis, seam.me());
+            drop_row_coordinate_carries(st);
         }
     }
     // THE CURVATURE SOURCE (M7 QN stage 3): every subproblem build below is the model's
@@ -10540,20 +10557,6 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                           : st.limit_exit != SolveStatus::kOptimal ? st.limit_exit
                                                                    : SolveStatus::kIterationLimit,
                           st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
-                          make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp,
-                                          st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
-                                          opts_.qp.primal_regularization, st.strategy.get(),
-                                          engine_->hot_state()),
-                          stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                     seam.upper()));
-        case MajorOutcome::kFinishInconsistentEqualities:
-            publish_stop_at(iter, StopReason::kInconsistentEqualities, std::string());
-            if (!is_restoration_sub_driver_) {
-                emit_note(MessageKind::kInconsistentEqualities, iter);
-            }
-            check_major_pushed_once(iter);
-            return finish(seam, std::move(st.out), SolveStatus::kInfeasible, st.x, st.lambda_e,
-                          st.lambda_i, mj.kkt, mj.row.f,
                           make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp,
                                           st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
                                           opts_.qp.primal_regularization, st.strategy.get(),

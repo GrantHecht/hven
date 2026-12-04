@@ -271,4 +271,29 @@ class EqualityRowSubsetModel final : public NlpModel {
     std::vector<Index> rows_;
 };
 
+/// A dropped row's gradient is NEGLIGIBLE when its linear reach over the scale of the motion is
+/// at most this fraction of the row's own value (equality_row_is_negligible).
+inline constexpr double kEqualityRowNegligibleReach = 1e-10;
+
+/// @brief NEGLIGIBLE ROWS ARE NOT EVIDENCE (ainf-fix, ruling C783.2). Byte-identical Jacobian
+/// values at two iterates suggest a group is affine only when the values say something: a row
+/// whose gradient vanishes (FLETCHER's two zero rows, stationary on a manifold the step
+/// preserves) or is negligible is the same at both readings whatever its curvature, so its
+/// persistent gap says nothing about affinity. True iff
+///
+///     sum_{i in free_cols, i in row r} |dc_r/dx_i| (|x_i| + |x_i - x'_i|)
+///         <= kEqualityRowNegligibleReach |c_r(x)|,
+///
+/// x' = @p x_first, the evidence's first reading (a mis-sized x_first contributes no motion):
+/// the change the row's linearization can produce over steps the size of the iterate and of the
+/// motion between the readings, against the row's own value. Invariant under a scaling of the
+/// row (both sides scale) and of any column (each |dc/dx_i| |x_i| term is); not under a
+/// translation of x, which the motion term keeps from hiding a column at x_i = 0. An
+/// identically zero row is negligible at any threshold; a row of value 0 is negligible only if
+/// its reach is 0 too.
+/// @param free_cols Sorted column indices the reach is taken over (the group's free columns).
+/// @throws std::invalid_argument if r is not a row of @p Je, or @p ce / @p x mis-sized.
+bool equality_row_is_negligible(const SpMatRM &Je, const Vec &ce, Index r, const Vec &x,
+                                const Vec &x_first, const std::vector<Index> &free_cols);
+
 } // namespace hven::detail

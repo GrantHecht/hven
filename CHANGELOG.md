@@ -50,6 +50,22 @@ programs are the reference for the new surface, and the full rename table is
   `hven::detail`, `warmstart/warm_start.h` and `drivers/json_lines_trace_sink.h`, and
   `IpmLinearOptions::accelerate_zero_tol` on every platform. Trace keys and strings are unchanged.
 
+## Unreleased — ainf-fix (false infeasibility verdicts in the SQP engine)
+
+- **The equality basis no longer ends a solve.** Before: when a dropped equality row's combination
+  gap read inconsistent at two iterates whose group Jacobian values were byte-identical, the SQP
+  solve ended `kInfeasible` with `StopReason::kInconsistentEqualities`, uncertified. Identically
+  zero rows (FLETCHER) passed that test trivially. After: the evidence is still reported
+  (`SqpEqualityBasisReport::inconsistent_row` and its fields, the `kInconsistentEqualities` notice),
+  but every row is handed back to the QPs (`handed_off`) and the elastic ladder and the restoration
+  certificate decide. A row whose gradient is negligible (`sum_i |dc/dx_i| (|x_i| + |dx_i|) <=
+  1e-10 |c|`, zero rows included) is not evidence: it is reported in the new
+  `SqpEqualityBasisReport::negligible_row`, never in `inconsistent_row`, and hands the rows back
+  without the notice. `StopReason::kInconsistentEqualities` is kept (value and name) and no engine
+  produces it; the internal `MajorOutcome::kFinishInconsistentEqualities` is gone. Re-derived pins:
+  `EqualityBasisModes.F2*` (x6) and `SqpSolverCertifiedFallback.E1*` now read the restoration's
+  certified `kInfeasible`.
+
 ## Unreleased — M8 TR-S1 (the trace prints what the tolerances test)
 
 - **Scaled measures in the trace; no legend.** Before: the console `stat feas comp` columns and the

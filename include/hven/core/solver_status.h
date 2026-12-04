@@ -180,7 +180,9 @@ enum class StopReason {
     /// minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
     /// The equality constraints were judged inconsistent (the equality-basis
-    /// exit). Verdict kInfeasible, uncertified. SQP.
+    /// exit). Verdict kInfeasible, uncertified. RETIRED: no engine produces it since
+    /// the equality basis's two-iterate evidence hands every row back to the QPs
+    /// instead of ending the solve (ainf-fix); kept so the value and name stay stable.
     kInconsistentEqualities = 10,
     /// Feasibility restoration was requested and could not be serviced: the
     /// request came from inside a restoration sub-solve, or the per-solve entry
@@ -248,7 +250,8 @@ enum class MessageKind {
     kSubproblemFailure = 11,
     /// (SQP) The elastic ladder was exhausted; `k` rungs climbed.
     kElasticExhausted = 12,
-    /// (SQP) The equality rows are inconsistent.
+    /// (SQP) Two-iterate evidence of an inconsistent redundant equality row: every row
+    /// is handed back to the QPs (a notice; the solve continues).
     kInconsistentEqualities = 13,
     /// (SQP) The start point was clamped into the box; `k` clamps.
     kStartPointClamped = 14,
