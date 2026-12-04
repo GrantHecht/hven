@@ -1,0 +1,27 @@
+I-21 legs/wall_rerun.sh, D-13 cases 37(c) / 46(c) (a wall REPRODUCED by the solo re-run) -- settler ruling C768-3
+
+Not rehearsable at the G6 blob 907a8149 on the ruled roster: the only real-solve cell is ACOPP30 H0 (QB corpus lane, pseudo-leg
+REHEARSAL-QC), which reaches in ~1 s, and the G6 / REHEARSAL-QC wall is 300 s.  Covered instead by the rehearsal of blob
+004a8ed4 at P18's 1 s wall (legs/rehearsal/g1b/I-21.txt line 37: `MAPPED LAKES__default__H0 outcome=REPRODUCED-WALL`),
+because the branch is byte-unchanged between the two blobs.
+
+The branch = the re-run loop to the end of the file:
+  004a8ed4 lines 75-97  ==  907a8149 lines 92-114   (from `rc_all=0; seq=$done_n` to `echo "RESULT wall_rerun rc=$rc_all"; exit "$rc_all"`)
+It holds the per-task re-run directory and task file, the I-25 `--rerun --width 1 --wall` call, the I-25 rc-2 refusal, the
+outcome classification (REPLACING / REPRODUCED-WALL / CRASH), the MAPPING.txt line, the co-run manifest re-check
+(CORUN-CHANGED) and the RESULT line.  The REPRODUCED-WALL decision is 004a8ed4 line 87 == 907a8149 line 104:
+  elif grep -qE "^ *[0-9.]+s done $t rc=124\$" "$sub/runcells2.log" 2>/dev/null; then oc=REPRODUCED-WALL
+The lines before the loop (arguments, R-SELF, INTERP, HOLD, NOT-A-WALL, G6 WALLS-MISSING, BUDGET, co-run manifest) are the same
+path for a re-run that reaches and one that walls again; at 907a8149 they ran in case 9/16/37(b)/46(b) (run_i21x-run3.log, REPLACING).
+
+Evidence: branch_identity.sh (extracts both blobs from git, anchors both ranges on their first and last line, diffs them, and
+checks that every hunk of the full diff ends before new line 92), log branch_identity.log:
+  OLD 75-97  sha256 ad68585d49dd6257070ea25ea25572fc17b34a8e24c187f3e8be887dc6e4b883
+  NEW 92-114 sha256 ad68585d49dd6257070ea25ea25572fc17b34a8e24c187f3e8be887dc6e4b883
+  LAST-HUNK-END new line 82
+  RESULT branch_identity rc=0 BYTE-UNCHANGED
+
+Supporting fact (outside the branch, read for completeness): the REPRODUCED-WALL decision reads the timeout record that
+tools/runcells2.py writes (`done <task> rc=<returncode>`, blob 64f99796, pinned by both I-25 blobs) and the re-run .row that
+I-25 writes.  I-25's timed-out-task echo block (dee8685f lines 205-225 vs 1c3f8e91 lines 266-286) differs only in passing
+`--leg "$leg"` to I-26 (leg-scoped R-SELF); it writes no CELL_END in either blob.
