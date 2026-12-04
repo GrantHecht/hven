@@ -117,7 +117,17 @@
 #   FREEZE (M-7, M-9) | fail-closed FREEZE check | 10fb953803a0f3cd65d2f7e056527db795596358 legs/freeze_check.py legs={H5,H5R,LANE-NLP5,G6,E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | committed b330d0e62;
 #              called by legs/preflight_leg.sh (kit-leg and runcells2 tables, owed); rehearsal as freeze_write.py (cases c0-c4: absent, config sha
 #              edited, kit tree edited, extra field; 12/12 PASS)
-#   LANE-NLP5 (A-6) | cross-lane comparator   | dbffe24d691978631cdea159f6fa4691f1fc3721 legs/nlp5_lane_check.py legs={LANE-NLP5} | C763 task 1 RE-PIN
+#   LANE-NLP5 (A-6) | cross-lane comparator   | 5a5a62767b91e6d89e036b64a71120be4a05ad9b legs/nlp5_lane_check.py legs={LANE-NLP5} | C768 task 2 RE-PIN
+#              (was dbffe24d691978631cdea159f6fa4691f1fc3721, committed 867b7f8df, never used on a row; rulings C768-4b, 4c): (i) R-SELF in
+#              the house style before any input is read -- this file and the I-3 core, each against its one line covering LANE-NLP5
+#              (qpdcore.self_check); rc 2 R-SELF on a mismatch, a missing or an ambiguous line, and NO SOURCE.json is written;
+#              (ii) ONE HARNESS (A-6): each sub-run's RUN.prov must carry harness=/home/ghecht/Projects/hven-bench-qpc and
+#              harness_sha=e80654847013a53f5d5676b03a495811e2cc2907 (runcells_qpd.sh's LANE-NLP5 table; rc 2 R-PROV), and the checker's
+#              I-26 call and R-MEASURE gate read that harness (blob dbffe24d read both from the i19 checkout 56fa03f); (iii) control
+#              HARNESS-SPLIT: the trees sets/ and schema/ (and sets/split-v1.json, sets/cutest-small-dense.json) are equal at i19
+#              56fa03f and corpus e80654847 (sets 2768aff4, schema fdd6a878), so the switch cannot change a verdict; unequal or
+#              unresolvable = rc 2 HARNESS-SPLIT.  Every other line unchanged in text.  Rehearsal: REHEARSAL-PENDING.
+#              At dbffe24d (C763 task 1 RE-PIN)
 #              (was ae76805dd3ae4ea188ee29460239bf032733ecfb, committed cc24c7404, never used on a row): DEFECT FIX -- the old blob refused
 #              any H0 task whose label is not `default`, but SAWPATH's census label is sqp-qn (readings/stabe-cells.txt:716; kit corpus
 #              qpd-stabe-nlp@1; tools/tasks_nlp5_x.tsv) and A-6 defines H0 by "their census labels".  Now each problem's label must be
@@ -129,7 +139,7 @@
 #              (rc 2 COUNT), o14 the OLD blob on n14's wrong-label input wrongly passes (rc 0) -- CLEARED.  Runs 1-2 at the old blob:
 #              run 1 12/13 (n12 fixture bug, rehearse_nlp5_lane-run1.log); run 2 13/13 (rehearse_nlp5_lane-run2.log).
 #              I-26's LANE-NLP5 rehearsal (run_lane_nlp5.sh) is NOT re-run: its inputs (holdout_check.py 0d023786, tasks_nlp5_x.tsv
-#              a2508b8b) are unchanged.  Note: this instrument has no R-SELF self-check of its own (it never calls qpdcore.self_check).  It calls I-26 with --leg LANE-NLP5 and
+#              a2508b8b) are unchanged.  Note (dbffe24d): no R-SELF self-check of its own (it never called qpdcore.self_check).  It calls I-26 with --leg LANE-NLP5 and
 #              imports the I-3 core; their LANE-NLP5 lines follow (the R-SELF-REH blobs, unchanged; I-26's LANE-NLP5 rehearsal:
 #              legs/rehearsal/holdout/run_lane_nlp5.sh, log run_lane_nlp5.log: REHEARSAL I-26 leg=LANE-NLP5 cases=12 fails=0 rc=0 -- CLEARED)
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged

@@ -21,8 +21,22 @@ i19 41e9bd90f0a03ecf (BINARIES-extra.txt) and corpus 3eabb21723212e26 (store BIN
       builds are f02e11035) except the measure keys, which go by the harness R-MEASURE gate (legs/MEASURE-COLUMNS.txt);
       a wall on one side only = a difference; walled on both = not compared.
 Writes SOURCE.json (`hvb-external/1`): rc 0 iff no difference, no one-sided wall and compared_cells >= 1; rc 1 on a difference
-or a one-sided wall; on any refusal rc = that refusal's rc (2, or 1 for R-ERR) -- ALWAYS written, so `hvb precondition record
+or a one-sided wall; on any refusal rc = that refusal's rc (2, or 1 for R-ERR) -- ALWAYS written once R-SELF has passed, so `hvb precondition record
 LANE-NLP5` records passed = false for anything but a clean pass.  Exit code = the result's rc.
+
+C768 task 2 (settler rulings 4b, 4c), this blob:
+  R-SELF (house style, INTERPRETATIONS-QPD I-RSELF-LEG): before any input is read, this file's blob and the I-3 core's must
+      each equal the one INSTRUMENTS.txt line for them whose legs={...} covers LANE-NLP5 (legs/qpdcore.py self_check, the one
+      implementation).  A mismatch, a missing line or an ambiguous one is rc 2 R-SELF, and NO SOURCE.json is written: an
+      undeclared instrument produces no record.
+  ONE HARNESS (A-6: the five H0 cells run through I-25 on both QB lane builds -- one harness, the corpus harness
+      hven-bench-qpc at e80654847 (runcells_qpd.sh's LANE-NLP5 table), two builds).  Each sub-run's RUN.prov must name that
+      harness and sha (rc 2 R-PROV otherwise), and this checker's I-26 call and R-MEASURE gate read that same harness, not
+      the i19 checkout (blob dbffe24d read both from qpdcore's i19 HARNESS).
+  HARNESS-SPLIT control: the git trees `sets/` and `schema/` -- every file I-26 (split-v1.json, cutest-small-dense.json, the
+      set pins, split.py, holdout_guard.py) and R-MEASURE (columns.py, side_columns.py, compare.py) read -- are compared at the
+      two pinned harness shas (i19 56fa03f, corpus e80654847).  Equal trees mean the harness switch above cannot change a
+      verdict; if they ever differ the check is refused (rc 2 HARNESS-SPLIT), never silently run on either harness.
 """
 from __future__ import annotations
 
@@ -43,6 +57,15 @@ BUILD_COR = "3eabb21723212e26"
 TASKS_NLP5 = LEGS.parent / "tools" / "tasks_nlp5_x.tsv"
 TASKS_NLP5_BLOB = "a2508b8b"
 FACTS = "250000"
+SELF_REL = "legs/nlp5_lane_check.py"
+LEG = "LANE-NLP5"
+SELF_PATH = os.path.abspath(__file__)
+INSTR = qc.INSTR
+HARNESS_COR = "/home/ghecht/Projects/hven-bench-qpc"                  # runcells_qpd.sh H_COR (D-2.3 corpus harness)
+HARNESS_COR_SHA = "e80654847013a53f5d5676b03a495811e2cc2907"
+HARNESS_I19 = qc.HARNESS                                              # the i19 checkout: compared, never read for a verdict
+HARNESS_I19_SHA = qc.HARNESS_SHA
+SPLIT_TREES = ("sets", "schema", "sets/split-v1.json", "sets/cutest-small-dense.json")
 WALL = "300"
 CENSUS = LEGS.parent / "readings" / "stabe-cells.txt"
 CENSUS_BLOB = "ec8bc88eae015e4de7c1fde27d6ddf9118a8a877"
@@ -88,9 +111,56 @@ def census_labels(probs: list[str]) -> dict[str, str]:
     return lab
 
 
+def rself() -> str:
+    """R-SELF of this file and of the I-3 core, both scoped to LANE-NLP5 (qpdcore.self_check; rc 2 R-SELF)."""
+    blob = qc.self_check(SELF_REL, SELF_PATH, LEG, instr=INSTR)
+    core = qc.self_check(qc.SELF_REL, os.path.abspath(qc.__file__), LEG, instr=INSTR)
+    print(f"R-SELF {SELF_REL} {blob} ok for leg {LEG}; {qc.SELF_REL} {core} ok for leg {LEG}", flush=True)
+    return blob
+
+
+def _tree(harness: str, sha: str, path: str) -> str:
+    import subprocess
+    r = subprocess.run(["git", "-C", harness, "rev-parse", "--verify", "-q", f"{sha}:{path}"], capture_output=True, text=True)
+    t = r.stdout.strip()
+    if r.returncode != 0 or len(t) != 40:
+        raise qc.Stop("HARNESS-SPLIT", f"cannot resolve {sha}:{path} in {harness}")
+    return t
+
+
+def harness_split_control() -> dict:
+    """Ruling C768-4c: the trees every I-26 / R-MEASURE read comes from are equal at the two pinned harness shas."""
+    got = {}
+    for d in SPLIT_TREES:
+        a, b = _tree(HARNESS_I19, HARNESS_I19_SHA, d), _tree(HARNESS_COR, HARNESS_COR_SHA, d)
+        if a != b:
+            raise qc.Stop("HARNESS-SPLIT", f"{d}: i19 {HARNESS_I19}@{HARNESS_I19_SHA[:9]} = {a} != corpus "
+                                           f"{HARNESS_COR}@{HARNESS_COR_SHA[:9]} = {b}: the split pins / schema of the two "
+                                           f"harnesses differ, so the harness used could change a verdict")
+        got[d] = a
+    print(f"HARNESS-SPLIT equal at i19 {HARNESS_I19_SHA[:9]} and corpus {HARNESS_COR_SHA[:9]}: "
+          + " ".join(f"{d}={t[:12]}" for d, t in got.items()), flush=True)
+    return got
+
+
+def measures_corpus():
+    """qpdcore's R-MEASURE gate (unchanged) pointed at the corpus harness: the gate and the measure-key re-derivation are
+    imported from hven-bench-qpc/schema at e80654847 (qpdcore checks the HEAD, the three files' cleanliness and the import
+    directory against its HARNESS, which is set here for the call and restored)."""
+    saved = (qc.HARNESS, qc.HARNESS_SHA)
+    qc.HARNESS, qc.HARNESS_SHA = HARNESS_COR, HARNESS_COR_SHA
+    try:
+        out = qc.measures_agree()
+    finally:
+        qc.HARNESS, qc.HARNESS_SHA = saved
+    print(f"R-MEASURE harness={HARNESS_COR} sha={HARNESS_COR_SHA}", flush=True)
+    return out
+
+
 def file_level(sub, build_id: str, probs: list[str], hvb_data: str) -> None:
     p = sub.prov
-    want = {"binary_id": "QB", "env_profile": "PROD-R", "timeout_s": WALL, "mkl_num_threads": "1", "omp_num_threads": "1"}
+    want = {"binary_id": "QB", "env_profile": "PROD-R", "timeout_s": WALL, "mkl_num_threads": "1", "omp_num_threads": "1",
+            "harness": HARNESS_COR, "harness_sha": HARNESS_COR_SHA}
     for k, v in want.items():
         if p.get(k) != v:
             raise qc.Stop("R-PROV", f"{sub.path}: RUN.prov {k}={p.get(k)!r}, expected {v}")
@@ -174,6 +244,7 @@ def sub_key(sub, name):
 
 
 def run(a_dir: str, b_dir: str, hvb_data: str, *, holdout: bool = True) -> tuple[int, dict, list[str], str]:
+    harness_split_control()
     probs = nlp5_problems()
     subs = []
     for d, bid in ((a_dir, BUILD_I19), (b_dir, BUILD_COR)):
@@ -182,13 +253,15 @@ def run(a_dir: str, b_dir: str, hvb_data: str, *, holdout: bool = True) -> tuple
         file_level(s, bid, probs, hvb_data)
         if holdout:
             import subprocess
-            hc = subprocess.run([sys.executable, str(LEGS / "holdout_check.py"), "--leg", "LANE-NLP5", "--harness", qc.HARNESS,
-                                 "--harness-sha", qc.HARNESS_SHA, "--rows", s.path, "--task-file",
+            hc = subprocess.run([sys.executable, str(LEGS / "holdout_check.py"), "--leg", LEG, "--harness", HARNESS_COR,
+                                 "--harness-sha", HARNESS_COR_SHA, "--rows", s.path, "--task-file",
                                  os.path.join(s.path, "tasks.tsv")], capture_output=True, text=True)
             if hc.returncode != 0:
                 raise qc.Stop("HOLDOUT", f"{s.path}: I-26 rc {hc.returncode}: {hc.stdout.strip()[-200:]}")
+            print("I-26 " + " | ".join(l for l in hc.stdout.splitlines() if l.startswith(("HARNESS ", "RESULT holdout_check"))),
+                  flush=True)
         subs.append((s, checked(s)))
-    agree, mkeys = qc.measures_agree()
+    agree, mkeys = measures_corpus()
     counts, lines = compare(subs[0][0], subs[0][1], subs[1][0], subs[1][1], agree, mkeys)
     rc = 0 if counts["differing"] == 0 and counts["one_side_walls"] == 0 and counts["compared_cells"] >= 1 else 1
     if rc == 0 and counts["compared_cells"] < 1:
@@ -203,6 +276,13 @@ def main(argv) -> int:
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv[1:])
     hvb_data = os.environ["HVB_DATA"]
+    print(f"INSTRUMENT {SELF_REL} blob {qc.git_blob(SELF_PATH)}", flush=True)
+    try:
+        blob = rself()
+    except qc.Stop as s:
+        print(f"{s.token} {s.msg}")
+        print(f"RESULT nlp5_lane_check rc=2 {s.token} (no SOURCE.json written)")
+        return 2
     try:
         rc, counts, lines, tok = run(a.i19, a.corpus, hvb_data)
     except qc.Stop as s:
@@ -210,7 +290,8 @@ def main(argv) -> int:
     for ln in lines:
         print(ln)
     doc = {"format": "hvb-external/1", "rc": int(rc), "counts": {k: int(v) for k, v in counts.items()},
-           "values": {"instrument": "legs/nlp5_lane_check.py", "instrument_blob": qc.git_blob(__file__), "token": tok or "",
+           "values": {"instrument": SELF_REL, "instrument_blob": blob, "token": tok or "",
+                      "harness": HARNESS_COR, "harness_sha": HARNESS_COR_SHA,
                       "build_i19": BUILD_I19, "build_corpus": BUILD_COR, "utc": qc.utcnow()},
            "inputs": [{"path": os.path.abspath(d), "run_prov_sha256": sha(os.path.join(d, "RUN.prov"))}
                       for d in (a.i19, a.corpus) if os.path.isfile(os.path.join(d, "RUN.prov"))]}
