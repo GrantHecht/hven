@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # KIT RE-PIN (DECLARATION-QPD-EXEC-KITPIN.md) re-run of corun_nr.py case c5 against the NEW kit kit-p6b-qpd-1a1a0c1.
 # Generated from legs/rehearsal/corun_nr/c5/run_c5.sh (blob in the RUN-C5 line) with three changes only: `here` points at the
-# committed c5 directory (round.toml, corpora), PYTHONPATH = the new export, and HVB_DATA = a SCRATCH data root (fresh stores/, cache/ and tmp/; builds/, decoded/, sources/, cellroot/ symlinks to the real ones) --
+# committed c5 directory (round.toml, corpora), PYTHONPATH = the new export, and HVB_DATA = a SCRATCH data root (fresh stores/, cache/, cellroot/ and tmp/; builds/, decoded/, sources/ symlinks to the real ones; run 1 symlinked cellroot/ too and the kit refused CELLROOT, its link names the real decoded path) --
 # so that the round id
 # 2026-12-qpd-c5 and its kept store $HVB_DATA/stores/2026-12-qpd-c5 (cited evidence) are untouched and the cache-hit path
 # starts from an empty cache exactly as run 2 did.
@@ -9,8 +9,8 @@
 set -uo pipefail
 REAL=/home/ghecht/hvb-data; SD=$REAL/tmp/qpd-x-p6b-c5/data
 [ -e "$SD" ] && { chmod -R u+w "$SD"; rm -rf "$SD"; }
-mkdir -p "$SD/stores" "$SD/cache" "$SD/tmp"
-for d in builds decoded sources cellroot; do ln -s "$REAL/$d" "$SD/$d"; done
+mkdir -p "$SD/stores" "$SD/cache" "$SD/cellroot" "$SD/tmp"
+for d in builds decoded sources; do ln -s "$REAL/$d" "$SD/$d"; done
 export HVB_DATA=$SD
 here=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5; legs=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs
 LOG=${1:?log dir}; mkdir -p "$LOG"
