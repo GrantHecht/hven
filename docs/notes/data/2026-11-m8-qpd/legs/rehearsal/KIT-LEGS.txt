@@ -1,6 +1,6 @@
 # legs/rehearsal/KIT-LEGS.txt -- rehearsal evidence index of the round-local instruments that legs/preflight_leg.sh's kit-leg table
 # (DECLARATION-QPD-EXEC M-9) requires per kit leg: REHEARSED <path> <blob> <evidence> <sha256> PASS.  Read by preflight_leg.sh.
-REHEARSED legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 legs/rehearsal/freeze/rehearse_freeze.log 3bb83837a7624f6652e54f997bd3df7c596d394e14f1640b1afc2d3153481532 PASS
+REHEARSED legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 legs/rehearsal/freeze/rehearse_freeze-p6b.log 68d374460ddae34992680483eec0875460cb951b7fa2d847a2a282dfbbf28913 PASS
 REHEARSED legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/rehearsal/holdout/run_kit_legs.log 0da2d4e84199bc6037c2faa95f43463a24924ca4ad3a70986dfacc585ef3af02 PASS
 REHEARSED legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc legs/rehearsal/rself/RSELF.txt d55b1293eaf26b8dfff8de836e93e4d7182bca2176acbc497721b692904ec6cf PASS
 REHEARSED legs/journal_read.py 1aff4d17f5c89879a6a722fa5979b7c85351d900 legs/rehearsal/journal_read/rehearse_journal_read.log b64b2b46ecdaa1f63bbaee7d9f10fb73d92097d0528e5fef4d73a1b1ead754b2 PASS

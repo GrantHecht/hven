@@ -1,0 +1,16 @@
+RUN p6b (KIT RE-PIN) 2026-12-04T04:34:52Z head=9ad82054b3e3e27720f84a9c8c17849e099a26ce driver blob ca39080b7b5ddc02dd8c36aacd575a37ee66fd56 freeze_write.py 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+box-lane: lane 0 acquired 2026-12-03T23:34:52-05:00
+CASE c0 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: FREEZE.json absent
+CASE w1 expect rc=0 - got rc=0 [RESULT freeze_write rc=0] PASS -- freeze_write: writes FREEZE.json; round-trips through load_freeze
+CASE w1v expect rc=0 - got rc=0 [RESULT verify rc=0] PASS -- the written file equals the inputs (commit_utc = committer time, config/raw sha = kit loader)
+CASE c1 expect rc=0 - got rc=0 [RESULT freeze_check rc=0] PASS -- freeze_check: the written FREEZE.json is accepted
+CASE w2 expect rc=2 FREEZE-EXISTS got rc=2 [RESULT freeze_write rc=2 FREEZE-EXISTS] PASS -- freeze_write: an existing FREEZE.json is refused, never overwritten
+CASE c2 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: config sha edited
+CASE c3 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: kit tree edited
+CASE c4 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: extra field (strict FreezeInfo)
+CASE c5 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: raw sha edited
+CASE c6 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: live round file edited after the freeze
+CASE w3 expect rc=2 FREEZE-INPUT got rc=2 [RESULT freeze_write rc=2 FREEZE-INPUT] PASS -- freeze_write: round file differs from its committed bytes
+CASE w4 expect rc=2 FREEZE-INPUT got rc=2 [RESULT freeze_write rc=2 FREEZE-INPUT] PASS -- freeze_write: export tree != INSTRUMENTS.txt KIT-TREE
+RESULT rehearse_freeze rc=0 cases=12 pass=12 (synthetic)
+EXIT rc=0

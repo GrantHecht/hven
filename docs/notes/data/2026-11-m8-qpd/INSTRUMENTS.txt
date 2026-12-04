@@ -120,9 +120,11 @@
 #              walls / budget / errors / cache; rehearsal legs/rehearsal/journal_read/rehearse_journal_read.py, log rehearse_journal_read.log 10/10 PASS
 #   FREEZE (M-7) | FREEZE.json writer        | 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 legs/freeze_write.py legs={FREEZE,LAND} | committed b330d0e62; M-17 step 8 (and the LAND round's own FREEZE.json);
 #              rehearsal legs/rehearsal/freeze/rehearse_freeze.sh, log rehearse_freeze.log 12/12 PASS (with freeze_check.py)
+#              KIT RE-PIN (blob unchanged): re-rehearsed against kit-p6b (tree d87a6d8c) by legs/rehearsal/freeze/rehearse_freeze_p6b.sh,
+#              log rehearse_freeze-p6b.log (sha256 68d374460ddae34992680483eec0875460cb951b7fa2d847a2a282dfbbf28913): RESULT rehearse_freeze rc=0 cases=12 pass=12 (synthetic)
 #   FREEZE (M-7, M-9) | fail-closed FREEZE check | 10fb953803a0f3cd65d2f7e056527db795596358 legs/freeze_check.py legs={H5,H5R,LANE-NLP5,G6,E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | committed b330d0e62;
 #              called by legs/preflight_leg.sh (kit-leg and runcells2 tables, owed); rehearsal as freeze_write.py (cases c0-c4: absent, config sha
-#              edited, kit tree edited, extra field; 12/12 PASS)
+#              edited, kit tree edited, extra field; 12/12 PASS; against kit-p6b: rehearse_freeze-p6b.log 12/12 PASS, the KIT-LEGS.txt REHEARSED line)
 #   LANE-NLP5 (A-6) | cross-lane comparator   | a2b3706361e034cac72f9927b2f9eaa1d3cfa7d1 legs/nlp5_lane_check.py legs={LANE-NLP5} | KIT RE-PIN (KITPIN; was 5a5a62767b91e6d89e036b64a71120be4a05ad9b,
 #              never used on a row: the HVB_KIT default export path only; rehearsal rehearse_nlp5_lane run 5, see legs/rehearsal/RUNCELLS-LEGS.txt).  At 5a5a6276: C768 task 2 RE-PIN
 #              (was dbffe24d691978631cdea159f6fa4691f1fc3721, committed 867b7f8df, never used on a row; rulings C768-4b, 4c): (i) R-SELF in
