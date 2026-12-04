@@ -293,9 +293,12 @@
 #              24f19fa29, unedited (DECLARATION-QPD I-18: frozen before any row, selftest only); run by legs/g6_run.sh gate with the
 #              corpus harness e80654847 (M-4).  Evidence: rehearse_g6-run1.log cases power-selftest (selftest ok) and pos-power
 #              (its load_rows reads a fixture view: 714 cells x 41 rows).  Listed so the kit-leg preflight can check it for G6 (C768-5).
-# KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff rehearse=legs/rehearsal/hvb-rehearse-p6b.json rehearse_sha256=PENDING
+# KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff rehearse=legs/rehearsal/hvb-rehearse-p6b.json rehearse_sha256=07e048b63ce4d2dd4747ce2502c4f980a5d9d6e5a55017138e134edf935f5b19
 #   (KIT RE-PIN, KITPIN: was kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186;
-#   rehearse_sha256 is filled when the hvb rehearse of the new kit (legs/kitpin/run_rehearse_p6b.sh) is committed; until then every kit leg's TRIPLE check fails closed)
+#   rehearse_sha256 filled 2026-12-04 from the committed record of the hvb rehearse of the new kit (legs/kitpin/run_rehearse_p6b.sh, rc 0):
+#   legs/rehearsal/hvb-rehearse-p6b.json (log hvb-rehearse-p6b.log, sha256 1d91217a667081a232067eac6e5998a7e05a482481022e5080c1a988c2cf9ab9): --problems-per-set 1,
+#   governed, round 2026-12-qpd-x, config_sha256 b95e1df7..., raw 4d0f6adb..., kit tree d87a6d8c dirty=0; MATRIX instruments=21 faults=123
+#   cells=2583 pass=2583 fail=0 uncovered=0 error=0 rc=0, wall 4080.2 s. Synthetic, never evidence.)
 # KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1; re-derived under kit-p6b: hvb build idempotent, unchanged, legs/kitpin/hvb-build-p6b.log)
 # KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)
 #
