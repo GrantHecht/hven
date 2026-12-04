@@ -239,13 +239,34 @@
 #   G6 (M-4, I-18; C768 task 4) | G6 view + gate source | 2a1fd4ba07565e27be553d0493b98364a829fcf4 legs/g6_run.sh legs={G6} | NEW: `view` writes the LEGACY-LAYOUT
 #              DERIVED VIEW (byte copies of the kit's final G6 part files under R@x<s>, NLP5 .row files with I-21 REPLACING rows
 #              substituted, VIEW-MANIFEST.tsv sha256 per derived file); `gate` = g6_input_check.py (rc != 0: STOP, no source) ->
-#              power.py 335aa1d6 on the corpus harness e80654847 -> hvb-external/1 (values.K, or rc 1 EXPLORATORY).  REHEARSAL-PENDING.
+#              power.py 335aa1d6 on the corpus harness e80654847 -> hvb-external/1 (values.K, or rc 1 EXPLORATORY).  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
+#              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 -- see the g6_input_check line.
 #   G6 (M-4, I-18; C768 task 4) | G6 input check        | 3d39a9aceced38cfb9153d36fda55e895b85b1a8 legs/g6_input_check.py legs={G6} | NEW: R-SELF; (i) KIT-LOAD hvb verify
 #              --leg G6; (ii) VIEW manifest + row-for-row kit-vs-view, COUNT 714 x 41, REL-CNT, VOID, WALL-NORERUN / class F;
 #              (iii) 205 NLP5 .row re-derived from the co-run sub-run + MAPPING.txt; (iv) stabe-cells-r4.txt sha256
-#              f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67.  REHEARSAL-PENDING.
+#              f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67.  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
+#              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 (synthetic
+#              full-size fixtures: 714 TRAIN/CAP cells x 41 kit-format rows, 205 NLP5 .row files; views built by `g6_run.sh view`) --
+#              pos rc 0 + power.py's own load_rows reads the view (714 cells x 41) + power.py --selftest; D-13 column G: 9, 23(a), 37(a),
+#              46(a) (kit row and .row) rc 2 WALL-NORERUN; 37(b), 46(b) rc 0 with SUMMARY equal to pos; 37(c), 46(c) rc 0, DEVIATION,
+#              class F; 46(e) (kit, .row) and 46(f) rc 1 VOID; 46(d) n/a (one arm); 23(b) rc 2 COUNT; 23(c) rc 2 STABE-SRC; 21 rc 2
+#              STABE; the VIEW faults v1 dropped row / v2 counter changed / v3 extra row rc 2 VIEW, v0 a file edited outside its rows
+#              rc 2 VIEW; spike cell rows required rc 2 COUNT; R-SELF 14(i)(ii) for all three instruments rc 2; column X: 21, 23(c) rc
+#              2, X-pos / X-write (reproduces the committed file) / X-exists.  Mutations (guard removed -> different, wrong outcome):
+#              kit WALL-NORERUN rc 0; .row WALL-NORERUN rc 1 VOID; differing-row rc 0; missing-row / extra-row crash (KeyError); manifest
+#              rc 0; kit VOID rc 0; .row VOID rc 0; NLP5 task set crash; r4 list rc 0; stabe blob -> STABE (not STABE-SRC); stabe_r4
+#              blob rc 0; stabe_r4 check compare rc 0; g6_input_check R-SELF runs on to KIT-LOAD; builder mutant (g6_run.sh without the
+#              REPLACING substitution) caught by the checker's re-derivation rc 2 VIEW -- CLEARED.  NOT rehearsable before real G6 rows /
+#              the re-pinned kit: (i) KIT-LOAD (`hvb verify --leg G6`, both paths; also never run against the live store in rehearsal);
+#              the gate's INPUT-CHECK / power.py simulation / DECISION parse / SOURCE.json / `hvb precondition record G6` / `hvb bind K`;
+#              `view` on real kit parts (part naming and one-final-row-per-uid taken from plan.py:267 and the P18C/C5 stores).
 #   G6 (r4-3 item 2; C768 task 4) | derived STAB-E list | 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a legs/stabe_r4.py legs={G6} | NEW: readings/stabe-cells.txt (blob
-#              ec8bc88e) minus exactly the five spike lines -> readings/stabe-cells-r4.txt (714 lines, sha256 f982fc03...).  REHEARSAL-PENDING.
+#              ec8bc88e) minus exactly the five spike lines -> readings/stabe-cells-r4.txt (714 lines, sha256 f982fc03...).  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
+#              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 -- see the g6_input_check line.
+#   G6 (I-18; C768 task 3) | G6 power simulation | 335aa1d63add98ca138957ec127d8bd710c236ce tools/power.py legs={G6} | frozen at
+#              24f19fa29, unedited (DECLARATION-QPD I-18: frozen before any row, selftest only); run by legs/g6_run.sh gate with the
+#              corpus harness e80654847 (M-4).  Evidence: rehearse_g6-run1.log cases power-selftest (selftest ok) and pos-power
+#              (its load_rows reads a fixture view: 714 cells x 41 rows).  Listed so the kit-leg preflight can check it for G6 (C768-5).
 # KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186
 # KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1)
 # KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)
@@ -254,7 +275,7 @@
 # commit of the first leg that uses it; until then that leg cannot start):
 #   I-4 legs/n_cap.py (N-CAP (a), (b), (d); (c) is the kit reader zero_counters, F10)
 #   I-8 legs/reach_read.py (producer of the NR artifact leg)       I-13 legs/endpoint.py (EP)     I-14 legs/vqp_qpd.py (Q)
-#   I-18 legs/g6_run.sh (G6 gate)      (I-19, I-21, I-25: committed above for G1-B; I-21 is superseded by the kit's solo-confirm
+#   (I-18 legs/g6_run.sh: committed above, C768 task 4)      (I-19, I-21, I-25: committed above for G1-B; I-21 is superseded by the kit's solo-confirm
 #   re-run for kit legs; I-25 at its G1-B blob serves G1-B, PREFLIGHT, P18 only -- N-CAP, N-R, EP, H5R need its reach/endpoint
 #   profiles in a later blob with its own lines)
 #
