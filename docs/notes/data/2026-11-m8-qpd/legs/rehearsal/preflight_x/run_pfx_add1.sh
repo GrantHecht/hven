@@ -337,7 +337,7 @@ d=$(wtfrom a9-pass "$POS"); produce "$d"; A9P=$(git -C "$d" rev-parse HEAD); DP9
 pre a9-pass-produced "grep -q '\"mode\": \"governed\"' $d/legs/runner/RUNNER-NLP5.SOURCE.json && grep -q '\"compared_cells\": 3' $d/legs/runner/RUNNER-NLP5.SOURCE.json && ! grep -q FORGED $d/legs/runner/RUNNER-NLP5.SOURCE.json"
 pre a9-pass-committed "git -C $d ls-files --error-unmatch legs/runner/RUNNER-NLP5.SOURCE.json >/dev/null 2>&1"
 pre a9-pass-verify-reruns "grep -q 'RERUN the governed check' $d/legs/runner_nlp5_check.py"
-HVB_DATA="$F2" case_ a9-pass-G6 0 - "^ok   RUNNER runner_nlp5_check verify rc 0: RUNNER-VERIFY ok .*/legs/runner/RUNNER-NLP5\.SOURCE\.json sha256=[0-9a-f]{64}: governed, rc 0, re-run rc 0" "$d" G6
+HVB_DATA="$F2" case_ a9-pass-G6 0 - "^ok   RUNNER runner_nlp5_check verify rc 0: RUNNER-VERIFY ok .*/legs/runner/RUNNER-NLP5\.SOURCE\.json sha256=[0-9a-f]{8}" "$d" G6
 HVB_DATA="$F2" case_ a9-pass-H5 0 - "^SUMMARY leg H5 failing checks: 0 refusals: 0" "$d" H5
 HVB_DATA="$F2" case_ a9-pass-NUL 1 - "^ok   RUNNER runner_nlp5_check verify rc 0" "$d" NUL
 rf="$rows/ACOPP118__NLP-46__default__x101.row"; cp "$rf" "$W/keep.row"

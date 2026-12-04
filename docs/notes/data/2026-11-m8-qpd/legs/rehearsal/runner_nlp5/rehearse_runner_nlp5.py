@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Rehearsal / mutation cases of legs/runner_nlp5_check.py (DECLARATION-QPD-EXEC-ADD1 A-9; settler rulings C782, C785).
 
-RUN 5 (ruling C785, checker format qpd-runner-nlp5/2): every earlier case under the new semantics, plus R1 (verify RE-RUNS the
+RUN 6 (= run 5 + the governed both-walled case g2/v0w/mut-oldcount; run 5's log is kept). RUN 5 (ruling C785, checker format qpd-runner-nlp5/2): every earlier case under the new semantics, plus R1 (verify RE-RUNS the
 governed check; the three I-25 files mandatory; the PASS path on a result the checker itself produced on a FIXTURE data root whose
 kit leg H5 is written by the kit's own writer, make_fixture_h5.py; the old hand-made forged SOURCE now REFUSED), R2 (every empty
 value refused on both sides; the pin compared without a truthiness guard), R3 (the round's [exclude], both-walled NOT-REACHED,
@@ -816,6 +816,23 @@ def main() -> int:
          ["check", "--out", str(ssrc)], 0, [r"^R-ERR kit leg H5: kept rows 3 reached 3 walls 0 harness errors 0 solver failures \(compared\) 1$",
                                             r"^RESULT runner_nlp5_check rc=0 mode=GOVERNED compared_cells=3 excluded=2 of 5$"], env_root=str(FS))
     proc("v0s", "verify g1 on FS: rc 0", ["verify", str(ssrc)], 0, [r"^RESULT runner_nlp5_check verify rc=0$"], env_root=str(FS))
+    FW, rowsW, legW, frc = fixture_good("FW", "--wall", "ACOPP118")
+    pre("FW-built", frc == 0 and "CELL_END" not in (rowsW / "ACOPP118__NLP-46__default__x101.row").read_text())
+    wsrc = SCRATCH / "g2.SOURCE.json"
+    proc("g2", "R3 governed: ACOPP118 walled on BOTH runners (the kit's solo-confirmed wall; an echo-only .row with a timeout record): "
+         "NOT-REACHED, omitted; 2 compared >= min_population 1 -> rc 0 (run 4's rule made a both-walled cell rc 3)",
+         ["check", "--out", str(wsrc)], 0, [r"^NOT-REACHED ACOPP118/default/x101$",
+                                            r"^SAME 2 cells x 317 columns \(min_population 1; 2 excluded, 1 not reached\)",
+                                            r"^RESULT runner_nlp5_check rc=0 mode=GOVERNED compared_cells=2 excluded=2 of 5$"], env_root=str(FW))
+    proc("v0w", "verify g2 on FW: rc 0", ["verify", str(wsrc)], 0, [r"^RESULT runner_nlp5_check verify rc=0$"], env_root=str(FW))
+    mo = mirror("mut-oldcount", file_reps=[("    rc = 1 if found else (3 if len(both) < minimum else 0)\n",
+                                            "    rc = 1 if found else (3 if len(both) != p.cells else 0)\n")], retag=True)
+    proc("mut-oldcount", "MUTATION (R3): run 4's count rule restored (compared_cells == cells), g2's input: rc 3 -- the WITHDRAWN rule "
+         "would refuse a correct run whose only gaps are the round's exclusions and a both-walled cell", ["check", "--out",
+         str(SCRATCH / "mut-oldcount.json")], 3, [r"^RESULT runner_nlp5_check rc=3 mode=GOVERNED compared_cells=2 excluded=2 of 5$"],
+         env_root=str(FW), script=mo / "legs" / "runner_nlp5_check.py")
+    R.append(RCS["mut-oldcount"][0] != RCS["g2"][0])
+    print(f"MUT mut-oldcount {'PASS' if R[-1] else 'FAIL'}: old rule rc={RCS['mut-oldcount'][0]} vs g2 rc={RCS['g2'][0]}", flush=True)
     # the reviewed forgery: a hand-made governed-shaped record over five copies of one row -> REFUSED by the re-run
     FO, rowsO, legO = fixture_old("FO")
     vforged = forge(FO, rowsO, legO, SCRATCH / "vforged.SOURCE.json")

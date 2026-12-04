@@ -5,7 +5,7 @@ RUNNER-NLP5 -- a kit leg H5 of round.toml and an I-25 sub-run H5R -- written SYN
 H5R exists.  Synthetic, never evidence: no process is run, no solver is involved, no row of any round is produced.
 
     HVB_DATA=<F> <F>/venvs/kit-p5/bin/python make_fixture_h5.py <round dir> <K1 leg dir> <I-25 source sub-run> \
-        [--solver-failure PROBLEM ...]
+        [--solver-failure PROBLEM ...] [--wall PROBLEM ...]
 
 <F> must be a fixture root, never $HVB_DATA's real root: <F>/stores/2026-12-qpd-x must already hold a COPY of the round store's
 BINARIES.json and MODE/ (the real files, read-only copied) and no legs/H5; <F>/rows/2026-12-qpd-x/H5R must not exist.
@@ -24,6 +24,9 @@ The I-25 side: tasks.tsv = the five x101 lines of tools/tasks_nlp5_x.tsv; each `
 the keys the kit does not read) with every key the attempt block carries set to the block's value, and traced=1; RUN.prov =
 the source RUN.prov with leg H5R, run h5r, members x101, the tasks file and its sha256, tasks=5; runcells2.log one `done`
 line per task.  So the two sides agree on every compared column by construction.
+
+--wall PROBLEM: that cell walls on both runners: the kit's solo-confirmed wall (a co-run wall, then the exclusive re-run's wall;
+hvb/rehearse/synth.py `_steps`), and on the I-25 side an echo-only wall file with a runcells2 timeout record (rc=124).
 
 --solver-failure PROBLEM: that cell ends in a SOLVER failure on both sides (status numerical_error, outcome error -- the lane's
 own normalisation, hven-bench lanes/hven/hven_bench_cell.cpp:166-184 at e80654847), a legitimate result the runner check must
@@ -44,6 +47,7 @@ ap.add_argument("round_dir")
 ap.add_argument("k1_leg")
 ap.add_argument("i25_src")
 ap.add_argument("--solver-failure", action="append", default=[])
+ap.add_argument("--wall", action="append", default=[])
 a = ap.parse_args()
 F = Path(os.environ["HVB_DATA"]).resolve()
 if str(F) == "/home/ghecht/hvb-data" or not str(F).startswith("/home/ghecht/hvb-data/tmp/"):
@@ -103,9 +107,20 @@ srec = json.loads(json.dumps(sb0["record"]).replace(str(k1), str(leg_dir)))
 fields0 = dict(at0["fields"])
 blocks = {}
 cells = sorted(plan.cells, key=lambda c: c.uid)
-groups = [("corun", [c for c in cells if c.tier != "exclusive"]), ("exclusive", [c for c in cells if c.tier == "exclusive"])]
+# every attempt as (slice mode, cell, n, verdict, flag, final): a walled cell is the kit's solo-confirmed wall (hvb/rehearse/synth.py
+# _steps "wall": a co-run wall that ends its pool attempt, then the exclusive re-run's wall; an exclusive-tier cell walls solo once)
+steps = []
+for c in cells:
+    if c.problem in a.wall:
+        if c.tier == "exclusive":
+            steps.append(("exclusive", c, 1, "wall", None, True))
+        else:
+            steps += [("corun", c, 1, "wall", "corun-ended-on-wall", False), ("exclusive", c, 2, "wall", None, True)]
+    else:
+        steps.append(("exclusive" if c.tier == "exclusive" else "corun", c, 1, "ok", None, True))
 nslice = 0
-for mode, group in groups:
+for mode in ("corun", "exclusive"):
+    group = [st for st in steps if st[0] == mode]
     if not group:
         continue
     nslice += 1
@@ -117,7 +132,14 @@ for mode, group in groups:
         rec.update(width=1, core_map=srec["core_map"][:1], hold=hold)
     rec["env_sha256"] = sha256_hex(canonical_json(rec["env"]).encode("ascii"))
     j.append(SliceBegin(type="slice-begin", v=2, record=SliceRecord.model_validate_json(json.dumps(rec))))
-    for c in group:
+    for _m, c, n, verdict, flag, final in group:
+        phase = "exclusive" if mode == "exclusive" else "pool"
+        if verdict == "wall":
+            at = dict(at0, uid=c.uid, n=n, fields={}, exit=None, dump_sha256=None, slice=sid, phase=phase, verdict="wall", flag=flag,
+                      final=final, wall_s="300.25", cpu=rec["core_map"][0][1], stderr_tail="")
+            j.append(Attempt.model_validate_json(json.dumps(at)))
+            blocks[c.problem] = (c, None)
+            continue
         f = dict(fields0)
         f.update(problem=c.problem, problem_set=c.problem_set, set_version=c.set_version, options_label=c.label, lane=c.lane,
                  budget_facts="null" if c.budget_facts is None else str(c.budget_facts),
@@ -128,9 +150,8 @@ for mode, group in groups:
         e = mode_mod.expected(ctx.mode, c.arm, c.lane, c.label, c.budget_facts)
         text = (STORE / e.text_path).read_bytes()
         dsha = hashlib.sha256(text).hexdigest()
-        layout.tmp_dump_path(leg_dir, c.uid, 1).write_bytes(text)
-        at = dict(at0, uid=c.uid, fields=f, dump_sha256=dsha, slice=sid, phase="exclusive" if mode == "exclusive" else "pool",
-                  cpu=rec["core_map"][0][1])
+        layout.tmp_dump_path(leg_dir, c.uid, n).write_bytes(text)
+        at = dict(at0, uid=c.uid, n=n, fields=f, dump_sha256=dsha, slice=sid, phase=phase, cpu=rec["core_map"][0][1])
         j.append(Attempt.model_validate_json(json.dumps(at)))
         blocks[c.problem] = (c, f)
     j.append(SliceEnd.model_validate_json(json.dumps(dict(se0, slice=sid))))
@@ -166,6 +187,9 @@ base = src.joinpath("ACOPP30__default__H0.row").read_text().splitlines()
 for l in h5r:
     task, prob = l.split("\t")[0], l.split("\t")[1]
     c, f = blocks[prob]
+    if f is None:                                   # the runner's wall: no CELL_END, the echo lines runcells2 writes (echo_written)
+        (ROWS / f"{task}.row").write_text(f"CELL_BEGIN\nproblem={c.problem}\nproblem_set={c.problem_set}\noptions_label={c.label}\n")
+        continue
     out = []
     for ln in base:
         k, eq, v = ln.partition("=")
@@ -175,12 +199,15 @@ for l in h5r:
             v = "1"
         out.append(f"{k}={v}" if eq else ln)
     (ROWS / f"{task}.row").write_text("\n".join(out) + "\n")
+walled = [l.split("\t")[0] for l in h5r if l.split("\t")[1] in a.wall]
 prov = []
 for ln in src.joinpath("RUN.prov").read_text().splitlines():
     k, _eq, v = ln.partition("=")
     v = {"leg": "H5R", "run": "h5r", "members": "x101", "tasks_file": str(ROWS / "tasks.tsv"), "tasks_sha256": tsha,
-         "tasks": str(len(h5r)), "tasks_source": "FIXTURE (synthetic, never evidence): the x101 lines of tools/tasks_nlp5_x.tsv"}.get(k, v)
+         "tasks": str(len(h5r)), "tasks_source": "FIXTURE (synthetic, never evidence): the x101 lines of tools/tasks_nlp5_x.tsv",
+         "timeouts": ",".join(walled), "echo_written": ",".join(walled)}.get(k, v)
     prov.append(f"{k}={v}")
 (ROWS / "RUN.prov").write_text("\n".join(prov) + "\n")
-(ROWS / "runcells2.log").write_text("".join(f"     1.0s done {l.split(chr(9))[0]} rc=0\n" for l in h5r))
-print(f"FIXTURE I-25 sub-run {ROWS} rows={len(h5r)} solver_failure={a.solver_failure or 'none'}")
+(ROWS / "runcells2.log").write_text("".join(f"   300.1s done {t} rc=124\n" if t in walled else f"     1.0s done {t} rc=0\n"
+                                             for t in (l.split(chr(9))[0] for l in h5r)))
+print(f"FIXTURE I-25 sub-run {ROWS} rows={len(h5r)} solver_failure={a.solver_failure or 'none'} walls={a.wall or 'none'}")
