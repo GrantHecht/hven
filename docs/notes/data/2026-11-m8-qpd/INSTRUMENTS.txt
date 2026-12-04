@@ -106,8 +106,10 @@
 #              m1-m6 6/6; run 3 (rehearse_corun_nr-run3.log) rc=0 cases=10 pass=10 (m1-m6 + c1-c4, every filter-removed / lookup-removed
 #              variant changes the outcome).  At THIS blob: c5 (legs/rehearsal/corun_nr/c5/: real ungoverned round 2026-12-qpd-c5, run_c5.log
 #              RESULT run_c5 rc=0; filtered C5-TG == the kit's hvb read file byte for byte, sha256 2049dfc9...; cache_hits_followed = C5H's QB
-#              BT7 hit resolved to C5S's pool ok attempt); run 4 of rehearse_corun_nr.py (m1-m6 + c1-c4 at this blob) PENDING -- not cleared
-#              for use until run 4 is 10/10
+#              BT7 hit resolved to C5S's pool ok attempt); run 4 of rehearse_corun_nr.py (m1-m6 + c1-c4 at this blob; rehearse blob 50ab6b72;
+#              legs/rehearsal/corun_nr/rehearse_corun_nr-run4.log, sha256 c82118735c93f9febbca4a552f6af4ff9b69ac6d5aa14dc21873d25884dbcb39): RESULT rehearse_corun_nr rc=0 cases=10 pass=10, every
+#              filter-removed / lookup-removed / mutated variant changed the outcome (m1 m3 m4 m5 verdict_changed=1; m2 class ONE_WALL;
+#              m6 refused CORUN-NR-REPRO; c1-c4 class ONE_WALL forced=0) -- CLEARED
 #   JOURNAL (M-2, M-3, A-7, M-10) | kit-journal reader | 1aff4d17f5c89879a6a722fa5979b7c85351d900 legs/journal_read.py legs={H5,G6,E-R,E-A,N0,N1,STAB,COMP,LAND} | committed b330d0e62;
 #              walls / budget / errors / cache; rehearsal legs/rehearsal/journal_read/rehearse_journal_read.py, log rehearse_journal_read.log 10/10 PASS
 #   FREEZE (M-7) | FREEZE.json writer        | 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 legs/freeze_write.py legs={FREEZE,LAND} | committed b330d0e62; M-17 step 8 (and the LAND round's own FREEZE.json);
