@@ -165,7 +165,15 @@
 #              legs/g6_input_check.py, legs/stabe_r4.py, tools/power.py -- each leg-scoped R-SELF (the line covering G6), committed at
 #              HEAD, and a REHEARSED PASS line in legs/rehearsal/KIT-LEGS.txt (the same three checks as the other kit-leg
 #              instruments); the runcells2 table's HARNESS comment now names nlp5_lane_check.py's HARNESS-SPLIT control.  Every
-#              other line unchanged in text.  Rehearsal: REHEARSAL-PENDING-T3.
+#              other line unchanged in text.  Rehearsal (run 4, first run at this blob; base 993fee79f): legs/rehearsal/preflight_x/run_pfx.sh
+#              (c7e0762030a6f24be8120b3290de603e377bbab2), log run_pfx-run4.log (sha256 1580075b9aca16252437054e0d6e74486aa66655d2c18f9d2e1c0c8726c0f68b):
+#              REHEARSAL I-2 kit-leg cases=55 fails=0 rc=0 -- the 48 cases of run 3 re-run (all six earlier mutations still bind), plus
+#              g6i-pos (G6: failing checks 0, refusals 1 = RUNNER; 18 preconditions: ok INSTRUMENT + ok REHEARSAL for each of the six,
+#              none of them listed for H5), g6i-noreh (power.py's REHEARSED line deleted: FAIL REHEARSAL), g6i-noline (power.py's
+#              INSTRUMENTS line deleted: FAIL INSTRUMENT), g6i-edit (g6_input_check.py edited and committed: R-SELF FAIL INSTRUMENT),
+#              g6i-dirty (wall_rerun.sh edited, uncommitted: FAIL INSTRUMENT), g6i-evsha (g6_run.sh's evidence sha256 wrong: FAIL
+#              REHEARSAL); MUT mut-g6i (the G6 list removed): g6i-noreh's tree reads 'failing checks: 0 refusals: 1' vs guarded
+#              'failing checks: 1 refusals: 1' -- compared on the SUMMARY line, since G6's rc is 2 (RUNNER) in every fixture -- CLEARED.
 #              At 0d742596 (C763 task 3 RE-PIN):
 #              C763 task 3 RE-PIN (was 47423f0e6a37db7add592774a003d56fc5626ed6, never used on a row; its text and evidence follow):
 #              ADDS table (3), the runcells2 table for H5R and LANE-NLP5 (instruments with leg-scoped R-SELF + REHEARSED lines in

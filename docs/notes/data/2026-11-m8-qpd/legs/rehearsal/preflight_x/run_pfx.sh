@@ -12,6 +12,11 @@
 # index / BINARIES (i19 declare line: PIN-INPUT for LANE-NLP5 only) / DECODED / HOLDOUT / roster-derivation cases; mutation cases
 # for the runcells2 FREEZE call, the REHEARSAL index's leg filter and the roster-derivation check.  The old `leg-h5r` case
 # (rc 2 R-SELF: no table) is replaced by these, since H5R now has a table.
+# Run 4 (settler ruling C768 task 3; preflight blob after 0d742596): the full case set again, plus the G6 instrument cases:
+# the kit-leg table for G6 also checks legs/runcells_qpd.sh, legs/wall_rerun.sh, legs/g6_run.sh, legs/g6_input_check.py,
+# legs/stabe_r4.py and tools/power.py (leg-scoped R-SELF, committed, REHEARSED line): g6i-pos (all six ok; H5 does not list
+# them), g6i-noreh / g6i-noline / g6i-edit / g6i-dirty / g6i-evsha (each one FAIL line), and MUT mut-g6i (the G6 list removed:
+# g6i-noreh's tree reads failing checks 0) -- compared on the SUMMARY line, since G6's rc is 2 in every fixture (RUNNER).
 #   HVB_DATA=... TMPDIR=... run_pfx.sh BASE WORK
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); legs=$(cd "$here/../.." && pwd); round=$(dirname "$legs")
@@ -27,10 +32,10 @@ wtfrom() { local d="$W/wt-$1"
 wt() { wtfrom "$1" "$BASE"; }
 commit() { git -C "$1" add -A . >/dev/null && git -C "$1" -c user.name=rehearsal -c user.email=rehearsal@localhost commit -q -m "rehearsal mutation (never pushed)" && git -C "$1" rev-parse HEAD; }
 pre() { if eval "$2"; then echo "  PRECONDITION ok $1"; else echo "  PRECONDITION-FAIL $1: $2"; fails=$((fails+1)); fi; }
-declare -A RC
+declare -A RC SUM
 case_() {  # case_ ID RC TOKEN REGEX DIR LEG
   local id=$1 erc=$2 etok=$3 rx=$4 d=$5 lg=$6; n=$((n+1))
-  local out; out=$(bash "$d/legs/preflight_leg.sh" "$lg" 2>&1); local rc=$?; RC[$id]=$rc
+  local out; out=$(bash "$d/legs/preflight_leg.sh" "$lg" 2>&1); local rc=$?; RC[$id]=$rc; SUM[$id]=$(echo "$out" | grep '^SUMMARY' | tail -1)
   echo "----- case $id (leg $lg)"; echo "$out" | grep -E '^(FAIL|REFUSE|R-SELF|LEG|TABLE|SUMMARY|RESULT)' | head -12 | cut -c1-240 | sed 's/^/    /'
   local res; res=$(echo "$out" | grep '^RESULT preflight' | tail -1)
   if [ "$rc" = "$erc" ] && { [ "$etok" = - ] || echo "$res" | grep -qE " $etok\$"; } && echo "$out" | grep -qE -- "$rx"; then echo "CASE $id PASS rc=$rc"
@@ -214,6 +219,42 @@ case_ rc-decoded 1 - "^FAIL DECODED .*cutest.MANIFEST.sha256 absent or not hashi
 d=$(wtfrom rchold "$POS"); sed -i -E 's/^ACOPP118__NLP-46__default__x101\tACOPP118\t/ACOPP118__NLP-46__default__x101\ths001\t/' "$d/tools/tasks_nlp5_x.tsv"
 pre rchold-edited "grep -qP '^ACOPP118__NLP-46__default__x101\ths001\t' $d/tools/tasks_nlp5_x.tsv"; commit "$d" >/dev/null
 case_ rc-holdout 1 - "^FAIL HOLDOUT I-26 rc 2" "$d" H5R
+
+# ---- run 4 (C768 task 3): G6's runcells2 and gate instruments in the kit-leg table
+mutsum() {  # mutsum ID GUARDED_ID: the guard-removed variant must not reproduce the guarded case's SUMMARY line
+  if [ -n "${SUM[$1]:-}" ] && [ "${SUM[$1]}" != "${SUM[$2]:-x}" ]; then echo "MUT $1 PASS: guard removed '${SUM[$1]}' != guarded '${SUM[$2]}'"
+  else echo "MUT $1 FAIL: guard removed '${SUM[$1]:-}' == guarded '${SUM[$2]:-}' (the guard does not bind) -- STOP"; fails=$((fails+1)); fi
+}
+G6I="legs/runcells_qpd.sh legs/wall_rerun.sh legs/g6_run.sh legs/g6_input_check.py legs/stabe_r4.py tools/power.py"
+case_ g6i-pos 2 RUNNER "^SUMMARY leg G6 failing checks: 0 refusals: 1" "$dp" G6
+g6out=$(bash "$dp/legs/preflight_leg.sh" G6 2>&1); h5out=$(bash "$dp/legs/preflight_leg.sh" H5 2>&1)
+for f in $G6I; do
+  pre "g6i-instr-$f" "printf '%s\n' \"\$g6out\" | grep -qE '^ok   INSTRUMENT $f [0-9a-f]{40} \(the line for leg G6\)'"
+  pre "g6i-reh-$f" "printf '%s\n' \"\$g6out\" | grep -qE '^ok   REHEARSAL $f [0-9a-f]{40} legs/rehearsal/.* PASS'"
+  pre "g6i-h5-$f" "! printf '%s\n' \"\$h5out\" | grep -qF ' $f '"
+done
+d=$(wtfrom g6i-noreh "$POS"); sed -i '/^REHEARSED tools\/power\.py /d' "$d/legs/rehearsal/KIT-LEGS.txt"
+pre g6i-noreh-deleted "! grep -q '^REHEARSED tools/power.py ' $d/legs/rehearsal/KIT-LEGS.txt"; commit "$d" >/dev/null; DNOREH=$d
+case_ g6i-noreh 2 RUNNER "^FAIL REHEARSAL tools/power.py: no REHEARSED line at its current blob" "$d" G6
+d=$(wtfrom g6i-noline "$POS"); sed -i '/ tools\/power\.py legs={G6} /d' "$d/INSTRUMENTS.txt"
+pre g6i-noline-deleted "! grep -q ' tools/power.py legs=' $d/INSTRUMENTS.txt"; commit "$d" >/dev/null
+case_ g6i-noline 2 RUNNER "^FAIL INSTRUMENT tools/power.py: INSTRUMENTS.txt has no blob line for tools/power.py" "$d" G6
+d=$(wtfrom g6i-edit "$POS"); echo "# rehearsal g6i-edit: one appended comment line" >> "$d/legs/g6_input_check.py"; commit "$d" >/dev/null
+case_ g6i-edit 2 RUNNER "^FAIL INSTRUMENT legs/g6_input_check.py: legs/g6_input_check.py blob [0-9a-f]{40} != [0-9a-f]{40}, the INSTRUMENTS.txt line for leg G6" "$d" G6
+d=$(wtfrom g6i-dirty "$POS"); echo "# rehearsal g6i-dirty: uncommitted" >> "$d/legs/wall_rerun.sh"
+case_ g6i-dirty 2 RUNNER "^FAIL INSTRUMENT legs/wall_rerun.sh missing, or its working-tree blob differs from HEAD" "$d" G6
+d=$(wtfrom g6i-evsha "$POS"); sed -i -E 's/^(REHEARSED legs\/g6_run\.sh [0-9a-f]{40} \S+ )[0-9a-f]{64}/\14444444444444444444444444444444444444444444444444444444444444444/' "$d/legs/rehearsal/KIT-LEGS.txt"
+pre g6i-evsha-edited "grep -qE '^REHEARSED legs/g6_run.sh [0-9a-f]{40} \S+ 4{64} PASS' $d/legs/rehearsal/KIT-LEGS.txt"; commit "$d" >/dev/null
+case_ g6i-evsha 2 RUNNER "^FAIL REHEARSAL legs/g6_run.sh: evidence .* not hashing to 4444" "$d" G6
+dm=$(wtfrom mut-g6i "$(git -C "$DNOREH" rev-parse HEAD)"); f="$dm/legs/preflight_leg.sh"
+python3 - "$f" <<'PY'
+import sys; p=sys.argv[1]; s=open(p).read()
+a='case "$rleg" in G6) KINSTR="$KINSTR legs/runcells_qpd.sh'
+assert s.count(a) == 1; open(p,'w').write(s.replace(a,'case "$rleg" in NO-G6-LIST) KINSTR="$KINSTR legs/runcells_qpd.sh'))
+PY
+retag "$dm"; commit "$dm" >/dev/null
+case_ mut-g6i 2 RUNNER "^SUMMARY leg G6 failing checks: 0 refusals: 1" "$dm" G6
+mutsum mut-g6i g6i-noreh
 
 for w in "$W"/wt-*; do git -C "$REPO" worktree remove --force "$w"; done
 echo "REHEARSAL I-2 kit-leg cases=$n fails=$fails rc=$([ $fails = 0 ] && echo 0 || echo 1)"
