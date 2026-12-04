@@ -139,7 +139,15 @@
 #              ADDS table (3), the runcells2 table for H5R and LANE-NLP5 (instruments with leg-scoped R-SELF + REHEARSED lines in
 #              legs/rehearsal/RUNCELLS-LEGS.txt, committed data/closure, corpus-lane QB record (+ i19 QB declare line for LANE-NLP5),
 #              harness(es), DECODED against the kit manifest in the corpus harness, I-26 over the roster, FREEZE via freeze_check.py
-#              rc 2 FREEZE); tables (1) and (2) unchanged in text.  Rehearsal at this blob: EVIDENCE PENDING.
+#              rc 2 FREEZE); tables (1) and (2) unchanged in text.  Rehearsal at this blob (run 3, first run at this blob; base 5fd3a5e5e):
+#              legs/rehearsal/preflight_x/run_pfx.sh (29874ac8b8e58aea5af116ad332e902c918b1fb7), log run_pfx-run3.log (sha256 88170994bcc99ffedd16125241cbf31807545f4258b0709659c5b7d41b778b31):
+#              REHEARSAL I-2 kit-leg cases=48 fails=0 rc=0 -- the 29 kit-leg cases of run 2 re-run (28 + leg-unknown/notable; the
+#              old leg-h5r R-SELF case replaced: H5R now has a table) and 20 runcells2-table cases: real tree H5R / LANE-NLP5 rc 2
+#              FREEZE with 0 failing checks; FREEZE-fixture positives rc 0; fixture cfg / kit / extra edits rc 2 FREEZE; 14(i)(ii);
+#              REHEARSAL index leg scope and status; roster derivation; i19 declare line deleted (LANE-NLP5 rc 2 PIN-INPUT, H5R rc 0);
+#              KIT-BINARIES; KIT-DECODED; a HOLDOUT name in the H5R roster.  Mutations (guard removed -> different, wrong outcome):
+#              mut-freeze (kit table) rc 0 vs 2; mut-runner rc 0 vs 2; mut-prem rc 0 vs 1; mut-freeze-rc (runcells2 FREEZE call)
+#              rc 0 vs 2; mut-idx (REHEARSAL index leg filter) rc 0 vs 1; mut-ros (roster derivation) rc 0 vs 1 -- CLEARED.
 #              At 47423f0e: NEW BLOB (was 324d4faa, R-SELF-REH): (a) FIX -- the premise check matched `^P<space>.*RESOLVED`, which UNRESOLVED satisfies;
 #              now field 2 must be exactly RESOLVED (one TAB line per premise; P13 branch (a), P14 branch (k) for kit legs); (b) ONE
 #              generic kit-leg table (M-9: the TRIPLE below, the round-local instruments with REHEARSED lines in legs/rehearsal/KIT-LEGS.txt,

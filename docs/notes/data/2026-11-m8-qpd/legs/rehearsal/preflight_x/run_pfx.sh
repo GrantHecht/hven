@@ -7,6 +7,11 @@
 # each must give a DIFFERENT, wrong outcome on the same input, else the rehearsal fails.
 # A FREEZE.json fixture is written ONLY inside throwaway worktrees (legs/freeze_write.py on the throwaway commit); the real
 # round has none, and the real-tree cases r0-* show the refusal.
+# Run 3 (settler ruling C763 task 3; preflight blob 0d742596): the full case set again, plus the runcells2 table (H5R, LANE-NLP5):
+# real tree refuses FREEZE only; FREEZE fixture positive controls; fixture edits through the runcells2 table; R-SELF / REHEARSAL
+# index / BINARIES (i19 declare line: PIN-INPUT for LANE-NLP5 only) / DECODED / HOLDOUT / roster-derivation cases; mutation cases
+# for the runcells2 FREEZE call, the REHEARSAL index's leg filter and the roster-derivation check.  The old `leg-h5r` case
+# (rc 2 R-SELF: no table) is replaced by these, since H5R now has a table.
 #   HVB_DATA=... TMPDIR=... run_pfx.sh BASE WORK
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); legs=$(cd "$here/../.." && pwd); round=$(dirname "$legs")
@@ -141,7 +146,74 @@ case_ rehearsal 1 - "^FAIL REHEARSAL legs/journal_read.py [0-9a-f]{40}: evidence
 # ---- dispatch: an unknown leg (rc 2 LEG); a declared name with no table (rc 1 TABLE); a runcells2 leg outside this blob's line
 case_ leg-unknown 2 LEG "^LEG unknown leg 'QPD-X'" "$dp" QPD-X
 case_ leg-notable 1 TABLE "^TABLE leg E-R has no check table" "$dp" E-R
-case_ leg-h5r 2 R-SELF "^R-SELF no INSTRUMENTS.txt line .* covers leg H5R" "$dp" H5R
+
+# ================= the runcells2 table (H5R, LANE-NLP5) =================
+case_ r0-H5R 2 FREEZE "^REFUSE FREEZE freeze_check rc 2: FREEZE .*FREEZE.json is absent" "$d0" H5R
+case_ r0-LANE 2 FREEZE "^REFUSE FREEZE freeze_check rc 2: FREEZE .*FREEZE.json is absent" "$d0" LANE-NLP5
+for L in H5R LANE-NLP5; do o=$(bash "$d0/legs/preflight_leg.sh" $L 2>&1); pre "r0-$L-only-freeze" "printf '%s\\n' \"\$o\" | grep -qx 'SUMMARY leg $L failing checks: 0 refusals: 1'"; done
+dm=$(wt mut-freeze-rc); f="$dm/legs/preflight_leg.sh"
+python3 - "$f" <<'PY'
+import sys; p=sys.argv[1]; s=open(p).read()
+a='fz=$(PYTHONPATH="$KITX" "$PY" "$legs/freeze_check.py" "$rtoml" 2>&1); fzrc=$?'
+assert s.count(a) == 1; open(p,'w').write(s.replace(a,'fz="FREEZE-OK (guard removed)"; fzrc=0'))
+PY
+retag "$dm"; commit "$dm" >/dev/null
+case_ mut-freeze-rc 0 - "^ok   FREEZE FREEZE-OK \(guard removed\)" "$dm" H5R
+mut mut-freeze-rc r0-H5R
+case_ pos-H5R 0 - "^SUMMARY leg H5R failing checks: 0 refusals: 0" "$dp" H5R
+case_ pos-LANE 0 - "^SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0" "$dp" LANE-NLP5
+case_ rc-f-cfg 2 FREEZE "^REFUSE FREEZE freeze_check rc 2: FREEZE config_sha256 differs" "$W/wt-f-cfg/$SUB" H5R
+case_ rc-f-kit 2 FREEZE "^REFUSE FREEZE freeze_check rc 2: FREEZE kit_tree 1111" "$W/wt-f-kit/$SUB" LANE-NLP5
+case_ rc-f-extra 2 FREEZE "^REFUSE FREEZE freeze_check rc 2: FREEZE .* is not a valid FreezeInfo" "$W/wt-f-extra/$SUB" LANE-NLP5
+# 14 on the runcells2 table: (i) runcells_qpd.sh altered; (ii) nlp5_lane_check.py's line removed
+d=$(wtfrom rc14i "$POS"); echo "# case 14" >> "$d/legs/runcells_qpd.sh"; commit "$d" >/dev/null
+case_ rc-14i 1 - "^FAIL INSTRUMENT legs/runcells_qpd.sh: legs/runcells_qpd.sh blob [0-9a-f]{40} != 1c3f8e91" "$d" H5R
+d=$(wtfrom rc14ii "$POS"); sed -i '/ legs\/nlp5_lane_check\.py legs={LANE-NLP5}/d' "$d/INSTRUMENTS.txt"
+pre rc14ii-removed "! grep -q 'legs/nlp5_lane_check.py legs=' $d/INSTRUMENTS.txt"; commit "$d" >/dev/null
+case_ rc-14ii 1 - "^FAIL INSTRUMENT legs/nlp5_lane_check.py: INSTRUMENTS.txt has no blob line for legs/nlp5_lane_check.py" "$d" LANE-NLP5
+# REHEARSAL index: LANE-NLP5's holdout_check line removed -> rc 1 (H5R's line does not serve LANE-NLP5); MUT: leg filter removed
+d=$(wtfrom rcidx "$POS"); sed -i '/^REHEARSED legs\/holdout_check\.py .* PASS LANE-NLP5$/d' "$d/legs/rehearsal/RUNCELLS-LEGS.txt"
+pre rcidx-removed "! grep -q 'holdout_check.py .* PASS LANE-NLP5\$' $d/legs/rehearsal/RUNCELLS-LEGS.txt && grep -q 'holdout_check.py .* PASS H5R\$' $d/legs/rehearsal/RUNCELLS-LEGS.txt"; commit "$d" >/dev/null
+case_ rc-idx-leg 1 - "^FAIL REHEARSAL legs/holdout_check.py: no REHEARSED line for leg LANE-NLP5" "$d" LANE-NLP5
+dm=$(wtfrom mut-idx "$(git -C "$d" rev-parse HEAD)"); f="$dm/legs/preflight_leg.sh"
+python3 - "$f" <<'PY'
+import sys; p=sys.argv[1]; s=open(p).read()
+a="awk -v L=\"$leg\" '{n=split($7, a, \",\"); for (i=1; i<=n; i++) if (a[i]==L) print}'"
+assert s.count(a) == 1; open(p,'w').write(s.replace(a, "cat"))
+PY
+retag "$dm"; commit "$dm" >/dev/null
+case_ mut-idx 0 - "^SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0" "$dm" LANE-NLP5
+mut mut-idx rc-idx-leg
+d=$(wtfrom rcst "$POS"); sed -i -E 's/^(REHEARSED legs\/runcells_qpd\.sh .*) PASS (H5R,LANE-NLP5)$/\1 FAIL \2/' "$d/legs/rehearsal/RUNCELLS-LEGS.txt"; commit "$d" >/dev/null
+case_ rc-idx-status 1 - "^FAIL REHEARSAL legs/runcells_qpd.sh [0-9a-f]{40}: evidence status FAIL" "$d" H5R
+# roster: an edited roster whose INSTRUMENTS line is re-pinned passes R-SELF but not the derivation -> rc 1; MUT: derivation removed
+d=$(wtfrom rcros "$POS"); r="$d/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv"
+sed -i 's/^SAWPATH__NLP-46__sqp-qn__H0\tSAWPATH\tsqp-qn/SAWPATH__NLP-46__default__H0\tSAWPATH\tdefault/' "$r"; nb=$(git hash-object "$r")
+sed -i -E "s/[0-9a-f]{40} legs\/lane_nlp5\/tasks_lane_nlp5_h0\.tsv legs=/$nb legs\/lane_nlp5\/tasks_lane_nlp5_h0.tsv legs=/" "$d/INSTRUMENTS.txt"
+pre rcros-edited "grep -qP '^SAWPATH__NLP-46__default__H0\t' $r && grep -q '$nb legs/lane_nlp5/tasks_lane_nlp5_h0.tsv' $d/INSTRUMENTS.txt"; commit "$d" >/dev/null
+case_ rc-roster 1 - "^FAIL COMMITTED legs/lane_nlp5/tasks_lane_nlp5_h0.tsv differs from derive_h0_roster.sh's output" "$d" LANE-NLP5
+dm=$(wtfrom mut-ros "$(git -C "$d" rev-parse HEAD)"); f="$dm/legs/preflight_leg.sh"
+python3 - "$f" <<'PY'
+import sys; p=sys.argv[1]; s=open(p).read()
+a='cmp -s "$round/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv" <(bash "$round/legs/lane_nlp5/derive_h0_roster.sh" 2>/dev/null)'
+assert s.count(a) == 1; open(p,'w').write(s.replace(a, 'true'))
+PY
+retag "$dm"; commit "$dm" >/dev/null
+case_ mut-ros 0 - "^SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0" "$dm" LANE-NLP5
+mut mut-ros rc-roster
+# BINARIES: the i19 QB declare line deleted -> LANE-NLP5 rc 2 PIN-INPUT, H5R (corpus lane only) unaffected rc 0
+d=$(wtfrom rcbin "$POS"); sed -i '/^declare\tarm=QB\tlane=i19\t/d' "$d/legs/lbuild/BINARIES-extra.txt"
+pre rcbin-deleted "! grep -qP '^declare\tarm=QB\tlane=i19\t' $d/legs/lbuild/BINARIES-extra.txt"; commit "$d" >/dev/null
+case_ rc-bin-i19-lane 2 PIN-INPUT "^REFUSE BINARIES declare arm=QB lane=i19 line count 0" "$d" LANE-NLP5
+case_ rc-bin-i19-h5r 0 - "^SUMMARY leg H5R failing checks: 0 refusals: 0" "$d" H5R
+d=$(wtfrom rckb "$POS"); sed -i -E 's/^(# KIT-BINARIES sha256=)[0-9a-f]{64}/\12222222222222222222222222222222222222222222222222222222222222222/' "$d/INSTRUMENTS.txt"; commit "$d" >/dev/null
+case_ rc-kitbin 1 - "^FAIL BINARIES .*BINARIES.json absent or not hashing to the KIT-BINARIES line \(2222" "$d" H5R
+d=$(wtfrom rcdec "$POS"); sed -i -E 's/^(# KIT-DECODED manifest_sha256=)[0-9a-f]{64}/\13333333333333333333333333333333333333333333333333333333333333333/' "$d/INSTRUMENTS.txt"; commit "$d" >/dev/null
+case_ rc-decoded 1 - "^FAIL DECODED .*cutest.MANIFEST.sha256 absent or not hashing to the KIT-DECODED line \(3333" "$d" LANE-NLP5
+# HOLDOUT: an H5R roster line naming a HOLDOUT problem (hs001; tasks_nlp5_x.tsv edited in the throwaway tree)
+d=$(wtfrom rchold "$POS"); sed -i -E 's/^ACOPP118__NLP-46__default__x101\tACOPP118\t/ACOPP118__NLP-46__default__x101\ths001\t/' "$d/tools/tasks_nlp5_x.tsv"
+pre rchold-edited "grep -qP '^ACOPP118__NLP-46__default__x101\ths001\t' $d/tools/tasks_nlp5_x.tsv"; commit "$d" >/dev/null
+case_ rc-holdout 1 - "^FAIL HOLDOUT I-26 rc 2" "$d" H5R
 
 for w in "$W"/wt-*; do git -C "$REPO" worktree remove --force "$w"; done
 echo "REHEARSAL I-2 kit-leg cases=$n fails=$fails rc=$([ $fails = 0 ] && echo 0 || echo 1)"

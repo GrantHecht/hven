@@ -1,0 +1,316 @@
+REHEARSAL I-2 legs/preflight_leg.sh blob 0d742596213db83bfdd0af74b9f93ee46de13651 base 5fd3a5e5ed7b073e7af57e77c8e06ca9b8fe1a78 utc 2026-12-04T01:38:44Z host fedora
+  PRECONDITION ok r0-no-freeze
+----- case r0-H5 (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-r0/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+    SUMMARY leg H5 failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE r0-H5 PASS rc=2
+----- case r0-ER (leg ER)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg E-R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg E-R
+    REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-r0/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+    SUMMARY leg ER failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE r0-ER PASS rc=2
+----- case r0-G6 (leg G6)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-r0/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+    REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+    SUMMARY leg G6 failing checks: 0 refusals: 2
+    RESULT preflight rc=2 FREEZE,RUNNER
+CASE r0-G6 PASS rc=2
+  PRECONDITION ok r0-only-freeze
+----- case mut-freeze (leg H5)
+    R-SELF legs/preflight_leg.sh e325cf7fe828e322e6a3fb0c653649beec4f3604 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    SUMMARY leg H5 failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE mut-freeze PASS rc=0
+MUT mut-freeze PASS: guard removed rc=0 != guarded rc=2 (the guard changes the outcome)
+RESULT freeze_write rc=0
+  PRECONDITION ok pos-fixture
+----- case pos-H5 (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    SUMMARY leg H5 failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE pos-H5 PASS rc=0
+----- case pos-ER (leg ER)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg E-R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg E-R
+    SUMMARY leg ER failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE pos-ER PASS rc=0
+----- case pos-N0QP (leg N0-QP)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg N0; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg N0
+    SUMMARY leg N0-QP failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE pos-N0QP PASS rc=0
+----- case runner-G6 (leg G6)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+    SUMMARY leg G6 failing checks: 0 refusals: 1
+    RESULT preflight rc=2 RUNNER
+CASE runner-G6 PASS rc=2
+----- case runner-NUL (leg NUL)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg STAB; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg STAB
+    FAIL PLAN leg NUL: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+    FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+    FAIL HOLDOUT no planned name to check (the leg did not plan)
+    REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+    SUMMARY leg NUL failing checks: 3 refusals: 1
+    RESULT preflight rc=2 RUNNER
+CASE runner-NUL PASS rc=2
+----- case mut-runner (leg G6)
+    R-SELF legs/preflight_leg.sh 923356461e0ced1c8a684f0fead8d5358de4e564 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    SUMMARY leg G6 failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE mut-runner PASS rc=0
+MUT mut-runner PASS: guard removed rc=0 != guarded rc=2 (the guard changes the outcome)
+  PRECONDITION ok f-cfg-edited
+  PRECONDITION ok f-kit-edited
+  PRECONDITION ok f-extra-edited
+----- case f-cfg (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    REFUSE FREEZE freeze_check rc 2: FREEZE config_sha256 differs from the live round file
+    SUMMARY leg H5 failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE f-cfg PASS rc=2
+----- case f-kit (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    REFUSE FREEZE freeze_check rc 2: FREEZE kit_tree 1111111111111111111111111111111111111111 != export d9b0267372d66188afd34e3b02fda32a05268474
+    SUMMARY leg H5 failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE f-kit PASS rc=2
+----- case f-extra (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL KIT the kit could not load /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-f-extra/docs/notes/data/2026-11-m8-qpd/round.toml:     For further information visit https://errors.pydantic.dev/2.14/v/extra_forbidden
+    FAIL TRIPLE live config  raw  / KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474 != INSTRUMENTS.txt KIT-LEG-TRIPLE (b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed 4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47
+    FAIL TRIPLE rehearse record 'legs/rehearsal/hvb-rehearse-x.json' missing, uncommitted, not hashing to 578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186, or not this config/kit with rc 0 and all PASS
+    FAIL PLAN leg H5: 
+    FAIL BINARIES /BINARIES.json absent or not hashing to the KIT-BINARIES line (271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d)
+    FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+    FAIL HOLDOUT no planned name to check (the leg did not plan)
+    FAIL MODE legs/MODE.sha256 missing, uncommitted, or the store's MODE/ differs from it
+    REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-f-extra/docs/notes/data/2026-11-m8-qpd/FREEZE.json is not a valid FreezeInfo: 1 validation error for FreezeInfo
+    SUMMARY leg H5 failing checks: 8 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE f-extra PASS rc=2
+  PRECONDITION ok prem-unres-edited
+----- case prem-unres (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL PREMISE P18-corpus status 'UNRESOLVED' is not RESOLVED in legs/PREMISES-RESOLVED.txt
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE prem-unres PASS rc=1
+----- case mut-prem (leg H5)
+    R-SELF legs/preflight_leg.sh 381d26d0b160e71a9e18f93fb2143b3010d9dc61 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    SUMMARY leg H5 failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE mut-prem PASS rc=0
+MUT mut-prem PASS: guard removed rc=0 != guarded rc=1 (the guard changes the outcome)
+  PRECONDITION ok prem-del
+----- case 35f (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL PREMISE P14: 0 lines in legs/PREMISES-RESOLVED.txt (need exactly 1)
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE 35f PASS rc=1
+  PRECONDITION ok prem-br
+----- case prem-branch (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL PREMISE P13 resolved in 'branch=(b) (DECLARATION-QPD-EXEC M-6: le', not branch=(a)
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE prem-branch PASS rc=1
+  PRECONDITION ok prem-dup-two
+----- case prem-dup (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL PREMISE P14: 2 lines in legs/PREMISES-RESOLVED.txt (need exactly 1)
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE prem-dup PASS rc=1
+----- case 14i (leg H5)
+    R-SELF legs/preflight_leg.sh blob 2aadbba5e0221afcb769ed15b777e0785bff2d49 != 0d742596213db83bfdd0af74b9f93ee46de13651, the INSTRUMENTS.txt line for leg H5 (legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5}) (qpdcore rself rc 2)
+    RESULT preflight rc=2 R-SELF
+CASE 14i PASS rc=2
+  PRECONDITION ok 14ii-removed
+----- case 14ii (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL INSTRUMENT legs/holdout_check.py: no INSTRUMENTS.txt line for legs/holdout_check.py covers leg H5 (lines: b2e935598f03 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; 0d0237868c44 legs={REHEARSAL-RSELF}; 0d0237868c44 legs={LANE-NLP5}; 0d0237868c4
+    FAIL HOLDOUT I-26 rc 2: R-SELF no INSTRUMENTS.txt line for legs/holdout_check.py covers leg H5 (lines: b2e935598f03 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; 0d0237868c44 legs={REHEARSAL-RSELF}; 0d0237868c44 legs={LANE-NLP5}; 0d0237868c44 legs={
+    SUMMARY leg H5 failing checks: 2 refusals: 0
+    RESULT preflight rc=1
+CASE 14ii PASS rc=1
+----- case triple (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL TRIPLE live config b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw 4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 / KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474 != INSTRUMENTS.txt KIT-LEG-TRI
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE triple PASS rc=1
+----- case rehearse-sha (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL TRIPLE rehearse record 'legs/rehearsal/hvb-rehearse-x.json' missing, uncommitted, not hashing to 1111111111111111111111111111111111111111111111111111111111111111, or not this config/kit with rc 0 and all PASS
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rehearse-sha PASS rc=1
+----- case 2 (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL BINARIES /home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json absent or not hashing to the KIT-BINARIES line (2222222222222222222222222222222222222222222222222222222222222222)
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE 2 PASS rc=1
+----- case decoded (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL DECODED decoded tree: '5 e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7' (manifest must hash to 3333333333333333333333333333333333333333333333333333333333333333)
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE decoded PASS rc=1
+----- case mode (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL MODE legs/MODE.sha256 missing, uncommitted, or the store's MODE/ differs from it
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE mode PASS rc=1
+----- case rehearsal (leg H5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+    FAIL REHEARSAL legs/journal_read.py 1aff4d17f5c89879a6a722fa5979b7c85351d900: evidence status FAIL (not PASS)
+    SUMMARY leg H5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rehearsal PASS rc=1
+----- case leg-unknown (leg QPD-X)
+    LEG unknown leg 'QPD-X' (D-7, or a kit leg of round.toml)
+    RESULT preflight rc=2 LEG
+CASE leg-unknown PASS rc=2
+----- case leg-notable (leg E-R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg E-R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg E-R
+    TABLE leg E-R has no check table at this blob (its instruments are not committed for it); not cleared
+    RESULT preflight rc=1 TABLE
+CASE leg-notable PASS rc=1
+----- case r0-H5R (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-r0/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+    SUMMARY leg H5R failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE r0-H5R PASS rc=2
+----- case r0-LANE (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-r0/docs/notes/data/2026-11-m8-qpd/FREEZE.json is absent
+    SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE r0-LANE PASS rc=2
+  PRECONDITION ok r0-H5R-only-freeze
+  PRECONDITION ok r0-LANE-NLP5-only-freeze
+----- case mut-freeze-rc (leg H5R)
+    R-SELF legs/preflight_leg.sh 5ecbb08b8767bc003f008cf439b6952f2eec8043 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    SUMMARY leg H5R failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE mut-freeze-rc PASS rc=0
+MUT mut-freeze-rc PASS: guard removed rc=0 != guarded rc=2 (the guard changes the outcome)
+----- case pos-H5R (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    SUMMARY leg H5R failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE pos-H5R PASS rc=0
+----- case pos-LANE (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE pos-LANE PASS rc=0
+----- case rc-f-cfg (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    REFUSE FREEZE freeze_check rc 2: FREEZE config_sha256 differs from the live round file
+    SUMMARY leg H5R failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE rc-f-cfg PASS rc=2
+----- case rc-f-kit (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    REFUSE FREEZE freeze_check rc 2: FREEZE kit_tree 1111111111111111111111111111111111111111 != export d9b0267372d66188afd34e3b02fda32a05268474
+    SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE rc-f-kit PASS rc=2
+----- case rc-f-extra (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    FAIL KIT the kit could not load /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-f-extra/docs/notes/data/2026-11-m8-qpd/round.toml's lanes_tree
+    FAIL BINARIES QB build 3eabb21723212e26: BUILD.json '3eabb21723212e26 4319ab1512e2de6dbc385eb964be182f0af4eb70 /home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de
+    REFUSE FREEZE freeze_check rc 2: FREEZE /home/ghecht/hvb-data/tmp/qpd-x-pf/w3/wt-f-extra/docs/notes/data/2026-11-m8-qpd/FREEZE.json is not a valid FreezeInfo: 1 validation error for FreezeInfo
+    SUMMARY leg LANE-NLP5 failing checks: 2 refusals: 1
+    RESULT preflight rc=2 FREEZE
+CASE rc-f-extra PASS rc=2
+----- case rc-14i (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    FAIL INSTRUMENT legs/runcells_qpd.sh: legs/runcells_qpd.sh blob c3097b8a7ad80a952564d714962390112da6d8a7 != 1c3f8e9106ef42d6c22e84e20153fa52ac19f852, the INSTRUMENTS.txt line for leg H5R (legs={H5R,G6,LANE-NLP5,REHEARSAL-QC})
+    SUMMARY leg H5R failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rc-14i PASS rc=1
+  PRECONDITION ok rc14ii-removed
+----- case rc-14ii (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    FAIL INSTRUMENT legs/nlp5_lane_check.py: INSTRUMENTS.txt has no blob line for legs/nlp5_lane_check.py
+    SUMMARY leg LANE-NLP5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rc-14ii PASS rc=1
+  PRECONDITION ok rcidx-removed
+----- case rc-idx-leg (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    FAIL REHEARSAL legs/holdout_check.py: no REHEARSED line for leg LANE-NLP5 at its current blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a in legs/rehearsal/RUNCELLS-LEGS.txt
+    SUMMARY leg LANE-NLP5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rc-idx-leg PASS rc=1
+----- case mut-idx (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 8fba85860172989c73f0298b81acb26b187936c4 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE mut-idx PASS rc=0
+MUT mut-idx PASS: guard removed rc=0 != guarded rc=1 (the guard changes the outcome)
+----- case rc-idx-status (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    FAIL REHEARSAL legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852: evidence status FAIL (not PASS)
+    SUMMARY leg H5R failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rc-idx-status PASS rc=1
+  PRECONDITION ok rcros-edited
+----- case rc-roster (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    FAIL COMMITTED legs/lane_nlp5/tasks_lane_nlp5_h0.tsv differs from derive_h0_roster.sh's output
+    SUMMARY leg LANE-NLP5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rc-roster PASS rc=1
+----- case mut-ros (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh ff72eed9289fb366c75327e19d7e374d5aefdd79 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE mut-ros PASS rc=0
+MUT mut-ros PASS: guard removed rc=0 != guarded rc=1 (the guard changes the outcome)
+  PRECONDITION ok rcbin-deleted
+----- case rc-bin-i19-lane (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    REFUSE BINARIES declare arm=QB lane=i19 line count 0 (need 1): a missing or ambiguous pin input
+    SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 1
+    RESULT preflight rc=2 PIN-INPUT
+CASE rc-bin-i19-lane PASS rc=2
+----- case rc-bin-i19-h5r (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    SUMMARY leg H5R failing checks: 0 refusals: 0
+    RESULT preflight rc=0
+CASE rc-bin-i19-h5r PASS rc=0
+----- case rc-kitbin (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    FAIL BINARIES /home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json absent or not hashing to the KIT-BINARIES line (2222222222222222222222222222222222222222222222222222222222222222)
+    SUMMARY leg H5R failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rc-kitbin PASS rc=1
+----- case rc-decoded (leg LANE-NLP5)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    FAIL DECODED /home/ghecht/hvb-data/decoded/cutest.MANIFEST.sha256 absent or not hashing to the KIT-DECODED line (3333333333333333333333333333333333333333333333333333333333333333)
+    SUMMARY leg LANE-NLP5 failing checks: 1 refusals: 0
+    RESULT preflight rc=1
+CASE rc-decoded PASS rc=1
+  PRECONDITION ok rchold-edited
+----- case rc-holdout (leg H5R)
+    R-SELF legs/preflight_leg.sh 0d742596213db83bfdd0af74b9f93ee46de13651 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    FAIL COMMITTED tools/tasks_nlp5_x.tsv missing, uncommitted or not blob a2508b8b33e49794fd80dc313c1f8006665776a3
+    FAIL DECODED hs001: not in the kit manifest
+    FAIL HOLDOUT I-26 rc 2: R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R HOLDOUT hs/hs001 is a HOLDOUT member (HOLDOUT) 
+    SUMMARY leg H5R failing checks: 3 refusals: 0
+    RESULT preflight rc=1
+CASE rc-holdout PASS rc=1
+REHEARSAL I-2 kit-leg cases=48 fails=0 rc=0
+rc=0 secs=140
