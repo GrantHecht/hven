@@ -170,8 +170,12 @@
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
 #   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | f0819552912173edb5d384d2ed9ffc6db73b2c6b legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
 #              KIT RE-PIN (KITPIN; was bc44e56b1fd80142de4f6d399219c8160779e7da, never used on a row): the two KITX lines name the export
-#              kit-p6b-qpd-1a1a0c1; every other line byte-identical.  Rehearsal: run_pfx.sh run 5 against the new KIT-LEG-TRIPLE -- PENDING
-#              (needs the committed hvb rehearse record of the new kit; the REHEARSED evidence of bc44e56b below does not cover this blob).
+#              kit-p6b-qpd-1a1a0c1; every other line byte-identical.  Rehearsal (run 5, first run at this blob, against the new KIT-LEG-TRIPLE;
+#              base 8fd1438ae): legs/rehearsal/preflight_x/run_pfx_p6b.sh (43a2d7ec3618940db17e0c98fbb3c27aaa8061cd; run_pfx.sh c7e07620 with
+#              KITX = kit-p6b and case rehearse-sha naming hvb-rehearse-p6b.json), log run_pfx-run5.log (sha256
+#              f83fe4d9d3c208aaa79db124618ae10e6fe0721bcfd92b8f04f88ecd95e18d00): REHEARSAL I-2 kit-leg cases=55 fails=0 rc=0, 39/39
+#              preconditions, all seven MUT cases bind (mut-freeze, mut-runner, mut-prem, mut-freeze-rc, mut-idx, mut-ros, mut-g6i); every
+#              CASE and MUT line identical to run 4 -- CLEARED.
 #              C768 task 3 RE-PIN (was 0d742596213db83bfdd0af74b9f93ee46de13651, never used on a row): the kit-leg table for G6 also
 #              checks G6's runcells2 and gate instruments -- legs/runcells_qpd.sh, legs/wall_rerun.sh, legs/g6_run.sh,
 #              legs/g6_input_check.py, legs/stabe_r4.py, tools/power.py -- each leg-scoped R-SELF (the line covering G6), committed at
