@@ -168,7 +168,7 @@
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged;
 #              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
-#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 8fc8b8bc870ce31f7a434d27641ed23e36953794 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 8323819aa3fb1cf507fe0d9fc2ce4a2e17b6b9a5 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
 #              ADD1 A-9 RE-PIN (DECLARATION-QPD-EXEC-ADD1 DRAFT, settler ruling C782; was f0819552912173edb5d384d2ed9ffc6db73b2c6b, never used
 #              on a row; intermediate blob 96628634, committed e58713cde, never used on a row, failed its rehearsal run 1 -- see below): (i) the RUNNER check for G6/NUL/STAB no longer calls `hvb read RUNNER-NLP5`: it requires the committed result
 #              legs/runner/RUNNER-NLP5.SOURCE.json and `legs/runner_nlp5_check.py verify` rc 0 on it (mode governed, governed params, rc 0,
@@ -338,7 +338,7 @@
 #              run both ways on QB's corpus-lane build 3eabb217; 326 keys, 318 mapped (21 results + 297 counters), 8 -> none; bijection ok.
 #              ADD1 (rewritten, ruling C782): the derivation stands as the mechanics item of ADD1 (M-11 carried out before step 9); the file
 #              is read by legs/runner_nlp5_check.py (line below) and checked by the H5R preflight as data, not packaged into any artifact.
-#   ADD1 A-9 (C782; DRAFT) | runner check RUNNER-NLP5 | 1211b86df85898743164f671850c7fa5fa64a308 legs/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB} |
+#   ADD1 A-9 (C782; DRAFT) | runner check RUNNER-NLP5 | 2c2a92a598128adfa8bd89feb0e322989084a134 legs/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB} |
 #              NEW (ADD1 A-9, ruling C782): the runner check, replacing `hvb read RUNNER-NLP5` as the preflight gate of G6, NUL and STAB.
 #              Governed (the default, no override): the I-25 H5R sub-run $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R (5 x101 cells at their
 #              census labels, build 3eabb217) against kit leg H5 (the kit's own loader, read-only); same binary (I-25 RUN.prov = H5

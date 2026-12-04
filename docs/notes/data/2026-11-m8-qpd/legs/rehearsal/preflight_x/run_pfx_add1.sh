@@ -30,13 +30,20 @@
 # of the scratch kit leg K1, rows/2026-12-qpd-x/H5R/PROD-R = five synthetic .row files) with a FORGED governed-shaped
 # legs/runner/RUNNER-NLP5.SOURCE.json committed in a throwaway tree (forge_runner_source.py), its stale / rehearsal-mode /
 # uncommitted / real-root / moved-blob refusals, and the guard-removal mutations of each A-9 guard.
-#   HVB_DATA=... TMPDIR=... run_pfx_add1.sh BASE WORK
+# Run 7 = log run_pfx_add1-run3.log (settler ruling C785; preflight blob 8323819a, checker 2c2a92a5 whose verify RE-RUNS the governed
+# check): this file edited in place (runs 1-2 = its blob d5fec51a, history).  Every earlier case again; the RUNNER PASS path now on a
+# result the CHECKER ITSELF produced (`runner_nlp5_check.py check`, governed defaults) on a fixture data root F2 whose kit leg H5 is
+# written by the kit's own writer (legs/rehearsal/runner_nlp5/make_fixture_h5.py: the real build and mode table; five agreeing x101
+# .row files) -- the hand-made forged SOURCE of runs 1-2 is kept as a NEGATIVE case on the old fixture F3 (K1 copied as H5, five
+# copies of one row): REFUSED (VERIFY-FAIL RERUN); and its guard-removal mutation mut-a9-rerun (the checker's re-run removed, the
+# mutant blob declared and REHEARSED in its throwaway tree): the forged record wrongly gives G6 rc 0.
+#   HVB_DATA=... TMPDIR=... REH_E0=<a rehearsal-mode SOURCE of the checker> run_pfx_add1.sh BASE WORK
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd); legs=$(cd "$here/../.." && pwd); round=$(dirname "$legs")
 BASE=${1:?base sha}; W=${2:?work}; REPO=$(git -C "$round" rev-parse --show-toplevel); SUB=$(git -C "$round" rev-parse --show-prefix)
 PY="$HVB_DATA/venvs/kit-p5/bin/python"; KITX="$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1"
 fails=0; n=0; mkdir -p "$W"
-echo "REHEARSAL I-2 legs/preflight_leg.sh blob $(git -C "$round" rev-parse "$BASE:${SUB}legs/preflight_leg.sh") base $BASE utc $(date -u +%Y-%m-%dT%H:%M:%SZ) host $(hostname)"
+echo "REHEARSAL I-2 legs/preflight_leg.sh blob $(git -C "$round" rev-parse "$BASE:${SUB}legs/preflight_leg.sh") checker $(git -C "$round" rev-parse "$BASE:${SUB}legs/runner_nlp5_check.py") driver $(git hash-object "${BASH_SOURCE[0]}") base $BASE utc $(date -u +%Y-%m-%dT%H:%M:%SZ) host $(hostname)"
 # a throwaway worktree at the commit with the FULL index but only the round directory's files written (preflight reads nothing
 # outside it; no repository config is touched: no sparse-checkout)
 wtfrom() { local d="$W/wt-$1"
@@ -307,25 +314,30 @@ PY
 retag "$dm"; commit "$dm" >/dev/null
 case_ mut-a9-kinstr 2 RUNNER "^SUMMARY leg G6 failing checks: 0 refusals: 1" "$dm" G6
 mutsum mut-a9-kinstr a9-g6-noreh
-# ---- the RUNNER PASS path on the fixture data root F2 (synthetic, never evidence; the round store is only READ, by cp -a)
+# ---- the RUNNER PASS path on the fixture data root F2 (synthetic, never evidence; the round store is only READ, by cp -a): the kit
+# leg H5 and the H5R sub-run written by make_fixture_h5.py; the committed SOURCE produced by the tree's own checker (governed defaults)
 F2="$W/F2"; rm -rf "$F2"; mkdir -p "$F2/stores"
 for x in venvs kits builds decoded sources; do ln -s "/home/ghecht/hvb-data/$x" "$F2/$x"; done
-cp -a "$HVB_DATA/stores/2026-12-qpd-x" "$F2/stores/"
-K1="$HVB_DATA/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1/legs/K1"
-mkdir -p "$F2/stores/2026-12-qpd-x/legs"; cp -a "$K1" "$F2/stores/2026-12-qpd-x/legs/H5"; chmod -R u+w "$F2/stores"
-rows="$F2/rows/2026-12-qpd-x/H5R/PROD-R"; mkdir -p "$rows"
-awk -F'\t' '$1 ~ /__x101$/' "$round/tools/tasks_nlp5_x.tsv" > "$rows/tasks.tsv"
-for t in $(cut -f1 "$rows/tasks.tsv"); do cp "$HVB_DATA/tmp/qpd-x-add1/i25/PROD-R/ACOPP30__default__H0.row" "$rows/$t.row"; echo "     1.0s done $t rc=0" >> "$rows/runcells2.log"; done
-printf 'format=qpd-run-prov/1\nleg=H5R\nrun=h5r\nnote=FIXTURE (synthetic, never evidence)\n' > "$rows/RUN.prov"
-pre F2-store-copy "cmp -s $F2/stores/2026-12-qpd-x/BINARIES.json $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json && [ ! -e $HVB_DATA/stores/2026-12-qpd-x/legs ] && [ \$(ls $rows/*.row | wc -l) = 5 ]"
-forge() {  # forge TREE [overrides]: write + commit legs/runner/RUNNER-NLP5.SOURCE.json in TREE, bound to F2's inputs
-  local d=$1; shift
-  (cd "$W" && HVB_DATA="$F2" TMPDIR="$W" "$F2/venvs/kit-p5/bin/python" "$here/forge_runner_source.py" "$d" "$d/legs/runner/RUNNER-NLP5.SOURCE.json" "$@" | tail -1 | cut -c1-200)
+cp -a "$HVB_DATA/stores/2026-12-qpd-x" "$F2/stores/"; chmod -R u+w "$F2/stores"
+K1="$HVB_DATA/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1/legs/K1"; I25SRC="$HVB_DATA/tmp/qpd-x-add1/i25/PROD-R"
+(cd "$W" && HVB_DATA="$F2" TMPDIR="$W" "$F2/venvs/kit-p5/bin/python" "$legs/rehearsal/runner_nlp5/make_fixture_h5.py" "$round" "$K1" "$I25SRC" 2>&1 | grep '^FIXTURE' | cut -c1-220)
+rows="$F2/rows/2026-12-qpd-x/H5R/PROD-R"
+pre F2-store-copy "cmp -s $F2/stores/2026-12-qpd-x/BINARIES.json $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json && [ ! -e $HVB_DATA/stores/2026-12-qpd-x/legs ] && [ \$(ls $rows/*.row | wc -l) = 5 ] && [ -f $F2/stores/2026-12-qpd-x/legs/H5/MANIFEST.json ]"
+produce() {  # produce TREE: the tree's own checker writes legs/runner/RUNNER-NLP5.SOURCE.json on F2 (governed defaults), committed
+  local d=$1; mkdir -p "$d/legs/runner"
+  (cd "$W" && env -u PYTHONPATH HVB_DATA="$F2" TMPDIR="$W" MKL_NUM_THREADS=1 OMP_NUM_THREADS=1 "$F2/venvs/kit-p5/bin/python" "$d/legs/runner_nlp5_check.py" check --out "$d/legs/runner/RUNNER-NLP5.SOURCE.json" 2>&1 | grep -E '^(EXCLUDED|SAME|RESULT)' | cut -c1-200)
   commit "$d" >/dev/null
 }
-d=$(wtfrom a9-pass "$POS"); forge "$d"; A9P=$(git -C "$d" rev-parse HEAD); DP9=$d
+forge() {  # forge ROOT TREE [overrides]: a HAND-MADE governed-shaped SOURCE (forge_runner_source.py) bound to ROOT's inputs, committed
+  local F=$1 d=$2; shift 2
+  (cd "$W" && HVB_DATA="$F" TMPDIR="$W" "$F/venvs/kit-p5/bin/python" "$here/forge_runner_source.py" "$d" "$d/legs/runner/RUNNER-NLP5.SOURCE.json" "$@" | tail -1 | cut -c1-200)
+  commit "$d" >/dev/null
+}
+d=$(wtfrom a9-pass "$POS"); produce "$d"; A9P=$(git -C "$d" rev-parse HEAD); DP9=$d
+pre a9-pass-produced "grep -q '\"mode\": \"governed\"' $d/legs/runner/RUNNER-NLP5.SOURCE.json && grep -q '\"compared_cells\": 3' $d/legs/runner/RUNNER-NLP5.SOURCE.json && ! grep -q FORGED $d/legs/runner/RUNNER-NLP5.SOURCE.json"
 pre a9-pass-committed "git -C $d ls-files --error-unmatch legs/runner/RUNNER-NLP5.SOURCE.json >/dev/null 2>&1"
-HVB_DATA="$F2" case_ a9-pass-G6 0 - "^ok   RUNNER runner_nlp5_check verify rc 0: RUNNER-VERIFY ok .*/legs/runner/RUNNER-NLP5\.SOURCE\.json sha256=" "$d" G6
+pre a9-pass-verify-reruns "grep -q 'RERUN the governed check' $d/legs/runner_nlp5_check.py"
+HVB_DATA="$F2" case_ a9-pass-G6 0 - "^ok   RUNNER runner_nlp5_check verify rc 0: RUNNER-VERIFY ok .*/legs/runner/RUNNER-NLP5\.SOURCE\.json sha256=[0-9a-f]{64}: governed, rc 0, re-run rc 0" "$d" G6
 HVB_DATA="$F2" case_ a9-pass-H5 0 - "^SUMMARY leg H5 failing checks: 0 refusals: 0" "$d" H5
 HVB_DATA="$F2" case_ a9-pass-NUL 1 - "^ok   RUNNER runner_nlp5_check verify rc 0" "$d" NUL
 rf="$rows/ACOPP118__NLP-46__default__x101.row"; cp "$rf" "$W/keep.row"
@@ -345,7 +357,7 @@ HVB_DATA="$F2" case_ a9-pass-again 0 - "^ok   RUNNER runner_nlp5_check verify rc
 d=$(wtfrom a9-rehmode "$POS"); mkdir -p "$d/legs/runner"; cp "${REH_E0:?REH_E0}" "$d/legs/runner/RUNNER-NLP5.SOURCE.json"; commit "$d" >/dev/null
 pre a9-rehmode-src "grep -q '\"mode\": \"rehearsal\"' $d/legs/runner/RUNNER-NLP5.SOURCE.json"
 HVB_DATA="$F2" case_ a9-rehmode 2 RUNNER "^REFUSE RUNNER runner check rc 2: VERIFY-FAIL MODE the result is mode 'rehearsal'" "$d" G6
-d=$(wtfrom a9-forged-reh "$POS"); forge "$d" 'values.mode="rehearsal"'
+d=$(wtfrom a9-forged-reh "$POS"); forge "$F2" "$d" 'values.mode="rehearsal"'
 HVB_DATA="$F2" case_ a9-forged-reh 2 RUNNER "^REFUSE RUNNER runner check rc 2: VERIFY-FAIL MODE" "$d" G6
 d=$(wtfrom a9-uncommitted "$A9P"); echo " " >> "$d/legs/runner/RUNNER-NLP5.SOURCE.json"
 HVB_DATA="$F2" case_ a9-uncommitted 2 RUNNER "^REFUSE RUNNER runner check rc x: RUNNER legs/runner/RUNNER-NLP5.SOURCE.json missing or not committed" "$d" G6
@@ -354,7 +366,32 @@ d=$(wtfrom a9-blob "$A9P"); echo "# rehearsal a9-blob: the checker edited after 
 sed -i -E "s/[0-9a-f]{40} legs\/runner_nlp5_check\.py legs=\{RUNNER-NLP5,H5R,G6,STAB\}/$nb legs\/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB}/" "$d/INSTRUMENTS.txt"
 pre a9-blob-repointed "grep -q '$nb legs/runner_nlp5_check.py' $d/INSTRUMENTS.txt"; commit "$d" >/dev/null
 HVB_DATA="$F2" case_ a9-blob 2 RUNNER "^REFUSE RUNNER runner check rc 2: VERIFY-FAIL BLOB the recorded instrument / core blob is not the live one" "$d" G6
-chmod -R u+w "$F2/stores"; rm -rf "$F2"
+# ---- the reviewed forgery, now a NEGATIVE case: a hand-made governed-shaped SOURCE over the OLD fixture F3 (legs/H5 = a copy of K1,
+# five copies of the ACOPP30 .row, a 4-line RUN.prov); every recorded hash matches F3, so only verify's re-run can refuse it
+F3="$W/F3"; rm -rf "$F3"; mkdir -p "$F3/stores"
+for x in venvs kits builds decoded sources; do ln -s "/home/ghecht/hvb-data/$x" "$F3/$x"; done
+cp -a "$HVB_DATA/stores/2026-12-qpd-x" "$F3/stores/"; mkdir -p "$F3/stores/2026-12-qpd-x/legs"; cp -a "$K1" "$F3/stores/2026-12-qpd-x/legs/H5"; chmod -R u+w "$F3/stores"
+rows3="$F3/rows/2026-12-qpd-x/H5R/PROD-R"; mkdir -p "$rows3"
+awk -F'\t' '$1 ~ /__x101$/' "$round/tools/tasks_nlp5_x.tsv" > "$rows3/tasks.tsv"
+for t in $(cut -f1 "$rows3/tasks.tsv"); do cp "$I25SRC/ACOPP30__default__H0.row" "$rows3/$t.row"; echo "     1.0s done $t rc=0" >> "$rows3/runcells2.log"; done
+printf 'format=qpd-run-prov/1\nleg=H5R\nrun=h5r\nnote=FIXTURE (synthetic, never evidence)\n' > "$rows3/RUN.prov"
+d=$(wtfrom a9-forged "$POS"); mkdir -p "$d/legs/runner"; forge "$F3" "$d"
+pre a9-forged-src "grep -q FORGED $d/legs/runner/RUNNER-NLP5.SOURCE.json"
+HVB_DATA="$F3" case_ a9-forged 2 RUNNER "^REFUSE RUNNER runner check rc 2: VERIFY-FAIL RERUN the governed check re-run on the live declared inputs gives rc 2" "$d" G6
+dm=$(wtfrom mut-a9-rerun "$POS"); f="$dm/$CK"
+python3 - "$f" <<'PY'
+import sys; p=sys.argv[1]; s=open(p).read()
+a='    rc2, counts2, lines2, tok2, values2, inputs2, cfg2 = evaluate(GOVERNED, rows, hvb_data, info["kit_root"])\n'
+assert s.count(a) == 1; open(p,'w').write(s.replace(a, '    return bad\n' + a))
+PY
+nb=$(git hash-object "$f"); ob=$(git -C "$round" rev-parse "$POS:${SUB}$CK")
+sed -i -E "s/$ob legs\/runner_nlp5_check\.py legs=\{RUNNER-NLP5,H5R,G6,STAB\}/$nb legs\/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB}/" "$dm/INSTRUMENTS.txt"
+rl=$(grep -E "^REHEARSED $CK $ob " "$dm/legs/rehearsal/KIT-LEGS.txt" | tail -1); echo "${rl/$ob/$nb}" >> "$dm/legs/rehearsal/KIT-LEGS.txt"
+pre mut-a9-rerun-declared "grep -q '$nb legs/runner_nlp5_check.py' $dm/INSTRUMENTS.txt && grep -q '^REHEARSED $CK $nb ' $dm/legs/rehearsal/KIT-LEGS.txt"
+commit "$dm" >/dev/null; mkdir -p "$dm/legs/runner"; forge "$F3" "$dm"
+HVB_DATA="$F3" case_ mut-a9-rerun 0 - "^ok   RUNNER runner_nlp5_check verify rc 0" "$dm" G6
+mut mut-a9-rerun a9-forged
+chmod -R u+w "$F2/stores" "$F3/stores"; rm -rf "$F2" "$F3"
 
 for w in "$W"/wt-*; do git -C "$REPO" worktree remove --force "$w"; done
 echo "REHEARSAL I-2 kit-leg cases=$n fails=$fails rc=$([ $fails = 0 ] && echo 0 || echo 1)"

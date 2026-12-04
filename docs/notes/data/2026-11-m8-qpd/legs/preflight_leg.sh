@@ -29,11 +29,12 @@
 #      - MODE: legs/MODE.sha256 committed, and the store's MODE/MODE.json and MANIFEST.json hash to it (EXEC M-6);
 #      - FREEZE (EXEC M-7): legs/freeze_check.py rc 0 on the live round file; otherwise REFUSE, rc 2 FREEZE;
 #      - RUNNER (EXEC M-5 as amended by DECLARATION-QPD-EXEC-ADD1 A-9), for G6, NUL and STAB only: the recorded result of the
-#        runner check, legs/runner/RUNNER-NLP5.SOURCE.json (committed at HEAD), re-verified against the live tree by
-#        `legs/runner_nlp5_check.py verify` (mode governed with the governed params, rc 0, compared_cells 5, the live blobs of
-#        the checker, the I-3 core and legs/ROW-MAP.txt, config_sha256, kit tree, the declared input locations -- the store's
-#        legs/H5 and $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R -- and every input file's sha256) rc 0; otherwise REFUSE, rc 2
-#        RUNNER.  The checker itself is in the instrument list of G6 and STAB (leg-scoped R-SELF, committed, REHEARSED).
+#        runner check, legs/runner/RUNNER-NLP5.SOURCE.json (committed at HEAD), and `legs/runner_nlp5_check.py verify` rc 0 on
+#        it: verify checks the record (mode governed with the governed params, rc 0, the live blobs of the checker, the I-3 core
+#        and legs/ROW-MAP.txt, config_sha256, kit tree, the declared input locations -- the store's legs/H5 and
+#        $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R -- and every input file's sha256), then RE-RUNS the governed check on those live
+#        inputs and requires its rc 0 and the record equal to the re-run's document except values.utc (settler ruling C785 R1);
+#        otherwise REFUSE, rc 2 RUNNER.  The checker itself is in the instrument list of G6 and STAB (leg-scoped R-SELF, committed, REHEARSED).
 #        (`hvb read RUNNER-NLP5` is no longer called: A-9.)
 #      A planner refusal (an unbound K before `hvb bind K`, a leg the pinned planner cannot plan) is FAIL PLAN, and the checks
 #      that need the plan then fail too.
