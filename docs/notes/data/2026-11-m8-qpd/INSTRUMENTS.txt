@@ -168,7 +168,7 @@
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged;
 #              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
-#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 9662863431b5d6a66fc7ddb34d9e1d0604f6eab9 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 8fc8b8bc870ce31f7a434d27641ed23e36953794 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
 #              ADD1 A-9 RE-PIN (DECLARATION-QPD-EXEC-ADD1 DRAFT, settler ruling C782; was f0819552912173edb5d384d2ed9ffc6db73b2c6b, never used
 #              on a row): (i) the RUNNER check for G6/NUL/STAB no longer calls `hvb read RUNNER-NLP5`: it requires the committed result
 #              legs/runner/RUNNER-NLP5.SOURCE.json and `legs/runner_nlp5_check.py verify` rc 0 on it (mode governed, governed params, rc 0,

@@ -234,7 +234,8 @@ case "$leg" in G6|NUL|STAB)
     out=$(cd "$work" && PYTHONPATH="$KITX" "$PY" "$legs/runner_nlp5_check.py" verify "$round/$rsrc" 2>&1); urc=$?
   else out="RUNNER $rsrc missing or not committed at HEAD"; urc=x; fi
   [ "$urc" = 0 ] && ok RUNNER "runner_nlp5_check verify rc 0: $(echo "$out" | grep -E '^RUNNER-VERIFY ok' | tail -1 | cut -c1-200)" \
-    || refuse RUNNER "runner check rc $urc: $(echo "$out" | grep -E '^(VERIFY-FAIL|RUNNER|R-SELF|INTERP|KIT) ' | head -1 | cut -c1-200)" RUNNER ;;
+    || { why=$(echo "$out" | grep -E '^VERIFY-FAIL ' | head -1); [ -n "$why" ] || why=$(echo "$out" | grep -E '^RESULT runner_nlp5_check ' | tail -1)
+         [ -n "$why" ] || why=$(echo "$out" | grep . | tail -1); refuse RUNNER "runner check rc $urc: $(echo "$why" | cut -c1-200)" RUNNER; } ;;
 esac
 elif [ "$rcleg" = 1 ]; then
 # ---- the runcells2 table (H5R, LANE-NLP5; EXEC M-7, M-9, M-14, C763 task 3)
