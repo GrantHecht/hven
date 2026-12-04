@@ -1,0 +1,5 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T12:02:28Z argv=precondition record round.toml G6 --from legs/g6/G6.SOURCE.json
+PRECONDITION G6 kind=gate rc=1 passed=0 counts=members=41,nlp5_rows=205,view_rows=29274 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/G6.json written
+RESULT precondition rc=0
+rc=0
