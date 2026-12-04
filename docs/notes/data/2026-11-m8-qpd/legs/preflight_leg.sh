@@ -28,15 +28,21 @@
 #      - PREMISE: P4, P13 branch (a), P14 branch (k), P18-corpus, each with the EXACT status token RESOLVED;
 #      - MODE: legs/MODE.sha256 committed, and the store's MODE/MODE.json and MANIFEST.json hash to it (EXEC M-6);
 #      - FREEZE (EXEC M-7): legs/freeze_check.py rc 0 on the live round file; otherwise REFUSE, rc 2 FREEZE;
-#      - RUNNER (EXEC M-5), for G6, NUL and STAB only: `hvb read <round> --condition RUNNER-NLP5` rc 0; otherwise REFUSE,
-#        rc 2 RUNNER.
+#      - RUNNER (EXEC M-5 as amended by DECLARATION-QPD-EXEC-ADD1 A-9), for G6, NUL and STAB only: the recorded result of the
+#        runner check, legs/runner/RUNNER-NLP5.SOURCE.json (committed at HEAD), re-verified against the live tree by
+#        `legs/runner_nlp5_check.py verify` (mode governed with the governed params, rc 0, compared_cells 5, the live blobs of
+#        the checker, the I-3 core and legs/ROW-MAP.txt, config_sha256, kit tree, the declared input locations -- the store's
+#        legs/H5 and $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R -- and every input file's sha256) rc 0; otherwise REFUSE, rc 2
+#        RUNNER.  The checker itself is in the instrument list of G6 and STAB (leg-scoped R-SELF, committed, REHEARSED).
+#        (`hvb read RUNNER-NLP5` is no longer called: A-9.)
 #      A planner refusal (an unbound K before `hvb bind K`, a leg the pinned planner cannot plan) is FAIL PLAN, and the checks
 #      that need the plan then fail too.
 #  (3) ONE runcells2 table (EXEC M-7, M-9, M-14; settler ruling C763 task 3) for the runcells2 legs H5R and LANE-NLP5 (I-25's
 #      EXEC tables).  It checks, each failing check printing its line:
 #      - INTERP and KIT (as (2));
 #      - the instruments, leg-scoped R-SELF (legs/qpdcore.py rself) and committed at HEAD: runcells_qpd.sh, holdout_check.py,
-#        qpdcore.py, freeze_check.py, and for LANE-NLP5 nlp5_lane_check.py and the roster legs/lane_nlp5/tasks_lane_nlp5_h0.tsv;
+#        qpdcore.py, freeze_check.py, for H5R runner_nlp5_check.py (the reader of H5R's rows, A-9) and the data file
+#        legs/ROW-MAP.txt, and for LANE-NLP5 nlp5_lane_check.py and the roster legs/lane_nlp5/tasks_lane_nlp5_h0.tsv;
 #        each instrument (not the roster) with a `REHEARSED <path> <blob> <evidence> <sha256> PASS <legs>` line in
 #        legs/rehearsal/RUNCELLS-LEGS.txt whose comma-separated <legs> field holds the leg (committed; the evidence committed and
 #        hashing to the sha256);
@@ -164,6 +170,8 @@ case "$rleg" in H5|G6|E-R|E-A|N0|STAB|COMP) KINSTR="$KINSTR legs/journal_read.py
 case "$rleg" in E-R|E-A|N0|STAB|COMP) KINSTR="$KINSTR legs/corun_nr.py" ;; esac
 # G6's runcells2 and gate instruments (C768-5): the NLP5 rows (I-25, I-21), the view, its check, the r4 list and power.py
 case "$rleg" in G6) KINSTR="$KINSTR legs/runcells_qpd.sh legs/wall_rerun.sh legs/g6_run.sh legs/g6_input_check.py legs/stabe_r4.py tools/power.py" ;; esac
+# the runner check's instrument (ADD1 A-9): G6, NUL and STAB are gated on its recorded result
+case "$rleg" in G6|STAB) KINSTR="$KINSTR legs/runner_nlp5_check.py" ;; esac
 ev=legs/rehearsal/KIT-LEGS.txt; committed "$ev" || fail REHEARSAL "$ev missing or not committed"
 for f in $KINSTR; do
   committed "$f" || { fail INSTRUMENT "$f missing, or its working-tree blob differs from HEAD"; continue; }
@@ -219,11 +227,14 @@ else fail MODE "legs/MODE.sha256 missing, uncommitted, or the store's MODE/ diff
 # FREEZE (M-7)
 out=$(PYTHONPATH="$KITX" "$PY" "$legs/freeze_check.py" "$rtoml" 2>&1); zrc=$?
 [ "$zrc" = 0 ] && ok FREEZE "$(echo "$out" | grep -E '^FREEZE-OK' | head -1)" || refuse FREEZE "freeze_check rc $zrc: $(echo "$out" | grep -E '^FREEZE ' | head -1)" FREEZE
-# RUNNER (M-5): G6, NUL, STAB
+# RUNNER (M-5 as amended by ADD1 A-9): G6, NUL, STAB -- the recorded runner-check result, re-verified (never trusted as a file)
 case "$leg" in G6|NUL|STAB)
-  out=$(cd "$work" && PYTHONPATH="$KITX" "$PY" -m hvb read "$rtoml" --condition RUNNER-NLP5 --out "$work/runner" 2>&1); urc=$?
-  [ "$urc" = 0 ] && ok RUNNER "hvb read RUNNER-NLP5 rc 0: $(echo "$out" | grep -E '^RESULT' | tail -1)" \
-    || refuse RUNNER "hvb read RUNNER-NLP5 rc $urc: $(echo "$out" | grep -vE '^(KIT|STAMP|RESULT) ' | grep . | head -1 | cut -c1-200)" RUNNER ;;
+  rsrc=legs/runner/RUNNER-NLP5.SOURCE.json
+  if committed "$rsrc"; then
+    out=$(cd "$work" && PYTHONPATH="$KITX" "$PY" "$legs/runner_nlp5_check.py" verify "$round/$rsrc" 2>&1); urc=$?
+  else out="RUNNER $rsrc missing or not committed at HEAD"; urc=x; fi
+  [ "$urc" = 0 ] && ok RUNNER "runner_nlp5_check verify rc 0: $(echo "$out" | grep -E '^RUNNER-VERIFY ok' | tail -1 | cut -c1-200)" \
+    || refuse RUNNER "runner check rc $urc: $(echo "$out" | grep -E '^(VERIFY-FAIL|RUNNER|R-SELF|INTERP|KIT) ' | head -1 | cut -c1-200)" RUNNER ;;
 esac
 elif [ "$rcleg" = 1 ]; then
 # ---- the runcells2 table (H5R, LANE-NLP5; EXEC M-7, M-9, M-14, C763 task 3)
@@ -242,6 +253,7 @@ print(load_round(Path(sys.argv[1])).round.build.lanes_tree)' "$rtoml" 2>/dev/nul
 [[ "$lanes_tree" =~ ^[0-9a-f]{40}$ ]] && ok KIT "round lanes_tree $lanes_tree" || fail KIT "the kit could not load $rtoml's lanes_tree"
 # INSTRUMENT + REHEARSAL (legs/rehearsal/RUNCELLS-LEGS.txt)
 RINSTR="legs/runcells_qpd.sh legs/holdout_check.py legs/qpdcore.py legs/freeze_check.py"; RDATA_SELF=""
+[ "$leg" = H5R ] && { RINSTR="$RINSTR legs/runner_nlp5_check.py"; RDATA_SELF="legs/ROW-MAP.txt"; }
 [ "$leg" = LANE-NLP5 ] && { RINSTR="$RINSTR legs/nlp5_lane_check.py"; RDATA_SELF="legs/lane_nlp5/tasks_lane_nlp5_h0.tsv"; }
 ev=legs/rehearsal/RUNCELLS-LEGS.txt; committed "$ev" || fail REHEARSAL "$ev missing or not committed"
 for f in $RINSTR $RDATA_SELF; do

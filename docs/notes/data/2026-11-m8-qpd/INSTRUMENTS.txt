@@ -168,7 +168,16 @@
 #   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged;
 #              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
-#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | f0819552912173edb5d384d2ed9ffc6db73b2c6b legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 9662863431b5d6a66fc7ddb34d9e1d0604f6eab9 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#              ADD1 A-9 RE-PIN (DECLARATION-QPD-EXEC-ADD1 DRAFT, settler ruling C782; was f0819552912173edb5d384d2ed9ffc6db73b2c6b, never used
+#              on a row): (i) the RUNNER check for G6/NUL/STAB no longer calls `hvb read RUNNER-NLP5`: it requires the committed result
+#              legs/runner/RUNNER-NLP5.SOURCE.json and `legs/runner_nlp5_check.py verify` rc 0 on it (mode governed, governed params, rc 0,
+#              compared_cells 5, live blobs of the checker / I-3 core / ROW-MAP, config_sha256, kit tree, the declared input locations
+#              <store>/legs/H5 and $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R, every input sha256), else REFUSE rc 2 RUNNER; (ii) the kit-leg
+#              instrument list of G6 and STAB adds legs/runner_nlp5_check.py; (iii) the runcells2 table's H5R list (RINSTR) adds
+#              legs/runner_nlp5_check.py and the data file legs/ROW-MAP.txt (RDATA_SELF).  Every other line unchanged in text.
+#              Rehearsal: REHEARSAL-PENDING.
+#              At f0819552:
 #              KIT RE-PIN (KITPIN; was bc44e56b1fd80142de4f6d399219c8160779e7da, never used on a row): the two KITX lines name the export
 #              kit-p6b-qpd-1a1a0c1; every other line byte-identical.  Rehearsal (run 5, first run at this blob, against the new KIT-LEG-TRIPLE;
 #              base 8fd1438ae): legs/rehearsal/preflight_x/run_pfx_p6b.sh (43a2d7ec3618940db17e0c98fbb3c27aaa8061cd; run_pfx.sh c7e07620 with
@@ -299,7 +308,11 @@
 #              24f19fa29, unedited (DECLARATION-QPD I-18: frozen before any row, selftest only); run by legs/g6_run.sh gate with the
 #              corpus harness e80654847 (M-4).  Evidence: rehearse_g6-run1.log cases power-selftest (selftest ok) and pos-power
 #              (its load_rows reads a fixture view: 714 cells x 41 rows).  Listed so the kit-leg preflight can check it for G6 (C768-5).
-#   ADD1 (DECLARATION-QPD-EXEC-ADD1, DRAFT) | rows artifact packager | 2f8068c1d9592a994b55d7b8c8e11fa189677a61 legs/rows_pack.py legs={H5R,REHEARSAL-QC} |
+#   ADD1 WITHDRAWN (settler ruling C782) | rows artifact packager | 2f8068c1d9592a994b55d7b8c8e11fa189677a61 legs/rows_pack.py legs={WITHDRAWN} |
+#              WITHDRAWN 2026-12-04 by ruling C782 (DECLARATION-QPD-EXEC-ADD1 rewritten: A-9): H5R is NOT ingested and no rows artifact is
+#              built; the runner check is legs/runner_nlp5_check.py.  The leg set (was legs={H5R,REHEARSAL-QC}) is now {WITHDRAWN}, so no
+#              leg's R-SELF accepts this file.  The file and its rehearsal logs (legs/add1/rehearse_rows_pack-run1..3.log) stay as history.
+#              Its text as written:
 #              NEW: one I-25 sub-run -> the kit rows artifact source tree (<arm>/RUN.prov + member=, <arm>/ROW-MAP.txt, <arm>/rows/*.row);
 #              `hvb ingest` is run separately (the exact command is printed on its INGEST-CMD line).  Rehearsal: legs/add1/ (see
 #              legs/rehearsal/RUNCELLS-LEGS.txt).  Not checked by legs/preflight_leg.sh f0819552 (its runcells2 table's instrument
@@ -307,6 +320,32 @@
 #   ADD1 (M-11, I-ROWMAP; DRAFT) | ROW-MAP (data) | 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 legs/ROW-MAP.txt legs={H5R,REHEARSAL-QC} |
 #              derived by legs/add1/derive_rowmap.py (run legs/add1/run_derive.sh, log legs/add1/run_derive.log) from ACOPP30__default__H0
 #              run both ways on QB's corpus-lane build 3eabb217; 326 keys, 318 mapped (21 results + 297 counters), 8 -> none; bijection ok.
+#              ADD1 (rewritten, ruling C782): the derivation stands as the mechanics item of ADD1 (M-11 carried out before step 9); the file
+#              is read by legs/runner_nlp5_check.py (line below) and checked by the H5R preflight as data, not packaged into any artifact.
+#   ADD1 A-9 (C782; DRAFT) | runner check RUNNER-NLP5 | 1211b86df85898743164f671850c7fa5fa64a308 legs/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB} |
+#              NEW (ADD1 A-9, ruling C782): the runner check, replacing `hvb read RUNNER-NLP5` as the preflight gate of G6, NUL and STAB.
+#              Governed (the default, no override): the I-25 H5R sub-run $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R (5 x101 cells at their
+#              census labels, build 3eabb217) against kit leg H5 (the kit's own loader, read-only); same binary (I-25 RUN.prov = H5
+#              manifest arms.QB build_id / lane_sha256 / hven_sha, else rc 2 BINARY); join (problem, base label, member), 1 row per side
+#              per cell, exactly 5 (rc 2 COUNT); compared through legs/ROW-MAP.txt (pinned) over every compared column, exclusions = the
+#              frozen RUNNER-NLP5 exclude_columns verbatim + traced; traced control (1 on every I-25 row, 0 on every kit row, else rc 1);
+#              statuses/counters exact, measures by R-MEASURE; R-ERR and R-WALL first (both-walled as row_identity.py:249-252; one-sided
+#              rc 1; unconfirmed kit wall rc 2); passes iff rc 0 and compared_cells == 5.  `--rehearsal` = the fixed ACOPP30 H0 profile
+#              (1 cell, kit leg K1 m0 of the scratch round legs/add1/round.toml), named on the RESULT line and in SOURCE.json; `verify`
+#              re-checks a recorded governed result (preflight).  R-SELF scope RUNNER-NLP5 (its own), H5R / G6 / STAB (preflight lists).
+#              Rehearsal: legs/rehearsal/runner_nlp5/rehearse_runner_nlp5.py (36168f7d302eb85783cb9a476aba56df65d249cd), run 4 log
+#              rehearse_runner_nlp5-run4.log (sha256 0e46b25763585ec66655028463d57fcd03bd18ea6836f26c5fb387eec63506af): RESULT
+#              rehearse_runner_nlp5 rc=0 checks=130 pass=130 preconditions=10/10 -- ACOPP30 H0 only, QB arm, the existing artifacts (I-25
+#              sub-run $HVB_DATA/tmp/qpd-x-add1/i25/PROD-R = legs/add1/i25/, kit leg K1 of the scratch store); no solve.  Runs 1-3 kept:
+#              run 1 (rehearsal defects: a regex naming the join key with the problem set; c15's expectation ignored qpdcore's
+#              100%-error-rows rc 2; mutant modules not registered in sys.modules -- and the checker gained the same 100% rule for kit
+#              rows), run 2 (the stray duplicate fixture was not a duplicate join key; verify mutants in mirrors without the mirror line
+#              re-pointed; the fixture copy of K1 read-only), run 3 (118 checks, all PASS; run 4 adds the remaining verify-guard and
+#              --rows mutations).  CLEARED.
+#   ADD1 A-9 (C782; DRAFT) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={RUNNER-NLP5} | the R-SELF-REH blob, unchanged
+#              (imported by legs/runner_nlp5_check.py: SubRun, the kit .row parser, R-SCHEMA, PARSE, R-ERR, REL-CNT, R-MEASURE, R-SELF)
+#   ADD1 A-9 (C782; DRAFT) | ROW-MAP (data)          | 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 legs/ROW-MAP.txt legs={RUNNER-NLP5,G6,STAB} | the blob of
+#              the H5R line above, unchanged; pinned by legs/runner_nlp5_check.py (rc 2 ROW-MAP on another blob) and re-checked by its verify
 # KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff rehearse=legs/rehearsal/hvb-rehearse-p6b.json rehearse_sha256=07e048b63ce4d2dd4747ce2502c4f980a5d9d6e5a55017138e134edf935f5b19
 #   (KIT RE-PIN, KITPIN: was kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186;
 #   rehearse_sha256 filled 2026-12-04 from the committed record of the hvb rehearse of the new kit (legs/kitpin/run_rehearse_p6b.sh, rc 0):
