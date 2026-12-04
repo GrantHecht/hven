@@ -1,6 +1,6 @@
 # DECLARATION-QPD-EXEC-KITPIN: kit re-pin of the frozen QPD-x round (f5a8437 -> 1a1a0c1)
 
-> **Status: DRAFT for settler freeze, 2026-12-03.** An amendment to `DECLARATION-QPD-EXEC.md` (FROZEN r3; EXEC below). It
+> **Status: FROZEN, 2026-12-04 — frozen by settler ruling C779 at edf096a54 + this commit.** An amendment to `DECLARATION-QPD-EXEC.md` (FROZEN r3; EXEC below). It
 > changes the **tool**, not a rule: no bar, threshold, alpha, K rule, arm, member set, population, condition, decision row,
 > FWER term, STOP rule, instrument spec or order changes. `DECLARATION-QPD-EXEC.md`, `round.toml` and its decision block are
 > not edited (round.toml sha256 = raw_sha256 4d0f6adb..., unchanged).
