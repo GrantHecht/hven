@@ -19,7 +19,7 @@
 #            verified by hvb on every start; file manifest legs/kitpin/kit-p6b-export.sha256sum, sha256
 #            e277cd89aaa65c5254955c87c571fb8bc4303fee5ba9fc445ab0b07850768c87; procedure legs/kitpin/EXPORT.txt).  Every `hvb` call of every leg runs from this export:
 #            HVB="<python> -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1, <python> = the INTERPRETER PIN below.
-#            KIT RE-PIN 2026-12-03 (DECLARATION-QPD-EXEC-KITPIN.md, DRAFT for settler freeze; was tag kit-p5-qpd-f5a8437, hven-bench
+#            KIT RE-PIN 2026-12-03 (DECLARATION-QPD-EXEC-KITPIN.md, FROZEN 2026-12-04 by settler ruling C779 at da6897f8b; was tag kit-p5-qpd-f5a8437, hven-bench
 #            f5a8437ed823276dce699c231a950cca7f028af0, tag object 73b08802560527cdebf4a17c2f0b694d74b4bc62, kit CI run 47054841115,
 #            old KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474, export $HVB_DATA/kits/kit-p5-qpd-f5a8437 -- kept in place, cited by
 #            earlier evidence): the old kit's `hvb run` preflight crashed (KIT-BUG TypeError, int vs None budget_facts sort) on every
