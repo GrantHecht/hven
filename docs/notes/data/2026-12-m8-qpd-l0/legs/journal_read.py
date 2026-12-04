@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""QPD owed instrument `legs/journal_read.py` (DECLARATION-QPD-EXEC M-2 `walls`, M-3 `budget` (incl. the LAND run, C752-N4),
+"""QPD-L0 COPY of the terminated round's legs/journal_read.py (blob 1aff4d17) with ONE declared change (settler ruling
+C803 L0-7): `errors` returns rc 1 (RESULT ... rc=1 ERROR-REPRODUCED) when any final attempt of a pool-errored uid remains
+`error`.  Every other line is the source's.  Rehearsal: legs/rehearsal/journal_read/ (case j6b).
+
+QPD owed instrument `legs/journal_read.py` (DECLARATION-QPD-EXEC M-2 `walls`, M-3 `budget` (incl. the LAND run, C752-N4),
 A-7 `errors`, M-10 `cache`).  Pinned interpreter, PYTHONPATH = the kit export, HVB_DATA set.  Reads the kit journals of the
 store of <round.toml> (kit loader for each leg's plan; Journal.replay); never writes outside --out.
 
@@ -15,7 +19,9 @@ store of <round.toml> (kit loader for each leg's plan; Journal.replay); never wr
         rc 2.  Fail-closed.
   journal_read.py errors <round.toml> --legs L1,...               every replaced co-run error: leg, arm, uid, every attempt's
                                                                  phase / verdict / exit (A-7); a solo-reproduced error is
-                                                                 listed as REPRODUCED (R-ERR rc 1 is the reader's)
+                                                                 listed as REPRODUCED, and then the command returns rc 1
+                                                                 (QPD-L0 change, ruling C803 L0-7: the source returned rc 0
+                                                                 whatever it listed)
   journal_read.py cache  <round.toml> --legs L1,... [--keys-only]
         (M-10) every planned QB cell of EA/EAN/EAT/PILOT must be a governed cache hit sourced in ER/ERN/ERT/ERP, and every QB
         TRAIN/CAP cell of NUL/STAB/COMP-* a governed hit sourced in G6; a miss: rc 2 QB-NOT-CACHED.  --keys-only (before
@@ -216,6 +222,7 @@ def cmd_errors(a) -> int:
     lr, ctx, cn = _ctx(Path(a.round))
     j = cn.Journals(ctx)
     n = 0
+    nrep = 0
     for l in _legs(a.legs):
         rep, plan, _ = j.replay(l)
         arm_of = {c.uid: c.arm for c in plan.cells}
@@ -225,8 +232,12 @@ def cmd_errors(a) -> int:
                 n += 1
                 fin = at[-1].verdict
                 kind = "REPRODUCED" if fin == "error" else "REPLACED"
+                nrep += kind == "REPRODUCED"
                 print(f"ERROR-{kind} {l} {arm_of.get(uid)} {uid} " +
                       " ".join(f"{r.phase}:{r.verdict}:exit={r.exit}" for r in at))
+    if nrep:
+        print(f"RESULT journal_read errors rc=1 ERROR-REPRODUCED corun_errors={n} reproduced={nrep}")
+        return 1
     print(f"RESULT journal_read errors rc=0 corun_errors={n}")
     return 0
 

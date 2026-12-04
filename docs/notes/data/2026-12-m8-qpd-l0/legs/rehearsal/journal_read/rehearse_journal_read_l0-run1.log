@@ -1,0 +1,17 @@
+RUN1 L0 (C802 Q2) 2026-12-04T13:06:32Z head=74b5fd1cff53cee7eb5ecc3e82d29aaaa9ac4cf9 kit=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff journal_read blob 1aff4d17f5c89879a6a722fa5979b7c85351d900 corun_nr blob ed835913b5fccd4371e1bd7144e35530b9dc5ce2 rehearse blob d7cabf608aed33f02b1ce68dc640cff25c0922bc (L0 copy of blob 581aa5a2b074563a0d61b2803b462e8b13af97cd) round.toml blob 1eda57eda8a4e271f22d69a41ec6a5d27172dbca; scratch data root /home/ghecht/hvb-data/tmp/qpd-l0/journal-reh; under box-lane lane hold. Synthetic, never evidence.
+## (a) the SOURCE driver, unmodified, from its own directory, against the L0 round (real-store argument = /home/ghecht/hvb-data/tmp/qpd-l0/journal-reh/no-store, absent: the L0 store does not exist) -- shows why a paths-only adaptation cannot run
+box-lane: lane 1 acquired 2026-12-04T08:10:12-05:00
+Traceback (most recent call last):
+  File "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/journal_read/rehearse_journal_read.py", line 259, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/journal_read/rehearse_journal_read.py", line 135, in main
+    k1, c1 = rc_mod.pick(st, "EA", ("QB", "QP"))
+             ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/journal_read/rehearse_journal_read.py", line 59, in pick
+    raise RuntimeError(f"no reachable pair for {arms} in {leg_id}")
+RuntimeError: no reachable pair for ('QB', 'QP') in EA
+EXIT rc=1
+## (b) the L0 copy
+Terminated                 ~/.local/bin/box-lane -- setsid -w env PYTHONPATH=$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1 $HVB_DATA/venvs/kit-p5/bin/python $D/rehearse_journal_read_l0.py $L0/round.toml $B/l0 2>&1
+EXIT rc=143

@@ -4,7 +4,8 @@
 # Arms: the same two binaries as 2026-12-qpd-x BINARIES.json (QB build 3eabb21723212e26, Q0 build fc4defa86710f110);
 # `hvb build` is idempotent on an existing complete build (kit data/builds.py build_arm), so nothing is recompiled.
 # Conditions: the frozen rule-4 conditions N of 2026-12-qpd-x round.toml:1141-1240 for Q0 except VQP-Q0, and V2-QB
-# (round.toml:445-449), each block copied byte for byte; plus ZC-Q0 (NCAPc's reader, columns and token on Q0's EA/EAN rows).
+# (round.toml:445-449), each block copied byte for byte; plus ZC-Q0-EA and ZC-Q0-EAN (NCAPc's reader, columns and token on
+# Q0's EA rows and on Q0's EAN rows: one condition per member set, C804); plus precondition READY (C803).
 
 [round]
 id = "2026-12-qpd-l0"
@@ -88,6 +89,16 @@ cache = false    # every cell runs here: no row-cache lookup and no ingest (QB's
 
 [build]
 lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"    # DECLARATION-QPD D-2.3's corpus harness, hven-bench qpc-harness-glue e80654847:lanes
+
+# ================================================================ precondition READY (settler ruling C803 L0-2, L0-5)
+# Decision-bound readiness: A-1 before each leg's first row, BINARIES byte-equality with 2026-12-qpd-x, the rehearsal records
+# at their pins, walls budget <= 60 (shared EA+EAN cap), every leg COMPLETE with exception=0 / harness_error=0 / exact planned
+# rows, no prior attempts (--new-attempt is forbidden), journal_read errors rc 0.  A member of NOSTOP (false = STOP).
+[[precondition]]
+id = "READY"
+kind = "external"
+instrument = "legs/ready_check.py"
+nonvac = ["legs_complete", "rehearsals_checked"]
 
 # ================================================================ conditions: copied byte for byte from 2026-12-qpd-x round.toml
 
@@ -192,11 +203,19 @@ claim = "guard"
 params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
 
 # NCAPc (2026-12-qpd-x round.toml:1326-1329) with its id and legs changed: test, params (arm Q0, the 14 qpd.* columns, token
-# NCAP-NONZERO) verbatim; read on every reached Q0 row of EA and EAN (all members), not member 0 of N0-QP.
+# NCAP-NONZERO) verbatim; read on every reached Q0 row of EA and of EAN (all members), not member 0 of N0-QP.  One condition
+# per leg (settler ruling C804): the kit refuses a single-population view whose cells have different member sets
+# (STATS-MEMBERS, stats/populations.py:285), and EA (0, x1..x5) and EAN (0, x1, x2) differ -- found by the L0 rehearsal.
 [[condition]]
-id = "ZC-Q0"
+id = "ZC-Q0-EA"
 test = "zero_counters"
-legs = ["EA", "EAN"]
+legs = ["EA"]
+params = {arm = "Q0", columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "NCAP-NONZERO"}
+
+[[condition]]
+id = "ZC-Q0-EAN"
+test = "zero_counters"
+legs = ["EAN"]
 params = {arm = "Q0", columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "NCAP-NONZERO"}
 
 # ================================================================ decision (DECLARATION-QPD-L0 "Decision")
@@ -206,7 +225,7 @@ post_selection = []
 
 [[decision.composite]]
 name = "NOSTOP"
-all = ["V2-QB", "ZC-Q0"]
+all = ["V2-QB", "ZC-Q0-EA", "ZC-Q0-EAN", "READY"]
 [[decision.composite]]
 name = "N"
 all = ["S1rlTC-Q0", "S1rlNLP-Q0", "S1spTC-Q0", "S1spNLP-Q0", "S2TC-Q0", "S2NLP-Q0", "S2FTC-Q0", "S2FNLP-Q0", "R1TC-Q0", "R1NLP-Q0", "V2-Q0", "ONETRAIN-Q0", "ONECAP1-Q0", "ONECAP01-Q0", "ONENLP46-Q0"]
