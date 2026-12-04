@@ -4,12 +4,17 @@
 
     nlp5_lane_check.py <i19-subrun> <corpus-subrun> --out SOURCE.json      (pinned interpreter; PYTHONPATH = the kit export)
 
-The two sub-runs are I-25 (legs/runcells_qpd.sh, its LANE-NLP5 table) runs of the five NLP5 cells at H0 -- their census label
-`default` with no ens_member / x0_perturb_* key, budget_facts 250000, wall 300 s, profile PROD-R -- on QB's two lane builds:
+The two sub-runs are I-25 (legs/runcells_qpd.sh, its LANE-NLP5 table) runs of the five NLP5 cells at H0 -- each problem at
+exactly its census label (A-6: "their census labels"), with no ens_member / x0_perturb_* key, budget_facts 250000, wall 300 s,
+profile PROD-R -- on QB's two lane builds:
 i19 41e9bd90f0a03ecf (BINARIES-extra.txt) and corpus 3eabb21723212e26 (store BINARIES.json).  Checks, in order:
   file level: RUN.prov binary_id = QB, env_profile = PROD-R, timeout_s = 300, mkl/omp threads 1, binary_path inside the
       expected build directory and re-hashing to binary_sha256, tasks.tsv hashing to tasks_sha256; tasks = exactly the five
       NLP5 problems (tools/tasks_nlp5_x.tsv) at H0, the same task set on both sides; I-26 (legs/holdout_check.py) on the rows;
+      the census label of each problem is read from the committed census readings/stabe-cells.txt (blob ec8bc88e, the
+      `STAB-E NLP-46` lines; DECL:360), cross-checked against the base label (text before the first `+`) of every line of
+      tools/tasks_nlp5_x.tsv for that problem; a task whose label is not exactly its problem's census label is refused
+      (rc 2 COUNT).  (Blob ae76805d accepted only the label `default`, which refuses SAWPATH at its census label sqp-qn.)
   rows (legs/qpdcore.py, the I-3 .row rules): the kit's .row parser, R-SCHEMA (COLUMNS-QB-row.txt), PARSE, R-ERR (wall first),
       REL-CNT;
   compare (per task, R-WALL first): both reached -> every key exact (hven_pin_sha included: equal by construction, both
@@ -39,6 +44,8 @@ TASKS_NLP5 = LEGS.parent / "tools" / "tasks_nlp5_x.tsv"
 TASKS_NLP5_BLOB = "a2508b8b"
 FACTS = "250000"
 WALL = "300"
+CENSUS = LEGS.parent / "readings" / "stabe-cells.txt"
+CENSUS_BLOB = "ec8bc88eae015e4de7c1fde27d6ddf9118a8a877"
 
 
 def sha(p) -> str:
@@ -52,6 +59,33 @@ def nlp5_problems() -> list[str]:
     if len(probs) != 5:
         raise qc.Stop("COUNT", f"tools/tasks_nlp5_x.tsv names {len(probs)} problems, not 5")
     return probs
+
+
+def census_labels(probs: list[str]) -> dict[str, str]:
+    """{problem: census label} for the five NLP5 problems, from the census's `STAB-E NLP-46 nlp <problem> <label> ...` lines,
+    cross-checked against tools/tasks_nlp5_x.tsv's base labels.  Any disagreement or gap is rc 2 COUNT."""
+    if qc.git_blob(str(CENSUS)) != CENSUS_BLOB:
+        raise qc.Stop("COUNT", f"readings/stabe-cells.txt is not blob {CENSUS_BLOB}")
+    lab: dict[str, str] = {}
+    for line in open(CENSUS):
+        f = line.split()
+        if len(f) >= 5 and f[0] == "STAB-E" and f[1] == "NLP-46":
+            if f[3] in lab:
+                raise qc.Stop("COUNT", f"census names {f[3]} twice among the STAB-E NLP-46 lines")
+            lab[f[3]] = f[4]
+    if sorted(lab) != probs:
+        raise qc.Stop("COUNT", f"census STAB-E NLP-46 problems {sorted(lab)} != the five NLP5 problems {probs}")
+    for p, l in lab.items():
+        if not l or "+" in l or "ens_member" in l or "x0_perturb" in l:
+            raise qc.Stop("COUNT", f"census label {l!r} of {p} is not a bare H0 label")
+    for line in open(TASKS_NLP5):
+        if not line.strip() or line.startswith("#"):
+            continue
+        f = line.rstrip("\n").split("\t")
+        if f[2].split("+", 1)[0] != lab[f[1]]:
+            raise qc.Stop("COUNT", f"tools/tasks_nlp5_x.tsv {f[0]}: base label {f[2].split('+', 1)[0]!r} != census label "
+                                   f"{lab[f[1]]!r} of {f[1]}")
+    return lab
 
 
 def file_level(sub, build_id: str, probs: list[str], hvb_data: str) -> None:
@@ -68,10 +102,12 @@ def file_level(sub, build_id: str, probs: list[str], hvb_data: str) -> None:
         raise qc.Stop("R-PIN", f"{sub.path}: {bp} does not hash to RUN.prov binary_sha256")
     if sha(os.path.join(sub.path, "tasks.tsv")) != p.get("tasks_sha256"):
         raise qc.Stop("COUNT", f"{sub.path}: tasks.tsv does not hash to RUN.prov tasks_sha256")
+    labels = census_labels(probs)
     seen = []
     for name, f in sub.tasks:
-        if len(f) < 4 or f[2] != "default" or f[3] != FACTS or "ens_member" in f[2] or "x0_perturb" in f[2]:
-            raise qc.Stop("COUNT", f"{sub.path}: task {name} is not an H0 cell (label {f[2] if len(f) > 2 else None!r}, "
+        if len(f) < 4 or f[1] not in labels or f[2] != labels[f[1]] or f[3] != FACTS:
+            raise qc.Stop("COUNT", f"{sub.path}: task {name} is not an H0 cell at its census label (label "
+                                   f"{f[2] if len(f) > 2 else None!r}, census {labels.get(f[1]) if len(f) > 1 else None!r}, "
                                    f"facts {f[3] if len(f) > 3 else None!r})")
         seen.append(f[1])
     if sorted(seen) != probs:

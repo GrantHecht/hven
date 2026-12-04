@@ -1,0 +1,148 @@
+RUN 3 (C763 task 1) 2026-12-04T01:24:52Z head=2afe59f65e897815f42d6571024c00572a3c69e8 nlp5_lane_check.py blob dbffe24d691978631cdea159f6fa4691f1fc3721 rehearse blob dbaf291087b58580c6ef99af406d880defc12730 (working tree; committed with this log)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n0/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n0 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- identical rows on both lanes: pass, compared 5
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n1/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n1 expect rc=1 got rc=1 counts={'compared_cells': 5, 'differing': 1, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- one counter differs on one cell
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n2/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n2 expect rc=1 got rc=1 counts={'compared_cells': 5, 'differing': 1, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- a non-measure status differs
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n3/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n3 expect rc=1 got rc=1 counts={'compared_cells': 5, 'differing': 1, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- hven_pin_sha differs (exact, no exception)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/cor: rows 5 reached 4 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n4/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n4 expect rc=1 got rc=1 counts={'compared_cells': 4, 'differing': 0, 'one_side_walls': 1, 'both_walls': 0, 'cells': 5} PASS -- a wall on one side only
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/i19: rows 5 reached 4 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/cor: rows 5 reached 4 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n5/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n5 expect rc=0 got rc=0 counts={'compared_cells': 4, 'differing': 0, 'one_side_walls': 0, 'both_walls': 1, 'cells': 5} PASS -- walled on both sides: not compared, still passes (compared 4)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n6/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n6/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n6/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n6/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n6/i19
+CASE n6 expect rc=2 R-PIN got rc=2 R-PIN counts={} PASS -- corpus sub-run run on the i19 binary (binary_path outside build 3eabb217)
+CASE n7 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- a perturbed member label (not H0)
+CASE n8 expect rc=2 R-PROV got rc=2 R-PROV counts={} PASS -- profile not PROD-R
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n9/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n9/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n9/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n9/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n9/i19
+CASE n9 expect rc=2 R-PROV got rc=2 R-PROV counts={} PASS -- wall 3600 s instead of 300 s
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n10/cor: rows 5 reached 4 walls 0 errors 1 void 0
+CASE n10 expect rc=1 R-ERR got rc=1 R-ERR counts={} PASS -- a threw=1 row (R-ERR before compare)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n11/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n11/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n11/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n11/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n11/i19
+CASE n11 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- a task missing from one side
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n12/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n12 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- a measure key within the R-MEASURE gate (last-digit residual) still passes
+CENSUS-LABELS {'BRITGAS': 'default', 'SAWPATH': 'sqp-qn', 'ACOPP118': 'default', 'STEENBRD': 'default', 'STEENBRE': 'default'}
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/n13/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE n13 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- census-label non-default task: SAWPATH at sqp-qn on both lanes passes (compared 5)
+CASE n14 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- wrong label for SAWPATH (default, not its census sqp-qn) on both sides: refused
+CASE n15 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- a census label of another problem on ACOPP118 (sqp-qn, census default) on both sides: refused
+CASE n16 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- census file edited (SAWPATH default): blob pin refuses
+CASE n17 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- census edited AND its blob pin moved: the tasks_nlp5_x.tsv cross-check refuses (base label sqp-qn)
+OLD-BLOB /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/_old/nlp5_lane_check_ae76805d.py blob ae76805dd3ae4ea188ee29460239bf032733ecfb
+CASE o13 expect rc=2 COUNT got rc=2 COUNT counts={} PASS -- OLD blob ae76805d on n13's positive input (SAWPATH at its census label): FAILS -- refuses sqp-qn
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/i19
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/i19
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/i19
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/i19: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/i19
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/cor
+STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/cor
+STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/cor
+R-ERR /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/cor: rows 5 reached 5 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-nlp5/work3/o14/cor
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+CASE o14 expect rc=0 got rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} PASS -- OLD blob ae76805d on n14's wrong-label input (SAWPATH at default): wrongly PASSES
+RESULT rehearse_nlp5_lane rc=0 cases=20 pass=20 (synthetic, never evidence; I-26 not rehearsed here)
+EXIT rc=0

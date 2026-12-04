@@ -8,6 +8,11 @@ lane binaries (i19 41e9bd90f0a03ecf, corpus 3eabb21723212e26; re-hashed), and .r
 row legs/spike-g13/i19-at-i19/ACOPP30__default__H0.row with the echo lines set to each problem.  Each case removes one
 guarded property and requires the documented rc / token.  I-26 (holdout_check.py --leg LANE-NLP5) is NOT rehearsed here: it
 needs a LANE-NLP5 line in INSTRUMENTS.txt (held while the kit rehearsal runs); its own D-13 rehearsal is owed with that line.
+
+Run 3 (C763 task 1): the fixture tasks carry each problem's CENSUS label (readings/stabe-cells.txt, via the module's
+census_labels; SAWPATH = sqp-qn), where runs 1-2 used `default` for all five.  New cases n13-n17 (census-label positive,
+wrong-label refusals, census-source guards) and o13/o14: the OLD blob ae76805d (extracted from git, blob-checked) on n13's
+positive input (must FAIL: it refuses sqp-qn) and on n14's wrong-label input (it wrongly passes: the defect).
 """
 from __future__ import annotations
 
@@ -35,12 +40,36 @@ def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+CENSUS_LABEL = nl.census_labels(nl.nlp5_problems())
+OLD = None
+
+
+def old_module():
+    """legs/nlp5_lane_check.py at blob ae76805d, from git, loaded with the committed census / task paths."""
+    global OLD
+    if OLD is None:
+        import importlib.util
+        d = SCRATCH / "_old"
+        d.mkdir(parents=True, exist_ok=True)
+        f = d / "nlp5_lane_check_ae76805d.py"
+        f.write_bytes(subprocess.run(["git", "cat-file", "blob", "ae76805dd3ae4ea188ee29460239bf032733ecfb"], check=True,
+                                     capture_output=True, cwd=LEGS).stdout)
+        assert qc.git_blob(str(f)) == "ae76805dd3ae4ea188ee29460239bf032733ecfb"
+        spec = importlib.util.spec_from_file_location("nlp5_lane_check_old", f)
+        OLD = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(OLD)
+        OLD.LEGS = LEGS
+        OLD.TASKS_NLP5 = nl.TASKS_NLP5
+        print(f"OLD-BLOB {f} blob {qc.git_blob(str(f))}", flush=True)
+    return OLD
+
+
 def make(d: Path, build: str, edit=None, prov_edit=None, tasks_edit=None):
     if d.exists():
         shutil.rmtree(d)
     d.mkdir(parents=True)
     probs = nl.nlp5_problems()
-    tasks = [(f"{p}__NLP-46__default__H0", p, "default", nl.FACTS, "-") for p in probs]
+    tasks = [(f"{p}__NLP-46__{CENSUS_LABEL[p]}__H0", p, CENSUS_LABEL[p], nl.FACTS, "-") for p in probs]
     if tasks_edit:
         tasks = tasks_edit(tasks)
     (d / "tasks.tsv").write_text("".join("\t".join(t) + "\n" for t in tasks))
@@ -62,13 +91,13 @@ def make(d: Path, build: str, edit=None, prov_edit=None, tasks_edit=None):
     return d
 
 
-def case(cid, desc, want_rc, want_tok, a_kw=None, b_kw=None, extra=None):
+def case(cid, desc, want_rc, want_tok, a_kw=None, b_kw=None, extra=None, mod=None):
     a = make(SCRATCH / cid / "i19", nl.BUILD_I19, **(a_kw or {}))
     b = make(SCRATCH / cid / "cor", nl.BUILD_COR, **(b_kw or {}))
     if extra:
         extra(a, b)
     try:
-        rc, counts, lines, tok = nl.run(str(a), str(b), HVB, holdout=False)
+        rc, counts, lines, tok = (mod or nl).run(str(a), str(b), HVB, holdout=False)
     except qc.Stop as s:
         rc, counts, lines, tok = s.rc, {}, [s.msg], s.token
     ok = rc == want_rc and (want_tok is None or tok == want_tok)
@@ -132,6 +161,42 @@ def main() -> int:
     case("n11", "a task missing from one side", 2, "COUNT", b_kw={"tasks_edit": lambda t: t[:4]})
     case("n12", "a measure key within the R-MEASURE gate (last-digit residual) still passes", 0, "",
          b_kw={"edit": lambda n, ls: [ulp_bump(l) if l.startswith("kkt_stationarity=") else l for l in ls]})
+    # ---- C763 task 1: census labels
+    assert CENSUS_LABEL["SAWPATH"] == "sqp-qn", CENSUS_LABEL
+    print(f"CENSUS-LABELS {CENSUS_LABEL}", flush=True)
+
+    def relabel(prob, label):
+        return lambda t: [((f"{x[1]}__NLP-46__{label}__H0", x[1], label, x[3], x[4]) if x[1] == prob else x) for x in t]
+
+    case("n13", "census-label non-default task: SAWPATH at sqp-qn on both lanes passes (compared 5)", 0, "")
+    case("n14", "wrong label for SAWPATH (default, not its census sqp-qn) on both sides: refused", 2, "COUNT",
+         a_kw={"tasks_edit": relabel("SAWPATH", "default")}, b_kw={"tasks_edit": relabel("SAWPATH", "default")})
+    case("n15", "a census label of another problem on ACOPP118 (sqp-qn, census default) on both sides: refused", 2, "COUNT",
+         a_kw={"tasks_edit": relabel("ACOPP118", "sqp-qn")}, b_kw={"tasks_edit": relabel("ACOPP118", "sqp-qn")})
+
+    def with_census(text, blob_pin):
+        def ex(a, b):
+            c = SCRATCH / "_census" / "stabe-cells.txt"
+            c.parent.mkdir(parents=True, exist_ok=True)
+            c.write_text(text)
+            nl.CENSUS = c
+            if blob_pin:
+                nl.CENSUS_BLOB = qc.git_blob(str(c))
+        return ex
+    real_census, real_blob = nl.CENSUS, nl.CENSUS_BLOB
+    edited = real_census.read_text().replace("STAB-E NLP-46 nlp SAWPATH sqp-qn", "STAB-E NLP-46 nlp SAWPATH default")
+    case("n16", "census file edited (SAWPATH default): blob pin refuses", 2, "COUNT",
+         extra=with_census(edited, False))
+    nl.CENSUS, nl.CENSUS_BLOB = real_census, real_blob
+    case("n17", "census edited AND its blob pin moved: the tasks_nlp5_x.tsv cross-check refuses (base label sqp-qn)", 2, "COUNT",
+         a_kw={"tasks_edit": relabel("SAWPATH", "default")}, b_kw={"tasks_edit": relabel("SAWPATH", "default")},
+         extra=with_census(edited, True))
+    nl.CENSUS, nl.CENSUS_BLOB = real_census, real_blob
+    # the OLD blob on the same inputs (mutation evidence: the defect, shown)
+    case("o13", "OLD blob ae76805d on n13's positive input (SAWPATH at its census label): FAILS -- refuses sqp-qn", 2, "COUNT",
+         mod=old_module())
+    case("o14", "OLD blob ae76805d on n14's wrong-label input (SAWPATH at default): wrongly PASSES", 0, "",
+         a_kw={"tasks_edit": relabel("SAWPATH", "default")}, b_kw={"tasks_edit": relabel("SAWPATH", "default")}, mod=old_module())
     n = sum(R)
     rc = 0 if n == len(R) else 1
     print(f"RESULT rehearse_nlp5_lane rc={rc} cases={len(R)} pass={n} (synthetic, never evidence; I-26 not rehearsed here)")
