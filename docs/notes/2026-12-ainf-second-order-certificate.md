@@ -48,7 +48,8 @@ verifies a strictly lower point within the local radius and claims nothing more 
 
 **(ii) Passing** asserts the single-multiplier second-order necessary condition on the critical
 cone TO THE STATED TOLERANCE, found by an exhaustive search, and nothing stronger. (v3: exact
-second derivatives only; differenced mode never passes -- section 13.)
+second derivatives only; differenced mode never passes -- section 13. Corrected by V3-7, section
+13.7: a critical cone of dimension 0 passes in both modes, a first-order fact.)
 
 The single-multiplier reduced Hessian `H = sum_k m_k grad^2 c_k` (selectors `sigma_k = sign(c_k)`
 on violated rows, the phase's prices on kink rows) is a GENERATOR of candidate directions for (i)
@@ -227,7 +228,8 @@ reused so "small" means one thing in the engine). Exhaustive:
    of section 13.1, shared by every candidate of the check) go through section 3-4. Any confirmed:
    REFUTED. Some candidate but none confirmed: LIMITED (`kUnconfirmed`). None, enumeration complete:
    PASSED under exact second derivatives; LIMITED (`kDifferencedNoProof`) under differences (v3,
-   section 13.3).
+   section 13.3). A cone {0} (step 1's rank is n) passes in both modes before any generator is
+   built (V3-7, section 13.7).
 
 **Large tier: n > 105.** Through `hven::linear` (MKL Pardiso / Apple Accelerate):
 
@@ -458,7 +460,7 @@ asymmetry estimate. v3: differenced mode never reports PASSED in any tier. An ex
 search that finds nothing (including a cone `{0}`) is LIMITED (`kDifferencedNoProof`), and the
 message says "no negative curvature was found at the differencing resolution, which under
 differenced second derivatives proves nothing"; the large tier was already never a pass
-(`kNotExhaustive`). Exact mode is unchanged on this point; on finding 2 it reads `c'' = -2` exactly,
+(`kNotExhaustive`). **Over-broad on the cone `{0}`: corrected by ruling V3-7, section 13.7.** Exact mode is unchanged on this point; on finding 2 it reads `c'' = -2` exactly,
 a `+e1` candidate's probes see h rise (the cubic) and are refused by the noise guard, and `-e1`
 refutes with an evaluated lower point.
 
@@ -529,3 +531,61 @@ failing_first_v2.log, ctest logs, movers.txt, v2_to_v3.txt, states.txt, cost.txt
   certified kInfeasible cell (5) carries `passed` (exact) or `limited` (quasi-Newton).
 * UNOBSERVED: macOS / Accelerate behaviour of any of this; the large tier on real problems (no sweep
   cell exceeds n = 105).
+
+### 13.7 Rulings V3-7 and V3-8 (2026-12-04)
+
+* **V3-7 (corrects V3-2, which was over-broad).** A critical cone of dimension 0 is a FIRST-order
+  fact: the strong rows are read from the exact Jacobian at x and the sub-solve's prices
+  (`classify()`; bound prices `g = J'm` from the same Jacobian), and their rank from a
+  rank-revealing SVD (dense tier) or a clean factorization of the true projector `[I S'; S 0]` with
+  exactly n negative pivots (large tier, n strong rows). No second derivative, exact or
+  differenced, enters; the second-order necessary condition holds vacuously. The cone `{0}` is
+  therefore `passed` in BOTH modes. The determination is made BEFORE the generator is built (v3
+  built the differenced generator first, n Jacobian differences, and then discarded it), so the pass
+  uses no differenced quantity and costs no Jacobian difference and no Hessian evaluation in either
+  mode: dense, one SVD; large, one projector factorization (a projector that does not factor
+  cleanly establishes nothing, and the search decides as before). Differenced mode still never
+  passes on a curvature search: a cone of dimension > 0 whose search finds nothing stays LIMITED
+  (`kDifferencedNoProof`). Pinned: `SecondOrderCheck.V3_7_ACriticalConeOfDimensionZeroPassesInBothModes`
+  (dense and large, zero Hessian / Jacobian-difference / product evaluations),
+  `...V3_7_ADifferencedConeOfPositiveDimensionWithoutNegativeCurvatureIsLimited` (control), and
+  end to end `SqpSecondOrderCertificate.V3_7_AZeroDimensionalConePassesInBothModes`.
+* **V3-8: one rule for every stop source.** v3 gated the check on `!st.interrupted`, so a callback's
+  `kStop` returned on the restoration's converged terminal row skipped the check (certified,
+  `not_run`) while a token requested on the same row made it LIMITED (`kLimitInForce`). The gate is
+  removed and the check's poll reads the callback latch beside the token: a stop in force at entry,
+  from either source (a callback's `kStop` or `kStopReturnBest`, or the token), makes the check do
+  no work and return LIMITED, the first-order certificate standing. Statuses are unchanged
+  ("converged beats stop"); only the second-order state (`not_run` -> `limited`), the
+  `restoration_second_order_checks` / `_limited` counters, the trace's `restoration_second_order`
+  message and the result message's detail ("a stop request was already in force when it started,
+  so it did no work") move. Pinned: `Callback.SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheCheckAlike`
+  (the two solves agree on status, state, message and every counter) and the second-order
+  assertions added to `Callback.SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedExit`.
+
+### 13.8 Evidence (V3-7, V3-8)
+
+Code and tests: ainf-fix 019b08cdd. Files: `/home/ghecht/hvb-data/tmp/ainf-fix-v3b/` (README.txt,
+failing_first_v3.log, ctest logs, movers.txt, v3_to_v3b.txt, states.txt, cost.txt).
+
+* **Failing first** (the new tests against v3's sources, 130c77562): the dimension-0 check test fails
+  in both modes (differenced dense: LIMITED `kDifferencedNoProof` after 2 Jacobian differences;
+  differenced large: LIMITED `kNotExhaustive`; exact dense and large: passed, but after an unneeded
+  Hessian evaluation, large also an inertia factorization), the end-to-end quasi-Newton test fails
+  (LIMITED), and both callback tests fail (callback stop: `not_run`, no check, while the token stop
+  is LIMITED; the messages differ). The positive-dimension differenced control and the token test
+  pass on v3, as they must.
+* **ctest, final code**: Release 4366/4366, Debug 4366/4366 (both complete runs at 019b08cdd; the 7
+  new test instances are the only additions). No existing assertion changed; no pin moved.
+* **Sweep** (the same 547 TRAIN cells, binary/lane/protocol as v3, base outputs reused):
+  **bit-identical to base 522 of 547**, the same 16 status movers as v3 (identical rows), the same 4
+  sqp-ssn cells throwing the same pre-existing error; **no solved -> unsolved**.
+* **v3 -> v3b: 1 cell differs, 542 identical** (4 without a status row in either). LEWISPOL sqp-qn
+  (cone dimension 0, trace `k = 0`): `limited -> passed`, still certified `kInfeasible`;
+  `restoration_second_order_jacobian_evals` 6 -> 0 and `eval_jac` 26 -> 20 (v3 built the
+  differenced generator before reading the cone); factorizations unchanged (the one SVD). BURKEHAN
+  sqp-qn (cone dimension 1) stays LIMITED, unchanged. No exact-mode cell, and no cell whose check
+  did not run, moved; no sweep cell hits a callback stop on a restoration terminal row (V3-8 is
+  exercised by the tests only).
+* **Check outcomes** (23 checks in 21 cells): 18 escaped, 4 passed (BURKEHAN under default, sqp-ipm,
+  sqp-ssn; LEWISPOL under sqp-qn), 1 limited (BURKEHAN sqp-qn).

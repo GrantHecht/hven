@@ -88,9 +88,12 @@ programs are the reference for the new surface, and the full rename table is
   `SqpAdvancedOptions::max_restoration_escapes`, default 3 per entry). A PASS needs exact second
   derivatives and an exhaustive search, and holds to the stated tolerance: n <= 105, every face
   fully eigen-decomposed, no reduced eigenvalue below the eigen-solver's backward error; larger, a
-  clean inertia read, no reduced eigenvalue below `-1e-6 max|H_ij|`. Differenced mode never passes:
-  a search that finds nothing is LIMITED ("no negative curvature was found at the differencing
-  resolution"). Otherwise the result is LIMITED: still certified, to first order, and it says so.
+  clean inertia read, no reduced eigenvalue below `-1e-6 max|H_ij|`. A critical cone of dimension 0
+  passes in BOTH modes: it is a first-order fact (the exact Jacobian and the multipliers; no second
+  derivative enters, and none is evaluated -- the cone is determined before any curvature). Apart
+  from that, differenced mode never passes: a search that finds nothing is LIMITED ("no negative
+  curvature was found at the differencing resolution"). Otherwise the result is LIMITED: still
+  certified, to first order, and it says so.
   New `SolveResult::infeasibility_second_order` (`SecondOrderCheckState`:
   `not_run`/`passed`/`limited`/`refuted`); new `StopReason::kRestorationSecondOrderRefuted`
   (`restoration_second_order_refuted`): a lower point no escape went to (escape or iteration budget
@@ -100,18 +103,20 @@ programs are the reference for the new surface, and the full rename table is
   operation of the check: one arriving inside it ends the solve with that limit, never a verdict
   (one arriving during the operation that completes a verdict leaves the verdict standing); a stop,
   deadline or exhausted factorization budget already in force when the check starts makes it do no
-  work and return LIMITED. Every LAPACK decomposition and factorization the check performs is in
-  `factorizations` and counts against `max_factorizations`; `common.threads` applies to them. New
-  public helper `hven/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries
-  added). New counters `SqpCounters::restoration_second_order_{checks, passed, limited, escapes,
+  work and return LIMITED -- one rule for every stop source: a callback's `kStop` returned on the
+  restoration's converged terminal row is a stop in force exactly as a token requested there (the
+  status is unchanged either way, converged beats stop). Every LAPACK decomposition and
+  factorization the check performs is in `factorizations` and counts against
+  `max_factorizations`; `common.threads` applies to them. New public helper
+  `hven/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries added). New
+  counters `SqpCounters::restoration_second_order_{checks, passed, limited, escapes,
   refuted_stops, limit_stops, factorizations, jacobian_evals}` (appended; `kSqpCountersFieldCount`
   131 -> 139, `sizeof(SqpCounters)` 1568 -> 1632), new `MessageKind::kRestorationSecondOrder`
   (`restoration_second_order`; 18 kinds), new `SqpTiming::restoration_second_order_seconds`;
   `sizeof(SqpOptions)` 768 -> 776. A solve that never reaches a certification event is unchanged,
   counter for counter. HS88 and MSS1 under the `sqp-ssn` label are no longer falsely certified but
-  still do not solve (unresolved). LEWISPOL under `sqp-qn` stays certified infeasible, now LIMITED
-  (it passed under v2's differenced dense tier, which v3 no longer allows). The large tier's
-  behaviour on macOS/Accelerate is UNOBSERVED.
+  still do not solve (unresolved). LEWISPOL under `sqp-qn` stays certified infeasible and passes
+  (its critical cone has dimension 0). The large tier's behaviour on macOS/Accelerate is UNOBSERVED.
 
 ## Unreleased — M8 TR-S1 (the trace prints what the tolerances test)
 
