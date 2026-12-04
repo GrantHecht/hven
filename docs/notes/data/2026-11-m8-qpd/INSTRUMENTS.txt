@@ -98,6 +98,23 @@
 # store $HVB_DATA/stores/2026-12-qpd-x).  Owed instruments of M-14, each with its rehearsal / mutation evidence:
 #   MODE (M-6) | P4/P13 mode-table check     | ab5c73c5ca0e02d0ee0a5b1029823869c067dc6e legs/mode_ea_check.py legs={MODE} | M-17 step 3; evidence legs/xstore/mode_ea_check.log rc 0;
 #              rehearsal legs/rehearsal/mode_ea/rehearse_mode_ea.py (ee9d472f2dbed689f0dca7aef1f954003218111d), log rehearse_mode_ea.log 14/14 PASS
+#   CORUN-NR (M-2) | POOL-phase CORUN-NR filter  | f908c391c51f9b87fe725524823730911f3f6bfb legs/corun_nr.py legs={E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | committed b330d0e62; F1/F2/F3 artifacts;
+#              rehearsal legs/rehearsal/corun_nr/rehearse_corun_nr.py: run 2 (rehearse_corun_nr.log) m1-m6 6/6 PASS; the cache-hit cases c1-c4
+#              (C757 item 4) are run 3 (rehearse_corun_nr-run3.log), PENDING -- not cleared for use until run 3 is all PASS
+#   JOURNAL (M-2, M-3, A-7, M-10) | kit-journal reader | 1aff4d17f5c89879a6a722fa5979b7c85351d900 legs/journal_read.py legs={H5,G6,E-R,E-A,N0,N1,STAB,COMP,LAND} | committed b330d0e62;
+#              walls / budget / errors / cache; rehearsal legs/rehearsal/journal_read/rehearse_journal_read.py, log rehearse_journal_read.log 10/10 PASS
+#   FREEZE (M-7) | FREEZE.json writer        | 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 legs/freeze_write.py legs={FREEZE,LAND} | committed b330d0e62; M-17 step 8 (and the LAND round's own FREEZE.json);
+#              rehearsal legs/rehearsal/freeze/rehearse_freeze.sh, log rehearse_freeze.log 12/12 PASS (with freeze_check.py)
+#   FREEZE (M-7, M-9) | fail-closed FREEZE check | 10fb953803a0f3cd65d2f7e056527db795596358 legs/freeze_check.py legs={H5,H5R,LANE-NLP5,G6,E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | committed b330d0e62;
+#              called by legs/preflight_leg.sh (kit-leg and runcells2 tables, owed); rehearsal as freeze_write.py (cases c0-c4: absent, config sha
+#              edited, kit tree edited, extra field; 12/12 PASS)
+#   LANE-NLP5 (A-6) | cross-lane comparator   | ae76805dd3ae4ea188ee29460239bf032733ecfb legs/nlp5_lane_check.py legs={LANE-NLP5} | committed cc24c7404; hvb-external/1 always written;
+#              rehearsal legs/rehearsal/nlp5_lane/rehearse_nlp5_lane.py: run 1 12/13 (n12 fixture bug, rehearse_nlp5_lane-run1.log); run 2
+#              (rehearse_nlp5_lane-run2.log) PENDING -- not cleared for use until run 2 is 13/13.  It calls I-26 with --leg LANE-NLP5 and
+#              imports the I-3 core; their LANE-NLP5 lines follow (the R-SELF-REH blobs, unchanged; I-26's LANE-NLP5 rehearsal:
+#              legs/rehearsal/holdout/run_lane_nlp5.sh, log run_lane_nlp5.log, PENDING)
+#   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
+#   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
 #
 # Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2
 # commit of the first leg that uses it; until then that leg cannot start):

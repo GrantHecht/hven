@@ -3,6 +3,7 @@
 
     rehearse_corun_nr.py <round.toml> <land/round.toml.in rendered for SHIP-QP> <scratch-dir>
 
+Cases m1-m6 (M-2) and c1-c4 (the cache-hit path, settler ruling C757 item 4; hybrid fixture, see c1-c4 below).
 Fixtures are the kit's own synthetic COMPLETE stores (hvb.rehearse.synth.synthesize over the round, corpora reduced to one
 problem per set exactly as `hvb rehearse --problems-per-set 1`), written under a scratch data root that stands in for
 $HVB_DATA (so decide's bind_manifests resolves the cited manifests there).  A case plants journal sequences with the kit's
@@ -283,6 +284,182 @@ def main() -> int:
                                f"(kit rc={rec['kit_verdict_rc']}) | filter removed: rc={rec2['filtered_verdict_rc']} "
                                f"one_wall_lines={len(ow2)} verdict_changed={int(vb2 != vb)}")
     case("m3", "LAND round: planted pair NOT_REACHED in LAND-ID's filtered verdict; changes without the filter", m3)
+
+    # ---- c1-c4: the CACHE-HIT path (settler ruling C757 item 4; M-2 "a cache hit is read from the SOURCE leg's journal").
+    # Every real EA QB row is a cache hit of ER.  The kit's rehearsal tooling cannot write a cache hit the kit LOADER accepts:
+    # synth.synthesize writes Attempt / CertReading records only, faults.py has no cache editor, and a loader-accepted hit
+    # needs the S7 re-derivations (key pins from the leg's build/host evidence, the slice's cache_env, check_source's native
+    # load of the source leg), which only a real `hvb run` against a populated row cache produces (run/leg.py:571).  So the
+    # fixture is a HYBRID, disclosed: (1) a loader-accepted synthetic store of ER + EA, with the planted ER QB sequence
+    # pool-wall -> exclusive-ok and EA's QB uid carrying the same final attempt (so the kit's own population is exactly the one
+    # a real hit gives: QB reached by its exclusive re-run, QP walled = ONE_WALL); the kit population and every leg's plan are
+    # taken from that load; (2) THEN EA's journal on disk is rewritten so that the QB uid's only record is a real
+    # `CachedAttempt` (the kit's pydantic model; Journal.replay's structural rules, cached_record_fault, accept it) citing
+    # ER/<uid> with ER's final attempt, exactly as run/leg.py:571 writes it.  corun_nr's Journals reads the journals from disk,
+    # so it sees the hit and must follow it.  What this does not exercise: the F1 self_check path over a cache-hit leg (decide's
+    # bind_manifests would re-load the rewritten EA and refuse it), so c1-c4 call filter_population directly.
+    from hvb.errors import HvbError
+    from hvb.store import cache as kcache
+    from hvb.store.journal import Attempt, CacheSource, CachedAttempt
+
+    def lookup_removed(self, leg_id, uid, depth=0):
+        """MUTATION: corun_nr's outcome with the source-leg lookup removed -- a cache hit is classified from the cached attempt
+        itself (no pool attempt in this leg -> `reached`), never from the source leg's journal."""
+        rep, plan, _ = self.replay(leg_id)
+        recs = rep.records.get(uid)
+        if recs and isinstance(recs[-1], CachedAttempt):
+            a = recs[-1].attempt
+            return ("wall" if (a.phase == "pool" and a.verdict == "wall") else "reached"), [{"leg": leg_id, "uid": uid, "lookup": "removed"}]
+        return orig_outcome(self, leg_id, uid, depth)
+    orig_outcome = cn.Journals.outcome
+
+    def hit_fixture(tag):
+        """(store, kit population of R1TC-QP's paired read, legs, pair key, EA QB uid, ER QB uid, ctx)."""
+        st = fixture(lr, ["ER", "EA"], tag)
+        rep_er = finals(st, "ER")
+        er_by_key = {c.pair_key: c for c in st.legs["ER"].plan.cells if c.arm == "QB"}
+        skip = set()
+        while True:
+            key, cells = pick(st, "EA", ("QB", "QP"), skip=skip)
+            erc = er_by_key.get(key)
+            if erc is not None and erc.tier == "corun" and rep_er.final(erc.uid) is not None and rep_er.final(erc.uid).verdict == "ok":
+                break
+            skip.add(key)
+        plant(st, "ER", {erc.uid: ["pool-wall", "excl-ok"]})
+        plant(st, "EA", {cells["QB"].uid: ["pool-wall", "excl-ok"], cells["QP"].uid: ["pool-wall", "excl-wall"]})
+        ctx = ctx_of(st)
+        cond = next(c for c in st.lr.round.condition if c.id == "R1TC-QP")
+        legs = engine.load_legs(ctx, cond)                    # the kit loader accepts ER and EA here (before the rewrite)
+        from hvb.store.load import Loaded
+        assert isinstance(ctx.loader("ER"), Loaded), "the kit loader refuses the planted ER"   # cached in ctx: plan_of(ER)
+        assert isinstance(ctx.loader("EA"), Loaded), "the kit loader refuses the planted EA"
+        pop = engine.POPULATIONS["paired"](ctx, cond, None, legs)
+        kc = kit_class(pop, key)
+        # rewrite EA's QB uid into a CachedAttempt of ER/<uid> (run/leg.py:571 form)
+        er_rep = finals(st, "ER")
+        src_att = er_rep.final(erc.uid)
+        er_man = st.root / "legs" / "ER" / "MANIFEST.json"
+        lc = faults.LegCopy(st.root, st.legs["EA"].plan)
+        recs = [r for r in lc.journal() if r.get("uid") != cells["QB"].uid]
+        sid = faults._slice_ids(recs, "corun")[0]
+        b, e = faults._slice_bounds(recs, sid)
+        doc = {"format": "qpd-rehearsal-hit/1", "pins": {"uid": cells["QB"].uid}, "env": {}}
+        src = CacheSource(round_id=st.lr.round.round.id, leg_id="ER", uid=erc.uid,
+                          manifest_sha256=cn.sha(er_man.read_bytes()), grade="GOVERNED", relaxations=(),
+                          kit_tree=str(getattr(er_rep.header, "kit_tree", None) or "5" * 40),
+                          measured_utc=src_att.start_utc, tier=kcache.tier_of(src_att))
+        hit = CachedAttempt(type="cached", v=2, slice=sid, uid=cells["QB"].uid, n=1, key=kcache.key_of(doc), doc=doc,
+                            cls=kcache.class_of(src_att), source=src, attempt=src_att.model_copy(update={"uid": cells["QB"].uid}),
+                            applied_utc=src_att.end_utc, final=True)
+        recs.insert(e if e is not None else len(recs), hit.model_dump(mode="json"))
+        lc.set_journal(recs)
+        lc.restore_modes()
+        # non-vacuity: the rewritten EA journal replays; its QB uid is a cache hit with NO pool attempt of its own
+        rep_ea = finals(st, "EA")
+        qrec = rep_ea.records[cells["QB"].uid]
+        assert len(qrec) == 1 and isinstance(qrec[0], CachedAttempt), "EA QB uid is not a lone CachedAttempt"
+        assert not any(isinstance(r, Attempt) and r.phase == "pool" for r in qrec)
+        ersrc = er_rep.records[erc.uid]
+        assert any(isinstance(r, Attempt) and r.phase == "pool" and r.verdict == "wall" for r in ersrc), "source carries no pool wall"
+        return st, pop, [rl.leg for rl in legs.values()], key, cells["QB"].uid, erc.uid, ctx, kc
+
+    def c1():
+        reset_mutations()
+        cn.Journals.outcome = orig_outcome
+        st, pop, legs, key, quid, eruid, ctx, kc = hit_fixture("c1")
+        new, forced = cn.filter_population(pop, legs, cn.Journals(ctx))
+        fk = [f["key"] for f in forced]
+        chain = forced[0]["arms"]["QB"]["attempts"] if forced else []
+        followed = bool(chain) and chain[0].get("cached_from") == f"ER/{eruid}" and any(
+            a.get("leg") == "ER" and a.get("phase") == "pool" and a.get("verdict") == "wall" for a in chain[1:])
+        pos = fk == [key] and kit_class(new, key) == "NOT_REACHED" and kc in ("ONE_WALL", "BOTH_REACHED") and followed
+        cn.Journals.outcome = lookup_removed
+        try:
+            new2, forced2 = cn.filter_population(pop, legs, cn.Journals(ctx))
+        finally:
+            cn.Journals.outcome = orig_outcome
+        bites = forced2 == [] and kit_class(new2, key) == kc
+        return pos and bites, (f"filtered: kit_class={kc} -> {kit_class(new, key)} forced={fk} QB chain cached_from="
+                               f"{chain[0].get('cached_from') if chain else None} source pool wall followed={int(followed)} | "
+                               f"source lookup removed: forced={len(forced2)} class={kit_class(new2, key)}")
+    case("c1", "cache hit: QB (EA) is a hit of ER whose journal carries the POOL wall, QP pool-walled -> NOT_REACHED; "
+               "removing the source-leg lookup changes the answer", c1)
+
+    def c2():
+        reset_mutations()
+        cn.Journals.outcome = orig_outcome
+        st, pop, legs, key, quid, eruid, ctx, kc = hit_fixture("c2")
+        jp = st.root / "legs" / "ER" / "cells.jsonl"
+        faults.unlock(st.root)
+        jp.rename(jp.with_suffix(".jsonl.moved"))
+        try:
+            cn.filter_population(pop, legs, cn.Journals(ctx))
+            pos, tok = False, "no refusal (treated as reached)"
+        except cn.Stop as s:
+            pos, tok = s.token == "CORUN-NR-JOURNAL", s.token
+        cn.Journals.outcome = lookup_removed
+        try:
+            new2, forced2 = cn.filter_population(pop, legs, cn.Journals(ctx))
+            bites, tok2 = True, f"no refusal, class={kit_class(new2, key)} forced={len(forced2)}"
+        except Exception as exc:                          # noqa: BLE001
+            bites, tok2 = False, f"refused {type(exc).__name__}"
+        finally:
+            cn.Journals.outcome = orig_outcome
+        return pos and bites, f"source journal MISSING: refused {tok} | lookup removed: {tok2}"
+    case("c2", "cache hit whose SOURCE journal is missing -> refused (fail-closed, CORUN-NR-JOURNAL), not reached", c2)
+
+    def c3():
+        reset_mutations()
+        cn.Journals.outcome = orig_outcome
+        st, pop, legs, key, quid, eruid, ctx, kc = hit_fixture("c3")
+        jp = st.root / "legs" / "ER" / "cells.jsonl"
+        faults.unlock(st.root)
+        jp.write_bytes(b"{not json\n")
+        try:
+            cn.filter_population(pop, legs, cn.Journals(ctx))
+            pos, tok = False, "no refusal (treated as reached)"
+        except cn.Stop as s:
+            pos, tok = False, f"Stop {s.token} (unexpected: not the kit's replay refusal)"
+            pos = s.token in ("CORUN-NR-JOURNAL",)
+        except HvbError as exc:
+            pos, tok = exc.rc == 2, f"kit replay refusal {exc.token} rc {exc.rc} (corun_nr CLI: RESULT rc=2 {exc.token})"
+        cn.Journals.outcome = lookup_removed
+        try:
+            new2, forced2 = cn.filter_population(pop, legs, cn.Journals(ctx))
+            bites, tok2 = True, f"no refusal, class={kit_class(new2, key)} forced={len(forced2)}"
+        except Exception as exc:                          # noqa: BLE001
+            bites, tok2 = False, f"refused {type(exc).__name__}"
+        finally:
+            cn.Journals.outcome = orig_outcome
+        return pos and bites, f"source journal UNREADABLE: {tok} | lookup removed: {tok2}"
+    case("c3", "cache hit whose SOURCE journal is unreadable -> refused rc 2 (fail-closed), not reached", c3)
+
+    def c4():
+        reset_mutations()
+        cn.Journals.outcome = orig_outcome
+        st, pop, legs, key, quid, eruid, ctx, kc = hit_fixture("c4")
+        lc = faults.LegCopy(st.root, st.legs["EA"].plan)
+        recs = lc.journal()
+        for r in recs:
+            if r.get("type") == "cached" and r.get("uid") == quid:
+                r["source"]["uid"] = "0" * len(eruid) if eruid else "missing-uid"
+        lc.set_journal(recs)
+        lc.restore_modes()
+        try:
+            cn.filter_population(pop, legs, cn.Journals(ctx))
+            pos, tok = False, "no refusal (treated as reached)"
+        except cn.Stop as s:
+            pos, tok = s.token == "CORUN-NR-JOURNAL", s.token
+        cn.Journals.outcome = lookup_removed
+        try:
+            new2, forced2 = cn.filter_population(pop, legs, cn.Journals(ctx))
+            bites, tok2 = True, f"no refusal, class={kit_class(new2, key)} forced={len(forced2)}"
+        except Exception as exc:                          # noqa: BLE001
+            bites, tok2 = False, f"refused {type(exc).__name__}"
+        finally:
+            cn.Journals.outcome = orig_outcome
+        return pos and bites, f"cache hit citing a uid ABSENT from the source journal: refused {tok} | lookup removed: {tok2}"
+    case("c4", "cache hit citing a source uid the source journal does not hold -> refused (fail-closed)", c4)
 
     n = sum(RESULTS)
     rc = 0 if n == len(RESULTS) else 1
