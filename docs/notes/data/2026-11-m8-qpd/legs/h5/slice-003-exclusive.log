@@ -1,0 +1,8 @@
+box-lane: exclusive acquired 2026-12-04T02:26:21-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T07:26:21Z argv=run --leg H5 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/round.toml
+CACHE hits=0 of 2 unattempted cells
+SLICE s0003 mode=exclusive width=1 end=drained attempts=2
+LEG H5 COMPLETE run_verdict=0 audit=0
+CACHE ingest new=5
+RESULT run rc=0

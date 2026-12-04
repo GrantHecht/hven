@@ -1,0 +1,29 @@
+INSTRUMENT legs/preflight_leg.sh blob 8323819aa3fb1cf507fe0d9fc2ce4a2e17b6b9a5
+STAMP host=fedora utc=2026-12-04T07:16:39Z leg=H5 commit=55277404e5c57662e0f3b8a340f7a4987ddca1e1
+R-SELF legs/preflight_leg.sh 8323819aa3fb1cf507fe0d9fc2ce4a2e17b6b9a5 ok for leg H5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5
+ok   INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+ok   KIT export /home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+ok   TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+ok   TRIPLE rehearse record legs/rehearsal/hvb-rehearse-p6b.json sha256=07e048b63ce4d2dd4747ce2502c4f980a5d9d6e5a55017138e134edf935f5b19 (config b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed, kit d87a6d8c6f959705499cfb10b36c21ab3fb267ff, rc 0, all PASS)
+ok   INSTRUMENT legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 (the line for leg H5)
+ok   REHEARSAL legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 legs/rehearsal/freeze/rehearse_freeze-p6b.log PASS
+ok   INSTRUMENT legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a (the line for leg H5)
+ok   REHEARSAL legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/rehearsal/holdout/run_kit_legs.log PASS
+ok   INSTRUMENT legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc (the line for leg H5)
+ok   REHEARSAL legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc legs/rehearsal/rself/RSELF.txt PASS
+ok   INSTRUMENT legs/journal_read.py 1aff4d17f5c89879a6a722fa5979b7c85351d900 (the line for leg H5)
+ok   REHEARSAL legs/journal_read.py 1aff4d17f5c89879a6a722fa5979b7c85351d900 legs/rehearsal/journal_read/rehearse_journal_read.log PASS
+ok   PLAN leg H5 plans 5 cells, arms QB
+ok   BINARIES /home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d
+ok   BINARIES arm QB build 3eabb21723212e26 lane_src 4319ab1512e2de6dbc385eb964be182f0af4eb70 lane /home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4
+ok   HARNESS /home/ghecht/Projects/hven-bench-qpc e80654847013a53f5d5676b03a495811e2cc2907
+ok   DECODED 5 cutest problems verify against the kit manifest sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7
+ok   HOLDOUT RESULT holdout_check rc=0 names=5 over 5 planned names
+ok   PREMISE P4 RESOLVED
+ok   PREMISE P13 RESOLVED branch=(a)
+ok   PREMISE P14 RESOLVED branch=(k)
+ok   PREMISE P18-corpus RESOLVED
+ok   MODE /home/ghecht/hvb-data/stores/2026-12-qpd-x/MODE equals legs/MODE.sha256 (2 files)
+ok   FREEZE FREEZE-OK /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json sha256=c4ea8041003878562818bdb20ab0420d1ce17e74ce59100e67099b1d25def843 round=2026-12-qpd-x commit_utc=2026-12-03T22:38:19Z
+SUMMARY leg H5 failing checks: 0 refusals: 0
+RESULT preflight rc=0

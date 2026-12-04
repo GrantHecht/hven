@@ -1,0 +1,105 @@
+{
+ "counts": {
+  "both_walls": 0,
+  "cells": 5,
+  "compared_cells": 3,
+  "differences": 0,
+  "differing_cells": 0,
+  "excluded_cells": 2,
+  "one_side_walls": 0,
+  "traced_violations": 0
+ },
+ "format": "qpd-runner-nlp5/2",
+ "inputs": {
+  "i25": {
+   "files": {
+    "ACOPP118__NLP-46__default__x101.row": "571e3cf965ff0aa9e7f0bedb76d47e7109cca1e57c7d17ec9481d773d514191e",
+    "BRITGAS__NLP-46__default__x101.row": "e6ae8c671d3f48d285a521bc15cf425f97349bf6b4923e311b6def35ced6aad4",
+    "RUN.prov": "929d16674e3b1af9b2007a97cc3490d91bfb8a251b313f9449ee99545d8f2831",
+    "SAWPATH__NLP-46__sqp-qn__x101.row": "a6d084f547f45633d9bf33391d75b5b4d0d2169181f5a02a02c21c1f5e00d184",
+    "STEENBRD__NLP-46__default__x101.row": "3cedc615ba2ba1695d13fb7f911f6fec78ed040c01307d012adcaaeab6531c92",
+    "STEENBRE__NLP-46__default__x101.row": "157f639f17cc30858ccfbdfc556b732d98ae840a72439a5adb7f2997ccedb7cc",
+    "runcells2.log": "71d13bca9e64428f52d6c1a01bdf219cef7c363bacedc448c59051922f1cb027",
+    "tasks.tsv": "63d16d9b0dc815639d79cb40537a9020b49016b9085654da46b33f7bbfa88a07"
+   },
+   "path": "/home/ghecht/hvb-data/rows/2026-12-qpd-x/H5R/PROD-R"
+  },
+  "kit": {
+   "files": {
+    "LEG.json": "4836bc9f4e4638cf22a9e728f80c67d417d35b77740c5c21798f50476458f275",
+    "TOPOLOGY.txt": "90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd",
+    "cells.jsonl": "9ed74a506e8836737a67703891fa18bb1c9b1a02d00d70cfc58f51ce1f1fb33f",
+    "parts/NLP-46/QB@x101/default/nlp/counters-hven-sqp.csv": "d2ba3737a631a3a88eb97d43bd453a87e61d60883fec1a713b46957c4d1aab2a",
+    "parts/NLP-46/QB@x101/default/nlp/options/ACOPP118-hven-sqp.txt": "08dd8dcc82418eba78f8ac32874a268c6abb41a4683b9bc92490ba2c72bd1006",
+    "parts/NLP-46/QB@x101/default/nlp/options/BRITGAS-hven-sqp.txt": "08dd8dcc82418eba78f8ac32874a268c6abb41a4683b9bc92490ba2c72bd1006",
+    "parts/NLP-46/QB@x101/default/nlp/options/STEENBRD-hven-sqp.txt": "08dd8dcc82418eba78f8ac32874a268c6abb41a4683b9bc92490ba2c72bd1006",
+    "parts/NLP-46/QB@x101/default/nlp/options/STEENBRE-hven-sqp.txt": "08dd8dcc82418eba78f8ac32874a268c6abb41a4683b9bc92490ba2c72bd1006",
+    "parts/NLP-46/QB@x101/default/nlp/results.csv": "5a9e62394c2c8834c37228533c8b261328582e10f8240a64c4397103c7fdd111",
+    "parts/NLP-46/QB@x101/default/nlp/tiers.csv": "c167a99bbb481d5396edb65817d747de8ab47bf82d5de9b22174c99946e1aa3b",
+    "parts/NLP-46/QB@x101/sqp-qn/nlp/counters-hven-sqp.csv": "619292f454dac19114ce32cc95c0ebe47c587442ba25cfdea4da13182a3a4fae",
+    "parts/NLP-46/QB@x101/sqp-qn/nlp/options/SAWPATH-hven-sqp.txt": "f9fd13f7b4f25ac088c73b8503d8582622ea89727ad2a663516940b27c3861e8",
+    "parts/NLP-46/QB@x101/sqp-qn/nlp/results.csv": "b3984be35a955fba96bf8c890fb9026135c13f9f532399558ae56ce85afebb80",
+    "parts/NLP-46/QB@x101/sqp-qn/nlp/tiers.csv": "3e5804a4f0d0309d06a973a2eb04e59e17c58289144d3620038896a738f8ac94",
+    "plan.jsonl": "9b713e05535dc682a571bac9daaaa34cee42acf4dc4a1f53394f2f8558b8f23c"
+   },
+   "leg": "H5",
+   "manifest": "/home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5/MANIFEST.json",
+   "manifest_sha256": "224ffbb8c50a0c7a1cceb60d2c39f1dac8ff3f2dc856f5329e55aa235b9bdf6a"
+  }
+ },
+ "lines": [
+  "EXCLUDED BRITGAS/default/x101 (BRITGAS__NLP-46__default__x101.row; round.toml [exclude] NLP-46/cutest/BRITGAS/hven-sqp/default): read and structurally checked, not compared",
+  "EXCLUDED STEENBRE/default/x101 (STEENBRE__NLP-46__default__x101.row; round.toml [exclude] NLP-46/cutest/STEENBRE/hven-sqp/default): read and structurally checked, not compared",
+  "SAME 3 cells x 317 columns (min_population 1; 2 excluded, 0 not reached); traced 1 (I-25) / 0 (kit) on every reached kept row"
+ ],
+ "rc": 0,
+ "values": {
+  "binary": {
+   "build_id": "3eabb21723212e26",
+   "hven_sha": "f02e11035d117c17a76fcf4528cff4e2acaa4e6a",
+   "lane_sha256": "0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4"
+  },
+  "build": "3eabb21723212e26",
+  "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+  "core_blob": "ad415c635a2ce121f016667416c39e51d72ee0fc",
+  "exclude_columns": [
+   "wall_s",
+   "options_label",
+   "options_digest",
+   "cell_id",
+   "set_digest",
+   "split",
+   "budget_wall_s",
+   "counters.cell_id",
+   "traced"
+  ],
+  "excluded_cells": [
+   "NLP-46/cutest/BRITGAS/hven-sqp/default",
+   "NLP-46/cutest/STEENBRE/hven-sqp/default"
+  ],
+  "instrument": "legs/runner_nlp5_check.py",
+  "instrument_blob": "2c2a92a598128adfa8bd89feb0e322989084a134",
+  "kit_tree": "d87a6d8c6f959705499cfb10b36c21ab3fb267ff",
+  "min_population": 1,
+  "mode": "governed",
+  "params": {
+   "arm": "QB",
+   "cells": 5,
+   "corpora_dir": null,
+   "i25_leg": "H5R",
+   "i25_member": "x101",
+   "i25_run": "h5r",
+   "kit_leg": "H5",
+   "kit_member": "x101",
+   "labels": "census",
+   "mode": "governed",
+   "roster": "tools/tasks_nlp5_x.tsv",
+   "roster_blob": "a2508b8b33e49794fd80dc313c1f8006665776a3",
+   "round": "round.toml"
+  },
+  "rowmap_blob": "83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3",
+  "rowmap_sha256": "70fb709fafd9679fb57e9398025859185b5d3032cce80d5cb57dde1e62e15bce",
+  "token": "",
+  "utc": "2026-12-04T07:34:05Z"
+ }
+}

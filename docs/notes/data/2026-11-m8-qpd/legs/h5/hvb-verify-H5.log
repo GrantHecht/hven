@@ -1,0 +1,21 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T07:30:50Z argv=verify --leg H5 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/round.toml
+STEP S1 SELF ok
+STEP S2 ROOT ok
+STEP S3 MANIFEST ok
+STEP S4 NAMES ok
+STEP S5 PIN ok
+STEP S6 PROV ok
+STEP S7 PROTO ok
+STEP S8 SCHEMA ok
+STEP S9 PARSE ok
+STEP S10 REL-RES ok
+ERRCOUNT QB@x101 NLP-46 rows=5 walled=0 error_outcome=1 void=0 exception=0 harness_error=0
+STEP S11 ERR ok
+STEP S12 REL-CNT ok
+STEP S13 MODE ok
+STEP S14 CLASSIFY ok
+GRADE GOVERNED relaxations=none
+GRADE GOVERNED relaxations=none
+RESULT verify rc=0
+rc=0
