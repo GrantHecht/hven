@@ -170,13 +170,29 @@
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
 #   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 8fc8b8bc870ce31f7a434d27641ed23e36953794 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
 #              ADD1 A-9 RE-PIN (DECLARATION-QPD-EXEC-ADD1 DRAFT, settler ruling C782; was f0819552912173edb5d384d2ed9ffc6db73b2c6b, never used
-#              on a row): (i) the RUNNER check for G6/NUL/STAB no longer calls `hvb read RUNNER-NLP5`: it requires the committed result
+#              on a row; intermediate blob 96628634, committed e58713cde, never used on a row, failed its rehearsal run 1 -- see below): (i) the RUNNER check for G6/NUL/STAB no longer calls `hvb read RUNNER-NLP5`: it requires the committed result
 #              legs/runner/RUNNER-NLP5.SOURCE.json and `legs/runner_nlp5_check.py verify` rc 0 on it (mode governed, governed params, rc 0,
 #              compared_cells 5, live blobs of the checker / I-3 core / ROW-MAP, config_sha256, kit tree, the declared input locations
 #              <store>/legs/H5 and $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R, every input sha256), else REFUSE rc 2 RUNNER; (ii) the kit-leg
 #              instrument list of G6 and STAB adds legs/runner_nlp5_check.py; (iii) the runcells2 table's H5R list (RINSTR) adds
 #              legs/runner_nlp5_check.py and the data file legs/ROW-MAP.txt (RDATA_SELF).  Every other line unchanged in text.
-#              Rehearsal: REHEARSAL-PENDING.
+#              (iv) at 8fc8b8bc only: the RUNNER refusal message shows the first VERIFY-FAIL line, else the checker's RESULT line (96628634
+#              showed the checker's own `R-SELF ... ok` line: rc right, message wrong).  Rehearsal: legs/rehearsal/preflight_x/run_pfx_add1.sh
+#              (d5fec51a6b6ef4d47e4ac6f96912566d03724407; a copy of run_pfx_p6b.sh adapted to the committed FREEZE.json -- real tree = positive
+#              control, FREEZE refusals on a throwaway tree without it -- plus the A-9 cases; helper forge_runner_source.py
+#              c21e9ecb7fde2eae71867a822599412d149a9128), base 169e6280f, log run_pfx_add1-run2.log (sha256
+#              5df3087f4c07ca618066a43bbc7fa34723f78b18836f17a559be3aa90ee3067c): REHEARSAL I-2 kit-leg cases=74 fails=0 rc=0, 56/56
+#              preconditions; every MUT of runs 1-5 binds again (mut-freeze, mut-runner, mut-prem, mut-freeze-rc, mut-idx, mut-ros, mut-g6i)
+#              and the A-9 ones: mut-a9-rinstr (H5R's checker/ROW-MAP list removed: rc 0 vs 1), mut-a9-kinstr (G6's checker entry removed:
+#              SUMMARY failing 0 vs 1), mut-a9-verify (the verify call removed: rc 0 on a stale result vs 2).  The RUNNER PASS path, never
+#              rehearsable before, on a FIXTURE data root (links to venvs/kits/builds/decoded/sources, a cp -a copy of the round store's
+#              files, legs/H5 = a copy of the scratch kit leg K1, five synthetic x101 .row files) with a FORGED governed-shaped committed
+#              legs/runner/RUNNER-NLP5.SOURCE.json: a9-pass-G6 rc 0 (`ok RUNNER runner_nlp5_check verify rc 0`), a9-pass-H5 rc 0, a9-pass-NUL
+#              RUNNER ok (rc 1 on the PLAN-UNBOUND checks only); refusals rc 2 RUNNER: stale .row (VERIFY-FAIL STALE), the real rehearsal-mode
+#              result (MODE), a forged mode=rehearsal (MODE), the SOURCE uncommitted, the PASS tree on the real data root (LOCATION), the
+#              checker edited after the record (BLOB); H5R: ROW-MAP.txt edited (FAIL INSTRUMENT), the checker's H5R REHEARSED line gone
+#              (FAIL REHEARSAL).  Run 1 (run_pfx_add1-run1.log, base e58713cde, preflight 96628634): 74 cases, 6 FAIL -- the message defect
+#              (iv) on 5 RUNNER refusals and one driver regex cut by the 200-character message limit.  CLEARED.
 #              At f0819552:
 #              KIT RE-PIN (KITPIN; was bc44e56b1fd80142de4f6d399219c8160779e7da, never used on a row): the two KITX lines name the export
 #              kit-p6b-qpd-1a1a0c1; every other line byte-identical.  Rehearsal (run 5, first run at this blob, against the new KIT-LEG-TRIPLE;
