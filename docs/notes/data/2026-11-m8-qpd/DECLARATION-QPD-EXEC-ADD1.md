@@ -1,7 +1,6 @@
 # DECLARATION-QPD-EXEC-ADD1: the runner check RUNNER-NLP5 by a round-local instrument (amendment A-9) and ROW-MAP (mechanics)
 
-> **Status: DRAFT, 2026-12-04 -- revised under settler ruling C785 (the rulings on the one external review, verdict NOT SAFE
-> TO FREEZE), for a settler freeze. NOT frozen.** First written under ruling C782, which replaced this file's earlier draft
+> **Status: FROZEN, 2026-12-04 — frozen by settler ruling C786 at 5184cd0eb + this commit.** First written under ruling C782, which replaced this file's earlier draft
 > (ruling C781: a rows-artifact packager; its STOP questions Q1-Q4 are answered by C782). No governed row exists, and none is
 > produced under this draft.
 >
