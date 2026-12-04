@@ -104,6 +104,19 @@ those five files and KIT-TREE differ, no file added or removed.
   `HVB_KIT` default; no caller sets HVB_KIT; rehearse_nlp5_lane run 5).
 - `legs/corun_nr.py` (blob ed835913, unchanged) uses kit-private names and internals: full rehearsal m1-m6, c1-c4 (run 5)
   and the c5 end-to-end case re-run against the new kit; any difference = STOP.
+
+**Rehearsal results against the new kit** (driver `legs/kitpin/rehearse_p6b.sh`; each in its own box-lane lane hold):
+
+| instrument | blob | evidence | result |
+|---|---|---|---|
+| `legs/corun_nr.py` | ed835913 (unchanged) | `legs/rehearsal/corun_nr/rehearse_corun_nr-run5.log` | `RESULT rehearse_corun_nr rc=0 cases=10 pass=10`; every CASE/FILTER/RESULT line equal to run 4 apart from scratch paths and the verdict files' sha256 (those also differ between runs 3 and 4 under one kit) |
+| `legs/g6_input_check.py` | 44b09298 (was 3d39a9ac) | `legs/rehearsal/g6/rehearse_g6-run2.log` | `RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8`; equal to run 1 apart from the synthetic views' manifest sha256 and scratch paths |
+| `legs/nlp5_lane_check.py` | a2b37063 (was 5a5a6276) | `legs/rehearsal/nlp5_lane/rehearse_nlp5_lane-run5.log` | `RESULT rehearse_nlp5_lane rc=0 cases=34 pass=34 preconditions=7/7`; equal to run 4 apart from instrument/mutant blob names and scratch paths |
+| corun_nr case c5 | ed835913 | `legs/kitpin/c5/run_c5_p6b.log` (driver `legs/kitpin/c5/run_c5_p6b.sh`: run_c5.sh's steps, new kit, scratch data root so the cited store 2026-12-qpd-c5 is untouched) | PENDING (its two `--exclusive` slices wait for the `hvb rehearse` lane hold). Run 1 (`run_c5_p6b-run1.log`) stopped at `hvb mode` on an environment fault of the driver (a symlinked cellroot, `CELLROOT`), not the kit |
+| `legs/preflight_leg.sh` | f0819552 (was bc44e56b) | run_pfx run 5 | PENDING: needs the committed `hvb rehearse` record of the new kit for its TRIPLE check |
+
+KIT-LEGS.txt and RUNCELLS-LEGS.txt carry the new REHEARSED lines for corun_nr.py (run 5), g6_input_check.py (44b09298, run 2)
+and nlp5_lane_check.py (a2b37063, run 5).
 - Unchanged blobs that read the KIT-TREE / export from INSTRUMENTS.txt (`holdout_check.py`, `qpdcore.py`, `runcells_qpd.sh`,
   `freeze_write.py`, `freeze_check.py`, `journal_read.py`, `mode_ea_check.py`; the closed legs' `l_build.sh`, `g1b_read.py`):
   their bytes do not change, and D-3 stage 2 item 2 ties a rehearsal to the committed blob, so their evidence stands. They
