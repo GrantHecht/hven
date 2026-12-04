@@ -204,8 +204,11 @@ TEST_P(EqualityBasisModes, F2InconsistentRedundantRowIsCertifiedInfeasible) {
     EXPECT_TRUE(res.infeasibility_certified);
     EXPECT_EQ(inconsistent.seen, 1) << "TR-B: at most once, and here exactly once (the hand-off)";
     EXPECT_EQ(res.stop_reason, StopReason::kNone) << "the basis's own exit is retired";
+    // RE-DERIVED (ainf-fix v2): the certified message names the second-order check's state; an
+    // affine pair's violation is convex, so the check passes.
     EXPECT_EQ(res.message, "locally infeasible (certified: restoration reached a stationary point "
-                           "of the infeasibility measure)");
+                           "of the infeasibility measure, and it passed the second-order check)");
+    EXPECT_EQ(res.infeasibility_second_order, hven::SecondOrderCheckState::kPassed);
     const SqpEqualityBasisReport &rep = res.equality_basis;
     EXPECT_TRUE(rep.handed_off);
     EXPECT_TRUE(rep.dropped_rows.empty()) << "every row is back in the QPs";

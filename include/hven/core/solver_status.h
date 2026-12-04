@@ -41,16 +41,21 @@ enum class QpStatus {
 /// the engine was standing on
 /// -- and both report kWorkLimit and kTimeLimit.
 ///
-/// kInfeasible has two shapes on the SQP engine, told apart only by
+/// kInfeasible has two shapes on the SQP engine, told apart by
 /// SolveResult::infeasibility_certified:
-/// - Certified: the restoration phase reached a stationary point of the
-///   infeasibility measure h at which h is still above feasibility_tol (the
-///   Byrd-Curtis-Nocedal rapid-detection conclusion). No direction reduces the
-///   constraint violation from the returned point, so `x` is a local
-///   certificate that the problem is infeasible there.
+/// - Certified (stop reason kNone): the restoration phase reached a stationary point of
+///   the infeasibility measure h at which h is still above feasibility_tol (the
+///   Byrd-Curtis-Nocedal rapid-detection conclusion), and the point was not refuted by
+///   the second-order check. No first-order direction reduces the constraint violation
+///   from `x`. SolveResult::infeasibility_second_order says how much more is known:
+///   kPassed (the second-order necessary condition holds on the critical cone, found by
+///   an exhaustive search) or kLimited (the check could not decide; a first-order
+///   certificate, as other solvers report).
 /// - Not certified: the sub-solve converged with h above feasibility_tol but the
-///   certificate gate refused it (restoration_proximity > 0), or the
-///   inconsistent-equalities exit. No claim is made about the model.
+///   certificate gate refused it (restoration_proximity > 0, stop reason kNone), the QP
+///   subproblem was infeasible (kSubproblemFailure), or the second-order check refuted
+///   the point -- a confirmed local decrease of h -- with no escape left
+///   (kRestorationSecondOrderRefuted). No claim is made about the model.
 /// An unserviceable restoration request (nested, or refused by the entry rule)
 /// is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
@@ -132,7 +137,8 @@ enum class RestorationSubStatus : std::underlying_type_t<SolveStatus> {
 ///        `IpmPhaseReport::stop_reason`).
 ///
 /// kNone means the status names the cause on its own: kOptimal, kAcceptable,
-/// kIterationLimit, kWorkLimit, kTimeLimit and a certified kInfeasible. Every
+/// kIterationLimit, kWorkLimit, kTimeLimit and a certified kInfeasible (and, on the SQP,
+/// the uncertified kInfeasible of a refused certificate gate at restoration_proximity > 0). Every
 /// other value names which of the engine's exits produced the status beside it.
 /// As with SolveStatus, each engine reaches a subset; the engines column below
 /// says which.
@@ -212,6 +218,32 @@ enum class StopReason {
     /// resume
     /// gates refused. Verdict kStalled (kAcceptable at an acceptable point). SQP.
     kRestorationWorkLimit = 17,
+    /// The restoration phase converged to a first-order stationary point of the
+    /// infeasibility measure, and the second-order check refuted it -- a confirmed local
+    /// decrease of the violation along a critical direction -- with the restoration entry's
+    /// escape budget (SqpAdvancedOptions::max_restoration_escapes) spent, or the lower point
+    /// not evaluable. Verdict kInfeasible, uncertified: the point is NOT a local minimizer
+    /// of the violation. SQP.
+    kRestorationSecondOrderRefuted = 18,
+};
+
+/// @brief What the SQP restoration certificate's second-order check established behind a
+///        kInfeasible verdict (SolveResult::infeasibility_second_order).
+enum class SecondOrderCheckState {
+    /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
+    /// engine, or a certificate gate that refused before the check could run. The default.
+    kNotRun = 0,
+    /// The single-multiplier second-order necessary condition holds on the critical cone,
+    /// found by an exhaustive search (the small-problem tier's full face enumeration, or a
+    /// clean inertia proof on the cone's span). It implies the necessary condition taken
+    /// over the whole multiplier set.
+    kPassed = 1,
+    /// The check could neither prove the condition nor refute the point (an enumeration
+    /// bound, negative curvature without a confirmed local decrease, a quasi-Newton large
+    /// problem, unclean numerics): the certificate is first-order only.
+    kLimited = 2,
+    /// The check refuted the point: StopReason::kRestorationSecondOrderRefuted, uncertified.
+    kRefuted = 3,
 };
 
 /// @brief The kind of a trace/console `message` (both engines).
@@ -260,9 +292,10 @@ enum class MessageKind {
     /// A stop was honoured at an iteration: `s` callback|token, `iter` the row.
     kStopAtIteration = 16,
     /// (SQP) The restoration certificate's second-order check ran at a would-be certificate of
-    /// infeasibility: `s` passed|no_decrease|inconclusive|escaped|refuted, `a` the violation h
-    /// at the point, `b` h at the lower point found (escaped|refuted), `k` the dimension of the
-    /// last face examined. A notice unless refuted (escaped, or refuted past the escape budget).
+    /// infeasibility: `s` passed|limited|stopped|escaped|refuted, `a` the violation h at the
+    /// point, `b` h at the lower point found (escaped|refuted), `k` the dimension of the
+    /// critical cone's span. A notice unless refuted (escaped, or refuted past the escape
+    /// budget).
     kRestorationSecondOrder = 17,
 };
 
@@ -309,7 +342,7 @@ RestorationSubStatus to_restoration_sub_status(SolveStatus status);
 /// @brief Maps a message kind to its lower-case snake name.
 /// @param kind The kind.
 /// @return A static string, never null.
-/// @throws std::invalid_argument if @p kind is not one of the eleven.
+/// @throws std::invalid_argument if @p kind is not one of the eighteen.
 const char *to_string(MessageKind kind);
 
 /// @brief Maps a factorization status to its lower-case snake name.
@@ -322,8 +355,13 @@ const char *to_string(IpmKktFactorStatus status);
 ///        `stop_reason` spelling).
 /// @param reason The stop reason.
 /// @return A static string, never null.
-/// @throws std::invalid_argument if @p reason is not one of the sixteen.
+/// @throws std::invalid_argument if @p reason is not one of the nineteen.
 const char *to_string(StopReason reason);
+
+/// @brief Maps a second-order check state to its lower-case snake name (`not_run`,
+///        `passed`, `limited`, `refuted`).
+/// @throws std::invalid_argument if @p state is not one of the four.
+const char *to_string(SecondOrderCheckState state);
 
 /// @brief The reporting order over all ten statuses, weakest verdict first.
 ///

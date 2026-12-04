@@ -13387,7 +13387,7 @@ TEST(Rf1AcceptableLabel, OnlyTheFailureExitsAreLabelable) {
                                     SolveStatus::kWorkLimit,      SolveStatus::kTimeLimit};
     int labelable = 0;
     for (const SolveStatus s : statuses) {
-        for (int r = 0; r <= static_cast<int>(StopReason::kRestorationWorkLimit); ++r) {
+        for (int r = 0; r <= static_cast<int>(StopReason::kRestorationSecondOrderRefuted); ++r) {
             const auto reason = static_cast<StopReason>(r);
             const bool expect =
                 (s == SolveStatus::kNumericalError &&

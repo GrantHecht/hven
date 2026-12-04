@@ -2841,12 +2841,13 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(converged_refinement_arms)                                                                   \
     X(certificate_gate_refusals)                                                                   \
     X(restoration_second_order_checks)                                                             \
+    X(restoration_second_order_passed)                                                             \
+    X(restoration_second_order_limited)                                                            \
     X(restoration_second_order_escapes)                                                            \
-    X(restoration_second_order_uncertified)                                                        \
-    X(restoration_second_order_no_decrease)                                                        \
-    X(restoration_second_order_inconclusive)                                                       \
+    X(restoration_second_order_refuted_stops)                                                      \
+    X(restoration_second_order_limit_stops)                                                        \
     X(restoration_second_order_factorizations)                                                     \
-    X(restoration_second_order_hv_products)
+    X(restoration_second_order_jacobian_evals)
 
 // The 18 fields of SsnCounters and the 42 of IpqpCounters (39 until M7 W2 A2), the two nested
 // groups SqpCounters carries.
@@ -2957,9 +2958,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // `backend_symbolic_repeats`); 1384 -> 1480 at M8 PF-2b (the twelve `backend_solve*` tally
     // counters); 1480 -> 1488 at M8 PF-5 (`symbolic_analysis_reuses`); 1488 -> 1552 at M8 RF-1
     // (eight retry-ladder / floor / SOC counters); 1552 -> 1568 at M8 QPC
-    // (`converged_refinement_arms`, `certificate_gate_refusals`); 1568 -> 1624 at ainf-fix (the
-    // seven `restoration_second_order_*`).
-    static_assert(sizeof(hven::SqpCounters) == 1624,
+    // (`converged_refinement_arms`, `certificate_gate_refusals`); 1568 -> 1632 at ainf-fix (the
+    // eight `restoration_second_order_*`).
+    static_assert(sizeof(hven::SqpCounters) == 1632,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");

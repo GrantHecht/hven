@@ -1,8 +1,9 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// second_order_certificate.cpp -- the restoration certificate's second-order check
-// (detail/sqp/globalization/second_order_certificate.h, whose note is the argument).
+// second_order_certificate.cpp -- the restoration certificate's second-order check, design v2
+// (detail/sqp/globalization/second_order_certificate.h; the derivation is
+// docs/notes/2026-12-ainf-second-order-certificate.md).
 
 #include <algorithm>
 #include <cmath>
@@ -18,7 +19,12 @@
 #include <fmt/format.h>
 
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
+#include <hven/linear/dense_spectral.h>
 #include <hven/linear/symmetric_factor.h>
+
+#ifdef HVEN_TESTING
+#include <hven/detail/sqp/globalization/second_order_certificate_testing.h>
+#endif
 
 namespace hven::detail {
 namespace {
@@ -26,29 +32,21 @@ namespace {
 constexpr double kInf = std::numeric_limits<double>::infinity();
 constexpr double kEpsD = std::numeric_limits<double>::epsilon();
 
-/// The (2,2) block of both KKT matrices: -delta I on unit-normalized rows. Small next to
-/// every nonzero singular value of a unit-row block that is not itself near-dependent, and
-/// it gives a dependent row one negative eigenvalue, so n_neg - |A| stays the reduced count.
-constexpr double kKktDelta = 1e-10;
+/// The projector's feasibility after one correction: ||A p||_inf <= this * max(1, ||v||_inf).
+constexpr double kProjectionTol = 1e-10;
+/// A candidate direction's strong rows: ||S d||_inf <= this (unit rows, unit d).
+constexpr double kStrongResidualTol = 1e-8;
+/// A factorization without perturbation evidence is accepted when a test solve's residual is
+/// at most this relative to ||K|| ||x|| + ||b||.
+constexpr double kResidualVerifyTol = 1e-8;
+/// The probes' realised-to-predicted decrease window, and the escape search's Armijo fraction.
+constexpr double kProbeRatioLow = 0.5;
+constexpr double kProbeRatioHigh = 2.0;
+constexpr double kEscapeArmijo = 1e-4;
+constexpr int kEscapeDoublings = 40;
+constexpr double kEscapeCapRel = 1e2;
 
-/// A held-out weak row w (oriented: w.d <= 0 is its allowed side) is violated by a unit d
-/// when w.d exceeds this.
-constexpr double kWeakSideTol = 1e-8;
-
-/// The CG residual is converged (no negative curvature from this start) at this fraction of
-/// its initial norm.
-constexpr double kCgRelTol = 1e-12;
-
-/// The Armijo-like fraction of the predicted second-order decrease a doubled step keeps.
-constexpr double kExpandFraction = 1e-4;
-/// The locality probe must realise at least this fraction of its predicted decrease.
-constexpr double kProbeRealised = 0.25;
-/// Doublings of the probe step, and the step cap in units of 1 + ||x||inf.
-constexpr int kMaxDoublings = 40;
-constexpr double kStepCapFactor = 1e2;
-
-// A deterministic uniform value in [-1, 1] of (i, j): splitmix64, identical on every
-// platform and standard library (equality_basis.cpp's generator, the same constants).
+// splitmix64, as equality_basis.cpp: a deterministic uniform value in [-1, 1] of (i, j).
 double hash_uniform(std::uint64_t i, std::uint64_t j) {
     std::uint64_t z = i * 0x9E3779B97F4A7C15ULL + j + 0x632BE59BD9B4E019ULL;
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
@@ -57,10 +55,17 @@ double hash_uniform(std::uint64_t i, std::uint64_t j) {
     return static_cast<double>(z >> 11) * (2.0 / 9007199254740992.0) - 1.0;
 }
 
-/// A row of the face, unit 2-norm, as (column, value) pairs.
+// Internal unwinding: a limit, a failed evaluation, a failed decomposition.
+struct LimitHit {
+    SecondOrderLimit which;
+};
+struct EvalFailed {};
+struct NumericalFailure {};
+
+/// A unit row (column, value) in the engine's column metric.
 using SparseRow = std::vector<std::pair<Index, double>>;
 
-double dot(const SparseRow &r, const Vec &d) {
+double row_dot(const SparseRow &r, const Vec &d) {
     double s = 0.0;
     for (const auto &[c, v] : r) {
         s += v * d(c);
@@ -68,7 +73,6 @@ double dot(const SparseRow &r, const Vec &d) {
     return s;
 }
 
-/// Row r of J, unit-normalized; empty when the row is zero (it constrains nothing).
 SparseRow unit_row(const SpMatRM &J, Index r, double sign) {
     SparseRow out;
     double nn = 0.0;
@@ -88,41 +92,38 @@ SparseRow unit_row(const SpMatRM &J, Index r, double sign) {
     return out;
 }
 
-SparseRow unit_coordinate(Index i, double sign) { return {{i, sign}}; }
-
-/// Clean factorization evidence (the equality basis's rule): kOk, observed inertia, no
-/// zero class, no perturbed pivot where the backend counts them.
-bool clean(const linear::FactorizeOutcome &out, Index dim) {
-    const linear::InertiaEvidence &in = out.inertia;
-    return out.status == linear::FactorizeOutcome::Status::kOk &&
-           in.state == linear::InertiaEvidence::State::kObserved && in.positive >= 0 &&
-           in.negative >= 0 && in.positive + in.negative == dim && in.zero == 0 &&
-           (!in.perturbed_pivots.has_value() || *in.perturbed_pivots == 0);
+Mat dense_rows(const std::vector<SparseRow> &rows, Index n) {
+    Mat A = Mat::Zero(static_cast<Index>(rows.size()), n);
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        for (const auto &[c, v] : rows[r]) {
+            A(static_cast<Index>(r), c) = v;
+        }
+    }
+    return A;
 }
 
-/// [D + diag_shift I, A'; A, -delta I], upper triangle, D = the upper triangle of @p Hu
-/// times @p h_scale (empty Hu: D = 0).
-SpMatRM kkt_upper(const SpMatRM *Hu, double h_scale, double diag_shift,
-                  const std::vector<const SparseRow *> &rows, Index n) {
+/// [D + shift I, A'; A, -delta I], upper triangle; D = h_scale * the upper triangle of @p Hu (or
+/// 0).
+SpMatRM kkt_upper(const SpMatRM *Hu, double h_scale, double shift,
+                  const std::vector<SparseRow> &rows, Index n, double delta = 0.0) {
     const Index m = static_cast<Index>(rows.size());
     std::vector<Eigen::Triplet<double, Index>> t;
     for (Index i = 0; i < n; ++i) {
-        t.emplace_back(i, i, diag_shift);
+        t.emplace_back(i, i, shift);
     }
     if (Hu != nullptr) {
         for (Index r = 0; r < Hu->outerSize(); ++r) {
             for (SpMatRM::InnerIterator it(*Hu, r); it; ++it) {
-                if (it.col() >= r) {
-                    t.emplace_back(r, it.col(), it.value() * h_scale);
-                }
+                const Index c = it.col();
+                t.emplace_back(std::min(r, c), std::max(r, c), it.value() * h_scale);
             }
         }
     }
     for (Index r = 0; r < m; ++r) {
-        for (const auto &[c, v] : *rows[static_cast<std::size_t>(r)]) {
+        for (const auto &[c, v] : rows[static_cast<std::size_t>(r)]) {
             t.emplace_back(c, n + r, v);
         }
-        t.emplace_back(n + r, n + r, -kKktDelta);
+        t.emplace_back(n + r, n + r, -delta); // structural diagonal (0 for the projector)
     }
     SpMatRM K(n + m, n + m);
     K.setFromTriplets(t.begin(), t.end());
@@ -130,164 +131,1061 @@ SpMatRM kkt_upper(const SpMatRM *Hu, double h_scale, double diag_shift,
     return K;
 }
 
-/// The Hessian of the restoration Lagrangian's x-block, sum_k m_k grad^2 c_k, as an
-/// operator: the assembled upper triangle, or forward differences of J(x)'m.
-class HessianOperator {
+enum class RowKind : unsigned char { kViolated, kKink, kInactive };
+
+/// One model row's classification at x.
+struct RowInfo {
+    RowKind kind = RowKind::kInactive;
+    double sigma = 0.0; ///< violated: sign(c)
+    double norm = 0.0;  ///< ||J_k||_2 (engine metric)
+};
+
+/// The composite reading along one direction (header note; design note section 3).
+struct Composite {
+    double h2 = 0.0;   ///< h''(x; d) from the difference
+    double thr = 0.0;  ///< the decision threshold: rel * sum |q_k| + the difference error
+    double eps1 = 0.0; ///< |h'(x; d)| plus its rounding bound
+    double e0 = 0.0;   ///< evaluation noise of h plus the kink-offset bound
+};
+
+class Checker {
   public:
-    HessianOperator(const NlpModel &model, const Vec &x, const Vec &m_e, const Vec &m_i,
-                    const SpMatRM &Je, const SpMatRM &Ji, bool exact, SecondOrderCheckResult &res)
-        : model_(model), x_(x), m_e_(m_e), m_i_(m_i), exact_(exact), res_(res) {
-        if (exact_) {
-            model_.eval_hess_in_place(x_, 0.0, m_e_, m_i_, H_);
-            ++res_.hessian_evals;
-            scale_ = 0.0;
-            for (Index k = 0; k < H_.nonZeros(); ++k) {
-                scale_ = std::max(scale_, std::abs(H_.valuePtr()[k]));
-            }
-            if (!std::isfinite(scale_)) {
-                throw std::runtime_error("non-finite Hessian");
-            }
-        } else {
-            g0_ = Vec::Zero(x_.size());
-            if (Je.rows() > 0) {
-                g0_ += Je.transpose() * m_e_;
-            }
-            if (Ji.rows() > 0) {
-                g0_ += Ji.transpose() * m_i_;
+    Checker(const SecondOrderCheckInput &in, SecondOrderCheckResult &res)
+        : in_(in), model_(*in.model), x_(in.x), n_(model_.n()), me_(model_.me()), mi_(model_.mi()),
+          lo_(model_.lower()), up_(model_.upper()), res_(res) {}
+
+    void run();
+
+  private:
+    // ---- limits, counted calls ------------------------------------------------------------
+    void poll() const {
+        if (in_.poll) {
+            const SecondOrderLimit l = in_.poll();
+            if (l != SecondOrderLimit::kNone) {
+                throw LimitHit{l};
             }
         }
     }
+    void before_factorization() {
+        if (in_.factorizations_left && res_.factorizations >= *in_.factorizations_left) {
+            throw LimitHit{SecondOrderLimit::kWork};
+        }
+        poll();
+        ++res_.factorizations;
+    }
+    void jac_at(const Vec &xp, SpMatRM &Je, SpMatRM &Ji) {
+        poll();
+        ++res_.jacobian_evals;
+        try {
+            Je.resize(me_, n_);
+            Ji.resize(mi_, n_);
+            if (me_ > 0) {
+                model_.eval_jac_e_in_place(xp, Je);
+            }
+            if (mi_ > 0) {
+                model_.eval_jac_i_in_place(xp, Ji);
+            }
+        } catch (const std::exception &) {
+            throw EvalFailed{};
+        }
+        for (Index k = 0; k < Je.nonZeros(); ++k) {
+            if (!std::isfinite(Je.valuePtr()[k])) {
+                throw EvalFailed{};
+            }
+        }
+        for (Index k = 0; k < Ji.nonZeros(); ++k) {
+            if (!std::isfinite(Ji.valuePtr()[k])) {
+                throw EvalFailed{};
+            }
+        }
+    }
+    double h_at(const Vec &xp) {
+        poll();
+        ++res_.value_evals;
+        return restoration_violation_l1(model_, xp);
+    }
+    Vec jt_m(const SpMatRM &Je, const SpMatRM &Ji) const {
+        Vec g = Vec::Zero(n_);
+        if (me_ > 0) {
+            g += Je.transpose() * m_e_;
+        }
+        if (mi_ > 0) {
+            g += Ji.transpose() * m_i_;
+        }
+        return g;
+    }
 
-    bool exact() const { return exact_; }
-    const SpMatRM &upper() const { return H_; }
+    // ---- the pieces -----------------------------------------------------------------------
+    bool read_point();
+    bool classify();
+    double box_room(const Vec &d) const;
+    bool clean_direction(Vec &d) const;
+    Composite composite(const Vec &d, double t_box);
+    bool confirm_and_escape(const Vec &d, const Composite &cr, double t_box);
+    bool try_candidate(Vec d, double generator);
+    void run_dense();
+    void run_large();
+    int eigen(const Mat &A, Vec &w, Mat &V);
+    int svd(const Mat &A, Vec &s, Mat &V);
 
-    /// ||H||: the max entry (exact), or the largest ||Hp|| / ||p|| seen so far.
-    double scale() const { return scale_; }
+    void limited(SecondOrderLimitedReason r) {
+        res_.outcome = SecondOrderOutcome::kLimited;
+        res_.limited_reason = r;
+    }
 
-    Vec apply(const Vec &v) {
+    const SecondOrderCheckInput &in_;
+    const NlpModel &model_;
+    const Vec &x_;
+    const Index n_, me_, mi_;
+    const Vec &lo_, &up_;
+    SecondOrderCheckResult &res_;
+
+    Vec ce_, ci_;
+    SpMatRM Je_, Ji_;
+    std::vector<RowInfo> rows_e_, rows_i_;
+    Vec m_e_, m_i_;
+    std::vector<SparseRow> strong_, weak_; ///< weak: oriented, w.d <= 0 allowed
+    std::vector<char> strong_bound_;       ///< coordinate held at d_i = 0
+    std::vector<signed char> weak_bound_;  ///< +1: d_i >= 0 allowed only; -1: d_i <= 0
+    std::vector<Index> weak_bound_row_;    ///< weak_ index of a weak bound row, or -1
+    double xinf_ = 0.0;
+    int candidates_left_ = kSecondOrderMaxCandidates;
+};
+
+bool Checker::read_point() {
+    if (in_.at_x != nullptr) {
+        const NlpEval &e = *in_.at_x;
+        if (e.ce.size() != me_ || e.ci.size() != mi_ || e.Je.rows() != me_ || e.Ji.rows() != mi_ ||
+            (me_ > 0 && e.Je.cols() != n_) || (mi_ > 0 && e.Ji.cols() != n_)) {
+            throw std::invalid_argument(
+                fmt::format("check_restoration_second_order: at_x has ce {} / ci {} / Je {}x{} / "
+                            "Ji {}x{}, the model {} x {} + {}",
+                            e.ce.size(), e.ci.size(), e.Je.rows(), e.Je.cols(), e.Ji.rows(),
+                            e.Ji.cols(), n_, me_, mi_));
+        }
+        ce_ = e.ce;
+        ci_ = e.ci;
+        Je_ = me_ > 0 ? e.Je : SpMatRM(0, n_);
+        Ji_ = mi_ > 0 ? e.Ji : SpMatRM(0, n_);
+    } else {
+        poll();
+        ++res_.full_evals; // counted whether or not it throws
+        try {
+            ce_ = Vec(0);
+            ci_ = Vec(0);
+            Je_.resize(me_, n_);
+            Ji_.resize(mi_, n_);
+            if (me_ > 0) {
+                model_.eval_ce_in_place(x_, ce_);
+                model_.eval_jac_e_in_place(x_, Je_);
+            }
+            if (mi_ > 0) {
+                model_.eval_ci_in_place(x_, ci_);
+                model_.eval_jac_i_in_place(x_, Ji_);
+            }
+        } catch (const std::exception &) {
+            return false;
+        }
+    }
+    if (!ce_.allFinite() || !ci_.allFinite()) {
+        return false;
+    }
+    for (Index k = 0; k < Je_.nonZeros(); ++k) {
+        if (!std::isfinite(Je_.valuePtr()[k])) {
+            return false;
+        }
+    }
+    for (Index k = 0; k < Ji_.nonZeros(); ++k) {
+        if (!std::isfinite(Ji_.valuePtr()[k])) {
+            return false;
+        }
+    }
+    res_.h0 = ce_.lpNorm<1>() + ci_.cwiseMax(0.0).sum();
+    xinf_ = x_.size() > 0 ? x_.lpNorm<Eigen::Infinity>() : 0.0;
+    return std::isfinite(res_.h0);
+}
+
+// CLASSIFY (design note section 2): rows -> violated / kink / inactive with the multiplier m,
+// the strong rows (two-sided: a.d = 0) and the weak rows (one-sided, oriented w.d <= 0); bounds
+// priced by g = J'm against a stationarity floor. A price within the margin of its interval's
+// end is read at the end (the larger cone).
+bool Checker::classify() {
+    const double tol = in_.feas_tol;
+    const double end = 1.0 - kSecondOrderPriceMargin;
+    m_e_ = Vec::Zero(me_);
+    m_i_ = Vec::Zero(mi_);
+    rows_e_.assign(static_cast<std::size_t>(me_), RowInfo{});
+    rows_i_.assign(static_cast<std::size_t>(mi_), RowInfo{});
+    for (Index k = 0; k < me_; ++k) {
+        RowInfo &ri = rows_e_[static_cast<std::size_t>(k)];
+        ri.norm = Je_.row(k).norm();
+        if (std::abs(ce_(k)) > tol) {
+            ri.kind = RowKind::kViolated;
+            ri.sigma = ce_(k) > 0.0 ? 1.0 : -1.0;
+            m_e_(k) = ri.sigma;
+            continue;
+        }
+        ri.kind = RowKind::kKink;
+        const double lam = std::clamp(in_.lambda_e(k), -1.0, 1.0);
+        m_e_(k) = lam;
+        if (std::abs(lam) >= end) {
+            // lambda = +1: |a.d| - a.d = 0 iff a.d >= 0, i.e. (-a).d <= 0; -1: a.d <= 0.
+            SparseRow w = unit_row(Je_, k, lam > 0.0 ? -1.0 : 1.0);
+            if (!w.empty()) {
+                weak_.push_back(std::move(w));
+            }
+        } else {
+            SparseRow a = unit_row(Je_, k, 1.0);
+            if (!a.empty()) {
+                strong_.push_back(std::move(a));
+            }
+        }
+    }
+    for (Index j = 0; j < mi_; ++j) {
+        RowInfo &ri = rows_i_[static_cast<std::size_t>(j)];
+        ri.norm = Ji_.row(j).norm();
+        if (ci_(j) > tol) {
+            ri.kind = RowKind::kViolated;
+            ri.sigma = 1.0;
+            m_i_(j) = 1.0;
+            continue;
+        }
+        if (ci_(j) < -tol) {
+            ri.kind = RowKind::kInactive;
+            continue;
+        }
+        ri.kind = RowKind::kKink;
+        const double mu = std::clamp(in_.lambda_i(j), 0.0, 1.0);
+        m_i_(j) = mu;
+        if (mu <= kSecondOrderPriceMargin) {
+            SparseRow w = unit_row(Ji_, j, 1.0); // b.d <= 0
+            if (!w.empty()) {
+                weak_.push_back(std::move(w));
+            }
+        } else if (mu >= end) {
+            SparseRow w = unit_row(Ji_, j, -1.0); // b.d >= 0
+            if (!w.empty()) {
+                weak_.push_back(std::move(w));
+            }
+        } else {
+            SparseRow b = unit_row(Ji_, j, 1.0);
+            if (!b.empty()) {
+                strong_.push_back(std::move(b));
+            }
+        }
+    }
+    // Bound prices g = J'm (stationarity: g is the bound multiplier) against the column's
+    // attainable gradient sum_r |J_ri| |m_r| and the phase's stationarity tolerance.
+    const Vec g = jt_m(Je_, Ji_);
+    Vec zscale = Vec::Zero(n_);
+    for (Index k = 0; k < me_; ++k) {
+        for (SpMatRM::InnerIterator it(Je_, k); it; ++it) {
+            zscale(it.col()) += std::abs(it.value()) * std::abs(m_e_(k));
+        }
+    }
+    for (Index j = 0; j < mi_; ++j) {
+        for (SpMatRM::InnerIterator it(Ji_, j); it; ++it) {
+            zscale(it.col()) += std::abs(it.value()) * std::abs(m_i_(j));
+        }
+    }
+    strong_bound_.assign(static_cast<std::size_t>(n_), 0);
+    weak_bound_.assign(static_cast<std::size_t>(n_), 0);
+    weak_bound_row_.assign(static_cast<std::size_t>(n_), -1);
+    for (Index i = 0; i < n_; ++i) {
+        const auto si = static_cast<std::size_t>(i);
+        const double floor = kSecondOrderPriceMargin * zscale(i) + in_.stationarity_tol;
+        const bool at_lo = x_(i) - lo_(i) <= tol;
+        const bool at_up = up_(i) - x_(i) <= tol;
+        if (!at_lo && !at_up) {
+            // A free coordinate: the multiplier must be stationary there.
+            if (std::abs(g(i)) > kSecondOrderMultiplierGross * zscale(i) + in_.stationarity_tol) {
+                return false;
+            }
+            continue;
+        }
+        const bool priced = at_lo ? g(i) > floor : -g(i) > floor;
+        if ((at_lo && at_up) || priced) {
+            strong_bound_[si] = 1;
+            strong_.push_back({{i, 1.0}});
+        } else {
+            weak_bound_[si] = at_lo ? 1 : -1;
+            weak_bound_row_[si] = static_cast<Index>(weak_.size());
+            weak_.push_back({{i, at_lo ? -1.0 : 1.0}});
+        }
+    }
+    return true;
+}
+
+/// The largest t with x + t d inside the box (d box-feasible on the active bounds).
+double Checker::box_room(const Vec &d) const {
+    double t = kInf;
+    for (Index i = 0; i < n_; ++i) {
+        if (d(i) > 0.0) {
+            t = std::min(t, (up_(i) - x_(i)) / d(i));
+        } else if (d(i) < 0.0) {
+            t = std::min(t, (x_(i) - lo_(i)) / -d(i));
+        }
+    }
+    return t;
+}
+
+/// Zeroes the held coordinates exactly, puts weak-bound coordinates on their allowed side when
+/// they miss it by rounding, and normalizes; false when d is not a usable cone direction.
+bool Checker::clean_direction(Vec &d) const {
+    if (!d.allFinite()) {
+        return false;
+    }
+    for (Index i = 0; i < n_; ++i) {
+        const auto si = static_cast<std::size_t>(i);
+        if (strong_bound_[si] != 0) {
+            d(i) = 0.0;
+        } else if (weak_bound_[si] != 0 && d(i) * weak_bound_[si] < 0.0) {
+            if (std::abs(d(i)) > kSecondOrderConeTol * d.norm()) {
+                return false;
+            }
+            d(i) = 0.0;
+        }
+    }
+    const double nn = d.norm();
+    if (!(nn > 0.0) || !std::isfinite(nn)) {
+        return false;
+    }
+    d /= nn;
+    for (const SparseRow &a : strong_) {
+        if (std::abs(row_dot(a, d)) > kStrongResidualTol) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// THE COMPOSITE READING (design note section 3): q_k = d' grad^2 c_k d for every row from one
+// forward difference of the Jacobian along d (x + eps d stays in the box; a centred difference
+// would leave it on the weak-bound coordinates), then h''(x; d) row by row.
+Composite Checker::composite(const Vec &d, double t_box) {
+    const double eps =
+        std::min(std::sqrt(kEpsD) * std::max(1.0, xinf_), 0.5 * t_box); // ||d||_2 = 1
+    if (!(eps > 0.0)) {
+        throw NumericalFailure{};
+    }
+    SpMatRM Je1, Ji1;
+    jac_at(x_ + eps * d, Je1, Ji1);
+    const Vec dabs = d.cwiseAbs();
+    const Vec xabs = x_.cwiseAbs();
+    Composite cr;
+    double curv_abs = 0.0, err = 0.0, slope = 0.0, slope_err = 0.0, noise = 0.0, kink_off = 0.0;
+    const auto row = [&](RowKind kind, double sigma, double c, double s, double s_scale, double q,
+                         double q_err, double row_abs_x, double row_abs_d, bool equality) {
+        if (kind == RowKind::kInactive) {
+            return;
+        }
+        noise += std::abs(c) + row_abs_x;
+        slope_err += row_abs_d;
+        curv_abs += std::abs(q);
+        err += q_err;
+        if (kind == RowKind::kViolated) {
+            cr.h2 += sigma * q;
+            slope += sigma * s;
+            return;
+        }
+        const bool on_face = std::abs(s) <= kSecondOrderConeTol * s_scale;
+        if (equality) {
+            cr.h2 += on_face ? std::abs(q) : (s > 0.0 ? q : -q);
+            slope += std::abs(s);
+        } else {
+            cr.h2 += on_face ? std::max(0.0, q) : (s > 0.0 ? q : 0.0);
+            slope += std::max(0.0, s);
+        }
+        if (std::abs(q) > q_err || !on_face) {
+            kink_off += 2.0 * std::abs(c);
+        }
+    };
+    const auto block = [&](const SpMatRM &J0, const SpMatRM &J1, const Vec &c,
+                           const std::vector<RowInfo> &info, bool equality) {
+        for (Index k = 0; k < J0.rows(); ++k) {
+            double s0 = 0.0, a0 = 0.0, ax = 0.0;
+            for (SpMatRM::InnerIterator it(J0, k); it; ++it) {
+                s0 += it.value() * d(it.col());
+                a0 += std::abs(it.value()) * dabs(it.col());
+                ax += std::abs(it.value()) * xabs(it.col());
+            }
+            double s1 = 0.0, a1 = 0.0;
+            for (SpMatRM::InnerIterator it(J1, k); it; ++it) {
+                s1 += it.value() * d(it.col());
+                a1 += std::abs(it.value()) * dabs(it.col());
+            }
+            const double q = (s1 - s0) / eps;
+            const double q_err = 2.0 * kEpsD * (a0 + a1) / eps + 2.0 * kEpsD * std::abs(q);
+            const RowInfo &ri = info[static_cast<std::size_t>(k)];
+            row(ri.kind, ri.sigma, c(k), s0, ri.norm, q, q_err, ax, a0, equality);
+        }
+    };
+    block(Je_, Je1, ce_, rows_e_, true);
+    block(Ji_, Ji1, ci_, rows_i_, false);
+    cr.thr = kSecondOrderCompositeRel * curv_abs + err;
+    cr.eps1 = std::abs(slope) + 4.0 * static_cast<double>(n_) * kEpsD * slope_err;
+    cr.e0 = 8.0 * kEpsD * noise + kink_off;
+    return cr;
+}
+
+// THE CONFIRMATION (design note section 4): three probes at t = 4 t1, 2 t1, t1, shrinking, all
+// inside the local radius and the box, each realising between half and twice the decrease
+// h''/2 t^2 predicts. t1 is the smallest step at which the prediction dominates the stated
+// remainder (evaluation noise, kink offsets, the first-order residual) by
+// kSecondOrderRemainderFactor. Then the escape point: doubling from 4 t1 while h keeps an
+// Armijo-like decrease (the escape need not be local; the refutation already is).
+bool Checker::confirm_and_escape(const Vec &d, const Composite &cr, double t_box) {
+    const double kappa = std::abs(cr.h2);
+    const double C = kSecondOrderRemainderFactor;
+    double t1 =
+        (C * cr.eps1 + std::sqrt(C * C * cr.eps1 * cr.eps1 + 2.0 * C * kappa * cr.e0)) / kappa;
+    t1 = std::max(t1, std::sqrt(kEpsD) * std::max(1.0, xinf_));
+    const double radius = std::min(kSecondOrderProbeRadiusRel * (1.0 + xinf_), t_box);
+    if (!(4.0 * t1 <= radius)) {
+        return false;
+    }
+    double h_far = kInf;
+    for (const double t : {4.0 * t1, 2.0 * t1, t1}) {
+        const double ht = h_at(x_ + t * d);
+        const double ratio = (res_.h0 - ht) / (0.5 * kappa * t * t);
+        if (!(ratio >= kProbeRatioLow && ratio <= kProbeRatioHigh)) {
+            return false;
+        }
+        if (t == 4.0 * t1) {
+            h_far = ht;
+        }
+    }
+    res_.probe_step = t1;
+    Vec best = x_ + 4.0 * t1 * d;
+    double h_best = h_far;
+    const double cap = kEscapeCapRel * (1.0 + xinf_);
+    double t = 4.0 * t1;
+    for (int k = 0; k < kEscapeDoublings; ++k) {
+        t *= 2.0;
+        if (t > cap) {
+            break;
+        }
+        const Vec y = (x_ + t * d).cwiseMax(lo_).cwiseMin(up_);
+        const double hy = h_at(y);
+        if (!(hy < h_best) || !(res_.h0 - hy >= kEscapeArmijo * 0.5 * kappa * t * t)) {
+            break;
+        }
+        best = y;
+        h_best = hy;
+    }
+    if (!(h_best < res_.h0)) {
+        return false;
+    }
+    res_.x_escape = std::move(best);
+    res_.h_escape = h_best;
+    return true;
+}
+
+/// One candidate: clean it, read the composite curvature, confirm. True when refuted.
+bool Checker::try_candidate(Vec d, double generator) {
+    if (!clean_direction(d)) {
+        return false;
+    }
+    const double t_box = box_room(d);
+    if (!(t_box > 0.0)) {
+        return false;
+    }
+    if (candidates_left_ <= 0) {
+        return false;
+    }
+    --candidates_left_;
+    ++res_.candidates;
+    const Composite cr = composite(d, t_box);
+    res_.generator_curvature = generator;
+    res_.composite_curvature = cr.h2;
+    if (!(cr.h2 < -cr.thr) || !(cr.h2 < 0.0)) {
+        return false;
+    }
+    if (!confirm_and_escape(d, cr, t_box)) {
+        return false;
+    }
+    res_.outcome = SecondOrderOutcome::kRefuted;
+    return true;
+}
+
+int Checker::eigen(const Mat &A, Vec &w, Mat &V) {
+    before_factorization();
+#ifdef HVEN_TESTING
+    if (testing::SecondOrderCheckSeam::dense_fault == 1) {
+        return 1;
+    }
+#endif
+    const int info = linear::dense_symmetric_eigen(A, w, V, in_.threads);
+#ifdef HVEN_TESTING
+    if (info == 0 && testing::SecondOrderCheckSeam::dense_fault == 2 && w.size() > 0) {
+        w(0) = std::numeric_limits<double>::quiet_NaN();
+    }
+#endif
+    return info;
+}
+
+int Checker::svd(const Mat &A, Vec &s, Mat &V) {
+    before_factorization();
+#ifdef HVEN_TESTING
+    if (testing::SecondOrderCheckSeam::dense_fault == 3) {
+        return 1;
+    }
+#endif
+    return linear::dense_svd_right(A, s, V, in_.threads);
+}
+
+// THE DENSE TIER (design note section 5.1): exhaustive on the cone when the face enumeration
+// completes.
+void Checker::run_dense() {
+    res_.tier = SecondOrderTier::kDense;
+    // The generator H = sum m_k grad^2 c_k, dense: one Hessian evaluation, or one Jacobian
+    // difference per coordinate that is not held (each a single-coordinate step into the box).
+    Mat H = Mat::Zero(n_, n_);
+    double asym = 0.0;
+    if (in_.exact_hessian) {
+        poll();
+        ++res_.hessian_evals; // attempted
+        SpMatRM Hu;
+        try {
+            model_.eval_hess_in_place(x_, 0.0, m_e_, m_i_, Hu);
+        } catch (const std::exception &) {
+            throw EvalFailed{};
+        }
+        for (Index r = 0; r < Hu.outerSize(); ++r) {
+            for (SpMatRM::InnerIterator it(Hu, r); it; ++it) {
+                H(r, it.col()) = it.value();
+                H(it.col(), r) = it.value();
+            }
+        }
+    } else {
+        const Vec g0 = jt_m(Je_, Ji_);
+        for (Index i = 0; i < n_; ++i) {
+            if (strong_bound_[static_cast<std::size_t>(i)] != 0) {
+                continue; // held: its column never reaches the reduced operator
+            }
+            double step = std::sqrt(kEpsD) * std::max(1.0, std::abs(x_(i)));
+            const double room_up = up_(i) - x_(i), room_lo = x_(i) - lo_(i);
+            double sign = 1.0;
+            if (room_up < step) {
+                if (room_lo >= step) {
+                    sign = -1.0;
+                } else {
+                    sign = room_up >= room_lo ? 1.0 : -1.0;
+                    step = 0.5 * std::max(room_up, room_lo);
+                }
+            }
+            if (!(step > 0.0)) {
+                throw NumericalFailure{};
+            }
+            Vec xp = x_;
+            xp(i) += sign * step;
+            SpMatRM Je1, Ji1;
+            jac_at(xp, Je1, Ji1);
+            ++res_.hv_products;
+            H.col(i) = (jt_m(Je1, Ji1) - g0) / (sign * step);
+        }
+        asym = (H - H.transpose()).norm();
+        H = 0.5 * (H + H.transpose());
+    }
+    if (!H.allFinite()) {
+        throw EvalFailed{};
+    }
+    const double scale = H.norm();
+    const double eps_gen = std::max(64.0 * static_cast<double>(n_) * kEpsD * scale, asym);
+
+    // The cone's span: null(S) by a rank-revealing SVD of the strong rows.
+    Mat Z0;
+    if (strong_.empty()) {
+        Z0 = Mat::Identity(n_, n_);
+    } else {
+        Vec s;
+        Mat V;
+        if (svd(dense_rows(strong_, n_), s, V) != 0 || !s.allFinite() || !V.allFinite()) {
+            throw NumericalFailure{};
+        }
+        Index rank = 0;
+        for (Index i = 0; i < s.size(); ++i) {
+            if (s(i) > kSecondOrderRankRel * s(0)) {
+                ++rank;
+            }
+        }
+        Z0 = V.rightCols(n_ - rank);
+    }
+    const Index k0 = Z0.cols();
+    res_.cone_dim = k0;
+    if (k0 == 0) {
+        res_.outcome = SecondOrderOutcome::kPassed; // the cone is {0}
+        return;
+    }
+    const Mat H0 = Z0.transpose() * H * Z0;
+    const Mat W = dense_rows(weak_, n_);
+    const Mat WZ0 = W * Z0;
+    const auto nw = static_cast<int>(weak_.size());
+
+    // FACES: every subset T of the weak rows, by size, each generated once (from T minus its
+    // largest element); a face whose reduced operator has no eigenvalue below -eps_gen prunes
+    // every superset (a subspace of a PSD subspace is PSD), and so does a face whose new row
+    // is dependent on the held ones (same span, nothing new to find).
+    std::vector<std::vector<int>> queue{{}};
+    std::vector<std::vector<int>> psd_faces;
+    bool found_negative = false;
+    std::size_t head = 0;
+    const auto superset_of_psd = [&](const std::vector<int> &T) {
+        for (const auto &P : psd_faces) {
+            if (std::includes(T.begin(), T.end(), P.begin(), P.end())) {
+                return true;
+            }
+        }
+        return false;
+    };
+    while (head < queue.size()) {
+        if (res_.faces >= kSecondOrderMaxFaces) {
+            limited(found_negative ? SecondOrderLimitedReason::kUnconfirmed
+                                   : SecondOrderLimitedReason::kEnumerationBound);
+            return;
+        }
+        const std::vector<int> T = queue[head++];
+        if (superset_of_psd(T)) {
+            continue;
+        }
+        ++res_.faces;
+        Mat Y;
+        if (T.empty()) {
+            Y = Mat::Identity(k0, k0);
+        } else {
+            Mat M(static_cast<Index>(T.size()), k0);
+            for (std::size_t r = 0; r < T.size(); ++r) {
+                M.row(static_cast<Index>(r)) = WZ0.row(T[r]);
+            }
+            Vec s;
+            Mat V;
+            if (svd(M, s, V) != 0 || !s.allFinite() || !V.allFinite()) {
+                throw NumericalFailure{};
+            }
+            Index rank = 0;
+            for (Index i = 0; i < s.size(); ++i) {
+                if (s(i) > kSecondOrderRankRel * std::max(s(0), 1.0)) {
+                    ++rank;
+                }
+            }
+            if (rank < static_cast<Index>(T.size())) {
+                continue; // a dependent row: this face's span is a smaller face's
+            }
+            Y = V.rightCols(k0 - rank);
+        }
+        if (Y.cols() == 0) {
+            psd_faces.push_back(T);
+            continue;
+        }
+        const Mat Hf = Y.transpose() * H0 * Y;
+        Vec w;
+        Mat E;
+        if (eigen(Hf, w, E) != 0 || !w.allFinite() || !E.allFinite()) {
+            throw NumericalFailure{};
+        }
+        if (!(w(0) < -eps_gen)) {
+            psd_faces.push_back(T);
+            continue;
+        }
+        // In-cone negative eigen-directions of this face: candidates.
+        for (Index e = 0; e < w.size() && w(e) < -eps_gen; ++e) {
+            Vec d = Z0 * (Y * E.col(e));
+            d.normalize();
+            for (const double sgn : {1.0, -1.0}) {
+                const Vec dd = sgn * d;
+                bool in_cone = true;
+                for (int r = 0; r < nw && in_cone; ++r) {
+                    if (!std::binary_search(T.begin(), T.end(), r) &&
+                        W.row(r).dot(dd) > kSecondOrderConeTol) {
+                        in_cone = false;
+                    }
+                }
+                if (!in_cone) {
+                    continue;
+                }
+                found_negative = true;
+                if (try_candidate(dd, w(e))) {
+                    return;
+                }
+                if (candidates_left_ <= 0) {
+                    limited(SecondOrderLimitedReason::kUnconfirmed);
+                    return;
+                }
+            }
+        }
+        const int start = T.empty() ? 0 : T.back() + 1;
+        for (int r = start; r < nw; ++r) {
+            std::vector<int> child = T;
+            child.push_back(r);
+            queue.push_back(std::move(child));
+        }
+    }
+    if (found_negative) {
+        limited(SecondOrderLimitedReason::kUnconfirmed);
+        return;
+    }
+    res_.outcome = SecondOrderOutcome::kPassed;
+}
+
+// ---- the large tier --------------------------------------------------------------------------
+
+/// A clean hven::linear factorization: kOk, observed inertia accounting for the whole matrix,
+/// no zero class, the expected negative count when given, and either no perturbed pivot or --
+/// where the backend reports no perturbation evidence -- a test solve whose residual verifies it.
+bool clean_factor(const linear::SymmetricFactor &f, const linear::FactorizeOutcome &out,
+                  const SpMatRM &K, std::optional<Index> expected_negative) {
+    const linear::InertiaEvidence &in = out.inertia;
+    const Index dim = K.rows();
+    if (out.status != linear::FactorizeOutcome::Status::kOk ||
+        in.state != linear::InertiaEvidence::State::kObserved || in.positive < 0 ||
+        in.negative < 0 || in.positive + in.negative != dim || in.zero != 0) {
+        return false;
+    }
+    if (expected_negative && in.negative != *expected_negative) {
+        return false;
+    }
+    if (in.perturbed_pivots.has_value()) {
+        return *in.perturbed_pivots == 0;
+    }
+    Vec b(dim);
+    for (Index i = 0; i < dim; ++i) {
+        b(i) = hash_uniform(static_cast<std::uint64_t>(i), 0x5EC0ULL);
+    }
+    Vec s = Vec::Zero(dim);
+    f.solve(b, s);
+    if (!s.allFinite()) {
+        return false;
+    }
+    const Vec r = K.selfadjointView<Eigen::Upper>() * s - b;
+    double knorm = 0.0;
+    for (Index k = 0; k < K.nonZeros(); ++k) {
+        knorm = std::max(knorm, std::abs(K.valuePtr()[k]));
+    }
+    return r.lpNorm<Eigen::Infinity>() <=
+           kResidualVerifyTol * (knorm * s.lpNorm<Eigen::Infinity>() + b.lpNorm<Eigen::Infinity>());
+}
+
+void Checker::run_large() {
+    res_.tier = SecondOrderTier::kLarge;
+    const bool exact = in_.exact_hessian;
+    // Under differences the operator is only ever applied in the box: the weak-bound
+    // coordinates are held too (a smaller cone; this mode never claims a pass).
+    std::vector<SparseRow> base = strong_;
+    std::vector<char> held_bound(static_cast<std::size_t>(n_), 0);
+    std::vector<char> weak_held(weak_.size(), 0);
+    if (!exact) {
+        for (Index i = 0; i < n_; ++i) {
+            if (weak_bound_[static_cast<std::size_t>(i)] != 0) {
+                base.push_back({{i, 1.0}});
+                held_bound[static_cast<std::size_t>(i)] = 1;
+                weak_held[static_cast<std::size_t>(weak_bound_row_[static_cast<std::size_t>(i)])] =
+                    1;
+            }
+        }
+    }
+    SpMatRM Hu;
+    double hscale = 0.0;
+    if (exact) {
+        poll();
+        ++res_.hessian_evals;
+        try {
+            model_.eval_hess_in_place(x_, 0.0, m_e_, m_i_, Hu);
+        } catch (const std::exception &) {
+            throw EvalFailed{};
+        }
+        for (Index k = 0; k < Hu.nonZeros(); ++k) {
+            const double v = Hu.valuePtr()[k];
+            if (!std::isfinite(v)) {
+                throw EvalFailed{};
+            }
+            hscale = std::max(hscale, std::abs(v));
+        }
+        if (!(hscale > 0.0)) {
+            res_.cone_dim = n_; // not measured: H == 0 needs no cone
+            res_.outcome = SecondOrderOutcome::kPassed;
+            return;
+        }
+    }
+    const Vec g0 = exact ? Vec() : jt_m(Je_, Ji_);
+    double qn_scale = 0.0;
+    const auto apply_h = [&](const Vec &v) -> Vec {
         ++res_.hv_products;
-        if (exact_) {
-            Vec y = H_.selfadjointView<Eigen::Upper>() * v;
-            return y;
+        if (exact) {
+            poll();
+            return Hu.selfadjointView<Eigen::Upper>() * v;
         }
         const double vn = v.lpNorm<Eigen::Infinity>();
         if (!(vn > 0.0)) {
-            return Vec::Zero(v.size());
+            return Vec::Zero(n_);
         }
-        const double eps = std::sqrt(kEpsD) * (1.0 + x_.lpNorm<Eigen::Infinity>()) / vn;
-        const Vec xp = x_ + eps * v;
-        Vec g = Vec::Zero(x_.size());
-        if (model_.me() > 0) {
-            model_.eval_jac_e_in_place(xp, Jw_);
-            g += Jw_.transpose() * m_e_;
-        }
-        if (model_.mi() > 0) {
-            model_.eval_jac_i_in_place(xp, Jw_);
-            g += Jw_.transpose() * m_i_;
-        }
-        ++res_.difference_jacobian_evals;
-        Vec y = (g - g0_) / eps;
-        if (!y.allFinite()) {
-            throw std::runtime_error("non-finite Hessian-vector product");
-        }
-        const double pn = v.norm();
-        scale_ = std::max(scale_, y.norm() / pn);
+        const double eps = std::sqrt(kEpsD) * std::max(1.0, xinf_) / vn;
+        SpMatRM Je1, Ji1;
+        jac_at(x_ + eps * v, Je1, Ji1);
+        Vec y = (jt_m(Je1, Ji1) - g0) / eps;
+        qn_scale = std::max(qn_scale, y.norm() / v.norm());
         return y;
-    }
-
-  private:
-    const NlpModel &model_;
-    const Vec &x_;
-    const Vec &m_e_, &m_i_;
-    bool exact_;
-    SecondOrderCheckResult &res_;
-    SpMatRM H_, Jw_;
-    Vec g0_;
-    double scale_ = 0.0;
-};
-
-/// The projector onto null(A): v -> v - A'(AA' + delta I)^-1 A v through one hven::linear
-/// factorization of [I A'; A -delta I]; the identity when A is empty.
-class NullProjector {
-  public:
-    bool build(const std::vector<const SparseRow *> &rows, Index n, SecondOrderCheckResult &res) {
-        n_ = n;
-        m_ = static_cast<Index>(rows.size());
-        if (m_ == 0) {
-            return true;
+    };
+    linear::SymmetricFactor::Options fopts;
+    fopts.threads = in_.threads;
+    const auto factor = [&](linear::SymmetricFactor &f, const SpMatRM &K,
+                            std::optional<Index> neg) -> std::optional<Index> {
+        before_factorization();
+        linear::FactorizeOutcome out;
+        try {
+            f.analyze(K);
+            out = f.factorize(K);
+        } catch (const std::exception &) {
+            return std::nullopt;
         }
-        const SpMatRM P = kkt_upper(nullptr, 0.0, 1.0, rows, n);
-        linear::SymmetricFactor::Options opts;
-        opts.threads = 1;
-        factor_.emplace(opts);
-        factor_->analyze(P);
-        const linear::FactorizeOutcome out = factor_->factorize(P);
-        ++res.factorizations;
-        return clean(out, n + m_) && out.inertia.negative == m_;
-    }
-
-    Vec apply(const Vec &v) const {
-        if (m_ == 0) {
-            return v;
+#ifdef HVEN_TESTING
+        switch (testing::SecondOrderCheckSeam::sparse_fault) {
+        case 1:
+            out.status = linear::FactorizeOutcome::Status::kBackendError;
+            break;
+        case 2:
+            out.inertia.perturbed_pivots = 1;
+            break;
+        case 3:
+            out.inertia.perturbed_pivots.reset();
+            break;
+        default:
+            break;
         }
-        Vec rhs = Vec::Zero(n_ + m_);
-        rhs.head(n_) = v;
-        Vec sol = Vec::Zero(n_ + m_);
-        factor_->solve(rhs, sol);
-        return sol.head(n_);
-    }
-
-  private:
-    Index n_ = 0, m_ = 0;
-    std::optional<linear::SymmetricFactor> factor_;
-};
-
-/// Projected CG with negative-curvature detection on min 1/2 d'Hd - b'd over null(A),
-/// from kSecondOrderCgStarts deterministic right-hand sides. True with @p d (unit) and
-/// @p kappa = d'Hd when a search direction p of curvature <= -tau ||p||^2 appeared.
-bool projected_cg_negative_curvature(HessianOperator &H, const NullProjector &P, Index n,
-                                     Index face_dim, double tau_rel, Vec &d, double &kappa) {
-    const int cap = static_cast<int>(std::min<Index>(face_dim, kSecondOrderCgMaxIter));
-    for (int s = 0; s < kSecondOrderCgStarts; ++s) {
-        Vec b(n);
-        for (Index i = 0; i < n; ++i) {
-            b(i) =
-                hash_uniform(static_cast<std::uint64_t>(i), 0xA1F0ULL + static_cast<unsigned>(s));
+#endif
+        if (!clean_factor(f, out, K, neg)) {
+            return std::nullopt;
         }
-        Vec r = -b;
-        Vec g = P.apply(r);
-        double gg = g.dot(g);
-        const double g0 = std::sqrt(gg);
-        if (!(g0 > 0.0) || !std::isfinite(g0)) {
+        return out.inertia.negative;
+    };
+
+    // Faces: the held rows plus a set of weak rows (the two branches a direction leaving the
+    // cone opens), at most kSecondOrderLargeMaxFaces.
+    std::vector<std::vector<int>> faces{{}};
+    bool negative_seen = false;
+    for (std::size_t fi = 0; fi < faces.size() && fi < kSecondOrderLargeMaxFaces; ++fi) {
+        const std::vector<int> T = faces[fi];
+        ++res_.faces;
+        std::vector<SparseRow> rows = base;
+        for (const int w : T) {
+            rows.push_back(weak_[static_cast<std::size_t>(w)]);
+        }
+        const auto m = static_cast<Index>(rows.size());
+        // THE TRUE PROJECTOR: [I A'; A 0], clean with exactly m negative pivots (full row rank).
+        std::optional<linear::SymmetricFactor> proj;
+        if (m > 0) {
+            const SpMatRM P = kkt_upper(nullptr, 0.0, 1.0, rows, n_);
+            proj.emplace(fopts);
+            if (!factor(*proj, P, m)) {
+                limited(SecondOrderLimitedReason::kRankUnestablished);
+                return;
+            }
+        }
+        if (fi == 0) {
+            res_.cone_dim = n_ - m;
+        }
+        const auto project = [&](const Vec &v) -> Vec {
+            if (m == 0) {
+                return v;
+            }
+            Vec p = v;
+            for (int pass = 0; pass < 2; ++pass) {
+                Vec rhs = Vec::Zero(n_ + m);
+                rhs.head(n_) = p;
+                Vec sol = Vec::Zero(n_ + m);
+                proj->solve(rhs, sol);
+#ifdef HVEN_TESTING
+                if (testing::SecondOrderCheckSeam::sparse_fault == 4) {
+                    sol.setConstant(std::numeric_limits<double>::quiet_NaN());
+                }
+#endif
+                p = sol.head(n_);
+                if (!p.allFinite()) {
+                    throw NumericalFailure{};
+                }
+            }
+            double ap = 0.0;
+            for (const SparseRow &a : rows) {
+                ap = std::max(ap, std::abs(row_dot(a, p)));
+            }
+            if (!(ap <= kProjectionTol * std::max(1.0, v.lpNorm<Eigen::Infinity>()))) {
+                throw NumericalFailure{};
+            }
+            return p;
+        };
+        // THE INERTIA (exact only) of K = [H/s + shift I, A'; A, -delta I]: n_neg(K) - m =
+        // n_neg(H/s + shift I + A'A / delta) >= n_neg(Z'(H/s + shift I)Z) (a restriction to
+        // null(A) cannot have more negative directions), so a ZERO count proves the reduced H
+        // has no eigenvalue below -shift * max|H_ij|, whatever delta; a positive count is only a
+        // reason to search. delta keeps the (2,2) pivots clear of the backend's perturbation.
+        Index count = -1;
+        if (exact) {
+            const SpMatRM K = kkt_upper(&Hu, 1.0 / hscale, kSecondOrderLargeShiftRel, rows, n_,
+                                        kSecondOrderLargeKktDelta);
+            linear::SymmetricFactor kf(fopts);
+            const std::optional<Index> neg = factor(kf, K, std::nullopt);
+            if (!neg) {
+                limited(SecondOrderLimitedReason::kNumerical);
+                return;
+            }
+            count = *neg - m;
+            if (count <= 0) {
+                if (fi == 0) {
+                    res_.outcome = SecondOrderOutcome::kPassed; // Sylvester, on the span of C
+                    return;
+                }
+                continue; // this branch holds no negative curvature
+            }
+            negative_seen = true;
+        }
+        // LANCZOS on P H P (full reorthogonalization), from a deterministic start.
+        const Index kmax = std::min<Index>(n_ - m, kSecondOrderLanczosMax);
+        if (kmax <= 0) {
             continue;
         }
-        Vec p = -g;
-        for (int it = 0; it < cap; ++it) {
-            const Vec q = H.apply(p);
-            const double curv = p.dot(q);
-            const double pp = p.dot(p);
-            const double tau = tau_rel * H.scale();
-            if (curv <= -tau * pp && curv < 0.0) {
-                const double pn = std::sqrt(pp);
-                d = p / pn;
-                kappa = curv / pp;
-                return true;
+        Vec b(n_);
+        for (Index i = 0; i < n_; ++i) {
+            b(i) = held_bound[static_cast<std::size_t>(i)] != 0
+                       ? 0.0
+                       : hash_uniform(static_cast<std::uint64_t>(i), 0x1A2C0ULL + fi);
+        }
+        Vec q = project(b);
+        double qn = q.norm();
+        if (!(qn > 0.0)) {
+            continue;
+        }
+        q /= qn;
+        Mat V(n_, kmax);
+        std::vector<double> alpha, beta;
+        Index k = 0;
+        for (; k < kmax; ++k) {
+            V.col(k) = q;
+            Vec w = project(apply_h(q));
+            const double a = q.dot(w);
+            alpha.push_back(a);
+            w -= a * q;
+            if (k > 0) {
+                w -= beta.back() * V.col(k - 1);
             }
-            if (!(curv > 0.0)) {
-                break; // zero (or rounding-level) curvature: this start says nothing more
+            for (int pass = 0; pass < 2; ++pass) {
+                w -= V.leftCols(k + 1) * (V.leftCols(k + 1).transpose() * w);
             }
-            const double alpha = gg / curv;
-            r += alpha * q;
-            g = P.apply(r);
-            const double gg_new = g.dot(g);
-            if (!std::isfinite(gg_new) || std::sqrt(gg_new) <= kCgRelTol * g0) {
+            const double bnext = w.norm();
+            if (!std::isfinite(bnext) || !std::isfinite(a)) {
+                limited(SecondOrderLimitedReason::kNumerical);
+                return;
+            }
+            if (bnext <= 1e-12 * std::max(1.0, std::abs(a)) || k + 1 == kmax) {
+                ++k;
                 break;
             }
-            p = -g + (gg_new / gg) * p;
-            gg = gg_new;
+            beta.push_back(bnext);
+            q = w / bnext;
+        }
+        Mat Tm = Mat::Zero(k, k);
+        for (Index i = 0; i < k; ++i) {
+            Tm(i, i) = alpha[static_cast<std::size_t>(i)];
+            if (i + 1 < k) {
+                Tm(i, i + 1) = beta[static_cast<std::size_t>(i)];
+                Tm(i + 1, i) = beta[static_cast<std::size_t>(i)];
+            }
+        }
+        Vec theta;
+        Mat S;
+        if (eigen(Tm, theta, S) != 0 || !theta.allFinite() || !S.allFinite()) {
+            limited(SecondOrderLimitedReason::kNumerical);
+            return;
+        }
+        const double tau = kSecondOrderLargeShiftRel * (exact ? hscale : qn_scale);
+        if (!(theta(0) < -tau)) {
+            continue; // absent from this Krylov space
+        }
+        // VERIFY: finite, feasible for the held rows, curvature recomputed.
+        Vec d = project(V.leftCols(k) * S.col(0));
+        if (!d.allFinite() || !(d.norm() > 0.0)) {
+            limited(SecondOrderLimitedReason::kNumerical);
+            return;
+        }
+        d.normalize();
+        const double curv = d.dot(apply_h(d));
+        if (!(curv < -tau)) {
+            continue;
+        }
+        negative_seen = true;
+        std::vector<int> v_plus, v_minus;
+        for (int r = 0; r < static_cast<int>(weak_.size()); ++r) {
+            if (std::find(T.begin(), T.end(), r) != T.end()) {
+                continue;
+            }
+            if (weak_held[static_cast<std::size_t>(r)] != 0) {
+                continue; // held already
+            }
+            const double wd = row_dot(weak_[static_cast<std::size_t>(r)], d);
+            if (wd > kSecondOrderConeTol) {
+                v_plus.push_back(r);
+            }
+            if (-wd > kSecondOrderConeTol) {
+                v_minus.push_back(r);
+            }
+        }
+        if (v_plus.empty() && try_candidate(d, curv)) {
+            return;
+        }
+        if (v_minus.empty() && try_candidate(-d, curv)) {
+            return;
+        }
+        for (const auto *grow : {&v_plus, &v_minus}) {
+            if (grow->empty()) {
+                continue;
+            }
+            std::vector<int> child = T;
+            child.insert(child.end(), grow->begin(), grow->end());
+            std::sort(child.begin(), child.end());
+            faces.push_back(std::move(child));
         }
     }
-    return false;
+    limited(exact && negative_seen ? SecondOrderLimitedReason::kUnconfirmed
+                                   : SecondOrderLimitedReason::kNotExhaustive);
+}
+
+void Checker::run() {
+    res_.outcome = SecondOrderOutcome::kLimited;
+    try {
+        if (!read_point()) {
+            limited(SecondOrderLimitedReason::kEvaluationFailed);
+            return;
+        }
+        if (!(res_.h0 > 0.0)) {
+            limited(SecondOrderLimitedReason::kNumerical);
+            return;
+        }
+        if (!classify()) {
+            limited(SecondOrderLimitedReason::kMultiplierInconsistent);
+            return;
+        }
+        bool large = n_ > kSecondOrderDenseMaxN;
+#ifdef HVEN_TESTING
+        large = large || testing::SecondOrderCheckSeam::force_large_tier;
+#endif
+        if (large) {
+            run_large();
+        } else {
+            run_dense();
+        }
+    } catch (const LimitHit &l) {
+        res_.outcome = SecondOrderOutcome::kStopped;
+        res_.stopped_by = l.which;
+        res_.limited_reason = SecondOrderLimitedReason::kNone;
+        res_.x_escape = Vec();
+    } catch (const EvalFailed &) {
+        limited(SecondOrderLimitedReason::kEvaluationFailed);
+        res_.x_escape = Vec();
+    } catch (const NumericalFailure &) {
+        limited(SecondOrderLimitedReason::kNumerical);
+        res_.x_escape = Vec();
+    } catch (const std::exception &) {
+        limited(SecondOrderLimitedReason::kNumerical);
+        res_.x_escape = Vec();
+    }
 }
 
 } // namespace
@@ -317,285 +1215,15 @@ SecondOrderCheckResult check_restoration_second_order(const SecondOrderCheckInpu
     const NlpModel &model = *in.model;
     const Index n = model.n(), me = model.me(), mi = model.mi();
     if (in.x.size() != n || in.lambda_e.size() != me || in.lambda_i.size() != mi ||
-        in.z.size() != n || model.lower().size() != n || model.upper().size() != n) {
+        model.lower().size() != n || model.upper().size() != n || in.threads < 0) {
         throw std::invalid_argument(fmt::format(
-            "check_restoration_second_order: x {} / lambda_e {} / lambda_i {} / z {} disagree "
-            "with the model ({} x {} + {})",
-            in.x.size(), in.lambda_e.size(), in.lambda_i.size(), in.z.size(), n, me, mi));
+            "check_restoration_second_order: x {} / lambda_e {} / lambda_i {} / threads {} "
+            "disagree with the model ({} x {} + {})",
+            in.x.size(), in.lambda_e.size(), in.lambda_i.size(), in.threads, n, me, mi));
     }
     SecondOrderCheckResult res;
-    res.verdict = SecondOrderVerdict::kInconclusive;
-    const Vec &x = in.x;
-    const Vec &lo = model.lower();
-    const Vec &up = model.upper();
-    const double tol = in.feas_tol;
-
-    // The rows and Jacobians at x (one row and one Jacobian evaluation).
-    Vec ce, ci;
-    SpMatRM Je(me, n), Ji(mi, n);
-    if (in.at_x != nullptr) {
-        const NlpEval &e = *in.at_x;
-        if (e.ce.size() != me || e.ci.size() != mi || e.Je.rows() != me || e.Ji.rows() != mi ||
-            (me > 0 && e.Je.cols() != n) || (mi > 0 && e.Ji.cols() != n)) {
-            throw std::invalid_argument(
-                fmt::format("check_restoration_second_order: at_x has ce {} / ci {} / Je {}x{} / "
-                            "Ji {}x{}, the model {} x {} + {}",
-                            e.ce.size(), e.ci.size(), e.Je.rows(), e.Je.cols(), e.Ji.rows(),
-                            e.Ji.cols(), n, me, mi));
-        }
-        ce = e.ce;
-        ci = e.ci;
-        Je = e.Je;
-        Ji = e.Ji;
-    } else {
-        ++res.full_evals; // counted whether or not it throws, as the driver counts its queries
-        try {
-            if (me > 0) {
-                model.eval_ce_in_place(x, ce);
-                model.eval_jac_e_in_place(x, Je);
-            } else {
-                ce = Vec(0);
-            }
-            if (mi > 0) {
-                model.eval_ci_in_place(x, ci);
-                model.eval_jac_i_in_place(x, Ji);
-            } else {
-                ci = Vec(0);
-            }
-        } catch (const std::exception &) {
-            return res;
-        }
-    }
-    if (!ce.allFinite() || !ci.allFinite()) {
-        return res;
-    }
-    res.h0 = ce.lpNorm<1>() + ci.cwiseMax(0.0).sum();
-    if (!(res.h0 > 0.0) || !std::isfinite(res.h0)) {
-        return res;
-    }
-
-    // CLASSIFY (header note): the Hessian multipliers m, the strong rows and the weak rows
-    // (oriented so that w.d <= 0 is allowed). Zero rows constrain nothing and are skipped.
-    Vec m_e = Vec::Zero(me), m_i = Vec::Zero(mi);
-    std::vector<SparseRow> strong, weak;
-    enum class RowKind : unsigned char { kViolated, kKink, kInactive };
-    std::vector<RowKind> kind_e(static_cast<std::size_t>(me)), kind_i(static_cast<std::size_t>(mi));
-    const double end = 1.0 - kSecondOrderPriceMargin;
-    for (Index k = 0; k < me; ++k) {
-        if (std::abs(ce(k)) > tol) {
-            kind_e[static_cast<std::size_t>(k)] = RowKind::kViolated;
-            m_e(k) = ce(k) > 0.0 ? 1.0 : -1.0;
-            continue;
-        }
-        kind_e[static_cast<std::size_t>(k)] = RowKind::kKink;
-        const double lam = std::clamp(in.lambda_e(k), -1.0, 1.0);
-        m_e(k) = lam;
-        SparseRow a = lam >= end ? unit_row(Je, k, -1.0) : unit_row(Je, k, 1.0);
-        if (a.empty()) {
-            continue;
-        }
-        (std::abs(lam) >= end ? weak : strong).push_back(std::move(a));
-    }
-    for (Index j = 0; j < mi; ++j) {
-        if (ci(j) > tol) {
-            kind_i[static_cast<std::size_t>(j)] = RowKind::kViolated;
-            m_i(j) = 1.0;
-            continue;
-        }
-        if (ci(j) < -tol) {
-            kind_i[static_cast<std::size_t>(j)] = RowKind::kInactive;
-            continue;
-        }
-        kind_i[static_cast<std::size_t>(j)] = RowKind::kKink;
-        const double mu = std::clamp(in.lambda_i(j), 0.0, 1.0);
-        m_i(j) = mu;
-        SparseRow b = mu >= end ? unit_row(Ji, j, -1.0) : unit_row(Ji, j, 1.0);
-        if (b.empty()) {
-            continue;
-        }
-        (mu <= kSecondOrderPriceMargin || mu >= end ? weak : strong).push_back(std::move(b));
-    }
-    // A bound's price is judged against the column's attainable gradient sum_r |J_ri| |m_r|.
-    Vec zscale = Vec::Zero(n);
-    for (Index k = 0; k < me; ++k) {
-        for (SpMatRM::InnerIterator it(Je, k); it; ++it) {
-            zscale(it.col()) += std::abs(it.value()) * std::abs(m_e(k));
-        }
-    }
-    for (Index j = 0; j < mi; ++j) {
-        for (SpMatRM::InnerIterator it(Ji, j); it; ++it) {
-            zscale(it.col()) += std::abs(it.value()) * std::abs(m_i(j));
-        }
-    }
-    for (Index i = 0; i < n; ++i) {
-        const bool at_lo = x(i) - lo(i) <= tol;
-        const bool at_up = up(i) - x(i) <= tol;
-        if (!at_lo && !at_up) {
-            continue;
-        }
-        const bool priced = std::abs(in.z(i)) > kSecondOrderPriceMargin * zscale(i);
-        if ((at_lo && at_up) || priced) {
-            strong.push_back(unit_coordinate(i, 1.0));
-        } else {
-            weak.push_back(unit_coordinate(i, at_lo ? -1.0 : 1.0));
-        }
-    }
-
-    // h'(x; d) of the true violation (the box aside), for the choice of sign.
-    const auto slope = [&](const Vec &d) {
-        double s = 0.0;
-        const Vec ad = me > 0 ? Vec(Je * d) : Vec(0);
-        const Vec bd = mi > 0 ? Vec(Ji * d) : Vec(0);
-        for (Index k = 0; k < me; ++k) {
-            s += kind_e[static_cast<std::size_t>(k)] == RowKind::kViolated ? m_e(k) * ad(k)
-                                                                           : std::abs(ad(k));
-        }
-        for (Index j = 0; j < mi; ++j) {
-            const RowKind kd = kind_i[static_cast<std::size_t>(j)];
-            s += kd == RowKind::kViolated ? bd(j)
-                 : kd == RowKind::kKink   ? std::max(bd(j), 0.0)
-                                          : 0.0;
-        }
-        return s;
-    };
-
-    try {
-        HessianOperator H(model, x, m_e, m_i, Je, Ji, in.exact_hessian, res);
-        if (H.exact() && !(H.scale() > 0.0)) {
-            res.verdict = SecondOrderVerdict::kPasses; // H == 0: no curvature at all
-            return res;
-        }
-        std::vector<char> held(weak.size(), 0);
-        Vec d;
-        double kappa = 0.0;
-        std::vector<double> signs;
-        bool found = false;
-        for (int round = 0; round < kSecondOrderMaxFaceRounds && !found; ++round) {
-            std::vector<const SparseRow *> rows;
-            for (const SparseRow &a : strong) {
-                rows.push_back(&a);
-            }
-            for (std::size_t w = 0; w < weak.size(); ++w) {
-                if (held[w] != 0) {
-                    rows.push_back(&weak[w]);
-                }
-            }
-            const Index m = static_cast<Index>(rows.size());
-            res.face_dim = n - m;
-            if (res.face_dim <= 0) {
-                res.verdict = SecondOrderVerdict::kPasses;
-                return res;
-            }
-            if (H.exact()) {
-                // ONE factorization of the face's shifted reduced KKT matrix: n_neg - m is the
-                // number of reduced eigenvalues below -tau.
-                const SpMatRM K =
-                    kkt_upper(&H.upper(), 1.0 / H.scale(), kSecondOrderCurvatureRel, rows, n);
-                linear::SymmetricFactor::Options opts;
-                opts.threads = 1;
-                linear::SymmetricFactor factor(opts);
-                factor.analyze(K);
-                const linear::FactorizeOutcome out = factor.factorize(K);
-                ++res.factorizations;
-                if (!clean(out, n + m)) {
-                    return res; // kInconclusive
-                }
-                if (out.inertia.negative - m <= 0) {
-                    res.verdict = SecondOrderVerdict::kPasses;
-                    return res;
-                }
-            }
-            NullProjector P;
-            if (!P.build(rows, n, res)) {
-                return res; // kInconclusive
-            }
-            if (!projected_cg_negative_curvature(H, P, n, res.face_dim, kSecondOrderCurvatureRel, d,
-                                                 kappa)) {
-                // Exact: the inertia promised a direction CG did not find. Differences: the
-                // CG is the detector, and it found none.
-                res.verdict =
-                    H.exact() ? SecondOrderVerdict::kInconclusive : SecondOrderVerdict::kPasses;
-                return res;
-            }
-            res.curvature = kappa;
-            std::vector<std::size_t> v_plus, v_minus;
-            for (std::size_t w = 0; w < weak.size(); ++w) {
-                if (held[w] != 0) {
-                    continue;
-                }
-                const double wd = dot(weak[w], d);
-                if (wd > kWeakSideTol) {
-                    v_plus.push_back(w);
-                }
-                if (-wd > kWeakSideTol) {
-                    v_minus.push_back(w);
-                }
-            }
-            if (v_plus.empty() || v_minus.empty()) {
-                if (v_plus.empty()) {
-                    signs.push_back(1.0);
-                }
-                if (v_minus.empty()) {
-                    signs.push_back(-1.0);
-                }
-                found = true;
-                break;
-            }
-            for (std::size_t w : v_plus.size() <= v_minus.size() ? v_plus : v_minus) {
-                held[w] = 1;
-            }
-        }
-        if (!found) {
-            return res; // kInconclusive: no in-cone direction within the face rounds
-        }
-        if (signs.size() == 2 && slope(-d) < slope(d)) {
-            std::swap(signs[0], signs[1]);
-        }
-
-        // THE REALISED DECREASE: the locality probe, then doubling.
-        const double eps_h = kSecondOrderProbeFraction * res.h0;
-        const double t_s = std::sqrt(2.0 * eps_h / std::abs(kappa));
-        const double t_cap = kStepCapFactor * (1.0 + x.lpNorm<Eigen::Infinity>());
-        const auto at = [&](double t, double sign) -> Vec {
-            return (x + (sign * t) * d).cwiseMax(lo).cwiseMin(up);
-        };
-        for (double sign : signs) {
-            const Vec ys = at(t_s, sign);
-            const double hs = restoration_violation_l1(model, ys);
-            ++res.value_evals;
-            if (!(hs <= res.h0 - kProbeRealised * eps_h)) {
-                continue;
-            }
-            Vec best = ys;
-            double h_best = hs;
-            double t = t_s;
-            for (int k = 0; k < kMaxDoublings; ++k) {
-                t *= 2.0;
-                if (t > t_cap) {
-                    break;
-                }
-                const Vec y = at(t, sign);
-                const double hy = restoration_violation_l1(model, y);
-                ++res.value_evals;
-                if (!(hy < h_best) ||
-                    !(res.h0 - hy >= kExpandFraction * 0.5 * std::abs(kappa) * t * t)) {
-                    break;
-                }
-                best = y;
-                h_best = hy;
-            }
-            res.verdict = SecondOrderVerdict::kEscape;
-            res.x_escape = std::move(best);
-            res.h_escape = h_best;
-            return res;
-        }
-        res.verdict = SecondOrderVerdict::kNoDecrease;
-        return res;
-    } catch (const std::exception &) {
-        // A model evaluation, a backend call or a solve failed: the certificate stands.
-        res.verdict = SecondOrderVerdict::kInconclusive;
-        return res;
-    }
+    Checker(in, res).run();
+    return res;
 }
 
 } // namespace hven::detail

@@ -865,28 +865,38 @@ TEST(EqualityRowNegligible, ZeroAndNegligibleRowsAreUnitRowsAreNot) {
     EXPECT_TRUE(equality_row_is_negligible(J, ce, 2, x, x_first, {}));
 }
 
-TEST(EqualityRowNegligible, TheVerdictIsRowAndColumnScaleInvariant) {
+// ROW-SCALE INVARIANT; column scale enters through the coordinate floor, which is one unit of
+// the ENGINE's column metric (ainf-fix v2, review N11), so a column rescaled behind the engine's
+// back may move a borderline verdict -- documented on the predicate, not asserted invariant.
+TEST(EqualityRowNegligible, TheVerdictIsRowScaleInvariant) {
     const std::vector<Index> cols = {0, 1};
-    // Row 0 sits just below the threshold, row 1 just above, at (x, x_first).
+    // Reach |J| (|x| + |x - x'| + 1) = 2 |J| at x = x' = 1: row 0 just below 1e-10, row 1 above.
     const Vec x{{1.0, 1.0}}, x_first{{1.0, 1.0}};
     SpMatRM J(2, 2);
-    J.insert(0, 0) = 0.5e-10;
-    J.insert(1, 0) = 1.5e-10;
+    J.insert(0, 0) = 0.4e-10;
+    J.insert(1, 0) = 0.6e-10;
     J.makeCompressed();
     const Vec ce{{1.0, 1.0}};
     ASSERT_TRUE(equality_row_is_negligible(J, ce, 0, x, x_first, cols));
     ASSERT_FALSE(equality_row_is_negligible(J, ce, 1, x, x_first, cols));
     for (const double s : {1e-8, 1e8}) {
-        // Row scaling: c -> s c, grad c -> s grad c.
         const SpMatRM Js = s * J;
         const Vec cs = s * ce;
         EXPECT_TRUE(equality_row_is_negligible(Js, cs, 0, x, x_first, cols)) << s;
         EXPECT_FALSE(equality_row_is_negligible(Js, cs, 1, x, x_first, cols)) << s;
-        // Column scaling of x0: x0 -> x0 / s, dc/dx0 -> s dc/dx0.
-        const Vec xc{{x(0) / s, x(1)}}, xfc{{x_first(0) / s, x_first(1)}};
-        EXPECT_TRUE(equality_row_is_negligible(Js, ce, 0, xc, xfc, cols)) << s;
-        EXPECT_FALSE(equality_row_is_negligible(Js, ce, 1, xc, xfc, cols)) << s;
     }
+}
+
+// REVIEW N11 (failing first at 65b95bbc5): c = 1 + x1 with x1 = x1' = 0 while x2 moves. Without
+// the floor its reach was |1| (0 + 0) = 0 and the affine, nonzero row read negligible.
+TEST(EqualityRowNegligible, AnAffineRowAtACoordinateStandingAtZeroIsNotNegligible) {
+    const std::vector<Index> cols = {0, 1};
+    SpMatRM J(1, 2);
+    J.insert(0, 0) = 1.0;
+    J.insert(0, 1) = 0.0;
+    J.makeCompressed();
+    const Vec ce{{1.0}};
+    EXPECT_FALSE(equality_row_is_negligible(J, ce, 0, Vec{{0.0, 3.0}}, Vec{{0.0, 1.0}}, cols));
 }
 
 } // namespace

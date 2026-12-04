@@ -284,7 +284,7 @@ std::string message_text(const MessageTraceEvent &e) {
     case MessageKind::kStopAtIteration:
         return fmt::format("stop at iter {} ({})", idx(e.iter), e.s ? *e.s : std::string_view{});
     case MessageKind::kRestorationSecondOrder:
-        return fmt::format("restoration second-order check: {} (h {:.3e}{}; face {})",
+        return fmt::format("restoration second-order check: {} (h {:.3e}{}; cone {})",
                            e.s ? *e.s : std::string_view{}, num(e.a),
                            e.b ? fmt::format(" -> {:.3e}", *e.b) : std::string(), idx(e.k));
     }

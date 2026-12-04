@@ -145,8 +145,22 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
         return iteration_limit_message(effective_iteration_cap(common, budget));
     case SolveStatus::kInfeasible:
         if (result.infeasibility_certified) {
+            if (result.infeasibility_second_order == SecondOrderCheckState::kPassed) {
+                return "locally infeasible (certified: restoration reached a stationary point of "
+                       "the infeasibility measure, and it passed the second-order check)";
+            }
+            if (result.infeasibility_second_order == SecondOrderCheckState::kLimited) {
+                return "locally infeasible (certified to first order: restoration reached a "
+                       "stationary point of the infeasibility measure; the second-order check "
+                       "was limited and established nothing more)";
+            }
             return "locally infeasible (certified: restoration reached a stationary point of the "
                    "infeasibility measure)";
+        }
+        if (reason == StopReason::kRestorationSecondOrderRefuted) {
+            return "locally infeasible (uncertified: second-order evidence refuted the point -- "
+                   "the violation decreases locally along a critical direction -- and the "
+                   "restoration escape budget was spent)";
         }
         if (reason == StopReason::kInconsistentEqualities) {
             return "locally infeasible (uncertified: the equality constraints are inconsistent)";

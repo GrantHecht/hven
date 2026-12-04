@@ -1419,8 +1419,12 @@ bool equality_row_is_negligible(const SpMatRM &Je, const Vec &ce, Index r, const
         if (!std::binary_search(free_cols.begin(), free_cols.end(), i)) {
             continue;
         }
+        // THE COORDINATE-SCALE FLOOR (ainf-fix v2, review N11): one unit of the engine's
+        // column metric beside |x_i| and the motion, so a coordinate standing at x_i = x'_i = 0
+        // still counts its derivative.
         reach +=
-            std::abs(it.value()) * (std::abs(x(i)) + (motion ? std::abs(x(i) - x_first(i)) : 0.0));
+            std::abs(it.value()) * (std::abs(x(i)) + (motion ? std::abs(x(i) - x_first(i)) : 0.0) +
+                                    kEqualityRowCoordinateFloor);
     }
     return reach <= kEqualityRowNegligibleReach * std::abs(ce(r));
 }

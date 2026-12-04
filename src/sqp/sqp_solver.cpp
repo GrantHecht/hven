@@ -7227,38 +7227,79 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             .feasibility;
     };
 
-    // THE SECOND-ORDER CERTIFICATE (ainf-fix, ruling C783;
-    // detail/sqp/globalization/second_order_certificate.h, whose note is the argument). A
-    // certified kInfeasible asserts a local MINIMIZER of the violation h; the sub-solve's
-    // kOptimal is first-order evidence only (FLETCHER, LOOTSMA, HS88, HS92 were certified at
-    // saddles and maxima of h). So at the certification event -- a kOptimal phase that claims
-    // (the CERT-1 test below) and does not resume, with no stop latched -- and there only, the
-    // point must pass the second-order necessary condition on the critical cone: negative
-    // curvature of the restoration Lagrangian there AND a realised decrease of the true h
-    // close to the point refute it. A refuted point is never certified: the phase restarts
-    // from the lower point the check found (an ESCAPE), at most
-    // `advanced.max_restoration_escapes` times per entry; past that the exit is kInfeasible
-    // UNCERTIFIED. Every other exit, and every solve that never reaches the event, is
-    // untouched -- not one counter or evaluation moves.
+    // THE SECOND-ORDER CERTIFICATE (ainf-fix design v2;
+    // detail/sqp/globalization/second_order_certificate.h, whose note and the design note
+    // docs/notes/2026-12-ainf-second-order-certificate.md are the argument). A certified
+    // kInfeasible asserts a local MINIMIZER of the violation h; the sub-solve's kOptimal is
+    // first-order evidence only (FLETCHER, LOOTSMA, HS88, HS92 were certified at saddles and
+    // maxima of h). ORDER (R4): the existing first-order certificate gate runs FIRST -- the
+    // CERT-1 claim test and `feasibility_subsolve_certifies` -- and the check runs only at a
+    // point that passes it, so never at a point stationary only for h + the proximity term.
+    // Its outcomes: PASSED (exhaustive) certifies; REFUTED (a confirmed local decrease of h)
+    // restarts the phase from the lower point, at most `advanced.max_restoration_escapes`
+    // times per entry, past which the exit is kInfeasible UNCERTIFIED with
+    // StopReason::kRestorationSecondOrderRefuted; LIMITED certifies to first order and says so
+    // (SolveResult::infeasibility_second_order); a work, time or stop limit hit inside the check
+    // is that limit's exit, never a verdict. Every factorization it performs is in
+    // `factorizations` and counts against max_factorizations. A solve that never reaches the
+    // event moves not one counter or evaluation.
+    const auto passes_first_order_gate = [&](const PhaseReading &r) {
+        return feasibility_subsolve_certifies(
+            opts_.advanced.restoration_proximity, opts_.common.optimality_tol, r.lambda_e,
+            detail::engine_rows(rs).lambda_i, phase_wrapper->original_x(rs.z), [&r, &seam] {
+                NlpEval certificate_ev = r.ev;
+                seam.to_caller_scale(certificate_ev);
+                return certificate_ev;
+            });
+    };
     PhaseReading reading = read_phase();
     std::optional<RestorationModel> escape_restart;
     Index escapes_this_entry = 0;
     bool second_order_refuted = false;
+    SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     while (rs.status == SolveStatus::kOptimal && !st.interrupted && reading.x.allFinite() &&
            reading.kkt.finite && !(reading.kkt.feasibility <= opts_.common.feasibility_tol) &&
            priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
-               kCertificateViolationMargin * opts_.common.feasibility_tol) {
+               kCertificateViolationMargin * opts_.common.feasibility_tol &&
+           passes_first_order_gate(reading)) {
+        SqpCounters &c = st.out.counters;
         detail::SecondOrderCheckInput check;
         check.model = &resto_base;
         check.x = reading.x;
         check.lambda_e = detail::engine_rows(rs).lambda_e;
         check.lambda_i = detail::engine_rows(rs).lambda_i;
-        check.z = phase_wrapper->original_x(rs.z);
         check.feas_tol = opts_.common.feasibility_tol;
+        check.stationarity_tol = opts_.common.optimality_tol;
         check.exact_hessian =
             opts_.hessian_mode == SqpHessianMode::kExact && resto_base.has_hessian();
+        check.threads = opts_.common.threads;
+        if (opts_.common.max_factorizations) {
+            check.factorizations_left =
+                std::max<Index>(0, *opts_.common.max_factorizations - c.factorizations);
+        }
+        // CONVERGED BEATS STOP (M8 AP-5 G2) extends to rendering the converged phase's verdict:
+        // a stop or a deadline already in force when the check starts (one requested on the
+        // phase's converged terminal row) does not cut it; one arriving DURING it does. The work
+        // cap is exact accounting and always binds (factorizations_left).
+        const auto time_exhausted = [&st, this] {
+            return opts_.common.time_limit_seconds &&
+                   std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                                 st.limit_clock_start)
+                           .count() >= *opts_.common.time_limit_seconds;
+        };
+        const bool stop_at_entry = st.stop_token.stop_requested();
+        const bool time_at_entry = time_exhausted();
+        check.poll = [&st, stop_at_entry, time_at_entry, time_exhausted] {
+            if (!stop_at_entry && st.stop_token.stop_requested()) {
+                return detail::SecondOrderLimit::kStop;
+            }
+            if (!time_at_entry && time_exhausted()) {
+                return detail::SecondOrderLimit::kTime;
+            }
+            return detail::SecondOrderLimit::kNone;
+        };
         // The rows and Jacobians the reading already holds, on the phase's own rows and in
-        // the caller's units the phase ran in: no evaluation is spent on them.
+        // the caller's row units the phase ran in: no evaluation is spent on them.
         NlpEval at_x = reading.ev;
         seam.to_caller_scale(at_x);
         if (resto_rows) {
@@ -7270,46 +7311,50 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         const detail::SecondOrderCheckResult so = detail::check_restoration_second_order(check);
         st.out.timing.restoration_second_order_seconds +=
             std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start).count();
-        SqpCounters &c = st.out.counters;
         ++c.restoration_second_order_checks;
+        c.factorizations += so.factorizations;
         c.restoration_second_order_factorizations += so.factorizations;
-        c.restoration_second_order_hv_products += so.hv_products;
+        c.restoration_second_order_jacobian_evals += so.jacobian_evals;
         c.evals_full += so.full_evals;
         c.evals_values += so.value_evals;
         c.eval_hess_calls += so.hessian_evals;
         const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
-        const bool escape = so.verdict == detail::SecondOrderVerdict::kEscape;
+        const bool refuted = so.outcome == detail::SecondOrderOutcome::kRefuted;
         const bool can_escape =
-            escape && escapes_this_entry < opts_.advanced.max_restoration_escapes && left > 0;
+            refuted && escapes_this_entry < opts_.advanced.max_restoration_escapes && left > 0;
         NlpEval ev_escape;
         bool escape_evaluated = false;
         if (can_escape) {
+            ++c.evals_full; // attempted
             try {
                 ev_escape = eval_nlp(resto_base, so.x_escape);
                 escape_evaluated = ev_escape.all_finite && jacobian_values_finite(ev_escape);
             } catch (const EvaluationError &e) {
                 note_evaluation_error(st.out.evaluation_errors, e.what());
             }
-            ++c.evals_full;
         }
         const char *verdict_s = "passed";
-        switch (so.verdict) {
-        case detail::SecondOrderVerdict::kPasses:
+        switch (so.outcome) {
+        case detail::SecondOrderOutcome::kPassed:
+            ++c.restoration_second_order_passed;
+            second_order_state = SecondOrderCheckState::kPassed;
             break;
-        case detail::SecondOrderVerdict::kNoDecrease:
-            ++c.restoration_second_order_no_decrease;
-            verdict_s = "no_decrease";
+        case detail::SecondOrderOutcome::kLimited:
+            ++c.restoration_second_order_limited;
+            second_order_state = SecondOrderCheckState::kLimited;
+            verdict_s = "limited";
             break;
-        case detail::SecondOrderVerdict::kInconclusive:
-            ++c.restoration_second_order_inconclusive;
-            verdict_s = "inconclusive";
+        case detail::SecondOrderOutcome::kStopped:
+            ++c.restoration_second_order_limit_stops;
+            verdict_s = "stopped";
             break;
-        case detail::SecondOrderVerdict::kEscape:
+        case detail::SecondOrderOutcome::kRefuted:
             if (escape_evaluated) {
                 ++c.restoration_second_order_escapes;
                 verdict_s = "escaped";
             } else {
-                ++c.restoration_second_order_uncertified;
+                ++c.restoration_second_order_refuted_stops;
+                second_order_state = SecondOrderCheckState::kRefuted;
                 verdict_s = "refuted";
             }
             break;
@@ -7318,14 +7363,29 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationSecondOrder, iter);
             m.s = verdict_s;
             m.a = so.h0;
-            if (escape) {
+            if (refuted) {
                 m.b = so.h_escape;
             }
-            m.k = so.face_dim;
-            m.severity = escape ? MessageSeverity::kWarning : MessageSeverity::kNotice;
+            m.k = so.cone_dim;
+            m.severity = refuted ? MessageSeverity::kWarning : MessageSeverity::kNotice;
             return m;
         });
-        if (!escape) {
+        if (so.outcome == detail::SecondOrderOutcome::kStopped) {
+            // A LIMIT INSIDE THE CHECK is that limit's exit, through the paths a sub-solve
+            // stopped by the same limit takes (the restored point for work and time; the
+            // restoration-entry point for a stop): no verdict was reached.
+            phase_stalled = false;
+            if (so.stopped_by == detail::SecondOrderLimit::kStop) {
+                rs.status = SolveStatus::kInterrupted;
+                sub_reason = StopReason::kStopRequested;
+            } else {
+                rs.status = so.stopped_by == detail::SecondOrderLimit::kWork
+                                ? SolveStatus::kWorkLimit
+                                : SolveStatus::kTimeLimit;
+            }
+            break;
+        }
+        if (!refuted) {
             break;
         }
         if (!escape_evaluated) {
@@ -7643,10 +7703,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             break;
         }
         st.resto.status = SolveStatus::kInfeasible;
-        st.resto.reason = StopReason::kNone;
         st.resto.detail.clear();
-        // A point the second-order check refuted, past the entry's escape budget, is never
-        // certified (ainf-fix): the verdict stays kInfeasible, uncertified.
+        // A point the second-order check refuted, past the entry's escape budget (or whose
+        // escape point could not be evaluated), is never certified (ainf-fix v2): kInfeasible,
+        // uncertified, with its own stop reason -- kNone stays the certified verdict's.
+        st.resto.reason =
+            second_order_refuted ? StopReason::kRestorationSecondOrderRefuted : StopReason::kNone;
         st.out.infeasibility_certified =
             !second_order_refuted &&
             feasibility_subsolve_certifies(
@@ -7656,6 +7718,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                     seam.to_caller_scale(certificate_ev);
                     return certificate_ev;
                 });
+        // What the second-order check said behind this verdict: passed or limited on a
+        // certified one, refuted on the refuted exit, not run when the gate refused.
+        st.out.infeasibility_second_order = st.out.infeasibility_certified || second_order_refuted
+                                                ? second_order_state
+                                                : SecondOrderCheckState::kNotRun;
         break;
     case SolveStatus::kInfeasible:
         // No sub-solve exit spells this since L1 (its refused nested
@@ -11616,6 +11683,7 @@ void SqpSolverImpl::record_interrupted_solve(SolveState &st,
         out.returned_best_iterate = false;
         out.returned_pre_restoration_point = false;
         out.infeasibility_certified = false;
+        out.infeasibility_second_order = SecondOrderCheckState::kNotRun;
         out.iterations = out.counters.major_iters;
         out.x = st.x.size() == seam.n() ? st.x : Vec();
         auto &rows = detail::engine_rows(out);

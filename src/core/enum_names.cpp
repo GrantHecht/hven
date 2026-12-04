@@ -162,6 +162,8 @@ const char *to_string(StopReason reason) {
         return "trust_region_floor";
     case StopReason::kRestorationWorkLimit:
         return "restoration_work_limit";
+    case StopReason::kRestorationSecondOrderRefuted:
+        return "restoration_second_order_refuted";
     }
     throw std::invalid_argument(
         fmt::format("to_string(StopReason): unrecognized value ({})", static_cast<int>(reason)));
@@ -169,6 +171,21 @@ const char *to_string(StopReason reason) {
 
 // The message kinds, lower snake: the display form and the schema spelling, so
 // json_lines_trace_sink.cpp forwards here rather than keeping a second copy that could drift.
+const char *to_string(SecondOrderCheckState state) {
+    switch (state) {
+    case SecondOrderCheckState::kNotRun:
+        return "not_run";
+    case SecondOrderCheckState::kPassed:
+        return "passed";
+    case SecondOrderCheckState::kLimited:
+        return "limited";
+    case SecondOrderCheckState::kRefuted:
+        return "refuted";
+    }
+    throw std::invalid_argument(fmt::format(
+        "to_string(SecondOrderCheckState): unrecognized value ({})", static_cast<int>(state)));
+}
+
 const char *to_string(MessageKind kind) {
     switch (kind) {
     case MessageKind::kSolverInitialized:
