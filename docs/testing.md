@@ -1237,6 +1237,30 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
   sites, and the only observation that sees every walk solve whatever site ran it is the walk's own verdict, so the
   fixtures compare the folded total against `gate_refusals`.
 
+### The zero-motion cap's size (QPD rider N4)
+
+`certificate_seam.h` also holds `QpZeroMotionCapSeam`, on the same terms (`HVEN_TESTING` only, per-thread, read
+only by `hven_qp_seam_tests`, no deviation, no `notices/` entry). One point in
+`src/qp/walk/walk_engine.cpp`: the cap test is ONE unconditional expression,
+`independent_working_set && pt_events > HVEN_QPD_ZERO_MOTION_CAP_SIZE(2 (n + mi + pt_repair_rereleases))`, with no
+`#ifdef` and no `#line` in the file. The function-like macro is defined at the END of `walk_trace.h` (outside its
+`HVEN_TESTING` block, so no line above it moves): without `HVEN_TESTING` it expands to `(derived)`, so the production
+statement is the production expression with its short circuit intact; with `HVEN_TESTING` it expands to
+`::hven::detail::testing::QpZeroMotionCapSeam::size(derived)`, which returns `cap` when armed (`cap >= 0`) and the
+derived 2 (n + mi + repair re-releases) otherwise. Because the file carries no seam preprocessor lines, no line number
+in it depends on the seam, and nothing needs re-deriving when lines move (the earlier `#ifdef`/`#else` pair needed a
+`#line` directive whose number went stale on every rebase). Cost
+evidence: the production `libhven.a` built with the macro is byte-identical to the build before it in Release; Debug
+differs from the pre-macro commit only in the line numbers of `walk_engine.cpp.o` below the edit (assert `__LINE__`
+immediates and `.debug_line`; the macro form occupies fewer physical lines than the `#ifdef` form that faked the
+numbering with `#line`). Against the same source with the macro replaced by `(derived)` textually, the code and data
+are byte-identical and only four `.debug_line` column entries on the cap's own line differ (the macro call's column);
+`nm` of the library shows no seam symbol. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
+reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the
+cap's ending of the solve had no fixture that holds in every build. What it pins: `QpdWalkSeam.ZeroMotionCapEndsTheSolve`
+(mutant M-N4-4). What it does NOT pin: the cap's size, which `QpdWalkSeam.ZeroMotionCapCountsRepairReReleases` pins
+on a natural walk (mutants M-N4-1, M-N4-2).
+
 ## A fifth seam, in the SQP driver: the equality basis (M7 W2 E1b)
 
 `hven/detail/sqp/equality_basis_testing.h` declares

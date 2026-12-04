@@ -42,7 +42,27 @@
       "Keep the walk's working set linearly independent. False disables the check.")               \
     X(hessian_known_convex, r_any(),                                                               \
       "Caller assertion that H is positive semidefinite, accepted by the walk's convexity "        \
-      "certificate in place of its structural test. Never verified.")
+      "certificate in place of its structural test. Never verified.")                              \
+    X(degeneracy_repair_key, r_any(),                                                              \
+      "Order the start repair's candidate pins by a fixed key: snap a Hessian "                    \
+      "diagonal that is rounding noise next to the Hessian's scale to zero, then "                 \
+      "index. False orders by the raw diagonal (QPD R1d).")                                        \
+    X(degeneracy_drop_band, r_any(),                                                               \
+      "Drop rule: among tied-violation candidates take the first in fixed key order "              \
+      "whose angle is within a small band of the largest angle, instead of the first "             \
+      "of the largest angle (QPD R1b). False keeps the exact largest-angle rule.")                 \
+    X(degeneracy_ratio_band, r_any(),                                                              \
+      "Ratio test: two-pass largest-pivot choice among near-tied blockers, the step "              \
+      "still the unrelaxed minimum, with an event-cleared closing flag and a lifetime "            \
+      "budget (QPD R1a). False is production's single-pass ratio test.")                           \
+    X(degeneracy_exchange_band, r_any(),                                                           \
+      "Exchange: keep the minimum-ratio step but choose the leaving member by the "                \
+      "fixed key among those whose residual multiplier is within a small band, by "                \
+      "pivot (QPD R1c). False is production's rule (most negative multiplier ties).")              \
+    X(degeneracy_perturbation, r_any(),                                                            \
+      "Experimental: lazily relax near-tied blockers by index-keyed shifts and rerun "             \
+      "the production ratio test; restore the exact data before any terminal verdict "             \
+      "(QPD-P). False is the production walk.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

@@ -827,6 +827,11 @@ struct QpWalkMinorRecord {
     /// on this pass and on every pass after it in this solve, and the cell's
     /// b1 verdict is UNSUPPORTED.
     int add_b1_disarmed = -1;
+    /// QPD R1a, read at the end of an ordinary pass (after the flag's event clear): the closing
+    /// flag (0/1) and the number of constraints the point memory holds. -1 on any pass that did
+    /// not reach that point.
+    int band_active_end = -1;
+    Index pt_memory_end = -1;
     /// AMENDMENT A5's PASS-LEVEL DENOMINATORS: `max |A_W p|` over the
     /// RETAINED rows -- what the rows already in the working set are
     /// themselves leaking -- and `mu * ||lambda_W||_inf`, the bound §B.0
@@ -1178,3 +1183,14 @@ inline void qp_walk_note_inertia(const hven::linear::InertiaEvidence &e, Index e
 } // namespace hven::detail::testing
 
 #endif // HVEN_TESTING
+
+// QPD rider N4: the zero-motion cap's SIZE in `walk_engine.cpp`'s cap test. Production: the
+// derived size itself, `(derived)`, so the test is the production expression and the seam
+// leaves no symbol. Under HVEN_TESTING: the per-thread override (certificate_seam.h). Defined
+// outside the HVEN_TESTING block, after it, so no line above it moves (docs/testing.md).
+#ifdef HVEN_TESTING
+#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived)                                                     \
+    ::hven::detail::testing::QpZeroMotionCapSeam::size(derived)
+#else
+#define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived) (derived)
+#endif

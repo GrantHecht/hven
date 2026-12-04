@@ -31,12 +31,14 @@
 // a counter delta here is a FAILED CARVE, to be reverted or redrawn, never a
 // re-derivation.
 
+#include <algorithm>
 #include <bit>
 #include <exception>
 #include <optional>
 #include <utility>
 
 #include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
 using namespace hven::detail;
@@ -116,6 +118,21 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     // before the field existed.
     if (opts.hessian_known_convex) {
         fold(1);
+    }
+    if (opts.degeneracy_repair_key) {
+        fold(2);
+    }
+    if (opts.degeneracy_drop_band) {
+        fold(3);
+    }
+    if (opts.degeneracy_ratio_band) {
+        fold(4);
+    }
+    if (opts.degeneracy_exchange_band) {
+        fold(5);
+    }
+    if (opts.degeneracy_perturbation) {
+        fold(6);
     }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
@@ -568,7 +585,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // kkt_assembly.h/eqp_solve.h/bordered_eqp.h -- sees the effective
     // bounds. That is the entire implementation of section 6's "TR bounds
     // participate exactly like real bounds".
-    const QpProblem &qp = tr_enabled ? tr_problem : qp_in;
+    // QPD-P reads and perturbs a work copy of the effective problem (restored exactly before any
+    // terminal verdict); otherwise `qp` is the effective problem itself.
+    const QpProblem &qp_base = tr_enabled ? tr_problem : qp_in;
+    QpProblem qp_work;
+    if (eff_opts.degeneracy_perturbation) {
+        qp_work = qp_base;
+    }
+    const QpProblem &qp = eff_opts.degeneracy_perturbation ? qp_work : qp_base;
 
     // Step 1b: NOW ingest the seed's working set, against the effective
     // bounds just computed -- deliberately after section 6, so a seeded
@@ -611,6 +635,28 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                       eff_opts.independent_working_set ? static_cast<std::size_t>(n) : 0, 0),
                   {},
                   0};
+    if (eff_opts.degeneracy_ratio_band || eff_opts.degeneracy_exchange_band ||
+        eff_opts.degeneracy_perturbation) {
+        // QPD R1a/R1c: the lifetime budget and the closing flag are shared; the ratio test's
+        // inputs (the band widths) are built when its second pass runs or QPD-P reads its near-tie
+        // set.
+        seen.band.enabled = true;
+        seen.band.budget = detail::band_budget(n, mi);
+        seen.band.ai_row_norm1 = &ai_row_norm1;
+        seen.band.ftol = eff_opts.feasibility_tol;
+        if (eff_opts.degeneracy_ratio_band || eff_opts.degeneracy_perturbation) {
+            seen.band.colcap = detail::band_column_caps(qp);
+        }
+        seen.band.pick_ratio = eff_opts.degeneracy_ratio_band;
+    }
+    if (eff_opts.degeneracy_perturbation) {
+        detail::perturb_init(seen.perturb, qp_work, qp_base, x, seen.band.colcap,
+                             eff_opts.feasibility_tol);
+    }
+    // QPD R1c's parameters (null: production's exchange).
+    const detail::ExchangeBand exch_band{detail::kBandDeltaM * eff_opts.optimality_tol};
+    const detail::ExchangeBand *exch_band_ptr =
+        eff_opts.degeneracy_exchange_band ? &exch_band : nullptr;
     // The certificate behind the add site's rule: exact (residual within the
     // rounding floor) behind a kInfeasible, toleranced behind a kNumericalError.
     QpFarkasCertificate farkas;
@@ -954,10 +1000,19 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
 #endif
 
-        // THE ZERO-MOTION CAP: at most 2(n + mi) releases and re-entries at
-        // one iterate (each constraint is released at most once there, and a
-        // re-entry is drop-exempt).
-        if (eff_opts.independent_working_set && seen.pt_events > 2 * (n + mi)) {
+        // QPD R1a: a flagged pass after the first spends a lifetime unit; a flag whose tracked
+        // members have all left W clears.
+        detail::band_pass_top(seen.band, counters, ws);
+
+        // THE ZERO-MOTION CAP (design amendment QPD-A2, section 2.5): a walk's releases and
+        // re-entries at one iterate number at most 2 (n + mi + pt_repair_rereleases), the dead-end
+        // repair's re-releases being counted and budgeted; only a repeat release by a mechanism
+        // with no budget (the zero-multiplier probe's drop, the dependency check's removal) reaches
+        // it. HVEN_QPD_ZERO_MOTION_CAP_SIZE is the identity in production and, under HVEN_TESTING,
+        // the cap-size seam (walk_trace.h, docs/testing.md).
+        if (eff_opts.independent_working_set &&
+            seen.pt_events >
+                HVEN_QPD_ZERO_MOTION_CAP_SIZE(2 * (n + mi + seen.pt_repair_rereleases))) {
             ++counters.zero_motion_cap_hits;
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING
@@ -1471,6 +1526,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // x is now the adopted point: the pass never reaches the guard or the ordinary
                     // step from it (that step runs along the old pass's direction, from a point
                     // its eqp never saw). It drops, resumes once, or ends the walk here.
+                    // QPD R1a: the closing flag is never held here. stagnation_only needs
+                    // stagnation_read, which only a full-step pass with no add and no ride sets (or
+                    // a solved-again pass carries over), and that pass's band_pass_end clears every
+                    // member it entered with and adds none.
+                    assert(!seen.band.active);
                     if (const Vec moved = x - x_before_refine;
                         moved.lpNorm<Eigen::Infinity>() > step_tol) {
                         pt_clear(seen); // the iterate moved
@@ -1540,6 +1600,17 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             }
             gray_hold_issued = gray_hold;
             if (!dropped_one && !stagnation_only && !gray_hold) {
+                // QPD-P: a KKT point reached on perturbed data is never classified there: the exact
+                // data and exact pins come back and the walk resumes, activation off.
+                if (seen.perturb.active > 0) {
+                    detail::perturb_restore(seen.perturb, ws, x);
+                    ++counters.perturb_resets;
+                    ++counters.perturb_resumes;
+                    refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
+                                   eff_opts);
+                    pt_clear(seen);
+                    continue;
+                }
 #ifdef HVEN_TESTING
                 walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
 #endif
@@ -2429,6 +2500,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         BlockKind kind = BlockKind::kNone;
         Index block_idx = -1;
         BoundState block_state = BoundState::kFree;
+        // QPD R1a's context for this pass's ratio test and pass-over scan (null: production's).
+        detail::BandCtx band_ctx;
+        const detail::BandCtx *band_ptr = nullptr;
+        if (seen.band.enabled) {
+            band_ctx = detail::BandCtx{&seen.band, x.lpNorm<Eigen::Infinity>(), false};
+            band_ptr = &band_ctx;
+        }
+        const bool band_flagged_in = seen.band.active;
         // The step's direction: the EQP step, or a declined ride's (uncapped).
         const Vec &sdir = ride_blocked ? ride.dir : p;
         if (ride_blocked) {
@@ -2443,7 +2522,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // token, and the call here is the same call.
         double alpha = ride_blocked ? ride.alpha
                                     : ratio_test(qp, ws, x, Aix, p, kind, block_idx, block_state,
-                                                 /*cap_at_unit=*/true, counters);
+                                                 /*cap_at_unit=*/true, counters, band_ptr);
         // =================================================================
         // ARM B1 -- THE INDEPENDENCE-PRESERVING RATIO TEST
         // (`degeneracy_arm.h`'s ARM B1 block, settler ruling R3).
@@ -2495,8 +2574,30 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #else
         double alpha = ride_blocked ? ride.alpha
                                     : ratio_test(qp, ws, x, Aix, p, kind, block_idx, block_state,
-                                                 /*cap_at_unit=*/true, counters);
+                                                 /*cap_at_unit=*/true, counters, band_ptr);
 #endif
+
+        // QPD-P: a ratio test with more than one near-tied blocker activates the tied members it
+        // has not yet relaxed, then runs production's rule again on the perturbed data.
+        if (seen.perturb.enabled && !seen.perturb.disabled && !ride_blocked &&
+            kind != BlockKind::kNone) {
+            std::vector<detail::PerturbMember> tied;
+            const Vec Aip = qp.mi() > 0 ? Vec(qp.Ai * p) : Vec();
+            const detail::BandCtx pctx{&seen.band, x.lpNorm<Eigen::Infinity>(), false};
+            band_repick(qp, ws, x, Aix, p, Aip, alpha, pctx, kind, block_idx, block_state, counters,
+                        &tied);
+            if (tied.size() > 1) {
+                const Index fresh = detail::perturb_activate(seen.perturb, tied);
+                if (fresh > 0) {
+                    counters.perturb_activations += fresh;
+                    alpha = ratio_test(qp, ws, x, Aix, p, kind, block_idx, block_state,
+                                       /*cap_at_unit=*/true, counters, nullptr);
+                    // R1a and QPD-P are mutually exclusive (QpOptions); no note describes the
+                    // re-run's pick.
+                    seen.band.notes.clear();
+                }
+            }
+        }
 
         // THE ADD SITE (independent_working_set). The blocker is tested
         // against the factor this pass holds for `ws`. Independent: admitted.
@@ -2562,6 +2663,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             while (kind != BlockKind::kNone) {
                 const bool is_ineq = kind == BlockKind::kIneq;
                 const bool moves = alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol;
+                // The exchange lock reads the point memory, which a moving step clears (QPD-A2:
+                // whether or not the closing flag holds).
+                const bool moves_lock = moves;
                 // A declined ride's first blocker was tested inside the ride.
                 detail::DepTest t = ride_first ? std::move(ride.test)
                                                : test_candidate(qp, ws, pass_view, is_ineq,
@@ -2639,7 +2743,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // step that moves clears the point memory before the
                     // exchange mutates.
                     xpick = select_exchange(qp, ws, shift, seen, t, is_ineq, block_idx, block_state,
-                                            lambda_e, lambda_i, z, moves, /*unlock=*/false);
+                                            lambda_e, lambda_i, z, moves_lock,
+                                            /*unlock=*/false, exch_band_ptr);
                     // THE IMPLIED BLOCKER (ExchangePick's header), before any
                     // exchange: on an ordinary step a proved dependent blocker
                     // the face satisfies is passed over, its rate the leak.
@@ -2705,7 +2810,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 passed.emplace_back(is_ineq, block_idx);
                 passed_allow.push_back(implied_allow);
                 if (!pass_scan.has_value()) {
-                    pass_scan.emplace(qp, ws, x, Aix, sdir);
+                    pass_scan.emplace(qp, ws, x, Aix, sdir, band_ptr, &counters);
                 }
                 pass_scan->pass(is_ineq, block_idx);
                 BlockKind k2 = BlockKind::kNone;
@@ -2749,10 +2854,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         counters.dep_implied_passovers = set_aside->implied_passovers;
                         break; // the exchange
                     }
-                    if (!refused && !moves && pass_view.schur == nullptr) {
+                    if (!refused && !moves_lock && pass_view.schur == nullptr) {
                         ExchangePick u =
                             select_exchange(qp, ws, shift, seen, t, is_ineq, block_idx, block_state,
-                                            lambda_e, lambda_i, z, moves, /*unlock=*/true);
+                                            lambda_e, lambda_i, z, moves_lock,
+                                            /*unlock=*/true, exch_band_ptr);
                         if (u.found) {
                             xpick = std::move(u);
                             break; // the exchange
@@ -2847,6 +2953,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // A release is a drop for the net identity (QpCounters).
                         ++counters.ws_drops;
                         ++counters.rank_repair_releases;
+                        if ((pt_flags(seen, row, m.idx) & kPtReleased) != 0) {
+                            ++seen.pt_repair_rereleases; // THE ZERO-MOTION CAP's repair term
+                        }
                         pt_release(seen, row, m.idx);
                         // A consistent-case release is implied by the rest of the set: the
                         // regularized test's undecided answer must not re-admit it at this point
@@ -2888,11 +2997,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 if (ct.rho < detail::kDepUndecidable) {
                     fx = select_exchange(qp, ws, shift, seen, ct, fr_ineq, first_refused->idx,
                                          first_refused->state, lambda_e, lambda_i, z,
-                                         /*moves=*/false, /*unlock=*/false);
+                                         /*moves=*/false, /*unlock=*/false, exch_band_ptr);
                     if (!fx.found) {
                         fx = select_exchange(qp, ws, shift, seen, ct, fr_ineq, first_refused->idx,
                                              first_refused->state, lambda_e, lambda_i, z,
-                                             /*moves=*/false, /*unlock=*/true);
+                                             /*moves=*/false, /*unlock=*/true, exch_band_ptr);
                     }
                 }
                 if (fx.found) {
@@ -2909,6 +3018,18 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     add_exit = AddExit::kNone;
                     ++counters.dep_refused_exchanges;
                 }
+            }
+            if (add_exit != AddExit::kNone && seen.perturb.active > 0) {
+                // QPD-P: an infeasibility certificate (or any refusal) reached with a shift active
+                // is not read on perturbed data: restore and resume with activation off.
+                detail::perturb_restore(seen.perturb, ws, x);
+                ++counters.perturb_resets;
+                ++counters.perturb_resumes;
+                farkas = QpFarkasCertificate{}; // a certificate read on perturbed data is void
+                refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
+                               eff_opts);
+                pt_clear(seen);
+                continue;
             }
             if (add_exit != AddExit::kNone) {
                 // The iterate the walk stands on: no step past the blocker.
@@ -3066,6 +3187,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             } else {
                 mark_ineq_seen(seen, counters, block_idx);
             }
+            // QPD R1a: a committed re-pick that leaves a residual is a closing re-pick.
+            detail::band_commit(seen.band, counters, qp, ws, kind == BlockKind::kIneq, block_idx);
+            // QPD R1c: a leaver dropped with a residual is a closing re-pick tracking the entering
+            // blocker.
+            commit_exchange_band(seen.band, counters, xpick, kind, block_idx);
         }
 
         if (ride_blocked) {
@@ -3081,6 +3207,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
         if (eff_opts.independent_working_set) {
             if (alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol) {
+                if (seen.band.active) {
+                    // QPD R1a: a flagged pass that moves (it may close a re-pick's residual). Its
+                    // lifetime unit is charged at the pass top; the point memory is per point and
+                    // clears as on any moving step (design amendment QPD-A2).
+                    ++counters.band_closing_passes;
+                }
                 pt_clear(seen); // the iterate moved
             }
             if (xpick.found) {
@@ -3122,6 +3254,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     z(block_idx) = block_state == BoundState::kAtUpper ? -xpick.sigma : xpick.sigma;
                 }
                 ++counters.ws_exchanges;
+                if (xpick.band_repicked) {
+                    ++counters.exchange_band_repicks;
+                }
                 if (xpick.unlocked) {
                     ++counters.dep_unlocks;
                 }
@@ -3212,6 +3347,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             Adeg::indep_max_passed_violation = std::max(Adeg::indep_max_passed_violation, viol);
         }
 #endif
+        // QPD R1a: the flag's event clear, after this pass's own step and add.
+        detail::band_pass_end(seen.band, ws, band_flagged_in, !ride_blocked && alpha >= 1.0);
+#ifdef HVEN_TESTING
+        walk_obs.record().band_active_end = seen.band.active ? 1 : 0;
+        walk_obs.record().pt_memory_end = static_cast<Index>(seen.pt_touched.size());
+#endif
         const std::size_t working_rows_before_refresh = ws.active_ineq().size();
         const bool released_row_out = eff_opts.independent_working_set && dropped.active &&
                                       dropped.is_ineq && !in_working(ws, dropped.idx);
@@ -3273,6 +3414,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
             }
         }
+    }
+    // QPD-P: an exit that is not a certified KKT point with a shift still active reports the exact
+    // data and exact pins.
+    if (seen.perturb.active > 0) {
+        detail::perturb_restore(seen.perturb, ws, x);
+        ++counters.perturb_resets;
     }
 #ifdef HVEN_TESTING
     detail::testing::QpWalkObserver::end_solve(static_cast<int>(status));
@@ -5067,8 +5214,13 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
             order.push_back(i);
         }
     }
-    std::stable_sort(order.begin(), order.end(),
-                     [&](Index a, Index b) { return hdiag(a) < hdiag(b); });
+    // QPD R1d: the same order on a fixed key (see detail::repair_pin_order); off, the stable_sort
+    // of production.
+    {
+        Index snapped = 0;
+        order = detail::repair_pin_order(qp, hdiag, order, opts.degeneracy_repair_key, &snapped);
+        counters.repair_order_snaps += snapped;
+    }
 
     const std::vector<BoundState> saved_state = ws.bound_state();
     const Vec saved_x = x;
@@ -5384,6 +5536,7 @@ void QpEngine::pt_clear(WalkSeen &seen) {
         }
     }
     seen.pt_touched.clear();
+    seen.pt_repair_rereleases = 0;
     seen.pt_events = 0;
 }
 
@@ -5399,6 +5552,11 @@ bool QpEngine::pt_admit(WalkSeen &seen, QpCounters &counters, bool is_ineq, Inde
     if (seen.pt_ineq.empty() && seen.pt_bound.empty()) {
         return false;
     }
+    // h_first_entry (design amendment QPD-A2, section 2.3; Lean `firstEntry`): every exit from W at
+    // a point is a release, so a member that entered at this point and is admitted again was
+    // released in between.
+    assert((pt_flags(seen, is_ineq, idx) & kPtEntered) == 0 ||
+           (pt_flags(seen, is_ineq, idx) & kPtReleased) != 0);
     const bool reentry = (pt_flags(seen, is_ineq, idx) & kPtReleased) != 0;
     pt_mark(seen, is_ineq, idx, static_cast<std::uint8_t>(kPtEntered | (reentry ? kPtExempt : 0)));
     if (reentry) {
@@ -5413,7 +5571,7 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
                                                  const detail::DepTest &t, bool is_ineq, Index idx,
                                                  BoundState side, const Vec &lambda_e,
                                                  const Vec &lambda_i, const Vec &z, bool moves,
-                                                 bool unlock) {
+                                                 bool unlock, const detail::ExchangeBand *xb) {
     (void)lambda_e;
     const Index n = qp.n();
     const std::vector<Index> &aw = ws.active_ineq();
@@ -5472,6 +5630,9 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     // `bland`: the unlock scan's rule (R-B) -- min ratio, ties to the first
     // candidate in scan order (the lowest index).
     bool bland = false;
+    // QPD R1c: the admissible candidates in scan (= fixed key) order, kept only under the band.
+    std::vector<detail::ExchangeCand> cand_u;
+    std::vector<detail::ExchangeCand> cand_s;
     const auto consider = [&](bool row, Index member, double v, double scaled, double m,
                               bool removable, bool shifted = false) {
         if (!(scaled > tol)) {
@@ -5480,6 +5641,9 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
         pk.cond1 = false; // a sign-constrained member carries a positive coefficient
         if (!removable) {
             return;
+        }
+        if (xb != nullptr) {
+            (shifted ? cand_s : cand_u).push_back({row, member, v, scaled, m});
         }
         const double ratio = std::max(m, 0.0) / v;
         if (shifted) {
@@ -5535,6 +5699,30 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     // the locked members made removable and the Bland tie rule.
     bland = unlock && !moves;
     scan(bland);
+    // QPD R1c: the leaver is re-decided by the band (never under the locked-vertex unlock, R-B,
+    // which keeps its Bland rule); sigma stays the minimum ratio. The shifted pool ranks last.
+    if (xb != nullptr && !bland && (pk.found || sh.found)) {
+        const bool shifted_pool = !pk.found;
+        const std::vector<detail::ExchangeCand> &cands = shifted_pool ? cand_s : cand_u;
+        if (!cands.empty()) {
+            const detail::ExchangeBandPick bp =
+                detail::exchange_band_pick(cands, xb->delta_m, detail::kBandEta);
+            const detail::ExchangeCand &c = cands[bp.pick];
+            const bool same =
+                shifted_pool ? (c.member == sh.j) : (c.row == pk.j_is_ineq && c.member == pk.j);
+            pk.band_repicked = !same;
+            pk.leaver_e = bp.e;
+            pk.leaver_phi = bp.phi;
+            if (shifted_pool) {
+                sh.j = c.member;
+                sh_ratio = bp.sigma;
+            } else {
+                pk.j_is_ineq = c.row;
+                pk.j = c.member;
+                best_ratio = bp.sigma;
+            }
+        }
+    }
     pk.unlocked = bland && (pk.found || sh.found);
     if (pk.found) {
         pk.sigma = best_ratio;
@@ -5549,6 +5737,14 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     assert(!pk.j_shifted || !unshifted_admissible);
     (void)unshifted_admissible;
     return pk;
+}
+
+void QpEngine::commit_exchange_band(detail::BandState &band, QpCounters &counters,
+                                    const ExchangePick &pick, BlockKind kind, Index block_idx) {
+    if (pick.found && band.enabled) {
+        detail::band_exchange_commit(band, counters, pick.leaver_e, pick.leaver_phi,
+                                     kind == BlockKind::kIneq, block_idx);
+    }
 }
 
 bool QpEngine::blocker_implied_by_face(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
@@ -5912,19 +6108,44 @@ bool QpEngine::verify_terminal_farkas(const QpProblem &qp, const WorkingSet &ws,
 }
 
 QpEngine::PassOverScan::PassOverScan(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
-                                     const Vec &Aix, const Vec &p)
+                                     const Vec &Aix, const Vec &p, const detail::BandCtx *band,
+                                     QpCounters *counters)
     : passed_ineq_(static_cast<std::size_t>(qp.mi()), 0),
       passed_bound_(static_cast<std::size_t>(qp.n()), 0) {
     constexpr double kInf = std::numeric_limits<double>::infinity();
+    // R1a's band data is gathered only for a live (not read-only, budgeted) context.
+    const bool banded = band != nullptr && band->state != nullptr && band->state->pick_ratio &&
+                        !band->read_only && counters != nullptr;
+    if (banded) {
+        band_ = *band;
+        band_counters_ = counters;
+    }
+    const double ftol = banded ? band->state->ftol : 0.0;
+    const double xinf = banded ? band->x_inf : 0.0;
     if (qp.mi() > 0) {
         const Vec Aip = qp.Ai * p;
         for (Index j = 0; j < qp.mi(); ++j) {
             if (in_working(ws, j) || Aip(j) <= detail::kEngineDenomTol) {
                 continue;
             }
-            const double ratio = std::max(0.0, qp.bi(j) - Aix(j)) / Aip(j);
+            const double slack = std::max(0.0, qp.bi(j) - Aix(j));
+            const double ratio = slack / Aip(j);
             if (ratio < kInf) { // the full scan's `ratio < best` never keeps an inf or NaN
-                cands_.push_back({ratio, false, j});
+                Candidate c{ratio, false, j};
+                if (banded) {
+                    c.slack = slack;
+                    c.rate = Aip(j);
+                    c.pivot = Aip(j) / std::max(qp.Ai.row(j).norm(), detail::kEngineDenomTol);
+                    for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) {
+                        c.abs_ax += std::abs(it.value()) * std::abs(x(it.index()));
+                        c.abs_ap += std::abs(it.value()) * std::abs(p(it.index()));
+                        ++c.nnz;
+                    }
+                    c.delta =
+                        detail::kBandKappaH * ftol *
+                        std::max({1.0, std::abs(qp.bi(j)), (*band->state->ai_row_norm1)(j)*xinf});
+                }
+                cands_.push_back(c);
             }
         }
     }
@@ -5933,13 +6154,29 @@ QpEngine::PassOverScan::PassOverScan(const QpProblem &qp, const WorkingSet &ws, 
             continue;
         }
         double ratio = kInf;
+        double slack = 0.0;
+        double bound = 0.0;
         if (p(i) > detail::kEngineDenomTol && qp.upper(i) < qp.infinite_bound) {
             ratio = std::max(0.0, qp.upper(i) - x(i)) / p(i);
+            slack = std::max(0.0, qp.upper(i) - x(i));
+            bound = qp.upper(i);
         } else if (p(i) < -detail::kEngineDenomTol && qp.lower(i) > -qp.infinite_bound) {
             ratio = std::min(0.0, qp.lower(i) - x(i)) / p(i);
+            slack = std::max(0.0, x(i) - qp.lower(i));
+            bound = qp.lower(i);
         }
         if (ratio < kInf) {
-            cands_.push_back({ratio, true, i});
+            Candidate c{ratio, true, i};
+            if (banded) {
+                c.slack = slack;
+                c.rate = std::abs(p(i));
+                c.pivot = std::abs(p(i));
+                c.bound_value = bound;
+                c.delta = detail::kBandKappaH * ftol *
+                          std::min(std::max({1.0, std::abs(bound), xinf}),
+                                   band->state->colcap[static_cast<std::size_t>(i)]);
+            }
+            cands_.push_back(c);
         }
     }
     // (ratio, rows before bounds, index): the full scan visits rows then bounds,
@@ -5953,6 +6190,11 @@ QpEngine::PassOverScan::PassOverScan(const QpProblem &qp, const WorkingSet &ws, 
         }
         return a.idx < b.idx;
     });
+    if (banded) {
+        for (const Candidate &c : cands_) {
+            band_gap_max_ = std::max(band_gap_max_, c.delta / c.rate);
+        }
+    }
 }
 
 void QpEngine::PassOverScan::pass(bool is_ineq, Index idx) {
@@ -5976,6 +6218,79 @@ double QpEngine::PassOverScan::next(const Vec &p, BlockKind &kind, Index &block_
                 p(c.idx) > detail::kEngineDenomTol ? BoundState::kAtUpper : BoundState::kAtLower;
         } else {
             kind = BlockKind::kIneq;
+        }
+        // QPD R1a: the same second pass over the unpassed candidates (the shared helpers decide the
+        // band and the pick), the step still the unrelaxed minimum's.
+        detail::BandState *st = band_.state;
+        if (st != nullptr && st->pick_ratio && !st->exhausted && st->budget > 0 &&
+            !(cap_at_unit && best > 1.0)) {
+            std::vector<detail::BandTie> ties;
+            std::vector<const Candidate *> picked;
+            // Candidates are sorted by ratio, so the scan ends where no later candidate can still
+            // satisfy rho = slack - best * rate <= delta.
+            for (std::size_t k = cur_; k < cands_.size(); ++k) {
+                const Candidate &d = cands_[k];
+                if (d.ratio > best + band_gap_max_) {
+                    break;
+                }
+                if (passed(d)) {
+                    continue;
+                }
+                const double rho = std::max(0.0, d.slack - best * d.rate);
+                if (k != cur_ && !(rho <= d.delta)) {
+                    continue;
+                }
+                ties.push_back({d.bound, d.idx, d.pivot});
+                picked.push_back(&d);
+            }
+            // The fixed key order: rows before bounds, each ascending.
+            std::vector<std::size_t> order(ties.size());
+            for (std::size_t k = 0; k < order.size(); ++k) {
+                order[k] = k;
+            }
+            std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+                if (ties[a].bound != ties[b].bound) {
+                    return !ties[a].bound;
+                }
+                return ties[a].idx < ties[b].idx;
+            });
+            std::vector<detail::BandTie> keyed;
+            keyed.reserve(ties.size());
+            for (const std::size_t k : order) {
+                keyed.push_back(ties[k]);
+            }
+            const std::size_t kk = order[detail::band_pick_ties(keyed, detail::kBandEta)];
+            const Candidate &pick = *picked[kk];
+            if (ties.size() > 1) {
+                ++band_counters_->ratio_band_ties;
+            }
+            const double rho = std::max(0.0, pick.slack - best * pick.rate);
+            detail::BandState::Last note;
+            note.repicked = &pick != &c;
+            note.is_ineq = !pick.bound;
+            note.idx = pick.idx;
+            note.rho = rho;
+            note.phi = detail::band_phi(pick.slack, best * pick.rate);
+            if (&pick != &c) {
+                // QPD-A1: the residual's evaluation error beyond phi, for the re-pick only.
+                note.eval =
+                    pick.bound
+                        ? detail::band_bound_eval_error(pick.bound_value, pick.slack, best)
+                        : detail::band_row_eval_error(pick.nnz, pick.abs_ax, best, pick.abs_ap,
+                                                      (*st->ai_row_norm1)(pick.idx));
+            }
+            st->notes.push_back(note);
+            if (&pick != &c) {
+                ++band_counters_->ratio_band_repicks;
+                block_idx = pick.idx;
+                if (pick.bound) {
+                    kind = BlockKind::kBound;
+                    block_state = p(pick.idx) > detail::kEngineDenomTol ? BoundState::kAtUpper
+                                                                        : BoundState::kAtLower;
+                } else {
+                    kind = BlockKind::kIneq;
+                }
+            }
         }
     }
     if (!cap_at_unit) {
@@ -6431,6 +6746,25 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
     if (in_window > 1) {
         ++counters.drop_ties; // observation only -- see QpCounters
     }
+    // QPD R1b: the angle band. The window is unchanged; within it the pick is the first candidate
+    // in the fixed key order (the order `cands` was built in) whose angle is within kBandEtaD of
+    // the largest.
+    if (opts_.degeneracy_drop_band && in_window > 1) {
+        std::vector<const Candidate *> win;
+        std::vector<double> angles;
+        for (const auto &c : cands) {
+            if (c.violation < best_viol - tie_window) {
+                continue;
+            }
+            win.push_back(&c);
+            angles.push_back(c.angle);
+        }
+        const Candidate *banded = win[detail::drop_band_pick(angles, detail::kBandEtaD)];
+        if (banded != pick) {
+            ++counters.drop_band_repicks;
+            pick = banded;
+        }
+    }
 
 #ifdef HVEN_TESTING
     // ARM L, the drop half. Bland, "New finite pivoting rules for the simplex
@@ -6813,8 +7147,15 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
     BlockKind kind = BlockKind::kNone;
     Index block_idx = -1;
     BoundState block_state = BoundState::kFree;
+    // QPD R1a: the ride's ratio test is the same two-pass test.
+    detail::BandCtx band_ctx;
+    const detail::BandCtx *band_ptr = nullptr;
+    if (seen.band.enabled) {
+        band_ctx = detail::BandCtx{&seen.band, x.lpNorm<Eigen::Infinity>(), false};
+        band_ptr = &band_ctx;
+    }
     const double alpha = ratio_test(qp, ws, x, Aix, dir, kind, block_idx, block_state,
-                                    /*cap_at_unit=*/false, counters);
+                                    /*cap_at_unit=*/false, counters, band_ptr);
     if (kind == BlockKind::kNone) {
         return RideOutcome::kUnbounded;
     }
@@ -6873,6 +7214,7 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
     } else {
         mark_ineq_seen(seen, counters, block_idx);
     }
+    detail::band_commit(seen.band, counters, qp, ws, kind == BlockKind::kIneq, block_idx);
     if (kind == BlockKind::kIneq) {
         ws.add_ineq(block_idx);
     } else {
@@ -7200,13 +7542,17 @@ void lex_retie_ratio(const QpProblem &qp, const WorkingSet &ws, const Vec &x, co
 
 double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
                             const Vec &p, BlockKind &kind, Index &block_idx,
-                            BoundState &block_state, bool cap_at_unit, QpCounters &counters) {
+                            BoundState &block_state, bool cap_at_unit, QpCounters &counters,
+                            const detail::BandCtx *band) {
 #ifdef HVEN_TESTING
     // ARM E takes the whole ratio test: the two-pass EXPAND procedure is not
     // production's single pass with a parameter changed, and writing it as one
     // would make the OFF path a specialization rather than the production code
     // itself. With no arm on, control never reaches here.
     if (AcState::expand_on()) {
+        if (band != nullptr && band->state != nullptr && !band->read_only) {
+            band->state->notes.clear(); // the arm re-decides: no R1a note describes it
+        }
         ArmBlock arm_kind = ArmBlock::kNone;
         const double arm_alpha = expand_ratio_test(qp, ws, x, Aix, p, arm_kind, block_idx,
                                                    block_state, cap_at_unit, counters);
@@ -7220,8 +7566,9 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
     kind = BlockKind::kNone;
     Index tied = 0;
 
+    Vec Aip; // the rows' rates, kept for R1a's second pass
     if (qp.mi() > 0) {
-        const Vec Aip = qp.Ai * p;
+        Aip = qp.Ai * p;
         for (Index j = 0; j < qp.mi(); ++j) {
             if (in_working(ws, j) || Aip(j) <= detail::kEngineDenomTol) {
                 continue;
@@ -7270,6 +7617,18 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
     if (kind != BlockKind::kNone && tied > 1) {
         ++counters.ratio_ties; // observation only -- see QpCounters
     }
+    // QPD R1a, the second pass. The step is the unrelaxed minimum's (H-min); only WHICH near-tied
+    // blocker joins is re-decided. Not at the unit-step edge (a capped step past 1 blocks nothing),
+    // not on a read-only probe, not once the lifetime budget is spent.
+    if (band != nullptr && band->state != nullptr && band->state->pick_ratio && !band->read_only &&
+        !band->state->exhausted && band->state->budget > 0 && kind != BlockKind::kNone &&
+        !(cap_at_unit && best > 1.0)
+#ifdef HVEN_TESTING
+        && !AcState::lex_on()
+#endif
+    ) {
+        band_repick(qp, ws, x, Aix, p, Aip, best, *band, kind, block_idx, block_state, counters);
+    }
 #ifdef HVEN_TESTING
     // ARM L, the ratio-test half: re-decide the TIE -- and only the tie --
     // by the fixed lexicographic order. `best` is the uncapped minimum, so the
@@ -7301,6 +7660,537 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
         kind = BlockKind::kNone; // the full step is interior: nothing joins
     }
     return std::min(1.0, best);
+}
+
+std::vector<Index> detail::repair_pin_order(const QpProblem &qp, const Vec &hdiag,
+                                            const std::vector<Index> &free_vars, bool fixed_key,
+                                            Index *snapped) {
+    std::vector<Index> order = free_vars;
+    if (snapped != nullptr) {
+        *snapped = 0;
+    }
+    if (!fixed_key) {
+        std::stable_sort(order.begin(), order.end(),
+                         [&](Index a, Index b) { return hdiag(a) < hdiag(b); });
+        return order;
+    }
+    double s_h = 0.0;
+    for (Index r = 0; r < qp.H.outerSize(); ++r) {
+        for (SpMatRM::InnerIterator it(qp.H, r); it; ++it) {
+            s_h = std::max(s_h, std::abs(it.value()));
+        }
+    }
+    const double floor = detail::kBandTauD * s_h;
+    Vec key = hdiag;
+    for (const Index i : order) {
+        if (std::abs(hdiag(i)) <= floor) {
+            if (hdiag(i) != 0.0 && snapped != nullptr) {
+                ++*snapped;
+            }
+            key(i) = 0.0;
+        }
+    }
+    // Ascending (key, index): `order` is index-ascending on entry, but the key is stated in the
+    // comparator so the order never rests on the caller's.
+    std::sort(order.begin(), order.end(),
+              [&](Index a, Index b) { return key(a) < key(b) || (key(a) == key(b) && a < b); });
+    return order;
+}
+
+std::size_t detail::drop_band_pick(const std::vector<double> &angles, double eta_d) {
+    double best = 0.0;
+    for (const double a : angles) {
+        best = std::max(best, a);
+    }
+    const double bar = (1.0 - eta_d) * best;
+    for (std::size_t k = 0; k < angles.size(); ++k) {
+        if (angles[k] >= bar) {
+            return k;
+        }
+    }
+    return 0; // unreachable for a nonempty list: the maximum clears its own bar
+}
+
+// ---------------------------------------------------------------------------------------------
+// QPD R1a: the two-pass largest-pivot ratio test, the closing flag and the lifetime budget
+// ---------------------------------------------------------------------------------------------
+
+std::size_t detail::band_pick_ties(const std::vector<BandTie> &ties, double eta) {
+    double best = 0.0;
+    for (const BandTie &t : ties) {
+        best = std::max(best, t.pivot);
+    }
+    const double bar = (1.0 - eta) * best;
+    for (std::size_t k = 0; k < ties.size(); ++k) {
+        if (ties[k].pivot >= bar) {
+            return k; // the first in the fixed key order
+        }
+    }
+    return 0; // unreachable for a nonempty set: the largest pivot clears its own bar
+}
+
+std::vector<double> detail::band_column_caps(const QpProblem &qp) {
+    std::vector<double> cap(static_cast<std::size_t>(qp.n()),
+                            std::numeric_limits<double>::infinity());
+    const auto scan = [&](const SpMatRM &A, const Vec &b) {
+        for (Index k = 0; k < A.rows(); ++k) {
+            Index nnz = 0;
+            for (SpMatRM::InnerIterator it(A, k); it; ++it) {
+                if (it.value() != 0.0) {
+                    ++nnz;
+                }
+            }
+            const double scale = std::max(1.0, std::abs(b(k)));
+            for (SpMatRM::InnerIterator it(A, k); it; ++it) {
+                if (it.value() != 0.0) {
+                    double &c = cap[static_cast<std::size_t>(it.col())];
+                    c = std::min(c, scale / (std::abs(it.value()) * static_cast<double>(nnz)));
+                }
+            }
+        }
+    };
+    scan(qp.Ae, qp.be);
+    scan(qp.Ai, qp.bi);
+    return cap;
+}
+
+bool detail::band_member_in_w(const BandMember &m, const WorkingSet &ws) {
+    switch (m.kind) {
+    case BandMember::Kind::kEq:
+        return true; // an equality row is always working
+    case BandMember::Kind::kIneq:
+        return std::binary_search(ws.active_ineq().begin(), ws.active_ineq().end(), m.idx);
+    case BandMember::Kind::kPin:
+        return ws.bound_state()[static_cast<std::size_t>(m.idx)] != BoundState::kFree;
+    }
+    return false;
+}
+
+namespace {
+
+void band_clear(detail::BandState &st) {
+    st.active = false;
+    st.tracked.clear();
+    st.entry_count = 0;
+}
+
+// One budget unit. The budget reaching 0 exhausts R1a (and R1c): the flag clears and every later
+// pick is production's. Returns true when this unit exhausted it.
+bool band_consume(detail::BandState &st, QpCounters &counters) {
+    if (st.exhausted) {
+        return true;
+    }
+    if (--st.budget <= 0) {
+        st.budget = 0;
+        st.exhausted = true;
+        ++counters.band_budget_exhausted;
+        band_clear(st);
+        return true;
+    }
+    return false;
+}
+
+// Drops the tracked members that have left W (an equality row never does). `entry_count` is the
+// number of leading members that were tracked at the pass's entry and stays their count.
+void band_prune(detail::BandState &st, const WorkingSet &ws) {
+    std::size_t kept = 0;
+    std::size_t kept_entry = 0;
+    for (std::size_t k = 0; k < st.tracked.size(); ++k) {
+        if (!detail::band_member_in_w(st.tracked[k], ws)) {
+            continue;
+        }
+        if (k < st.entry_count) {
+            ++kept_entry;
+        }
+        st.tracked[kept++] = st.tracked[k];
+    }
+    st.tracked.resize(kept);
+    st.entry_count = kept_entry;
+}
+
+} // namespace
+
+void detail::band_commit(BandState &st, QpCounters &counters, const QpProblem &qp,
+                         const WorkingSet &ws, bool is_ineq, Index idx) {
+    // The note of THE committed blocker, looked up by (kind, idx): the pass-over scan and the
+    // set-aside / refused-blocker restores commit a blocker an earlier decision of the pass picked,
+    // so the pass's latest note is not necessarily its.
+    BandState::Last last;
+    bool found = false;
+    for (std::size_t k = st.notes.size(); k-- > 0;) {
+        if (st.notes[k].is_ineq == is_ineq && st.notes[k].idx == idx) {
+            last = st.notes[k];
+            st.notes.erase(st.notes.begin() + static_cast<std::ptrdiff_t>(k));
+            found = true;
+            break;
+        }
+    }
+    // Every other note of the same blocker is consumed with it: notes of one blocker in one pass
+    // describe the one decision this commit acts on, and one committed re-pick spends one unit
+    // (design v3.1 section 2.1.4). A note left behind would charge a later commit of the same
+    // blocker in the same pass a second time.
+    if (found) {
+        st.notes.erase(std::remove_if(st.notes.begin(), st.notes.end(),
+                                      [&](const BandState::Last &n) {
+                                          return n.is_ineq == is_ineq && n.idx == idx;
+                                      }),
+                       st.notes.end());
+    }
+    if (!st.enabled || st.exhausted || !found || !last.repicked ||
+        !(last.rho > last.phi + last.eval)) {
+        return;
+    }
+    // A closing re-pick: it spends a unit whatever it tracks.
+    std::vector<BandMember> tracked;
+    if (is_ineq) {
+        tracked.push_back({BandMember::Kind::kIneq, idx});
+    } else {
+        ++counters.band_pin_shift_admits;
+        for (const Index j : ws.active_ineq()) {
+            if (qp.Ai.coeff(j, idx) != 0.0) {
+                tracked.push_back({BandMember::Kind::kIneq, j});
+            }
+        }
+        for (Index k = 0; k < qp.me(); ++k) {
+            if (qp.Ae.coeff(k, idx) != 0.0) {
+                tracked.push_back({BandMember::Kind::kEq, k});
+            }
+        }
+    }
+    if (band_consume(st, counters)) {
+        return;
+    }
+    if (tracked.empty()) {
+        return; // a pin with no working row in its column perturbs nothing the EQP closes
+    }
+    ++counters.band_closing_repicks;
+    for (const BandMember &m : tracked) {
+        const bool known =
+            std::any_of(st.tracked.begin(), st.tracked.end(),
+                        [&](const BandMember &t) { return t.kind == m.kind && t.idx == m.idx; });
+        if (!known) {
+            st.tracked.push_back(m);
+        }
+    }
+    st.active = true;
+}
+
+void detail::band_pass_top(BandState &st, QpCounters &counters, const WorkingSet &ws) {
+    st.notes.clear(); // a note describes a decision of its own pass
+    if (!st.active) {
+        st.entry_count = 0;
+        return;
+    }
+    // Members that left W are dropped; none left clears the flag (amendment to design 1.2: an
+    // equality row never leaves, and a set partly out of W would otherwise never clear).
+    band_prune(st, ws);
+    if (st.tracked.empty()) {
+        band_clear(st);
+        return;
+    }
+    st.entry_count = st.tracked.size();
+    ++counters.band_flag_extra_passes;
+    (void)band_consume(st, counters);
+}
+
+void detail::band_pass_end(BandState &st, const WorkingSet &ws, bool was_flagged_in,
+                           bool full_step) {
+    if (!st.active) {
+        return;
+    }
+    band_prune(st, ws);
+    if (st.tracked.empty()) {
+        band_clear(st);
+        return;
+    }
+    if (was_flagged_in && full_step) {
+        // The event clears the members tracked at the pass's entry (every survivor is in W). A
+        // member this very pass's closing commit added stays: its face has not been solved yet.
+        st.tracked.erase(st.tracked.begin(),
+                         st.tracked.begin() + static_cast<std::ptrdiff_t>(st.entry_count));
+        st.entry_count = 0;
+        if (st.tracked.empty()) {
+            band_clear(st);
+        }
+    }
+}
+
+void QpEngine::band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
+                           const Vec &p, const Vec &Aip, double alpha_min,
+                           const detail::BandCtx &ctx, BlockKind &kind, Index &block_idx,
+                           BoundState &block_state, QpCounters &counters,
+                           std::vector<detail::PerturbMember> *collect) {
+    detail::BandState &st = *ctx.state;
+    struct Info {
+        bool is_ineq;
+        Index idx;
+        BoundState hit;
+        double rho;
+        double slack;
+        double step_rate;
+    };
+    std::vector<detail::BandTie> ties;
+    std::vector<Info> info;
+    constexpr std::size_t kNone = static_cast<std::size_t>(-1);
+    std::size_t jmin_pos = kNone;
+    const BlockKind jmin_kind = kind;
+    const Index jmin_idx = block_idx;
+
+    if (qp.mi() > 0) {
+        const Vec &an1 = *st.ai_row_norm1;
+        for (Index j = 0; j < qp.mi(); ++j) {
+            if (in_working(ws, j) || Aip(j) <= detail::kEngineDenomTol) {
+                continue;
+            }
+            const double slack = std::max(0.0, qp.bi(j) - Aix(j));
+            const double rate = Aip(j);
+            const double rho = std::max(0.0, slack - alpha_min * rate);
+            const double delta = detail::kBandKappaH * st.ftol *
+                                 std::max({1.0, std::abs(qp.bi(j)), an1(j) * ctx.x_inf});
+            const bool is_jmin = jmin_kind == BlockKind::kIneq && jmin_idx == j;
+            if (!is_jmin && !(rho <= delta)) {
+                continue;
+            }
+            if (is_jmin) {
+                jmin_pos = ties.size();
+            }
+            const double nrm = std::max(qp.Ai.row(j).norm(), detail::kEngineDenomTol);
+            ties.push_back({false, j, rate / nrm});
+            info.push_back({true, j, BoundState::kFree, rho, slack, alpha_min * rate});
+        }
+    }
+    for (Index i = 0; i < qp.n(); ++i) {
+        if (ws.bound_state()[static_cast<std::size_t>(i)] != BoundState::kFree) {
+            continue;
+        }
+        double slack = 0.0;
+        double bound = 0.0;
+        BoundState hit = BoundState::kFree;
+        if (p(i) > detail::kEngineDenomTol && qp.upper(i) < qp.infinite_bound) {
+            slack = std::max(0.0, qp.upper(i) - x(i));
+            bound = qp.upper(i);
+            hit = BoundState::kAtUpper;
+        } else if (p(i) < -detail::kEngineDenomTol && qp.lower(i) > -qp.infinite_bound) {
+            slack = std::max(0.0, x(i) - qp.lower(i));
+            bound = qp.lower(i);
+            hit = BoundState::kAtLower;
+        } else {
+            continue;
+        }
+        const double rate = std::abs(p(i));
+        const double rho = std::max(0.0, slack - alpha_min * rate);
+        const double colcap = st.colcap[static_cast<std::size_t>(i)];
+        const double delta = detail::kBandKappaH * st.ftol *
+                             std::min(std::max({1.0, std::abs(bound), ctx.x_inf}), colcap);
+        const bool is_jmin = jmin_kind == BlockKind::kBound && jmin_idx == i;
+        if (!is_jmin && !(rho <= delta)) {
+            continue;
+        }
+        if (is_jmin) {
+            jmin_pos = ties.size();
+        }
+        ties.push_back({true, i, rate});
+        info.push_back({false, i, hit, rho, slack, alpha_min * rate});
+    }
+    if (collect != nullptr) {
+        for (const Info &i : info) {
+            collect->push_back({i.is_ineq, i.idx, i.hit == BoundState::kAtUpper});
+        }
+        return; // QPD-P reads the near-tie set only
+    }
+    if (jmin_pos == kNone) {
+        return; // the first pass's pick is not in the candidate set: leave production's answer
+    }
+    if (ties.size() > 1) {
+        ++counters.ratio_band_ties;
+    }
+    const std::size_t k = detail::band_pick_ties(ties, detail::kBandEta);
+    const Info &pick = info[k];
+    detail::BandState::Last note;
+    note.repicked = k != jmin_pos;
+    note.is_ineq = pick.is_ineq;
+    note.idx = pick.idx;
+    note.rho = pick.rho;
+    note.phi = detail::band_phi(pick.slack, pick.step_rate);
+    if (k != jmin_pos) {
+        // QPD-A1: the residual's evaluation error beyond phi, for the re-pick only.
+        if (pick.is_ineq) {
+            double abs_ax = 0.0;
+            double abs_ap = 0.0;
+            Index nnz = 0;
+            for (SpMatRM::InnerIterator it(qp.Ai, pick.idx); it; ++it) {
+                abs_ax += std::abs(it.value()) * std::abs(x(it.index()));
+                abs_ap += std::abs(it.value()) * std::abs(p(it.index()));
+                ++nnz;
+            }
+            note.eval = detail::band_row_eval_error(nnz, abs_ax, alpha_min, abs_ap,
+                                                    (*st.ai_row_norm1)(pick.idx));
+        } else {
+            const double bound =
+                pick.hit == BoundState::kAtUpper ? qp.upper(pick.idx) : qp.lower(pick.idx);
+            note.eval = detail::band_bound_eval_error(bound, pick.slack, alpha_min);
+        }
+    }
+    st.notes.push_back(note);
+    if (k != jmin_pos) {
+        ++counters.ratio_band_repicks;
+        kind = pick.is_ineq ? BlockKind::kIneq : BlockKind::kBound;
+        block_idx = pick.idx;
+        if (!pick.is_ineq) {
+            block_state = pick.hit;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// QPD R1c: the exchange band
+// ---------------------------------------------------------------------------------------------
+
+detail::ExchangeBandPick detail::exchange_band_pick(const std::vector<ExchangeCand> &cands,
+                                                    double delta_m, double eta) {
+    // sigma_min, bitwise production's: the minimum over the admissible members of max(m, 0) / v.
+    double sigma = std::numeric_limits<double>::infinity();
+    for (const ExchangeCand &c : cands) {
+        sigma = std::min(sigma, std::max(c.m, 0.0) / c.v);
+    }
+    // The band X: members the step sigma_min would leave within delta_m of zero.
+    const auto residual = [&](const ExchangeCand &c) {
+        return std::max(0.0, std::max(c.m, 0.0) - sigma * c.v);
+    };
+    double max_scaled = 0.0;
+    for (const ExchangeCand &c : cands) {
+        if (residual(c) <= delta_m) {
+            max_scaled = std::max(max_scaled, c.scaled);
+        }
+    }
+    const double bar = (1.0 - eta) * max_scaled;
+    ExchangeBandPick out;
+    out.sigma = sigma;
+    for (std::size_t k = 0; k < cands.size(); ++k) {
+        if (residual(cands[k]) <= delta_m && cands[k].scaled >= bar) {
+            out.pick = k; // the first in the fixed key order
+            break;
+        }
+    }
+    const ExchangeCand &c = cands[out.pick];
+    out.e = residual(c);
+    out.phi = band_phi(std::max(c.m, 0.0), sigma * c.v);
+    return out;
+}
+
+void detail::band_exchange_commit(BandState &st, QpCounters &counters, double e, double phi,
+                                  bool entering_is_ineq, Index entering_idx) {
+    if (!st.enabled || st.exhausted || !(e > phi)) {
+        return;
+    }
+    ++counters.exchange_leaver_residual_drops;
+    if (band_consume(st, counters)) {
+        return;
+    }
+    ++counters.band_closing_repicks;
+    const BandMember m{entering_is_ineq ? BandMember::Kind::kIneq : BandMember::Kind::kPin,
+                       entering_idx};
+    const bool known = std::any_of(st.tracked.begin(), st.tracked.end(), [&](const BandMember &t) {
+        return t.kind == m.kind && t.idx == m.idx;
+    });
+    if (!known) {
+        st.tracked.push_back(m);
+    }
+    st.active = true;
+}
+
+// ---------------------------------------------------------------------------------------------
+// QPD-P: lazy, index-keyed data perturbation
+// ---------------------------------------------------------------------------------------------
+
+double detail::perturb_weyl(Index k) {
+    const double phi_g = 0.5 * (std::sqrt(5.0) - 1.0);
+    const double v = phi_g * static_cast<double>(k);
+    return v - std::floor(v);
+}
+
+void detail::perturb_init(PerturbState &st, QpProblem &work, const QpProblem &exact, const Vec &x0,
+                          const std::vector<double> &colcap, double ftol) {
+    const Index n = exact.n();
+    const Index mi = exact.mi();
+    st.enabled = true;
+    st.disabled = false;
+    st.active = 0;
+    st.work = &work;
+    st.exact = &exact;
+    st.row_on.assign(static_cast<std::size_t>(mi), 0);
+    st.upper_on.assign(static_cast<std::size_t>(n), 0);
+    st.lower_on.assign(static_cast<std::size_t>(n), 0);
+    st.eps_row.assign(static_cast<std::size_t>(mi), 0.0);
+    st.eps_bound.assign(static_cast<std::size_t>(n), 0.0);
+    const double xinf = x0.size() > 0 ? x0.lpNorm<Eigen::Infinity>() : 0.0;
+    for (Index j = 0; j < mi; ++j) {
+        const double s0 =
+            std::max({1.0, std::abs(exact.bi(j)), exact.Ai.row(j).cwiseAbs().sum() * xinf});
+        st.eps_row[static_cast<std::size_t>(j)] =
+            ftol * s0 * (kPerturbLo + kPerturbSpan * perturb_weyl(j + 1));
+    }
+    for (Index i = 0; i < n; ++i) {
+        const double bound = std::max(
+            std::abs(exact.lower(i)) < exact.infinite_bound ? std::abs(exact.lower(i)) : 0.0,
+            std::abs(exact.upper(i)) < exact.infinite_bound ? std::abs(exact.upper(i)) : 0.0);
+        const double s0 = std::max({1.0, bound, xinf});
+        double eps = ftol * s0 * (kPerturbLo + kPerturbSpan * perturb_weyl(mi + i + 1));
+        if (static_cast<std::size_t>(i) < colcap.size()) {
+            eps = std::min(eps, kPerturbBoundCap * ftol * colcap[static_cast<std::size_t>(i)]);
+        }
+        st.eps_bound[static_cast<std::size_t>(i)] = eps;
+    }
+}
+
+Index detail::perturb_activate(PerturbState &st, const std::vector<PerturbMember> &members) {
+    Index fresh = 0;
+    for (const PerturbMember &m : members) {
+        const auto k = static_cast<std::size_t>(m.idx);
+        if (m.is_ineq) {
+            if (st.row_on[k] == 0) {
+                st.row_on[k] = 1;
+                st.work->bi(m.idx) = st.exact->bi(m.idx) + st.eps_row[k];
+                ++fresh;
+            }
+        } else if (m.upper) {
+            if (st.upper_on[k] == 0) {
+                st.upper_on[k] = 1;
+                st.work->upper(m.idx) = st.exact->upper(m.idx) + st.eps_bound[k];
+                ++fresh;
+            }
+        } else if (st.lower_on[k] == 0) {
+            st.lower_on[k] = 1;
+            st.work->lower(m.idx) = st.exact->lower(m.idx) - st.eps_bound[k];
+            ++fresh;
+        }
+    }
+    st.active += fresh;
+    return fresh;
+}
+
+void detail::perturb_restore(PerturbState &st, const WorkingSet &ws, Vec &x) {
+    st.work->bi = st.exact->bi;
+    st.work->lower = st.exact->lower;
+    st.work->upper = st.exact->upper;
+    const std::vector<BoundState> &bs = ws.bound_state();
+    for (std::size_t i = 0; i < bs.size(); ++i) {
+        const Index c = static_cast<Index>(i);
+        if (bs[i] == BoundState::kAtUpper) {
+            x(c) = st.exact->upper(c);
+        } else if (bs[i] == BoundState::kAtLower || bs[i] == BoundState::kFixed) {
+            x(c) = st.exact->lower(c);
+        } else {
+            // A free coordinate may sit in the relaxed margin outside its exact box: clamp it in
+            // before the shifts are refreshed against the exact data.
+            x(c) = std::min(std::max(x(c), st.exact->lower(c)), st.exact->upper(c));
+        }
+    }
+    st.active = 0;
+    st.disabled = true;
+    std::fill(st.row_on.begin(), st.row_on.end(), 0);
+    std::fill(st.upper_on.begin(), st.upper_on.end(), 0);
+    std::fill(st.lower_on.begin(), st.lower_on.end(), 0);
 }
 
 } // namespace hven

@@ -102,7 +102,8 @@ believe. This table says only what exists, where, and how many.
 | `QpCounters` | `core/solver_counters.h:34-583` | 100 | the walk (active-set) QP tier, `qp/` |
 | `SsnCounters` | `core/solver_counters.h:210-348` | 18 | the SSN QP tier, `qp/` |
 | `IpqpCounters` | `core/solver_counters.h:849-1300` | 43 | the IPQP QP tier, `qp/` |
-| `SqpCounters` | `core/solver_counters.h:1048-1683` | 50 direct, plus the nested `ssn` and `ipqp` | the SQP driver, `sqp/` |
+| `SqpCounters` | `core/solver_counters.h:1048-1683` | 50 direct, plus the nested `ssn`, `ipqp` and `qpd` | the SQP driver, `sqp/` |
+| `QpdCounters` | `core/solver_counters.h` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:646-682` | 5 | every sparse symmetric factor, `linear/` |
 
 131 fields across the four `core/` groups; `SqpCounters`' 50 do not include the
@@ -122,6 +123,37 @@ own direct block has ever carried; 126 and 49 until M7 W2 M3a appended
 `restoration_sub_status` to that same record -- the feasibility sub-solve's own
 terminal status at the last measured entry, the block's second enum after
 `start_level_used` and the only field in it narrower than 8 bytes.)
+
+QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appends to the end of
+`QpCounters`, one group per mechanism, each 0 wherever its `QpOptions::degeneracy_*` field is off:
+
+- R1d (`degeneracy_repair_key`): `repair_order_snaps`.
+- R1b (`degeneracy_drop_band`): `drop_band_repicks`.
+- R1a (`degeneracy_ratio_band`): `ratio_band_ties`, `ratio_band_repicks`, `band_closing_repicks`,
+  `band_pin_shift_admits`, `band_flag_extra_passes`, `band_closing_passes`, `band_budget_exhausted`.
+- R1c (`degeneracy_exchange_band`): `exchange_band_repicks`, `exchange_leaver_residual_drops`; its
+  closing exchanges also count in `band_closing_repicks` and share R1a's budget and flag.
+- QPD-P (`degeneracy_perturbation`): `perturb_activations`, `perturb_resets`, `perturb_resumes`.
+
+Amendment to design v3.1 section 2.1 (R1a's closing flag, declared at review): the flag's tracked
+members are pruned when they leave the working set, at the top of every pass and again before the
+pass-end event test; a flag with no member left clears, and a full step clears the members tracked
+at the pass's entry (never one a closing commit of that same pass added, and never on a ride's
+uncapped step). The design text read "all tracked members out of W" and "all in W", neither of which
+a set partly out of W ever satisfies, and an equality row never leaves W.
+
+**THE QPD GROUP FOLDS WHOLE, INTO ITS OWN NESTED STRUCT** (M8 QPD, settler ruling C620 A-2).
+`QpdCounters` (14 fields; `HVEN_QPD_COUNTERS_FIELDS`) is nested as `SqpCounters::qpd`, declared
+last so every earlier offset is unmoved. Each field has the name of the `QpCounters` field it sums,
+so a field added to one struct without the other fails to compile at the fold. It is summed by
+`detail::accumulate_qpd_counters` over EVERY QP solve the SQP solver performs: the primary solve,
+the retry re-solve, the second-order-correction re-solve, each elastic-ladder rung, and each
+restoration sub-solve (which folds its own `qpd`). The per-subproblem ledger (`SolveRecord::counters`
+in `core/ledger.h`, a whole `QpCounters`, flat as before) sees only the primary engine's solves, so
+its sum is a lower bound on `SqpCounters::qpd`; the difference is the SOC, elastic and restoration
+QPs. The face-refinement solves (`refine_on_face`) run no walk and contribute 0. The other walk
+groups (`zero_motion_*`, `dep_*`, `ride_*`) are not folded and still reach a consumer through the
+ledger alone. `QpCounters` is unchanged.
 
 **The aggregate is no longer "`Index` fields (and one `bool`)" alone**, and has
 not been since M7 W2 M2: `SqpCounters` carries four `double`s and, since M7 W2
@@ -152,13 +184,13 @@ and therefore the same width, so no pin below moves: 50 fields, `sizeof` 856,
 and the only trace byte that changes is this key's own value on a solve that
 never restored, which now reads `"not_run"` instead of `"optimal"`.)
 
-THREE OF THESE ARE PINNED AGAINST A MACRO TABLE, not merely declared:
-`SsnCounters`, `IpqpCounters` and `SqpCounters` each carry an `X()` list used to
+FOUR OF THESE ARE PINNED AGAINST A MACRO TABLE, not merely declared:
+`SsnCounters`, `IpqpCounters`, `QpdCounters` and `SqpCounters` each carry an `X()` list used to
 serialize them, and an aggregate-arity `static_assert` beside it fails to
 compile if a field is added without an entry in its declaration position
 (`detail/core/aggregate_arity.h`; the asserts are at `solver_counters.h:429`,
 `:942` and `:1423`, with the offset-order asserts beside them). A field added to
-one of those three therefore cannot silently miss the trace.
+one of those four therefore cannot silently miss the trace.
 
 ## Per-component status
 

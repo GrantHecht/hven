@@ -123,6 +123,11 @@ inline SqpOptions sqp_all_perturbed() {
     o.qp.trust_region_radius = 5.0;
     o.qp.independent_working_set = false;
     o.qp.hessian_known_convex = true;
+    o.qp.degeneracy_repair_key = true;
+    o.qp.degeneracy_drop_band = true;
+    o.qp.degeneracy_ratio_band = true;
+    o.qp.degeneracy_exchange_band = true;
+    o.qp.degeneracy_perturbation = true;
     o.qp_mode = QpMode::kIpqp;
     o.row_scaling = true;
     o.scaling_max_gradient = 50.0;
