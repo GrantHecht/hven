@@ -309,7 +309,7 @@ step 9. It is derived now, by the rule and on the cell that M-11 declares. Only 
     (listed under the stricter items of the semantic delta).
   - RESULT lines read `compared_cells=N excluded=M of P` (was `N/P`): e0, e1, mut-args.
 - **Preflight** (blob 8323819a). `legs/rehearsal/preflight_x/run_pfx_add1.sh` (edited in place; runs 1-2 at its earlier blob
-  d5fec51a), run 3 log `run_pfx_add1-run3.log`: see INSTRUMENTS.txt's KIT-LEGS line for the result line.
+  d5fec51a), run 3 log `run_pfx_add1-run3.log` (base 4993b00d0, driver c06f005e): `REHEARSAL I-2 kit-leg cases=76 fails=0 rc=0`, 60/60 preconditions.
   - Every case of runs 1-2 again; the RUNNER PASS path (a9-pass-G6 rc 0) now on a SOURCE written by the tree's own checker on
     the fixture F2 (make_fixture_h5.py); the hand-made forged SOURCE is the negative case a9-forged (rc 2 RUNNER, `VERIFY-FAIL
     RERUN`), and its guard-removal mutation mut-a9-rerun (the checker's re-run removed, the mutant blob declared and REHEARSED

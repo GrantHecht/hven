@@ -169,6 +169,15 @@
 #              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
 #   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
 #   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 8323819aa3fb1cf507fe0d9fc2ce4a2e17b6b9a5 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#              C785 RE-PIN (was 8fc8b8bc870ce31f7a434d27641ed23e36953794, never used on a row): the RUNNER comment only -- verify now RE-RUNS the
+#              governed check and requires the record equal to the re-run (C785 R1); code byte-identical.  Rehearsal run 7:
+#              legs/rehearsal/preflight_x/run_pfx_add1.sh (c06f005e8f2675113c76249d8d05431c6e3ed34b, edited in place; helper
+#              forge_runner_source.py c21e9ecb unchanged; fixture builder legs/rehearsal/runner_nlp5/make_fixture_h5.py 4aa73cf0), base
+#              4993b00d0, checker 2c2a92a5, log run_pfx_add1-run3.log (sha256 bb3a0a1d377a0615e12923685245f445edc02d5490d56d9d0645364c765c6cf9): REHEARSAL I-2 kit-leg cases=76 fails=0 rc=0,
+#              60/60 preconditions; every earlier MUT binds again; a9-pass-G6 rc 0 on a SOURCE the tree's own checker wrote on the
+#              fixture F2 (kit leg H5 by the kit's writer; 3 compared, 2 excluded); the hand-made forged SOURCE is now the negative case
+#              a9-forged (rc 2 RUNNER, VERIFY-FAIL RERUN); mut-a9-rerun (the checker's re-run removed, mutant declared and REHEARSED in its
+#              throwaway tree): G6 rc 0 on the forgery vs 2.  CLEARED.  At 8fc8b8bc:
 #              ADD1 A-9 RE-PIN (DECLARATION-QPD-EXEC-ADD1 DRAFT, settler ruling C782; was f0819552912173edb5d384d2ed9ffc6db73b2c6b, never used
 #              on a row; intermediate blob 96628634, committed e58713cde, never used on a row, failed its rehearsal run 1 -- see below): (i) the RUNNER check for G6/NUL/STAB no longer calls `hvb read RUNNER-NLP5`: it requires the committed result
 #              legs/runner/RUNNER-NLP5.SOURCE.json and `legs/runner_nlp5_check.py verify` rc 0 on it (mode governed, governed params, rc 0,
@@ -338,7 +347,25 @@
 #              run both ways on QB's corpus-lane build 3eabb217; 326 keys, 318 mapped (21 results + 297 counters), 8 -> none; bijection ok.
 #              ADD1 (rewritten, ruling C782): the derivation stands as the mechanics item of ADD1 (M-11 carried out before step 9); the file
 #              is read by legs/runner_nlp5_check.py (line below) and checked by the H5R preflight as data, not packaged into any artifact.
-#   ADD1 A-9 (C782; DRAFT) | runner check RUNNER-NLP5 | 2c2a92a598128adfa8bd89feb0e322989084a134 legs/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB} |
+#   ADD1 A-9 (C782, C785; DRAFT) | runner check RUNNER-NLP5 | 2c2a92a598128adfa8bd89feb0e322989084a134 legs/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB} |
+#              RE-PIN (settler ruling C785, the review's NOT-SAFE-TO-FREEZE rulings R1-R5; was 1211b86df85898743164f671850c7fa5fa64a308, never
+#              used on a row): R1 `verify` RE-RUNS the governed check on the live declared inputs (no hook; H5 through the kit loader),
+#              requires rc 0 and the committed record EQUAL to the re-run's document except values.utc; RUN.prov/tasks.tsv/runcells2.log
+#              mandatory (rc 2 INPUT-MISSING); R2 every empty value of every .row and of a reached kit row rc 2 STATS-NULL (= the kit's
+#              _check_rows), per-row pin equality without a truthiness guard; R3 round.toml [exclude] applied as row_identity (EXCLUDED
+#              lines; structural checks only), both-walled NOT-REACHED omitted, pass iff no finding and compared_cells >= min_population
+#              (frozen default 1; the C782 `== 5` WITHDRAWN); R-ERR refuses harness failures (I-25 qpdcore.r_err; kit error_cells /
+#              exception_cells / EXCEPTION / HARNESS_ERROR / VOID) and compares solver failures (outcome error, REACHED); R5 kit_hook only
+#              through run_rehearsal in the rehearsal profile.  SOURCE format qpd-runner-nlp5/2.  Rehearsal: rehearse_runner_nlp5.py
+#              (6c2697c71aea60bab9b1c13dea76e0cb953c2857) with the fixture builder legs/rehearsal/runner_nlp5/make_fixture_h5.py
+#              (4aa73cf03f4566276cb43c5c2f43073d31e70a8c: kit leg H5 written by the kit's own writer on the real build and mode table,
+#              five agreeing .row files; --solver-failure, --wall), run 6 log rehearse_runner_nlp5-run6.log (sha256
+#              82b179c25b21cced98e5b8a08b46135071f10be6be30080af7aacdf80b339b84): RESULT rehearse_runner_nlp5 rc=0 checks=203 pass=203
+#              preconditions=15/15; run 5 (driver 9f69cb910be120fc2e91ce60e9f46ee913c27c27, fixture builder d5371707, log -run5.log sha256
+#              7bcbbe840a4f2af8682f10092ed8124d9e28066e48aa970ad58323e94a34e9ed: 199/199, 14/14) is the same without the governed
+#              both-walled case.  PASS path: the governed check on fixture FG rc 0 (3 compared, 2 excluded) and verify rc 0; the run-4
+#              hand-made forged record now REFUSED (RERUN, RECORD); mutation mut-vrerun: verify's re-run removed -> the forgery passes.
+#              CLEARED.  At 1211b86d (C782):
 #              NEW (ADD1 A-9, ruling C782): the runner check, replacing `hvb read RUNNER-NLP5` as the preflight gate of G6, NUL and STAB.
 #              Governed (the default, no override): the I-25 H5R sub-run $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R (5 x101 cells at their
 #              census labels, build 3eabb217) against kit leg H5 (the kit's own loader, read-only); same binary (I-25 RUN.prov = H5
