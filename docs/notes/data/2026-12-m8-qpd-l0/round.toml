@@ -1,0 +1,227 @@
+# QPD-L0: the landing check for the options-off QPD commit (Q0 = H as-is, every QPD default false) against its base QB.
+# Governed by DECLARATION-QPD-L0.md (this directory).  Successor to the TERMINATED round 2026-12-qpd-x
+# (docs/notes/data/2026-11-m8-qpd/CLOSE-QPD-X.md); it reads no row, record or store of that round.
+# Arms: the same two binaries as 2026-12-qpd-x BINARIES.json (QB build 3eabb21723212e26, Q0 build fc4defa86710f110);
+# `hvb build` is idempotent on an existing complete build (kit data/builds.py build_arm), so nothing is recompiled.
+# Conditions: the frozen rule-4 conditions N of 2026-12-qpd-x round.toml:1141-1240 for Q0 except VQP-Q0, and V2-QB
+# (round.toml:445-449), each block copied byte for byte; plus ZC-Q0 (NCAPc's reader, columns and token on Q0's EA/EAN rows).
+
+[round]
+id = "2026-12-qpd-l0"
+tier = "T2"
+kit = "1.0.0"
+
+[baseline]
+arm = "QB"
+
+[[arm]]
+name = "QB"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+role = "base (D-2.1)"
+
+[[arm]]
+name = "Q0"
+hven_sha = "6399124ff35fb456c0e72d5f6e9cc7177d100bab"
+options_via = "build"
+extra_counter_columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"]    # R-SCHEMA: QB's counters + the 14 qpd.<f> (HVEN_QPD_COUNTERS_FIELDS at H)
+options = {"qp.degeneracy_repair_key" = "false", "qp.degeneracy_drop_band" = "false", "qp.degeneracy_ratio_band" = "false", "qp.degeneracy_exchange_band" = "false", "qp.degeneracy_perturbation" = "false"}
+role = "H as-is: the N4 mover class in isolation"
+
+# ================================================================ corpora (DECLARATION-QPD D-4, the E-A members)
+[[corpus]]
+use = "train-238@1"
+members = {kind = "x0", seeds = "0..5"}     # E-A TRAIN/CAP: 0, x1..x5
+[[corpus]]
+use = "cap-238-1@1"
+members = {kind = "x0", seeds = "0..5"}     # E-A TRAIN/CAP: 0, x1..x5
+[[corpus]]
+use = "cap-238-01@1"
+members = {kind = "x0", seeds = "0..5"}     # E-A TRAIN/CAP: 0, x1..x5
+[[corpus]]
+use = "nlp-46@1"
+members = {kind = "x0", seeds = "0..2"}     # E-A NLP-46: 0, x1, x2 (own ensemble)
+own_ensemble = true
+
+[exclude]
+cells = ["TRAIN-238/cutest/CRESC100/hven-sqp/default", "TRAIN-238/cutest/CRESC50/hven-sqp/sqp-qn", "CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn", "NLP-46/cutest/BRITGAS/hven-sqp/default", "NLP-46/cutest/STEENBRE/hven-sqp/default"]
+reason = "spike-touched cells (C638): run and reported on a SPIKE line, absent from every population a bar reads (D-4)"
+
+# ================================================================ legs
+[[leg]]
+id = "EA"
+kind = "ensemble"
+arms = ["QB", "Q0"]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
+role = "E-A TRAIN/CAP: members 0, x1..x5, co-run; 4,284 cells per arm"
+
+[[leg]]
+id = "EAN"
+kind = "ensemble"
+arms = ["QB", "Q0"]
+corpora = ["nlp-46@1"]
+role = "E-A NLP-46 (own ensemble): members 0, x1, x2; census tiering (declared solo problems exclusive); 138 cells per arm"
+
+[[leg]]
+id = "CERT-QB"
+kind = "certificates"
+arms = ["QB"]
+of_legs = ["EA", "EAN"]
+baseline_false = "STOP"
+arm_false = "FAIL"
+role = "NLP certificates of every QB row of EA and EAN (a false certificate on a QB row is a STOP: read by V2-QB)"
+
+[[leg]]
+id = "CERT"
+kind = "certificates"
+arms = ["Q0"]
+of_legs = ["EA", "EAN"]
+baseline_false = "STOP"
+arm_false = "FAIL"
+role = "NLP certificates of every Q0 row of EA and EAN (read by V2-Q0)"
+
+[wall]
+rule = "solo-confirm"
+
+[run]
+corun_width = 4
+cache = false    # every cell runs here: no row-cache lookup and no ingest (QB's rows are run fresh, DECLARATION-QPD D-2.1)
+
+[build]
+lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"    # DECLARATION-QPD D-2.3's corpus harness, hven-bench qpc-harness-glue e80654847:lanes
+
+# ================================================================ conditions: copied byte for byte from 2026-12-qpd-x round.toml
+
+[[condition]]
+id = "V2-QB"
+test = "certificates"
+legs = ["CERT-QB"]    # M-10
+params = {arms = ["QB"]}
+
+[[condition]]
+id = "S1rlTC-Q0"
+test = "robust_loss"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spTC-Q0"
+test = "sum_p"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2TC-Q0"
+test = "geomean_ratio"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FTC-Q0"
+test = "family_sign"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0"}
+
+[[condition]]
+id = "R1TC-Q0"
+test = "tail_guard"
+legs = ["EA"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "S1rlNLP-Q0"
+test = "robust_loss"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", arm_max = "3/6", readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S1spNLP-Q0"
+test = "sum_p"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", slack = 0.5, readings = ["strict", "acceptable"]}
+
+[[condition]]
+id = "S2NLP-Q0"
+test = "geomean_ratio"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", currencies = ["LA", "EV"], max = 1.05, same_solution = 1e-06}
+
+[[condition]]
+id = "S2FNLP-Q0"
+test = "family_sign"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0"}
+
+[[condition]]
+id = "R1NLP-Q0"
+test = "tail_guard"
+legs = ["EAN"]
+params = {baseline = "QB", arm = "Q0", base_min = "5/6", add = 20, mult = 3, counters = ["majors", "EV", "rejected_steps", "reject_funnel_ceiling"]}
+
+[[condition]]
+id = "V2-Q0"
+test = "certificates"
+legs = ["CERT"]
+params = {arms = ["Q0"]}
+
+[[condition]]
+id = "ONETRAIN-Q0"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["TRAIN-238"]}
+
+[[condition]]
+id = "ONECAP1-Q0"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-1"]}
+
+[[condition]]
+id = "ONECAP01-Q0"
+test = "signed_rank"
+legs = ["EA"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject", corpora = ["CAP-238-01"]}
+
+[[condition]]
+id = "ONENLP46-Q0"
+test = "signed_rank"
+legs = ["EAN"]
+claim = "guard"
+params = {baseline = "QB", arm = "Q0", endpoint = "stability_D", unit = "problem", alternative = "arm_higher", alpha = 0.1, expect = "no_reject"}
+
+# NCAPc (2026-12-qpd-x round.toml:1326-1329) with its id and legs changed: test, params (arm Q0, the 14 qpd.* columns, token
+# NCAP-NONZERO) verbatim; read on every reached Q0 row of EA and EAN (all members), not member 0 of N0-QP.
+[[condition]]
+id = "ZC-Q0"
+test = "zero_counters"
+legs = ["EA", "EAN"]
+params = {arm = "Q0", columns = ["qpd.repair_order_snaps", "qpd.drop_band_repicks", "qpd.ratio_band_ties", "qpd.ratio_band_repicks", "qpd.band_closing_repicks", "qpd.band_pin_shift_admits", "qpd.band_flag_extra_passes", "qpd.band_closing_passes", "qpd.band_budget_exhausted", "qpd.exchange_band_repicks", "qpd.exchange_leaver_residual_drops", "qpd.perturb_activations", "qpd.perturb_resets", "qpd.perturb_resumes"], token = "NCAP-NONZERO"}
+
+# ================================================================ decision (DECLARATION-QPD-L0 "Decision")
+[decision]
+inputs = ["NOSTOP", "N"]
+post_selection = []
+
+[[decision.composite]]
+name = "NOSTOP"
+all = ["V2-QB", "ZC-Q0"]
+[[decision.composite]]
+name = "N"
+all = ["S1rlTC-Q0", "S1rlNLP-Q0", "S1spTC-Q0", "S1spNLP-Q0", "S2TC-Q0", "S2NLP-Q0", "S2FTC-Q0", "S2FNLP-Q0", "R1TC-Q0", "R1NLP-Q0", "V2-Q0", "ONETRAIN-Q0", "ONECAP1-Q0", "ONECAP01-Q0", "ONENLP46-Q0"]
+
+[[decision.row]]
+id = "L1"
+when = "not NOSTOP"
+outcome = "STOP"
+arg = {pick = "first_false", of = "NOSTOP"}
+[[decision.row]]
+id = "L2"
+when = "NOSTOP and N"
+outcome = "SHIP-CAP"
+hypothesis = "none"    # a no-harm landing: it claims no improvement (DECLARATION-QPD D-9.8 rule 4)
+[[decision.row]]
+id = "L3"
+when = "NOSTOP and not N"
+outcome = "NOTHING"

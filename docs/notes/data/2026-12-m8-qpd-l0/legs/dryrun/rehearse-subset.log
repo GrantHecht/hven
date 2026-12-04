@@ -1,0 +1,4 @@
+# SCRATCH PROBE (synthetic, never evidence; not a declared instrument): legs/dryrun/rehearse_subset_probe.py run 2026-12-04 12:43-12:49Z under ~/.local/bin/box-lane -- setsid -w (lane hold, never exclusive), --problems-per-set 3, pinned kit + interpreter; output json sha256 618a86561499b25afbe1bf17bb133556a3376203bf208e473322d93e6e72203b (kept at $HVB_DATA/tmp/qpd-l0/out/subset.json)
+INSTRUMENTS kept 17 of 21 dropped ['endpoint_classes', 'qp_certificates', 'reach', 'row_identity']
+MATRIX instruments=17 faults=123 cells=2091 pass=2091 fail=0 uncovered=0 error=0 rc=0
+RESULT rehearse-subset rc=0
