@@ -1,17 +1,17 @@
-# legs/run_l0.sh (blob 5ca4debd48fdc12fb07eca86c580222c50232bc6) checks, 2026-12-04: bash -n -> rc 0; then --dry at head 8e3d09e29 (hvb check + A-1 + gate; read-only: no hold, no store write, no row). Output verbatim:
-RUN_L0 start 2026-12-04T13:36:04Z dry=1 continue=0 head=8e3d09e293b903efc25bb65071df98c65904691e runner_blob=5ca4debd48fdc12fb07eca86c580222c50232bc6 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff state=NONE
-DRY step 2 hvb check rc=0 TOTAL decision: 2 inputs, 4 valid assignments of 4, 3 rows|FWER ship SHIP-CAP (row L2) needs claims {}|RESULT check rc=0|
-A-1 dry origin/m8=b9b6fffc8a3ee238f8c81c30f41e33e3abea8130 names: CLAUDE.md
+# legs/run_l0.sh (blob d96b0eb6147d3a43c8adb7958b4201dd48dd5922) checks, 2026-12-04: bash -n -> rc 0; then --dry at head a92aaa220 (C807; hvb check + A-1 (record to A1-dry.jsonl) + gate; read-only: no hold, no store write, no row) -> rc 0. Output verbatim:
+RUN_L0 start 2026-12-04T14:00:27Z dry=1 continue=0 clear_failed=- head=a92aaa220431af7319bdf33f1d184b262dc29e76 runner_blob=d96b0eb6147d3a43c8adb7958b4201dd48dd5922 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff state=NONE
+DRY step 2 hvb check rc=0 TOTAL decision: 2 inputs, 4 valid assignments of 4, 3 rows|FWER ship SHIP-CAP (row L2) needs claims {}|RESULT check rc=0| config_sha256=f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc
+A-1 dry origin/m8=b9b6fffc8a3ee238f8c81c30f41e33e3abea8130 ok=true record_sha256=884e59812cc0dc0f94df0ab235137abcca96f06a29f8d77bff9ef5ee69e5ce9d rc=fetch:0,rev_parse:0,diff:0 names: CLAUDE.md 
 ok   BLOB legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358
 ok   BLOB legs/rehearse_l0.py 22c5af65da990045d8050c38f8fb395cb679b949
+ok   BLOB legs/ready_check.py 3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7
 ok   BLOB legs/freeze_write.py 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975
-ok   BLOB legs/run_l0.sh 5ca4debd48fdc12fb07eca86c580222c50232bc6
-ok   BLOB legs/ready_check.py a08c4e8c490357a614531e707670c0a4947ddfe3
 ok   BLOB legs/journal_read.py b5032970ce62106191296ee8bf21e4db1a57e649
+ok   BLOB legs/run_l0.sh d96b0eb6147d3a43c8adb7958b4201dd48dd5922
 ok   BLOB legs/corun_nr.py ed835913b5fccd4371e1bd7144e35530b9dc5ce2
 PENDING GATE FREEZE.json not committed at HEAD (step 6)
 STEP freeze_check rc=2 FREEZE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/FREEZE.json is absent RESULT freeze_check rc=2 FREEZE 
 PENDING GATE freeze_check rc=2
      RESULT gate-records rc=0 rehearsals_checked=7
 DRY store /home/ghecht/hvb-data/stores/2026-12-qpd-l0 absent; state NONE; gate PENDING
-RESULT run_l0 rc=0 dry (no hold, no store write, no row) 2026-12-04T13:36:06Z
+RESULT run_l0 rc=0 dry (no hold, no store write, no row) 2026-12-04T14:00:29Z
