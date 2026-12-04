@@ -30,6 +30,7 @@
 #include <optional>
 #include <stdexcept>
 
+#include <Eigen/Dense>
 #include <Eigen/SparseCore>
 #include <fmt/format.h>
 
@@ -6391,6 +6392,267 @@ void record_restoration_excursion(SqpCounters &c, double h_in, double h_out, dou
     c.restoration_sub_status = to_restoration_sub_status(sub_status);
 }
 
+// AINF-DIAG PROTOTYPE (not for landing as written): a second-order refutation of a
+// restoration certificate. The restoration sub-solve's kOptimal is a FIRST-ORDER
+// statement about h(x) = ||cE(x)||_1 + ||max(cI(x), 0)||_1 over the box; a claim of
+// LOCAL infeasibility is a claim that x is a local minimizer of h, of which first-order
+// stationarity is necessary but not sufficient. This looks for a direction of negative
+// curvature of the restoration Lagrangian (x-block: sum lambda_e cE'' + sum lambda_i cI'',
+// the restoration sub-solve's own selectors) inside the critical cone of h at x, and
+// accepts it only on an ACTUAL decrease of h along it -- a sound refutation: a point at
+// which h decreases along a ray from it, at every step size tried down to the predicted
+// second-order decrease, is not the minimizer the certificate would claim.
+struct AinfEscape {
+    bool found = false;
+    Vec x;
+    double h0 = 0.0;
+    double h1 = 0.0;
+    double curvature = 0.0;
+    Index cone_dim = 0;
+};
+
+inline double ainf_violation(const NlpModel &m, const Vec &y) {
+    try {
+        double h = 0.0;
+        if (m.me() > 0) {
+            h += m.eval_ce(y).lpNorm<1>();
+        }
+        if (m.mi() > 0) {
+            h += m.eval_ci(y).cwiseMax(0.0).sum();
+        }
+        return std::isfinite(h) ? h : std::numeric_limits<double>::infinity();
+    } catch (const std::exception &) {
+        return std::numeric_limits<double>::infinity();
+    }
+}
+
+inline AinfEscape ainf_negative_curvature_escape(const NlpModel &m, const Vec &x, const Vec &lam_e,
+                                                 const Vec &lam_i, const Vec &z, const Vec &lo,
+                                                 const Vec &up, double tol) {
+    AinfEscape out;
+    const Index n = m.n();
+    if (n == 0 || n > 500 || lam_e.size() != m.me() || lam_i.size() != m.mi() || z.size() != n) {
+        return out;
+    }
+    out.h0 = ainf_violation(m, x);
+    if (!std::isfinite(out.h0)) {
+        return out;
+    }
+    using Mat = Eigen::MatrixXd;
+    const Vec ce = m.me() > 0 ? m.eval_ce(x) : Vec(0);
+    const Vec ci = m.mi() > 0 ? m.eval_ci(x) : Vec(0);
+    const Mat Je = m.me() > 0 ? Mat(m.eval_jac_e(x)) : Mat(0, n);
+    const Mat Ji = m.mi() > 0 ? Mat(m.eval_jac_i(x)) : Mat(0, n);
+    // THE MULTIPLIER SET THE CONE IS READ AT. At a degenerate stationary point the
+    // sub-solve's multipliers are not unique, and a row or bound it happens to price is
+    // held two-sided, shrinking the cone the refutation may search. When the violated
+    // rows alone are stationary (unit selectors, zero prices on every satisfied active
+    // row), use that minimal-support set: every satisfied active row is then weak, and a
+    // bound is held only where the violated rows' gradient presses on it.
+    Vec sel_e = Vec::Zero(m.me()), sel_i = Vec::Zero(m.mi());
+    for (Index k = 0; k < m.me(); ++k) {
+        sel_e(k) = ce(k) > tol ? 1.0 : (ce(k) < -tol ? -1.0 : 0.0);
+    }
+    for (Index j = 0; j < m.mi(); ++j) {
+        sel_i(j) = ci(j) > tol ? 1.0 : 0.0;
+    }
+    const Vec g_viol = Je.transpose() * sel_e + Ji.transpose() * sel_i;
+    bool minimal_support = true;
+    Vec z_min = Vec::Zero(n);
+    for (Index i = 0; i < n; ++i) {
+        const bool at_lo = std::isfinite(lo(i)) && x(i) - lo(i) <= tol;
+        const bool at_up = std::isfinite(up(i)) && up(i) - x(i) <= tol;
+        const double gi = g_viol(i);
+        if (std::abs(gi) <= 1e-6) {
+            continue;
+        }
+        if ((at_lo && gi > 0.0) || (at_up && gi < 0.0)) {
+            z_min(i) = gi;
+        } else {
+            minimal_support = false;
+        }
+    }
+    const Vec &hl_e = minimal_support ? sel_e : lam_e;
+    const Vec &hl_i = minimal_support ? sel_i : lam_i;
+    const Vec &zc = minimal_support ? z_min : z;
+    // The Hessian of the restoration Lagrangian's x-block at that multiplier set.
+    Mat H(n, n);
+    if (m.has_hessian()) {
+        const Mat Hu = Mat(m.eval_hess(x, 0.0, hl_e, hl_i));
+        H = Hu + Hu.transpose();
+        H.diagonal() = Hu.diagonal();
+    } else {
+        // Forward differences of J(x)^T lambda (n Jacobian evaluations; small n only).
+        const Vec g0 = Je.transpose() * hl_e + Ji.transpose() * hl_i;
+        for (Index k = 0; k < n; ++k) {
+            const double e = 1e-7 * std::max(1.0, std::abs(x(k)));
+            Vec xp = x;
+            xp(k) += e;
+            const Mat Jep = m.me() > 0 ? Mat(m.eval_jac_e(xp)) : Mat(0, n);
+            const Mat Jip = m.mi() > 0 ? Mat(m.eval_jac_i(xp)) : Mat(0, n);
+            H.col(k) = (Jep.transpose() * hl_e + Jip.transpose() * hl_i - g0) / e;
+        }
+        H = 0.5 * (H + H.transpose()).eval();
+    }
+    if (!H.allFinite()) {
+        return out;
+    }
+    // The critical cone. STRONG constraints (held at first order, two-sided): active
+    // satisfied equality rows; active satisfied inequality rows whose selector is strictly
+    // inside (0, 1); active bounds with a nonzero price. WEAK ones (one-sided): inequality
+    // rows at selector 0 (a.d <= 0 keeps them satisfied) or 1, bounds at zero price.
+    const double kSel = 1e-6;
+    std::vector<Vec> strong, weak;
+    for (Index k = 0; k < m.me(); ++k) {
+        if (std::abs(ce(k)) <= tol) {
+            strong.push_back(Je.row(k).transpose());
+        }
+    }
+    for (Index j = 0; j < m.mi(); ++j) {
+        if (std::abs(ci(j)) <= tol) {
+            const Vec a = Ji.row(j).transpose();
+            if (hl_i(j) <= kSel) {
+                weak.push_back(a);
+            } else if (hl_i(j) >= 1.0 - kSel) {
+                weak.push_back(-a);
+            } else {
+                strong.push_back(a);
+            }
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        const bool at_lo = std::isfinite(lo(i)) && x(i) - lo(i) <= tol;
+        const bool at_up = std::isfinite(up(i)) && up(i) - x(i) <= tol;
+        if (!at_lo && !at_up) {
+            continue;
+        }
+        Vec e = Vec::Zero(n);
+        e(i) = 1.0;
+        if (std::abs(zc(i)) > kSel || (at_lo && at_up)) {
+            strong.push_back(e);
+        } else {
+            weak.push_back(at_lo ? Vec(-e) : e);
+        }
+    }
+    const double hscale = std::max(1.0, H.cwiseAbs().maxCoeff());
+    const auto null_basis = [&](const std::vector<Vec> &rows) -> Mat {
+        if (rows.empty()) {
+            return Mat::Identity(n, n);
+        }
+        Mat A(static_cast<Index>(rows.size()), n);
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            A.row(static_cast<Index>(r)) = rows[r].transpose();
+        }
+        Eigen::JacobiSVD<Mat> svd(A, Eigen::ComputeFullV);
+        const double thr = 1e-10 * std::max(1.0, svd.singularValues()(0));
+        Index rank = 0;
+        for (Index q = 0; q < svd.singularValues().size(); ++q) {
+            rank += svd.singularValues()(q) > thr ? 1 : 0;
+        }
+        return rank >= n ? Mat(n, 0) : Mat(svd.matrixV().rightCols(n - rank));
+    };
+    const Mat Zs = null_basis(strong);
+    if (Zs.cols() == 0) {
+        return out;
+    }
+    // CANDIDATES: every negative eigenvector of the reduced Hessian on the strong face,
+    // each also projected onto the face of the weak constraints it violates, and the
+    // coordinate directions projected onto the strong face. Kept: inside the cone to first
+    // order and of negative curvature; tried in order of curvature.
+    std::vector<Vec> cand;
+    Eigen::SelfAdjointEigenSolver<Mat> es(Mat(Zs.transpose() * H * Zs));
+    if (es.info() != Eigen::Success) {
+        return out;
+    }
+    const auto weak_violated = [&](const Vec &d) {
+        std::vector<Vec> v;
+        for (const Vec &w : weak) {
+            if (w.dot(d) > 1e-10 * std::max(1.0, w.norm())) {
+                v.push_back(w);
+            }
+        }
+        return v;
+    };
+    for (Index k = 0; k < es.eigenvalues().size(); ++k) {
+        if (!(es.eigenvalues()(k) < -1e-8 * hscale)) {
+            break;
+        }
+        const Vec v = Zs * es.eigenvectors().col(k);
+        for (double sg : {1.0, -1.0}) {
+            const Vec d = sg * v;
+            cand.push_back(d);
+            std::vector<Vec> rows = strong;
+            for (const Vec &w : weak_violated(d)) {
+                rows.push_back(w);
+            }
+            const Mat Zf = null_basis(rows);
+            if (Zf.cols() > 0) {
+                cand.push_back(Zf * (Zf.transpose() * d));
+            }
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        Vec e = Vec::Zero(n);
+        e(i) = 1.0;
+        const Vec d = Zs * (Zs.transpose() * e);
+        cand.push_back(d);
+        cand.push_back(-d);
+    }
+    std::vector<std::pair<double, Vec>> ranked;
+    for (Vec d : cand) {
+        const double nd = d.norm();
+        if (!(nd > 1e-12)) {
+            continue;
+        }
+        d /= nd;
+        if (!weak_violated(d).empty()) {
+            continue;
+        }
+        const double curv = d.dot(H * d);
+        if (curv < -1e-8 * hscale) {
+            ranked.emplace_back(curv, d);
+        }
+    }
+    std::sort(ranked.begin(), ranked.end(),
+              [](const auto &p, const auto &q) { return p.first < q.first; });
+    out.cone_dim = Zs.cols();
+    for (const auto &[curv, d] : ranked) {
+        out.curvature = curv;
+        // LOCALITY FIRST: at the smallest step whose predicted second-order decrease is
+        // above rounding, the actual decrease must be at least a quarter of it -- the
+        // evidence that h decreases arbitrarily close to x, which is what refutes local
+        // minimality (a decrease found only far away would not). Then the step taken is
+        // the largest tried with an Armijo-like decrease.
+        const double t0 = std::max(1.0, x.lpNorm<Eigen::Infinity>());
+        const double floor = 1e-8 * std::max(1.0, out.h0);
+        const double ts = std::sqrt(2.0 * floor / std::abs(curv));
+        const Vec ys = (x + ts * d).cwiseMax(lo).cwiseMin(up);
+        const double hs = ainf_violation(m, ys);
+        if (!(std::isfinite(hs) && out.h0 - hs >= 0.25 * floor)) {
+            continue;
+        }
+        for (int k = 0; k <= 60; ++k) {
+            const double t = t0 * std::ldexp(1.0, -k);
+            if (t < ts) {
+                break;
+            }
+            const Vec y = (x + t * d).cwiseMax(lo).cwiseMin(up);
+            const double hy = ainf_violation(m, y);
+            const double pred = 0.5 * t * t * std::abs(curv);
+            if (std::isfinite(hy) && hy < out.h0 && out.h0 - hy >= 1e-4 * pred) {
+                out.found = true;
+                out.x = y;
+                out.h1 = hy;
+                return out;
+            }
+        }
+        out.found = true;
+        out.x = ys;
+        out.h1 = hs;
+        return out;
+    }
+    return out;
+}
 } // namespace
 
 SqpSolverImpl::RestorationOutcome
@@ -7171,6 +7433,58 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // (which latched this driver through the forwarder) relabels nothing, so no
     // best is returned either (the exits read `token_exit` first), exactly as
     // the same answer on this driver's own token-stopped row is a no-op.
+    // AINF-DIAG PROTOTYPE: refuse a first-order certificate at a point that is not a local
+    // minimizer of the violation (ainf_negative_curvature_escape), restarting the phase from
+    // the lower-violation point the refutation found. At most three refutations per entry.
+    std::optional<RestorationModel> ainf_restart;
+    for (int ainf_escapes = 0; ainf_escapes < 3 && rs.status == SolveStatus::kOptimal &&
+                               !st.interrupted && std::getenv("HVEN_AINF_OFF") == nullptr;
+         ++ainf_escapes) {
+        const Vec xa = phase_wrapper->original_x(rs.x);
+        const Vec za = rs.z.size() >= resto_base.n() ? Vec(rs.z.head(resto_base.n())) : Vec();
+        if (!xa.allFinite() || za.size() != resto_base.n() ||
+            detail::engine_rows(rs).lambda_e.size() != resto_base.me() ||
+            detail::engine_rows(rs).lambda_i.size() != resto_base.mi()) {
+            break;
+        }
+        if (!(ainf_violation(resto_base, xa) > 2.0 * opts_.common.feasibility_tol)) {
+            break;
+        }
+        const AinfEscape esc = ainf_negative_curvature_escape(
+            resto_base, xa, detail::engine_rows(rs).lambda_e, detail::engine_rows(rs).lambda_i, za,
+            resto_base.lower(), resto_base.upper(), opts_.common.feasibility_tol);
+        if (std::getenv("HVEN_AINF_DIAG") != nullptr) {
+            std::fprintf(stderr, "AINF escape test: h0=%.6g found=%d h1=%.6g curv=%.3g cone=%ld\n",
+                         esc.h0, esc.found ? 1 : 0, esc.h1, esc.curvature,
+                         static_cast<long>(esc.cone_dim));
+        }
+        if (!esc.found) {
+            break;
+        }
+        ++st.out.counters.restoration_curvature_switches; // AINF: reused as an escape tally
+        const int used = static_cast<int>(st.out.counters.restoration_iters - (spent - iter - 1));
+        const int left = static_cast<int>(st.eff_max_iter - spent) - used;
+        if (left <= 0) {
+            break;
+        }
+        NlpEval ev_esc;
+        try {
+            ev_esc = eval_nlp(resto_base, esc.x);
+        } catch (const EvaluationError &e) {
+            note_evaluation_error(st.out.evaluation_errors, e.what());
+            break;
+        }
+        ++st.out.counters.evals_full;
+        if (!ev_esc.all_finite || !jacobian_values_finite(ev_esc)) {
+            break;
+        }
+        ainf_restart.reset();
+        ainf_restart.emplace(resto_base, esc.x, ev_esc, st.x, opts_.advanced.restoration_proximity,
+                             false, bridge.infinite_bound());
+        rs = run_phase(*ainf_restart, left, false);
+        fold_phase(rs, *ainf_restart);
+        phase_wrapper = &*ainf_restart;
+    }
     if (rs.status == SolveStatus::kInterrupted &&
         (!st.interrupted || sub_reason == StopReason::kStopRequested)) {
         st.interrupted = true;
@@ -8741,8 +9055,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             drop_row_coordinate_carries(st);
         }
         if (refresh.inconsistent) {
-            push_history(mj.row);
-            return MajorOutcome::kFinishInconsistentEqualities;
+            // AINF-DIAG PROTOTYPE: two-iterate evidence is not a certificate. Hand every row
+            // back to the QPs; the elastic ladder and the restoration certificate decide.
+            if (std::getenv("HVEN_AINF_OFF") != nullptr) {
+                push_history(mj.row);
+                return MajorOutcome::kFinishInconsistentEqualities;
+            }
+            hand_off_equality_basis(st.eqb, st.out.equality_basis, seam.me());
+            drop_row_coordinate_carries(st);
         }
     }
     // THE CURVATURE SOURCE (M7 QN stage 3): every subproblem build below is the model's
