@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Rehearsal of I-2 legs/preflight_leg.sh at its kit-leg blob (DECLARATION-QPD-EXEC M-9, M-7, M-5, M-14; DECLARATION-QPD D-13
+# Rehearsal of I-2 legs/preflight_leg.sh at its kit-leg blob (run 2: run 1's prem-dup input was vacuous -- grep refuses to append
+# a file to itself -- so the duplicate is now written through a temp file and checked by a precondition) (DECLARATION-QPD-EXEC M-9, M-7, M-5, M-14; DECLARATION-QPD D-13
 # column T: 14(i)(ii), 16, 35(f); M-7's preflight cases absent / config sha edited / kit tree edited / extra field; the premise
 # fix; RUNNER-NLP5).  preflight checks commit state, so every case is a mutation COMMITTED in a throwaway detached worktree of
 # hven at BASE (D-13 durable-input rule; never pushed; removed at the end).  Mutation cases (guard removed) are marked MUT:
@@ -114,7 +115,8 @@ d=$(wtfrom prem-del "$POS"); sed -i '/^P14\t/d' "$d/legs/PREMISES-RESOLVED.txt";
 case_ 35f 1 - "^FAIL PREMISE P14: 0 lines" "$d" H5
 d=$(wtfrom prem-br "$POS"); sed -i -E 's/^(P13\tRESOLVED\t)branch=\(a\)/\1branch=(b)/' "$d/legs/PREMISES-RESOLVED.txt"; pre prem-br "grep -qP '^P13\tRESOLVED\tbranch=\(b\)' $d/legs/PREMISES-RESOLVED.txt"; commit "$d" >/dev/null
 case_ prem-branch 1 - "^FAIL PREMISE P13 resolved in 'branch=\(b\)" "$d" H5
-d=$(wtfrom prem-dup "$POS"); grep -P '^P14\t' "$d/legs/PREMISES-RESOLVED.txt" >> "$d/legs/PREMISES-RESOLVED.txt"; commit "$d" >/dev/null
+d=$(wtfrom prem-dup "$POS"); pr="$d/legs/PREMISES-RESOLVED.txt"; { cat "$pr"; grep -P '^P14\t' "$pr"; } > "$pr.n" && mv "$pr.n" "$pr"
+pre prem-dup-two "[ \$(grep -cP '^P14\t' $pr) = 2 ]"; commit "$d" >/dev/null
 case_ prem-dup 1 - "^FAIL PREMISE P14: 2 lines" "$d" H5
 
 # ---- 14: (i) preflight altered (R-SELF rc 2); (ii) holdout_check.py's kit-leg line removed (rc 1)
