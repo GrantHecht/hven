@@ -131,7 +131,12 @@
 #              BINARIES, the corpus harness, DECODED, I-26 over the planned names, P4/P13/P14/P18-corpus, MODE, FREEZE via
 #              legs/freeze_check.py (M-7, rc 2 FREEZE), RUNNER-NLP5 via `hvb read` for G6/NUL/STAB (M-5, rc 2 RUNNER)); kit legs are
 #              scoped to their declared legs (M-3 map).  H5R and LANE-NLP5 have no table at this blob (not in this line: rc 2 R-SELF).  Rehearsal:
-#              legs/rehearsal/preflight_x/ (PENDING until its log is committed and listed here)
+#              legs/rehearsal/preflight_x/run_pfx.sh, log run_pfx.log (sha256 4b2299ff9537cc3c45e7f7414a42b4af2bbc08269f21cadc5d9719624b5f10bd): REHEARSAL I-2 kit-leg cases=29 fails=0 rc=0
+#              (run 1, run_pfx-run1.log: 28/29, the prem-dup input was vacuous, a rehearsal bug); mutation cases: FREEZE call removed -> real
+#              tree H5 rc 0 (guarded rc 2 FREEZE); RUNNER check removed -> G6 rc 0 (guarded rc 2 RUNNER); premise fix reverted -> UNRESOLVED
+#              P18-corpus passes rc 0 (guarded rc 1) -- CLEARED.  Not rehearsed (deferred): the RUNNER positive path (needs H5 and H5R in the
+#              store); 29 (an arm entry missing from the store's BINARIES.json: the store is never edited); 36(a) through the plan (the kit's
+#              corpora are read-only; I-26's own 36(a) is in run_kit_legs.log)
 #   KIT-LEGS (M-9) | I-26 HOLDOUT check       | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={H5,G6,E-R,E-A,N0,STAB,COMP} | the R-SELF-REH
 #              blob, unchanged, scoped to the kit legs' declared legs (called by the kit-leg table); rehearsal legs/rehearsal/holdout/run_kit_legs.sh
 #              (one run per leg; log run_kit_legs.log)
