@@ -1,0 +1,22 @@
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T00:47:55Z argv=verify --corpora-dir docs/notes/data/2026-11-m8-qpd/legs/p18c/corpora --leg P18C docs/notes/data/2026-11-m8-qpd/legs/p18c/round.toml
+UNGOVERNED this read is not governed evidence (relaxation ungoverned-kit)
+UNFROZEN the round has no FREEZE.json
+STEP S1 SELF ok
+STEP S2 ROOT ok
+STEP S3 MANIFEST ok
+STEP S4 NAMES ok
+STEP S5 PIN ok
+STEP S6 PROV ok
+STEP S7 PROTO ok
+STEP S8 SCHEMA ok
+STEP S9 PARSE ok
+STEP S10 REL-RES ok
+ERRCOUNT QB P18C-LAKES rows=1 walled=1 error_outcome=0 void=0 exception=0 harness_error=0
+STEP S11 ERR ok
+STEP S12 REL-CNT ok
+STEP S13 MODE ok
+STEP S14 CLASSIFY ok
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+RESULT verify rc=0
