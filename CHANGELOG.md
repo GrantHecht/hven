@@ -70,33 +70,48 @@ programs are the reference for the new surface, and the full rename table is
   affine row whose support stands at `x_i = 0` is no longer "negligible". Re-derived pin:
   `EqualityRowNegligible.TheVerdictIsRowAndColumnScaleInvariant` becomes
   `...TheVerdictIsRowScaleInvariant` (the floor is not column-scale invariant by design).
-- **A certificate of local infeasibility is checked to second order (design v2).** Before: a
+- **A certificate of local infeasibility is checked to second order (design v3).** Before: a
   `kOptimal` restoration sub-solve at a point that still violated the constraints was certified
   `kInfeasible` on first-order stationarity alone, also at saddles and maxima of the violation
   (FLETCHER, LOOTSMA, HS88, HS92). After: at that event only, AFTER the existing first-order
   certificate gate, the point is checked (`detail/sqp/globalization/second_order_certificate.h`;
-  `docs/notes/2026-12-ainf-second-order-certificate.md`). A refutation needs a confirmed LOCAL
-  decrease of the true violation (the multiplier-free composite second derivative along a critical
-  line, from one Jacobian difference, confirmed by three shrinking probes); the phase then restarts
-  from the lower point (`SqpAdvancedOptions::max_restoration_escapes`, default 3 per entry). A pass
-  needs an exhaustive search (n <= 105: rank-revealing SVD, explicit reduced operator, full
-  eigen-decomposition, every face; larger: a clean inertia proof). Otherwise the result is LIMITED:
-  still certified, to first order, and it says so. New `SolveResult::infeasibility_second_order`
-  (`SecondOrderCheckState`: `not_run`/`passed`/`limited`/`refuted`); new
-  `StopReason::kRestorationSecondOrderRefuted` (`restoration_second_order_refuted`): a point refuted
-  with no escape left ends `kInfeasible` UNCERTIFIED with this reason (kNone stays the certified
-  verdict's); certified messages now say "passed the second-order check" or "certified to first
-  order". A work, time or stop limit inside the check ends the solve with that limit, never a
-  verdict. Every LAPACK decomposition and factorization the check performs is in `factorizations`
-  and counts against `max_factorizations`; `common.threads` applies to them. New public helper
-  `hven/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries added). New
-  counters `SqpCounters::restoration_second_order_{checks, passed, limited, escapes, refuted_stops,
-  limit_stops, factorizations, jacobian_evals}` (appended; `kSqpCountersFieldCount` 131 -> 139,
-  `sizeof(SqpCounters)` 1568 -> 1632), new `MessageKind::kRestorationSecondOrder`
+  `docs/notes/2026-12-ainf-second-order-certificate.md`, section 13 for v3). The decision is the
+  multiplier-free composite second derivative of the violation along a critical line, and what an
+  outcome claims depends on the second derivatives. EXACT: the curvatures come from the model's
+  Hessian (the violated rows' sum in one evaluation, each kink row in its own, objective weight 0,
+  at most 106 per check), so a negative reading proves the point is not a local minimizer; three
+  shrinking probes of the true violation guard against evaluation noise only. DIFFERENCED
+  (quasi-Newton): the curvatures come from one Jacobian difference and three shrinking probes must
+  agree with them; what is verified is exactly that a strictly lower-violation point exists within
+  the local radius of the point, confirmed at three shrinking scales -- nothing about local
+  minimality. Either way the phase then restarts from the lower point (an escape;
+  `SqpAdvancedOptions::max_restoration_escapes`, default 3 per entry). A PASS needs exact second
+  derivatives and an exhaustive search, and holds to the stated tolerance: n <= 105, every face
+  fully eigen-decomposed, no reduced eigenvalue below the eigen-solver's backward error; larger, a
+  clean inertia read, no reduced eigenvalue below `-1e-6 max|H_ij|`. Differenced mode never passes:
+  a search that finds nothing is LIMITED ("no negative curvature was found at the differencing
+  resolution"). Otherwise the result is LIMITED: still certified, to first order, and it says so.
+  New `SolveResult::infeasibility_second_order` (`SecondOrderCheckState`:
+  `not_run`/`passed`/`limited`/`refuted`); new `StopReason::kRestorationSecondOrderRefuted`
+  (`restoration_second_order_refuted`): a lower point no escape went to (escape or iteration budget
+  spent, or the point could not be evaluated -- the message says which) ends `kInfeasible`
+  UNCERTIFIED with this reason (kNone stays the certified verdict's); certified messages now say
+  "passed the second-order check" or "certified to first order". Limits are honoured before every
+  operation of the check: one arriving inside it ends the solve with that limit, never a verdict
+  (one arriving during the operation that completes a verdict leaves the verdict standing); a stop,
+  deadline or exhausted factorization budget already in force when the check starts makes it do no
+  work and return LIMITED. Every LAPACK decomposition and factorization the check performs is in
+  `factorizations` and counts against `max_factorizations`; `common.threads` applies to them. New
+  public helper `hven/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries
+  added). New counters `SqpCounters::restoration_second_order_{checks, passed, limited, escapes,
+  refuted_stops, limit_stops, factorizations, jacobian_evals}` (appended; `kSqpCountersFieldCount`
+  131 -> 139, `sizeof(SqpCounters)` 1568 -> 1632), new `MessageKind::kRestorationSecondOrder`
   (`restoration_second_order`; 18 kinds), new `SqpTiming::restoration_second_order_seconds`;
   `sizeof(SqpOptions)` 768 -> 776. A solve that never reaches a certification event is unchanged,
   counter for counter. HS88 and MSS1 under the `sqp-ssn` label are no longer falsely certified but
-  still do not solve (unresolved). The large tier's behaviour on macOS/Accelerate is UNOBSERVED.
+  still do not solve (unresolved). LEWISPOL under `sqp-qn` stays certified infeasible, now LIMITED
+  (it passed under v2's differenced dense tier, which v3 no longer allows). The large tier's
+  behaviour on macOS/Accelerate is UNOBSERVED.
 
 ## Unreleased — M8 TR-S1 (the trace prints what the tolerances test)
 

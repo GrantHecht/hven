@@ -244,11 +244,17 @@ one of those three therefore cannot silently miss the trace.
   walk and contributes 0 to both. QpCounters::`dual_regularization_decreases` is
   identically 0 since QPC (the rung it counted was replaced).
 
-  **THE SECOND-ORDER CERTIFICATE GROUP IS NOT FOLDED** (ainf-fix design v2). The eight
+  **THE SECOND-ORDER CERTIFICATE GROUP IS NOT FOLDED** (ainf-fix design v3). The eight
   `restoration_second_order_*` counters are counted by the parent at the would-be
   certification event of a restoration entry (a kOptimal sub-solve that claims, past the
   first-order certificate gate) and only there; the restoration sub-solve never runs the
   check. `checks` = `passed` + `limited` + `escapes` + `refuted_stops` + `limit_stops`.
+  `passed` occurs under exact second derivatives only (differenced mode never passes).
+  `limited` includes a check that met a stop, deadline or exhausted factorization budget
+  already in force at its entry and therefore did no work; `limit_stops` counts limits that
+  arrived inside a check and ended the solve. Under exact second derivatives the check's
+  decision curvatures are model Hessian evaluations (in `eval_hess_calls`) and
+  `jacobian_evals` is 0.
   `factorizations` is a BREAKDOWN: every LAPACK decomposition and hven::linear
   factorization the check performs is also in `factorizations` and counts against
   `max_factorizations`. `jacobian_evals` are its Jacobian-only evaluations (directional
