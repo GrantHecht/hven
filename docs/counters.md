@@ -244,6 +244,18 @@ one of those three therefore cannot silently miss the trace.
   walk and contributes 0 to both. QpCounters::`dual_regularization_decreases` is
   identically 0 since QPC (the rung it counted was replaced).
 
+  **THE SECOND-ORDER CERTIFICATE GROUP IS NOT FOLDED** (ainf-fix). The seven
+  `restoration_second_order_*` counters are counted by the parent at the would-be
+  certification event of a restoration entry (a kOptimal sub-solve that claims and does
+  not resume) and only there; the restoration sub-solve never runs the check. `checks`
+  = `escapes` + `uncertified` + `no_decrease` + `inconclusive` + the passes.
+  `factorizations` and `hv_products` are the check's own cost, NOT in `factorizations`;
+  under kLbfgsDamped each product is one Jacobian-only evaluation, charged to no row-query
+  counter. Its other model evaluations are charged to `evals_full` (rows and Jacobians at
+  the point; the evaluation at an escape point), `evals_values` (the line search) and
+  `eval_hess_calls`, so every row query is still counted exactly once. A solve that never
+  reaches the event reads 0 in all seven and is otherwise unchanged.
+
   **THE FAILED-SUBPROBLEM STEP GROUP FOLDS WHOLE** (M7 W2 R2).
   `qp_failure_steps_judged`, `qp_failure_steps_accepted` and
   `nonfinite_subproblems` count work and events of the sub-solve's own majors, on

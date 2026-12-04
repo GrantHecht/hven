@@ -451,6 +451,23 @@ struct SqpAdvancedOptions {
     /// Algorithm 2).
     Index max_restoration_entries = 10;
 
+    /// Second-order ESCAPES allowed per restoration entry (ainf-fix, ruling C783). Default 3;
+    /// must be >= 0.
+    ///
+    /// A kOptimal restoration sub-solve at a point that still violates the constraints is
+    /// first-order evidence of local infeasibility only. Before it is certified the point
+    /// must pass the second-order necessary condition of the feasibility problem on its
+    /// critical cone (detail/sqp/globalization/second_order_certificate.h): where the
+    /// restoration Lagrangian has curvature below a scaled negative threshold on the cone
+    /// AND the true violation actually decreases along that direction close to the point,
+    /// the certificate is refused and the phase restarts from the lower-violation point
+    /// found -- an ESCAPE. The check runs only at that certification event, so a solve that
+    /// never reaches one is untouched. Once an entry has escaped this many times a further
+    /// refuted point ends the solve kInfeasible UNCERTIFIED (never certified); 0 therefore
+    /// keeps the check and never escapes. Together with `max_restoration_entries` this
+    /// bounds the escapes of one solve by their product.
+    Index max_restoration_escapes = 3;
+
     /// The trust-region growth rule. Default kRatio.
     SqpTrustRegionGrowth trust_region_growth = SqpTrustRegionGrowth::kRatio;
 

@@ -326,6 +326,7 @@ tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 100
       . qp.mode walk optimal at dispatch, 2 iterations
     2 R  9.8698851e-01 0.00e+00 1.30e-02 0.00e+00 1.30e-02 2.00e-01 1.30e-02     2    1 H
     3 R  1.0000000e+00 0.00e+00 0.00e+00 0.00e+00        - 2.00e-01 0.00e+00     -    - -
+      - restoration second-order check: passed (h 1.000e+00; face 2)
       ! restoration exited at iter 40: locally_infeasible, h 1.0e+00, threshold 1.0e-06
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
    40 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00        - 7.63e-06 1.00e+00     2    0 Q dn

@@ -259,6 +259,11 @@ enum class MessageKind {
     kScaledConvergenceRefused = 15,
     /// A stop was honoured at an iteration: `s` callback|token, `iter` the row.
     kStopAtIteration = 16,
+    /// (SQP) The restoration certificate's second-order check ran at a would-be certificate of
+    /// infeasibility: `s` passed|no_decrease|inconclusive|escaped|refuted, `a` the violation h
+    /// at the point, `b` h at the lower point found (escaped|refuted), `k` the dimension of the
+    /// last face examined. A notice unless refuted (escaped, or refuted past the escape budget).
+    kRestorationSecondOrder = 17,
 };
 
 /// @brief The last non-Success factorization status the interior-point engine

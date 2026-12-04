@@ -827,4 +827,6 @@ verbatim from `src/CMakeLists.txt`. The current value and the tripwire's purpose
 # 62-64 as of M8 AP-4 G1 (the three option-enum-name TUs): switch tables run once per dump, NOT PCH
 # sources, on the same unmeasured-default footing (recorded here by the PF-4/AP-4 integration).
 # 65 as of M8 AP-4 G2 (the options-reference TU): runs once per reference, NOT a PCH source.
+# 66 as of ainf-fix (sqp/globalization/second_order_certificate.cpp, the restoration certificate's
+# second-order check): runs only at a would-be certificate of infeasibility, NOT a PCH source.
 ```

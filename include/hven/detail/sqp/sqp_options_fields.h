@@ -101,6 +101,8 @@
     X(restoration_curvature, r_any(), "The curvature the restoration phase's QPs carry.")          \
     X(max_restoration_entries, r_ge(0.0),                                                          \
       "Restoration entries allowed per solve. 0 refuses restoration.")                             \
+    X(max_restoration_escapes, r_ge(0.0),                                                          \
+      "Second-order escapes from a refuted restoration certificate allowed per entry.")            \
     X(trust_region_growth, r_any(),                                                                \
       "When an accepted step earns the trust-region radius a larger value.")                       \
     X(ssn_farkas_residual_tol, r_open(0.0, 1.0),                                                   \

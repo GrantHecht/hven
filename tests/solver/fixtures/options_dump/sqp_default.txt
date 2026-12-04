@@ -94,6 +94,7 @@ advanced.lbfgs_nonlinear_only = false
 advanced.max_lbfgs_full_memory_dimension = 400
 advanced.restoration_curvature = kModelThenRegularized
 advanced.max_restoration_entries = 10
+advanced.max_restoration_escapes = 3
 advanced.trust_region_growth = kRatio
 advanced.ssn_farkas_residual_tol = 1e-06
 advanced.ssn_uncertain_tol = 0.1

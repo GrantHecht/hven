@@ -194,6 +194,7 @@ The research tier (`advanced.`, including `advanced.ipqp.`): these fields may ch
 | `advanced.max_lbfgs_full_memory_dimension` | `Index` | `400` | >= 0 | Under kLbfgsDamped, a full-memory damped BFGS replaces the L-BFGS window at or below this dimension. 0 is never. |
 | `advanced.restoration_curvature` | `SqpRestorationCurvature` | `kModelThenRegularized` | one of kModel, kRegularized, kModelThenRegularized | The curvature the restoration phase's QPs carry. |
 | `advanced.max_restoration_entries` | `Index` | `10` | >= 0 | Restoration entries allowed per solve. 0 refuses restoration. |
+| `advanced.max_restoration_escapes` | `Index` | `3` | >= 0 | Second-order escapes from a refuted restoration certificate allowed per entry. |
 | `advanced.trust_region_growth` | `SqpTrustRegionGrowth` | `kRatio` | one of kRatio, kRatioOrFeasibilityStep, kAnyAccepted | When an accepted step earns the trust-region radius a larger value. |
 | `advanced.ssn_farkas_residual_tol` | `double` | `1e-06` | (0, 1) | SSN Farkas certificate's relative-residual threshold (kFarkasGated only). |
 | `advanced.ssn_uncertain_tol` | `double` | `0.1` | [0, 1) | SSN uncertain-set entering threshold on \|alpha - beta\|. 0 disables the set. |

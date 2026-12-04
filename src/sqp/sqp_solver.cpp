@@ -46,6 +46,7 @@
 #include <hven/detail/sqp/column_scaling.h>
 #include <hven/detail/sqp/equality_basis.h>
 #include <hven/detail/sqp/equality_basis_testing.h>
+#include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/warmstart/crossover.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
@@ -7168,6 +7169,180 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             }
         }
     }
+    // THE PHASE'S READING: its prices over every model row (zero on the rows it did not
+    // carry, so J^T lambda and the certificate below are the phase's own), the restored point,
+    // its evaluation and its KKT measurement. Taken once per phase run.
+    struct PhaseReading {
+        Vec lambda_e;
+        Vec x;
+        NlpEval ev;
+        SqpKkt kkt;
+    };
+    const auto read_phase = [&] {
+        PhaseReading r;
+        r.lambda_e = detail::engine_rows(rs).lambda_e;
+        if (resto_rows && detail::engine_rows(rs).lambda_e.size() == resto_rows->me()) {
+            r.lambda_e = Vec::Zero(seam.me());
+            for (std::size_t k = 0; k < st.eqb.basis.retained().size(); ++k) {
+                r.lambda_e(st.eqb.basis.retained()[k]) =
+                    detail::engine_rows(rs).lambda_e(static_cast<Index>(k));
+            }
+        }
+        r.x = phase_wrapper->original_x(rs.x);
+        r.ev = r.x.allFinite() ? trial_full(seam, r.x, r.lambda_e, detail::engine_rows(rs).lambda_i,
+                                            st.out.evaluation_errors)
+                               : NlpEval{};
+        if (r.x.allFinite()) {
+            ++st.out.counters.evals_full;
+        }
+        r.kkt = r.x.allFinite()
+                    ? evaluate_kkt(seam, r.ev, r.x, r.lambda_e, detail::engine_rows(rs).lambda_i,
+                                   opts_.common.feasibility_tol)
+                    : SqpKkt{};
+        return r;
+    };
+    // A kOptimal SUB-SOLVE CLAIMS INFEASIBILITY ONLY BEYOND 2 * feas_tol (QC-1; the CERT-1
+    // arm of the switch below has the argument), and ON THE ROWS THE PHASE PRICED (RF-1 F-2):
+    // on a solve whose equality basis reduced the rows the phase restores the retained rows
+    // only (E1-R), so a violation left on a DROPPED row is one its multipliers never priced --
+    // the phase converges once the retained rows are feasible, wherever the dropped rows stand.
+    // YORKNET 054: kkt_r.feasibility 8.7e-6 on two dropped rows whose gradients had left the
+    // retained rows' span (the split was stale), the retained rows at 1.8e-10, and the
+    // linearized h fell by 100% within a 1e-2 step: certified on a feasible problem. The
+    // claim's measure is the convergence test's with the dropped rows left out; without a
+    // reduced basis it is `kkt.feasibility` itself.
+    const auto priced_feasibility_of = [&](const Vec &lambda_e, const Vec &x, const NlpEval &ev,
+                                           const SqpKkt &kkt) {
+        if (!resto_rows) {
+            return kkt.feasibility;
+        }
+        NlpEval ev_priced = ev;
+        Vec retained_ce = Vec::Zero(ev_priced.ce.size());
+        for (const Index i : st.eqb.basis.retained()) {
+            retained_ce(i) = ev_priced.ce(i);
+        }
+        ev_priced.ce = std::move(retained_ce);
+        return evaluate_kkt(seam, ev_priced, x, lambda_e, detail::engine_rows(rs).lambda_i,
+                            opts_.common.feasibility_tol)
+            .feasibility;
+    };
+
+    // THE SECOND-ORDER CERTIFICATE (ainf-fix, ruling C783;
+    // detail/sqp/globalization/second_order_certificate.h, whose note is the argument). A
+    // certified kInfeasible asserts a local MINIMIZER of the violation h; the sub-solve's
+    // kOptimal is first-order evidence only (FLETCHER, LOOTSMA, HS88, HS92 were certified at
+    // saddles and maxima of h). So at the certification event -- a kOptimal phase that claims
+    // (the CERT-1 test below) and does not resume, with no stop latched -- and there only, the
+    // point must pass the second-order necessary condition on the critical cone: negative
+    // curvature of the restoration Lagrangian there AND a realised decrease of the true h
+    // close to the point refute it. A refuted point is never certified: the phase restarts
+    // from the lower point the check found (an ESCAPE), at most
+    // `advanced.max_restoration_escapes` times per entry; past that the exit is kInfeasible
+    // UNCERTIFIED. Every other exit, and every solve that never reaches the event, is
+    // untouched -- not one counter or evaluation moves.
+    PhaseReading reading = read_phase();
+    std::optional<RestorationModel> escape_restart;
+    Index escapes_this_entry = 0;
+    bool second_order_refuted = false;
+    while (rs.status == SolveStatus::kOptimal && !st.interrupted && reading.x.allFinite() &&
+           reading.kkt.finite && !(reading.kkt.feasibility <= opts_.common.feasibility_tol) &&
+           priced_feasibility_of(reading.lambda_e, reading.x, reading.ev, reading.kkt) >
+               kCertificateViolationMargin * opts_.common.feasibility_tol) {
+        detail::SecondOrderCheckInput check;
+        check.model = &resto_base;
+        check.x = reading.x;
+        check.lambda_e = detail::engine_rows(rs).lambda_e;
+        check.lambda_i = detail::engine_rows(rs).lambda_i;
+        check.z = phase_wrapper->original_x(rs.z);
+        check.feas_tol = opts_.common.feasibility_tol;
+        check.exact_hessian =
+            opts_.hessian_mode == SqpHessianMode::kExact && resto_base.has_hessian();
+        // The rows and Jacobians the reading already holds, on the phase's own rows and in
+        // the caller's units the phase ran in: no evaluation is spent on them.
+        NlpEval at_x = reading.ev;
+        seam.to_caller_scale(at_x);
+        if (resto_rows) {
+            at_x.ce = resto_rows->restrict(at_x.ce);
+            at_x.Je = resto_rows->restrict(at_x.Je);
+        }
+        check.at_x = &at_x;
+        const auto check_start = std::chrono::steady_clock::now();
+        const detail::SecondOrderCheckResult so = detail::check_restoration_second_order(check);
+        st.out.timing.restoration_second_order_seconds +=
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start).count();
+        SqpCounters &c = st.out.counters;
+        ++c.restoration_second_order_checks;
+        c.restoration_second_order_factorizations += so.factorizations;
+        c.restoration_second_order_hv_products += so.hv_products;
+        c.evals_full += so.full_evals;
+        c.evals_values += so.value_evals;
+        c.eval_hess_calls += so.hessian_evals;
+        const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
+        const bool escape = so.verdict == detail::SecondOrderVerdict::kEscape;
+        const bool can_escape =
+            escape && escapes_this_entry < opts_.advanced.max_restoration_escapes && left > 0;
+        NlpEval ev_escape;
+        bool escape_evaluated = false;
+        if (can_escape) {
+            try {
+                ev_escape = eval_nlp(resto_base, so.x_escape);
+                escape_evaluated = ev_escape.all_finite && jacobian_values_finite(ev_escape);
+            } catch (const EvaluationError &e) {
+                note_evaluation_error(st.out.evaluation_errors, e.what());
+            }
+            ++c.evals_full;
+        }
+        const char *verdict_s = "passed";
+        switch (so.verdict) {
+        case detail::SecondOrderVerdict::kPasses:
+            break;
+        case detail::SecondOrderVerdict::kNoDecrease:
+            ++c.restoration_second_order_no_decrease;
+            verdict_s = "no_decrease";
+            break;
+        case detail::SecondOrderVerdict::kInconclusive:
+            ++c.restoration_second_order_inconclusive;
+            verdict_s = "inconclusive";
+            break;
+        case detail::SecondOrderVerdict::kEscape:
+            if (escape_evaluated) {
+                ++c.restoration_second_order_escapes;
+                verdict_s = "escaped";
+            } else {
+                ++c.restoration_second_order_uncertified;
+                verdict_s = "refuted";
+            }
+            break;
+        }
+        emit_message([&] {
+            MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationSecondOrder, iter);
+            m.s = verdict_s;
+            m.a = so.h0;
+            if (escape) {
+                m.b = so.h_escape;
+            }
+            m.k = so.face_dim;
+            m.severity = escape ? MessageSeverity::kWarning : MessageSeverity::kNotice;
+            return m;
+        });
+        if (!escape) {
+            break;
+        }
+        if (!escape_evaluated) {
+            second_order_refuted = true;
+            break;
+        }
+        ++escapes_this_entry;
+        escape_restart.reset();
+        escape_restart.emplace(resto_base, so.x_escape, ev_escape, st.x,
+                               opts_.advanced.restoration_proximity,
+                               phase_wrapper->regularized_curvature(), bridge.infinite_bound());
+        phase_wrapper = &*escape_restart;
+        rs = run_phase(*escape_restart, left, false);
+        fold_phase(rs, *escape_restart);
+        reading = read_phase();
+    }
+
     // A STOP CUT THE PHASE SHORT (M8 AP-5 G2): the sub-solve itself ended
     // kInterrupted, from a callback's kStop forwarded into it or from the forwarded
     // token (an interrupt with no callback latch is the token's). This solve then
@@ -7205,29 +7380,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.stopped_in_recovery = true;
         st.out.returned_pre_restoration_point = true;
     };
-    // The phase's equality multipliers over every model row: zero on the rows it
-    // did not carry, so J^T lambda (and the certificate below) is the phase's own.
-    Vec rs_lambda_e = detail::engine_rows(rs).lambda_e;
-    if (resto_rows && detail::engine_rows(rs).lambda_e.size() == resto_rows->me()) {
-        rs_lambda_e = Vec::Zero(seam.me());
-        for (std::size_t k = 0; k < st.eqb.basis.retained().size(); ++k) {
-            rs_lambda_e(st.eqb.basis.retained()[k]) =
-                detail::engine_rows(rs).lambda_e(static_cast<Index>(k));
-        }
-    }
-
-    const Vec x_r = phase_wrapper->original_x(rs.x);
-    NlpEval ev_r = x_r.allFinite()
-                       ? trial_full(seam, x_r, rs_lambda_e, detail::engine_rows(rs).lambda_i,
-                                    st.out.evaluation_errors)
-                       : NlpEval{};
-    if (x_r.allFinite()) {
-        ++st.out.counters.evals_full;
-    }
-    const SqpKkt kkt_r = x_r.allFinite() ? evaluate_kkt(seam, ev_r, x_r, rs_lambda_e,
-                                                        detail::engine_rows(rs).lambda_i,
-                                                        opts_.common.feasibility_tol)
-                                         : SqpKkt{};
+    Vec rs_lambda_e = std::move(reading.lambda_e);
+    const Vec x_r = std::move(reading.x);
+    NlpEval ev_r = std::move(reading.ev);
+    const SqpKkt kkt_r = std::move(reading.kkt);
     if (!x_r.allFinite() || !kkt_r.finite) {
         // The restoration walked somewhere the main model cannot
         // be measured. The iterate is NOT moved there -- the
@@ -7276,31 +7432,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // its own exit. The box must hold as it does for the feasible resume.
     const double box_r = box_violation_l1(x_r, seam.lower(), seam.upper());
     const bool feasible_resume = kkt_r.feasibility <= opts_.common.feasibility_tol;
-    // A kOptimal SUB-SOLVE CLAIMS INFEASIBILITY ONLY BEYOND 2 * feas_tol (QC-1; the CERT-1
-    // arm of the switch below has the argument). Read here too, so "certifies nothing" means
-    // one thing in both places.
-    //
-    // AND ON THE ROWS THE PHASE PRICED (RF-1 F-2): on a solve whose equality basis reduced the
-    // rows the phase restores the retained rows only (E1-R), so a violation left on a DROPPED row
-    // is one its multipliers never priced -- the phase converges once the retained rows are
-    // feasible, wherever the dropped rows stand. YORKNET 054: kkt_r.feasibility 8.7e-6 on two
-    // dropped rows whose gradients had left the retained rows' span (the split was stale), the
-    // retained rows at 1.8e-10, and the linearized h fell by 100% within a 1e-2 step: certified on
-    // a feasible problem. The claim's measure is the convergence test's with the dropped rows
-    // left out; without a reduced basis it is `kkt_r.feasibility` itself.
-    double priced_feasibility = kkt_r.feasibility;
-    if (resto_rows) {
-        NlpEval ev_priced = ev_r;
-        Vec retained_ce = Vec::Zero(ev_priced.ce.size());
-        for (const Index i : st.eqb.basis.retained()) {
-            retained_ce(i) = ev_priced.ce(i);
-        }
-        ev_priced.ce = std::move(retained_ce);
-        priced_feasibility =
-            evaluate_kkt(seam, ev_priced, x_r, rs_lambda_e, detail::engine_rows(rs).lambda_i,
-                         opts_.common.feasibility_tol)
-                .feasibility;
-    }
+    // The claim's measure (priced_feasibility_of, above). Read here too, so "certifies nothing"
+    // means one thing in both places.
+    const double priced_feasibility = priced_feasibility_of(rs_lambda_e, x_r, ev_r, kkt_r);
     const bool optimal_claims =
         priced_feasibility > kCertificateViolationMargin * opts_.common.feasibility_tol;
     const bool reduction_resume =
@@ -7511,13 +7645,17 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.status = SolveStatus::kInfeasible;
         st.resto.reason = StopReason::kNone;
         st.resto.detail.clear();
-        st.out.infeasibility_certified = feasibility_subsolve_certifies(
-            opts_.advanced.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
-            detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
-                NlpEval certificate_ev = ev_r;
-                seam.to_caller_scale(certificate_ev);
-                return certificate_ev;
-            });
+        // A point the second-order check refuted, past the entry's escape budget, is never
+        // certified (ainf-fix): the verdict stays kInfeasible, uncertified.
+        st.out.infeasibility_certified =
+            !second_order_refuted &&
+            feasibility_subsolve_certifies(
+                opts_.advanced.restoration_proximity, opts_.common.optimality_tol, rs_lambda_e,
+                detail::engine_rows(rs).lambda_i, st.resto.kkt.z, [&ev_r, &seam] {
+                    NlpEval certificate_ev = ev_r;
+                    seam.to_caller_scale(certificate_ev);
+                    return certificate_ev;
+                });
         break;
     case SolveStatus::kInfeasible:
         // No sub-solve exit spells this since L1 (its refused nested

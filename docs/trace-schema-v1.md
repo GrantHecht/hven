@@ -240,10 +240,11 @@ object (section 3.1), set on `elastic_exhausted` only.
 | `restoration_refused` | warning | SQP. `s` = `nested`/`entry_rule`/`budget`; written at both depths (a refusal inside a restoration sub-solve is `nested`) |
 | `subproblem_failure` | notice while the solve continues, warning when it ends it | SQP, both depths. `s` = `iteration_limit`/`numerical_error`/`non_finite`; `k` = the driver's run of consecutive failures once the exit was handled. Lines == `qp_maxiter_exits + qp_numerical_exits + nonfinite_subproblems` (the spec's `- nonfinite_box_projections` does not apply: the projection precedes the guard and is not in `nonfinite_subproblems`) |
 | `elastic_exhausted` | warning | SQP. `k` = rungs climbed above the first; `ladder` = the exhausted ladder's block |
-| `inconsistent_equalities` | warning | SQP, depth 0, at most once |
+| `inconsistent_equalities` | warning | SQP, depth 0, at most once: two-iterate evidence of an inconsistent redundant equality row; every row is handed back to the QPs and the solve continues (ainf-fix; it ended the solve before) |
 | `start_point_clamped` | notice | SQP, depth 0, once, first message; `k` = `start_point_clamps` |
 | `scaled_convergence_refused` | notice | SQP. `iter`; lines == `scaled_convergence_refusals` |
 | `stop_at_iteration` | notice | both engines, depth 0. `s` = `callback`/`token`, `iter` = the row the stop landed on; at most one, and one iff `stop_reason` is `callback_stop` or `stop_requested` |
+| `restoration_second_order` | warning when `s` is `escaped`/`refuted`, else notice | SQP, depth 0 (ainf-fix). One per would-be certificate of infeasibility, between its `restoration_entered` and `restoration_exited`; lines == `restoration_second_order_checks`. `s` = `passed`/`no_decrease`/`inconclusive`/`escaped`/`refuted`, `a` = the violation `h` at the point, `b` = `h` at the lower point found (`escaped`/`refuted` only), `k` = the dimension of the last critical-cone face examined |
 
 ### 3.5 Unchanged records
 

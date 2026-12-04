@@ -205,6 +205,8 @@ const char *to_string(MessageKind kind) {
         return "scaled_convergence_refused";
     case MessageKind::kStopAtIteration:
         return "stop_at_iteration";
+    case MessageKind::kRestorationSecondOrder:
+        return "restoration_second_order";
     }
     throw std::invalid_argument(
         fmt::format("to_string(MessageKind): unrecognized value ({})", static_cast<int>(kind)));

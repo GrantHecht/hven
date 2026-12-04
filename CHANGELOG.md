@@ -65,6 +65,21 @@ programs are the reference for the new surface, and the full rename table is
   produces it; the internal `MajorOutcome::kFinishInconsistentEqualities` is gone. Re-derived pins:
   `EqualityBasisModes.F2*` (x6) and `SqpSolverCertifiedFallback.E1*` now read the restoration's
   certified `kInfeasible`.
+- **A certificate of local infeasibility must pass the second-order necessary condition.** Before:
+  a `kOptimal` restoration sub-solve at a point that still violated the constraints was certified
+  `kInfeasible` on first-order stationarity alone, also at saddles and maxima of the violation
+  (FLETCHER, LOOTSMA, HS88, HS92). After: at that event only, the point is checked on the critical
+  cone of the l1 feasibility problem (`detail/sqp/globalization/second_order_certificate.h`;
+  `docs/notes/2026-12-ainf-second-order-certificate.md`): negative curvature of the restoration
+  Lagrangian there AND a realised local decrease of the violation refute it, and the phase restarts
+  from the lower point (an escape). New option `SqpAdvancedOptions::max_restoration_escapes`
+  (default 3, per restoration entry); a point refuted past it ends the solve `kInfeasible`
+  UNCERTIFIED, never certified. New counters `SqpCounters::restoration_second_order_{checks,
+  escapes, uncertified, no_decrease, inconclusive, factorizations, hv_products}` (appended;
+  `kSqpCountersFieldCount` 131 -> 138, `sizeof(SqpCounters)` 1568 -> 1624), new
+  `MessageKind::kRestorationSecondOrder` (`restoration_second_order`; 18 kinds), new
+  `SqpTiming::restoration_second_order_seconds`; `sizeof(SqpOptions)` 768 -> 776. A solve that
+  never reaches a certification event is unchanged, counter for counter.
 
 ## Unreleased — M8 TR-S1 (the trace prints what the tolerances test)
 
