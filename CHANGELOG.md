@@ -107,8 +107,8 @@ programs are the reference for the new surface, and the full rename table is
   restoration's converged terminal row is a stop in force exactly as a token requested there (the
   status is unchanged either way, converged beats stop). Every LAPACK decomposition and
   factorization the check performs is in `factorizations` and counts against
-  `max_factorizations`; `common.threads` applies to them. New public helper
-  `hven/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries added). New
+  `max_factorizations`; `common.threads` applies to them. New internal helper
+  `hven/detail/linear/dense_spectral.h` (LAPACK `dsyev` / `dgesvd`; Accelerate shim entries added). New
   counters `SqpCounters::restoration_second_order_{checks, passed, limited, escapes,
   refuted_stops, limit_stops, factorizations, jacobian_evals}` (appended; `kSqpCountersFieldCount`
   131 -> 139, `sizeof(SqpCounters)` 1568 -> 1632), new `MessageKind::kRestorationSecondOrder`

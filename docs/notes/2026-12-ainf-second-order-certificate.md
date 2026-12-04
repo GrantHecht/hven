@@ -8,7 +8,7 @@ the exact claim of each mode; where an earlier section disagrees with section 13
 governs.** Branch
 `ainf-fix`, off `m8` at b9b6fffc8. Code: `include/hven/detail/sqp/globalization/
 second_order_certificate.h` / `src/sqp/globalization/second_order_certificate.cpp` (the check),
-`include/hven/linear/dense_spectral.h` / `src/linear/dense_spectral.cpp` (LAPACK eigen and SVD),
+`include/hven/detail/linear/dense_spectral.h` / `src/linear/dense_spectral.cpp` (LAPACK eigen and SVD),
 the certification event in `SqpSolverImpl::enter_restoration` (`src/sqp/sqp_solver.cpp`), and
 `detail::equality_row_is_negligible`. Tests: `tests/sqp/test_restoration_second_order.cpp`,
 `tests/sqp/seam/test_sqp_second_order_seams.cpp`, `EqualityRowNegligible.*`.

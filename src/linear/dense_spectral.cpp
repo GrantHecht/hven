@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// dense_spectral.cpp -- hven/linear/dense_spectral.h: LAPACK dsyev and dgesvd behind two
+// dense_spectral.cpp -- hven/detail/linear/dense_spectral.h: LAPACK dsyev and dgesvd behind two
 // functions. Backend routing as dense_symmetric_factor.cpp: MKL's LAPACKE, or the Accelerate
 // shim where HVEN_USE_ACCELERATE_LAPACK is defined.
 
@@ -11,8 +11,8 @@
 
 #include <fmt/format.h>
 
+#include <hven/detail/linear/dense_spectral.h>
 #include <hven/detail/linear/thread_scope.h>
-#include <hven/linear/dense_spectral.h>
 
 #ifdef HVEN_USE_ACCELERATE_LAPACK
 #include <hven/detail/linear/lapacke_shim.h>

@@ -9,7 +9,7 @@
 ///        vectors.
 ///
 /// The thin LAPACK-backed helper the SQP restoration certificate's small-problem tier uses
-/// (detail/sqp/globalization/second_order_certificate.h): a rank-revealing decomposition of a
+/// (hven/detail/sqp/globalization/second_order_certificate.h): a rank-revealing decomposition of a
 /// few constraint rows and the spectrum of a reduced operator, at sizes up to the engine's
 /// dense threshold. Intel MKL's LAPACKE on Linux/Windows; on Apple the LAPACKE-compatible shim
 /// over Accelerate's f77 LAPACK (hven/detail/linear/lapacke_shim.h). Eigen's own
@@ -17,6 +17,9 @@
 ///
 /// No counters and no verdicts: each function reports LAPACK's info code and fills its outputs
 /// only on success; what a spectrum means is the caller's policy.
+///
+/// Internal: only the restoration certificate (src/sqp/globalization/second_order_certificate.cpp)
+/// and dense_spectral.cpp include it; no public header does.
 
 #include <hven/core/types.h>
 

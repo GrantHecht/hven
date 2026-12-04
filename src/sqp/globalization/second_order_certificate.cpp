@@ -18,8 +18,8 @@
 #include <Eigen/SparseCore>
 #include <fmt/format.h>
 
+#include <hven/detail/linear/dense_spectral.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
-#include <hven/linear/dense_spectral.h>
 #include <hven/linear/symmetric_factor.h>
 
 #ifdef HVEN_TESTING
