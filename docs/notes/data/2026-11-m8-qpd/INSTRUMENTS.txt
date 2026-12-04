@@ -299,6 +299,14 @@
 #              24f19fa29, unedited (DECLARATION-QPD I-18: frozen before any row, selftest only); run by legs/g6_run.sh gate with the
 #              corpus harness e80654847 (M-4).  Evidence: rehearse_g6-run1.log cases power-selftest (selftest ok) and pos-power
 #              (its load_rows reads a fixture view: 714 cells x 41 rows).  Listed so the kit-leg preflight can check it for G6 (C768-5).
+#   ADD1 (DECLARATION-QPD-EXEC-ADD1, DRAFT) | rows artifact packager | 2f8068c1d9592a994b55d7b8c8e11fa189677a61 legs/rows_pack.py legs={H5R,REHEARSAL-QC} |
+#              NEW: one I-25 sub-run -> the kit rows artifact source tree (<arm>/RUN.prov + member=, <arm>/ROW-MAP.txt, <arm>/rows/*.row);
+#              `hvb ingest` is run separately (the exact command is printed on its INGEST-CMD line).  Rehearsal: legs/add1/ (see
+#              legs/rehearsal/RUNCELLS-LEGS.txt).  Not checked by legs/preflight_leg.sh f0819552 (its runcells2 table's instrument
+#              list is literal in the script, line 244): adding it is a new preflight blob (ADD1 open item).
+#   ADD1 (M-11, I-ROWMAP; DRAFT) | ROW-MAP (data) | 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 legs/ROW-MAP.txt legs={H5R,REHEARSAL-QC} |
+#              derived by legs/add1/derive_rowmap.py (run legs/add1/run_derive.sh, log legs/add1/run_derive.log) from ACOPP30__default__H0
+#              run both ways on QB's corpus-lane build 3eabb217; 326 keys, 318 mapped (21 results + 297 counters), 8 -> none; bijection ok.
 # KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff rehearse=legs/rehearsal/hvb-rehearse-p6b.json rehearse_sha256=07e048b63ce4d2dd4747ce2502c4f980a5d9d6e5a55017138e134edf935f5b19
 #   (KIT RE-PIN, KITPIN: was kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186;
 #   rehearse_sha256 filled 2026-12-04 from the committed record of the hvb rehearse of the new kit (legs/kitpin/run_rehearse_p6b.sh, rc 0):
