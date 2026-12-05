@@ -62,8 +62,8 @@ engine's round-off band (`kSsnAbsentPriceRoundoff * max(1, ||z||inf)`), so they 
 
 ## 3. The fix
 
-`detail::ssn_start_from_qp_seed(seed, qp)` now reads each seeded price under the seed's own working
-set and projects what the start contract cannot carry to 0:
+`detail::project_seeded_bound_prices(z, bound_state, qp)` is the one rule for reading a walk's
+exported prices under the walk's own working set. It projects what the consumer cannot carry to 0:
 
 * kAtLower and `z < 0`, or kAtUpper and `z > 0`: wrong-signed for the side the seed reports active -> 0;
 * a price on a side `qp` does not have (`QpProblem::has_lower` / `has_upper`, the engine's own test,
@@ -71,10 +71,17 @@ set and projects what the start contract cannot carry to 0:
 * otherwise (kFree, kFixed, no hint) the sign names the side and the price is kept.
 
 0 is the projection of a wrong-signed multiplier onto the dual-feasible set, and it is what the walk
-itself would have reached by dropping the bound. The activity hint is carried unchanged. Both call
-sites (the kSsn arm and the IPQP warm grade) go through it. Every z it returns passes the engine's
-absent-side check whatever the seed, which `TheSsnStartProjectsEveryPriceTheStartContractCannotCarry`
-pins over every (bound_state, sign, side present) combination.
+itself would have reached by dropping the bound. Two consumers read a walk's z by its sign and both
+go through the projection: `ssn_start_from_qp_seed` (the kSsn arm and the IPQP warm grade into the
+SSN) and `build_ipqp_disproval_seed(certified, qp)`, which splits the disproved entry's certified z
+into the IPQP seed's `(zl, zu)`. The activity hint is carried unchanged. Every z the SSN start
+returns passes the engine's absent-side check whatever the seed.
+
+**The IPQP -> SSN call site should never need it.** The IPQP tier exports sign-consistent prices
+(`ipqp_engine.cpp`: `z = zl` at kAtLower, `-zu` at kAtUpper, each only on a side the QP has, 0 at
+kFree), so the start built there equals the result's own z. A projection that fired on that route
+would mask an IPQP export regression, so a Debug-only `assert` at the call site checks the equality
+(compiled out in Release, behaviour unchanged) and a unit test pins it on IPQP result fixtures.
 
 **The engine's validation is unchanged.** A caller-supplied `SsnStart` whose z prices an absent side
 is still refused at `SsnEngine::solve`.
@@ -152,15 +159,34 @@ All 547 cells returned rc = 0.
 * No other cell moved, in any label. So wherever the projection acted outside the four cells, it
   had no observable effect at row granularity.
 
-**Tests.** `SqpSolverSsnMode.TheSsnStartProjectsEveryPriceTheStartContractCannotCarry` covers every
-(bound_state, sign, side present) combination, the unhinted case, the QP's own `infinite_bound`
-threshold, and the wrong-size passthrough.
-`SqpSolverSsnMode.ACappedWalksWrongSignedPriceOnALowerOnlyVariableStartsTheSsn` is the minimal
-fixture. A walk capped at one minor keeps z = -0.5 on a still-pinned lower-only variable. The raw
-start is refused at the engine, and the start built from it solves to (0.5, 0.5).
-`SsnEngineLocal.TheAbsentSideTestReadsTheSideThePriceNames` checks the engine boundary per side.
-The existing mirror test was updated because its seed carried exactly the wrong-signed price that
-is now projected. Mutants, each killed:
+**Tests.** Every table below runs the full Cartesian product bound_state {kFree, kAtLower, kAtUpper,
+kFixed} x sign {-, 0, +} x lower present x upper present (48 variables) plus two genuine `l == u`
+variables with kFixed (z = +2 and -2, both kept).
+
+* `SqpSolverSsnMode.TheSsnStartProjectsEveryPriceTheStartContractCannotCarry`: the product through
+  `ssn_start_from_qp_seed`, against an oracle written separately from the implementation; the
+  unhinted case; the wrong-size passthrough.
+* `SqpSolverSsnMode.ThePresenceThresholdIsTheQpsInfiniteBoundOnBothSides`: both exact boundaries of
+  `infinite_bound` (lower = -1e20 absent, the next double inside present; upper likewise), through the
+  SSN start and the disproval seed.
+* `SqpSolverSsnMode.TheIpqpDisprovalSeedSplitsOnlyPricesTheProjectionKeeps` and
+  `...NeverPricesAnAbsentSideFromAWrongSignedPrice`: the same product through the IPQP disproval
+  conversion, and the named lower-only / upper-only regressions (z = -1e-7 at a kAtLower lower-only
+  variable used to become `zu = 1e-7`). Failing first: both fail, with the old sign-only split, on
+  the product's wrong-signed rows and on the regressions.
+* `SqpSolverSsnMode.AnIpqpResultsPricesAreSignConsistentSoTheSsnStartLeavesThemUntouched`: IPQP
+  results on four fixtures (lower-only, upper-only, boxed, with a coupling inequality; with and
+  without a trust region) are sign-consistent and the start built from each equals the result's z.
+  The invariant held on every fixture. A declaration-pinned (`l == u`) variable makes the tier decline,
+  so a fixed variable has no IPQP export to pin.
+* `SqpSolverSsnMode.ACappedWalksWrongSignedPriceOnALowerOnlyVariableStartsTheSsn` is the minimal
+  end-to-end fixture. A walk capped at one minor keeps z = -0.5 on a still-pinned lower-only variable.
+  The raw start is refused at the engine, and the start built from it solves to (0.5, 0.5).
+* `SsnEngineLocal.TheAbsentSideTestReadsTheSideThePriceNames` checks the engine boundary per side.
+
+The existing mirror test was updated because its seed carried exactly the wrong-signed price that is
+now projected. Mutants killed on the SSN-start version (the previous review round, before the rule
+was lifted into the shared helper, and not re-run on it):
 
 * removing the projection (also the failing-first run);
 * ignoring the hint;
@@ -171,17 +197,31 @@ is now projected. Mutants, each killed:
 * removing the size guard;
 * swapping either side test in the engine.
 
-**ctest** at b2c0ad396, the full suite: Release 4517/4517 passed, and Debug (`--timeout 3000`)
-4517/4517 passed. In both builds the tests that did not run are the build's standing skips: the
-thread-count tests that skip under sequential MKL, the old-seam control, and the disabled
-`EqpRefinementAb` probes.
+**ctest**, the full suite. At b2c0ad396: Release 4517/4517 passed, Debug (`--timeout 3000`) 4517/4517.
+After the review follow-up (section 6, +4 tests): Release 4521/4521 and Debug 4521/4521 passed, of 4523
+registered. In both builds the tests that did not run are the build's standing skips (the thread-count
+tests that skip under sequential MKL, the old-seam control) and the two disabled `EqpRefinementAb`
+probes.
 
-## 6. Related, not changed here
+## 6. Review follow-up: the IPQP disproval seed
 
-* `build_ipqp_disproval_seed` (sqp_solver.cpp) splits a walk's certified z into `zl = max(z, 0)` and
-  `zu = max(-z, 0)` by the same sign-only reading. A within-tolerance wrong-signed price there
-  becomes a small IPQP upper-bound multiplier. It is never thrown, and no TRAIN cell moved because
-  of it. It is listed for a ruling on whether the same projection should apply.
+The first version of this branch fixed only the SSN start and listed `build_ipqp_disproval_seed` as
+"related, not changed". Review found it a real instance of the same defect: it split a walk's
+certified z by sign alone, so a kAtLower variable's kept wrong-signed price (z < 0, within
+`optimality_tol` -- `walk_engine.cpp`'s drop rule -- and carried unchanged through `elastic_project`)
+became an IPQP upper-bound multiplier, on a variable that may have no upper bound. It now goes
+through the same `project_seeded_bound_prices` (section 3), with the destination `QpProblem` passed
+in.
+
+**Sweep, before vs after the follow-up** (TRAIN, the same 547 cells, same lane source and protocol as
+section 5, co-run one process per physical core, `MKL_NUM_THREADS=1`; before = the b2c0ad396 sweep,
+whose code equals ff37fad5d's, after = this follow-up): **547 of 547 cells identical in every column
+(timing aside), 0 movers, all rc = 0.** The projection in the disproval seed therefore changed no
+observable row, `sqp-ipm` included. Artifacts: `$HVB_DATA/tmp/ssn-start/review-fixes/`
+(`diff_before_after.txt`).
+
+## 7. Related, not changed here
+
 * Why the throwing cells had no row: `hven_bench_cell` catches a solver exception and writes a
   minimal `threw=1` row (no `status`) with exit 0, by design. hven-bench's `run_serial.py` maps
   that row to `error` and records it in `solver_exceptions.csv`. The ad-hoc co-run sweeps
