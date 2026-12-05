@@ -178,6 +178,18 @@ struct DeclaredDiagnosticsStash {
     /// reports the dual half only when they are the same prices. Empty when
     /// `duals_measured` is false.
     Vec lambda_i_at, z_at;
+    /// THE SAME DUAL HALF AT THE PRICES THE R6 SIGN SWEEP WILL EXPORT (2026-12,
+    /// false-opt (c)). `finish` sweeps negative inequality prices to zero after the
+    /// stash is taken, and the dual half above then describes prices the caller is not
+    /// handed. When the sweep would move any entry of `lambda_i_at`, the stash also
+    /// measures the point at the swept vector -- grad L moved by Ji^T (swept - lambda_i),
+    /// read off the evaluation already in hand, no model call -- so an exit at a swept
+    /// price still reports a measured stationarity and complementarity. Empty (and
+    /// `swept_measured` false) when the sweep moves nothing or no dual half was measured.
+    bool swept_measured = false;
+    Vec lambda_i_swept_at;
+    double stationarity_swept = std::numeric_limits<double>::quiet_NaN();
+    double complementarity_swept = std::numeric_limits<double>::quiet_NaN();
 };
 
 /// @brief Fills a stash from an evaluation and the KKT measurement taken at the

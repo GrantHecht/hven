@@ -515,6 +515,31 @@ TEST(ColumnScalingNoDataFloor, Hs33FromARoundingLevelPerturbedStartIsSolvedHones
     EXPECT_NEAR(ref.f, sol.f, 1e-8) << "the same stationary point as the unperturbed start";
 }
 
+// THE HISTORY ROW'S CALLER-UNIT STATIONARITY (`stationarity_caller`) ON A COLUMN-SCALED
+// SOLVE divides each variable's residual by its own obj * d_j (2026-12, false-opt (c)).
+// At the returned point it therefore agrees with the caller-unit re-measurement the
+// result carries; before, it was the engine maximum over obj alone, a column factor still
+// in it.
+TEST(ColumnScalingDriver, TheHistoryRowsCallerStationarityRemovesTheColumnFactors) {
+    PolyFitModel model;
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    const SqpResult sol =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(sol.scaling.columns_active);
+    ASSERT_FALSE(sol.history.empty());
+    const auto &first = sol.history.front();
+    const auto &last = sol.history.back();
+    EXPECT_NEAR(sol.convergence.stationarity, last.stationarity,
+                1e-9 * std::max(1.0, sol.convergence.stationarity));
+    // The start row: the caller-unit residual is the engine one with the factors taken
+    // out, so the two differ by more than the objective factor whenever d is not 1.
+    const double engine_over_obj = first.tested_stationarity / sol.scaling.objective;
+    EXPECT_NE(engine_over_obj, first.stationarity);
+    EXPECT_TRUE(std::isfinite(first.stationarity));
+}
+
 TEST(ColumnScalingRule, AJacobianOfTheWrongWidthIsRefused) {
     const SpMatRM J = dense_to_sparse(1, 2, {1.0, 2.0});
     EXPECT_THROW(compute_column_scaling(3, J, SpMatRM(0, 3), ColumnScalingRule{}),

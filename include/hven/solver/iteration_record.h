@@ -154,7 +154,8 @@ struct IterationRecord {
     std::optional<double> f;
     std::optional<double> f_recovery;
     /// The three measures in the CALLER's units (the objective scale and, on an SQP solve,
-    /// the row/column scaling mapped back). Schema keys `stationarity_caller`,
+    /// the row/column scaling mapped back; under column scaling each variable's residual
+    /// is divided by its own column factor). Schema keys `stationarity_caller`,
     /// `feasibility_caller`, `complementarity_caller`.
     double stationarity = 0.0;
     double feasibility = 0.0;
