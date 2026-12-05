@@ -712,6 +712,24 @@ struct QpCounters {
     Index perturb_activations = 0;
     Index perturb_resets = 0;
     Index perturb_resumes = 0;
+    /// THE ROW GUARD (walk_engine.h section 5; walk-rows 2026-12). Passes whose EQP answer landed
+    /// off its working rows beyond their contract tolerance and whose face was re-solved (one
+    /// local eliminated factorization each, also in `factorizations`); of them, the re-solves
+    /// taken (finite, unrefused, kOk inertia, landing on the rows); and the Krylov iterations the
+    /// re-solves spent (one solve through the local factor and one K0 mat-vec each; no
+    /// factorization). Independent working set only; 0 on the option-off walk.
+    Index row_guard_solves = 0;
+    Index row_guard_adoptions = 0;
+    Index row_guard_krylov_iters = 0;
+    /// THE MANDATORY-ROW INVARIANT (walk_engine.h section 5). Passes (and the exit, read against
+    /// the exported iterate) that LEFT a mandatory row -- an equality row, an inequality row or a
+    /// bound of the box the walk solves in -- at the pass's end: violated by more than its
+    /// tolerance and grown by more than it. `row_leaks` reads each row's contract tolerance
+    /// (row_tolerance, the regularization footprint included; a bound's feas_tol * max(1, |bound|,
+    /// ||x||inf)); `row_leaks_abs` reads feas_tol itself, absolute and unscaled, floored only by
+    /// the row's rounding bound. Counted on both walks.
+    Index row_leaks = 0;
+    Index row_leaks_abs = 0;
 };
 
 /// @brief Work counters for the semismooth-Newton kernel.

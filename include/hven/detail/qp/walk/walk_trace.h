@@ -1194,3 +1194,13 @@ inline void qp_walk_note_inertia(const hven::linear::InertiaEvidence &e, Index e
 #else
 #define HVEN_QPD_ZERO_MOTION_CAP_SIZE(derived) (derived)
 #endif
+
+// walk-rows: THE ROW GUARD's arming in `walk_engine.cpp`'s guard condition. Production: `(true)`,
+// so the condition is the production expression and the seam leaves no symbol. Under
+// HVEN_TESTING: QpRowGuardSeam::armed() (certificate_seam.h). Defined after everything above, so
+// no line above it moves (docs/testing.md).
+#ifdef HVEN_TESTING
+#define HVEN_QP_ROW_GUARD_ARMED() ::hven::detail::testing::QpRowGuardSeam::armed()
+#else
+#define HVEN_QP_ROW_GUARD_ARMED() (true)
+#endif

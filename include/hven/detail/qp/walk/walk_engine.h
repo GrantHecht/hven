@@ -564,6 +564,42 @@
 //    census certificates. `eqp_residual_refusals` and `eqp_row_drift_refusals`
 //    carry the reason.
 //
+//    THE ROW GUARD (independent_working_set; walk-rows, docs/notes/2026-12-walk-row-feasibility.md).
+//    A pass's EQP answer must LAND ON ITS FACE. The dual regularization does not guarantee it: a
+//    constraint direction whose s_i = sigma_i^2 / ||H + delta|| sits below dual_mu is resolved
+//    only to s_i / (s_i + mu), and the mandatory mu-free step contracts that error by
+//    mu / (mu + s_i) ~ 1 -- MEASURED: ALLINITC sqp-qn (a row -5.7e-6 x0 + 2 x1 = 0, s ~ 7e-13),
+//    MSS2 sqp-qn (sigma_min 8e-5 on 704 rows, ||H|| 3e5), SPANHYD (lambda ~ 1e8), STEENBRB
+//    sqp-qn. Such a step walks off the rows by the full motion along the unresolved direction.
+//    TRIGGER (landing_row_ratio, LandingTol::kKeep): per equality row, working row and pin, the
+//    answer's landing residual against feas_tol ABSOLUTE where the iterate itself meets that row
+//    so (a step may not lose what the iterate holds), else against the row's contract tolerance.
+//    QUALIFIER (off_face_rows_met): every row outside the face and every free bound met at the
+//    iterate; otherwise the walk is in the regime the regularized compromise answers (a
+//    shift-refused row, an elastic relaxation, an infeasible QP) and the guard stands aside. On a
+//    pass whose regularized inertia is kOk the face is then re-solved on a local eliminated factor
+//    with THE ROW GUARD's Krylov refinement (eqp_solve.h: restarted, equilibrated GMRES on the
+//    proximal system preconditioned by the regularized factor). ADOPTED when finite, unrefused,
+//    of kOk inertia, within the rows' contract and strictly closer to the rows than the pass's own
+//    answer, and -- from an iterate that does not yet meet its face's rows -- only when its landing
+//    point meets the box and every row outside the face (REACHING: where a bound would cut the
+//    exact step short, the regularized approach stands). Otherwise the pass keeps its own answer
+//    and that working set is not re-solved again until it changes (row_guard_solves,
+//    row_guard_adoptions, row_guard_krylov_iters). Nothing is certified here.
+//
+//    THE MANDATORY-ROW INVARIANT. The mandatory rows are every equality row, every inequality row
+//    the iterate meets and every bound of the box the walk solves in (the trust-region window
+//    included): a pass may not LEAVE one -- end with it violated by more than its tolerance and
+//    grown by more than that tolerance. Read at every pass top and at the exit, on both walks:
+//    row_leaks at each row's contract tolerance (row_tolerance at its row scale, the regularization
+//    footprint included, as the classification reads it), row_leaks_abs at feas_tol absolute and
+//    unscaled (floored only by the row's rounding bound). A guarded ordinary step -- its landing
+//    on the rows, no pass-over, no ride -- provably keeps every row within the footprint's cap
+//    (its iterate is a convex combination of the incoming one and the landing point; the ratio
+//    test keeps the rest), which Debug asserts. A pass-over, a ride, a landing the guard could not
+//    bring onto the rows (a numerically rank-deficient face) and the start repair are the passes
+//    that can still leave a row, and are counted.
+//
 //    The classification:
 //      - if any inequality or equality row carries a STRUCTURAL violation (both
 //        blocks are checked; the shift machinery only watches inequalities):
@@ -2583,6 +2619,69 @@ class QpEngine {
                                             const Vec &Aix, const Vec &ai_row_norm1,
                                             const Vec &ae_row_norm1, const QpOptions &opts) const;
 
+    // THE MANDATORY-ROW INVARIANT (section 5). The violation of every mandatory row at an
+    // iterate: |Ae x - be| per equality row, max(0, Ai x - bi) per inequality row, max(0, l - x,
+    // x - u) per variable (the box the walk solves in, the trust-region window included).
+    struct RowViolations {
+        Vec eq;
+        Vec ineq;
+        Vec box;
+        std::vector<std::uint8_t> box_below; // 1: the violated bound is the lower one
+        double xmag = 0.0;
+    };
+    static RowViolations row_violations(const QpProblem &qp, const Vec &x);
+    // Did the iterate LEAVE a mandatory row between `prev` and `now`: some row violated by more
+    // than its tolerance at `now` whose violation grew by more than that tolerance. `contract`
+    // reads each row's contract tolerance (row_tolerance at its row scale, the regularization
+    // footprint included; a bound's feas_tol * max(1, |bound|, ||x||inf)); `absolute` reads
+    // feas_tol itself, floored only by the row's rounding bound (row_rounding_floor).
+    // `beyond_footprint` reads the contract tolerance with the footprint at its cap
+    // (row_tolerance(row_scale, +inf)), the bound a guarded step provably keeps (the Debug assert).
+    struct RowLeak {
+        bool contract = false;
+        bool absolute = false;
+        bool beyond_footprint = false;
+    };
+    RowLeak row_leak(const QpProblem &qp, const RowViolations &prev, const RowViolations &now,
+                     const Vec &ai_row_norm1, const Vec &ae_row_norm1, const Vec &lambda_e,
+                     const Vec &lambda_i, const QpOptions &opts) const;
+    // The rounding bound of a computed row value a^T x - b: (nnz(a) + 1) eps (|b| + ||a||_1
+    // ||x||_inf), the standard model's bound for a sum of nnz(a) + 1 terms. Below it a row's
+    // residual says nothing, so no tolerance in the invariant is tighter.
+    static double row_rounding_floor(Index nnz, double b, double norm1, double xmag);
+
+    // THE ROW GUARD (section 5). landing_row_ratio: the largest ratio, over the equality rows,
+    // the working inequality rows and the pinned columns, of the EQP answer's residual at its
+    // landing point to its contract tolerance -- row_tolerance at the row scale of the iterate
+    // x_k (never of the answer, whose own size a runaway step would inflate), with the answer's
+    // multiplier pricing the footprint; a pin's is feas_tol * max(1, |bound|, ||x_k||inf). <= 1:
+    // the answer lands on its face. row_guard_resolve: the face re-solved on a local eliminated
+    // factor with THE ROW GUARD's Krylov refinement (eqp_solve.h) -- one factorization, charged
+    // to `factorizations` and counted row_guard_solves -- returned in `out` only when finite,
+    // unrefused, of kOk inertia, within the rows' contract and strictly closer to the rows (in
+    // the absolute measure) than the pass's own answer (`ratio_in`).
+    // THE ROW GUARD's qualifier: every inequality row OUTSIDE the working set and every free
+    // variable's bound met at x (row_tolerance at its row scale; a bound feas_tol * max(1,
+    // |bound|, ||x||inf)), Aix = Ai x. Only then is the face the one thing between the iterate and
+    // the rows, so its exact step is the step to take; with a row outside the face violated (a
+    // shift-refused row, an elastic relaxation, an infeasible QP) the walk is in the regime the
+    // regularized compromise answers, and the guard stands aside.
+    bool off_face_rows_met(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
+                           const Vec &ai_row_norm1, const Vec &lambda_i,
+                           const QpOptions &opts) const;
+    // The re-solve's landing point meets every bound of its free variables and every inequality
+    // row outside the face (off_face_rows_met at that point, one Ai product).
+    bool landing_point_feasible(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                const Vec &ai_row_norm1, const Vec &lambda_i,
+                                const QpOptions &opts) const;
+    enum class LandingTol : unsigned char { kContract, kAbsolute, kKeep };
+    double landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
+                             const EqpResult &eqp, const Vec &ai_row_norm1, const Vec &ae_row_norm1,
+                             const QpOptions &opts, LandingTol mode) const;
+    bool row_guard_resolve(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
+                           const Vec &ai_row_norm1, const Vec &ae_row_norm1, double ratio_in,
+                           QpCounters &counters, const QpOptions &opts, EqpResult &out) const;
+
     // Is a single row's violation evidence of infeasibility, rather than the
     // regularized solve's own noise? Iff it clears the row's tolerance by
     // kInfeasibilityMarginFactor. Evidence, not a verdict: what decides is
@@ -3216,6 +3315,12 @@ class QpEngine {
     // the eliminated path holds pins exactly. MEASURED (QC-8 riders): row_tolerance()'s own cap
     // refused DALLASM QN's tenth subproblem -- the QP variable a step, so the equality rows'
     // scale is 1 and the cap 1e-6 -- at predicted violations of 1.01e-6 .. 1.4e-6.
+    // CAPPED (walk-rows) at the blocker's own structural band, kInfeasibilityMarginFactor *
+    // row_tolerance(row_scale, +inf): the sum over members can exceed any row's footprint by the
+    // |v_k| it is weighted with (YORKNET default m8: allowances of 0.76 and 0.84 passed bounds over
+    // to a box violation of 0.1, which the classification then refused -- the walk's exit was
+    // fixed in advance by the pass-over), and a violation past that band is what section 5's
+    // bound and row refusals read as structural.
     //
     // A PREFERENCE, NOT A ROUTE (QC-8 R3). When a step with an implied
     // blocker passed over fails N2's check -- its own leak above the budget, or

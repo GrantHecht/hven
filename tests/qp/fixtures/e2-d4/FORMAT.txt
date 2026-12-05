@@ -37,3 +37,8 @@ sparse_scaled_retakes / sparse_matched_retakes; hkc = QpOptions::hessian_known_c
 I18_qp_m137.txt (issue #18): the library's own D4QP writer (docs/qp-dump-format.md), major 137's main QP of the reporter's SQP
 run at hven 331b31837, verbatim from the issue. Its result line reads `status=3 minors=48 facts=20 hkc=1 maxiter=500`; the
 loader sets QpOptions::hessian_known_convex from `hkc=`.
+WR_*.txt (walk-rows, 2026-12): the library's own D4QP writer (docs/qp-dump-format.md), kFailed dumps of the TRAIN cells
+ALLINITC (sqp-qn, major 22), MSS2 (sqp-qn, major 5), SPANHYD (sqp-qn major 0; default major 2, elastic rung 6), STEENBRB
+(sqp-qn, major 60) and YORKNET (default, majors 7 and 8) at m8 1e8034590, verbatim (sha256 in
+docs/notes/2026-12-walk-row-feasibility.md). Their result lines read `status=.. minors=.. facts=.. hkc=.. maxiter=..`;
+QpRowGuard.* (tests/qp/seam/test_qp_row_guard.cpp) states what each one shows.

@@ -743,6 +743,15 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // THE EQUALITY DRIFT's invariant (section 4c): whether the walk has met its
     // equality rows yet -- a start point need not.
     bool eq_rows_met = false;
+    // THE ROW GUARD (section 5): the working set whose re-solve last failed to meet its rows, so
+    // the same face is not re-solved again (a set's re-solve that missed misses again).
+    std::optional<WorkingSet> row_guard_missed_ws;
+    // THE MANDATORY-ROW INVARIANT (section 5): the rows' violations at the previous pass top, and
+    // whether that pass's step was a GUARDED ordinary step (its EQP landing verified on the rows,
+    // no pass-over, no ride), which the Debug assert reads.
+    RowViolations rows_prev;
+    bool rows_prev_valid = false;
+    bool guarded_step_prev = false;
     // THE SADDLE EXIT's mu-free factor of the dead end's face (section 4c), created
     // at the first dead end only; the add site decides a dependent blocker on it.
     std::unique_ptr<detail::KktFactor> saddle_kkt;
@@ -902,6 +911,31 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             break; // status is still kIterationLimit: the cap's exit
         }
         ++counters.minor_iters;
+        // THE MANDATORY-ROW INVARIANT (section 5), read at every pass top: the previous pass may
+        // not have LEFT a mandatory row. Counted on both walks; on the independent walk a GUARDED
+        // ordinary step (its landing verified on the rows, no pass-over, no ride) cannot leave
+        // one -- its iterate is a convex combination of a point within each row's tolerance or
+        // violation and a landing point on the rows, the ratio test keeps every other row and
+        // bound -- and Debug asserts it.
+        {
+            RowViolations rows_now = row_violations(qp, x);
+            if (rows_prev_valid) {
+                const RowLeak leak = row_leak(qp, rows_prev, rows_now, ai_row_norm1, ae_row_norm1,
+                                              lambda_e, lambda_i, eff_opts);
+                if (leak.contract) {
+                    ++counters.row_leaks;
+                    assert(!(guarded_step_prev && leak.beyond_footprint) &&
+                           "a guarded ordinary step left a mandatory row");
+                }
+                if (leak.absolute) {
+                    ++counters.row_leaks_abs;
+                }
+            }
+            rows_prev = std::move(rows_now);
+            rows_prev_valid = true;
+            guarded_step_prev = false;
+        }
+        const Index passovers_in = counters.dep_passovers + counters.dep_implied_passovers;
         const Index standstill_steps_in = standstill_steps;
         standstill_steps = 0;
         const Index stagnation_idle_in = stagnation_idle;
@@ -1033,7 +1067,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // records ABSENCE rather than the previous pass's evidence.
         detail::testing::qp_walk_reset_eqp();
 #endif
-        const EqpResult eqp =
+        EqpResult eqp =
             eliminated_only
                 ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts)
                 : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict, eff_opts);
@@ -1308,6 +1342,53 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 walk_obs.record().action = detail::testing::QpWalkAction::kStartRepairRefused;
 #endif
                 continue;
+            }
+        }
+
+        // THE ROW GUARD (section 5): an answer whose landing point is off its working rows is not
+        // a step onto this face -- the dual regularization did not resolve a constraint direction
+        // whose singular value sits below what dual_mu resolves -- so the face is re-solved toward
+        // the mu-free proximal system (eqp_solve.h) and the re-solve is taken under section 5's
+        // rule. Only on a kOk pass of the independent walk (the option-off walk is the declared
+        // control arm).
+        bool landing_on_rows = false;
+        if (HVEN_QP_ROW_GUARD_ARMED() && eff_opts.independent_working_set &&
+            eff_opts.dual_regularization > 0.0 && verdict == detail::InertiaVerdict::kOk &&
+            !eqp.residual_refused && eqp.x.allFinite()) {
+            // TRIGGERED per row at feas_tol absolute where the iterate meets the row so, else at the
+            // row's contract (LandingTol::kKeep); a re-solve is TAKEN when it lands within the
+            // rows' contract and strictly closer to them, in that measure, than the pass's own.
+            const double ratio_abs =
+                landing_row_ratio(qp, ws, x, eqp, ai_row_norm1, ae_row_norm1, eff_opts,
+                                  LandingTol::kKeep);
+            landing_on_rows = ratio_abs <= 1.0;
+            const bool missed_here = row_guard_missed_ws.has_value() &&
+                                     row_guard_missed_ws->active_ineq() == ws.active_ineq() &&
+                                     row_guard_missed_ws->bound_state() == ws.bound_state();
+            if (!landing_on_rows && !missed_here &&
+                off_face_rows_met(qp, ws, x, Aix, ai_row_norm1, lambda_i, eff_opts)) {
+                EqpResult guarded;
+                // REACHING vs KEEPING: from an iterate that meets its face's rows the exact step
+                // keeps them, and is taken; from one that does not yet meet them (a start off
+                // its equality rows) the exact step is taken only when it reaches them inside the
+                // box and every row outside the face -- where a bound cuts it short, the
+                // regularized step's approach stands (the homotopy that answers an infeasible
+                // face, whose classification reads the point it reaches).
+                const bool incoming_on_face =
+                    landing_row_ratio(qp, ws, x, EqpResult{x, eqp.lambda_e, eqp.lambda_w},
+                                      ai_row_norm1, ae_row_norm1, eff_opts,
+                                      LandingTol::kContract) <= 1.0;
+                if (row_guard_resolve(qp, ws, x, ai_row_norm1, ae_row_norm1, ratio_abs, counters,
+                                      eff_opts, guarded) &&
+                    (incoming_on_face ||
+                     landing_point_feasible(qp, ws, guarded.x, ai_row_norm1, lambda_i, eff_opts))) {
+                    ++counters.row_guard_adoptions;
+                    eqp = std::move(guarded);
+                    landing_on_rows = true;
+                    row_guard_missed_ws.reset();
+                } else {
+                    row_guard_missed_ws = ws;
+                }
             }
         }
 
@@ -2826,10 +2907,20 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                             : sdir(pidx) > 0.0 ? BoundState::kAtUpper
                                                                : BoundState::kAtLower;
                     const Oriented po = oriented(pi, pidx, side);
-                    // An implied blocker's allowance is its members' absorbency (R1).
-                    const double allow = passed_allow[q] >= 0.0
-                                             ? passed_allow[q]
-                                             : eff_opts.feasibility_tol * po.scale;
+                    // An implied blocker's allowance is its members' absorbency (R1), CAPPED at
+                    // the blocker's own structural band (walk-rows): a pass-over may not leave a
+                    // violation the classification reads as structural (section 5's bound and
+                    // row refusals), which would make the preference a certain failed exit.
+                    const double allow =
+                        passed_allow[q] >= 0.0
+                            ? std::min(passed_allow[q],
+                                       std::max(eff_opts.feasibility_tol * po.scale,
+                                                detail::kInfeasibilityMarginFactor *
+                                                    row_tolerance(
+                                                        po.scale,
+                                                        std::numeric_limits<double>::infinity(),
+                                                        eff_opts)))
+                            : eff_opts.feasibility_tol * po.scale;
                     if (std::max(0.0, po.cx - po.d + a2 * po.cp) > allow) {
                         within = false;
                     }
@@ -3199,6 +3290,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         } else {
             x = (alpha >= 1.0) ? eqp.x : Vec(x + alpha * p);
         }
+        guarded_step_prev = !ride_blocked && landing_on_rows &&
+                            counters.dep_passovers + counters.dep_implied_passovers == passovers_in;
         // The ordinary step ran: a hold issued this pass is spent (a repair or retreat `continue`
         // before here leaves it unspent, and the next pass may hold again).
         gray_hold_next = gray_hold_issued;
@@ -3420,6 +3513,19 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     if (seen.perturb.active > 0) {
         detail::perturb_restore(seen.perturb, ws, x);
         ++counters.perturb_resets;
+    }
+    // THE MANDATORY-ROW INVARIANT at the exit: the last pass, read against the exported iterate.
+    if (rows_prev_valid) {
+        const RowLeak leak = row_leak(qp, rows_prev, row_violations(qp, x), ai_row_norm1,
+                                      ae_row_norm1, lambda_e, lambda_i, eff_opts);
+        if (leak.contract) {
+            ++counters.row_leaks;
+            assert(!(guarded_step_prev && leak.beyond_footprint) &&
+                           "a guarded ordinary step left a mandatory row");
+        }
+        if (leak.absolute) {
+            ++counters.row_leaks_abs;
+        }
     }
 #ifdef HVEN_TESTING
     detail::testing::QpWalkObserver::end_solve(static_cast<int>(status));
@@ -3862,6 +3968,220 @@ bool QpEngine::eqp_answer_drifts_off_met_rows(const QpProblem &qp, const Working
         }
     }
     return false;
+}
+
+QpEngine::RowViolations QpEngine::row_violations(const QpProblem &qp, const Vec &x) {
+    RowViolations v;
+    v.xmag = x.lpNorm<Eigen::Infinity>();
+    if (qp.me() > 0) {
+        v.eq = (qp.Ae * x - qp.be).cwiseAbs();
+    }
+    if (qp.mi() > 0) {
+        v.ineq = (qp.Ai * x - qp.bi).cwiseMax(0.0);
+    }
+    v.box = (qp.lower - x).cwiseMax(x - qp.upper).cwiseMax(0.0);
+    v.box_below.assign(static_cast<std::size_t>(qp.n()), 0);
+    for (Index i = 0; i < qp.n(); ++i) {
+        v.box_below[static_cast<std::size_t>(i)] = x(i) < qp.lower(i) ? 1 : 0;
+    }
+    return v;
+}
+
+double QpEngine::row_rounding_floor(Index nnz, double b, double norm1, double xmag) {
+    return static_cast<double>(nnz + 1) * std::numeric_limits<double>::epsilon() *
+           (std::abs(b) + norm1 * xmag);
+}
+
+QpEngine::RowLeak QpEngine::row_leak(const QpProblem &qp, const RowViolations &prev,
+                                     const RowViolations &now, const Vec &ai_row_norm1,
+                                     const Vec &ae_row_norm1, const Vec &lambda_e,
+                                     const Vec &lambda_i, const QpOptions &opts) const {
+    RowLeak leak;
+    // The larger of the two iterates' magnitudes: a row's scale never shrinks under the step
+    // that is read (the guard's landing test reads the scale at the step's start).
+    const double xmag = std::max(prev.xmag, now.xmag);
+    // A row LEFT: violated beyond its tolerance now, and grown by more than that tolerance.
+    const auto left = [](double v_prev, double v_now, double tol) {
+        return v_now > tol && v_now > v_prev + tol;
+    };
+    const auto read_row = [&](double v_prev, double v_now, double b, double norm1, Index nnz,
+                              double lambda) {
+        if (!(v_now > 0.0)) {
+            return; // met exactly (a NaN row is read below, not here)
+        }
+        const double row_scale = std::max({1.0, std::abs(b), norm1 * xmag});
+        const double floor = row_rounding_floor(nnz, b, norm1, xmag);
+        leak.contract = leak.contract ||
+                        left(v_prev, v_now, std::max(row_tolerance(row_scale, lambda, opts), floor));
+        leak.absolute = leak.absolute || left(v_prev, v_now, std::max(opts.feasibility_tol, floor));
+        leak.beyond_footprint =
+            leak.beyond_footprint ||
+            left(v_prev, v_now,
+                 std::max(row_tolerance(row_scale, std::numeric_limits<double>::infinity(), opts),
+                          floor));
+    };
+    for (Index j = 0; j < qp.me(); ++j) {
+        read_row(prev.eq(j), now.eq(j), qp.be(j), ae_row_norm1(j), qp.Ae.row(j).nonZeros(),
+                 lambda_e(j));
+    }
+    for (Index j = 0; j < qp.mi(); ++j) {
+        read_row(prev.ineq(j), now.ineq(j), qp.bi(j), ai_row_norm1(j), qp.Ai.row(j).nonZeros(),
+                 lambda_i(j));
+    }
+    for (Index i = 0; i < qp.n(); ++i) {
+        const double v_now = now.box(i);
+        if (!(v_now > 0.0)) {
+            continue;
+        }
+        // The violated bound (the lower one when x sits below it, else the upper one); its
+        // rounding bound is that of one subtraction.
+        const double b = now.box_below[static_cast<std::size_t>(i)] != 0 ? qp.lower(i) : qp.upper(i);
+        const double scale = std::max({1.0, std::abs(b), xmag});
+        const double floor = 2.0 * std::numeric_limits<double>::epsilon() * scale;
+        const bool box_left = left(prev.box(i), v_now, std::max(opts.feasibility_tol * scale, floor));
+        leak.contract = leak.contract || box_left;
+        leak.beyond_footprint = leak.beyond_footprint || box_left;
+        leak.absolute =
+            leak.absolute || left(prev.box(i), v_now, std::max(opts.feasibility_tol, floor));
+    }
+    // A non-finite violation where the previous iterate's was finite is a leak.
+    if (!now.eq.allFinite() || !now.ineq.allFinite() || !now.box.allFinite()) {
+        const bool was_finite = prev.eq.allFinite() && prev.ineq.allFinite() && prev.box.allFinite();
+        leak.contract = leak.contract || was_finite;
+        leak.absolute = leak.absolute || was_finite;
+        leak.beyond_footprint = leak.beyond_footprint || was_finite;
+    }
+    return leak;
+}
+
+bool QpEngine::off_face_rows_met(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                 const Vec &Aix, const Vec &ai_row_norm1, const Vec &lambda_i,
+                                 const QpOptions &opts) const {
+    const double xmag = x.lpNorm<Eigen::Infinity>();
+    for (Index j = 0; j < qp.mi(); ++j) {
+        if (in_working(ws, j)) {
+            continue;
+        }
+        const double v = Aix(j) - qp.bi(j);
+        const double row_scale = std::max({1.0, std::abs(qp.bi(j)), ai_row_norm1(j) * xmag});
+        if (!(v <= row_tolerance(row_scale, lambda_i(j), opts))) {
+            return false; // a NaN row is not met
+        }
+    }
+    for (Index i = 0; i < qp.n(); ++i) {
+        if (ws.bound_state()[static_cast<std::size_t>(i)] != BoundState::kFree) {
+            continue;
+        }
+        const double v = std::max(qp.lower(i) - x(i), x(i) - qp.upper(i));
+        const double b = x(i) < qp.lower(i) ? qp.lower(i) : qp.upper(i);
+        if (!(v <= opts.feasibility_tol * std::max({1.0, std::abs(b), xmag}))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool QpEngine::landing_point_feasible(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                      const Vec &ai_row_norm1, const Vec &lambda_i,
+                                      const QpOptions &opts) const {
+    if (qp.mi() == 0) {
+        return off_face_rows_met(qp, ws, x, Vec(), ai_row_norm1, lambda_i, opts);
+    }
+    return off_face_rows_met(qp, ws, x, Vec(qp.Ai * x), ai_row_norm1, lambda_i, opts);
+}
+
+double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
+                                   const EqpResult &eqp, const Vec &ai_row_norm1,
+                                   const Vec &ae_row_norm1, const QpOptions &opts,
+                                   LandingTol mode) const {
+    // kAbsolute: feas_tol absolute, floored only by the rounding bound of the computed residual
+    // at the larger of the two points (row_rounding_floor; a pin's is one subtraction's).
+    // kContract: each row's row_tolerance at the iterate's row scale (the footprint included), a
+    // pin's feas_tol * max(1, |bound|, ||x_k||inf). kKeep: per row, kAbsolute where x_k itself
+    // meets the row within kAbsolute (the step must not lose what the iterate holds), else
+    // kContract.
+    const double xmag =
+        std::max(x_k.lpNorm<Eigen::Infinity>(), eqp.x.lpNorm<Eigen::Infinity>());
+    double worst = 0.0;
+    const auto take = [&](double ratio) {
+        worst = (std::isnan(ratio) || ratio > worst) ? ratio : worst; // a NaN row is the worst
+    };
+    const double xk_mag = x_k.lpNorm<Eigen::Infinity>();
+    const auto row_tol = [&](Index nnz, double b, double norm1, double lambda, double resid_k) {
+        const double floor = row_rounding_floor(nnz, b, norm1, xmag);
+        const double abs_tol = std::max(opts.feasibility_tol, floor);
+        if (mode == LandingTol::kAbsolute ||
+            (mode == LandingTol::kKeep && std::abs(resid_k) <= abs_tol)) {
+            return abs_tol;
+        }
+        return std::max(row_tolerance(std::max({1.0, std::abs(b), norm1 * xk_mag}), lambda, opts),
+                        floor);
+    };
+    for (Index j = 0; j < qp.me(); ++j) {
+        const double rk = mode == LandingTol::kKeep ? qp.Ae.row(j).dot(x_k) - qp.be(j) : 0.0;
+        take(std::abs(qp.Ae.row(j).dot(eqp.x) - qp.be(j)) /
+             row_tol(qp.Ae.row(j).nonZeros(), qp.be(j), ae_row_norm1(j), eqp.lambda_e(j), rk));
+    }
+    const std::vector<Index> &aw = ws.active_ineq();
+    for (std::size_t k = 0; k < aw.size(); ++k) {
+        const Index j = aw[k];
+        const double rk = mode == LandingTol::kKeep ? qp.Ai.row(j).dot(x_k) - qp.bi(j) : 0.0;
+        take(std::abs(qp.Ai.row(j).dot(eqp.x) - qp.bi(j)) /
+             row_tol(qp.Ai.row(j).nonZeros(), qp.bi(j), ai_row_norm1(j),
+                     eqp.lambda_w(static_cast<Index>(k)), rk));
+    }
+    for (Index i = 0; i < qp.n(); ++i) {
+        const BoundState st = ws.bound_state()[static_cast<std::size_t>(i)];
+        if (st == BoundState::kFree) {
+            continue;
+        }
+        const double b = st == BoundState::kAtUpper ? qp.upper(i) : qp.lower(i);
+        const double floor =
+            2.0 * std::numeric_limits<double>::epsilon() * std::max({1.0, std::abs(b), xmag});
+        const double abs_tol = std::max(opts.feasibility_tol, floor);
+        const bool absolute = mode == LandingTol::kAbsolute ||
+                              (mode == LandingTol::kKeep && std::abs(x_k(i) - b) <= abs_tol);
+        const double tol =
+            absolute ? abs_tol
+                     : std::max(opts.feasibility_tol * std::max({1.0, std::abs(b), xk_mag}), floor);
+        take(std::abs(eqp.x(i) - b) / tol);
+    }
+    return worst;
+}
+
+bool QpEngine::row_guard_resolve(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
+                                 const Vec &ai_row_norm1, const Vec &ae_row_norm1,
+                                 double ratio_in, QpCounters &counters, const QpOptions &opts,
+                                 EqpResult &out) const {
+    ++counters.row_guard_solves;
+    // The local solve takes THE ROW GUARD's refinement; the walk's own mode is restored on every
+    // exit, a throw included.
+    struct RefinementScope {
+        EqpRefinement &mode;
+        EqpRefinement saved;
+        ~RefinementScope() { mode = saved; }
+    } scope{eqp_refinement_, eqp_refinement_};
+    eqp_refinement_ = EqpRefinement::kRowGuard;
+    detail::KktFactor local(threads_, dense_policy_);
+    EliminatedFace local_face;
+    detail::InertiaVerdict v = detail::InertiaVerdict::kWrong;
+    EqpResult r;
+    try {
+        r = eliminated_candidate(qp, ws, x_k, local, local_face, counters, v, opts);
+    } catch (const std::runtime_error &) {
+        return false; // no re-solve: the pass keeps its own answer
+    }
+    counters.row_guard_krylov_iters += r.krylov_iters;
+    if (v != detail::InertiaVerdict::kOk || r.residual_refused || !r.x.allFinite() ||
+        !r.lambda_e.allFinite() || !r.lambda_w.allFinite() ||
+        !(landing_row_ratio(qp, ws, x_k, r, ai_row_norm1, ae_row_norm1, opts,
+                            LandingTol::kContract) <= 1.0) ||
+        !(landing_row_ratio(qp, ws, x_k, r, ai_row_norm1, ae_row_norm1, opts, LandingTol::kKeep) <
+          ratio_in)) {
+        return false;
+    }
+    out = std::move(r);
+    return true;
 }
 
 double QpEngine::face_row_target(double row_scale, double lambda, const QpOptions &opts) const {

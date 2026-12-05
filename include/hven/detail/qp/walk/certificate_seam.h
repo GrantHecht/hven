@@ -231,6 +231,14 @@ struct QpZeroMotionCapSeam {
     static Index size(Index derived) { return cap >= 0 ? cap : derived; }
 };
 
+/// walk-rows: THE ROW GUARD's arming (walk_engine.h section 5), per thread, read by
+/// HVEN_QP_ROW_GUARD_ARMED() in the guard's condition. `disarmed` set: the guard does not run, so
+/// a fixture can reproduce the leak the guard answers (QpRowGuard.*LeaksWithoutTheGuard).
+struct QpRowGuardSeam {
+    static inline thread_local bool disarmed = false;
+    static bool armed() { return !disarmed; }
+};
+
 } // namespace hven::detail::testing
 
 #endif // HVEN_TESTING

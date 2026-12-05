@@ -156,6 +156,25 @@
 // zero-centred stabilization a degenerate NLP needs (ALLINITC) -- so it is
 // armed only where the walk has evidence the footprint is cycling.
 //
+// --- THE ROW GUARD's KRYLOV REFINEMENT (walk-rows, EqpRefinement::kRowGuard) ---
+//
+// The walk's ROW GUARD (walk_engine.h section 5) re-solves a face whose answer landed off its
+// rows. Per eigen-direction of S = A_W (H_FF + delta I)^-1 A_W' the regularized factor K is, as a
+// preconditioner of the proximal system K0 (mu backed out, delta kept), the identity on the free
+// block and s_i / (s_i + mu) on the constraint directions: a cluster at 1 plus one small
+// eigenvalue per direction dual_mu does not resolve. The stationary refinement above contracts
+// such a direction by mu / (mu + s_i) per step -- 0.99993 on ALLINITC's row -- while GMRES removes
+// an isolated eigenvalue in about one iteration. So after the mandatory step, kRowGuard runs
+// restarted GMRES (gmres_refine) on K0 d = r, right-preconditioned by K (solve_vec, the factor
+// already held: no factorization) and LEFT-SCALED by K's row equilibration, so the residual it
+// minimizes weighs the constraint rows against the free rows' O(||H||) entries (without it,
+// SPANHYD sqp-qn's 8.6e7 Hessian rows drowned its rows: 30 iterations left them 1.2x their
+// tolerance). kRowGuardKrylovCycles cycles of kRowGuardKrylovIters iterations, each cycle kept
+// only if the true scaled residual falls. On a face the proximal system does not determine (a
+// numerically rank-deficient A_W) nothing converges and the walk's guard keeps the pass's own
+// answer. It is the converged refinement's target reached by a Krylov method, not a new model.
+// Saad & Schultz 1986 (GMRES; paper only).
+
 // --- THE EQP-SITE RESIDUAL CHECK (M7 W2 E4, ruling E4-4) ---
 //
 // A regularized solve can also simply be WRONG: on a face with cond(K) ~ 1e11
@@ -199,6 +218,7 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/Core>
 #include <Eigen/SparseCore>
 #include <fmt/format.h>
 
@@ -327,8 +347,19 @@ constexpr double kAccuracyStopRatio = 0.5;
 constexpr double kAccuracyContraction = 0.1;
 
 // THE CONVERGED REFINEMENT (header section): which refinement an EQP solve takes after its
-// mandatory mu-free step. kModel is the rule every solve took before M8 QPC.
-enum class EqpRefinement : unsigned char { kModel, kConverged };
+// mandatory mu-free step. kModel is the rule every solve took before M8 QPC. kRowGuard is THE ROW
+// GUARD's re-solve (walk_engine.h, section 5; the header section below), on the eliminated path
+// only: the bordered path never receives it.
+enum class EqpRefinement : unsigned char { kModel, kConverged, kRowGuard };
+
+// THE ROW GUARD's Krylov refinement (header section): iterations per GMRES cycle and cycles. Each
+// iteration is one solve through the factor already held and one K0 mat-vec; no factorization.
+// Thirty per cycle covers the measured cases (the preconditioned operator is the identity plus
+// one eigenvalue s_i / (s_i + mu) per constraint direction the regularized factor does not
+// resolve, and GMRES needs about one iteration per such direction); three cycles restart it from
+// the improved answer when rounding stalls a cycle (SPANHYD sqp-qn m0 needed two).
+constexpr Index kRowGuardKrylovIters = 30;
+constexpr Index kRowGuardKrylovCycles = 3;
 
 // THE CONVERGED REFINEMENT's loop, shared by both paths: from `y` with residual `res`, take
 // further steps `y += solve(res)` against `residual_of`, each kept only while the inf-norm
@@ -352,6 +383,92 @@ inline Index refine_until_converged(Vec &y, Vec &res, double floor, Index max_st
         ++kept;
     }
     return kept;
+}
+
+// THE ROW GUARD's Krylov refinement (header section). Restarted GMRES on K0 d = res, the
+// PROXIMAL system (dual mu backed out, primal delta kept), right-preconditioned by the regularized
+// factor (`solve`) and left-scaled by the diagonal `scale` (the residual is minimized in the norm
+// ||diag(scale) r||_2, so the free rows' O(||H||) entries do not drown the constraint rows). At
+// most `cycles` cycles of at most `max_iters` iterations; a cycle's correction is KEPT only if the
+// true scaled residual of the corrected answer falls (a NaN keeps nothing), and the loop stops at
+// the first cycle that keeps nothing or once the scaled residual is at `floor`. Returns the
+// iterations spent (one `solve` and one `apply_k0` each); `y` and `res` are updated in place.
+template <class SolveFn, class ApplyK0Fn, class ResidualFn>
+inline Index gmres_refine(Vec &y, Vec &res, const Vec &scale, double floor, Index max_iters,
+                          Index cycles, const SolveFn &solve, const ApplyK0Fn &apply_k0,
+                          const ResidualFn &residual_of) {
+    Index spent = 0;
+    for (Index c = 0; c < cycles; ++c) {
+        const Vec r0 = scale.cwiseProduct(res);
+        const double beta = r0.norm();
+        if (!(beta > floor)) {
+            break;
+        }
+        const Index m = max_iters;
+        std::vector<Vec> V;
+        std::vector<Vec> Z;
+        V.reserve(static_cast<std::size_t>(m) + 1);
+        Z.reserve(static_cast<std::size_t>(m));
+        Eigen::MatrixXd Hh = Eigen::MatrixXd::Zero(m + 1, m);
+        Vec cs = Vec::Zero(m);
+        Vec sn = Vec::Zero(m);
+        Vec gv = Vec::Zero(m + 1);
+        gv(0) = beta;
+        V.push_back(r0 / beta);
+        Index k = 0;
+        for (; k < m; ++k) {
+            Z.push_back(solve(V[static_cast<std::size_t>(k)]));
+            Vec w = scale.cwiseProduct(apply_k0(Z.back()));
+            ++spent;
+            // Modified Gram-Schmidt, twice (the second pass keeps the basis orthogonal when
+            // the preconditioned operator's small eigenvalues make w nearly dependent).
+            for (int pass = 0; pass < 2; ++pass) {
+                for (Index i = 0; i <= k; ++i) {
+                    const double h = w.dot(V[static_cast<std::size_t>(i)]);
+                    Hh(i, k) += h;
+                    w -= h * V[static_cast<std::size_t>(i)];
+                }
+            }
+            const double hk1 = w.norm();
+            Hh(k + 1, k) = hk1;
+            for (Index i = 0; i < k; ++i) {
+                const double t = cs(i) * Hh(i, k) + sn(i) * Hh(i + 1, k);
+                Hh(i + 1, k) = -sn(i) * Hh(i, k) + cs(i) * Hh(i + 1, k);
+                Hh(i, k) = t;
+            }
+            const double den = std::hypot(Hh(k, k), Hh(k + 1, k));
+            if (!(den > 0.0)) {
+                break; // a zero (or NaN) column: the cycle ends on the columns before it
+            }
+            cs(k) = Hh(k, k) / den;
+            sn(k) = Hh(k + 1, k) / den;
+            Hh(k, k) = den;
+            Hh(k + 1, k) = 0.0;
+            gv(k + 1) = -sn(k) * gv(k);
+            gv(k) = cs(k) * gv(k);
+            if (!(std::abs(gv(k + 1)) > floor) || !(hk1 > 0.0)) {
+                ++k; // converged, or an invariant subspace: this column is the last
+                break;
+            }
+            V.push_back(w / hk1);
+        }
+        if (k == 0) {
+            break;
+        }
+        const Vec t = Hh.topLeftCorner(k, k).triangularView<Eigen::Upper>().solve(gv.head(k));
+        Vec d = Vec::Zero(y.size());
+        for (Index i = 0; i < k; ++i) {
+            d += t(i) * Z[static_cast<std::size_t>(i)];
+        }
+        const Vec cand = y + d;
+        Vec cres = residual_of(cand);
+        if (!(scale.cwiseProduct(cres).norm() < beta)) {
+            break; // nothing kept: stagnated, diverging or NaN
+        }
+        y = cand;
+        res = std::move(cres);
+    }
+    return spent;
 }
 
 // The walk's zero-motion scale at the proximal centre x_k.
@@ -381,6 +498,10 @@ struct EqpResult {
     /// solve_bordered_eqp reports TOTAL steps including the mandatory first
     /// (always >= 1).
     Index refine_steps = 0;
+
+    /// THE ROW GUARD's Krylov iterations spent by this solve (kRowGuard only; 0 otherwise):
+    /// one solve through the held factor and one K0 mat-vec each.
+    Index krylov_iters = 0;
 
     /// THE EQP-SITE RESIDUAL CHECK's three outputs (M7 W2 E4; see the header's
     /// own section). `row_residual` is ||(rhs - K y)_rows||inf for the answer the
@@ -674,6 +795,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
         return kept;
     };
     Index accuracy_steps = 0;
+    Index krylov_iters = 0;
 
     Vec y;
     Vec r_reg;
@@ -730,6 +852,29 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
                     detail::kBorderRefineRelFloor * std::max(1.0, detail::nan_sticky_inf_norm(rhs)),
                     detail::kMaxBorderRefineSteps - 1,
                     [&](const Vec &r) { return detail::solve_vec(kkt, r); }, residual_of);
+            } else if (refinement == EqpRefinement::kRowGuard && opts.dual_regularization > 0.0) {
+                // THE ROW GUARD's Krylov refinement (header section), in place of the accuracy
+                // stop. The scale is K's row equilibration (1 / the largest |entry| of each row of
+                // the symmetric K, floored at 1), computed once here.
+                Vec scale = Vec::Ones(dim);
+                for (Index k = 0; k < asm_.K.outerSize(); ++k) {
+                    for (SpMatRM::InnerIterator it(asm_.K, k); it; ++it) {
+                        const double a = std::abs(it.value());
+                        scale(it.row()) = std::max(scale(it.row()), a);
+                        scale(it.col()) = std::max(scale(it.col()), a);
+                    }
+                }
+                scale = scale.cwiseInverse();
+                const auto apply_k0 = [&](const Vec &v) {
+                    return Vec(Vec(asm_.K.template selfadjointView<Eigen::Upper>() * v) -
+                               reg.cwiseProduct(v));
+                };
+                Vec res = residual_of(y);
+                krylov_iters += gmres_refine(
+                    y, res, scale,
+                    detail::kBorderRefineRelFloor * std::max(1.0, scale.cwiseProduct(rhs).norm()),
+                    detail::kRowGuardKrylovIters, detail::kRowGuardKrylovCycles,
+                    [&](const Vec &r) { return detail::solve_vec(kkt, r); }, apply_k0, residual_of);
             } else if (opts.independent_working_set) {
                 accuracy_steps += refine_to_accuracy(y_model, y);
             }
@@ -774,6 +919,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
     EqpResult out = scatter(y);
     out.polish_steps = polish_kept;
     out.refine_steps = accuracy_steps;
+    out.krylov_iters = krylov_iters;
     out.row_residual = row_residual;
     out.residual_ratio = ratio;
     out.residual_refine_iters = res_spent_rounds;
