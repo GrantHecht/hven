@@ -717,7 +717,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // SPIKE (on-demand arm): a K0 built under the previous solve's mask is not reused.
         if ((detail::spike::arm() == detail::spike::Arm::kOnDemand ||
              detail::spike::arm() == detail::spike::Arm::kOnDemandContract ||
-             detail::spike::arm() == detail::spike::Arm::kOnDemandKeep) &&
+             detail::spike::arm() == detail::spike::Arm::kOnDemandKeep ||
+             detail::spike::arm() == detail::spike::Arm::kOnDemandReach) &&
             detail::spike::g_prev_mask_nonempty) {
             reuse_eligible = false;
             counters.k0_reused = false;
@@ -764,7 +765,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     detail::spike::OnDemandMask spike_mask;
     const bool spike_ondemand = detail::spike::arm() == detail::spike::Arm::kOnDemand ||
                                 detail::spike::arm() == detail::spike::Arm::kOnDemandContract ||
-                                detail::spike::arm() == detail::spike::Arm::kOnDemandKeep;
+                                detail::spike::arm() == detail::spike::Arm::kOnDemandKeep ||
+                                detail::spike::arm() == detail::spike::Arm::kOnDemandReach;
     const LandingTol spike_od_tol = detail::spike::arm() == detail::spike::Arm::kOnDemandContract
                                         ? LandingTol::kContract
                                         : LandingTol::kKeep;
@@ -1120,7 +1122,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             !eqp.residual_refused && eqp.x.allFinite() && eqp.lambda_e.allFinite() &&
             eqp.lambda_w.allFinite()) {
             detail::spike::OnDemandMask off;
-            off.keep_only = detail::spike::arm() == detail::spike::Arm::kOnDemandKeep;
+            off.keep_only = detail::spike::arm() == detail::spike::Arm::kOnDemandKeep ||
+                            (detail::spike::arm() == detail::spike::Arm::kOnDemandReach &&
+                             !landing_point_feasible(qp, ws, eqp.x, ai_row_norm1, lambda_i, eff_opts));
             off.eq.assign(static_cast<std::size_t>(qp.me()), 0);
             off.ineq.assign(static_cast<std::size_t>(qp.mi()), 0);
             off.var.assign(static_cast<std::size_t>(qp.n()), 0);

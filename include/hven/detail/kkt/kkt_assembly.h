@@ -144,7 +144,7 @@ struct DualMuScaleSeam {
 
 // ===== SPIKE (walk-rows round 3; never lands): arm selection by HVEN_SPIKE_ARM =====
 namespace spike {
-enum class Arm { kAll, kNoPin, kRowsOnly, kElimOnly, kOnDemand, kUniform, kOnDemandContract, kOnDemandKeep };
+enum class Arm { kAll, kNoPin, kRowsOnly, kElimOnly, kOnDemand, kUniform, kOnDemandContract, kOnDemandKeep, kOnDemandReach };
 inline Arm arm() {
     static const Arm a = [] {
         const char *e = std::getenv("HVEN_SPIKE_ARM");
@@ -156,6 +156,7 @@ inline Arm arm() {
         if (s == "ondemand") return Arm::kOnDemand;
         if (s == "ondemandc") return Arm::kOnDemandContract;
         if (s == "ondemandk") return Arm::kOnDemandKeep;
+        if (s == "ondemandr") return Arm::kOnDemandReach;
         if (s == "uniform") return Arm::kUniform;
         return Arm::kAll;
     }();
@@ -185,7 +186,8 @@ inline bool scaled_at(Site site, Index idx) {
         return site == Site::kElimEq || site == Site::kElimIneq;
     case Arm::kOnDemand:
     case Arm::kOnDemandContract:
-    case Arm::kOnDemandKeep: {
+    case Arm::kOnDemandKeep:
+    case Arm::kOnDemandReach: {
         const OnDemandMask *m = g_mask;
         if (m == nullptr) return false;
         const auto at = [&](const std::vector<char> &v) {
