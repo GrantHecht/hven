@@ -8563,95 +8563,284 @@ TEST(SqpSolverSsnMode, TheSsnStartMirrorsTheWalkSeedButNeverItsPrimal) {
 }
 
 // =====================================================================
-// THE SSN START-PRICE PROJECTION (docs/notes/2026-12-ssn-start-price.md).
+// THE BOUND-PRICE PROJECTION (docs/notes/2026-12-ssn-start-price.md).
 // A seeded price is read under the seed's own working set: wrong-signed for the
 // side bound_state names -> 0; on a side the QP does not have -> 0; else kept.
-// The table is every (bound_state, sign, side present) combination.
+// ONE rule (project_seeded_bound_prices) serves both consumers of a walk's z:
+// the SSN start and the IPQP disproval seed. The tables below run the FULL
+// Cartesian product bound_state x sign{-,0,+} x lower present x upper present.
 // =====================================================================
-TEST(SqpSolverSsnMode, TheSsnStartProjectsEveryPriceTheStartContractCannotCarry) {
-    const double inf = std::numeric_limits<double>::infinity();
-    struct Case {
-        BoundState bs;
-        double z;
-        bool has_lower;
-        bool has_upper;
-        double want;
-    };
-    const std::vector<Case> cases = {
-        // kAtLower: a lower price is kept when the lower side exists; an upper-signed
-        // price is the walk's wrong-signed lower price and is never carried, whether or
-        // not an upper bound exists (the BRITGAS/DECONVC/STEENBRG/YORKNET seeds are the
-        // has_upper == false rows).
-        {BoundState::kAtLower, 2.0, true, false, 2.0},
-        {BoundState::kAtLower, 2.0, true, true, 2.0},
-        {BoundState::kAtLower, -3.5, true, false, 0.0},
-        {BoundState::kAtLower, -3.5, true, true, 0.0},
-        {BoundState::kAtLower, 2.0, false, true, 0.0},
-        // kAtUpper: the mirror image.
-        {BoundState::kAtUpper, -2.0, false, true, -2.0},
-        {BoundState::kAtUpper, -2.0, true, true, -2.0},
-        {BoundState::kAtUpper, 3.5, false, true, 0.0},
-        {BoundState::kAtUpper, 3.5, true, true, 0.0},
-        {BoundState::kAtUpper, -2.0, true, false, 0.0},
-        // kFixed and kFree: the sign names the side; only an absent side drops it.
-        {BoundState::kFixed, 2.0, true, true, 2.0},
-        {BoundState::kFixed, -2.0, true, true, -2.0},
-        {BoundState::kFixed, -2.0, true, false, 0.0},
-        {BoundState::kFree, 2.0, true, true, 2.0},
-        {BoundState::kFree, -2.0, true, true, -2.0},
-        {BoundState::kFree, 2.0, false, true, 0.0},
-        {BoundState::kFree, -2.0, true, false, 0.0},
-        // A zero stays a zero.
-        {BoundState::kAtLower, 0.0, false, false, 0.0},
-    };
-    const Index n = static_cast<Index>(cases.size());
-    QpProblem qp = seeding_box_qp(n);
-    QpSolution seed;
-    seed.z = Vec(n);
-    seed.bound_state.resize(cases.size());
-    for (Index j = 0; j < n; ++j) {
-        const Case &c = cases[static_cast<std::size_t>(j)];
-        qp.lower(j) = c.has_lower ? -1.0 : -inf;
-        qp.upper(j) = c.has_upper ? 1.0 : inf;
-        seed.z(j) = c.z;
-        seed.bound_state[static_cast<std::size_t>(j)] = c.bs;
+struct PriceCase {
+    BoundState bs;
+    double z;
+    bool has_lower;
+    bool has_upper;
+    double want;
+};
+
+// The oracle, written as the rule reads, independent of the implementation's shape.
+double expected_projected_price(BoundState bs, double z, bool has_lower, bool has_upper) {
+    if (z > 0.0) { // prices the LOWER side
+        const bool wrong_signed = bs == BoundState::kAtUpper;
+        return (has_lower && !wrong_signed) ? z : 0.0;
     }
-    const SsnStart start = ssn_start_from_qp_seed(&seed, qp);
+    if (z < 0.0) { // prices the UPPER side
+        const bool wrong_signed = bs == BoundState::kAtLower;
+        return (has_upper && !wrong_signed) ? z : 0.0;
+    }
+    return 0.0;
+}
+
+std::vector<PriceCase> full_price_product() {
+    std::vector<PriceCase> cases;
+    for (const BoundState bs :
+         {BoundState::kFree, BoundState::kAtLower, BoundState::kAtUpper, BoundState::kFixed}) {
+        for (const double z : {-2.5, 0.0, 2.5}) {
+            for (const bool hl : {false, true}) {
+                for (const bool hu : {false, true}) {
+                    cases.push_back({bs, z, hl, hu, expected_projected_price(bs, z, hl, hu)});
+                }
+            }
+        }
+    }
+    return cases;
+}
+
+// One variable per case; a genuine l == u variable (kFixed) is the extra pair at the
+// end, so the fixed-bound state is exercised on a real fixed variable and not only on
+// the l = -1 < u = 1 box the other rows use.
+struct PriceTable {
+    QpProblem qp;
+    QpSolution seed;
+    std::vector<double> want;
+};
+
+PriceTable make_price_table() {
+    const double inf = std::numeric_limits<double>::infinity();
+    std::vector<PriceCase> cases = full_price_product();
+    cases.push_back({BoundState::kFixed, 2.0, true, true, 2.0});
+    cases.push_back({BoundState::kFixed, -2.0, true, true, -2.0});
+    PriceTable t;
+    const Index n = static_cast<Index>(cases.size());
+    t.qp = seeding_box_qp(n);
+    t.seed.z = Vec(n);
+    t.seed.bound_state.resize(cases.size());
+    for (Index j = 0; j < n; ++j) {
+        const PriceCase &c = cases[static_cast<std::size_t>(j)];
+        t.qp.lower(j) = c.has_lower ? -1.0 : -inf;
+        t.qp.upper(j) = c.has_upper ? 1.0 : inf;
+        t.seed.z(j) = c.z;
+        t.seed.bound_state[static_cast<std::size_t>(j)] = c.bs;
+        t.want.push_back(c.want);
+    }
+    // The genuine fixed variables are the last two.
+    for (Index j = n - 2; j < n; ++j) {
+        t.qp.lower(j) = 0.5;
+        t.qp.upper(j) = 0.5;
+    }
+    return t;
+}
+
+TEST(SqpSolverSsnMode, TheSsnStartProjectsEveryPriceTheStartContractCannotCarry) {
+    const PriceTable t = make_price_table();
+    ASSERT_EQ(t.seed.z.size(), 4 * 3 * 2 * 2 + 2);
+    const Index n = t.seed.z.size();
+    const SsnStart start = ssn_start_from_qp_seed(&t.seed, t.qp);
     ASSERT_EQ(start.z.size(), n);
     for (Index j = 0; j < n; ++j) {
-        EXPECT_EQ(start.z(j), cases[static_cast<std::size_t>(j)].want) << "case " << j;
+        EXPECT_EQ(start.z(j), t.want[static_cast<std::size_t>(j)]) << "case " << j;
     }
     // The hint itself is carried verbatim: the projection edits prices, never activity.
-    EXPECT_EQ(start.activity_hint.bounds, seed.bound_state);
+    EXPECT_EQ(start.activity_hint.bounds, t.seed.bound_state);
 
     // WITHOUT A HINT the sign alone names the side, and only presence decides.
-    QpSolution unhinted = seed;
+    QpSolution unhinted = t.seed;
     unhinted.bound_state.clear();
-    const SsnStart bare = ssn_start_from_qp_seed(&unhinted, qp);
+    const SsnStart bare = ssn_start_from_qp_seed(&unhinted, t.qp);
     for (Index j = 0; j < n; ++j) {
-        const Case &c = cases[static_cast<std::size_t>(j)];
-        const bool present = c.z > 0.0 ? c.has_lower : c.has_upper;
-        EXPECT_EQ(bare.z(j), present ? c.z : 0.0) << "unhinted case " << j;
+        const double z = t.seed.z(j);
+        const bool present = z > 0.0 ? t.qp.has_lower(j) : t.qp.has_upper(j);
+        EXPECT_EQ(bare.z(j), present ? z : 0.0) << "unhinted case " << j;
     }
-
-    // The QP's own absent-bound threshold decides presence, not the raw value: a finite
-    // upper bound at or beyond infinite_bound is absent.
-    QpProblem huge = seeding_box_qp(1);
-    huge.infinite_bound = 1e20;
-    huge.upper(0) = 1e20;
-    QpSolution one;
-    one.z = Vec::Constant(1, -1.0);
-    one.bound_state = {BoundState::kFree};
-    EXPECT_EQ(ssn_start_from_qp_seed(&one, huge).z(0), 0.0);
-    huge.upper(0) = 1e19;
-    EXPECT_EQ(ssn_start_from_qp_seed(&one, huge).z(0), -1.0);
 
     // A z of the wrong size is passed through untouched for the engine's own size check,
     // even where a right-sized one would have been projected (variable 0 has no upper side).
-    huge.upper(0) = inf;
-    QpSolution mis = one;
+    QpProblem one_qp = seeding_box_qp(1);
+    one_qp.upper(0) = std::numeric_limits<double>::infinity();
+    QpSolution mis;
     mis.z = Vec::Constant(2, -1.0);
-    EXPECT_EQ(ssn_start_from_qp_seed(&mis, huge).z, mis.z);
+    mis.bound_state = {BoundState::kFree};
+    EXPECT_EQ(ssn_start_from_qp_seed(&mis, one_qp).z, mis.z);
+}
+
+// The QP's own absent-bound threshold decides presence, not the raw value, and BOTH
+// sides read it: a finite bound at or beyond infinite_bound is absent, the next double
+// inside it is present. Each exact boundary is probed through the shared projection.
+TEST(SqpSolverSsnMode, ThePresenceThresholdIsTheQpsInfiniteBoundOnBothSides) {
+    const double big = 1e20;
+    const double inside = std::nextafter(big, 0.0);
+    QpProblem qp = seeding_box_qp(4);
+    qp.infinite_bound = big;
+    // v0: upper exactly at the threshold (absent); v1: just inside it (present);
+    // v2: lower exactly at -threshold (absent); v3: just inside it (present).
+    qp.upper(0) = big;
+    qp.upper(1) = inside;
+    qp.lower(2) = -big;
+    qp.lower(3) = -inside;
+    QpSolution seed;
+    seed.z = Vec(4);
+    seed.z << -1.0, -1.0, 1.0, 1.0;
+    seed.bound_state = {BoundState::kFree, BoundState::kFree, BoundState::kFree, BoundState::kFree};
+    ASSERT_FALSE(qp.has_upper(0));
+    ASSERT_TRUE(qp.has_upper(1));
+    ASSERT_FALSE(qp.has_lower(2));
+    ASSERT_TRUE(qp.has_lower(3));
+    const SsnStart start = ssn_start_from_qp_seed(&seed, qp);
+    EXPECT_EQ(start.z(0), 0.0);
+    EXPECT_EQ(start.z(1), -1.0);
+    EXPECT_EQ(start.z(2), 0.0);
+    EXPECT_EQ(start.z(3), 1.0);
+
+    QpSolution cert = seed;
+    cert.lambda_e = Vec(0);
+    cert.lambda_i = Vec(0);
+    const IpqpSeed d = build_ipqp_disproval_seed(cert, qp);
+    EXPECT_EQ(d.zu(0), 0.0);
+    EXPECT_EQ(d.zu(1), 1.0);
+    EXPECT_EQ(d.zl(2), 0.0);
+    EXPECT_EQ(d.zl(3), 1.0);
+}
+
+// THE IPQP DISPROVAL SEED reads the SAME rule: a walk's certified z is split into
+// (zl, zu), and a price the projection drops must reach NEITHER block -- in particular a
+// negative price at a kAtLower variable (kept by the walk when within optimality_tol)
+// must not become an upper-bound multiplier.
+TEST(SqpSolverSsnMode, TheIpqpDisprovalSeedSplitsOnlyPricesTheProjectionKeeps) {
+    PriceTable t = make_price_table();
+    const Index n = t.seed.z.size();
+    t.seed.lambda_e = Vec(0);
+    t.seed.lambda_i = Vec(0);
+    const IpqpSeed d = build_ipqp_disproval_seed(t.seed, t.qp);
+    ASSERT_EQ(d.zl.size(), n);
+    ASSERT_EQ(d.zu.size(), n);
+    for (Index j = 0; j < n; ++j) {
+        const double w = t.want[static_cast<std::size_t>(j)];
+        EXPECT_EQ(d.zl(j), std::max(w, 0.0)) << "case " << j;
+        EXPECT_EQ(d.zu(j), std::max(-w, 0.0)) << "case " << j;
+    }
+    EXPECT_EQ(d.grade, IpqpRestartGrade::kBaseWarm);
+    EXPECT_EQ(d.mu, 0.0);
+    EXPECT_EQ(d.x, Vec::Zero(n));
+
+    // Unhinted: sign + presence only.
+    QpSolution unhinted = t.seed;
+    unhinted.bound_state.clear();
+    const IpqpSeed u = build_ipqp_disproval_seed(unhinted, t.qp);
+    for (Index j = 0; j < n; ++j) {
+        const double z = t.seed.z(j);
+        const bool present = z > 0.0 ? t.qp.has_lower(j) : t.qp.has_upper(j);
+        EXPECT_EQ(u.zl(j), (z > 0.0 && present) ? z : 0.0) << "unhinted case " << j;
+        EXPECT_EQ(u.zu(j), (z < 0.0 && present) ? -z : 0.0) << "unhinted case " << j;
+    }
+
+    // A z of the wrong size has no price to carry: zeros, as before.
+    QpSolution mis = t.seed;
+    mis.z = Vec::Constant(2, -1.0);
+    const IpqpSeed m = build_ipqp_disproval_seed(mis, t.qp);
+    EXPECT_EQ(m.zl, Vec::Zero(n));
+    EXPECT_EQ(m.zu, Vec::Zero(n));
+}
+
+// THE TWO NAMED REGRESSIONS (review finding 1): the within-tolerance wrong-signed price
+// a walk keeps on a one-sided variable. Lower-only: kAtLower with z = -1e-7 used to
+// become zu = 1e-7 on a variable with NO upper bound; upper-only is the mirror.
+TEST(SqpSolverSsnMode, TheIpqpDisprovalSeedNeverPricesAnAbsentSideFromAWrongSignedPrice) {
+    const double inf = std::numeric_limits<double>::infinity();
+    QpProblem qp = seeding_box_qp(2);
+    qp.lower(0) = 0.0;
+    qp.upper(0) = inf; // lower-only
+    qp.lower(1) = -inf;
+    qp.upper(1) = 0.0; // upper-only
+    QpSolution cert;
+    cert.lambda_e = Vec(0);
+    cert.lambda_i = Vec(0);
+    cert.z = Vec(2);
+    cert.z << -1e-7, 1e-7;
+    cert.bound_state = {BoundState::kAtLower, BoundState::kAtUpper};
+    const IpqpSeed d = build_ipqp_disproval_seed(cert, qp);
+    EXPECT_EQ(d.zu(0), 0.0) << "lower-only variable: a wrong-signed price must not price the "
+                               "absent upper bound";
+    EXPECT_EQ(d.zl(0), 0.0);
+    EXPECT_EQ(d.zl(1), 0.0) << "upper-only variable: a wrong-signed price must not price the "
+                               "absent lower bound";
+    EXPECT_EQ(d.zu(1), 0.0);
+}
+
+// REVIEW FINDING 3: THE IPQP -> SSN CALL SITE NEVER NEEDS THE PROJECTION. The IPQP tier
+// exports sign-consistent prices (ipqp_engine.cpp: z = zl at kAtLower, -zu at kAtUpper,
+// both only on a side the QP has, and 0 at kFree), so the start built from an IPQP result
+// equals the result's own z. If the projection ever fired there it would be masking an
+// IPQP export regression. Pinned on result fixtures that put variables on each side, on
+// an absent side and inside a trust region.
+TEST(SqpSolverSsnMode, AnIpqpResultsPricesAreSignConsistentSoTheSsnStartLeavesThemUntouched) {
+    const double inf = std::numeric_limits<double>::infinity();
+    QpProblem qp;
+    const Index n = 5;
+    qp.H = Eigen::MatrixXd::Identity(n, n).sparseView();
+    qp.g = Vec(n);
+    qp.g << 1.0, -1.0, -5.0, 5.0, 0.3;
+    qp.Ae.resize(0, n);
+    qp.be = Vec(0);
+    qp.Ai.resize(0, n);
+    qp.bi = Vec(0);
+    qp.lower = Vec(n);
+    qp.lower << 0.0, -inf, 0.0, -1.0, -inf;
+    qp.upper = Vec(n);
+    qp.upper << inf, 0.0, 1.0, 1.0, inf;
+    // A second QP with a coupling inequality (x0 + x2 <= 0.5) so an inequality price exists.
+    QpProblem coupled = qp;
+    coupled.Ai.resize(1, n);
+    coupled.Ai.insert(0, 0) = 1.0;
+    coupled.Ai.insert(0, 2) = 1.0;
+    coupled.bi = Vec::Constant(1, 0.5);
+
+    int fixtures_with_prices = 0;
+    for (const QpProblem *p : {&qp, &coupled}) {
+        for (const double radius : {inf, 0.2}) {
+            QpSolveOverrides ov;
+            if (std::isfinite(radius)) {
+                ov.trust_region_radius = radius;
+            }
+            IpqpEngine tier(QpOptions{});
+            const IpqpResult r = tier.solve(*p, nullptr, IpqpOptions{}, ov);
+            ASSERT_EQ(r.status, QpStatus::kOptimal) << "fixture premise, radius " << radius;
+            ASSERT_EQ(r.z.size(), n);
+            ASSERT_EQ(r.bound_state.size(), static_cast<std::size_t>(n));
+            for (Index j = 0; j < n; ++j) {
+                const BoundState bs = r.bound_state[static_cast<std::size_t>(j)];
+                if (bs == BoundState::kAtLower) {
+                    EXPECT_GE(r.z(j), 0.0) << "j=" << j << " radius " << radius;
+                } else if (bs == BoundState::kAtUpper) {
+                    EXPECT_LE(r.z(j), 0.0) << "j=" << j << " radius " << radius;
+                } else if (bs == BoundState::kFree) {
+                    EXPECT_EQ(r.z(j), 0.0) << "j=" << j << " radius " << radius;
+                }
+                if (r.z(j) > 0.0) {
+                    EXPECT_TRUE(p->has_lower(j));
+                }
+                if (r.z(j) < 0.0) {
+                    EXPECT_TRUE(p->has_upper(j));
+                }
+            }
+            const QpSolution grade = ipqp_result_to_qp_solution(r);
+            const SsnStart start = ssn_start_from_qp_seed(&grade, *p);
+            EXPECT_EQ(start.z, r.z) << "the projection fired on an IPQP export, radius " << radius;
+            if (r.z.cwiseAbs().maxCoeff() > 0.0) {
+                ++fixtures_with_prices;
+            }
+        }
+    }
+    EXPECT_GE(fixtures_with_prices, 2) << "fixture premise: the exports carry real bound prices";
 }
 
 // THE DEFECT, END TO END AT THE ENGINE BOUNDARY: a walk capped mid-solve keeps a
