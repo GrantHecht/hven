@@ -2980,8 +2980,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // (eight retry-ladder / floor / SOC counters); 1552 -> 1568 at M8 QPC
     // (`converged_refinement_arms`, `certificate_gate_refusals`); 1568 -> 1632 at ainf-fix (the
     // eight `restoration_second_order_*`); 1632 -> 1744 at M8 QPD (the nested `QpdCounters qpd`,
-    // fourteen `Index`).
-    static_assert(sizeof(hven::SqpCounters) == 1744,
+    // fourteen `Index`); 1744 -> 1952 at M8 QPC-S (the nested
+    // `StationarityWitnessCounters witness`, 26 `Index`, declared after `qpd`).
+    static_assert(sizeof(hven::SqpCounters) == 1952,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");
@@ -2991,6 +2992,8 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
                   "IpqpCounters moved -- extend HVEN_T2_IPQP_COUNTER_FIELDS");
     static_assert(sizeof(hven::QpdCounters) == 112,
                   "QpdCounters moved -- HVEN_QPD_COUNTERS_FIELDS is the mask");
+    static_assert(sizeof(hven::StationarityWitnessCounters) == 208,
+                  "StationarityWitnessCounters moved -- HVEN_WITNESS_COUNTERS_FIELDS is the mask");
 #endif
 #define X(field) EXPECT_EQ(a.field, b.field) << #field;
     HVEN_T2_SQP_COUNTER_FIELDS(X)
@@ -3007,6 +3010,10 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // cannot drift from the struct.
 #define X(field, absent) EXPECT_EQ(a.qpd.field, b.qpd.field) << "qpd." #field;
     HVEN_QPD_COUNTERS_FIELDS(X)
+#undef X
+    // The stationarity-witness nested group (M8 QPC-S), declared after `qpd`, likewise.
+#define X(field, absent) EXPECT_EQ(a.witness.field, b.witness.field) << "witness." #field;
+    HVEN_WITNESS_COUNTERS_FIELDS(X)
 #undef X
 }
 

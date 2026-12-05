@@ -1,0 +1,17 @@
+# l7 rehearsal inputs, derived from real-46341112851-dispatch.json (headSha 191b6d310dfec4f845e07cb070d0137d2a02dfa1); diff = leaves changed vs the base
+34a-declared-failure | planted: macos-clang-release conclusion success -> failure | diff(1): job[macos-clang-release#141592767680].conclusion
+34b-declared-missing | planted: windows-clang-release removed | diff(3): job[windows-clang-release#141592767711].conclusion; job[windows-clang-release#141592767711].name; job[windows-clang-release#141592767711].status
+34c-declared-cancelled | planted: linux-clang-release conclusion success -> cancelled | diff(1): job[linux-clang-release#141592767744].conclusion
+34d-undeclared-failure | planted: job extra-lint added, conclusion failure | diff(3): job[extra-lint#1].conclusion; job[extra-lint#1].name; job[extra-lint#1].status
+x1-declared-duplicate | planted: a second linux-clang-coverage job added, conclusion success | diff(3): job[linux-clang-coverage#2].conclusion; job[linux-clang-coverage#2].name; job[linux-clang-coverage#2].status
+x2-declared-skipped | planted: linux-clang-coverage conclusion success -> skipped | diff(1): job[linux-clang-coverage#141592767454].conclusion
+x3-declared-timed-out | planted: macos-clang-release conclusion success -> timed_out | diff(1): job[macos-clang-release#141592767680].conclusion
+x4-declared-null | planted: linux-clang-release conclusion success -> null | diff(1): job[linux-clang-release#141592767744].conclusion
+x5-declared-running | planted: windows-clang-release conclusion success -> '' and status completed -> in_progress | diff(2): job[windows-clang-release#141592767711].conclusion; job[windows-clang-release#141592767711].status
+x6-undeclared-cancelled | planted: job extra-lint added, conclusion cancelled (not failure: no finding) | diff(3): job[extra-lint#1].conclusion; job[extra-lint#1].name; job[extra-lint#1].status
+x7-sha-and-failure | planted: macos-clang-release conclusion success -> failure (run with a wrong --pr-head too) | diff(1): job[macos-clang-release#141592767680].conclusion
+p2-job-without-name | planted: jobs[0].name deleted | diff(5): job[<no name>#141592767454].conclusion; job[<no name>#141592767454].status; job[linux-clang-coverage#141592767454].conclusion; job[linux-clang-coverage#141592767454].name; job[linux-clang-coverage#141592767454].status
+p3-non-string-conclusion | planted: linux-clang-release conclusion success -> 1 (a number) | diff(1): job[linux-clang-release#141592767744].conclusion
+p4-no-jobs-key | planted: jobs key deleted | diff(12): job[linux-clang-coverage#141592767454].conclusion; job[linux-clang-coverage#141592767454].name; job[linux-clang-coverage#141592767454].status; job[linux-clang-release#141592767744].conclusion; job[linux-clang-release#141592767744].name; job[linux-clang-release#141592767744].status; job[macos-clang-release#141592767680].conclusion; job[macos-clang-release#141592767680].name; job[macos-clang-release#141592767680].status; job[windows-clang-release#141592767711].conclusion; job[windows-clang-release#141592767711].name; job[windows-clang-release#141592767711].status
+p5-no-headsha | planted: headSha key deleted | diff(1): headSha
+p1-not-json | planted: the base truncated after the jobs bracket | diff: not JSON

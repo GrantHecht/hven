@@ -25,6 +25,10 @@ Shared by both engines, spelled once; where the defaults or ranges differ they a
 
 `common.threads` on the interior-point engine defaults to the build's `HVEN_DEFAULT_IPM_THREADS` (8 for the shipped CMake target).
 
+### What `optimality_tol` and `feasibility_tol` test, and what `optimal` guarantees
+
+Both engines compare the tolerances with measures of the problem they actually solve, which is the scaled problem when scaling is on (the trace's `stationarity`, `feasibility`, `complementarity` keys and the console's `_scl` columns). On an unscaled solve those are your units. On the SQP engine scaling is on when `row_scaling` is set or when `column_scaling` installs column factors (`kAlways`, or `kAuto` when the start Jacobian's column spread reaches `column_scaling_threshold`; `result.scaling` says which). An SQP `optimal` then guarantees: the scaled stationarity and NLP complementarity are <= `optimality_tol`; the scaled feasibility and, on any scaled solve, the caller-unit feasibility (rows and box) are <= `feasibility_tol`; and, on a column-scaled solve, the caller-unit stationarity is <= 1 (the analogue of IPOPT's unscaled `dual_inf_tol`; a refusal is counted in `scaled_convergence_refusals`). The caller-unit stationarity is NOT held to `optimality_tol` on a scaled solve: the result's `stationarity`, `feasibility`, `complementarity` and `convergence` fields are re-measured in your units at the returned point and multipliers, so check them when the bound matters. On an optimal exit they are always measured (finite).
+
 ## Interior-point engine: user options
 
 Documented and stable between break windows.
@@ -125,6 +129,7 @@ Documented and stable between break windows; includes the `qp.` block.
 | `qp.degeneracy_ratio_band` | `bool` | `false` | true or false | Ratio test: two-pass largest-pivot choice among near-tied blockers, the step still the unrelaxed minimum, with an event-cleared closing flag and a lifetime budget (QPD R1a). False is production's single-pass ratio test. |
 | `qp.degeneracy_exchange_band` | `bool` | `false` | true or false | Exchange: keep the minimum-ratio step but choose the leaving member by the fixed key among those whose residual multiplier is within a small band, by pivot (QPD R1c). False is production's rule (most negative multiplier ties). |
 | `qp.degeneracy_perturbation` | `bool` | `false` | true or false | Experimental: lazily relax near-tied blockers by index-keyed shifts and rerun the production ratio test; restore the exact data before any terminal verdict (QPD-P). False is the production walk. |
+| `qp.stationarity_witness_reading` | `bool` | `false` | true or false | Read the stationarity witness at the walk's kOptimal exit and count the outcome in the witness counters. Non-enforcing: status, point and every other counter are unchanged. Off reads nothing. |
 | `qp_mode` | `QpMode` | `kWalk` | one of kWalk, kSsn, kIpqp | Which QP kernel the driver's subproblems go through. |
 | `row_scaling` | `bool` | `false` | true or false | The problem-scaling layer: solve a diagonally rescaled problem, results mapped back to caller units. |
 | `scaling_max_gradient` | `double` | `100` | finite, > 0 | The inf-norm the scaled objective gradient and each scaled Jacobian row are aimed at. |

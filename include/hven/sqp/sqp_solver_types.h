@@ -254,9 +254,9 @@ struct SqpTiming {
 /// most `ssn_sign_sweep_max * ||Ji||inf`, and `complementarity` can only be
 /// over-stated. Not on a column-scaled solve (`scaling.columns_active`): there
 /// the four are re-measured on the caller's model at the returned, post-sweep
-/// multipliers. The sweep does not reach the shared base: where it moved a price
-/// after the measurement the base's `stationarity` and `complementarity` are
-/// NaN rather than describing prices the caller is not being handed.
+/// multipliers. The shared base is measured at the SWEPT prices: its `stationarity`
+/// and `complementarity` describe exactly the `lambda` and `z` returned (since
+/// 2026-12; before, a sweep left them NaN).
 struct SqpConvergence {
     /// Reduced/projected ||grad L||inf at the returned point.
     double stationarity = std::numeric_limits<double>::quiet_NaN();

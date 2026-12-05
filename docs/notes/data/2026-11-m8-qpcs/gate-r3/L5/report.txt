@@ -1,0 +1,35 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5_report.py blob=d64bf1967b9d3fb9fd629db4a268b1fcabfd4ae2 leg=L5
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T21:29:07Z qpcs-m8=a2892ab7d0bbec19dd4cf6d0eca2886f5ede38f9
+ERRCOUNT NLP-46 RD8 errors=6 rows=28
+ERRCOUNT NLP-46 RD8ON errors=6 rows=28
+L5 informational wall ratio RD8ON/RD8 (serial, run.mode=serial); no bar
+L5CELL cutest/ACOPP118/hven-sqp/default RD8=42.3314 RD8ON=42.483 ratio=1.0036
+L5CELL cutest/ACOPP118/hven-sqp/sqp-qn RD8=6.01614 RD8ON=6.20157 ratio=1.0308
+L5CELL cutest/ACOPP57/hven-sqp/default RD8=0.079608 RD8ON=0.0819161 ratio=1.0290
+L5CELL cutest/ACOPP57/hven-sqp/sqp-qn RD8=0.165462 RD8ON=0.164377 ratio=0.9934
+L5CELL cutest/ACOPR118/hven-sqp/default RD8=49.3115 RD8ON=49.4477 ratio=1.0028
+L5CELL cutest/ACOPR118/hven-sqp/sqp-qn RD8=179.175 RD8ON=179.162 ratio=0.9999
+L5CELL cutest/ACOPR57/hven-sqp/default RD8=2.01281 RD8ON=2.03766 ratio=1.0123
+L5CELL cutest/ACOPR57/hven-sqp/sqp-qn RD8=9.75394 RD8ON=9.99436 ratio=1.0246
+L5CELL cutest/BRITGAS/hven-sqp/default RD8=180.604 RD8ON=181.048 ratio=1.0025
+L5CELL cutest/DALLASM/hven-sqp/sqp-qn RD8=8.90392 RD8ON=8.97401 ratio=1.0079
+L5CELL cutest/NET3/hven-sqp/default RD8=79.0622 RD8ON=80.2993 ratio=1.0156
+L5CELL cutest/NET3/hven-sqp/sqp-qn RD8=78.0654 RD8ON=83.7954 ratio=1.0734
+L5CELL cutest/SAWPATH/hven-sqp/sqp-qn RD8=165.825 RD8ON=168.161 ratio=1.0141
+L5CELL cutest/SMBANK/hven-sqp/default RD8=0.11158 RD8ON=0.114945 ratio=1.0302
+L5CELL cutest/SMBANK/hven-sqp/sqp-qn RD8=4.05684 RD8ON=4.14086 ratio=1.0207
+L5CELL cutest/STEENBRB/hven-sqp/default RD8=25.2416 RD8ON=25.2744 ratio=1.0013
+L5CELL cutest/STEENBRB/hven-sqp/sqp-qn RD8=19.2292 RD8ON=19.2147 ratio=0.9993
+L5CELL cutest/STEENBRC/hven-sqp/default RD8=43.5326 RD8ON=43.4902 ratio=0.9990
+L5CELL cutest/STEENBRC/hven-sqp/sqp-qn RD8=48.5007 RD8ON=48.5026 ratio=1.0000
+L5CELL cutest/STEENBRD/hven-sqp/default RD8=26.9419 RD8ON=26.9692 ratio=1.0010
+L5CELL cutest/STEENBRD/hven-sqp/sqp-qn RD8=30.8564 RD8ON=31.4679 ratio=1.0198
+L5CELL cutest/STEENBRE/hven-sqp/default RD8=32.0204 RD8ON=32.0224 ratio=1.0001
+L5CELL cutest/STEENBRE/hven-sqp/sqp-qn RD8=44.0988 RD8ON=44.6098 ratio=1.0116
+L5CELL cutest/STEENBRG/hven-sqp/default RD8=39.785 RD8ON=40.4242 ratio=1.0161
+L5CELL cutest/STEENBRG/hven-sqp/sqp-qn RD8=44.2731 RD8ON=44.3516 ratio=1.0018
+L5CELL cutest/YORKNET/hven-sqp/default RD8=39.2311 RD8ON=39.413 ratio=1.0046
+L5CELL cutest/YORKNET/hven-sqp/sqp-qn RD8=113.154 RD8ON=113.294 ratio=1.0012
+L5CELL cutest/ZAMB2-8/hven-sqp/default RD8=0.266486 RD8ON=0.274525 ratio=1.0302
+L5 SENS-Q wall: not read (r3-4.9 names no SENS-Q wall source)
+RESULT qpcs_l5_report rc=0 refusals=0 diffs=0 nonvac=0

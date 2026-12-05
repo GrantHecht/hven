@@ -73,6 +73,7 @@
 #include <hven/core/ledger.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
@@ -941,6 +942,27 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
             EXPECT_GE(rescored.dual_sign, 0.0);
             EXPECT_LE(rescored.dual_sign, 0.0)
                 << "no negative price survives, so the re-scored dual-sign residual is zero";
+            // (e) THE SHARED BASE IS MEASURED AT THE SWEPT PRICES (2026-12, false-opt (c)):
+            // finite, and equal to an independent full-door measurement of the returned
+            // (x, lambda, z) on the model. Before, a sweep left both NaN.
+            EXPECT_FALSE(std::isnan(hop.stationarity));
+            EXPECT_FALSE(std::isnan(hop.complementarity));
+            const auto &rows = hven::detail::engine_rows(hop);
+            Vec g, ce, ci;
+            SpMatRM je, ji;
+            model.eval_grad_in_place(hop.x, g);
+            model.eval_ce_in_place(hop.x, ce);
+            model.eval_ci_in_place(hop.x, ci);
+            model.eval_jac_e_in_place(hop.x, je);
+            model.eval_jac_i_in_place(hop.x, ji);
+            const hven::detail::DeclaredDiagnostics full =
+                hven::detail::compute_declared_diagnostics(hop.x, rows.lambda_e, rows.lambda_i,
+                                                           hop.z, g, je, ji, ce, ci, model.lower(),
+                                                           model.upper(), {});
+            EXPECT_NEAR(full.stationarity, hop.stationarity,
+                        1e-10 * std::max(1.0, full.stationarity));
+            EXPECT_NEAR(full.complementarity, hop.complementarity,
+                        1e-10 * std::max(1.0, full.complementarity));
         }
     }
 

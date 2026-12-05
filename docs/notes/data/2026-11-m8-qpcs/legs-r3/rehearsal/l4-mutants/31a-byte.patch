@@ -1,0 +1,10 @@
+diff --git a/include/hven/detail/qp/working_set.h b/include/hven/detail/qp/working_set.h
+index fd3429180..344213bba 100644
+--- a/include/hven/detail/qp/working_set.h
++++ b/include/hven/detail/qp/working_set.h
+@@ -1,4 +1,4 @@
+-// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
++// Bopyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+ // (see LICENSE).
+ 
+ #pragma once

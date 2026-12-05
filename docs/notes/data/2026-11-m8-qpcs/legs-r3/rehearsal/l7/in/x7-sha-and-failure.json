@@ -1,0 +1,561 @@
+{
+ "headSha": "191b6d310dfec4f845e07cb070d0137d2a02dfa1",
+ "jobs": [
+  {
+   "completedAt": "2026-11-30T03:31:52Z",
+   "conclusion": "success",
+   "databaseId": 141592767454,
+   "name": "linux-clang-coverage",
+   "startedAt": "2026-11-30T02:28:46Z",
+   "status": "completed",
+   "steps": [
+    {
+     "completedAt": "2026-11-30T02:28:48Z",
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1,
+     "startedAt": "2026-11-30T02:28:47Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:29:50Z",
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2,
+     "startedAt": "2026-11-30T02:28:48Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:29:57Z",
+     "conclusion": "success",
+     "name": "Install ninja, clang, and llvm coverage tools",
+     "number": 3,
+     "startedAt": "2026-11-30T02:29:50Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:30:24Z",
+     "conclusion": "success",
+     "name": "Install Intel MKL via the oneAPI apt repository",
+     "number": 4,
+     "startedAt": "2026-11-30T02:29:57Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:30:24Z",
+     "conclusion": "success",
+     "name": "Runner CPU",
+     "number": 5,
+     "startedAt": "2026-11-30T02:30:24Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:31:30Z",
+     "conclusion": "success",
+     "name": "Coverage build, suite, and report",
+     "number": 6,
+     "startedAt": "2026-11-30T02:30:24Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:31:30Z",
+     "conclusion": "success",
+     "name": "Totals to the job summary",
+     "number": 7,
+     "startedAt": "2026-11-30T03:31:30Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:31:32Z",
+     "conclusion": "success",
+     "name": "Upload the coverage report",
+     "number": 8,
+     "startedAt": "2026-11-30T03:31:30Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:31:50Z",
+     "conclusion": "success",
+     "name": "Upload to Codecov",
+     "number": 9,
+     "startedAt": "2026-11-30T03:31:32Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:31:50Z",
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 18,
+     "startedAt": "2026-11-30T03:31:50Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:31:50Z",
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 19,
+     "startedAt": "2026-11-30T03:31:50Z",
+     "status": "completed"
+    }
+   ],
+   "url": "https://github.com/GrantHecht/hven/actions/runs/46341112851/job/141592767454"
+  },
+  {
+   "completedAt": "2026-11-30T03:02:01Z",
+   "conclusion": "failure",
+   "databaseId": 141592767680,
+   "name": "macos-clang-release",
+   "startedAt": "2026-11-30T02:28:47Z",
+   "status": "completed",
+   "steps": [
+    {
+     "completedAt": "2026-11-30T02:28:48Z",
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1,
+     "startedAt": "2026-11-30T02:28:47Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:30:30Z",
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2,
+     "startedAt": "2026-11-30T02:28:48Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:30:39Z",
+     "conclusion": "success",
+     "name": "Install ninja",
+     "number": 3,
+     "startedAt": "2026-11-30T02:30:30Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:30:39Z",
+     "conclusion": "success",
+     "name": "Derive this runner's machine-class label",
+     "number": 4,
+     "startedAt": "2026-11-30T02:30:39Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:31:06Z",
+     "conclusion": "success",
+     "name": "Configure",
+     "number": 5,
+     "startedAt": "2026-11-30T02:30:39Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:49:38Z",
+     "conclusion": "success",
+     "name": "Build",
+     "number": 6,
+     "startedAt": "2026-11-30T02:31:06Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:59:13Z",
+     "conclusion": "success",
+     "name": "Test",
+     "number": 7,
+     "startedAt": "2026-11-30T02:49:38Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:59:14Z",
+     "conclusion": "success",
+     "name": "Assert PCH engagement (macOS)",
+     "number": 8,
+     "startedAt": "2026-11-30T02:59:13Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:01:45Z",
+     "conclusion": "success",
+     "name": "Run hven install smoke (configure/build/install/consume)",
+     "number": 9,
+     "startedAt": "2026-11-30T02:59:14Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:01:46Z",
+     "conclusion": "success",
+     "name": "Assert installed export contract (macOS)",
+     "number": 10,
+     "startedAt": "2026-11-30T03:01:45Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:01:46Z",
+     "conclusion": "success",
+     "name": "Emit the Accelerate observations for derivation",
+     "number": 11,
+     "startedAt": "2026-11-30T03:01:46Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:01:48Z",
+     "conclusion": "success",
+     "name": "Upload the Accelerate observations",
+     "number": 12,
+     "startedAt": "2026-11-30T03:01:46Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:01:52Z",
+     "conclusion": "success",
+     "name": "Upload gtest XML (macOS)",
+     "number": 13,
+     "startedAt": "2026-11-30T03:01:48Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:01:53Z",
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 26,
+     "startedAt": "2026-11-30T03:01:52Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:01:58Z",
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 27,
+     "startedAt": "2026-11-30T03:01:53Z",
+     "status": "completed"
+    }
+   ],
+   "url": "https://github.com/GrantHecht/hven/actions/runs/46341112851/job/141592767680"
+  },
+  {
+   "completedAt": "2026-11-30T03:12:54Z",
+   "conclusion": "success",
+   "databaseId": 141592767711,
+   "name": "windows-clang-release",
+   "startedAt": "2026-11-30T02:28:45Z",
+   "status": "completed",
+   "steps": [
+    {
+     "completedAt": "2026-11-30T02:28:47Z",
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1,
+     "startedAt": "2026-11-30T02:28:46Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:31:09Z",
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2,
+     "startedAt": "2026-11-30T02:28:47Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:31:40Z",
+     "conclusion": "success",
+     "name": "Install ninja",
+     "number": 3,
+     "startedAt": "2026-11-30T02:31:10Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:31:41Z",
+     "conclusion": "success",
+     "name": "Report runner image and MSVC toolset",
+     "number": 4,
+     "startedAt": "2026-11-30T02:31:40Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:33:15Z",
+     "conclusion": "success",
+     "name": "Install LLVM (pinned clang-cl matching the image's STL)",
+     "number": 5,
+     "startedAt": "2026-11-30T02:31:41Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:33:57Z",
+     "conclusion": "success",
+     "name": "Cache Intel oneAPI MKL + OpenMP install",
+     "number": 6,
+     "startedAt": "2026-11-30T02:33:15Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:33:57Z",
+     "conclusion": "skipped",
+     "name": "Install Intel MKL (offline installer, cached)",
+     "number": 7,
+     "startedAt": "2026-11-30T02:33:57Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:33:57Z",
+     "conclusion": "skipped",
+     "name": "Install Intel MKL (retry after a failed or timed-out first attempt)",
+     "number": 8,
+     "startedAt": "2026-11-30T02:33:57Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:33:58Z",
+     "conclusion": "success",
+     "name": "Point FindMKL.cmake at the install",
+     "number": 9,
+     "startedAt": "2026-11-30T02:33:57Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:33:58Z",
+     "conclusion": "success",
+     "name": "Put the MKL / OpenMP runtime DLLs on PATH",
+     "number": 10,
+     "startedAt": "2026-11-30T02:33:58Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:34:13Z",
+     "conclusion": "success",
+     "name": "Configure",
+     "number": 11,
+     "startedAt": "2026-11-30T02:33:58Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:52:45Z",
+     "conclusion": "success",
+     "name": "Build",
+     "number": 12,
+     "startedAt": "2026-11-30T02:34:13Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:09:03Z",
+     "conclusion": "success",
+     "name": "Test",
+     "number": 13,
+     "startedAt": "2026-11-30T02:52:45Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:09:04Z",
+     "conclusion": "success",
+     "name": "Assert PCH engagement (Windows)",
+     "number": 14,
+     "startedAt": "2026-11-30T03:09:03Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:40Z",
+     "conclusion": "success",
+     "name": "Run hven install smoke (configure/build/install/consume)",
+     "number": 15,
+     "startedAt": "2026-11-30T03:09:04Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:44Z",
+     "conclusion": "success",
+     "name": "Assert installed export contract (Windows)",
+     "number": 16,
+     "startedAt": "2026-11-30T03:12:40Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:49Z",
+     "conclusion": "success",
+     "name": "Upload gtest XML (Windows)",
+     "number": 17,
+     "startedAt": "2026-11-30T03:12:44Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:49Z",
+     "conclusion": "skipped",
+     "name": "Save oneAPI install logs",
+     "number": 18,
+     "startedAt": "2026-11-30T03:12:49Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:49Z",
+     "conclusion": "success",
+     "name": "Post Cache Intel oneAPI MKL + OpenMP install",
+     "number": 35,
+     "startedAt": "2026-11-30T03:12:49Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:52Z",
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 36,
+     "startedAt": "2026-11-30T03:12:49Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:52Z",
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 37,
+     "startedAt": "2026-11-30T03:12:52Z",
+     "status": "completed"
+    }
+   ],
+   "url": "https://github.com/GrantHecht/hven/actions/runs/46341112851/job/141592767711"
+  },
+  {
+   "completedAt": "2026-11-30T03:16:23Z",
+   "conclusion": "success",
+   "databaseId": 141592767744,
+   "name": "linux-clang-release",
+   "startedAt": "2026-11-30T02:28:46Z",
+   "status": "completed",
+   "steps": [
+    {
+     "completedAt": "2026-11-30T02:28:47Z",
+     "conclusion": "success",
+     "name": "Set up job",
+     "number": 1,
+     "startedAt": "2026-11-30T02:28:46Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:30:25Z",
+     "conclusion": "success",
+     "name": "Run actions/checkout@v4",
+     "number": 2,
+     "startedAt": "2026-11-30T02:28:47Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:30:39Z",
+     "conclusion": "success",
+     "name": "Install ninja and clang",
+     "number": 3,
+     "startedAt": "2026-11-30T02:30:25Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:31:29Z",
+     "conclusion": "success",
+     "name": "Install Intel MKL via the oneAPI apt repository",
+     "number": 4,
+     "startedAt": "2026-11-30T02:30:39Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:31:51Z",
+     "conclusion": "success",
+     "name": "Configure",
+     "number": 5,
+     "startedAt": "2026-11-30T02:31:29Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:31:51Z",
+     "conclusion": "success",
+     "name": "Runner CPU and MKL dispatch",
+     "number": 6,
+     "startedAt": "2026-11-30T02:31:51Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:50:12Z",
+     "conclusion": "success",
+     "name": "Build",
+     "number": 7,
+     "startedAt": "2026-11-30T02:31:51Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:59:13Z",
+     "conclusion": "success",
+     "name": "Test",
+     "number": 8,
+     "startedAt": "2026-11-30T02:50:12Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T02:59:26Z",
+     "conclusion": "success",
+     "name": "Accelerate backend syntax check (Linux, stubbed)",
+     "number": 9,
+     "startedAt": "2026-11-30T02:59:13Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:05:11Z",
+     "conclusion": "success",
+     "name": "Assert PCH neutrality (Linux)",
+     "number": 10,
+     "startedAt": "2026-11-30T02:59:26Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:08:59Z",
+     "conclusion": "success",
+     "name": "Run hven install smoke (configure/build/install/consume)",
+     "number": 11,
+     "startedAt": "2026-11-30T03:05:11Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:12:38Z",
+     "conclusion": "success",
+     "name": "Run hven install smoke, clang front end (Linux)",
+     "number": 12,
+     "startedAt": "2026-11-30T03:08:59Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:16:16Z",
+     "conclusion": "success",
+     "name": "Run hven install smoke, sequential MKL threading (Linux)",
+     "number": 13,
+     "startedAt": "2026-11-30T03:12:38Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:16:17Z",
+     "conclusion": "success",
+     "name": "Assert installed export contract (Linux)",
+     "number": 14,
+     "startedAt": "2026-11-30T03:16:16Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:16:20Z",
+     "conclusion": "success",
+     "name": "Upload gtest XML (Linux)",
+     "number": 15,
+     "startedAt": "2026-11-30T03:16:17Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:16:20Z",
+     "conclusion": "success",
+     "name": "Post Run actions/checkout@v4",
+     "number": 30,
+     "startedAt": "2026-11-30T03:16:20Z",
+     "status": "completed"
+    },
+    {
+     "completedAt": "2026-11-30T03:16:20Z",
+     "conclusion": "success",
+     "name": "Complete job",
+     "number": 31,
+     "startedAt": "2026-11-30T03:16:20Z",
+     "status": "completed"
+    }
+   ],
+   "url": "https://github.com/GrantHecht/hven/actions/runs/46341112851/job/141592767744"
+  }
+ ]
+}

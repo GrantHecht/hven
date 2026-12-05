@@ -1,0 +1,136 @@
+CHAIN 2026-12-01T00:55:53Z [-/-] chain start pid=1733180 argv='bash runner-r3/chain_r3.sh' gate=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3 state=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-state head=7e315db91156899cf6114a4e90795eeea6b408b0
+CHAIN 2026-12-01T00:55:53Z [L0/preflight-pre] preflight_leg.sh L0 rc=0
+CHAIN 2026-12-01T00:55:53Z [L0/guard] begin
+CHAIN 2026-12-01T00:55:55Z [L0/guard] c2_static_guard.py 3929c36f6 rc=0
+CHAIN 2026-12-01T00:55:57Z [L0/guard] c2_static_guard.py d75a4d7aa rc=0
+CHAIN 2026-12-01T00:55:59Z [L0/guard] c2_static_guard.py cea63964f rc=0
+CHAIN 2026-12-01T00:56:01Z [L0/guard] c2_static_guard.py f16d89393 rc=0
+CHAIN 2026-12-01T00:56:03Z [L0/guard] c2_static_guard.py 5466e5367 rc=0
+CHAIN 2026-12-01T00:56:03Z [L0/L0.build.bprime-rel] box-lane build bprime-rel (Release) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/arms/B8/src bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-rel
+CHAIN 2026-12-01T01:30:07Z [L0/L0.build.bprime-rel] build bprime-rel rc=0
+CHAIN 2026-12-01T01:30:07Z [L0/L0.build.bprime-dbg] box-lane build bprime-dbg (Debug) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/arms/B8/src bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-dbg
+CHAIN 2026-12-01T02:09:04Z [L0/L0.build.bprime-dbg] build bprime-dbg rc=0
+CHAIN 2026-12-01T02:09:04Z [L0/L0.build.rda-rel] box-lane build rda-rel (Release) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8 bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-rel
+CHAIN 2026-12-01T02:50:15Z [L0/L0.build.rda-rel] build rda-rel rc=0
+CHAIN 2026-12-01T02:50:15Z [L0/L0.build.rda-dbg] box-lane build rda-dbg (Debug) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8 bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-dbg
+CHAIN 2026-12-01T03:18:12Z [L0/L0.build.rda-dbg] build rda-dbg rc=0
+CHAIN 2026-12-01T03:18:12Z [L0/L0.ctest.bprime-rel] box-lane ctest bprime-rel bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-rel
+CHAIN 2026-12-01T04:02:50Z [L0/L0.ctest.bprime-rel] ctest bprime-rel rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-01T04:02:50Z [L0/L0.ctest.rda-rel] box-lane ctest rda-rel bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-rel
+CHAIN 2026-12-01T04:35:11Z [L0/L0.ctest.rda-rel] ctest rda-rel rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-01T04:35:11Z [L0/L0.ctest.bprime-dbg] box-lane ctest bprime-dbg bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-dbg
+CHAIN 2026-12-01T05:32:54Z [L0/L0.ctest.bprime-dbg] ctest bprime-dbg rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-01T05:32:54Z [L0/L0.ctest.rda-dbg] box-lane ctest rda-dbg bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-dbg
+CHAIN 2026-12-01T06:22:42Z [L0/L0.ctest.rda-dbg] ctest rda-dbg rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-01T06:22:42Z [L0/reader:passset] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py --b-release /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-bprime-rel.junit.xml --rda-release /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-rda-rel.junit.xml --b-debug /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-bprime-dbg.junit.xml --rda-debug /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-rda-dbg.junit.xml
+CHAIN 2026-12-01T06:22:43Z [L0/reader:passset] reader rc=1 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/passset.txt)
+CHAIN 2026-12-01T06:22:43Z [L0/reader:passset] STOPPED: reader passset rc=1 (one-arm dnf_wall DIFF lines: 0; those alone go through the r3-9 solo re-run before they are a deviation) -- see /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/passset.txt
+CHAIN 2026-12-02T14:05:17Z [-/-] chain start pid=1932061 argv='bash runner-r3/chain_r3.sh' gate=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3 state=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-state head=e24ae4cc943684ff332c2bcfca3f81d506ba7906
+CHAIN 2026-12-02T14:05:17Z [L0/preflight-pre] preflight_leg.sh L0 rc=0
+CHAIN 2026-12-02T14:05:17Z [L0/guard] begin
+CHAIN 2026-12-02T14:05:19Z [L0/guard] c2_static_guard.py 3929c36f6 rc=0
+CHAIN 2026-12-02T14:05:21Z [L0/guard] c2_static_guard.py d75a4d7aa rc=0
+CHAIN 2026-12-02T14:05:23Z [L0/guard] c2_static_guard.py cea63964f rc=0
+CHAIN 2026-12-02T14:05:25Z [L0/guard] c2_static_guard.py f16d89393 rc=0
+CHAIN 2026-12-02T14:05:27Z [L0/guard] c2_static_guard.py 5466e5367 rc=0
+CHAIN 2026-12-02T14:05:27Z [L0/L0.build.bprime-rel] box-lane build bprime-rel (Release) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/arms/B8/src bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-rel
+CHAIN 2026-12-02T14:05:31Z [L0/L0.build.bprime-rel] build bprime-rel rc=0
+CHAIN 2026-12-02T14:05:31Z [L0/L0.build.bprime-dbg] box-lane build bprime-dbg (Debug) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/arms/B8/src bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-dbg
+CHAIN 2026-12-02T14:05:33Z [L0/L0.build.bprime-dbg] build bprime-dbg rc=0
+CHAIN 2026-12-02T14:05:33Z [L0/L0.build.rda-rel] box-lane build rda-rel (Release) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8 bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-rel
+CHAIN 2026-12-02T14:05:52Z [L0/L0.build.rda-rel] build rda-rel rc=0
+CHAIN 2026-12-02T14:05:52Z [L0/L0.build.rda-dbg] box-lane build rda-dbg (Debug) src=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8 bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-dbg
+CHAIN 2026-12-02T14:06:06Z [L0/L0.build.rda-dbg] build rda-dbg rc=0
+CHAIN 2026-12-02T14:06:06Z [L0/L0.ctest.bprime-rel] box-lane ctest bprime-rel bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-rel
+CHAIN 2026-12-02T14:08:42Z [L0/L0.ctest.bprime-rel] ctest bprime-rel rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-02T14:08:42Z [L0/L0.ctest.rda-rel] box-lane ctest rda-rel bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-rel
+CHAIN 2026-12-02T14:11:17Z [L0/L0.ctest.rda-rel] ctest rda-rel rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-02T14:11:17Z [L0/L0.ctest.bprime-dbg] box-lane ctest bprime-dbg bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/l0/b-bprime-dbg
+CHAIN 2026-12-02T14:28:57Z [L0/L0.ctest.bprime-dbg] ctest bprime-dbg rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-02T14:28:57Z [L0/L0.ctest.rda-dbg] box-lane ctest rda-dbg bdir=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-dbg
+CHAIN 2026-12-02T14:47:14Z [L0/L0.ctest.rda-dbg] ctest rda-dbg rc=0 (not read alone; ctest_passset.py decides)
+CHAIN 2026-12-02T14:47:14Z [L0/reader:passset] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py --b-release /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-bprime-rel.junit.xml --rda-release /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-rda-rel.junit.xml --b-debug /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-bprime-dbg.junit.xml --rda-debug /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/ctest-rda-dbg.junit.xml
+CHAIN 2026-12-02T14:47:15Z [L0/reader:passset] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L0/passset.txt)
+CHAIN 2026-12-02T14:47:15Z [L0/preflight-post] preflight_leg.sh L0 rc=0
+CHAIN 2026-12-02T14:47:15Z [L0/preflight-post] LEG L0 DONE
+CHAIN 2026-12-02T14:47:15Z [L1/preflight-pre] preflight_leg.sh L1 rc=0
+CHAIN 2026-12-02T14:47:15Z [L1/run.B8] fresh run: run_arm_r3.sh B8 (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/run-B8.log)
+CHAIN 2026-12-02T16:11:57Z [L1/run.B8] arm run rc=1
+CHAIN 2026-12-02T16:11:57Z [L1/run.B8] NOTE: harness rc 0, postcheck rc 1 (some error rows): recorded; the comparers' R-ERR rules judge them
+CHAIN 2026-12-02T16:11:57Z [L1/run.X8] fresh run: run_arm_r3.sh X8 (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/run-X8.log)
+CHAIN 2026-12-02T17:48:12Z [L1/run.X8] arm run rc=1
+CHAIN 2026-12-02T17:48:12Z [L1/run.X8] NOTE: harness rc 0, postcheck rc 1 (some error rows): recorded; the comparers' R-ERR rules judge them
+CHAIN 2026-12-02T17:48:12Z [L1/run.RD8] fresh run: run_arm_r3.sh RD8 (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/run-RD8.log)
+CHAIN 2026-12-02T18:52:41Z [L1/run.RD8] arm run rc=1
+CHAIN 2026-12-02T18:52:41Z [L1/run.RD8] NOTE: harness rc 0, postcheck rc 1 (some error rows): recorded; the comparers' R-ERR rules judge them
+CHAIN 2026-12-02T18:52:41Z [L1/sensq.B8] box-lane -- sensq_r3.sh B8 (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/sensq-B8.log)
+CHAIN 2026-12-02T18:56:41Z [L1/sensq.B8] sensq rc=0
+CHAIN 2026-12-02T18:56:41Z [L1/sensq.X8] box-lane -- sensq_r3.sh X8 (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/sensq-X8.log)
+CHAIN 2026-12-02T19:00:42Z [L1/sensq.X8] sensq rc=0
+CHAIN 2026-12-02T19:00:42Z [L1/sensq.RD8] box-lane -- sensq_r3.sh RD8 (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/sensq-RD8.log)
+CHAIN 2026-12-02T19:04:45Z [L1/sensq.RD8] sensq rc=0
+CHAIN 2026-12-02T19:04:45Z [L1/reader:corpora] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py --leg L1 --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --bench /home/ghecht/Projects/hven-bench-qpcs --xhash-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/xhash --baseline B8 --corpora TRAIN-238:238,CAP-238-1:238,CAP-238-01:238,NLP-46:46 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L1 X8
+CHAIN 2026-12-02T19:04:45Z [L1/reader:corpora] reader rc=2 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L1/corpora.txt)
+CHAIN 2026-12-02T19:04:45Z [L1/reader:corpora] STOPPED: reader corpora rc=2 (one-arm dnf_wall DIFF lines: 0; those alone go through the r3-9 solo re-run before they are a deviation) -- see /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L1/corpora.txt
+=== relaunch 2026-12-03T06:02:22-05:00 reading19
+CHAIN 2026-12-03T11:02:22Z [-/-] chain start pid=3489345 argv='bash docs/notes/data/2026-11-m8-qpcs/runner-r3/chain_r3.sh' gate=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3 state=/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-state head=63b840325bfdf25be16e3988e6e919a68e19d53b
+CHAIN 2026-12-03T11:02:22Z [-/-] leg L0 already done: skipped
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-pre] preflight_leg.sh L1 rc=0
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-pre] step run.B8 already done
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-pre] step run.X8 already done
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-pre] step run.RD8 already done
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-pre] step sensq.B8 already done
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-pre] step sensq.X8 already done
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-pre] step sensq.RD8 already done
+CHAIN 2026-12-03T11:02:23Z [L1/reader:corpora] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py --leg L1 --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --bench /home/ghecht/Projects/hven-bench-qpcs --xhash-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/xhash --baseline B8 --corpora TRAIN-238:238,CAP-238-1:238,CAP-238-01:238,NLP-46:46 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L1 X8
+CHAIN 2026-12-03T11:02:23Z [L1/reader:corpora] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L1/corpora.txt)
+CHAIN 2026-12-03T11:02:23Z [L1/reader:sensq] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py --leg L1 --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --baseline B8 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L1 X8
+CHAIN 2026-12-03T11:02:23Z [L1/reader:sensq] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L1/sensq.txt)
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-post] preflight_leg.sh L1 rc=0
+CHAIN 2026-12-03T11:02:23Z [L1/preflight-post] LEG L1 DONE
+CHAIN 2026-12-03T11:02:23Z [L2/preflight-pre] preflight_leg.sh L2 rc=0
+CHAIN 2026-12-03T11:02:23Z [L2/reader:corpora] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py --leg L2 --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --bench /home/ghecht/Projects/hven-bench-qpcs --xhash-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/xhash --baseline B8 --corpora TRAIN-238:238,CAP-238-1:238,CAP-238-01:238,NLP-46:46 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2 RD8
+CHAIN 2026-12-03T11:02:24Z [L2/reader:corpora] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2/corpora.txt)
+CHAIN 2026-12-03T11:02:24Z [L2/reader:sensq] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py --leg L2 --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --baseline B8 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2 RD8
+CHAIN 2026-12-03T11:02:24Z [L2/reader:sensq] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2/sensq.txt)
+CHAIN 2026-12-03T11:02:24Z [L2/preflight-post] preflight_leg.sh L2 rc=0
+CHAIN 2026-12-03T11:02:24Z [L2/preflight-post] LEG L2 DONE
+CHAIN 2026-12-03T11:02:24Z [L2W/preflight-pre] preflight_leg.sh L2W rc=0
+CHAIN 2026-12-03T11:02:24Z [L2W/reader:cells] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/l2w_cells_r3.py --leg L2W --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --corpora TRAIN-238:238,CAP-238-1:238,CAP-238-01:238,NLP-46:46 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2W
+CHAIN 2026-12-03T11:02:25Z [L2W/reader:cells] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2W/cells.txt)
+CHAIN 2026-12-03T11:02:25Z [L2W/reader:cells] L2W n=10
+CHAIN 2026-12-03T11:02:25Z [L2W/L2W.run.B8.default.cutest_nlp_35_v2_] box-lane L2W B8 default [cutest-nlp-35 v2] problems=MSS2,MSS3,READING8,TAX213322,TAX53322
+CHAIN 2026-12-03T12:02:26Z [L2W/L2W.run.B8.default.cutest_nlp_35_v2_] L2W B8 default rc=0
+CHAIN 2026-12-03T12:02:26Z [L2W/L2W.run.B8.sqp-qn.cutest_nlp_35_v2_] box-lane L2W B8 sqp-qn [cutest-nlp-35 v2] problems=BIGBANK,MSS3,READING8,TAX213322,TAX53322
+CHAIN 2026-12-03T13:02:32Z [L2W/L2W.run.B8.sqp-qn.cutest_nlp_35_v2_] L2W B8 sqp-qn rc=0
+CHAIN 2026-12-03T13:02:32Z [L2W/L2W.run.X8.default.cutest_nlp_35_v2_] box-lane L2W X8 default [cutest-nlp-35 v2] problems=MSS2,MSS3,READING8,TAX213322,TAX53322
+CHAIN 2026-12-03T14:02:33Z [L2W/L2W.run.X8.default.cutest_nlp_35_v2_] L2W X8 default rc=0
+CHAIN 2026-12-03T14:02:33Z [L2W/L2W.run.X8.sqp-qn.cutest_nlp_35_v2_] box-lane L2W X8 sqp-qn [cutest-nlp-35 v2] problems=BIGBANK,MSS3,READING8,TAX213322,TAX53322
+CHAIN 2026-12-03T15:25:46Z [L2W/L2W.run.X8.sqp-qn.cutest_nlp_35_v2_] L2W X8 sqp-qn rc=0
+CHAIN 2026-12-03T15:25:46Z [L2W/L2W.run.RD8.default.cutest_nlp_35_v2_] box-lane L2W RD8 default [cutest-nlp-35 v2] problems=MSS2,MSS3,READING8,TAX213322,TAX53322
+CHAIN 2026-12-03T16:25:47Z [L2W/L2W.run.RD8.default.cutest_nlp_35_v2_] L2W RD8 default rc=0
+CHAIN 2026-12-03T16:25:47Z [L2W/L2W.run.RD8.sqp-qn.cutest_nlp_35_v2_] box-lane L2W RD8 sqp-qn [cutest-nlp-35 v2] problems=BIGBANK,MSS3,READING8,TAX213322,TAX53322
+CHAIN 2026-12-03T17:25:54Z [L2W/L2W.run.RD8.sqp-qn.cutest_nlp_35_v2_] L2W RD8 sqp-qn rc=0
+CHAIN 2026-12-03T17:25:54Z [L2W/reader:cells-with-store] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/l2w_cells_r3.py --leg L2W --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --corpora TRAIN-238:238,CAP-238-1:238,CAP-238-01:238,NLP-46:46 --l2w-store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store-l2w --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2W/with-store
+CHAIN 2026-12-03T17:25:55Z [L2W/reader:cells-with-store] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2W/cells-with-store.txt)
+CHAIN 2026-12-03T17:25:55Z [L2W/reader:compare] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_compare_r3.py --leg L2W --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store-l2w --bench /home/ghecht/Projects/hven-bench-qpcs --xhash-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/xhash-l2w --baseline B8 --corpora L2W:10 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2W X8 RD8
+CHAIN 2026-12-03T17:25:55Z [L2W/reader:compare] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L2W/compare.txt)
+CHAIN 2026-12-03T17:25:55Z [L2W/preflight-post] preflight_leg.sh L2W rc=0
+CHAIN 2026-12-03T17:25:55Z [L2W/preflight-post] LEG L2W DONE
+CHAIN 2026-12-03T17:25:55Z [L3/preflight-pre] preflight_leg.sh L3 rc=0
+CHAIN 2026-12-03T17:25:55Z [L3/run.RD8ON] fresh run: run_arm_r3.sh RD8ON (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/run-RD8ON.log)
+CHAIN 2026-12-03T19:11:24Z [L3/run.RD8ON] arm run rc=1
+CHAIN 2026-12-03T19:11:24Z [L3/run.RD8ON] NOTE: harness rc 0, postcheck rc 1 (some error rows): recorded; the comparers' R-ERR rules judge them
+CHAIN 2026-12-03T19:11:24Z [L3/sensq.RD8ON] box-lane -- sensq_r3.sh RD8ON (log /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/chain-logs/sensq-RD8ON.log)
+CHAIN 2026-12-03T19:15:27Z [L3/sensq.RD8ON] sensq rc=0
+CHAIN 2026-12-03T19:15:27Z [L3/reader:corpora] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l3_reader.py --leg L3 --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --bench /home/ghecht/Projects/hven-bench-qpcs --xhash-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/xhash --corpora TRAIN-238:238,CAP-238-1:238,CAP-238-01:238,NLP-46:46 --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L3 B8 RD8ON
+CHAIN 2026-12-03T19:15:27Z [L3/reader:corpora] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L3/corpora.txt)
+CHAIN 2026-12-03T19:15:27Z [L3/reader:sensq] run: python3 /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py --leg L3 --store /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store --baseline B8 --witness --out-dir /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L3 RD8ON
+CHAIN 2026-12-03T19:15:27Z [L3/reader:sensq] reader rc=0 (/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/gate-r3/L3/sensq.txt)
+CHAIN 2026-12-03T19:15:27Z [L3/preflight-post] preflight_leg.sh L3 rc=0
+CHAIN 2026-12-03T19:15:27Z [L3/preflight-post] LEG L3 DONE
+CHAIN 2026-12-03T19:15:27Z [L4/preflight-pre] preflight_leg.sh L4 rc=0
+CHAIN 2026-12-03T19:15:27Z [L4/identity] l4_identity.sh rc=1 (rc 1 CHANGED is the expected report; L4 is re-run, r3-4 L4 row)
+ls: cannot access '/home/ghecht/Projects/hven/.claude/worktrees/qpcs/.scratch/p7/dumps-train': No such file or directory
+ls: cannot access '/home/ghecht/Projects/hven/.claude/worktrees/qpcs/.scratch/p7/dumps-sensq': No such file or directory
+CHAIN 2026-12-03T19:15:27Z [L4/dumps] STOPPED: p7 dump counts 0/0 are not 1038/78

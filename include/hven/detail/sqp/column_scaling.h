@@ -33,6 +33,15 @@
 // each row's units (a raw 1/max_i |J_ij| column is dominated by the badly-scaled
 // row); the rows' own units are the row layer's (problem_scaling.h) to set.
 //
+// THE NO-DATA FLOOR (2026-12, docs/notes/2026-12-scaling-degenerate-column.md). An
+// entry carries a unit for its column only when it is distinguishable from the
+// rounding of the row it sits in: |J_ij| > kColumnNoDataFloor * max_k |J_ik| (the
+// row's largest finite entry). Below that it is "no data", exactly as a stored zero
+// is, so the rule is CONTINUOUS as an entry goes to zero: a column whose entries all
+// sit under the floor keeps the factor 1 whether they are 1e-14 of their row, 1e-300
+// or 0. The floor is relative to the ROW, so it is invariant under the row's units
+// (the row layer's business) and under Ruiz's row half.
+//
 // THE GATE. A problem is column-scaled only when the spread max_j d_j / min_j d_j of
 // the factors (over columns that carry data) is at least the threshold. Below it the
 // solve is the unscaled solve plus the rule's one Jacobian probe (`evals_values`).
@@ -57,6 +66,19 @@
 
 namespace hven::detail {
 
+/// @brief The column rule's no-data floor, relative to the entry's row: 2^-40.
+///
+/// One evaluation of a row in double precision fixes its entries only to about
+/// gamma_k = k * 2^-53 of the row's largest one, k the rounding steps the evaluation
+/// takes (Higham, Accuracy and Stability of Numerical Algorithms, s3.1), and one
+/// sample point cannot tell such an entry from a structural zero. 2^-40 is gamma_k
+/// at k = 2^13: a generous allowance, still ~18x under the smallest genuine column
+/// datum measured on the TRAIN set (SAWPATH, 1.7e-11 of its row). It is also roughly
+/// where the default clamp stops (scaling_factor_max = 1e12 allows 2^39), so a
+/// column that far under its rows could not have been equilibrated by kAuto anyway.
+/// A fixed constant, deliberately not an option.
+inline constexpr double kColumnNoDataFloor = 0x1p-40;
+
 /// @brief The column rule's parameters. Validated where SqpOptions is validated.
 struct ColumnScalingRule {
     /// Ruiz sweeps, at most. The iteration stops early once every row and column
@@ -69,6 +91,10 @@ struct ColumnScalingRule {
     /// The gate: the factors are installed only when their spread is >= this. 1.0
     /// installs any factors that are not all equal to 1.
     double threshold = 1e3;
+    /// The no-data floor relative to the entry's row (kColumnNoDataFloor). In [0, 1);
+    /// 0 is the exact-zero rule. A rule parameter so a test can name it; the driver
+    /// always passes the constant.
+    double no_data_floor = kColumnNoDataFloor;
 };
 
 /// @brief One solve's column factors.
@@ -91,9 +117,11 @@ struct ColumnScaling {
 
 /// @brief Computes the column factors of THE RULE from the start point's Jacobians.
 ///
-/// A column with no finite nonzero entry in either block keeps the factor 1 (no
-/// data, no unit) and is left out of the spread. Rows with no finite nonzero entry
-/// are skipped. Non-finite entries are skipped, never propagated. Each factor is
+/// An entry is DATA when it is finite and |J_ij| > rule.no_data_floor times its
+/// row's largest finite |entry| (the banner's NO-DATA FLOOR); a stored zero never is.
+/// A column with no data entry in either block keeps the factor 1 (no unit) and is
+/// left out of the spread. Rows with no data entry are skipped. Non-finite entries
+/// are skipped, never propagated. Each factor is
 /// rounded to the nearest power of two, then clamped.
 ///
 /// @param n     the variable count.

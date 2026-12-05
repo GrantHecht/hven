@@ -1,0 +1,12 @@
+R-SELF blob 49c482aded8bb90ce58aa77ec4e3fedc362ecceb docs/notes/data/2026-11-m8-qpcs/legs-r3/c2_static_guard.py
+STAMP toolchain=python3.13.12 host=fedora utc=2026-12-02T14:05:21Z qpcs-m8=e24ae4cc943684ff332c2bcfca3f81d506ba7906
+R-SELF PASS (1 INSTRUMENTS.txt line(s))
+BASE f02e11035d117c17a76fcf4528cff4e2acaa4e6a COMMIT cea63964f827cfc818420f9acf18a7a6cbd1d5ac
+CHANGED 13 file(s) under src/ include/
+G1 PASS
+G2 PASS
+G3 PASS
+G4 PASS
+G5 PASS
+G6 PASS
+RESULT rc=0 PASS

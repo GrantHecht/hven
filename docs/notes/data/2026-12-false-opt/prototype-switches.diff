@@ -1,0 +1,214 @@
+diff --git a/src/sqp/problem_scaling.cpp b/src/sqp/problem_scaling.cpp
+index d0389ca3a..29509a0a6 100644
+--- a/src/sqp/problem_scaling.cpp
++++ b/src/sqp/problem_scaling.cpp
+@@ -21,6 +21,8 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdio>
++#include <cstdlib>
+ #include <stdexcept>
+ #include <vector>
+ 
+@@ -151,8 +153,48 @@ bool usable(double v) { return std::isfinite(v) && v != 0.0; }
+ 
+ } // namespace
+ 
++static ColumnScaling compute_column_scaling_tau(Index n, const SpMatRM &Je, const SpMatRM &Ji,
++                                     const ColumnScalingRule &rule, double tau);
+ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &Ji,
+                                      const ColumnScalingRule &rule) {
++    const char *ft = std::getenv("HVEN_SCRATCH_FLOOR");
++    const double tau = ft ? std::atof(ft) : 0.0;
++    ColumnScaling out = compute_column_scaling_tau(n, Je, Ji, rule, tau);
++    if (const char *dp = std::getenv("HVEN_SCRATCH_DUMP")) {
++        if (FILE *fp = std::fopen(dp, "a")) {
++            // per-column row-relative size rho_j = max_i |J_ij| / rowmax_i, and global-relative
++            Vec rowmax_e = row_inf_norms(Je), rowmax_i = row_inf_norms(Ji);
++            double jmax = std::max(rowmax_e.size() ? rowmax_e.maxCoeff() : 0.0, rowmax_i.size() ? rowmax_i.maxCoeff() : 0.0);
++            Vec rho = Vec::Zero(n), cmax = Vec::Zero(n);
++            const SpMatRM *bl[2] = {&Je, &Ji}; const Vec *rm[2] = {&rowmax_e, &rowmax_i};
++            for (int b = 0; b < 2; ++b) for (Index i = 0; i < bl[b]->outerSize(); ++i)
++                for (SpMatRM::InnerIterator it(*bl[b], i); it; ++it) {
++                    double a = std::abs(it.value()); if (!std::isfinite(a)) continue;
++                    cmax(it.col()) = std::max(cmax(it.col()), a);
++                    if ((*rm[b])(i) > 0) rho(it.col()) = std::max(rho(it.col()), a / (*rm[b])(i));
++                }
++            std::vector<std::pair<double, Index>> v;
++            for (Index j = 0; j < n; ++j) if (rho(j) > 0) v.push_back({rho(j), j});
++            std::sort(v.begin(), v.end());
++            std::fprintf(fp, "{\"ev\":\"colrule\",\"n\":%ld,\"me\":%ld,\"mi\":%ld,\"tau\":%.17g,\"jmax\":%.17g,\"spread\":%.17g,\"active\":%d,\"nzero_cols\":%ld,\"smallest_rho\":[",
++                (long)n, (long)Je.rows(), (long)Ji.rows(), tau, jmax, out.spread, (int)out.active, (long)(n - (Index)v.size()));
++            for (std::size_t k = 0; k < v.size() && k < 12; ++k)
++                std::fprintf(fp, "%s[%ld,%.17g,%.17g]", k ? "," : "", (long)v[k].second, v[k].first, jmax > 0 ? cmax(v[k].second) / jmax : 0.0);
++            std::fprintf(fp, "],\"floors\":{");
++            const double taus[] = {2.220446049250313e-16, 8.881784197001252e-16, 3.552713678800501e-15, 1.4210854715202004e-14, 9.094947017729282e-13, 1.4901161193847656e-08};
++            bool first = true;
++            for (double t : taus) {
++                ColumnScaling o2 = compute_column_scaling_tau(n, Je, Ji, rule, t);
++                std::fprintf(fp, "%s\"%.3g\":[%.17g,%d]", first ? "" : ",", t, o2.spread, (int)o2.active); first = false;
++            }
++            std::fprintf(fp, "}}\n");
++            std::fclose(fp);
++        }
++    }
++    return out;
++}
++static ColumnScaling compute_column_scaling_tau(Index n, const SpMatRM &Je, const SpMatRM &Ji,
++                                     const ColumnScalingRule &rule, double tau) {
+     if (Je.cols() != n || Ji.cols() != n) {
+         throw std::invalid_argument(fmt::format(
+             "compute_column_scaling: the Jacobians have {} and {} columns, expected n = {}",
+@@ -162,10 +204,12 @@ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &
+     Vec c = Vec::Ones(n);
+     Vec r[2] = {Vec::Ones(Je.rows()), Vec::Ones(Ji.rows())};
+     std::vector<char> has_data(static_cast<std::size_t>(n), 0);
+-    for (const SpMatRM *J : blocks) {
++    Vec rmx[2] = {row_inf_norms(Je), row_inf_norms(Ji)};
++    auto usable_t = [&](int b, Index i, double v) { return usable(v) && (tau == 0.0 || std::abs(v) > tau * rmx[b](i)); };
++    for (int bb = 0; bb < 2; ++bb) { const SpMatRM *J = blocks[bb];
+         for (Index i = 0; i < J->outerSize(); ++i) {
+             for (SpMatRM::InnerIterator it(*J, i); it; ++it) {
+-                if (usable(it.value())) {
++                if (usable_t(bb, i, it.value())) {
+                     has_data[static_cast<std::size_t>(it.col())] = 1;
+                 }
+             }
+@@ -184,7 +228,7 @@ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &
+             row_norm[b] = Vec::Zero(J.rows());
+             for (Index i = 0; i < J.outerSize(); ++i) {
+                 for (SpMatRM::InnerIterator it(J, i); it; ++it) {
+-                    if (!usable(it.value())) {
++                    if (!usable_t(b, i, it.value())) {
+                         continue;
+                     }
+                     const double a = std::abs(r[b](i) * it.value() * c(it.col()));
+diff --git a/src/sqp/sqp_solver.cpp b/src/sqp/sqp_solver.cpp
+index b8624a46d..f51752d90 100644
+--- a/src/sqp/sqp_solver.cpp
++++ b/src/sqp/sqp_solver.cpp
+@@ -25,6 +25,8 @@
+ #include <cmath>
+ #include <cstddef>
+ #include <cstring>
++#include <cstdio>
++#include <cstdlib>
+ #include <exception>
+ #include <limits>
+ #include <optional>
+@@ -3365,7 +3367,27 @@ Index SqpSolverImpl::install_solve_scaling(AssemblyEvalSeam &seam, const Vec &x0
+     // one-sided objective rule: problem_scaling.h, `amplify_objective`.
+     rule.amplify_objective = opts_.row_scaling;
+     rule.power_of_two_rows = opts_.row_scaling_power_of_two;
+-    seam.install_scaling(detail::compute_problem_scaling(at_x0.grad, at_x0.Je, at_x0.Ji, rule));
++    detail::ProblemScaling psc = detail::compute_problem_scaling(at_x0.grad, at_x0.Je, at_x0.Ji, rule);
++    {
++        const char *om = std::getenv("HVEN_SCRATCH_OBJ");
++        double gs = at_x0.grad.size() ? at_x0.grad.cwiseAbs().maxCoeff() : 0.0, gc = gs;
++        double obj_rule = psc.obj, obj_caller = psc.obj;
++        if (column_units_ != nullptr && at_x0.grad.size() == column_units_->size()) {
++            const Vec gcv = at_x0.grad.cwiseQuotient(*column_units_);
++            gc = gcv.size() ? gcv.cwiseAbs().maxCoeff() : 0.0;
++            obj_caller = detail::compute_problem_scaling(gcv, at_x0.Je, at_x0.Ji, rule).obj;
++            if (om && std::string(om) == "caller") psc.obj = obj_caller;
++            if (om && std::string(om) == "max") psc.obj = std::max(obj_rule, obj_caller);
++        }
++        if (const char *dp = std::getenv("HVEN_SCRATCH_DUMP")) {
++            if (FILE *fp = std::fopen(dp, "a")) {
++                std::fprintf(fp, "{\"ev\":\"objfactor\",\"colscaled\":%d,\"gscaled\":%.17g,\"gcaller\":%.17g,\"obj_rule\":%.17g,\"obj_caller\":%.17g,\"obj_used\":%.17g}\n",
++                    (int)(column_units_ != nullptr), gs, gc, obj_rule, obj_caller, psc.obj);
++                std::fclose(fp);
++            }
++        }
++    }
++    seam.install_scaling(psc);
+     return 1;
+ }
+ 
+@@ -3440,7 +3462,19 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
+         rule.factor_limit = column_factor_limit();
+         rule.threshold =
+             opts_.column_scaling == SqpColumnScaling::kAuto ? opts_.column_scaling_threshold : 1.0;
++        if (const char *gr = std::getenv("HVEN_SCRATCH_GRADROW"); gr && gr[0] == '1') {
++            Vec g(n);
++            bridge.model().eval_grad_in_place(x_rule, g);
++            std::vector<Eigen::Triplet<double>> t;
++            for (Index i = 0; i < at.Ji.outerSize(); ++i)
++                for (SpMatRM::InnerIterator it(at.Ji, i); it; ++it) t.emplace_back(i, it.col(), it.value());
++            for (Index j = 0; j < n; ++j) if (g(j) != 0.0) t.emplace_back(at.Ji.rows(), j, g(j));
++            SpMatRM Ji2(at.Ji.rows() + 1, n);
++            Ji2.setFromTriplets(t.begin(), t.end());
++            cs = detail::compute_column_scaling(n, at.Je, Ji2, rule);
++        } else {
+         cs = detail::compute_column_scaling(n, at.Je, at.Ji, rule);
++        }
+         probe_evals = 1;
+     }
+ 
+@@ -8830,6 +8864,65 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState
+     mj.converged = mj.kkt.stationarity <= opts_.common.optimality_tol &&
+                    mj.kkt.feasibility <= opts_.common.feasibility_tol &&
+                    mj.kkt.complementarity <= opts_.common.optimality_tol;
++    if (mj.converged) {
++        if (const char *dp = std::getenv("HVEN_SCRATCH_DUMP")) {
++            if (FILE *fp = std::fopen(dp, "a")) {
++                const double obj = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
++                const Index nn = st.x.size();
++                const Vec ones = Vec::Ones(nn);
++                const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
++                const double cus = caller_unit_stationarity(mj.kkt, st.x, seam.lower(), seam.upper(),
++                                   opts_.common.feasibility_tol, kkt_bound_tol_, obj, d);
++                // caller-unit multipliers and gradient
++                double lam = 0.0, zz = 0.0, gf = 0.0, lam1 = 0.0, z1 = 0.0;
++                for (Index i = 0; i < st.lambda_e.size(); ++i) { double v = std::abs(st.lambda_e(i) * (st.solve_scaling.active ? st.solve_scaling.eq_rows(i) : 1.0) / obj); lam = std::max(lam, v); lam1 += v; }
++                for (Index i = 0; i < st.lambda_i.size(); ++i) { double v = std::abs(st.lambda_i(i) * (st.solve_scaling.active ? st.solve_scaling.ineq_rows(i) : 1.0) / obj); lam = std::max(lam, v); lam1 += v; }
++                for (Index j = 0; j < mj.kkt.z.size() && j < nn; ++j) { double v = std::abs(mj.kkt.z(j) / (obj * d(j))); zz = std::max(zz, v); z1 += v; }
++                for (Index j = 0; j < st.ev.grad.size() && j < nn; ++j) gf = std::max(gf, std::abs(st.ev.grad(j) / (obj * d(j))));
++                // componentwise rounding-floor ratio: s_j / (eps * (|g_j| + sum_i |J_ij lambda_i|)), scale-invariant
++                Vec sig = st.ev.grad.cwiseAbs();
++                for (Index i = 0; i < st.ev.Je.outerSize(); ++i) for (SpMatRM::InnerIterator it(st.ev.Je, i); it; ++it) if (i < st.lambda_e.size()) sig(it.col()) += std::abs(it.value() * st.lambda_e(i));
++                for (Index i = 0; i < st.ev.Ji.outerSize(); ++i) for (SpMatRM::InnerIterator it(st.ev.Ji, i); it; ++it) if (i < st.lambda_i.size()) sig(it.col()) += std::abs(it.value() * st.lambda_i(i));
++                double floor_ratio = 0.0;
++                if (mj.kkt.grad_lag.size() == nn && sig.size() == nn) {
++                    for (Index j = 0; j < nn; ++j) {
++                        const double tol = kkt_bound_tol_.size() == nn ? kkt_bound_tol_(j) : opts_.common.feasibility_tol;
++                        const bool al = (st.x(j) - seam.lower()(j)) <= tol, au = (seam.upper()(j) - st.x(j)) <= tol;
++                        const double g = mj.kkt.grad_lag(j);
++                        double sj = (al && au) ? 0.0 : al ? std::max(0.0, -g) : au ? std::max(0.0, g) : std::abs(g);
++                        if (sj > 0) floor_ratio = std::max(floor_ratio, sj / (2.220446049250313e-16 * std::max(sig(j), 1e-300)));
++                    }
++                }
++                const double mn = static_cast<double>(st.lambda_e.size() + st.lambda_i.size() + nn);
++                const double sd = std::max(100.0, (lam1 + z1) / std::max(1.0, mn)) / 100.0;
++                std::fprintf(fp, "{\"ev\":\"conv\",\"restoration\":%d,\"iter\":%ld,\"colscaled\":%d,\"rowscaled\":%d,\"obj\":%.17g,\"tested_stat\":%.17g,\"caller_stat\":%.17g,\"lam_inf\":%.17g,\"z_inf\":%.17g,\"gradf_inf\":%.17g,\"s_d\":%.17g,\"floor_ratio\":%.17g,\"caller_feas\":%.17g}\n",
++                    (int)is_restoration_sub_driver_, (long)iter, (int)(column_units_ != nullptr), (int)st.solve_scaling.active, obj, mj.kkt.stationarity, cus, lam, zz, gf, sd, floor_ratio, mj.caller_row.feasibility);
++                if (column_units_ != nullptr && mj.kkt.grad_lag.size() == nn) {
++                    // worst components in caller units: r_j, sigma_j (|g| + sum|J lam|), x_j (caller)
++                    std::vector<std::pair<double, Index>> w;
++                    for (Index j = 0; j < nn; ++j) {
++                        const double tol = kkt_bound_tol_.size() == nn ? kkt_bound_tol_(j) : opts_.common.feasibility_tol;
++                        const bool al = (st.x(j) - seam.lower()(j)) <= tol, au = (seam.upper()(j) - st.x(j)) <= tol;
++                        const double g = mj.kkt.grad_lag(j);
++                        double sj = (al && au) ? 0.0 : al ? std::max(0.0, -g) : au ? std::max(0.0, g) : std::abs(g);
++                        w.push_back({sj / (obj * d(j)), j});
++                    }
++                    std::sort(w.rbegin(), w.rend());
++                    double sigmax = 0.0;
++                    for (Index j = 0; j < nn; ++j) sigmax = std::max(sigmax, sig(j) / (obj * d(j)));
++                    std::fprintf(fp, "{\"ev\":\"worst\",\"sigma_max_caller\":%.17g,\"c\":[", sigmax);
++                    for (std::size_t k = 0; k < w.size() && k < 5; ++k) {
++                        const Index j = w[k].second;
++                        std::fprintf(fp, "%s[%ld,%.17g,%.17g,%.17g]", k ? "," : "", (long)j, w[k].first, sig(j) / (obj * d(j)), st.x(j) * d(j));
++                    }
++                    std::fprintf(fp, "],\"x\":[");
++                    for (Index j = 0; j < nn; ++j) std::fprintf(fp, "%s%.17g", j ? "," : "", st.x(j) * d(j));
++                    std::fprintf(fp, "]}\n");
++                }
++                std::fclose(fp);
++            }
++        }
++    }
+     // THE CALLER-UNIT FEASIBILITY GUARD (M7 W2 SCL). On a scaled solve the test
+     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
+     // at |c_j| <= feas_tol / s_j, and a box violation is read in units of d_j. A

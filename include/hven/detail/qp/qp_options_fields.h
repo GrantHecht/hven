@@ -62,7 +62,11 @@
     X(degeneracy_perturbation, r_any(),                                                            \
       "Experimental: lazily relax near-tied blockers by index-keyed shifts and rerun "             \
       "the production ratio test; restore the exact data before any terminal verdict "             \
-      "(QPD-P). False is the production walk.")
+      "(QPD-P). False is the production walk.")                                                    \
+    X(stationarity_witness_reading, r_any(),                                                       \
+      "Read the stationarity witness at the walk's kOptimal exit and count the outcome in "        \
+      "the witness counters. Non-enforcing: status, point and every other counter are "            \
+      "unchanged. Off reads nothing.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

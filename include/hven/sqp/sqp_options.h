@@ -667,11 +667,14 @@ struct SqpOptions {
     /// and, beside it, on the CALLER-unit feasibility (rows and box) <= common.feasibility_tol, so
     /// a kOptimal point is feasible for the problem the caller posed; `SqpResult::x`, `z`, the
     /// multipliers and the terminal residuals are in caller units, re-measured on the caller's
-    /// model. History rows, `sqp.major` trace rows and iteration events' scalar diagnostics stay in
-    /// the engine's units for the x-dependent columns (stationarity, step_norm, tr_radius; and the
-    /// feasibility columns when the row layer is off); an event's x and z are mapped, at depth 1 in
-    /// their first n entries. A warm start crosses as x / d, z * d; its radius, regularization, hot
-    /// factorization and prox centre are not carried (they are scaled-space state).
+    /// model. History rows (the trace's `iter` `_caller` keys) carry stationarity and
+    /// feasibility in the caller's units -- each variable's residual divided by its obj * d_j,
+    /// rows and box unscaled -- and step_norm and tr_radius in the engine's; the trace's tested
+    /// keys are the engine's. Iteration events' scalar diagnostics stay in the engine's units for
+    /// the x-dependent columns (stationarity, step_norm; and feasibility when the row layer is
+    /// off); an event's x and z are mapped, at depth 1 in their first n entries. A warm start
+    /// crosses as x / d, z * d; its radius, regularization, hot factorization and prox centre are
+    /// not carried (they are scaled-space state).
     ///
     /// A kOptimal on a column-scaled solve also needs the caller-unit stationarity
     /// <= 1 (IPOPT's unscaled `dual_inf_tol`): a coarse bound against a factor that

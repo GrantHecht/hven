@@ -1062,3 +1062,21 @@ Rebuild: `QpCounters` and `SqpCounters` change size; code built against the old 
 
 Rebuild: `SqpCounters` changes size (+112 bytes); code built against the old headers needs a rebuild. Aggregate
 initializers of `SqpCounters` take three nested aggregates now, not two.
+
+## QPC-S -- the stationarity-witness reading's scaffolding (M8 QPC-S)
+
+- New option `QpOptions::stationarity_witness_reading` (default false; dumped as
+  `qp.stationarity_witness_reading`; `docs/options-reference.md` regenerated). It folds into the hot-handle
+  options fingerprint only when set, so default options hash as before.
+- New counters `StationarityWitnessCounters` (`core/solver_counters.h`, 26 `witness_*` fields),
+  nested as `QpCounters::witness` and `SqpCounters::witness`; the SQP sums them at the sites that sum
+  `certificate_gate_refusals` (`detail::accumulate_witness_counters`). Trace: a trailing `"witness"` sub-object
+  of `sqp.solve.end`'s `counters` (after `ssn`, `ipqp` and `qpd`); `dump_counters` gains `witness.*` keys. All 0 until
+  the reading lands and its option is on.
+- The walk's kOptimal certification sequence is `QpEngine::terminal_certificate_gate` (a refactor; statuses,
+  points and counters unchanged).
+
+Rebuild: `QpCounters`, `SqpCounters` and `QpOptions` change size (`SqpCounters` +208 bytes over the QPD
+section's, `witness` declared after `qpd`); code built against the old headers needs a
+rebuild. Aggregate initializers of `SqpCounters` take four nested aggregates now (`ssn`, `ipqp`, `qpd`,
+`witness`), not three.

@@ -122,6 +122,7 @@
 #include <hven/detail/core/aggregate_arity.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/detail/solver/declared_diagnostics.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/sqp_major_row.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
@@ -9436,6 +9437,53 @@ TEST(SqpSolverSignSweep, ANonFinitePriceIsLeftForTheNonFiniteExitRatherThanQuiet
     EXPECT_TRUE(std::isinf(counters.ssn_sign_sweep_max));
 }
 
+// THE STASH MEASURES THE SWEPT PRICES TOO (2026-12, false-opt (c)). finish() sweeps a
+// negative inequality price to zero AFTER the stash; the stash then also holds the dual
+// half at the swept vector, so the shared base reports a measurement at the prices it
+// returns instead of NaN. Here the swept measurement equals the full-door one at the
+// swept prices, and an unswept stash records nothing extra.
+TEST(SqpSolverSignSweep, TheStashMeasuresTheDualHalfAtTheSweptPrices) {
+    hven::detail::NlpEval ev;
+    ev.grad = (Vec(2) << 1.0, -2.0).finished();
+    ev.ce = Vec(0);
+    ev.ci = (Vec(2) << 0.0, -0.5).finished();
+    ev.Je = SpMatRM(0, 2);
+    ev.Ji = SpMatRM(2, 2);
+    ev.Ji.insert(0, 0) = -1.0;
+    ev.Ji.insert(0, 1) = 3.0;
+    ev.Ji.insert(1, 1) = 2.0;
+    ev.Ji.makeCompressed();
+    const Vec x = (Vec(2) << 0.25, 0.5).finished();
+    const Vec lo = Vec::Constant(2, -10.0), up = Vec::Constant(2, 10.0);
+    const Vec lambda_i = (Vec(2) << 1.0, -1e-9).finished(); // row 1: a negative face price
+    hven::detail::SqpKkt kkt;
+    kkt.grad_lag = ev.grad + ev.Ji.transpose() * lambda_i;
+    kkt.z = Vec::Zero(2);
+    kkt.finite = true;
+
+    const hven::detail::DeclaredDiagnosticsStash st =
+        hven::detail::stash_declared_diagnostics(ev, kkt, x, lambda_i, lo, up);
+    ASSERT_TRUE(st.measured);
+    ASSERT_TRUE(st.duals_measured);
+    ASSERT_TRUE(st.swept_measured);
+    const Vec swept = (Vec(2) << 1.0, 0.0).finished();
+    EXPECT_TRUE(st.lambda_i_swept_at.isApprox(swept, 0.0));
+    const hven::detail::DeclaredDiagnostics full = hven::detail::compute_declared_diagnostics(
+        x, Vec(0), swept, kkt.z, ev.grad, ev.Je, ev.Ji, ev.ce, ev.ci, lo, up, {});
+    EXPECT_NEAR(full.stationarity, st.stationarity_swept, 1e-15);
+    EXPECT_NEAR(full.complementarity, st.complementarity_swept, 1e-15);
+    EXPECT_FALSE(std::isnan(st.stationarity_swept));
+    EXPECT_NE(st.d.stationarity, st.stationarity_swept) << "the sweep moved grad L by 2e-9";
+
+    const Vec clean = (Vec(2) << 1.0, 0.0).finished();
+    hven::detail::SqpKkt kc = kkt;
+    kc.grad_lag = ev.grad + ev.Ji.transpose() * clean;
+    const hven::detail::DeclaredDiagnosticsStash none =
+        hven::detail::stash_declared_diagnostics(ev, kc, x, clean, lo, up);
+    EXPECT_FALSE(none.swept_measured) << "nothing to sweep, nothing extra measured";
+    EXPECT_EQ(0, none.lambda_i_swept_at.size());
+}
+
 TEST(SqpSolverSignSweep, TheCountersAreCumulativeAcrossCallsAndThePeakIsAPeak) {
     // finish() calls this once per solve, and accumulate_ssn_counters folds
     // the pair the same way: the COUNT sums, the MAGNITUDE peaks. A sum of two
@@ -10256,6 +10304,13 @@ void w2_expect_same_qpd_counters(const QpdCounters &a, const QpdCounters &b,
 #undef HVEN_TEST_SAME
 }
 
+void w2_expect_same_witness_counters(const StationarityWitnessCounters &a,
+                                     const StationarityWitnessCounters &b, const std::string &tag) {
+#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+}
+
 void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
                                  const std::string &tag) {
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
@@ -10264,6 +10319,7 @@ void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
     w2_expect_same_ssn_counters(a.ssn, b.ssn, tag);
     w2_expect_same_ipqp_counters(a.ipqp, b.ipqp, tag);
     w2_expect_same_qpd_counters(a.qpd, b.qpd, tag);
+    w2_expect_same_witness_counters(a.witness, b.witness, tag);
 }
 
 // `skip_symbolic`: the P4-primed-engine arm's OWN cost claim (rung A displaces the analysed

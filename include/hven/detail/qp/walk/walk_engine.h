@@ -486,19 +486,23 @@
 //    both halves are read on the incumbent;
 //    kOptimal only if both hold there, else kNumericalError.
 //
-//    THE CERTIFICATE'S DATA HALF (M8 QPC; certificate_gate_refusals). Last, after the
-//    gray-row returns, on the point and multipliers about to be exported:
+//    THE CERTIFICATE'S DATA HALF (M8 QPC): READING FUNCTIONS ONLY; NOT ENFORCED since
+//    191b6d310 (QPC shipped C1 alone), so certificate_gate_refusals reads 0 and the
+//    certified exit ends after the row contract (QpEngine::terminal_certificate_gate).
+//    It is read, non-enforcing, by the stationarity-witness reading
+//    (detail/qp/walk/stationarity_witness.h). As designed (and as the reading reads it):
+//    on the point and multipliers about to be exported,
 //    detail::certificate_reading from the QP's own data -- no regularization footprint
-//    in it -- must show rows <= kCertificateGateRowFactor * feas_tol, each row's
+//    in it -- would show rows <= kCertificateGateRowFactor * feas_tol, each row's
 //    complementarity product over its own LOCAL dual scale <= kCertificateGateComplFactor *
 //    feas_tol (rows relative to their own scales; CertificateReading states both), the
 //    free-block stationarity residual beyond rounding <= kCertificateGateStationarityFactor *
 //    opt_tol (relative to its scale), every working row and pinned bound whose multiplier
 //    is not rounding-zero within kCertificateGateSlackFactor * feas_tol of its bound
 //    (settler C568) and no nonzero multiplier off the working set;
-//    a NaN or a non-finite exported vector refuses. A refusal is
+//    a NaN or a non-finite exported vector refuses. Were it enforced, a refusal would be
 //    kNumericalError: the point is a KKT point of the REGULARIZED face, not of the QP.
-//    WHY: every earlier row test (row_tolerance, the structural margin, the gray
+//    WHY IT WAS DESIGNED: every earlier row test (row_tolerance, the structural margin, the gray
 //    contract) excuses min(dual_mu*|lambda|, kInfeasibilityAbsorbTol) per row, and
 //    with |lambda| ~ 1e5 that excuse is the 1e-6 cap -- a working set that is itself
 //    inconsistent at 7e-8 was certified at f 0.015 off the optimum (QC8 DALLASM qp7
@@ -1168,8 +1172,9 @@ constexpr double kCertificateGateStationarityFactor = 10.0;
 constexpr double kCertificateGateSlackFactor = 100.0;
 constexpr double kCertificateGateRoundingZeroFactor = 100.0;
 
-// THE CERTIFICATE'S DATA HALF's verdict on a certificate_reading (defined below terminal_kkt).
-// Every comparison is `<=` or `==`, so a NaN reading refuses; the reading's reductions are
+// THE CERTIFICATE'S DATA HALF's verdict on a certificate_reading (defined below terminal_kkt): a
+// READING, NOT ENFORCED (since 191b6d310; read by the stationarity-witness reading). Every
+// comparison is `<=` or `==`, so a NaN reading refuses; the reading's reductions are
 // NaN-sticky, so a NaN term anywhere reaches the verdict.
 struct CertificateReading;
 inline bool certificate_data_half_holds(const CertificateReading &r, double feas_tol,
@@ -1585,9 +1590,10 @@ inline TerminalKkt terminal_kkt(const QpProblem &qp, const WorkingSet &ws, const
 }
 
 // THE CERTIFICATE'S DATA HALF's reading of an exported (x, lambda_e, lambda_i, z) (M8 QPC), from
-// the QP's own data and nothing else. EVERY reduction here is NaN-STICKY (detail::nan_sticky_max):
-// one NaN term anywhere, in the exported vectors or in the QP's data, makes the reading it enters
-// NaN, and certificate_data_half_holds refuses a NaN.
+// the QP's own data and nothing else. A READING, NOT ENFORCED (since 191b6d310, QPC shipped C1
+// alone); the stationarity-witness reading reads it. EVERY reduction here is NaN-STICKY
+// (detail::nan_sticky_max): one NaN term anywhere, in the exported vectors or in the QP's data,
+// makes the reading it enters NaN, and certificate_data_half_holds refuses a NaN.
 //
 //  - `rows`: terminal_kkt's rows reading -- the worst relative row (equality two-sided,
 //    inequality one-sided, bound), each against max(1, |b_j|, ||a_j||_1 ||x||inf).
@@ -2175,6 +2181,24 @@ struct HotState {
     std::uint64_t engine_options_hash = 0;
 };
 
+// THE TERMINAL CERTIFICATE GATE's verdict (QpEngine::terminal_certificate_gate). `kind` is the
+// first half that refused, in the gate's own order; kNone means the bound half, the sign half and
+// the row contract held. No data half is read (QPC shipped C1 alone, 191b6d310). The walk-side
+// actions (polish revert, gray return, counters, status) belong to the caller. No witness.
+enum class CertificateRefusal {
+    kNone,
+    kBound,        // a structural bound violation
+    kSign,         // a wrong-signed multiplier past the sign tolerance
+    kRowGrayDefer, // row contract past 1x and the caller asked to defer
+};
+struct TerminalGateVerdict {
+    bool holds = false; // holds == (kind == kNone)
+    CertificateRefusal kind = CertificateRefusal::kNone;
+    double bound_worst = 0.0; // the bound half's reading
+    bool signs_hold = true;   // the sign half's reading
+    bool row_gray = false;    // the row contract read past 1x (not deferred)
+};
+
 class QpEngine {
   public:
     // `threads` is the thread count in force for this engine's factor paths --
@@ -2345,6 +2369,20 @@ class QpEngine {
     /// through its iteration-budget exit, and the driver discards that answer.
     void set_stop_flag(const std::atomic<bool> *flag) noexcept { stop_flag_ = flag; }
     const std::atomic<bool> *stop_flag() const noexcept { return stop_flag_; }
+
+    // THE TERMINAL CERTIFICATE GATE: the walk's complete kOptimal certification sequence on an
+    // exported point -- bound half, sign half (RDV-5), the row contract (worst_row_ratio, 1x) --
+    // stopping at the first that refuses. It reads NO data half (QPC shipped C1 alone,
+    // 191b6d310; certificate_reading / certificate_data_half_holds are reading functions only).
+    // Judges only: it changes no state and returns no witness. With `defer_on_row_gray` a row
+    // ratio past 1x returns kRowGrayDefer (the caller takes a gray return); without, it is
+    // recorded in `row_gray` and the point holds. The HVEN_TESTING seams stay at the call site.
+    // (ai_row_norm1 / ae_row_norm1: the rows' 1-norms, as worst_row_ratio's.)
+    detail::TerminalGateVerdict
+    terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                              const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                              const Vec &ai_row_norm1, const Vec &ae_row_norm1,
+                              bool defer_on_row_gray, const QpOptions &opts) const;
 
   private:
     // R5's PIN TAKEN DIRECTLY: probe_inertia is private, and the test that

@@ -1,0 +1,3 @@
+# L5 NLP-46 cells with witness.witness_factorizations > 0 on RD8ON (r3-4.9), from .scratch/legs-r3/store
+NLP-46 cutest/NOSUCHPROB/hven-sqp/default
+n=1

@@ -39,6 +39,7 @@
 
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
+#include <hven/detail/qp/walk/stationarity_witness.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
 using namespace hven::detail;
@@ -133,6 +134,11 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     }
     if (opts.degeneracy_perturbation) {
         fold(6);
+    }
+    // Likewise (M8 QPC-S): a reading-only option, folded only when set. Its tag is 7, after
+    // the QPD options' 2..6, so no two options share a tag.
+    if (opts.stationarity_witness_reading) {
+        fold(7);
     }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
@@ -2048,61 +2054,32 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                     counters, eff_opts);
                             }
                         }
-                        // THE CERTIFICATE'S BOUND HALF. worst_structural_violation
-                        // reads the rows only, and nothing above reads x against
-                        // its own box -- the walk keeps it there, the certificate
-                        // must not assume so. Each bound is read as the row e_i
-                        // (norm1 = 1, multiplier z(i)) under the rows' own test,
-                        // against `qp`'s box, so the TR window is included. A
-                        // structural violation is kNumericalError, NEVER kInfeasible
-                        // (SDL-4): the point is a KKT point of the working set, not of
-                        // the QP, and x off its box is the walk's own invariant broken (a
-                        // pass-over leak), not evidence -- the box alone is feasible
-                        // (crossed bounds exit at entry) and an infeasible QP is the
-                        // verified Farkas route's to prove (certificate_bound_refusals).
-                        //
-                        // THE SIGN HALF (RDV-5). The drop rule reads the signs before the
-                        // polish and exempts re-entered members, so the exported
-                        // multipliers are read again here: a wrong-signed one past the
-                        // KKT-point test's own relative tolerance is no certificate. Every
-                        // working row is read. Both halves are one lambda so the incumbent
-                        // is held to exactly the same reading.
-                        const auto read_certificate = [&]() {
+                        // THE TERMINAL CERTIFICATE GATE (terminal_certificate_gate): the bound
+                        // half, the sign half (RDV-5) and the row contract (KOPT-1X R2), in that
+                        // order, judged on the exported point; no data half is read. This site
+                        // keeps the walk-side actions: the polish revert, the gray return, the
+                        // counters and the status. The seam hook presents (x, z) before every
+                        // judgement, the revert's re-read included.
+                        const auto gate_certificate = [&]() {
 #ifdef HVEN_TESTING
                             // Certificate seam: an armed fixture presents (x, z).
                             detail::testing::qp_certificate_present(x, z, lambda_e, lambda_i,
                                                                     eff_opts);
 #endif
-                            const double xmag = x.lpNorm<Eigen::Infinity>();
-                            double bound_worst = 0.0;
-                            for (Index i = 0; i < n; ++i) {
-                                const double below = qp.lower(i) - x(i);
-                                const double above = x(i) - qp.upper(i);
-                                const double v = std::max(below, above);
-                                const double bound = below >= above ? qp.lower(i) : qp.upper(i);
-                                const double row_scale = std::max({1.0, std::abs(bound), xmag});
-                                if (v > 0.0 &&
-                                    violation_is_structural(v, row_scale, z(i), eff_opts)) {
-                                    bound_worst = std::max(bound_worst, v);
-                                }
-                            }
-                            double sign_scale = 1.0;
-                            (void)detail::free_block_stationarity(qp, x, ws, lambda_e, lambda_i,
-                                                                  sign_scale);
-                            const bool signs_hold = detail::dual_signs_hold(
-                                detail::worst_wrong_sign(qp, ws, lambda_i, z, nullptr), sign_scale,
+                            return terminal_certificate_gate(
+                                qp, ws, x, lambda_e, lambda_i, z, ai_row_norm1, ae_row_norm1,
+                                gray_returns_left > 0 && gray_return_progress &&
+                                    iter + 1 < eff_max_iter,
                                 eff_opts);
-                            return std::make_pair(bound_worst, signs_hold);
                         };
-                        auto cert = read_certificate();
-                        double &bound_worst = cert.first;
-                        bool &signs_hold = cert.second;
-                        if (polish_adopted && (!signs_hold || bound_worst > 0.0)) {
+                        auto gate = gate_certificate();
+                        if (polish_adopted && (gate.kind == detail::CertificateRefusal::kBound ||
+                                               gate.kind == detail::CertificateRefusal::kSign)) {
                             // The polish re-priced a non-unique multiplier set onto a wrong
                             // sign, or traded a bound for a row (its acceptance reads the
                             // worst of rows and bounds together): neither says anything about
                             // the QP. Certify the incumbent or nothing.
-                            if (bound_worst > 0.0) {
+                            if (gate.kind == detail::CertificateRefusal::kBound) {
                                 ++counters.terminal_polish_bound_reverts;
                             } else {
                                 ++counters.terminal_polish_sign_reverts;
@@ -2111,36 +2088,56 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             lambda_e = lambda_e_inc;
                             lambda_i = lambda_i_inc;
                             z = z_inc;
-                            cert = read_certificate();
+                            gate = gate_certificate();
                         }
-                        if (bound_worst > 0.0) {
+                        if (gate.kind == detail::CertificateRefusal::kBound) {
                             ++counters.certificate_bound_refusals;
                             status = QpStatus::kNumericalError;
-                        } else if (!signs_hold) {
+                        } else if (gate.kind == detail::CertificateRefusal::kSign) {
                             ++counters.certificate_sign_refusals;
                             status = QpStatus::kNumericalError;
+                        } else if (gate.kind == detail::CertificateRefusal::kRowGrayDefer) {
+                            // Past 1x, the walk goes back for an ordinary step, a bounded
+                            // number of times; the exit that remains is counted.
+                            --gray_returns_left;
+                            gray_return_pending = true;
+                            gray_return_progress = false;
+                            refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters,
+                                           seen, eff_opts);
+                            pt_clear(seen);
+                            continue;
                         } else {
-                            // KOPT-1X R2: the row contract is read with the FINAL multipliers
-                            // (after polish adoption, refusal or revert). Past 1x, the walk goes
-                            // back for an ordinary step, a bounded number of times; the exit that
-                            // remains is counted.
-                            if (!(worst_row_ratio(qp, ws, x, ai_row_norm1, lambda_i, ae_row_norm1,
-                                                  lambda_e, eff_opts) <= 1.0)) {
-                                if (gray_returns_left > 0 && gray_return_progress &&
-                                    iter + 1 < eff_max_iter) {
-                                    --gray_returns_left;
-                                    gray_return_pending = true;
-                                    gray_return_progress = false;
-                                    refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift,
-                                                   counters, seen, eff_opts);
-                                    pt_clear(seen);
-                                    continue;
-                                }
+                            if (gate.row_gray) {
                                 ++counters.optimal_row_gray_exits;
                             }
-                            // QPC-C1 ARM (C2 reverted, the round's component arm; never shipped as
-                            // such): no data half, R's certified exit.
+                            // M8 QPC-S: the stationarity-witness reading, NON-ENFORCING, at every
+                            // kOptimal exit (kind == kNone). Read before the status and before the
+                            // testing exit seam can force a refusal, so a forced refusal is still
+                            // read; written only to counters.witness. With the option off nothing
+                            // below runs: no reading, no allocation, no witness counter.
+                            // witness_reads is counted here, apart from the tiers it audits.
+                            if (eff_opts.stationarity_witness_reading) {
+                                ++counters.witness.witness_reads;
+#ifdef HVEN_TESTING
+                                detail::testing::qp_certificate_note_witness_read();
+#endif
+                                const detail::StationarityWitnessReading reading =
+                                    detail::stationarity_witness_reading(qp, ws, x, lambda_e,
+                                                                         lambda_i, z, eff_opts);
+                                detail::fold_witness_reading(counters.witness, reading);
+                            }
+                            // kind == kNone: the bound half, the sign half and the row contract
+                            // held. No data half is read (QPC shipped C1 alone, 191b6d310).
                             status = QpStatus::kOptimal;
+#ifdef HVEN_TESTING
+                            // Exit seam (certificate_seam.h): stamps the witness counters when
+                            // armed, counts every certified-exit verdict, and an armed fixture
+                            // forces a refusal. The forced refusal writes no counter.
+                            detail::testing::qp_certificate_stamp_witness(counters.witness);
+                            if (!detail::testing::qp_certificate_gate_verdict(true)) {
+                                status = QpStatus::kNumericalError;
+                            }
+#endif
                         }
                     }
                 }
@@ -3874,6 +3871,67 @@ double QpEngine::worst_row_ratio(const QpProblem &qp, const WorkingSet &ws, cons
         read(std::isnan(r) ? r : std::max(0.0, r), qp.bi(j), ai_row_norm1(j), lambda_i(j));
     }
     return worst;
+}
+
+detail::TerminalGateVerdict
+QpEngine::terminal_certificate_gate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                    const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                    const Vec &ai_row_norm1, const Vec &ae_row_norm1,
+                                    bool defer_on_row_gray, const QpOptions &opts) const {
+    detail::TerminalGateVerdict out;
+    // THE BOUND HALF. worst_structural_violation reads the rows only, and nothing above reads
+    // x against its own box -- the walk keeps it there, the certificate must not assume so. Each
+    // bound is read as the row e_i (norm1 = 1, multiplier z(i)) under the rows' own test,
+    // against `qp`'s box, so the TR window is included. A structural violation is
+    // kNumericalError, NEVER kInfeasible (SDL-4): the point is a KKT point of the working set,
+    // not of the QP, and x off its box is the walk's own invariant broken (a pass-over leak),
+    // not evidence -- the box alone is feasible (crossed bounds exit at entry) and an
+    // infeasible QP is the verified Farkas route's to prove (certificate_bound_refusals).
+    const Index n = qp.n();
+    const double xmag = x.lpNorm<Eigen::Infinity>();
+    double bound_worst = 0.0;
+    for (Index i = 0; i < n; ++i) {
+        const double below = qp.lower(i) - x(i);
+        const double above = x(i) - qp.upper(i);
+        const double v = std::max(below, above);
+        const double bound = below >= above ? qp.lower(i) : qp.upper(i);
+        const double row_scale = std::max({1.0, std::abs(bound), xmag});
+        if (v > 0.0 && violation_is_structural(v, row_scale, z(i), opts)) {
+            bound_worst = std::max(bound_worst, v);
+        }
+    }
+    // THE SIGN HALF (RDV-5). The drop rule reads the signs before the polish and exempts
+    // re-entered members, so the exported multipliers are read again here: a wrong-signed one
+    // past the KKT-point test's own relative tolerance is no certificate. Every working row is
+    // read.
+    double sign_scale = 1.0;
+    (void)detail::free_block_stationarity(qp, x, ws, lambda_e, lambda_i, sign_scale);
+    const bool signs_hold = detail::dual_signs_hold(
+        detail::worst_wrong_sign(qp, ws, lambda_i, z, nullptr), sign_scale, opts);
+    out.bound_worst = bound_worst;
+    out.signs_hold = signs_hold;
+    if (bound_worst > 0.0) {
+        out.kind = detail::CertificateRefusal::kBound;
+        return out;
+    }
+    if (!signs_hold) {
+        out.kind = detail::CertificateRefusal::kSign;
+        return out;
+    }
+    // KOPT-1X R2: the row contract is read with the multipliers it is handed.
+    if (!(worst_row_ratio(qp, ws, x, ai_row_norm1, lambda_i, ae_row_norm1, lambda_e, opts) <=
+          1.0)) {
+        if (defer_on_row_gray) {
+            out.kind = detail::CertificateRefusal::kRowGrayDefer;
+            return out;
+        }
+        out.row_gray = true;
+    }
+    // No data half is read: QPC shipped C1 alone (191b6d310), so a point that passes the three
+    // halves above is certified.
+    out.holds = true;
+    out.kind = detail::CertificateRefusal::kNone;
+    return out;
 }
 
 double QpEngine::worst_structural_violation(const QpProblem &qp, const Vec &x, const Vec &Aix,

@@ -146,8 +146,27 @@ ProblemScaling compute_problem_scaling(const Vec &grad, const SpMatRM &Je, const
 
 namespace {
 
-// A Jacobian entry carries scale information only when it is finite and nonzero.
-bool usable(double v) { return std::isfinite(v) && v != 0.0; }
+// The largest finite |entry| of each row of a ROW-MAJOR sparse matrix; 0.0 for a row
+// with none. Non-finite entries are skipped here as everywhere in the rule.
+Vec finite_row_maxima(const SpMatRM &m) {
+    Vec out = Vec::Zero(m.rows());
+    for (Index r = 0; r < m.rows(); ++r) {
+        for (SpMatRM::InnerIterator it(m, r); it; ++it) {
+            if (std::isfinite(it.value())) {
+                out(r) = std::max(out(r), std::abs(it.value()));
+            }
+        }
+    }
+    return out;
+}
+
+// A Jacobian entry carries scale information only when it is finite, nonzero and
+// above the no-data floor of its row (column_scaling.h, THE NO-DATA FLOOR). Written
+// with `>` against floor * row_max, so a stored zero fails it at any floor (0 > 0
+// is false), and so does every entry of a row whose maximum is 0.
+bool usable(double v, double row_max, double floor) {
+    return std::isfinite(v) && std::abs(v) > floor * row_max;
+}
 
 } // namespace
 
@@ -158,14 +177,26 @@ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &
             "compute_column_scaling: the Jacobians have {} and {} columns, expected n = {}",
             Je.cols(), Ji.cols(), n));
     }
+    // Negated so a NaN floor is refused too (the banner's SAFER_FAST note).
+    if (!(rule.no_data_floor >= 0.0 && rule.no_data_floor < 1.0)) {
+        throw std::invalid_argument(
+            fmt::format("compute_column_scaling: no_data_floor is {}; it must be in [0, 1)",
+                        rule.no_data_floor));
+    }
     const SpMatRM *blocks[2] = {&Je, &Ji};
+    // THE FLOOR READS THE CALLER'S ROWS, once, before any sweep: whether an entry is
+    // distinguishable from its row's evaluation noise is a property of the row as the
+    // model evaluated it, not of the partly scaled matrix, and reading it once keeps
+    // the data set fixed across sweeps.
+    const Vec row_max[2] = {finite_row_maxima(Je), finite_row_maxima(Ji)};
     Vec c = Vec::Ones(n);
     Vec r[2] = {Vec::Ones(Je.rows()), Vec::Ones(Ji.rows())};
     std::vector<char> has_data(static_cast<std::size_t>(n), 0);
-    for (const SpMatRM *J : blocks) {
-        for (Index i = 0; i < J->outerSize(); ++i) {
-            for (SpMatRM::InnerIterator it(*J, i); it; ++it) {
-                if (usable(it.value())) {
+    for (int b = 0; b < 2; ++b) {
+        const SpMatRM &J = *blocks[b];
+        for (Index i = 0; i < J.outerSize(); ++i) {
+            for (SpMatRM::InnerIterator it(J, i); it; ++it) {
+                if (usable(it.value(), row_max[b](i), rule.no_data_floor)) {
                     has_data[static_cast<std::size_t>(it.col())] = 1;
                 }
             }
@@ -173,7 +204,7 @@ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &
     }
     // RUIZ'S SWEEP: both norms are read off the SAME scaled matrix, then both sides
     // are divided by the square root -- the published simultaneous form. Rows and
-    // columns with no usable entry keep their factor (their norm is 0).
+    // columns with no data entry keep their factor (their norm is 0).
     Vec row_norm[2];
     Vec col_norm(n);
     for (Index sweep = 0; sweep < rule.sweeps; ++sweep) {
@@ -184,7 +215,7 @@ ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &
             row_norm[b] = Vec::Zero(J.rows());
             for (Index i = 0; i < J.outerSize(); ++i) {
                 for (SpMatRM::InnerIterator it(J, i); it; ++it) {
-                    if (!usable(it.value())) {
+                    if (!usable(it.value(), row_max[b](i), rule.no_data_floor)) {
                         continue;
                     }
                     const double a = std::abs(r[b](i) * it.value() * c(it.col()));

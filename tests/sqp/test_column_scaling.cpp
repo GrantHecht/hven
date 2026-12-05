@@ -345,7 +345,9 @@ TEST(ColumnScalingRule, TheBothBlocksAreRead) {
 }
 
 TEST(ColumnScalingRule, TheClampKeepsAPowerOfTwoInsideTheLimit) {
-    const SpMatRM J = dense_to_sparse(1, 2, {1.0, 1e-30});
+    // 1e-6 of its row: data (above the 2^-40 floor), and its Ruiz factor (~1e6) is past
+    // the 1e3 clamp. Before the no-data floor this test used 1e-30, which is now no data.
+    const SpMatRM J = dense_to_sparse(1, 2, {1.0, 1e-6});
     ColumnScalingRule rule;
     rule.threshold = 1.0;
     rule.factor_limit = 1e3; // floor(log2 1e3) = 9
@@ -353,6 +355,189 @@ TEST(ColumnScalingRule, TheClampKeepsAPowerOfTwoInsideTheLimit) {
     ASSERT_TRUE(cs.active);
     EXPECT_DOUBLE_EQ(512.0, cs.cols(1)) << "2^9, the largest power of two <= 1e3";
     EXPECT_TRUE(is_power_of_two(cs.cols(0)));
+}
+
+// ---------------------------------------------------------------------------
+// THE NO-DATA FLOOR (2026-12, docs/notes/2026-12-scaling-degenerate-column.md): an
+// entry at or under kColumnNoDataFloor of its row's largest entry is no data, exactly
+// as a stored zero is, so the rule is continuous as an entry goes to zero.
+// ---------------------------------------------------------------------------
+
+// HS33's Jacobian at x0 = (a, a, 3): rows (2a, 2a, -6) and (-2a, -2a, -6), the
+// structure of the hs033 false-optimal start (a = 2^-48 there).
+ColumnScaling hs33_like_rule(double a, double floor = detail::kColumnNoDataFloor) {
+    const SpMatRM Ji = dense_to_sparse(2, 3, {2 * a, 2 * a, -6.0, -2 * a, -2 * a, -6.0});
+    ColumnScalingRule rule;
+    rule.factor_limit = 1e12;
+    rule.threshold = 67108864.0; // kAuto's default gate, 2^26
+    rule.no_data_floor = floor;
+    return compute_column_scaling(3, SpMatRM(0, 3), Ji, rule);
+}
+
+TEST(ColumnScalingNoDataFloor, ARoundingLevelColumnIsNoDataLikeAnExactZero) {
+    // 0, 1e-300 and 2^-48 (the TRAIN ensemble's rounding-level member) give one answer:
+    // columns 0 and 1 carry no data, only column 2 does, spread 1, nothing installed.
+    const ColumnScaling zero = hs33_like_rule(0.0);
+    for (const double a : {1e-300, std::ldexp(1.0, -48), 1e-14}) {
+        const ColumnScaling cs = hs33_like_rule(a);
+        EXPECT_FALSE(cs.active) << a;
+        EXPECT_EQ(zero.active, cs.active) << a;
+        EXPECT_DOUBLE_EQ(zero.spread, cs.spread) << a;
+        EXPECT_DOUBLE_EQ(zero.col_min, cs.col_min) << a;
+        EXPECT_DOUBLE_EQ(zero.col_max, cs.col_max) << a;
+        EXPECT_DOUBLE_EQ(1.0, cs.spread) << a;
+    }
+}
+
+TEST(ColumnScalingNoDataFloor, TheExactZeroRuleAmplifiedTheRoundingLevelColumn) {
+    // The pre-floor rule (floor 0) is discontinuous at zero: 2^-48 is data, its Ruiz
+    // factor hits the 1e12 clamp (2^39 after rounding to a power of two, the clamp
+    // floor(log2 1e12)) and the gate fires. This is the hs033 false-optimal premise.
+    const ColumnScaling cs = hs33_like_rule(std::ldexp(1.0, -48), 0.0);
+    ASSERT_TRUE(cs.active);
+    EXPECT_GE(cs.cols(0), std::ldexp(1.0, 38));
+    EXPECT_GE(cs.spread, 67108864.0);
+    EXPECT_FALSE(hs33_like_rule(0.0, 0.0).active) << "exact zero: no data under either rule";
+}
+
+TEST(ColumnScalingNoDataFloor, AnEntryAboveTheFloorIsStillData) {
+    // 1e-6 of its row is a genuine (if badly scaled) unit: amplified (its spread, ~1e6, is
+    // under kAuto's 2^26 gate, so the rule is read at threshold 1 here), a power of two.
+    // So is an entry just above the floor; one at the floor is not.
+    const SpMatRM Ji6 = dense_to_sparse(2, 3, {6e-6, 6e-6, -6.0, -6e-6, -6e-6, -6.0});
+    ColumnScalingRule r1;
+    r1.threshold = 1.0;
+    r1.factor_limit = 1e12;
+    const ColumnScaling cs = compute_column_scaling(3, SpMatRM(0, 3), Ji6, r1);
+    ASSERT_TRUE(cs.active);
+    EXPECT_GT(cs.cols(0), 1e5);
+    EXPECT_TRUE(is_power_of_two(cs.cols(0)));
+    EXPECT_DOUBLE_EQ(cs.cols(0), cs.cols(1));
+
+    const SpMatRM above = dense_to_sparse(1, 2, {1.0, 2.0 * detail::kColumnNoDataFloor});
+    const SpMatRM at = dense_to_sparse(1, 2, {1.0, detail::kColumnNoDataFloor});
+    ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    rule.factor_limit = 1e12;
+    const ColumnScaling a = compute_column_scaling(2, above, SpMatRM(0, 2), rule);
+    const ColumnScaling b = compute_column_scaling(2, at, SpMatRM(0, 2), rule);
+    ASSERT_TRUE(a.active);
+    EXPECT_GT(a.cols(1), 1.0) << "above the floor: a unit, amplified";
+    EXPECT_FALSE(b.active) << "at the floor: no data, so one data column and nothing moves";
+}
+
+TEST(ColumnScalingNoDataFloor, TheFloorIsRelativeToTheRowNotAbsolute) {
+    // A row in tiny units: (1e-20, 1e-26). The second entry is 1e-6 of ITS row, so it
+    // is data even though 1e-26 is far under the floor in absolute terms; and a row
+    // in huge units does not make a 1e-6-relative entry no data either.
+    ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    rule.factor_limit = 1e30; // keep the clamp out of it: the row factor alone is ~1e10
+    const ColumnScaling tiny =
+        compute_column_scaling(2, dense_to_sparse(1, 2, {1e-20, 1e-26}), SpMatRM(0, 2), rule);
+    const ColumnScaling huge =
+        compute_column_scaling(2, dense_to_sparse(1, 2, {1e20, 1e14}), SpMatRM(0, 2), rule);
+    ASSERT_TRUE(tiny.active);
+    ASSERT_TRUE(huge.active);
+    EXPECT_GT(tiny.cols(1), tiny.cols(0)) << "1e-26 is a unit in a row of 1e-20";
+    EXPECT_GT(huge.cols(1), huge.cols(0));
+    EXPECT_GE(tiny.spread, 1e5);
+    EXPECT_GE(huge.spread, 1e5);
+    EXPECT_DOUBLE_EQ(tiny.spread, huge.spread) << "power-of-two ratios within one row";
+}
+
+TEST(ColumnScalingNoDataFloor, TheFloorOfOneRowDoesNotSilenceTheColumnInAnother) {
+    // Column 1 is under the floor in row 0 but carries the whole of row 1: it has data,
+    // and the answer is the one with row 0's entry a structural zero.
+    const SpMatRM J = dense_to_sparse(2, 2, {1.0, 1e-20, 0.0, 1e-3});
+    const SpMatRM J0 = dense_to_sparse(2, 2, {1.0, 0.0, 0.0, 1e-3});
+    ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    const ColumnScaling cs = compute_column_scaling(2, J, SpMatRM(0, 2), rule);
+    const ColumnScaling cs0 = compute_column_scaling(2, J0, SpMatRM(0, 2), rule);
+    ASSERT_TRUE(cs.active) << "column 1 is data through row 1";
+    ASSERT_TRUE(cs0.active);
+    EXPECT_TRUE(cs.cols.isApprox(cs0.cols, 0.0));
+    EXPECT_GT(cs.cols(1), 1.0);
+}
+
+TEST(ColumnScalingNoDataFloor, AFloorOutsideZeroToOneIsRefused) {
+    const SpMatRM J = dense_to_sparse(1, 2, {1.0, 2.0});
+    ColumnScalingRule rule;
+    for (const double f : {-1e-3, 1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        rule.no_data_floor = f;
+        EXPECT_THROW(compute_column_scaling(2, J, SpMatRM(0, 2), rule), std::invalid_argument) << f;
+    }
+}
+
+TEST(ColumnScalingNoDataFloor, TheObjectiveFactorIsNotDrivenToZeroByARoundingLevelColumn) {
+    // The mechanism of the hs033 false optimal: the one-sided objective factor is read
+    // off the COLUMN-SCALED gradient D grad f, and grad f = (11, 0, 1) at x0. Under the
+    // exact-zero rule column 0's 2^39 factor makes ||D grad f|| ~ 6e12 and the factor
+    // ~1.7e-11, so every scaled stationarity is ~1e-11. Under the floor d = 1 and the
+    // factor is min(1, 100 / 11) = 1.
+    const double a = std::ldexp(1.0, -48);
+    const Vec grad = (Vec(3) << 11.0, 0.0, 1.0).finished();
+    detail::ScalingRule rule;
+    rule.amplify_objective = false; // kAuto's engagement
+    const SpMatRM none(0, 3);
+    const ColumnScaling old_rule = hs33_like_rule(a, 0.0);
+    ASSERT_TRUE(old_rule.active);
+    const double obj_old =
+        detail::compute_problem_scaling(old_rule.cols.cwiseProduct(grad), none, none, rule).obj;
+    EXPECT_LT(obj_old, 1e-10);
+    const ColumnScaling floored = hs33_like_rule(a);
+    ASSERT_FALSE(floored.active);
+    EXPECT_DOUBLE_EQ(1.0, detail::compute_problem_scaling(grad, none, none, rule).obj);
+}
+
+// THE SOLVE-LEVEL REGRESSION: HS33 from x0 = (2^-48, 2^-48, 3), the TRAIN ensemble's
+// rounding-level member. Before the floor the gate fired (spread 2^40) and the solve
+// returned kOptimal at major 0 with caller-unit stationarity 1 (d/dx3 f = 1, nothing
+// active). Now it is the unperturbed solve's problem: unscaled, several majors, a
+// stationary point with a small caller-unit residual.
+TEST(ColumnScalingNoDataFloor, Hs33FromARoundingLevelPerturbedStartIsSolvedHonestly) {
+    test_support::Hs33Model model;
+    const double a = std::ldexp(1.0, -48);
+    const Vec x0 = (Vec(3) << a, a, 3.0).finished();
+    const SqpResult sol = SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), x0);
+    EXPECT_FALSE(sol.scaling.columns_active);
+    EXPECT_FALSE(sol.scaling.active);
+    EXPECT_LT(sol.scaling.column_spread, 67108864.0);
+    ASSERT_EQ(SolveStatus::kOptimal, sol.status);
+    EXPECT_GE(sol.counters.major_iters, 1) << "x0 is not stationary: d/dx3 f = 1";
+    EXPECT_LE(sol.convergence.stationarity, SqpOptions{}.common.optimality_tol);
+    EXPECT_LE(sol.stationarity, SqpOptions{}.common.optimality_tol);
+    EXPECT_LT(sol.f, -3.5) << "moved off f(x0) = -3";
+    const SqpResult ref =
+        SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(SolveStatus::kOptimal, ref.status);
+    EXPECT_NEAR(ref.f, sol.f, 1e-8) << "the same stationary point as the unperturbed start";
+}
+
+// THE HISTORY ROW'S CALLER-UNIT STATIONARITY (`stationarity_caller`) ON A COLUMN-SCALED
+// SOLVE divides each variable's residual by its own obj * d_j (2026-12, false-opt (c)).
+// At the returned point it therefore agrees with the caller-unit re-measurement the
+// result carries; before, it was the engine maximum over obj alone, a column factor still
+// in it.
+TEST(ColumnScalingDriver, TheHistoryRowsCallerStationarityRemovesTheColumnFactors) {
+    PolyFitModel model;
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    const SqpResult sol =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(sol.scaling.columns_active);
+    ASSERT_FALSE(sol.history.empty());
+    const auto &first = sol.history.front();
+    const auto &last = sol.history.back();
+    EXPECT_NEAR(sol.convergence.stationarity, last.stationarity,
+                1e-9 * std::max(1.0, sol.convergence.stationarity));
+    // The start row: the caller-unit residual is the engine one with the factors taken
+    // out, so the two differ by more than the objective factor whenever d is not 1.
+    const double engine_over_obj = first.tested_stationarity / sol.scaling.objective;
+    EXPECT_NE(engine_over_obj, first.stationarity);
+    EXPECT_TRUE(std::isfinite(first.stationarity));
 }
 
 TEST(ColumnScalingRule, AJacobianOfTheWrongWidthIsRefused) {
@@ -1559,12 +1744,17 @@ TEST(ScaledConvergenceGuard, ABoxViolationAColumnFactorHidIsRefused) {
 // ===========================================================================
 class HiddenGradientModel : public NlpModel {
   public:
+    // k is x0's row coefficient. The default 1e16 puts x1's entry (1) at 1e-16 of its
+    // row: under the column rule's no-data floor (2^-40) x1 then carries no data and
+    // only x0 is scaled. A fixture that needs BOTH columns read passes a k whose ratio
+    // sits above the floor (1e8).
+    explicit HiddenGradientModel(double k = 1e16) : k_(k) {}
     Index n() const override { return 2; }
     Index me() const override { return 1; }
     Index mi() const override { return 0; }
     double eval_f(const Vec &x) const override { return 3.0 * x(0) + 0.5 * x(1) * x(1); }
     Vec eval_grad(const Vec &x) const override { return (Vec(2) << 3.0, x(1)).finished(); }
-    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, 1e16 * x(0) + x(1) - 1.0); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, k_ * x(0) + x(1) - 1.0); }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &, const Vec &) const override {
         SpMatRM h(2, 2);
@@ -1574,7 +1764,7 @@ class HiddenGradientModel : public NlpModel {
     }
     SpMatRM eval_jac_e(const Vec &) const override {
         SpMatRM j(1, 2);
-        j.insert(0, 0) = 1e16;
+        j.insert(0, 0) = k_;
         j.insert(0, 1) = 1.0;
         j.makeCompressed();
         return j;
@@ -1585,6 +1775,7 @@ class HiddenGradientModel : public NlpModel {
     Vec start_point() const override { return Vec::Zero(2); }
 
   private:
+    double k_;
     Vec lower_ = Vec::Constant(2, -1e20);
     Vec upper_ = Vec::Constant(2, 1e20);
 };
@@ -1714,13 +1905,15 @@ TEST(ColumnScalingDriver, TheEngagedRowLayerNeverAmplifiesTheObjective) {
 // The ceiling's divisor carries the objective factor: a hidden caller-unit gradient is
 // measured against obj * d(i), so dropping obj from it would pass this solve.
 TEST(ScaledConvergenceGuard, TheCeilingDividesByTheObjectiveFactorOnTheDefaultPath) {
-    HiddenGradientModel base;
+    // k = 1e8 (re-derived 2026-12 from 1e16): kAuto must read BOTH columns for its gate
+    // to fire, and at 1e16 the no-data floor makes x1's entry no data.
+    HiddenGradientModel base(1e8);
     const WeightedObjective model(base, 1e4);
     SqpSolver plain{off_options()};
     const SqpResult cold = plain.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
     hven::detail::SqpWarmState warm = SqpWarmAccess::state(cold.sqp_warm_start);
-    warm.lambda_e(0) += 2e-15; // caller-unit grad L in x0: 1e16 * 2e-15 = 20
+    warm.lambda_e(0) += 2e-7; // caller-unit grad L in x0: 1e8 * 2e-7 = 20
 
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;

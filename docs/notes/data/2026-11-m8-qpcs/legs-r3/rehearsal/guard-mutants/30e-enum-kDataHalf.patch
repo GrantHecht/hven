@@ -1,0 +1,13 @@
+diff --git a/include/hven/detail/qp/walk/walk_engine.h b/include/hven/detail/qp/walk/walk_engine.h
+index 0e56fbd0b..e03d2e994 100644
+--- a/include/hven/detail/qp/walk/walk_engine.h
++++ b/include/hven/detail/qp/walk/walk_engine.h
+@@ -925,6 +925,8 @@
+ 
+ namespace hven::detail {
+ 
++enum class CertificateRefusal { kNone, kBound, kSign, kRowGrayDefer, kDataHalf };
++
+ // THE SIZE-DERIVED QP ITERATION CAP. QpOptions::max_iterations (qp_types.h)
+ // defaults to the sentinel 0, meaning "derive the cap from this subproblem's
+ // size"; a positive value is an explicit absolute cap and wins outright.

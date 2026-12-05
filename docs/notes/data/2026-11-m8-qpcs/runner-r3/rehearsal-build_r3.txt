@@ -1,0 +1,20 @@
+# rehearsal evidence build_r3 -- INTERPRETATIONS-r4 reading 16 (fail-closed BINARIES line writer); health-only, planted caches
+# instrument commit: fb98063a1a70d89728c5582404bb7bfb7703e925
+# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/binaries_line_r3.py blob 02fe4cc1a1799a573ccf8fbd096a38a879ad7c16
+# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/build_r3.sh blob 41435a21a6f39ff267a66eb8a76c1f811ad8ab8e
+# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/env_r3.sh blob 6f187a483728fab9f6d7d0d0d5cf73c7bb95edba
+# instrument: docs/notes/data/2026-11-m8-qpcs/runner-r3/rehearse_build_r3.sh blob 19ed4d70bbada43a509aa3ff4216bdbe85f798d8
+# provenance: Python 3.13.12, git version 2.56.1, host fedora, utc 2026-11-30T17:36:13Z
+CASE build_r3 pos-B8-line expected=0 observed=0 verdict=PASS
+CASE build_r3 pos-X8-line-differs-only-in-excluded-entries expected=0 observed=0 verdict=PASS
+CASE build_r3 pos-r3core-parses-and-D-identical expected=0 observed=0 verdict=PASS
+CASE build_r3 planted-mismatching-prefix expected=2 observed=2 verdict=PASS
+CASE build_r3 planted-mismatching-prefix-no-line-written expected=empty observed=empty verdict=PASS
+CASE build_r3 planted-mismatching-arm-sha expected=2 observed=2 verdict=PASS
+CASE build_r3 planted-extra-D-name-in-script expected=2 observed=2 verdict=PASS
+CASE build_r3 planted-arm-specific-D-value-across-arms expected=2 observed=2 verdict=PASS
+CASE build_r3 planted-arm-specific-D-no-second-line expected=1-line observed=1-line verdict=PASS
+CASE build_r3 planted-Debug-build expected=2 observed=2 verdict=PASS
+CASE build_r3 planted-wrong-compiler expected=2 observed=2 verdict=PASS
+CASE build_r3 duplicate-arm-line expected=2 observed=2 verdict=PASS
+CASE build_r3 stray-arm-name-B expected=2 observed=2 verdict=PASS

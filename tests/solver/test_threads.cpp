@@ -126,6 +126,7 @@ using hven::Index;
 using hven::IpqpCounters;
 using hven::IterationRecord;
 using hven::kQpdCountersFieldCount;
+using hven::kWitnessCountersFieldCount;
 using hven::QpdCounters;
 using hven::QpMode;
 using hven::QpOptions;
@@ -139,6 +140,7 @@ using hven::SqpResult;
 using hven::SqpSolver;
 using hven::SsnCounters;
 using hven::StartLevel;
+using hven::StationarityWitnessCounters;
 using hven::Vec;
 using hven::detail::IpqpEngine;
 using hven::detail::NlpModel;
@@ -355,6 +357,17 @@ void expect_rows_identical(const IterationRecord &a, const IterationRecord &b, i
     EXPECT_TRUE(hven::test::same_record(a, b)) << "history row " << i;
 }
 
+// EVERY field of the stationarity-witness nested counters (M8 QPC-S), through its own X-macro
+// table (a field without a table entry cannot reach the trace either).
+void expect_witness_counters_identical(const StationarityWitnessCounters &a,
+                                       const StationarityWitnessCounters &b) {
+    static_assert(sizeof(StationarityWitnessCounters) == kWitnessCountersFieldCount * 8,
+                  "StationarityWitnessCounters changed size: give the new field a table entry.");
+#define HVEN_EXPECT_WITNESS(f, absent) HVEN_EXPECT_SAME(a, b, f);
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_EXPECT_WITNESS)
+#undef HVEN_EXPECT_WITNESS
+}
+
 // EVERY field of the SSN tier's nested counters -- all 18.
 void expect_ssn_counters_identical(const SsnCounters &a, const SsnCounters &b) {
     static_assert(sizeof(SsnCounters) == 18 * 8,
@@ -473,10 +486,12 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // PF-2b appended the twelve `backend_solve*` tally counters; 125 since M8 PF-5 appended
 // `symbolic_analysis_reuses`; 133 since M8 RF-1 appended its eight after it; 135 since M8 QPC
 // appended `converged_refinement_arms` and `certificate_gate_refusals`; 143 since ainf-fix
-// appended the eight `restoration_second_order_*`; plus the nested `QpdCounters` since M8 QPD.)
+// appended the eight `restoration_second_order_*`; plus the nested `QpdCounters` since M8 QPD and
+// the nested `StationarityWitnessCounters` since M8 QPC-S.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
-    static_assert(sizeof(SqpCounters) ==
-                      143 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters),
+    static_assert(sizeof(SqpCounters) == 143 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) +
+                                             sizeof(QpdCounters) +
+                                             sizeof(StationarityWitnessCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     HVEN_EXPECT_SAME(a, b, major_iters);
@@ -621,6 +636,7 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     expect_ssn_counters_identical(a.ssn, b.ssn);
     expect_ipqp_counters_identical(a.ipqp, b.ipqp);
     expect_qpd_counters_identical(a.qpd, b.qpd);
+    expect_witness_counters_identical(a.witness, b.witness);
 }
 
 // The deterministic half of the result object itself. The two TIMING fields

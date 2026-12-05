@@ -1,0 +1,66 @@
+optimal cells with a top-level conv record: 848; column-scaled 61; unscaled 787
+unscaled: max caller-unit stationarity 8.7e-07 (= the tested measure; <= optimality_tol by construction)
+
+| problem | cell | iters | abs caller stat | / max(1,|lam|inf) | / s_d (IPOPT, s_max 100) | / max(1,|grad f|inf) |
+|---|---|---|---|---|---|---|
+| HS33 | default_caller_step_limit_0.1_ens_member_x1_x0_per | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | default_caller_step_limit_0.1_ens_member_x5_x0_per | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | default_caller_step_limit_1_ens_member_x1_x0_pertu | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | default_caller_step_limit_1_ens_member_x5_x0_pertu | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | default_ens_member_x1_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | default_ens_member_x1_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | default_ens_member_x4_x0_perturb_rel_3.55271367880 | 104 | 9.33e-09 | 9.33e-09 | 9.33e-09 | 8.48e-10 |
+| HS33 | default_ens_member_x4_x0_perturb_rel_3.55271367880 | 104 | 9.33e-09 | 9.33e-09 | 9.33e-09 | 8.48e-10 |
+| HS33 | default_ens_member_x5_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | default_ens_member_x5_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | sqp-qn_caller_step_limit_0.1_ens_member_x1_x0_pert | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | sqp-qn_caller_step_limit_0.1_ens_member_x5_x0_pert | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | sqp-qn_caller_step_limit_1_ens_member_x1_x0_pertur | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | sqp-qn_caller_step_limit_1_ens_member_x5_x0_pertur | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | sqp-qn_ens_member_x1_x0_perturb_rel_3.552713678800 | 0 | 1 | 1 | 1 | 0.0909 |
+| HS33 | sqp-qn_ens_member_x4_x0_perturb_rel_3.552713678800 | 9 | 5.39e-12 | 5.39e-12 | 5.39e-12 | 4.9e-13 |
+| HS33 | sqp-qn_ens_member_x5_x0_perturb_rel_3.552713678800 | 0 | 1 | 1 | 1 | 0.0909 |
+| SAWPATH | default | 9 | 0.000168 | 6.47e-10 | 6.79e-05 | 2.42e-05 |
+| SAWPATH | default | 9 | 0.000168 | 6.47e-10 | 6.79e-05 | 2.42e-05 |
+| SAWPATH | default_ens_member_x1_x0_perturb_rel_3.55271367880 | 9 | 0.000431 | 1.66e-09 | 0.000174 | 6.21e-05 |
+| SAWPATH | default_ens_member_x1_x0_perturb_rel_3.55271367880 | 9 | 0.000431 | 1.66e-09 | 0.000174 | 6.21e-05 |
+| SAWPATH | default_ens_member_x2_x0_perturb_rel_3.55271367880 | 9 | 0.000143 | 5.51e-10 | 5.79e-05 | 2.06e-05 |
+| SAWPATH | default_ens_member_x2_x0_perturb_rel_3.55271367880 | 9 | 0.000143 | 5.51e-10 | 5.79e-05 | 2.06e-05 |
+| SAWPATH | default_ens_member_x3_x0_perturb_rel_3.55271367880 | 19 | 0.000214 | 8.23e-10 | 8.65e-05 | 3.08e-05 |
+| SAWPATH | default_ens_member_x4_x0_perturb_rel_3.55271367880 | 20 | 0.000486 | 1.87e-09 | 0.000197 | 7.01e-05 |
+| SAWPATH | default_ens_member_x5_x0_perturb_rel_3.55271367880 | 9 | 1.03e-05 | 3.95e-11 | 4.15e-06 | 1.48e-06 |
+| SAWPATH | sqp-ipm | 9 | 0.000168 | 6.47e-10 | 6.79e-05 | 2.42e-05 |
+| SAWPATH | sqp-qn | 44 | 0.987 | 3.8e-06 | 0.399 | 0.142 |
+| SAWPATH | sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800 | 64 | 0.101 | 3.91e-07 | 0.041 | 0.0146 |
+| SAWPATH | sqp-ssn | 9 | 0.00058 | 2.23e-09 | 0.000235 | 8.36e-05 |
+| hs033 | default_caller_step_limit_0.1_ens_member_x2_x0_per | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_caller_step_limit_0.1_ens_member_x3_x0_per | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_caller_step_limit_0.1_ens_member_x4_x0_per | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_caller_step_limit_0.1_ens_member_x5_x0_per | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_caller_step_limit_1_ens_member_x2_x0_pertu | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_caller_step_limit_1_ens_member_x3_x0_pertu | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_caller_step_limit_1_ens_member_x4_x0_pertu | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_caller_step_limit_1_ens_member_x5_x0_pertu | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x1_x0_perturb_rel_3.55271367880 | 104 | 9.33e-09 | 9.33e-09 | 9.33e-09 | 8.48e-10 |
+| hs033 | default_ens_member_x1_x0_perturb_rel_3.55271367880 | 104 | 9.33e-09 | 9.33e-09 | 9.33e-09 | 8.48e-10 |
+| hs033 | default_ens_member_x2_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x2_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x3_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x3_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x4_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x4_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x5_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | default_ens_member_x5_x0_perturb_rel_3.55271367880 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_0.1_ens_member_x2_x0_pert | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_0.1_ens_member_x3_x0_pert | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_0.1_ens_member_x4_x0_pert | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_0.1_ens_member_x5_x0_pert | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_1_ens_member_x2_x0_pertur | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_1_ens_member_x3_x0_pertur | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_1_ens_member_x4_x0_pertur | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_caller_step_limit_1_ens_member_x5_x0_pertur | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_ens_member_x1_x0_perturb_rel_3.552713678800 | 9 | 5.39e-12 | 5.39e-12 | 5.39e-12 | 4.9e-13 |
+| hs033 | sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_ens_member_x3_x0_perturb_rel_3.552713678800 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_ens_member_x4_x0_perturb_rel_3.552713678800 | 0 | 1 | 1 | 1 | 0.0909 |
+| hs033 | sqp-qn_ens_member_x5_x0_perturb_rel_3.552713678800 | 0 | 1 | 1 | 1 | 0.0909 |

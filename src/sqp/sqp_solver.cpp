@@ -416,6 +416,10 @@ void drop_scaled_space_state(detail::SqpWarmState &warm) {
 struct CallerScaleRowMeasures {
     double feasibility = 0.0;
     double violation_l1 = 0.0;
+    /// The caller-unit stationarity on a column-scaled solve (caller_unit_stationarity,
+    /// the ceiling's own measure); NaN when no column is scaled -- the row layer alone
+    /// maps stationarity by dividing by the objective factor.
+    double stationarity = std::numeric_limits<double>::quiet_NaN();
 };
 
 // THE COLUMN LAYER (M7 W2 SCL) widens it to the variable space: under column
@@ -515,6 +519,23 @@ DeclaredDiagnosticsStash detail::stash_declared_diagnostics(const NlpEval &ev, c
         out.duals_measured = true;
         out.lambda_i_at = lambda_i;
         out.z_at = kkt.z;
+        // THE SWEPT PRICES (the struct's note): the vector sweep_negative_face_prices
+        // will export, and the dual half at it. Only the inequality block moves, so
+        // grad L moves by Ji^T (swept - lambda_i) and nothing else is re-read.
+        Vec swept = lambda_i;
+        SsnCounters discarded;
+        sweep_negative_face_prices(swept, discarded);
+        if (discarded.ssn_sign_swept > 0 && ev.Ji.rows() == swept.size() &&
+            ev.Ji.cols() == kkt.grad_lag.size()) {
+            const Vec grad_lag_swept = kkt.grad_lag + ev.Ji.transpose() * (swept - lambda_i);
+            const detail::DeclaredDiagnostics ds =
+                detail::compute_declared_diagnostics_from_grad_lag(x, swept, kkt.z, grad_lag_swept,
+                                                                   ev.ce, ev.ci, lo, up, {});
+            out.swept_measured = true;
+            out.lambda_i_swept_at = std::move(swept);
+            out.stationarity_swept = ds.stationarity;
+            out.complementarity_swept = ds.complementarity;
+        }
     } else {
         // The caller has already replaced the multipliers `kkt.grad_lag` was
         // measured at. The PRIMAL half above still describes this point -- ce,
@@ -1134,6 +1155,13 @@ void detail::accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one)
 #undef HVEN_QPD_SUM
 }
 
+void detail::accumulate_witness_counters(StationarityWitnessCounters &total,
+                                         const StationarityWitnessCounters &one) {
+#define HVEN_WITNESS_SUM(f, absent) total.f += one.f;
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_SUM)
+#undef HVEN_WITNESS_SUM
+}
+
 void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one) {
     total.ssn_iters += one.ssn_iters;
     total.ssn_bulk_flips += one.ssn_bulk_flips;
@@ -1611,6 +1639,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         out.converged_refinement_arms += qs_e.counters.converged_refinement_arms;
         out.certificate_gate_refusals += qs_e.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(out.qpd, qs_e.counters);
+        detail::accumulate_witness_counters(out.witness, qs_e.counters.witness);
         out.optimal_row_gray_exits += qs_e.counters.optimal_row_gray_exits;
         out.sparse_scaled_retakes += qs_e.counters.sparse_scaled_retakes;
         out.sparse_matched_retakes += qs_e.counters.sparse_matched_retakes;
@@ -6994,6 +7023,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.converged_refinement_arms += phase.counters.converged_refinement_arms;
         st.out.counters.certificate_gate_refusals += phase.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
+        detail::accumulate_witness_counters(st.out.counters.witness, phase.counters.witness);
         st.out.counters.optimal_row_gray_exits += phase.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += phase.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += phase.counters.sparse_matched_retakes;
@@ -8284,6 +8314,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (st.solve_scaling.active || column_units_ != nullptr) {
             mj.caller_row = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
                                                       st.solve_scaling, column_units_);
+            if (column_units_ != nullptr) {
+                mj.caller_row.stationarity = caller_unit_stationarity(
+                    mj.kkt, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+                    kkt_bound_tol_, st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
+                    *column_units_);
+            }
             if (!mj.kkt.finite) {
                 // The engine-scale columns are NaN here by construction
                 // (evaluate_kkt's non-finite arm), and the caller-scale
@@ -8309,6 +8345,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             exported.f /= st.solve_scaling.obj;
             exported.stationarity /= st.solve_scaling.obj;
             exported.complementarity /= st.solve_scaling.obj;
+            exported.feasibility = mj.caller_row.feasibility;
+            exported.violation_l1 = mj.caller_row.violation_l1;
+            exported.kkt_residual = std::max(exported.stationarity, exported.feasibility);
+        }
+        // THE COLUMN LAYER TOO (2026-12, false-opt (c)): stationarity is a per-variable
+        // measure, so dividing the scaled maximum by the objective factor alone left a
+        // column factor in it -- `stationarity_caller` on hs033's fired start read 0.5
+        // (= d_3) where the caller's residual was 1. Each component is divided by its
+        // own obj * d_j, the ceiling's measure; feasibility (rows and box) is the
+        // caller-unit measure the guard reads. Complementarity is a row measure the
+        // column layer does not touch.
+        if (column_units_ != nullptr) {
+            exported.stationarity = mj.caller_row.stationarity;
             exported.feasibility = mj.caller_row.feasibility;
             exported.violation_l1 = mj.caller_row.violation_l1;
             exported.kkt_residual = std::max(exported.stationarity, exported.feasibility);
@@ -8851,6 +8900,18 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // point where its column nearly vanishes can certify a point whose caller-unit
     // grad L is O(1). IPOPT's unscaled `dual_inf_tol` (default 1) is the published
     // form of this sanity bound; it is loose on purpose, for the reason above.
+    // RELATIVE FORMS WERE MEASURED AND NOT ADOPTED (2026-12, false-opt (b);
+    // docs/notes/2026-12-scaling-degenerate-column.md): over every column-scaled
+    // kOptimal of the TRAIN members, IPOPT's s_d form and a gradient-normalised form
+    // do not separate SAWPATH's optima from the hs033 false point; the
+    // multiplier-normalised form does, but on one problem's optima and with no
+    // principled threshold in five decades. A componentwise rounding-floor form
+    // (each residual against u times its own summands) also separates and is
+    // principled, but is a stricter guard than this one and is left to a ruling. The
+    // rounding-level instance is closed at its source (the column rule's no-data
+    // floor); a start coordinate of ~1e-10..1e-8 can still fire the gate and crush the
+    // objective factor, and this bound (exactly 1 there) does not refuse it -- open,
+    // with data, in the design note.
     if (mj.converged && column_units_ != nullptr &&
         !(caller_unit_stationarity(mj.kkt, st.x, seam.lower(), seam.upper(),
                                    opts_.common.feasibility_tol, kkt_bound_tol_,
@@ -9292,6 +9353,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     st.out.counters.converged_refinement_arms += mj.qs.counters.converged_refinement_arms;
     st.out.counters.certificate_gate_refusals += mj.qs.counters.certificate_gate_refusals;
     detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs.counters);
+    detail::accumulate_witness_counters(st.out.counters.witness, mj.qs.counters.witness);
     st.out.counters.optimal_row_gray_exits += mj.qs.counters.optimal_row_gray_exits;
     st.out.counters.sparse_scaled_retakes += mj.qs.counters.sparse_scaled_retakes;
     st.out.counters.sparse_matched_retakes += mj.qs.counters.sparse_matched_retakes;
@@ -9410,6 +9472,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.converged_refinement_arms += retried.counters.converged_refinement_arms;
         st.out.counters.certificate_gate_refusals += retried.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, retried.counters);
+        detail::accumulate_witness_counters(st.out.counters.witness, retried.counters.witness);
         st.out.counters.optimal_row_gray_exits += retried.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += retried.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += retried.counters.sparse_matched_retakes;
@@ -10267,6 +10330,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.converged_refinement_arms += mj.qs_soc.counters.converged_refinement_arms;
         st.out.counters.certificate_gate_refusals += mj.qs_soc.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs_soc.counters);
+        detail::accumulate_witness_counters(st.out.counters.witness, mj.qs_soc.counters.witness);
         st.out.counters.optimal_row_gray_exits += mj.qs_soc.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += mj.qs_soc.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += mj.qs_soc.counters.sparse_matched_retakes;
@@ -11649,9 +11713,10 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         // line -- the W0.2 engine->caller map and the R6 sign sweep -- and a
         // third clears the multipliers outright (the failed-restoration-
         // evaluation arm, which marks its stash `duals_measured == false`).
-        // Where the prices moved, `stationarity` and `complementarity` are
-        // UNMEASURED at the returned duals and say so; they are never reported
-        // at prices the caller is not being handed. On the scaled arm the
+        // Where the prices moved and no measurement at the moved ones exists,
+        // `stationarity` and `complementarity` are UNMEASURED at the returned duals
+        // and say so; they are never reported at prices the caller is not being
+        // handed. The sign sweep's move is measured in the stash (below). On the scaled arm the
         // re-measurement above was taken at the exported prices outright, so
         // this holds there by construction rather than by comparison.
         //
@@ -11665,9 +11730,22 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
             declared.z_at.size() == out.z.size() &&
             (declared.lambda_i_at.array() == detail::engine_rows(out).lambda_i.array()).all() &&
             (declared.z_at.array() == out.z.array()).all();
+        // OR AT THE SWEPT PRICES the stash measured for exactly this case (2026-12): the
+        // R6 sweep is the one thing that moves a price on the unscaled arm, and the stash
+        // already holds the dual half at the vector it exports.
+        const bool duals_are_the_swept_ones =
+            !duals_are_the_returned_ones && declared.swept_measured &&
+            declared.z_at.size() == out.z.size() &&
+            declared.lambda_i_swept_at.size() == detail::engine_rows(out).lambda_i.size() &&
+            (declared.lambda_i_swept_at.array() == detail::engine_rows(out).lambda_i.array())
+                .all() &&
+            (declared.z_at.array() == out.z.array()).all();
         if (duals_are_the_returned_ones) {
             out.stationarity = declared.d.stationarity;
             out.complementarity = declared.d.complementarity;
+        } else if (duals_are_the_swept_ones) {
+            out.stationarity = declared.stationarity_swept;
+            out.complementarity = declared.complementarity_swept;
         }
     }
     // THE ACCEPTABLE LABEL (RF-1; SqpOptions::termination). A failure exit whose RETURNED point
