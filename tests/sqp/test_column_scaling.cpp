@@ -681,6 +681,48 @@ TEST(CallerStationarityGuard, TheBoundArmsAreTheMeasurementsOwn) {
     EXPECT_TRUE(guard_at(-1.0, 0.0, 0.0, 1e-11, 1.0, 1e-6, 0.0, 0.0, 0.0).accepted);
 }
 
+TEST(CallerStationarityGuard, BoundActivityIsReadInTheCallersUnits) {
+    // d = 2^30. The engine variable x~ = x / d sits 2^-30 (9.3e-10, under the engine-unit
+    // tolerance 1e-9) above its lower bound, which is ONE caller unit inside it: nowhere near
+    // active in the caller's units (1e-9). Its positive grad L is then a full residual, not a
+    // sign-feasible bound price.
+    const double d = 0x1p30;
+    const auto inside = guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 0x1p-30, 0.0);
+    EXPECT_FALSE(inside.accepted) << "a point one caller unit inside its bound is not active";
+    EXPECT_DOUBLE_EQ(1.0, inside.measure);
+    // At the bound, or within tol / d_j of it (caller units), it is active.
+    EXPECT_TRUE(guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 0.0, 0.0).accepted);
+    EXPECT_TRUE(guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 0.5e-9 / d, 0.0).accepted);
+    EXPECT_FALSE(guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 2e-9 / d, 0.0).accepted);
+    // The upper side reads the same way.
+    EXPECT_FALSE(guard_at(-d, 0.0, 0.0, 1.0, d, 1e-6, -0x1p-30, 0.0, 0.0).accepted);
+    EXPECT_TRUE(guard_at(-d, 0.0, 0.0, 1.0, d, 1e-6, -0.5e-9 / d, 0.0, 0.0).accepted);
+    // A factor below 1 widens the engine-unit window, the same rule: d = 2^-30 makes 1e-9
+    // caller units 1e-9 * 2^30 ~ 1.07 engine units.
+    EXPECT_TRUE(guard_at(1.0, 0.0, 0.0, 1.0, 0x1p-30, 1e-6, 0.5, 0.0).accepted);
+}
+
+TEST(CallerStationarityGuard, TheHistoryRowsMeasureReadsActivityTheSameWay) {
+    // detail::caller_unit_stationarity applies the guard's activity rule: at d = 2^30 a
+    // variable 2^-30 above its lower bound is interior, its positive grad L a residual of
+    // grad_lag / (obj d) = 1 in caller units.
+    const double d = 0x1p30;
+    detail::SqpKkt k;
+    k.finite = true;
+    k.grad_lag = Vec::Constant(1, d);
+    const Vec dv = Vec::Constant(1, d);
+    const Vec lo = Vec::Zero(1), up = Vec::Constant(1, 1e20);
+    EXPECT_DOUBLE_EQ(1.0, detail::caller_unit_stationarity(k, Vec::Constant(1, 0x1p-30), lo, up,
+                                                           1e-9, Vec(), 1.0, dv));
+    EXPECT_DOUBLE_EQ(
+        0.0, detail::caller_unit_stationarity(k, Vec::Zero(1), lo, up, 1e-9, Vec(), 1.0, dv));
+    EXPECT_DOUBLE_EQ(0.0, detail::caller_unit_stationarity(k, Vec::Constant(1, 0.5e-9 / d), lo, up,
+                                                           1e-9, Vec(), 1.0, dv));
+    // Per-variable tolerances (caller units) go through the same division.
+    EXPECT_DOUBLE_EQ(1.0, detail::caller_unit_stationarity(k, Vec::Constant(1, 0x1p-30), lo, up,
+                                                           1e-9, Vec::Constant(1, 1e-9), 1.0, dv));
+}
+
 TEST(CallerStationarityGuard, ATolBelowTheRoundingAllowanceIsReadAtIt) {
     const double g = 7.2e12;
     // Residual 1e-13 relative: above tol = 1e-15 but under 2^-40 ~ 9.1e-13.

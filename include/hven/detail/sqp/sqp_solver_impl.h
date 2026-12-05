@@ -245,6 +245,32 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
 ///        A tolerance under it is read at it. docs/notes/2026-12-caller-stationarity-guard.md.
 inline constexpr double kStationarityRoundingAllowance = 0x1p-40;
 
+/// @brief A bound-activity tolerance given in the CALLER's variable units, as the engine
+///        variable x~ = x / d reads it: a variable is active within tol (caller units) when
+///        x~ - l~ <= tol / d. The one rule both the guard and the history rows' caller-unit
+///        stationarity apply, so a large factor d cannot turn a point tol / d_j-far inside
+///        its bound (in the caller's units, many tolerances inside) into an active one.
+inline double engine_activity_tolerance(double caller_tol, double d_j) noexcept {
+    return caller_tol / d_j;
+}
+
+/// @brief The caller-unit stationarity of a column-scaled iterate (the history rows' measure):
+///        the per-variable stationarity residual of evaluate_kkt's arms on the engine
+///        grad L, with bound activity read in the caller's units
+///        (engine_activity_tolerance), mapped to the caller's units, s_j / (obj d_j), and
+///        maxed. NaN when @p k is not finite or a size disagrees.
+/// @param k           The measurement of @p x (engine units).
+/// @param x           The iterate (engine units).
+/// @param lo          Lower bounds (engine units).
+/// @param up          Upper bounds (engine units).
+/// @param bound_tol   Scalar activity tolerance in caller units, used where @p per_var_tol is
+///                    empty.
+/// @param per_var_tol Per-variable activity tolerances in caller units, or empty.
+/// @param obj         The objective factor (1 without the row layer).
+/// @param d           The column factors (x_caller = d * x_engine).
+double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
+                                double bound_tol, const Vec &per_var_tol, double obj, const Vec &d);
+
 /// @brief The caller-unit stationarity guard's verdict on one measured point.
 struct CallerStationarityVerdict {
     /// True when every component passes (and the measurement is finite).
@@ -282,8 +308,10 @@ struct CallerStationarityVerdict {
 /// @param x          The iterate (engine units).
 /// @param lo         Lower bounds (engine units).
 /// @param up         Upper bounds (engine units).
-/// @param bound_tol  Scalar activity tolerance, used where @p per_var_tol is empty.
-/// @param per_var_tol Per-variable activity tolerances, or empty.
+/// @param bound_tol  Scalar activity tolerance in CALLER units, used where @p per_var_tol is
+///                   empty. Variable j is bound-active when its distance to the bound,
+///                   x~ - l~ in engine units, is at most tol / d_j (engine_activity_tolerance).
+/// @param per_var_tol Per-variable activity tolerances in caller units, or empty.
 /// @param obj        The objective factor (1 without the row layer).
 /// @param d          The column factors (x_caller = d * x_engine).
 /// @param lambda_inf ||lambda||inf over both row blocks in the CALLER's units, >= 0.

@@ -286,12 +286,6 @@ void record_terminal_kkt(SqpResult &out, const SqpKkt &kkt) {
     out.convergence.kkt_residual = kkt.residual();
 }
 
-// THE CALLER-UNIT STATIONARITY of a column-scaled iterate (the history rows' measure):
-// the engine's per-variable stationarity residual -- evaluate_kkt_over_impl's arms,
-// verbatim, on the scaled grad L -- mapped to the caller's units, s_j / (obj * d_j), and
-// maxed. The convergence guard reads it componentwise against its own summands
-// (detail::caller_stationarity_guard).
-
 // ||lambda||inf in the CALLER's units: an engine price is lambda~_i = obj * lambda_i / s_i
 // (s_i the row factor), so lambda_i = lambda~_i * s_i / obj. Without the row layer the
 // engine prices are the caller's.
@@ -305,33 +299,6 @@ double caller_multiplier_inf_norm(const Vec &lambda_e, const Vec &lambda_i,
     }
     for (Index i = 0; i < lambda_i.size(); ++i) {
         out = std::max(out, std::abs(rows ? lambda_i(i) * sc.ineq_rows(i) / sc.obj : lambda_i(i)));
-    }
-    return out;
-}
-
-double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
-                                double bound_tol, const Vec &per_var_tol, double obj,
-                                const Vec &d) {
-    if (!k.finite || k.grad_lag.size() != x.size() || d.size() != x.size()) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-    double out = 0.0;
-    for (Index i = 0; i < x.size(); ++i) {
-        const double tol = per_var_tol.size() == x.size() ? per_var_tol(i) : bound_tol;
-        const bool at_lower = (x(i) - lo(i)) <= tol;
-        const bool at_upper = (up(i) - x(i)) <= tol;
-        const double g = k.grad_lag(i);
-        double s = 0.0;
-        if (at_lower && at_upper) {
-            s = 0.0;
-        } else if (at_lower) {
-            s = std::max(0.0, -g);
-        } else if (at_upper) {
-            s = std::max(0.0, g);
-        } else {
-            s = std::abs(g);
-        }
-        out = std::max(out, s / (obj * d(i)));
     }
     return out;
 }
@@ -834,6 +801,35 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
                                   [&bound_tol](Index i) { return bound_tol(i); });
 }
 
+double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
+                                double bound_tol, const Vec &per_var_tol, double obj,
+                                const Vec &d) {
+    if (!k.finite || k.grad_lag.size() != x.size() || d.size() != x.size() ||
+        lo.size() != x.size() || up.size() != x.size()) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    double out = 0.0;
+    for (Index i = 0; i < x.size(); ++i) {
+        const double tol = engine_activity_tolerance(
+            per_var_tol.size() == x.size() ? per_var_tol(i) : bound_tol, d(i));
+        const bool at_lower = (x(i) - lo(i)) <= tol;
+        const bool at_upper = (up(i) - x(i)) <= tol;
+        const double g = k.grad_lag(i);
+        double s = 0.0;
+        if (at_lower && at_upper) {
+            s = 0.0;
+        } else if (at_lower) {
+            s = std::max(0.0, -g);
+        } else if (at_upper) {
+            s = std::max(0.0, g);
+        } else {
+            s = std::abs(g);
+        }
+        out = std::max(out, s / (obj * d(i)));
+    }
+    return out;
+}
+
 CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
                                                     const Vec &lambda_e, const Vec &lambda_i,
                                                     const Vec &x, const Vec &lo, const Vec &up,
@@ -864,7 +860,9 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
     const double rel_tol = std::max(tol, kStationarityRoundingAllowance);
     bool accepted = true;
     for (Index j = 0; j < n; ++j) {
-        const double act = per_var_tol.size() == n ? per_var_tol(j) : bound_tol;
+        // The activity tolerance is the caller's, in the caller's units: x - l = d_j (x~ - l~).
+        const double act =
+            engine_activity_tolerance(per_var_tol.size() == n ? per_var_tol(j) : bound_tol, d(j));
         const bool at_lower = (x(j) - lo(j)) <= act;
         const bool at_upper = (up(j) - x(j)) <= act;
         const double g = kkt.grad_lag(j);
