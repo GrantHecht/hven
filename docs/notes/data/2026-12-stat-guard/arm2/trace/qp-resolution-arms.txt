@@ -1,0 +1,4 @@
+qpres/preg12: status=max_iter iterations=243 
+qpres/qptol12: status=numerical_error iterations=16 
+qpres/both: status=numerical_error iterations=16 
+qpres/dreg12: status=numerical_error iterations=22 

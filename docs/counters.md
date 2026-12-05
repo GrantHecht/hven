@@ -451,10 +451,18 @@ one of those four therefore cannot silently miss the trace.
   column-scaled solve: the scaled stationarity reads each component through
   `obj * d_j`, so a factor read where its column nearly vanishes can certify a
   point whose caller-unit grad L is O(1); a kOptimal there also needs each
-  caller-unit component r_j within `optimality_tol * (1 + ||lambda||inf)` (SNOPT's
-  test) or within `optimality_tol` relative to its own terms,
-  |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) (componentwise since 2026-12;
-  before, the absolute bound <= 1, IPOPT's unscaled `dual_inf_tol`).
+  caller-unit component r_j within `optimality_tol` or within `optimality_tol`
+  relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|)
+  (componentwise since 2026-12; before, the absolute bound <= 1, IPOPT's unscaled
+  `dual_inf_tol`). A point it refuses is first offered a least-squares re-estimate
+  of its prices at the same x: **`stationarity_polishes`** counts those (one
+  factorization each, not in `factorizations`), **`stationarity_polish_adoptions`**
+  those adopted (both tests pass at the new prices; the solve then ends kOptimal
+  there and the refusal is NOT counted). A refusal streak that stops reducing the
+  guard's measure (10% over 10 refused majors) ends the solve kStalled,
+  `stop_reason` `caller_stationarity_stalled` (kAcceptable when every caller-unit
+  component passes at `acceptable_stationarity_tol`). Both counters appended last
+  (2026-12, stat-guard), not folded.
 
   **`restoration_curvature_switches` COUNTS THE PHASE'S CURVATURE RESTARTS** (M7
   W2 RST, appended last after `scaled_convergence_refusals`). Under

@@ -211,7 +211,10 @@ analysed).
 (SQP, beside `status` `stalled`: the last QP stopped at its minor-iteration cap), as is `trust_region_floor`
 (SQP, beside `stalled`: the radius reached its floor at a feasible point whose rejected step promised less than
 the objective's rounding floor), as is `restoration_work_limit` (SQP, beside `stalled`: the restoration phase
-spent its own factorization budget), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
+spent its own factorization budget), stat-guard adds `caller_stationarity_stalled` (SQP, beside `stalled` or, at a point whose
+caller-unit stationarity passes at `acceptable_stationarity_tol`, as the origin of an `acceptable`:
+a column-scaled solve whose caller-unit stationarity guard refused 10 consecutive scaled-converged
+majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
 uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
 derivatives a proof that the restored point is not a local minimizer of the violation, under differenced ones only
 that a strictly lower-violation point exists within the local radius; `message` names the mode's claim and the

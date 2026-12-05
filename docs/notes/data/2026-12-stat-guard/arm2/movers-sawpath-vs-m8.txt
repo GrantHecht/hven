@@ -1,0 +1,30 @@
+cells 24; bit-identical 0; status/iteration movers 3; other-column changes 21; missing 0
+optimal/acceptable rows with NaN shared stationarity or complementarity: base 0 of 21, branch 0 of 21
+
+## movers: cell problem | status | iterations | objective | kkt_stationarity (shared, caller units) | side.sqp_stationarity (engine record, caller units) | kkt_complementarity | scaled_convergence_refusals
+sqp-qn | SAWPATH | optimal->optimal | 44->36 | 750.45894675974705->750.45894675954787 | 0.98684566668998064->94.318757000362538 | 0.98684566668998064->94.318757000362538 | 2.3008849102836798e-14->1.884560914967321e-14 | 8->0
+sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_2 | SAWPATH | optimal->optimal | 64->62 | 750.45894675975092->750.45894675971783 | 0.10096495185459084->15.952591134706736 | 0.10096495185459084->15.952591134706736 | 0->3.4513273756576994e-14 | 2->0
+sqp-qn_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_3 | SAWPATH | optimal->optimal | 40->37 | 750.4589467591145->750.45894675901275 | 0.0061755662114947527->1.3885010700113667 | 0.0061755662114947527->1.3885010700113667 | 2.3008849096982714e-14->1.150442455326897e-14 | 3->0
+
+## other-column changes (status and iterations equal): cell problem keys
+default SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+default_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_1 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+default_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_2 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+default_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_3 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+default_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_4 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+default_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_5 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ipm SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ipm_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_1 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ipm_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_2 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ipm_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_3 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ipm_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_4 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ipm_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_5 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-qn_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_1 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-qn_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_4 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-qn_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_5 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ssn SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ssn_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_1 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ssn_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_2 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ssn_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_3 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ssn_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_4 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ssn_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_5 SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 

@@ -26,3 +26,22 @@ scaled-converged iterate).
 | `solo_check.txt` | every mover re-run alone, both arms |
 | `mutants.txt` | the 7 mutants and the tests that killed them (`tools/mutate.sh`) |
 | `tools/` | runner, table scripts and the build/leg wrappers, as run |
+
+## `arm2/`: the second review round (B2, S3)
+
+Same protocol. Binaries: `m8` outputs reused (`legs/*-base`); `br` = branch `4c077603e` (the
+normwise arm and the review fixes, rebuilt from that tree); `arm2` = this round's code
+(`hven_pin_sha` `wip-arm2`). Scratch builds never committed: `trace` = `br` with the normwise arm
+switchable off (`HVEN_SG_STRICT`), QP-tolerance/regularization env switches, and a per-major dump
+of every component (`trace/strict-trace-instrumentation.diff`); `at` = `arm2` printing the
+iterate at every scaled-converged major (`trace/xcheck-instrumentation.diff`).
+
+| file | what it is |
+|---|---|
+| `trace/strict-sqpqn-majors.txt` | SAWPATH `sqp-qn` m0 without the normwise arm: every scaled-converged major's worst component, its rows, prices and the `default` optimum's |
+| `trace/strict-sqpqn-engine-floor.txt` | the same run's last three majors: engine residuals and summands per component |
+| `trace/qp-resolution-arms.txt` | the strict run with the QP tolerance, proximal or dual regularization at 1e-12 |
+| `xcheck.txt` | arm 2's accepted SAWPATH `sqp-qn` points against `default`'s |
+| `movers-*-vs-m8.txt`, `movers-*-vs-branch.txt` | arm 2 against m8 and against the branch: band (80), SAWPATH (24), members (180), TRAIN (547) |
+| `mutants-round1.txt`, `mutants-round2.txt` | the 13 mutants (`tools/mutate2.sh`, `tools/mutate3.sh`) |
+| `tools/` | runners and analysis scripts, as run |
