@@ -75,7 +75,8 @@ programs are the reference for the new surface, and the full rename table is
   matches `m8` (1e8034590) in every status, iteration, evaluation and other counter, in every
   residual column bit for bit, and in the returned point bit for bit; with the option on, those
   columns and the point are also unchanged, and 463 cells record at least one witness read. The 17
-  cells that exceed their wall-clock budget were not run. The sweep is an identity check, not a
+  cells that were deadline-truncated in earlier sweeps were excluded up front; no cell hit a time
+  budget in this sweep. The four SSN start-price cells were not compared. The sweep is an identity check, not a
   governed measurement round; evidence in `/home/ghecht/hvb-data/tmp/qpcs-r2-identity/`.
 
 ## Unreleased — QPD (degeneracy options in the QP walk)
