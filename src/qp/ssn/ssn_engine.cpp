@@ -1197,14 +1197,14 @@ Vec SsnEngine::split_bound_multipliers(const QpProblem &qp, const Vec &z) const 
         if (std::abs(zj) <= band) {
             continue;
         }
-        if (zj > 0.0 && !(qp.lower(j) > -qp.infinite_bound)) {
+        if (zj > 0.0 && !qp.has_lower(j)) {
             throw std::invalid_argument(fmt::format(
                 "SsnEngine::solve: start.z({}) = {} prices variable {}'s LOWER bound, but "
                 "that bound is absent (lower = {}, at or beyond the subproblem's infinite_bound {}"
                 ") -- there is no row for that multiplier",
                 j, zj, j, qp.lower(j), qp.infinite_bound));
         }
-        if (zj < 0.0 && !(qp.upper(j) < qp.infinite_bound)) {
+        if (zj < 0.0 && !qp.has_upper(j)) {
             throw std::invalid_argument(fmt::format(
                 "SsnEngine::solve: start.z({}) = {} prices variable {}'s UPPER bound, but "
                 "that bound is absent (upper = {}, at or beyond the subproblem's infinite_bound {}"

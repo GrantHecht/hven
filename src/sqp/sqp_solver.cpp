@@ -21,6 +21,7 @@
 // re-derivation.
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -1354,17 +1355,100 @@ void detail::sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters) {
     }
 }
 
-SsnStart detail::ssn_start_from_qp_seed(const QpSolution *seed) {
+Vec detail::project_seeded_bound_prices(const Vec &z, const std::vector<BoundState> &bound_state,
+                                        const QpProblem &qp) {
+    // A price the downstream contract cannot carry -- wrong-signed for the side the
+    // seed reports active, or pricing a side this QP has no row for -- is projected to
+    // 0, the dual-feasible value nearest it.
+    const Index n = qp.n();
+    Vec out = z;
+    if (out.size() != n) {
+        return out; // the consumer's own size check refuses or cold-starts it
+    }
+    const bool hinted = static_cast<Index>(bound_state.size()) == n;
+    for (Index j = 0; j < n; ++j) {
+        const double zj = out(j);
+        if (zj == 0.0) {
+            continue;
+        }
+        const bool prices_lower = zj > 0.0;
+        bool keep = prices_lower ? qp.has_lower(j) : qp.has_upper(j);
+        if (hinted) {
+            const BoundState bs = bound_state[static_cast<std::size_t>(j)];
+            if ((bs == BoundState::kAtLower && !prices_lower) ||
+                (bs == BoundState::kAtUpper && prices_lower)) {
+                keep = false;
+            }
+        }
+        if (!keep) {
+            out(j) = 0.0;
+        }
+    }
+    return out;
+}
+
+SsnStart detail::ssn_start_from_qp_seed(const QpSolution *seed, const QpProblem &qp) {
     SsnStart start;
     if (seed == nullptr) {
         return start;
     }
     start.lambda_e = seed->lambda_e;
     start.lambda_i = seed->lambda_i;
-    start.z = seed->z;
     start.activity_hint.ineq = seed->ineq_active;
     start.activity_hint.bounds = seed->bound_state;
+    // THE SIGN OF A SEEDED PRICE IS READ UNDER THE SEED'S OWN WORKING SET (see the
+    // declaration's note); the rule is the one shared bound-price projection.
+    start.z = project_seeded_bound_prices(seed->z, seed->bound_state, qp);
     return start;
+}
+
+// M7 W0 T4: THE DISPROVED ENTRY'S SEED -- rung A's certified solution, in the
+// tier's own currency. `certified` is `certified_feasibility_fallback`'s return on
+// the DISPROVED arm, i.e. `elastic_project(..., carry_multipliers=true)`: already
+// projected out of the elastic space (the `ns` slack columns dropped) and carrying
+// the original subproblem's multipliers.
+//
+// THE DUAL BLOCKS ONLY (spec 5.1 amendment D, the same rule the engine's
+// cross-major carry obeys at the seed selection below): a new major is a new
+// linearization in a new step space and `IpqpBox` re-centres the window at every
+// entry, so `x`, `s` and `zeta` are zeroed rather than carried.
+// `.superpowers/w1-t7-report.md` FIX ROUND 2, item 1.
+//
+// kBaseWarm is the grade a signed bound price alone buys -- `build_ipqp_staged_seed`
+// assigns the same grade on the same evidence -- and `mu` is ABSENT (0.0): the walk
+// has no barrier parameter to hand over, so the 5.3 clamp reads the measured floor.
+IpqpSeed detail::build_ipqp_disproval_seed(const QpSolution &certified, const QpProblem &qp) {
+    const Index n = qp.n();
+    const Index me = qp.me();
+    const Index mi = qp.mi();
+    IpqpSeed seed;
+    seed.x = Vec::Zero(n);
+    seed.s = Vec::Zero(mi);
+    seed.zeta = Vec::Zero(n);
+    seed.lambda_e = certified.lambda_e;
+    seed.lambda_i = certified.lambda_i;
+    // The signed price split the base-warm grade is named for. `elastic_project`
+    // has already forced a TR-pinned index's price to 0, which is what the next
+    // major wants: that price belonged to THIS major's window.
+    //
+    // THE SPLIT READS THE SAME PROJECTION THE SSN START DOES: the walk keeps a
+    // wrong-signed price on a bound still in its working set (within optimality_tol, or
+    // of any size at a capped exit), and `elastic_project` carries z and bound_state
+    // through, so a bare sign split would turn a kAtLower variable's z < 0 into an
+    // upper-bound multiplier -- on a variable that may have no upper bound at all.
+    if (certified.z.size() == n) {
+        const Vec z = project_seeded_bound_prices(certified.z, certified.bound_state, qp);
+        seed.zl = z.cwiseMax(0.0);
+        seed.zu = (-z).cwiseMax(0.0);
+    } else {
+        seed.zl = Vec::Zero(n);
+        seed.zu = Vec::Zero(n);
+    }
+    seed.lambda_est_e = Vec::Zero(me);
+    seed.lambda_est_i = Vec::Zero(mi);
+    seed.mu = 0.0;
+    seed.grade = IpqpRestartGrade::kBaseWarm;
+    return seed;
 }
 
 double detail::ssn_fb_tol_for(double kkt_tol, double feas_tol) {
@@ -2468,40 +2552,6 @@ std::optional<IpqpSeed> build_ipqp_staged_seed(const WarmStart &data, Index n, I
     seed.zl = polish.z_lower;
     seed.zu = polish.z_upper;
     seed.mu = polish.mu;
-    return seed;
-}
-
-// M7 W0 T4: THE DISPROVED ENTRY'S SEED -- rung A's certified solution, in the
-// tier's own currency. `certified` is `certified_feasibility_fallback`'s return on
-// the DISPROVED arm, i.e. `elastic_project(..., carry_multipliers=true)`: already
-// projected out of the elastic space (the `ns` slack columns dropped) and carrying
-// the original subproblem's multipliers.
-//
-// THE DUAL BLOCKS ONLY (spec 5.1 amendment D, the same rule the engine's
-// cross-major carry obeys at the seed selection below): a new major is a new
-// linearization in a new step space and `IpqpBox` re-centres the window at every
-// entry, so `x`, `s` and `zeta` are zeroed rather than carried.
-// `.superpowers/w1-t7-report.md` FIX ROUND 2, item 1.
-//
-// kBaseWarm is the grade a signed bound price alone buys -- `build_ipqp_staged_seed`
-// assigns the same grade on the same evidence -- and `mu` is ABSENT (0.0): the walk
-// has no barrier parameter to hand over, so the 5.3 clamp reads the measured floor.
-IpqpSeed build_ipqp_disproval_seed(const QpSolution &certified, Index n, Index me, Index mi) {
-    IpqpSeed seed;
-    seed.x = Vec::Zero(n);
-    seed.s = Vec::Zero(mi);
-    seed.zeta = Vec::Zero(n);
-    seed.lambda_e = certified.lambda_e;
-    seed.lambda_i = certified.lambda_i;
-    // The signed price split the base-warm grade is named for. `elastic_project`
-    // has already forced a TR-pinned index's price to 0, which is what the next
-    // major wants: that price belonged to THIS major's window.
-    seed.zl = certified.z.size() == n ? Vec(certified.z.cwiseMax(0.0)) : Vec::Zero(n);
-    seed.zu = certified.z.size() == n ? Vec((-certified.z).cwiseMax(0.0)) : Vec::Zero(n);
-    seed.lambda_est_e = Vec::Zero(me);
-    seed.lambda_est_i = Vec::Zero(mi);
-    seed.mu = 0.0;
-    seed.grade = IpqpRestartGrade::kBaseWarm;
     return seed;
 }
 
@@ -5901,7 +5951,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     // line forwarded it.
     SsnResult sres;
     detail::QnLiftBridge *const qn = st.qn_bridge ? &*st.qn_bridge : nullptr;
-    const SsnStart ssn_start = ssn_start_from_qp_seed(have_seed ? &seed : nullptr);
+    const SsnStart ssn_start = ssn_start_from_qp_seed(have_seed ? &seed : nullptr, qp);
     // THIS ARM'S `qp.mode` line is written at the END of the arm, not
     // here: it reports the ARM's outcome, which the branches below decide.
     qn != nullptr ? qn->solve(ssn_engine(), qp, ssn_start, sopts, ssn_overrides, &sres)
@@ -6510,7 +6560,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         // relaxed answer is a solution of the subproblem the tier was asked about.
         if (opts_.advanced.ipqp_reseed_after_disproval &&
             fallback_verdict.verdict == SqpTraceFallbackVerdict::kDisproved) {
-            ipqp_staged_seed_ = build_ipqp_disproval_seed(qs, qp.n(), qp.me(), qp.mi());
+            ipqp_staged_seed_ = detail::build_ipqp_disproval_seed(qs, qp);
         }
         emit_ipqp_route_and_mode(IpqpTraceRouteTarget::kWalk, QpTraceOutcome::kEscaped);
     }
@@ -11650,7 +11700,12 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // previous major's QpSolution: duals, bound prices and the binary activity
     // both halves.
     const QpSolution grade = ipqp_result_to_qp_solution(ires);
-    SsnStart start = ssn_start_from_qp_seed(&grade);
+    SsnStart start = ssn_start_from_qp_seed(&grade, qp);
+    // THE IPQP TIER EXPORTS SIGN-CONSISTENT PRICES (ipqp_engine.cpp: zl at kAtLower, zu at
+    // kAtUpper, each only on a side `qp` has), so the projection must leave them untouched
+    // here. One that fires on this route would be masking an IPQP export regression.
+    assert(start.z.size() == grade.z.size() && (start.z.array() == grade.z.array()).all() &&
+           "the SSN start projection fired on an IPQP export");
     // ... AND THE PRIMAL, which section 2.3 item 4 asks for ("SSN from (x, lambda)") and
     // which the kSsn arm deliberately does NOT carry: its seed is the PREVIOUS major's answer
     // in a p = 0 window, while here it is THIS subproblem's own iterate.

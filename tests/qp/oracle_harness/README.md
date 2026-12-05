@@ -1,0 +1,84 @@
+# QP oracle harness
+
+Judges hven's QP solvers QP by QP against independent oracles, instead of through NLP outcomes.
+A TEST-ONLY instrument: nothing here is linked into `hven::hven` or registered with ctest. Design,
+tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
+
+## Pieces
+
+| file | what |
+|---|---|
+| `qp_oracle_replay.cpp` | `hven_qp_oracle_replay DUMP OUTDIR ARM[,ARM...]`: solves one D4QP dump (`docs/qp-dump-format.md`) under each arm on a fresh engine and writes `OUTDIR/<arm>.res` (status, counters, the terminal certificate gate's reading of the exported point, x / lambda_e / lambda_i / z / tr_active). Built by `tests/qp/CMakeLists.txt` with the tests (`--target hven_qp_oracle_replay`). |
+| `corpus_a.py` | Corpus A: runs TRAIN cells with the library's QP dump on (`kAll`), samples each cell's dumps into the corpus, deletes the rest. |
+| `lane-dump.patch` | the 7-line patch to the hven-bench lane (`lanes/hven/hven_bench_cell.cpp`) that turns the dump on from `HVEN_QPH_DUMP_DIR`. Applied to a copy of the lane source, never committed there. |
+| `mm_convert.py` | Corpus B: Maros-Meszaros `.mat` (qpbenchmark) to cold-start D4QP dumps. |
+| `qpio.py` | D4QP reader/writer, result reader, the effective box. |
+| `kkt.py` | the independent KKT reading (primal, dual by bounded least squares, second order). |
+| `oracle.py` | per-QP truth from IPOPT (cyipopt), Clarabel, HiGHS; convexity; LP feasibility. |
+| `judge.py` | classifies every (QP, arm). |
+| `tables.py` | base-rate tables, false-optimum lists, signatures, arm transitions, oracle agreement. |
+| `run_pool.py` | the co-run pool (one process per physical core of the lane, `MKL_NUM_THREADS=1`, per-QP `timeout`). |
+| `run_corpus.sh` | one pass: replay, oracle, judge, tables. |
+| `oracle_agreement.py` | oracle agreement over lists of QPs (LPs, statuses, pairwise objectives). |
+| `cmp_rows.py` | compares two sweeps' cell rows (the check that the dump does not change the solve). |
+
+Data lives outside the repository: `$HVB_DATA/qp-corpus/` (`A/` subproblem dumps + `manifest-<label>.tsv`,
+`B/raw` the downloaded `.mat` files + `SHA256SUMS`, `B/mm` the converted dumps + manifest,
+`oracle/<id>.json|.npz` the truth per QP, `runs/<name>/` each pass). Nothing is vendored into hven.
+
+## Python
+
+numpy, scipy, cyipopt, highspy, clarabel. The box's env: a clone of the `ipopt-ref` conda env with
+`pip install scipy highspy clarabel` (`$HVB_DATA/tmp/qp-harness/env`, set `QPH_PYTHON`). The comparators
+are external tools, called through their packages; none is linked or vendored.
+
+## Build
+
+```
+cmake -S <hven> -B <build> -G Ninja -DCMAKE_BUILD_TYPE=Release -DHVEN_BUILD_TESTS=ON -DHVEN_MKL_THREADING=sequential ...
+box-lane -- setsid -w cmake --build <build> --target hven_qp_oracle_replay
+```
+For corpus A also: install that build, apply `lane-dump.patch` to a copy of the lane source, and build
+`hven_bench_cell` against the install (as the TRAIN sweeps do).
+
+## Run
+
+```
+# corpus B (once): fetch the qpbenchmark .mat files into $HVB_DATA/qp-corpus/B/raw, then
+python mm_convert.py $HVB_DATA/qp-corpus/B/raw $HVB_DATA/qp-corpus/B/mm 20000
+# corpus A (once per solver version you want subproblems from):
+box-lane -- setsid -w python3 corpus_a.py <hven_bench_cell> <stage> $HVB_DATA/qp-corpus/A default,sqp-qn <train.txt> [skip.txt]
+# a pass (any list of ids, any arms):
+cut -f1 $HVB_DATA/qp-corpus/A/manifest-default.tsv > list.txt
+box-lane -- setsid -w run_corpus.sh m8-A-default list.txt base,wit,rk,db,rb,eb,pt,ipqp,ssn $HVB_DATA/qp-corpus/A/manifest-default.tsv
+```
+`QPH_PER_ARM=1 run_pool.py replay ...` runs one process and one cap per arm (for QPs where a slow arm would starve the others). `QPH_REPLAY` names the replay binary; `QPH_REPLAY_CAP` / `QPH_ORACLE_CAP` the per-QP caps (s). A pass is
+re-runnable: a QP whose outputs exist is skipped. The oracle is computed once per QP and shared by every pass.
+
+## Add a QP
+
+Any D4QP file works (`docs/qp-dump-format.md`; the library writes them with
+`SqpAdvancedOptions::qp_dump_dir`). Put it under `$HVB_DATA/qp-corpus/<somewhere>/`, add its id (path relative
+to `qp-corpus/`) to a list, and optionally a manifest row (`id label problem depth major site kind seq status n me mi bytes sha256`)
+so the tables can group it. An external QP (no SQP options) carries `src=external` on its `result` line
+(`qpio.write_dump`) and is solved on default-constructed `QpOptions`.
+
+## Reading the table
+
+`tables.md` per pass: (1) counts per class for each (corpus label, arm), with the FALSE_OPTIMAL count also at
+1e-8 and 1e-4; (2) every FALSE_OPTIMAL / FALSE_INFEASIBLE row with its magnitudes; (3) the base arm's false
+optima by signature, with the witness arm's verdict; (4) class transitions arm vs base; (5) the truth's
+source per QP. Classes:
+
+- `correct_optimal`: status optimal; primal <= 1e-6, a sign-respecting multiplier meets stationarity <= 1e-6,
+  and (convex, established optimum) objective gap <= 1e-6 relative.
+- `FALSE_OPTIMAL` (reason letters): `P` primal, `D` no stationary sign-respecting multiplier exists at x, `F`
+  objective worse than an established convex optimum.
+- `optimal_saddle`: nonconvex, first-order point, negative curvature on the active face's null space.
+- `correct_infeasible` / `FALSE_INFEASIBLE` / `infeasible_unverified`: status infeasible against the two LPs.
+- `honest_failure`: any other status (iteration limit, numerical error, threw, the per-QP cap).
+
+Columns of `judged.tsv` worth knowing: `stat_given` (the exported row multipliers, signs projected, bound
+multipliers optimal), `stat_best` (best multipliers by bounded least squares), `given_stat_raw` / `given_sign` /
+`given_compl` (the export as is), `gate_*` (the walk's own terminal certificate gate on the export),
+`witness_*` (the stationarity-witness reading, `wit` arm only), `incell` (the in-cell status the dump records).

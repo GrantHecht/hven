@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **SQP, SSN subproblem mode: no more start-price exception.** Before: when the previous
+  subproblem was finished by the walk, a wrong-signed price it kept on an active lower (upper)
+  bound was handed to the SSN engine as a price on the opposite bound. Where that bound did not
+  exist, `SqpSolver::solve` threw `SsnEngine::solve: start.z(j) ... prices variable j's UPPER bound,
+  but that bound is absent`. After: the SQP projects each seeded bound price onto what the SSN start
+  can carry (0 when it is wrong-signed for the side the seed reports active, or names a bound the
+  subproblem does not have). A caller-supplied SSN start that prices an absent bound is still
+  refused. The same projection now also guards the IPQP seed built after a disproved relaxation, which
+  used to turn a kept wrong-signed lower price into an upper-bound multiplier. See
+  `docs/notes/2026-12-ssn-start-price.md`.
+
 ## 0.2.0 — the M8 API break
 
 One declared break window (groups B1-B8). There is no migration guide: the rewritten `examples/`
