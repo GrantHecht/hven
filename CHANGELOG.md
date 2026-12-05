@@ -50,6 +50,27 @@ programs are the reference for the new surface, and the full rename table is
   `hven::detail`, `warmstart/warm_start.h` and `drivers/json_lines_trace_sink.h`, and
   `IpmLinearOptions::accelerate_zero_tol` on every platform. Trace keys and strings are unchanged.
 
+## Unreleased — stat-guard (the residual false-`optimal` class on column-scaled solves)
+
+- **The caller-unit stationarity guard is componentwise (replaces the ceiling of 1).** On a
+  column-scaled solve an `optimal` now needs every component r_j of the caller-unit Lagrangian
+  gradient to pass `|r_j| <= optimality_tol * (1 + ||lambda||inf)` (SNOPT's major optimality test,
+  in caller units; with no multipliers, the unscaled absolute test) or
+  `|r_j| <= optimality_tol * (|grad f_j| + sum_i |J_ij lambda_i|)` (a componentwise relative
+  backward error; floored at 2^-40). The old bound, caller-unit stationarity `<= 1`, passed
+  hs033/HS33 from starts perturbed by ~1e-10..1e-8 at major 0 with residual exactly 1. Refusals are
+  counted in `scaled_convergence_refusals` as before.
+- **The column gate's confirmation read.** When `column_scaling` would install factors, the
+  Jacobians are read once more at `x + 0.1 max(1, |x|)` (IPOPT's perturbation radius) and the rule
+  re-run on the entrywise max of the two reads; if that does not fire, nothing is installed. A
+  column small only because its variable starts near a zero of its derivatives is no longer taken
+  for a unit; a problem the gate fires on for real keeps its factors unchanged. Cost: one more
+  `evals_values` on a solve whose one-point rule fires (eval-count pin: a fired solve is the kOff
+  solve's `evals_values + 2`, was `+ 1`).
+- **Docs:** what an SQP `optimal` guarantees on a column-scaled solve (`options-reference.md`,
+  `getting-started.md`, `counters.md`, the SNOPT-like guide);
+  `docs/notes/2026-12-caller-stationarity-guard.md`.
+
 ## Unreleased — false-opt (a false `optimal` from degenerate column scaling)
 
 - **The column rule's no-data floor (a declared change to the SCW rule).** `column_scaling = kAuto`

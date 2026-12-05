@@ -676,9 +676,14 @@ struct SqpOptions {
     /// crosses as x / d, z * d; its radius, regularization, hot factorization and prox centre are
     /// not carried (they are scaled-space state).
     ///
-    /// A kOptimal on a column-scaled solve also needs the caller-unit stationarity
-    /// <= 1 (IPOPT's unscaled `dual_inf_tol`): a coarse bound against a factor that
-    /// hides an O(1) gradient, counted in SqpCounters::scaled_convergence_refusals.
+    /// A kOptimal on a column-scaled solve also needs every caller-unit stationarity
+    /// component r_j to pass |r_j| <= common.optimality_tol * (1 + ||lambda||inf) (SNOPT's
+    /// test) or, relative to its own terms,
+    /// |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= common.optimality_tol (a guard
+    /// against a factor that hides an O(1) gradient), counted in
+    /// SqpCounters::scaled_convergence_refusals. A rule that would fire is confirmed by a
+    /// second Jacobian read at x + 0.1 max(1, |x|); if the entrywise max of the two reads
+    /// does not fire, nothing is installed.
     ///
     /// THE DECISION TRAVELS WITH THE WARM START (SqpWarmStart::column_factors): a
     /// warm start the ingest gate admits and that carries a decision is solved under
@@ -688,9 +693,9 @@ struct SqpOptions {
     ///
     /// COST: whenever the rule runs, one Jacobian evaluation at the start point,
     /// counted in `evals_values` as the warm-start probe's is (none on a carried
-    /// decision); a solve that fires also pays one full evaluation at the end (the
-    /// caller-unit re-measurement, `evals_full`), two under kAuto, whose row layer
-    /// re-measures too.
+    /// decision), and a second one (the confirmation read) when that one fires; a solve that fires
+    /// also pays one full evaluation at the end (the caller-unit re-measurement, `evals_full`), two
+    /// under kAuto, whose row layer re-measures too.
     ///
     /// Default kAuto. kAuto's engagement of the row
     /// layer uses the one-sided objective rule (problem_scaling.h,

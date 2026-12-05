@@ -317,9 +317,13 @@ under `feasibility_tol` in your units. When the SQP engine scales the problem
 (`result.scaling` says whether it did: `row_scaling`, or `column_scaling`
 finding the start Jacobian's columns badly scaled), the tolerances hold in the
 scaled units, and two guards are added in yours: feasibility (rows and bounds)
-under `feasibility_tol`, and, when columns are scaled, stationarity under 1, a
-sanity bound in the style of IPOPT's `dual_inf_tol`, not a convergence
-tolerance. The result's `stationarity`, `feasibility`, `complementarity` and
+under `feasibility_tol`, and, when columns are scaled, stationarity component by
+component: each component of the gradient of the Lagrangian is under
+`optimality_tol` times (1 + the largest constraint multiplier), SNOPT's test,
+or under `optimality_tol` relative to the size of the terms it is the sum of
+(the gradient and each constraint's contribution). So a component may sit
+above `optimality_tol` in your units when the multipliers are large or its
+terms are large and cancel at their rounding level. The result's `stationarity`, `feasibility`, `complementarity` and
 `convergence` fields are always measured in your units at the point and
 multipliers returned, so they are the numbers to check against your own
 requirement; on an `optimal` exit they are always finite. The full statement is

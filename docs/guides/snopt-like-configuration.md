@@ -315,8 +315,11 @@ lower bound before the shim negates anything. Do not assume the two agree.
   residuals but reports `x`, `f`, multipliers and the four terminal residuals
   in caller units. A `kOptimal` result may therefore show a caller-scale
   `kkt_residual` above `optimality_tol` (`SqpResult::scaling` carries both).
-  Column-scaled solves also require a caller-unit feasibility check and a coarse
-  caller-unit stationarity bound (`SqpCounters::scaled_convergence_refusals`).
+  Column-scaled solves also require a caller-unit feasibility check and a
+  componentwise caller-unit stationarity check: each component within
+  `optimality_tol * (1 + ||lambda||inf)` (SNOPT's major optimality form) or within
+  `optimality_tol` relative to its own terms
+  (`SqpCounters::scaled_convergence_refusals`).
 - **Limits count differently.** `common.max_iterations` counts subproblems
   including restoration ones; SNOPT's major iteration count is not the same
   quantity. The minor cap is per QP in both, but hven's walk and SNOPT's QP will
