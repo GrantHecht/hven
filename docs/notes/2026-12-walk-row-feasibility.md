@@ -383,6 +383,18 @@ sqp-qn YORKNET: base numerical_error at 1 major in 117 s; branch optimal at 156 
 guard's cost is what brings this cell to within 14 s of its deadline, and it is also what solves
 it.
 
+**Open: the bordered certificate's fallbacks under (A).** ACOPR118 default, exclusive, serial
+(`timing.txt`, informational): base 22 majors 49.3 s; the invariant counting alone (uniform mu, no
+guard) 22 majors 49.4 s (the check's cost is not measurable here); (A) alone 45 majors 299.6 s;
+(A)+(B) 34 majors 289.8 s with 385 re-solves and 10 610 Krylov iterations. The per-major cost under
+(A) is the bordered answer's certificate failing (`border_uncertified_fallbacks` 3 -> 925 under (A)
+alone, 682 under (A)+(B)), each fallback an eliminated factorization. Reading the stopping rule's
+footprint at the uniform mu instead of the per-row one (tried, 2476a6e31, reverted) moved it only to
+650, so the cause is not the footprint's units. Candidate, NOT tested: pin borders carrying
+mu_pin = mu / max(|H_jj|, delta) << mu make the Schur stack's two-solve cancellation worse
+(bordered_eqp.h, WHY ONE STEP IS NOT ALWAYS ENOUGH); the `HVEN_SPIKE_NOPIN` arm (pins keep mu)
+is the test. This is also the most likely driver of the trajectory movers on the Schur path.
+
 ## 8. Status: STOPPED for a ruling (not done)
 
 See the hand-back. Not yet done, deliberately, because the ruling can change the design they

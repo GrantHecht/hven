@@ -133,18 +133,6 @@ inline Vec bordered_regularization(const SpMatRM &K0, Index var_count,
     return reg;
 }
 
-// THE FOOTPRINT the refinement's stopping rule and the bordered certificate read: the UNIFORM
-// dual_mu times the answer's constraint-row block, ||dual_mu * sol_rows||inf. Under THE SCALE-AWARE
-// DUAL REGULARIZATION (kkt_assembly.h) each row carries mu_i <= dual_mu, so this is the upper bound
-// of the error the regularization leaves -- the quantity the rule was calibrated on. Reading the
-// per-row footprint instead would TIGHTEN the rule wherever mu_i < dual_mu (measured: the bordered
-// certificate's eliminated fallbacks on ACOPR118 default went from 3 to 925); the scale-aware
-// regularization changes the system's accuracy, not the stopping rule's units.
-inline double bordered_footprint(Index var_count, const Vec &sol, const QpOptions &opts) {
-    const Index nc = sol.size() - var_count;
-    return nc > 0 ? opts.dual_regularization * detail::nan_sticky_inf_norm(Vec(sol.tail(nc))) : 0.0;
-}
-
 // Residual of `sol` against the bordered system AS REGULARIZED -- rhs - A*sol
 // with every diagonal regularization left in place. This is what the factor was
 // asked to solve, so it is the object the EQP-site residual check reads
@@ -359,7 +347,8 @@ inline Vec refine_bordered_solve_iterated(
             *steps_out = steps;
         }
         if (outcome != nullptr) {
-            const double footprint = bordered_footprint(var_count, best, opts);
+            const Vec reg = bordered_regularization(K0, var_count, border_d);
+            const double footprint = detail::nan_sticky_inf_norm(reg.cwiseProduct(best));
             outcome->target_met = !(detail::nan_sticky_inf_norm(res) > std::max(footprint, floor));
         }
         return best;
@@ -450,13 +439,14 @@ inline Vec refine_bordered_solve_iterated(
         return p - last_correction > tol || p + last_correction <= tol;
     };
 
+    const Vec reg = bordered_regularization(K0, var_count, border_d);
     const double rel_floor =
         detail::kBorderRefineRelFloor * std::max(1.0, detail::nan_sticky_inf_norm(rhs));
 
     Vec best_residual = residual_of(best);
     double best_norm = detail::nan_sticky_inf_norm(best_residual);
     for (Index step = 1; step < detail::kMaxBorderRefineSteps; ++step) {
-        const double footprint = bordered_footprint(var_count, best, opts);
+        const double footprint = detail::nan_sticky_inf_norm(reg.cwiseProduct(best));
         const bool on_target = !(best_norm > std::max(footprint, rel_floor));
         if (on_target && step_resolved()) {
             break; // the first step did its job (or NaN, which no step can mend)
@@ -487,7 +477,7 @@ inline Vec refine_bordered_solve_iterated(
         *steps_out = steps;
     }
     if (outcome != nullptr) {
-        const double footprint = bordered_footprint(var_count, best, opts);
+        const double footprint = detail::nan_sticky_inf_norm(reg.cwiseProduct(best));
         outcome->target_met = !(best_norm > std::max(footprint, rel_floor));
     }
     return best;
