@@ -809,6 +809,10 @@ struct QpCounters {
     /// the row's rounding bound. Counted on both walks.
     Index row_leaks = 0;
     Index row_leaks_abs = 0;
+    /// SPIKE (on-demand arm, never lands): rows/pins switched to the scaled mu, and the passes
+    /// re-solved because that set grew.
+    Index spike_mu_rows_scaled = 0;
+    Index spike_mu_resolves = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.

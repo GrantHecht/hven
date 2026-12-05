@@ -699,7 +699,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // FAILED factorize, so a stale pair can still MATCH an object
         // whose numerics are invalidated. `inertia().state == kObserved`
         // closes that gap.
-        const bool reuse_eligible =
+        bool reuse_eligible =
             prev_border_valid && current_structural_hash == prev_border_structural_hash &&
             current_values_hash == prev_border_values_hash &&
             eff_opts.primal_regularization == prev_border_effective_delta &&
@@ -714,6 +714,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // QpCounters::k0_reused's own note for why a caller must read THIS
         // rather than infer reuse from `factorizations == 0`.
         counters.k0_reused = reuse_eligible;
+        // SPIKE (on-demand arm): a K0 built under the previous solve's mask is not reused.
+        if (detail::spike::arm() == detail::spike::Arm::kOnDemand &&
+            detail::spike::g_prev_mask_nonempty) {
+            reuse_eligible = false;
+            counters.k0_reused = false;
+        }
         if (!reuse_eligible) {
             // DETACH rather than wipe in place: `border_` may be the
             // SAME shared object another engine still holds, and the next
@@ -752,6 +758,25 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // THE ROW GUARD (section 5): the working set whose re-solve last failed to meet its rows, so
     // the same face is not re-solved again (a set's re-solve that missed misses again).
     std::optional<WorkingSet> row_guard_missed_ws;
+    // SPIKE (on-demand arm): the per-solve mask of rows/pins carrying the scaled mu.
+    detail::spike::OnDemandMask spike_mask;
+    const bool spike_ondemand = detail::spike::arm() == detail::spike::Arm::kOnDemand;
+    struct SpikeMaskScope {
+        detail::spike::OnDemandMask *m;
+        bool on;
+        ~SpikeMaskScope() {
+            if (on) {
+                detail::spike::g_prev_mask_nonempty = m->count > 0;
+                detail::spike::g_mask = nullptr;
+            }
+        }
+    } spike_mask_scope{&spike_mask, spike_ondemand};
+    if (spike_ondemand) {
+        spike_mask.eq.assign(static_cast<std::size_t>(qp.me()), 0);
+        spike_mask.ineq.assign(static_cast<std::size_t>(qp.mi()), 0);
+        spike_mask.var.assign(static_cast<std::size_t>(qp.n()), 0);
+        detail::spike::g_mask = &spike_mask;
+    }
     // THE ROW GUARD's miss budget (section 5): re-solves that did not land, this solve.
     Index row_guard_misses = 0;
     // THE MANDATORY-ROW INVARIANT (section 5): the rows' violations at the previous pass top, and
@@ -1080,6 +1105,76 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts)
                 : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict, eff_opts);
         eqp_ws = ws;
+        // SPIKE (on-demand arm): rows the landing check shows unresolved get the scaled mu for
+        // the rest of this solve; when that set grows (by a row whose scaled mu differs from mu)
+        // the pass is solved again on a fresh factorization.
+        if (spike_ondemand && eff_opts.independent_working_set &&
+            eff_opts.dual_regularization > 0.0 && verdict == detail::InertiaVerdict::kOk &&
+            !eqp.residual_refused && eqp.x.allFinite() && eqp.lambda_e.allFinite() &&
+            eqp.lambda_w.allFinite()) {
+            detail::spike::OnDemandMask off;
+            off.eq.assign(static_cast<std::size_t>(qp.me()), 0);
+            off.ineq.assign(static_cast<std::size_t>(qp.mi()), 0);
+            off.var.assign(static_cast<std::size_t>(qp.n()), 0);
+            if (!(landing_row_ratio(qp, ws, x, eqp, ai_row_norm1, ae_row_norm1, eff_opts,
+                                    LandingTol::kKeep, &off) <= 1.0)) {
+                const bool elim = face.holds(ws, kkt);
+                const double mu = eff_opts.dual_regularization;
+                const auto col_w = [&](Index j) {
+                    return 1.0 / std::max(detail::hessian_diag_abs(qp, j),
+                                          eff_opts.primal_regularization);
+                };
+                const auto free_col = [&](Index j) {
+                    return !elim ||
+                           ws.bound_state()[static_cast<std::size_t>(j)] == BoundState::kFree;
+                };
+                const auto row_s = [&](const SpMatRM &A, Index r) {
+                    double sv = 0.0;
+                    for (SpMatRM::InnerIterator it(A, r); it; ++it) {
+                        if (free_col(it.col())) {
+                            sv += it.value() * it.value() * col_w(it.col());
+                        }
+                    }
+                    return sv;
+                };
+                Index added = 0;
+                for (Index j = 0; j < qp.me(); ++j) {
+                    if (off.eq[static_cast<std::size_t>(j)] && !spike_mask.eq[static_cast<std::size_t>(j)] &&
+                        detail::scaled_dual_mu(mu, row_s(qp.Ae, j)) < mu) {
+                        spike_mask.eq[static_cast<std::size_t>(j)] = 1;
+                        ++added;
+                    }
+                }
+                for (Index j = 0; j < qp.mi(); ++j) {
+                    if (off.ineq[static_cast<std::size_t>(j)] && !spike_mask.ineq[static_cast<std::size_t>(j)] &&
+                        detail::scaled_dual_mu(mu, row_s(qp.Ai, j)) < mu) {
+                        spike_mask.ineq[static_cast<std::size_t>(j)] = 1;
+                        ++added;
+                    }
+                }
+                if (!elim) {
+                    for (Index j = 0; j < qp.n(); ++j) {
+                        if (off.var[static_cast<std::size_t>(j)] && !spike_mask.var[static_cast<std::size_t>(j)] &&
+                            detail::scaled_dual_mu(mu, col_w(j)) < mu) {
+                            spike_mask.var[static_cast<std::size_t>(j)] = 1;
+                            ++added;
+                        }
+                    }
+                }
+                if (added > 0) {
+                    spike_mask.count += added;
+                    counters.spike_mu_rows_scaled += added;
+                    ++counters.spike_mu_resolves;
+                    discard_factor_state();
+                    verdict = detail::InertiaVerdict::kOk;
+                    eqp = eliminated_only
+                              ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict,
+                                                     eff_opts)
+                              : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict,
+                                              eff_opts);
+                }
+            }
+        }
         if (verdict == detail::InertiaVerdict::kSuspect) {
             ++counters.inertia_suspect_verdicts;
         } else if (verdict == detail::InertiaVerdict::kWrong) {
@@ -4162,7 +4257,7 @@ bool QpEngine::landing_point_feasible(const QpProblem &qp, const WorkingSet &ws,
 double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                                    const EqpResult &eqp, const Vec &ai_row_norm1,
                                    const Vec &ae_row_norm1, const QpOptions &opts,
-                                   LandingTol mode) const {
+                                   LandingTol mode, detail::spike::OnDemandMask *offending) const {
     // kAbsolute: feas_tol absolute, floored only by the rounding bound of the computed residual
     // at the larger of the two points (row_rounding_floor; a pin's is one subtraction's).
     // kContract: each row's row_tolerance at the iterate's row scale (the footprint included), a
@@ -4186,18 +4281,27 @@ double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, co
         return std::max(row_tolerance(std::max({1.0, std::abs(b), norm1 * xk_mag}), lambda, opts),
                         floor);
     };
+    const auto mark = [&](std::vector<char> &v, Index idx, double ratio) {
+        if (offending != nullptr && !(ratio <= 1.0)) {
+            v[static_cast<std::size_t>(idx)] = 1;
+        }
+    };
     for (Index j = 0; j < qp.me(); ++j) {
         const double rk = mode == LandingTol::kKeep ? qp.Ae.row(j).dot(x_k) - qp.be(j) : 0.0;
-        take(std::abs(qp.Ae.row(j).dot(eqp.x) - qp.be(j)) /
-             row_tol(qp.Ae.row(j).nonZeros(), qp.be(j), ae_row_norm1(j), eqp.lambda_e(j), rk));
+        const double ratio = std::abs(qp.Ae.row(j).dot(eqp.x) - qp.be(j)) /
+             row_tol(qp.Ae.row(j).nonZeros(), qp.be(j), ae_row_norm1(j), eqp.lambda_e(j), rk);
+        take(ratio);
+        if (offending != nullptr) mark(offending->eq, j, ratio);
     }
     const std::vector<Index> &aw = ws.active_ineq();
     for (std::size_t k = 0; k < aw.size(); ++k) {
         const Index j = aw[k];
         const double rk = mode == LandingTol::kKeep ? qp.Ai.row(j).dot(x_k) - qp.bi(j) : 0.0;
-        take(std::abs(qp.Ai.row(j).dot(eqp.x) - qp.bi(j)) /
+        const double ratio = std::abs(qp.Ai.row(j).dot(eqp.x) - qp.bi(j)) /
              row_tol(qp.Ai.row(j).nonZeros(), qp.bi(j), ai_row_norm1(j),
-                     eqp.lambda_w(static_cast<Index>(k)), rk));
+                     eqp.lambda_w(static_cast<Index>(k)), rk);
+        take(ratio);
+        if (offending != nullptr) mark(offending->ineq, j, ratio);
     }
     for (Index i = 0; i < qp.n(); ++i) {
         const BoundState st = ws.bound_state()[static_cast<std::size_t>(i)];
@@ -4214,6 +4318,7 @@ double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, co
             absolute ? abs_tol
                      : std::max(opts.feasibility_tol * std::max({1.0, std::abs(b), xk_mag}), floor);
         take(std::abs(eqp.x(i) - b) / tol);
+        if (offending != nullptr) mark(offending->var, i, std::abs(eqp.x(i) - b) / tol);
     }
     return worst;
 }

@@ -78,6 +78,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <Eigen/SparseCore>
@@ -141,6 +142,70 @@ struct DualMuScaleSeam {
 } // namespace testing
 #endif
 
+// ===== SPIKE (walk-rows round 3; never lands): arm selection by HVEN_SPIKE_ARM =====
+namespace spike {
+enum class Arm { kAll, kNoPin, kRowsOnly, kElimOnly, kOnDemand, kUniform };
+inline Arm arm() {
+    static const Arm a = [] {
+        const char *e = std::getenv("HVEN_SPIKE_ARM");
+        if (e == nullptr) return Arm::kAll;
+        const std::string s(e);
+        if (s == "nopin") return Arm::kNoPin;
+        if (s == "rowsonly") return Arm::kRowsOnly;
+        if (s == "elimonly") return Arm::kElimOnly;
+        if (s == "ondemand") return Arm::kOnDemand;
+        if (s == "uniform") return Arm::kUniform;
+        return Arm::kAll;
+    }();
+    return a;
+}
+// The on-demand arm's per-solve mask (rows / pins whose mu is scaled); null = none scaled.
+struct OnDemandMask {
+    std::vector<char> eq, ineq, var;
+    Index count = 0;
+};
+inline thread_local OnDemandMask *g_mask = nullptr;
+inline thread_local bool g_prev_mask_nonempty = false;
+enum class Site { kElimEq, kElimIneq, kFullEq, kFullIneq, kWalkPin, kWalkRow, kPredPin, kPredRow };
+// Whether `site` (row/variable index `idx`) carries the scaled mu under the spike arm.
+inline bool scaled_at(Site site, Index idx) {
+    switch (arm()) {
+    case Arm::kAll:
+        return true;
+    case Arm::kUniform:
+        return false;
+    case Arm::kNoPin:
+        return site != Site::kWalkPin && site != Site::kPredPin;
+    case Arm::kRowsOnly:
+        return site != Site::kWalkPin && site != Site::kPredPin && site != Site::kPredRow;
+    case Arm::kElimOnly:
+        return site == Site::kElimEq || site == Site::kElimIneq;
+    case Arm::kOnDemand: {
+        const OnDemandMask *m = g_mask;
+        if (m == nullptr) return false;
+        const auto at = [&](const std::vector<char> &v) {
+            return idx >= 0 && static_cast<std::size_t>(idx) < v.size() &&
+                   v[static_cast<std::size_t>(idx)] != 0;
+        };
+        switch (site) {
+        case Site::kElimEq:
+        case Site::kFullEq:
+            return at(m->eq);
+        case Site::kElimIneq:
+        case Site::kFullIneq:
+        case Site::kWalkRow:
+            return at(m->ineq);
+        case Site::kWalkPin:
+            return at(m->var);
+        default:
+            return false;
+        }
+    }
+    }
+    return true;
+}
+} // namespace spike
+
 /// mu_i from mu and the row's scale estimate (see the section above). NaN-safe: a NaN estimate
 /// keeps mu.
 inline double scaled_dual_mu(double mu, double s_est) {
@@ -184,9 +249,10 @@ inline Vec hessian_diag_abs(const QpProblem &qp) {
 }
 
 /// mu_i for a pin border on variable j (its row is e_j).
-inline double pin_dual_mu(const QpProblem &qp, Index j, const QpOptions &opts) {
+inline double pin_dual_mu(const QpProblem &qp, Index j, const QpOptions &opts,
+                          spike::Site site = spike::Site::kWalkPin) {
     static const bool spike_nopin = std::getenv("HVEN_SPIKE_NOPIN") != nullptr; // SPIKE
-    if (spike_nopin) {
+    if (spike_nopin || !spike::scaled_at(site, j)) {
         return opts.dual_regularization;
     }
     return scaled_dual_mu(opts.dual_regularization,
@@ -194,7 +260,11 @@ inline double pin_dual_mu(const QpProblem &qp, Index j, const QpOptions &opts) {
 }
 
 /// mu_i for inequality row `row` over ALL columns (the full assembly's / a row border's).
-inline double ineq_row_dual_mu(const QpProblem &qp, Index row, const QpOptions &opts) {
+inline double ineq_row_dual_mu(const QpProblem &qp, Index row, const QpOptions &opts,
+                               spike::Site site = spike::Site::kWalkRow) {
+    if (!spike::scaled_at(site, row)) {
+        return opts.dual_regularization;
+    }
     double s = 0.0;
     for (SpMatRM::InnerIterator it(qp.Ai, row); it; ++it) {
         s += it.value() * it.value() /
@@ -371,7 +441,11 @@ inline KktAssembly assemble_kkt_core(const QpProblem &qp, const WorkingSet &ws,
             }
         }
         trips.emplace_back(eq_off + r, eq_off + r,
-                           -scaled_dual_mu(opts.dual_regularization, s_est));
+                           spike::scaled_at(eliminate_bounds ? spike::Site::kElimEq
+                                                             : spike::Site::kFullEq,
+                                            r)
+                               ? -scaled_dual_mu(opts.dual_regularization, s_est)
+                               : -opts.dual_regularization);
     }
 
     // Working-inequality rows: same pattern as equality rows, over ws's
@@ -393,7 +467,11 @@ inline KktAssembly assemble_kkt_core(const QpProblem &qp, const WorkingSet &ws,
             }
         }
         trips.emplace_back(ineq_off + k, ineq_off + k,
-                           -scaled_dual_mu(opts.dual_regularization, s_est));
+                           spike::scaled_at(eliminate_bounds ? spike::Site::kElimIneq
+                                                             : spike::Site::kFullIneq,
+                                            row)
+                               ? -scaled_dual_mu(opts.dual_regularization, s_est)
+                               : -opts.dual_regularization);
     }
 
     SpMatRM K(dim, dim);

@@ -2715,7 +2715,8 @@ class QpEngine {
     enum class LandingTol : unsigned char { kContract, kAbsolute, kKeep };
     double landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                              const EqpResult &eqp, const Vec &ai_row_norm1, const Vec &ae_row_norm1,
-                             const QpOptions &opts, LandingTol mode) const;
+                             const QpOptions &opts, LandingTol mode,
+                             detail::spike::OnDemandMask *offending = nullptr) const;
     bool row_guard_resolve(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                            const Vec &ai_row_norm1, const Vec &ae_row_norm1, double ratio_in,
                            detail::KktFactor &kkt, const EliminatedFace &face,
