@@ -359,7 +359,19 @@ enum class EqpRefinement : unsigned char { kModel, kConverged, kRowGuard };
 // resolve, and GMRES needs about one iteration per such direction); three cycles restart it from
 // the improved answer when rounding stalls a cycle (SPANHYD sqp-qn m0 needed two).
 constexpr Index kRowGuardKrylovIters = 30;
-constexpr Index kRowGuardKrylovCycles = 3;
+constexpr Index kRowGuardKrylovCycles = 2;
+// THE ROW GUARD's stagnation stop: a cycle whose GMRES residual estimate has not fallen below
+// kRowGuardKrylovStallRatio of its start after kRowGuardKrylovStallIters iterations ends there --
+// the preconditioned operator then has no small isolated cluster to remove (a numerically
+// rank-deficient face, where the mu-free system is not determined), and the iterations left
+// would be spent for nothing.
+constexpr Index kRowGuardKrylovStallIters = 10;
+constexpr double kRowGuardKrylovStallRatio = 0.1;
+// THE ROW GUARD's miss budget per QP solve: re-solves that did not land on their rows. After
+// this many the guard stands aside for the rest of the solve (the faces it keeps meeting are not
+// ones a re-solve determines), so a solve's guard cost is bounded by
+// kRowGuardMissBudget * kRowGuardKrylovCycles * kRowGuardKrylovIters solves on misses.
+constexpr Index kRowGuardMissBudget = 8;
 
 // THE CONVERGED REFINEMENT's loop, shared by both paths: from `y` with residual `res`, take
 // further steps `y += solve(res)` against `residual_of`, each kept only while the inf-norm
@@ -448,6 +460,11 @@ inline Index gmres_refine(Vec &y, Vec &res, const Vec &scale, double floor, Inde
             gv(k) = cs(k) * gv(k);
             if (!(std::abs(gv(k + 1)) > floor) || !(hk1 > 0.0)) {
                 ++k; // converged, or an invariant subspace: this column is the last
+                break;
+            }
+            if (k + 1 >= kRowGuardKrylovStallIters &&
+                !(std::abs(gv(k + 1)) <= kRowGuardKrylovStallRatio * beta)) {
+                ++k; // stagnated: the columns so far are used, the cycle ends
                 break;
             }
             V.push_back(w / hk1);

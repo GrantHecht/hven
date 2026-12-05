@@ -100,7 +100,7 @@ struct KktAssembly {
 // The dual regularization is per constraint row, not one -mu*I: row i carries
 //     mu_i = mu * clamp(s_i / kDualMuRowScale, kDualMuRowFloor, 1)    (s_i < kDualMuRowScale)
 //     mu_i = mu                                                         (otherwise, or s_i = 0)
-// where s_i = sum_j a_ij^2 / (|H_jj| + delta) over the row's FREE columns (all columns in the
+// where s_i = sum_j a_ij^2 / max(|H_jj|, delta) over the row's FREE columns (all columns in the
 // full assembly; a pin border's row is e_j) is the Jacobi estimate of the row's own Schur-complement
 // scale a_i (H_FF + delta I)^-1 a_i' (exact for a diagonal H).
 //
@@ -185,15 +185,20 @@ inline Vec hessian_diag_abs(const QpProblem &qp) {
 
 /// mu_i for a pin border on variable j (its row is e_j).
 inline double pin_dual_mu(const QpProblem &qp, Index j, const QpOptions &opts) {
+    static const bool spike_nopin = std::getenv("HVEN_SPIKE_NOPIN") != nullptr; // SPIKE
+    if (spike_nopin) {
+        return opts.dual_regularization;
+    }
     return scaled_dual_mu(opts.dual_regularization,
-                          1.0 / (hessian_diag_abs(qp, j) + opts.primal_regularization));
+                          1.0 / std::max(hessian_diag_abs(qp, j), opts.primal_regularization));
 }
 
 /// mu_i for inequality row `row` over ALL columns (the full assembly's / a row border's).
 inline double ineq_row_dual_mu(const QpProblem &qp, Index row, const QpOptions &opts) {
     double s = 0.0;
     for (SpMatRM::InnerIterator it(qp.Ai, row); it; ++it) {
-        s += it.value() * it.value() / (hessian_diag_abs(qp, it.col()) + opts.primal_regularization);
+        s += it.value() * it.value() /
+             std::max(hessian_diag_abs(qp, it.col()), opts.primal_regularization);
     }
     return scaled_dual_mu(opts.dual_regularization, s);
 }
@@ -344,7 +349,9 @@ inline KktAssembly assemble_kkt_core(const QpProblem &qp, const WorkingSet &ws,
     // THE SCALE-AWARE DUAL REGULARIZATION (section above): each row's estimate over its FREE
     // columns, accumulated with the row's own entries below.
     const Vec h_diag = opts.dual_regularization > 0.0 ? hessian_diag_abs(qp) : Vec();
-    const auto col_weight = [&](Index j) { return 1.0 / (h_diag(j) + opts.primal_regularization); };
+    const auto col_weight = [&](Index j) {
+        return 1.0 / std::max(h_diag(j), opts.primal_regularization);
+    };
 
     // Equality rows: Ae_F^T into K's top-right block; fixed columns into
     // rhs_shift's equality rows; -mu*I on the equality diagonal.

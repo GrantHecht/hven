@@ -752,6 +752,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // THE ROW GUARD (section 5): the working set whose re-solve last failed to meet its rows, so
     // the same face is not re-solved again (a set's re-solve that missed misses again).
     std::optional<WorkingSet> row_guard_missed_ws;
+    // THE ROW GUARD's miss budget (section 5): re-solves that did not land, this solve.
+    Index row_guard_misses = 0;
     // THE MANDATORY-ROW INVARIANT (section 5): the rows' violations at the previous pass top, and
     // whether that pass's step was a GUARDED ordinary step (its EQP landing verified on the rows,
     // no pass-over, no ride), which the Debug assert reads.
@@ -1372,6 +1374,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                      row_guard_missed_ws->active_ineq() == ws.active_ineq() &&
                                      row_guard_missed_ws->bound_state() == ws.bound_state();
             if (!landing_on_rows && !missed_here &&
+                row_guard_misses < detail::kRowGuardMissBudget &&
                 off_face_rows_met(qp, ws, x, Aix, ai_row_norm1, lambda_i, eff_opts)) {
                 EqpResult guarded;
                 // REACHING vs KEEPING: from an iterate that meets its face's rows the exact step
@@ -1399,6 +1402,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     row_guard_missed_ws.reset();
                 } else {
                     row_guard_missed_ws = ws;
+                    ++row_guard_misses;
                 }
             }
         }
