@@ -1,0 +1,9 @@
+{
+ "commit_utc": "2026-12-03T22:38:19Z",
+ "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+ "format": "hvb-freeze/1",
+ "kit_tree": "d87a6d8c6f959705499cfb10b36c21ab3fb267ff",
+ "kit_version": "1.0.0",
+ "raw_sha256": "4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3",
+ "round_id": "2026-12-qpd-x"
+}

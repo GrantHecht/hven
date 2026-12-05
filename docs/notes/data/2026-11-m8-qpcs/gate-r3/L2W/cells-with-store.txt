@@ -1,0 +1,23 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/l2w_cells_r3.py blob=fd64d8c9dd3cb285d22344a0afb1e456bc047f88 leg=L2W
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T17:25:54Z qpcs-m8=63b840325bfdf25be16e3988e6e919a68e19d53b
+ERRCOUNT TRAIN-238 B8 errors=14 rows=238
+ERRCOUNT TRAIN-238 X8 errors=14 rows=238
+ERRCOUNT TRAIN-238 RD8 errors=14 rows=238
+CORPUS TRAIN-238: cells=238 NOT-REACHED=0
+ERRCOUNT CAP-238-1 B8 errors=14 rows=238
+ERRCOUNT CAP-238-1 X8 errors=14 rows=238
+ERRCOUNT CAP-238-1 RD8 errors=14 rows=238
+CORPUS CAP-238-1: cells=238 NOT-REACHED=0
+ERRCOUNT CAP-238-01 B8 errors=16 rows=238
+ERRCOUNT CAP-238-01 X8 errors=16 rows=238
+ERRCOUNT CAP-238-01 RD8 errors=16 rows=238
+CORPUS CAP-238-01: cells=238 NOT-REACHED=0
+ERRCOUNT NLP-46 B8 errors=7 rows=46
+ERRCOUNT NLP-46 X8 errors=7 rows=46
+ERRCOUNT NLP-46 RD8 errors=7 rows=46
+CORPUS NLP-46: cells=46 NOT-REACHED=10
+L2W n=10
+ERRCOUNT L2W B8 errors=0 rows=10
+ERRCOUNT L2W X8 errors=0 rows=10
+ERRCOUNT L2W RD8 errors=0 rows=10
+RESULT l2w_cells_r3 rc=0 refusals=0 diffs=0 nonvac=0

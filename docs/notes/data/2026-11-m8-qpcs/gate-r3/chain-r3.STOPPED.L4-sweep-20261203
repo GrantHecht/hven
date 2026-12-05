@@ -1,0 +1,7 @@
+leg: L4
+step: dumps
+reason: p7 dump counts 0/0 are not 1038/78
+utc: 2026-12-03T19:15:27Z
+pid: 3489345
+chain: docs/notes/data/2026-11-m8-qpcs/runner-r3/chain_r3.sh
+head: 63b840325bfdf25be16e3988e6e919a68e19d53b

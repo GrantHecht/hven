@@ -1,0 +1,22 @@
+# problems.requested: YORKNET
+# set.version: cutest-nlp-35 v2
+# schema: v1
+# harness.sha: e80654847013a53f5d5676b03a495811e2cc2907
+# hven.pin.sha: f0ba4e101d33826758f1cefb1d41b0a64f228ff7
+# hven.pin.compiler: clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+# lane.binary.sha256: hven-sqp=24033940e3b99c1c25606753fd7424b5098aebf893bad45369670a3b4b2502fd
+# host.name: fedora
+# host.cpu: AMD Ryzen 7 5800X3D 8-Core Processor
+# host.physical_cores: 8
+# generated.utc: 2026-11-28T03:57:47Z
+# mkl.num_threads: 1
+# run.mode: serial
+# wall.columns: wall_s
+# wall.quotable: true
+# split.policy: split-v1
+# apple.accelerate: UNOBSERVED
+# windows: UNOBSERVED
+# external.cutest: 2.7.1 (d76788ae042785ff6518378478057191ed884e53)
+# external.sifdecode: 3.1.1 (979967c923241c136c35f17630cfdcf614e6df17)
+cell_id,problem_set,problem,set_version,set_digest,split,lane,options_label,options_digest,hessian_provenance,budget_iters,budget_facts,budget_wall_s,traced,status,outcome,iterations,factorizations,eval_f,eval_g,eval_jac,eval_hess,objective,kkt_stationarity,kkt_primal_eq,kkt_primal_ineq,kkt_complementarity,wall_s
+cutest/YORKNET/hven-sqp/sqp-qn,cutest,YORKNET,cutest-nlp-35 v2,ef18f99ffbe0d0a120404f558c194e3ee49162cc4582ad4c5e200602d78979dc,TRAIN,hven-sqp,sqp-qn,f9fd13f7b4f25ac088c73b8503d8582622ea89727ad2a663516940b27c3861e8,none,300,250000,1200,0,numerical_error,error,66,131037,66,233,181,11,14933.029441287501,19.795625391907947,5.6076032706187107e-11,0,7.1617629144770284e-09,689.27981043301406

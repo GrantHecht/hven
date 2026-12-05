@@ -1,0 +1,17 @@
+# QPD-L0 final: sha256 of store files NOT copied here (read-only originals under $HVB_DATA/stores/2026-12-qpd-l0/)
+9bea176c30fbd562bd1a931c583e0eab823d37285308f647bd1a390c9f6f4f5f  $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/plan.jsonl
+3a87089c8e35465268500a6fbddad402e7045f5578ec44275427b0e2719bb4e6  $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/cells.jsonl
+90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd  $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/TOPOLOGY.txt
+0f29cd37f3a7834aaf422c9a221abbad0a9469087bdd6256c5b61b6427c512ad  $HVB_DATA/stores/2026-12-qpd-l0/legs/EAN/plan.jsonl
+f4d1a676a9845059c8ab3c81e01e828e6ebc6fb819265efffc741d84af4263b9  $HVB_DATA/stores/2026-12-qpd-l0/legs/EAN/cells.jsonl
+90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd  $HVB_DATA/stores/2026-12-qpd-l0/legs/EAN/TOPOLOGY.txt
+9050cdab0ab4e538222eb34e5151169a2aaf3bd53eb970cbe9c7e6a566d711cd  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT/plan.jsonl
+ca3d2cd9d4b0de02705fb3c1583c2741e1e2693390a00260c3594b255a552fbf  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT/cells.jsonl
+90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT/TOPOLOGY.txt
+f75bb30b08dd6d38e4008d82b536c6a8ded2d0d83c71513995c61ff473ea3d2c  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT-QB/plan.jsonl
+9100822da01c2340e71767df8926a56defeb13ccdeee37e671b409e186b74233  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT-QB/cells.jsonl
+90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT-QB/TOPOLOGY.txt
+9500168d25ecbc6c1a093a2300ac728568616cdd1b84b572bab34ca6cc219cb9  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT/certificates.csv
+75efce2b4677c333377a1627b077f3d3952ee7f52377ca1decb437320aefed01  $HVB_DATA/stores/2026-12-qpd-l0/legs/CERT-QB/certificates.csv
+2b1e02ef9cea30f900a32842c2f4002f42e9019678e381a9a2beaa76b6de0cb4  parts-listing-sha256 of $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/parts (9000 files; per-file listing in parts-sha256.txt.gz, EA first then EAN)
+b1b89926ef1596e9b01fd09f43103fd06e3c54aff039315b4e8ceaf7a7d9f91d  parts-listing-sha256 of $HVB_DATA/stores/2026-12-qpd-l0/legs/EAN/parts (312 files; per-file listing in parts-sha256.txt.gz, EA first then EAN)

@@ -1,0 +1,19 @@
+# TOPOLOGY (DECLARATION-QPD D-6.1 R-PROTO core-map rule; D-13 pre-flight). Read from /sys/devices/system/cpu/cpu<N>/topology/
+# host fedora AMD Ryzen 7 5800X3D 8-Core Processor utc 2026-12-03T15:12:53Z kernel 7.2.12-200.fc44.x86_64
+# columns: cpu physical_package_id core_id thread_siblings_list
+0 0 0 0,8
+1 0 1 1,9
+2 0 2 2,10
+3 0 3 3,11
+4 0 4 4,12
+5 0 5 5,13
+6 0 6 6,14
+7 0 7 7,15
+8 0 0 0,8
+9 0 1 1,9
+10 0 2 2,10
+11 0 3 3,11
+12 0 4 4,12
+13 0 5 5,13
+14 0 6 6,14
+15 0 7 7,15

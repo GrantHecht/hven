@@ -1,0 +1,17 @@
+RUN3 L0 (C802 Q2, C803 L0-7; C804 config) 2026-12-04T13:34:56Z head=74b5fd1cff53cee7eb5ecc3e82d29aaaa9ac4cf9 (working tree, uncommitted C803/C804 edits) kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff round.toml blob f725eef838bb8d21196d94a2af7da24902956838 journal_read blob b5032970ce62106191296ee8bf21e4db1a57e649 corun_nr blob ed835913b5fccd4371e1bd7144e35530b9dc5ce2 rehearse blob fcdc1c94390137a2af8fc8d395cb224df6899b89 (run2's driver with j9l0's expectation corrected: rc 2 with any refusal); scratch data root /home/ghecht/hvb-data/tmp/qpd-l0/journal-reh3; under box-lane lane hold. Synthetic, never evidence.
+box-lane: lane 1 acquired 2026-12-04T08:34:56-05:00
+CASE j1 PASS -- budget: DIFF + solo-wall re-runs counted, CORUN-NR re-run logged not counted :: rc=0 counted=2 planted DIFF/solo-wall uids counted exactly=1 CORUN-NR uids logged=2/2 | BUDGET E-A reruns=2 cap=60 ok
+CASE j2 PASS -- budget: more re-runs than the cap -> rc 1 BUDGET-EXCEEDED (STOP 9) :: cap lowered to 1: rc=1 RESULT journal_read budget rc=1 BUDGET-EXCEEDED
+CASE j3 PASS -- budget fail-closed: a missing leg -> rc 2 :: missing leg ER: rc=2 RESULT journal_read rc=2 CORUN-NR-JOURNAL
+CASE j4 PASS -- budget fail-closed: a leg with no declared-leg mapping -> rc 2 :: unmapped leg: rc=2 RESULT journal_read rc=2 JOURNAL-LEGS
+CASE j5 PASS -- budget fail-closed: an unreadable journal -> rc 2 :: corrupt journal: rc=2 RESULT journal_read rc=2 CORUN-NR-LOAD
+CASE j6 PASS -- errors: the replaced co-run error listed with all three attempts :: rc=0 ERROR-REPLACED EA Q0 Q0@x2|CAP-238-01|hs/hs003/hven-sqp/default+caller_step_limit=0.1+ens_member=x2+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=2 pool:
+CASE j7 PASS -- walls: the planted CORUN-NR pair is listed with each side's final :: rc=0 planted CORUN-NR pair listed in 8 comparison(s); RESULT journal_read walls rc=0 corun_nr_pairs=296
+CASE j8 PASS -- cache: a QB cell of EA measured there instead of a hit of ER -> rc 2 QB-NOT-CACHED :: fixture QB cells measured in EA: rc=2 RESULT journal_read rc=2 QB-NOT-CACHED
+CASE j6b PASS -- errors: a co-run error reproduced as the FINAL attempt -> rc 1 ERROR-REPRODUCED (L0 change) :: final solo error planted: rc=1 [RESULT journal_read errors rc=1 ERROR-REPRODUCED corun_errors=2 reproduced=1] reproduced_line=1 | source journal_read (blob 1aff4d17): rc=0 [RESULT journal_read errors rc=0 corun_errors=2]
+CASE j9l0 PASS -- cache --keys-only (G6 keys; dead in L0) on EA -> refused rc 2 (fail-closed) :: keys-only on EA: rc=2 RESULT journal_read rc=2 JOURNAL-READ Refusal
+CASE j11 PASS -- budget --legs EA,EAN: one shared E-A cap line summing the counted re-runs of both legs :: rc=0 RERUN lines=[('EA', 'diff'), ('EAN', 'diff')] BUDGET E-A reruns=2 cap=60 ok
+CASE j12 PASS -- budget: the cap is shared by EA and EAN (each leg under it alone, together over it -> rc 1) :: cap 1, one counted re-run per leg: EA alone rc=0, EAN alone rc=0, EA,EAN rc=1 RESULT journal_read budget rc=1 BUDGET-EXCEEDED
+CASE j13 PASS -- budget: an EAN planned-exclusive wall is LOGGED planned-exclusive, never counted :: rc=0 EAN exclusive cell cutest/ACOPR118/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 walled on its exclusive attempt: logged=1 counted=0
+RESULT rehearse_journal_read rc=0 cases=13 pass=13 (synthetic, never evidence)
+EXIT rc=0

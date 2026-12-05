@@ -1,0 +1,154 @@
+box-lane: exclusive acquired 2026-12-03T20:41:39-05:00
+REHEARSAL I-21x legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee (I-25 1c3f8e9106ef42d6c22e84e20153fa52ac19f852) commit 530f02bde7b7249cc27022c50f379e6884338659 utc 2026-12-04T01:41:39Z host fedora BOX_LANE=all
+  PRECONDITION ok exclusive-hold: [ "${BOX_LANE:-}" = all ] && grep -qE '^box-lane: exclusive acquired' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+  PRECONDITION ok work-under-tmp: case "$(realpath /home/ghecht/hvb-data/tmp/qpd-x-i21/run1)/" in "$(realpath $HVB_DATA/tmp)"/*) true ;; *) false ;; esac
+  PRECONDITION ok fixture-wall: ! grep -qx CELL_END /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R/ACOPP30__default__H0.row && grep -qE 'done ACOPP30__default__H0 rc=124$' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R/runcells2.log && [ $(grep
+  PRECONDITION ok g6-two-walls: [ $(grep -c 'rc=124$' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R/runcells2.log) = 2 ]
+  PRECONDITION ok g6-tasks-not-roster: ! grep -qxFf /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R/tasks.tsv /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+HOLD lane=all cpus=0-15 holder=3977934 acquired='exclusive acquired 2026-12-03T20:41:39-05:00' start=2026-12-04T01:41:40Z leg=REHEARSAL-QC run=rq-corpus pid=3977934
+HOLD-END lane=all end=2026-12-04T01:41:41Z leg=REHEARSAL-QC run=rq-corpus pid=3977934
+----- case 9-replacing: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb
+      I-25 R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-25 BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19a
+      I-25 TASKS 1 from /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr/001-ACOPP30__default__H0-w300.task.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+      I-25 PINNING core_map=0 width=1 (one runcells2 child per cpu; siblings held idle)
+      I-25 LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr/001-ACOPP30__default__H0-w300/PROD-R tasks=1 wall=300s core_map=0 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+      I-25 DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+      I-25 RESULT runcells_qpd rc=0
+    MAPPED ACOPP30__default__H0 outcome=REPLACING rerun_row=/home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr/001-ACOPP30__default__H0-w300/PROD-R/ACOPP30__default__H0.row
+    CORUN unchanged (967ca6c97a3cb71b)
+    RESULT wall_rerun rc=0
+CASE 9-replacing PASS rc=0 token=-
+  PRECONDITION ok 16-rerun-prov: grep -qx rerun=1 /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr/001-ACOPP30__default__H0-w300/PROD-R/RUN.prov && grep -qx width=1 /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr/001-ACOPP30__default__H0-w300/PROD-R/RUN.prov && grep -q
+  PRECONDITION ok 16-rerun-row: grep -qx CELL_END /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr/001-ACOPP30__default__H0-w300/PROD-R/ACOPP30__default__H0.row
+  PRECONDITION ok 16-mapping: [ $(grep -c . /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr/MAPPING.txt) = 1 ] && grep -qP '\tleg=REHEARSAL-QC\t.*\ttask=ACOPP30__default__H0\t.*\twall_s=300\tcorun_wall_s=300\toutcome=REPLACING\t' /home/ghecht/hvb-data/tmp/qpd-x-i2
+  PRECONDITION ok 16-hold-line: grep -qE '^HOLD lane=all .* leg=REHEARSAL-QC run=rq-corpus' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+  PRECONDITION ok corun-byte-unchanged: [ 7c0e2380b98d399ce66e34311d2cbefe063387bdee82f69a3e43e84620bebd36 = 7c0e2380b98d399ce66e34311d2cbefe063387bdee82f69a3e43e84620bebd36 ]
+----- case g6-walls-missing: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:41Z argv=--leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-g6m --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    HOLD exclusive 'exclusive acquired 2026-12-03T20:41:39-05:00'
+    WALLS-MISSING leg G6 re-runs EVERY wall of /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R (r4-3.3); not listed: ACOPP30__default__H0b
+    RESULT wall_rerun rc=2 WALLS-MISSING
+CASE g6-walls-missing PASS rc=2 token=WALLS-MISSING
+  PRECONDITION ok g6-walls-missing-nothing: [ ! -e /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-g6m/MAPPING.txt ] || [ $(grep -c . /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-g6m/MAPPING.txt) = 0 ]
+----- case g6-dispatch: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/
+    G6-WALLS 2 walls in /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R, all listed
+    DIFFS 2 (recorded before: 0; budget 60) co-run=/home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R leg=G6 run=nlp5 binary=QB profile=PROD-R wall=300s
+    CORUN-MANIFEST /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-g6d/CORUN-MANIFEST.PROD-R.json sha256=70cf1679ce0f80820e3a03e21120d2d1d12eba11f5e6498a574d2d0d962f4a91
+    RERUN 1 ACOPP30__default__H0 wall=300s -> /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-g6d/001-ACOPP30__default__H0-w300
+      I-25 R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+      I-25 BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19a
+      I-25 ENV-PROFILE task line 'ACOPP30__default__H0' is not a line of tools/tasks_nlp5_x.tsv
+      I-25 RESULT runcells_qpd rc=2 ENV-PROFILE
+    I-25 refused the re-run of ACOPP30__default__H0 (rc 2)
+    RESULT wall_rerun rc=2 I-25
+CASE g6-dispatch PASS rc=2 token=I-25
+  PRECONDITION ok g6-dispatch-args-accepted: printf '%s\n' "$o" | grep -q '^G6-WALLS 2 walls' && printf '%s\n' "$o" | grep -q 'I-25 BINARIES QB lane_build=corpus build_id=3eabb21723212e26' && printf '%s\n' "$o" | grep -q 'I-25 ENV-PROFILE task line'
+----- case g6-wall: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:44Z argv=--leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-g6w --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log --wall 600
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    ARGS wall 600 s is not a declared wall of leg G6 (300)
+    RESULT wall_rerun rc=2 ARGS
+CASE g6-wall PASS rc=2 token=ARGS
+  PRECONDITION ok 31a-sixty: [ $(grep -cP '\tleg=REHEARSAL-QC\t' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-budget/MAPPING.txt) = 60 ]
+----- case 31a: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tm
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:44Z argv=--leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-budget --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    HOLD exclusive 'exclusive acquired 2026-12-03T20:41:39-05:00'
+    G6-WALLS 1 walls in /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R, all listed
+    BUDGET leg REHEARSAL-QC: 60 recorded + 1 requested re-runs > the walls budget 60 (D-8; a STOP for a settler ruling)
+    RESULT wall_rerun rc=2 BUDGET
+CASE 31a PASS rc=2 token=BUDGET
+  PRECONDITION ok 31b-lane-last: [ "$(grep -E '^box-lane: ' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/lane-last.log | tail -1 | cut -c1-17)" = 'box-lane: lane 1 ' ]
+----- case 31b: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i2
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:44Z argv=--leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-31b --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/lane-last.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    HOLD the box-lane log's last hold is 'box-lane: lane 1 acquired 2026-12-03T20:41:44-05:00', not an exclusive hold
+    RESULT wall_rerun rc=2 HOLD
+CASE 31b PASS rc=2 token=HOLD
+  PRECONDITION-FAIL 31b-no-excl: ! grep -q 'exclusive acquired' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/no-excl.log
+----- case 31b-none: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-da
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:45Z argv=--leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-31c --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/no-excl.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    HOLD the box-lane log's last hold is '', not an exclusive hold
+    RESULT wall_rerun rc=2 HOLD
+CASE 31b-none PASS rc=2 token=HOLD
+----- case 31b-env: env BOX_LANE=0 bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hv
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:45Z argv=--leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-31d --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    HOLD BOX_LANE=0: a re-run needs the box-lane --exclusive hold
+    RESULT wall_rerun rc=2 HOLD
+CASE 31b-env PASS rc=2 token=HOLD
+----- case 37-reached: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-reached/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:45Z argv=--leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-reached/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-r --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    HOLD exclusive 'exclusive acquired 2026-12-03T20:41:39-05:00'
+    NOT-A-WALL ACOPP30__default__H0.row has CELL_END: it reached a status
+    RESULT wall_rerun rc=2 NOT-A-WALL
+CASE 37-reached PASS rc=2 token=NOT-A-WALL
+----- case 37-crash: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-crash/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:45Z argv=--leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-crash/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-c --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    HOLD exclusive 'exclusive acquired 2026-12-03T20:41:39-05:00'
+    NOT-A-WALL ACOPP30__default__H0 has no timeout record in /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-crash/PROD-R/runcells2.log (a crash, not a wall)
+    RESULT wall_rerun rc=2 NOT-A-WALL
+CASE 37-crash PASS rc=2 token=NOT-A-WALL
+----- case leg-mismatch: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:46Z argv=--leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-lm --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh 907a8149aec1bc664956530f2e51f3ec5a05d3ee ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    ARGS co-run /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R is leg REHEARSAL-QC, not G6
+    RESULT wall_rerun rc=2 ARGS
+CASE leg-mismatch PASS rc=2 token=ARGS
+----- case 14iii: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh --leg G1-B --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:46Z argv=--leg G1-B --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-14c --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee != 004a8ed42202c43de012fe66b58d9a5d4dc00098, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL}) (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE 14iii PASS rc=2 token=R-SELF
+  PRECONDITION ok 14i-differs: ! cmp -s /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/wall_rerun.sh /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/mirror/legs/wall_rerun.sh
+----- case 14i: bash /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/mirror/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-14 --box-lane-log /home/ghe
+    INSTRUMENT legs/wall_rerun.sh blob eeb337050528cffb889b784519b2ff767801c5a5
+    STAMP host=fedora utc=2026-12-04T01:41:46Z argv=--leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-14 --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF legs/wall_rerun.sh blob eeb337050528cffb889b784519b2ff767801c5a5 != 907a8149aec1bc664956530f2e51f3ec5a05d3ee, the INSTRUMENTS.txt line for leg G6 (legs={G6,REHEARSAL-QC}) (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE 14i PASS rc=2 token=R-SELF
+  PRECONDITION ok 14ii-removed: ! grep -q 'legs/wall_rerun.sh ' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/mirror/INSTRUMENTS.txt
+----- case 14ii: bash /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/mirror/legs/wall_rerun.sh --leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-14b --box-lane-log /home/g
+    INSTRUMENT legs/wall_rerun.sh blob 907a8149aec1bc664956530f2e51f3ec5a05d3ee
+    STAMP host=fedora utc=2026-12-04T01:41:46Z argv=--leg G6 --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-g6/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d12.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-14b --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/box-lane-x.log
+    R-SELF INSTRUMENTS.txt has no blob line for legs/wall_rerun.sh (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE 14ii PASS rc=2 token=R-SELF
+  PRECONDITION ok 29-no-qb: ! grep -q '"QB"' /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/mirror/store/BINARIES.json
+----- case 29: bash /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/mirror/legs/wall_rerun.sh --leg REHEARSAL-QC --corun /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R --diffs /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/d1.txt --rerun-root /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-29 --box-lane-log 
+    HOLD exclusive 'exclusive acquired 2026-12-03T20:41:39-05:00'
+    G6-WALLS 1 walls in /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R, all listed
+    DIFFS 1 (recorded before: 0; budget 60) co-run=/home/ghecht/hvb-data/tmp/qpd-x-i21/run1/co-rqc/PROD-R leg=REHEARSAL-QC run=rq-corpus binary=QB profile=PROD-R wall=300s
+    CORUN-MANIFEST /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-29/CORUN-MANIFEST.PROD-R.json sha256=967ca6c97a3cb71b30cc65370c2c9e266928ce970d2c5d478d3791caeaf8d29a
+    RERUN 1 ACOPP30__default__H0 wall=300s -> /home/ghecht/hvb-data/tmp/qpd-x-i21/run1/rr-29/001-ACOPP30__default__H0-w300
+      I-25 R-SELF legs/runcells_qpd.sh 078aa870bb6783fc541ed7261b647febe9a87233 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-25 BINARIES corpus-lane record for QB: ERR no entry QB in the store BINARIES.json
+      I-25 RESULT runcells_qpd rc=2 BINARIES
+    I-25 refused the re-run of ACOPP30__default__H0 (rc 2)
+    RESULT wall_rerun rc=2 I-25
+CASE 29 PASS rc=2 token=I-25
+REHEARSAL I-21x cases=15 fails=1 real_solves=1 (ACOPP30 H0 re-run, QB corpus, REHEARSAL-QC, exclusive) rc=1

@@ -1,0 +1,9 @@
+box-lane: lane 1 acquired 2026-12-03T10:07:10-05:00
+INSTRUMENT legs/l_build.sh blob 11c13e7e9150ff04fa997da56f80019502823a05 step i19-declare argv QB
+STAMP host=fedora utc=2026-12-03T15:07:10Z box_lane=1 phys=4 5 6 7
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0 checkout=/home/ghecht/Projects/hven-bench/.claude/worktrees/kit-qpd-f5a8437 head=f5a8437ed823276dce699c231a950cca7f028af0
+HVB-CALL hvb.data.builds.build_arm arm=QB hven_sha=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lanes_tree=2282ece2b66d77f5ce0ad656c4fe413fb5f7d41f kit_root=/home/ghecht/Projects/hven-bench/.claude/worktrees/kit-qpd-f5a8437 hven_repo=/home/ghecht/Projects/hven
+BUILT QB lane=i19 /home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/BUILD.json
+RECORD declare	arm=QB	lane=i19	hven_sha=f02e11035d117c17a76fcf4528cff4e2acaa4e6a	base=f02e11035d117c17a76fcf4528cff4e2acaa4e6a	build_id=41e9bd90f0a03ecf	prefix=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/install	lane_path=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell	lane_sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc	lane_src=2282ece2b66d77f5ce0ad656c4fe413fb5f7d41f	lib_closure_sha256=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1	libs=7
+RESULT l_build i19-declare rc=0

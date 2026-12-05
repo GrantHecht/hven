@@ -1,0 +1,31 @@
+{
+ "counts": {
+  "both_walls": 0,
+  "cells": 5,
+  "compared_cells": 5,
+  "differing": 0,
+  "one_side_walls": 0
+ },
+ "format": "hvb-external/1",
+ "inputs": [
+  {
+   "path": "/home/ghecht/hvb-data/rows/2026-12-qpd-x/LANE-NLP5/lane-i19/PROD-R",
+   "run_prov_sha256": "56fbec84ac1f0526a01f3613641230f65d4cf97510f88b0468b0b86dd0c26ac4"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/rows/2026-12-qpd-x/LANE-NLP5/lane-corpus/PROD-R",
+   "run_prov_sha256": "132651cda6ea4de074f5d9e9bc0132789589d6fc60111371ea14c84607e790b6"
+  }
+ ],
+ "rc": 0,
+ "values": {
+  "build_corpus": "3eabb21723212e26",
+  "build_i19": "41e9bd90f0a03ecf",
+  "harness": "/home/ghecht/Projects/hven-bench-qpc",
+  "harness_sha": "e80654847013a53f5d5676b03a495811e2cc2907",
+  "instrument": "legs/nlp5_lane_check.py",
+  "instrument_blob": "a2b3706361e034cac72f9927b2f9eaa1d3cfa7d1",
+  "token": "",
+  "utc": "2026-12-04T07:44:39Z"
+ }
+}

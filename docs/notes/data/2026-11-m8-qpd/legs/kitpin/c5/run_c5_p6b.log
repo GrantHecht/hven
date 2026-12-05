@@ -1,0 +1,124 @@
+RUN-C5 (p6b) run_c5.sh blob 0262837cded21c890d46a974ccc569ee557b1672 kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff HVB_DATA=/home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data corun_nr.py blob ed835913b5fccd4371e1bd7144e35530b9dc5ce2 round sha256 05da4abf0e07cf6ed230ff186254c3642c574c49609d6322f0a10d924c2307f8 utc 2026-12-04T03:39:21Z
+STEP build 2026-12-04T03:39:21Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb build --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: lane 1 acquired 2026-12-03T22:39:21-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:39:21Z argv=build --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+BUILT QB build_id=3eabb21723212e26 lane_sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 closure=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1
+BUILT QP build_id=fccef8dc7de0088a lane_sha256=819dd6622fb644231658b1ac1a81c801514c025ca1d0329d3d69699510078d31 closure=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1
+RESULT build rc=0
+STEP-RC build rc=0 expect=0 ok
+STEP mode 2026-12-04T03:39:21Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb mode --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: lane 1 acquired 2026-12-03T22:39:21-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:39:21Z argv=mode --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+MODE 2 entries, sha256 a33fb0d1c1f3336a7f5d51abed68b08f149d46d70f34c9b60577c825dd4cade1
+RESULT mode rc=0
+STEP-RC mode rc=0 expect=0 ok
+STEP C5S-corun 2026-12-04T03:39:22Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5S /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: lane 1 acquired 2026-12-03T22:39:22-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:39:22Z argv=run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5S /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+UNGOVERNED corpora outside the kit's corpora/
+UNFROZEN round.toml has no FREEZE.json
+CACHE hits=0 of 2 unattempted cells
+SLICE s0001 mode=corun width=4 end=drained attempts=2
+RESULT run rc=5
+STEP-RC C5S-corun rc=5 expect=5 ok
+STEP C5S-excl 2026-12-04T03:39:24Z hold=--exclusive: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5S /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: exclusive acquired 2026-12-03T23:30:07-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:30:07Z argv=run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5S /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+UNGOVERNED corpora outside the kit's corpora/
+UNFROZEN round.toml has no FREEZE.json
+CACHE hits=0 of 0 unattempted cells
+SLICE s0002 mode=exclusive width=1 end=drained attempts=1
+LEG C5S COMPLETE run_verdict=0 audit=0
+CACHE ingest new=2
+RESULT run rc=0
+STEP-RC C5S-excl rc=0 expect=0 ok
+STEP C5H-corun 2026-12-04T04:30:09Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5H /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: lane 0 acquired 2026-12-03T23:30:19-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:30:19Z argv=run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5H /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+UNGOVERNED corpora outside the kit's corpora/
+UNFROZEN round.toml has no FREEZE.json
+CACHE hits=2 of 4 unattempted cells
+SLICE s0001 mode=corun width=4 end=drained attempts=2
+RESULT run rc=5
+STEP-RC C5H-corun rc=5 expect=5 ok
+STEP C5H-excl 2026-12-04T04:30:21Z hold=--exclusive: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5H /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: exclusive acquired 2026-12-03T23:31:50-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:31:50Z argv=run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5H /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+UNGOVERNED corpora outside the kit's corpora/
+UNFROZEN round.toml has no FREEZE.json
+CACHE hits=0 of 0 unattempted cells
+SLICE s0002 mode=exclusive width=1 end=drained attempts=1
+LEG C5H COMPLETE run_verdict=0 audit=0
+CACHE ingest new=1 skipped-wall=1
+RESULT run rc=0
+STEP-RC C5H-excl rc=0 expect=0 ok
+STEP verify-C5S 2026-12-04T04:31:52Z hold=--none: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb verify --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5S /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:31:52Z argv=verify --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5S /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+UNGOVERNED this read is not governed evidence (relaxation ungoverned-kit)
+UNFROZEN the round has no FREEZE.json
+STEP S1 SELF ok
+STEP S2 ROOT ok
+STEP S3 MANIFEST ok
+STEP S4 NAMES ok
+STEP S5 PIN ok
+STEP S6 PROV ok
+STEP S7 PROTO ok
+STEP S8 SCHEMA ok
+STEP S9 PARSE ok
+STEP S10 REL-RES ok
+ERRCOUNT QB C5-REACH rows=1 walled=0 error_outcome=0 void=0 exception=0 harness_error=0
+ERRCOUNT QB C5-WALL rows=1 walled=1 error_outcome=0 void=0 exception=0 harness_error=0
+STEP S11 ERR ok
+STEP S12 REL-CNT ok
+STEP S13 MODE ok
+STEP S14 CLASSIFY ok
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+RESULT verify rc=0
+STEP-RC verify-C5S rc=0 expect=0 ok
+STEP verify-C5H 2026-12-04T04:31:53Z hold=--none: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb verify --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5H /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:31:53Z argv=verify --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --leg C5H /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+UNGOVERNED this read is not governed evidence (relaxation ungoverned-kit)
+UNFROZEN the round has no FREEZE.json
+STEP S1 SELF ok
+STEP S2 ROOT ok
+STEP S3 MANIFEST ok
+STEP S4 NAMES ok
+STEP S5 PIN ok
+STEP S6 PROV ok
+STEP S7 PROTO ok
+STEP S8 SCHEMA ok
+STEP S9 PARSE ok
+STEP S10 REL-RES ok
+ERRCOUNT QB C5-REACH rows=1 walled=0 error_outcome=0 void=0 exception=0 harness_error=0
+ERRCOUNT QB C5-WALL rows=1 walled=1 error_outcome=0 void=0 exception=0 harness_error=0
+ERRCOUNT QP C5-REACH rows=1 walled=0 error_outcome=0 void=0 exception=0 harness_error=0
+ERRCOUNT QP C5-WALL rows=1 walled=1 error_outcome=0 void=0 exception=0 harness_error=0
+STEP S11 ERR ok
+STEP S12 REL-CNT ok
+STEP S13 MODE ok
+STEP S14 CLASSIFY ok
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+RESULT verify rc=0
+STEP-RC verify-C5H rc=0 expect=0 ok
+STEP read-C5-TG 2026-12-04T04:31:53Z hold=--none: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb read --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --condition C5-TG --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/kitpin/c5/res/kit /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:31:53Z argv=read --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --condition C5-TG --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/kitpin/c5/res/kit /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+READ C5-TG test=tail_guard rc=0 grade=LEGACY-RELAXED relaxations=ungoverned-kit written file=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/kitpin/c5/res/kit/C5-TG.verdict.json sha256=c5511302c82b69a03fd2b50b2771d705b6492ff68161e76685fbed15d244bc1d
+RESULT read rc=0
+STEP-RC read-C5-TG rc=0 expect=0 ok
+STEP corun_nr 2026-12-04T04:31:54Z hold=--none: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/corun_nr.py /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora --condition C5-TG --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/kitpin/c5/res/out --kit-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/kitpin/c5/res/kit
+UNGOVERNED corpora read from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora (SELF-CORPORA): rehearsal use only, never a decision input
+FILTER C5-TG test=tail_guard population=paired forced=0 kit_rc=0 filtered_rc=0 byte_equal=1 cache_hits_followed=1 file=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/kitpin/c5/res/out/filtered/C5-TG.verdict.json sha256=c5511302c82b69a03fd2b50b2771d705b6492ff68161e76685fbed15d244bc1d
+RESULT corun_nr rc=0 conditions=1 ncap=0
+STEP-RC corun_nr rc=0 expect=0 ok
+RESULT run_c5 rc=0

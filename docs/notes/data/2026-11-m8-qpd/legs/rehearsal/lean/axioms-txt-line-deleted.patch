@@ -1,0 +1,9 @@
+diff --git a/proofs/lean/axioms.txt b/proofs/lean/axioms.txt
+index 41d75c3..f71a04a 100644
+--- a/proofs/lean/axioms.txt
++++ b/proofs/lean/axioms.txt
+@@ -12,4 +12,3 @@
+ 'QpdProofs.zm_P_decreases' depends on axioms: [propext, Classical.choice, Quot.sound]
+ 'QpdProofs.restart_P_decreases' depends on axioms: [propext, Classical.choice, Quot.sound]
+ 'QpdProofs.zero_motion_stretch_restarts' depends on axioms: [propext, Classical.choice, Quot.sound]
+-'QpdProofs.l1_premise_fails' depends on axioms: [propext, Classical.choice, Quot.sound]

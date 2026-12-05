@@ -1,0 +1,379 @@
+PRECONDITION ok source-sub-run
+PRECONDITION ok profiles
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c0 expect rc=0 got rc=0 PASS -- clean: ACOPP30 H0 I-25 .row vs kit K1 row, 317 compared columns agree, traced 1/0
+    | SAME 1 cells x 317 columns; traced 1 (I-25) / 0 (kit) on every reached row
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c1
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c1
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c1
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c1: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c1
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c1 expect rc=1 got rc=1 FAIL -- a counter changed on the I-25 side (side.qp_minor_iters 482 -> 483)
+    | DIFF ACOPP30/default/m0 counters.qp_minor_iters 483 != 482
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c1k expect rc=1 got rc=1 PASS -- a counter changed on the kit side (counters.qp_minor_iters -> 481)
+    | DIFF ACOPP30/default/m0 counters.qp_minor_iters 482 != 481
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c2
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c2
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c2
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c2: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c2
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c2 expect rc=1 got rc=1 PASS -- a status changed on the I-25 side (optimal -> max_iter)
+    | DIFF ACOPP30/default/m0 status max_iter != optimal
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c2k expect rc=1 got rc=1 PASS -- a status changed on the kit side (status -> max_iter)
+    | DIFF ACOPP30/default/m0 status optimal != max_iter
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c3
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c3
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c3
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c3: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c3
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c3 expect rc=1 got rc=1 PASS -- traced 0 on the I-25 side
+    | TRACED ACOPP30__default__H0.row traced='0' (I-25 always traces: must be 1)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c4 expect rc=1 got rc=1 PASS -- traced 1 on the kit side
+    | TRACED kit QB|ADD1-ACOPP30|cutest/ACOPP30/hven-sqp/default traced='1' (the kit never traces: must be 0)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c5 expect rc=0 got rc=0 PASS -- CONTROL: an excluded column changed on the kit side (wall_s, budget_wall_s, cell_id): still rc 0
+    | SAME 1 cells x 317 columns; traced 1 (I-25) / 0 (kit) on every reached row
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c5b
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c5b
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c5b
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c5b: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c5b
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c5b expect rc=0 got rc=0 PASS -- CONTROL: a `none` key changed on the I-25 side (source_path): still rc 0
+    | SAME 1 cells x 317 columns; traced 1 (I-25) / 0 (kit) on every reached row
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c14 expect rc=0 got rc=0 PASS -- CONTROL: a measure column one ulp off (kkt_stationarity): inside R-MEASURE, rc 0
+    | SAME 1 cells x 317 columns; traced 1 (I-25) / 0 (kit) on every reached row
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14b
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14b
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14b
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14b: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c14b
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c14b expect rc=1 got rc=1 PASS -- a measure column outside the gate (kkt_stationarity 1.05e-09 -> 2.0e-09)
+    | DIFF ACOPP30/default/m0 kkt_stationarity 2.0e-09 != 1.0542642314703699e-09
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6: rows 1 reached 0 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c6 expect rc=1 got rc=1 PASS -- a wall on the I-25 side only (echo-only .row + runcells2 timeout record)
+    | ONE-WALL ACOPP30/default/m0 walled=rows
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=28 compared=20 excluded=8+traced measures=5
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 0 walls 1 errors 0
+CASE c6k expect rc=1 got rc=1 PASS -- a solo-confirmed wall on the kit side only
+    | ONE-WALL ACOPP30/default/m0 walled=kit
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=28 compared=20 excluded=8+traced measures=5
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 0 walls 1 errors 0
+CASE c6u expect rc=2 WALL-UNCONFIRMED got rc=2 WALL-UNCONFIRMED PASS -- an UNCONFIRMED kit wall while the .row reached (row_identity.py:253-256)
+    | WALL-UNCONFIRMED ACOPP30/default/m0: the kit's wall is not confirmed by a solo re-run while the .row reached (row_identity.py:253-256)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=28 compared=20 excluded=8+traced measures=5
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6: rows 1 reached 0 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c6
+R-ERR kit leg K1: rows 1 reached 0 walls 1 errors 0
+CASE c6b expect rc=3 got rc=3 PASS -- walled on both sides: NOT-REACHED, never compared -> compared 0 of 1: rc 3 NONVAC (cannot pass)
+    | NOT-REACHED ACOPP30/default/m0 unconfirmed=kit
+    | NONVAC compared_cells=0 != 1
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c15
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c15
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c15
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c15: rows 1 reached 0 walls 0 errors 1 void 0
+CASE c15 expect rc=1 R-ERR got rc=2 R-ERR FAIL -- R-ERR: threw=1 on the I-25 row (threw maps to none: no compared column would show it)
+    | R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c15: 100% of rows are error rows (1)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 1
+CASE c15k expect rc=1 R-ERR got rc=1 R-ERR PASS -- R-ERR: the kit cell is a solver exception (manifest exception_cells)
+    | R-ERR kit: QB|ADD1-ACOPP30|cutest/ACOPP30/hven-sqp/default: EXCEPTION (outcome optimal, status optimal)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c16
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c16
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c16
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c16: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c16
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c16 expect rc=2 STATS-NULL got rc=2 STATS-NULL PASS -- STATS-NULL: an empty compared value on the I-25 row (side.soc_steps=)
+    | STATS-NULL ACOPP30__default__H0.row carries no value for side.soc_steps (source of counters.soc_steps): absent is never 0
+CASE c7 expect rc=2 COUNT got rc=2 COUNT PASS -- duplicate row: a stray second .row of the same cell (AAA_dup.row, a counter changed)
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c7: .row set != task set (missing [], extra ['AAA_dup'])
+CASE c7t expect rc=2 COUNT got rc=2 COUNT PASS -- duplicate row: the task listed twice in tasks.tsv
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c7t: a task listed twice in tasks.tsv
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c7k expect rc=2 COUNT got rc=2 COUNT PASS -- duplicate row on the kit side (a second planned cell of the same key)
+    | COUNT kit leg K1: planned cell QB|ADD1-ACOPP30|cutest/ACOPP30/hven-sqp/default is not one of the 1 expected cells (arm QB, problem ACOPP30, a second cell)
+CASE c8 expect rc=2 COUNT got rc=2 COUNT PASS -- missing row: the .row deleted
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c8: .row set != task set (missing ['ACOPP30__default__H0'], extra [])
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c8k expect rc=2 COUNT got rc=2 COUNT PASS -- missing row on the kit side (no planned cell)
+    | COUNT kit leg K1: plans [], expected ['ACOPP30']
+CASE c9 expect rc=2 COUNT got rc=2 COUNT PASS -- label not the census label: the I-25 task and echo at sqp-qn (census: default)
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c9: tasks.tsv ['ACOPP30__sqp-qn__H0'] is not exactly the 1 roster lines of legs/rehearsal/i25x/tasks_rehearsal_qc.tsv at H0 (labels at their census labels)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c9k expect rc=2 COUNT got rc=2 COUNT PASS -- label not the census label on the kit side (base and full label sqp-qn)
+    | COUNT kit leg K1: QB|ADD1-ACOPP30|cutest/ACOPP30/hven-sqp/default: (base, label, member, facts) = ('sqp-qn', 'sqp-qn', 'm0', '-1') != expected ('default', 'default', 'm0', '-1')
+CASE c9b expect rc=2 COUNT got rc=2 COUNT PASS -- label not the census label on BOTH sides (sqp-qn): still refused
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c9: tasks.tsv ['ACOPP30__sqp-qn__H0'] is not exactly the 1 roster lines of legs/rehearsal/i25x/tasks_rehearsal_qc.tsv at H0 (labels at their census labels)
+CASE c10 expect rc=2 COUNT got rc=2 COUNT PASS -- wrong member: RUN.prov members=x101 (the profile's I-25 member is H0)
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c10: RUN.prov members='x101', not H0
+CASE c10t expect rc=2 COUNT got rc=2 COUNT PASS -- wrong member: the task named __x101
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c10t: tasks.tsv ['ACOPP30__default__x101'] is not exactly the 1 roster lines of legs/rehearsal/i25x/tasks_rehearsal_qc.tsv at H0 (labels at their census labels)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c10k expect rc=2 COUNT got rc=2 COUNT PASS -- wrong member on the kit side (member x101)
+    | COUNT kit leg K1: QB|ADD1-ACOPP30|cutest/ACOPP30/hven-sqp/default: (base, label, member, facts) = ('default', 'default', 'x101', '-1') != expected ('default', 'default', 'm0', '-1')
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c10f expect rc=2 COUNT got rc=2 COUNT PASS -- kit cell planned at another budget_facts (250000; roster -1)
+    | COUNT kit leg K1: QB|ADD1-ACOPP30|cutest/ACOPP30/hven-sqp/default: (base, label, member, facts) = ('default', 'default', 'm0', '250000') != expected ('default', 'default', 'm0', '-1')
+CASE c10x expect rc=2 COUNT got rc=2 COUNT PASS -- tasks.tsv not the roster (budget_facts 250000 in the task line; the row unchanged)
+    | COUNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c10x: tasks.tsv ['ACOPP30__default__H0'] is not exactly the 1 roster lines of legs/rehearsal/i25x/tasks_rehearsal_qc.tsv at H0 (labels at their census labels)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c11 expect rc=2 BINARY got rc=2 BINARY PASS -- different build: the kit manifest's arms.QB lane_sha256 is another binary's
+    | BINARY not the same binary: I-25 RUN.prov vs kit leg K1 MANIFEST arms.QB: lane_sha256 '0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4' != '0000000000000000000000000000000000000000000000000000000000000000'
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c0
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c11h expect rc=2 BINARY got rc=2 BINARY PASS -- different build: the kit manifest's arms.QB hven_sha differs
+    | BINARY not the same binary: I-25 RUN.prov vs kit leg K1 MANIFEST arms.QB: hven_sha 'f02e11035d117c17a76fcf4528cff4e2acaa4e6a' != '1111111111111111111111111111111111111111'
+CASE c11b expect rc=2 BINARY got rc=2 BINARY PASS -- different build: the I-25 RUN.prov build_id = the i19 build 41e9bd90
+    | BINARY /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c11b: RUN.prov build_id='41e9bd90f0a03ecf', not QB's corpus-lane build 3eabb21723212e26
+CASE c11c expect rc=2 BINARY got rc=2 BINARY PASS -- different build: the I-25 RUN.prov binary_sha256 does not re-hash
+    | BINARY /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c11c: /home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell does not hash to RUN.prov binary_sha256
+PRECONDITION ok rowmap-w-edited
+PRECONDITION ok rowmap-r-edited
+PRECONDITION ok instr-r-repointed
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+CASE c12 expect rc=2 ROW-MAP got rc=2 ROW-MAP PASS -- ROW-MAP edited (threw -> counters.soc_steps, side.soc_steps -> none: still a bijection) on an input whose side.soc_steps differs: the pin refuses
+    | ROW-MAP pin: legs/ROW-MAP.txt blob 7453a0e6066714abd07efd1714d87efa4b3f72c5 != 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3, the INSTRUMENTS.txt line for leg RUNNER-NLP5 (legs={RUNNER-NLP5,G6,STAB})
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+CASE c12r expect rc=2 ROW-MAP got rc=2 ROW-MAP PASS -- ROW-MAP edited (counters.soc_steps left with no source) AND its pin re-pointed: the bijection rule refuses
+    | ROW-MAP legs/ROW-MAP.txt: compared column counters.soc_steps has 0 source keys
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c12in
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c12c expect rc=1 got rc=1 PASS -- control: the committed ROW-MAP on the same input: rc 1 DIFF counters.soc_steps
+    | DIFF ACOPP30/default/m0 counters.soc_steps 1 != 0
+CASE c17 expect rc=2 R-PROV got rc=2 R-PROV PASS -- unreadable input: the sub-run directory does not exist
+    | R-PROV I-25 sub-run /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/absent does not exist
+CASE c17b expect rc=2 R-PROV got rc=2 R-PROV PASS -- unreadable input: RUN.prov not key=value
+    | R-PROV /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c17b/RUN.prov:2: 'no-equals-line' is not key=value
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c17c
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c17c
+CASE c17c expect rc=2 got rc=2 PARSE PASS -- unreadable input: the .row is not a cell block
+    | PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c17c/ACOPP30__default__H0.row: not ASCII text
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c18
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c18
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+CASE c18 expect rc=2 STALE got rc=2 STALE PASS -- STALE: the .row changes on disk after it was read (injected at the kit seam)
+    | STALE an input changed while it was read (the kit leg's MANIFEST.json, or the I-25 sub-run)
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c19in
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c19in
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+CASE c19 expect rc=2 R-MEASURE got rc=2 R-MEASURE PASS -- R-MEASURE: the harness measure key set made to include side.qp_minor_iters (a kit counter compared exactly): refused
+    | R-MEASURE the harness measure keys map to ['counters.eqb_inconsistent_gap', 'counters.eqb_max_gap', 'counters.qp_minor_iters', 'counters.sqp_complementarity', 'counters.sqp_feasibility', 'counters.sqp_kkt_residual', 'counters.sqp_
+STEP R-SCHEMA /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c19in
+STEP PARSE /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c19in
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442 cells=1 reached=1 governed=0
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg K1 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c19in
+R-ERR /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c19in: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/tmp/runner-x/reh1/fx/c19in
+R-ERR kit leg K1: rows 1 reached 1 walls 0 errors 0
+CASE c19c expect rc=1 got rc=1 PASS -- control: the same input with the true key set: rc 1 DIFF (482.0000001 != 482)
+    | DIFF ACOPP30/default/m0 counters.qp_minor_iters 482.0000001 != 482
+Traceback (most recent call last):
+  File "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/runner_nlp5/rehearse_runner_nlp5.py", line 659, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/runner_nlp5/rehearse_runner_nlp5.py", line 458, in main
+    m = mutated("nopin", [('    values["rowmap_blob"] = rowmap_pin()\n', '    values["rowmap_blob"] = qc.git_blob(str(ROWMAP))\n')])
+  File "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/runner_nlp5/rehearse_runner_nlp5.py", line 193, in mutated
+    spec.loader.exec_module(m)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^
+  File "<frozen importlib._bootstrap_external>", line 1023, in exec_module
+  File "<frozen importlib._bootstrap>", line 488, in _call_with_frames_removed
+  File "/home/ghecht/hvb-data/tmp/runner-x/reh1/_mut/runner_nlp5_check_nopin.py", line 110, in <module>
+    @dataclasses.dataclass(frozen=True)
+     ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "/home/ghecht/miniconda3/lib/python3.13/dataclasses.py", line 1295, in wrap
+    return _process_class(cls, init, repr, eq, order, unsafe_hash,
+                          frozen, match_args, kw_only, slots,
+                          weakref_slot)
+  File "/home/ghecht/miniconda3/lib/python3.13/dataclasses.py", line 997, in _process_class
+    and _is_type(type, cls, dataclasses, dataclasses.KW_ONLY,
+        ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                 _is_kw_only))):
+                 ^^^^^^^^^^^^
+  File "/home/ghecht/miniconda3/lib/python3.13/dataclasses.py", line 757, in _is_type
+    ns = sys.modules.get(cls.__module__).__dict__
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'NoneType' object has no attribute '__dict__'. Did you mean: '__dir__'?

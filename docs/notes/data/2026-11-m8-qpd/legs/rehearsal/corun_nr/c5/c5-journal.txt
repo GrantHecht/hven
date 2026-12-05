@@ -1,0 +1,16 @@
+# c5 journal extract, 2026-12-04T00:55:19Z; store /home/ghecht/hvb-data/stores/2026-12-qpd-c5
+# C5S cells.jsonl sha256 87398d6f4f1c686181387b36487c8a4557216e4886ca2129a7144fd1c37da89c MANIFEST.json sha256 43ea55d5ae741c1cf29762f0c09b5df7fc7542b337ce149f23652209d15a3572
+# C5H cells.jsonl sha256 561eb5d1c28e6df7e8de0a0fff9fbbfe8d06889bdb459a233235d332a2dbe9d1 MANIFEST.json sha256 1dde69f0de2c595515919281869a2578e3e309258b40c58a89c8a88601f78745
+C5S SLICE s0001 mode=corun box_lane=0
+C5S ATTEMPT QB|C5-REACH|cutest/BT7/hven-sqp/default phase=pool verdict=ok flag=None final=True
+C5S ATTEMPT QB|C5-WALL|cutest/LAKES/hven-sqp/default phase=pool verdict=wall flag=corun-ended-on-wall final=False
+C5S SLICE s0002 mode=exclusive box_lane=all
+C5S ATTEMPT QB|C5-WALL|cutest/LAKES/hven-sqp/default phase=exclusive verdict=wall flag=None final=True
+C5H SLICE s0001 mode=corun box_lane=0
+C5H CACHED QB|C5-REACH|cutest/BT7/hven-sqp/default source=2026-12-qpd-c5/C5S/QB|C5-REACH|cutest/BT7/hven-sqp/default final=True
+C5H CACHED QB|C5-WALL|cutest/LAKES/hven-sqp/default source=2026-12-qpd-c5/C5S/QB|C5-WALL|cutest/LAKES/hven-sqp/default final=True
+C5H ATTEMPT QP|C5-REACH|cutest/BT7/hven-sqp/default phase=pool verdict=ok flag=None final=True
+C5H ATTEMPT QP|C5-WALL|cutest/LAKES/hven-sqp/default phase=pool verdict=wall flag=corun-ended-on-wall final=False
+C5H SLICE s0002 mode=exclusive box_lane=all
+C5H ATTEMPT QP|C5-WALL|cutest/LAKES/hven-sqp/default phase=exclusive verdict=wall flag=None final=True
+# BINARIES QB=3eabb21723212e26 QP=fccef8dc7de0088a

@@ -1,0 +1,137 @@
+{
+ "arm": "QPC-C1",
+ "freeze": "FREEZE-TRAIN.json",
+ "corpora": [
+  "TRAIN-238",
+  "CAP-238-1",
+  "CAP-238-01"
+ ],
+ "members": 6,
+ "exclusion": false,
+ "excluded": [],
+ "partial_not_excluded": [],
+ "slack": 0.5,
+ "families": {
+  "cap01-q": {
+   "cells": 119,
+   "strict": {
+    "sum_p_H": 100.83333333333333,
+    "sum_p_R": 100.83333333333333,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 101.16666666666667,
+    "sum_p_R": 101.16666666666667,
+    "margin": 0.5,
+    "pass": true
+   }
+  },
+  "cap01-x": {
+   "cells": 119,
+   "strict": {
+    "sum_p_H": 100.83333333333333,
+    "sum_p_R": 100.83333333333333,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 100.83333333333333,
+    "sum_p_R": 100.83333333333333,
+    "margin": 0.5,
+    "pass": true
+   }
+  },
+  "cap1-q": {
+   "cells": 119,
+   "strict": {
+    "sum_p_H": 101.66666666666667,
+    "sum_p_R": 101.66666666666667,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 102.66666666666667,
+    "sum_p_R": 102.66666666666667,
+    "margin": 0.5,
+    "pass": true
+   }
+  },
+  "cap1-x": {
+   "cells": 119,
+   "strict": {
+    "sum_p_H": 100.33333333333333,
+    "sum_p_R": 100.33333333333333,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 100.33333333333333,
+    "sum_p_R": 100.33333333333333,
+    "margin": 0.5,
+    "pass": true
+   }
+  },
+  "hs-q": {
+   "cells": 22,
+   "strict": {
+    "sum_p_H": 22.0,
+    "sum_p_R": 22.0,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 22.0,
+    "sum_p_R": 22.0,
+    "margin": 0.5,
+    "pass": true
+   }
+  },
+  "hs-x": {
+   "cells": 22,
+   "strict": {
+    "sum_p_H": 22.0,
+    "sum_p_R": 22.0,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 22.0,
+    "sum_p_R": 22.0,
+    "margin": 0.5,
+    "pass": true
+   }
+  },
+  "sd-q": {
+   "cells": 97,
+   "strict": {
+    "sum_p_H": 80.0,
+    "sum_p_R": 80.0,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 81.16666666666667,
+    "sum_p_R": 81.16666666666667,
+    "margin": 0.5,
+    "pass": true
+   }
+  },
+  "sd-x": {
+   "cells": 97,
+   "strict": {
+    "sum_p_H": 79.5,
+    "sum_p_R": 79.5,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 79.5,
+    "sum_p_R": 79.5,
+    "margin": 0.5,
+    "pass": true
+   }
+  }
+ },
+ "all_pass": true
+}

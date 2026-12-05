@@ -1,0 +1,52 @@
+box-lane: lane 0 acquired 2026-12-03T23:45:23-05:00
+PREFLIGHT-REAL (KIT RE-PIN, after FREEZE.json) 2026-12-04T04:45:23Z head=9e52b43bf8daa9029377d69e29a4b269541ccb60 FREEZE.json=present
+== H5 rc=0 | SUMMARY leg H5 failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== ER rc=0 | SUMMARY leg ER failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== ERN rc=0 | SUMMARY leg ERN failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== ERT rc=0 | SUMMARY leg ERT failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== ERP rc=0 | SUMMARY leg ERP failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== CERT-QB rc=0 | SUMMARY leg CERT-QB failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== EA rc=0 | SUMMARY leg EA failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== EAN rc=0 | SUMMARY leg EAN failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== EAT rc=0 | SUMMARY leg EAT failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== PILOT rc=0 | SUMMARY leg PILOT failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== CERT rc=0 | SUMMARY leg CERT failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== G6 rc=2 | SUMMARY leg G6 failing checks: 0 refusals: 1 | RESULT preflight rc=2 RUNNER
+     REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+== NUL rc=2 | SUMMARY leg NUL failing checks: 3 refusals: 1 | RESULT preflight rc=2 RUNNER
+     FAIL PLAN leg NUL: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+== STAB rc=2 | SUMMARY leg STAB failing checks: 3 refusals: 1 | RESULT preflight rc=2 RUNNER
+     FAIL PLAN leg STAB: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+     REFUSE RUNNER hvb read RUNNER-NLP5 rc 2: MANIFEST-MISSING condition RUNNER-NLP5: artifact leg H5R: no MANIFEST.json at /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5R (not ingested)
+== COMP-QP rc=1 | SUMMARY leg COMP-QP failing checks: 3 refusals: 0 | RESULT preflight rc=1
+     FAIL PLAN leg COMP-QP: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+== COMP-A rc=1 | SUMMARY leg COMP-A failing checks: 3 refusals: 0 | RESULT preflight rc=1
+     FAIL PLAN leg COMP-A: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+== COMP-B rc=1 | SUMMARY leg COMP-B failing checks: 3 refusals: 0 | RESULT preflight rc=1
+     FAIL PLAN leg COMP-B: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+== COMP-C rc=1 | SUMMARY leg COMP-C failing checks: 3 refusals: 0 | RESULT preflight rc=1
+     FAIL PLAN leg COMP-C: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+== COMP-D rc=1 | SUMMARY leg COMP-D failing checks: 3 refusals: 0 | RESULT preflight rc=1
+     FAIL PLAN leg COMP-D: Refusal PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+     FAIL DECODED decoded tree: '' (no plan: nothing verified) (manifest must hash to e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7)
+     FAIL HOLDOUT no planned name to check (the leg did not plan)
+== N0-QP rc=0 | SUMMARY leg N0-QP failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== N0-A rc=0 | SUMMARY leg N0-A failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== N0-B rc=0 | SUMMARY leg N0-B failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== N0-C rc=0 | SUMMARY leg N0-C failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== N0-D rc=0 | SUMMARY leg N0-D failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== H5R rc=0 | SUMMARY leg H5R failing checks: 0 refusals: 0 | RESULT preflight rc=0
+== LANE-NLP5 rc=0 | SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0 | RESULT preflight rc=0

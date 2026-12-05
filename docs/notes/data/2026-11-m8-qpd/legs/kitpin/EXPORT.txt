@@ -1,0 +1,24 @@
+# Kit export for the QPD-x kit re-pin (DECLARATION-QPD-EXEC-KITPIN.md), made 2026-12-03 by the procedure of kit-p5-qpd-f5a8437
+# (INSTRUMENTS.txt KIT line: "git archive of hvb corpora lanes sets pyproject.toml", KIT-TREE file, read-only).
+#
+# source   hven-bench commit 1a1a0c1a93ec57d5a2fed7f5a782cc43cd5f291b (branch kit-p6b, PR #3; worktree tree clean, `git status --porcelain` empty)
+#          no tag was created: the re-pin brief forbids modifying hven-bench; the commit sha + KIT-TREE are the identity.
+# export   $HVB_DATA/kits/kit-p6b-qpd-1a1a0c1   (HVB_DATA=/home/ghecht/hvb-data)
+# commands mkdir $D
+#          git -C hven-bench archive 1a1a0c1a93ec57d5a2fed7f5a782cc43cd5f291b hvb corpora lanes sets pyproject.toml | tar -x -C $D
+#          KIT-TREE = git mktree over "040000 tree <git rev-parse 1a1a0c1:<d>>\t<d>" for d in hvb lanes corpora sets
+#                   = d87a6d8c6f959705499cfb10b36c21ab3fb267ff  -> $D/KIT-TREE (one line)
+#          chmod -R a-w $D        (files 0444, directories 0555; `find $D -perm /222` = 0 entries)
+# verify   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=$D $HVB_DATA/venvs/kit-p5/bin/python -c 'hvb.guard.self.kit_identity(Path($D))'
+#          -> KitIdentity(version='1.0.0', tree='d87a6d8c6f959705499cfb10b36c21ab3fb267ff', dirty=False)  (export hashed from its files)
+#          same call on $HVB_DATA/kits/kit-p5-qpd-f5a8437 -> tree d9b0267372d66188afd34e3b02fda32a05268474 (kept in place, unchanged)
+# manifest 249 files; listing = `find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum` run in the export root
+#          kit-p6b-export.sha256sum  sha256 e277cd89aaa65c5254955c87c571fb8bc4303fee5ba9fc445ab0b07850768c87 (the export's manifest sha)
+#          kit-p5-export.sha256sum   sha256 ea8684680ab97cb2c83918fd6f3dafd33eb0cff9ecd1ed06cdc7b1af45ae6588 (the old export, same listing
+#          command; no manifest was recorded for it at its own export, this one is taken now for comparison)
+#          `diff -rq` of the two exports: exactly hvb/config/check.py, hvb/config/model.py, hvb/guard/mode.py, hvb/run/leg.py,
+#          hvb/run/plan.py and KIT-TREE differ; no file added or removed.
+# interp   pyproject.toml cmp-identical between the two exports -> the INTERPRETER PIN $HVB_DATA/venvs/kit-p5 stands;
+#          live `pip freeze | sha256sum` = 794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4 (= the pinned freeze).
+# diff     kit-diff-stat.txt (git diff --stat f5a8437 1a1a0c1, whole repo), kit-log.txt (the 15 commits),
+#          kit-diff-exported.patch (git diff f5a8437 1a1a0c1 -- hvb pyproject.toml lanes corpora sets: the exported part only).

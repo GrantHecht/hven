@@ -1,0 +1,27 @@
+default HS17 optimal stat 3.46e-13 comp 6.66e-15 own 1.42e-12 swept 1 max 1.37e-12
+default MISTAKE optimal stat 8.01e-13 comp 4.53e-08 own 8.08e-13 swept 1 max 8.09e-15
+default_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x HS17 optimal stat 3.46e-13 comp 6.66e-15 own 1.42e-12 swept 1 max 1.37e-12
+default_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x S365 optimal stat 5.85e-11 comp 1.3e-21 own 4.23e-17 swept 2 max 4.6e-11
+default_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x HS17 optimal stat 3.46e-13 comp 6.66e-15 own 1.42e-12 swept 1 max 1.37e-12
+default_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x S365 optimal stat 5.85e-11 comp 1.3e-21 own 4.23e-17 swept 2 max 4.6e-11
+default_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x HS17 optimal stat 3.46e-13 comp 6.66e-15 own 1.42e-12 swept 1 max 1.37e-12
+default_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x S365 optimal stat 5.85e-11 comp 1.3e-21 own 4.23e-17 swept 2 max 4.6e-11
+default_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x HS17 optimal stat 3.46e-13 comp 6.66e-15 own 1.42e-12 swept 1 max 1.37e-12
+default_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x S365 optimal stat 2.19e-31 comp 5.44e-44 own 3.18e-31 swept 1 max 2.69e-31
+default_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x S365 optimal stat 5.85e-11 comp 1.3e-21 own 4.23e-17 swept 2 max 4.6e-11
+sqp-qn HS17 optimal stat 4.44e-16 comp 1.69e-24 own 4.44e-16 swept 1 max 1.59e-21
+sqp-qn MISTAKE optimal stat 5.12e-08 comp 7.12e-13 own 5.12e-08 swept 1 max 2.88e-10
+sqp-qn_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x0 HS17 optimal stat 4.44e-16 comp 1.69e-24 own 4.44e-16 swept 1 max 1.59e-21
+sqp-qn_ens_member_x1_x0_perturb_rel_3.552713678800501e-15_x0 MISTAKE optimal stat 5.12e-08 comp 7.12e-13 own 5.12e-08 swept 1 max 2.88e-10
+sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0 DEMBO7 optimal stat 3.39e-10 comp 4.61e-11 own 3.39e-10 swept 1 max 2.3e-11
+sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0 HS17 optimal stat 4.44e-16 comp 1.69e-24 own 4.44e-16 swept 1 max 1.59e-21
+sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0 MISTAKE optimal stat 5.12e-08 comp 7.12e-13 own 5.12e-08 swept 1 max 2.88e-10
+sqp-qn_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0 HS17 optimal stat 4.44e-16 comp 1.69e-24 own 4.44e-16 swept 1 max 1.59e-21
+sqp-qn_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0 MISTAKE optimal stat 5.12e-08 comp 7.12e-13 own 5.12e-08 swept 1 max 2.88e-10
+sqp-qn_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0 S365 optimal stat 1.18e-16 comp 4.24e-50 own 1.19e-16 swept 2 max 2.91e-17
+sqp-qn_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x0 HS17 optimal stat 4.44e-16 comp 1.69e-24 own 4.44e-16 swept 1 max 1.59e-21
+sqp-qn_ens_member_x4_x0_perturb_rel_3.552713678800501e-15_x0 MISTAKE optimal stat 5.12e-08 comp 7.12e-13 own 5.12e-08 swept 1 max 2.88e-10
+sqp-qn_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x0 HS17 optimal stat 4.44e-16 comp 1.69e-24 own 4.44e-16 swept 1 max 1.59e-21
+sqp-qn_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x0 MISTAKE optimal stat 5.12e-08 comp 7.12e-13 own 5.12e-08 swept 1 max 2.88e-10
+sqp-qn_ens_member_x5_x0_perturb_rel_3.552713678800501e-15_x0 S365 optimal stat 2.63e-16 comp 2.18e-46 own 2.93e-16 swept 2 max 1.67e-14
+# NaN-on-base optimal rows: 26; above 1e-6 at the exported duals: 0

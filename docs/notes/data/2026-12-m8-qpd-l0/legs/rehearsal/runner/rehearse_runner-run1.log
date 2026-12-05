@@ -1,0 +1,26 @@
+RUN1 L0 (C807 L0-10..L0-14) 2026-12-04T13:59:50Z head=b4919342b9f83a0b77de27290a06c42df8d4263e (working tree, uncommitted C807 edits) kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff round.toml blob f725eef838bb8d21196d94a2af7da24902956838 run_l0.sh blob d96b0eb6147d3a43c8adb7958b4201dd48dd5922 ready_check blob 3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7 driver blob 186779e689c13f3b1ca3a86a2cf5381ccf207c47 stub blob b39eaf095b7e9cf73cde5dfc2238d2d71baf3425 INSTRUMENTS.txt blob 9d2e111533f09fbdc92f10d9205202d21632a2fb; scratch /home/ghecht/hvb-data/tmp/qpd-l0/runner-reh-run1; under box-lane lane hold; box-lane and (A-1 cases) git fetch/rev-parse/diff stubbed. Synthetic, never evidence.
+box-lane: lane 0 acquired 2026-12-04T08:59:50-05:00
+CASE a1-fetch PASS -- rc=1 state=FAILED record=(1, False, {'diff': None, 'fetch': 1, 'rev_parse': None}, [], 'EA') [RESULT run_l0 rc=1 A-1 EA: git fetch origin m8 rc=1 2026-12-04T13:59:50Z]
+CASE a1-revparse PASS -- rc=1 state=FAILED record=(1, False, {'diff': None, 'fetch': 0, 'rev_parse': 128}, [], 'EA') [RESULT run_l0 rc=1 A-1 EA: git rev-parse origin/m8 rc=128 2026-12-04T13:59:50Z]
+CASE a1-diff PASS -- rc=1 state=FAILED record=(1, False, {'diff': 128, 'fetch': 0, 'rev_parse': 0}, [], 'EA') [RESULT run_l0 rc=1 A-1 EA: git diff rc=128 2026-12-04T13:59:50Z]
+CASE a1-forb PASS -- rc=1 record=(1, False, ['CLAUDE.md', 'src/foo.cpp'], True)
+CASE a1-ok PASS -- rc=0 CHECK_A1 fails=[] a1_legs_checked=4 ['f8e95b617a27', 'f8e95b617a27', 'f8e95b617a27', 'f8e95b617a27']
+CASE disc-excl PASS -- rc=0 slices=tier=corun,tier=exclusive, [PLAN-DISCOVERY CERT-QB: a zero-attempt first slice (rc 5); tiers recomputed from the plan: 0 2]
+CASE disc-zero PASS -- rc=1 state=FAILED [RESULT run_l0 rc=1 CERT: a co-run slice started no attempt with 2 co-run uid(s) pending 2026-12-04T13:59:50Z]
+CASE disc-noplan PASS -- rc=1 [RESULT run_l0 rc=1 CERT: the first slice wrote no plan 2026-12-04T13:59:50Z]
+CASE disc-ea PASS -- rc=1 [RESULT run_l0 rc=1 EA: a zero-attempt first slice (a plan-discovery slice is allowed for the certificate legs only, C807]
+CASE failed PASS -- rc continue=1 fresh=1 noid=2 badid=1 clear=0; state after clear=CERT-QB; [CLEAR-FAILED ruling=T-REH-1 prior=CERT-QB failed: utc=2026-12-04T13:59:50Z reason=CERT: a co-run slice started no attemp]
+CASE proj-fail PASS -- rc=1 state=FAILED FIRST-EXCL absent, PROJECTION-PENDING='CERT /home/ghecht/hvb-data/tmp/qpd-l0/ru...' [RESULT run_l0 rc=1 projection report failed (rc=1, /home/ghecht/hvb-data/tmp/qpd-l0/runner-reh-run1/proj/run/projection.out) for the first e]
+CASE proj-resume PASS -- clear rc=0; resume rc=0 state=PAUSED-FOR-PROJECTION stub calls=2 (the pending hold reported before any new slice) [PROJECTION exclusive cells attempted=1 completed=1 walled=0]
+CASE proj-next PASS -- rc=0 LEG CERT COMPLETE, one pause in all
+CASE ready-ok PASS -- identity+full on the good source, identity on legs_complete=3: rc 0 (config f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc pin 3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7)
+CASE ready-counts PASS -- rc=1 state=FAILED [VERIFY FAIL counts.legs_complete=3 != 4]
+CASE ready-blob PASS -- rc=1 state=FAILED [VERIFY FAIL values.checker_blob '1111111111111111111111111111111111111111' != pinned 3fd8b7a5249427f886c0cbf7e4e81d873db]
+CASE decide-l2 PASS -- rc=0 OUTCOME SHIP-CAP row=L2
+CASE decide-l1 PASS -- rc=0 OUTCOME STOP READY row=L1
+CASE decide-l3 PASS -- rc=0 OUTCOME NOTHING row=L3
+CASE decide-mismatch PASS -- rc=1 RESULT run_l0 rc=1 decide output: row L2 with DECISION 'NOTHING' is not one of L1/STOP <id>, L2/SHIP-CAP, L3/N
+CASE decide-two PASS -- rc=1 RESULT run_l0 rc=1 decide output: 1 ROW line(s) and 2 DECISION line(s) (want exactly one each) 2026-12-04T13:5
+CASE decide-oldform PASS -- rc=1 RESULT run_l0 rc=1 decide output: 0 ROW line(s) and 0 DECISION line(s) (want exactly one each) 2026-12-04T13:5
+RESULT rehearse_runner rc=0 cases=22 pass=22 (synthetic, never evidence)
+EXIT rc=0

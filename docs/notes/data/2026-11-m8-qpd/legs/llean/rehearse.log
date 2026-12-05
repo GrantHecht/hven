@@ -1,0 +1,81 @@
+box-lane: lane 1 acquired 2026-12-03T08:03:04-05:00
+=== CASE sorry
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:03:16Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/sorry sha=362c5231a6f0a50f950d9c0e629fc2a15c8aeb06
+AT 362c5231a6f0a50f950d9c0e629fc2a15c8aeb06 (proofs/lean clean)
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+SORRY 1 token(s):
+  /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/sorry/proofs/lean/QpdProofs/Termination.lean:381:theorem qpd_rehearsal_sorry : (1 : Nat) = 1 := by sorry
+AXIOMS equal: 15 theorems, each [propext, Classical.choice, Quot.sound]
+RESULT rc=1 SORRY
+CASE sorry rc=1
+=== CASE axtxt
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:03:46Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/axtxt sha=4db45f53f393310e18d697b1da5c52df893a798d
+AT 4db45f53f393310e18d697b1da5c52df893a798d (proofs/lean clean)
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+AXIOMS committed axioms.txt: 15 lines, 14 conforming, 14 distinct (15 each required)
+AXIOMS output differs from the committed axioms.txt:
+  15c15
+  < 'QpdProofs.l1_premise_fails' depends on axioms: [propext, Classical.choice]
+  ---
+  > 'QpdProofs.l1_premise_fails' depends on axioms: [propext, Classical.choice, Quot.sound]
+RESULT rc=1 AXIOMS AXIOMS
+CASE axtxt rc=1
+=== CASE axtxt2
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:04:16Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/axtxt2 sha=8f79bc93502ca112e1314763263eec9ccdf2d682
+AT 8f79bc93502ca112e1314763263eec9ccdf2d682 (proofs/lean clean)
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+AXIOMS committed axioms.txt: 14 lines, 14 conforming, 14 distinct (15 each required)
+AXIOMS output differs from the committed axioms.txt:
+  14a15
+  > 'QpdProofs.l1_premise_fails' depends on axioms: [propext, Classical.choice, Quot.sound]
+RESULT rc=1 AXIOMS AXIOMS
+CASE axtxt2 rc=1
+=== CASE typeerr
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:04:45Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/typeerr sha=d6959a5e267bbd72c87c9b997c57fbee3a488ee1
+AT d6959a5e267bbd72c87c9b997c57fbee3a488ee1 (proofs/lean clean)
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+BUILD lake build rc 1 (log /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/typeerr.json.lake-build.log)
+AXIOMS not evaluated (lake build failed)
+RESULT rc=1 BUILD
+CASE typeerr rc=1
+=== CASE notc
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:05:11Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/notc sha=1e762991e530495f8f5e8bca25a627b4af1c50dc
+AT 1e762991e530495f8f5e8bca25a627b4af1c50dc (proofs/lean clean)
+TOOLCHAIN no lake/elan (looked for /nonexistent-elan/bin/lake, /nonexistent-elan/bin/elan)
+RESULT rc=2 TOOLCHAIN
+CASE notc rc=2
+=== CASE tcver
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:05:22Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/tcver sha=ce9dbcd586ffaf5b6f8e97a98331b9dd516291bc
+AT ce9dbcd586ffaf5b6f8e97a98331b9dd516291bc (proofs/lean clean)
+TOOLCHAIN toolchain leanprover/lean4:v4.99.0 is not installed (elan toolchain list)
+RESULT rc=2 TOOLCHAIN
+CASE tcver rc=2
+=== CASE notc
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:05:22Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/notc sha=0123456789abcdef0123456789abcdef01234567
+SHA --sha 0123456789abcdef0123456789abcdef01234567 does not resolve in /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/notc
+RESULT rc=2 SHA
+CASE notc rc=2
+=== CASE rself
+INSTRUMENT legs/lean_check.sh blob 1ceabc5b09d2d399d4a0e1e807b0ad6c8d87d919
+STAMP host=fedora utc=2026-12-03T13:05:22Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/notc sha=HEAD
+R-SELF blob 1ceabc5b09d2d399d4a0e1e807b0ad6c8d87d919 != INSTRUMENTS.txt 653e027fb7f0c067c8baeda3429f5702fd88ff14
+RESULT rc=2 R-SELF
+CASE rself rc=2
+box-lane: lane 1 acquired 2026-12-03T08:05:39-05:00
+=== CASE axiom
+INSTRUMENT legs/lean_check.sh blob 653e027fb7f0c067c8baeda3429f5702fd88ff14
+STAMP host=fedora utc=2026-12-03T13:05:51Z src=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/rehearse/axiom sha=b66d15729bf70c75c4e9a37d8a3296f7b29ed6a8
+AT b66d15729bf70c75c4e9a37d8a3296f7b29ed6a8 (proofs/lean clean)
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+AXIOMS output differs from the committed axioms.txt:
+  15a16
+  > 'QpdProofs.qpd_rehearsal_ax_user' depends on axioms: [qpd_rehearsal_ax]
+RESULT rc=1 AXIOMS
+CASE axiom rc=1

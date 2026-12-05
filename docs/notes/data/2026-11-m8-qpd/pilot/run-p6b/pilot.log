@@ -1,0 +1,14 @@
+PILOT start 2026-12-04T04:41:15Z head=f0f4bffeb2224bd862c10aed0c112109ca21fd1d kit=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff round_sha256=1d9b69126647fdf245f9c50e3591b1145ca06a77edc2798c8be3da84b9b4f425 store=/home/ghecht/hvb-data/stores/2026-12-qpd-pilot
+INTERP /home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 live_freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4 TMPDIR=/home/ghecht/hvb-data/tmp/qpd-x-pilot
+STEP check rc=0 RESULT check rc=0
+STEP build rc=0 BUILT QB build_id=3eabb21723212e26 lane_sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 closure=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1 
+BUILD no-rebuild: BUILD.json mtime/size/sha256 unchanged (1796295830 3524
+b9004d91d59eb3a7f176ded5cd20384660668693a5026090a9f6bdab42460f94), partials 0
+STEP mode rc=0 MODE 24 entries, sha256 3c3557f15e4d0cd60c4909c66f69b51ca091b795194e90a2d4e27a2ecf0dbba3 RESULT mode rc=0 
+SLICE-START 1 phase=corun 2026-12-04T04:41:17Z
+SLICE-END 1 phase=corun 2026-12-04T04:43:54Z rc=0 [SLICE s0001 mode=corun width=4 end=drained attempts=1428] LEG PILOT2 COMPLETE run_verdict=0 audit=0 RESULT run rc=0 
+LEG complete rc=0
+STEP verify rc=0 ERRCOUNT QB@x101 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0 ERRCOUNT QB@x101 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0 ERRCOUNT QB@x101 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0 ERRCOUNT QB@x102 CAP-238-01 rows=238 walled=0 error_outcome=14 void=0 exception=0 harness_error=0 ERRCOUNT QB@x102 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0 ERRCOUNT QB@x102 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0 RESULT verify rc=0 
+STEP status LEG PILOT2 COMPLETE run_verdict=0 audit=0 error=0 cert_not_read=0
+JOURNAL /home/ghecht/hvb-data/stores/2026-12-qpd-pilot/legs/PILOT2/cells.jsonl sha256=01009e64f0073653015d06c32c3844801f7d2a43045ab53033bc488b514ea40d lines=1431
+RESULT run_pilot rc=0 2026-12-04T04:43:57Z

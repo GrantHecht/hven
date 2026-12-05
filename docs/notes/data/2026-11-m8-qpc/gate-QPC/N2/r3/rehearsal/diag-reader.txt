@@ -1,0 +1,7 @@
+PASS  still dnf_wall at 1200 s                                   rc=0 want 0  [MOVER-COUNTERS-UNOBSERVABLE]
+PASS  reached, counters 0 0, agrees with H0 (cap 1200)           rc=0 want 0  [IDENTICAL]
+PASS  reached, a counter > 0                                     rc=0 want 0  [MOVER {]
+PASS  reached, counters 0 0, differs from H0                     rc=1 want 1  [VERDICT QPC-C1 cutest/YORKNET/hven-sqp/sqp-qn STOP]
+PASS  reached row lacking a QPC counter                          rc=2 want 2  [FAIL-CLOSED]
+PASS  empty diagnostic dir                                       rc=2 want 2  [FAIL-CLOSED]
+DIAG-READER REHEARSAL: 6/6 PASS

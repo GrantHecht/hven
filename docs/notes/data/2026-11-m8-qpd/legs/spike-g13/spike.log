@@ -1,0 +1,14 @@
+box-lane: lane 0 acquired 2026-12-03T16:25:00-05:00
+BOX_LANE=0 BOX_LANE_PHYS=0 1 2 3 utc=2026-12-03T21:25:00Z
+runcells2 blob 64f99796bdab704178b6ede4c95ff4853957a666
+i19 lane sha256 9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc harness 56fa03fdf40acb38275f0a46058ddbd2da925f0e
+cor lane sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 harness e80654847013a53f5d5676b03a495811e2cc2907
+RUN i19-at-i19 binary=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell bench=/home/ghecht/Projects/hven-bench-qpdr-i19
+     0.4s done ACOPP30__default__H0 rc=0
+RUN cor-at-cor binary=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell bench=/home/ghecht/Projects/hven-bench-qpc
+     0.4s done ACOPP30__default__H0 rc=0
+RUN cor-at-i19 binary=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell bench=/home/ghecht/Projects/hven-bench-qpdr-i19
+     0.4s done ACOPP30__default__H0 rc=0
+RUN i19-at-cor binary=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell bench=/home/ghecht/Projects/hven-bench-qpc
+     0.4s done ACOPP30__default__H0 rc=0
+END utc=2026-12-03T21:25:02Z

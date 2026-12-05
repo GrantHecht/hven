@@ -1,0 +1,5 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py blob=a4027ef15a0893e5244d60bce3f1748178db45a0 leg=L3
+STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T19:15:27Z qpcs-m8=63b840325bfdf25be16e3988e6e919a68e19d53b
+SENSQ RD8ON vs B8: rows=134 differences=0
+NONVAC-VALUES controls={'C10_STEENBRB_qp2.txt/refactorize': 1, 'C10_STEENBRB_qp2.txt/border': 1, 'C10_STEENBRB_qp3.txt/refactorize': 1, 'C10_STEENBRB_qp3.txt/border': 1, 'A0_YORKNET_qp3.txt/refactorize': 1, 'A0_YORKNET_qp3.txt/border': 1} sum_reads=108
+RESULT sensq_compare_r3 rc=0 refusals=0 diffs=0 nonvac=0

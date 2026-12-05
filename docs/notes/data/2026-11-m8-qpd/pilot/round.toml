@@ -1,0 +1,52 @@
+# The D-14 QB pilot (DECLARATION-QPD DECL:1741-1742; DECLARATION-QPD-EXEC M-16): QB at x101, x102 on G6's kit corpora, run
+# before G6 is queued to calibrate G6's lane-hours.  Not a declared leg; no reader, condition or decision reads it.
+#   hvb build (idempotent), hvb mode, then hvb run --leg PILOT2 pilot/round.toml   (under `box-lane`; store $HVB_DATA/stores/2026-12-qpd-pilot)
+# Isolation: [run] cache = false, so the leg neither looks up nor ingests a cache entry (hvb/run/leg.py:482 and :825 are both
+# gated on use_cache): no pilot row can satisfy any G6, STAB, NUL or COMP lookup, and G6 re-measures x101, x102 itself.
+# Output (informational only, CLAUDE.md section 7: co-run wall-clock is never quoted): from the leg's journal,
+#   T_corun = sum over slices with mode corun of (end_utc - start_utc); T_excl = the same over exclusive slices;
+#   G6 estimate = (T_corun, T_excl) x 41/2 lane-hours (G6 plans the same 714 cells at 41 members; its 205 NLP5 .row tasks
+#   run through I-25 and are not in this estimate).  Written to pilot/ESTIMATE.txt with the journal's sha256.
+[round]
+id = "2026-12-qpd-pilot"
+tier = "T2"
+kit = "1.0.0"
+
+[baseline]
+arm = "QB"
+
+[[arm]]
+name = "QB"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+role = "base (D-2.1); the corpus-lane build 3eabb21723212e26"
+
+[[corpus]]
+use = "train-238@1"
+members = {kind = "x0", seeds = "101..102"}
+[[corpus]]
+use = "cap-238-1@1"
+members = {kind = "x0", seeds = "101..102"}
+[[corpus]]
+use = "cap-238-01@1"
+members = {kind = "x0", seeds = "101..102"}
+
+[exclude]
+cells = ["TRAIN-238/cutest/CRESC100/hven-sqp/default", "TRAIN-238/cutest/CRESC50/hven-sqp/sqp-qn", "CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn"]
+reason = "the spike-touched TRAIN/CAP cells (C638), as in ../round.toml (run, never read; nothing reads this round)"
+
+[[leg]]
+id = "PILOT2"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["train-238@1", "cap-238-1@1", "cap-238-01@1"]
+role = "D-14 pilot: QB x101, x102 on TRAIN/CAP (1,428 cells); lane-hour calibration of G6 only"
+
+[wall]
+rule = "solo-confirm"
+
+[run]
+corun_width = 4
+cache = false
+
+[build]
+lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"

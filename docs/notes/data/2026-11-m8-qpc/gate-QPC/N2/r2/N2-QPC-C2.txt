@@ -1,0 +1,52 @@
+MOVER TRAIN-238 cutest/ALLINITC/hven-sqp/sqp-qn status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER TRAIN-238 cutest/DEMBO7/hven-sqp/sqp-qn status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '2'}
+MOVER TRAIN-238 cutest/HS101/hven-sqp/sqp-qn status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER TRAIN-238 cutest/HS88/hven-sqp/sqp-qn status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER TRAIN-238 cutest/LAKES/hven-sqp/sqp-qn status H0=stalled QPC-C2=stalled {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER TRAIN-238 cutest/MESH/hven-sqp/sqp-qn status H0=stalled QPC-C2=max_iter {'converged_refinement_arms': '0', 'certificate_gate_refusals': '3'}
+MOVER TRAIN-238 cutest/MSS1/hven-sqp/sqp-qn status H0=numerical_error QPC-C2=acceptable {'converged_refinement_arms': '0', 'certificate_gate_refusals': '23'}
+MOVER TRAIN-238 cutest/OPTPRLOC/hven-sqp/default status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '2'}
+MOVER TRAIN-238 cutest/SPANHYD/hven-sqp/default status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '16'}
+MOVER TRAIN-238 cutest/SPANHYD/hven-sqp/sqp-qn status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-1 cutest/ALLINITC/hven-sqp/sqp-qn+caller_step_limit=1 status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-1 cutest/DEMBO7/hven-sqp/sqp-qn+caller_step_limit=1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '2'}
+MOVER CAP-238-1 cutest/HS101/hven-sqp/sqp-qn+caller_step_limit=1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-1 cutest/HS88/hven-sqp/sqp-qn+caller_step_limit=1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-1 cutest/MESH/hven-sqp/default+caller_step_limit=1 status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '5'}
+MOVER CAP-238-1 cutest/MESH/hven-sqp/sqp-qn+caller_step_limit=1 status H0=stalled QPC-C2=max_iter {'converged_refinement_arms': '0', 'certificate_gate_refusals': '3'}
+MOVER CAP-238-1 cutest/MSS1/hven-sqp/sqp-qn+caller_step_limit=1 status H0=numerical_error QPC-C2=acceptable {'converged_refinement_arms': '0', 'certificate_gate_refusals': '23'}
+MOVER CAP-238-1 cutest/OPTPRLOC/hven-sqp/default+caller_step_limit=1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '2'}
+MOVER CAP-238-1 cutest/SPANHYD/hven-sqp/default+caller_step_limit=1 status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '9'}
+MOVER CAP-238-1 cutest/SPANHYD/hven-sqp/sqp-qn+caller_step_limit=1 status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/DEMBO7/hven-sqp/sqp-qn+caller_step_limit=0.1 status H0=stalled QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '7'}
+MOVER CAP-238-01 cutest/HS117/hven-sqp/default+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/HS40/hven-sqp/default+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/HS84/hven-sqp/sqp-qn+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/HS88/hven-sqp/sqp-qn+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/HS89/hven-sqp/default+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '3'}
+MOVER CAP-238-01 cutest/HS91/hven-sqp/default+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '3'}
+MOVER CAP-238-01 cutest/HS91/hven-sqp/sqp-qn+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/HS92/hven-sqp/default+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/HS92/hven-sqp/sqp-qn+caller_step_limit=0.1 status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/MESH/hven-sqp/default+caller_step_limit=0.1 status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER CAP-238-01 cutest/SPANHYD/hven-sqp/default+caller_step_limit=0.1 status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '23'}
+MOVER NLP-46 cutest/DALLASM/hven-sqp/sqp-qn status H0=optimal QPC-C2=optimal {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER NLP-46 cutest/MSS2/hven-sqp/sqp-qn status H0=numerical_error QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER NLP-46 cutest/NET3/hven-sqp/default status H0=optimal QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '3'}
+MOVER NLP-46 cutest/NET3/hven-sqp/sqp-qn status H0=max_iter QPC-C2=max_iter {'converged_refinement_arms': '0', 'certificate_gate_refusals': '1'}
+MOVER NLP-46 cutest/SAWPATH/hven-sqp/sqp-qn status H0=optimal QPC-C2=numerical_error {'converged_refinement_arms': '0', 'certificate_gate_refusals': '4'}
+MOVER NLP-46 cutest/STEENBRC/hven-sqp/sqp-qn status H0=stalled QPC-C2=stalled {'converged_refinement_arms': '0', 'certificate_gate_refusals': '2'}
+MOVER NLP-46 cutest/STEENBRE/hven-sqp/sqp-qn status H0=max_iter QPC-C2=max_iter {'converged_refinement_arms': '0', 'certificate_gate_refusals': '3'}
+MOVER NLP-46 cutest/STEENBRG/hven-sqp/sqp-qn status H0=stalled QPC-C2=stalled {'converged_refinement_arms': '0', 'certificate_gate_refusals': '2'}
+DIFF ('NLP-46', 'cutest/BIGBANK/hven-sqp/sqp-qn', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/MSS2/hven-sqp/default', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/MSS3/hven-sqp/default', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/MSS3/hven-sqp/sqp-qn', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/READING8/hven-sqp/default', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/READING8/hven-sqp/sqp-qn', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/TAX213322/hven-sqp/default', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/TAX213322/hven-sqp/sqp-qn', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/TAX53322/hven-sqp/default', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/TAX53322/hven-sqp/sqp-qn', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+DIFF ('NLP-46', 'cutest/YORKNET/hven-sqp/sqp-qn', "arm side row lacks the QPC counters {'converged_refinement_arms': None, 'certificate_gate_refusals': None}")
+N2 QPC-C2: 760 cells compared, 40 declared movers, 11 differences

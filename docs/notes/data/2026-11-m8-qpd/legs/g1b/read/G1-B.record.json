@@ -1,0 +1,63 @@
+{
+ "config_sha256": "0294e4347a2cfec3e900cb50b9438ead84599d772a3d86815071adb3c1742921",
+ "counts": {
+  "band_files": 26,
+  "both_reached": 104,
+  "constants_checked": 5,
+  "constants_standing": 5,
+  "control_gated_pairs": 0,
+  "control_pairs_c1": 52,
+  "control_pairs_c2": 52,
+  "decision_tests": 130294,
+  "deviations": 0,
+  "drops": 65130,
+  "eta_d_gaps": 1799,
+  "exchange_decisions": 67302,
+  "not_reached": 0,
+  "r1b_primary": 1801,
+  "replaced": 0,
+  "tau_d_ratios": 97370
+ },
+ "format": "hvb-precondition/1",
+ "kind": "external",
+ "kit": {
+  "tree": "d9b0267372d66188afd34e3b02fda32a05268474",
+  "version": "1.0.0"
+ },
+ "passed": true,
+ "precondition": "G1-B",
+ "rc": 0,
+ "round_id": "2026-12-qpd",
+ "source": {
+  "format": "hvb-external/1",
+  "path": "/home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/G1-B.source.json",
+  "sha256": "27b643a81a5c04a7ab9002c2cc805bc91f23ce0c351098ebba22498ea37c7458"
+ },
+ "utc": "2026-12-03T20:13:29Z",
+ "values": {
+  "control_gated_keys": "",
+  "core_blob": "a85ebd94d8611ea3db6378c24513f35551c4fd5b",
+  "delta_m_pick": "0.000316",
+  "deviation": "",
+  "eta_d_pick": "1.78e-06",
+  "eta_pick": "1.78e-06",
+  "instrument": "legs/g1b_read.py",
+  "instrument_blob": "da691593412efc123a6e09cdeecf377345474aa8",
+  "kappa_H_pick": "0.000316",
+  "kit_tree": "d9b0267372d66188afd34e3b02fda32a05268474",
+  "leg": "G1-B",
+  "marking": "PATH-DEPENDENT",
+  "not_reached": "",
+  "r1b_share_pct": 2.765239,
+  "spike": "CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default",
+  "stage2": "ba62a0e01",
+  "stands_delta_m": true,
+  "stands_eta": true,
+  "stands_eta_d": true,
+  "stands_kappa_H": true,
+  "stands_tau_d": true,
+  "tau_d_pick": "1e-20",
+  "utc": "2026-12-03T20:12:53Z",
+  "view_diag_sha256": "77426736aff9bb702f7586088344b88ecb13f149be3e4b2b96a13573627e32ce"
+ }
+}

@@ -1,0 +1,49 @@
+{
+ "arm": "QPC-C2",
+ "freeze": "FREEZE-NLP46.json",
+ "corpora": [
+  "NLP-46"
+ ],
+ "members": 3,
+ "exclusion": false,
+ "excluded": [],
+ "partial_not_excluded": [
+  "NLP-46|nlp|ACOPR118|sqp-qn",
+  "NLP-46|nlp|BRITGAS|default",
+  "NLP-46|nlp|YORKNET|sqp-qn"
+ ],
+ "slack": 0.5,
+ "families": {
+  "nlp-q": {
+   "cells": 23,
+   "strict": {
+    "sum_p_H": 6.0,
+    "sum_p_R": 6.0,
+    "margin": 0.5,
+    "pass": true
+   },
+   "acceptable": {
+    "sum_p_H": 7.666666666666667,
+    "sum_p_R": 7.333333333333333,
+    "margin": 0.8333333333333334,
+    "pass": true
+   }
+  },
+  "nlp-x": {
+   "cells": 23,
+   "strict": {
+    "sum_p_H": 15.333333333333334,
+    "sum_p_R": 16.0,
+    "margin": -0.16666666666666666,
+    "pass": false
+   },
+   "acceptable": {
+    "sum_p_H": 15.333333333333334,
+    "sum_p_R": 16.0,
+    "margin": -0.16666666666666666,
+    "pass": false
+   }
+  }
+ },
+ "all_pass": false
+}

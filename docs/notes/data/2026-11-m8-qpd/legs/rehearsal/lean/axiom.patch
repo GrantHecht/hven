@@ -1,0 +1,20 @@
+diff --git a/proofs/lean/Axioms.lean b/proofs/lean/Axioms.lean
+index 252cb88..0e47966 100644
+--- a/proofs/lean/Axioms.lean
++++ b/proofs/lean/Axioms.lean
+@@ -14,3 +14,4 @@ import QpdProofs
+ #print axioms QpdProofs.restart_P_decreases
+ #print axioms QpdProofs.zero_motion_stretch_restarts
+ #print axioms QpdProofs.l1_premise_fails
++#print axioms QpdProofs.qpd_rehearsal_ax_user
+diff --git a/proofs/lean/QpdProofs/Termination.lean b/proofs/lean/QpdProofs/Termination.lean
+index 485823d..eb992aa 100644
+--- a/proofs/lean/QpdProofs/Termination.lean
++++ b/proofs/lean/QpdProofs/Termination.lean
+@@ -377,3 +377,6 @@ theorem l1_premise_fails :
+       (by decide)
+ 
+ end QpdProofs
++
++axiom qpd_rehearsal_ax : (1 : Nat) = 2
++theorem QpdProofs.qpd_rehearsal_ax_user : (1 : Nat) = 2 := qpd_rehearsal_ax

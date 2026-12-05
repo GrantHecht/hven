@@ -1,0 +1,53 @@
+INSTRUMENT legs/g6_run.sh blob 2a1fd4ba07565e27be553d0493b98364a829fcf4
+STAMP host=fedora utc=2026-12-04T11:57:58Z argv=gate --view /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/view --out legs/g6/G6.SOURCE.json
+R-SELF legs/g6_run.sh 2a1fd4ba07565e27be553d0493b98364a829fcf4 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  g6_input_check INSTRUMENT legs/g6_input_check.py blob 3e75d78781f7429b0d6ef2f6a9b76a87f3d726ca
+  g6_input_check R-SELF legs/g6_input_check.py 3e75d78781f7429b0d6ef2f6a9b76a87f3d726ca ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+  g6_input_check KIT-LOAD hvb verify --leg G6 rc 0: GRADE GOVERNED relaxations=none | GRADE GOVERNED relaxations=none | RESULT verify rc=0
+  g6_input_check VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+  g6_input_check NLP5 205 .row files re-derived from /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5/PROD-R and /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun (replaced: 0, reproduced walls: 21)
+  g6_input_check STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+  g6_input_check ERRCOUNT CAP-238-01 non-wall rows 9758 error rows (any kind) 675
+  g6_input_check ERRCOUNT CAP-238-1 non-wall rows 9758 error rows (any kind) 721
+  g6_input_check ERRCOUNT TRAIN-238 non-wall rows 9758 error rows (any kind) 777
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x102 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/001-BRITGAS__NLP-46__default__x102-w300/PROD-R/BRITGAS__NLP-46__default__x102.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x103 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/002-BRITGAS__NLP-46__default__x103-w300/PROD-R/BRITGAS__NLP-46__default__x103.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x104 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/003-BRITGAS__NLP-46__default__x104-w300/PROD-R/BRITGAS__NLP-46__default__x104.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x105 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/004-BRITGAS__NLP-46__default__x105-w300/PROD-R/BRITGAS__NLP-46__default__x105.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x106 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/005-BRITGAS__NLP-46__default__x106-w300/PROD-R/BRITGAS__NLP-46__default__x106.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x108 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/006-BRITGAS__NLP-46__default__x108-w300/PROD-R/BRITGAS__NLP-46__default__x108.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x109 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/007-BRITGAS__NLP-46__default__x109-w300/PROD-R/BRITGAS__NLP-46__default__x109.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x110 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/008-BRITGAS__NLP-46__default__x110-w300/PROD-R/BRITGAS__NLP-46__default__x110.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x111 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/009-BRITGAS__NLP-46__default__x111-w300/PROD-R/BRITGAS__NLP-46__default__x111.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x114 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/010-BRITGAS__NLP-46__default__x114-w300/PROD-R/BRITGAS__NLP-46__default__x114.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x116 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/011-BRITGAS__NLP-46__default__x116-w300/PROD-R/BRITGAS__NLP-46__default__x116.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x119 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/012-BRITGAS__NLP-46__default__x119-w300/PROD-R/BRITGAS__NLP-46__default__x119.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x122 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/013-BRITGAS__NLP-46__default__x122-w300/PROD-R/BRITGAS__NLP-46__default__x122.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x124 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/014-BRITGAS__NLP-46__default__x124-w300/PROD-R/BRITGAS__NLP-46__default__x124.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x127 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/015-BRITGAS__NLP-46__default__x127-w300/PROD-R/BRITGAS__NLP-46__default__x127.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x128 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/016-BRITGAS__NLP-46__default__x128-w300/PROD-R/BRITGAS__NLP-46__default__x128.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x129 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/017-BRITGAS__NLP-46__default__x129-w300/PROD-R/BRITGAS__NLP-46__default__x129.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x130 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/018-BRITGAS__NLP-46__default__x130-w300/PROD-R/BRITGAS__NLP-46__default__x130.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x131 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/019-BRITGAS__NLP-46__default__x131-w300/PROD-R/BRITGAS__NLP-46__default__x131.row walled again): class F
+  g6_input_check DEVIATION NLP-46/BRITGAS__NLP-46__default__x138 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/020-BRITGAS__NLP-46__default__x138-w300/PROD-R/BRITGAS__NLP-46__default__x138.row walled again): class F
+  g6_input_check DEVIATION NLP-46/SAWPATH__NLP-46__sqp-qn__x111 reproduced wall (I-21 re-run /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/021-SAWPATH__NLP-46__sqp-qn__x111-w300/PROD-R/SAWPATH__NLP-46__sqp-qn__x111.row walled again): class F
+  g6_input_check ERRCOUNT NLP-46 (NLP5 .row) non-wall rows 184 error rows (any kind) 19
+  g6_input_check CLASS O=24804 A=81 F=4594 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+  g6_input_check SUMMARY a73162a78c10ea1f058da0ab0b25b7cdb616eef7c2e88f95adde62a4dbadd182
+  g6_input_check RESULT g6_input_check rc=0
+  power.py K=36 shape none: improvement power 0.044  held-out 0.043  complement-worsening rejection 0.000
+  power.py K=36 shape a   : improvement power 0.196  held-out 0.094  complement-worsening rejection 0.000
+  power.py K=36 shape b   : improvement power 0.320  held-out 0.159  complement-worsening rejection 0.000
+  power.py K=36 shape c   : improvement power 0.005  held-out 0.002  complement-worsening rejection 0.000
+  power.py K=36 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.976  [d: mean G 0.441, per-name dD 0.088 vs D_med 0.063, achieved total 0.441]
+  power.py K=41 shape none: improvement power 0.049  held-out 0.044  complement-worsening rejection 0.000
+  power.py K=41 shape a   : improvement power 0.189  held-out 0.107  complement-worsening rejection 0.000
+  power.py K=41 shape b   : improvement power 0.326  held-out 0.132  complement-worsening rejection 0.000
+  power.py K=41 shape c   : improvement power 0.002  held-out 0.003  complement-worsening rejection 0.000
+  power.py K=41 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.984  [d: mean G 0.443, per-name dD 0.089 vs D_med 0.063, achieved total 0.443]
+  power.py DECISION: improvement K (least favourable of a-c >= 0.8): None; with complement power under (d) >= 0.8: None
+  power.py DECISION: EXPLORATORY (a power condition fails at K = 41): no improvement-gated ship
+G6 EXPLORATORY source=legs/g6/G6.SOURCE.json sha256=3969cf8021b0922859413855fc230c3064e94546bba99762c0f6fa8bdbd25d1f power.out sha256=4806f3f90d504d0694b2113c505ef069146ff8c039e021099fea032001f7967c
+RESULT g6_run rc=1
+rc=1

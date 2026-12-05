@@ -1,0 +1,15 @@
+box-lane: lane 1 acquired 2026-12-03T08:10:32-05:00
+INSTRUMENT legs/seam_identity.sh blob a8f3b970c6daf1c35a644216fadac831fb19d0e9
+STAMP host=fedora utc=2026-12-03T13:10:32Z cxx=clang version 22.1.8 (Fedora 22.1.8-4.fc44) cmake=cmake version 4.3.0 sha=6399124ff35fb456c0e72d5f6e9cc7177d100bab patch=-
+SHA 6399124ff35fb456c0e72d5f6e9cc7177d100bab
+TREE A = 6399124ff35fb456c0e72d5f6e9cc7177d100bab
+  submodule dep/eigen bc3b39870ecb690a623a3f49149a358b95c5781d
+  submodule dep/fmt 407c905e45ad75fc29bf0f9bb7c5c2fd3475976f
+TREE B = 6399124ff35fb456c0e72d5f6e9cc7177d100bab + SEAM_REVERT (sha256 eadff2cd4e9083301add0504edbe2f21aeb83a764692fbfeca121f1b1ce67eec)
+  submodule dep/eigen bc3b39870ecb690a623a3f49149a358b95c5781d
+  submodule dep/fmt 407c905e45ad75fc29bf0f9bb7c5c2fd3475976f
+BUILD A release
+BUILD A debug
+BUILD B release
+BUILD B debug
+RESULT rc=0 PASS

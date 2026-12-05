@@ -1,0 +1,10 @@
+# hvb rehearse round.toml (the kit CLI), 2026-12-04, under box-lane -- setsid -w; two attempts, verbatim:
+## --problems-per-set 1
+REHEARSE-VACUOUS the synthetic certificate leg CERT-QB has 2 task(s) and an arm holding two; the certificate faults need five tasks, two of them of one arm
+RESULT rehearse rc=2
+## --problems-per-set 3
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T12:40:34Z argv=rehearse docs/notes/data/2026-12-m8-qpd-l0/round.toml --problems-per-set 3 --out /home/ghecht/hvb-data/tmp/qpd-l0/out/hvb-rehearse-l0.json
+KIT-BUG KeyError('reach')
+RESULT rehearse rc=4
+## traceback (same run through a wrapper that only prints the exception): rehearse/matrix.py:1103 run_matrix -> :599 observe_all -> :608 observe -> :630 _observe_artifact: leg_id = self.s.artifacts[_artifact_of(ins)] -> KeyError: 'reach'

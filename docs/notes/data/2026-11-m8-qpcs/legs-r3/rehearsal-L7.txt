@@ -1,0 +1,88 @@
+# rehearsal evidence L7 -- DECLARATION-QPCS-legs-r3 r3-8 cases 34 and 35 (column L; 35 also column M at leg L7) and every other rc class of r3-4.11; r4 governs the base, r3 the spec
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py blob=d25f56da9346d415ac1d74f88429b4dff7afc1b0 (committed f06f80c6300fc985671d383cccfda233b0abda8a, before this rehearsal)
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 (case 35 column M only)
+# inputs: committed at b676832ea15480c27a8bcce980bf1b43902e8226 under docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7 (gen_l7_inputs.py from the real run JSON real-46341112851-dispatch.json; real-46347873200-pr.json used as is); driver docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7/rehearse_l7.py blob=f48296ed39838399745aa4efbcc25750515a355e
+# provenance: python 3.13.12, git version 2.56.1, host fedora, utc 2026-12-03T20:26:49Z, qpcs-m8 b676832ea15480c27a8bcce980bf1b43902e8226
+# governing: DECLARATION-QPCS-legs-r3.md sha256 1ecd2798a71e50d9abec22509d305553718c64ce6588bfcab2be5d1b85c9cb5c; DECLARATION-QPCS-legs-r4.md sha256 e78f4e2b46285c15fcc9e6a915168ac3649a308f735e2d1d5c5ea58e02d81433
+# non-vacuity: each fault names its passing anchor (run here, rc 0) and its planted change; token sets are compared exactly; job tokens must name the planted job
+  | INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py blob=d25f56da9346d415ac1d74f88429b4dff7afc1b0 leg=L7
+  | STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T20:26:49Z qpcs-m8=b676832ea15480c27a8bcce980bf1b43902e8226
+  | L7 run=rehearsal headSha=191b6d310dfec4f845e07cb070d0137d2a02dfa1 pr_head=191b6d310dfec4f845e07cb070d0137d2a02dfa1 jobs=4
+  | JOB linux-clang-coverage conclusion=success status=completed declared=yes
+  | JOB macos-clang-release conclusion=success status=completed declared=yes
+  | JOB windows-clang-release conclusion=success status=completed declared=yes
+  | JOB linux-clang-release conclusion=success status=completed declared=yes
+  | PASS the four declared jobs each succeeded exactly once on the PR head; no other job failed
+  | RESULT l7_check rc=0 refusals=0 failures=0
+CASE pos-real-dispatch expected=0/- observed=0/- job=- anchor=- change=none: real run 46341112851 (workflow_dispatch, 191b6d310), ok INSTRUMENTS verdict=PASS
+CASE pos-output-form expected=INSTRUMENT+blob,STAMP,PASS-line observed=as-expected verdict=PASS
+CASE x6-undeclared-cancelled expected=0/- observed=0/- job=- anchor=pos-real-dispatch change=planted: job extra-lint added, conclusion cancelled (not failure: no finding) | diff(3): job[extra-lint#1].conclusion; job[extra-lint#1].name; job[extra-lint#1].status verdict=PASS
+  | JOB-FAIL macos-clang-release: conclusion failure, not success
+CASE 34a-declared-failure expected=1/JOB-FAIL observed=1/JOB-FAIL job=macos-clang-release anchor=pos-real-dispatch change=planted: macos-clang-release conclusion success -> failure | diff(1): job[macos-clang-release#141592767680].conclusion verdict=PASS
+  | JOB-MISSING windows-clang-release: declared job absent from the run
+CASE 34b-declared-missing expected=1/JOB-MISSING observed=1/JOB-MISSING job=windows-clang-release anchor=pos-real-dispatch change=planted: windows-clang-release removed | diff(3): job[windows-clang-release#141592767711].conclusion; job[windows-clang-release#141592767711].name; job[windows-clang-release#141592767711].status verdict=PASS
+  | JOB-CANCELLED linux-clang-release: conclusion cancelled, not success
+CASE 34c-declared-cancelled expected=1/JOB-CANCELLED observed=1/JOB-CANCELLED job=linux-clang-release anchor=pos-real-dispatch change=planted: linux-clang-release conclusion success -> cancelled | diff(1): job[linux-clang-release#141592767744].conclusion verdict=PASS
+  | JOB-UNDECLARED extra-lint: undeclared job concluded failure
+CASE 34d-undeclared-failure expected=1/JOB-UNDECLARED observed=1/JOB-UNDECLARED job=extra-lint anchor=pos-real-dispatch change=planted: job extra-lint added, conclusion failure | diff(3): job[extra-lint#1].conclusion; job[extra-lint#1].name; job[extra-lint#1].status verdict=PASS
+  | JOB-DUPLICATE linux-clang-coverage: declared job appears 2 times
+CASE x1-declared-duplicate expected=1/JOB-DUPLICATE observed=1/JOB-DUPLICATE job=linux-clang-coverage anchor=pos-real-dispatch change=planted: a second linux-clang-coverage job added, conclusion success | diff(3): job[linux-clang-coverage#2].conclusion; job[linux-clang-coverage#2].name; job[linux-clang-coverage#2].status verdict=PASS
+  | JOB-NOT-SUCCESS linux-clang-coverage: conclusion skipped, not success
+CASE x2-declared-skipped expected=1/JOB-NOT-SUCCESS observed=1/JOB-NOT-SUCCESS job=linux-clang-coverage anchor=pos-real-dispatch change=planted: linux-clang-coverage conclusion success -> skipped | diff(1): job[linux-clang-coverage#141592767454].conclusion verdict=PASS
+  | JOB-NOT-SUCCESS macos-clang-release: conclusion timed_out, not success
+CASE x3-declared-timed-out expected=1/JOB-NOT-SUCCESS observed=1/JOB-NOT-SUCCESS job=macos-clang-release anchor=pos-real-dispatch change=planted: macos-clang-release conclusion success -> timed_out | diff(1): job[macos-clang-release#141592767680].conclusion verdict=PASS
+  | JOB-NOT-SUCCESS linux-clang-release: conclusion null, not success
+CASE x4-declared-null expected=1/JOB-NOT-SUCCESS observed=1/JOB-NOT-SUCCESS job=linux-clang-release anchor=pos-real-dispatch change=planted: linux-clang-release conclusion success -> null | diff(1): job[linux-clang-release#141592767744].conclusion verdict=PASS
+  | JOB-NOT-SUCCESS windows-clang-release: conclusion '', not success
+CASE x5-declared-running expected=1/JOB-NOT-SUCCESS observed=1/JOB-NOT-SUCCESS job=windows-clang-release anchor=pos-real-dispatch change=planted: windows-clang-release conclusion success -> '' and status completed -> in_progress | diff(2): job[windows-clang-release#141592767711].conclusion; job[windows-clang-release#141592767711].status verdict=PASS
+  | INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py blob=d25f56da9346d415ac1d74f88429b4dff7afc1b0 leg=L7
+  | STAMP toolchain=python3.13.12;git version 2.56.1 host=fedora utc=2026-12-03T20:26:49Z qpcs-m8=b676832ea15480c27a8bcce980bf1b43902e8226
+  | L7 run=rehearsal headSha=191b6d310dfec4f845e07cb070d0137d2a02dfa1 pr_head=191b6d310dfec4f845e07cb070d0137d2a02dfa1 jobs=4
+  | JOB linux-clang-release conclusion=success status=completed declared=yes
+  | JOB windows-clang-release conclusion=success status=completed declared=yes
+  | JOB macos-clang-release conclusion=success status=completed declared=yes
+  | JOB linux-clang-coverage conclusion=skipped status=completed declared=yes
+  | JOB-NOT-SUCCESS linux-clang-coverage: conclusion skipped, not success
+  | RESULT l7_check rc=1 refusals=0 failures=1
+CASE x0-real-pr-coverage-skipped expected=1/JOB-NOT-SUCCESS observed=1/JOB-NOT-SUCCESS job=linux-clang-coverage anchor=pos-real-dispatch (same SHA) change=real run 46347873200 (pull_request event, 191b6d310): ci.yml skips linux-clang-coverage on pull_request verdict=PASS
+  | SHA run headSha 191b6d310dfec4f845e07cb070d0137d2a02dfa1 != PR head f02e11035d117c17a76fcf4528cff4e2acaa4e6a
+CASE 34e-sha expected=2/SHA observed=2/SHA job=- anchor=pos-real-dispatch change=--pr-head f02e11035d117c17a76fcf4528cff4e2acaa4e6a instead of 191b6d310dfec4f845e07cb070d0137d2a02dfa1 (JSON unchanged) verdict=PASS
+  | JOB-FAIL macos-clang-release: conclusion failure, not success
+  | SHA run headSha 191b6d310dfec4f845e07cb070d0137d2a02dfa1 != PR head f02e11035d117c17a76fcf4528cff4e2acaa4e6a
+CASE x7-sha-and-failure expected=2/JOB-FAIL,SHA observed=2/JOB-FAIL,SHA job=macos-clang-release anchor=pos-real-dispatch change=macos-clang-release failure AND --pr-head f02e11035d117c17a76fcf4528cff4e2acaa4e6a: rc 2 outranks rc 1, both findings printed verdict=PASS
+  | PARSE run JSON /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7/in/p1-not-json.json is unreadable or not JSON: Expecting value: line 2 column 1 (char 66)
+CASE p1-not-json expected=2/PARSE observed=2/PARSE job=- anchor=pos-real-dispatch change=planted: the base truncated after the jobs bracket | diff: not JSON verdict=PASS
+  | PARSE jobs[0] has no string name
+CASE p2-job-without-name expected=2/PARSE observed=2/PARSE job=- anchor=pos-real-dispatch change=planted: jobs[0].name deleted | diff(5): job[<no name>#141592767454].conclusion; job[<no name>#141592767454].status; job[linux-clang-coverage#141592767454].conclusion; job[linux-clang-coverage#141592767454].name; job[linux-clang-coverage#141592767454].status verdict=PASS
+  | PARSE jobs[3] (linux-clang-release) has a non-string conclusion 1
+CASE p3-non-string-conclusion expected=2/PARSE observed=2/PARSE job=- anchor=pos-real-dispatch change=planted: linux-clang-release conclusion success -> 1 (a number) | diff(1): job[linux-clang-release#141592767744].conclusion verdict=PASS
+  | PARSE run JSON /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7/in/p4-no-jobs-key.json needs a string headSha and a jobs list (gh run view --json headSha,jobs)
+CASE p4-no-jobs-key expected=2/PARSE observed=2/PARSE job=- anchor=pos-real-dispatch change=planted: jobs key deleted | diff(12): job[linux-clang-coverage#141592767454].conclusion; job[linux-clang-coverage#141592767454].name; job[linux-clang-coverage#141592767454].status; job[linux-clang-release#141592767744].conclusion; job[linux-clang-release#141592767744].name; job[linux-clang-release#141592767744].status; job[macos-clang-release#141592767680].conclusion; job[macos-clang-release#141592767680].name; job[macos-clang-release#141592767680].status; job[windows-clang-release#141592767711].conclusion; job[windows-clang-release#141592767711].name; job[windows-clang-release#141592767711].status verdict=PASS
+  | PARSE run JSON /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7/in/p5-no-headsha.json needs a string headSha and a jobs list (gh run view --json headSha,jobs)
+CASE p5-no-headsha expected=2/PARSE observed=2/PARSE job=- anchor=pos-real-dispatch change=planted: headSha key deleted | diff(1): headSha verdict=PASS
+  | PARSE --pr-head '191b6d310' is not a 40-hex commit SHA
+CASE p6-pr-head-not-40-hex expected=2/PARSE observed=2/PARSE job=- anchor=pos-real-dispatch change=--pr-head 191b6d310 (abbreviated) verdict=PASS
+  | PARSE run JSON /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7/in/nonexistent.json is unreadable or not JSON: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7/in/nonexistent.json'
+CASE p7-run-json-missing expected=2/PARSE observed=2/PARSE job=- anchor=pos-real-dispatch change=--run-json names no file verdict=PASS
+  | R-SELF docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py blob d25f56da9346d415ac1d74f88429b4dff7afc1b0 != INSTRUMENTS 0000000000000000000000000000000000000000 (leg L7)
+CASE 35-blob-altered expected=2/R-SELF observed=2/R-SELF job=- anchor=pos-real-dispatch change=INSTRUMENTS file instr/blob-altered.txt: the L7 line's blob set to 40 zeros (JSON unchanged) verdict=PASS
+  | R-SELF INSTRUMENTS has 0 lines for docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py at leg L7 (need exactly 1)
+CASE 35-no-line expected=2/R-SELF observed=2/R-SELF job=- anchor=pos-real-dispatch change=INSTRUMENTS file instr/no-line.txt: the only line is at leg L5 (JSON unchanged) verdict=PASS
+  | R-SELF INSTRUMENTS has 2 lines for docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py at leg L7 (need exactly 1)
+CASE 35-two-lines expected=2/R-SELF observed=2/R-SELF job=- anchor=pos-real-dispatch change=INSTRUMENTS file instr/two-lines.txt: the L7 line duplicated (JSON unchanged) verdict=PASS
+  | R-SELF stage-2 commit 0000000000000000000000000000000000000000 of docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py does not resolve
+CASE 35-commit-unresolvable expected=2/R-SELF observed=2/R-SELF job=- anchor=pos-real-dispatch change=INSTRUMENTS file instr/commit-unresolvable.txt: the stage-2 commit set to 40 zeros (JSON unchanged) verdict=PASS
+  | R-SELF malformed INSTRUMENTS line: L7 docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py d25f56da9346d415ac1d74f88429b4dff7afc1b0 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L7.txt
+CASE 35-malformed expected=2/R-SELF observed=2/R-SELF job=- anchor=pos-real-dispatch change=INSTRUMENTS file instr/malformed.txt: the L7 line has 4 fields (JSON unchanged) verdict=PASS
+  | R-SELF INSTRUMENTS file /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal/l7/instr/nonexistent.txt is missing
+CASE 35-instruments-missing expected=2/R-SELF observed=2/R-SELF job=- anchor=pos-real-dispatch change=--instruments names no file verdict=PASS
+  | R-SELF INSTRUMENTS has 0 lines for docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py at leg L5 (need exactly 1)
+CASE 35-wrong-leg expected=2/R-SELF observed=2/R-SELF job=- anchor=pos-real-dispatch change=--leg L5 (the ok file has no L5 line for this reader) verdict=PASS
+  | INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 leg=L7
+  | STAMP toolchain=bash5.3.9(1)-release;git version 2.56.1 host=fedora utc=2026-12-03T20:26:50Z qpcs-m8=b676832ea15480c27a8bcce980bf1b43902e8226
+  | INSTR-MISSING docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py has 0 INSTRUMENTS lines at leg L7 (need exactly 1)
+  | OK docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt commit=b796af75402d4ac19083b26fd8014f68512a3839
+  | RESULT preflight_leg L7 rc=1
+CASE 35-M-preflight-l7-instrument-missing expected=1/INSTR-MISSING observed=1/INSTR-MISSING job=l7_check.py anchor=- change=instr/preflight-l7-missing.txt holds preflight_leg.sh's own L7 line only verdict=PASS
+SUMMARY l7 rehearsal fails=0
+# driver rc=0

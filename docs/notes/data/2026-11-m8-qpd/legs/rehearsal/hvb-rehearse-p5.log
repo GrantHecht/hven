@@ -1,0 +1,6 @@
+box-lane: lane 1 acquired 2026-12-03T08:32:31-05:00
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-03T13:32:32Z argv=rehearse docs/notes/data/2026-11-m8-qpd/round.toml --problems-per-set 1 --out .scratch/rehearse-p5c/hvb-rehearse.json
+MATRIX instruments=21 faults=123 cells=2583 pass=2583 fail=0 uncovered=0 error=0 rc=0
+REHEARSE round=2026-12-qpd reduced=1 problems_per_set=1 cells=2583 pass=2583 fail=0 uncovered=0 error=0 wall_s=3696.2 out=.scratch/rehearse-p5c/hvb-rehearse.json sha256=12893d507ff4064551506db8fe40246dbb6c96b07854f23d54fb1b8fd8ab1a0b (synthetic, never evidence)
+RESULT rehearse rc=0

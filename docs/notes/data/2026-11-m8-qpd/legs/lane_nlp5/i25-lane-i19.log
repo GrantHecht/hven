@@ -1,0 +1,19 @@
+box-lane: lane 0 acquired 2026-12-04T02:38:34-05:00
+INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+STAMP host=fedora utc=2026-12-04T07:38:34Z argv=--leg LANE-NLP5 --run lane-i19 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv --width 4 --out /home/ghecht/hvb-data/rows/2026-12-qpd-x/LANE-NLP5/lane-i19 --box-lane-log /home/ghecht/hvb-data/rows/2026-12-qpd-x/LANE-NLP5/i25-lane-i19.log
+R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff export=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1
+BINARIES QB lane_build=i19 build_id=41e9bd90f0a03ecf pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record=legs/lbuild/BINARIES-extra.txt:d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+  I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-26 KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff export=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1
+  I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+  I-26 RESULT holdout_check rc=0 names=5
+TASKS 5 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv sha256=2fd80878e9e9af08f5f288bfee1d521e6a98c25a8f35dfb9bec81e1c89e75f26 profiles=PROD-R 
+HOLD lane=0 cpus=0-3,8-11 holder=1712519 acquired='lane 0 acquired 2026-12-04T02:38:34-05:00' start=2026-12-04T07:38:34Z leg=LANE-NLP5 run=lane-i19 pid=1712519
+PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+LAUNCH PROD-R sub=/home/ghecht/hvb-data/rows/2026-12-qpd-x/LANE-NLP5/lane-i19/PROD-R tasks=5 wall=300s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+HOLD-END lane=0 end=2026-12-04T07:41:35Z leg=LANE-NLP5 run=lane-i19 pid=1712519
+RESULT runcells_qpd rc=0

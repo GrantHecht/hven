@@ -1,0 +1,27 @@
+ROUND 2026-12-qpd-x config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3
+PREFLIGHT leg=ER cert=0 cells=4284 mode_keys=72 budget_facts_none=3492 budget_facts_int=792 mixed=1 ok
+PREFLIGHT leg=ERN cert=0 cells=138 mode_keys=6 budget_facts_none=0 budget_facts_int=138 mixed=0 ok
+PREFLIGHT leg=ERT cert=0 cells=1190 mode_keys=20 budget_facts_none=970 budget_facts_int=220 mixed=1 ok
+PREFLIGHT leg=ERP cert=0 cells=372 mode_keys=150 budget_facts_none=372 budget_facts_int=0 mixed=0 ok
+PREFLIGHT leg=EA cert=0 cells=29988 mode_keys=504 budget_facts_none=24444 budget_facts_int=5544 mixed=1 ok
+PREFLIGHT leg=EAN cert=0 cells=966 mode_keys=42 budget_facts_none=0 budget_facts_int=966 mixed=0 ok
+PREFLIGHT leg=EAT cert=0 cells=8330 mode_keys=140 budget_facts_none=6790 budget_facts_int=1540 mixed=1 ok
+PREFLIGHT leg=PILOT cert=0 cells=2604 mode_keys=1050 budget_facts_none=2604 budget_facts_int=0 mixed=0 ok
+PREFLIGHT leg=G6 cert=0 cells=29274 mode_keys=492 budget_facts_none=23862 budget_facts_int=5412 mixed=1 ok
+PREFLIGHT leg=NUL cert=0 cells=15252 mode_keys=1148 budget_facts_none=13612 budget_facts_int=1640 mixed=1 ok
+PREFLIGHT leg=STAB cert=0 cells=45756 mode_keys=3444 budget_facts_none=40836 budget_facts_int=4920 mixed=1 ok
+PREFLIGHT leg=COMP-QP cert=0 cells=43706 mode_keys=984 budget_facts_none=34112 budget_facts_int=9594 mixed=1 ok
+PREFLIGHT leg=COMP-A cert=0 cells=43706 mode_keys=984 budget_facts_none=34112 budget_facts_int=9594 mixed=1 ok
+PREFLIGHT leg=COMP-B cert=0 cells=43706 mode_keys=984 budget_facts_none=34112 budget_facts_int=9594 mixed=1 ok
+PREFLIGHT leg=COMP-C cert=0 cells=43706 mode_keys=984 budget_facts_none=34112 budget_facts_int=9594 mixed=1 ok
+PREFLIGHT leg=COMP-D cert=0 cells=43706 mode_keys=984 budget_facts_none=34112 budget_facts_int=9594 mixed=1 ok
+PREFLIGHT leg=N0-QP cert=0 cells=1520 mode_keys=28 budget_facts_none=1164 budget_facts_int=356 mixed=1 ok
+PREFLIGHT leg=N0-A cert=0 cells=1520 mode_keys=28 budget_facts_none=1164 budget_facts_int=356 mixed=1 ok
+PREFLIGHT leg=N0-B cert=0 cells=1520 mode_keys=28 budget_facts_none=1164 budget_facts_int=356 mixed=1 ok
+PREFLIGHT leg=N0-C cert=0 cells=1520 mode_keys=28 budget_facts_none=1164 budget_facts_int=356 mixed=1 ok
+PREFLIGHT leg=N0-D cert=0 cells=1520 mode_keys=28 budget_facts_none=1164 budget_facts_int=356 mixed=1 ok
+PREFLIGHT leg=H5 cert=0 cells=5 mode_keys=2 budget_facts_none=0 budget_facts_int=5 mixed=0 ok
+PREFLIGHT leg=CERT-QB cert=1 cells=5984 mode_keys=236 budget_facts_none=4834 budget_facts_int=1150 mixed=1 ok
+PREFLIGHT leg=CERT cert=1 cells=35904 mode_keys=1416 budget_facts_none=29004 budget_facts_int=6900 mixed=1 ok
+SKIPPED (artifact legs, no plan; as hvb check) NR,EP,Q,H5R
+RESULT preflight_legs legs=24 raised=0 rc=0

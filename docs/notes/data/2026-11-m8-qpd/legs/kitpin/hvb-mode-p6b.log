@@ -1,0 +1,6 @@
+box-lane: lane 0 acquired 2026-12-03T22:16:04-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:16:04Z argv=mode docs/notes/data/2026-11-m8-qpd/round.toml
+MODE-TABLE MODE/ is already COMPLETE and immutable
+RESULT mode rc=2
+rc=2

@@ -1,0 +1,40 @@
+# P18-corpus observation round (DECLARATION-QPD-EXEC amendment A-3 (iii)).  UNGOVERNED: run only as
+#   hvb build, then hvb mode, then hvb run --leg P18C, each as `hvb <cmd> --corpora-dir legs/p18c/corpora legs/p18c/round.toml`
+# under `box-lane` (co-run lane hold), store $HVB_DATA/stores/2026-12-qpd-p18c.  QB's corpus-lane build (BINARIES.json written
+# by the idempotent `hvb build` of this round: it must name build 3eabb21723212e26, else the observation is not taken).
+# Resolved iff the kit loader reads leg P18C rc 0 and its journal shows, for the one uid, exactly: a pool attempt with verdict
+# `wall` and flag `corun-ended-on-wall`, then one exclusive attempt (hold box_lane = all) with verdict `wall`, final.
+# cache = false: no lookup and no ingest (hvb/run/leg.py:482, :825), so no row of this round can reach any other round.
+[round]
+id = "2026-12-qpd-p18c"
+tier = "T2"
+kit = "1.0.0"
+
+[baseline]
+arm = "QB"
+
+[[arm]]
+name = "QB"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+role = "base (D-2.1); the corpus-lane build 3eabb21723212e26"
+
+[[corpus]]
+use = "p18c-lakes@1"
+members = {kind = "x0", seeds = "0..0"}
+
+[[leg]]
+id = "P18C"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["p18c-lakes@1"]
+role = "P18-corpus: LAKES default, member 0, co-run, wall 1 s; the kit's solo-confirm re-runs the wall alone at 1 s"
+
+[wall]
+rule = "solo-confirm"
+
+[run]
+corun_width = 4
+cache = false
+
+[build]
+lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"

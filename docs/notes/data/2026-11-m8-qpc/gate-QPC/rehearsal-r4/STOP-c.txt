@@ -1,0 +1,1 @@
+STOP 2026-11-29T10:34:20-05:00 CERT-NOT-READ harness-crash rc=1, FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/store-c/points/TRAIN-238__QPC@t1__cutest_BURKEHAN_hven-sqp_defaul (log /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/leg-c.log); V2 is NOT assumed

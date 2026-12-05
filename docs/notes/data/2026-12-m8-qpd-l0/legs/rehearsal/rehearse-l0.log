@@ -1,0 +1,18 @@
+# legs/rehearse_l0.py (C802 Q1) run 2026-12-04T13:21:32Z head=74b5fd1cff53cee7eb5ecc3e82d29aaaa9ac4cf9 (working tree, uncommitted C803/C804 edits) kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff round.toml blob f725eef838bb8d21196d94a2af7da24902956838 wrapper blob 22c5af65da990045d8050c38f8fb395cb679b949; --problems-per-set 3 --seed 0; earlier runs on the pre-C803 config (config_sha256 f5bb6db2..., PASS 2091/2091) are superseded and not committed; under box-lane lane hold. Synthetic, never evidence.
+## case F1 (fail-closed): the round plus one artifact leg (Q, sensq) -> expect rc 2 REHEARSE-L0-ARTIFACT
+REHEARSE-L0 wrapper legs/rehearse_l0.py sha256=9f079f7e02f9482216179df851169ee75ded1a7cf22dad730ed12d6284f8b56b (synthetic, never evidence)
+REHEARSE-L0-ARTIFACT the round declares artifact legs ['Q'] / conditions on left-out readers []: this wrapper does not apply; use the kit's own hvb rehearse
+RESULT rehearse_l0 rc=2 REHEARSE-L0-ARTIFACT (synthetic, never evidence)
+EXIT rc=2 out_exists=0
+## the rehearsal of round.toml
+box-lane: lane 0 acquired 2026-12-04T08:26:02-05:00
+REHEARSE-L0 wrapper legs/rehearse_l0.py sha256=9f079f7e02f9482216179df851169ee75ded1a7cf22dad730ed12d6284f8b56b (synthetic, never evidence)
+INSTRUMENTS kept 17 of 21; LEFT OUT ['endpoint_classes', 'qp_certificates', 'reach', 'row_identity']: population kind artifact/rowmap: each reads a sealed artifact leg (reach, endpoint, sensq, rows) and this round declares no artifact leg; the pinned kit crashes observing them (KIT-BUG KeyError('reach'), rehearse/matrix.py:630 unguarded vs :361-364)
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T13:26:03Z argv=rehearse docs/notes/data/2026-12-m8-qpd-l0/round.toml --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/legs/rehearsal/hvb-rehearse-l0.json --seed 0 --problems-per-set 3
+MATRIX instruments=17 faults=123 cells=2091 pass=2091 fail=0 uncovered=0 error=0 rc=0
+REHEARSE round=2026-12-qpd-l0 reduced=1 problems_per_set=3 cells=2091 pass=2091 fail=0 uncovered=0 error=0 wall_s=382.9 out=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/legs/rehearsal/hvb-rehearse-l0.json sha256=d6be7289642fb3729f8e0ba4d62eef309f41aca3dd3fb19b68906bcd771a8cb8 (synthetic, never evidence)
+RESULT rehearse rc=0
+REHEARSE-L0 out=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/legs/rehearsal/hvb-rehearse-l0.json sha256=0fc3f21899151a2dfb3701bb49aa020f45e3d4ba8b364b10b9d17e3114e2c147 left_out=endpoint_classes,qp_certificates,reach,row_identity (synthetic, never evidence)
+RESULT rehearse_l0 rc=0 (synthetic, never evidence)
+EXIT rc=0
