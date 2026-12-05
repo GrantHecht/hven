@@ -582,7 +582,7 @@ TEST(ColumnScalingConfirmationRead, ANearZeroOfTheDerivativeIsNotAUnit) {
 // column factor `d`, an optional inequality row.
 detail::CallerStationarityVerdict guard_at(double g, double jac, double lam, double obj, double d,
                                            double tol = 1e-6, double x = 0.0, double lo = -1e20,
-                                           double up = 1e20) {
+                                           double up = 1e20, double lambda_inf = -1.0) {
     detail::NlpEval ev;
     ev.grad = Vec::Constant(1, g);
     ev.ce = Vec(0);
@@ -593,8 +593,11 @@ detail::CallerStationarityVerdict guard_at(double g, double jac, double lam, dou
     const Vec xv = Vec::Constant(1, x), lov = Vec::Constant(1, lo), upv = Vec::Constant(1, up);
     const detail::SqpKkt kkt =
         detail::evaluate_kkt_over(1, 0, 1, lov, upv, ev, xv, Vec(0), lam_i, 1e-9);
+    // By default the caller-unit ||lambda||inf is this one row's price (no row layer, so
+    // lambda_caller = lambda~ / obj).
+    const double linf = lambda_inf >= 0.0 ? lambda_inf : std::abs(lam) / obj;
     return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, xv, lov, upv, 1e-9, Vec(), obj,
-                                             Vec::Constant(1, d), tol);
+                                             Vec::Constant(1, d), linf, tol);
 }
 
 TEST(CallerStationarityGuard, AllSummandsZeroPasses) {
@@ -613,8 +616,8 @@ TEST(CallerStationarityGuard, TheCrushedComponentOfTheHs033FalsePointIsRefused) 
 }
 
 TEST(CallerStationarityGuard, WithLambdaZeroTheAbsoluteArmDecides) {
-    // No special case: S = |g| = s, so the relative arm reads 1 and the caller-unit
-    // absolute test (s / (obj d) <= tol) decides.
+    // No special case: S = |g| = s, so the relative arm reads 1, and the normwise arm with
+    // lambda = 0 is the caller-unit absolute test (s / (obj d) <= tol).
     EXPECT_TRUE(guard_at(5e-7, 0.0, 0.0, 1.0, 1.0).accepted);
     EXPECT_FALSE(guard_at(5e-6, 0.0, 0.0, 1.0, 1.0).accepted);
     EXPECT_TRUE(guard_at(5e-6, 0.0, 0.0, 1.0, 1e2).accepted) << "caller residual 5e-8";
@@ -637,18 +640,36 @@ TEST(CallerStationarityGuard, TheVerdictIsInvariantUnderDiagonalScaling) {
     // variable by d, the row by s and the objective by w. The relative measure is
     // the same in every frame; the absolute arm reads s_j / (w d).
     const double g = 3.0 * (1 + 3e-7), J = 2.0, lam = -1.5;
-    const auto base = guard_at(g, J, lam, 1.0, 1.0, 1e-9);
+    // The caller-unit ||lambda||inf (1.5) is a property of the caller's problem: the same
+    // in every frame.
+    const auto base = guard_at(g, J, lam, 1.0, 1.0, 1e-9, 0.0, -1e20, 1e20, 1.5);
     for (const double d : {1e-6, 1.0, 1024.0}) {
         for (const double sr : {1e-3, 8.0}) {
             for (const double w : {1e-8, 0.5}) {
                 // engine: grad = w d g, J~ = s J d, lambda~ = w lambda / s.
-                const auto v = guard_at(w * d * g, sr * J * d, w * lam / sr, w, d, 1e-9);
+                const auto v = guard_at(w * d * g, sr * J * d, w * lam / sr, w, d, 1e-9, 0.0, -1e20,
+                                        1e20, 1.5);
                 EXPECT_EQ(base.accepted, v.accepted) << d << " " << sr << " " << w;
                 EXPECT_NEAR(base.measure, v.measure, 1e-6 * base.measure)
                     << d << " " << sr << " " << w;
             }
         }
     }
+}
+
+TEST(CallerStationarityGuard, TheNormwiseArmReadsTheResidualAgainstTheLargestPrice) {
+    // SAWPATH under sqp-qn: a component whose own terms are ~5e-3 (one row, price 2.7e-3)
+    // left at a caller-unit residual of 2.4e-6 (relative 4e-4) while ||lambda||inf = 2.6e5.
+    // SNOPT's test, |r_j| <= tol (1 + ||lambda||inf), accepts it; the componentwise arm
+    // alone would not.
+    const double lam = 2.7e-3, r = 2.4e-6;
+    EXPECT_TRUE(guard_at(lam + r, -1.0, lam, 1.0, 1.0, 1e-6, 0.0, -1e20, 1e20, 2.6e5).accepted);
+    EXPECT_FALSE(guard_at(lam + r, -1.0, lam, 1.0, 1.0).accepted) << "||lambda||inf = 2.7e-3";
+    // The arm is (1 + ||lambda||inf) tol in the caller's units, whatever the factors.
+    EXPECT_FALSE(guard_at(1e-11 * (lam + 0.3), -1e-11, 1e-11 * lam / 1e-11, 1e-11, 1.0, 1e-6, 0.0,
+                          -1e20, 1e20, 2.6e5)
+                     .accepted)
+        << "a caller-unit residual of 0.3 > 0.26";
 }
 
 TEST(CallerStationarityGuard, TheBoundArmsAreTheMeasurementsOwn) {
@@ -683,14 +704,21 @@ TEST(CallerStationarityGuard, ANonFiniteOrMisSizedMeasurementIsRefused) {
         1, 0, 0, Vec::Constant(1, -1e20), Vec::Constant(1, 1e20), ev, z1, Vec(0), Vec(0), 1e-9);
     EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
                                                    Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
-                                                   1e-9, Vec(), 1.0, Vec::Ones(2), 1e-6)
+                                                   1e-9, Vec(), 1.0, Vec::Ones(2), 0.0, 1e-6)
                      .accepted)
         << "d of the wrong size";
     EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
                                                    Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
-                                                   1e-9, Vec(), 0.0, Vec::Ones(1), 1e-6)
+                                                   1e-9, Vec(), 0.0, Vec::Ones(1), 0.0, 1e-6)
                      .accepted)
         << "a zero objective factor";
+    for (const double bad : {-1.0, nan}) {
+        EXPECT_FALSE(detail::caller_stationarity_guard(
+                         kkt, ev, Vec(0), Vec(0), z1, Vec::Constant(1, -1e20),
+                         Vec::Constant(1, 1e20), 1e-9, Vec(), 1.0, Vec::Ones(1), bad, 1e-6)
+                         .accepted)
+            << "lambda_inf " << bad;
+    }
 }
 
 // THE SOLVE-LEVEL REGRESSION OF THE RESIDUAL CLASS: HS33 from x0 = (a, a, 3) with a in

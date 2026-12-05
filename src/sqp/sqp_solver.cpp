@@ -292,6 +292,23 @@ void record_terminal_kkt(SqpResult &out, const SqpKkt &kkt) {
 // maxed. The convergence guard reads it componentwise against its own summands
 // (detail::caller_stationarity_guard).
 
+// ||lambda||inf in the CALLER's units: an engine price is lambda~_i = obj * lambda_i / s_i
+// (s_i the row factor), so lambda_i = lambda~_i * s_i / obj. Without the row layer the
+// engine prices are the caller's.
+double caller_multiplier_inf_norm(const Vec &lambda_e, const Vec &lambda_i,
+                                  const detail::ProblemScaling &sc) {
+    const bool rows = sc.active && sc.eq_rows.size() == lambda_e.size() &&
+                      sc.ineq_rows.size() == lambda_i.size() && sc.obj > 0.0;
+    double out = 0.0;
+    for (Index i = 0; i < lambda_e.size(); ++i) {
+        out = std::max(out, std::abs(rows ? lambda_e(i) * sc.eq_rows(i) / sc.obj : lambda_e(i)));
+    }
+    for (Index i = 0; i < lambda_i.size(); ++i) {
+        out = std::max(out, std::abs(rows ? lambda_i(i) * sc.ineq_rows(i) / sc.obj : lambda_i(i)));
+    }
+    return out;
+}
+
 double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
                                 double bound_tol, const Vec &per_var_tol, double obj,
                                 const Vec &d) {
@@ -821,13 +838,14 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
                                                     const Vec &lambda_e, const Vec &lambda_i,
                                                     const Vec &x, const Vec &lo, const Vec &up,
                                                     double bound_tol, const Vec &per_var_tol,
-                                                    double obj, const Vec &d, double tol) {
+                                                    double obj, const Vec &d, double lambda_inf,
+                                                    double tol) {
     CallerStationarityVerdict out;
     const Index n = x.size();
     if (!kkt.finite || kkt.grad_lag.size() != n || ev.grad.size() != n || d.size() != n ||
         lo.size() != n || up.size() != n || ev.Je.cols() != n || ev.Ji.cols() != n ||
         ev.Je.rows() != lambda_e.size() || ev.Ji.rows() != lambda_i.size() || !(obj > 0.0) ||
-        !std::isfinite(obj)) {
+        !std::isfinite(obj) || !(lambda_inf >= 0.0) || !std::isfinite(lambda_inf)) {
         out.measure = std::numeric_limits<double>::quiet_NaN();
         return out;
     }
@@ -860,7 +878,9 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
         } else {
             s = std::abs(g);
         }
-        const double abs_unit = obj * d(j);
+        // The normwise arm's unit: obj * d_j maps a caller-unit residual to this
+        // component, times SNOPT's (1 + ||lambda||inf).
+        const double abs_unit = obj * d(j) * (1.0 + lambda_inf);
         if (!std::isfinite(summands(j)) || !(abs_unit > 0.0)) {
             out.measure = std::numeric_limits<double>::quiet_NaN();
             out.worst = j;
@@ -8987,17 +9007,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // factor and the objective factor multiply each stationarity component, so a factor
     // read where its column nearly vanishes can crush a component whose caller-unit grad L
     // is O(1) under the scaled test. Each component must pass, in the caller's units,
-    // either the absolute test an unscaled solve applies (|r_j| <= optimality_tol) or the
-    // componentwise relative backward error |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|)
-    // <= optimality_tol (Oettli-Prager; detail::caller_stationarity_guard). It replaces the
+    // either SNOPT's normwise test |r_j| <= optimality_tol (1 + ||lambda||inf) (with
+    // lambda = 0, the absolute test an unscaled solve applies) or the componentwise
+    // relative backward error |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <=
+    // optimality_tol (Oettli-Prager; detail::caller_stationarity_guard). It replaces the
     // absolute ceiling (<= 1, IPOPT's `dual_inf_tol`), which passed the hs033 false point
     // (exactly 1) and has no unit-free meaning. Unscaled solves never enter.
     if (mj.converged && column_units_ != nullptr &&
-        !detail::caller_stationarity_guard(mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x,
-                                           seam.lower(), seam.upper(), opts_.common.feasibility_tol,
-                                           kkt_bound_tol_,
-                                           st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
-                                           *column_units_, opts_.common.optimality_tol)
+        !detail::caller_stationarity_guard(
+             mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
+             opts_.common.feasibility_tol, kkt_bound_tol_,
+             st.solve_scaling.active ? st.solve_scaling.obj : 1.0, *column_units_,
+             caller_multiplier_inf_norm(st.lambda_e, st.lambda_i, st.solve_scaling),
+             opts_.common.optimality_tol)
              .accepted) {
         mj.converged = false;
         ++st.out.counters.scaled_convergence_refusals;
