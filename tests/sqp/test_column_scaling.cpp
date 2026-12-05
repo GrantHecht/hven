@@ -723,6 +723,50 @@ TEST(CallerStationarityGuard, TheHistoryRowsMeasureReadsActivityTheSameWay) {
                                                            1e-9, Vec::Constant(1, 1e-9), 1.0, dv));
 }
 
+// THE GUARD'S INPUT CONTRACT: anything non-finite or mis-sized fails closed.
+TEST(CallerStationarityGuard, AnInvalidInputFailsClosed) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    detail::NlpEval ev;
+    ev.grad = Vec::Zero(1);
+    ev.ce = Vec(0);
+    ev.ci = Vec::Zero(1);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(1, 1); // one structurally empty row
+    const Vec lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20), x = Vec::Zero(1);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(1, 0, 1, lo, up, ev, x, Vec(0), Vec::Zero(1), 1e-9);
+    ASSERT_TRUE(kkt.finite);
+    const auto run = [&](double tol, double bound_tol, const Vec &per_var, const Vec &d,
+                         const Vec &lam_i, const Vec &lo_, const Vec &up_, const Vec &x_) {
+        return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, x_, lo_, up_, bound_tol,
+                                                 per_var, 1.0, d, 0.0, tol)
+            .accepted;
+    };
+    const Vec one = Vec::Ones(1), zero = Vec::Zero(1);
+    ASSERT_TRUE(run(1e-6, 1e-9, Vec(), one, zero, lo, up, x)) << "the control passes";
+    EXPECT_TRUE(run(1e-6, 1e-9, Vec::Constant(1, 1e-9), one, zero, lo, up, x));
+    for (const double bad : {nan, inf, 0.0, -1e-6}) {
+        EXPECT_FALSE(run(bad, 1e-9, Vec(), one, zero, lo, up, x)) << "tol " << bad;
+        EXPECT_FALSE(run(1e-6, bad, Vec(), one, zero, lo, up, x)) << "bound_tol " << bad;
+        EXPECT_FALSE(run(1e-6, 1e-9, Vec::Constant(1, bad), one, zero, lo, up, x))
+            << "per_var_tol " << bad;
+        EXPECT_FALSE(run(1e-6, 1e-9, Vec(), Vec::Constant(1, bad), zero, lo, up, x)) << "d " << bad;
+    }
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec::Ones(2), one, zero, lo, up, x)) << "per_var_tol of size 2";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, Vec::Constant(1, nan), lo, up, x))
+        << "a NaN price on a structurally empty row";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, Vec::Constant(1, inf), lo, up, x));
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, Vec::Zero(2), lo, up, x)) << "lambda_i of size 2";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, Vec::Constant(1, nan), up, x)) << "NaN lower";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, lo, Vec::Constant(1, nan), x)) << "NaN upper";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, lo, up, Vec::Constant(1, nan))) << "NaN x";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, lo, up, Vec::Constant(1, inf))) << "inf x";
+    // A infinite bound is the absence of one, and stays legal.
+    EXPECT_TRUE(
+        run(1e-6, 1e-9, Vec(), one, zero, Vec::Constant(1, -inf), Vec::Constant(1, inf), x));
+}
+
 TEST(CallerStationarityGuard, ATolBelowTheRoundingAllowanceIsReadAtIt) {
     const double g = 7.2e12;
     // Residual 1e-13 relative: above tol = 1e-15 but under 2^-40 ~ 9.1e-13.

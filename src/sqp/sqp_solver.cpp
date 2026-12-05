@@ -838,10 +838,22 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
                                                     double tol) {
     CallerStationarityVerdict out;
     const Index n = x.size();
+    // THE INPUT CONTRACT: every block correctly sized and finite where it must be, or the
+    // guard fails closed (never accepts a point it could not read). The tolerances are
+    // finite and positive (a NaN or infinite one would accept anything), the column
+    // factors finite and positive, the prices finite whether or not a row stores an
+    // entry (a NaN price on a structurally empty row would otherwise escape the sum), and
+    // the box NaN-free (an infinite bound is an absent one).
     if (!kkt.finite || kkt.grad_lag.size() != n || ev.grad.size() != n || d.size() != n ||
         lo.size() != n || up.size() != n || ev.Je.cols() != n || ev.Ji.cols() != n ||
         ev.Je.rows() != lambda_e.size() || ev.Ji.rows() != lambda_i.size() || !(obj > 0.0) ||
-        !std::isfinite(obj) || !(lambda_inf >= 0.0) || !std::isfinite(lambda_inf)) {
+        !std::isfinite(obj) || !(lambda_inf >= 0.0) || !std::isfinite(lambda_inf) || !(tol > 0.0) ||
+        !std::isfinite(tol) || !(bound_tol > 0.0) || !std::isfinite(bound_tol) ||
+        (per_var_tol.size() != 0 && per_var_tol.size() != n) ||
+        !(per_var_tol.array() > 0.0).all() || !per_var_tol.allFinite() ||
+        !(d.array() > 0.0).all() || !d.allFinite() || !lambda_e.allFinite() ||
+        !lambda_i.allFinite() || !x.allFinite() || lo.hasNaN() || up.hasNaN() ||
+        !kkt.grad_lag.allFinite()) {
         out.measure = std::numeric_limits<double>::quiet_NaN();
         return out;
     }

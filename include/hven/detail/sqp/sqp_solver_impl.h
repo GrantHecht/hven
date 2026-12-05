@@ -316,7 +316,10 @@ struct CallerStationarityVerdict {
 /// @param d          The column factors (x_caller = d * x_engine).
 /// @param lambda_inf ||lambda||inf over both row blocks in the CALLER's units, >= 0.
 /// @param tol        The tolerance (common.optimality_tol).
-/// @return The verdict; not accepted when anything is non-finite or mis-sized.
+/// @return The verdict; not accepted (it fails closed) unless every block is correctly sized
+///         and finite -- x, the prices of both blocks, grad L, d (> 0), obj (> 0),
+///         @p lambda_inf (>= 0), both tolerances (> 0), @p per_var_tol empty or of length n and
+///         positive -- and the box NaN-free.
 CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
                                                     const Vec &lambda_e, const Vec &lambda_i,
                                                     const Vec &x, const Vec &lo, const Vec &up,
