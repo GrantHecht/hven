@@ -176,6 +176,44 @@ struct QpOptions {
     /// structural test alone, so default-constructed options behave exactly as before.
     bool hessian_known_convex = false;
 
+    /// QPD R1d. The temporary-vertex start repair orders its candidate pins by a FIXED key: the
+    /// Hessian diagonal with entries within kBandTauD of the Hessian's largest entry snapped to
+    /// zero, then the variable index. False keeps the raw most-negative-diagonal order (stable_sort
+    /// on the diagonal).
+    bool degeneracy_repair_key = false;
+
+    /// QPD R1b. The drop rule's pick among the in-window candidates (violations within
+    /// kEngineDropTieTol of the worst) is the first, in the fixed key order (rows before bounds,
+    /// ascending), whose angle is within kBandEtaD of the largest angle, instead of the first of
+    /// the largest angle.
+    bool degeneracy_drop_band = false;
+
+    /// QPD R1a. The ratio test is two-pass: the first pass is production's scan (the unrelaxed
+    /// minimum alpha_min and its blocker); the second re-decides WHICH near-tied blocker joins (the
+    /// minimum fixed key among those within kBandEta of the largest pivot, near-ties judged by a
+    /// column-aware bound band of kBandKappaH * feasibility_tol), the step staying alpha_min. A
+    /// re-pick that leaves a residual sets an event-cleared closing flag charged against a lifetime
+    /// budget of 2(n + mi) units. Mutually exclusive with degeneracy_perturbation (not a supported
+    /// combination: QPD-P re-runs the production ratio test on perturbed data).
+    bool degeneracy_ratio_band = false;
+
+    /// QPD R1c. The exchange keeps sigma = sigma_min of the production ratio but changes WHICH
+    /// member leaves: among the members whose residual multiplier m - sigma_min v stays within
+    /// kBandDeltaM * optimality_tol of zero, the first in the fixed key order whose scaled
+    /// coefficient is within kBandEta of the largest. A leaver that is dropped with a larger
+    /// residual sets the closing flag, tracking the entering member (budgeted as R1a's).
+    bool degeneracy_exchange_band = false;
+
+    /// QPD-P (experimental). Lazy, index-keyed relaxation of the data: when a ratio test has more
+    /// than one near-tied blocker, every tied member not yet activated is relaxed outward by a
+    /// Weyl-sequence keyed shift (a few thousandths of feasibility_tol times its scale; bounds
+    /// capped by their column), and the ratio test is rerun on the perturbed data with the
+    /// production rule. A KKT point or an infeasibility certificate reached with a shift active
+    /// restores the data, pins exactly and resumes with activation off. The arm is R1d plus this
+    /// option; it is not combined with degeneracy_ratio_band (R1a's closing flag reads notes of
+    /// the ratio test QPD-P re-runs), and the engine resets R1a's note after that re-run.
+    bool degeneracy_perturbation = false;
+
     /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
     /// in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on the
     /// walk reads the exported point once more at every kOptimal exit, writes

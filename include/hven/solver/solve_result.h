@@ -307,6 +307,14 @@ struct SolveResult {
     /// means the certificate holds; false means no claim is made about the model.
     bool infeasibility_certified = false;
 
+    /// @brief SQP engine only (the interior-point engine leaves it kNotRun). What the
+    ///        restoration certificate's second-order check established behind a kInfeasible
+    ///        verdict: kPassed or kLimited on a certified one (kLimited: a first-order
+    ///        certificate only -- never to be read as kPassed), kRefuted on the uncertified
+    ///        StopReason::kRestorationSecondOrderRefuted exit, kNotRun everywhere else
+    ///        (core/solver_status.h; docs/notes/2026-12-ainf-second-order-certificate.md).
+    SecondOrderCheckState infeasibility_second_order = SecondOrderCheckState::kNotRun;
+
     /// @brief The returned primal point, in the caller's declared space.
     Vec x;
     /// @brief Row multipliers at @ref x, one per row of the problem's own row

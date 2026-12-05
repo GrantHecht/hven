@@ -41,16 +41,25 @@ enum class QpStatus {
 /// the engine was standing on
 /// -- and both report kWorkLimit and kTimeLimit.
 ///
-/// kInfeasible has two shapes on the SQP engine, told apart only by
+/// kInfeasible has two shapes on the SQP engine, told apart by
 /// SolveResult::infeasibility_certified:
-/// - Certified: the restoration phase reached a stationary point of the
-///   infeasibility measure h at which h is still above feasibility_tol (the
-///   Byrd-Curtis-Nocedal rapid-detection conclusion). No direction reduces the
-///   constraint violation from the returned point, so `x` is a local
-///   certificate that the problem is infeasible there.
+/// - Certified (stop reason kNone): the restoration phase reached a stationary point of
+///   the infeasibility measure h at which h is still above feasibility_tol (the
+///   Byrd-Curtis-Nocedal rapid-detection conclusion), and the point was not refuted by
+///   the second-order check. No first-order direction reduces the constraint violation
+///   from `x`. SolveResult::infeasibility_second_order says how much more is known:
+///   kPassed (the second-order necessary condition holds on the critical cone to the stated
+///   tolerance: under exact second derivatives found by an exhaustive search, or -- in either
+///   mode -- vacuously, because the critical cone is {0}, a first-order fact) or kLimited (the
+///   check could not decide, or ran under differenced second derivatives on a cone of
+///   dimension > 0 and found nothing; a first-order certificate, as other solvers report).
 /// - Not certified: the sub-solve converged with h above feasibility_tol but the
-///   certificate gate refused it (restoration_proximity > 0), or the
-///   inconsistent-equalities exit. No claim is made about the model.
+///   certificate gate refused it (restoration_proximity > 0, stop reason kNone), the QP
+///   subproblem was infeasible (kSubproblemFailure), or the second-order check found a
+///   lower-violation point (exact second derivatives: a proved local decrease of h;
+///   differenced: a strictly lower point within the local radius at three shrinking scales)
+///   and no escape to it was taken (kRestorationSecondOrderRefuted). No claim is made about
+///   the model.
 /// An unserviceable restoration request (nested, or refused by the entry rule)
 /// is kNumericalError (kAcceptable at an acceptable point), never kInfeasible.
 ///
@@ -132,7 +141,8 @@ enum class RestorationSubStatus : std::underlying_type_t<SolveStatus> {
 ///        `IpmPhaseReport::stop_reason`).
 ///
 /// kNone means the status names the cause on its own: kOptimal, kAcceptable,
-/// kIterationLimit, kWorkLimit, kTimeLimit and a certified kInfeasible. Every
+/// kIterationLimit, kWorkLimit, kTimeLimit and a certified kInfeasible (and, on the SQP,
+/// the uncertified kInfeasible of a refused certificate gate at restoration_proximity > 0). Every
 /// other value names which of the engine's exits produced the status beside it.
 /// As with SolveStatus, each engine reaches a subset; the engines column below
 /// says which.
@@ -180,7 +190,9 @@ enum class StopReason {
     /// minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
     /// The equality constraints were judged inconsistent (the equality-basis
-    /// exit). Verdict kInfeasible, uncertified. SQP.
+    /// exit). Verdict kInfeasible, uncertified. RETIRED: no engine produces it since
+    /// the equality basis's two-iterate evidence hands every row back to the QPs
+    /// instead of ending the solve (ainf-fix); kept so the value and name stay stable.
     kInconsistentEqualities = 10,
     /// Feasibility restoration was requested and could not be serviced: the
     /// request came from inside a restoration sub-solve, or the per-solve entry
@@ -210,6 +222,48 @@ enum class StopReason {
     /// resume
     /// gates refused. Verdict kStalled (kAcceptable at an acceptable point). SQP.
     kRestorationWorkLimit = 17,
+    /// The restoration phase converged to a first-order stationary point of the
+    /// infeasibility measure, and the second-order check found a point of lower violation that
+    /// no escape went to: the restoration entry's escape budget
+    /// (SqpAdvancedOptions::max_restoration_escapes) or the iteration budget was spent, or the
+    /// lower point could not be evaluated (the message says which). What was verified depends on
+    /// the second derivatives: EXACT -- the violation's composite second directional derivative
+    /// along a critical direction is negative, which proves the point is NOT a local minimizer
+    /// of the violation; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point exists
+    /// within the local radius of the point, confirmed at three shrinking scales, and nothing
+    /// more. Verdict kInfeasible, uncertified. SQP.
+    kRestorationSecondOrderRefuted = 18,
+};
+
+/// @brief What the SQP restoration certificate's second-order check established behind a
+///        kInfeasible verdict (SolveResult::infeasibility_second_order).
+enum class SecondOrderCheckState {
+    /// No second-order check stands behind the verdict: not kInfeasible, the interior-point
+    /// engine, or a certificate gate that refused before the check could run. The default.
+    kNotRun = 0,
+    /// The single-multiplier second-order necessary condition holds on the critical cone TO
+    /// THE STATED TOLERANCE, found by an exhaustive search under EXACT second derivatives --
+    /// n <= 105: every face fully eigen-decomposed, no reduced eigenvalue below
+    /// -max(64 n eps ||H||_F, ||H - H'||_F) (the eigen-solver's backward error); n > 105: a
+    /// clean inertia read on the cone's span, no reduced eigenvalue below -1e-6 max|H_ij| (a
+    /// shifted tolerance: negative curvature inside the shift is not seen). It implies the
+    /// necessary condition taken over the whole multiplier set, to that tolerance. In EITHER
+    /// mode, exact or differenced (quasi-Newton), a critical cone of dimension 0 passes: that
+    /// is a first-order fact (the exact Jacobian and the multipliers; no second derivative
+    /// enters) and the condition holds vacuously. Differenced mode never passes otherwise.
+    kPassed = 1,
+    /// The check could neither prove the condition nor find a lower point: an enumeration or
+    /// evaluation bound, negative curvature without a confirmed decrease, differenced second
+    /// derivatives on a cone of dimension > 0 (whose search finding nothing proves nothing),
+    /// unclean numerics, or a stop (a stop token or a callback's stop, alike), deadline or
+    /// exhausted factorization budget already in force when it started (it then does no
+    /// work). The certificate is first-order only.
+    kLimited = 2,
+    /// The check found a lower-violation point no escape went to
+    /// (StopReason::kRestorationSecondOrderRefuted, uncertified). Exact second derivatives: a
+    /// proof that the point is not a local minimizer of the violation; differenced: a strictly
+    /// lower-violation point within the local radius, confirmed at three shrinking scales.
+    kRefuted = 3,
 };
 
 /// @brief The kind of a trace/console `message` (both engines).
@@ -248,7 +302,8 @@ enum class MessageKind {
     kSubproblemFailure = 11,
     /// (SQP) The elastic ladder was exhausted; `k` rungs climbed.
     kElasticExhausted = 12,
-    /// (SQP) The equality rows are inconsistent.
+    /// (SQP) Two-iterate evidence of an inconsistent redundant equality row: every row
+    /// is handed back to the QPs (a notice; the solve continues).
     kInconsistentEqualities = 13,
     /// (SQP) The start point was clamped into the box; `k` clamps.
     kStartPointClamped = 14,
@@ -256,6 +311,13 @@ enum class MessageKind {
     kScaledConvergenceRefused = 15,
     /// A stop was honoured at an iteration: `s` callback|token, `iter` the row.
     kStopAtIteration = 16,
+    /// (SQP) The restoration certificate's second-order check ran at a would-be certificate of
+    /// infeasibility: `s` passed|limited|stopped|escaped|refuted, `a` the violation h at the
+    /// point, `b` h at the lower point found (escaped|refuted), `k` the dimension of the
+    /// critical cone's span. escaped|refuted mean what the mode verified (SecondOrderCheckState::
+    /// kRefuted): under differenced second derivatives only that a strictly lower-violation
+    /// point exists within the local radius. A notice unless escaped|refuted.
+    kRestorationSecondOrder = 17,
 };
 
 /// @brief The last non-Success factorization status the interior-point engine
@@ -301,7 +363,7 @@ RestorationSubStatus to_restoration_sub_status(SolveStatus status);
 /// @brief Maps a message kind to its lower-case snake name.
 /// @param kind The kind.
 /// @return A static string, never null.
-/// @throws std::invalid_argument if @p kind is not one of the eleven.
+/// @throws std::invalid_argument if @p kind is not one of the eighteen.
 const char *to_string(MessageKind kind);
 
 /// @brief Maps a factorization status to its lower-case snake name.
@@ -314,8 +376,13 @@ const char *to_string(IpmKktFactorStatus status);
 ///        `stop_reason` spelling).
 /// @param reason The stop reason.
 /// @return A static string, never null.
-/// @throws std::invalid_argument if @p reason is not one of the sixteen.
+/// @throws std::invalid_argument if @p reason is not one of the nineteen.
 const char *to_string(StopReason reason);
+
+/// @brief Maps a second-order check state to its lower-case snake name (`not_run`,
+///        `passed`, `limited`, `refuted`).
+/// @throws std::invalid_argument if @p state is not one of the four.
+const char *to_string(SecondOrderCheckState state);
 
 /// @brief The reporting order over all ten statuses, weakest verdict first.
 ///

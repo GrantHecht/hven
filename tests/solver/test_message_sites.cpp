@@ -84,18 +84,18 @@ const Counts &ipm_expected() {
     return c;
 }
 const Counts &sqp_expected() {
-    static const Counts c =
-        {
-            {"kRestorationEntered", 1},
-            {"kRestorationExited", 1}, // one lambda, called at the three episode ends
-            {"kRestorationRefused", 2},
-            {"kSubproblemFailure", 2}, // the counted QP exits, and the non-finite guard
-            {"kElasticExhausted", 1},
-            {"kInconsistentEqualities", 1},
-            {"kStartPointClamped", 1},
-            {"kScaledConvergenceRefused", 2},
-            {"kStopAtIteration", 1},
-        };
+    static const Counts c = {
+        {"kRestorationEntered", 1},
+        {"kRestorationExited", 1}, // one lambda, called at the three episode ends
+        {"kRestorationRefused", 2},
+        {"kSubproblemFailure", 2}, // the counted QP exits, and the non-finite guard
+        {"kElasticExhausted", 1},
+        {"kInconsistentEqualities", 1},
+        {"kStartPointClamped", 1},
+        {"kScaledConvergenceRefused", 2},
+        {"kStopAtIteration", 1},
+        {"kRestorationSecondOrder", 1}, // ainf-fix: one per certification event
+    };
     return c;
 }
 
@@ -140,7 +140,7 @@ std::string sqp_text() { return read(std::filesystem::path(HVEN_SRC_ROOT) / "sqp
 
 TEST(TraceMessageSites, EveryEnumeratorIsAccountedForByAnEngineOrDeclaredUnemitted) {
     const std::vector<std::string> kinds = enumerators();
-    ASSERT_EQ(kinds.size(), 17U) << "the v1 message set";
+    ASSERT_EQ(kinds.size(), 18U) << "the v1 message set (ainf-fix added kRestorationSecondOrder)";
     for (const std::string &k : kinds) {
         const bool ipm = ipm_expected().count(k) != 0;
         const bool sqp = sqp_expected().count(k) != 0;

@@ -279,6 +279,12 @@ std::string counters_object(const SqpCounters &c) {
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
+    std::string qpd;
+    bool qpd_first = true;
+#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(qpd, qpd_first, #f, c.qpd.f, absent(c.qpd.f));
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
+#undef HVEN_TRACE_WRITE_FIELD
+
     std::string witness;
     bool witness_first = true;
 #define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
@@ -286,8 +292,8 @@ std::string counters_object(const SqpCounters &c) {
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
-    return "{" + b + ",\"ssn\":{" + ssn + "},\"ipqp\":{" + ipqp + "},\"witness\":{" + witness +
-           "}}";
+    return "{" + b + ",\"ssn\":{" + ssn + "},\"ipqp\":{" + ipqp + "},\"qpd\":{" + qpd +
+           "},\"witness\":{" + witness + "}}";
 }
 
 // --- rule 4/5: the escape event's one nested object ------------------------
@@ -348,15 +354,20 @@ static_assert(::hven::detail::kAggregateArity<IpqpCounters> == kIpqpCountersFiel
               "IpqpCounters and HVEN_IPQP_COUNTERS_FIELDS disagree: give the new field an X() "
               "entry in its declaration position (and the trace's golden line moves with it).");
 
+static_assert(::hven::detail::kAggregateArity<QpdCounters> == kQpdCountersFieldCount,
+              "QpdCounters and HVEN_QPD_COUNTERS_FIELDS disagree: give the new field an X() entry "
+              "in its declaration position (and the trace's golden line moves with it).");
+
 static_assert(::hven::detail::kAggregateArity<StationarityWitnessCounters> ==
                   kWitnessCountersFieldCount,
               "StationarityWitnessCounters and HVEN_WITNESS_COUNTERS_FIELDS disagree: give the "
               "new field an X() entry in its declaration position (and the trace's golden line "
               "moves with it).");
 
-// PLUS THREE: `ssn`, `ipqp` and (since M8 QPC-S) `witness` are nested aggregates, each counted
-// as ONE initializer by the arity trick and serialized through its own table above, so
-// the table holds the direct fields and the struct takes three more initializers.
+// PLUS FOUR: `ssn`, `ipqp`, (since M8 QPD) `qpd` and (since M8 QPC-S) `witness` are nested
+// aggregates, each counted as ONE initializer by the arity trick and serialized through its own
+// table above, so
+// the table holds the direct fields and the struct takes four more initializers.
 // (The history below was written at PLUS TWO.)
 // (37 -> 38 at M6 W5 T8.5, which appended `polish_ignored` after both nested
 // aggregates -- last in declaration order, so the table order below is still
@@ -397,10 +408,10 @@ static_assert(::hven::detail::kAggregateArity<StationarityWitnessCounters> ==
 // `scaled_convergence_refusals`, the same way: `sizeof` 1104 -> 1112. 82 -> 83 at M7 W2 RST,
 // `restoration_curvature_switches`, the same way: `sizeof` 1112 -> 1120. 83 -> 85 at M8 DN-1,
 // `inertia_suspect_verdicts` and `inertia_wrong_verdicts`, the same way: `sizeof` +16.)
-static_assert(::hven::detail::kAggregateArity<SqpCounters> == kSqpCountersFieldCount + 3,
+static_assert(::hven::detail::kAggregateArity<SqpCounters> == kSqpCountersFieldCount + 4,
               "SqpCounters and HVEN_SQP_COUNTERS_FIELDS disagree: give the new field an X() entry "
               "in its declaration position, or -- if it is a new NESTED aggregate -- give it a "
-              "table of its own and raise the + 3 here.");
+              "table of its own and raise the + 4 here.");
 
 // --- the `sqp.major` row -------------------------------------------------
 //

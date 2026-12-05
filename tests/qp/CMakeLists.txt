@@ -12,6 +12,7 @@
 
 set(_hven_qp_sources)
 list(APPEND _hven_qp_sources
+    test_degeneracy_bands.cpp
     test_dense_oracle.cpp
     test_eqp_refine_ab.cpp
     test_eqp_solve.cpp
@@ -95,6 +96,7 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qp_unrun_dependency_test.cpp
         seam/test_qp_walk_seam.cpp
         seam/test_qp_witness_seams.cpp
+        seam/test_qpd_walk_seam.cpp
     DEFINITIONS
         HVEN_QP_E2D4_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/e2-d4")
 

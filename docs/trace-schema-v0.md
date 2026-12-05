@@ -78,7 +78,7 @@ point's two SCALARS, never the point; `ipm.iter` carries none of the callback's
 `XSL` / `RHS`.
 
 **Nesting.** Three events carry a nested object: `ipqp.escape`'s `evidence`,
-`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `witness` sub-objects.
+`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `qpd` / `witness` sub-objects.
 `evidence` is **not flattenable** — `fired` and `window` appear in both of its
 blocks with different meanings.
 
@@ -646,9 +646,19 @@ engine's six-field E4 GROUP (below) and 56 until **M7 W2 E4 fix round 2** made
 that group SEVEN with `eqp_row_drift_refusals` (below); this section carried the
 37 until W5 T9 fix2.
 
-**THE `witness` SUB-OBJECT (M8 QPC-S).** After `ipqp`, `counters` carries
+**THE `qpd` SUB-OBJECT (M8 QPD).** After `ipqp`, `counters` carries `"qpd": { 14 fields }`, generated
+from `HVEN_QPD_COUNTERS_FIELDS`, a declared additive trailing key: no existing key moves. The
+fields are `QpCounters`' QPD fields (`repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`,
+`ratio_band_repicks`, `band_closing_repicks`, `band_pin_shift_admits`, `band_flag_extra_passes`,
+`band_closing_passes`, `band_budget_exhausted`, `exchange_band_repicks`,
+`exchange_leaver_residual_drops`, `perturb_activations`, `perturb_resets`, `perturb_resumes`; meanings
+in `docs/counters.md`) summed over every QP solve the SQP performs, SOC, elastic and restoration
+solves included. Every value is an integer with no sentinel, 0 whenever the `qp.degeneracy_*`
+options are off (the default).
+
+**THE `witness` SUB-OBJECT (M8 QPC-S).** After `qpd`, `counters` carries
 `"witness": { 26 fields }`, generated from `HVEN_WITNESS_COUNTERS_FIELDS` like the other
-two, a declared additive trailing key: no existing key moves. Every value is an integer
+three, a declared additive trailing key: no existing key moves. Every value is an integer
 with no sentinel, 0 whenever `QpOptions::stationarity_witness_reading` is false (the
 default) and, in the revision that added it, always (the reading itself lands later).
 
@@ -966,6 +976,14 @@ group; `SqpOptions::hessian_mode`).
 | `soc_qp_iteration_limits` | integer | `SqpCounters::soc_qp_iteration_limits` | second-order-correction re-solves that ended at their minor-iteration cap (QpStatus::kIterationLimit); observation only, SOC is unchanged (M8 RF-1) |
 | `converged_refinement_arms` | integer | `SqpCounters::converged_refinement_arms` | walk subproblems that re-admitted a released row and converged every EQP solve's mu-free refinement from then on (0 or 1 per walk; summed over every walk subproblem, restoration included) (M8 QPC) |
 | `certificate_gate_refusals` | integer | `SqpCounters::certificate_gate_refusals` | would-be kOptimal walk exits refused by the certificate's data half (rows past 10 feas_tol, the row-local complementarity product or a priced working row's / pinned bound's slack past 100 feas_tol, stationarity beyond rounding past 10 opt_tol, a multiplier off the working set, or a non-finite value -- read from the QP's data); each a kNumericalError (M8 QPC) |
+| `restoration_second_order_checks` | integer | `SqpCounters::restoration_second_order_checks` | would-be certificates of infeasibility (a kOptimal restoration sub-solve that claims, past the first-order certificate gate) at which the second-order check ran (ainf-fix v2); = passed + limited + escapes + refuted_stops + limit_stops |
+| `restoration_second_order_passed` | integer | `SqpCounters::restoration_second_order_passed` | checks that proved the single-multiplier second-order necessary condition on the critical cone by an exhaustive search: certified |
+| `restoration_second_order_limited` | integer | `SqpCounters::restoration_second_order_limited` | checks that could neither prove the condition nor refute the point: certified to first order only (`SolveResult::infeasibility_second_order` = limited) |
+| `restoration_second_order_escapes` | integer | `SqpCounters::restoration_second_order_escapes` | checks that refuted the point by a confirmed local decrease of the violation and restarted the phase from the lower point |
+| `restoration_second_order_refuted_stops` | integer | `SqpCounters::restoration_second_order_refuted_stops` | checks that refuted the point with no escape left (budget, or the lower point not evaluable): kInfeasible, uncertified, `restoration_second_order_refuted` |
+| `restoration_second_order_limit_stops` | integer | `SqpCounters::restoration_second_order_limit_stops` | checks that hit a work, time or stop limit: that limit's exit, no verdict |
+| `restoration_second_order_factorizations` | integer | `SqpCounters::restoration_second_order_factorizations` | the check's LAPACK decompositions and hven::linear factorizations (a breakdown: every one is also in `factorizations`) |
+| `restoration_second_order_jacobian_evals` | integer | `SqpCounters::restoration_second_order_jacobian_evals` | the check's Jacobian-only evaluations (directional differences), attempted |
 
 LAST in the table and last in the struct, after `restoration_reduction_resumes`, so
 the counters object gains exactly fourteen keys before the `ssn` object and the two

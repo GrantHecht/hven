@@ -840,5 +840,64 @@ TEST(EqualityBasis, GroupBytesAreTheGroupsValues) {
     EXPECT_NE(basis.group_bytes(to_sparse(A), 0), basis.group_bytes(to_sparse(B), 0));
 }
 
+// THE NEGLIGIBLE-ROW PREDICATE (ainf-fix, ruling C783.2): identically zero and negligible rows
+// are negligible; a unit row is not; the verdict survives a scaling of the row and of a column.
+TEST(EqualityRowNegligible, ZeroAndNegligibleRowsAreUnitRowsAreNot) {
+    const std::vector<Index> cols = {0, 1};
+    SpMatRM J(3, 2);
+    J.insert(0, 0) = 0.0; // a structural zero row (FLETCHER)
+    J.insert(0, 1) = 0.0;
+    J.insert(1, 0) = 1e-14; // negligible against |c| = 1 at |x| ~ 1
+    J.insert(1, 1) = 1e-14;
+    J.insert(2, 0) = 1.0; // a unit row
+    J.insert(2, 1) = 1.0;
+    J.makeCompressed();
+    const Vec ce{{1.0, 1.0, 1.0}};
+    const Vec x{{0.5, 2.0}}, x_first{{0.5, 0.0}};
+    EXPECT_TRUE(equality_row_is_negligible(J, ce, 0, x, x_first, cols));
+    EXPECT_TRUE(equality_row_is_negligible(J, ce, 1, x, x_first, cols));
+    EXPECT_FALSE(equality_row_is_negligible(J, ce, 2, x, x_first, cols));
+    // A zero row of value 0 has reach 0 <= 0: negligible (it carries no gap either way).
+    EXPECT_TRUE(equality_row_is_negligible(J, Vec{{0.0, 1.0, 1.0}}, 0, x, x_first, cols));
+    // The motion term: at x = 0 a column still counts through the step taken on it.
+    EXPECT_FALSE(equality_row_is_negligible(J, ce, 2, Vec::Zero(2), Vec{{0.0, 1.0}}, cols));
+    // Only the given columns count.
+    EXPECT_TRUE(equality_row_is_negligible(J, ce, 2, x, x_first, {}));
+}
+
+// ROW-SCALE INVARIANT; column scale enters through the coordinate floor, which is one unit of
+// the ENGINE's column metric (ainf-fix v2, review N11), so a column rescaled behind the engine's
+// back may move a borderline verdict -- documented on the predicate, not asserted invariant.
+TEST(EqualityRowNegligible, TheVerdictIsRowScaleInvariant) {
+    const std::vector<Index> cols = {0, 1};
+    // Reach |J| (|x| + |x - x'| + 1) = 2 |J| at x = x' = 1: row 0 just below 1e-10, row 1 above.
+    const Vec x{{1.0, 1.0}}, x_first{{1.0, 1.0}};
+    SpMatRM J(2, 2);
+    J.insert(0, 0) = 0.4e-10;
+    J.insert(1, 0) = 0.6e-10;
+    J.makeCompressed();
+    const Vec ce{{1.0, 1.0}};
+    ASSERT_TRUE(equality_row_is_negligible(J, ce, 0, x, x_first, cols));
+    ASSERT_FALSE(equality_row_is_negligible(J, ce, 1, x, x_first, cols));
+    for (const double s : {1e-8, 1e8}) {
+        const SpMatRM Js = s * J;
+        const Vec cs = s * ce;
+        EXPECT_TRUE(equality_row_is_negligible(Js, cs, 0, x, x_first, cols)) << s;
+        EXPECT_FALSE(equality_row_is_negligible(Js, cs, 1, x, x_first, cols)) << s;
+    }
+}
+
+// REVIEW N11 (failing first at 65b95bbc5): c = 1 + x1 with x1 = x1' = 0 while x2 moves. Without
+// the floor its reach was |1| (0 + 0) = 0 and the affine, nonzero row read negligible.
+TEST(EqualityRowNegligible, AnAffineRowAtACoordinateStandingAtZeroIsNotNegligible) {
+    const std::vector<Index> cols = {0, 1};
+    SpMatRM J(1, 2);
+    J.insert(0, 0) = 1.0;
+    J.insert(0, 1) = 0.0;
+    J.makeCompressed();
+    const Vec ce{{1.0}};
+    EXPECT_FALSE(equality_row_is_negligible(J, ce, 0, Vec{{0.0, 3.0}}, Vec{{0.0, 1.0}}, cols));
+}
+
 } // namespace
 } // namespace hven::detail

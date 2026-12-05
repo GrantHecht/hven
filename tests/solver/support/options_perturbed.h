@@ -123,6 +123,11 @@ inline SqpOptions sqp_all_perturbed() {
     o.qp.trust_region_radius = 5.0;
     o.qp.independent_working_set = false;
     o.qp.hessian_known_convex = true;
+    o.qp.degeneracy_repair_key = true;
+    o.qp.degeneracy_drop_band = true;
+    o.qp.degeneracy_ratio_band = true;
+    o.qp.degeneracy_exchange_band = true;
+    o.qp.degeneracy_perturbation = true;
     o.qp.stationarity_witness_reading = true;
     o.qp_mode = QpMode::kIpqp;
     o.row_scaling = true;
@@ -192,6 +197,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.max_lbfgs_full_memory_dimension = 200;
     a.restoration_curvature = SqpRestorationCurvature::kRegularized;
     a.max_restoration_entries = 7;
+    a.max_restoration_escapes = 2;
     a.trust_region_growth = SqpTrustRegionGrowth::kAnyAccepted;
     a.ssn_farkas_residual_tol = 1e-5;
     a.ssn_uncertain_tol = 0.2;

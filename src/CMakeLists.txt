@@ -39,6 +39,7 @@ target_sources(hven PRIVATE
 target_sources(hven PRIVATE
     linear/analysis_tally.cpp
     linear/dense_session.cpp
+    linear/dense_spectral.cpp
     linear/dense_symmetric_factor.cpp
     linear/matching_scaling.cpp
 )
@@ -132,6 +133,7 @@ target_sources(hven PRIVATE
     sqp/equality_basis.cpp
     sqp/globalization/funnel.cpp
     sqp/globalization/soc_elastic_restoration.cpp   # one TU for the three step-recovery tiers
+    sqp/globalization/second_order_certificate.cpp  # the restoration certificate's second-order check
     sqp/problem_scaling.cpp
     sqp/quasi_newton/lbfgs_damped.cpp
     sqp/quasi_newton/mixed_lift.cpp
@@ -259,16 +261,18 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 66 (QPC-S commit 3 added qp/walk/stationarity_witness.cpp, OUT of the PCH on the
+# Current count: 68 (QPC-S commit 3 added qp/walk/stationarity_witness.cpp, OUT of the PCH on the
 # unmeasured-default footing, like its walk/ neighbours; M8 AP-4 G1 added the three option-enum-name TUs and G2 the options-reference
 # TU, all OUT of the PCH: they hold switch tables or run once per dump or per reference; RS-R1 added qp/ipqp/ipqp_options.cpp and renamed trace_writer.cpp to
 # json_lines_trace_sink.cpp; M8 I17 added qp/qp_dump_writer.cpp, a once-per-dump TU kept OUT of
 # the PCH: it runs only when a dump directory is configured; M8 PF-4 added
 # linear/analysis_tally.cpp, OUT of the PCH: a dozen lines over <unordered_set> and the public
-# factor header, nothing a PCH would save). Every source since the 29th has stayed OUT of the PCH on the
+# factor header, nothing a PCH would save; ainf-fix added sqp/globalization/second_order_certificate.cpp, OUT of
+# the PCH: it runs only at a restoration certificate; ainf-fix v2 added linear/dense_spectral.cpp,
+# OUT of the PCH: two LAPACK calls the certificate's small tier makes). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 66)
+set(_hven_expected_source_count 68)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

@@ -211,7 +211,11 @@ analysed).
 (SQP, beside `status` `stalled`: the last QP stopped at its minor-iteration cap), as is `trust_region_floor`
 (SQP, beside `stalled`: the radius reached its floor at a feasible point whose rejected step promised less than
 the objective's rounding floor), as is `restoration_work_limit` (SQP, beside `stalled`: the restoration phase
-spent its own factorization budget), and an SQP failure exit whose
+spent its own factorization budget), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
+uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
+derivatives a proof that the restored point is not a local minimizer of the violation, under differenced ones only
+that a strictly lower-violation point exists within the local radius; `message` names the mode's claim and the
+cause), and an SQP failure exit whose
 returned point passes `termination`'s acceptable tier is written `status` `acceptable`, `stop_reason` `none`,
 with the exit it came from named at the end of `message` (`exit restoration_refused`, ...).
 
@@ -240,10 +244,11 @@ object (section 3.1), set on `elastic_exhausted` only.
 | `restoration_refused` | warning | SQP. `s` = `nested`/`entry_rule`/`budget`; written at both depths (a refusal inside a restoration sub-solve is `nested`) |
 | `subproblem_failure` | notice while the solve continues, warning when it ends it | SQP, both depths. `s` = `iteration_limit`/`numerical_error`/`non_finite`; `k` = the driver's run of consecutive failures once the exit was handled. Lines == `qp_maxiter_exits + qp_numerical_exits + nonfinite_subproblems` (the spec's `- nonfinite_box_projections` does not apply: the projection precedes the guard and is not in `nonfinite_subproblems`) |
 | `elastic_exhausted` | warning | SQP. `k` = rungs climbed above the first; `ladder` = the exhausted ladder's block |
-| `inconsistent_equalities` | warning | SQP, depth 0, at most once |
+| `inconsistent_equalities` | warning | SQP, depth 0, at most once: two-iterate evidence of an inconsistent redundant equality row; every row is handed back to the QPs and the solve continues (ainf-fix; it ended the solve before) |
 | `start_point_clamped` | notice | SQP, depth 0, once, first message; `k` = `start_point_clamps` |
 | `scaled_convergence_refused` | notice | SQP. `iter`; lines == `scaled_convergence_refusals` |
 | `stop_at_iteration` | notice | both engines, depth 0. `s` = `callback`/`token`, `iter` = the row the stop landed on; at most one, and one iff `stop_reason` is `callback_stop` or `stop_requested` |
+| `restoration_second_order` | warning when `s` is `escaped`/`refuted`, else notice | SQP, depth 0 (ainf-fix v3). One per would-be certificate of infeasibility that passed the first-order certificate gate, between its `restoration_entered` and `restoration_exited`; lines == `restoration_second_order_checks`. `s` = `passed`/`limited`/`stopped`/`escaped`/`refuted`, `a` = the violation `h` at the point, `b` = `h` at the lower point found (`escaped`/`refuted` only), `k` = the dimension of the critical cone's span. `passed` occurs under exact second derivatives, to the check's stated tolerance, and in either mode when `k` = 0 (a critical cone {0} is a first-order fact); `escaped`/`refuted` assert, under exact second derivatives, a proved local decrease of `h`, and under differenced (quasi-Newton) ones only a strictly lower-violation point within the local radius confirmed at three shrinking scales; `limited` includes a limit already in force when the check started (no work done; a stop token and a callback's stop alike) |
 
 ### 3.5 Unchanged records
 

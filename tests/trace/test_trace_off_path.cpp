@@ -223,8 +223,10 @@ TEST(TraceOffPath, EveryEventConstructionAndEmitCallIsInsideASinkGuardOrABuilder
     // (130 over 23 files, measured at RS-0 by an independent run of this same regex). The
     // restructure moves files between the scanned directories; it must neither lose a file from the
     // scan nor gain one. A new emit site is acknowledged by changing this number in the same
-    // commit.
-    EXPECT_EQ(sites, 130U) << "the scan found the engines' emit sites";
+    // commit. 130 -> 132 at ainf-fix: the restoration certificate's second-order check emits one
+    // `restoration_second_order` message per check (sqp_solver.cpp): the `emit_message(` call and
+    // the `MessageTraceEvent` its builder constructs, two matches as at every message site.
+    EXPECT_EQ(sites, 132U) << "the scan found the engines' emit sites";
     for (const std::string &v : all) {
         ADD_FAILURE() << "unguarded trace site: " << v;
     }

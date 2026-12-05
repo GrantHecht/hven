@@ -228,12 +228,13 @@ no exceptions:
   sign-off is not a merge gate.
 - **MKL redistribution terms are sensitive.** Flag any change touching
   MKL integration or redistribution for manual review.
-- **Math-only license discipline for GPL/LGPL-tainted references.**
-  Papers describing GPL/LGPL-licensed solvers (e.g. QPALM, Cyqlone,
-  FATROP, PIQP) may be read and used as algorithmic references; their
-  source may never be read or incorporated. PIQP's sparse backend
-  specifically is LGPL-tainted — it may be used only as a numerical
-  oracle for comparison, never vendored into this repository.
+- **Reading other solvers' source.** Reading other solvers' source is allowed,
+  including GPL/LGPL solvers such as PIQP, QPALM and IPOPT, as a reference for
+  understanding algorithms and behaviour. Their code is never copied, translated
+  line by line or vendored into this repository. Ideas are reimplemented in
+  hven's own words and structure, and the source is cited in a comment or note.
+  The rule against GPL dependencies is unchanged; LGPL dependencies are still a
+  last resort.
 - **Never fabricate Apple/Accelerate values.** A value that has not been
   observed on real Mac hardware is recorded as `UNOBSERVED`, never
   zero-filled or interpolated. Absent evidence is reported as absent.
@@ -287,6 +288,7 @@ no exceptions:
 - A deviation observed under a co-run is a candidate, not a regression.
   Re-run the deviating cell ALONE, under the serial rule above, and
   reproduce the deviation before calling it one.
+- **Conservative NOT-REACHED rule** (owner-approved; measurement kit `wall.rule = "conservative-not-reached"`). The rule is defined for (baseline, arm) pairs only. The baseline runs under the solo rule above in baseline-only ensemble legs listed in the round's `[wall] baseline_legs`, each declared before the legs that use it and loaded as hash-bound inputs. A co-run wall of the other arm, on a pair whose baseline cell walled solo-confirmed, is final and unconfirmed: the pair is NOT-REACHED on both sides, and every reader discloses it per pair (`unconfirmed=<arm>`). The only error this admits is a missed reached row. For solved-count, cost, sum-p, robust-loss and geomean readers it is a missed gain, a bias against the change. For identity checks and event-counting checks (certificates, solver exceptions, reference failures, endpoints, counters that must be zero) it would be a missed observation, so those legs use the solo rule; the kit's `hvb check` enforces this by reader class. Every other wall is re-run alone before it counts, including on cells the corpus declares exclusive. Stored results are reused only from governed sources, re-derived from the source leg itself. A non-baseline row measured before the round's freeze is never reused. Every reuse is journalled with its provenance and cited by every verdict.
 - A co-run protocol is declared in the evidence artifact it produces — the
   tiering rule, the widths, and the pinning — so a reader knows the
   conditions the counters were taken under.

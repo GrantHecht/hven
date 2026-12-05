@@ -516,6 +516,18 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 ///              overwritten, and every other field sums.
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
+/// @brief Folds one walk QP solve's QPD counters (M8 QPD) into a solve's running total.
+/// @param total The running total (`SqpCounters::qpd`), updated in place.
+/// @param one   The QP solve's counters; each QpdCounters field sums the QpCounters field of the
+///              same name (generated from `HVEN_QPD_COUNTERS_FIELDS`, so a new field cannot be
+///              left unfolded). Called at every site that folds a walk QP solve: the primary, the
+///              retry re-solve, the SOC re-solve, each elastic rung, each restoration sub-solve.
+void accumulate_qpd_counters(QpdCounters &total, const QpCounters &one);
+
+/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::qpd` is already the
+///        sum over that sub-solve's QP solves.
+void accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one);
+
 /// @brief Folds one walk subproblem's stationarity-witness counters (M8 QPC-S) into a solve's
 ///        running total.
 /// @param total The running total, updated in place.
@@ -1536,9 +1548,6 @@ class SqpSolverImpl {
         /// A restoration exit whose requester's QP is in the original
         /// variables and still describes x unless restoration moved it.
         kFinishRestorationQp,
-        /// A redundant equality row found inconsistent on two-iterate evidence
-        /// (SqpOptions::equality_basis): kInfeasible at the current iterate.
-        kFinishInconsistentEqualities,
     };
 
     /// @brief What the restoration phase decided.

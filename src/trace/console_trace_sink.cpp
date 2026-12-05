@@ -283,6 +283,10 @@ std::string message_text(const MessageTraceEvent &e) {
         return fmt::format("convergence on the scaled residual refused at iter {}", idx(e.iter));
     case MessageKind::kStopAtIteration:
         return fmt::format("stop at iter {} ({})", idx(e.iter), e.s ? *e.s : std::string_view{});
+    case MessageKind::kRestorationSecondOrder:
+        return fmt::format("restoration second-order check: {} (h {:.3e}{}; cone {})",
+                           e.s ? *e.s : std::string_view{}, num(e.a),
+                           e.b ? fmt::format(" -> {:.3e}", *e.b) : std::string(), idx(e.k));
     }
     return "unknown message";
 }

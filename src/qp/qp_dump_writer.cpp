@@ -95,10 +95,28 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
                      ov.primal_regularization, ov.dual_regularization);
     o += fmt::format("warm {} seed {} hot {} k0_reused {}\n", s.warm ? 1 : 0,
                      s.seed != nullptr ? 1 : 0, s.hot ? 1 : 0, static_cast<long>(c.k0_reused));
-    o += fmt::format("result status={} minors={} facts={} hkc={} maxiter={}\n",
+    // The QPD switches follow `maxiter`, each only when set: an absent token reads as false, so a
+    // dump of an all-default solve is byte-identical to one written before they existed.
+    std::string qpd;
+    if (op.degeneracy_repair_key) {
+        qpd += " rk=1";
+    }
+    if (op.degeneracy_drop_band) {
+        qpd += " db=1";
+    }
+    if (op.degeneracy_ratio_band) {
+        qpd += " rb=1";
+    }
+    if (op.degeneracy_exchange_band) {
+        qpd += " eb=1";
+    }
+    if (op.degeneracy_perturbation) {
+        qpd += " pt=1";
+    }
+    o += fmt::format("result status={} minors={} facts={} hkc={} maxiter={}{}\n",
                      static_cast<int>(s.status), static_cast<long>(c.minor_iters),
                      static_cast<long>(c.factorizations), op.hessian_known_convex ? 1 : 0,
-                     s.max_iter);
+                     s.max_iter, qpd);
     put_mat(o, "H", qp.H);
     put_vec(o, "g", qp.g);
     put_mat(o, "Ae", qp.Ae);

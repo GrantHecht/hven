@@ -383,6 +383,11 @@ void validate(const SqpOptions &opts) {
                                                 "must be >= 0 (0 refuses restoration)",
                                                 opts.advanced.max_restoration_entries));
     }
+    if (!(opts.advanced.max_restoration_escapes >= 0)) {
+        throw std::invalid_argument(fmt::format("SqpSolver: advanced.max_restoration_escapes ({}) "
+                                                "must be >= 0",
+                                                opts.advanced.max_restoration_escapes));
+    }
 
     // THE TU-0 LEVERS.
     enum_in_range(opts.advanced.trust_region_growth, SqpTrustRegionGrowth::kAnyAccepted,

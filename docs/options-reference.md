@@ -120,6 +120,11 @@ Documented and stable between break windows; includes the `qp.` block.
 | `qp.trust_region_radius` | `double` | `inf` | >= 0 (+inf allowed) | l-infinity trust-region radius about the solve's start point, fixed for the engine's lifetime. +inf disables it exactly. |
 | `qp.independent_working_set` | `bool` | `true` | true or false | Keep the walk's working set linearly independent. False disables the check. |
 | `qp.hessian_known_convex` | `bool` | `false` | true or false | Caller assertion that H is positive semidefinite, accepted by the walk's convexity certificate in place of its structural test. Never verified. |
+| `qp.degeneracy_repair_key` | `bool` | `false` | true or false | Order the start repair's candidate pins by a fixed key: snap a Hessian diagonal that is rounding noise next to the Hessian's scale to zero, then index. False orders by the raw diagonal (QPD R1d). |
+| `qp.degeneracy_drop_band` | `bool` | `false` | true or false | Drop rule: among tied-violation candidates take the first in fixed key order whose angle is within a small band of the largest angle, instead of the first of the largest angle (QPD R1b). False keeps the exact largest-angle rule. |
+| `qp.degeneracy_ratio_band` | `bool` | `false` | true or false | Ratio test: two-pass largest-pivot choice among near-tied blockers, the step still the unrelaxed minimum, with an event-cleared closing flag and a lifetime budget (QPD R1a). False is production's single-pass ratio test. |
+| `qp.degeneracy_exchange_band` | `bool` | `false` | true or false | Exchange: keep the minimum-ratio step but choose the leaving member by the fixed key among those whose residual multiplier is within a small band, by pivot (QPD R1c). False is production's rule (most negative multiplier ties). |
+| `qp.degeneracy_perturbation` | `bool` | `false` | true or false | Experimental: lazily relax near-tied blockers by index-keyed shifts and rerun the production ratio test; restore the exact data before any terminal verdict (QPD-P). False is the production walk. |
 | `qp.stationarity_witness_reading` | `bool` | `false` | true or false | Read the stationarity witness at the walk's kOptimal exit and count the outcome in the witness counters. Non-enforcing: status, point and every other counter are unchanged. Off reads nothing. |
 | `qp_mode` | `QpMode` | `kWalk` | one of kWalk, kSsn, kIpqp | Which QP kernel the driver's subproblems go through. |
 | `row_scaling` | `bool` | `false` | true or false | The problem-scaling layer: solve a diagonally rescaled problem, results mapped back to caller units. |
@@ -195,6 +200,7 @@ The research tier (`advanced.`, including `advanced.ipqp.`): these fields may ch
 | `advanced.max_lbfgs_full_memory_dimension` | `Index` | `400` | >= 0 | Under kLbfgsDamped, a full-memory damped BFGS replaces the L-BFGS window at or below this dimension. 0 is never. |
 | `advanced.restoration_curvature` | `SqpRestorationCurvature` | `kModelThenRegularized` | one of kModel, kRegularized, kModelThenRegularized | The curvature the restoration phase's QPs carry. |
 | `advanced.max_restoration_entries` | `Index` | `10` | >= 0 | Restoration entries allowed per solve. 0 refuses restoration. |
+| `advanced.max_restoration_escapes` | `Index` | `3` | >= 0 | Second-order escapes from a refuted restoration certificate allowed per entry. |
 | `advanced.trust_region_growth` | `SqpTrustRegionGrowth` | `kRatio` | one of kRatio, kRatioOrFeasibilityStep, kAnyAccepted | When an accepted step earns the trust-region radius a larger value. |
 | `advanced.ssn_farkas_residual_tol` | `double` | `1e-06` | (0, 1) | SSN Farkas certificate's relative-residual threshold (kFarkasGated only). |
 | `advanced.ssn_uncertain_tol` | `double` | `0.1` | [0, 1) | SSN uncertain-set entering threshold on \|alpha - beta\|. 0 disables the set. |

@@ -1280,6 +1280,30 @@ of the snapped vector. C3/C4's killers (FH, FR) read the winning candidate, not 
 accuracy loss one solve later, and a fixture on which the tier moves needs a conditioning that makes it move under
 rounding too.
 
+### The zero-motion cap's size (QPD rider N4)
+
+`certificate_seam.h` also holds `QpZeroMotionCapSeam`, on the same terms (`HVEN_TESTING` only, per-thread, read
+only by `hven_qp_seam_tests`, no deviation, no `notices/` entry). One point in
+`src/qp/walk/walk_engine.cpp`: the cap test is ONE unconditional expression,
+`independent_working_set && pt_events > HVEN_QPD_ZERO_MOTION_CAP_SIZE(2 (n + mi + pt_repair_rereleases))`, with no
+`#ifdef` and no `#line` in the file. The function-like macro is defined at the END of `walk_trace.h` (outside its
+`HVEN_TESTING` block, so no line above it moves): without `HVEN_TESTING` it expands to `(derived)`, so the production
+statement is the production expression with its short circuit intact; with `HVEN_TESTING` it expands to
+`::hven::detail::testing::QpZeroMotionCapSeam::size(derived)`, which returns `cap` when armed (`cap >= 0`) and the
+derived 2 (n + mi + repair re-releases) otherwise. Because the file carries no seam preprocessor lines, no line number
+in it depends on the seam, and nothing needs re-deriving when lines move (the earlier `#ifdef`/`#else` pair needed a
+`#line` directive whose number went stale on every rebase). Cost
+evidence: the production `libhven.a` built with the macro is byte-identical to the build before it in Release; Debug
+differs from the pre-macro commit only in the line numbers of `walk_engine.cpp.o` below the edit (assert `__LINE__`
+immediates and `.debug_line`; the macro form occupies fewer physical lines than the `#ifdef` form that faked the
+numbering with `#line`). Against the same source with the macro replaced by `(derived)` textually, the code and data
+are byte-identical and only four `.debug_line` column entries on the cap's own line differ (the macro call's column);
+`nm` of the library shows no seam symbol. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
+reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the
+cap's ending of the solve had no fixture that holds in every build. What it pins: `QpdWalkSeam.ZeroMotionCapEndsTheSolve`
+(mutant M-N4-4). What it does NOT pin: the cap's size, which `QpdWalkSeam.ZeroMotionCapCountsRepairReReleases` pins
+on a natural walk (mutants M-N4-1, M-N4-2).
+
 ## A fifth seam, in the SQP driver: the equality basis (M7 W2 E1b)
 
 `hven/detail/sqp/equality_basis_testing.h` declares
@@ -1462,6 +1486,29 @@ stop (`StopPollSeam.T4ATokenStopDuringTheSubproblemBuildEntersNoKernel`). And th
 the stop flag is withdrawn from the driver and every QP engine at a solve's exit is
 read through `detail::SqpSolverAccess::qp_stop_disarmed`, the existing test access to
 the implementation, after each solve the file runs.
+
+## A ninth seam, in the restoration second-order check (ainf-fix v2)
+
+`hven/detail/sqp/globalization/second_order_certificate_testing.h` declares
+`hven::detail::testing::SecondOrderCheckSeam`, `#ifdef HVEN_TESTING` only, with three knobs read
+at guarded points in `src/sqp/globalization/second_order_certificate.cpp` (an Apache-2.0 file this
+repository wrote; no deviation, no `notices/` entry, nothing in the MPL-derived session files):
+
+- `force_large_tier` -- run the sparse (large-problem) tier at any n, so the fault paths below are
+  reachable on two- and three-variable fixtures.
+- `sparse_fault` -- applied to the `FactorizeOutcome` the check's own `hven::linear` factorizations
+  return, AFTER the real call: 1 a backend error status, 2 one perturbed pivot, 3 no perturbation
+  evidence at all (Accelerate's shape: the check must then verify by a residual), 4 every projector
+  solve returns NaN. Faithful in the sense that matters: the check reads only the outcome struct and
+  the solve vector, and each injected value is one a real backend can report.
+- `dense_fault` -- the small tier's LAPACK calls: 1 the eigen-decomposition reports info 1 (no
+  convergence), 2 its first eigenvalue comes back NaN, 3 the SVD reports info 1. The real call is
+  skipped (1, 3) or its output overwritten (2).
+
+Every fault must leave the check `kLimited` -- never `kPassed`, never `kRefuted` -- except fault 3,
+which a residual-verified solve may accept (`tests/sqp/seam/test_sqp_second_order_seams.cpp`,
+`SqpSecondOrderSeam.*`, in `hven_sqp_seam_tests`). Cost to production: none; the knobs and their
+reads are compiled only under `HVEN_TESTING`, which no production or ordinary test object sees.
 
 ## The linear injectors through the public handles (M8 B5 riders)
 

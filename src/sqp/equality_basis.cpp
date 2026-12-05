@@ -1405,4 +1405,28 @@ const Vec &EqualityRowSubsetModel::lower() const { return model_.lower(); }
 const Vec &EqualityRowSubsetModel::upper() const { return model_.upper(); }
 Vec EqualityRowSubsetModel::start_point() const { return model_.start_point(); }
 
+bool equality_row_is_negligible(const SpMatRM &Je, const Vec &ce, Index r, const Vec &x,
+                                const Vec &x_first, const std::vector<Index> &free_cols) {
+    if (r < 0 || r >= Je.rows() || ce.size() != Je.rows() || x.size() != Je.cols()) {
+        throw std::invalid_argument(
+            fmt::format("equality_row_is_negligible: row {} of a {}x{} Jacobian, ce {}, x {}", r,
+                        Je.rows(), Je.cols(), ce.size(), x.size()));
+    }
+    const bool motion = x_first.size() == x.size();
+    double reach = 0.0;
+    for (SpMatRM::InnerIterator it(Je, r); it; ++it) {
+        const Index i = it.col();
+        if (!std::binary_search(free_cols.begin(), free_cols.end(), i)) {
+            continue;
+        }
+        // THE COORDINATE-SCALE FLOOR (ainf-fix v2, review N11): one unit of the engine's
+        // column metric beside |x_i| and the motion, so a coordinate standing at x_i = x'_i = 0
+        // still counts its derivative.
+        reach +=
+            std::abs(it.value()) * (std::abs(x(i)) + (motion ? std::abs(x(i) - x_first(i)) : 0.0) +
+                                    kEqualityRowCoordinateFloor);
+    }
+    return reach <= kEqualityRowNegligibleReach * std::abs(ce(r));
+}
+
 } // namespace hven::detail
