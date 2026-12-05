@@ -73,6 +73,35 @@ programs are the reference for the new surface, and the full rename table is
   `options-reference.md` (common options) and `getting-started.md`. The caller-unit stationarity
   ceiling (1, on column-scaled solves) is unchanged.
 
+## Unreleased — QPC-S (the stationarity-witness reading)
+
+- **One new `QpOptions` field, default off.** `stationarity_witness_reading` (`bool`, default
+  `false`; listed as `qp.stationarity_witness_reading` in `docs/options-reference.md`). When true,
+  the walk's `kOptimal` exit searches the exported point for a multiplier vector under which every
+  free column's stationarity residual passes, and only COUNTS the outcome: status, point and every
+  other counter are unchanged. Off reads nothing. It has not been evaluated as a default; no
+  default changes.
+- **A new counter group, `witness`.** `StationarityWitnessCounters` carries 26 `Index` counters
+  (the `witness_*` fields), nested in `QpCounters::witness` and, summed over every walk subproblem,
+  in `SqpCounters::witness`, declared last so no earlier offset moves. `sizeof(QpCounters)` grows
+  from 1096 to 1304 bytes and `sizeof(SqpCounters)` from 1744 to 1952 (+208 each; measured with
+  clang 22 on x86-64). The JSON trace's `counters` object gains a trailing `"witness":{...}` with
+  the 26 keys after `"qpd"`, and `dump_counters` gains 26 `witness.*` lines; all 26 are 0 unless
+  the option is on. A consumer that compares the counter structs byte-wise or reads the trace
+  counters tree by position sees the extension.
+- **One default-path change claimed behaviour-neutral: the terminal certificate gate.** The QP
+  terminal certificate gate is refactored into `terminal_certificate_gate`
+  (`src/qp/walk/walk_engine.cpp`); no decision is meant to move. Evidence: on 543 solved cells of
+  the 141-problem TRAIN set (547 planned cells; the four SSN start-price cells BRITGAS, DECONVC,
+  STEENBRG and YORKNET throw the same error with no row in all three builds) with
+  the `default`, `sqp-qn`, `sqp-ssn` and `sqp-ipm` labels, the branch with default options
+  matches `m8` (1e8034590) in every status, iteration, evaluation and other counter, in every
+  residual column bit for bit, and in the returned point bit for bit; with the option on, those
+  columns and the point are also unchanged, and 463 cells record at least one witness read. The 17
+  cells that were deadline-truncated in earlier sweeps were excluded up front; no cell hit a time
+  budget in this sweep. The four SSN start-price cells were not compared. The sweep is an identity check, not a
+  governed measurement round; evidence in `/home/ghecht/hvb-data/tmp/qpcs-r2-identity/`.
+
 ## Unreleased — QPD (degeneracy options in the QP walk)
 
 - **Five new `QpOptions` fields, all default off.** `degeneracy_repair_key`, `degeneracy_drop_band`,

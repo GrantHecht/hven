@@ -85,6 +85,7 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
     qp/ssn/ssn_engine.cpp
+    qp/walk/stationarity_witness.cpp
     qp/walk/walk_engine.cpp
     qp/walk/ws_independence.cpp
 )
@@ -260,7 +261,8 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 67 (M8 AP-4 G1 added the three option-enum-name TUs and G2 the options-reference
+# Current count: 68 (QPC-S commit 3 added qp/walk/stationarity_witness.cpp, OUT of the PCH on the
+# unmeasured-default footing, like its walk/ neighbours; M8 AP-4 G1 added the three option-enum-name TUs and G2 the options-reference
 # TU, all OUT of the PCH: they hold switch tables or run once per dump or per reference; RS-R1 added qp/ipqp/ipqp_options.cpp and renamed trace_writer.cpp to
 # json_lines_trace_sink.cpp; M8 I17 added qp/qp_dump_writer.cpp, a once-per-dump TU kept OUT of
 # the PCH: it runs only when a dump directory is configured; M8 PF-4 added
@@ -270,7 +272,7 @@ endif()
 # OUT of the PCH: two LAPACK calls the certificate's small tier makes). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 67)
+set(_hven_expected_source_count 68)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

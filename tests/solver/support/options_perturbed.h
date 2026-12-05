@@ -128,6 +128,7 @@ inline SqpOptions sqp_all_perturbed() {
     o.qp.degeneracy_ratio_band = true;
     o.qp.degeneracy_exchange_band = true;
     o.qp.degeneracy_perturbation = true;
+    o.qp.stationarity_witness_reading = true;
     o.qp_mode = QpMode::kIpqp;
     o.row_scaling = true;
     o.scaling_max_gradient = 50.0;

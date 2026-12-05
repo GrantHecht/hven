@@ -540,6 +540,14 @@ void accumulate_qpd_counters(QpdCounters &total, const QpCounters &one);
 ///        sum over that sub-solve's QP solves.
 void accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one);
 
+/// @brief Folds one walk subproblem's stationarity-witness counters (M8 QPC-S) into a solve's
+///        running total.
+/// @param total The running total, updated in place.
+/// @param one   The subproblem's counters. Every field sums (generated from
+///              `HVEN_WITNESS_COUNTERS_FIELDS`, so a new field cannot be left unfolded).
+void accumulate_witness_counters(StationarityWitnessCounters &total,
+                                 const StationarityWitnessCounters &one);
+
 /// @brief True iff this tier exit is a step the routing chain may use.
 /// @param res   The tier's result.
 /// @param opts  The QpOptions the tier ran under -- its tolerances.

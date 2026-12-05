@@ -102,12 +102,13 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 
 | group | header, line range | fields | produced by |
 |---|---|---|---|
-| `QpCounters` | `core/solver_counters.h:34-715` | 137 (136 `Index` and the `bool k0_reused`; no table) | the walk (active-set) QP tier, `qp/` |
-| `SsnCounters` | `core/solver_counters.h:725-863` | 18 | the SSN QP tier, `qp/` |
-| `IpqpCounters` | `core/solver_counters.h:982-1433` | 43 | the IPQP QP tier, `qp/` |
-| `QpdCounters` | `core/solver_counters.h:1510-1527` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
-| `SqpCounters` | `core/solver_counters.h:1656-2710` | 139 direct table entries (143 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp` and `qpd` | the SQP driver, `sqp/` |
-| `IpmCounters` | `core/solver_counters.h:2887-2919` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
+| `QpCounters` | `core/solver_counters.h:113-802` | 137 (136 `Index` and the `bool k0_reused`; no table), plus the nested `witness` | the walk (active-set) QP tier, `qp/` |
+| `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
+| `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
+| `QpdCounters` | `core/solver_counters.h:1597-1614` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
+| `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
+| `SqpCounters` | `core/solver_counters.h:1795-2857` | 139 direct table entries (143 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd` and `witness` | the SQP driver, `sqp/` |
+| `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
 `sizeof(SqpCounters)` is 1744 bytes: 143 words of direct fields, plus `SsnCounters` (18 words),
@@ -282,12 +283,100 @@ one of those four therefore cannot silently miss the trace.
   **THE QPC PAIR FOLDS LIKE THE E4 GROUP** (M8 QPC). `converged_refinement_arms`
   (walks that re-admitted a released row and converged every EQP solve's mu-free
   refinement from then on; 0 or 1 per walk) and `certificate_gate_refusals`
-  (would-be kOptimal walk exits the certificate's data half refused, each a
-  kNumericalError) are QpCounters fields summed over every walk subproblem -- main,
+  (RESERVED: it counted would-be kOptimal walk exits the certificate's data half
+  refused; that half is reverted and nothing writes it) are QpCounters fields summed over every walk subproblem -- main,
   SOC, elastic rungs, retries and the restoration sub-solve -- at the same five
   sites as `eqp_row_drift_refusals`. A refine_on_face call (SSN tier 3) runs no
   walk and contributes 0 to both. QpCounters::`dual_regularization_decreases` is
-  identically 0 since QPC (the rung it counted was replaced).
+  identically 0 since QPC (the rung it counted was replaced). Since 191b6d310 (QPC shipped
+  C1 alone, its data half reverted) nothing writes a walk's `certificate_gate_refusals` (not even the test seam's
+  forced refusal), so it is reserved and reads 0 (observed; the field and its folds are unchanged).
+
+  **THE STATIONARITY-WITNESS GROUP FOLDS WHOLE** (M8 QPC-S).
+  `StationarityWitnessCounters` (26 `witness_*` fields; HVEN_WITNESS_COUNTERS_FIELDS) is
+  nested as `QpCounters::witness` and `SqpCounters::witness` and summed, every field,
+  by `detail::accumulate_witness_counters` at the same five sites as
+  `certificate_gate_refusals`. It records a NON-ENFORCING reading taken at the walk's
+  kOptimal exits when `QpOptions::stationarity_witness_reading` is true (default false):
+  the reading writes only these counters, so status, point, multipliers and every other
+  counter are bit-identical with the option on or off. The tier partition
+  (`witness_column_local_passes`, `_exact_passes`, `_floor_passes`,
+  `_component_only_k4/_k8/_k16/_kinf`, `_rowless_refusals`, `_refusals`, `_size_skips`,
+  `_numerical_skips`) holds exactly one tier per read verdict and sums to the number of
+  kOptimal exits read; a skip is never a pass. `witness_sign_refusals`,
+  `_bound_sign_flips` and `_data_half_refusals` are the witness's own readings (exact
+  and floor tiers only); `witness_scale_floor_binds` and the three
+  `witness_scale_relative_*` fields read the unit scale floor on every certified exit;
+  `witness_factorizations` and `witness_factorization_work` (sum of ceil(N^3/3)) are the
+  search's cost; `witness_reads` (counted at the call site, independent of the tiers),
+  `witness_rounding_excused_passes`, `witness_magnitude_dependent_passes`,
+  `witness_clean_passes` and `witness_contract_errors` are the settler C601 audit fields;
+  `witness_exit_data_half_refusals` (appended last) counts readings whose EXPORTED point fails
+  the certificate's data half, which m8 does not enforce.
+  `QpCounters::witness` is the FIRST nested group in `QpCounters` (`SqpCounters` already
+  nests `ssn` and `ipqp`); both structs have a defaulted `operator==`, so a neutrality
+  check compares whole structs with `.witness` zeroed.
+
+  THE READING (`detail::stationarity_witness_reading`, `detail/qp/walk/stationarity_witness.h`).
+  It runs at EVERY kOptimal exit of the walk (m8 enforces no data half; the walk's single
+  kOptimal site, before the status and before the testing exit seam can force a refusal) when
+  the option is on; with the option off nothing is read, allocated or counted. `witness_reads`
+  is incremented at that call site, so the identity is
+  `column_local + exact + floor + component_only_{k4,k8,k16,kinf} + rowless_refusals + refusals
+  + size_skips + numerical_skips + contract_errors == witness_reads` (one tier per read; a
+  contract error -- `std::invalid_argument` / `std::logic_error` inside the reading, a shape bug
+  or a non-positive/non-finite tolerance, and any exception that is not a backend failure
+  (`std::bad_alloc`, ...) -- is counted ONLY in `witness_contract_errors`, which must be zero in every leg). Every
+  certified exit is read: a seam-forced refusal is read and then exits kNumericalError.
+  THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3): every reading that does not end in a
+  contract error, whatever its tier, also reads the certificate's data half on the EXPORTED
+  point and multipliers and counts a refusal in `witness_exit_data_half_refusals` (non-enforcing;
+  a non-finite exported vector refuses). It is distinct from `witness_data_half_refusals` (the
+  WITNESS's multipliers, exact and floor tiers only), it is not a tier and not a term of
+  `witness_clean_passes`, and `witness_exit_data_half_refusals <= witness_reads -
+  witness_contract_errors`. It is asserted across builds (a verdict). It gives no per-tier split.
+  Pass tiers: column-local (rho at the exported
+  multipliers <= 1; no search), exact (a candidate meets every free column of the component at
+  `tau t*` beyond the evaluation rounding `c u m*` of the witness's OWN multipliers; the tier is
+  NOT floor-free), floor (the same plus the column-local allowance `100 u mA*`).
+  **EXACT vs FLOOR is a rounding-level sub-classification of PASS** (settler ruling on the
+  row-snap L4 result): the two differ only in whether the winning residual sits within `c u m*`
+  or within `c u m* + 100 u mA*`, and on a self-relative column (g = Hx = 0, t = |r|) balanced by
+  large multipliers a few-ulp change in a least-squares update (FMA contraction, LAPACK, summation
+  order) can move a read across. So `witness_exact_passes` and `witness_floor_passes`
+  individually MAY DIFFER between builds and platforms; the asserted quantity is their sum
+  `witness_exact_passes + witness_floor_passes` (with `witness_column_local_passes` and every
+  non-pass tier). A pin, battery or replay asserts the sum, never the split. Measured on
+  Linux/MKL (production flags, and a strict `-fno-fast-math -ffp-contract=off` test build of the
+  reading): the split differed on one corpus case; Apple/Accelerate is UNOBSERVED. For the same
+  reason, by definition, `witness_rounding_excused_passes` and
+  `witness_magnitude_dependent_passes` (each compares a residual that lies inside the rounding
+  allowance against `tau t*`, the second with a tier-dependent allowance) may differ between builds
+  and are not asserted across them; `witness_clean_passes` (a function of the sign, flip and
+  data-half readings on the pass class) is. `component_only`
+  is diagnostic and never a pass: some candidate would pass under a component-wide floor; it is
+  bucketed by the smallest rounding multiple `kappa_req` any candidate needs (A8 literal: the
+  minimum over ALL evaluated candidates, so the bucket is a property of the read, not of the
+  winning candidate; a refusal's bucket is recorded as -1, a component-only read's is 0-3). `rowless_refusals`
+  counts refusals where a failing column of the best candidate touches no working row (no
+  multiplier can help; the forward-error class). The three witness readings and the three
+  allowance readings are taken on exact and floor passes only; `witness_clean_passes` is a pass
+  of those tiers with sign, bound-flip and data-half readings all clean;
+  `witness_rounding_excused_passes` has a component column with `|r*| > tau t*`;
+  `witness_magnitude_dependent_passes` fails with `min(m*, m^)` in the allowance. The sign
+  counter reads the first exact candidate: a continued search could find a different `lambda*`.
+  Candidates (settler C621 amendment): lambda^, snap(lambda^), null, then the stage-1 and stage-2
+  least-squares iterates each READ THROUGH the row snap -- the REMOVABLE rows of the component
+  read as exactly 0.0: a row is removable when, at every column it touches whose remaining scale
+  T_k (data, Hx, and the rows that stay) is positive, its term is at most 100 u T_k; a column with
+  T_k = 0 (every term on it removable) imposes no test, so rows that only balance each other on
+  such columns are removable whatever their size (the rule is in the header). The set is the
+  fixed point of that test, independent of row order but not the largest such set. So a tier
+  never rests on whether a cancellation rounded to 0.0. `witness_bound_sign_flips` reads each
+  side's z without the share the removable rows put there. Neither changes what a pass claims:
+  every candidate is checked from scratch.
+  `witness_scale_*` read the plain relative-only scale `S_rel` (no 1 in it) on every read verdict
+  that reached it. `witness_factorizations` counts dense factorizations (at most 2 per read).
 
   **THE SECOND-ORDER CERTIFICATE GROUP IS NOT FOLDED** (ainf-fix design v3). The eight
   `restoration_second_order_*` counters are counted by the parent at the would-be

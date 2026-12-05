@@ -1,0 +1,18 @@
+[
+  {"id": "R33A", "desc": "rehearsal-only: an anchor that matches nothing (INVALID)",
+   "file": "src/qp/walk/stationarity_witness.cpp",
+   "repl": [["THIS ANCHOR TEXT OCCURS NOWHERE IN THE FILE", "x"]],
+   "killers": ["SkipsFoldAsSkipsNeverPasses"], "parity": false},
+  {"id": "R33B", "desc": "rehearsal-only: M10's mutation with a parity table naming a second killer that does not kill it",
+   "file": "src/qp/walk/stationarity_witness.cpp",
+   "repl": [["++w.witness_numerical_skips;", "++w.witness_exact_passes;"]],
+   "killers": ["SkipsFoldAsSkipsNeverPasses", "F1_ProbeW_NoPassTier"], "parity": true},
+  {"id": "R33C", "desc": "rehearsal-only control: M10's mutation, parity table naming only its true killer",
+   "file": "src/qp/walk/stationarity_witness.cpp",
+   "repl": [["++w.witness_numerical_skips;", "++w.witness_exact_passes;"]],
+   "killers": ["SkipsFoldAsSkipsNeverPasses"], "parity": true},
+  {"id": "R33D", "desc": "rehearsal-only: M10's mutation, non-parity, naming only a test that does not fail (a survivor)",
+   "file": "src/qp/walk/stationarity_witness.cpp",
+   "repl": [["++w.witness_numerical_skips;", "++w.witness_exact_passes;"]],
+   "killers": ["F1_ProbeW_NoPassTier"], "parity": false}
+]

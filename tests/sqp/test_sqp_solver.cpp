@@ -10304,6 +10304,13 @@ void w2_expect_same_qpd_counters(const QpdCounters &a, const QpdCounters &b,
 #undef HVEN_TEST_SAME
 }
 
+void w2_expect_same_witness_counters(const StationarityWitnessCounters &a,
+                                     const StationarityWitnessCounters &b, const std::string &tag) {
+#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+}
+
 void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
                                  const std::string &tag) {
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
@@ -10312,6 +10319,7 @@ void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
     w2_expect_same_ssn_counters(a.ssn, b.ssn, tag);
     w2_expect_same_ipqp_counters(a.ipqp, b.ipqp, tag);
     w2_expect_same_qpd_counters(a.qpd, b.qpd, tag);
+    w2_expect_same_witness_counters(a.witness, b.witness, tag);
 }
 
 // `skip_symbolic`: the P4-primed-engine arm's OWN cost claim (rung A displaces the analysed

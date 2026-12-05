@@ -1,0 +1,71 @@
+# rehearsal evidence, leg L0 -- DECLARATION-QPCS-legs-r3 r3-8 as read under DECLARATION-QPCS-legs-r4 (base f02e11035)
+# instrument commit: e897a313062d1a20aa510e78848639ba82dcf309
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/c2_static_guard.py blob 49c482aded8bb90ce58aa77ec4e3fedc362ecceb
+# provenance: toolchain=Python 3.13.12,git version 2.56.1,bash-5.3.9; clang=clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+# provenance: host=fedora cpu=AMD Ryzen 7 5800X3D 8-Core Processor kernel=7.2.12-200.fc44.x86_64
+# provenance: utc=2026-12-02T14:04:04Z qpcs-m8 HEAD=32c1167e235b32bd6c592fa6e1ea636469d24034
+# rows are health checks only (no leg rows); observed rc and token sit beside the matrix's expected value
+
+# instrument commit of ctest_passset.py: 32c1167e235b32bd6c592fa6e1ea636469d24034
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py blob b918fe31cad02b8ab593cfbfe772ec5d779440ed
+
+## c2_static_guard.py (matrix column E): cases 30, 35, 36-41; mutant patches on base f02e11035
+guard rehearsal: base f02e11035 (f02e11035d117c17a76fcf4528cff4e2acaa4e6a); guard blob 49c482aded8bb90ce58aa77ec4e3fedc362ecceb
+| case | base | input | input blob | scratch SHA | expected | observed | match |
+|---|---|---|---|---|---|---|---|
+| 30a | f02e11035 | (none: base against itself) | - | - | rc 0 PASS | rc 0 PASS | PASS |
+| 30b | f02e11035 | guard-mutants/30b-benign-rename.patch | 6502294600a1 | 2eda1be9f6ac | rc 0 PASS | rc 0 PASS | PASS |
+| 30c | f02e11035 | guard-mutants/30c-moved-kOptimal.patch | 02c7e0821650 | 2e015dcf7817 | rc 0 PASS | rc 0 PASS | PASS |
+| 30d | f02e11035 | guard-mutants/30d-enum-four.patch | b14602895ab6 | 7c10a45a3269 | rc 0 PASS | rc 0 PASS | PASS |
+| 30e | f02e11035 | guard-mutants/30e-enum-kDataHalf.patch | 43c79df71a9e | f0758d700e93 | rc 1 G1 G2 | rc 1 G1 G2 | PASS |
+| 30f | f02e11035 | guard-mutants/30f-enum-kExtra.patch | 7fd9e9181225 | 8262bf2c33cb | rc 1 G2 | rc 1 G2 | PASS |
+| 30g | f02e11035 | guard-mutants/30g-gate-refusal-write.patch | 5ca74aad721a | 81cc26605fac | rc 1 G3 | rc 1 G3 | PASS |
+| 30h | f02e11035 | guard-mutants/30h-gate-refusal-write-testing.patch | fc07c1f41b35 | 2e9ed466e435 | rc 1 G3 | rc 1 G3 | PASS |
+| 30i | f02e11035 | guard-mutants/30i-data-half-call.patch | af3d2a3271c2 | 46ba60b168c8 | rc 1 G4 | rc 1 G4 | PASS |
+| 30j | f02e11035 | guard-mutants/30j-new-status-branch.patch | 025ec92696b9 | c9ce9566f87c | rc 1 G6 | rc 1 G6 | PASS |
+| 30k | f02e11035 | guard-mutants/30k-added-witness-cpp.patch | 1e61f5909de5 | b009f4a97374 | rc 1 G5 | rc 1 G5 | PASS |
+| 36a | f02e11035 | guard-mutants/36a-if-defined.patch | 852c3bbeec9a | 6ef07bc33d00 | rc 2 PP-FORM | rc 2 PP-FORM | PASS |
+| 36b | f02e11035 | guard-mutants/36b-ifndef.patch | e1c77c9ccb1e | c27405b23213 | rc 2 PP-FORM | rc 2 PP-FORM | PASS |
+| 36c | f02e11035 | guard-mutants/36c-elif.patch | f328df33edac | c51df6a8f5ac | rc 2 PP-FORM | rc 2 PP-FORM | PASS |
+| 37a | f02e11035 | guard-mutants/37a-unclosed.patch | 68b5d3dbc1c2 | 756199ad7f14 | rc 2 PP-UNBALANCED | rc 2 PP-UNBALANCED | PASS |
+| 37b | f02e11035 | guard-mutants/37b-stray-endif.patch | b28579c55d00 | 053fcf57d565 | rc 2 PP-UNBALANCED | rc 2 PP-UNBALANCED | PASS |
+| 38a | f02e11035 | guard-mutants/38a-invalid-utf8.patch | 59125bd50bf7 | c0edfc1d89be | rc 2 UNREADABLE | rc 2 UNREADABLE | PASS |
+| 39a | f02e11035 | guard-mutants/39a.argv | f572c95a476a | - | rc 2 BAD-COMMIT | rc 2 BAD-COMMIT | PASS |
+| 39b | f02e11035 | guard-mutants/39b.argv | a9c310748524 | - | rc 2 BAD-COMMIT | rc 2 BAD-COMMIT | PASS |
+| 40a | f02e11035 | guard-mutants/40a.argv | dc1f82024e33 | - | rc 2 EMPTY-SET | rc 2 EMPTY-SET | PASS |
+| 40b | f02e11035 | guard-mutants/40b-docs-only.patch | 6853bf2a76de | 9589f6e6e44e | rc 2 EMPTY-SET | rc 2 EMPTY-SET | PASS |
+| 41a | f02e11035 | guard-mutants/41a-benign-added-file.patch | 2797a471ec3f | c02b98b7f06d | rc 0 PASS | rc 0 PASS | PASS |
+| 41b | f02e11035 | guard-mutants/41b-benign-deleted-file.patch | f712b1d1dabf | e7c6a46b7963 | rc 0 PASS | rc 0 PASS | PASS |
+| 30-98e109d45 | f02e11035 | existing commit (git cat-file -e succeeded) | - | 98e109d45 | rc 1 G1 | rc 1 G1 G2 G3 G4 G6 | PASS |
+| 35 (altered blob) | f02e11035 | INSTRUMENTS.txt line | - | - | rc 2 R-SELF | rc 2 R-SELF | PASS |
+| 35 (correct blob) | f02e11035 | INSTRUMENTS.txt line | - | - | rc 0 PASS | rc 0 PASS | PASS |
+guard rehearsal: ALL PASS
+
+## c2_static_guard.py on the R1 commits (informational; R1 passes --require-src-change)
+3929c36f6 (3929c36f6): CHANGED 2 file(s) under src/ include/ -> RESULT rc=0 PASS
+d75a4d7aa (d75a4d7aa): CHANGED 10 file(s) under src/ include/ -> RESULT rc=0 PASS
+cea63964f (cea63964f): CHANGED 13 file(s) under src/ include/ -> RESULT rc=0 PASS
+f16d89393 (f16d89393): CHANGED 13 file(s) under src/ include/ -> RESULT rc=0 PASS
+HEAD (32c1167e2): CHANGED 13 file(s) under src/ include/ -> RESULT rc=0 PASS
+
+## ctest_passset.py (matrix column F): cases 29, 35
+passset rehearsal: tool blob b918fe31cad02b8ab593cfbfe772ec5d779440ed; input passset/rda-release-names.txt (4332 names, 4263 in B')
+| case | planted defect | expected | observed | match |
+|---|---|---|---|---|
+| 29-control | none (RDA' = B' union NEW, all passed) | rc 0 PASS | rc 0 PASS | PASS |
+| 29a | RDA' Release: HeaderSelfContained failed, Arms/SqpTrace.T1_PhaseSplitLifecycle/native@mkl removed | rc 1 FAILED MISSING | rc 1 FAILED MISSING | PASS |
+| 29b | RDA' Release adds StationarityWitness.FX7_Extra | rc 1 UNDECLARED | rc 1 UNDECLARED | PASS |
+| 29c | RDA' Release lacks Gate.HoldsOnAnExactPoint (ABSENT) | rc 1 ABSENT | rc 1 ABSENT | PASS |
+| 29d | RDA' Release: Gate.BoundHalfRefusesFirstAndStopsTheSequence skipped | rc 1 SKIP-MISMATCH | rc 1 SKIP-MISMATCH | PASS |
+| 29e | B' Release carries Gate.SignHalfRefusesAWrongSignedRow (COLLIDING) | rc 1 COLLIDING | rc 1 COLLIDING | PASS |
+| 29f | RDA' Debug XML missing | rc 2 XML | rc 2 XML | PASS |
+| 29g | RDA' Release: duplicate test name HeaderSelfContained | rc 2 XML | rc 2 XML | PASS |
+| 29h | RDA' Release: HeaderSelfContained with status 'weird' | rc 2 XML | rc 2 XML | PASS |
+| R18a | dump bytes respelled in RDA' Release+Debug (137 dumped names), addresses differ only | rc 0 PASS | rc 0 PASS | PASS |
+| R18b | one of 4 instances of canonical PF5/RetainedAnalysesIdentity.AReusedRefactorizationIsBitIdenticalToAFreshAnalysis/40-byte object <*> dropped from RDA' Release (count 4 vs 3) | rc 1 MISSING | rc 1 MISSING | PASS |
+| R18b2 | an extra instance of canonical PF5/RetainedAnalysesIdentity.AReusedRefactorizationIsBitIdenticalToAFreshAnalysis/40-byte object <*> in RDA' Release (count 4 vs 5) | rc 1 UNDECLARED | rc 1 UNDECLARED | PASS |
+| R18c | one dumped instance (PF5/RetainedAnalysesIdentity.AReusedRefactorizationIsBitIdenticalToAFreshAnalysis/40-byte object <*>) failed in RDA' Release | rc 1 FAILED | rc 1 FAILED | PASS |
+| R18d | one dumped instance skipped in RDA' Release only | rc 1 SKIP-MISMATCH | rc 1 SKIP-MISMATCH | PASS |
+| 35 (altered blob) | INSTRUMENTS.txt line | rc 2 R-SELF | rc 2 R-SELF | PASS |
+| 35 (correct blob) | INSTRUMENTS.txt line | rc 0 PASS | rc 0 PASS | PASS |
+passset rehearsal: ALL PASS
