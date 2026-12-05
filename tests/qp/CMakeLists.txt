@@ -113,3 +113,16 @@ target_link_libraries(hven_witness_replay PRIVATE hven::hven)
 target_compile_options(hven_witness_replay PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_witness_replay PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
 set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_witness_replay)
+
+################################################################################
+# QP oracle harness (tests/qp/oracle_harness/README.md): a TEST-ONLY plain executable, like
+# hven_witness_replay above (no gtest, no ctest registration), that replays one D4QP dump under
+# named arms and writes each arm's exported point for the harness's Python judge. Run by hand
+# under box-lane through the harness scripts.
+################################################################################
+
+add_executable(hven_qp_oracle_replay oracle_harness/qp_oracle_replay.cpp)
+target_link_libraries(hven_qp_oracle_replay PRIVATE hven::hven)
+target_compile_options(hven_qp_oracle_replay PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_qp_oracle_replay PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
+set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_replay)
