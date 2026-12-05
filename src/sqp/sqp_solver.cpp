@@ -11091,9 +11091,14 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                        st.strategy.get(), engine_->hot_state()),
                        // Live, like the current-iterate exit: no trial was
                        // taken, so `st.ev` is still at `st.x`.
+                       // THE DUAL HALF IS UNMEASURED WHEN THE PRICES WERE CLEARED: `mj.kkt` was
+                       // measured at the prices the lines above discarded, and the exported z is
+                       // zeroed below, so a stationarity or complementarity read off it would
+                       // describe prices the caller is not handed. The primal half stands.
                        stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                  seam.upper()));
+                                                  seam.upper(), !nonfinite_exit));
             if (nonfinite_exit) {
+                // After the diagnostics, which no longer describe z on this exit (above).
                 finished.z.setZero();
             }
             return finished;
