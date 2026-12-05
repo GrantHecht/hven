@@ -666,7 +666,7 @@ TEST(ColumnScalingConfirmationRead, ANearZeroOfTheDerivativeIsNotAUnit) {
 // column factor `d`, an optional inequality row.
 detail::CallerStationarityVerdict guard_at(double g, double jac, double lam, double obj, double d,
                                            double tol = 1e-6, double x = 0.0, double lo = -1e20,
-                                           double up = 1e20, double lambda_inf = -1.0) {
+                                           double up = 1e20) {
     detail::NlpEval ev;
     ev.grad = Vec::Constant(1, g);
     ev.ce = Vec(0);
@@ -677,11 +677,8 @@ detail::CallerStationarityVerdict guard_at(double g, double jac, double lam, dou
     const Vec xv = Vec::Constant(1, x), lov = Vec::Constant(1, lo), upv = Vec::Constant(1, up);
     const detail::SqpKkt kkt =
         detail::evaluate_kkt_over(1, 0, 1, lov, upv, ev, xv, Vec(0), lam_i, 1e-9);
-    // By default the caller-unit ||lambda||inf is this one row's price (no row layer, so
-    // lambda_caller = lambda~ / obj).
-    const double linf = lambda_inf >= 0.0 ? lambda_inf : std::abs(lam) / obj;
     return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, xv, lov, upv, 1e-9, Vec(), obj,
-                                             Vec::Constant(1, d), linf, tol);
+                                             Vec::Constant(1, d), tol);
 }
 
 TEST(CallerStationarityGuard, AllSummandsZeroPasses) {
@@ -724,15 +721,12 @@ TEST(CallerStationarityGuard, TheVerdictIsInvariantUnderDiagonalScaling) {
     // variable by d, the row by s and the objective by w. The relative measure is
     // the same in every frame; the absolute arm reads s_j / (w d).
     const double g = 3.0 * (1 + 3e-7), J = 2.0, lam = -1.5;
-    // The caller-unit ||lambda||inf (1.5) is a property of the caller's problem: the same
-    // in every frame.
-    const auto base = guard_at(g, J, lam, 1.0, 1.0, 1e-9, 0.0, -1e20, 1e20, 1.5);
+    const auto base = guard_at(g, J, lam, 1.0, 1.0, 1e-9);
     for (const double d : {1e-6, 1.0, 1024.0}) {
         for (const double sr : {1e-3, 8.0}) {
             for (const double w : {1e-8, 0.5}) {
                 // engine: grad = w d g, J~ = s J d, lambda~ = w lambda / s.
-                const auto v = guard_at(w * d * g, sr * J * d, w * lam / sr, w, d, 1e-9, 0.0, -1e20,
-                                        1e20, 1.5);
+                const auto v = guard_at(w * d * g, sr * J * d, w * lam / sr, w, d, 1e-9);
                 EXPECT_EQ(base.accepted, v.accepted) << d << " " << sr << " " << w;
                 EXPECT_NEAR(base.measure, v.measure, 1e-6 * base.measure)
                     << d << " " << sr << " " << w;
@@ -741,19 +735,295 @@ TEST(CallerStationarityGuard, TheVerdictIsInvariantUnderDiagonalScaling) {
     }
 }
 
-TEST(CallerStationarityGuard, TheNormwiseArmReadsTheResidualAgainstTheLargestPrice) {
-    // SAWPATH under sqp-qn: a component whose own terms are ~5e-3 (one row, price 2.7e-3)
-    // left at a caller-unit residual of 2.4e-6 (relative 4e-4) while ||lambda||inf = 2.6e5.
-    // SNOPT's test, |r_j| <= tol (1 + ||lambda||inf), accepts it; the componentwise arm
-    // alone would not.
+// The guard on a general point: grad f, the equality Jacobian (dense rows), the prices, the box,
+// one objective factor and the column factors. Engine units throughout.
+detail::CallerStationarityVerdict guard_general(const Vec &g,
+                                                const std::vector<std::vector<double>> &je,
+                                                const Vec &lam_e, const Vec &x, const Vec &lo,
+                                                const Vec &up, double obj, const Vec &d,
+                                                double tol = 1e-6) {
+    const Index n = g.size();
+    const Index me = static_cast<Index>(je.size());
+    std::vector<double> flat;
+    for (const auto &row : je) {
+        flat.insert(flat.end(), row.begin(), row.end());
+    }
+    detail::NlpEval ev;
+    ev.grad = g;
+    ev.ce = Vec::Zero(me);
+    ev.ci = Vec(0);
+    ev.Je = me > 0 ? dense_to_sparse(me, n, flat) : SpMatRM(0, n);
+    ev.Ji = SpMatRM(0, n);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(n, me, 0, lo, up, ev, x, lam_e, Vec(0), 1e-9);
+    return detail::caller_stationarity_guard(kkt, ev, lam_e, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
+                                             tol);
+}
+
+// B2 (stat-guard review): THE RETIRED NORMWISE ARM accepted a component against the largest
+// price ANYWHERE, tol (1 + ||lambda||inf). Component 0 below is free, its residual is 1 and its
+// only summand is 1 (grad f_0 = 1, no row touches it): not stationary to any tolerance under
+// 1. A price of 1e6 on a row that does not touch it made that arm's threshold 1 and passed it.
+// Each test now reads only component 0's own quantities.
+TEST(CallerStationarityGuard, AFarPriceDoesNotMoveAComponentsThreshold) {
+    const Vec lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    const Vec x = Vec::Zero(2), d = Vec::Ones(2);
+    // Row 0 touches column 1 only (J = 1, price 1e6), balanced there: grad f_1 = -1e6.
+    const Vec g = (Vec(2) << 1.0, -1e6).finished();
+    const auto v = guard_general(g, {{0.0, 1.0}}, Vec::Constant(1, 1e6), x, lo, up, 1.0, d);
+    EXPECT_FALSE(v.accepted) << "a residual of 1 in a free component with summand 1";
+    EXPECT_EQ(0, v.worst);
+    EXPECT_DOUBLE_EQ(1.0, v.measure);
+    // A ZERO Jacobian row priced at 1e6 (structurally present, every entry 0): no summand of
+    // any component, and no threshold either.
+    const auto z =
+        guard_general(Vec::Constant(1, 1.0), {{0.0}}, Vec::Constant(1, 1e6), Vec::Zero(1),
+                      Vec::Constant(1, -1e20), Vec::Constant(1, 1e20), 1.0, Vec::Ones(1));
+    EXPECT_FALSE(z.accepted) << "a zero row's price is no evidence about any component";
+    EXPECT_DOUBLE_EQ(1.0, z.measure);
+    {
+        // The same row with an explicitly STORED zero in column 0.
+        detail::NlpEval ev;
+        ev.grad = Vec::Constant(1, 1.0);
+        ev.ce = Vec::Zero(1);
+        ev.ci = Vec(0);
+        ev.Je = SpMatRM(1, 1);
+        ev.Je.insert(0, 0) = 0.0;
+        ev.Je.makeCompressed();
+        ev.Ji = SpMatRM(0, 1);
+        const Vec lam = Vec::Constant(1, 1e6), x1 = Vec::Zero(1);
+        const Vec lo1 = Vec::Constant(1, -1e20), up1 = Vec::Constant(1, 1e20);
+        const detail::SqpKkt kkt =
+            detail::evaluate_kkt_over(1, 1, 0, lo1, up1, ev, x1, lam, Vec(0), 1e-9);
+        const auto v0 = detail::caller_stationarity_guard(kkt, ev, lam, Vec(0), x1, lo1, up1, 1e-9,
+                                                          Vec(), 1.0, Vec::Ones(1), 1e-6);
+        EXPECT_FALSE(v0.accepted) << "a stored zero adds a zero summand";
+        EXPECT_DOUBLE_EQ(1.0, v0.measure);
+    }
+    // The same under the column layer's units: engine values for obj = 1e-3, d = (8, 1/8).
+    const double obj = 1e-3;
+    const Vec dd = (Vec(2) << 8.0, 0.125).finished();
+    const Vec ge = (Vec(2) << obj * 8.0 * 1.0, obj * 0.125 * -1e6).finished();
+    // J~ = J d (no row layer here), lambda~ = obj lambda.
+    const auto s =
+        guard_general(ge, {{0.0, 0.125}}, Vec::Constant(1, obj * 1e6), x, lo, up, obj, dd);
+    EXPECT_FALSE(s.accepted);
+    EXPECT_NEAR(1.0, s.measure, 1e-15);
+}
+
+// B2's sided case: a component AT its lower bound whose grad L is negative (a bound price of the
+// wrong sign) is a residual in full, whatever any other row is priced at.
+TEST(CallerStationarityGuard, AWrongSignResidualAtAnActiveBoundIsRefusedBesideAHugePrice) {
+    const Vec lo = (Vec(2) << 0.0, -1e20).finished(), up = Vec::Constant(2, 1e20);
+    const Vec x = Vec::Zero(2), d = Vec::Ones(2);
+    const Vec g = (Vec(2) << -1.0, -1e6).finished();
+    const auto v = guard_general(g, {{0.0, 1.0}}, Vec::Constant(1, 1e6), x, lo, up, 1.0, d);
+    EXPECT_FALSE(v.accepted);
+    EXPECT_EQ(0, v.worst);
+    // The sign-feasible price is accepted (s = 0) beside the same row.
+    const Vec gp = (Vec(2) << 1.0, -1e6).finished();
+    EXPECT_TRUE(guard_general(gp, {{0.0, 1.0}}, Vec::Constant(1, 1e6), x, lo, up, 1.0, d).accepted);
+}
+
+// SAWPATH under sqp-qn, the component that used to need the normwise arm (terms ~5e-3, one row
+// priced 2.7e-3, residual 2.4e-6): refused by both arms, as it must be -- the price is off by
+// 9e-4 of itself. Its resolution is the polish's (below), never a looser test.
+TEST(CallerStationarityGuard, AnInaccuratePriceOnASmallComponentIsRefused) {
     const double lam = 2.7e-3, r = 2.4e-6;
-    EXPECT_TRUE(guard_at(lam + r, -1.0, lam, 1.0, 1.0, 1e-6, 0.0, -1e20, 1e20, 2.6e5).accepted);
-    EXPECT_FALSE(guard_at(lam + r, -1.0, lam, 1.0, 1.0).accepted) << "||lambda||inf = 2.7e-3";
-    // The arm is (1 + ||lambda||inf) tol in the caller's units, whatever the factors.
-    EXPECT_FALSE(guard_at(1e-11 * (lam + 0.3), -1e-11, 1e-11 * lam / 1e-11, 1e-11, 1.0, 1e-6, 0.0,
-                          -1e20, 1e20, 2.6e5)
-                     .accepted)
-        << "a caller-unit residual of 0.3 > 0.26";
+    EXPECT_FALSE(guard_at(lam + r, -1.0, lam, 1.0, 1.0).accepted);
+    EXPECT_FALSE(guard_at(lam + r, -1.0, lam, 1e-4, 1.0).accepted)
+        << "the same in engine units under obj d = 1e-4";
+}
+
+// THE MULTIPLIER POLISH (S3). SAWPATH's shape in two columns: a coefficient column `a` with a
+// large entry K in the row that pins a point value `p` (entry -1), grad f = (-K lambda*,
+// lambda*). The point is the optimum; the price is off by 2.4e-6 (9e-4 of itself), which the
+// guard refuses. The polish re-estimates it at the same x.
+struct PolishFixture {
+    detail::NlpEval ev;
+    Vec x = Vec::Zero(2), lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    Vec lam;
+    detail::SqpKkt kkt;
+    // Engine values for objective factor `obj` and column factors `d` (no row layer):
+    // grad~ = obj d grad, J~ = J d, lambda~ = obj lambda.
+    PolishFixture(double obj, const Vec &d, double lam_star = 2.7e-3, double err = 2.4e-6,
+                  double K = 6e10) {
+        ev.grad = (Vec(2) << obj * d(0) * (-K * lam_star), obj * d(1) * lam_star).finished();
+        ev.ce = Vec::Zero(1);
+        ev.ci = Vec(0);
+        ev.Je = dense_to_sparse(1, 2, {K * d(0), -d(1)});
+        ev.Ji = SpMatRM(0, 2);
+        lam = Vec::Constant(1, obj * (lam_star + err));
+        kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    }
+    detail::CallerStationarityVerdict guard(const Vec &le, double obj, const Vec &d) const {
+        const detail::SqpKkt k =
+            detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, le, Vec(0), 1e-9);
+        return detail::caller_stationarity_guard(k, ev, le, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
+                                                 1e-6);
+    }
+};
+
+TEST(StationarityPolish, AnInaccuratePriceIsReEstimatedAtTheSameX) {
+    for (const double obj : {1.0, 5.1e-5}) {
+        for (const Vec &d : {Vec(Vec::Ones(2)), Vec((Vec(2) << 0x1p-30, 2.0).finished())}) {
+            const PolishFixture f(obj, d);
+            ASSERT_FALSE(f.guard(f.lam, obj, d).accepted) << "the premise: the guard refuses";
+            const auto polished = detail::polish_stationarity_multipliers(
+                f.kkt, f.ev, f.lam, Vec(0), f.x, f.lo, f.up, 1e-9, Vec(), obj, d, 1,
+                hven::linear::DensePolicy::kNever);
+            ASSERT_TRUE(polished.has_value()) << obj;
+            const auto v = f.guard(polished->first, obj, d);
+            EXPECT_TRUE(v.accepted) << obj;
+            EXPECT_LT(v.measure, 1e-12) << obj;
+            EXPECT_NEAR(obj * 2.7e-3, polished->first(0), 1e-12 * obj * 2.7e-3) << obj;
+            EXPECT_EQ(0, polished->second.size());
+        }
+    }
+}
+
+// One row through two free columns whose engine terms differ by five decades (objective
+// factor 1e-10, column factors (1, 1e5)); caller units: grad f = (100, -100 (1 + eta)), J = (-1,
+// 1), so column 0 wants lambda = 100 and column 1 wants 100 (1 + eta). With eta = 3e-6 no price
+// meets both columns at optimality_tol relative unless the misfit is SHARED by relative size: the
+// guard's weights split it (7.5e-7 each), unweighted engine least squares puts all of it on the
+// small column (1.5e-6, refused).
+TEST(StationarityPolish, TheWeightsShareAMisfitByEachComponentsOwnScale) {
+    const double obj = 1e-10, eta = 3e-6;
+    const Vec d = (Vec(2) << 1.0, 1e5).finished();
+    detail::NlpEval ev;
+    ev.grad = (Vec(2) << obj * d(0) * 100.0, obj * d(1) * (-100.0 * (1.0 + eta))).finished();
+    ev.ce = Vec::Zero(1);
+    ev.ci = Vec(0);
+    ev.Je = dense_to_sparse(1, 2, {-d(0), d(1)});
+    ev.Ji = SpMatRM(0, 2);
+    const Vec x = Vec::Zero(2), lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    const Vec lam = Vec::Constant(1, obj * 100.0);
+    const auto guard = [&](const Vec &le) {
+        const detail::SqpKkt k =
+            detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, le, Vec(0), 1e-9);
+        return detail::caller_stationarity_guard(k, ev, le, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
+                                                 1e-6);
+    };
+    ASSERT_FALSE(guard(lam).accepted) << "the premise: column 1 is off by 1.5e-6 relative";
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    const auto p = detail::polish_stationarity_multipliers(
+        kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), obj, d, 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    const auto v = guard(p->first);
+    EXPECT_TRUE(v.accepted) << v.measure;
+    EXPECT_NEAR(0.75e-6, v.measure, 1e-8);
+}
+
+// A bound-active column's residual is its bound price, not an error: the least squares must not
+// try to zero it. Column 1 sits at its lower bound with grad L = 5 (a sign-feasible price) on the
+// same row as the free column 0, whose price is off by 1e-3.
+TEST(StationarityPolish, ABoundActiveColumnIsNotFitted) {
+    detail::NlpEval ev;
+    ev.grad = (Vec(2) << 1.0, 4.0).finished(); // lambda* = 1: grad L = (1 - lambda, 4 + lambda)
+    ev.ce = Vec::Zero(1);
+    ev.ci = Vec(0);
+    ev.Je = dense_to_sparse(1, 2, {-1.0, 1.0});
+    ev.Ji = SpMatRM(0, 2);
+    const Vec x = Vec::Zero(2), lo = (Vec(2) << -1e20, 0.0).finished(), up = Vec::Constant(2, 1e20);
+    const Vec lam = Vec::Constant(1, 1.001);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    const auto p =
+        detail::polish_stationarity_multipliers(kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), 1.0,
+                                                Vec::Ones(2), 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(1.0, p->first(0), 1e-12);
+    const detail::SqpKkt k =
+        detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, p->first, Vec(0), 1e-9);
+    EXPECT_TRUE(detail::caller_stationarity_guard(k, ev, p->first, Vec(0), x, lo, up, 1e-9, Vec(),
+                                                  1.0, Vec::Ones(2), 1e-6)
+                    .accepted);
+}
+
+// Two nearly parallel rows (1, 1) and (1, 1.01): the price vector lambda* = 1e3 (1, -1) lies along
+// the weak direction (singular value ~3.5e-3 on unit columns), where the quasi-definite
+// regularization (delta^2 = 1e-8) leaves ~1e-3 of the fit on the first solve; the refinement steps
+// take it to the unregularized least squares. The engine's own test (|grad L|inf <= 1e-6, against
+// a starting residual of 10) is what that buys.
+TEST(StationarityPolish, RefinementReachesTheUnregularizedLeastSquares) {
+    const double eps = 1e-2;
+    const Vec lam_star = (Vec(2) << 1e3, -1e3).finished();
+    detail::NlpEval ev;
+    ev.Je = dense_to_sparse(2, 2, {1.0, 1.0, 1.0, 1.0 + eps});
+    ev.grad = -(Mat(ev.Je).transpose() * lam_star);
+    ev.ce = Vec::Zero(2);
+    ev.ci = Vec(0);
+    ev.Ji = SpMatRM(0, 2);
+    const Vec x = Vec::Zero(2), lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    const Vec lam = Vec::Zero(2);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 2, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    const auto p =
+        detail::polish_stationarity_multipliers(kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), 1.0,
+                                                Vec::Ones(2), 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    const detail::SqpKkt k =
+        detail::evaluate_kkt_over(2, 2, 0, lo, up, ev, x, p->first, Vec(0), 1e-9);
+    EXPECT_LE(k.stationarity, 1e-6) << k.stationarity;
+}
+
+TEST(StationarityPolish, NothingIsProposedWithoutARowToMove) {
+    // hs033's crushed component: grad f_j = 1, no row, lambda = 0. No price can fix it.
+    detail::NlpEval ev;
+    ev.grad = Vec::Constant(1, 1.0);
+    ev.ce = Vec(0);
+    ev.ci = Vec(0);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(0, 1);
+    const Vec x = Vec::Zero(1), lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(1, 0, 0, lo, up, ev, x, Vec(0), Vec(0), 1e-9);
+    EXPECT_FALSE(detail::polish_stationarity_multipliers(kkt, ev, Vec(0), Vec(0), x, lo, up, 1e-9,
+                                                         Vec(), 1.0, Vec::Ones(1), 1,
+                                                         hven::linear::DensePolicy::kNever)
+                     .has_value());
+}
+
+TEST(StationarityPolish, ASignInfeasibleInequalityPriceIsNoCandidate) {
+    // One inequality row on column 0 with price 0.5; stationarity 1 + lambda = 0 wants -1.
+    detail::NlpEval ev;
+    ev.grad = Vec::Constant(1, 1.0);
+    ev.ce = Vec(0);
+    ev.ci = Vec::Zero(1);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = dense_to_sparse(1, 1, {1.0});
+    const Vec x = Vec::Zero(1), lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20);
+    const Vec li = Vec::Constant(1, 0.5);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(1, 0, 1, lo, up, ev, x, Vec(0), li, 1e-9);
+    EXPECT_FALSE(detail::polish_stationarity_multipliers(kkt, ev, Vec(0), li, x, lo, up, 1e-9,
+                                                         Vec(), 1.0, Vec::Ones(1), 1,
+                                                         hven::linear::DensePolicy::kNever)
+                     .has_value());
+    // A sign-feasible target is proposed (stationarity -1 + lambda = 0 wants 1).
+    detail::NlpEval ev2 = ev;
+    ev2.grad = Vec::Constant(1, -1.0);
+    const detail::SqpKkt k2 = detail::evaluate_kkt_over(1, 0, 1, lo, up, ev2, x, Vec(0), li, 1e-9);
+    const auto p =
+        detail::polish_stationarity_multipliers(k2, ev2, Vec(0), li, x, lo, up, 1e-9, Vec(), 1.0,
+                                                Vec::Ones(1), 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(1.0, p->second(0), 1e-12);
+}
+
+TEST(StationarityPolish, AnInvalidInputProposesNothing) {
+    const PolishFixture f(1.0, Vec::Ones(2));
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto run = [&](const Vec &lam, double obj, const Vec &d) {
+        return detail::polish_stationarity_multipliers(f.kkt, f.ev, lam, Vec(0), f.x, f.lo, f.up,
+                                                       1e-9, Vec(), obj, d, 1,
+                                                       hven::linear::DensePolicy::kNever)
+            .has_value();
+    };
+    ASSERT_TRUE(run(f.lam, 1.0, Vec::Ones(2)));
+    EXPECT_FALSE(run(Vec::Constant(1, nan), 1.0, Vec::Ones(2)));
+    EXPECT_FALSE(run(f.lam, 0.0, Vec::Ones(2)));
+    EXPECT_FALSE(run(f.lam, 1.0, Vec::Ones(3)));
+    EXPECT_FALSE(run(f.lam, 1.0, Vec::Constant(2, -1.0)));
+    EXPECT_FALSE(run(Vec::Zero(2), 1.0, Vec::Ones(2))) << "prices of the wrong size";
 }
 
 TEST(CallerStationarityGuard, TheBoundArmsAreTheMeasurementsOwn) {
@@ -824,7 +1094,7 @@ TEST(CallerStationarityGuard, AnInvalidInputFailsClosed) {
     const auto run = [&](double tol, double bound_tol, const Vec &per_var, const Vec &d,
                          const Vec &lam_i, const Vec &lo_, const Vec &up_, const Vec &x_) {
         return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, x_, lo_, up_, bound_tol,
-                                                 per_var, 1.0, d, 0.0, tol)
+                                                 per_var, 1.0, d, tol)
             .accepted;
     };
     const Vec one = Vec::Ones(1), zero = Vec::Zero(1);
@@ -874,21 +1144,14 @@ TEST(CallerStationarityGuard, ANonFiniteOrMisSizedMeasurementIsRefused) {
         1, 0, 0, Vec::Constant(1, -1e20), Vec::Constant(1, 1e20), ev, z1, Vec(0), Vec(0), 1e-9);
     EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
                                                    Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
-                                                   1e-9, Vec(), 1.0, Vec::Ones(2), 0.0, 1e-6)
+                                                   1e-9, Vec(), 1.0, Vec::Ones(2), 1e-6)
                      .accepted)
         << "d of the wrong size";
     EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
                                                    Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
-                                                   1e-9, Vec(), 0.0, Vec::Ones(1), 0.0, 1e-6)
+                                                   1e-9, Vec(), 0.0, Vec::Ones(1), 1e-6)
                      .accepted)
         << "a zero objective factor";
-    for (const double bad : {-1.0, nan}) {
-        EXPECT_FALSE(detail::caller_stationarity_guard(
-                         kkt, ev, Vec(0), Vec(0), z1, Vec::Constant(1, -1e20),
-                         Vec::Constant(1, 1e20), 1e-9, Vec(), 1.0, Vec::Ones(1), bad, 1e-6)
-                         .accepted)
-            << "lambda_inf " << bad;
-    }
 }
 
 // THE SOLVE-LEVEL REGRESSION OF THE RESIDUAL CLASS: HS33 from x0 = (a, a, 3) with a in
@@ -928,6 +1191,84 @@ TEST(CallerStationarityGuard, NoKOptimalWithAnOrderOneCallerResidual) {
         const SqpResult sol = SqpSolver{opts}.solve(hven::detail::problem_ref(model), x0);
         if (sol.status == SolveStatus::kOptimal) {
             EXPECT_LE(sol.convergence.stationarity, 1e-3) << a;
+        }
+    }
+}
+
+// ===========================================================================
+// THE CRUSHED, UNPRICED COMPONENT: the bounded honest exit (S3). Variables (a, b, y, z);
+// one equality K a + b = 1 (K = 1e6: the gate fires, the confirmation read agrees, the
+// Jacobian is constant); f = G y + 0.5 b^2 - eps z with y >= 0 (active, priced G) and
+// z <= 1e6. The row layer's objective factor is ~100 / G, so z's engine gradient is
+// ~1e-8 eps: under the scaled test, while its caller-unit residual is eps, its own
+// terms are eps, and no row touches z, so no price can fix it. The scaled iteration converges
+// everywhere else and inches z along at the regularization's pace; every major is refused
+// with the same measure.
+// ===========================================================================
+class CrushedComponentModel : public NlpModel {
+  public:
+    explicit CrushedComponentModel(double eps) : eps_(eps) {
+        lower_(2) = 0.0;
+        upper_(3) = 1e6;
+    }
+    Index n() const override { return 4; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override {
+        return kG * x(2) + 0.5 * x(1) * x(1) - eps_ * x(3);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        return (Vec(4) << 0.0, x(1), kG, -eps_).finished();
+    }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, kK * x(0) + x(1) - 1.0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &, const Vec &) const override {
+        SpMatRM h(4, 4);
+        h.insert(1, 1) = obj_scale;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        return dense_to_sparse(1, 4, {kK, 1.0, 0, 0});
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 4); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return (Vec(4) << 0.0, 1.0, 0.0, 0.0).finished(); }
+
+  private:
+    static constexpr double kK = 1e6;
+    static constexpr double kG = 1e10;
+    double eps_;
+    Vec lower_ = Vec::Constant(4, -1e20);
+    Vec upper_ = Vec::Constant(4, 1e20);
+};
+
+TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
+    for (const double eps : {0.1, 1e-3}) {
+        CrushedComponentModel model(eps);
+        SqpOptions opts;
+        opts.column_scaling = SqpColumnScaling::kAuto;
+        opts.column_scaling_threshold = kFixtureGate;
+        opts.common.max_iterations = 300;
+        const SqpResult sol =
+            SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+        // Never kOptimal, never the cap: the guard's measure is eps every major (z's residual and
+        // its own terms are both eps), so the streak ends after the window.
+        ASSERT_TRUE(sol.scaling.columns_active) << eps;
+        EXPECT_EQ(0, sol.counters.stationarity_polish_adoptions) << "no price touches z";
+        EXPECT_EQ(sol.counters.stationarity_polishes, sol.counters.scaled_convergence_refusals);
+        EXPECT_GE(sol.counters.scaled_convergence_refusals, hven::detail::kRefusalStallWindow);
+        EXPECT_LT(sol.counters.major_iters, 50) << "bounded: not the 300-major cap";
+        EXPECT_NEAR(eps, sol.convergence.stationarity, 1e-12 * eps) << "the caller-unit residual";
+        if (eps > SqpOptions{}.termination.acceptable_stationarity_tol) {
+            EXPECT_EQ(SolveStatus::kStalled, sol.status) << eps;
+            EXPECT_EQ(StopReason::kCallerStationarityStalled, sol.stop_reason) << eps;
+        } else {
+            // Within the acceptable tier in the caller's units: the weaker status, the exit named.
+            EXPECT_EQ(SolveStatus::kAcceptable, sol.status) << eps;
+            EXPECT_EQ(StopReason::kNone, sol.stop_reason) << eps;
+            EXPECT_NE(std::string::npos, sol.message.find("caller_stationarity_stalled"));
         }
     }
 }
@@ -2198,7 +2539,9 @@ class HiddenGradientModel : public NlpModel {
     Vec upper_ = Vec::Constant(2, 1e20);
 };
 
-TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefused) {
+// The guard refuses the warm prices; the polish re-estimates them at the same x (S3) and the
+// solve ends kOptimal there, with the prices the certificate was read at.
+TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefusedThenPolished) {
     HiddenGradientModel model;
     SqpSolver plain{off_options()};
     const SqpResult cold = plain.solve(hven::detail::problem_ref(model), model.start_point());
@@ -2220,11 +2563,16 @@ TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefused) {
     ASSERT_TRUE(sol.scaling.columns_active);
     ASSERT_LE(sol.scaling.column_min, std::ldexp(1.0, -26)) << "the premise: x0's column shrunk";
     EXPECT_NE(StartLevel::kCold, sol.counters.start_level_used);
-    EXPECT_GE(sol.counters.scaled_convergence_refusals, 1)
+    EXPECT_EQ(1, sol.counters.stationarity_polishes)
         << "the warm point passes the scaled test with a caller-unit gradient of 20";
+    EXPECT_EQ(1, sol.counters.stationarity_polish_adoptions);
+    EXPECT_EQ(0, sol.counters.scaled_convergence_refusals);
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
-    EXPECT_GE(sol.counters.major_iters, 1);
-    EXPECT_LE(sol.convergence.stationarity, 1.0) << "the caller-unit ceiling holds at the answer";
+    EXPECT_EQ(0, sol.counters.major_iters) << "adopted at the warm point itself";
+    // Re-measured in the caller's units at the returned point and prices: x0's component is
+    // 3 + 1e16 lambda, its own terms 6; the polish resolves it, the warm price did not.
+    EXPECT_LE(sol.convergence.stationarity, 1e-6 * 6.0) << sol.convergence.stationarity;
+    EXPECT_NEAR(-3e-16, hven::detail::engine_rows(sol).lambda_e(0), 1e-12 * 3e-16);
 }
 
 // ===========================================================================
@@ -2344,8 +2692,12 @@ TEST(ScaledConvergenceGuard, TheCeilingDividesByTheObjectiveFactorOnTheDefaultPa
     ASSERT_TRUE(sol.scaling.columns_active);
     ASSERT_TRUE(sol.scaling.active);
     EXPECT_LT(sol.scaling.objective, 1.0) << "the premise: the row layer shrank the objective";
-    EXPECT_GE(sol.counters.scaled_convergence_refusals, 1)
+    // The guard engaged (a polish ran): without obj in its divisor it would have passed the
+    // point outright.
+    EXPECT_GE(sol.counters.stationarity_polishes, 1)
         << "scaled stationarity / (obj * d) is 20 in the caller's units";
+    EXPECT_GE(sol.counters.scaled_convergence_refusals + sol.counters.stationarity_polish_adoptions,
+              1);
 }
 
 // ===========================================================================

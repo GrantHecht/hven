@@ -677,15 +677,17 @@ struct SqpOptions {
     /// not carried (they are scaled-space state).
     ///
     /// A kOptimal on a column-scaled solve also needs every caller-unit stationarity
-    /// component r_j to pass |r_j| <= common.optimality_tol * (1 + ||lambda||inf) (SNOPT's
-    /// test) or, relative to its own terms,
+    /// component r_j to pass |r_j| <= common.optimality_tol or, relative to its own terms,
     /// |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= common.optimality_tol (a guard
-    /// against a factor that hides an O(1) gradient), counted in
-    /// SqpCounters::scaled_convergence_refusals. A rule that would fire is confirmed by a
-    /// second Jacobian read at x + 0.1 max(1, |x|); if the entrywise max of the two reads
-    /// does not fire, nothing is installed. A confirmation that cannot be made (no finite probe
-    /// point, a read that throws EvaluationError, a non-finite Jacobian entry in it) also installs
-    /// nothing.
+    /// against a factor that hides an O(1) gradient; no quantity of another component enters
+    /// component j's test). A point it refuses has its row prices re-estimated at the same x
+    /// (SqpCounters::stationarity_polishes, adopted only when both tests pass); otherwise the
+    /// refusal is counted in SqpCounters::scaled_convergence_refusals, and a streak that stops
+    /// improving ends the solve kStalled (StopReason::kCallerStationarityStalled). A rule that
+    /// would fire is confirmed by a second Jacobian read at x + 0.1 max(1, |x|); if the entrywise
+    /// max of the two reads does not fire, nothing is installed. A confirmation that cannot be made
+    /// (no finite probe point, a read that throws EvaluationError, a non-finite Jacobian entry in
+    /// it) also installs nothing.
     ///
     /// THE DECISION TRAVELS WITH THE WARM START (SqpWarmStart::column_factors): a
     /// warm start the ingest gate admits and that carries a decision is solved under
