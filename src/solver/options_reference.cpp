@@ -133,6 +133,24 @@ void write_options_reference(std::ostream &os) {
     }
     emit(os, "\n`common.threads` on the interior-point engine defaults to the build's "
              "`HVEN_DEFAULT_IPM_THREADS` (8 for the shipped CMake target).\n\n");
+    emit(os,
+         "### What `optimality_tol` and `feasibility_tol` test, and what `optimal` guarantees\n\n"
+         "Both engines compare the tolerances with measures of the problem they actually "
+         "solve, which is the scaled problem when scaling is on (the trace's `stationarity`, "
+         "`feasibility`, `complementarity` keys and the console's `_scl` columns). On an "
+         "unscaled solve those are your units. On the SQP engine scaling is on when "
+         "`row_scaling` is set or when `column_scaling` installs column factors (`kAlways`, or "
+         "`kAuto` when the start Jacobian's column spread reaches `column_scaling_threshold`; "
+         "`result.scaling` says which). An SQP `optimal` then guarantees: the scaled "
+         "stationarity and NLP complementarity are <= `optimality_tol`; the scaled feasibility "
+         "and, on any scaled solve, the caller-unit feasibility (rows and box) are <= "
+         "`feasibility_tol`; and, on a column-scaled solve, the caller-unit stationarity is <= 1 "
+         "(the analogue of IPOPT's unscaled `dual_inf_tol`; a refusal is counted in "
+         "`scaled_convergence_refusals`). The caller-unit stationarity is NOT held to "
+         "`optimality_tol` on a scaled solve: the result's `stationarity`, `feasibility`, "
+         "`complementarity` and `convergence` fields are re-measured in your units at the "
+         "returned point and multipliers, so check them when the bound matters. On an optimal "
+         "exit they are always measured (finite).\n\n");
 
     emit(os, "## Interior-point engine: user options\n\n"
              "Documented and stable between break windows.\n\n");

@@ -50,6 +50,29 @@ programs are the reference for the new surface, and the full rename table is
   `hven::detail`, `warmstart/warm_start.h` and `drivers/json_lines_trace_sink.h`, and
   `IpmLinearOptions::accelerate_zero_tol` on every platform. Trace keys and strings are unchanged.
 
+## Unreleased — false-opt (a false `optimal` from degenerate column scaling)
+
+- **The column rule's no-data floor (a declared change to the SCW rule).** `column_scaling = kAuto`
+  (the default) read every finite nonzero Jacobian entry at the start point as scale data, so a
+  variable started at zero and moved by rounding (entries ~1e-15 of their row) got a 2^39 factor,
+  fired the gate, and the objective factor derived after it fell to ~1e-11: hs033/HS33 from a
+  rounding-level start returned `optimal` at major 0 with caller-unit stationarity 1. An entry is
+  now data only above 2^-40 of its row's largest entry (`detail::kColumnNoDataFloor`); below that it
+  counts as a zero, so the rule is continuous at zero. On the TRAIN set this un-fires the rule on 38
+  rounding-level member cells and changes nothing on SAWPATH, the one problem it scales
+  (`docs/notes/2026-12-scaling-degenerate-column.md`). A start coordinate of ~1e-10..1e-8 can still
+  produce the false verdict; that class is open.
+- **No NaN on an optimal exit.** When the export's sign sweep zeroed a negative inequality price,
+  `SolveResult::stationarity` and `complementarity` were NaN; they are now measured at the returned
+  multipliers (every such row measured within `optimality_tol`).
+- **Trace / history: `stationarity_caller` on a column-scaled solve** now divides each variable's
+  residual by its own column factor as well as the objective factor, and `feasibility_caller` is the
+  caller-unit measure also without the row layer (`trace-schema-v1.md` section 6, pre-tag meaning change;
+  no golden line moves).
+- **Docs:** what `optimality_tol` is tested against and what an `optimal` guarantees, in
+  `options-reference.md` (common options) and `getting-started.md`. The caller-unit stationarity
+  ceiling (1, on column-scaled solves) is unchanged.
+
 ## Unreleased — QPD (degeneracy options in the QP walk)
 
 - **Five new `QpOptions` fields, all default off.** `degeneracy_repair_key`, `degeneracy_drop_band`,

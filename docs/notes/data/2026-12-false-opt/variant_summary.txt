@@ -1,0 +1,25 @@
+## proto/v0
+  A false-optimal (36): optimal(caller-stat>1e-6 or NaN) 36
+  B other hs033/HS33: max_iter 6, numerical_error 2, optimal(caller-stat<=1e-6) 28
+  C SAWPATH: max_iter 1, optimal(caller-stat>1e-6 or NaN) 7
+  D NaN problems: numerical_error 5, optimal(caller-stat<=1e-6) 29, optimal(caller-stat>1e-6 or NaN) 26
+## proto/floor40
+  A false-optimal (36): optimal(caller-stat<=1e-6) 36
+  B other hs033/HS33: optimal(caller-stat<=1e-6) 36
+  C SAWPATH: max_iter 1, optimal(caller-stat>1e-6 or NaN) 7
+  D NaN problems: numerical_error 5, optimal(caller-stat<=1e-6) 29, optimal(caller-stat>1e-6 or NaN) 26
+## proto/objmax
+  A false-optimal (36): max_iter 36
+  B other hs033/HS33: max_iter 6, numerical_error 2, optimal(caller-stat<=1e-6) 28
+  C SAWPATH: numerical_error 4, stalled 4
+  D NaN problems: numerical_error 5, optimal(caller-stat<=1e-6) 29, optimal(caller-stat>1e-6 or NaN) 26
+## proto/objcaller
+  A false-optimal (36): max_iter 36
+  B other hs033/HS33: max_iter 6, numerical_error 2, optimal(caller-stat<=1e-6) 28
+  C SAWPATH: numerical_error 4, stalled 4
+  D NaN problems: numerical_error 5, optimal(caller-stat<=1e-6) 29, optimal(caller-stat>1e-6 or NaN) 26
+## proto/gradrow
+  A false-optimal (36): max_iter 9, numerical_error 3, optimal(caller-stat<=1e-6) 24
+  B other hs033/HS33: max_iter 6, numerical_error 2, optimal(caller-stat<=1e-6) 28
+  C SAWPATH: numerical_error 6, stalled 2
+  D NaN problems: numerical_error 5, optimal(caller-stat<=1e-6) 29, optimal(caller-stat>1e-6 or NaN) 26

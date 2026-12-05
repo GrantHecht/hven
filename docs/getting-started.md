@@ -310,6 +310,21 @@ solve (the HS071 case) those are your units. When scaling is on, the same
 measures in your units are the `*_caller` keys of the machine trace and the
 `diagnostics` line of the footer.
 
+**What `optimal` promises.** `optimality_tol` and `feasibility_tol` are tested
+in the units the solver works in, so on an unscaled solve an `optimal` result
+has stationarity and complementarity under `optimality_tol` and feasibility
+under `feasibility_tol` in your units. When the SQP engine scales the problem
+(`result.scaling` says whether it did: `row_scaling`, or `column_scaling`
+finding the start Jacobian's columns badly scaled), the tolerances hold in the
+scaled units, and two guards are added in yours: feasibility (rows and bounds)
+under `feasibility_tol`, and, when columns are scaled, stationarity under 1, a
+sanity bound in the style of IPOPT's `dual_inf_tol`, not a convergence
+tolerance. The result's `stationarity`, `feasibility`, `complementarity` and
+`convergence` fields are always measured in your units at the point and
+multipliers returned, so they are the numbers to check against your own
+requirement; on an `optimal` exit they are always finite. The full statement is
+in [options-reference.md](options-reference.md), under the common options.
+
 Reading the HS071 rows: the objective is at 17.014 by iteration 7; the real
 work after that is the three measures falling together, from order 10 at the
 start to under 1e-7 at the end. `lgmu` (interior-point only) is log10 of the

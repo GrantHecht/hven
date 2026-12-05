@@ -1,0 +1,15 @@
+cells 547; bit-identical 538; status/iteration movers 0; other-column changes 5; missing 4
+optimal/acceptable rows with NaN shared stationarity or complementarity: base 5 of 480, branch 0 of 480
+
+## movers: cell problem | status | iterations | objective | kkt_stationarity (shared, caller units) | side.sqp_stationarity (engine record, caller units) | kkt_complementarity | scaled_convergence_refusals
+
+## other-column changes (status and iterations equal): cell problem keys
+default HS17 ['kkt_stationarity', 'kkt_complementarity'] 
+default MISTAKE ['kkt_stationarity', 'kkt_complementarity'] 
+sqp-ipm HS17 ['kkt_stationarity', 'kkt_complementarity'] 
+sqp-qn HS17 ['kkt_stationarity', 'kkt_complementarity'] 
+sqp-qn MISTAKE ['kkt_stationarity', 'kkt_complementarity'] 
+MISSING sqp-ssn BRITGAS
+MISSING sqp-ssn DECONVC
+MISSING sqp-ssn STEENBRG
+MISSING sqp-ssn YORKNET

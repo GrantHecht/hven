@@ -1,0 +1,36 @@
+== lp-floor
+      6 default_1e-10 false-optimal@major0
+      4 default_1e-10 optimal
+     10 default_1e-12 optimal
+     10 default_1e-6 optimal
+      6 default_1e-8 false-optimal@major0
+      4 default_1e-8 optimal
+      6 sqp-qn_1e-10 false-optimal@major0
+      4 sqp-qn_1e-10 optimal
+     10 sqp-qn_1e-12 optimal
+     10 sqp-qn_1e-6 optimal
+      6 sqp-qn_1e-8 false-optimal@major0
+      4 sqp-qn_1e-8 optimal
+== lp-floor-gradrow
+     10 default_1e-10 optimal
+     10 default_1e-12 optimal
+     10 default_1e-6 optimal
+      1 default_1e-8 numerical_error
+      9 default_1e-8 optimal
+     10 sqp-qn_1e-10 optimal
+     10 sqp-qn_1e-12 optimal
+     10 sqp-qn_1e-6 optimal
+     10 sqp-qn_1e-8 optimal
+== lp-floor-objmax
+      6 default_1e-10 max_iter
+      4 default_1e-10 optimal
+     10 default_1e-12 optimal
+     10 default_1e-6 optimal
+      6 default_1e-8 max_iter
+      4 default_1e-8 optimal
+      6 sqp-qn_1e-10 max_iter
+      4 sqp-qn_1e-10 optimal
+     10 sqp-qn_1e-12 optimal
+     10 sqp-qn_1e-6 optimal
+      6 sqp-qn_1e-8 max_iter
+      4 sqp-qn_1e-8 optimal
