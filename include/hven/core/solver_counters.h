@@ -791,15 +791,14 @@ struct QpCounters {
     Index perturb_activations = 0;
     Index perturb_resets = 0;
     Index perturb_resumes = 0;
-    /// THE ROW GUARD (walk_engine.h section 5; walk-rows 2026-12). Passes whose EQP answer landed
-    /// off its working rows beyond their contract tolerance and whose face was re-solved (one
-    /// local eliminated factorization each, also in `factorizations`); of them, the re-solves
-    /// taken (finite, unrefused, kOk inertia, landing on the rows); and the Krylov iterations the
-    /// re-solves spent (one solve through the local factor and one K0 mat-vec each; no
-    /// factorization). Independent working set only; 0 on the option-off walk.
-    Index row_guard_solves = 0;
-    Index row_guard_adoptions = 0;
-    Index row_guard_krylov_iters = 0;
+    /// THE ROW-SCALED DUAL REGULARIZATION, ON DEMAND (walk_engine.h section 5; walk-rows
+    /// 2026-12). Rows (equality rows, inequality rows, and pins on the bordered path) that joined
+    /// the solve's row-scaled set -- a row the iterate met whose EQP answer landed off it -- and
+    /// the passes solved again on a fresh factorization because that set grew (one factorization
+    /// each, also in `factorizations`; on the bordered path a K0 rebuild). Independent working
+    /// set only; 0 on the option-off walk and on every solve whose rows never leak.
+    Index dual_mu_scaled_rows = 0;
+    Index dual_mu_rescale_solves = 0;
     /// THE MANDATORY-ROW INVARIANT (walk_engine.h section 5). Passes (and the exit, read against
     /// the exported iterate) that LEFT a mandatory row -- an equality row, an inequality row or a
     /// bound of the box the walk solves in -- at the pass's end: violated by more than its
@@ -809,10 +808,6 @@ struct QpCounters {
     /// the row's rounding bound. Counted on both walks.
     Index row_leaks = 0;
     Index row_leaks_abs = 0;
-    /// SPIKE (on-demand arm, never lands): rows/pins switched to the scaled mu, and the passes
-    /// re-solved because that set grew.
-    Index spike_mu_rows_scaled = 0;
-    Index spike_mu_resolves = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.

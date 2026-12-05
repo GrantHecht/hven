@@ -635,7 +635,7 @@ inline detail::SqpWarmState predict(ParametricNlpModel &model, const detail::Sqp
         // an ill-conditioned C -- and this function's degradation path returns
         // the identity prediction rather than unwinding the two by hand).
         const auto add_pin = [&](Index i) {
-            schur.add_border(BorderOps::pin_variable(i, k0_rows), -pin_dual_mu(qp, i, qopts, spike::Site::kPredPin));
+            schur.add_border(BorderOps::pin_variable(i, k0_rows), -qopts.dual_regularization);
             borders.push_back({predictor_detail::PredictorBorder::Kind::kPin, i});
         };
         const auto drop_pin = [&](Index i) {
@@ -971,7 +971,7 @@ inline detail::SqpWarmState predict(ParametricNlpModel &model, const detail::Sqp
                     break;
                 case predictor_detail::PredictorBreakpoint::Kind::kAdd:
                     schur.add_border(BorderOps::add_ineq_row(qp, hit.target, k0_rows),
-                                     -ineq_row_dual_mu(qp, hit.target, qopts, spike::Site::kPredRow));
+                                     -qopts.dual_regularization);
                     borders.push_back(
                         {predictor_detail::PredictorBorder::Kind::kRowAdd, hit.target});
                     row_active[k] = 1;

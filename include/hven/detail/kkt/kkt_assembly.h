@@ -76,9 +76,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
+#include <cstddef>
 #include <stdexcept>
-#include <string>
 #include <vector>
 
 #include <Eigen/SparseCore>
@@ -96,33 +95,39 @@ struct KktAssembly {
     Vec rhs_shift;                   // see header comment above; same row layout as K
 };
 
-// --- THE SCALE-AWARE DUAL REGULARIZATION (walk-rows, 2026-12) ---
+// --- THE ROW-SCALED DUAL REGULARIZATION, ON DEMAND (walk-rows, 2026-12) ---
 //
-// The dual regularization is per constraint row, not one -mu*I: row i carries
-//     mu_i = mu * clamp(s_i / kDualMuRowScale, kDualMuRowFloor, 1)    (s_i < kDualMuRowScale)
-//     mu_i = mu                                                         (otherwise, or s_i = 0)
-// where s_i = sum_j a_ij^2 / max(|H_jj|, delta) over the row's FREE columns (all columns in the
-// full assembly; a pin border's row is e_j) is the Jacobi estimate of the row's own Schur-complement
+// Every constraint row of K carries the uniform dual regularization -mu, EXCEPT the rows named in a
+// DualMuRows set, which carry
+//     mu_i = mu * clamp(s_i / kDualMuRowScale, kDualMuRowFloor, 1)    (0 < s_i < kDualMuRowScale)
+//     mu_i = mu                                                         (otherwise)
+// where s_i = sum_j a_ij^2 / max(|H_jj|, delta) over the row's FREE columns (all columns in the full
+// assembly; a pin border's row is e_j) is the Jacobi estimate of the row's own Schur-complement
 // scale a_i (H_FF + delta I)^-1 a_i' (exact for a diagonal H).
 //
 // WHY. Per row, the regularized solve resolves the row's constraint to s_i / (s_i + mu_i) and one
 // mu-free refinement step leaves (mu_i / (s_i + mu_i))^2 of it unresolved. With one mu for every
 // row, a row whose own scale s_i sits below mu -- small coefficients on the face, or a large
 // curvature (SPANHYD sqp-qn: H = 8.6e7 I) -- is regularized AS IF IT WERE ABSENT, and the answer
-// lands off it by the full motion (docs/notes/2026-12-walk-row-feasibility.md section 1). Scaling
-// mu by the row's own scale is the same as equilibrating the constraint rows (a_i -> a_i /
-// sqrt(s_i)) and regularizing the equilibrated system with one mu: every row is then resolved to
-// the same RELATIVE accuracy mu / kDualMuRowScale, which is what a unit-scaled row already gets.
+// leaves it by the full motion (docs/notes/2026-12-walk-row-feasibility.md section 1). Scaling mu by
+// the row's own scale is the same as equilibrating that row (a_i -> a_i / sqrt(s_i)) and
+// regularizing the equilibrated system with one mu: the row is then resolved to the relative
+// accuracy a unit-scaled row already gets.
 //
-// WHY ONLY DOWNWARD (the clamp at 1). mu_i <= mu keeps every tolerance the walk derives from
-// dual_mu an upper bound on the footprint mu_i |lambda_i| it absorbs (row_tolerance,
-// kInfeasibilityAbsorbTol, the pass-over allowances), and leaves every row already at or above the
-// reference scale exactly as it was. WHY A FLOOR. A row whose estimate is tiny for a reason the
-// Jacobi estimate cannot see (a near-dependent face) keeps a regularization no smaller than
-// kDualMuRowFloor * mu, so the factor's pivots shrink by at most that factor; and a row with no
-// free column at all (s_i = 0: a row the face fully determines) keeps mu, the stabilization it
-// needs. Near-dependence BETWEEN rows is not a row's scale and is not addressed here: that
-// remainder is the walk's Krylov refinement's (eqp_solve.h).
+// WHY ON DEMAND (the set). Applied to every row from the start, the same rule removed the uniform
+// stabilization from rows whose regularized answer was fine -- rows the walk is still REACHING (a
+// start off its equality rows, where the regularized step's partial approach is the homotopy the walk
+// relies on: ACOPR118 default's major-2 QP then walked off its 236 rows to the minor cap), and the
+// degenerate faces an SQP relies on (ALLINITC default) -- MEASURED (walk-rows round 3, the note's
+// section 6). So the set holds only rows the walk has seen the regularization LOSE: a row the
+// iterate already met whose answer then landed off it (walk_engine.h section 5, THE ROW-SCALED DUAL
+// REGULARIZATION). With the set empty every K is the uniform-mu K, bit for bit.
+//
+// WHY ONLY DOWNWARD (the clamp at 1) AND A FLOOR. mu_i <= mu keeps every tolerance the walk derives
+// from dual_mu an upper bound on the footprint mu_i |lambda_i| it absorbs (row_tolerance,
+// kInfeasibilityAbsorbTol, the pass-over allowances). The floor keeps a row whose estimate is tiny
+// for a reason the Jacobi estimate cannot see from losing more than eight decades of
+// regularization; a row with no free column (s_i = 0) keeps mu.
 //
 // THE DUAL REGULARIZATION IS THE CONSTRAINT BLOCK'S DIAGONAL. The constraint-constraint block of
 // every K this file assembles is diagonal and holds exactly -mu_i, so a consumer that backs the
@@ -131,109 +136,41 @@ struct KktAssembly {
 constexpr double kDualMuRowScale = 1.0;
 constexpr double kDualMuRowFloor = 1e-8;
 
-#ifdef HVEN_TESTING
-namespace testing {
-/// walk-rows: the scale-aware dual regularization's arming, per thread (docs/testing.md).
-/// `uniform` set: every row carries the uniform mu again, so a fixture can reproduce the leak the
-/// scale-aware form removes (QpRowGuard.*LeaksWithUniformMu).
-struct DualMuScaleSeam {
-    static inline thread_local bool uniform = false;
-};
-} // namespace testing
-#endif
-
-// ===== SPIKE (walk-rows round 3; never lands): arm selection by HVEN_SPIKE_ARM =====
-namespace spike {
-enum class Arm { kAll, kNoPin, kRowsOnly, kElimOnly, kOnDemand, kUniform, kOnDemandContract, kOnDemandKeep, kOnDemandReach };
-inline Arm arm() {
-    static const Arm a = [] {
-        const char *e = std::getenv("HVEN_SPIKE_ARM");
-        if (e == nullptr) return Arm::kAll;
-        const std::string s(e);
-        if (s == "nopin") return Arm::kNoPin;
-        if (s == "rowsonly") return Arm::kRowsOnly;
-        if (s == "elimonly") return Arm::kElimOnly;
-        if (s == "ondemand") return Arm::kOnDemand;
-        if (s == "ondemandc") return Arm::kOnDemandContract;
-        if (s == "ondemandk") return Arm::kOnDemandKeep;
-        if (s == "ondemandr") return Arm::kOnDemandReach;
-        if (s == "uniform") return Arm::kUniform;
-        return Arm::kAll;
-    }();
-    return a;
-}
-// The on-demand arm's per-solve mask (rows / pins whose mu is scaled); null = none scaled.
-struct OnDemandMask {
-    std::vector<char> eq, ineq, var;
+/// The rows carrying the row-scaled dual regularization (section above): equality rows by index,
+/// inequality rows by Ai row index, and pinned variables (a pin border's row e_j; the bordered
+/// path only -- the eliminated path holds pins exactly). Empty: the uniform-mu system.
+struct DualMuRows {
+    std::vector<char> eq;
+    std::vector<char> ineq;
+    std::vector<char> var;
     Index count = 0;
-    bool keep_only = false; // mark only rows the iterate already meets
-};
-inline thread_local OnDemandMask *g_mask = nullptr;
-inline thread_local bool g_prev_mask_nonempty = false;
-enum class Site { kElimEq, kElimIneq, kFullEq, kFullIneq, kWalkPin, kWalkRow, kPredPin, kPredRow };
-// Whether `site` (row/variable index `idx`) carries the scaled mu under the spike arm.
-inline bool scaled_at(Site site, Index idx) {
-    switch (arm()) {
-    case Arm::kAll:
-        return true;
-    case Arm::kUniform:
-        return false;
-    case Arm::kNoPin:
-        return site != Site::kWalkPin && site != Site::kPredPin;
-    case Arm::kRowsOnly:
-        return site != Site::kWalkPin && site != Site::kPredPin && site != Site::kPredRow;
-    case Arm::kElimOnly:
-        return site == Site::kElimEq || site == Site::kElimIneq;
-    case Arm::kOnDemand:
-    case Arm::kOnDemandContract:
-    case Arm::kOnDemandKeep:
-    case Arm::kOnDemandReach: {
-        const OnDemandMask *m = g_mask;
-        if (m == nullptr) return false;
-        const auto at = [&](const std::vector<char> &v) {
-            return idx >= 0 && static_cast<std::size_t>(idx) < v.size() &&
-                   v[static_cast<std::size_t>(idx)] != 0;
-        };
-        switch (site) {
-        case Site::kElimEq:
-        case Site::kFullEq:
-            return at(m->eq);
-        case Site::kElimIneq:
-        case Site::kFullIneq:
-        case Site::kWalkRow:
-            return at(m->ineq);
-        case Site::kWalkPin:
-            return at(m->var);
-        default:
+
+    void reset(Index me, Index mi, Index n) {
+        eq.assign(static_cast<std::size_t>(me), 0);
+        ineq.assign(static_cast<std::size_t>(mi), 0);
+        var.assign(static_cast<std::size_t>(n), 0);
+        count = 0;
+    }
+    static bool in(const std::vector<char> &v, Index i) {
+        return i >= 0 && static_cast<std::size_t>(i) < v.size() && v[static_cast<std::size_t>(i)] != 0;
+    }
+    /// Adds `i` to `v`; true when it was not there yet.
+    bool add(std::vector<char> &v, Index i) {
+        if (i < 0 || static_cast<std::size_t>(i) >= v.size() || v[static_cast<std::size_t>(i)] != 0) {
             return false;
         }
+        v[static_cast<std::size_t>(i)] = 1;
+        ++count;
+        return true;
     }
-    }
-    return true;
-}
-} // namespace spike
+};
 
-/// mu_i from mu and the row's scale estimate (see the section above). NaN-safe: a NaN estimate
-/// keeps mu.
+/// mu_i from mu and the row's scale estimate (section above). NaN-safe: a NaN estimate keeps mu.
 inline double scaled_dual_mu(double mu, double s_est) {
-#ifdef HVEN_TESTING
-    if (testing::DualMuScaleSeam::uniform) {
+    if (!(mu > 0.0) || !(s_est > 0.0) || !(s_est < kDualMuRowScale)) {
         return mu;
     }
-#endif
-    // SPIKE-ONLY env override (never lands).
-    static const double kappa = [] {
-        const char *e = std::getenv("HVEN_SPIKE_KAPPA");
-        return e ? std::atof(e) : kDualMuRowScale;
-    }();
-    static const double floor_ = [] {
-        const char *e = std::getenv("HVEN_SPIKE_FLOOR");
-        return e ? std::atof(e) : kDualMuRowFloor;
-    }();
-    if (!(kappa > 0.0) || !(mu > 0.0) || !(s_est > 0.0) || !(s_est < kappa)) {
-        return mu;
-    }
-    return mu * std::max(s_est / kappa, floor_);
+    return mu * std::max(s_est / kDualMuRowScale, kDualMuRowFloor);
 }
 
 /// |H_ii| (0 when H stores no diagonal entry for i).
@@ -246,38 +183,39 @@ inline double hessian_diag_abs(const QpProblem &qp, Index i) {
     return 0.0;
 }
 
-/// |diag(H)| as a vector.
-inline Vec hessian_diag_abs(const QpProblem &qp) {
-    Vec d = Vec::Zero(qp.n());
-    for (Index i = 0; i < qp.n(); ++i) {
-        d(i) = hessian_diag_abs(qp, i);
+/// The row's scale estimate s_i over its columns `free` admits (section above).
+template <class FreeFn>
+inline double row_scale_estimate(const QpProblem &qp, const SpMatRM &A, Index row,
+                                 const QpOptions &opts, const FreeFn &free) {
+    double s = 0.0;
+    for (SpMatRM::InnerIterator it(A, row); it; ++it) {
+        if (free(it.col())) {
+            s += it.value() * it.value() /
+                 std::max(hessian_diag_abs(qp, it.col()), opts.primal_regularization);
+        }
     }
-    return d;
+    return s;
 }
 
-/// mu_i for a pin border on variable j (its row is e_j).
+/// The dual regularization of a pin border on variable j (its row is e_j): mu unless j is in `rows`.
 inline double pin_dual_mu(const QpProblem &qp, Index j, const QpOptions &opts,
-                          spike::Site site = spike::Site::kWalkPin) {
-    static const bool spike_nopin = std::getenv("HVEN_SPIKE_NOPIN") != nullptr; // SPIKE
-    if (spike_nopin || !spike::scaled_at(site, j)) {
+                          const DualMuRows *rows) {
+    if (rows == nullptr || !DualMuRows::in(rows->var, j)) {
         return opts.dual_regularization;
     }
     return scaled_dual_mu(opts.dual_regularization,
                           1.0 / std::max(hessian_diag_abs(qp, j), opts.primal_regularization));
 }
 
-/// mu_i for inequality row `row` over ALL columns (the full assembly's / a row border's).
+/// The dual regularization of inequality row `row` bordered over ALL columns: mu unless the row is
+/// in `rows`.
 inline double ineq_row_dual_mu(const QpProblem &qp, Index row, const QpOptions &opts,
-                               spike::Site site = spike::Site::kWalkRow) {
-    if (!spike::scaled_at(site, row)) {
+                               const DualMuRows *rows) {
+    if (rows == nullptr || !DualMuRows::in(rows->ineq, row)) {
         return opts.dual_regularization;
     }
-    double s = 0.0;
-    for (SpMatRM::InnerIterator it(qp.Ai, row); it; ++it) {
-        s += it.value() * it.value() /
-             std::max(hessian_diag_abs(qp, it.col()), opts.primal_regularization);
-    }
-    return scaled_dual_mu(opts.dual_regularization, s);
+    return scaled_dual_mu(opts.dual_regularization,
+                          row_scale_estimate(qp, qp.Ai, row, opts, [](Index) { return true; }));
 }
 
 /// The dual regularization K carries, as the vector reg with reg(k) = K(k, k) on the constraint
@@ -304,7 +242,7 @@ inline Vec constraint_regularization(const SpMatRM &K, Index var_count) {
 // special-casing needed in the loops themselves.
 inline KktAssembly assemble_kkt_core(const QpProblem &qp, const WorkingSet &ws,
                                      const QpOptions &opts, bool eliminate_bounds,
-                                     const char *who) {
+                                     const char *who, const DualMuRows *rows) {
     const Index n = qp.n();
     const Index me = qp.me();
 
@@ -423,62 +361,58 @@ inline KktAssembly assemble_kkt_core(const QpProblem &qp, const WorkingSet &ws,
     for (Index k = 0; k < n_free; ++k) {
         trips.emplace_back(k, k, opts.primal_regularization);
     }
-    // THE SCALE-AWARE DUAL REGULARIZATION (section above): each row's estimate over its FREE
-    // columns, accumulated with the row's own entries below.
-    const Vec h_diag = opts.dual_regularization > 0.0 ? hessian_diag_abs(qp) : Vec();
-    const auto col_weight = [&](Index j) {
-        return 1.0 / std::max(h_diag(j), opts.primal_regularization);
-    };
 
     // Equality rows: Ae_F^T into K's top-right block; fixed columns into
     // rhs_shift's equality rows; -mu*I on the equality diagonal.
     for (Index r = 0; r < me; ++r) {
-        double s_est = 0.0;
         for (SpMatRM::InnerIterator it(qp.Ae, r); it; ++it) {
             const Index j = it.col();
             const double val = it.value();
             const Index fj = full_to_free[static_cast<std::size_t>(j)];
             if (fj >= 0) {
                 trips.emplace_back(fj, eq_off + r, val);
-                if (opts.dual_regularization > 0.0) {
-                    s_est += val * val * col_weight(j);
-                }
             } else {
                 rhs_shift(eq_off + r) += val * x_fixed(j);
             }
         }
-        trips.emplace_back(eq_off + r, eq_off + r,
-                           spike::scaled_at(eliminate_bounds ? spike::Site::kElimEq
-                                                             : spike::Site::kFullEq,
-                                            r)
-                               ? -scaled_dual_mu(opts.dual_regularization, s_est)
-                               : -opts.dual_regularization);
+        // THE ROW-SCALED DUAL REGULARIZATION (section above): the row's estimate over its free
+        // columns, only for a row in `rows`.
+        const double mu_r =
+            rows != nullptr && DualMuRows::in(rows->eq, r)
+                ? scaled_dual_mu(opts.dual_regularization,
+                                 row_scale_estimate(qp, qp.Ae, r, opts,
+                                                    [&](Index j) {
+                                                        return full_to_free[static_cast<std::size_t>(
+                                                                   j)] >= 0;
+                                                    }))
+                : opts.dual_regularization;
+        trips.emplace_back(eq_off + r, eq_off + r, -mu_r);
     }
 
     // Working-inequality rows: same pattern as equality rows, over ws's
     // active rows in sorted order.
     for (Index k = 0; k < n_working; ++k) {
         const Index row = aw[static_cast<std::size_t>(k)];
-        double s_est = 0.0;
         for (SpMatRM::InnerIterator it(qp.Ai, row); it; ++it) {
             const Index j = it.col();
             const double val = it.value();
             const Index fj = full_to_free[static_cast<std::size_t>(j)];
             if (fj >= 0) {
                 trips.emplace_back(fj, ineq_off + k, val);
-                if (opts.dual_regularization > 0.0) {
-                    s_est += val * val * col_weight(j);
-                }
             } else {
                 rhs_shift(ineq_off + k) += val * x_fixed(j);
             }
         }
-        trips.emplace_back(ineq_off + k, ineq_off + k,
-                           spike::scaled_at(eliminate_bounds ? spike::Site::kElimIneq
-                                                             : spike::Site::kFullIneq,
-                                            row)
-                               ? -scaled_dual_mu(opts.dual_regularization, s_est)
-                               : -opts.dual_regularization);
+        const double mu_k =
+            rows != nullptr && DualMuRows::in(rows->ineq, row)
+                ? scaled_dual_mu(opts.dual_regularization,
+                                 row_scale_estimate(qp, qp.Ai, row, opts,
+                                                    [&](Index j) {
+                                                        return full_to_free[static_cast<std::size_t>(
+                                                                   j)] >= 0;
+                                                    }))
+                : opts.dual_regularization;
+        trips.emplace_back(ineq_off + k, ineq_off + k, -mu_k);
     }
 
     SpMatRM K(dim, dim);
@@ -488,8 +422,9 @@ inline KktAssembly assemble_kkt_core(const QpProblem &qp, const WorkingSet &ws,
     return KktAssembly{std::move(K), std::move(free_of_full), std::move(rhs_shift)};
 }
 
-inline KktAssembly assemble_kkt(const QpProblem &qp, const WorkingSet &ws, const QpOptions &opts) {
-    return detail::assemble_kkt_core(qp, ws, opts, /*eliminate_bounds=*/true, "assemble_kkt");
+inline KktAssembly assemble_kkt(const QpProblem &qp, const WorkingSet &ws, const QpOptions &opts,
+                                const DualMuRows *rows = nullptr) {
+    return detail::assemble_kkt_core(qp, ws, opts, /*eliminate_bounds=*/true, "assemble_kkt", rows);
 }
 
 // Full-variable (GMSW border) assembly: see the header comment above for the
@@ -499,8 +434,9 @@ inline KktAssembly assemble_kkt(const QpProblem &qp, const WorkingSet &ws, const
 // only bound elimination is skipped. free_of_full is the identity map and
 // rhs_shift is all-zeros.
 inline KktAssembly assemble_kkt_full(const QpProblem &qp, const WorkingSet &ws,
-                                     const QpOptions &opts) {
-    return detail::assemble_kkt_core(qp, ws, opts, /*eliminate_bounds=*/false, "assemble_kkt_full");
+                                     const QpOptions &opts, const DualMuRows *rows = nullptr) {
+    return detail::assemble_kkt_core(qp, ws, opts, /*eliminate_bounds=*/false, "assemble_kkt_full",
+                                     rows);
 }
 
 } // namespace hven::detail
