@@ -4,9 +4,12 @@ Branch `walk-rows` from m8 1e8034590. A correctness defect in the active-set QP 
 external oracle solves, the walk ended `kNumericalError` (or at the minor cap) standing OFF its own
 mandatory rows -- the linearized equalities or the box -- by far more than the feasibility
 tolerance. This note states the root causes as measured, the invariant, the fix, the termination
-argument, the prior art, and the evidence. It is the design record; the code's contract text is in
-`walk_engine.h` section 5 (THE ROW GUARD, THE MANDATORY-ROW INVARIANT, THE LEAK BUDGET) and in
-`eqp_solve.h` (THE ROW GUARD's KRYLOV REFINEMENT).
+argument, the prior art, and the evidence. It is the design record. **Round 3 (section 8) narrowed the fix**: sections 3, 6 and 7 record
+round 2's form -- (A) the scale-aware dual regularization on every row, (B) the row guard, (C) the
+pass-over cap -- which the branch no longer carries; the round-3 candidate (section 8.4: the
+row-scaled dual regularization ON DEMAND, (B) and (C) removed) is what the code's contract text in
+`walk_engine.h` section 5 (THE ROW-SCALED DUAL REGULARIZATION, ON DEMAND; THE MANDATORY-ROW
+INVARIANT) and `kkt_assembly.h` states.
 
 ## 1. Root causes, per leak path (measured)
 
@@ -395,11 +398,266 @@ mu_pin = mu / max(|H_jj|, delta) << mu make the Schur stack's two-solve cancella
 (bordered_eqp.h, WHY ONE STEP IS NOT ALWAYS ENOUGH); the `HVEN_SPIKE_NOPIN` arm (pins keep mu)
 is the test. This is also the most likely driver of the trajectory movers on the Schur path.
 
-## 8. Status: STOPPED for a ruling (not done)
+## 8. Round 3 (2026-12-05): the minimal scope -- spike, diagnoses, candidate, ruling point
 
-See the hand-back. Not yet done, deliberately, because the ruling can change the design they
-encode: the Release ctest at 6677dbcc0 fails 71 of 4527 (characterization / route pins moved by (A)'s
-trajectories and the QpRowGuard fixtures; list in `walk-rows/failed_wr3.txt`), Debug ctest, CI, the
-CHANGELOG / counters.md / testing.md entries (the new HVEN_TESTING seam `DualMuScaleSeam`), and the
-removal of the SPIKE-only environment switches in the library (`HVEN_SPIKE_KAPPA`, `_FLOOR`,
-`_NOGUARD`, `_NOCAP`, `_NOPIN`: measurement-only, default = the measured form).
+Ruling at the end of round 2: (A) was applied too broadly; find the minimal scope that keeps the
+fix. Landing bar: no solved -> unsolved TRAIN cell without a verified cause and the settler's
+acceptance; no default-config loss; ACOPR118's fallback count and wall near base; cells whose
+walks never leak ideally identical to base; no cell pushed past its deadline (sqp-ipm MSS2
+accepted). Data: `/home/ghecht/hvb-data/tmp/walk-rows/r3/` (cells/, rep/, diag/, alone/, the
+tables below regenerate from them; scripts in `../scripts/`: cellvar.py, rep_arms.py, reptab.py,
+rep1.sh, diagcell.sh, multi.sh, alone_r3.sh). Spike binaries built from the WIP spike commits
+d2913be6a..782fd5361 (`HVEN_SPIKE_ARM`, measurement only, removed in 7d25f342b).
+
+### 8.1 Arms
+
+- A-all: round 2's (A) everywhere (+ (B) + (C)).
+- A-nopin: pin borders (walk and SQP predictor) keep the uniform mu.
+- A-rowsonly: A-nopin, and the predictor's row borders uniform too.
+- A-elimonly: (A) in the eliminated assembly only; K0, every border and the predictor uniform.
+- B-only: uniform mu everywhere, the guard (B) on, the cap off.
+- A-on-demand ("od-*"): uniform mu by default; a row joins a per-solve set carrying the scaled mu
+  when the per-pass landing check flags it, and the pass is re-solved on a fresh factorization
+  when the set grows (bounded by the row count; counted). Three triggers:
+  od-any = every flagged row (rows the iterate meets AND rows it is still reaching);
+  od-reach = rows it meets, plus rows it reaches when the answer's landing point is inside the box
+  and every row outside the face (the guard's REACHING rule); od-keep = only rows the iterate
+  already meets (at feas_tol absolute) that the answer leaves. Each with the guard (+B) and
+  without it; the cap (C) off in every od arm (with it, od-any moved no cell: identical outcomes
+  on the 17 cells and the 20 QPs).
+
+### 8.2 The spike
+
+20 replay QPs (`rep/`, oracle = IPOPT on the effective QP; "false opt" = kOptimal more than the
+fixture tolerance away from the oracle's objective):
+
+| arm | optimal / 20 | false optimum | notes |
+|---|---|---|---|
+| m8 base (round-2 "before") | 1 | -- | |
+| A-all | 11 | -- | BRITGAS m20 rung 0 dead end (base: optimal) |
+| A-nopin, A-rowsonly | 11 | -- | as A-all |
+| A-elimonly | 9 | MSS2 (868.220, eq 3.4e-7) | loses BRITGAS m38 (base-optimal) |
+| B-only | 8 | MSS2 (868.220) | SPANHYD m1 to the minor cap |
+| od-any +B | 11 | -- | MSS2 868.2531 |
+| od-keep +B | 11 | MSS2 (865.578, eq 9.6e-6) | |
+| od-reach +B | 11 | -- | |
+| od-any (no B) | 10 | MSS2 (868.214, eq 3.5e-6) | |
+| od-reach (no B) | 10 | MSS2 (868.214) | |
+| **od-keep (no B)** | **8** | **none** | MSS2 m5 and SPANHYD rung 6 stay unsolved (honest kNumericalError / kIterationLimit); BRITGAS m20 and m38 optimal |
+
+od-keep's 8: ALLINITC qn m22, SPANHYD qn m0, STEENBRB qn m60, SPANHYD default m0 / m1 / m5,
+BRITGAS ipm m20 rung 0 and m38. Not fixed: MSS2 qn m5 and SPANHYD rung 6 (both start off rows
+they then fail to reach -- the case od-keep deliberately leaves to the uniform walk), the MESH /
+MSS1 / YORKNET out-of-scope dumps.
+
+The 6 round-2 loss cells, the 10 round-2 gain cells and ACOPR118 default (`cells/`, co-run, one
+lane, one process per physical core, MKL_NUM_THREADS = 1, 600 s; status + majors; TIMEOUT = the
+600 s deadline):
+
+| cell | base | A-all | nopin | rowsonly | elimonly | B-only | od-keep+B | od-reach+B | od-any+B | **od-keep** | od-reach |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| default ALLINITC | opt28 | mi300 | mi300 | mi300 | opt28 | opt28 | opt28 | opt28 | opt28 | **opt28** | opt28 |
+| sqp-ipm ALLINITC | opt28 | mi300 | mi300 | mi300 | opt28 | opt28 | opt28 | opt28 | opt28 | **opt28** | opt28 |
+| sqp-qn SAWPATH | opt44 | ne22 | opt49 | opt49 | opt56 | ne22 | mi246 | TIMEOUT | TIMEOUT | **opt45** | TIMEOUT |
+| sqp-ssn ACOPR57 | opt16 | mi296 | opt17 | opt17 | opt19 | opt16 | opt18 | opt16 | opt25 | **opt24** | opt16 |
+| sqp-ssn STEENBRB | opt81 | threw | threw | threw | opt84 | opt83 | threw | threw | threw | **threw** | threw |
+| sqp-ssn STEENBRC | opt108 | threw | threw | threw | opt154 | opt78 | opt77 | opt77 | opt77 | **opt100** | opt100 |
+| default ACOPR118 | opt22 | opt34 | opt53 | opt53 | opt94 | opt31 | opt23 | opt26 | opt25 | **opt29** | opt28 |
+| default YORKNET | ne12 | opt75 | ne112 | ne112 | ne51 | ne31 | ne27 | ne34 | ne93 | **ne55** | ne55 |
+| sqp-qn YORKNET | ne1 | TIMEOUT | TIMEOUT | TIMEOUT | opt139 | ne11 | ne83 | ne178 | ne150 | **TIMEOUT** | TIMEOUT |
+| sqp-qn SPANHYD | ne24 | opt20 | opt20 | opt20 | opt20 | opt20 | opt20 | opt20 | opt20 | **ne19** | ne38 |
+| sqp-qn CRESC50 | mi289 | acc257 | mi288 | mi288 | ne262 | ne262 | ne262 | ne262 | ne262 | **mi289** | mi289 |
+| sqp-ipm CRESC100 | mi227 | opt53 | mi227 | mi227 | mi227 | mi227 | mi227 | mi227 | mi227 | **mi227** | mi227 |
+| sqp-ipm HS89 | mi300 | opt21 | opt21 | opt21 | opt21 | mi300 | mi300 | mi300 | mi300 | **mi300** | mi300 |
+| sqp-ssn ALLINITC | mi300 | opt23 | opt23 | opt23 | opt23 | mi299 | mi299 | mi299 | mi299 | **mi300** | mi300 |
+| sqp-ssn CRESC100 | mi266 | opt25 | opt25 | opt25 | opt25 | opt25 | opt25 | opt25 | opt25 | **mi266** | mi266 |
+| sqp-ssn HS88 | mi278 | opt27 | opt27 | opt27 | opt27 | mi278 | mi278 | mi278 | mi278 | **mi278** | mi278 |
+| sqp-ssn HS89 | mi300 | opt21 | opt21 | opt21 | opt21 | mi300 | mi300 | mi300 | mi300 | **mi300** | mi300 |
+
+ACOPR118 default's cost (co-run engine seconds, informational; QP minors and the bordered
+certificate's fallbacks are counters):
+
+| arm | majors | QP minors | fallbacks | rescale re-solves | engine s |
+|---|---|---|---|---|---|
+| base | 22 | 13 085 | 3 | -- | 50.7 |
+| A-all | 34 | 89 614 | 682 | -- | 300.0 |
+| A-nopin | 53 | 98 272 | 956 | -- | 284.9 |
+| A-elimonly | 94 | 122 797 | 910 | -- | 275.8 |
+| B-only | 31 | 15 649 | 10 | -- | 56.9 |
+| od-any +B | 25 | 88 835 | 732 | 874 | 245.5 |
+| od-keep +B | 23 | 13 455 | 66 | 328 | 55.0 |
+| od-reach +B | 26 | 16 014 | 1 | 422 | 61.9 |
+| **od-keep** | **29** | **14 743** | **25** | **345** | **58.6** |
+| od-reach | 28 | 13 351 | 6 | 261 | 51.1 |
+
+Solo (`box-lane --exclusive`, serial, `alone/`; wall informational): od-keep ACOPR118 default
+optimal 29 majors in 56.2 s (base 49.3 s, round 2's timing.txt); sqp-qn SAWPATH optimal 45 majors
+in 446.0 s (base co-run 175.6 s); sqp-qn YORKNET **600 s TIMEOUT** (base kNumericalError at 1
+major, 117 s co-run).
+
+### 8.3 Diagnoses
+
+- **default (and sqp-ipm, one trajectory) ALLINITC under (A): VERIFIED.** The cells' traces
+  are identical to base until major 20; there the QP (dumped with HVEN_DIAG_QP_DUMP_ALL, n = 4:
+  H = diag(2.05e7, 2.05e7, 13, 61) + couplings, one row -1.81e-6 x0 + 2 x1 = -8.2e-13, x1 >= 0
+  at its bound, x3 fixed) was replayed per arm and solved exactly (numpy KKT enumeration): its
+  minimizer RELEASES x1 (x = (-1.36e-6, -1.6e-12, -9.9e-7, 0), f = -1.8965e-5, lambda = -1.67);
+  the face with x1 pinned has f = +1.4751e-5 and an exact bound multiplier z1 = -4.1e7 (the wrong
+  sign). (A) on K0's row (s over all columns = 2e-7) returns the true minimizer; the uniform mu
+  (base, elimonly, B-only, od-*) returns the pinned face as kOptimal -- the row's multiplier is
+  regularized to ~0, so the wrong-signed bound multiplier never shows. The SQP converges ONLY
+  along that false answer: with the true QP minimizer it cycles with period 3 (stationarity 27.9
+  / 14.0 / 10.5) from major 20 to the 300 cap. So (A) did not break the QP; it removed a false
+  QP optimum a degenerate NLP's SQP leans on (M8 QPC: "the zero-centred stabilization a
+  degenerate NLP needs"). od-keep AVOIDS this (the row is never left by the iterate -- the
+  landing is within its tolerance -- so it is never rescaled); it does not remove the cause, which
+  is the walk's uniform-mu kOptimal on a face with a wrong-signed exact multiplier. Not fixed
+  here: a separate item (the footprint contract by design absorbs it).
+- **ACOPR118 default under (A): VERIFIED (mechanism), and the certificate question answered.**
+  Majors 0-1 identical; major 2's QP (`diag/a118-ondemand/.../qp_..._m2_main.txt`, n = 344,
+  236 equality rows, a NONCONVEX QP: lambda_min(H) = -1045) is solved by the uniform walk in 1 070
+  minors and runs to the 5 300 minor cap under A-all, A-elimonly and od-any, ending 0.9-1.1 off its
+  equality rows. The per-pass leak trace (`a118m2d/`, the diag build's HVEN_DIAG_LEAKS) shows
+  ordinary steps (no pass-over) LEAVING rows from pass 115 on by up to 1.7e-3, 1 173 times
+  (uniform: 103). The QP starts OFF its equality rows (an SQP linearization), and the rows being
+  REACHED are exactly what od-any rescales (9 re-solves, 297 rows): od-keep, which never rescales
+  a reached row, solves it in 1 062 minors with 25 re-solves (ACOPR118 cell back to 14 743
+  minors). So the cost was the QPs, not the Schur path: under A-elimonly -- K0 and every border
+  bit-identical to base -- the bordered certificate still fails 914 times. Its failure RATE when
+  armed (`DIAG_CERT`, diag build tally in solve_bordered_eqp): uniform 10 / 1 567 armed, A-all
+  691 / 2 694, A-elimonly 914 / 3 495, od-any 732 / 1 304 -- it rises with the walk's off-row
+  wandering, not with the borders' mu. The round-2 candidate "pin borders' mu breaks the Schur
+  cancellation" is REFUTED (A-nopin: 956 fallbacks).
+- **sqp-qn SAWPATH: VERIFIED for B, INFERRED for A.** B-only (uniform mu + guard) loses it at major
+  22; uniform without the guard is base (opt 44, `diag/sp-unng`). The traces are identical through
+  major 14; the first divergence is the FEASIBILITY RESTORATION entered at major 15 (depth 1),
+  which ends at f = 8634.4 with the guard against 10408.4 without; from there every elastic step
+  is rejected and the second restoration request is refused by the entry rule ("restoration
+  requested and could not be serviced ... the entry cap spent") at major 21. The guard's
+  re-solves inside restoration's QPs moved the restoration endpoint; the loss is the SQP's
+  restoration-entry cap meeting a different point. A-all and A-alone also lose it (round 2), the
+  pure-(A) arms nopin / rowsonly / elimonly solve it: trajectory-sensitive at the restoration;
+  not traced further. od-keep (no guard) solves it (45 majors) but 2.5x slower: its re-solves
+  (252, each a K0 rebuild on the bordered path) sit in restoration's QPs (`diag/sw-odkng`: 445 s
+  of 450 s in depth 1). od-reach / od-any push it past 600 s: a restoration QP
+  (`r3/saw_d1m42.txt`) runs to its 17 525 minor cap under EVERY arm, uniform included, so the
+  reach rescale only adds re-solves to an already capped walk.
+- **sqp-ssn ACOPR57 under (A): not traced.** It solves under every od arm and every arm without
+  pin borders; A-all and A-alone lose it. INFERRED: the same pin-border (A) path, avoided by
+  od-keep.
+- **sqp-ssn STEENBRB / STEENBRC: the pre-existing SSN start-price exception, VERIFIED message.**
+  Under od-keep STEENBRB throws `SsnEngine::solve: start.z(395) = -4.437450407124288e-12 prices
+  variable 395's UPPER bound, but that bound is absent (upper = inf ...)`: the start z the walk
+  hands the SSN carries a rounding-level negative multiplier on an absent upper bound (m8 base
+  throws the same on sqp-ssn BRITGAS, DECONVC, STEENBRG and YORKNET). Handled by the separate
+  ssn-start agent; STEENBRC solves under od-keep (100 majors).
+- **BRITGAS sqp-ipm m20 rung 0 under (A): VERIFIED (mechanism).** The leak trace (`brit20/`)
+  shows the 4.88e-7 box violation on x244 created at pass 516 by a pass-over (the previous pass's
+  pass-over count moved; no ordinary step) inside its allowance; 21 passes later the dependent-
+  blocker dead end ends the walk with the iterate still outside that bound. Under uniform mu the
+  walk takes a different face sequence and never meets that pass-over (589 minors, optimal; with
+  the round-2 cap the uniform walk dead-ends instead, the cap's doing, as round 2 recorded).
+  od-keep solves it (578 minors, 1 row rescaled): avoided, not removed -- a pass-over leaving a
+  bound inside its allowance and a later dead end reading the point is the pass-over budget's
+  design (QC-8), not a row leak.
+- **sqp-qn YORKNET under od-keep (the deadline): VERIFIED (where the time goes).** Base: major 0's
+  QP fails, elastic, restoration, kNumericalError at 117 s. od-keep: major 0's QP now SOLVES (the
+  fix), majors 0-6 are accepted, then elastic is exhausted and the restoration phase's QPs hit their
+  7 680 minor cap again and again (`diag/yk-odkng`: restoration majors 23-45 nearly all `max_iter`
+  at 7 680 minors, 20-60 s each) until the deadline. YORKNET's faces are the numerically
+  rank-deficient class of root cause 3 (section 1), which no arm fixes.
+
+### 8.4 The candidate on the branch (7d25f342b): od-keep
+
+THE ROW-SCALED DUAL REGULARIZATION, ON DEMAND (`kkt_assembly.h`; `walk_engine.h` section 5):
+every row carries the uniform mu (the m8 system, bit for bit) until a pass's answer LEAVES a row
+the iterate MEETS (feas_tol absolute, floored by the rounding bound); then every such row whose
+scaled mu_i = mu clamp(s_i, 1e-8, 1) differs from mu joins the solve's set, the factor state is
+discarded and the pass is solved again (`dual_mu_scaled_rows`, `dual_mu_rescale_solves`; at most
+me + mi + n re-solves per solve). Rows being reached never join. The set is per solve; a K0
+built with a non-empty set is never handed to the next solve. The SQP predictor and the
+option-off walk are uniform. (B) the row guard and its Krylov refinement, and (C) the pass-over
+cap, are removed: B was the verified cause of SAWPATH's B-only loss and, with od-keep, produced
+the MSS2 false optimum; C moved no measured outcome under any od arm (it was the sole cause of the
+uniform walk's BRITGAS m20 dead end). The mandatory-row invariant (row_leaks, row_leaks_abs) and
+its Debug assert are kept (the assert now reads "an ordinary step whose landing point was on its
+rows", no guard needed). Tests: `QpRowGuard.*` replaced by `QpWalkRows.*`
+(tests/qp/seam/test_qp_walk_rows.cpp; section 8.6).
+
+Against the bar on the spike set: no default loss; ALLINITC (both), SAWPATH, ACOPR57, STEENBRC
+solved; STEENBRB the pre-existing SSN exception; ACOPR118 29 majors, 25 fallbacks, 56 s solo vs
+49 s; the never-leaking gain cells back to base bit for bit (CRESC*, HS88/89, sqp-ssn ALLINITC:
+same status, iterations and objective as m8); **sqp-qn YORKNET pushed past its deadline** (base:
+unsolved in 117 s). SAWPATH costs 2.5x (446 s solo).
+
+### 8.4b The candidate's TRAIN sweep vs m8 0df64eaf3
+
+Same procedure as section 7 (547 cells, one lane, co-run, 600 s); `sweep/sweep-land`,
+`sweep/compare-land.txt`, binary `hven_bench_cell.land` (7d25f342b). Deviating cells re-run alone
+(`box-lane --exclusive`, serial; `r3/alone/land/`).
+- **431 of 539 compared cells never rescale a row, and all 431 are identical to base on every
+  shared column** (statuses, iterations, objectives, residuals, every counter; timing aside).
+  The other 108 rescale (74 059 rows, 5 525 re-solves in all; per cell max 443 re-solves, median
+  19) and all 108 move somewhere: 60 status/iteration movers, 48 other-column only.
+- Solved -> unsolved (both reproduced alone): **sqp-ipm DEMBO7** optimal 246 -> max_iter 270
+  (stationarity 145; 258 re-solves) and **sqp-qn ACOPP118** optimal 119 -> max_iter 300 (same
+  objective to 14 digits, stationarity 1.08e-6 against 1e-6: a near miss). Not diagnosed.
+  Downgrade: sqp-qn DALLASM optimal -> acceptable.
+- Unsolved -> solved: sqp-qn ACOPR57 (max_iter -> optimal 243), sqp-qn MSS1 (numerical_error ->
+  acceptable); sqp-ssn STEENBRG (base threw the SSN start-price exception -> optimal 77).
+- Threw: sqp-ssn STEENBRB (optimal -> the SSN start-price exception, start.z(395) = -4.4e-12 on an
+  absent upper bound; section 8.3). sqp-ssn YORKNET: base threw -> numerical_error.
+- Past the 600 s deadline: sqp-ipm MSS2 (accepted), **sqp-qn YORKNET** (base 117 s; solo 600 s,
+  section 8.2) and **sqp-qn ACOPR118** (base stalled at 154 majors in 181 s co-run; solo 600 s timeout).
+- Iteration movers among solved cells: 37 (both directions; e.g. default ACOPR118 22 -> 29,
+  default STEENBRD 107 -> 140, sqp-ipm STEENBRD 118 -> 92, default STEENBRG 116 -> 77).
+
+### 8.5 The ruling point
+
+No arm meets the bar as written. On the 17 spike cells od-keep is the closest (its one
+violation there: sqp-qn YORKNET pushed past the deadline -- the fix doing its job on major 0, then
+restoration QPs capping out on rank-deficient faces, root cause 3). Its full TRAIN sweep (8.4b)
+adds two undiagnosed solved -> unsolved cells (sqp-ipm DEMBO7, sqp-qn ACOPP118, both reproduced
+alone), a second deadline push (sqp-qn ACOPR118, unsolved at base), one QP-level regression in
+the suite (ACOPR57_def-qp1, 8.6), and the SSN exception on sqp-ssn STEENBRB; it keeps every
+never-rescaling cell bit-identical to base (431 of 539) and ACOPR118 default near base. Questions
+for the settler:
+1. Accept od-keep with sqp-qn YORKNET's deadline (like sqp-ipm MSS2), or require it inside the
+   deadline (which needs root cause 3, or a restoration-side budget, out of this branch's scope)?
+2. Accept SAWPATH's 2.5x cost (its restoration QPs re-learn the same rows every solve), or
+   persist the set across a QpEngine's solves (fewer K0 rebuilds; a deviation from "per solve"
+   that changes leaking cells' trajectories again)?
+3. Accept that od-keep fixes 8 of the 20 QPs (not MSS2 m5, SPANHYD rung 6: rows being reached)
+   with no false optimum, against round 2's 11 with the guard?
+4. ALLINITC default's base convergence rests on a walk kOptimal with a wrong-signed exact bound
+   multiplier (8.3); open that as its own item?
+An untested cheaper alternative suggested by the diagnoses: scale, at assembly, only the rows the
+current iterate already meets (no trigger, no re-solve) on the eliminated path.
+
+### 8.6 The candidate's Release ctest (7d25f342b)
+
+16 of 4 521 fail (round 2: 71 of 4 527); the 7 new QpWalkRows tests pass. Log:
+`/home/ghecht/hvb-data/tmp/walk-rows/r3/ctest_failed_out.log`.
+- QP-level, base kOptimal -> kNumericalError: QpE2WorkingSet.TheLockedVertexUnlocksOnTheAcopr57PrimalQps
+  (ACOPR57_def-qp1, both algebras). Replayed (`r3/a57q1/`): uniform 181 minors optimal; od-keep
+  rescales 6 rows, then ordinary steps keep leaving rows 80 / 81 / 101 by up to 1e-3 (rows the
+  iterate no longer meets, so keep-only never names them again -- near-dependence between rows,
+  not a row's own scale) and the walk ends at the dependent-blocker dead end; A-all and A-elimonly
+  fail it too. In-cell, default ACOPR57 is unchanged (optimal, 16 majors).
+- QP-level, base kNumericalError -> kOptimal: QpE4ProximalEqp.TheSteenbrbRestorationQp2ExitsFiniteAndSaysWhy
+  (the declared pin "not optimal at the shipped polish step cap").
+- Route / characterization pins moved by the rescale (statuses unchanged): RatioBand.EngineBudgetExhaustion,
+  QpCertificateSign.Mss2QnSubproblemMuFootprintIsNotInfeasible, QpCertificateSign.BritgasQnSubproblemOffBoxLeakIsNotInfeasible,
+  QpQc8ImpliedBlocker.DallasmQp1Refactorize, QpE2Fix9StandstillRetreat.Acopr118Qp3Border / Qp6Border,
+  QpE2Fix7Acopr118.Major17 / Major18 SubproblemCertifies{Border,Refactorize},
+  QpdWalkSeam.BudgetExhaustsOnTheLedger / R1RepairLoopCharacterization.
+- SQP trajectory pins: HsSweepCorpus.Corpus and HsSweepCorpus.Hs15WarmKdOffWithTheFailedSubproblemStep
+  (HS15 warm 40 -> 57 majors; corpus minors 3 406 -> 4 009).
+None rewritten yet (pending the ruling).
+
+### 8.7 Not done (deliberately, pending the ruling)
+
+Rewriting the moved pins, Debug ctest, CI, the timing of one more large cell, CHANGELOG,
+docs/counters.md, docs/testing.md (the round-2 seams QpRowGuardSeam and DualMuScaleSeam no longer
+exist; QpWalkRows needs no seam: the rescale firing IS the leak's evidence, and the option-off
+walk is the natural control arm), the draft PR.
