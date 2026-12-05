@@ -1,0 +1,435 @@
+# INSTRUMENTS -- QPD stage 2 (settler ruling C732 F2): an instrument's identity is the git blob sha of its shim on this
+# branch plus the tagged, read-only kit export it calls.  A shim, tool or kit tree that differs from this file is not the
+# declared instrument (D-13 case 14 / R-SELF).  Paths are relative to docs/notes/data/2026-11-m8-qpd/.
+#
+# LEG-SCOPED LINES (settler ruling 2026-12-03, INTERPRETATIONS-QPD I-RSELF-LEG).  An instrument line carries `<blob> <path>` and
+# exactly one `legs={L1,L2,...}` token: the legs that path serves AT THAT BLOB.  R-SELF for (path, leg) takes every line naming
+# the path, refuses one without exactly one legs={} token, and needs exactly one line whose leg set contains the leg, carrying
+# the file's blob (implemented once, legs/qpdcore.py self_check; rc 2 R-SELF on none, two or more, or another blob).  A new blob
+# of a path gets its own line with its own leg set, so an earlier leg stays pinned to its blob.  G1-B's lines are scoped to
+# {G1-B, P18, PREFLIGHT, REHEARSAL}; the closed L-* legs' lines to their own legs.  Shims at blobs older than the leg-scoped
+# R-SELF count every line naming their path (and ignore legs={}): the L-* shims still find exactly one line each; the five G1-B
+# paths that now have a second (leg-scoped) line -- qpdcore.py, holdout_check.py, runcells_qpd.sh, wall_rerun.sh,
+# preflight_leg.sh, and g1b_read.py through qpdcore -- reproduce G1-B against G1-B's own stage-2 commit (ba62a0e01 /
+# cb18bc97b), whose INSTRUMENTS.txt is unchanged in git.
+#
+# KIT        hven-bench commit 1a1a0c1a93ec57d5a2fed7f5a782cc43cd5f291b (branch kit-p6b, PR #3, CI green; settler ruling C772 SAFE TO PIN; no tag),
+#            version 1.0.0, KIT-TREE d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+#            read-only export: $HVB_DATA/kits/kit-p6b-qpd-1a1a0c1/ (git archive of hvb corpora lanes sets pyproject.toml; KIT-TREE
+#            verified by hvb on every start; file manifest legs/kitpin/kit-p6b-export.sha256sum, sha256
+#            e277cd89aaa65c5254955c87c571fb8bc4303fee5ba9fc445ab0b07850768c87; procedure legs/kitpin/EXPORT.txt).  Every `hvb` call of every leg runs from this export:
+#            HVB="<python> -m hvb" with PYTHONPATH=$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1, <python> = the INTERPRETER PIN below.
+#            KIT RE-PIN 2026-12-03 (DECLARATION-QPD-EXEC-KITPIN.md, FROZEN 2026-12-04 by settler ruling C779 at da6897f8b; was tag kit-p5-qpd-f5a8437, hven-bench
+#            f5a8437ed823276dce699c231a950cca7f028af0, tag object 73b08802560527cdebf4a17c2f0b694d74b4bc62, kit CI run 47054841115,
+#            old KIT-TREE d9b0267372d66188afd34e3b02fda32a05268474, export $HVB_DATA/kits/kit-p5-qpd-f5a8437 -- kept in place, cited by
+#            earlier evidence): the old kit's `hvb run` preflight crashed (KIT-BUG TypeError, int vs None budget_facts sort) on every
+#            leg mixing budgeted and unbudgeted sets.  pyproject.toml is byte-identical, so the interpreter pin stands.  round.toml is
+#            unchanged; config_sha256 b95e1df7... unchanged.
+#            INTERPRETER PIN (settler ruling 2026-12-03; binding for every leg from G1-B on): <python> =
+#              $HVB_DATA/venvs/kit-p5/bin/python  (venv of /home/ghecht/miniconda3/bin/python3.13, sha256
+#              d33179fcaa27470df0da34dc1c1067a4fa67921a6f4b53559d5e29ee31ea3d81), Python 3.13.12, created from the export's
+#              pyproject.toml runtime dependencies only (pip install 'pydantic>=2,<3' numpy 'scipy==1.18.1'; hvb itself is NOT
+#              installed: it is imported from the export via PYTHONPATH).
+#              `pip freeze` = legs/interp/kit-p5.pip-freeze.txt, sha256 794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+#              (numpy 2.5.5, pydantic 2.14.4, pydantic_core 2.50.5, scipy 1.18.1, annotated-types 0.8.0, typing-inspection 0.4.5,
+#              typing_extensions 4.16.0). Every leg's shim verifies the live `pip freeze` sha256 and the version against this
+#              line before its first act and prints them on its STAMP line (the kit's own STAMP prints the version only).
+#              TMPDIR for every kit command: $HVB_DATA/tmp/<leg>. `hvb check` with this interpreter: rc 0
+#              (legs/interp/hvb-check-pinned.log). The earlier unpinned venv $HVB_DATA/tmp/p5/venv is retired.
+#            Builds (hvb build) run from a detached kit CHECKOUT at the same commit (an export holds no git objects; for 1a1a0c1 the
+#            clean hven-bench worktree .claude/worktrees/kit-p6b, legs/kitpin/hvb-build-p6b.log), verified
+#            against this KIT-TREE; lanes are built from [build] lanes_tree = 4319ab1512e2de6dbc385eb964be182f0af4eb70 (F1).
+#            RE-PIN 2026-12-03 (was tag kit-p3-qpd-8d91377, commit 8d91377edd18732c5e4b7a0ce6b3df3af975113a, KIT-TREE
+#            1773dabce5943d62288f8206ba77ffe3775b4215): kit-p5 carries the cache-provenance fixes; cache entries must be re-derived
+#            from their source leg (rider 2, C733) before any cache-using leg, and G1-B is the first. round.toml is unchanged
+#            (kit = "1.0.0" holds for both exports), so config_sha256 0294e434... is unchanged. The precondition records L-F1, L-F3
+#            (L-BUILD), L-MUT, L-LEAN and L-SEAM were taken under the OLD pin (their records carry KIT-TREE 1773dabc) and are not
+#            altered: a precondition record does not use the cache (INTERPRETATIONS-QPD I-REPIN-P5).
+# HVCHECK    hven branch hvcheck-m8 commit d3d0aef75f5fc913f9fb75ee2245bdd61f355739 (tools/hvcheck; lands on m8); HVCHECK_ROOT = a checkout at that commit
+#            RE-PIN (was 2a54e2c34800333fcb7ff1caf358b6c169cd2c47): d3d0aef75 adds only tests/test_hvcheck.py cases for D-13 case 41 (i) and (l)
+#            (CI run 47040825767 green, hvcheck-selftest success); hvcheck.py and the three tables are byte-identical (blobs below unchanged).
+#            Allowed because L-MUT, L-SEAM and every later leg have no rows yet. L-BUILD (L-F1, L-F3, 2026-12-03) ran against 2a54e2c34 with the
+#            SAME four blobs, so its recorded results stand; its instrument blobs (ctest_passset_qpd.py, l_build.sh) are unchanged.
+#            41 (f) NOT-NARROW and (o) BINARIES-target refusal are not object-identity behaviours; they belong to I-27 legs/base_move_identity.sh (not yet written).
+#            tools/hvcheck/hvcheck.py                 638c509f41ef46bb0a706a7e4a6c94f01583f7f5
+#            tools/hvcheck/tables/qpd-passset.toml     7d1e3a6d0af9b90a5104debfd610228a4705fac8
+#            tools/hvcheck/tables/qpd-mutations.toml   ca1bf8475b4ccd8f91f9b67bcf113cd8427ae377
+#            tools/hvcheck/tables/qpd-seam.toml        2e108c5ecec23a8ebdd9b8e89781de24121469b6
+#
+# id    | declared instrument (D-6.2)   | shim blob (this branch)                    | runs
+#   L-F1, L-F3 | I-6 ctest pass-set           | f3c28efb101bd6f207fd7237d2265b6fd6ed9710 legs/ctest_passset_qpd.py legs={L-BUILD,L-F1,L-F3}   | via legs/l_build.sh F1|F3 -> hvcheck pass-set -> hvb precondition record
+#   L-BUILD    | I-1 build (kit)              | 11c13e7e9150ff04fa997da56f80019502823a05 legs/l_build.sh legs={L-BUILD}             | hvb build (lanes from [build] lanes_tree), then the F1/F3 ctest steps;
+#              i19-declare / i19-diag (C739 ruling 1): the kit's build_arm with lanes_tree = hven-bench 56fa03f:lanes (2282ece2b), records -> legs/lbuild/BINARIES-extra.txt
+#              EXTENDED (was 13b8859df94c3289a1e104d00b733eb7637ede87, the blob L-F1/L-F3 and the arms build ran under): the arms|F1|F3 branches are
+#              byte-identical in text; only the two i19 steps are added (ruling C739 1: `hvb build` takes no second lanes tree).
+#   L-MUT      | I-7 mutations                | 5f2fd35b93b01ac4cc796b44d192e3c59cd00bda legs/mut_verdict.py legs={L-MUT}         | via legs/l_mut.sh -> hvcheck mutations -> hvb precondition record
+#   L-MUT      | I-7 wrapper                  | 63422b0469066caa627725a12157c2013f6311da legs/l_mut.sh legs={L-MUT}               | box-lane step; records L-MUT
+#   L-LEAN     | I-23 Lean proofs             | 653e027fb7f0c067c8baeda3429f5702fd88ff14 legs/lean_check.sh legs={L-LEAN}          | lake build, sorry scan, axioms vs axioms.txt at H -> hvb-external/1 -> hvb precondition record
+#   L-SEAM     | I-24 object identity         | bf7658af9c633db8c49b75ad9dd076609ecfc7e5 legs/seam_identity.sh legs={L-SEAM}       | builds H and H+SEAM_REVERT (Release, Debug, -ffile-prefix-map), then hvcheck object-identity
+#              RE-WRITE (was 68503f848f21390aff7bca745741c32a22eea273, a comparator over two pre-built trees): the build half of I-24
+#              (SHA resolution with rc 2, the fixed seam reversal, the Release and Debug builds with -ffile-prefix-map) was missing.
+#              Allowed because L-SEAM has no rows; the comparator call (hvcheck object-identity, qpd-seam.toml, blobs above) is unchanged.
+#              FIX (was a8f3b970c, never recorded): it applied SEAM_REVERT with `git apply` inside a tree that lies within this
+#              repository's worktree, where git apply skips every path silently (rc 0), so its one run compared H against H. Now GNU
+#              patch -p1 (fails loudly), plus post-conditions: tree B names no seam identifier; a --patch must change tree A.
+#   G1-B ff.   | I-26 HOLDOUT check (evidence legs/i26/rehearse.log 10/10 PASS, committed b03c78745) (kit-backed: hvb.schema.split + hvb.guard.holdout on the harness pins; harness split.py --verify and holdout_guard.py d15c06df run too) | b2e935598f031b4347557fa5307cdeaf0cd0fa41 legs/holdout_check.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | via I-25, I-2, R-NAMES; rehearsal legs/rehearsal/holdout/ (cases 14, 16, 36, NONVAC)
+#   G1-B ff.   | I-25 runcells2 wrapper       | dee8685fcdb545d2bf36a68421a355a494883df9 legs/runcells_qpd.sh legs={G1-B,P18,PREFLIGHT,REHEARSAL}       | evidence legs/rehearsal/g1b/I-25.txt (27/27 PASS), committed 6a2460789; box-lane step (never nests); legs G1-B, PREFLIGHT, P18, REHEARSAL at this blob; tools/runcells2.py 64f99796, roster tools/tasks_pdiv26.tsv d214416a
+#   G1-B ff.   | records (data, not code)     | d0b5f2e4d812130e63fd0560b6e1ebf9d871e901 legs/lbuild/BINARIES-extra.txt legs={G1-B,P18,PREFLIGHT,REHEARSAL} | QB lane=i19 declare (build 41e9bd90f0a03ecf) + QB+pdiv6 diag (build 6b46c451c7f80aca), written by l_build.sh i19-*
+#   G1-B ff.   | topology (data)              | bd1eb72a791004b80188f9a10bc177f1c539d7c6 legs/TOPOLOGY.txt legs={G1-B,P18,PREFLIGHT,REHEARSAL}          | sysfs, R-PROTO core-map rule
+#   G1-B ff.   | I-3 core (runcells2 .row)    | a85ebd94d8611ea3db6378c24513f35551c4fd5b legs/qpdcore.py legs={G1-B,P18,PREFLIGHT,REHEARSAL}            | C741 ruling 1 RE-PIN (was 14917bd3da98b582f1cc8b5b69664bf978155ac0, evidence 90b89fd89): the .row measure set is legs/MEASURE-COLUMNS.txt, re-derived from the harness on every read (measures_agree / is_measure_key only; every other function byte-identical in text); evidence legs/rehearsal/g1b/I-19.txt (re-rehearsal, C741); imported by I-19 (and every later runcells2 reader); CLI rows|p18 (the I-3 reading of .row sets, P18)
+#   G1-B       | I-19 G1-B reader             | da691593412efc123a6e09cdeecf377345474aa8 legs/g1b_read.py legs={G1-B,P18,PREFLIGHT,REHEARSAL}           | C741 ruling 1 RE-PIN (was 9813ab984fb5c45064a6f06aa3a34cb98ab503dd): control = measure keys by the R-MEASURE gate, every other key exact, no CONTROL-FORM; evidence legs/rehearsal/g1b/I-19.txt (re-rehearsal, C741); r4-2 items 2-5 + D-6.1 via qpdcore; tools below; hvb-external/1 JSON -> hvb precondition record G1-B
+#   G1-B ff.   | R-MEASURE list (data, I-3)   | dc50785c6f72c133f03b710eec3abd91fdc6fe80 legs/MEASURE-COLUMNS.txt legs={G1-B,P18,PREFLIGHT,REHEARSAL}  | C741 ruling 1: derived by the command in its header from hven-bench 56fa03f schema/columns.py 0f89082a + schema/side_columns.py b8c12d54 (5 results + 7 side keys); read by qpdcore.measures_agree
+#   G1-B ff.   | I-21 solo re-run (runcells2) | 004a8ed42202c43de012fe66b58d9a5d4dc00098 legs/wall_rerun.sh legs={G1-B,P18,PREFLIGHT,REHEARSAL}          | evidence legs/rehearsal/g1b/I-21.txt (9/9 PASS), committed 90b89fd89; box-lane --exclusive step; re-runs through I-25 --rerun; MAPPING.txt + CORUN-MANIFEST
+#   G1-B       | I-19 closure (qpd 846377366) | d2e9492b0c1c68a55b910e43532495e24c1a63c2 tools/band.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | imported by g1b_read.py's run
+#   G1-B       | I-19 closure (qpd 846377366) | feb68091be39d5c3e0459fa50b6d8cea3236b463 tools/calib_extra.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} |
+#   G1-B       | I-19 closure (qpd 846377366) | 479f62a758445a9c4154c2690ed9ab23af3f83cd tools/g1_control.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} |
+#   G1-B       | I-19 closure (qpd 846377366) | 97fbefdd75123de0302c0e100a3ab883db01d0c7 tools/diaglines.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | imported by band.py and calib_extra.py (C739 ruling 7)
+#   G1-B ff.   | I-25 closure (qpd 846377366) | 64f99796bdab704178b6ede4c95ff4853957a666 tools/runcells2.py legs={G1-B,P18,PREFLIGHT,REHEARSAL} | run by I-25
+#   G1-B       | roster (qpd 846377366)       | d214416a660b71e1d1bdba2c3277adfcf6f9a220 tools/tasks_pdiv26.tsv legs={G1-B,P18,PREFLIGHT,REHEARSAL} | g1b task file; halves legs/g1b/tasks_g1bR.tsv 85d3354d, legs/g1b/tasks_g1bS.tsv 9c1ca219
+#   every leg  | I-2 preflight                | 51892682b4c0d75069895ba158d3f40418ef687d legs/preflight_leg.sh legs={G1-B,P18,PREFLIGHT,REHEARSAL}       | C741 ruling 2 RE-PIN (was a2578fafbb3907710a90e5dff8eee59db078f13c, evidence b680384f2): a missing BINARIES line of the leg = rc 2 PIN-INPUT; legs/MEASURE-COLUMNS.txt in G1-B's committed data; evidence legs/rehearsal/g1b/I-2.txt (re-rehearsal, C741); every leg's first act (D-3 item 4); check table at this blob: G1-B only (other D-7 legs rc 1)
+#   arms       | D-2.2 defaults commits       | f0e427c777e2abf23a10192b83af67c85d7b7197 legs/make_arm_defaults.py legs={L-BUILD}   | pin event (done: --base 6399124ff --prefix qpd-arm-h6399124-)
+#
+# Leg-scoped R-SELF blobs (settler ruling 2026-12-03; I-RSELF-LEG).  Code change from the G1-B blob: R-SELF only (leg-scoped, after
+# a --leg pre-scan in the shell shims, through qpdcore.py `rself`), `--leg` passed to I-26, and in preflight_leg.sh the leg check
+# before R-SELF and an ambiguous BINARIES key (>1 line) = rc 2 PIN-INPUT.  Every other line of every file is byte-identical in text.
+# Their leg set is the R-SELF rehearsal's pseudo-leg only: they serve no D-7 leg until a leg's stage 2 adds that leg (its own
+# rehearsal evidence first); G6's stage 2 is STOPPED (P18 on the corpus lane; see legs/rehearsal/rself/RSELF.txt and the report).
+#   R-SELF-REH | I-3 core                     | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (run 3, sha256 d55b1293eaf26b8d..., 42/42 PASS, 40/40 preconditions) (was edcd83d9, rehearsal run 1 legs/rehearsal/rself/RSELF-run1.txt: the rself CLI refused a missing --leg through argparse, untokened; --leg now defaults to empty so self_check refuses with R-SELF)
+#   R-SELF-REH | I-26 HOLDOUT check           | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (run 3, sha256 d55b1293eaf26b8d..., 42/42 PASS, 40/40 preconditions) (I-26's own D-13 cases owed at the first leg's stage 2)
+#   R-SELF-REH | I-25 runcells2 wrapper       | 2ccf3a1d2f91a5b9db8615a480ae37e82085c798 legs/runcells_qpd.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (run 3, sha256 d55b1293eaf26b8d..., 42/42 PASS, 40/40 preconditions) (I-25's D-13 cases owed)
+#   R-SELF-REH | I-21 solo re-run (runcells2) | 2424b87ce62ea3beb03c5aa7662c85fd8530d360 legs/wall_rerun.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (run 3, sha256 d55b1293eaf26b8d..., 42/42 PASS, 40/40 preconditions) (I-21's D-13 cases owed)
+#   R-SELF-REH | I-2 preflight                | 324d4faafd75f0827b6e1b1da51d6f81969c2803 legs/preflight_leg.sh legs={REHEARSAL-RSELF} | evidence legs/rehearsal/rself/RSELF.txt (run 3, sha256 d55b1293eaf26b8d..., 42/42 PASS, 40/40 preconditions) (R-SELF + PIN-INPUT ambiguity; I-2's other cases owed)
+#
+# EXECUTION SUCCESSOR (DECLARATION-QPD-EXEC, FROZEN bb1467bbb; round 2026-12-qpd-x, config_sha256 b95e1df754568e36...,
+# store $HVB_DATA/stores/2026-12-qpd-x).  Owed instruments of M-14, each with its rehearsal / mutation evidence:
+#   MODE (M-6) | P4/P13 mode-table check     | ab5c73c5ca0e02d0ee0a5b1029823869c067dc6e legs/mode_ea_check.py legs={MODE} | M-17 step 3; evidence legs/xstore/mode_ea_check.log rc 0;
+#              rehearsal legs/rehearsal/mode_ea/rehearse_mode_ea.py (ee9d472f2dbed689f0dca7aef1f954003218111d), log rehearse_mode_ea.log 14/14 PASS
+#   CORUN-NR (M-2) | POOL-phase CORUN-NR filter  | ed835913b5fccd4371e1bd7144e35530b9dc5ce2 legs/corun_nr.py legs={E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | F1/F2/F3 artifacts;
+#              RE-PIN (was f908c391c51f9b87fe725524823730911f3f6bfb, committed b330d0e62; never used on a row): two additive changes for case c5
+#              (C759-1), the rule and every artifact byte of the verdict files unchanged: (1) --corpora-dir DIR passed to the kit's load_round
+#              (ungoverned rehearsal rounds only; prints UNGOVERNED); (2) the .corun-nr.json gains `cache_hits_followed` (every cache hit the
+#              filter followed, with the chain resolved from the source leg's journal).  Evidence at the OLD blob: run 2 (rehearse_corun_nr.log)
+#              m1-m6 6/6; run 3 (rehearse_corun_nr-run3.log) rc=0 cases=10 pass=10 (m1-m6 + c1-c4, every filter-removed / lookup-removed
+#              variant changes the outcome).  At THIS blob: c5 (legs/rehearsal/corun_nr/c5/: real ungoverned round 2026-12-qpd-c5, run_c5.log
+#              RESULT run_c5 rc=0; filtered C5-TG == the kit's hvb read file byte for byte, sha256 2049dfc9...; cache_hits_followed = C5H's QB
+#              BT7 hit resolved to C5S's pool ok attempt); run 4 of rehearse_corun_nr.py (m1-m6 + c1-c4 at this blob; rehearse blob 50ab6b72;
+#              legs/rehearsal/corun_nr/rehearse_corun_nr-run4.log, sha256 c82118735c93f9febbca4a552f6af4ff9b69ac6d5aa14dc21873d25884dbcb39): RESULT rehearse_corun_nr rc=0 cases=10 pass=10, every
+#              filter-removed / lookup-removed / mutated variant changed the outcome (m1 m3 m4 m5 verdict_changed=1; m2 class ONE_WALL;
+#              m6 refused CORUN-NR-REPRO; c1-c4 class ONE_WALL forced=0) -- CLEARED
+#   JOURNAL (M-2, M-3, A-7, M-10) | kit-journal reader | 1aff4d17f5c89879a6a722fa5979b7c85351d900 legs/journal_read.py legs={H5,G6,E-R,E-A,N0,N1,STAB,COMP,LAND} | committed b330d0e62;
+#              walls / budget / errors / cache; rehearsal legs/rehearsal/journal_read/rehearse_journal_read.py, log rehearse_journal_read.log 10/10 PASS
+#   FREEZE (M-7) | FREEZE.json writer        | 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 legs/freeze_write.py legs={FREEZE,LAND} | committed b330d0e62; M-17 step 8 (and the LAND round's own FREEZE.json);
+#              rehearsal legs/rehearsal/freeze/rehearse_freeze.sh, log rehearse_freeze.log 12/12 PASS (with freeze_check.py)
+#              KIT RE-PIN (blob unchanged): re-rehearsed against kit-p6b (tree d87a6d8c) by legs/rehearsal/freeze/rehearse_freeze_p6b.sh,
+#              log rehearse_freeze-p6b.log (sha256 68d374460ddae34992680483eec0875460cb951b7fa2d847a2a282dfbbf28913): RESULT rehearse_freeze rc=0 cases=12 pass=12 (synthetic)
+#   FREEZE (M-7, M-9) | fail-closed FREEZE check | 10fb953803a0f3cd65d2f7e056527db795596358 legs/freeze_check.py legs={H5,H5R,LANE-NLP5,G6,E-R,E-A,N-CAP,N0,N1,N-R,Q,STAB,COMP,EP,LAND} | committed b330d0e62;
+#              called by legs/preflight_leg.sh (kit-leg and runcells2 tables, owed); rehearsal as freeze_write.py (cases c0-c4: absent, config sha
+#              edited, kit tree edited, extra field; 12/12 PASS; against kit-p6b: rehearse_freeze-p6b.log 12/12 PASS, the KIT-LEGS.txt REHEARSED line)
+#   LANE-NLP5 (A-6) | cross-lane comparator   | a2b3706361e034cac72f9927b2f9eaa1d3cfa7d1 legs/nlp5_lane_check.py legs={LANE-NLP5} | KIT RE-PIN (KITPIN; was 5a5a62767b91e6d89e036b64a71120be4a05ad9b,
+#              never used on a row: the HVB_KIT default export path only; rehearsal rehearse_nlp5_lane run 5, see legs/rehearsal/RUNCELLS-LEGS.txt).  At 5a5a6276: C768 task 2 RE-PIN
+#              (was dbffe24d691978631cdea159f6fa4691f1fc3721, committed 867b7f8df, never used on a row; rulings C768-4b, 4c): (i) R-SELF in
+#              the house style before any input is read -- this file and the I-3 core, each against its one line covering LANE-NLP5
+#              (qpdcore.self_check); rc 2 R-SELF on a mismatch, a missing or an ambiguous line, and NO SOURCE.json is written;
+#              (ii) ONE HARNESS (A-6): each sub-run's RUN.prov must carry harness=/home/ghecht/Projects/hven-bench-qpc and
+#              harness_sha=e80654847013a53f5d5676b03a495811e2cc2907 (runcells_qpd.sh's LANE-NLP5 table; rc 2 R-PROV), and the checker's
+#              I-26 call and R-MEASURE gate read that harness (blob dbffe24d read both from the i19 checkout 56fa03f); (iii) control
+#              HARNESS-SPLIT: the trees sets/ and schema/ (and sets/split-v1.json, sets/cutest-small-dense.json) are equal at i19
+#              56fa03f and corpus e80654847 (sets 2768aff4, schema fdd6a878), so the switch cannot change a verdict; unequal or
+#              unresolvable = rc 2 HARNESS-SPLIT.  Every other line unchanged in text.  Rehearsal (run 4, first run at this blob; base
+#              27a8e73bc): legs/rehearsal/nlp5_lane/rehearse_nlp5_lane.py (10ab82ad24a0d82bd9940e7237ced41ba316793a), log
+#              rehearse_nlp5_lane-run4.log (sha256 d6a6676d2d4d95868491c128116dec231fdede5ccda55738b5e328e48e2eebad):
+#              RESULT rehearse_nlp5_lane rc=0 cases=34 pass=34 preconditions=7/7 -- the 20 cases of run 3 (n0-n17; o13/o14, the old blob
+#              ae76805d, each in a fresh child process because it imports the R-MEASURE gate from the i19 checkout) with fixture
+#              RUN.prov now carrying the corpus harness; n18/n19 RUN.prov harness_sha / harness of the i19 checkout -> rc 2 R-PROV;
+#              h1/h2 a throwaway clone of the corpus harness with one committed change (sets/split-v1.json; schema/compare.py) -> rc 2
+#              HARNESS-SPLIT, h3 i19 sha unresolvable -> rc 2 HARNESS-SPLIT; e0 main() as a process with I-26 run: rc 0, I-26 HARNESS
+#              line and R-MEASURE line = hven-bench-qpc @ e80654847, SOURCE.json values.harness = it; R-SELF through main() in mirror
+#              trees: r1 14(i) appended comment, r2 14(ii) line removed, r3 line scoped to G6, r4 a second covering line, r5 the core's
+#              LANE-NLP5 line re-scoped -- each rc 2 R-SELF with NO SOURCE.json.  Mutations (guard removed -> different, wrong
+#              outcome): mut-rself rc 0 + a passing SOURCE.json vs r1 rc 2 R-SELF; mut-split rc 0 vs h1 rc 2 HARNESS-SPLIT; mut-prov
+#              rc 0 vs n18 rc 2 R-PROV -- CLEARED.  I-26's LANE-NLP5 rehearsal RE-RUN on the corpus harness (its harness input changed):
+#              legs/rehearsal/holdout/run_kit_legs.sh LANE-NLP5, log run_lane_nlp5_corpus.log (sha256
+#              73a8f5ac8966f56a740abc2e37e920253efd7b9b205469b9d2fad9d98a7091b7): REHEARSAL I-26 leg=LANE-NLP5 cases=12 fails=0 rc=0 -- CLEARED.
+#              At dbffe24d (C763 task 1 RE-PIN)
+#              (was ae76805dd3ae4ea188ee29460239bf032733ecfb, committed cc24c7404, never used on a row): DEFECT FIX -- the old blob refused
+#              any H0 task whose label is not `default`, but SAWPATH's census label is sqp-qn (readings/stabe-cells.txt:716; kit corpus
+#              qpd-stabe-nlp@1; tools/tasks_nlp5_x.tsv) and A-6 defines H0 by "their census labels".  Now each problem's label must be
+#              exactly its census label, read from readings/stabe-cells.txt (blob ec8bc88e, the STAB-E NLP-46 lines) and cross-checked
+#              against every tools/tasks_nlp5_x.tsv base label (rc 2 COUNT otherwise); every other line unchanged in text.
+#              Rehearsal blob dbaf291087b58580c6ef99af406d880defc12730: run 3 (rehearse_nlp5_lane-run3.log, sha256 599d07c57ceb29faf14958972d1df7087e0ebfcbe2f7bcce2a10bf9d58d77e4e):
+#              RESULT rehearse_nlp5_lane rc=0 cases=20 pass=20 -- n0-n12 re-run with census-label fixtures, n13 SAWPATH at sqp-qn passes,
+#              n14/n15 wrong labels refused COUNT, n16/n17 census-source guards refused COUNT; o13 the OLD blob on n13's input FAILS
+#              (rc 2 COUNT), o14 the OLD blob on n14's wrong-label input wrongly passes (rc 0) -- CLEARED.  Runs 1-2 at the old blob:
+#              run 1 12/13 (n12 fixture bug, rehearse_nlp5_lane-run1.log); run 2 13/13 (rehearse_nlp5_lane-run2.log).
+#              I-26's LANE-NLP5 rehearsal (run_lane_nlp5.sh) is NOT re-run: its inputs (holdout_check.py 0d023786, tasks_nlp5_x.tsv
+#              a2508b8b) are unchanged.  Note (dbffe24d): no R-SELF self-check of its own (it never called qpdcore.self_check).  It calls I-26 with --leg LANE-NLP5 and
+#              imports the I-3 core; their LANE-NLP5 lines follow (the R-SELF-REH blobs, unchanged; I-26's LANE-NLP5 rehearsal:
+#              legs/rehearsal/holdout/run_lane_nlp5.sh, log run_lane_nlp5.log: REHEARSAL I-26 leg=LANE-NLP5 cases=12 fails=0 rc=0 -- CLEARED)
+#   LANE-NLP5 (A-6) | I-26 HOLDOUT check      | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged;
+#              called by nlp5_lane_check.py 5a5a6276 on the corpus harness hven-bench-qpc @ e80654847 (rehearsal run_lane_nlp5_corpus.log 12/12)
+#   LANE-NLP5 (A-6) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={LANE-NLP5} | the R-SELF-REH blob, unchanged
+#   KIT-LEGS (M-9, M-7, M-5) | I-2 preflight, kit-leg table | 8323819aa3fb1cf507fe0d9fc2ce4a2e17b6b9a5 legs/preflight_leg.sh legs={H5,G6,E-R,E-A,N0,STAB,COMP,H5R,LANE-NLP5} |
+#              C785 RE-PIN (was 8fc8b8bc870ce31f7a434d27641ed23e36953794, never used on a row): the RUNNER comment only -- verify now RE-RUNS the
+#              governed check and requires the record equal to the re-run (C785 R1); code byte-identical.  Rehearsal run 7:
+#              legs/rehearsal/preflight_x/run_pfx_add1.sh (c06f005e8f2675113c76249d8d05431c6e3ed34b, edited in place; helper
+#              forge_runner_source.py c21e9ecb unchanged; fixture builder legs/rehearsal/runner_nlp5/make_fixture_h5.py 4aa73cf0), base
+#              4993b00d0, checker 2c2a92a5, log run_pfx_add1-run3.log (sha256 bb3a0a1d377a0615e12923685245f445edc02d5490d56d9d0645364c765c6cf9): REHEARSAL I-2 kit-leg cases=76 fails=0 rc=0,
+#              60/60 preconditions; every earlier MUT binds again; a9-pass-G6 rc 0 on a SOURCE the tree's own checker wrote on the
+#              fixture F2 (kit leg H5 by the kit's writer; 3 compared, 2 excluded); the hand-made forged SOURCE is now the negative case
+#              a9-forged (rc 2 RUNNER, VERIFY-FAIL RERUN); mut-a9-rerun (the checker's re-run removed, mutant declared and REHEARSED in its
+#              throwaway tree): G6 rc 0 on the forgery vs 2.  CLEARED.  At 8fc8b8bc:
+#              ADD1 A-9 RE-PIN (DECLARATION-QPD-EXEC-ADD1 DRAFT, settler ruling C782; was f0819552912173edb5d384d2ed9ffc6db73b2c6b, never used
+#              on a row; intermediate blob 96628634, committed e58713cde, never used on a row, failed its rehearsal run 1 -- see below): (i) the RUNNER check for G6/NUL/STAB no longer calls `hvb read RUNNER-NLP5`: it requires the committed result
+#              legs/runner/RUNNER-NLP5.SOURCE.json and `legs/runner_nlp5_check.py verify` rc 0 on it (mode governed, governed params, rc 0,
+#              compared_cells 5, live blobs of the checker / I-3 core / ROW-MAP, config_sha256, kit tree, the declared input locations
+#              <store>/legs/H5 and $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R, every input sha256), else REFUSE rc 2 RUNNER; (ii) the kit-leg
+#              instrument list of G6 and STAB adds legs/runner_nlp5_check.py; (iii) the runcells2 table's H5R list (RINSTR) adds
+#              legs/runner_nlp5_check.py and the data file legs/ROW-MAP.txt (RDATA_SELF).  Every other line unchanged in text.
+#              (iv) at 8fc8b8bc only: the RUNNER refusal message shows the first VERIFY-FAIL line, else the checker's RESULT line (96628634
+#              showed the checker's own `R-SELF ... ok` line: rc right, message wrong).  Rehearsal: legs/rehearsal/preflight_x/run_pfx_add1.sh
+#              (d5fec51a6b6ef4d47e4ac6f96912566d03724407; a copy of run_pfx_p6b.sh adapted to the committed FREEZE.json -- real tree = positive
+#              control, FREEZE refusals on a throwaway tree without it -- plus the A-9 cases; helper forge_runner_source.py
+#              c21e9ecb7fde2eae71867a822599412d149a9128), base 169e6280f, log run_pfx_add1-run2.log (sha256
+#              5df3087f4c07ca618066a43bbc7fa34723f78b18836f17a559be3aa90ee3067c): REHEARSAL I-2 kit-leg cases=74 fails=0 rc=0, 56/56
+#              preconditions; every MUT of runs 1-5 binds again (mut-freeze, mut-runner, mut-prem, mut-freeze-rc, mut-idx, mut-ros, mut-g6i)
+#              and the A-9 ones: mut-a9-rinstr (H5R's checker/ROW-MAP list removed: rc 0 vs 1), mut-a9-kinstr (G6's checker entry removed:
+#              SUMMARY failing 0 vs 1), mut-a9-verify (the verify call removed: rc 0 on a stale result vs 2).  The RUNNER PASS path, never
+#              rehearsable before, on a FIXTURE data root (links to venvs/kits/builds/decoded/sources, a cp -a copy of the round store's
+#              files, legs/H5 = a copy of the scratch kit leg K1, five synthetic x101 .row files) with a FORGED governed-shaped committed
+#              legs/runner/RUNNER-NLP5.SOURCE.json: a9-pass-G6 rc 0 (`ok RUNNER runner_nlp5_check verify rc 0`), a9-pass-H5 rc 0, a9-pass-NUL
+#              RUNNER ok (rc 1 on the PLAN-UNBOUND checks only); refusals rc 2 RUNNER: stale .row (VERIFY-FAIL STALE), the real rehearsal-mode
+#              result (MODE), a forged mode=rehearsal (MODE), the SOURCE uncommitted, the PASS tree on the real data root (LOCATION), the
+#              checker edited after the record (BLOB); H5R: ROW-MAP.txt edited (FAIL INSTRUMENT), the checker's H5R REHEARSED line gone
+#              (FAIL REHEARSAL).  Run 1 (run_pfx_add1-run1.log, base e58713cde, preflight 96628634): 74 cases, 6 FAIL -- the message defect
+#              (iv) on 5 RUNNER refusals and one driver regex cut by the 200-character message limit.  CLEARED.
+#              At f0819552:
+#              KIT RE-PIN (KITPIN; was bc44e56b1fd80142de4f6d399219c8160779e7da, never used on a row): the two KITX lines name the export
+#              kit-p6b-qpd-1a1a0c1; every other line byte-identical.  Rehearsal (run 5, first run at this blob, against the new KIT-LEG-TRIPLE;
+#              base 8fd1438ae): legs/rehearsal/preflight_x/run_pfx_p6b.sh (43a2d7ec3618940db17e0c98fbb3c27aaa8061cd; run_pfx.sh c7e07620 with
+#              KITX = kit-p6b and case rehearse-sha naming hvb-rehearse-p6b.json), log run_pfx-run5.log (sha256
+#              f83fe4d9d3c208aaa79db124618ae10e6fe0721bcfd92b8f04f88ecd95e18d00): REHEARSAL I-2 kit-leg cases=55 fails=0 rc=0, 39/39
+#              preconditions, all seven MUT cases bind (mut-freeze, mut-runner, mut-prem, mut-freeze-rc, mut-idx, mut-ros, mut-g6i); every
+#              CASE and MUT line identical to run 4 -- CLEARED.
+#              C768 task 3 RE-PIN (was 0d742596213db83bfdd0af74b9f93ee46de13651, never used on a row): the kit-leg table for G6 also
+#              checks G6's runcells2 and gate instruments -- legs/runcells_qpd.sh, legs/wall_rerun.sh, legs/g6_run.sh,
+#              legs/g6_input_check.py, legs/stabe_r4.py, tools/power.py -- each leg-scoped R-SELF (the line covering G6), committed at
+#              HEAD, and a REHEARSED PASS line in legs/rehearsal/KIT-LEGS.txt (the same three checks as the other kit-leg
+#              instruments); the runcells2 table's HARNESS comment now names nlp5_lane_check.py's HARNESS-SPLIT control.  Every
+#              other line unchanged in text.  Rehearsal (run 4, first run at this blob; base 993fee79f): legs/rehearsal/preflight_x/run_pfx.sh
+#              (c7e0762030a6f24be8120b3290de603e377bbab2), log run_pfx-run4.log (sha256 1580075b9aca16252437054e0d6e74486aa66655d2c18f9d2e1c0c8726c0f68b):
+#              REHEARSAL I-2 kit-leg cases=55 fails=0 rc=0 -- the 48 cases of run 3 re-run (all six earlier mutations still bind), plus
+#              g6i-pos (G6: failing checks 0, refusals 1 = RUNNER; 18 preconditions: ok INSTRUMENT + ok REHEARSAL for each of the six,
+#              none of them listed for H5), g6i-noreh (power.py's REHEARSED line deleted: FAIL REHEARSAL), g6i-noline (power.py's
+#              INSTRUMENTS line deleted: FAIL INSTRUMENT), g6i-edit (g6_input_check.py edited and committed: R-SELF FAIL INSTRUMENT),
+#              g6i-dirty (wall_rerun.sh edited, uncommitted: FAIL INSTRUMENT), g6i-evsha (g6_run.sh's evidence sha256 wrong: FAIL
+#              REHEARSAL); MUT mut-g6i (the G6 list removed): g6i-noreh's tree reads 'failing checks: 0 refusals: 1' vs guarded
+#              'failing checks: 1 refusals: 1' -- compared on the SUMMARY line, since G6's rc is 2 (RUNNER) in every fixture -- CLEARED.
+#              At 0d742596 (C763 task 3 RE-PIN):
+#              C763 task 3 RE-PIN (was 47423f0e6a37db7add592774a003d56fc5626ed6, never used on a row; its text and evidence follow):
+#              ADDS table (3), the runcells2 table for H5R and LANE-NLP5 (instruments with leg-scoped R-SELF + REHEARSED lines in
+#              legs/rehearsal/RUNCELLS-LEGS.txt, committed data/closure, corpus-lane QB record (+ i19 QB declare line for LANE-NLP5),
+#              harness(es), DECODED against the kit manifest in the corpus harness, I-26 over the roster, FREEZE via freeze_check.py
+#              rc 2 FREEZE); tables (1) and (2) unchanged in text.  Rehearsal at this blob (run 3, first run at this blob; base 5fd3a5e5e):
+#              legs/rehearsal/preflight_x/run_pfx.sh (29874ac8b8e58aea5af116ad332e902c918b1fb7), log run_pfx-run3.log (sha256 88170994bcc99ffedd16125241cbf31807545f4258b0709659c5b7d41b778b31):
+#              REHEARSAL I-2 kit-leg cases=48 fails=0 rc=0 -- the 29 kit-leg cases of run 2 re-run (28 + leg-unknown/notable; the
+#              old leg-h5r R-SELF case replaced: H5R now has a table) and 20 runcells2-table cases: real tree H5R / LANE-NLP5 rc 2
+#              FREEZE with 0 failing checks; FREEZE-fixture positives rc 0; fixture cfg / kit / extra edits rc 2 FREEZE; 14(i)(ii);
+#              REHEARSAL index leg scope and status; roster derivation; i19 declare line deleted (LANE-NLP5 rc 2 PIN-INPUT, H5R rc 0);
+#              KIT-BINARIES; KIT-DECODED; a HOLDOUT name in the H5R roster.  Mutations (guard removed -> different, wrong outcome):
+#              mut-freeze (kit table) rc 0 vs 2; mut-runner rc 0 vs 2; mut-prem rc 0 vs 1; mut-freeze-rc (runcells2 FREEZE call)
+#              rc 0 vs 2; mut-idx (REHEARSAL index leg filter) rc 0 vs 1; mut-ros (roster derivation) rc 0 vs 1 -- CLEARED.
+#              At 47423f0e: NEW BLOB (was 324d4faa, R-SELF-REH): (a) FIX -- the premise check matched `^P<space>.*RESOLVED`, which UNRESOLVED satisfies;
+#              now field 2 must be exactly RESOLVED (one TAB line per premise; P13 branch (a), P14 branch (k) for kit legs); (b) ONE
+#              generic kit-leg table (M-9: the TRIPLE below, the round-local instruments with REHEARSED lines in legs/rehearsal/KIT-LEGS.txt,
+#              BINARIES, the corpus harness, DECODED, I-26 over the planned names, P4/P13/P14/P18-corpus, MODE, FREEZE via
+#              legs/freeze_check.py (M-7, rc 2 FREEZE), RUNNER-NLP5 via `hvb read` for G6/NUL/STAB (M-5, rc 2 RUNNER)); kit legs are
+#              scoped to their declared legs (M-3 map).  H5R and LANE-NLP5 have no table at this blob (not in this line: rc 2 R-SELF).  Rehearsal:
+#              legs/rehearsal/preflight_x/run_pfx.sh, log run_pfx.log (sha256 4b2299ff9537cc3c45e7f7414a42b4af2bbc08269f21cadc5d9719624b5f10bd): REHEARSAL I-2 kit-leg cases=29 fails=0 rc=0
+#              (run 1, run_pfx-run1.log: 28/29, the prem-dup input was vacuous, a rehearsal bug); mutation cases: FREEZE call removed -> real
+#              tree H5 rc 0 (guarded rc 2 FREEZE); RUNNER check removed -> G6 rc 0 (guarded rc 2 RUNNER); premise fix reverted -> UNRESOLVED
+#              P18-corpus passes rc 0 (guarded rc 1) -- CLEARED.  Not rehearsed (deferred): the RUNNER positive path (needs H5 and H5R in the
+#              store); 29 (an arm entry missing from the store's BINARIES.json: the store is never edited); 36(a) through the plan (the kit's
+#              corpora are read-only; I-26's own 36(a) is in run_kit_legs.log)
+#   KIT-LEGS (M-9) | I-26 HOLDOUT check       | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={H5,G6,E-R,E-A,N0,STAB,COMP} | the R-SELF-REH
+#              blob, unchanged, scoped to the kit legs' declared legs (called by the kit-leg table); rehearsal legs/rehearsal/holdout/run_kit_legs.sh
+#              (one run per leg; log run_kit_legs.log)
+#   KIT-LEGS (M-9) | I-3 core                 | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={H5,G6,E-R,E-A,N0,STAB,COMP} | the R-SELF-REH blob,
+#              unchanged (imported by I-26; `rself` for the preflight's leg-scoped checks)
+#   EXEC-I25 (M-5, A-6, M-14; C763 task 2) | I-25 runcells2 wrapper, EXEC tables | 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 legs/runcells_qpd.sh legs={H5R,G6,LANE-NLP5,REHEARSAL-QC} |
+#              NEW BLOB (was 2ccf3a1d, R-SELF-REH): tables H5R (run h5r: QB corpus-lane build 3eabb217, the five x101 lines of
+#              tools/tasks_nlp5_x.tsv), G6 (run nlp5: the 205 lines of tools/tasks_nlp5_x.tsv, x101..x141; --rerun = I-21), LANE-NLP5
+#              (runs lane-i19 / lane-corpus: QB i19 build 41e9bd90 / corpus build 3eabb217, roster legs/lane_nlp5/tasks_lane_nlp5_h0.tsv),
+#              and the rehearsal pseudo-leg REHEARSAL-QC (runs rq-i19 / rq-corpus, roster legs/rehearsal/i25x/tasks_rehearsal_qc.tsv =
+#              ACOPP30 H0); all PROD-R, wall 300 s, width 4, harness hven-bench-qpc @ e80654847, seed column `-`; corpus-lane record =
+#              store BINARIES.json QB entry (sha256 = KIT-BINARIES) + $HVB_DATA/builds/3eabb21723212e26/BUILD.json (build_id, hven_sha,
+#              lane_sha256 equal; lane_src 4319ab15; binary re-hashed); --rerun refused for H5R and LANE-NLP5.  The G1-B/PREFLIGHT/
+#              P18/REHEARSAL tables are unchanged in behaviour but stay pinned to their own blobs.  Rehearsal (run 1, first run):
+#              legs/rehearsal/i25x/run_i25x.sh (93e8de1b00aa9ae502fa00d12330214a5c4e8c89; reader check_subrun.py ee436b7b34a78b3e72e28470049418d71078f7c2), log run_i25x.log (sha256 6d2eb48ebcb9483ac883eccc91137e07a6ecb45e39a54c6364b45f5a1eb2da33):
+#              REHEARSAL I-25x cases=43 fails=0 real_solves=4 rc=0, 19/19 preconditions -- D-13 Z cases 2, 3, 14 (i, ii, iii), 16 (both
+#              builds), 29, 33(c), 34(d)(e), 35(e), 36(a), 45(a) (PROD-R the only profile), 45(b) (QB-native knob
+#              HVEN_BENCH_REPORT_SPLIT_DEVIATION: writes on a direct run, dropped through I-25), 45(c)(d)(f), plus the store-record mirror
+#              cases (KIT-BINARIES pin, BUILD.json mismatch, wrong build Q0, QB entry deleted), the roster-blob pin, and H5R/G6/LANE-NLP5
+#              acceptance + refusal cases, every one refused before launch (no NLP5 cell solved) -- CLEARED.  Real solves: ACOPP30 H0 x4
+#              (QB corpus x2, QB i19 x1, one direct knob run), lane 0 co-run hold, 30 s wall; rows under $HVB_DATA/tmp, never ingested,
+#              deleted after commit.  NOT run: ACOPP30 x301 (STOP question, DECL:388-389).
+#   EXEC-I25 (C763 task 2) | I-26 HOLDOUT check       | 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/holdout_check.py legs={H5R,REHEARSAL-QC} | the R-SELF-REH blob,
+#              unchanged, scoped to H5R and the I-25 rehearsal pseudo-leg (G6 and LANE-NLP5 are on their own lines above); I-26 rehearsal:
+#              legs/rehearsal/holdout/run_kit_legs.sh H5R and REHEARSAL-QC, log run_exec_i25_legs.log (sha256 12334d6c2f4073032a0c182ac97e64e4c654f797ad7e36d326c3e9a9e3a93f43):
+#              REHEARSAL I-26 leg=H5R cases=12 fails=0 rc=0; leg=REHEARSAL-QC cases=12 fails=0 rc=0 -- CLEARED
+#   EXEC-I25 (C763 task 2) | I-3 core                 | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={H5R,REHEARSAL-QC} | the R-SELF-REH blob,
+#              unchanged (imported by I-26; `rself` for runcells_qpd.sh's leg-scoped R-SELF)
+#   EXEC-I25 (A-6; C763 task 2) | LANE-NLP5 H0 roster (data) | f0b96a3f856bcd4bbeb990cbdbbdf23723758d49 legs/lane_nlp5/tasks_lane_nlp5_h0.tsv legs={LANE-NLP5} |
+#              derived by legs/lane_nlp5/derive_h0_roster.sh (2e6c50487992b577681253ce4c96593624452d5c) from readings/stabe-cells.txt
+#              (blob ec8bc88e, the STAB-E NLP-46 lines: each problem's census label) cross-checked against tools/tasks_nlp5_x.tsv
+#              (a2508b8b) base labels; budget_facts 250000 and no seed per A-6; pinned by blob in runcells_qpd.sh
+#   EXEC-I21 (D-8, r4-3.3, M-3; C763 task 4) | I-21 solo re-run, G6 scope | 907a8149aec1bc664956530f2e51f3ec5a05d3ee legs/wall_rerun.sh legs={G6,REHEARSAL-QC} |
+#              NEW BLOB (was 2424b87c, R-SELF-REH): legs G6 (I-25 run nlp5) and the rehearsal pseudo-leg REHEARSAL-QC, wall 300 s (the
+#              co-run's own); one arm, so the DIFF list must equal EVERY wall of the co-run sub-run (rc 2 WALLS-MISSING otherwise);
+#              exclusive hold required (BOX_LANE=all and the log's last hold exclusive, rc 2 HOLD); local budget over this rerun root's
+#              MAPPING.txt (60); G6's combined cap = journal_read.py budget --rows-reruns G6=<MAPPING.txt> (M-3).  Every other line
+#              unchanged in text.  Rehearsal legs/rehearsal/i21x/run_i21x.sh (b2ce37b108b42ffa63a44baa3e53c9197a634f89), under one box-lane --exclusive hold:
+#              run 3 (run_i21x-run3.log, sha256 ba34e88ba16422d289a4f902bec44ab4fcfbe049807414d726548356e98146f5): REHEARSAL I-21x cases=16 fails=0 real_solves=1 rc=0,
+#              19/19 preconditions -- 9/16/37(b)/46(b) a zero-work fixture wall re-run alone at 300 s -> REPLACING (rerun RUN.prov
+#              width 1, exclusive, box_lane all; MAPPING line; co-run byte-unchanged); G6: WALLS-MISSING, dispatch to I-25 (G6 re-run
+#              ARGS + corpus BINARIES accepted, refused ENV-PROFILE: no NLP5 solve), wall 600 refused; 31(a) BUDGET; 31(b) last hold a
+#              lane / no exclusive line / BOX_LANE=0 -> HOLD; 37 reached / crash -> NOT-A-WALL; leg mismatch; 14(i)(ii)(iii); 29 (I-25's
+#              corpus record missing -> rc 2 I-25); MUT mut-walls: guard removed -> rc 2 I-25 instead of WALLS-MISSING -- CLEARED.
+#              Run 1 (run_i21x-run1.log): every case passed, one precondition (31b-no-excl) failed on a fixture-check fault (it
+#              grepped `exclusive acquired` anywhere; I-25's HOLD lines quote it); run 2 (run_i21x-run2.log) 15/15.  Real solve: one
+#              ACOPP30 H0 re-run (QB corpus, REHEARSAL-QC) per run, 3 in all, exclusive holds of 8 s, 8 s, 11 s.  NOT expressible on
+#              the ruled roster: a REPRODUCED wall at 300 s (37(c), 46(c)): ACOPP30 reaches in ~1 s; that branch's text is unchanged
+#              from blob 004a8ed4 (rehearsed at P18's 1 s wall, legs/rehearsal/g1b/I-21.txt).  C768-3 evidence: legs/rehearsal/i21x/
+#              BRANCH-37c-46c.txt + branch_identity.sh / branch_identity.log -- the re-run loop, 004a8ed4 lines 75-97 == 907a8149 lines
+#              92-114 (sha256 ad68585d...), RESULT branch_identity rc=0 BYTE-UNCHANGED.
+#   G6 (M-4, I-18; C768 task 4) | G6 view + gate source | 2a1fd4ba07565e27be553d0493b98364a829fcf4 legs/g6_run.sh legs={G6} | NEW: `view` writes the LEGACY-LAYOUT
+#              DERIVED VIEW (byte copies of the kit's final G6 part files under R@x<s>, NLP5 .row files with I-21 REPLACING rows
+#              substituted, VIEW-MANIFEST.tsv sha256 per derived file); `gate` = g6_input_check.py (rc != 0: STOP, no source) ->
+#              power.py 335aa1d6 on the corpus harness e80654847 -> hvb-external/1 (values.K, or rc 1 EXPLORATORY).  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
+#              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 -- see the g6_input_check line.
+#   G6 (M-4, I-18; C768 task 4) | G6 input check        | 3e75d78781f7429b0d6ef2f6a9b76a87f3d726ca legs/g6_input_check.py legs={G6} | R-ERR FIX (settler ruling C786; was
+#              44b092988612d98e1d410524d1434ac0da5982d9, never used on a row): R-ERR to the frozen D-6.1 text (DECLARATION-QPD:647-661).
+#              44b09298 refused every kit row with outcome `error` as VOID rc 1 -- but the lane writes outcome `error` for every
+#              SOLVER failure (status stalled / diverging / numerical_error / interrupted; hven-bench lanes/hven/hven_bench_cell.cpp:
+#              166-184 at e80654847), so G6 would have stopped on its first one (the pilot had 106 in 1,428).  Now, on non-wall rows
+#              (kit and NLP5 .row alike): harness failures refused as before (solver_exceptions.csv / threw=1, status `error`, a
+#              crash: rc 1 VOID); a null or empty status rc 2 R-ERR (DECL:657); VOID = iterations 0 AND eval_f 0 with outcome not
+#              dnf_wall (DECL:654; the columns and test of qpdcore.r_err), rc 1 -- newly applied to the .row side too, which had no
+#              void test; a solver failure with work done is a legitimate row, class F (PREFREEZE-GATES.md:231, power.py:16-18);
+#              per corpus, every non-wall row an error row of any kind rc 2 R-ERR (DECL:658, :661; D-13 case 7, column G = 2),
+#              tested before the rc-1 row refusals (prints ERRCOUNT lines).  Rehearsal run 3: legs/rehearsal/g6/rehearse_g6.py
+#              (6be9084cf04cc2565488a9b9d788a15c8e48c5ca; reached fixture rows now carry work), log rehearse_g6-run3.log -- see
+#              legs/rehearsal/KIT-LEGS.txt.  Before C786, at 44b09298: KIT RE-PIN (KITPIN; was 3d39a9aceced38cfb9153d36fda55e895b85b1a8, never used on a row:
+#              kit_load's export path only; rehearsal rehearse_g6 run 2, see legs/rehearsal/KIT-LEGS.txt).  At 3d39a9ac: NEW: R-SELF; (i) KIT-LOAD hvb verify
+#              --leg G6; (ii) VIEW manifest + row-for-row kit-vs-view, COUNT 714 x 41, REL-CNT, VOID, WALL-NORERUN / class F;
+#              (iii) 205 NLP5 .row re-derived from the co-run sub-run + MAPPING.txt; (iv) stabe-cells-r4.txt sha256
+#              f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67.  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
+#              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 (synthetic
+#              full-size fixtures: 714 TRAIN/CAP cells x 41 kit-format rows, 205 NLP5 .row files; views built by `g6_run.sh view`) --
+#              pos rc 0 + power.py's own load_rows reads the view (714 cells x 41) + power.py --selftest; D-13 column G: 9, 23(a), 37(a),
+#              46(a) (kit row and .row) rc 2 WALL-NORERUN; 37(b), 46(b) rc 0 with SUMMARY equal to pos; 37(c), 46(c) rc 0, DEVIATION,
+#              class F; 46(e) (kit, .row) and 46(f) rc 1 VOID; 46(d) n/a (one arm); 23(b) rc 2 COUNT; 23(c) rc 2 STABE-SRC; 21 rc 2
+#              STABE; the VIEW faults v1 dropped row / v2 counter changed / v3 extra row rc 2 VIEW, v0 a file edited outside its rows
+#              rc 2 VIEW; spike cell rows required rc 2 COUNT; R-SELF 14(i)(ii) for all three instruments rc 2; column X: 21, 23(c) rc
+#              2, X-pos / X-write (reproduces the committed file) / X-exists.  Mutations (guard removed -> different, wrong outcome):
+#              kit WALL-NORERUN rc 0; .row WALL-NORERUN rc 1 VOID; differing-row rc 0; missing-row / extra-row crash (KeyError); manifest
+#              rc 0; kit VOID rc 0; .row VOID rc 0; NLP5 task set crash; r4 list rc 0; stabe blob -> STABE (not STABE-SRC); stabe_r4
+#              blob rc 0; stabe_r4 check compare rc 0; g6_input_check R-SELF runs on to KIT-LOAD; builder mutant (g6_run.sh without the
+#              REPLACING substitution) caught by the checker's re-derivation rc 2 VIEW -- CLEARED.  NOT rehearsable before real G6 rows /
+#              the re-pinned kit: (i) KIT-LOAD (`hvb verify --leg G6`, both paths; also never run against the live store in rehearsal);
+#              the gate's INPUT-CHECK / power.py simulation / DECISION parse / SOURCE.json / `hvb precondition record G6` / `hvb bind K`;
+#              `view` on real kit parts (part naming and one-final-row-per-uid taken from plan.py:267 and the P18C/C5 stores).
+#   G6 (r4-3 item 2; C768 task 4) | derived STAB-E list | 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a legs/stabe_r4.py legs={G6} | NEW: readings/stabe-cells.txt (blob
+#              ec8bc88e) minus exactly the five spike lines -> readings/stabe-cells-r4.txt (714 lines, sha256 f982fc03...).  Rehearsal run 1: legs/rehearsal/g6/rehearse_g6.py (0b5b9e7e58fe16f16172e080d4bcef709858e682), log rehearse_g6-run1.log (sha256
+#              798694b70322fb9e610a3c4835a17167dcad8ec441cd77cf4752bb413ee7bd6a): RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 -- see the g6_input_check line.
+#   G6 (I-18; C768 task 3) | G6 power simulation | 335aa1d63add98ca138957ec127d8bd710c236ce tools/power.py legs={G6} | frozen at
+#              24f19fa29, unedited (DECLARATION-QPD I-18: frozen before any row, selftest only); run by legs/g6_run.sh gate with the
+#              corpus harness e80654847 (M-4).  Evidence: rehearse_g6-run1.log cases power-selftest (selftest ok) and pos-power
+#              (its load_rows reads a fixture view: 714 cells x 41 rows).  Listed so the kit-leg preflight can check it for G6 (C768-5).
+#   ADD1 WITHDRAWN (settler ruling C782) | rows artifact packager | 2f8068c1d9592a994b55d7b8c8e11fa189677a61 legs/rows_pack.py legs={WITHDRAWN} |
+#              WITHDRAWN 2026-12-04 by ruling C782 (DECLARATION-QPD-EXEC-ADD1 rewritten: A-9): H5R is NOT ingested and no rows artifact is
+#              built; the runner check is legs/runner_nlp5_check.py.  The leg set (was legs={H5R,REHEARSAL-QC}) is now {WITHDRAWN}, so no
+#              leg's R-SELF accepts this file.  The file and its rehearsal logs (legs/add1/rehearse_rows_pack-run1..3.log) stay as history.
+#              Its text as written:
+#              NEW: one I-25 sub-run -> the kit rows artifact source tree (<arm>/RUN.prov + member=, <arm>/ROW-MAP.txt, <arm>/rows/*.row);
+#              `hvb ingest` is run separately (the exact command is printed on its INGEST-CMD line).  Rehearsal: legs/add1/ (see
+#              legs/rehearsal/RUNCELLS-LEGS.txt).  Not checked by legs/preflight_leg.sh f0819552 (its runcells2 table's instrument
+#              list is literal in the script, line 244): adding it is a new preflight blob (ADD1 open item).
+#   ADD1 (M-11, I-ROWMAP; DRAFT) | ROW-MAP (data) | 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 legs/ROW-MAP.txt legs={H5R,REHEARSAL-QC} |
+#              derived by legs/add1/derive_rowmap.py (run legs/add1/run_derive.sh, log legs/add1/run_derive.log) from ACOPP30__default__H0
+#              run both ways on QB's corpus-lane build 3eabb217; 326 keys, 318 mapped (21 results + 297 counters), 8 -> none; bijection ok.
+#              ADD1 (rewritten, ruling C782): the derivation stands as the mechanics item of ADD1 (M-11 carried out before step 9); the file
+#              is read by legs/runner_nlp5_check.py (line below) and checked by the H5R preflight as data, not packaged into any artifact.
+#   ADD1 A-9 (C782, C785; DRAFT) | runner check RUNNER-NLP5 | 2c2a92a598128adfa8bd89feb0e322989084a134 legs/runner_nlp5_check.py legs={RUNNER-NLP5,H5R,G6,STAB} |
+#              RE-PIN (settler ruling C785, the review's NOT-SAFE-TO-FREEZE rulings R1-R5; was 1211b86df85898743164f671850c7fa5fa64a308, never
+#              used on a row): R1 `verify` RE-RUNS the governed check on the live declared inputs (no hook; H5 through the kit loader),
+#              requires rc 0 and the committed record EQUAL to the re-run's document except values.utc; RUN.prov/tasks.tsv/runcells2.log
+#              mandatory (rc 2 INPUT-MISSING); R2 every empty value of every .row and of a reached kit row rc 2 STATS-NULL (= the kit's
+#              _check_rows), per-row pin equality without a truthiness guard; R3 round.toml [exclude] applied as row_identity (EXCLUDED
+#              lines; structural checks only), both-walled NOT-REACHED omitted, pass iff no finding and compared_cells >= min_population
+#              (frozen default 1; the C782 `== 5` WITHDRAWN); R-ERR refuses harness failures (I-25 qpdcore.r_err; kit error_cells /
+#              exception_cells / EXCEPTION / HARNESS_ERROR / VOID) and compares solver failures (outcome error, REACHED); R5 kit_hook only
+#              through run_rehearsal in the rehearsal profile.  SOURCE format qpd-runner-nlp5/2.  Rehearsal: rehearse_runner_nlp5.py
+#              (6c2697c71aea60bab9b1c13dea76e0cb953c2857) with the fixture builder legs/rehearsal/runner_nlp5/make_fixture_h5.py
+#              (4aa73cf03f4566276cb43c5c2f43073d31e70a8c: kit leg H5 written by the kit's own writer on the real build and mode table,
+#              five agreeing .row files; --solver-failure, --wall), run 6 log rehearse_runner_nlp5-run6.log (sha256
+#              82b179c25b21cced98e5b8a08b46135071f10be6be30080af7aacdf80b339b84): RESULT rehearse_runner_nlp5 rc=0 checks=203 pass=203
+#              preconditions=15/15; run 5 (driver 9f69cb910be120fc2e91ce60e9f46ee913c27c27, fixture builder d5371707, log -run5.log sha256
+#              7bcbbe840a4f2af8682f10092ed8124d9e28066e48aa970ad58323e94a34e9ed: 199/199, 14/14) is the same without the governed
+#              both-walled case.  PASS path: the governed check on fixture FG rc 0 (3 compared, 2 excluded) and verify rc 0; the run-4
+#              hand-made forged record now REFUSED (RERUN, RECORD); mutation mut-vrerun: verify's re-run removed -> the forgery passes.
+#              CLEARED.  At 1211b86d (C782):
+#              NEW (ADD1 A-9, ruling C782): the runner check, replacing `hvb read RUNNER-NLP5` as the preflight gate of G6, NUL and STAB.
+#              Governed (the default, no override): the I-25 H5R sub-run $HVB_DATA/rows/2026-12-qpd-x/H5R/PROD-R (5 x101 cells at their
+#              census labels, build 3eabb217) against kit leg H5 (the kit's own loader, read-only); same binary (I-25 RUN.prov = H5
+#              manifest arms.QB build_id / lane_sha256 / hven_sha, else rc 2 BINARY); join (problem, base label, member), 1 row per side
+#              per cell, exactly 5 (rc 2 COUNT); compared through legs/ROW-MAP.txt (pinned) over every compared column, exclusions = the
+#              frozen RUNNER-NLP5 exclude_columns verbatim + traced; traced control (1 on every I-25 row, 0 on every kit row, else rc 1);
+#              statuses/counters exact, measures by R-MEASURE; R-ERR and R-WALL first (both-walled as row_identity.py:249-252; one-sided
+#              rc 1; unconfirmed kit wall rc 2); passes iff rc 0 and compared_cells == 5.  `--rehearsal` = the fixed ACOPP30 H0 profile
+#              (1 cell, kit leg K1 m0 of the scratch round legs/add1/round.toml), named on the RESULT line and in SOURCE.json; `verify`
+#              re-checks a recorded governed result (preflight).  R-SELF scope RUNNER-NLP5 (its own), H5R / G6 / STAB (preflight lists).
+#              Rehearsal: legs/rehearsal/runner_nlp5/rehearse_runner_nlp5.py (36168f7d302eb85783cb9a476aba56df65d249cd), run 4 log
+#              rehearse_runner_nlp5-run4.log (sha256 0e46b25763585ec66655028463d57fcd03bd18ea6836f26c5fb387eec63506af): RESULT
+#              rehearse_runner_nlp5 rc=0 checks=130 pass=130 preconditions=10/10 -- ACOPP30 H0 only, QB arm, the existing artifacts (I-25
+#              sub-run $HVB_DATA/tmp/qpd-x-add1/i25/PROD-R = legs/add1/i25/, kit leg K1 of the scratch store); no solve.  Runs 1-3 kept:
+#              run 1 (rehearsal defects: a regex naming the join key with the problem set; c15's expectation ignored qpdcore's
+#              100%-error-rows rc 2; mutant modules not registered in sys.modules -- and the checker gained the same 100% rule for kit
+#              rows), run 2 (the stray duplicate fixture was not a duplicate join key; verify mutants in mirrors without the mirror line
+#              re-pointed; the fixture copy of K1 read-only), run 3 (118 checks, all PASS; run 4 adds the remaining verify-guard and
+#              --rows mutations).  CLEARED.
+#   ADD1 A-9 (C782; DRAFT) | I-3 core                | ad415c635a2ce121f016667416c39e51d72ee0fc legs/qpdcore.py legs={RUNNER-NLP5} | the R-SELF-REH blob, unchanged
+#              (imported by legs/runner_nlp5_check.py: SubRun, the kit .row parser, R-SCHEMA, PARSE, R-ERR, REL-CNT, R-MEASURE, R-SELF)
+#   ADD1 A-9 (C782; DRAFT) | ROW-MAP (data)          | 83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3 legs/ROW-MAP.txt legs={RUNNER-NLP5,G6,STAB} | the blob of
+#              the H5R line above, unchanged; pinned by legs/runner_nlp5_check.py (rc 2 ROW-MAP on another blob) and re-checked by its verify
+# KIT-LEG-TRIPLE config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed raw_sha256=4d0f6adbb0fc06f29d0369278dcff28b70c849415cef473ce4b455bc47a314b3 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff rehearse=legs/rehearsal/hvb-rehearse-p6b.json rehearse_sha256=07e048b63ce4d2dd4747ce2502c4f980a5d9d6e5a55017138e134edf935f5b19
+#   (KIT RE-PIN, KITPIN: was kit_tree=d9b0267372d66188afd34e3b02fda32a05268474 rehearse=legs/rehearsal/hvb-rehearse-x.json rehearse_sha256=578baae0ec70b11d0a0ec6d13901990d980530e62dbb386f7c1508839a670186;
+#   rehearse_sha256 filled 2026-12-04 from the committed record of the hvb rehearse of the new kit (legs/kitpin/run_rehearse_p6b.sh, rc 0):
+#   legs/rehearsal/hvb-rehearse-p6b.json (log hvb-rehearse-p6b.log, sha256 1d91217a667081a232067eac6e5998a7e05a482481022e5080c1a988c2cf9ab9): --problems-per-set 1,
+#   governed, round 2026-12-qpd-x, config_sha256 b95e1df7..., raw 4d0f6adb..., kit tree d87a6d8c dirty=0; MATRIX instruments=21 faults=123
+#   cells=2583 pass=2583 fail=0 uncovered=0 error=0 rc=0, wall 4080.2 s. Synthetic, never evidence.)
+# KIT-BINARIES sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d (store $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json, EXEC M-1; re-derived under kit-p6b: hvb build idempotent, unchanged, legs/kitpin/hvb-build-p6b.log)
+# KIT-DECODED manifest_sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7 ($HVB_DATA/decoded/cutest.MANIFEST.sha256, the kit's decoded tree)
+#
+# Declared instruments not yet committed (each must be committed, and listed here with its blob, before the stage-2
+# commit of the first leg that uses it; until then that leg cannot start):
+#   I-4 legs/n_cap.py (N-CAP (a), (b), (d); (c) is the kit reader zero_counters, F10)
+#   I-8 legs/reach_read.py (producer of the NR artifact leg)       I-13 legs/endpoint.py (EP)     I-14 legs/vqp_qpd.py (Q)
+#   (I-18 legs/g6_run.sh: committed above, C768 task 4)      (I-19, I-21, I-25: committed above for G1-B; I-21 is superseded by the kit's solo-confirm
+#   re-run for kit legs; I-25 at its G1-B blob serves G1-B, PREFLIGHT, P18 only -- N-CAP, N-R, EP, H5R need its reach/endpoint
+#   profiles in a later blob with its own lines)
+#
+# Kit-side instruments (no shim: the kit export above IS the instrument): every row leg (hvb run / verify), the
+# readers of every [[condition]] (hvb read: signed_rank, certificates, robust_loss, sum_p, geomean_ratio, family_sign,
+# tail_guard, solved_count, identity, reach, endpoint_classes, qp_certificates, zero_counters (NCAPc, N1-*), row_identity
+# (LANE-NLP5)), hvb ingest (artifact legs NR, EP, Q, H5R), hvb precondition record, hvb bind (K from G6), hvb decide.
+#
+# Rehearsal of this round on the OLD kit (kit-p3, KIT-TREE 1773dabc): legs/rehearsal/hvb-rehearse.json (hvb rehearse --problems-per-set 1, governed;
+# round raw sha256 e945bf44c509d9299f73a75795b372298f1070cbec0c8f6bcfc0ec279a24e5d1, kit tree as above):
+# 21 instruments x 123 faults = 2,583 cells, 2,583 pass, rc 0.  Synthetic, never evidence.
+# Rehearsal of this round on the PINNED kit (kit-p5, KIT-TREE d9b02673): legs/rehearsal/hvb-rehearse-p5.json (sha256
+# 12893d507ff4064551506db8fe40246dbb6c96b07854f23d54fb1b8fd8ab1a0b; log hvb-rehearse-p5.log): hvb rehearse --problems-per-set 1,
+# governed, round raw sha256 e945bf44..., config_sha256 0294e434...; 21 instruments x 123 faults = 2,583 cells, 2,583 pass, rc 0,
+# wall 3696 s, TMPDIR=$HVB_DATA/tmp/qpd-rehearse-p5 (two earlier attempts stopped on the environment, not the kit: system python3
+# without SciPy, and ENOSPC on the 16 GB /tmp tmpfs). Synthetic, never evidence. `hvb check` from this export: rc 0.
+#
+# G1-B evidence index: legs/rehearsal/G1-B.txt (REHEARSED lines, read by legs/preflight_leg.sh G1-B). Premises: legs/PREMISES-RESOLVED.txt (P18 RESOLVED, i19 lane).

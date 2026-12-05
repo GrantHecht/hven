@@ -1,0 +1,30 @@
+box-lane: lane 0 acquired 2026-12-03T23:41:15-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:41:15Z argv=check /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/pilot/round.toml
+COST leg PILOT2: 1428 cells (corun 1428, exclusive 0; corun/QB=1428); at the wall cap: 29.75 co-run lane-h (width 4), 0.00 exclusive h
+COST total: 1428 planned cells; upper bound at the wall cap 29.75 co-run lane-h + 0.00 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST PILOT2 cells=1428 cached=0 corun=1428 exclusive=0 lane_h=29.750 exclusive_h=0.000 unknown=1428
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/ACOPP30/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/ACOPP30/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/ALLINITC/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/ALLINITC/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/ALSOTAME/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/ALSOTAME/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT11/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT11/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT12/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT12/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT2/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT2/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT6/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT6/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT7/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT7/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT8/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BT8/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BURKEHAN/hven-sqp/default+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST-UNKNOWN PILOT2 QB@x101|CAP-238-01|cutest/BURKEHAN/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 (counted at its wall cap)
+COST TOTAL lane_h=29.750 exclusive_h=0.000 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0
+rc=0

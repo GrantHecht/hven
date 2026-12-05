@@ -1,0 +1,33 @@
+box-lane: lane 1 acquired 2026-12-03T10:20:49-05:00
+INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+STAMP host=fedora utc=2026-12-03T15:20:49Z argv=--leg PREFLIGHT --run health --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-preflight/health.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-preflight/QB --box-lane-log /home/ghecht/hvb-data/tmp/qpd-preflight/box-lane.log
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-26 TRAIN 1 name(s): cutest/ACOPP30
+  I-26 RESULT holdout_check rc=0 names=1
+TASKS 1 from /home/ghecht/hvb-data/tmp/qpd-preflight/health.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+HOLD lane=1 cpus=4-7,12-15 holder=3656509 acquired='lane 1 acquired 2026-12-03T10:20:49-05:00' start=2026-12-03T15:20:50Z leg=PREFLIGHT run=health pid=3656509
+PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/qpd-preflight/QB/PROD-R tasks=1 wall=3600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+HOLD-END lane=1 end=2026-12-03T15:20:51Z leg=PREFLIGHT run=health pid=3656509
+RESULT runcells_qpd rc=0
+INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+STAMP host=fedora utc=2026-12-03T15:20:51Z argv=--leg PREFLIGHT --run health --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/qpd-preflight/health.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-preflight/QB+pdiv6 --box-lane-log /home/ghecht/hvb-data/tmp/qpd-preflight/box-lane.log
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-26 TRAIN 1 name(s): cutest/ACOPP30
+  I-26 RESULT holdout_check rc=0 names=1
+TASKS 1 from /home/ghecht/hvb-data/tmp/qpd-preflight/health.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PDIV-DIAG 
+HOLD lane=1 cpus=4-7,12-15 holder=3656508 acquired='lane 1 acquired 2026-12-03T10:20:49-05:00' start=2026-12-03T15:20:52Z leg=PREFLIGHT run=health pid=3656508
+PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+LAUNCH PDIV-DIAG sub=/home/ghecht/hvb-data/tmp/qpd-preflight/QB+pdiv6/PDIV-DIAG tasks=1 wall=3600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/qpd-preflight/QB+pdiv6/PDIV-DIAG/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/qpd-preflight/QB+pdiv6/PDIV-DIAG/<task>.vec
+DONE PDIV-DIAG runcells2_rc=0 timeouts=[] echo_written=[]
+HOLD-END lane=1 end=2026-12-03T15:20:52Z leg=PREFLIGHT run=health pid=3656508
+RESULT runcells_qpd rc=0

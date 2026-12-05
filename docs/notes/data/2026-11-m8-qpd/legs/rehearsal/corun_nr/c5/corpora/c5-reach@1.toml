@@ -1,0 +1,24 @@
+# corun_nr.py case c5 (settler ruling C759-1): a REAL cache-hit leg for the full F1 path.  One cheap TRAIN small-dense cell that
+# reaches (cutest/BT7, TRAIN in split-v1: legs/rehearsal/holdout/run_lane_nlp5.log case 16a).  Terms copied from the kit's
+# corpora/train-238@1.toml set "sd" (lane, problem_set, set_version, budget_iters; no budget_facts), except the single problem and
+# wall_cap_s = 77.0, a wall no leg of round 2026-12-qpd-x plans, so no row-cache key of this round can equal one of that round's
+# (budget_wall_s is in the key, hvb/store/cache.py docstring).  Both c5 corpora are budget_facts-free: a leg mixing an hs set
+# (budget_facts 10000) with a cutest set (None) is refused by the pinned kit with KIT-BUG at hvb/run/leg.py:440 (run 1,
+# run_c5-run1.log; kitbug_sortcheck.log).  Read only through `hvb --corpora-dir` (UNGOVERNED, SELF-CORPORA): its cache entries
+# carry an ungoverned source, which a governed lookup never takes.
+[corpus]
+name = "c5-reach"
+version = 1
+display = "C5-REACH"
+lane = "hven-sqp"
+base_labels = ["default"]
+label_suffix = {}
+wall_cap_s = 77.0
+budget_iters = 0
+exclusive_problems = []
+
+[[corpus.set]]
+id = "sd"
+problem_set = "cutest"
+set_version = "cutest-small-dense v1"
+problems = ["BT7"]

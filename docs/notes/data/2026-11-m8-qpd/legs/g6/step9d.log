@@ -1,0 +1,17 @@
+STEP9D start 2026-12-04T07:46:26Z head=2dfbcc07704ee0fcd5304cf01e3a8029d7073fcc kit=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+A-1 origin/m8=b9b6fffc8a3ee238f8c81c30f41e33e3abea8130 names: CLAUDE.md
+STEP preflight-G6 rc=0 ok   RUNNER runner_nlp5_check verify rc 0: RUNNER-VERIFY ok /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runner/RUN SUMMARY leg G6 failing checks: 0 refusals: 0 RESULT preflight rc=0 
+SLICE-START 1 phase=corun 2026-12-04T07:46:31Z
+SLICE-END 1 phase=corun 2026-12-04T08:11:47Z rc=5 [SLICE s0001 mode=corun width=4 end=budget attempts=16594] CACHE hits=0 of 29274 unattempted cells RESULT run rc=5 
+SLICE-START 2 phase=corun 2026-12-04T08:11:47Z
+SLICE-END 2 phase=corun 2026-12-04T08:41:25Z rc=0 [SLICE s0002 mode=corun width=4 end=drained attempts=12680] CACHE hits=0 of 12680 unattempted cells LEG G6 COMPLETE run_verdict=0 audit=0 CACHE ingest new=29274 RESULT run rc=0 
+LEG G6 complete rc=0
+STEP verify-G6 rc=0 RESULT verify rc=0 
+STEP status LEG G6 COMPLETE run_verdict=0 audit=0 error=0 cert_not_read=0
+JOURNAL /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/G6/cells.jsonl sha256=b81a336ba91aea4606a603ba54e9113d68451299cc50790fa4436ace4b805279 lines=29279
+ERRCOUNT-SUM rows=29274 exception=0 harness_error=0 lines=123
+I25-START nlp5 2026-12-04T08:42:30Z
+I25-END nlp5 2026-12-04T10:09:17Z rc=0 TASKS 205 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv sha256=b019620eec407ea551d753b3fbedc06afcd49e031ce9dc8de6b34caba541ff02 profiles=PROD-R  DONE PROD-R runcells2_rc=0 timeouts=[BRITGAS__NLP-46__default__x102,BRITGAS__NLP-46__default__x103,BRITGAS__NLP-46__default__x104,BRITGAS__NLP-46__default__x105,BRITGAS__NLP-46__default__x106,BRITGAS__NLP-46__default__x108,BRITGAS__NLP-46__default__x109,BRITGAS__NLP-46__default__x110,BRITGAS__NLP-46 RESULT runcells_qpd rc=0 
+I25 rows=205
+NLP5-WALLS 21 BRITGAS__NLP-46__default__x102,BRITGAS__NLP-46__default__x103,BRITGAS__NLP-46__default__x104,BRITGAS__NLP-46__default__x105,BRITGAS__NLP-46__default__x106,BRITGAS__NLP-46__default__x108,BRITGAS__NLP-46__default__x109,BRITGAS__NLP-46__default__x110,BRITGAS__NLP-46__default__x111,BRITGAS__NLP-46__default__x114,BRITGAS__NLP-46__default__x116,BRITGAS__NLP-46__default__x119,BRITGAS__NLP-46__default__x122,BRITGAS__NLP-46__default__x124,BRITGAS__NLP-46__default__x127,BRITGAS__NLP-46__default__x128,BRITGAS__NLP-46__default__x129,BRITGAS__NLP-46__default__x130,BRITGAS__NLP-46__default__x131,BRITGAS__NLP-46__default__x138,SAWPATH__NLP-46__sqp-qn__x111
+RESULT step9d rc=1 NLP5 co-run walls 21 > 18: one I-21 exclusive hold would exceed 90 min (wall_rerun.sh needs every wall in one call) -- a question 2026-12-04T10:09:17Z

@@ -1,0 +1,6 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T07:30:51Z argv=status --leg H5 --json /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/round.toml
+LEG H5 COMPLETE run_verdict=0 audit=0 error=0 cert_not_read=0
+{"legs": [{"leg": "H5", "state": "LEG H5 COMPLETE run_verdict=0 audit=0 error=0 cert_not_read=0", "tokens": []}]}
+RESULT status rc=0
+rc=0

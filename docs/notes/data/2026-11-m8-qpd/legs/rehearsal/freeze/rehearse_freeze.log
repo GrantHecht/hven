@@ -1,0 +1,13 @@
+CASE c0 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: FREEZE.json absent
+CASE w1 expect rc=0 - got rc=0 [RESULT freeze_write rc=0] PASS -- freeze_write: writes FREEZE.json; round-trips through load_freeze
+CASE w1v expect rc=0 - got rc=0 [RESULT verify rc=0] PASS -- the written file equals the inputs (commit_utc = committer time, config/raw sha = kit loader)
+CASE c1 expect rc=0 - got rc=0 [RESULT freeze_check rc=0] PASS -- freeze_check: the written FREEZE.json is accepted
+CASE w2 expect rc=2 FREEZE-EXISTS got rc=2 [RESULT freeze_write rc=2 FREEZE-EXISTS] PASS -- freeze_write: an existing FREEZE.json is refused, never overwritten
+CASE c2 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: config sha edited
+CASE c3 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: kit tree edited
+CASE c4 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: extra field (strict FreezeInfo)
+CASE c5 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: raw sha edited
+CASE c6 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: live round file edited after the freeze
+CASE w3 expect rc=2 FREEZE-INPUT got rc=2 [RESULT freeze_write rc=2 FREEZE-INPUT] PASS -- freeze_write: round file differs from its committed bytes
+CASE w4 expect rc=2 FREEZE-INPUT got rc=2 [RESULT freeze_write rc=2 FREEZE-INPUT] PASS -- freeze_write: export tree != INSTRUMENTS.txt KIT-TREE
+RESULT rehearse_freeze rc=0 cases=12 pass=12 (synthetic)

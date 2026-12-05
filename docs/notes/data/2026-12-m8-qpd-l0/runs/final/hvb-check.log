@@ -1,0 +1,54 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T14:00:45Z argv=check /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/round.toml
+TOTAL decision: 2 inputs, 4 valid assignments of 4, 3 rows
+FWER ship SHIP-CAP (row L2) needs claims {}
+COST leg EA: 8568 cells (corun 8568, exclusive 0; corun/Q0=4284 corun/QB=4284); at the wall cap: 178.50 co-run lane-h (width 4), 0.00 exclusive h
+COST leg EAN: 276 cells (corun 156, exclusive 120; corun/Q0=78 corun/QB=78 exclusive/Q0=60 exclusive/QB=60); at the wall cap: 3.25 co-run lane-h (width 4), 10.00 exclusive h
+COST leg CERT-QB: certificates, planned at run time from EA, EAN (no offline count)
+COST leg CERT: certificates, planned at run time from EA, EAN (no offline count)
+COST total: 8844 planned cells; upper bound at the wall cap 181.75 co-run lane-h + 10.00 exclusive h. Wall estimates: unknown (no store given), every cell counted at its wall cap; P(wall) unknown, so solo-confirm re-run hours are not estimated
+COST EA cells=8568 cached=0 corun=8568 exclusive=0 lane_h=178.500 exclusive_h=0.000 unknown=8568
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/ACOPP30/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/ACOPP30/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/ALLINITC/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/ALLINITC/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/ALSOTAME/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/ALSOTAME/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT11/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT11/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT12/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT12/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT2/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT2/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT6/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT6/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT7/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT7/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT8/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BT8/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BURKEHAN/hven-sqp/default+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EA Q0@x1|CAP-238-01|cutest/BURKEHAN/hven-sqp/sqp-qn+caller_step_limit=0.1+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST EAN cells=276 cached=0 corun=156 exclusive=120 lane_h=3.250 exclusive_h=10.000 unknown=276
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPP118/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPP118/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPP57/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPP57/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPR118/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPR118/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPR57/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/ACOPR57/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/BIGBANK/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/BIGBANK/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/BRITGAS/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/BRITGAS/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/DALLASM/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/DALLASM/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/MSS2/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/MSS2/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/MSS3/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/MSS3/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/NET3/hven-sqp/default+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST-UNKNOWN EAN Q0@x1|NLP-46|cutest/NET3/hven-sqp/sqp-qn+ens_member=x1+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=1 (counted at its wall cap)
+COST TOTAL lane_h=181.750 exclusive_h=10.000 contention=1
+COST no lane-hour ceiling is configured for tier T2: CHECK-COST cannot refuse
+RESULT check rc=0

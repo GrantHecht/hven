@@ -1,0 +1,9 @@
+CHAIN J4 2026-12-04T00:45:50Z head=18b188dc83d4586a239cf6c5f4d5752dcb0b1f46
+box-lane: exclusive acquired 2026-12-03T19:45:51-05:00
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T00:45:51Z argv=run --corpora-dir docs/notes/data/2026-11-m8-qpd/legs/p18c/corpora --leg P18C docs/notes/data/2026-11-m8-qpd/legs/p18c/round.toml
+UNGOVERNED corpora outside the kit's corpora/
+UNFROZEN round.toml has no FREEZE.json
+SLICE s0002 mode=exclusive width=1 end=drained attempts=1
+LEG P18C COMPLETE run_verdict=0 audit=0
+RESULT run rc=0

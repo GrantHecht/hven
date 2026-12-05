@@ -1,0 +1,2 @@
+PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+RESULT journal_read rc=2 PLAN-UNBOUND

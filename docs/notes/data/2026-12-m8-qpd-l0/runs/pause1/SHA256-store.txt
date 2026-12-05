@@ -1,0 +1,9 @@
+# QPD-L0 first pause (PAUSED-FOR-PROJECTION 2026-12-04T15:43:37Z): copies of $HVB_DATA/tmp/qpd-l0/run/ files beside this one; sha256 of the large store files (not copied).
+f118034f0b03e0d0f1090abba0d9f81ca356b2bcaf980258dc32ae10806b4ed9  $HVB_DATA/stores/2026-12-qpd-l0/BINARIES.json
+9bea176c30fbd562bd1a931c583e0eab823d37285308f647bd1a390c9f6f4f5f  $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/plan.jsonl
+3a87089c8e35465268500a6fbddad402e7045f5578ec44275427b0e2719bb4e6  $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/cells.jsonl
+3e94998ad47728fda572ca072aeb7afd15e0574da0c0334af09bb4641a48a47a  $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/MANIFEST.json
+5a14336f9d0fb26651829d2d56c5d2af222e0af2af8291c228f6d4af34e1530d  $HVB_DATA/stores/2026-12-qpd-l0/legs/EA/LEG.json
+0f29cd37f3a7834aaf422c9a221abbad0a9469087bdd6256c5b61b6427c512ad  $HVB_DATA/stores/2026-12-qpd-l0/legs/EAN/plan.jsonl
+8a59d41704162e821fdc6f671e2c8ec4fa1beb41e582eaf165925103029d6fc0  $HVB_DATA/stores/2026-12-qpd-l0/legs/EAN/cells.jsonl
+3edff1d3adb43e4ada8fafc36ffc32caea0f3071d1a86acbcea3d264cc5e42be  $HVB_DATA/stores/2026-12-qpd-l0/legs/EAN/LEG.json

@@ -1,0 +1,5 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T07:44:57Z argv=precondition record round.toml LANE-NLP5 --from legs/lane_nlp5/LANE-NLP5.SOURCE.json
+PRECONDITION LANE-NLP5 kind=external rc=0 passed=1 counts=both_walls=0,cells=5,compared_cells=5,differing=0,one_side_walls=0 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/LANE-NLP5.json written
+RESULT precondition rc=0
+rc=0

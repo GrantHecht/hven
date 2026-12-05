@@ -1,0 +1,10 @@
+# legs/rehearsal/KIT-LEGS.txt -- QPD-L0 rehearsal evidence index (C802 Q2, C803, C804, C807): REHEARSED <path> <blob> <evidence> <sha256> PASS.
+# Read by legs/ready_check.py (READY item 3) and legs/run_l0.sh's gate.  Every evidence log is synthetic, never evidence of a measurement.
+# The run_l0.sh line indexes the runner rehearsal (C807); it is not one of READY's required lines (rehearsals_checked stays 7).
+REHEARSED legs/rehearse_l0.py 22c5af65da990045d8050c38f8fb395cb679b949 legs/rehearsal/rehearse-l0.log bc49e16c9261f4b31536da7f7f4512accb54d79a4790342c66a1257717c38e8e PASS
+REHEARSED legs/corun_nr.py ed835913b5fccd4371e1bd7144e35530b9dc5ce2 legs/rehearsal/corun_nr/rehearse_corun_nr_l0-run2.log 73345454ca82121210085987df8c413b07c27464b890ef1675d07ed6869f70c3 PASS
+REHEARSED legs/journal_read.py b5032970ce62106191296ee8bf21e4db1a57e649 legs/rehearsal/journal_read/rehearse_journal_read_l0-run3.log 34df5c0ee0f705fee597059dda4318645e6e435be800fc89088d677e5f953010 PASS
+REHEARSED legs/freeze_write.py 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 legs/rehearsal/freeze/rehearse_freeze-l0.log 827269cdd01958117e92536177f352ab9fe2a53d2460b84c29a1dcd4acc66ff1 PASS
+REHEARSED legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 legs/rehearsal/freeze/rehearse_freeze-l0.log 827269cdd01958117e92536177f352ab9fe2a53d2460b84c29a1dcd4acc66ff1 PASS
+REHEARSED legs/ready_check.py 3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7 legs/rehearsal/ready/rehearse_ready-run2.log 618f632138665608166c6cd00eea7bbcd5c4115afe299a446444e152d19e8c26 PASS
+REHEARSED legs/run_l0.sh d96b0eb6147d3a43c8adb7958b4201dd48dd5922 legs/rehearsal/runner/rehearse_runner-run1.log 215205db304eb5287af34a9ce95141350e775675db27ea37398e32eb9bde5942 PASS

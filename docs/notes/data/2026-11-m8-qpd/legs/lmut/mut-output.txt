@@ -1,0 +1,69 @@
+# QPD mutation run 2026-12-03 07:14:21 root=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lbuild/src
+# commit 6399124ff35fb456c0e72d5f6e9cc7177d100bab
+baseline: all 53 named killers run and pass clean
+
+| id | mutation | killer(s) | result | failing killer(s) |
+|---|---|---|---|---|
+| M1d-1 | no snap (the fixed key keeps the raw diagonal) | RepairOrder.NoiseSnap | KILLED | RepairOrder.NoiseSnap |
+| M1d-2 | absolute s_H (the floor is kBandTauD, not kBandTauD * max|H|) | RepairOrder.RelativeScale | KILLED | RepairOrder.RelativeScale |
+| M1b-1 | exact angle compare (band width 0): the first of the largest angle | DropBand.AngleNearTie:DropBand.EngineRepicksOnNearEqualAngles | KILLED | DropBand.AngleNearTie,DropBand.EngineRepicksOnNearEqualAngles |
+| M1a-1 | pass 2 dropped (the first pass's pick stands) | RatioBand.LargestPivotWins | KILLED | RatioBand.LargestPivotWins |
+| M1a-2 | fixed key replaced by last-scanned (the LAST member at the best pivot) | RatioBand.ExactTieLowestKey | KILLED | RatioBand.ExactTieLowestKey |
+| M1a-3 | H-max step (the step is taken to the band pick's own ratio) | RatioBand.HMinStepBitwise | KILLED | RatioBand.HMinStepBitwise |
+| M1a-4 | bound band not column-aware (the colcap term dropped) | RatioBand.ColumnAwareBoundBand | KILLED | RatioBand.ColumnAwareBoundBand |
+| M1a-5 | PassOverScan exact-min (no band in `next`) | RatioBand.PassOverUsesBand | KILLED | RatioBand.PassOverUsesBand |
+| M1a-7 | budget not enforced in the ratio test | RatioBand.BudgetReverts | KILLED | RatioBand.BudgetReverts |
+| M1a-8 | a read-only probe re-picks (read_only ignored) | RatioBand.ReadOnlyNoBudget | KILLED | RatioBand.ReadOnlyNoBudget |
+| M1a-9 | bound re-pick not flagged | RatioBand.BoundRepickClosing:QpdWalkSeam.ClosingFlagLifetime | KILLED | RatioBand.BoundRepickClosing,QpdWalkSeam.ClosingFlagLifetime |
+| M1a-10 | flag cleared after one flagged pass instead of the alpha = 1 event | RatioBand.FlagClearsOnFullStep | KILLED | RatioBand.FlagClearsOnFullStep |
+| M1a-11 | lifetime bound not charged to flagged passes | RatioBand.LifetimeCharged | KILLED | RatioBand.LifetimeCharged |
+| M1a-13 | band_commit reads only the pass's latest note (B1: restores commit an earlier blocker) | RatioBand.NoteSurvivesLaterDecisions:RatioBand.RefusedRestoreClosingCommit:QpdWalkSeam.RefusedRestoreEndsFlagged | KILLED | RatioBand.NoteSurvivesLaterDecisions,RatioBand.RefusedRestoreClosingCommit,QpdWalkSeam.RefusedRestoreEndsFlagged |
+| M1a-13b | band_commit consumes only the latest note of the committed blocker (a duplicate note charges a second commit) | RatioBand.NoteSurvivesLaterDecisions | KILLED | RatioBand.NoteSurvivesLaterDecisions |
+| M1a-14 | the event clear drops every tracked member, this pass's own commit included (B3b) | RatioBand.EventClearsOnlyEntryMembers | KILLED | RatioBand.EventClearsOnlyEntryMembers |
+| M1a-15 | members that left W are not pruned (B2) | RatioBand.PrunesMembersThatLeftW | KILLED | RatioBand.PrunesMembersThatLeftW |
+| M1a-16 | PassOverScan ignores the lifetime budget | RatioBand.PassOverScanBudgetGuard | KILLED | RatioBand.PassOverScanBudgetGuard |
+| M1a-17 | band_pass_end never told the step was full (the event clear is dead) | QpdWalkSeam.ClosingFlagLifetime | KILLED | QpdWalkSeam.ClosingFlagLifetime |
+| M1a-18 | the refused-blocker restore drops the pass's notes (its commit cannot see the ratio test's re-pick) | RatioBand.RefusedRestoreClosingCommit:QpdWalkSeam.RefusedRestoreEndsFlagged | KILLED | RatioBand.RefusedRestoreClosingCommit,QpdWalkSeam.RefusedRestoreEndsFlagged |
+| M1a-19 | the engine starts the lifetime budget at twice kBandBudget | RatioBand.EngineBudgetExhaustion:QpdWalkSeam.BudgetExhaustsOnTheLedger | KILLED | RatioBand.EngineBudgetExhaustion,QpdWalkSeam.BudgetExhaustsOnTheLedger |
+| M1a-20 | kBandBudget one unit larger than 2 (n + mi) | RatioBand.EngineBudgetExhaustion:QpdWalkSeam.BudgetExhaustsOnTheLedger | KILLED | RatioBand.EngineBudgetExhaustion,QpdWalkSeam.BudgetExhaustsOnTheLedger |
+| M-A1-1 | closing floor is phi alone (the evaluation-error term ignored) | ClosingFloor.RowNoiseIsNotClosing:ClosingFloor.BoundUsesItsMagnitude | KILLED | ClosingFloor.RowNoiseIsNotClosing,ClosingFloor.BoundUsesItsMagnitude |
+| M-A1-2 | the row's term count dropped from the floor (gamma_2 instead of gamma_{nnz+2}) | ClosingFloor.RowNoiseIsNotClosing:ClosingFloor.HelperValues | KILLED | ClosingFloor.RowNoiseIsNotClosing,ClosingFloor.HelperValues |
+| M-A1-3 | the step term alpha * sum |a||p| dropped from the row floor | ClosingFloor.StepTermCounts | KILLED | ClosingFloor.StepTermCounts |
+| M-A1-4 | the pass-over scan's note carries no evaluation-error term | ClosingFloor.PassOverScanFloor | KILLED | ClosingFloor.PassOverScanFloor |
+| M-A1-5 | floor 16x too wide | ClosingFloor.RowNoiseIsNotClosing | KILLED | ClosingFloor.RowNoiseIsNotClosing |
+| M-A1-6 | a bound pick's floor is phi alone (its update rounding ignored) | ClosingFloor.BoundUsesItsMagnitude | KILLED | ClosingFloor.BoundUsesItsMagnitude |
+| M-A1-7 | the floor is max(phi, eval), not their sum | ClosingFloor.FloorIsTheSumNotTheMax | KILLED | ClosingFloor.FloorIsTheSumNotTheMax |
+| M-A1-8 | the row floor's step term drops alpha (sum |a||p|, not alpha sum |a||p|) | ClosingFloor.StepTermScalesWithAlpha | KILLED | ClosingFloor.StepTermScalesWithAlpha |
+| M-A1-9 | the pass-over scan's candidate does not count its terms (nnz = 0) | ClosingFloor.PassOverScanFloor | KILLED | ClosingFloor.PassOverScanFloor |
+| M-A1-10 | the pass-over scan's candidate drops sum |a||p| | ClosingFloor.PassOverScanStepTerm | KILLED | ClosingFloor.PassOverScanStepTerm |
+| M-A1-11 | the pass-over scan's bound note carries no evaluation-error term | ClosingFloor.PassOverScanBoundFloor | KILLED | ClosingFloor.PassOverScanBoundFloor |
+| M-A1-12 | the row floor drops its magnitude factor (1 + gamma_{2 nnz + 10}) | ClosingFloor.HelperMagnitudeFactors | KILLED | ClosingFloor.HelperMagnitudeFactors |
+| M-A1-13 | the bound floor drops its magnitude factor (1 + gamma_8) | ClosingFloor.HelperMagnitudeFactors | KILLED | ClosingFloor.HelperMagnitudeFactors |
+| M-A1-14 | the pass-over scan's row note is formed at alpha = 1, not at its step | ClosingFloor.PassOverScanStepTermScalesWithAlpha | KILLED | ClosingFloor.PassOverScanStepTermScalesWithAlpha |
+| M-A1-15 | the pass-over scan's bound note is formed at alpha = 1, not at its step | ClosingFloor.BoundFloorUsesTheStepTaken | KILLED | ClosingFloor.BoundFloorUsesTheStepTaken |
+| M-A1-16 | the pass-over scan's row note reads |a|_1 as 0 | ClosingFloor.RowAbsoluteTermReadsTheRowNorm | KILLED | ClosingFloor.RowAbsoluteTermReadsTheRowNorm |
+| M-A1-17 | the pass-over scan's row note reads |a|_1 as sum |a||x| | ClosingFloor.RowAbsoluteTermReadsTheRowNorm | KILLED | ClosingFloor.RowAbsoluteTermReadsTheRowNorm |
+| M-A1-18 | the ratio test's row note reads |a|_1 as 0 | ClosingFloor.RowAbsoluteTermReadsTheRowNorm | KILLED | ClosingFloor.RowAbsoluteTermReadsTheRowNorm |
+| M-A1-19 | the ratio test's row note reads |a|_1 as sum |a||x| | ClosingFloor.RowAbsoluteTermReadsTheRowNorm | KILLED | ClosingFloor.RowAbsoluteTermReadsTheRowNorm |
+| M-A1-20 | the pass-over scan's candidate counts one term short (gamma_{nnz+1}) | ClosingFloor.TermCountIsExact | KILLED | ClosingFloor.TermCountIsExact |
+| M-A1-21 | the pass-over scan's candidate counts one term over (gamma_{nnz+3}) | ClosingFloor.TermCountIsExact | KILLED | ClosingFloor.TermCountIsExact |
+| M-A1-22 | the ratio test's bound note is formed at alpha = 1, not at the step taken | ClosingFloor.BoundFloorUsesTheStepTaken | KILLED | ClosingFloor.BoundFloorUsesTheStepTaken |
+| M-A2-1 | a flagged moving step keeps the point memory (the suppression restored) | QpdWalkSeam.ClosingFlagLifetime:QpdWalkSeam.NoStaleExhaustion | KILLED | QpdWalkSeam.ClosingFlagLifetime,QpdWalkSeam.NoStaleExhaustion |
+| M-A2-2 | the exchange lock reads `moves && !band.active` again (a moving flagged pass keeps the lock) | QpdWalkSeam.FlaggedMovingExchangeReadsMoves | KILLED | QpdWalkSeam.FlaggedMovingExchangeReadsMoves |
+| M-R1-1 | kRankRepairBudget one larger (a ninth dead-end repair per solve) | QpdWalkSeam.R1RepairLoopCharacterization | KILLED | QpdWalkSeam.R1RepairLoopCharacterization |
+| M-R1-2 | the repair budget is per point, not per solve (reset on every moving step's clear) | QpdWalkSeam.RepairBudgetIsPerSolve | KILLED | QpdWalkSeam.RepairBudgetIsPerSolve |
+| M-N4-1 | the zero-motion cap without its repair term (v3.1's 2 (n + mi)) | QpdWalkSeam.ZeroMotionCapCountsRepairReReleases | KILLED | QpdWalkSeam.ZeroMotionCapCountsRepairReReleases |
+| M-N4-2 | a repair re-release is not counted (the repair term never grows) | QpdWalkSeam.ZeroMotionCapCountsRepairReReleases | KILLED | QpdWalkSeam.ZeroMotionCapCountsRepairReReleases |
+| M-N4-4 | no zero-motion cap | QpdWalkSeam.ZeroMotionCapEndsTheSolve | KILLED | QpdWalkSeam.ZeroMotionCapEndsTheSolve |
+| M1c-1 | sigma = sigma_pick (the step is taken to the leaver's own ratio) | ExchangeBand.SigmaMinKeepsSigns | KILLED | ExchangeBand.SigmaMinKeepsSigns |
+| M1c-2 | no band (the band X shrinks to the exact minimum) | ExchangeBand.ExactSigmaTieKey | KILLED | ExchangeBand.ExactSigmaTieKey |
+| M1c-3 | the most-negative-m tie-break kept | ExchangeBand.TieBreakDeleted | KILLED | ExchangeBand.TieBreakDeleted |
+| M1c-4 | select_exchange does not write the band's leaver back into the pick | ExchangeBand.SelectExchangeWritesTheBandPick | KILLED | ExchangeBand.SelectExchangeWritesTheBandPick |
+| M1a-12b | the engine's closing-exchange commit passes the leaver, not the entering blocker | ExchangeBand.CommitTracksTheEnteringBlocker | KILLED | ExchangeBand.CommitTracksTheEnteringBlocker |
+| M1a-12 | R1c tracks the leaver (a member not in W), not the entering member | ExchangeBand.TracksEntering | KILLED | ExchangeBand.TracksEntering |
+| M-P1 | status on perturbed data (no restoration at the terminal KKT point) | Perturb.TerminalRestores | KILLED | Perturb.TerminalRestores |
+| M-P2 | restoration leaves the pins at the perturbed bounds | Perturb.RestoreIsExact | KILLED | Perturb.RestoreIsExact |
+| M-P4 | restoration does not clamp free coordinates into the exact box | Perturb.RestoreClampsFreeCoordinates | KILLED | Perturb.RestoreClampsFreeCoordinates |
+| M-P3 | rows relaxed inward instead of outward | Perturb.ActivationBreaksTie | KILLED | Perturb.ActivationBreaksTie |
+
+restored tree rebuilt and killers pass clean: True

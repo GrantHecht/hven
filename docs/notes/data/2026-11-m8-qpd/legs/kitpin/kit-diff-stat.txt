@@ -1,0 +1,27 @@
+ hvb/config/check.py                                     |  19 ++++++
+ hvb/config/model.py                                     |   2 +-
+ hvb/guard/mode.py                                       |  16 ++++-
+ hvb/run/leg.py                                          |  55 +++++++++++++---
+ hvb/run/plan.py                                         |  35 +++++++++-
+ runs/2026-12-kit-p6-mixed-smoke/check-frozen-round.txt  |  67 +++++++++++++++++++
+ runs/2026-12-kit-p6-mixed-smoke/corpora/p6-mixed@1.toml |  27 ++++++++
+ runs/2026-12-kit-p6-mixed-smoke/round.toml              |  47 ++++++++++++++
+ runs/2026-12-kit-p6-mixed-smoke/rows.txt                |   9 +++
+ runs/2026-12-kit-p6-mixed-smoke/run_smoke.sh            |  31 +++++++++
+ runs/2026-12-kit-p6-mixed-smoke/smoke.log               |  74 +++++++++++++++++++++
+ runs/2026-12-kit-p6-mixed-smoke/sort-audit.txt          | 478 ++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ runs/2026-12-kit-p6b-evidence/check-frozen-round.txt    |  68 ++++++++++++++++++++
+ runs/2026-12-kit-p6b-evidence/check_frozen.sh           |  22 +++++++
+ runs/2026-12-kit-p6b-evidence/mode-seeds.log            |  31 +++++++++
+ runs/2026-12-kit-p6b-evidence/mode_regen.py             |  43 +++++++++++++
+ runs/2026-12-kit-p6b-evidence/run_mode_seeds.sh         |  25 ++++++++
+ runs/2026-12-kit-p6b-smoke/corpora/p6b-mixed@1.toml     |  27 ++++++++
+ runs/2026-12-kit-p6b-smoke/round.toml                   |  66 +++++++++++++++++++
+ runs/2026-12-kit-p6b-smoke/rows.txt                     |  12 ++++
+ runs/2026-12-kit-p6b-smoke/run_smoke.sh                 |  33 ++++++++++
+ runs/2026-12-kit-p6b-smoke/smoke.log                    |  89 ++++++++++++++++++++++++++
+ tests/regression/test_preflight_mixed_facts.py          | 349 +++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
+ tests/support/fakeround.py                              |   9 +--
+ tests/test_ens.py                                       |  13 ++++
+ tu/i19_run.py                                           |   5 +-
+ 26 files changed, 1632 insertions(+), 20 deletions(-)

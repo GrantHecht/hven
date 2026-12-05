@@ -1,0 +1,5 @@
+box-lane: exclusive acquired 2026-12-04T09:34:34-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T14:34:34Z argv=run /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/round.toml --leg EAN --tier exclusive --slice-minutes 70
+SLICE s0002 mode=exclusive width=1 end=budget attempts=20
+RESULT run rc=5

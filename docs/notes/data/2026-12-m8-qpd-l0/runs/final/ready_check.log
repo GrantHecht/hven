@@ -1,0 +1,2 @@
+READY counts={'a1_legs_checked': 4, 'rehearsals_checked': 7, 'legs_complete': 4} out=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/READY.source.json sha256=646b13bd48cf003b2498846ead5d04aab5721a768be8ec405e4dbd44f12105ad
+RESULT ready_check rc=0

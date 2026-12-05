@@ -50,6 +50,27 @@ programs are the reference for the new surface, and the full rename table is
   `hven::detail`, `warmstart/warm_start.h` and `drivers/json_lines_trace_sink.h`, and
   `IpmLinearOptions::accelerate_zero_tol` on every platform. Trace keys and strings are unchanged.
 
+## Unreleased — QPD (degeneracy options in the QP walk)
+
+- **Five new `QpOptions` fields, all default off.** `degeneracy_repair_key`, `degeneracy_drop_band`,
+  `degeneracy_ratio_band` and `degeneracy_exchange_band` (`bool`, default `false`), plus the
+  experimental `degeneracy_perturbation` (`bool`, default `false`; not combined with
+  `degeneracy_ratio_band`). They are listed as `qp.degeneracy_*` in `docs/options-reference.md`.
+  With all five off the walk's decisions are the previous ones.
+  They have not been evaluated as defaults; no default changes.
+- **A new counter group, `SqpCounters::qpd`.** `QpdCounters` carries 14 `Index` counters (the walk's
+  QPD fields summed over every QP solve of an SQP solve), declared after every existing field, so no
+  earlier offset moves; `sizeof(SqpCounters)` grows by 112 bytes. The JSON trace's `counters` object
+  gains a trailing `"qpd":{...}` with the 14 keys after `"ipqp"`; the 14 are 0 wherever the options are
+  off. A consumer that compares `SqpCounters` byte-wise or reads the trace counters tree by position
+  sees the extension.
+- **One default-path behaviour change: the zero-motion cap.** The walk's zero-motion cap was
+  `2(n + mi)`; it is now `2(n + mi + repair re-releases)`, the dead-end repair's re-releases being
+  counted. It differs from the old cap only on a walk the old cap would have ended
+  (`zero_motion_cap_hits`), which then continues. Evidence: baseline-identical on 4,388 of 4,389
+  compared cells (`docs/notes/data/2026-12-m8-qpd-l0/RESULT-QPD-L0.md`); the options were not
+  evaluated as defaults.
+
 ## Unreleased — ainf-fix (false infeasibility verdicts in the SQP engine)
 
 - **The equality basis no longer ends a solve.** Before: when a dropped equality row's combination

@@ -1,0 +1,15 @@
+box-lane: lane 1 acquired 2026-12-03T17:45:01-05:00
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-03T22:45:01Z argv=build --corpora-dir docs/notes/data/2026-11-m8-qpd/legs/p18c/corpora docs/notes/data/2026-11-m8-qpd/legs/p18c/round.toml
+BUILT QB build_id=3eabb21723212e26 lane_sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 closure=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1
+RESULT build rc=0
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-03T22:45:02Z argv=mode --corpora-dir docs/notes/data/2026-11-m8-qpd/legs/p18c/corpora docs/notes/data/2026-11-m8-qpd/legs/p18c/round.toml
+MODE 1 entries, sha256 c063ba247529b196e0fd34a795a1fd8c3df6d0c6ae6c5ffd14a5e8d72552916c
+RESULT mode rc=0
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-03T22:45:08Z argv=run --corpora-dir docs/notes/data/2026-11-m8-qpd/legs/p18c/corpora --leg P18C docs/notes/data/2026-11-m8-qpd/legs/p18c/round.toml
+UNGOVERNED corpora outside the kit's corpora/
+UNFROZEN round.toml has no FREEZE.json
+SLICE s0001 mode=corun width=4 end=drained attempts=1
+RESULT run rc=5

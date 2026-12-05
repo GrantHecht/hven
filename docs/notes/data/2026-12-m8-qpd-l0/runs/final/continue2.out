@@ -1,0 +1,95 @@
+RUN_L0 start 2026-12-04T16:02:32Z dry=0 continue=1 clear_failed=- head=8f2d547e3b1ffa2c0a27322587a4419c8a48071c runner_blob=d96b0eb6147d3a43c8adb7958b4201dd48dd5922 kit_tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff state=PAUSED-FOR-PROJECTION
+RESUME after the projection pause (FIRST-EXCL: EAN /home/ghecht/hvb-data/tmp/qpd-l0/run/slice-003-EAN-exclusive.log)
+LEG EA COMPLETE
+SLICE-START 4 leg=EAN tier=exclusive 2026-12-04T16:02:33Z
+SLICE-END 4 leg=EAN tier=exclusive 2026-12-04T17:31:24Z rc=5 [SLICE s0003 mode=exclusive width=1 end=budget attempts=18] RESULT run rc=5 
+SLICE-START 5 leg=EAN tier=exclusive 2026-12-04T17:31:24Z
+SLICE-END 5 leg=EAN tier=exclusive 2026-12-04T18:54:56Z rc=5 [SLICE s0004 mode=exclusive width=1 end=budget attempts=20] RESULT run rc=5 
+SLICE-START 6 leg=EAN tier=exclusive 2026-12-04T18:54:56Z
+SLICE-END 6 leg=EAN tier=exclusive 2026-12-04T20:00:51Z rc=5 [SLICE s0005 mode=exclusive width=1 end=budget attempts=20] RESULT run rc=5 
+SLICE-START 7 leg=EAN tier=exclusive 2026-12-04T20:00:51Z
+SLICE-END 7 leg=EAN tier=exclusive 2026-12-04T21:06:09Z rc=5 [SLICE s0006 mode=exclusive width=1 end=budget attempts=18] RESULT run rc=5 
+SLICE-START 8 leg=EAN tier=exclusive 2026-12-04T21:06:09Z
+SLICE-END 8 leg=EAN tier=exclusive 2026-12-04T22:12:22Z rc=5 [SLICE s0007 mode=exclusive width=1 end=budget attempts=20] RESULT run rc=5 
+SLICE-START 9 leg=EAN tier=exclusive 2026-12-04T22:12:22Z
+SLICE-END 9 leg=EAN tier=exclusive 2026-12-04T22:25:03Z rc=0 [SLICE s0008 mode=exclusive width=1 end=drained attempts=4] LEG EAN COMPLETE run_verdict=0 audit=0 RESULT run rc=0 
+LEG EAN COMPLETE
+STATE LEGS-EA-EAN 2026-12-04T22:25:03Z
+STEP verify-EA rc=0 rows=8568 exception=0 harness_error=0 lines=36
+JOURNAL /home/ghecht/hvb-data/stores/2026-12-qpd-l0/legs/EA/cells.jsonl sha256=3a87089c8e35465268500a6fbddad402e7045f5578ec44275427b0e2719bb4e6 lines=8571
+STEP verify-EAN rc=0 rows=276 exception=0 harness_error=0 lines=6
+JOURNAL /home/ghecht/hvb-data/stores/2026-12-qpd-l0/legs/EAN/cells.jsonl sha256=f4d1a676a9845059c8ab3c81e01e828e6ebc6fb819265efffc741d84af4263b9 lines=293
+STEP 10 journal_read walls rc=0 RESULT journal_read walls rc=0 corun_nr_pairs=192 
+STEP 10 journal_read errors rc=0 RESULT journal_read errors rc=0 corun_errors=0 
+STEP 10 journal_read budget rc=0 BUDGET E-A reruns=0 cap=60 ok RESULT journal_read budget rc=0 
+STATE READ10 2026-12-04T22:25:47Z
+A-1 CERT-QB origin/m8=b9b6fffc8a3ee238f8c81c30f41e33e3abea8130 ok=true record_sha256=9fc7de3984af85bc7e72104a76d288f1803bb9ba3f3a0a5b0493d4167032ff47 rc=fetch:0,rev_parse:0,diff:0 names: CLAUDE.md 
+SLICE-START 10 leg=CERT-QB tier=corun 2026-12-04T22:25:47Z
+SLICE-END 10 leg=CERT-QB tier=corun 2026-12-04T22:26:12Z rc=0 [SLICE s0001 mode=corun width=4 end=drained attempts=179] LEG CERT-QB COMPLETE run_verdict=0 audit=0 RESULT run rc=0 
+LEG CERT-QB COMPLETE
+STEP 11 corun_nr V2-QB rc=0 FILTER V2-QB test=certificates population=certs forced=0 kit_rc=0 filtered_rc=0 byte_equal=1 cache_hits_followed=0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/v2qb/filtered/V2-QB.verdict.json sha256=08267ed3d300864ae109feba4e6d9dc24093ac920cfdb94fbae16514deaa5698 RESULT corun_nr rc=0 conditions=1 ncap=0 
+STEP 11 V2-QB verdict rc=0
+STATE CERT-QB 2026-12-04T22:26:21Z
+A-1 CERT origin/m8=b9b6fffc8a3ee238f8c81c30f41e33e3abea8130 ok=true record_sha256=cf6185fa839e5187953c94b1fd353a1dd68ca3e51d3311285c980214bca0e63a rc=fetch:0,rev_parse:0,diff:0 names: CLAUDE.md 
+SLICE-START 11 leg=CERT tier=corun 2026-12-04T22:26:21Z
+SLICE-END 11 leg=CERT tier=corun 2026-12-04T22:26:46Z rc=0 [SLICE s0001 mode=corun width=4 end=drained attempts=179] LEG CERT COMPLETE run_verdict=0 audit=0 RESULT run rc=0 
+LEG CERT COMPLETE
+STATE CERT 2026-12-04T22:26:46Z
+STEP 13 ready_check rc=0 READY counts={'a1_legs_checked': 4, 'rehearsals_checked': 7, 'legs_complete': 4} out=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/READY.source.json sha256=646b13bd48cf003b2498846ead5d04aab5721a768be8ec405e4dbd44f12105ad RESULT ready_check rc=0 
+     VERIFY ok /home/ghecht/hvb-data/rows/2026-12-qpd-l0/READY.source.json mode=identity round_id=2026-12-qpd-l0 config_sha256=f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc checker_blob=3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7
+     RESULT ready_check-verify rc=0
+STEP READY-VERIFY source mode=identity rc=0 config_sha256=f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc pinned_blob=3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7
+STEP 13 precondition record READY rc=0 PRECONDITION READY kind=external rc=0 passed=1 counts=a1_legs_checked=4,legs_complete=4,rehearsals_checked=7 file=/home/ghecht/hvb-data/stores/2026-12-qpd-l0/preconditions/READY.json written RESULT precondition rc=0 
+STATE READY 2026-12-04T22:27:20Z
+STEP 14 corun_nr --all rc=0 18 FILTER lines RESULT corun_nr rc=0 conditions=18 ncap=0
+STATE FILTER 2026-12-04T22:27:56Z
+     VERIFY ok /home/ghecht/hvb-data/stores/2026-12-qpd-l0/preconditions/READY.json mode=full round_id=2026-12-qpd-l0 config_sha256=f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc checker_blob=3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7
+     RESULT ready_check-verify rc=0
+STEP READY-VERIFY recorded mode=full rc=0 config_sha256=f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc pinned_blob=3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7
+STEP 15 decide rc=3
+     KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+     STAMP python=3.13.12 host=fedora utc=2026-12-04T22:27:56Z argv=decide /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/round.toml /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONECAP01-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONECAP1-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONENLP46-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONETRAIN-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/R1NLP-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/R1TC-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1rlNLP-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1rlTC-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1spNLP-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1spTC-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2FNLP-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2FTC-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2NLP-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2TC-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/V2-Q0.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/V2-QB.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ZC-Q0-EAN.verdict.json /home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ZC-Q0-EA.verdict.json
+     PRECONDITION READY value=1 (rc 0, counts {"a1_legs_checked": 4, "legs_complete": 4, "rehearsals_checked": 7})
+     INPUT ONECAP01-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONECAP01-Q0.verdict.json sha256=dd1c790cd795996ba5f126a7cf9678c9f3d19e856a8bd6fb7f49586b5fca2dc2 rc=3 passed=None
+     GRADE GOVERNED relaxations=none (ONECAP01-Q0)
+     INPUT ONECAP1-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONECAP1-Q0.verdict.json sha256=a1f36e44663c9174270abf53d545823b15a28eaf1004f9177adc57b025c2b132 rc=3 passed=None
+     GRADE GOVERNED relaxations=none (ONECAP1-Q0)
+     INPUT ONENLP46-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONENLP46-Q0.verdict.json sha256=e41d7b16160c02166d81b6246b29c9be7a94e4f9e2c667e289b8e0787485af7e rc=3 passed=None
+     GRADE GOVERNED relaxations=none (ONENLP46-Q0)
+     INPUT ONETRAIN-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ONETRAIN-Q0.verdict.json sha256=83e8bdb4d86700dba02c794ac18bfc3159a616bc963e90d1a1dc8ef2dddbb0e0 rc=3 passed=None
+     GRADE GOVERNED relaxations=none (ONETRAIN-Q0)
+     INPUT R1NLP-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/R1NLP-Q0.verdict.json sha256=4b6b771b3f6e963af4f4f8a86520a3748bcf2e313d2210000f65611b49c9abe3 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (R1NLP-Q0)
+     INPUT R1TC-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/R1TC-Q0.verdict.json sha256=d0d34a01822d0a1813847226741425cf64f3baad0a97b69d6c2f5288caae0525 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (R1TC-Q0)
+     INPUT S1rlNLP-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1rlNLP-Q0.verdict.json sha256=ce0837296fd99f2f9d4ec393019c84b2984d86e242833ff28ad27dba6c21dbcb rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S1rlNLP-Q0)
+     INPUT S1rlTC-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1rlTC-Q0.verdict.json sha256=a77287e27f18986e326b9492aa4a5bfcff4ee8ffb48ebcc967c6724d642ce819 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S1rlTC-Q0)
+     INPUT S1spNLP-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1spNLP-Q0.verdict.json sha256=853c01fc014b2f8cf815a924afcf60729ff3743cb8f3635bfa53b824bdf63861 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S1spNLP-Q0)
+     INPUT S1spTC-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S1spTC-Q0.verdict.json sha256=d62c10bfe0d4d622ef032e07a1855a3e80f38e26bf677f1fd02aca0bc732f829 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S1spTC-Q0)
+     INPUT S2FNLP-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2FNLP-Q0.verdict.json sha256=b79c4c93a0a1768455be6fdd2c1c883d96844e19d24737898dd76a3750acac36 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S2FNLP-Q0)
+     INPUT S2FTC-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2FTC-Q0.verdict.json sha256=bc10d4fc84feee1521e12397c97dc5dc2e76f5e3ec061133c60ccf89d8d5e685 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S2FTC-Q0)
+     INPUT S2NLP-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2NLP-Q0.verdict.json sha256=295df8d4db2fe8c2dc8756c7c91eef7a1b0053b8771c764c33f16f59e9907713 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S2NLP-Q0)
+     INPUT S2TC-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/S2TC-Q0.verdict.json sha256=39395babb43510b6169b57e2e16bed7c8d9af4aae0965f7bacd3e5f25a09ea16 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (S2TC-Q0)
+     INPUT V2-Q0 file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/V2-Q0.verdict.json sha256=da78f486d922911d94affdd337c041d09ef88974c6ee6cd02f25aa037486d015 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (V2-Q0)
+     INPUT V2-QB file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/V2-QB.verdict.json sha256=08267ed3d300864ae109feba4e6d9dc24093ac920cfdb94fbae16514deaa5698 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (V2-QB)
+     INPUT ZC-Q0-EA file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ZC-Q0-EA.verdict.json sha256=e462cf60402c39acc00f6f6a6b01007b6ef831e88816b945fa7c72aca2728fe9 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (ZC-Q0-EA)
+     INPUT ZC-Q0-EAN file=/home/ghecht/hvb-data/rows/2026-12-qpd-l0/filtered/ZC-Q0-EAN.verdict.json sha256=d78522f193501d7561887b6901f1c463a893c16ab734df5dd70c02d1b6254445 rc=0 passed=True
+     GRADE GOVERNED relaxations=none (ZC-Q0-EAN)
+     NONVAC condition ONECAP01-Q0: verdict rc 3 (a population below its minimum) carries no answer
+     NONVAC condition ONECAP1-Q0: verdict rc 3 (a population below its minimum) carries no answer
+     NONVAC condition ONENLP46-Q0: verdict rc 3 (a population below its minimum) carries no answer
+     NONVAC condition ONETRAIN-Q0: verdict rc 3 (a population below its minimum) carries no answer
+     RESULT decide rc=3
+STATE FAILED 2026-12-04T22:27:57Z (interrupted state FILTER; cleared only by --clear-failed <settler ruling id>)
+RESULT run_l0 rc=1 hvb decide rc=3: a decide refusal is a STOP (DECL D-12 rule 1), never a NOTHING 2026-12-04T22:27:57Z

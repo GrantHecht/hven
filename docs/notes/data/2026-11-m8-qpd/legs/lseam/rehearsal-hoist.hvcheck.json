@@ -1,0 +1,83 @@
+{
+ "format": "hvcheck-result/1",
+ "check": "object-identity",
+ "rc": 1,
+ "tokens": [
+  "OBJECT-DIFFERS"
+ ],
+ "counts": {
+  "archive_members": 130,
+  "install_files": 0,
+  "executables": 0,
+  "objects_compared": 132
+ },
+ "table": {
+  "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/hvcheck-root/tools/hvcheck/tables/qpd-seam.toml",
+  "sha256": "a46b83917dddbf582f1b5d7da02827d9825d0b93467dc236fee629125477d8e7"
+ },
+ "inputs": [
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/hvcheck-root/tools/hvcheck/tables/qpd-seam.toml",
+   "sha256": "a46b83917dddbf582f1b5d7da02827d9825d0b93467dc236fee629125477d8e7"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/A/build-debug/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o",
+   "sha256": "15f2a17a44cc2cbdda6b3ad80ac678d0cc053f3e720cefd22035443675a87bf6"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/A/build-debug/compile_commands.json",
+   "sha256": "880edaac6df99d20aefdfc62884220ec939ccad872d0b292c524b479b4378ea7"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/A/build-debug/libhven.a",
+   "sha256": "6a17ae5f069d68cba66c16647cb7c326daa736f1dad76c8693dca35b5fc6bf83"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/A/build-release/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o",
+   "sha256": "6ed1e407b436ce98d080680eb5799ca16348b41607baa2225c35f05983779c2e"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/A/build-release/compile_commands.json",
+   "sha256": "983187707c04b3cea55baddfed3b9c2ef6f6b21f39b76ca4bcf5ec482f7e8ec3"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/A/build-release/libhven.a",
+   "sha256": "ba9e92712a7254d490d3298830ac64bec46470931330d28d1425a8c669d11209"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/B/build-debug/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o",
+   "sha256": "d7a0a73e58188523e1fa3cb9bb04dde6cc7783c8e3aa5adf39f911f3060ad7fb"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/B/build-debug/compile_commands.json",
+   "sha256": "1edf064544d5fa44f220b8a4fc0785dd8f0592cfb384cf3ec9685f1f7e6dd270"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/B/build-debug/libhven.a",
+   "sha256": "7a968962bfadb8024de1e6aa6bcf2d5d687c73140342d9c24cf390e1fea319d7"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/B/build-release/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o",
+   "sha256": "6ed1e407b436ce98d080680eb5799ca16348b41607baa2225c35f05983779c2e"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/B/build-release/compile_commands.json",
+   "sha256": "9b071cde358f7229ae3d868caaf51691ca92a1db3c3686774372b5be8dd99279"
+  },
+  {
+   "path": "/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/lseam/hoist/B/build-release/libhven.a",
+   "sha256": "ba9e92712a7254d490d3298830ac64bec46470931330d28d1425a8c669d11209"
+  }
+ ],
+ "tool": {
+  "files": {
+   "tools/hvcheck/hvcheck.py": "638c509f41ef46bb0a706a7e4a6c94f01583f7f5"
+  }
+ },
+ "hven_sha": "d3d0aef75f5fc913f9fb75ee2245bdd61f355739",
+ "lines": [
+  "OBJECT-DIFFERS build-debug/libhven.a: member walk_engine.cpp.o bytes differ",
+  "OBJECT-DIFFERS object build-debug/CMakeFiles/hven.dir/src/qp/walk/walk_engine.cpp.o bytes differ"
+ ],
+ "utc": "2026-12-03T13:32:26Z"
+}

@@ -1,0 +1,6 @@
+EA cells=8568 corun=8568 | Q0:corun=4284 QB:corun=4284
+EAN cells=276 corun=156 exclusive=120 | Q0:corun=78 Q0:exclusive=60 QB:corun=78 QB:exclusive=60
+config_sha256 f5bb6db27a8a88f16769c9b3279d6f2519a7fa716b572a303738d0e0701dd718 raw_sha256 09509863f7019c5e1df0ac577a3df5f2e8a496e250a5939f64705210459e63da
+CERT-QB row-free superset tasks 4422
+CERT row-free superset tasks 4422
+EAN exclusive problems 10 ['ACOPR118', 'BIGBANK', 'BRITGAS', 'MSS2', 'MSS3', 'READING8', 'SAWPATH', 'TAX213322', 'TAX53322', 'YORKNET']

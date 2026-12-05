@@ -1,0 +1,16 @@
+RUN L0 (C802 Q2, re-run after C803/C804) 2026-12-04T13:32:37Z head=74b5fd1cff53cee7eb5ecc3e82d29aaaa9ac4cf9 (working tree, uncommitted C803/C804 edits) kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff round.toml blob f725eef838bb8d21196d94a2af7da24902956838 driver legs/rehearsal/freeze/rehearse_freeze_p6b.sh blob ca39080b7b5ddc02dd8c36aacd575a37ee66fd56 (byte-identical copy of 2026-11-m8-qpd/legs/rehearsal/freeze/rehearse_freeze_p6b.sh; it derives legs/, round.toml and INSTRUMENTS.txt from its own location: no line changed) freeze_write.py 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 INSTRUMENTS.txt 796349ddb5b9356da844c53be810dbee2b930a8a; under box-lane lane hold. Synthetic, never evidence.
+box-lane: lane 0 acquired 2026-12-04T08:32:37-05:00
+CASE c0 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: FREEZE.json absent
+CASE w1 expect rc=0 - got rc=0 [RESULT freeze_write rc=0] PASS -- freeze_write: writes FREEZE.json; round-trips through load_freeze
+CASE w1v expect rc=0 - got rc=0 [RESULT verify rc=0] PASS -- the written file equals the inputs (commit_utc = committer time, config/raw sha = kit loader)
+CASE c1 expect rc=0 - got rc=0 [RESULT freeze_check rc=0] PASS -- freeze_check: the written FREEZE.json is accepted
+CASE w2 expect rc=2 FREEZE-EXISTS got rc=2 [RESULT freeze_write rc=2 FREEZE-EXISTS] PASS -- freeze_write: an existing FREEZE.json is refused, never overwritten
+CASE c2 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: config sha edited
+CASE c3 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: kit tree edited
+CASE c4 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: extra field (strict FreezeInfo)
+CASE c5 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: raw sha edited
+CASE c6 expect rc=2 FREEZE got rc=2 [RESULT freeze_check rc=2 FREEZE] PASS -- freeze_check: live round file edited after the freeze
+CASE w3 expect rc=2 FREEZE-INPUT got rc=2 [RESULT freeze_write rc=2 FREEZE-INPUT] PASS -- freeze_write: round file differs from its committed bytes
+CASE w4 expect rc=2 FREEZE-INPUT got rc=2 [RESULT freeze_write rc=2 FREEZE-INPUT] PASS -- freeze_write: export tree != INSTRUMENTS.txt KIT-TREE
+RESULT rehearse_freeze rc=0 cases=12 pass=12 (synthetic)
+EXIT rc=0

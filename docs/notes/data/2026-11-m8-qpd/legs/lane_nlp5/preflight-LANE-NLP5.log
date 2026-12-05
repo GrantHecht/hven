@@ -1,0 +1,37 @@
+INSTRUMENT legs/preflight_leg.sh blob 8323819aa3fb1cf507fe0d9fc2ce4a2e17b6b9a5
+STAMP host=fedora utc=2026-12-04T07:38:32Z leg=LANE-NLP5 commit=b6c533dca234a8d0f98b8846d0005870bbbbb1dd
+R-SELF legs/preflight_leg.sh 8323819aa3fb1cf507fe0d9fc2ce4a2e17b6b9a5 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+ok   INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+ok   KIT export /home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+ok   KIT round lanes_tree 4319ab1512e2de6dbc385eb964be182f0af4eb70
+ok   INSTRUMENT legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 (the line for leg LANE-NLP5)
+ok   REHEARSAL legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 legs/rehearsal/i25x/run_i25x.log PASS (LANE-NLP5)
+ok   INSTRUMENT legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a (the line for leg LANE-NLP5)
+ok   REHEARSAL legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a legs/rehearsal/holdout/run_lane_nlp5_corpus.log PASS (LANE-NLP5)
+ok   INSTRUMENT legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc (the line for leg LANE-NLP5)
+ok   REHEARSAL legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc legs/rehearsal/rself/RSELF.txt PASS (LANE-NLP5)
+ok   INSTRUMENT legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 (the line for leg LANE-NLP5)
+ok   REHEARSAL legs/freeze_check.py 10fb953803a0f3cd65d2f7e056527db795596358 legs/rehearsal/freeze/rehearse_freeze.log PASS (LANE-NLP5)
+ok   INSTRUMENT legs/nlp5_lane_check.py a2b3706361e034cac72f9927b2f9eaa1d3cfa7d1 (the line for leg LANE-NLP5)
+ok   REHEARSAL legs/nlp5_lane_check.py a2b3706361e034cac72f9927b2f9eaa1d3cfa7d1 legs/rehearsal/nlp5_lane/rehearse_nlp5_lane-run5.log PASS (LANE-NLP5)
+ok   INSTRUMENT legs/lane_nlp5/tasks_lane_nlp5_h0.tsv f0b96a3f856bcd4bbeb990cbdbbdf23723758d49 (the line for leg LANE-NLP5)
+ok   COMMITTED tools/runcells2.py 64f99796bdab704178b6ede4c95ff4853957a666
+ok   COMMITTED tools/tasks_nlp5_x.tsv a2508b8b33e49794fd80dc313c1f8006665776a3
+ok   COMMITTED legs/TOPOLOGY.txt bd1eb72a791004b80188f9a10bc177f1c539d7c6
+ok   COMMITTED legs/COLUMNS-QB-row.txt 4c48c34ba6dce5d5a673624ab5f37bc5702e47ee
+ok   COMMITTED legs/MEASURE-COLUMNS.txt dc50785c6f72c133f03b710eec3abd91fdc6fe80
+ok   COMMITTED readings/stabe-cells.txt ec8bc88eae015e4de7c1fde27d6ddf9118a8a877
+ok   COMMITTED legs/lane_nlp5/derive_h0_roster.sh 2e6c50487992b577681253ce4c96593624452d5c
+ok   COMMITTED legs/lbuild/BINARIES-extra.txt d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+ok   COMMITTED legs/lane_nlp5/tasks_lane_nlp5_h0.tsv = derive_h0_roster.sh output (census labels)
+ok   BINARIES /home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d
+ok   BINARIES QB corpus-lane build 3eabb21723212e26 lane_src 4319ab1512e2de6dbc385eb964be182f0af4eb70 lane /home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4
+ok   BINARIES QB i19-lane build 41e9bd90f0a03ecf lane /home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc
+ok   HARNESS /home/ghecht/Projects/hven-bench-qpc e80654847013a53f5d5676b03a495811e2cc2907
+ok   HARNESS /home/ghecht/Projects/hven-bench-qpdr-i19 56fa03fdf40acb38275f0a46058ddbd2da925f0e
+ok   DECODED 30 files of 5 problems equal the kit manifest (sha256=e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7) in /home/ghecht/Projects/hven-bench-qpc
+ok   HOLDOUT RESULT holdout_check rc=0 names=5 over 5 roster lines
+ok   PREMISE none (D-5 names no premise used by the QB-only, no-re-run runcells2 leg LANE-NLP5)
+ok   FREEZE FREEZE-OK /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/FREEZE.json sha256=c4ea8041003878562818bdb20ab0420d1ce17e74ce59100e67099b1d25def843 round=2026-12-qpd-x commit_utc=2026-12-03T22:38:19Z
+SUMMARY leg LANE-NLP5 failing checks: 0 refusals: 0
+RESULT preflight rc=0

@@ -1,0 +1,41 @@
+{
+ "byte_equal": true,
+ "cache_hits_followed": [
+  {
+   "chain": [
+    {
+     "cached_from": "C5S/QB|C5-REACH|cutest/BT7/hven-sqp/default",
+     "leg": "C5H",
+     "uid": "QB|C5-REACH|cutest/BT7/hven-sqp/default"
+    },
+    {
+     "exit": 0,
+     "final": true,
+     "flag": null,
+     "leg": "C5S",
+     "phase": "pool",
+     "uid": "QB|C5-REACH|cutest/BT7/hven-sqp/default",
+     "verdict": "ok"
+    }
+   ],
+   "leg": "C5H",
+   "outcome": "reached",
+   "uid": "QB|C5-REACH|cutest/BT7/hven-sqp/default"
+  }
+ ],
+ "condition": "C5-TG",
+ "config_sha256": "6a7f71ef22a61e5371c6d5e4ce586dfe4ca16838d4fbba2fe535dbfc5552cb9a",
+ "filtered_file_sha256": "2049dfc9f06dc79845b85919ec38cbbd6ce57ac539fbc7f68a117307667dac91",
+ "filtered_verdict_rc": 0,
+ "forced_pairs": [],
+ "format": "qpd-corun-nr/1",
+ "kit_file_sha256": "2049dfc9f06dc79845b85919ec38cbbd6ce57ac539fbc7f68a117307667dac91",
+ "kit_verdict_rc": 0,
+ "legs": [
+  "C5H"
+ ],
+ "population": "paired",
+ "round_id": "2026-12-qpd-c5",
+ "rule": "planned-tier outcome = wall iff an Attempt with phase=pool and verdict=wall (exclusive tier: its exclusive attempt walled); a pair walled so on every arm is NOT_REACHED (DECLARATION-QPD-EXEC M-2)",
+ "test": "tail_guard"
+}

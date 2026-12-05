@@ -1,0 +1,294 @@
+box-lane: lane 1 acquired 2026-12-03T10:47:26-05:00
+REHEARSAL I-25 legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9 qpdcore 14917bd3da98b582f1cc8b5b69664bf978155ac0 commit b680384f2a70bed609d7d4acdfd5a97cb8f73ecc stage2 b680384f2 utc 2026-12-03T15:47:26Z host fedora BOX_LANE=1
+  PRECONDITION ok hold: [ -n "${BOX_LANE:-}" ] && [ "$BOX_LANE" != all ]
+  PRECONDITION ok roster-MISTAKE__default__H0: row MISTAKE__default__H0 >/dev/null
+  PRECONDITION ok roster-MISTAKE__default__P: row MISTAKE__default__P >/dev/null
+  PRECONDITION ok roster-MISTAKE__default__X1: row MISTAKE__default__X1 >/dev/null
+  PRECONDITION ok roster-MISTAKE__default__X2: row MISTAKE__default__X2 >/dev/null
+HOLD lane=1 cpus=4-7,12-15 holder=3667137 acquired='lane 1 acquired 2026-12-03T10:47:26-05:00' start=2026-12-03T15:47:27Z leg=REHEARSAL run=g1bR pid=3667137
+HOLD-END lane=1 end=2026-12-03T15:47:27Z leg=REHEARSAL run=g1bR pid=3667137
+----- case 16: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-dat
+    BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv sha256=4679a6729a252c16e7c60a29ec5274f894ca52df5ece09aa972f2593cb69facf profiles=PROD-R 
+    PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R tasks=1 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+    DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 16 PASS rc=0 token=-
+----- case 16-proto: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/qpdcore.py rows --leg REHEARSAL --run g1bR --root /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16 --stag
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R
+    STEP PARSE /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R
+    STEP REL-RES /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R
+    STEP R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R
+    ROWS /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r16/PROD-R pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a MISTAKE__default__H0=reached
+    RESULT qpdcore rc=0
+CASE 16-proto PASS rc=0 token=-
+HOLD lane=1 cpus=4-7,12-15 holder=3667370 acquired='lane 1 acquired 2026-12-03T10:47:26-05:00' start=2026-12-03T15:47:29Z leg=REHEARSAL run=g1bR pid=3667370
+HOLD-END lane=1 end=2026-12-03T15:47:29Z leg=REHEARSAL run=g1bR pid=3667370
+----- case 33c: env MKL_NUM_THREADS=8 OMP_NUM_THREADS=8 bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c33
+    BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c33.tsv sha256=e0ed67356ae08cb5428e87ab62cbc4cee2cc8d2be49a4502494650172eebbb4e profiles=PROD-R 
+    PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R tasks=1 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+    DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 33c PASS rc=0 token=-
+  PRECONDITION ok 33c-prov: grep -qx mkl_num_threads=1 /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R/RUN.prov && grep -qx omp_num_threads=1 /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R/RUN.prov
+----- case 33c-proto: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/qpdcore.py rows --leg REHEARSAL --run g1bR --root /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33 --sta
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R
+    STEP PARSE /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R
+    STEP REL-RES /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R
+    STEP R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R
+    ROWS /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r33/PROD-R pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a MISTAKE__default__P=reached
+    RESULT qpdcore rc=0
+CASE 33c-proto PASS rc=0 token=-
+HOLD lane=1 cpus=4-7,12-15 holder=3667608 acquired='lane 1 acquired 2026-12-03T10:47:26-05:00' start=2026-12-03T15:47:31Z leg=REHEARSAL run=g1b pid=3667608
+HOLD-END lane=1 end=2026-12-03T15:47:32Z leg=REHEARSAL run=g1b pid=3667608
+----- case 45a-g1b: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45g.tsv --width 4 --out /home/ghe
+    PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PDIV-DIAG sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG tasks=2 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG/<task>.vec
+    DONE PDIV-DIAG runcells2_rc=0 timeouts=[] echo_written=[]
+    LAUNCH PDIV-DIAG-SEED-1 sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1 tasks=1 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1/<task>.vec,HVEN_PDIV_X0_SEED=1
+    DONE PDIV-DIAG-SEED-1 runcells2_rc=0 timeouts=[] echo_written=[]
+    LAUNCH PDIV-DIAG-SEED-2 sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2 tasks=1 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2/<task>.vec,HVEN_PDIV_X0_SEED=2
+    DONE PDIV-DIAG-SEED-2 runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 45a-g1b PASS rc=0 token=-
+HOLD lane=1 cpus=4-7,12-15 holder=3667864 acquired='lane 1 acquired 2026-12-03T10:47:26-05:00' start=2026-12-03T15:47:33Z leg=REHEARSAL run=g1bS pid=3667864
+HOLD-END lane=1 end=2026-12-03T15:47:33Z leg=REHEARSAL run=g1bS pid=3667864
+----- case 45a-g1bS: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bS --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45s.tsv --width 4 --out /home/g
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 2 from /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45s.tsv sha256=622b364b6899e8a47e19a490e0bdd5cc15cd6766f4b5a761bb0d6501bd0ca964 profiles=PDIV-SEEDONLY-2 PDIV-SEEDONLY-1 
+    PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PDIV-SEEDONLY-1 sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1 tasks=1 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=,HVEN_PDIV_X0_SEED=1
+    DONE PDIV-SEEDONLY-1 runcells2_rc=0 timeouts=[] echo_written=[]
+    LAUNCH PDIV-SEEDONLY-2 sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2 tasks=1 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=,HVEN_PDIV_X0_SEED=2
+    DONE PDIV-SEEDONLY-2 runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 45a-g1bS PASS rc=0 token=-
+----- case 45a-PDIV-DIAG: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/qpdcore.py rows --leg REHEARSAL --run g1b --root /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g -
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG
+    STEP PARSE /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG
+    STEP REL-RES /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG
+    STEP R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG: rows 2 reached 2 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG
+    ROWS /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 MISTAKE__default__H0=reached MISTAKE__default__P=reached
+    RESULT qpdcore rc=0
+CASE 45a-PDIV-DIAG PASS rc=0 token=-
+    RUN.prov env_profile=PDIV-DIAG env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG/<task>.vec 
+----- case 45a-PDIV-DIAG-SEED-1: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/qpdcore.py rows --leg REHEARSAL --run g1b --root /home/ghecht/hvb-data/tmp/g1b-rehearse/i25
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1
+    STEP PARSE /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1
+    STEP REL-RES /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1
+    STEP R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1
+    ROWS /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 MISTAKE__default__X1=reached
+    RESULT qpdcore rc=0
+CASE 45a-PDIV-DIAG-SEED-1 PASS rc=0 token=-
+    RUN.prov env_profile=PDIV-DIAG-SEED-1 env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1/<task>.vec,HVEN_PDIV_X0_SEED=1 
+----- case 45a-PDIV-DIAG-SEED-2: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/qpdcore.py rows --leg REHEARSAL --run g1b --root /home/ghecht/hvb-data/tmp/g1b-rehearse/i25
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2
+    STEP PARSE /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2
+    STEP REL-RES /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2
+    STEP R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2
+    ROWS /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 MISTAKE__default__X2=reached
+    RESULT qpdcore rc=0
+CASE 45a-PDIV-DIAG-SEED-2 PASS rc=0 token=-
+    RUN.prov env_profile=PDIV-DIAG-SEED-2 env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-2/<task>.vec,HVEN_PDIV_X0_SEED=2 
+----- case 45a-PDIV-SEEDONLY-1: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/qpdcore.py rows --leg REHEARSAL --run g1bS --root /home/ghecht/hvb-data/tmp/g1b-rehearse/i25
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1
+    STEP PARSE /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1
+    STEP REL-RES /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1
+    STEP R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1
+    ROWS /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 MISTAKE__default__X1=reached
+    RESULT qpdcore rc=0
+CASE 45a-PDIV-SEEDONLY-1 PASS rc=0 token=-
+    RUN.prov env_profile=PDIV-SEEDONLY-1 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=,HVEN_PDIV_X0_SEED=1 
+----- case 45a-PDIV-SEEDONLY-2: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/qpdcore.py rows --leg REHEARSAL --run g1bS --root /home/ghecht/hvb-data/tmp/g1b-rehearse/i25
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2
+    STEP PARSE /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2
+    STEP REL-RES /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2
+    STEP R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2
+    R-ERR /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2
+    ROWS /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 MISTAKE__default__X2=reached
+    RESULT qpdcore rc=0
+CASE 45a-PDIV-SEEDONLY-2 PASS rc=0 token=-
+    RUN.prov env_profile=PDIV-SEEDONLY-2 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=,HVEN_PDIV_X0_SEED=2 
+  PRECONDITION ok 45a-diag-written: [ -s /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG/MISTAKE__default__H0.diag ] && [ -s /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1/MISTAKE__default__X1.diag ]
+  PRECONDITION ok 45a-seedonly-inert: ! ls /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1/*.diag /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-2/*.diag >/dev/null 2>&1
+  PRECONDITION ok 45a-seed-moves-x0: ! cmp -s <(grep -vE '^(problem|options_label|hven_pin_sha|side.backend_solve)' /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG/MISTAKE__default__H0.row) <(grep -vE '^(problem|options_label|hven_pin_sha|side.backend_solve)' /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1/MISTAKE__default__X1.row)
+  PRECONDITION ok 45a-seedonly-equals-diag-seed: diff <(grep -vE '^side.backend_solve(s|_rhs|_refine)_detector=' /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45g/PDIV-DIAG-SEED-1/MISTAKE__default__X1.row) <(grep -vE '^side.backend_solve(s|_rhs|_refine)_detector=' /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45s/PDIV-SEEDONLY-1/MISTAKE__default__X1.row) >/dev/null
+  PRECONDITION ok 45b-knob-writes: [ -n "$(ls -A /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/qpdump-positive)" ]
+HOLD lane=1 cpus=4-7,12-15 holder=3670152 acquired='lane 1 acquired 2026-12-03T10:47:26-05:00' start=2026-12-03T15:50:50Z leg=REHEARSAL run=g1b pid=3670152
+HOLD-END lane=1 end=2026-12-03T15:50:50Z leg=REHEARSAL run=g1b pid=3670152
+----- case 45b-env: env HVEN_PDIV_QPDUMP=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/qpdump-sentinel HVEN_QPD_FORCE=1 bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1b --bina
+    BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45b.tsv sha256=4679a6729a252c16e7c60a29ec5274f894ca52df5ece09aa972f2593cb69facf profiles=PDIV-DIAG 
+    PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PDIV-DIAG sub=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45b/PDIV-DIAG tasks=1 wall=600s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45b/PDIV-DIAG/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45b/PDIV-DIAG/<task>.vec
+    DONE PDIV-DIAG runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 45b-env PASS rc=0 token=-
+  PRECONDITION ok 45b-dropped: [ -z "$(ls -A /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/qpdump-sentinel)" ] && grep -qx 'env_hven=HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45b/PDIV-DIAG/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45b/PDIV-DIAG/<task>.vec' /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45b/PDIV-DIAG/RUN.prov
+----- case 45b-col6: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45b6.tsv --width 4 --out /home/g
+    STAMP host=fedora utc=2026-12-03T15:50:50Z argv=--leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45b6.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45b6 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task MISTAKE__default__H0: a non-empty sixth column (per-task ENV=VAL) is refused for every profile of this leg: 'HVEN_PDIV_QPDUMP=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/qpdump-sentinel'
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45b-col6 PASS rc=2 token=ENV-PROFILE
+  PRECONDITION ok 45c-mutated: ! grep -qxFf /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c1.tsv /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_pdiv26.tsv && ! grep -qxFf /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c2.tsv /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_pdiv26.tsv && ! grep -qxFf /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c3.tsv /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_pdiv26.tsv
+----- case 45c-x1seed3: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c1.tsv --width 4 --out /hom
+    STAMP host=fedora utc=2026-12-03T15:50:51Z argv=--leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c1.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45c1 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task line 'MISTAKE__default__X1' is not a line of tools/tasks_pdiv26.tsv
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45c-x1seed3 PASS rc=2 token=ENV-PROFILE
+----- case 45c-h0seed: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c2.tsv --width 4 --out /home
+    STAMP host=fedora utc=2026-12-03T15:50:52Z argv=--leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c2.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45c2 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task line 'MISTAKE__default__H0' is not a line of tools/tasks_pdiv26.tsv
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45c-h0seed PASS rc=2 token=ENV-PROFILE
+----- case 45c-x2noseed: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c3.tsv --width 4 --out /ho
+    STAMP host=fedora utc=2026-12-03T15:50:53Z argv=--leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45c3.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45c3 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task line 'MISTAKE__default__X2' is not a line of tools/tasks_pdiv26.tsv
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45c-x2noseed PASS rc=2 token=ENV-PROFILE
+----- case 45d: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45d.tsv --width 4 --out /home/ghecht/
+    STAMP host=fedora utc=2026-12-03T15:50:53Z argv=--leg REHEARSAL --run g1b --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45d.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45d --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task MISTAKE__default__H0: a non-empty sixth column (per-task ENV=VAL) is refused for every profile of this leg: 'HVEN_QPD_REACH={OUT}/MISTAKE__default__H0.reach;HVEN_QPD_FORCE=1'
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45d PASS rc=2 token=ENV-PROFILE
+----- case 45f: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bS --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45f.tsv --width 4 --out /home/ghecht
+    STAMP host=fedora utc=2026-12-03T15:50:54Z argv=--leg REHEARSAL --run g1bS --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c45f.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r45f --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task MISTAKE__default__X1: a non-empty sixth column (per-task ENV=VAL) is refused for every profile of this leg: 'HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/g1b-rehearse/i25/x.diag'
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45f PASS rc=2 token=ENV-PROFILE
+----- case 34d: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 3 --out /home/ghecht/hvb-da
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv sha256=4679a6729a252c16e7c60a29ec5274f894ca52df5ece09aa972f2593cb69facf profiles=PROD-R 
+    WIDTH leg REHEARSAL's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE 34d PASS rc=2 token=WIDTH
+  PRECONDITION ok 34e-three-cores: [ $(echo 4-6,12-14 | tr ',' '\n' | wc -l) = 2 ]
+HOLD lane=1 cpus=4-6,12-14 holder=3671213 acquired='lane 1 acquired 2026-12-03T10:47:26-05:00' start=2026-12-03T15:50:57Z leg=REHEARSAL run=g1bR pid=3671213
+----- case 34e: taskset -c 4-6,12-14 bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --ou
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv sha256=4679a6729a252c16e7c60a29ec5274f894ca52df5ece09aa972f2593cb69facf profiles=PROD-R 
+    PINNING the hold's cpus (4-6,12-14; BOX_LANE_PHYS='4 5 6 7') give 3 distinct physical cores, need 4
+    RESULT runcells_qpd rc=2 PINNING
+CASE 34e PASS rc=2 token=PINNING
+----- case 35e: env -u BOX_LANE bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /ho
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 TRAIN 1 name(s): cutest/MISTAKE
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv sha256=4679a6729a252c16e7c60a29ec5274f894ca52df5ece09aa972f2593cb69facf profiles=PROD-R 
+    HOLD not inside a box-lane hold (BOX_LANE unset)
+    RESULT runcells_qpd rc=2 HOLD
+CASE 35e PASS rc=2 token=HOLD
+----- case 36a: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/l
+    STAMP host=fedora utc=2026-12-03T15:50:58Z argv=--leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/g1b/../holdout/case36a-hs001.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r36a --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 HOLDOUT hs/hs001 is a HOLDOUT member (HOLDOUT)
+      I-26 RESULT holdout_check rc=2 HOLDOUT names=1
+    HOLDOUT I-26 rc 2 over /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/g1b/../holdout/case36a-hs001.tsv
+    RESULT runcells_qpd rc=2 HOLDOUT
+CASE 36a PASS rc=2 token=HOLDOUT
+  PRECONDITION ok 36a-input: grep -q hs001 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/g1b/../holdout/case36a-hs001.tsv
+----- case 3: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary R --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/
+    INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+    STAMP host=fedora utc=2026-12-03T15:50:59Z argv=--leg REHEARSAL --run g1bR --binary R --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r3 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES unknown arm or diagnostic id R (refused: R, R', H0, QPD, PRIMARY, OFF, -R1a..-R1d, QPD-P, QX, B8, QPC*; this blob runs QB and QB+pdiv6)
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 3 PASS rc=2 token=BINARIES
+  PRECONDITION ok 2-mutated: ! cmp -s /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/lbuild/BINARIES-extra.txt /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lbuild/BINARIES-extra.txt
+----- case 2: bash /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r2 --box-lane
+    INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+    STAMP host=fedora utc=2026-12-03T15:50:59Z argv=--leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r2 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES lane binary /home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell hashes to 9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc, record says 0000000000000000000000000000000000000000000000000000000000000000
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 2 PASS rc=2 token=BINARIES
+  PRECONDITION ok 29-deleted: ! grep -q '^declare' /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/lbuild/BINARIES-extra.txt && grep -q '^declare' /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lbuild/BINARIES-extra.txt
+----- case 29: bash /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r29 --box-la
+    INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+    STAMP host=fedora utc=2026-12-03T15:51:00Z argv=--leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r29 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES need exactly one record line for QB in /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/lbuild/BINARIES-extra.txt
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 29 PASS rc=2 token=BINARIES
+  PRECONDITION ok 14i-differs: ! cmp -s /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/runcells_qpd.sh
+----- case 14i: bash /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r14 --box-l
+    INSTRUMENT legs/runcells_qpd.sh blob 3574eef9387c5b58a2cce103591bf937c4c51357
+    STAMP host=fedora utc=2026-12-03T15:51:00Z argv=--leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r14 --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    R-SELF blob 3574eef9387c5b58a2cce103591bf937c4c51357 != INSTRUMENTS.txt dee8685fcdb545d2bf36a68421a355a494883df9
+    RESULT runcells_qpd rc=2 R-SELF
+CASE 14i PASS rc=2 token=R-SELF
+  PRECONDITION ok 14ii-removed: ! grep -q 'legs/runcells_qpd.sh ' /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/INSTRUMENTS.txt
+----- case 14ii: bash /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/mirror/legs/runcells_qpd.sh --leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r14b --box
+    INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+    STAMP host=fedora utc=2026-12-03T15:51:00Z argv=--leg REHEARSAL --run g1bR --binary QB --tasks /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/c16.tsv --width 4 --out /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/r14b --box-lane-log /home/ghecht/hvb-data/tmp/g1b-rehearse/i25/box-lane.log
+    R-SELF INSTRUMENTS.txt has 0 blob lines for legs/runcells_qpd.sh (need exactly 1)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE 14ii PASS rc=2 token=R-SELF
+REHEARSAL I-25 cases=27 fails=0 rc=0

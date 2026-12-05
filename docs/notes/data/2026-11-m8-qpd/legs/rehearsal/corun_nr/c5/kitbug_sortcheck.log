@@ -1,0 +1,37 @@
+# kitbug_sortcheck.py (read-only: the kit's planner + the exact key sort of hvb/run/leg.py:440) on round.toml and pilot/round.toml, 2026-12-04T00:54:05Z, kit tree d9b02673
+2026-12-qpd-x ER cells=4284 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x ERN cells=138 budget_facts=['250000'] sort ok
+2026-12-qpd-x ERT cells=1190 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x ERP cells=372 budget_facts=['None'] sort ok
+2026-12-qpd-x EA cells=29988 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x EAN cells=966 budget_facts=['250000'] sort ok
+2026-12-qpd-x EAT cells=8330 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x PILOT cells=2604 budget_facts=['None'] sort ok
+2026-12-qpd-x G6 cells=29274 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x NUL PLAN-REFUSED Refusal: PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+2026-12-qpd-x STAB PLAN-REFUSED Refusal: PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+2026-12-qpd-x COMP-QP PLAN-REFUSED Refusal: PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+2026-12-qpd-x COMP-A PLAN-REFUSED Refusal: PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+2026-12-qpd-x COMP-B PLAN-REFUSED Refusal: PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+2026-12-qpd-x COMP-C PLAN-REFUSED Refusal: PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+2026-12-qpd-x COMP-D PLAN-REFUSED Refusal: PLAN-UNBOUND member range 101..100+K needs binding K, which is not bound
+2026-12-qpd-x N0-QP cells=1520 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x N0-A cells=1520 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x N0-B cells=1520 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x N0-C cells=1520 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x N0-D cells=1520 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x H5 cells=5 budget_facts=['250000'] sort ok
+2026-12-qpd-pilot PILOT2 cells=1428 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+rc=0
+# the LAND template rendered for SHIP-QP (land/render_land.sh SHIP-QP 8eb8bb2c0..., placeholder landing sha = shipping sha; sha256 083c35448016566e991f15caa6254c4c86ec045693677796c37102573f75e216)
+2026-12-qpd-land LAND cells=1520 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+rc=0
+# NUL, STAB, COMP-* need binding K: planned read-only with a HYPOTHETICAL K=2 (plan_leg(..., bindings={'K': 2}); nothing bound, nothing written)
+2026-12-qpd-x NUL cells(K=2)=744 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x STAB cells(K=2)=2232 budget_facts=['10000', '250000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x COMP-QP cells(K=2)=2132 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'NoneType' and 'int'
+2026-12-qpd-x COMP-A cells(K=2)=2132 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x COMP-B cells(K=2)=2132 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x COMP-C cells(K=2)=2132 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+2026-12-qpd-x COMP-D cells(K=2)=2132 budget_facts=['10000', 'None'] SORT-TypeError: '<' not supported between instances of 'int' and 'NoneType'
+rc=0

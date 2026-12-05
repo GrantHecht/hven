@@ -91,24 +91,35 @@ grep -rn "CURVATURE SOURCE:\|EXACT-HESSIAN-SPECIFIC" include/ src/
 
 ## The inventory
 
-Four counter GROUPS live in `include/hven/core/solver_counters.h`, plus one in
-the linear layer. Each is an aggregate of `Index` fields (and one `bool`), and
-**the per-field documentation lives in the header, at the field** — the rules
-above require it there, and repeating it here would give a reader two places to
-believe. This table says only what exists, where, and how many.
+Five counter GROUPS live in `include/hven/core/solver_counters.h` (with `QpdCounters` nested in
+`SqpCounters`), plus one in the linear layer. Each is an aggregate of `Index` fields, with a few
+exceptions named below, and **the per-field documentation lives in the header, at the field** — the
+rules above require it there, and repeating it here would give a reader two places to believe. This
+table says only what exists, where, and how many. Counts were re-derived at this head from the
+headers: the `X()` tables' entry counts (`kSsnCountersFieldCount`, `kIpqpCountersFieldCount`,
+`kQpdCountersFieldCount`, `kSqpCountersFieldCount`, `kIpmCountersFieldCount`), and `sizeof / 8` of
+each struct. `QpCounters` has no table, so its count is its declared fields.
 
 | group | header, line range | fields | produced by |
 |---|---|---|---|
-| `QpCounters` | `core/solver_counters.h:34-583` | 100 | the walk (active-set) QP tier, `qp/` |
-| `SsnCounters` | `core/solver_counters.h:210-348` | 18 | the SSN QP tier, `qp/` |
-| `IpqpCounters` | `core/solver_counters.h:849-1300` | 43 | the IPQP QP tier, `qp/` |
-| `SqpCounters` | `core/solver_counters.h:1048-1683` | 50 direct, plus the nested `ssn`, `ipqp`, `qpd` and `witness` | the SQP driver, `sqp/` |
-| `QpdCounters` | `core/solver_counters.h` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
-| `StationarityWitnessCounters` | `core/solver_counters.h` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
-| `SymmetricFactor::Counters` | `linear/symmetric_factor.h:646-682` | 5 | every sparse symmetric factor, `linear/` |
+| `QpCounters` | `core/solver_counters.h:113-802` | 137 (136 `Index` and the `bool k0_reused`; no table), plus the nested `witness` | the walk (active-set) QP tier, `qp/` |
+| `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
+| `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
+| `QpdCounters` | `core/solver_counters.h:1597-1614` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
+| `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
+| `SqpCounters` | `core/solver_counters.h:1795-2857` | 139 direct table entries (143 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd` and `witness` | the SQP driver, `sqp/` |
+| `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
+| `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
-131 fields across the four `core/` groups; `SqpCounters`' 50 do not include the
-two nested groups' 61, which it carries whole. (130 and 60 until M7 W2 A3, which
+`sizeof(SqpCounters)` is 1744 bytes: 143 words of direct fields, plus `SsnCounters` (18 words),
+`IpqpCounters` (43) and `QpdCounters` (14), which it carries whole (pinned in
+`tests/solver/test_threads.cpp`). Counting each field once, with the nested groups inside
+`SqpCounters` and not again beside it, the SQP side is 137 + 139 + 18 + 43 + 14 = 351 fields across
+`QpCounters` (per-subproblem) and `SqpCounters` (per-solve). The previous figures in this page (100,
+50 direct, "131 across the four groups") were stale: `SqpCounters` has grown from 50 to 139 table
+entries since the M7 W2 M3a re-derivation recorded below, most recently by the eight
+`restoration_second_order_*` fields (ainf-fix, 135 -> 143 words), with the nested `QpdCounters`
+declared after them (M8 QPD). (The history of the earlier moves: 130 and 60 until M7 W2 A3, which
 appended `ipqp_ladder_zero_trial_skips`, the fire counter of
 `IpqpOptions::ladder_skip_after`, last in `IpqpCounters`; 127 and 57 until M7 W2 A2, which
 appended the three fire counters of `IpqpOptions::barrier_initial_rule` and
@@ -123,7 +134,9 @@ five-field subproblem-exit group -- `qp_maxiter_exits`, `qp_numerical_exits`,
 own direct block has ever carried; 126 and 49 until M7 W2 M3a appended
 `restoration_sub_status` to that same record -- the feasibility sub-solve's own
 terminal status at the last measured entry, the block's second enum after
-`start_level_used` and the only field in it narrower than 8 bytes.)
+`start_level_used` and the only field in it narrower than 8 bytes. The per-step history of the
+table's growth from 50 to 139 is in the comment above `expect_counters_identical` in
+`tests/solver/test_threads.cpp`.)
 
 QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appends to the end of
 `QpCounters`, one group per mechanism, each 0 wherever its `QpOptions::degeneracy_*` field is off:
@@ -181,7 +194,7 @@ defaulting to the enum's zero, `kOptimal`, with absence left to the count. That
 made a never-restored solve report `optimal` for a sub-solve it never ran -- a
 legal success value doing duty as an absence, which the review called a consumer
 hazard. The settler withdrew it. The replacement has the SAME underlying type
-and therefore the same width, so no pin below moves: 50 fields, `sizeof` 856,
+and therefore the same width, so no pin below moves: 50 fields then, `sizeof` 856 then,
 and the only trace byte that changes is this key's own value on a solve that
 never restored, which now reads `"not_run"` instead of `"optimal"`.)
 
@@ -189,8 +202,8 @@ FOUR OF THESE ARE PINNED AGAINST A MACRO TABLE, not merely declared:
 `SsnCounters`, `IpqpCounters`, `QpdCounters` and `SqpCounters` each carry an `X()` list used to
 serialize them, and an aggregate-arity `static_assert` beside it fails to
 compile if a field is added without an entry in its declaration position
-(`detail/core/aggregate_arity.h`; the asserts are at `solver_counters.h:429`,
-`:942` and `:1423`, with the offset-order asserts beside them). A field added to
+(`detail/core/aggregate_arity.h`; the arity pins are in `src/trace/json_lines_trace_sink.cpp`, and the offset-order asserts
+are at `solver_counters.h:959`, `:1494`, `:1556` and `:2876`). A field added to
 one of those four therefore cannot silently miss the trace.
 
 ## Per-component status

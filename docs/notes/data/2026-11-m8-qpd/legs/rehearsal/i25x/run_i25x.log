@@ -1,0 +1,458 @@
+box-lane: lane 0 acquired 2026-12-03T20:33:22-05:00
+REHEARSAL I-25x legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 check_subrun ee436b7b34a78b3e72e28470049418d71078f7c2 commit 867b7f8df0ba06e756fd9141c627b26b4f0fd5ac utc 2026-12-04T01:33:22Z host fedora BOX_LANE=0 BOX_LANE_PHYS=0 1 2 3
+  PRECONDITION ok hold: [ -n "${BOX_LANE:-}" ] && [ "$BOX_LANE" != all ]
+  PRECONDITION ok work-under-tmp: case "$(realpath /home/ghecht/hvb-data/tmp/qpd-x-i25/run1)/" in "$(realpath $HVB_DATA/tmp)"/*) true ;; *) false ;; esac
+  PRECONDITION ok roster-rqc: [ $(grep -c . /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv) = 1 ] && grep -qP '^ACOPP30__default__H0\tACOPP30\tdefault\t-1\t-$' /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/
+  PRECONDITION ok lane-roster-derived: cmp -s /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv <(bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/derive_h0_roster.sh)
+  PRECONDITION ok lane-roster-census: grep -qP '^SAWPATH__NLP-46__sqp-qn__H0\tSAWPATH\tsqp-qn\t250000\t-$' /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv && [ $(grep -c . /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl
+HOLD lane=0 cpus=0-3,8-11 holder=3942888 acquired='lane 0 acquired 2026-12-03T20:33:22-05:00' start=2026-12-04T01:33:23Z leg=REHEARSAL-QC run=rq-corpus pid=3942888
+HOLD-END lane=0 end=2026-12-04T01:33:23Z leg=REHEARSAL-QC run=rq-corpus pid=3942888
+----- case 16-corpus: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_r
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+    PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R tasks=1 wall=300s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+    DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 16-corpus PASS rc=0 token=-
+----- case 16-corpus-read: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/check_subrun.py /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R corpus
+    CHECK ok prov:core_map 4 distinct physical cores in the hold ['0', '1', '2', '3'] hold ['0', '1', '2', '3', '8', '9', '10', '11']
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R
+    STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R
+    STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R
+    R-ERR /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R
+    CHECK ok rows: .row set == task set ['ACOPP30__default__H0']
+    CHECK ok rows: every row reached {'ACOPP30__default__H0': 'reached'}
+    RESULT check_subrun rc=0 /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R
+CASE 16-corpus-read PASS rc=0 token=-
+HOLD lane=0 cpus=0-3,8-11 holder=3943078 acquired='lane 0 acquired 2026-12-03T20:33:22-05:00' start=2026-12-04T01:33:24Z leg=REHEARSAL-QC run=rq-i19 pid=3943078
+HOLD-END lane=0 end=2026-12-04T01:33:25Z leg=REHEARSAL-QC run=rq-i19 pid=3943078
+----- case 16-i19: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-i19 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehears
+    BINARIES QB lane_build=i19 build_id=41e9bd90f0a03ecf pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record=legs/lbuild/BINARIES-extra.txt:d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+    PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R tasks=1 wall=300s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+    DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 16-i19 PASS rc=0 token=-
+----- case 16-i19-read: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/check_subrun.py /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R i19
+    CHECK ok prov:core_map 4 distinct physical cores in the hold ['0', '1', '2', '3'] hold ['0', '1', '2', '3', '8', '9', '10', '11']
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R
+    STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R
+    STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R
+    R-ERR /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R
+    CHECK ok rows: .row set == task set ['ACOPP30__default__H0']
+    CHECK ok rows: every row reached {'ACOPP30__default__H0': 'reached'}
+    RESULT check_subrun rc=0 /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R
+CASE 16-i19-read PASS rc=0 token=-
+  PRECONDITION ok 16-binaries-differ: [ "$(sed -n 's/^binary_sha256=//p' /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16c/PROD-R/RUN.prov)" = 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 ] && [ "$(sed -n 's/^binary_sha256=//p' /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r16i/PROD-R/RUN
+  PRECONDITION ok 45b-knob-writes: grep -q 'SPLIT_DEVIATION' /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/knob/direct.err
+HOLD lane=0 cpus=0-3,8-11 holder=3943296 acquired='lane 0 acquired 2026-12-03T20:33:22-05:00' start=2026-12-04T01:33:26Z leg=REHEARSAL-QC run=rq-corpus pid=3943296
+HOLD-END lane=0 end=2026-12-04T01:33:27Z leg=REHEARSAL-QC run=rq-corpus pid=3943296
+----- case 33c: env MKL_NUM_THREADS=8 OMP_NUM_THREADS=8 HVEN_BENCH_REPORT_SPLIT_DEVIATION=1 HVEN_PDIV_QPDUMP=/home/ghecht/hvb-data/tmp/qpd-x-i25/run1/qpdump-sentinel HVEN_QPD_FORCE=1 bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg 
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+    PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+    LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R tasks=1 wall=300s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+    DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+    RESULT runcells_qpd rc=0
+CASE 33c PASS rc=0 token=-
+  PRECONDITION ok 33c-prov: grep -qx mkl_num_threads=1 /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R/RUN.prov && grep -qx omp_num_threads=1 /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R/RUN.prov && grep -qx 'env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=' /home/ghecht/hvb-data/tmp/qpd-x-i25/run1
+  PRECONDITION ok 45b-dropped: [ -s /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R/ACOPP30__default__H0.row ] && ! grep -q SPLIT_DEVIATION /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R/ACOPP30__default__H0.err && [ -z "$(ls -A /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/qpdump-sentinel)" ]
+----- case 33c-read: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/check_subrun.py /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R corpus
+    CHECK ok prov:core_map 4 distinct physical cores in the hold ['0', '1', '2', '3'] hold ['0', '1', '2', '3', '8', '9', '10', '11']
+    STEP R-SCHEMA /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R
+    STEP PARSE /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R
+    STEP R-ERR /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R
+    R-ERR /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R: rows 1 reached 1 walls 0 errors 0 void 0
+    STEP REL-CNT /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R
+    CHECK ok rows: .row set == task set ['ACOPP30__default__H0']
+    CHECK ok rows: every row reached {'ACOPP30__default__H0': 'reached'}
+    RESULT check_subrun rc=0 /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r33/PROD-R
+CASE 33c-read PASS rc=0 token=-
+  PRECONDITION ok 45c-mutated: ! grep -qxFf /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/c45c.tsv /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv
+----- case 45c-h0seed: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/c45c.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r45c
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task line 'ACOPP30__default__H0' is not a line of legs/rehearsal/i25x/tasks_rehearsal_qc.tsv
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45c-h0seed PASS rc=2 token=ENV-PROFILE
+----- case 45d: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/c45d.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r45d --box-
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task ACOPP30__default__H0: a non-empty sixth column (per-task ENV=VAL) is refused for every profile of this leg: 'HVEN_QPD_REACH={OUT}/x.reach;HVEN_QPD_FORCE=1'
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45d PASS rc=2 token=ENV-PROFILE
+----- case 45f: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-i19 --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/c45f.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r45f --box-lan
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=i19 build_id=41e9bd90f0a03ecf pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record=legs/lbuild/BINARIES-extra.txt:d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task ACOPP30__default__H0: a non-empty sixth column (per-task ENV=VAL) is refused for every profile of this leg: 'HVEN_PDIV_LOG=/home/ghecht/hvb-data/tmp/qpd-x-i25/run1/x.diag'
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE 45f PASS rc=2 token=ENV-PROFILE
+----- case 34d: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehears
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+    WIDTH leg REHEARSAL-QC's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE 34d PASS rc=2 token=WIDTH
+  PRECONDITION ok 34e-three-cores: [ $(echo 0-2,8-10 | tr ',' '\n' | wc -l) = 2 ]
+HOLD lane=0 cpus=0-2,8-10 holder=3943972 acquired='lane 0 acquired 2026-12-03T20:33:22-05:00' start=2026-12-04T01:33:32Z leg=REHEARSAL-QC run=rq-corpus pid=3943972
+----- case 34e: taskset -c 0-2,8-10 bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsa
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+    PINNING the hold's cpus (0-2,8-10; BOX_LANE_PHYS='0 1 2 3') give 3 distinct physical cores, need 4
+    RESULT runcells_qpd rc=2 PINNING
+CASE 34e PASS rc=2 token=PINNING
+----- case 35e: env -u BOX_LANE bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i2
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 TRAIN 1 name(s): cutest/ACOPP30
+      I-26 RESULT holdout_check rc=0 names=1
+    TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+    HOLD not inside a box-lane hold (BOX_LANE unset)
+    RESULT runcells_qpd rc=2 HOLD
+CASE 35e PASS rc=2 token=HOLD
+  PRECONDITION ok 36a-input: grep -q hs001 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/../holdout/case36a-hs001.tsv
+----- case 36a: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/../holdout/ca
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+      I-26 HOLDOUT hs/hs001 is a HOLDOUT member (HOLDOUT)
+      I-26 RESULT holdout_check rc=2 HOLDOUT names=1
+    HOLDOUT I-26 rc 2 over /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/../holdout/case36a-hs001.tsv
+    RESULT runcells_qpd rc=2 HOLDOUT
+CASE 36a PASS rc=2 token=HOLDOUT
+----- case 3: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary R --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:34Z argv=--leg REHEARSAL-QC --run rq-corpus --binary R --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r3 --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES unknown arm or diagnostic id R (refused: R, R', H0, QPD, PRIMARY, OFF, -R1a..-R1d, QPD-P, QX, B8, QPC*; this blob runs QB and QB+pdiv6)
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 3 PASS rc=2 token=BINARIES
+----- case rqc-out: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_reh
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:34Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/NOPE --box-lane-log /home/ghecht/hvb-data/tm
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    ARGS leg REHEARSAL-QC writes only under $HVB_DATA/tmp, not /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/NOPE
+    RESULT runcells_qpd rc=2 ARGS
+CASE rqc-out PASS rc=2 token=ARGS
+  PRECONDITION ok rqc-out-nothing: [ ! -e /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/NOPE ]
+  PRECONDITION ok h5r-five: [ $(grep -c . /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv) = 5 ]
+----- case h5r-accept: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg H5R --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv --width 3 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rh5a --box-lane-log 
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    TASKS 5 from /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv sha256=63d16d9b0dc815639d79cb40537a9020b49016b9085654da46b33f7bbfa88a07 profiles=PROD-R 
+    WIDTH leg H5R's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE h5r-accept PASS rc=2 token=WIDTH
+----- case h5r-binary: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg H5R --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv --width 3 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rh5b --box-lane-log 
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    TASKS 5 from /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv sha256=63d16d9b0dc815639d79cb40537a9020b49016b9085654da46b33f7bbfa88a07 profiles=PROD-R 
+    WIDTH leg H5R's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE h5r-binary PASS rc=2 token=WIDTH
+----- case h5r-member: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg H5R --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5rx102.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rh5m --box-lane-
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+      I-26 TRAIN 1 name(s): cutest/SAWPATH
+      I-26 RESULT holdout_check rc=0 names=1
+    ENV-PROFILE task SAWPATH__NLP-46__sqp-qn__x102: member x102 is not a member of run h5r (x101)
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE h5r-member PASS rc=2 token=ENV-PROFILE
+----- case h5r-rerun: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg H5R --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv --width 1 --rerun --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rh5r --box-la
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:37Z argv=--leg H5R --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv --width 1 --rerun --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rh5r --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    ARGS leg H5R has no I-21 re-run (--rerun refused: A-6 for LANE-NLP5; H5R: none declared)
+    RESULT runcells_qpd rc=2 ARGS
+CASE h5r-rerun PASS rc=2 token=ARGS
+----- case h5r-wall: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg H5R --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv --width 4 --wall 3600 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rh5w --box
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:38Z argv=--leg H5R --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv --width 4 --wall 3600 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rh5w --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    ARGS wall 3600 s is not a declared wall of leg H5R (300)
+    RESULT runcells_qpd rc=2 ARGS
+CASE h5r-wall PASS rc=2 token=ARGS
+----- case g6-accept: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg G6 --run nlp5 --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 3 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rg6a --box-lane-log /h
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+      I-26 TRAIN 2 name(s): cutest/SAWPATH cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=2
+    TASKS 3 from /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv sha256=7bd13b6f6155eefb67829f161a55500313807b8f41709d0722e27b713877b982 profiles=PROD-R 
+    WIDTH leg G6's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE g6-accept PASS rc=2 token=WIDTH
+----- case g6-full-roster: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg G6 --run nlp5 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv --width 3 --ou
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    TASKS 205 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv sha256=b019620eec407ea551d753b3fbedc06afcd49e031ce9dc8de6b34caba541ff02 profiles=PROD-R 
+    WIDTH leg G6's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE g6-full-roster PASS rc=2 token=WIDTH
+----- case g6-rerun-needs-exclusive: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg G6 --run nlp5 --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 1 --rerun --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+      I-26 TRAIN 2 name(s): cutest/SAWPATH cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=2
+    TASKS 3 from /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv sha256=7bd13b6f6155eefb67829f161a55500313807b8f41709d0722e27b713877b982 profiles=PROD-R 
+    HOLD an I-21 re-run needs the --exclusive hold (BOX_LANE=all), not lane 0
+    RESULT runcells_qpd rc=2 HOLD
+CASE g6-rerun-needs-exclusive PASS rc=2 token=HOLD
+----- case g6-run: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg G6 --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rg6x --box-lane-log /home/
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:42Z argv=--leg G6 --run h5r --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rg6x --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    ARGS leg G6 has only run nlp5 (its NLP5 tasks; the TRAIN/CAP cells are kit rows)
+    RESULT runcells_qpd rc=2 ARGS
+CASE g6-run PASS rc=2 token=ARGS
+----- case g6-lane-roster: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg G6 --run nlp5 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    ENV-PROFILE task line 'BRITGAS__NLP-46__default__H0' is not a line of tools/tasks_nlp5_x.tsv
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE g6-lane-roster PASS rc=2 token=ENV-PROFILE
+----- case g6-pdiv6: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg G6 --run nlp5 --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rg6p --box-lane-l
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:43Z argv=--leg G6 --run nlp5 --binary QB+pdiv6 --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rg6p --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    ARGS run nlp5 of leg G6 runs binary QB, not QB+pdiv6
+    RESULT runcells_qpd rc=2 ARGS
+CASE g6-pdiv6 PASS rc=2 token=ARGS
+----- case lane-accept-i19: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane-i19 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=i19 build_id=41e9bd90f0a03ecf pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record=legs/lbuild/BINARIES-extra.txt:d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    TASKS 5 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv sha256=2fd80878e9e9af08f5f288bfee1d521e6a98c25a8f35dfb9bec81e1c89e75f26 profiles=PROD-R 
+    WIDTH leg LANE-NLP5's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE lane-accept-i19 PASS rc=2 token=WIDTH
+----- case lane-accept-corpus: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/task
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    TASKS 5 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv sha256=2fd80878e9e9af08f5f288bfee1d521e6a98c25a8f35dfb9bec81e1c89e75f26 profiles=PROD-R 
+    WIDTH leg LANE-NLP5's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE lane-accept-corpus PASS rc=2 token=WIDTH
+----- case lane-tasks: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_n
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    TASKS 5 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv sha256=2fd80878e9e9af08f5f288bfee1d521e6a98c25a8f35dfb9bec81e1c89e75f26 profiles=PROD-R 
+    WIDTH leg LANE-NLP5's declared co-run width is 4, not 3
+    RESULT runcells_qpd rc=2 WIDTH
+CASE lane-tasks PASS rc=2 token=WIDTH
+  PRECONDITION ok lane-wrong-mutated: grep -qP '^SAWPATH__NLP-46__default__H0\tSAWPATH\tdefault\t' /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/lane-wrong.tsv
+----- case lane-wrong-label: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane-i19 --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/lane-wrong.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/r
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=i19 build_id=41e9bd90f0a03ecf pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record=legs/lbuild/BINARIES-extra.txt:d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    ENV-PROFILE task line 'SAWPATH__NLP-46__default__H0' is not a line of legs/lane_nlp5/tasks_lane_nlp5_h0.tsv
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE lane-wrong-label PASS rc=2 token=ENV-PROFILE
+----- case lane-rerun: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_n
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:47Z argv=--leg LANE-NLP5 --run lane-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv --width 1 --rerun --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rlr --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    ARGS leg LANE-NLP5 has no I-21 re-run (--rerun refused: A-6 for LANE-NLP5; H5R: none declared)
+    RESULT runcells_qpd rc=2 ARGS
+CASE lane-rerun PASS rc=2 token=ARGS
+----- case lane-run: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.ts
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:47Z argv=--leg LANE-NLP5 --run lane --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rlx --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    ARGS leg LANE-NLP5 has runs lane-i19, lane-corpus, not lane
+    RESULT runcells_qpd rc=2 ARGS
+CASE lane-run PASS rc=2 token=ARGS
+----- case lane-x101: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane-corpus --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/h5r.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rlm --b
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+      I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+      I-26 TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+      I-26 RESULT holdout_check rc=0 names=5
+    ENV-PROFILE task line 'ACOPP118__NLP-46__default__x101' is not a line of legs/lane_nlp5/tasks_lane_nlp5_h0.tsv
+    RESULT runcells_qpd rc=2 ENV-PROFILE
+CASE lane-x101 PASS rc=2 token=ENV-PROFILE
+  PRECONDITION ok no-exec-leg-rows: [ -z "$(find /home/ghecht/hvb-data/tmp/qpd-x-i25/run1 -path '*/rh5*' -o -path '*/rg6*' -o -path '*/rl*' | head -1)" ]
+  PRECONDITION ok 2-i19-mutated: ! cmp -s /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/lbuild/BINARIES-extra.txt /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lbuild/BINARIES-extra.txt
+----- case 2-i19: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-i19 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:49Z argv=--leg REHEARSAL-QC --run rq-i19 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r2i --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES lane binary /home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell hashes to 9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc, record says 0000000000000000000000000000000000000000000000000000000000000000
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 2-i19 PASS rc=2 token=BINARIES
+----- case 29-i19: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-i19 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghech
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:49Z argv=--leg REHEARSAL-QC --run rq-i19 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r29i --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES need exactly one record line for QB in /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/lbuild/BINARIES-extra.txt
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 29-i19 PASS rc=2 token=BINARIES
+----- case 2-corpus-pin: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /h
+    INSTRUMENT legs/runcells_qpd.sh blob eca3acc29b475ecc0fe495ff43050a442db7c27e
+    STAMP host=fedora utc=2026-12-04T01:33:50Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r2cp --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh eca3acc29b475ecc0fe495ff43050a442db7c27e ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES store BINARIES.json sha256 c539d504b04533f10e2508f21ef3b033e4bd418f80be37e0653503a86859f59b != INSTRUMENTS.txt KIT-BINARIES '271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d'
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 2-corpus-pin PASS rc=2 token=BINARIES
+----- case 2-corpus-build: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out 
+    INSTRUMENT legs/runcells_qpd.sh blob eca3acc29b475ecc0fe495ff43050a442db7c27e
+    STAMP host=fedora utc=2026-12-04T01:33:50Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r2cb --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh eca3acc29b475ecc0fe495ff43050a442db7c27e ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES corpus-lane record for QB: ERR BUILD.json lane_sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 != store entry 0000000000000000000000000000000000000000000000000000000000000000
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 2-corpus-build PASS rc=2 token=BINARIES
+----- case 2-corpus-wrong-build: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 
+    INSTRUMENT legs/runcells_qpd.sh blob eca3acc29b475ecc0fe495ff43050a442db7c27e
+    STAMP host=fedora utc=2026-12-04T01:33:51Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r2cw --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh eca3acc29b475ecc0fe495ff43050a442db7c27e ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES store QB build_id fc4defa86710f110 != the corpus-lane build 3eabb21723212e26 (EXEC M-5)
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 2-corpus-wrong-build PASS rc=2 token=BINARIES
+----- case 29-corpus: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home
+    INSTRUMENT legs/runcells_qpd.sh blob eca3acc29b475ecc0fe495ff43050a442db7c27e
+    STAMP host=fedora utc=2026-12-04T01:33:51Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r29c --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh eca3acc29b475ecc0fe495ff43050a442db7c27e ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES corpus-lane record for QB: ERR no entry QB in the store BINARIES.json
+    RESULT runcells_qpd rc=2 BINARIES
+CASE 29-corpus PASS rc=2 token=BINARIES
+----- case roster-blob: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg LANE-NLP5 --run lane-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv --width 4 --out /home/ghe
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:51Z argv=--leg LANE-NLP5 --run lane-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/tasks_lane_nlp5_h0.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/rrb --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg LANE-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg LANE-NLP5
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393
+    BINARIES roster legs/lane_nlp5/tasks_lane_nlp5_h0.tsv blob != declared f0b96a3f856bcd4bbeb990cbdbbdf23723758d49
+    RESULT runcells_qpd rc=2 BINARIES
+CASE roster-blob PASS rc=2 token=BINARIES
+  PRECONDITION ok 14i-differs: ! cmp -s /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh
+----- case 14i: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghech
+    INSTRUMENT legs/runcells_qpd.sh blob c3097b8a7ad80a952564d714962390112da6d8a7
+    STAMP host=fedora utc=2026-12-04T01:33:52Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r14 --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF legs/runcells_qpd.sh blob c3097b8a7ad80a952564d714962390112da6d8a7 != 1c3f8e9106ef42d6c22e84e20153fa52ac19f852, the INSTRUMENTS.txt line for leg REHEARSAL-QC (legs={H5R,G6,LANE-NLP5,REHEARSAL-QC}) (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE 14i PASS rc=2 token=R-SELF
+  PRECONDITION ok 14ii-removed: ! grep -q 'legs/runcells_qpd.sh ' /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/INSTRUMENTS.txt
+----- case 14ii: bash /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/mirror/legs/runcells_qpd.sh --leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghec
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:52Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r14b --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF INSTRUMENTS.txt has no blob line for legs/runcells_qpd.sh (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE 14ii PASS rc=2 token=R-SELF
+----- case 14iii: bash /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runcells_qpd.sh --leg G6-NOPE --run nlp5 --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r14c --box-lane-log /
+    INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+    STAMP host=fedora utc=2026-12-04T01:33:52Z argv=--leg G6-NOPE --run nlp5 --binary QB --tasks /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/g6.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/r14c --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-i25/run1/box-lane.log
+    R-SELF no INSTRUMENTS.txt line for legs/runcells_qpd.sh covers leg G6-NOPE (lines: dee8685fcdb5 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; 2ccf3a1d2f91 legs={REHEARSAL-RSELF}; 1c3f8e9106ef legs={H5R,G6,LANE-NLP5,REHEARSAL-QC}) (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE 14iii PASS rc=2 token=R-SELF
+REHEARSAL I-25x cases=43 fails=0 real_solves=4 (ACOPP30 H0, QB; REHEARSAL-QC) rc=0

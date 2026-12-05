@@ -1,0 +1,344 @@
+Row identity QB (left) vs Q0 (right), round 2026-12-qpd-l0, descriptive, outside the pre-registered decision.
+Loader: hvb.store.load.load_leg of the pinned kit export (KIT-TREE d87a6d8c), read-only.
+Classes: (i) excluded identity/provenance: cell_id, options_label, options_digest (the kit identity reader's own exclusions) and, being a per-arm build/host stamp, everything in the CSV comment headers and journal (not loaded);
+  (ii) excluded wall-clock: wall_s (no counters column is a time);
+  (iii) exact: status, outcome, iterations, factorizations, eval_f, eval_g, eval_jac, eval_hess, plus every counters column not in (iv); pin columns problem_set, problem, set_version, set_digest, split, lane, hessian_provenance, budget_iters, budget_facts, budget_wall_s, traced are checked equal as pairing sanity;
+  (iv) residual-class floats: objective, kkt_stationarity, kkt_primal_eq, kkt_primal_ineq, kkt_complementarity; counters columns eqb_inconsistent_gap, eqb_max_gap, ipm_barr_inf, ipm_econ_inf, ipm_icon_inf, ipm_kkt_inf, sqp_complementarity, sqp_feasibility, sqp_kkt_residual, sqp_stationarity, ssn.ssn_sign_sweep_max (the kit's MEASURE_COLUMNS).
+  Class (iii) is deliberately strict: counters columns holding floats (listed per leg below) are compared byte-exact, as the kit does.
+
+##### LEG EA: QB rows 4284, Q0 rows 4284
+== EA all corpora
+cells paired (key in both arms): 4284; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 0
+  by arm: {}
+reached in both arms (compared): 4284
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 4283
+  differing on class (iii): 1 cells, 17 (cell, column) differences
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | factorizations | 1740 | 1741
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:factorizations | 1740 | 1741
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:dense_factorizations | 1754 | 1755
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solves_ordinary | 7028 | 7030
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solves_detector | 7477 | 7495
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solves_polish | 5388 | 5389
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solve_rhs_ordinary | 13958 | 13960
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solve_rhs_detector | 7477 | 7495
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solve_rhs_polish | 5388 | 5389
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:symbolic_analysis_reuses | 866 | 867
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_test_solves | 5032 | 5050
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_tests | 1507 | 1510
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_dependent | 781 | 784
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_passovers | 95 | 97
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_blocker_terminations | 4 | 5
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_zero_motion_cap_hits | 1 | 0
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_factorizations_total | 1751 | 1752
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 51408; bit-equal: 51408; not bit-equal: 0
+    counters:eqb_inconsistent_gap: 4284/4284 bit-equal
+    counters:eqb_max_gap: 4284/4284 bit-equal
+    counters:sqp_complementarity: 4284/4284 bit-equal
+    counters:sqp_feasibility: 4284/4284 bit-equal
+    counters:sqp_kkt_residual: 4284/4284 bit-equal
+    counters:sqp_stationarity: 4284/4284 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 4284/4284 bit-equal
+    kkt_complementarity: 4284/4284 bit-equal
+    kkt_primal_eq: 4284/4284 bit-equal
+    kkt_primal_ineq: 4284/4284 bit-equal
+    kkt_stationarity: 4284/4284 bit-equal
+    objective: 4284/4284 bit-equal
+  max relative difference: 0 (no class (iv) value differs)
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: ['qpd.band_budget_exhausted', 'qpd.band_closing_passes', 'qpd.band_closing_repicks', 'qpd.band_flag_extra_passes', 'qpd.band_pin_shift_admits', 'qpd.drop_band_repicks', 'qpd.exchange_band_repicks', 'qpd.exchange_leaver_residual_drops', 'qpd.perturb_activations', 'qpd.perturb_resets', 'qpd.perturb_resumes', 'qpd.ratio_band_repicks', 'qpd.ratio_band_ties', 'qpd.repair_order_snaps']
+
+float-valued counters columns seen in EA (info): ['restoration_f_in', 'restoration_f_out', 'restoration_feas_out', 'restoration_h_in', 'restoration_h_out']
+
+== EA corpus CAP-238-01
+cells paired (key in both arms): 1428; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 0
+  by arm: {}
+reached in both arms (compared): 1428
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 1427
+  differing on class (iii): 1 cells, 17 (cell, column) differences
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | factorizations | 1740 | 1741
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:factorizations | 1740 | 1741
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:dense_factorizations | 1754 | 1755
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solves_ordinary | 7028 | 7030
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solves_detector | 7477 | 7495
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solves_polish | 5388 | 5389
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solve_rhs_ordinary | 13958 | 13960
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solve_rhs_detector | 7477 | 7495
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:backend_solve_rhs_polish | 5388 | 5389
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:symbolic_analysis_reuses | 866 | 867
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_test_solves | 5032 | 5050
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_tests | 1507 | 1510
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_dependent | 781 | 784
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_passovers | 95 | 97
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_dep_blocker_terminations | 4 | 5
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_qpsum_zero_motion_cap_hits | 1 | 0
+    DIFF-III CAP-238-01/CAP-238-01/cutest/DEMBO7/hven-sqp/sqp-qn/x4 | counters:harness_factorizations_total | 1751 | 1752
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 17136; bit-equal: 17136; not bit-equal: 0
+    counters:eqb_inconsistent_gap: 1428/1428 bit-equal
+    counters:eqb_max_gap: 1428/1428 bit-equal
+    counters:sqp_complementarity: 1428/1428 bit-equal
+    counters:sqp_feasibility: 1428/1428 bit-equal
+    counters:sqp_kkt_residual: 1428/1428 bit-equal
+    counters:sqp_stationarity: 1428/1428 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 1428/1428 bit-equal
+    kkt_complementarity: 1428/1428 bit-equal
+    kkt_primal_eq: 1428/1428 bit-equal
+    kkt_primal_ineq: 1428/1428 bit-equal
+    kkt_stationarity: 1428/1428 bit-equal
+    objective: 1428/1428 bit-equal
+  max relative difference: 0 (no class (iv) value differs)
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: ['qpd.band_budget_exhausted', 'qpd.band_closing_passes', 'qpd.band_closing_repicks', 'qpd.band_flag_extra_passes', 'qpd.band_pin_shift_admits', 'qpd.drop_band_repicks', 'qpd.exchange_band_repicks', 'qpd.exchange_leaver_residual_drops', 'qpd.perturb_activations', 'qpd.perturb_resets', 'qpd.perturb_resumes', 'qpd.ratio_band_repicks', 'qpd.ratio_band_ties', 'qpd.repair_order_snaps']
+
+== EA corpus CAP-238-1
+cells paired (key in both arms): 1428; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 0
+  by arm: {}
+reached in both arms (compared): 1428
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 1428
+  differing on class (iii): 0 cells, 0 (cell, column) differences
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 17136; bit-equal: 17136; not bit-equal: 0
+    counters:eqb_inconsistent_gap: 1428/1428 bit-equal
+    counters:eqb_max_gap: 1428/1428 bit-equal
+    counters:sqp_complementarity: 1428/1428 bit-equal
+    counters:sqp_feasibility: 1428/1428 bit-equal
+    counters:sqp_kkt_residual: 1428/1428 bit-equal
+    counters:sqp_stationarity: 1428/1428 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 1428/1428 bit-equal
+    kkt_complementarity: 1428/1428 bit-equal
+    kkt_primal_eq: 1428/1428 bit-equal
+    kkt_primal_ineq: 1428/1428 bit-equal
+    kkt_stationarity: 1428/1428 bit-equal
+    objective: 1428/1428 bit-equal
+  max relative difference: 0 (no class (iv) value differs)
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: ['qpd.band_budget_exhausted', 'qpd.band_closing_passes', 'qpd.band_closing_repicks', 'qpd.band_flag_extra_passes', 'qpd.band_pin_shift_admits', 'qpd.drop_band_repicks', 'qpd.exchange_band_repicks', 'qpd.exchange_leaver_residual_drops', 'qpd.perturb_activations', 'qpd.perturb_resets', 'qpd.perturb_resumes', 'qpd.ratio_band_repicks', 'qpd.ratio_band_ties', 'qpd.repair_order_snaps']
+
+== EA corpus TRAIN-238
+cells paired (key in both arms): 1428; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 0
+  by arm: {}
+reached in both arms (compared): 1428
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 1428
+  differing on class (iii): 0 cells, 0 (cell, column) differences
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 17136; bit-equal: 17136; not bit-equal: 0
+    counters:eqb_inconsistent_gap: 1428/1428 bit-equal
+    counters:eqb_max_gap: 1428/1428 bit-equal
+    counters:sqp_complementarity: 1428/1428 bit-equal
+    counters:sqp_feasibility: 1428/1428 bit-equal
+    counters:sqp_kkt_residual: 1428/1428 bit-equal
+    counters:sqp_stationarity: 1428/1428 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 1428/1428 bit-equal
+    kkt_complementarity: 1428/1428 bit-equal
+    kkt_primal_eq: 1428/1428 bit-equal
+    kkt_primal_ineq: 1428/1428 bit-equal
+    kkt_stationarity: 1428/1428 bit-equal
+    objective: 1428/1428 bit-equal
+  max relative difference: 0 (no class (iv) value differs)
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: ['qpd.band_budget_exhausted', 'qpd.band_closing_passes', 'qpd.band_closing_repicks', 'qpd.band_flag_extra_passes', 'qpd.band_pin_shift_admits', 'qpd.drop_band_repicks', 'qpd.exchange_band_repicks', 'qpd.exchange_leaver_residual_drops', 'qpd.perturb_activations', 'qpd.perturb_resets', 'qpd.perturb_resumes', 'qpd.ratio_band_repicks', 'qpd.ratio_band_ties', 'qpd.repair_order_snaps']
+
+--- EA: split by round.toml [exclude] (5 pair keys, spike-touched cells absent from every population a condition reads)
+    paired cells in the exclude list: 18; not in it: 4266
+    cells differing on class (iii): 1; of them in the exclude list: 1
+    walled/not-reached pairs in the exclude list: 0; reached-pairs compared outside the exclude list: 4266
+
+--- EA: Q0-only qpd.* columns, count of reached Q0 rows with value != 0 (and QB: column absent)
+  qpd.band_budget_exhausted: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.band_closing_passes: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.band_closing_repicks: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.band_flag_extra_passes: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.band_pin_shift_admits: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.drop_band_repicks: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.exchange_band_repicks: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.exchange_leaver_residual_drops: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.perturb_activations: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.perturb_resets: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.perturb_resumes: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.ratio_band_repicks: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.ratio_band_ties: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+  qpd.repair_order_snaps: nonzero 0, null 0, of 4284 Q0 rows; present in QB rows: False
+--- EA: rows where the zero-motion cap term could matter; counters present in rows: harness_qpsum_zero_motion_cap_hits, harness_qpsum_zero_motion_exhausted.
+    No column carries pt_repair_rereleases (or rank_repairs / rank_repair_releases) in either arm's rows.
+    QB harness_qpsum_zero_motion_cap_hits: rows nonzero 1 of 4284 reached rows; max 1
+    QB harness_qpsum_zero_motion_exhausted: rows nonzero 225 of 4284 reached rows; max 43
+    Q0 harness_qpsum_zero_motion_cap_hits: rows nonzero 0 of 4284 reached rows; max 0
+    Q0 harness_qpsum_zero_motion_exhausted: rows nonzero 225 of 4284 reached rows; max 43
+
+##### LEG EAN: QB rows 138, Q0 rows 138
+== EAN all corpora
+cells paired (key in both arms): 138; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 33
+  by arm: {'both': 33}
+reached in both arms (compared): 105
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 105
+  differing on class (iii): 0 cells, 0 (cell, column) differences
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 1260; bit-equal: 1260; not bit-equal: 0
+    counters:eqb_inconsistent_gap: 105/105 bit-equal
+    counters:eqb_max_gap: 105/105 bit-equal
+    counters:sqp_complementarity: 105/105 bit-equal
+    counters:sqp_feasibility: 105/105 bit-equal
+    counters:sqp_kkt_residual: 105/105 bit-equal
+    counters:sqp_stationarity: 105/105 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 105/105 bit-equal
+    kkt_complementarity: 105/105 bit-equal
+    kkt_primal_eq: 105/105 bit-equal
+    kkt_primal_ineq: 105/105 bit-equal
+    kkt_stationarity: 105/105 bit-equal
+    objective: 105/105 bit-equal
+  max relative difference: 0 (no class (iv) value differs)
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: ['qpd.band_budget_exhausted', 'qpd.band_closing_passes', 'qpd.band_closing_repicks', 'qpd.band_flag_extra_passes', 'qpd.band_pin_shift_admits', 'qpd.drop_band_repicks', 'qpd.exchange_band_repicks', 'qpd.exchange_leaver_residual_drops', 'qpd.perturb_activations', 'qpd.perturb_resets', 'qpd.perturb_resumes', 'qpd.ratio_band_repicks', 'qpd.ratio_band_ties', 'qpd.repair_order_snaps']
+
+float-valued counters columns seen in EAN (info): ['restoration_f_in', 'restoration_f_out', 'restoration_feas_out', 'restoration_h_in', 'restoration_h_out']
+
+== EAN corpus NLP-46
+cells paired (key in both arms): 138; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 33
+  by arm: {'both': 33}
+reached in both arms (compared): 105
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 105
+  differing on class (iii): 0 cells, 0 (cell, column) differences
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 1260; bit-equal: 1260; not bit-equal: 0
+    counters:eqb_inconsistent_gap: 105/105 bit-equal
+    counters:eqb_max_gap: 105/105 bit-equal
+    counters:sqp_complementarity: 105/105 bit-equal
+    counters:sqp_feasibility: 105/105 bit-equal
+    counters:sqp_kkt_residual: 105/105 bit-equal
+    counters:sqp_stationarity: 105/105 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 105/105 bit-equal
+    kkt_complementarity: 105/105 bit-equal
+    kkt_primal_eq: 105/105 bit-equal
+    kkt_primal_ineq: 105/105 bit-equal
+    kkt_stationarity: 105/105 bit-equal
+    objective: 105/105 bit-equal
+  max relative difference: 0 (no class (iv) value differs)
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: ['qpd.band_budget_exhausted', 'qpd.band_closing_passes', 'qpd.band_closing_repicks', 'qpd.band_flag_extra_passes', 'qpd.band_pin_shift_admits', 'qpd.drop_band_repicks', 'qpd.exchange_band_repicks', 'qpd.exchange_leaver_residual_drops', 'qpd.perturb_activations', 'qpd.perturb_resets', 'qpd.perturb_resumes', 'qpd.ratio_band_repicks', 'qpd.ratio_band_ties', 'qpd.repair_order_snaps']
+
+--- EAN: split by round.toml [exclude] (5 pair keys, spike-touched cells absent from every population a condition reads)
+    paired cells in the exclude list: 6; not in it: 132
+    cells differing on class (iii): 0; of them in the exclude list: 0
+    walled/not-reached pairs in the exclude list: 1; reached-pairs compared outside the exclude list: 100
+
+--- EAN: Q0-only qpd.* columns, count of reached Q0 rows with value != 0 (and QB: column absent)
+  qpd.band_budget_exhausted: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.band_closing_passes: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.band_closing_repicks: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.band_flag_extra_passes: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.band_pin_shift_admits: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.drop_band_repicks: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.exchange_band_repicks: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.exchange_leaver_residual_drops: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.perturb_activations: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.perturb_resets: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.perturb_resumes: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.ratio_band_repicks: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.ratio_band_ties: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+  qpd.repair_order_snaps: nonzero 0, null 0, of 105 Q0 rows; present in QB rows: False
+--- EAN: rows where the zero-motion cap term could matter; counters present in rows: harness_qpsum_zero_motion_cap_hits, harness_qpsum_zero_motion_exhausted.
+    No column carries pt_repair_rereleases (or rank_repairs / rank_repair_releases) in either arm's rows.
+    QB harness_qpsum_zero_motion_cap_hits: rows nonzero 0 of 105 reached rows; max 0
+    QB harness_qpsum_zero_motion_exhausted: rows nonzero 45 of 105 reached rows; max 18
+    Q0 harness_qpsum_zero_motion_cap_hits: rows nonzero 0 of 105 reached rows; max 0
+    Q0 harness_qpsum_zero_motion_exhausted: rows nonzero 45 of 105 reached rows; max 18
+
+##### INSTRUMENT CONTROLS (the script must detect a difference)
+control 1: EAN QB rows vs a copy with 4 cells perturbed in memory: (a) major_iters+1, (b) status altered, (c) objective +1 ulp, (d) counters sqp_kkt_residual set to 1.5e-3
+  perturbed cells: NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/sqp-qn/m0; NLP-46/NLP-46/cutest/ACOPR57/hven-sqp/sqp-qn/m0; NLP-46/NLP-46/cutest/NET3/hven-sqp/default/m0; NLP-46/NLP-46/cutest/SMBANK/hven-sqp/default/x2
+== control 1
+cells paired (key in both arms): 138; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 33
+  by arm: {'both': 33}
+reached in both arms (compared): 105
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 103
+  differing on class (iii): 2 cells, 2 (cell, column) differences
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/sqp-qn/m0 | counters:major_iters | 119 | 120
+    DIFF-III NLP-46/NLP-46/cutest/ACOPR57/hven-sqp/sqp-qn/m0 | status | max_iter | optimal_x
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 1260; bit-equal: 1258; not bit-equal: 2
+    counters:eqb_inconsistent_gap: 105/105 bit-equal
+    counters:eqb_max_gap: 105/105 bit-equal
+    counters:sqp_complementarity: 105/105 bit-equal
+    counters:sqp_feasibility: 105/105 bit-equal
+    counters:sqp_kkt_residual: 104/105 bit-equal
+    counters:sqp_stationarity: 105/105 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 105/105 bit-equal
+    kkt_complementarity: 105/105 bit-equal
+    kkt_primal_eq: 105/105 bit-equal
+    kkt_primal_ineq: 105/105 bit-equal
+    kkt_stationarity: 105/105 bit-equal
+    objective: 104/105 bit-equal
+  worst relative differences (top 20 of 2): rel | abs | cell | column | value_{left} | value_{right}
+    1.000e+00 | 1.500e-03 | NLP-46/NLP-46/cutest/SMBANK/hven-sqp/default/x2 | counters:sqp_kkt_residual | 9.2511487624256252e-10 | 1.5e-3
+    1.589e-16 | 9.313e-10 | NLP-46/NLP-46/cutest/NET3/hven-sqp/default/m0 | objective | 5859393.7023180528 | 5859393.702318054
+  max relative difference: 1.000e+00; max absolute difference: 1.500e-03
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: []
+
+control 2: EAN QB member m0 (member 0) vs QB member x1 (real runs from different start points)
+== control 2
+cells paired (key in both arms): 46; unpaired-left 0, unpaired-right 0
+cells where either arm walled / not reached (not compared): 11
+  by arm: {'both': 10, 'QB@x1': 1}
+reached in both arms (compared): 35
+  exactly equal on class (iii) [status, outcome, iterations, factorizations, eval_*, every counters column except the residual-class ones]: 0
+  differing on class (iii): 35 cells, 2404 (cell, column) differences
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | iterations | 14 | 9
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | factorizations | 34235 | 5393
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | eval_f | 15 | 10
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | eval_g | 15 | 10
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | eval_jac | 14 | 9
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | eval_hess | 13 | 8
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | counters:major_iters | 14 | 9
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | counters:qp_minor_iters | 33922 | 5630
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | counters:factorizations | 34235 | 5393
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | counters:steps_accepted | 12 | 7
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | counters:border_refine_steps | 2120 | 1413
+    DIFF-III NLP-46/NLP-46/cutest/ACOPP118/hven-sqp/default | counters:evals_full | 13 | 8
+  pin-column differences (pairing sanity; must be none): 0
+  class (iv) residual-class values compared: 420; bit-equal: 163; not bit-equal: 257
+    counters:eqb_inconsistent_gap: 35/35 bit-equal
+    counters:eqb_max_gap: 20/35 bit-equal
+    counters:sqp_complementarity: 28/35 bit-equal
+    counters:sqp_feasibility: 4/35 bit-equal
+    counters:sqp_kkt_residual: 0/35 bit-equal
+    counters:sqp_stationarity: 0/35 bit-equal
+    counters:ssn.ssn_sign_sweep_max: 33/35 bit-equal
+    kkt_complementarity: 16/35 bit-equal
+    kkt_primal_eq: 4/35 bit-equal
+    kkt_primal_ineq: 17/35 bit-equal
+    kkt_stationarity: 0/35 bit-equal
+    objective: 6/35 bit-equal
+  worst relative differences (top 20 of 257): rel | abs | cell | column | value_{left} | value_{right}
+    1.000e+00 | 1.373e-22 | NLP-46/NLP-46/cutest/BRITGAS/hven-sqp/default | kkt_primal_ineq | 0 | 1.3728010455417971e-22
+    1.000e+00 | 1.274e-33 | NLP-46/NLP-46/cutest/BRITGAS/hven-sqp/default | kkt_complementarity | 0 | 1.2743948306386511e-33
+    1.000e+00 | 1.030e-16 | NLP-46/NLP-46/cutest/DALLASM/hven-sqp/default | kkt_primal_ineq | 0 | 1.0304953585912492e-16
+    1.000e+00 | 9.008e-24 | NLP-46/NLP-46/cutest/READING6/hven-sqp/default | kkt_complementarity | 0 | 9.007645151346503e-24
+    1.000e+00 | 2.087e-04 | NLP-46/NLP-46/cutest/YORKNET/hven-sqp/default | kkt_complementarity | 0 | 0.000208739530577431
+    1.000e+00 | 1.727e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/sqp-qn | kkt_primal_eq | 1.1102230246251565e-15 | 1.7269913051897368
+    1.000e+00 | 1.727e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/sqp-qn | counters:sqp_feasibility | 1.1102230246251565e-15 | 1.7269913051897368
+    1.000e+00 | 9.000e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/default | kkt_stationarity | 1.8913759447514167e-12 | 8.999999999999984
+    1.000e+00 | 9.000e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/default | counters:sqp_kkt_residual | 1.8913759447514167e-12 | 8.999999999999984
+    1.000e+00 | 9.000e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/default | counters:sqp_stationarity | 1.8913759447514167e-12 | 8.999999999999984
+    1.000e+00 | 2.210e-01 | NLP-46/NLP-46/cutest/READING6/hven-sqp/default | kkt_primal_eq | 4.9513171340720419e-13 | 0.22101408638546086
+    1.000e+00 | 2.210e-01 | NLP-46/NLP-46/cutest/READING6/hven-sqp/default | counters:sqp_feasibility | 4.9513171340720419e-13 | 0.22101408638546086
+    1.000e+00 | 6.614e-03 | NLP-46/NLP-46/cutest/STEENBRG/hven-sqp/sqp-qn | kkt_primal_eq | 9.0949470177292824e-13 | 0.0066144742004777789
+    1.000e+00 | 6.614e-03 | NLP-46/NLP-46/cutest/STEENBRG/hven-sqp/sqp-qn | counters:sqp_feasibility | 9.0949470177292824e-13 | 0.0066144742004777789
+    1.000e+00 | 1.017e-07 | NLP-46/NLP-46/cutest/NET3/hven-sqp/default | counters:ssn.ssn_sign_sweep_max | 3.9308577616521265e-17 | 1.0173065388349722e-07
+    1.000e+00 | 2.041e-24 | NLP-46/NLP-46/cutest/STEENBRE/hven-sqp/default | kkt_complementarity | 2.0409640351652911e-24 | 5.5753111164971624e-32
+    1.000e+00 | 2.192e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/sqp-qn | kkt_stationarity | 3.4086568057034583e-07 | 2.1923941558100122
+    1.000e+00 | 2.192e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/sqp-qn | counters:sqp_kkt_residual | 3.4086568057034583e-07 | 2.1923941558100122
+    1.000e+00 | 2.192e+00 | NLP-46/NLP-46/cutest/READING6/hven-sqp/sqp-qn | counters:sqp_stationarity | 3.4086568057034583e-07 | 2.1923941558100122
+    1.000e+00 | 2.377e-10 | NLP-46/NLP-46/cutest/SAWPATH/hven-sqp/sqp-qn | kkt_primal_eq | 2.6645352591003757e-15 | 2.3772184221115822e-10
+  max relative difference: 1.000e+00; max absolute difference: 1.822e+08
+  columns present only in left arm's counters: []
+  columns present only in right arm's counters: []
+
