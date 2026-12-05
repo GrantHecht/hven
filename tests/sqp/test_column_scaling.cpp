@@ -2384,6 +2384,65 @@ TEST(ColumnScalingWarmChain, AFiredDecisionIsCarriedWithoutAProbe) {
     EXPECT_EQ(SolveStatus::kOptimal, carried.status);
 }
 
+// A CARRIED DECISION IS TAKEN ONLY UNDER THE POLICY THAT PRODUCED IT (the record's
+// provenance: mode, effective threshold, effective factor limit). Anything else re-reads
+// the rule, both reads, at the warm point.
+TEST(ColumnScalingWarmChain, ADecisionIsNotCarriedAcrossAChangeOfPolicy) {
+    PolyFitModel model;
+    const Vec x0 = model.start_point();
+    SqpOptions auto_opts;
+    auto_opts.column_scaling = SqpColumnScaling::kAuto;
+    auto_opts.column_scaling_threshold = kFixtureGate;
+    SqpOptions always_opts;
+    always_opts.column_scaling = SqpColumnScaling::kAlways;
+    const SqpResult cold_auto = SqpSolver{auto_opts}.solve(hven::detail::problem_ref(model), x0);
+    const SqpResult cold_always =
+        SqpSolver{always_opts}.solve(hven::detail::problem_ref(model), x0);
+    ASSERT_TRUE(cold_auto.scaling.columns_active);
+    ASSERT_TRUE(cold_always.scaling.columns_active);
+
+    const auto warm_solve = [&](SqpOptions o, const SqpResult &from, bool keep_factors = true) {
+        o.common.start_level = StartLevel::kWarm;
+        hven::detail::SqpWarmState w = SqpWarmAccess::state(from.sqp_warm_start);
+        if (!keep_factors) {
+            w.column_factors = Vec();
+        }
+        return SqpSolver{o}.solve(hven::detail::problem_ref(model), x0, SqpWarmAccess::wrap(w),
+                                  SolveBudget{});
+    };
+    // The control: the same policy carries (no probe), and costs 2 evals_values less than a
+    // re-read.
+    const SqpResult same = warm_solve(auto_opts, cold_auto);
+    const SqpResult reread = warm_solve(auto_opts, cold_auto, false);
+    EXPECT_EQ(reread.counters.evals_values, same.counters.evals_values + 2);
+
+    // kAlways' decision into a kAuto solve: a different policy, so the rule runs.
+    const SqpResult across = warm_solve(auto_opts, cold_always);
+    EXPECT_EQ(reread.counters.evals_values, across.counters.evals_values);
+
+    // A kAuto decision under a threshold the rule would not fire at: re-read, unscaled.
+    SqpOptions high = auto_opts;
+    high.column_scaling_threshold = 1e12;
+    const SqpResult gated = warm_solve(high, cold_auto);
+    EXPECT_FALSE(gated.scaling.columns_active) << "the new gate is not bypassed by the record";
+
+    // A different factor limit is a different policy too (the factors are the same either way
+    // here, so the re-read's cost is the whole difference).
+    SqpOptions wide = auto_opts;
+    wide.scaling_factor_max = 4096.0;
+    const SqpResult limited = warm_solve(wide, cold_auto);
+    EXPECT_EQ(reread.counters.evals_values, limited.counters.evals_values);
+
+    // A record with no provenance (a hand-built one) is not taken either.
+    hven::detail::SqpWarmState bare = SqpWarmAccess::state(cold_auto.sqp_warm_start);
+    bare.column_policy = hven::detail::ColumnDecisionPolicy{};
+    SqpOptions o = auto_opts;
+    o.common.start_level = StartLevel::kWarm;
+    const SqpResult hand = SqpSolver{o}.solve(hven::detail::problem_ref(model), x0,
+                                              SqpWarmAccess::wrap(bare), SolveBudget{});
+    EXPECT_EQ(reread.counters.evals_values, hand.counters.evals_values);
+}
+
 TEST(ColumnScalingWarmChain, AnUnscaledDecisionIsNotReReadAtTheWarmPoint) {
     BilinearRowModel model;
     const Vec far = (Vec(2) << 0.01, 200.0).finished();

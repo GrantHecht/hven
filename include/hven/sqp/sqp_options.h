@@ -692,6 +692,8 @@ struct SqpOptions {
     /// it, without the rule; so is a decision of "unscaled". Only the native
     /// SqpWarmStart carries it: the WarmStart payload route and interior-point
     /// crossover warm starts re-read the rule.
+    /// A carried decision is taken only under the policy that made it (mode, gate, factor limit):
+    /// under any other the rule and its confirmation read run again at the warm point.
     ///
     /// COST: whenever the rule runs, one Jacobian evaluation at the start point,
     /// counted in `evals_values` as the warm-start probe's is (none on a carried

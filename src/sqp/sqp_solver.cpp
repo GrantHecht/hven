@@ -3535,8 +3535,18 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     // The carried record is also refused when the scaled start point or scaled warm
     // vectors it would produce are not all finite: a warm start degrades to the rule,
     // it never throws.
-    bool use_carried =
-        warm_point && carried_column_factors_usable(warm.column_factors, n, column_factor_limit());
+    // THE POLICY THIS SOLVE WOULD RUN THE RULE UNDER, which a carried decision must match: the
+    // mode, the gate and the factor limit as the rule receives them, the no-data floor. A record
+    // made under any other policy (or under none: a hand-built one) is not taken -- the rule runs,
+    // with its confirmation read -- so a decision never outlives the settings that justified it.
+    detail::ColumnDecisionPolicy policy;
+    policy.mode = static_cast<int>(opts_.column_scaling);
+    policy.threshold =
+        opts_.column_scaling == SqpColumnScaling::kAuto ? opts_.column_scaling_threshold : 1.0;
+    policy.factor_limit = column_factor_limit();
+    policy.no_data_floor = detail::kColumnNoDataFloor;
+    bool use_carried = warm_point && warm.column_policy == policy &&
+                       carried_column_factors_usable(warm.column_factors, n, column_factor_limit());
     if (use_carried) {
         const Vec &f = warm.column_factors;
         use_carried = x0.cwiseQuotient(f).allFinite() && warm.x.cwiseQuotient(f).allFinite() &&
@@ -3643,7 +3653,9 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
             column_report_spread_ = cs.spread;
             out = solve_impl(seam, bridge, x0, warm, budget);
         }
-        detail::SqpWarmAccess::mutable_state(out.sqp_warm_start).column_factors = Vec::Ones(n);
+        detail::SqpWarmState &carried = detail::SqpWarmAccess::mutable_state(out.sqp_warm_start);
+        carried.column_factors = Vec::Ones(n);
+        carried.column_policy = policy;
         return out;
     }
 
@@ -3689,7 +3701,9 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         column_report_max_ = cs.col_max;
         out = solve_impl(scaled_seam, scaled_bridge, scaled_x0, scaled_warm, budget);
     }
-    detail::SqpWarmAccess::mutable_state(out.sqp_warm_start).column_factors = d;
+    detail::SqpWarmState &carried = detail::SqpWarmAccess::mutable_state(out.sqp_warm_start);
+    carried.column_factors = d;
+    carried.column_policy = policy;
     return out;
 }
 
