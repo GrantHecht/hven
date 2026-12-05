@@ -1,0 +1,16 @@
+--- a/lanes/hven/hven_bench_cell.cpp
++++ b/lanes/hven/hven_bench_cell.cpp
+@@ -1975,6 +1975,13 @@
+         std::ofstream dump(options_dump_path, std::ios::binary | std::ios::trunc);
+         hven::dump_options(options, dump);
+     }
++    // QP ORACLE HARNESS (hven tests/qp/oracle_harness/lane-dump.patch): HVEN_QPH_DUMP_DIR=<dir>
++    // turns the library's own QP dump on for this solve (every walk solve, kAll), AFTER the
++    // options dump, so the cell's options file and digest are the unpatched lane's.
++    if (const char *qph = std::getenv("HVEN_QPH_DUMP_DIR"); qph != nullptr && *qph != '\0') {
++        options.advanced.qp_dump_dir = qph;
++        options.advanced.qp_dump_policy = hven::QpDumpPolicy::kAll;
++    }
+     TraceFile trace(trace_path);
+     hven::SqpSolver solver(options);
+     trace.attach(solver);
