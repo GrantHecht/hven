@@ -214,6 +214,27 @@ struct QpOptions {
     /// the ratio test QPD-P re-runs), and the engine resets R1a's note after that re-run.
     bool degeneracy_perturbation = false;
 
+    /// Exact face steps (walk-degen; walk_engine.h, Degeneracy). Every EQP solve of the walk
+    /// converges its mu-free refinement (eqp_solve.h, THE CONVERGED REFINEMENT: the proximal
+    /// target with dual_regularization backed out, primal_regularization kept, no extra
+    /// factorization) instead of taking one step, so the step meets its own working rows to the
+    /// refinement floor rather than to dual_regularization * |lambda|. That footprint is what made
+    /// constraints IMPLIED by the working set (dependent blockers) block with a nonzero rate and
+    /// what let the iterate drift off rows it had met. False is the one-step refinement, converged
+    /// only from a release re-admission on (the shipped walk before walk-degen). Inert when
+    /// dual_regularization is 0.
+    bool converged_refinement = true;
+
+    /// The strict row certificate (walk-degen; walk_engine.h, Degeneracy). kOptimal's row
+    /// contract reads a working inequality row on BOTH sides when its multiplier carries
+    /// stationarity -- lambda_j * max|a_j| above optimality_tol times the stationarity scale, so
+    /// that zeroing it would break the KKT-point test -- because a priced row the point is not on
+    /// is a complementarity error the one-sided reading cannot see. And a contract still past 1x
+    /// once the gray returns are spent REFUSES the certificate (kNumericalError) instead of
+    /// certifying gray; optimal_row_gray_exits counts that exit either way (refused under this
+    /// option, certified without it). False is the one-sided reading and the gray certificate.
+    bool strict_row_certificate = true;
+
     /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
     /// in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on the
     /// walk reads the exported point once more at every kOptimal exit, writes
@@ -242,7 +263,9 @@ struct QpOptions {
 /// max_schur_border_dimension, schur_condition_max, working_set_algebra,
 /// trust_region_radius, independent_working_set, hessian_known_convex,
 /// stationarity_witness_reading; the last two are folded only when set, so a default
-/// value hashes as it did before either field existed)
+/// value hashes as it did before either field existed), and every later field the same way
+/// (the QPD degeneracy switches when set; converged_refinement and strict_row_certificate,
+/// default true, when CLEARED)
 /// -- because a field left out is a hole of exactly the kind above.
 /// Add a field to QpOptions and you add it here; the field-coverage test in
 /// tests/solver/test_options.cpp flips each one alone and requires the hash to

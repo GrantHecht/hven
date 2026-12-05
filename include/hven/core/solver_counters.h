@@ -719,8 +719,10 @@ struct QpCounters {
     // factor. 0 under DensePolicy::kNever; under kAuto, 0 when every analyzed
     // pattern was above the threshold (M8 DN-3).
     Index dense_factorizations = 0;
-    // kOptimal exits whose worst equality or working row residual is still past 1x of
-    // row_tolerance after the polish (gray-zone exits; 0 is the contract).
+    // Would-be kOptimal exits whose worst equality or working row residual is still past 1x of
+    // row_tolerance after the polish and the gray returns (gray-zone exits). Under
+    // QpOptions::strict_row_certificate (the default) such an exit is REFUSED (kNumericalError);
+    // without it, it is certified kOptimal. Counted either way.
     Index optimal_row_gray_exits = 0;
     // THE PLATFORM-SOLVE RESPONSE (M8 sparse-equil-v4; detail/kkt/kkt_factor.h).
     // Retake factorizations of a sparse platform KKT factorization whose refined
@@ -2636,9 +2638,9 @@ struct SqpCounters {
     ///        included. 0 under DensePolicy::kNever; under kAuto, 0 when every
     ///        analyzed pattern was above the threshold. Appended last.
     Index dense_factorizations = 0;
-    /// @brief QpCounters' field summed the same way: walk kOptimal exits whose worst
-    ///        equality or working row residual is past 1x of row_tolerance. Appended
-    ///        last.
+    /// @brief QpCounters' field summed the same way: walk gray-zone exits (worst equality or
+    ///        working row residual past 1x of row_tolerance), refused under
+    ///        QpOptions::strict_row_certificate, certified kOptimal without it. Appended last.
     Index optimal_row_gray_exits = 0;
     /// @brief 1 when a non-empty warm start (payload or native) was ignored because
     ///        `common.start_level` is kCold, as `IpmCounters::payload_ignored`.

@@ -113,6 +113,13 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     if (op.degeneracy_perturbation) {
         qpd += " pt=1";
     }
+    // walk-degen's two default-true switches, each only when CLEARED (absent: true).
+    if (!op.converged_refinement) {
+        qpd += " cr=0";
+    }
+    if (!op.strict_row_certificate) {
+        qpd += " src=0";
+    }
     o += fmt::format("result status={} minors={} facts={} hkc={} maxiter={}{}\n",
                      static_cast<int>(s.status), static_cast<long>(c.minor_iters),
                      static_cast<long>(c.factorizations), op.hessian_known_convex ? 1 : 0,

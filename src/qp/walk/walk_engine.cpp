@@ -140,6 +140,14 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     if (opts.stationarity_witness_reading) {
         fold(7);
     }
+    // walk-degen: two options whose default is true, folded only when CLEARED (tags 8, 9), so the
+    // default options hash as they did before the fields existed.
+    if (!opts.converged_refinement) {
+        fold(8);
+    }
+    if (!opts.strict_row_certificate) {
+        fold(9);
+    }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
     fold(static_cast<std::uint64_t>(static_cast<std::int64_t>(threads)));
@@ -412,8 +420,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                          const QpSolveOverrides &overrides,
                          const std::shared_ptr<const HotState> &hot) const {
     // THE RELEASE RE-ADMISSION's refinement (walk_engine.h, Degeneracy) is per solve: kModel
-    // from here, and back to kModel on every way out of this call, a throw included.
-    eqp_refinement_ = EqpRefinement::kModel;
+    // from here, and back to kModel on every way out of this call, a throw included. EXACT FACE
+    // STEPS (QpOptions::converged_refinement; walk_engine.h, Degeneracy) converge it from the
+    // first pass instead.
+    eqp_refinement_ =
+        opts_.converged_refinement ? EqpRefinement::kConverged : EqpRefinement::kModel;
     struct RefinementReset {
         EqpRefinement &mode;
         ~RefinementReset() { mode = EqpRefinement::kModel; }
@@ -2025,6 +2036,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                            seen, eff_opts);
                             pt_clear(seen);
                             continue;
+                        } else if (gate.row_gray && eff_opts.strict_row_certificate) {
+                            // THE STRICT ROW CERTIFICATE: the gray returns are spent and a row is
+                            // still past 1x of its tolerance -- no certificate (walk_engine.h,
+                            // Degeneracy). Counted as the gray exit it is, NOT as a row-half
+                            // refusal: certificate_row_refusals routes the SQP to elastic mode
+                            // (a structural violation), which a gray row is not.
+                            ++counters.optimal_row_gray_exits;
+                            status = QpStatus::kNumericalError;
                         } else {
                             if (gate.row_gray) {
                                 ++counters.optimal_row_gray_exits;
@@ -3747,6 +3766,14 @@ double QpEngine::worst_row_ratio(const QpProblem &qp, const WorkingSet &ws, cons
                                  const QpOptions &opts) const {
     const double xmag = x.lpNorm<Eigen::Infinity>();
     double worst = 0.0;
+    // The strict reading's floor: optimality_tol times the KKT-point test's stationarity scale
+    // (a multiplier term below it could be zeroed without failing that test). -1: one-sided.
+    double priced_floor = -1.0;
+    if (opts.strict_row_certificate && !ws.active_ineq().empty()) {
+        double stat_scale = 1.0;
+        (void)detail::free_block_stationarity(qp, x, ws, lambda_e, lambda_i, stat_scale);
+        priced_floor = opts.optimality_tol * stat_scale;
+    }
     const auto read = [&](double resid, double b, double norm1, double lambda) {
         const double row_scale = std::max({1.0, std::abs(b), norm1 * xmag});
         const double ratio = std::abs(resid) / std::max(row_tolerance(row_scale, lambda, opts),
@@ -3762,6 +3789,20 @@ double QpEngine::worst_row_ratio(const QpProblem &qp, const WorkingSet &ws, cons
         // it: slack is primal feasible (a zero-multiplier working member sitting well inside its
         // row is no gray-zone row). A NaN stays the worst row.
         const double r = qp.Ai.row(j).dot(x) - qp.bi(j);
+        // THE STRICT ROW CERTIFICATE (QpOptions::strict_row_certificate; walk_engine.h,
+        // Degeneracy): a row whose multiplier carries stationarity is read on both sides -- the
+        // point must be ON a row it prices (complementarity).
+        if (priced_floor >= 0.0 && lambda_i(j) > 0.0) {
+            double amax = 0.0;
+            for (Eigen::SparseMatrix<double, Eigen::RowMajor>::InnerIterator it(qp.Ai, j); it;
+                 ++it) {
+                amax = std::max(amax, std::abs(it.value()));
+            }
+            if (lambda_i(j) * amax > priced_floor) {
+                read(r, qp.bi(j), ai_row_norm1(j), lambda_i(j));
+                continue;
+            }
+        }
         read(std::isnan(r) ? r : std::max(0.0, r), qp.bi(j), ai_row_norm1(j), lambda_i(j));
     }
     return worst;

@@ -36,7 +36,7 @@ infinite_bound v
 opts primal_delta dual_mu feas_tol opt_tol max_iter schur_cap schur_cond_max ws_algebra tr_radius independent threads
 overrides tr_radius primal_delta dual_mu
 warm W seed S hot H k0_reused K
-result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1]
+result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1] [cr=0] [src=0]
 H rows cols nnz        then nnz lines "i j v"
 g n                    then n lines
 Ae rows cols nnz       then nnz lines "i j v"
@@ -63,7 +63,10 @@ x_final n              then n lines
   (`QpOptions::hessian_known_convex`, 0/1) and `maxiter` (the cap again). The QPD switches follow,
   each present only when set (an absent token reads as false): `rk` `degeneracy_repair_key`, `db`
   `degeneracy_drop_band`, `rb` `degeneracy_ratio_band`, `eb` `degeneracy_exchange_band`, `pt`
-  `degeneracy_perturbation`.
+  `degeneracy_perturbation`. Then the two switches whose default is true, each present only when
+  CLEARED (an absent token reads as true): `cr=0` `converged_refinement`, `src=0`
+  `strict_row_certificate`. A dump written before they existed carries neither token, so a replay
+  of it runs under both (the solve it recorded ran under neither).
 - `H` is the stored upper triangle; `Ae`, `Ai` are row-major.
 - `seed_bound_state`: 0 free, 1 at lower, 2 at upper, 3 fixed. `seed_ineq_active`: 0/1 per row.
 

@@ -14,6 +14,8 @@
 //   base   the walk as dumped                 wit  base + stationarity_witness_reading
 //   rk db rb eb pt   base + ONE degeneracy option (repair_key, drop_band, ratio_band,
 //                    exchange_band, perturbation)
+//   off    base with converged_refinement and strict_row_certificate both off (the walk before
+//          walk-degen); cr / src: only that one of the two on
 //   ipqp   detail::IpqpEngine, default IpqpOptions, the trust region folded into the box
 //   ssn    detail::SsnEngine, default SsnOptions, start x = the dump's seed x (or 0) with zero
 //          multipliers, the dump's overrides
@@ -354,6 +356,17 @@ int main(int argc, char **argv) {
                 o = run_walk(d, opts);
             } else if (arm == "pt") {
                 opts.degeneracy_perturbation = true;
+                o = run_walk(d, opts);
+            } else if (arm == "off") {
+                // walk-degen's control arm: exact face steps and the strict row certificate off.
+                opts.converged_refinement = false;
+                opts.strict_row_certificate = false;
+                o = run_walk(d, opts);
+            } else if (arm == "cr") {
+                opts.strict_row_certificate = false;
+                o = run_walk(d, opts);
+            } else if (arm == "src") {
+                opts.converged_refinement = false;
                 o = run_walk(d, opts);
             } else if (arm == "ipqp") {
                 o = run_ipqp(d, opts);

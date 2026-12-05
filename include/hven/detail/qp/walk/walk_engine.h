@@ -846,7 +846,29 @@
 // the dual_mu rung (x1e-2, at most twice) that answered the cycle before QPC, which took mu up to
 // 1.5 decades below the backend's static-pivot floor (PF-1b: 2394 perturbed pivots on the PF1
 // face); dual_regularization_decreases, which counted that rung, is identically 0. Nothing is
-// certified; a walk that never re-admits a released row is untouched, bit for bit.
+// certified; a walk that never re-admits a released row is untouched, bit for bit. Under
+// EXACT FACE STEPS (below, the default) every solve already converges, so this arming is inert.
+//
+// EXACT FACE STEPS (QpOptions::converged_refinement, default on; walk-degen,
+// docs/notes/2026-12-walk-degenerate-faces.md). Every EQP solve takes THE CONVERGED REFINEMENT
+// (eqp_solve.h) from the first pass: the step meets its own working rows to the refinement
+// floor, not to the dual_mu footprint dual_mu * |lambda|. WHY: a constraint IMPLIED by the
+// working set, c_r = A_W' v, has rate c_r'p = v' A_W p along a step, which is exactly 0 for a
+// step in the face and dual_mu * v' lambda for the one-step answer. On the flat (LP-like) faces
+// of degenerate vertices lambda carries the 1/primal_delta of the regularized ray, so that rate
+// is O(1): implied constraints "block" at zero motion, the add site meets them as dependent
+// blockers, and the pass-over / exchange / unlock / rank-repair chain ends the solve
+// (dep_blocker_terminations); the same footprint, accumulated over moving steps, is the drift
+// off rows already met (walk-rows root cause 1). MEASURED (the QP oracle harness, walk-degen
+// note): it is the largest single lever on honest failures of solvable QPs. No factorization is
+// added; nothing is certified by it; the walk's decisions are unchanged in kind.
+// THE STRICT ROW CERTIFICATE (QpOptions::strict_row_certificate, default on; walk-degen). The
+// row contract (worst_row_ratio) reads a working inequality row on BOTH sides when its
+// multiplier carries stationarity (lambda_j max|a_j| > optimality_tol * the KKT-point test's
+// scale): a priced row the point is not on is a complementarity error the one-sided reading
+// could not see. And a contract still past 1x once the gray returns are spent refuses the
+// certificate (kNumericalError, optimal_row_gray_exits) instead of certifying gray. Neither adds
+// a loop: the reading feeds the existing bounded gray return; the refusal is an exit.
 //
 // THE DEAD-END RANK REPAIR (M7 W2 RDV; ws_independence.h, rank_repair). Where the add-site rule
 // would END the solve -- no admissible member and no verified certificate (kRejected) or no

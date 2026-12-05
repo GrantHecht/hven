@@ -126,3 +126,20 @@ target_link_libraries(hven_qp_oracle_replay PRIVATE hven::hven)
 target_compile_options(hven_qp_oracle_replay PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_qp_oracle_replay PRIVATE ${HVEN_TESTS_INCLUDE_ROOT})
 set_property(GLOBAL APPEND PROPERTY HVEN_ORDINARY_TEST_TARGETS hven_qp_oracle_replay)
+
+# The harness's per-minor companion (qp_trace_replay.cpp): the same replay, one arm, built against
+# the HVEN_TESTING library so the walk's read-only trace seam (walk_trace.h) is live. A diagnostic
+# tool: no gtest, no ctest registration. Run by hand under box-lane.
+_hven_testing_library()
+add_executable(hven_qp_trace_replay $<TARGET_OBJECTS:hven_testing_library>
+    oracle_harness/qp_trace_replay.cpp)
+target_compile_definitions(hven_qp_trace_replay PRIVATE
+    $<TARGET_PROPERTY:hven,COMPILE_DEFINITIONS> HVEN_TESTING=1)
+target_include_directories(hven_qp_trace_replay PRIVATE
+    $<TARGET_PROPERTY:hven,INCLUDE_DIRECTORIES> ${HVEN_TESTS_INCLUDE_ROOT})
+target_link_libraries(hven_qp_trace_replay PRIVATE
+    Eigen3::Eigen fmt::fmt-header-only Threads::Threads ${LINK_LIBS})
+if(APPLE)
+    target_link_libraries(hven_qp_trace_replay PRIVATE AccelerateSparse::AccelerateSparse)
+endif()
+target_compile_options(hven_qp_trace_replay PRIVATE ${COMPILE_FLAGS})
