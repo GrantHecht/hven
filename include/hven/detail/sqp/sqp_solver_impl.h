@@ -365,7 +365,8 @@ inline constexpr int kStationarityPolishRefinementSteps = 2;
 /// adopts it only when the engine's convergence test and the guard both pass there.
 /// @return The candidate prices (engine units), or std::nullopt when nothing could be
 ///         proposed: a non-finite or mis-sized input, no free component or no row to move,
-///         a factorization the backend refused, a non-finite
+///         a factorization or solve the backend refused or threw on (any std::exception: the
+///         dense arm's BackendError, a platform session's raw runtime_error), a non-finite
 ///         solve, or an inequality price the solve drove negative.
 /// @param factorizations When non-null, incremented once if the polish reached its
 ///        factorization (the attempt, whether or not the backend accepted it), so the caller

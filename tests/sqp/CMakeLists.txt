@@ -83,5 +83,6 @@ hven_add_seam_executable(hven_sqp_seam_tests
     SOURCES
         seam/test_sqp_equality_basis_seams.cpp
         seam/test_sqp_ladder_seams.cpp
+        seam/test_sqp_polish_solve_seams.cpp
         seam/test_sqp_second_order_seams.cpp
         seam/test_sqp_witness_fold_seams.cpp)

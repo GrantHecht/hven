@@ -1031,6 +1031,14 @@ std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
     K.setFromTriplets(kt.begin(), kt.end());
     K.makeCompressed();
     hven::linear::SymmetricFactor factor(sqp_kkt_options(threads, dense));
+    Vec sres = Vec::Zero(nf);
+    Vec yhat = Vec::Zero(nu);
+    Vec rhs(N);
+    Vec sol(N);
+    // The factorization and every refinement solve sit inside ONE guard: the dense arm throws
+    // BackendError, and the platform sessions can raise a raw std::runtime_error, from a solve as
+    // from a factorize. Whatever the backend does, the polish only PROPOSES; a failure of any kind
+    // is no proposal and the refusal stands -- never an exception out of the solve.
     try {
         factor.analyze(K);
         if (factorizations != nullptr) {
@@ -1039,24 +1047,19 @@ std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
         if (factor.factorize(K).status != hven::linear::FactorizeOutcome::Status::kOk) {
             return std::nullopt;
         }
-    } catch (const BackendError &) {
-        // A symbolic phase the backend refused proposes nothing; the refusal stands.
-        return std::nullopt;
-    }
-    Vec sres = Vec::Zero(nf);
-    Vec yhat = Vec::Zero(nu);
-    Vec rhs(N);
-    Vec sol(N);
-    for (int k = 0; k <= kStationarityPolishRefinementSteps; ++k) {
-        rhs.head(nf) = b - sres - M * yhat;
-        rhs.tail(nu) = -(M.transpose() * sres);
-        // trace: qp.mode silent -- the multiplier polish's least squares, not a QP kernel.
-        factor.solve(rhs, sol);
-        if (!sol.allFinite()) {
-            return std::nullopt;
+        for (int k = 0; k <= kStationarityPolishRefinementSteps; ++k) {
+            rhs.head(nf) = b - sres - M * yhat;
+            rhs.tail(nu) = -(M.transpose() * sres);
+            // trace: qp.mode silent -- the multiplier polish's least squares, not a QP kernel.
+            factor.solve(rhs, sol);
+            if (!sol.allFinite()) {
+                return std::nullopt;
+            }
+            sres += sol.head(nf);
+            yhat += sol.tail(nu);
         }
-        sres += sol.head(nf);
-        yhat += sol.tail(nu);
+    } catch (const std::exception &) {
+        return std::nullopt;
     }
     Vec le = lambda_e;
     Vec li = lambda_i;
