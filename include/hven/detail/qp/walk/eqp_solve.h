@@ -567,9 +567,11 @@ inline Index polish_eqp_core(const KktAssembly &asm_, const Vec &rhs0, const QpO
         return 0;
     }
     const hven::linear::SolveContextScope solve_context(hven::linear::SolveContext::kPolish);
-    Vec reg = Vec::Zero(y.size());
+    // The dual regularization is K's constraint-block diagonal (kkt_assembly.h, THE SCALE-AWARE
+    // DUAL REGULARIZATION); the primal delta is added to it here.
+    Vec reg = constraint_regularization(asm_.K, n_free);
     reg.head(n_free).setConstant(opts.primal_regularization);
-    reg.segment(n_free, n_rows).setConstant(-opts.dual_regularization);
+    (void)n_rows;
     const auto residual_of = [&](const Vec &yy) {
         const Vec Kyy = asm_.K.template selfadjointView<Eigen::Upper>() * yy;
         return Vec((rhs0 - Kyy) + reg.cwiseProduct(yy));
@@ -616,7 +618,8 @@ inline Index polish_eqp_core(const KktAssembly &asm_, const Vec &rhs0, const QpO
 inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                            detail::KktFactor &kkt, const QpOptions &opts,
                            EqpResult *unrefined_out = nullptr,
-                           EqpRefinement refinement = EqpRefinement::kModel) {
+                           EqpRefinement refinement = EqpRefinement::kModel,
+                           bool factor_held = false) {
     qp.validate();
     if (x_k.size() != qp.n()) {
         throw std::invalid_argument(
@@ -670,7 +673,12 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
 
     // A dense factorization the detector flags is refactored shifted;
     // kkt.dense_shifted then gates the one unconditional step below.
-    detail::factorize_checked(kkt, asm_.K, detail::DenseShiftSite{n_free});
+    // `factor_held`: the caller guarantees `kkt` already holds THIS K's factorization (THE ROW
+    // GUARD re-running the pass's own solve with its Krylov refinement): no factorization, and no
+    // platform retake below (a retake is a factorization).
+    if (!factor_held) {
+        detail::factorize_checked(kkt, asm_.K, detail::DenseShiftSite{n_free});
+    }
 
     auto scatter = [&](const Vec &yy) {
         EqpResult res;
@@ -728,8 +736,9 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
     // solved with the same (already-factorized) regularized system. The primal
     // delta stays in the target because it is a term of the model -- see the
     // header's Iterative refinement section.
-    Vec reg = Vec::Zero(dim);
-    reg.segment(n_free, nc).setConstant(-opts.dual_regularization);
+    // The dual regularization is K's constraint-block diagonal, row by row (kkt_assembly.h, THE
+    // SCALE-AWARE DUAL REGULARIZATION).
+    const Vec reg = constraint_regularization(asm_.K, n_free);
 
     const auto residual_of = [&](const Vec &yy) {
         const Vec Kyy = asm_.K.template selfadjointView<Eigen::Upper>() * yy;
@@ -834,7 +843,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
         row_residual = nc > 0 ? detail::nan_sticky_inf_norm(r_reg.segment(n_free, nc)) : 0.0;
         // The answer refined against K, for the platform solve check below (copied
         // only where the check applies).
-        const bool platform_check = detail::platform_solve_check_applies(kkt);
+        const bool platform_check = !factor_held && detail::platform_solve_check_applies(kkt);
         const Vec y_refined = platform_check ? y : Vec();
 
         if (unrefined_out != nullptr) {

@@ -2718,6 +2718,7 @@ class QpEngine {
                              const QpOptions &opts, LandingTol mode) const;
     bool row_guard_resolve(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                            const Vec &ai_row_norm1, const Vec &ae_row_norm1, double ratio_in,
+                           detail::KktFactor &kkt, const EliminatedFace &face,
                            QpCounters &counters, const QpOptions &opts, EqpResult &out) const;
 
     // Is a single row's violation evidence of infeasibility, rather than the

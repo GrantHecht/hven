@@ -74,6 +74,9 @@
 // See tests/qp/test_walk_engine_border.cpp's BorderPinEquivalence for the
 // pin-by-border vs. pin-by-elimination equivalence this relies on.
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <stdexcept>
 #include <vector>
 
@@ -91,6 +94,124 @@ struct KktAssembly {
     std::vector<Index> free_of_full; // free-index -> full-variable-index map, increasing
     Vec rhs_shift;                   // see header comment above; same row layout as K
 };
+
+// --- THE SCALE-AWARE DUAL REGULARIZATION (walk-rows, 2026-12) ---
+//
+// The dual regularization is per constraint row, not one -mu*I: row i carries
+//     mu_i = mu * clamp(s_i / kDualMuRowScale, kDualMuRowFloor, 1)    (s_i < kDualMuRowScale)
+//     mu_i = mu                                                         (otherwise, or s_i = 0)
+// where s_i = sum_j a_ij^2 / (|H_jj| + delta) over the row's FREE columns (all columns in the
+// full assembly; a pin border's row is e_j) is the Jacobi estimate of the row's own Schur-complement
+// scale a_i (H_FF + delta I)^-1 a_i' (exact for a diagonal H).
+//
+// WHY. Per row, the regularized solve resolves the row's constraint to s_i / (s_i + mu_i) and one
+// mu-free refinement step leaves (mu_i / (s_i + mu_i))^2 of it unresolved. With one mu for every
+// row, a row whose own scale s_i sits below mu -- small coefficients on the face, or a large
+// curvature (SPANHYD sqp-qn: H = 8.6e7 I) -- is regularized AS IF IT WERE ABSENT, and the answer
+// lands off it by the full motion (docs/notes/2026-12-walk-row-feasibility.md section 1). Scaling
+// mu by the row's own scale is the same as equilibrating the constraint rows (a_i -> a_i /
+// sqrt(s_i)) and regularizing the equilibrated system with one mu: every row is then resolved to
+// the same RELATIVE accuracy mu / kDualMuRowScale, which is what a unit-scaled row already gets.
+//
+// WHY ONLY DOWNWARD (the clamp at 1). mu_i <= mu keeps every tolerance the walk derives from
+// dual_mu an upper bound on the footprint mu_i |lambda_i| it absorbs (row_tolerance,
+// kInfeasibilityAbsorbTol, the pass-over allowances), and leaves every row already at or above the
+// reference scale exactly as it was. WHY A FLOOR. A row whose estimate is tiny for a reason the
+// Jacobi estimate cannot see (a near-dependent face) keeps a regularization no smaller than
+// kDualMuRowFloor * mu, so the factor's pivots shrink by at most that factor; and a row with no
+// free column at all (s_i = 0: a row the face fully determines) keeps mu, the stabilization it
+// needs. Near-dependence BETWEEN rows is not a row's scale and is not addressed here: that
+// remainder is the walk's Krylov refinement's (eqp_solve.h).
+//
+// THE DUAL REGULARIZATION IS THE CONSTRAINT BLOCK'S DIAGONAL. The constraint-constraint block of
+// every K this file assembles is diagonal and holds exactly -mu_i, so a consumer that backs the
+// dual regularization out (the refinement residuals) reads it off K's diagonal
+// (constraint_regularization below) rather than recomputing it.
+constexpr double kDualMuRowScale = 1.0;
+constexpr double kDualMuRowFloor = 1e-8;
+
+#ifdef HVEN_TESTING
+namespace testing {
+/// walk-rows: the scale-aware dual regularization's arming, per thread (docs/testing.md).
+/// `uniform` set: every row carries the uniform mu again, so a fixture can reproduce the leak the
+/// scale-aware form removes (QpRowGuard.*LeaksWithUniformMu).
+struct DualMuScaleSeam {
+    static inline thread_local bool uniform = false;
+};
+} // namespace testing
+#endif
+
+/// mu_i from mu and the row's scale estimate (see the section above). NaN-safe: a NaN estimate
+/// keeps mu.
+inline double scaled_dual_mu(double mu, double s_est) {
+#ifdef HVEN_TESTING
+    if (testing::DualMuScaleSeam::uniform) {
+        return mu;
+    }
+#endif
+    // SPIKE-ONLY env override (never lands).
+    static const double kappa = [] {
+        const char *e = std::getenv("HVEN_SPIKE_KAPPA");
+        return e ? std::atof(e) : kDualMuRowScale;
+    }();
+    static const double floor_ = [] {
+        const char *e = std::getenv("HVEN_SPIKE_FLOOR");
+        return e ? std::atof(e) : kDualMuRowFloor;
+    }();
+    if (!(kappa > 0.0) || !(mu > 0.0) || !(s_est > 0.0) || !(s_est < kappa)) {
+        return mu;
+    }
+    return mu * std::max(s_est / kappa, floor_);
+}
+
+/// |H_ii| (0 when H stores no diagonal entry for i).
+inline double hessian_diag_abs(const QpProblem &qp, Index i) {
+    for (SpMatRM::InnerIterator it(qp.H, i); it; ++it) {
+        if (it.col() == i) {
+            return std::abs(it.value());
+        }
+    }
+    return 0.0;
+}
+
+/// |diag(H)| as a vector.
+inline Vec hessian_diag_abs(const QpProblem &qp) {
+    Vec d = Vec::Zero(qp.n());
+    for (Index i = 0; i < qp.n(); ++i) {
+        d(i) = hessian_diag_abs(qp, i);
+    }
+    return d;
+}
+
+/// mu_i for a pin border on variable j (its row is e_j).
+inline double pin_dual_mu(const QpProblem &qp, Index j, const QpOptions &opts) {
+    return scaled_dual_mu(opts.dual_regularization,
+                          1.0 / (hessian_diag_abs(qp, j) + opts.primal_regularization));
+}
+
+/// mu_i for inequality row `row` over ALL columns (the full assembly's / a row border's).
+inline double ineq_row_dual_mu(const QpProblem &qp, Index row, const QpOptions &opts) {
+    double s = 0.0;
+    for (SpMatRM::InnerIterator it(qp.Ai, row); it; ++it) {
+        s += it.value() * it.value() / (hessian_diag_abs(qp, it.col()) + opts.primal_regularization);
+    }
+    return scaled_dual_mu(opts.dual_regularization, s);
+}
+
+/// The dual regularization K carries, as the vector reg with reg(k) = K(k, k) on the constraint
+/// rows k >= var_count and 0 on the variable rows: K0 = K - diag(reg) backs it out.
+inline Vec constraint_regularization(const SpMatRM &K, Index var_count) {
+    Vec reg = Vec::Zero(K.rows());
+    for (Index k = var_count; k < K.rows(); ++k) {
+        for (SpMatRM::InnerIterator it(K, k); it; ++it) {
+            if (it.col() == k) {
+                reg(k) = it.value();
+                break;
+            }
+        }
+    }
+    return reg;
+}
 
 // Shared triplet-build core for assemble_kkt (eliminate_bounds = true) and
 // assemble_kkt_full (eliminate_bounds = false). When eliminate_bounds is
@@ -220,38 +341,52 @@ inline KktAssembly assemble_kkt_core(const QpProblem &qp, const WorkingSet &ws,
     for (Index k = 0; k < n_free; ++k) {
         trips.emplace_back(k, k, opts.primal_regularization);
     }
+    // THE SCALE-AWARE DUAL REGULARIZATION (section above): each row's estimate over its FREE
+    // columns, accumulated with the row's own entries below.
+    const Vec h_diag = opts.dual_regularization > 0.0 ? hessian_diag_abs(qp) : Vec();
+    const auto col_weight = [&](Index j) { return 1.0 / (h_diag(j) + opts.primal_regularization); };
 
     // Equality rows: Ae_F^T into K's top-right block; fixed columns into
     // rhs_shift's equality rows; -mu*I on the equality diagonal.
     for (Index r = 0; r < me; ++r) {
+        double s_est = 0.0;
         for (SpMatRM::InnerIterator it(qp.Ae, r); it; ++it) {
             const Index j = it.col();
             const double val = it.value();
             const Index fj = full_to_free[static_cast<std::size_t>(j)];
             if (fj >= 0) {
                 trips.emplace_back(fj, eq_off + r, val);
+                if (opts.dual_regularization > 0.0) {
+                    s_est += val * val * col_weight(j);
+                }
             } else {
                 rhs_shift(eq_off + r) += val * x_fixed(j);
             }
         }
-        trips.emplace_back(eq_off + r, eq_off + r, -opts.dual_regularization);
+        trips.emplace_back(eq_off + r, eq_off + r,
+                           -scaled_dual_mu(opts.dual_regularization, s_est));
     }
 
     // Working-inequality rows: same pattern as equality rows, over ws's
     // active rows in sorted order.
     for (Index k = 0; k < n_working; ++k) {
         const Index row = aw[static_cast<std::size_t>(k)];
+        double s_est = 0.0;
         for (SpMatRM::InnerIterator it(qp.Ai, row); it; ++it) {
             const Index j = it.col();
             const double val = it.value();
             const Index fj = full_to_free[static_cast<std::size_t>(j)];
             if (fj >= 0) {
                 trips.emplace_back(fj, ineq_off + k, val);
+                if (opts.dual_regularization > 0.0) {
+                    s_est += val * val * col_weight(j);
+                }
             } else {
                 rhs_shift(ineq_off + k) += val * x_fixed(j);
             }
         }
-        trips.emplace_back(ineq_off + k, ineq_off + k, -opts.dual_regularization);
+        trips.emplace_back(ineq_off + k, ineq_off + k,
+                           -scaled_dual_mu(opts.dual_regularization, s_est));
     }
 
     SpMatRM K(dim, dim);

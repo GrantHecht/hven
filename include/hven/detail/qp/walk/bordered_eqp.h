@@ -118,11 +118,15 @@ namespace hven::detail {
 // step's 1/delta, and fix round 1's unregularized polish recovered them (kOptimal
 // in 2 minors at 9.7e-15, parity with the eliminated path). The delta-free form is
 // kept because it is what the model says, not because it moved a row.
-inline Vec bordered_regularization(Index n0, Index var_count, const std::vector<double> &border_d,
-                                   const QpOptions &opts) {
+//
+// K0's ROWS CARRY THEIR OWN mu_i (kkt_assembly.h, THE SCALE-AWARE DUAL REGULARIZATION): the K0
+// part is read off K0's constraint-block diagonal, which holds exactly -mu_i.
+inline Vec bordered_regularization(const SpMatRM &K0, Index var_count,
+                                   const std::vector<double> &border_d) {
+    const Index n0 = K0.rows();
     const Index m = static_cast<Index>(border_d.size());
     Vec reg = Vec::Zero(n0 + m);
-    reg.segment(var_count, n0 - var_count).setConstant(-opts.dual_regularization);
+    reg.head(n0) = constraint_regularization(K0, var_count);
     for (Index i = 0; i < m; ++i) {
         reg(n0 + i) = border_d[static_cast<std::size_t>(i)];
     }
@@ -167,7 +171,7 @@ inline Vec bordered_regularized_residual(const SpMatRM &K0, Index var_count,
 inline Vec bordered_residual(const SpMatRM &K0, Index var_count, const std::vector<Vec> &border_v,
                              const std::vector<double> &border_d, const Vec &rhs, const Vec &sol,
                              const QpOptions &opts) {
-    const Vec reg = bordered_regularization(K0.rows(), var_count, border_d, opts);
+    const Vec reg = bordered_regularization(K0, var_count, border_d);
     return Vec(bordered_regularized_residual(K0, var_count, border_v, border_d, rhs, sol) +
                reg.cwiseProduct(sol));
 }
@@ -309,7 +313,8 @@ inline Vec refine_bordered_solve_iterated(
     const std::vector<double> &border_d, const SchurComplement &schur, const Vec &rhs,
     const Vec &sol, const QpOptions &opts, Index *steps_out = nullptr,
     const BorderedResolution *resolution = nullptr, BorderedRefineOutcome *outcome = nullptr,
-    bool shifted_k0 = false, EqpRefinement refinement = EqpRefinement::kModel) {
+    bool shifted_k0 = false, EqpRefinement refinement = EqpRefinement::kModel,
+    Index *krylov_iters_out = nullptr) {
     const hven::linear::SolveContextScope solve_context(hven::linear::SolveContext::kBorderRefine);
     const auto residual_of = [&](const Vec &s) {
         return bordered_residual(K0, var_count, border_v, border_d, rhs, s, opts);
@@ -342,9 +347,52 @@ inline Vec refine_bordered_solve_iterated(
             *steps_out = steps;
         }
         if (outcome != nullptr) {
-            const Vec reg = bordered_regularization(K0.rows(), var_count, border_d, opts);
+            const Vec reg = bordered_regularization(K0, var_count, border_d);
             const double footprint = detail::nan_sticky_inf_norm(reg.cwiseProduct(best));
             outcome->target_met = !(detail::nan_sticky_inf_norm(res) > std::max(footprint, floor));
+        }
+        return best;
+    }
+    // THE ROW GUARD's Krylov refinement (eqp_solve.h's header section), the border twin: restarted
+    // GMRES on the bordered PROXIMAL system, right-preconditioned by the live stack (schur.solve,
+    // no factorization) and left-scaled by the bordered system's row equilibration.
+    if (refinement == EqpRefinement::kRowGuard && opts.dual_regularization > 0.0 && !shifted_k0) {
+        const Index n0 = K0.rows();
+        const Index m = static_cast<Index>(border_v.size());
+        const Vec reg = bordered_regularization(K0, var_count, border_d);
+        Vec scale = Vec::Ones(n0 + m);
+        for (Index k = 0; k < K0.outerSize(); ++k) {
+            for (SpMatRM::InnerIterator it(K0, k); it; ++it) {
+                const double a = std::abs(it.value());
+                scale(it.row()) = std::max(scale(it.row()), a);
+                scale(it.col()) = std::max(scale(it.col()), a);
+            }
+        }
+        for (Index i = 0; i < m; ++i) {
+            const Vec &v = border_v[static_cast<std::size_t>(i)];
+            const double vmax = v.size() > 0 ? v.cwiseAbs().maxCoeff() : 0.0;
+            scale.head(n0) = scale.head(n0).cwiseMax(v.cwiseAbs());
+            scale(n0 + i) = std::max({scale(n0 + i), vmax,
+                                      std::abs(border_d[static_cast<std::size_t>(i)])});
+        }
+        scale = scale.cwiseInverse();
+        const Vec zero_rhs = Vec::Zero(n0 + m);
+        const auto apply_k0 = [&](const Vec &v) {
+            // The bordered matrix times v is -(0 - K_b v); the dual regularization backed out.
+            return Vec(-bordered_regularized_residual(K0, var_count, border_v, border_d, zero_rhs,
+                                                      v) -
+                       reg.cwiseProduct(v));
+        };
+        Vec res = residual_of(best);
+        if (krylov_iters_out != nullptr) {
+            *krylov_iters_out += gmres_refine(
+                best, res, scale,
+                detail::kBorderRefineRelFloor * std::max(1.0, scale.cwiseProduct(rhs).norm()),
+                detail::kRowGuardKrylovIters, detail::kRowGuardKrylovCycles,
+                [&](const Vec &r) { return schur.solve(r); }, apply_k0, residual_of);
+        }
+        if (steps_out != nullptr) {
+            *steps_out = steps;
         }
         return best;
     }
@@ -391,7 +439,7 @@ inline Vec refine_bordered_solve_iterated(
         return p - last_correction > tol || p + last_correction <= tol;
     };
 
-    const Vec reg = bordered_regularization(K0.rows(), var_count, border_d, opts);
+    const Vec reg = bordered_regularization(K0, var_count, border_d);
     const double rel_floor =
         detail::kBorderRefineRelFloor * std::max(1.0, detail::nan_sticky_inf_norm(rhs));
 
@@ -485,7 +533,7 @@ inline Index polish_bordered_unregularized(const SpMatRM &K0, Index var_count,
     rhs0.head(var_count) -= opts.primal_regularization * x_k.head(var_count);
     // Everything bordered_regularization reports, PLUS the primal delta on the
     // variable rows -- K0 carries it there and here it IS an error to back out.
-    Vec reg = bordered_regularization(n0, var_count, border_d, opts);
+    Vec reg = bordered_regularization(K0, var_count, border_d);
     reg.head(var_count).array() += opts.primal_regularization;
     const auto residual_of = [&](const Vec &ss) {
         return Vec(bordered_regularized_residual(K0, var_count, border_v, border_d, rhs0, ss) +
@@ -577,7 +625,9 @@ inline BorderedSystem build_bordered_system(const QpProblem &qp, const KktAssemb
         switch (e.kind) {
         case BorderLedgerEntry::Kind::kVarPin:
             sys.border_v.push_back(BorderOps::pin_variable(e.target, n0));
-            sys.border_d.push_back(-opts.dual_regularization);
+            // The diagonal the walk bordered with (kkt_assembly.h, THE SCALE-AWARE DUAL
+            // REGULARIZATION): one rule, so the two always agree.
+            sys.border_d.push_back(-pin_dual_mu(qp, e.target, opts));
             sys.rhs(n0 + b) =
                 pinned_value(qp, bound_state[static_cast<std::size_t>(e.target)], e.target);
             break;
@@ -589,7 +639,7 @@ inline BorderedSystem build_bordered_system(const QpProblem &qp, const KktAssemb
             break;
         case BorderLedgerEntry::Kind::kIneqRow:
             sys.border_v.push_back(BorderOps::add_ineq_row(qp, e.target, n0));
-            sys.border_d.push_back(-opts.dual_regularization);
+            sys.border_d.push_back(-ineq_row_dual_mu(qp, e.target, opts));
             sys.rhs(n0 + b) = qp.bi(e.target);
             break;
         }
@@ -778,10 +828,11 @@ inline EqpResult solve_bordered_eqp(const QpProblem &qp, const KktAssembly &k0,
     BorderedRefineOutcome outcome;
     const bool certify = opts.independent_working_set && iterate_meets_equality_rows(qp, x_k, opts);
     resolution.certify = certify;
+    Index krylov_iters = 0;
     sol = refine_bordered_solve_iterated(
         k0.K, n, sys.border_v, sys.border_d, schur, sys.rhs, sol, opts, &refine_steps,
         opts.independent_working_set ? &resolution : nullptr, certify ? &outcome : nullptr,
-        k0_shift_scale != nullptr, refinement);
+        k0_shift_scale != nullptr, refinement, &krylov_iters);
     // THE PLATFORM SOLVE CHECK (detail/kkt/kkt_factor.h), the bordered twin of
     // solve_eqp's: the answer refined against the bordered K (the residual loop's,
     // or at dual_mu = 0 the refinement's), judged on the bordered system in K0's
@@ -806,6 +857,7 @@ inline EqpResult solve_bordered_eqp(const QpProblem &qp, const KktAssembly &k0,
     EqpResult res;
     res.polish_steps = polish_kept;
     res.refine_steps = refine_steps;
+    res.krylov_iters = krylov_iters;
     res.border_uncertified = !outcome.target_met;
     res.platform_retake = platform_retake;
     res.row_residual = row_residual;

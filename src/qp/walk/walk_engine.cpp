@@ -1384,8 +1384,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     landing_row_ratio(qp, ws, x, EqpResult{x, eqp.lambda_e, eqp.lambda_w},
                                       ai_row_norm1, ae_row_norm1, eff_opts,
                                       LandingTol::kContract) <= 1.0;
-                if (row_guard_resolve(qp, ws, x, ai_row_norm1, ae_row_norm1, ratio_abs, counters,
-                                      eff_opts, guarded) &&
+                static const bool spike_noguard = std::getenv("HVEN_SPIKE_NOGUARD") != nullptr;
+                if (spike_noguard) {
+                    ++counters.row_guard_solves; // SPIKE: the meter only
+                }
+                if (!spike_noguard &&
+                    row_guard_resolve(qp, ws, x, ai_row_norm1, ae_row_norm1, ratio_abs, kkt, face,
+                                      counters, eff_opts, guarded) &&
                     (incoming_on_face ||
                      landing_point_feasible(qp, ws, guarded.x, ai_row_norm1, lambda_i, eff_opts))) {
                     ++counters.row_guard_adoptions;
@@ -2908,7 +2913,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // the blocker's own structural band (walk-rows): a pass-over may not leave a
                     // violation the classification reads as structural (section 5's bound and
                     // row refusals), which would make the preference a certain failed exit.
+                    static const bool spike_nocap = std::getenv("HVEN_SPIKE_NOCAP") != nullptr;
                     const double allow =
+                        passed_allow[q] >= 0.0 && spike_nocap ? passed_allow[q] :
                         passed_allow[q] >= 0.0
                             ? std::min(passed_allow[q],
                                        std::max(eff_opts.feasibility_tol * po.scale,
@@ -4209,28 +4216,35 @@ double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, co
 
 bool QpEngine::row_guard_resolve(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                                  const Vec &ai_row_norm1, const Vec &ae_row_norm1,
-                                 double ratio_in, QpCounters &counters, const QpOptions &opts,
-                                 EqpResult &out) const {
+                                 double ratio_in, detail::KktFactor &kkt,
+                                 const EliminatedFace &face, QpCounters &counters,
+                                 const QpOptions &opts, EqpResult &out) const {
+    // THE PASS'S OWN SOLVE, re-run on the factorization it already holds with THE ROW GUARD's
+    // Krylov refinement in place of the accuracy stop: the eliminated path's `kkt` when this pass
+    // factorized this face there (`face`), else the live border stack. No factorization: a
+    // factor that is not held (or holds dense shifted numerics, whose answer is gated on its own
+    // backward error) re-solves nothing.
+    BorderState *border = border_.get();
+    const bool eliminated = face.holds(ws, kkt);
+    const bool bordered = !face.factorized && border != nullptr && border->schur.has_value() &&
+                          !border->schur->needs_refactorization() && !border->kkt.dense_shifted;
+    if ((!eliminated && !bordered) || (eliminated && kkt.dense_shifted)) {
+        return false;
+    }
     ++counters.row_guard_solves;
-    // The local solve takes THE ROW GUARD's refinement; the walk's own mode is restored on every
-    // exit, a throw included.
-    struct RefinementScope {
-        EqpRefinement &mode;
-        EqpRefinement saved;
-        ~RefinementScope() { mode = saved; }
-    } scope{eqp_refinement_, eqp_refinement_};
-    eqp_refinement_ = EqpRefinement::kRowGuard;
-    detail::KktFactor local(threads_, dense_policy_);
-    EliminatedFace local_face;
-    detail::InertiaVerdict v = detail::InertiaVerdict::kWrong;
     EqpResult r;
     try {
-        r = eliminated_candidate(qp, ws, x_k, local, local_face, counters, v, opts);
+        r = eliminated ? solve_eqp(qp, ws, x_k, kkt, opts, nullptr, EqpRefinement::kRowGuard,
+                                   /*factor_held=*/true)
+                       : solve_bordered_eqp(qp, border->k0, border->k0_rows, *border->schur,
+                                            border->ledger, ws, x_k, opts, nullptr,
+                                            EqpRefinement::kRowGuard);
     } catch (const std::runtime_error &) {
         return false; // no re-solve: the pass keeps its own answer
     }
     counters.row_guard_krylov_iters += r.krylov_iters;
-    if (v != detail::InertiaVerdict::kOk || r.residual_refused || !r.x.allFinite() ||
+    if (r.residual_refused || r.border_uncertified ||
+        r.platform_retake != detail::PlatformRetake::kNone || !r.x.allFinite() ||
         !r.lambda_e.allFinite() || !r.lambda_w.allFinite() ||
         !(landing_row_ratio(qp, ws, x_k, r, ai_row_norm1, ae_row_norm1, opts,
                             LandingTol::kContract) <= 1.0) ||
@@ -4426,8 +4440,7 @@ bool QpEngine::refine_eliminated_face_for_verdict(const QpProblem &qp, const Wor
 
     // The DUAL regularization only: the primal delta is the proximal term of the
     // model on this path too (eqp_solve.h's Iterative refinement section).
-    Vec reg = Vec::Zero(dim);
-    reg.segment(n_free, me + n_working).setConstant(-opts.dual_regularization);
+    const Vec reg = detail::constraint_regularization(assembly.K, n_free);
     const auto residual_of = [&](const Vec &yy) {
         const Vec Kyy = assembly.K.template selfadjointView<Eigen::Upper>() * yy;
         return Vec((rhs - Kyy) + reg.cwiseProduct(yy));
@@ -6915,7 +6928,8 @@ void QpEngine::sync_borders(const QpProblem &qp, const WorkingSet &ws, BorderSta
             // mutation. (The add_border side is closed in
             // schur_complement.h: a throwing add leaves the stack as it was.)
             ledger.reserve(ledger.size() + 1);
-            border.schur->add_border(BorderOps::pin_variable(i, n0), -opts.dual_regularization);
+            border.schur->add_border(BorderOps::pin_variable(i, n0),
+                                     -detail::pin_dual_mu(qp, i, opts));
             ledger.push_back({BorderLedgerEntry::Kind::kVarPin, i});
             ++counters.schur_updates;
         }
@@ -6937,7 +6951,7 @@ void QpEngine::sync_borders(const QpProblem &qp, const WorkingSet &ws, BorderSta
             }
             ledger.reserve(ledger.size() + 1); // see the pin loop above
             border.schur->add_border(BorderOps::add_ineq_row(qp, row, n0),
-                                     -opts.dual_regularization);
+                                     -detail::ineq_row_dual_mu(qp, row, opts));
             ledger.push_back({BorderLedgerEntry::Kind::kIneqRow, row});
             ++counters.schur_updates;
         }
