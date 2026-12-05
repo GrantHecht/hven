@@ -2839,23 +2839,14 @@ struct SqpCounters {
     Index restoration_second_order_limit_stops = 0;
     Index restoration_second_order_factorizations = 0;
     Index restoration_second_order_jacobian_evals = 0;
-    /// @brief THE MULTIPLIER POLISH (stat-guard, 2026-12): least-squares re-estimates of the
-    ///        row prices at a column-scaled iterate the caller-unit stationarity guard refused
-    ///        (detail::polish_stationarity_multipliers; one factorization each, not in
-    ///        `factorizations`), and how many of them were ADOPTED: re-measured from scratch,
-    ///        passed the convergence test and the guard, and ended the solve kOptimal at the
-    ///        same x with the polished prices. 0 on a solve that ran unscaled. Appended last
-    ///        among the direct fields; not folded (the restoration sub-solve runs unscaled).
-    Index stationarity_polishes = 0;
-    Index stationarity_polish_adoptions = 0;
-
     /// M8 QPD: the fourteen QPD counters (QpCounters' fields of the same names) summed over every
     /// QP solve this SQP solve performs -- primary, retry, SOC, elastic rungs, restoration -- by
     /// `detail::accumulate_qpd_counters`. A fourth nested aggregate, serialized through its own
     /// table (HVEN_QPD_COUNTERS_FIELDS). Zero wherever the QPD options are off.
     ///
     /// DECLARED after the direct fields, so every field offset this struct already had (the eight
-    /// `restoration_second_order_*` included) is unmoved. Only `witness` (M8 QPC-S) follows it.
+    /// `restoration_second_order_*` included) is unmoved. Only `witness` (M8 QPC-S) and the two
+    /// stat-guard direct fields declared after it follow.
     QpdCounters qpd;
 
     /// M8 QPC-S: the stationarity-witness reading's counters, QpCounters::witness summed over every
@@ -2863,8 +2854,30 @@ struct SqpCounters {
     /// `certificate_gate_refusals`. Another nested aggregate, serialized through its own table
     /// (HVEN_WITNESS_COUNTERS_FIELDS). Zero unless `QpOptions::stationarity_witness_reading`.
     ///
-    /// DECLARED LAST, after `qpd`, so every field offset this struct already had is unmoved.
+    /// DECLARED after `qpd`, so every field offset this struct already had is unmoved. Only the
+    /// two stat-guard direct fields (`stationarity_polishes`, `stationarity_polish_adoptions`)
+    /// follow it.
     StationarityWitnessCounters witness;
+
+    /// @brief THE MULTIPLIER POLISH (stat-guard, 2026-12): `stationarity_polishes` counts the
+    ///        least-squares re-estimates of the row prices that the solve ENTERED at a
+    ///        column-scaled iterate the caller-unit stationarity guard refused
+    ///        (detail::polish_stationarity_multipliers). One that reaches its factorization
+    ///        charges exactly one to `factorizations` (the deterministic work accounting
+    ///        `max_factorizations` reads); one that returns first (no free component, no row to
+    ///        move, a non-finite input) charges none, so the counter is not a factorization
+    ///        count. A polish is not entered at or over the `max_factorizations` ceiling.
+    ///        `stationarity_polish_adoptions` counts those ADOPTED: re-measured from scratch,
+    ///        passed the convergence test and the guard, and ended the solve kOptimal at the
+    ///        same x with the polished prices. 0 on a solve that ran unscaled.
+    ///
+    ///        DECLARED LAST, after `witness`, so every field offset this struct already had
+    ///        (`qpd` and `witness` included) is unmoved. They are still direct fields: the
+    ///        table HVEN_SQP_COUNTERS_FIELDS lists them last among the direct entries, which is
+    ///        where the JSON puts them (direct fields, then the nested groups). Not folded (the
+    ///        restoration sub-solve runs unscaled).
+    Index stationarity_polishes = 0;
+    Index stationarity_polish_adoptions = 0;
 };
 
 #define HVEN_SQP_COUNTERS_FIELDS(X)                                                                \

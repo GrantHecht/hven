@@ -455,8 +455,11 @@ one of those four therefore cannot silently miss the trace.
   relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|)
   (componentwise since 2026-12; before, the absolute bound <= 1, IPOPT's unscaled
   `dual_inf_tol`). A point it refuses is first offered a least-squares re-estimate
-  of its prices at the same x: **`stationarity_polishes`** counts those (one
-  factorization each, not in `factorizations`), **`stationarity_polish_adoptions`**
+  of its prices at the same x: **`stationarity_polishes`** counts those
+  entered (each that reaches its factorization is charged ONE in `factorizations`,
+  the accounting `max_factorizations` reads, and a polish is not entered at or over
+  that ceiling; one that returns before factorizing charges none),
+  **`stationarity_polish_adoptions`**
   those adopted (both tests pass at the new prices; the solve then ends kOptimal
   there and the refusal is NOT counted). A window of 10 refused
   majors that each left x unchanged to rounding level (componentwise
@@ -464,8 +467,10 @@ one of those four therefore cannot silently miss the trace.
   not fall by 10% ends the solve kStalled, `stop_reason`
   `caller_stationarity_stalled` (kAcceptable when every caller-unit component
   passes at `acceptable_stationarity_tol`); an iterate still moving, or the entry
-  of an elastic/restoration phase, restarts the window. Both counters appended last
-  (2026-12, stat-guard), not folded.
+  of an elastic/restoration phase, restarts the window. Both counters are declared
+  after the nested `witness` group (2026-12, stat-guard), so `qpd` and `witness`
+  keep their offsets; they stay last among the direct fields in the table and the
+  JSON. Not folded.
 
   **`restoration_curvature_switches` COUNTS THE PHASE'S CURVATURE RESTARTS** (M7
   W2 RST, appended last after `scaled_convergence_refusals`). Under

@@ -984,7 +984,7 @@ group; `SqpOptions::hessian_mode`).
 | `restoration_second_order_limit_stops` | integer | `SqpCounters::restoration_second_order_limit_stops` | checks that hit a work, time or stop limit: that limit's exit, no verdict |
 | `restoration_second_order_factorizations` | integer | `SqpCounters::restoration_second_order_factorizations` | the check's LAPACK decompositions and hven::linear factorizations (a breakdown: every one is also in `factorizations`) |
 | `restoration_second_order_jacobian_evals` | integer | `SqpCounters::restoration_second_order_jacobian_evals` | the check's Jacobian-only evaluations (directional differences), attempted |
-| `stationarity_polishes` | integer | `SqpCounters::stationarity_polishes` | least-squares re-estimates of the row prices at a column-scaled point the caller-unit stationarity guard refused (2026-12, stat-guard); one factorization each, not in `factorizations` |
+| `stationarity_polishes` | integer | `SqpCounters::stationarity_polishes` | least-squares re-estimates of the row prices at a column-scaled point the caller-unit stationarity guard refused (2026-12, stat-guard), entered at or under the `max_factorizations` ceiling; each that reaches its factorization is charged one in `factorizations` |
 | `stationarity_polish_adoptions` | integer | `SqpCounters::stationarity_polish_adoptions` | of those, the ones adopted: the convergence test and the guard both passed at the new prices and the solve ended kOptimal there |
 
 LAST in the table and last in the struct, after `restoration_reduction_resumes`, so
