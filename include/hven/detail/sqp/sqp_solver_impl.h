@@ -375,13 +375,58 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
 
 /// @brief THE REFUSAL STALL WINDOW: a column-scaled solve whose convergence the caller-unit
 ///        guard has refused for this many consecutive majors, with neither the guard's measure
-///        falling by kRefusalStallFactor nor a polish succeeding, ends kStalled with
+///        falling by kRefusalStallFactor nor a polish succeeding, AND with x unchanged to
+///        rounding level (guard_x_stationary) across every one of them, ends kStalled with
 ///        StopReason::kCallerStationarityStalled (S3). The scaled iteration has converged
-///        there; what is left is below its resolution.
+///        there and has stopped; what is left is below its resolution. An iterate that is
+///        still moving restarts the window, as does the entry of an elastic/restoration phase.
 inline constexpr Index kRefusalStallWindow = 10;
+/// @brief The rounding level of the stasis test, in units of machine epsilon: a refused major
+///        left x unchanged when every component moved by at most
+///        kGuardStasisRoundingFactor * eps * max(1, |x_j|) (the engine's variables).
+inline constexpr double kGuardStasisRoundingFactor = 10.0;
+/// @brief True when @p x moved from @p x_prev by no more than rounding level in every
+///        component (the stasis test of the refusal window).
+bool guard_x_stationary(const Vec &x, const Vec &x_prev);
+
 /// @brief The decrease of the guard's best measure that counts as progress (10%, the
 ///        restoration stall rule's factor).
 inline constexpr double kRefusalStallFactor = 0.9;
+
+/// @brief THE REFUSAL WINDOW of the caller-unit guard (S3 and the stasis rule): fed one
+///        (guard measure, x) per refused major, it reports when the window of
+///        kRefusalStallWindow refusals has run out, every one of which left x unchanged to
+///        rounding level (guard_x_stationary) while the best measure did not fall by
+///        kRefusalStallFactor. A refusal at an x that moved, or a measure that fell, restarts
+///        the window at that refusal; reset() restarts it from nothing (the entry of an
+///        elastic/restoration phase, which moves x and the prices).
+class RefusalWindow {
+  public:
+    /// @return true when this refusal completes the window (the solve ends stalled).
+    bool refuse(double measure, const Vec &x) {
+        const bool stationary = prev_valid_ && guard_x_stationary(x, prev_x_);
+        prev_x_ = x;
+        prev_valid_ = true;
+        if (!stationary || measure < kRefusalStallFactor * best_) {
+            best_ = measure;
+            since_best_ = 0;
+            return false;
+        }
+        return ++since_best_ >= kRefusalStallWindow;
+    }
+    void reset() {
+        best_ = std::numeric_limits<double>::infinity();
+        since_best_ = 0;
+        prev_valid_ = false;
+    }
+    Index since_best() const { return since_best_; }
+
+  private:
+    double best_ = std::numeric_limits<double>::infinity();
+    Index since_best_ = 0;
+    Vec prev_x_;
+    bool prev_valid_ = false;
+};
 
 /// @brief Measures (x, lambda_e, lambda_i) against the model, reusing an
 ///        evaluation already taken at the SAME x.

@@ -682,8 +682,11 @@ struct SqpOptions {
     /// against a factor that hides an O(1) gradient; no quantity of another component enters
     /// component j's test). A point it refuses has its row prices re-estimated at the same x
     /// (SqpCounters::stationarity_polishes, adopted only when both tests pass); otherwise the
-    /// refusal is counted in SqpCounters::scaled_convergence_refusals, and a streak that stops
-    /// improving ends the solve kStalled (StopReason::kCallerStationarityStalled). A rule that
+    /// refusal is counted in SqpCounters::scaled_convergence_refusals, and a window of
+    /// kRefusalStallWindow (10) refused majors that each left x unchanged to rounding level
+    /// (componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the measure did not fall by 10% ends
+    /// the solve kStalled (StopReason::kCallerStationarityStalled); a moving iterate, or the entry
+    /// of an elastic/restoration phase, restarts the window. A rule that
     /// would fire is confirmed by a second Jacobian read at x + 0.1 max(1, |x|); if the entrywise
     /// max of the two reads does not fire, nothing is installed. A confirmation that cannot be made
     /// (no finite probe point, a read that throws EvaluationError, a non-finite Jacobian entry in

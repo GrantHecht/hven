@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -1207,18 +1208,24 @@ TEST(CallerStationarityGuard, NoKOptimalWithAnOrderOneCallerResidual) {
 // ===========================================================================
 class CrushedComponentModel : public NlpModel {
   public:
-    explicit CrushedComponentModel(double eps) : eps_(eps) {
+    // eps: the crushed component's caller-unit residual at z = z0. z0: the start of z.
+    // zub: z's upper bound. zs > 0 makes the residual FALL as z advances, eps (1 - z / zs), so the
+    // iterate inches toward its optimum z = zs: a SLOW-PROGRESS solve (the model reports no
+    // z-curvature, as the base fixture's, so the step stays at the regularization's pace).
+    explicit CrushedComponentModel(double eps, double z0 = 0.0, double zub = 1e6, double zs = 0.0)
+        : eps_(eps), z0_(z0), zs_(zs) {
         lower_(2) = 0.0;
-        upper_(3) = 1e6;
+        upper_(3) = zub;
     }
     Index n() const override { return 4; }
     Index me() const override { return 1; }
     Index mi() const override { return 0; }
     double eval_f(const Vec &x) const override {
-        return kG * x(2) + 0.5 * x(1) * x(1) - eps_ * x(3);
+        return kG * x(2) + 0.5 * x(1) * x(1) -
+               eps_ * (x(3) - (zs_ > 0.0 ? 0.5 * x(3) * x(3) / zs_ : 0.0));
     }
     Vec eval_grad(const Vec &x) const override {
-        return (Vec(4) << 0.0, x(1), kG, -eps_).finished();
+        return (Vec(4) << 0.0, x(1), kG, -eps_ * (zs_ > 0.0 ? 1.0 - x(3) / zs_ : 1.0)).finished();
     }
     Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, kK * x(0) + x(1) - 1.0); }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
@@ -1234,19 +1241,29 @@ class CrushedComponentModel : public NlpModel {
     SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 4); }
     const Vec &lower() const override { return lower_; }
     const Vec &upper() const override { return upper_; }
-    Vec start_point() const override { return (Vec(4) << 0.0, 1.0, 0.0, 0.0).finished(); }
+    Vec start_point() const override { return (Vec(4) << 0.0, 1.0, 0.0, z0_).finished(); }
 
   private:
     static constexpr double kK = 1e6;
     static constexpr double kG = 1e10;
     double eps_;
+    double z0_;
+    double zs_;
     Vec lower_ = Vec::Constant(4, -1e20);
     Vec upper_ = Vec::Constant(4, 1e20);
 };
 
+// TRUE STASIS: x has stopped, and the refusal window ends the solve. Two ways x is stopped:
+// eps = 1e-3 -- the iterate takes one step and then does not move at all; and eps = 0.1 with z
+// at 1e14, where the 0.1 it advances per major is 1e-15 of z, under 10 eps_machine max(1, |z|).
+// (The base fixture, z advancing 0.1 per major from 0, is moving: SlowProgressDoesNotStall.)
 TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
-    for (const double eps : {0.1, 1e-3}) {
-        CrushedComponentModel model(eps);
+    struct Case {
+        double eps, z0, zub;
+    };
+    for (const Case c : {Case{1e-3, 0.0, 1e6}, Case{0.1, 1e14, 1e30}}) {
+        const double eps = c.eps;
+        CrushedComponentModel model(eps, c.z0, c.zub);
         SqpOptions opts;
         opts.column_scaling = SqpColumnScaling::kAuto;
         opts.column_scaling_threshold = kFixtureGate;
@@ -1271,6 +1288,108 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
             EXPECT_NE(std::string::npos, sol.message.find("caller_stationarity_stalled"));
         }
     }
+}
+
+// THE STASIS RULE (the 2026-12 re-review): the refusal window ends the solve only when x has
+// stopped. Each case runs the crushed-component fixture under the column gate.
+SqpResult solve_crushed(const CrushedComponentModel &model, Index max_iterations = 300,
+                        std::optional<Index> max_factorizations = std::nullopt) {
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    opts.common.max_iterations = max_iterations;
+    opts.common.max_factorizations = max_factorizations;
+    return SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// z inches at the regularization's pace (0.1 per major) with the guard's measure constant, or
+// falling ~0.5% per major toward z = 20: every refused major MOVES x, so the window never
+// completes and no stalled exit is taken, however many majors are refused. (On the pre-fix
+// rule both stalled after 11 majors.)
+TEST(CallerStationarityGuard, SlowProgressDoesNotStall) {
+    for (const double zs : {0.0, 20.0}) {
+        CrushedComponentModel model(0.1, 0.0, 1e6, zs);
+        const SqpResult sol = solve_crushed(model);
+        ASSERT_TRUE(sol.scaling.columns_active) << zs;
+        EXPECT_NE(SolveStatus::kStalled, sol.status) << zs;
+        EXPECT_NE(StopReason::kCallerStationarityStalled, sol.stop_reason) << zs;
+        EXPECT_EQ(std::string::npos, sol.message.find("caller_stationarity_stalled")) << zs;
+        EXPECT_GT(sol.counters.scaled_convergence_refusals, 5 * hven::detail::kRefusalStallWindow)
+            << zs << ": the premise, many refusals while moving";
+        // Its own honest end: the iterate kept moving up to the cap (zs = 0), or ended on the
+        // engine's own tiers once the residual had fallen (zs = 20).
+        EXPECT_TRUE(sol.status == SolveStatus::kIterationLimit ||
+                    sol.status == SolveStatus::kOptimal || sol.status == SolveStatus::kAcceptable)
+            << zs << " status " << static_cast<int>(sol.status);
+        EXPECT_GT(sol.x(3), 1.0) << zs << ": z advanced";
+    }
+}
+
+// The window's stasis rule on its own (detail::RefusalWindow).
+TEST(RefusalWindow, FiresOnlyOnAWindowOfUnmovedRefusals) {
+    const Vec x = (Vec(2) << 1.0, 1e3).finished();
+    detail::RefusalWindow w;
+    // The first refusal sets the best and has no predecessor; then kRefusalStallWindow unmoved
+    // refusals at a constant measure complete the window, on the last and not before.
+    EXPECT_FALSE(w.refuse(0.5, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.5, x)) << k;
+    }
+    EXPECT_TRUE(w.refuse(0.5, x));
+}
+
+TEST(RefusalWindow, MovementBeyondRoundingRestartsTheWindow) {
+    Vec x = (Vec(2) << 1.0, 1e3).finished();
+    detail::RefusalWindow w;
+    EXPECT_FALSE(w.refuse(0.5, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.5, x));
+    }
+    // One component moves by 1e-9 (>> 10 eps max(1, |x_j|) = 2.2e-15 on x_0): not stationary.
+    x(0) += 1e-9;
+    EXPECT_FALSE(w.refuse(0.5, x));
+    EXPECT_EQ(0, w.since_best());
+    // The window restarts at that refusal: a full window of unmoved refusals is needed again.
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.5, x)) << k;
+    }
+    EXPECT_TRUE(w.refuse(0.5, x));
+}
+
+TEST(RefusalWindow, RoundingLevelMovementIsStasis) {
+    Vec x = (Vec(2) << 1.0, 1e14).finished();
+    detail::RefusalWindow w;
+    bool fired = false;
+    for (Index k = 0; k <= detail::kRefusalStallWindow; ++k) {
+        // x_1 moves by 0.1 per refusal: 1e-15 of its size, under 10 eps max(1, |x_1|) = 0.22.
+        x(1) += 0.1;
+        fired = w.refuse(0.5, x);
+    }
+    EXPECT_TRUE(fired);
+}
+
+TEST(RefusalWindow, AFallingMeasureRestartsAndResetClearsEverything) {
+    const Vec x = Vec::Ones(2);
+    detail::RefusalWindow w;
+    EXPECT_FALSE(w.refuse(1.0, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(1.0, x));
+    }
+    // A fall of more than 10% (the measure 0.85) restarts the window rather than ending it.
+    EXPECT_FALSE(w.refuse(0.85, x));
+    EXPECT_EQ(0, w.since_best());
+    // THE PHASE-ENTRY RESET (enter_restoration calls reset()): a window nine refusals deep
+    // is gone, including the previous x, so the next refusal is a first one again.
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.85, x));
+    }
+    w.reset();
+    EXPECT_EQ(0, w.since_best());
+    EXPECT_FALSE(w.refuse(0.85, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.85, x)) << k;
+    }
+    EXPECT_TRUE(w.refuse(0.85, x));
 }
 
 // THE HISTORY ROW'S CALLER-UNIT STATIONARITY (`stationarity_caller`) ON A COLUMN-SCALED

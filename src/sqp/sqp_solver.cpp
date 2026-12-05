@@ -892,6 +892,20 @@ CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const Nlp
     return out;
 }
 
+bool guard_x_stationary(const Vec &x, const Vec &x_prev) {
+    if (x.size() != x_prev.size()) {
+        return false;
+    }
+    for (Index j = 0; j < x.size(); ++j) {
+        const double level = kGuardStasisRoundingFactor * std::numeric_limits<double>::epsilon() *
+                             std::max(1.0, std::abs(x(j)));
+        if (!(std::abs(x(j) - x_prev(j)) <= level)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::optional<std::pair<Vec, Vec>>
 polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
                                 const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
@@ -4827,11 +4841,13 @@ struct SqpSolverImpl::SolveState {
     std::chrono::steady_clock::time_point limit_clock_start{};
     // Which limit ended the solve, if one did; SolveStatus::kOptimal means none.
     SolveStatus limit_exit = SolveStatus::kOptimal;
-    // THE CALLER-UNIT GUARD'S REFUSAL STREAK (stat-guard S3): the best guard measure over the
-    // current streak of refused majors, the refused majors since it last fell by
-    // kRefusalStallFactor, and whether the streak reached kRefusalStallWindow (the exit).
-    double guard_best_measure = std::numeric_limits<double>::infinity();
-    Index guard_refusals_since_best = 0;
+    // THE CALLER-UNIT GUARD'S REFUSAL WINDOW (stat-guard S3 and the stasis rule of the 2026-12
+    // re-review): detail::RefusalWindow, fed each refused major's guard measure and x. The
+    // stall exit (`guard_stalled`) fires only on kRefusalStallWindow refusals that each left x
+    // unchanged to rounding level with the measure not falling by kRefusalStallFactor; moving
+    // x restarts the window, and so does the entry of an elastic/restoration phase
+    // (enter_restoration).
+    detail::RefusalWindow guard_window;
     bool guard_stalled = false;
     // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
     // seam back to the identity for the length of one evaluation, and a
@@ -6764,6 +6780,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.moved_x = false;
     st.resto.duals_cleared = false;
     st.resto.stopped_in_recovery = false;
+    // A phase entry restarts the guard's stasis window (the phase moves x and the prices).
+    st.guard_window.reset();
 
     // Majors already spent, on both phases, at this point.
     const Index spent = iter + 1 + st.out.counters.restoration_iters;
@@ -9218,8 +9236,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // when the convergence test and the guard both pass at them -- the scaled iteration
     // resolves each engine component only to an absolute floor, so a price whose component
     // the scaling made small is left inaccurate by exactly what the guard reads. Otherwise
-    // the major is refused and the solve iterates on; a streak of refusals in which the
-    // guard's measure stops falling ends the solve kStalled (kCallerStationarityStalled).
+    // the major is refused and the solve iterates on; a window of refusals in which x has
+    // stopped (to rounding level) and the guard's measure stops falling ends the solve
+    // kStalled (kCallerStationarityStalled; detail::RefusalWindow).
     if (mj.converged && column_units_ != nullptr) {
         const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
         const auto guard = [&](const SqpKkt &k, const Vec &le, const Vec &li, double tol) {
@@ -9256,10 +9275,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.converged = false;
                 ++st.out.counters.scaled_convergence_refusals;
                 emit_note(MessageKind::kScaledConvergenceRefused, iter);
-                if (verdict.measure < kRefusalStallFactor * st.guard_best_measure) {
-                    st.guard_best_measure = verdict.measure;
-                    st.guard_refusals_since_best = 0;
-                } else if (++st.guard_refusals_since_best >= kRefusalStallWindow) {
+                // THE STASIS RULE (RefusalWindow): the stall exit fires only on a window of
+                // refused majors that left x unchanged to rounding level AND whose guard
+                // measure has not fallen by kRefusalStallFactor. An iterate still moving is
+                // making progress the measure may not show yet; it restarts the window.
+                if (st.guard_window.refuse(verdict.measure, st.x)) {
                     st.guard_stalled = true;
                     caller_guard_acceptable_ = guard(mj.kkt, st.lambda_e, st.lambda_i,
                                                      opts_.termination.acceptable_stationarity_tol)
