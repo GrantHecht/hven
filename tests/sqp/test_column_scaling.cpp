@@ -1392,6 +1392,42 @@ TEST(RefusalWindow, AFallingMeasureRestartsAndResetClearsEverything) {
     EXPECT_TRUE(w.refuse(0.85, x));
 }
 
+// THE WORK CEILING AND THE POLISH (the 2026-12 re-review): the polish factorizes, so it is
+// polled against CommonOptions::max_factorizations before it runs and charged to
+// `factorizations` after. The fixture refuses every major (z keeps moving), so the polish is
+// entered at each.
+TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
+    CrushedComponentModel model(0.1);
+    const SqpResult ref = solve_crushed(model, 30);
+    ASSERT_EQ(ref.counters.stationarity_polishes, ref.counters.scaled_convergence_refusals);
+    // The ordinary (non-polish) factorizations of the whole run: every polish is charged one.
+    const Index ordinary = ref.counters.factorizations - ref.counters.stationarity_polishes;
+    ASSERT_GE(ordinary, 1);
+    // Zero cap: no polish runs, nothing is charged, the work limit ends the solve.
+    {
+        const SqpResult sol = solve_crushed(model, 30, 0);
+        EXPECT_EQ(SolveStatus::kWorkLimit, sol.status);
+        EXPECT_EQ(0, sol.counters.stationarity_polishes);
+        EXPECT_EQ(0, sol.counters.factorizations);
+    }
+    // At the cap (the ordinary factorizations already spent equal it): the polish is not
+    // entered; the refusal stands and the limit ends the solve.
+    {
+        const SqpResult sol = solve_crushed(model, 30, 1);
+        EXPECT_EQ(SolveStatus::kWorkLimit, sol.status);
+        EXPECT_EQ(0, sol.counters.stationarity_polishes);
+        EXPECT_EQ(1, sol.counters.factorizations);
+    }
+    // Under the cap each polish is charged: the solve ends with exactly the cap spent, the
+    // polishes being the cap minus the ordinary factorizations, never one more.
+    for (Index cap = ordinary + 1; cap <= ordinary + 12; ++cap) {
+        const SqpResult sol = solve_crushed(model, 60, cap);
+        EXPECT_EQ(SolveStatus::kWorkLimit, sol.status) << cap;
+        EXPECT_EQ(cap, sol.counters.factorizations) << cap;
+        EXPECT_EQ(cap - ordinary, sol.counters.stationarity_polishes) << cap;
+    }
+}
+
 // THE HISTORY ROW'S CALLER-UNIT STATIONARITY (`stationarity_caller`) ON A COLUMN-SCALED
 // SOLVE divides each variable's residual by its own obj * d_j (2026-12, false-opt (c)).
 // At the returned point it therefore agrees with the caller-unit re-measurement the

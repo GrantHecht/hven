@@ -906,11 +906,10 @@ bool guard_x_stationary(const Vec &x, const Vec &x_prev) {
     return true;
 }
 
-std::optional<std::pair<Vec, Vec>>
-polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
-                                double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
-                                int threads, hven::linear::DensePolicy dense) {
+std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
+    const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i, const Vec &x,
+    const Vec &lo, const Vec &up, double bound_tol, const Vec &per_var_tol, double obj,
+    const Vec &d, int threads, hven::linear::DensePolicy dense, Index *factorizations) {
     const Index n = x.size();
     const Index me = lambda_e.size();
     const Index mi = lambda_i.size();
@@ -1034,6 +1033,9 @@ polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec 
     hven::linear::SymmetricFactor factor(sqp_kkt_options(threads, dense));
     try {
         factor.analyze(K);
+        if (factorizations != nullptr) {
+            ++*factorizations; // the attempt is charged whether or not the backend accepts it
+        }
         if (factor.factorize(K).status != hven::linear::FactorizeOutcome::Status::kOk) {
             return std::nullopt;
         }
@@ -9238,7 +9240,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // the scaling made small is left inaccurate by exactly what the guard reads. Otherwise
     // the major is refused and the solve iterates on; a window of refusals in which x has
     // stopped (to rounding level) and the guard's measure stops falling ends the solve
-    // kStalled (kCallerStationarityStalled; detail::RefusalWindow).
+    // kStalled (kCallerStationarityStalled; detail::RefusalWindow). The polish factorizes, so
+    // it is polled against max_factorizations first and charged to `factorizations`.
     if (mj.converged && column_units_ != nullptr) {
         const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
         const auto guard = [&](const SqpKkt &k, const Vec &le, const Vec &li, double tol) {
@@ -9250,12 +9253,24 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             guard(mj.kkt, st.lambda_e, st.lambda_i, opts_.common.optimality_tol);
         if (!verdict.accepted) {
             bool adopted = false;
-            ++st.out.counters.stationarity_polishes;
-            const std::optional<std::pair<Vec, Vec>> polished =
-                detail::polish_stationarity_multipliers(
+            // THE WORK CEILING POLLS BEFORE THE POLISH FACTORIZES: at or over
+            // CommonOptions::max_factorizations no polish is attempted and the refusal stands
+            // (the exit below then ends the solve kWorkLimit). Each factorization the polish does
+            // take is charged to `factorizations`, the same deterministic work accounting the
+            // ceiling reads.
+            const bool polish_allowed =
+                !opts_.common.max_factorizations ||
+                st.out.counters.factorizations < *opts_.common.max_factorizations;
+            std::optional<std::pair<Vec, Vec>> polished;
+            if (polish_allowed) {
+                Index polish_factorizations = 0;
+                ++st.out.counters.stationarity_polishes;
+                polished = detail::polish_stationarity_multipliers(
                     mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
                     opts_.common.feasibility_tol, kkt_bound_tol_, objf, *column_units_,
-                    opts_.common.threads, opts_.linear.dense_factorization);
+                    opts_.common.threads, opts_.linear.dense_factorization, &polish_factorizations);
+                st.out.counters.factorizations += polish_factorizations;
+            }
             if (polished) {
                 const SqpKkt k = measure_kkt(seam, st.ev, st.x, polished->first, polished->second);
                 if (k.stationarity <= opts_.common.optimality_tol &&

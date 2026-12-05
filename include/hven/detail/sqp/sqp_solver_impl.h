@@ -365,13 +365,15 @@ inline constexpr int kStationarityPolishRefinementSteps = 2;
 /// adopts it only when the engine's convergence test and the guard both pass there.
 /// @return The candidate prices (engine units), or std::nullopt when nothing could be
 ///         proposed: a non-finite or mis-sized input, no free component or no row to move,
-///         a factorization the backend refused, a non-finite solve, or an inequality price
-///         the solve drove negative.
-std::optional<std::pair<Vec, Vec>>
-polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
-                                const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
-                                double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
-                                int threads, hven::linear::DensePolicy dense);
+///         a factorization the backend refused, a non-finite
+///         solve, or an inequality price the solve drove negative.
+/// @param factorizations When non-null, incremented once if the polish reached its
+///        factorization (the attempt, whether or not the backend accepted it), so the caller
+///        can charge it to the solve's deterministic work accounting.
+std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
+    const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i, const Vec &x,
+    const Vec &lo, const Vec &up, double bound_tol, const Vec &per_var_tol, double obj,
+    const Vec &d, int threads, hven::linear::DensePolicy dense, Index *factorizations = nullptr);
 
 /// @brief THE REFUSAL STALL WINDOW: a column-scaled solve whose convergence the caller-unit
 ///        guard has refused for this many consecutive majors, with neither the guard's measure
