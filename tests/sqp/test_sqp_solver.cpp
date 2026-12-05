@@ -8515,16 +8515,34 @@ TEST(SqpSolverSsnMode, TheEscapeReasonCensusPartitionsTheEscapeCount) {
 // THE SSN START IS BUILT FROM THE WALK'S OWN SEED, and drops exactly one
 // thing: the primal.
 // =====================================================================
+// A boxed subproblem of n variables (every side present) for the seeding tests; the
+// seeding function reads only n() and the bounds.
+QpProblem seeding_box_qp(Index n) {
+    QpProblem qp;
+    qp.H.resize(n, n);
+    qp.g = Vec::Zero(n);
+    qp.Ae.resize(0, n);
+    qp.be = Vec(0);
+    qp.Ai.resize(0, n);
+    qp.bi = Vec(0);
+    qp.lower = Vec::Constant(n, -1.0);
+    qp.upper = Vec::Constant(n, 1.0);
+    return qp;
+}
+
 TEST(SqpSolverSsnMode, TheSsnStartMirrorsTheWalkSeedButNeverItsPrimal) {
     QpSolution seed;
     seed.x = Vec::Constant(3, 9.0); // the remembered STEP -- must not be read
     seed.lambda_e = Vec::Constant(1, 2.5);
     seed.lambda_i = Vec::Constant(2, 0.75);
-    seed.z = Vec::Constant(3, -1.5);
+    // Every price here is one the start contract carries (a lower price at kAtLower, an
+    // upper one at kFixed, none at kFree), so the mirror is exact.
+    seed.z = Vec(3);
+    seed.z << 1.5, 0.0, -1.5;
     seed.bound_state = {BoundState::kAtLower, BoundState::kFree, BoundState::kFixed};
     seed.ineq_active = {true, false};
 
-    const SsnStart start = ssn_start_from_qp_seed(&seed);
+    const SsnStart start = ssn_start_from_qp_seed(&seed, seeding_box_qp(3));
     EXPECT_EQ(start.x.size(), 0)
         << "THE RULE: the subproblem is in STEP variables and the trust region centres on p = 0, "
            "so a remembered step is never read -- the same reason every walk seeding site zeroes "
@@ -8538,10 +8556,153 @@ TEST(SqpSolverSsnMode, TheSsnStartMirrorsTheWalkSeedButNeverItsPrimal) {
 
     // A NULL SEED IS THE COLD START, which ssn_engine.h reads as "zero of the
     // right size" in every block.
-    const SsnStart cold = ssn_start_from_qp_seed(nullptr);
+    const SsnStart cold = ssn_start_from_qp_seed(nullptr, seeding_box_qp(3));
     EXPECT_TRUE(cold.activity_hint.empty());
     EXPECT_EQ(cold.x.size(), 0);
     EXPECT_EQ(cold.lambda_i.size(), 0);
+}
+
+// =====================================================================
+// THE SSN START-PRICE PROJECTION (docs/notes/2026-12-ssn-start-price.md).
+// A seeded price is read under the seed's own working set: wrong-signed for the
+// side bound_state names -> 0; on a side the QP does not have -> 0; else kept.
+// The table is every (bound_state, sign, side present) combination.
+// =====================================================================
+TEST(SqpSolverSsnMode, TheSsnStartProjectsEveryPriceTheStartContractCannotCarry) {
+    const double inf = std::numeric_limits<double>::infinity();
+    struct Case {
+        BoundState bs;
+        double z;
+        bool has_lower;
+        bool has_upper;
+        double want;
+    };
+    const std::vector<Case> cases = {
+        // kAtLower: a lower price is kept when the lower side exists; an upper-signed
+        // price is the walk's wrong-signed lower price and is never carried, whether or
+        // not an upper bound exists (the BRITGAS/DECONVC/STEENBRG/YORKNET seeds are the
+        // has_upper == false rows).
+        {BoundState::kAtLower, 2.0, true, false, 2.0},
+        {BoundState::kAtLower, 2.0, true, true, 2.0},
+        {BoundState::kAtLower, -3.5, true, false, 0.0},
+        {BoundState::kAtLower, -3.5, true, true, 0.0},
+        {BoundState::kAtLower, 2.0, false, true, 0.0},
+        // kAtUpper: the mirror image.
+        {BoundState::kAtUpper, -2.0, false, true, -2.0},
+        {BoundState::kAtUpper, -2.0, true, true, -2.0},
+        {BoundState::kAtUpper, 3.5, false, true, 0.0},
+        {BoundState::kAtUpper, 3.5, true, true, 0.0},
+        {BoundState::kAtUpper, -2.0, true, false, 0.0},
+        // kFixed and kFree: the sign names the side; only an absent side drops it.
+        {BoundState::kFixed, 2.0, true, true, 2.0},
+        {BoundState::kFixed, -2.0, true, true, -2.0},
+        {BoundState::kFixed, -2.0, true, false, 0.0},
+        {BoundState::kFree, 2.0, true, true, 2.0},
+        {BoundState::kFree, -2.0, true, true, -2.0},
+        {BoundState::kFree, 2.0, false, true, 0.0},
+        {BoundState::kFree, -2.0, true, false, 0.0},
+        // A zero stays a zero.
+        {BoundState::kAtLower, 0.0, false, false, 0.0},
+    };
+    const Index n = static_cast<Index>(cases.size());
+    QpProblem qp = seeding_box_qp(n);
+    QpSolution seed;
+    seed.z = Vec(n);
+    seed.bound_state.resize(cases.size());
+    for (Index j = 0; j < n; ++j) {
+        const Case &c = cases[static_cast<std::size_t>(j)];
+        qp.lower(j) = c.has_lower ? -1.0 : -inf;
+        qp.upper(j) = c.has_upper ? 1.0 : inf;
+        seed.z(j) = c.z;
+        seed.bound_state[static_cast<std::size_t>(j)] = c.bs;
+    }
+    const SsnStart start = ssn_start_from_qp_seed(&seed, qp);
+    ASSERT_EQ(start.z.size(), n);
+    for (Index j = 0; j < n; ++j) {
+        EXPECT_EQ(start.z(j), cases[static_cast<std::size_t>(j)].want) << "case " << j;
+    }
+    // The hint itself is carried verbatim: the projection edits prices, never activity.
+    EXPECT_EQ(start.activity_hint.bounds, seed.bound_state);
+
+    // WITHOUT A HINT the sign alone names the side, and only presence decides.
+    QpSolution unhinted = seed;
+    unhinted.bound_state.clear();
+    const SsnStart bare = ssn_start_from_qp_seed(&unhinted, qp);
+    for (Index j = 0; j < n; ++j) {
+        const Case &c = cases[static_cast<std::size_t>(j)];
+        const bool present = c.z > 0.0 ? c.has_lower : c.has_upper;
+        EXPECT_EQ(bare.z(j), present ? c.z : 0.0) << "unhinted case " << j;
+    }
+
+    // The QP's own absent-bound threshold decides presence, not the raw value: a finite
+    // upper bound at or beyond infinite_bound is absent.
+    QpProblem huge = seeding_box_qp(1);
+    huge.infinite_bound = 1e20;
+    huge.upper(0) = 1e20;
+    QpSolution one;
+    one.z = Vec::Constant(1, -1.0);
+    one.bound_state = {BoundState::kFree};
+    EXPECT_EQ(ssn_start_from_qp_seed(&one, huge).z(0), 0.0);
+    huge.upper(0) = 1e19;
+    EXPECT_EQ(ssn_start_from_qp_seed(&one, huge).z(0), -1.0);
+
+    // A z of the wrong size is passed through untouched for the engine's own size check,
+    // even where a right-sized one would have been projected (variable 0 has no upper side).
+    huge.upper(0) = inf;
+    QpSolution mis = one;
+    mis.z = Vec::Constant(2, -1.0);
+    EXPECT_EQ(ssn_start_from_qp_seed(&mis, huge).z, mis.z);
+}
+
+// THE DEFECT, END TO END AT THE ENGINE BOUNDARY: a walk capped mid-solve keeps a
+// wrong-signed price on a bound still in its working set (test_walk_engine.cpp's
+// QpEngineExportInvariant pins that this price is kept), the variable has no upper
+// bound, and the SSN start built from that seed used to be refused with
+// "start.z(1) = ... prices variable 1's UPPER bound, but that bound is absent". The
+// same seed through ssn_start_from_qp_seed now starts the SSN and solves the QP; the
+// raw z handed to the engine directly is still a caller error.
+TEST(SqpSolverSsnMode, ACappedWalksWrongSignedPriceOnALowerOnlyVariableStartsTheSsn) {
+    const double inf = std::numeric_limits<double>::infinity();
+    QpProblem qp;
+    qp.H = Eigen::MatrixXd::Identity(2, 2).sparseView();
+    qp.g = Vec::Constant(2, -0.5);
+    qp.Ae.resize(0, 2);
+    qp.be = Vec(0);
+    qp.Ai.resize(0, 2);
+    qp.bi = Vec(0);
+    qp.lower = Vec::Zero(2);
+    qp.upper = Vec::Constant(2, inf);
+
+    QpSolution pinned;
+    pinned.status = QpStatus::kOptimal;
+    pinned.x = Vec::Zero(2);
+    pinned.lambda_e = Vec(0);
+    pinned.lambda_i = Vec(0);
+    pinned.z = Vec::Zero(2);
+    pinned.bound_state = {BoundState::kAtLower, BoundState::kAtLower};
+    pinned.tr_active = {false, false};
+    pinned.ineq_active = {};
+    QpOptions wopts;
+    wopts.max_iterations = 1;
+    const QpSolution seed = QpEngine(wopts, 0, hven::linear::DensePolicy::kNever).solve(qp, pinned);
+    ASSERT_EQ(seed.status, QpStatus::kIterationLimit) << "the fixture must reach the capped exit";
+    ASSERT_EQ(seed.bound_state[1], BoundState::kAtLower);
+    ASSERT_LT(seed.z(1), -0.4) << "the walk keeps the still-pinned variable's wrong-signed price";
+
+    SsnEngine engine(QpOptions{}, 0, hven::linear::DensePolicy::kNever);
+    SsnResult res;
+    SsnStart raw;
+    raw.z = seed.z;
+    raw.activity_hint.bounds = seed.bound_state;
+    EXPECT_THROW(engine.solve(qp, raw, SsnOptions{}, &res), std::invalid_argument)
+        << "a caller-supplied z pricing an absent side stays refused at the engine boundary";
+
+    const SsnStart start = ssn_start_from_qp_seed(&seed, qp);
+    EXPECT_EQ(start.z(1), 0.0);
+    ASSERT_NO_THROW(engine.solve(qp, start, SsnOptions{}, &res));
+    EXPECT_EQ(res.status, QpStatus::kOptimal);
+    EXPECT_NEAR(res.x(0), 0.5, 1e-8);
+    EXPECT_NEAR(res.x(1), 0.5, 1e-8);
 }
 
 // =====================================================================

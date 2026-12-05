@@ -458,9 +458,24 @@ void sweep_negative_face_prices(Vec &lambda_i, SsnCounters &counters);
 
 /// @brief Builds the SSN kernel's start object from the previous
 ///        subproblem's solution.
+///
+/// THE BOUND PRICES ARE PROJECTED ONTO THE START CONTRACT. `QpSolution::z` is signed
+/// (>= 0 at an active lower bound, <= 0 at an active upper one), but a producer reports
+/// it to its own tolerance: the walk keeps a wrong-signed price on a bound it has not yet
+/// dropped -- below `optimality_tol`, or of any size at a capped exit -- and its
+/// `bound_state` still names the side. `SsnStart::z` reads the sign AS the side, so a
+/// negative price at a kAtLower variable would seed the UPPER bound's row, and with no
+/// upper bound the engine refuses the start (docs/notes/2026-12-ssn-start-price.md).
+/// The rule, per variable: a price wrong-signed for the side `bound_state` reports
+/// (kAtLower and z < 0, kAtUpper and z > 0) is set to 0, and so is a price on a side
+/// `qp` does not have (QpProblem::has_lower / has_upper, the engine's own test). 0 is
+/// the projection of either onto the dual-feasible set. kFree / kFixed and an absent
+/// hint leave the sign to name the side. Every z this returns is therefore accepted by
+/// SsnEngine::solve's absent-side check, whatever the seed.
 /// @param seed The prior QpSolution, or nullptr for no seed.
+/// @param qp   The subproblem the start is for (its bounds decide which sides exist).
 /// @return The start object; an empty one when `seed` is nullptr.
-SsnStart ssn_start_from_qp_seed(const QpSolution *seed);
+SsnStart ssn_start_from_qp_seed(const QpSolution *seed, const QpProblem &qp);
 
 /// @brief The SSN kernel's `fb_tol` for a driver configured at these two
 ///        tolerances.

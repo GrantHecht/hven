@@ -662,6 +662,32 @@ TEST(SsnEngineLocal, SeededZOnAnAbsentBoundThrows) {
     EXPECT_NO_THROW(engine.solve(qp, priced, SsnOptions{}, &res));
 }
 
+// THE ABSENT-SIDE TEST IS PER SIDE (ssn-start, docs/notes/2026-12-ssn-start-price.md): a
+// variable with only a lower bound refuses an upper-signed price and accepts a lower-signed
+// one, and the mirror image for a variable with only an upper bound. This is the shape the
+// SQP's walk-seeded starts hit (lower 0, upper +inf); the start builder in sqp_solver.cpp
+// now projects such a price before it gets here, and a caller's is still refused.
+TEST(SsnEngineLocal, TheAbsentSideTestReadsTheSideThePriceNames) {
+    const double inf = std::numeric_limits<double>::infinity();
+    QpProblem qp = two_row_qp();
+    qp.lower(0) = -5.0; // variable 0: lower only
+    qp.upper(0) = inf;
+    qp.lower(1) = -inf; // variable 1: upper only
+    qp.upper(1) = 5.0;
+    SsnEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
+    SsnResult res;
+    const auto start_with = [](Index j, double zj) {
+        SsnStart s;
+        s.z = Vec::Zero(2);
+        s.z(j) = zj;
+        return s;
+    };
+    EXPECT_THROW(engine.solve(qp, start_with(0, -1.0), SsnOptions{}, &res), std::invalid_argument);
+    EXPECT_NO_THROW(engine.solve(qp, start_with(0, 1.0), SsnOptions{}, &res));
+    EXPECT_THROW(engine.solve(qp, start_with(1, 1.0), SsnOptions{}, &res), std::invalid_argument);
+    EXPECT_NO_THROW(engine.solve(qp, start_with(1, -1.0), SsnOptions{}, &res));
+}
+
 // YKN-S1: the YORKNET seed, z(13) = -1.8e-26 on an absent upper bound, is round-off,
 // not mass. It is accepted and changes nothing; a price just above the relative band
 // still throws.
@@ -2845,7 +2871,8 @@ TEST(SsnEngineLocal, UncertainBandGeometryAndValidation) {
         const double rho = 1.0;
         const double a = 1.0 - s / rho;
         const double b = 1.0 - lam / rho;
-        EXPECT_NEAR(std::abs(a - b), std::sqrt(2.0) * std::abs(std::sin(theta - std::numbers::pi / 4.0)), 1e-12)
+        EXPECT_NEAR(std::abs(a - b),
+                    std::sqrt(2.0) * std::abs(std::sin(theta - std::numbers::pi / 4.0)), 1e-12)
             << "theta = " << theta;
     }
     // The pure states are at 1, so a threshold of 1 would swallow them -- which
