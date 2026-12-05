@@ -715,7 +715,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // rather than infer reuse from `factorizations == 0`.
         counters.k0_reused = reuse_eligible;
         // SPIKE (on-demand arm): a K0 built under the previous solve's mask is not reused.
-        if (detail::spike::arm() == detail::spike::Arm::kOnDemand &&
+        if ((detail::spike::arm() == detail::spike::Arm::kOnDemand ||
+             detail::spike::arm() == detail::spike::Arm::kOnDemandContract ||
+             detail::spike::arm() == detail::spike::Arm::kOnDemandKeep) &&
             detail::spike::g_prev_mask_nonempty) {
             reuse_eligible = false;
             counters.k0_reused = false;
@@ -760,7 +762,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     std::optional<WorkingSet> row_guard_missed_ws;
     // SPIKE (on-demand arm): the per-solve mask of rows/pins carrying the scaled mu.
     detail::spike::OnDemandMask spike_mask;
-    const bool spike_ondemand = detail::spike::arm() == detail::spike::Arm::kOnDemand;
+    const bool spike_ondemand = detail::spike::arm() == detail::spike::Arm::kOnDemand ||
+                                detail::spike::arm() == detail::spike::Arm::kOnDemandContract ||
+                                detail::spike::arm() == detail::spike::Arm::kOnDemandKeep;
+    const LandingTol spike_od_tol = detail::spike::arm() == detail::spike::Arm::kOnDemandContract
+                                        ? LandingTol::kContract
+                                        : LandingTol::kKeep;
     struct SpikeMaskScope {
         detail::spike::OnDemandMask *m;
         bool on;
@@ -1113,11 +1120,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             !eqp.residual_refused && eqp.x.allFinite() && eqp.lambda_e.allFinite() &&
             eqp.lambda_w.allFinite()) {
             detail::spike::OnDemandMask off;
+            off.keep_only = detail::spike::arm() == detail::spike::Arm::kOnDemandKeep;
             off.eq.assign(static_cast<std::size_t>(qp.me()), 0);
             off.ineq.assign(static_cast<std::size_t>(qp.mi()), 0);
             off.var.assign(static_cast<std::size_t>(qp.n()), 0);
             if (!(landing_row_ratio(qp, ws, x, eqp, ai_row_norm1, ae_row_norm1, eff_opts,
-                                    LandingTol::kKeep, &off) <= 1.0)) {
+                                    spike_od_tol, &off) <= 1.0)) {
                 const bool elim = face.holds(ws, kkt);
                 const double mu = eff_opts.dual_regularization;
                 const auto col_w = [&](Index j) {
@@ -4281,8 +4289,8 @@ double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, co
         return std::max(row_tolerance(std::max({1.0, std::abs(b), norm1 * xk_mag}), lambda, opts),
                         floor);
     };
-    const auto mark = [&](std::vector<char> &v, Index idx, double ratio) {
-        if (offending != nullptr && !(ratio <= 1.0)) {
+    const auto mark = [&](std::vector<char> &v, Index idx, double ratio, bool met = true) {
+        if (offending != nullptr && !(ratio <= 1.0) && (met || !offending->keep_only)) {
             v[static_cast<std::size_t>(idx)] = 1;
         }
     };
@@ -4291,7 +4299,10 @@ double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, co
         const double ratio = std::abs(qp.Ae.row(j).dot(eqp.x) - qp.be(j)) /
              row_tol(qp.Ae.row(j).nonZeros(), qp.be(j), ae_row_norm1(j), eqp.lambda_e(j), rk);
         take(ratio);
-        if (offending != nullptr) mark(offending->eq, j, ratio);
+        if (offending != nullptr) {
+            const double ak = std::max(opts.feasibility_tol, row_rounding_floor(qp.Ae.row(j).nonZeros(), qp.be(j), ae_row_norm1(j), xmag));
+            mark(offending->eq, j, ratio, std::abs(qp.Ae.row(j).dot(x_k) - qp.be(j)) <= ak);
+        }
     }
     const std::vector<Index> &aw = ws.active_ineq();
     for (std::size_t k = 0; k < aw.size(); ++k) {
@@ -4301,7 +4312,10 @@ double QpEngine::landing_row_ratio(const QpProblem &qp, const WorkingSet &ws, co
              row_tol(qp.Ai.row(j).nonZeros(), qp.bi(j), ai_row_norm1(j),
                      eqp.lambda_w(static_cast<Index>(k)), rk);
         take(ratio);
-        if (offending != nullptr) mark(offending->ineq, j, ratio);
+        if (offending != nullptr) {
+            const double ak = std::max(opts.feasibility_tol, row_rounding_floor(qp.Ai.row(j).nonZeros(), qp.bi(j), ai_row_norm1(j), xmag));
+            mark(offending->ineq, j, ratio, std::abs(qp.Ai.row(j).dot(x_k) - qp.bi(j)) <= ak);
+        }
     }
     for (Index i = 0; i < qp.n(); ++i) {
         const BoundState st = ws.bound_state()[static_cast<std::size_t>(i)];

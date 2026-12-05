@@ -144,7 +144,7 @@ struct DualMuScaleSeam {
 
 // ===== SPIKE (walk-rows round 3; never lands): arm selection by HVEN_SPIKE_ARM =====
 namespace spike {
-enum class Arm { kAll, kNoPin, kRowsOnly, kElimOnly, kOnDemand, kUniform };
+enum class Arm { kAll, kNoPin, kRowsOnly, kElimOnly, kOnDemand, kUniform, kOnDemandContract, kOnDemandKeep };
 inline Arm arm() {
     static const Arm a = [] {
         const char *e = std::getenv("HVEN_SPIKE_ARM");
@@ -154,6 +154,8 @@ inline Arm arm() {
         if (s == "rowsonly") return Arm::kRowsOnly;
         if (s == "elimonly") return Arm::kElimOnly;
         if (s == "ondemand") return Arm::kOnDemand;
+        if (s == "ondemandc") return Arm::kOnDemandContract;
+        if (s == "ondemandk") return Arm::kOnDemandKeep;
         if (s == "uniform") return Arm::kUniform;
         return Arm::kAll;
     }();
@@ -163,6 +165,7 @@ inline Arm arm() {
 struct OnDemandMask {
     std::vector<char> eq, ineq, var;
     Index count = 0;
+    bool keep_only = false; // mark only rows the iterate already meets
 };
 inline thread_local OnDemandMask *g_mask = nullptr;
 inline thread_local bool g_prev_mask_nonempty = false;
@@ -180,7 +183,9 @@ inline bool scaled_at(Site site, Index idx) {
         return site != Site::kWalkPin && site != Site::kPredPin && site != Site::kPredRow;
     case Arm::kElimOnly:
         return site == Site::kElimEq || site == Site::kElimIneq;
-    case Arm::kOnDemand: {
+    case Arm::kOnDemand:
+    case Arm::kOnDemandContract:
+    case Arm::kOnDemandKeep: {
         const OnDemandMask *m = g_mask;
         if (m == nullptr) return false;
         const auto at = [&](const std::vector<char> &v) {
