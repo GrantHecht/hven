@@ -251,7 +251,9 @@ process, `MKL_NUM_THREADS=1`) in both arms and reproduced (`solo_check.txt`).
 
 ### Suites and mutants
 
-Suites: see the PR (filled at the close of the round).
+Suites (`linux-clang-release` and `linux-clang-debug` presets, `-DHVEN_SIMD_ARCH=x86-64-v3`, Debug
+`--timeout 3000`, at `78543cdbc`): Release 4528 passed of 4528 run, Debug 4528 of 4528 (4530
+registered each; the two not run are a skipped control and disabled batteries, as on m8).
 
 Mutants (`mutants.txt`; each applied alone, `hven_sqp_tests` column-scaling and guard tests run):
 no confirmation read (killed by the band solve test and the +2 eval pins); the confirmation read
