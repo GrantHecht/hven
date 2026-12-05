@@ -3572,21 +3572,39 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         // installed. If it does, the one-point factors stand unchanged. Charged as the
         // first probe is.
         if (cs.active) {
+            // A confirmation that cannot be made is a veto: no finite probe point, a read
+            // that throws EvaluationError (the model valid at the start but not here), or a
+            // read with a non-finite stored Jacobian entry. Only the model's own
+            // EvaluationError is caught; the attempted read is charged either way.
+            const std::optional<Vec> probe =
+                detail::column_probe_point(x_rule, seam.lower(), seam.upper());
+            bool confirmed_usable = false;
             NlpEval at2;
-            at2.grad = Vec::Zero(n);
-            at2.ce = Vec::Zero(seam.me());
-            at2.ci = Vec::Zero(seam.mi());
-            at2.Je = SpMatRM(seam.me(), n);
-            at2.Ji = SpMatRM(seam.mi(), n);
-            seam.jacobians_only(at2,
-                                detail::column_probe_point(x_rule, seam.lower(), seam.upper()));
-            const detail::ColumnScaling confirmed =
-                detail::compute_column_scaling(n, detail::abs_max_merge(at.Je, at2.Je),
-                                               detail::abs_max_merge(at.Ji, at2.Ji), rule);
-            if (!confirmed.active) {
-                cs = confirmed;
+            if (probe) {
+                at2.grad = Vec::Zero(n);
+                at2.ce = Vec::Zero(seam.me());
+                at2.ci = Vec::Zero(seam.mi());
+                at2.Je = SpMatRM(seam.me(), n);
+                at2.Ji = SpMatRM(seam.mi(), n);
+                probe_evals = 2;
+                try {
+                    seam.jacobians_only(at2, *probe);
+                    confirmed_usable = jacobian_values_finite(at2);
+                } catch (const EvaluationError &) {
+                    confirmed_usable = false;
+                }
             }
-            probe_evals = 2;
+            if (!confirmed_usable) {
+                cs.active = false;
+                cs.cols = Vec();
+            } else {
+                const detail::ColumnScaling confirmed =
+                    detail::compute_column_scaling(n, detail::abs_max_merge(at.Je, at2.Je),
+                                                   detail::abs_max_merge(at.Ji, at2.Ji), rule);
+                if (!confirmed.active) {
+                    cs = confirmed;
+                }
+            }
         }
     }
 

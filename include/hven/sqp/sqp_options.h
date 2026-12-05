@@ -683,7 +683,9 @@ struct SqpOptions {
     /// against a factor that hides an O(1) gradient), counted in
     /// SqpCounters::scaled_convergence_refusals. A rule that would fire is confirmed by a
     /// second Jacobian read at x + 0.1 max(1, |x|); if the entrywise max of the two reads
-    /// does not fire, nothing is installed.
+    /// does not fire, nothing is installed. A confirmation that cannot be made (no finite probe
+    /// point, a read that throws EvaluationError, a non-finite Jacobian entry in it) also installs
+    /// nothing.
     ///
     /// THE DECISION TRAVELS WITH THE WARM START (SqpWarmStart::column_factors): a
     /// warm start the ingest gate admits and that carries a decision is solved under

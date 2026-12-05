@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -170,7 +171,7 @@ bool usable(double v, double row_max, double floor) {
 
 } // namespace
 
-Vec column_probe_point(const Vec &x, const Vec &lo, const Vec &up, double radius) {
+std::optional<Vec> column_probe_point(const Vec &x, const Vec &lo, const Vec &up, double radius) {
     if (lo.size() != x.size() || up.size() != x.size()) {
         throw std::invalid_argument(
             fmt::format("column_probe_point: x has size {}, the box {} / {}; all three must agree",
@@ -182,9 +183,14 @@ Vec column_probe_point(const Vec &x, const Vec &lo, const Vec &up, double radius
     Vec out(x.size());
     for (Index j = 0; j < x.size(); ++j) {
         const double step = radius * std::max(1.0, std::abs(x(j)));
+        // Up unless that overflows or leaves the box; then down. A direction whose end point
+        // is not finite is no direction: when neither is, there is no probe.
         double v = x(j) + step;
-        if (v > up(j)) {
+        if (!std::isfinite(v) || v > up(j)) {
             v = x(j) - step;
+        }
+        if (!std::isfinite(v)) {
+            return std::nullopt;
         }
         // A coordinate the caller left outside its box (project_start_point = false) is
         // read where it is, so its probe is not pulled into the box either.

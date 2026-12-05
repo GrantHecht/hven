@@ -33,6 +33,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/core/ledger.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/solver/declared_diagnostics.h>
@@ -524,21 +525,104 @@ TEST(ColumnScalingConfirmationRead, TheProbePointStepsInsideTheBox) {
     const Vec x = (Vec(4) << 0.0, 50.0, 1.0, 2.0).finished();
     const Vec lo = (Vec(4) << 0.0, -1e20, 0.0, 2.0).finished();
     const Vec up = (Vec(4) << 1e20, 1e20, 1.05, 2.0).finished();
-    const Vec p = detail::column_probe_point(x, lo, up);
+    const Vec p = *detail::column_probe_point(x, lo, up);
     EXPECT_DOUBLE_EQ(0.1, p(0)) << "+0.1 * max(1, |x|)";
     EXPECT_DOUBLE_EQ(55.0, p(1)) << "relative to |x| above 1";
     EXPECT_DOUBLE_EQ(0.9, p(2)) << "the upper bound is closer: step down";
     EXPECT_DOUBLE_EQ(2.0, p(3)) << "a fixed variable stays put";
     // An unprojected start outside its box is probed where it is, not pulled in.
     const Vec out = (Vec(2) << 200.0, 0.01).finished();
-    const Vec q = detail::column_probe_point(out, (Vec(2) << 1e-3, 0.5).finished(),
-                                             (Vec(2) << 1.0, 1e3).finished());
+    const Vec q = *detail::column_probe_point(out, (Vec(2) << 1e-3, 0.5).finished(),
+                                              (Vec(2) << 1.0, 1e3).finished());
     EXPECT_DOUBLE_EQ(180.0, q(0)) << "above its upper bound: steps down, stays outside";
     EXPECT_DOUBLE_EQ(0.11, q(1)) << "below its lower bound: steps up, stays outside";
     EXPECT_THROW(detail::column_probe_point(x, lo.head(3), up), std::invalid_argument);
     Vec bad = x;
     bad(1) = std::numeric_limits<double>::quiet_NaN();
     EXPECT_THROW(detail::column_probe_point(bad, lo, up), std::invalid_argument);
+}
+
+// A model that damages the Jacobian read at ONE exact point -- the confirmation read's
+// probe -- and is the forwarded model everywhere else.
+class ProbeFaultModel final : public NlpModel {
+  public:
+    enum class Fault { kThrow, kNaN };
+    ProbeFaultModel(const NlpModel &m, Vec at, Fault f) : m_(m), at_(std::move(at)), fault_(f) {}
+    mutable long faults = 0;
+    Index n() const override { return m_.n(); }
+    Index me() const override { return m_.me(); }
+    Index mi() const override { return m_.mi(); }
+    double eval_f(const Vec &x) const override { return m_.eval_f(x); }
+    HVEN_SUPPRESS_DEPRECATED_BEGIN
+    Vec eval_grad(const Vec &x) const override { return m_.eval_grad(x); }
+    Vec eval_ce(const Vec &x) const override { return m_.eval_ce(x); }
+    Vec eval_ci(const Vec &x) const override { return m_.eval_ci(x); }
+    SpMatRM eval_hess(const Vec &x, double w, const Vec &a, const Vec &b) const override {
+        return m_.eval_hess(x, w, a, b);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM j = m_.eval_jac_e(x);
+        if (me() > 0 && x.size() == at_.size() && (x - at_).cwiseAbs().maxCoeff() == 0.0) {
+            ++faults;
+            if (fault_ == Fault::kThrow) {
+                throw EvaluationError("ProbeFaultModel: cannot evaluate at the probe");
+            }
+            j.coeffRef(0, 1) = std::numeric_limits<double>::quiet_NaN();
+        }
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override { return m_.eval_jac_i(x); }
+    HVEN_SUPPRESS_DEPRECATED_END
+    const Vec &lower() const override { return m_.lower(); }
+    const Vec &upper() const override { return m_.upper(); }
+    Vec start_point() const override { return m_.start_point(); }
+
+  private:
+    const NlpModel &m_;
+    Vec at_;
+    Fault fault_;
+};
+
+// THE CONFIRMATION READ MAY FAIL, AND THEN NOTHING IS INSTALLED: a probe read that throws
+// EvaluationError, or returns a non-finite entry, leaves no usable confirmation, so the
+// solve runs as the unscaled one does, the attempted read counted.
+TEST(ColumnScalingConfirmationRead, AFailedProbeReadVetoesTheScalingAndIsCounted) {
+    PolyFitModel model;
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    const Vec x0 = model.start_point();
+    const SqpResult clean = SqpSolver{opts}.solve(hven::detail::problem_ref(model), x0);
+    ASSERT_TRUE(clean.scaling.columns_active) << "the premise: the rule fires and is confirmed";
+    const SqpResult off = SqpSolver{off_options()}.solve(hven::detail::problem_ref(model), x0);
+    const Vec probe = *detail::column_probe_point(x0, model.lower(), model.upper());
+    for (const auto fault : {ProbeFaultModel::Fault::kThrow, ProbeFaultModel::Fault::kNaN}) {
+        ProbeFaultModel faulty(model, probe, fault);
+        SqpResult r;
+        ASSERT_NO_THROW(r = SqpSolver{opts}.solve(hven::detail::problem_ref(faulty), x0))
+            << static_cast<int>(fault);
+        EXPECT_EQ(1, faulty.faults) << static_cast<int>(fault);
+        EXPECT_FALSE(r.scaling.columns_active) << static_cast<int>(fault);
+        EXPECT_EQ(off.status, r.status) << static_cast<int>(fault);
+        EXPECT_EQ(off.counters.evals_values + 2, r.counters.evals_values)
+            << "the first read and the attempted confirmation read are both charged";
+    }
+}
+
+TEST(ColumnScalingConfirmationRead, TheProbePointIsOverflowSafeOrAbsent) {
+    const double big = std::numeric_limits<double>::max();
+    const double inf = std::numeric_limits<double>::infinity();
+    // x + 0.1 |x| overflows with no upper bound: the probe steps down instead.
+    const Vec x = (Vec(2) << big, -big).finished();
+    const auto p = detail::column_probe_point(x, Vec::Constant(2, -inf), Vec::Constant(2, inf));
+    ASSERT_TRUE(p.has_value());
+    EXPECT_TRUE(p->allFinite());
+    EXPECT_LT((*p)(0), big);
+    EXPECT_GT((*p)(1), -big);
+    // Neither direction is finite and inside the box: no probe, so no confirmation.
+    EXPECT_FALSE(detail::column_probe_point(Vec::Constant(1, -big), Vec::Constant(1, -inf),
+                                            Vec::Constant(1, -0.95 * big))
+                     .has_value());
 }
 
 TEST(ColumnScalingConfirmationRead, TheMergeIsTheEntrywiseMaxOverTheUnionPattern) {

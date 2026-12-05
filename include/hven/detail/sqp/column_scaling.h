@@ -54,6 +54,10 @@
 // installed; when it does, the one-point factors are installed unchanged (a problem
 // the gate fires on for real keeps the factors it always had). One extra Jacobian
 // read (`evals_values`) on a solve the one-point rule fires, none otherwise.
+// A CONFIRMATION THAT CANNOT BE MADE IS A VETO TOO: no finite probe point (every direction
+// overflows), a probe read that throws EvaluationError, or a probe Jacobian with a
+// non-finite stored entry leaves nothing to confirm with, so nothing is installed (the
+// attempted read is still charged).
 //
 // THE GATE. A problem is column-scaled only when the spread max_j d_j / min_j d_j of
 // the factors (over columns that carry data) is at least the threshold. Below it the
@@ -72,6 +76,8 @@
 //     residuals re-measured on its own model at the returned point.
 //   * A kOptimal needs, beside the scaled test, the CALLER-unit feasibility
 //     <= feas_tol (sqp/sqp_solver.cpp, the convergence test).
+
+#include <optional>
 
 #include <hven/core/types.h>
 #include <hven/detail/model/absent_bound.h>
@@ -155,10 +161,12 @@ inline constexpr double kColumnProbeRadius = 0.1;
 /// @brief The confirmation read's point: x_j + r max(1, |x_j|), or x_j - r max(1, |x_j|)
 ///        when the upper bound is closer than that, then projected onto [lo, up] (a fixed
 ///        variable stays put); a coordinate already outside its box (an unprojected start)
-///        is not projected. Deterministic.
+///        is not projected. Deterministic. A step that would overflow is taken the other way.
+/// @return The point, or nullopt when some coordinate has no finite probe (both directions
+///         overflow); the confirmation then cannot be made and nothing is installed.
 /// @throws std::invalid_argument if the sizes differ or a coordinate of x is not finite.
-Vec column_probe_point(const Vec &x, const Vec &lo, const Vec &up,
-                       double radius = kColumnProbeRadius);
+std::optional<Vec> column_probe_point(const Vec &x, const Vec &lo, const Vec &up,
+                                      double radius = kColumnProbeRadius);
 
 /// @brief The entrywise max of |a| and |b| over the union of their patterns; where one
 ///        side is non-finite the other's value is taken (both non-finite: kept, and the
