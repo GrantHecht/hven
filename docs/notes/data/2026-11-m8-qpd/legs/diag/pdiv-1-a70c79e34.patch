@@ -1,0 +1,230 @@
+From a70c79e34de74426efae1099dbba09fa05b3e6b3 Mon Sep 17 00:00:00 2001
+From: Grant Hecht <grantrhecht@icloud.com>
+Date: Wed, 25 Nov 2026 00:01:23 -0500
+Subject: [PATCH] DIAGNOSTIC ONLY (pdiv scratch, never push):
+ perturbation-divergence event log (HVEN_PDIV_LOG) and seeded start
+ perturbation (HVEN_PDIV_X0_SEED)
+
+---
+ include/hven/detail/pdiv_diag.h  | 27 +++++++++++++++++++++++++++
+ src/sqp/globalization/funnel.cpp | 25 ++++++++++++++++++-------
+ src/sqp/sqp_solver.cpp           | 32 ++++++++++++++++++++++++++++++++
+ src/sqp/sqp_solver_handle.cpp    | 15 ++++++++++++++-
+ 4 files changed, 91 insertions(+), 8 deletions(-)
+ create mode 100644 include/hven/detail/pdiv_diag.h
+
+diff --git a/include/hven/detail/pdiv_diag.h b/include/hven/detail/pdiv_diag.h
+new file mode 100644
+index 000000000..cbfe3c6bf
+--- /dev/null
++++ b/include/hven/detail/pdiv_diag.h
+@@ -0,0 +1,27 @@
++// DIAGNOSTIC ONLY (scratch branch `pdiv`, never pushed, never merged): the perturbation-divergence
++// study's event log. Inert unless HVEN_PDIV_LOG names a file.
++#pragma once
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++
++namespace hven::pdiv {
++inline std::FILE *log() {
++    static std::FILE *f = [] {
++        const char *p = std::getenv("HVEN_PDIV_LOG");
++        std::FILE *h = p ? std::fopen(p, "w") : nullptr;
++        if (h) {
++            std::setvbuf(h, nullptr, _IOFBF, 1 << 20);
++        }
++        return h;
++    }();
++    return f;
++}
++/// splitmix64 for the seeded start perturbation.
++inline std::uint64_t mix(std::uint64_t z) {
++    z += 0x9e3779b97f4a7c15ULL;
++    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
++    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
++    return z ^ (z >> 31);
++}
++} // namespace hven::pdiv
+diff --git a/src/sqp/globalization/funnel.cpp b/src/sqp/globalization/funnel.cpp
+index 56b5db412..51bb60116 100644
+--- a/src/sqp/globalization/funnel.cpp
++++ b/src/sqp/globalization/funnel.cpp
+@@ -12,6 +12,7 @@
+ #include <fmt/format.h>
+ 
+ #include <hven/detail/sqp/globalization/funnel.h>
++#include <hven/detail/pdiv_diag.h>
+ 
+ using namespace hven::detail;
+ 
+@@ -31,6 +32,16 @@ void FunnelStrategy::reset(double h0) {
+ }
+ 
+ StepVerdict FunnelStrategy::judge(const StepContext &ctx) {
++    const double pdiv_w0 = width_;
++    auto L = [&](StepVerdict v) {
++        if (std::FILE *pf = pdiv::log()) {
++            std::fprintf(pf, "J %.17g %.17g %.17g %.17g %.17g %.17g %d %d %d %d\n", ctx.f_old, ctx.f_new,
++                         ctx.h_old, ctx.h_new, ctx.pred_df, pdiv_w0, static_cast<int>(v),
++                         static_cast<int>(last_cause_), ctx.tr_active ? 1 : 0,
++                         static_cast<int>(ctx.rejections_at_iterate));
++        }
++        return v;
++    };
+     if (!initialized_) {
+         throw std::logic_error("FunnelStrategy::judge: called before reset(h0); the funnel "
+                                "width is undefined until a solve has been started");
+@@ -47,7 +58,7 @@ StepVerdict FunnelStrategy::judge(const StepContext &ctx) {
+     if (!std::isfinite(ctx.f_old) || !std::isfinite(ctx.f_new) || !std::isfinite(ctx.h_old) ||
+         !std::isfinite(ctx.h_new) || !std::isfinite(ctx.pred_df)) {
+         last_cause_ = RejectCause::kNonFinite;
+-        return StepVerdict::kReject;
++        return L(StepVerdict::kReject);
+     }
+ 
+     // Full-step mode: placed deliberately AFTER the non-finite guard and
+@@ -56,7 +67,7 @@ StepVerdict FunnelStrategy::judge(const StepContext &ctx) {
+     // exactly "Algorithm 2 is not consulted", not "consulted with different
+     // constants".
+     if (full_step_) {
+-        return StepVerdict::kAcceptObjectiveStep;
++        return L(StepVerdict::kAcceptObjectiveStep);
+     }
+ 
+     // Eq. (8) -- the funnel condition, necessary for ANY acceptance.
+@@ -71,7 +82,7 @@ StepVerdict FunnelStrategy::judge(const StepContext &ctx) {
+         if (!infeasible_stationary) {
+             last_cause_ = RejectCause::kFunnelCeiling;
+         }
+-        return infeasible_stationary ? StepVerdict::kRestore : StepVerdict::kReject;
++        return L(infeasible_stationary ? StepVerdict::kRestore : StepVerdict::kReject);
+     }
+ 
+     // Eq. (10) -- the switching condition selects the iteration type. The
+@@ -88,10 +99,10 @@ StepVerdict FunnelStrategy::judge(const StepContext &ctx) {
+         // Accepted or not, the width does not move (KLV Thm. 1, Eq. (17)).
+         const double actual_df = ctx.f_old - ctx.f_new; // delta_f, Eq. (7a)
+         if (actual_df >= kFunnelSigma * ctx.pred_df) {
+-            return StepVerdict::kAcceptObjectiveStep;
++            return L(StepVerdict::kAcceptObjectiveStep);
+         }
+         last_cause_ = RejectCause::kArmijo;
+-        return StepVerdict::kReject;
++        return L(StepVerdict::kReject);
+     }
+ 
+     // h-TYPE. Eq. (12): the funnel sufficient decrease condition.
+@@ -107,11 +118,11 @@ StepVerdict FunnelStrategy::judge(const StepContext &ctx) {
+         // makes the existing Eq. (13) arithmetic assertions role-sensitive
+         // automatically.
+         width_ = (1.0 - detail::kFunnelKappa) * ctx.h_new + detail::kFunnelKappa * width_;
+-        return StepVerdict::kAcceptFeasibilityStep;
++        return L(StepVerdict::kAcceptFeasibilityStep);
+     }
+ 
+     last_cause_ = RejectCause::kFunnelDecrease;
+-    return StepVerdict::kReject;
++    return L(StepVerdict::kReject);
+ }
+ 
+ void FunnelStrategy::resume_from_restoration(double h_restored) {
+diff --git a/src/sqp/sqp_solver.cpp b/src/sqp/sqp_solver.cpp
+index e65d06cba..981942d81 100644
+--- a/src/sqp/sqp_solver.cpp
++++ b/src/sqp/sqp_solver.cpp
+@@ -56,6 +56,8 @@
+ 
+ using namespace hven::detail;
+ 
++#include <hven/detail/pdiv_diag.h>
++
+ namespace hven {
+ 
+ namespace {
+@@ -8060,6 +8062,30 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState
+         IterationRecord record = make_sqp_iteration_record(
+             exported, static_cast<Index>(st.out.history.size()), mj.row_qp_mode,
+             is_restoration_sub_driver_ ? 1 : 0, st.out.counters.factorizations);
++        if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (pdiv)
++            std::fprintf(pf, "X %d %d %.17g", static_cast<int>(st.out.history.size()),
++                         is_restoration_sub_driver_ ? 1 : 0, st.delta);
++            for (Index i = 0; i < st.x.size(); ++i) {
++                std::fprintf(pf, " %.17g", st.x[i]);
++            }
++            std::fprintf(pf, "\nM");
++            for (Index i = 0; i < st.lambda_e.size(); ++i) {
++                std::fprintf(pf, " %.17g", st.lambda_e[i]);
++            }
++            std::fprintf(pf, " |");
++            for (Index i = 0; i < st.lambda_i.size(); ++i) {
++                std::fprintf(pf, " %.17g", st.lambda_i[i]);
++            }
++            std::fprintf(pf, "\nA ");
++            for (bool b : mj.qs.ineq_active) {
++                std::fputc(b ? '1' : '0', pf);
++            }
++            std::fputc('|', pf);
++            for (auto b : mj.qs.bound_state) {
++                std::fputc('0' + static_cast<int>(b), pf);
++            }
++            std::fputc('\n', pf);
++        }
+         if (ipqp_trace_ != nullptr) {
+             emit_trace_iter(record);
+         }
+@@ -10411,12 +10437,18 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
+             // A FAILED SUBPROBLEM'S OWN STEP (M7 W2 R2) earns no growth: the
+             // radius it was taken under is the one its subproblem failed at.
+             const double actual_df = st.ev.f - mj.ctx.f_new;
++            const double pdiv_d0 = st.delta;
+             if (trust_region_grows(opts_.advanced.trust_region_growth, mj.failure_step,
+                                    mj.row.region_limited, std::isfinite(st.delta), mj.ctx.pred_df,
+                                    actual_df,
+                                    mj.row.verdict == StepVerdict::kAcceptFeasibilityStep)) {
+                 st.delta = std::min(st.delta * kTrGrowFactor, opts_.trust_region_max);
+             }
++            if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (pdiv)
++                std::fprintf(pf, "G %.17g %.17g %d %d %d %.17g %.17g\n", mj.ctx.pred_df, actual_df,
++                             mj.row.region_limited ? 1 : 0, mj.failure_step ? 1 : 0,
++                             mj.soc_applied ? 1 : 0, pdiv_d0, st.delta);
++            }
+             // THE QN PAIR'S OLD HALF (M7 QN stage 3), taken before the commit moves the iterate.
+             Vec qn_x_old;
+             NlpEval qn_ev_old;
+diff --git a/src/sqp/sqp_solver_handle.cpp b/src/sqp/sqp_solver_handle.cpp
+index 0f1491358..fdf82feeb 100644
+--- a/src/sqp/sqp_solver_handle.cpp
++++ b/src/sqp/sqp_solver_handle.cpp
+@@ -22,6 +22,9 @@
+ 
+ using namespace hven::detail;
+ 
++#include <cmath>
++#include <hven/detail/pdiv_diag.h>
++
+ namespace hven {
+ 
+ namespace {
+@@ -135,7 +138,17 @@ SqpResult solve_on(SqpSolverImpl &engine, Problem &problem, const Vec &x0,
+ // so no payload counter moves for it.
+ SqpResult SqpSolver::solve(Problem &problem, ConstVecRef x0_in, const WarmStart &warm,
+                            SolveBudget budget) {
+-    const Vec x0 = x0_in;
++    Vec x0 = x0_in;
++    // DIAGNOSTIC (pdiv): HVEN_PDIV_X0_SEED=s multiplies each start component by (1 +/- 2^-48),
++    // the sign drawn from splitmix64; zero components stay zero.
++    if (const char *seed_text = std::getenv("HVEN_PDIV_X0_SEED"); seed_text != nullptr) {
++        const std::uint64_t seed = std::strtoull(seed_text, nullptr, 10);
++        for (Index i = 0; i < x0.size(); ++i) {
++            const bool up =
++                (pdiv::mix(seed * 1000003ULL + static_cast<std::uint64_t>(i)) & 1ULL) != 0;
++            x0[i] *= up ? (1.0 + std::ldexp(1.0, -48)) : (1.0 - std::ldexp(1.0, -48));
++        }
++    }
+     SqpSolverImpl &engine = impl();
+     if (warm.empty()) {
+         return solve_on(engine, problem, x0, budget,
+-- 
+2.56.1
+

@@ -1,0 +1,18 @@
+# SCRATCH WRAPPER -- after-the-fact confirmation for CLOSE-QPD-X.md; NOT a declared or rehearsed instrument, NOT a pinned
+# reading.  Run 2026-12-04T12:2xZ at 67b462a3a (pinned interpreter $HVB_DATA/venvs/kit-p5/bin/python, PYTHONPATH = kit export
+# kit-p6b-qpd-1a1a0c1, TMPDIR $HVB_DATA/tmp/qpd-x-add2/tmp).  It imports the pinned legs/journal_read.py (unedited) and, in
+# memory only, removes from journal_read.comparisons() every comparison over a K-ranged leg (NUL, STAB, COMP-*) and empties
+# G6_SOURCED, so the reader no longer plans the legs that refuse PLAN-UNBOUND.  G6 has no comparison; nothing else changes.
+# Code, verbatim (python -I -c):
+#   import sys; sys.path.insert(0, KIT); sys.path.insert(0, RD + '/legs')
+#   import journal_read as jr
+#   K = {'NUL','STAB','COMP-QP','COMP-A','COMP-B','COMP-C','COMP-D'}
+#   orig = jr.comparisons
+#   jr.comparisons = lambda lr: [x for x in orig(lr) if not set(x[2]) & K]
+#   jr.G6_SOURCED = ()
+#   sys.exit(jr.main(['x', 'budget', RD + '/round.toml', '--legs', 'G6',
+#                     '--rows-reruns', 'G6=/home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/MAPPING.txt']))
+# MAPPING.txt sha256 78d11e19d5855ec62dc2030d3d435ffd5108f2d69f260e480dfd9edc45550495.  Exit status 0.  Output, verbatim:
+ROWS-RERUNS G6 21 from /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/MAPPING.txt
+BUDGET G6 reruns=21 cap=60 ok
+RESULT journal_read budget rc=0

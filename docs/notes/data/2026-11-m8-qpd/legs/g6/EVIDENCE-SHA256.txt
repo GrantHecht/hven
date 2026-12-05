@@ -1,0 +1,13 @@
+# sha256  path  (G6 evidence kept outside the repo; listed, not copied)
+e9380722757b2c14642e67e6386af71277d644b3ae344944141d6c5126cae187  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/i25-nlp5.log
+6f2fdd98259020ef40cf69239f07cb9a993ce1a9f7a16d4b93353989ceca22ef  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/i21-nlp5.log
+78d11e19d5855ec62dc2030d3d435ffd5108f2d69f260e480dfd9edc45550495  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/MAPPING.txt
+0ab713a758a5a09a6a6bfa324eb6786792c3f10af02fbd67683ff71a07d111c9  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun/CORUN-MANIFEST.PROD-R.json
+f3e197aede2a016298db2cb9c6409c3ed3380fedef8ec383cfe98ae5be17f334  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5/PROD-R/runcells2.log
+f131152bea9b7a1aa34b3dff1c9d73d0d9b3966a6c08dd0d81f617d3320694ca  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5/PROD-R/RUN.prov
+fb003335127df6de992b62b8d824b658d57bf835a00827c18480a230271e2039  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/view/VIEW-MANIFEST.tsv
+7b7e0511a867771bec24661e89505d8190171242fed2f8d82582935cd51fc316  /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/view/VIEW.prov
+b81a336ba91aea4606a603ba54e9113d68451299cc50790fa4436ace4b805279  /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/G6/cells.jsonl
+18b6decdde5ab4f40eebe3863fdf7270aaeee1827756f1aa8c80b424fc0e189b  /home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/G6.json
+# view: 1191 files, 48390002 bytes
+# nlp5 co-run .row files: 205; I-21 re-run sub-runs: 21

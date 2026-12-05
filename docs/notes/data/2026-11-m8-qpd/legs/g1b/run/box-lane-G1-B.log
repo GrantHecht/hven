@@ -1,0 +1,57 @@
+box-lane: lane 0 acquired 2026-12-03T14:17:15-05:00
+INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+STAMP host=fedora utc=2026-12-03T19:17:15Z argv=--leg G1-B --run g1b --binary QB+pdiv6 --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_pdiv26.tsv --width 4 --out /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B --box-lane-log /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B-box-lane.log
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+TASKS 104 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_pdiv26.tsv sha256=f3199e2d84b94300ac1e4c99e0f9104f3be84a0f9d7e3ec23ec7cc2a474757fc profiles=PDIV-DIAG-SEED-1 PDIV-DIAG-SEED-2 PDIV-DIAG 
+HOLD lane=0 cpus=0-3,8-11 holder=3761130 acquired='lane 0 acquired 2026-12-03T14:17:15-05:00' start=2026-12-03T19:17:16Z leg=G1-B run=g1b pid=3761130
+PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+LAUNCH PDIV-DIAG sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG tasks=52 wall=3600s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG/<task>.vec
+DONE PDIV-DIAG runcells2_rc=0 timeouts=[] echo_written=[]
+LAUNCH PDIV-DIAG-SEED-1 sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1 tasks=26 wall=3600s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1/<task>.vec,HVEN_PDIV_X0_SEED=1
+DONE PDIV-DIAG-SEED-1 runcells2_rc=0 timeouts=[] echo_written=[]
+LAUNCH PDIV-DIAG-SEED-2 sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2 tasks=26 wall=3600s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2/<task>.diag,HVEN_PDIV_VEC=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2/<task>.vec,HVEN_PDIV_X0_SEED=2
+DONE PDIV-DIAG-SEED-2 runcells2_rc=0 timeouts=[] echo_written=[]
+HOLD-END lane=0 end=2026-12-03T20:00:44Z leg=G1-B run=g1b pid=3761130
+RESULT runcells_qpd rc=0
+box-lane: lane 0 acquired 2026-12-03T15:00:44-05:00
+INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+STAMP host=fedora utc=2026-12-03T20:00:44Z argv=--leg G1-B --run g1bR --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/g1b/tasks_g1bR.tsv --width 4 --out /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B --box-lane-log /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B-box-lane.log
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+TASKS 52 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/g1b/tasks_g1bR.tsv sha256=4cb85f35cfba6530e178dbcd8f840c772d3c814dffa62d0b8177558e1fa3ec91 profiles=PROD-R 
+HOLD lane=0 cpus=0-3,8-11 holder=3769549 acquired='lane 0 acquired 2026-12-03T15:00:44-05:00' start=2026-12-03T20:00:45Z leg=G1-B run=g1bR pid=3769549
+PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+LAUNCH PROD-R sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R tasks=52 wall=3600s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+HOLD-END lane=0 end=2026-12-03T20:04:22Z leg=G1-B run=g1bR pid=3769549
+RESULT runcells_qpd rc=0
+box-lane: lane 0 acquired 2026-12-03T15:04:22-05:00
+INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+STAMP host=fedora utc=2026-12-03T20:04:22Z argv=--leg G1-B --run g1bS --binary QB+pdiv6 --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/g1b/tasks_g1bS.tsv --width 4 --out /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B --box-lane-log /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B-box-lane.log
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+BINARIES QB+pdiv6 pin=9400544ea7f3ca02d45c1f4f8cbf7659a52ecc57 lane=/home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell sha256=9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+TASKS 52 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/g1b/tasks_g1bS.tsv sha256=3ad329c8669b3c067dff2130cfbdc1cd50cbaf06481ecfc0fec638df99ab61d8 profiles=PDIV-SEEDONLY-2 PDIV-SEEDONLY-1 
+HOLD lane=0 cpus=0-3,8-11 holder=3771258 acquired='lane 0 acquired 2026-12-03T15:04:22-05:00' start=2026-12-03T20:04:24Z leg=G1-B run=g1bS pid=3771258
+PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+LAUNCH PDIV-SEEDONLY-1 sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1 tasks=26 wall=3600s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=,HVEN_PDIV_X0_SEED=1
+DONE PDIV-SEEDONLY-1 runcells2_rc=0 timeouts=[] echo_written=[]
+LAUNCH PDIV-SEEDONLY-2 sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2 tasks=26 wall=3600s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=,HVEN_PDIV_X0_SEED=2
+DONE PDIV-SEEDONLY-2 runcells2_rc=0 timeouts=[] echo_written=[]
+HOLD-END lane=0 end=2026-12-03T20:11:30Z leg=G1-B run=g1bS pid=3771258
+RESULT runcells_qpd rc=0

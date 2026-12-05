@@ -1,0 +1,91 @@
+RUN-DERIVE run_derive.sh blob 123ff23925ffb8fd283955020257589351b9203b derive_rowmap.py b82f8a4c8d26a6b6ea4f1e2bc6ed0dafd3632450 runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 commit e0f10db3339257a4f7e1cb59972ddb34fc2ffe89 kit d87a6d8c6f959705499cfb10b36c21ab3fb267ff utc 2026-12-04T05:01:45Z
+STEP i25 2026-12-04T05:01:45Z hold=--lane (log /home/ghecht/hvb-data/tmp/qpd-x-add1/box-lane.log)
+  | box-lane: lane 0 acquired 2026-12-04T00:01:45-05:00
+  | INSTRUMENT legs/runcells_qpd.sh blob 1c3f8e9106ef42d6c22e84e20153fa52ac19f852
+  | STAMP host=fedora utc=2026-12-04T05:01:45Z argv=--leg REHEARSAL-QC --run rq-corpus --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv --width 4 --out /home/ghecht/hvb-data/tmp/qpd-x-add1/i25 --box-lane-log /home/ghecht/hvb-data/tmp/qpd-x-add1/box-lane.log
+  | R-SELF legs/runcells_qpd.sh 1c3f8e9106ef42d6c22e84e20153fa52ac19f852 ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+  | INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  | KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff export=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1
+  | BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d;build:/home/ghecht/hvb-data/builds/3eabb21723212e26/BUILD.json:sha256=b9004d91d59eb3a7f176ded5cd20384660668693a5026090a9f6bdab42460f94
+  |   I-26 R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+  |   I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  |   I-26 KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff export=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1
+  |   I-26 TRAIN 1 name(s): cutest/ACOPP30
+  |   I-26 RESULT holdout_check rc=0 names=1
+  | TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/i25x/tasks_rehearsal_qc.tsv sha256=28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097 profiles=PROD-R 
+  | HOLD lane=0 cpus=0-3,8-11 holder=800900 acquired='lane 0 acquired 2026-12-04T00:01:45-05:00' start=2026-12-04T05:01:46Z leg=REHEARSAL-QC run=rq-corpus pid=800900
+  | PINNING core_map=0,1,2,3 width=4 (one runcells2 child per cpu; siblings held idle)
+  | LAUNCH PROD-R sub=/home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R tasks=1 wall=300s core_map=0,1,2,3 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+  | DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+  | HOLD-END lane=0 end=2026-12-04T05:01:46Z leg=REHEARSAL-QC run=rq-corpus pid=800900
+  | RESULT runcells_qpd rc=0
+STEP-RC i25 rc=0 expect=0 ok
+STEP build 2026-12-04T05:01:46Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb build --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+box-lane: lane 0 acquired 2026-12-04T00:01:46-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T05:01:46Z argv=build --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+BUILT QB build_id=3eabb21723212e26 lane_sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 closure=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1
+RESULT build rc=0
+STEP-RC build rc=0 expect=0 ok
+STEP mode 2026-12-04T05:01:46Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb mode --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+box-lane: lane 0 acquired 2026-12-04T00:01:46-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T05:01:46Z argv=mode --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+MODE 1 entries, sha256 b8861c6c9bd3ac6cca8b1f8c349948aaebba3e93eee2ea02332f52efaf2ad5bb
+RESULT mode rc=0
+STEP-RC mode rc=0 expect=0 ok
+STEP run-K1 2026-12-04T05:01:47Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --leg K1 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+box-lane: lane 0 acquired 2026-12-04T00:01:47-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T05:01:47Z argv=run --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --leg K1 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+UNGOVERNED corpora outside the kit's corpora/
+UNFROZEN round.toml has no FREEZE.json
+SLICE s0001 mode=corun width=4 end=drained attempts=1
+LEG K1 COMPLETE run_verdict=0 audit=0
+RESULT run rc=0
+STEP-RC run-K1 rc=0 expect=0 ok
+STEP verify-K1 2026-12-04T05:01:48Z hold=--none: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb verify --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --leg K1 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T05:01:48Z argv=verify --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --leg K1 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+UNGOVERNED this read is not governed evidence (relaxation ungoverned-kit)
+UNFROZEN the round has no FREEZE.json
+STEP S1 SELF ok
+STEP S2 ROOT ok
+STEP S3 MANIFEST ok
+STEP S4 NAMES ok
+STEP S5 PIN ok
+STEP S6 PROV ok
+STEP S7 PROTO ok
+STEP S8 SCHEMA ok
+STEP S9 PARSE ok
+STEP S10 REL-RES ok
+ERRCOUNT QB ADD1-ACOPP30 rows=1 walled=0 error_outcome=0 void=0 exception=0 harness_error=0
+STEP S11 ERR ok
+STEP S12 REL-CNT ok
+STEP S13 MODE ok
+STEP S14 CLASSIFY ok
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+GRADE LEGACY-RELAXED relaxations=ungoverned-kit
+RESULT verify rc=0
+STEP-RC verify-K1 rc=0 expect=0 ok
+STEP status-K1 2026-12-04T05:01:48Z hold=--none: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb status --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --leg K1 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T05:01:49Z argv=status --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --leg K1 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml
+LEG K1 COMPLETE run_verdict=0 audit=0 error=0 cert_not_read=0
+RESULT status rc=0
+STEP-RC status-K1 rc=0 expect=0 ok
+STEP derive 2026-12-04T05:01:49Z hold=--none: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/derive_rowmap.py --row /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R/ACOPP30__default__H0.row --round /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --kit-leg K1 --arm QB --member m0 --rexclude-round /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/round.toml --rexclude-condition RUNNER-NLP5 --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/ROW-MAP.txt
+INSTRUMENT legs/add1/derive_rowmap.py blob b82f8a4c8d26a6b6ea4f1e2bc6ed0dafd3632450
+STAMP host=fedora python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--row /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R/ACOPP30__default__H0.row --round /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/round.toml --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/add1/corpora --kit-leg K1 --arm QB --member m0 --rexclude-round /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/round.toml --rexclude-condition RUNNER-NLP5 --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/ROW-MAP.txt
+REXCLUDE RUNNER-NLP5 config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed exclude_columns=['wall_s', 'options_label', 'options_digest', 'cell_id', 'set_digest', 'split', 'budget_wall_s', 'counters.cell_id']
+ROW /home/ghecht/hvb-data/tmp/qpd-x-add1/i25/PROD-R/ACOPP30__default__H0.row sha256=29680952ef9ee2b5f32dcc3ef32293997537116222c865950f17f23f765e6bae keys=326 problem=ACOPP30 options_label=default
+KIT leg=K1 store=/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1 manifest_sha256=2ec6aedfbe07a833cf2c3ef3f72ec236a32f3c4aec1ebb03f36ba7173013316e uid=QB|ADD1-ACOPP30|cutest/ACOPP30/hven-sqp/default results_columns=28 counters_columns=298
+MAP keys=326 mapped=318 none=8 compared_columns=318 excluded_columns=8
+MAP-NONE source_path options_label hven_pin_sha threw reference_objective reference_abs_err reference_bound reference_ok
+BIJECTION ok: 318 compared columns, each exactly one source key; 8 keys -> none
+VALUE-DIFF traced row(traced)=1 kit=0
+VALUES compared=318 differ=1 (informational; row_identity reports these as DIFF)
+WROTE /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/ROW-MAP.txt sha256=70fb709fafd9679fb57e9398025859185b5d3032cce80d5cb57dde1e62e15bce lines=326
+RESULT derive_rowmap rc=0
+STEP-RC derive rc=0 expect=0 ok
+RESULT run_derive rc=0

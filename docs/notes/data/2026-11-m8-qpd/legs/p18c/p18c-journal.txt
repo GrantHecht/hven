@@ -1,0 +1,6 @@
+# P18C journal extract (A-3 (iii)), 2026-12-04T00:48:20Z; source /home/ghecht/hvb-data/stores/2026-12-qpd-p18c/legs/P18C/cells.jsonl sha256 843ead21b2eaf516c4951a3c8b56e375bd7f6dcad1038cf7b0bb9368529888c2; BINARIES.json sha256 c680f2696dead606ff780c1c066d2aa3bb242856c279a4b7f70d85893bec3fa7; MANIFEST.json sha256 bc2cc6b9d46673e4e25c2f129f06cbbed1342adab7b03e65735484a8b06aced8
+SLICE s0001 mode=corun width=4 box_lane=1 locks=1
+ATTEMPT uid=QB|P18C-LAKES|cutest/LAKES/hven-sqp/default phase=pool verdict=wall flag=corun-ended-on-wall final=False slice=s0001 wall_s=1.002700316021219
+SLICE s0002 mode=exclusive width=1 box_lane=all locks=0,1,legacy
+ATTEMPT uid=QB|P18C-LAKES|cutest/LAKES/hven-sqp/default phase=exclusive verdict=wall flag=None final=True slice=s0002 wall_s=1.002498675021343
+BINARIES QB build_id=3eabb21723212e26

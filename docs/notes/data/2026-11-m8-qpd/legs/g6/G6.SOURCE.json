@@ -1,0 +1,27 @@
+{
+ "counts": {
+  "members": 41,
+  "nlp5_rows": 205,
+  "view_rows": 29274
+ },
+ "format": "hvb-external/1",
+ "inputs": [
+  {
+   "path": "/home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/view/VIEW-MANIFEST.tsv",
+   "sha256": "fb003335127df6de992b62b8d824b658d57bf835a00827c18480a230271e2039"
+  },
+  {
+   "path": "legs/g6/power.out",
+   "sha256": "4806f3f90d504d0694b2113c505ef069146ff8c039e021099fea032001f7967c"
+  }
+ ],
+ "rc": 1,
+ "values": {
+  "decision": "EXPLORATORY",
+  "g6_input_check_blob": "3e75d78781f7429b0d6ef2f6a9b76a87f3d726ca",
+  "instrument": "legs/g6_run.sh",
+  "instrument_blob": "2a1fd4ba07565e27be553d0493b98364a829fcf4",
+  "power_blob": "335aa1d63add98ca138957ec127d8bd710c236ce",
+  "utc": "2026-12-04T12:02:04Z"
+ }
+}

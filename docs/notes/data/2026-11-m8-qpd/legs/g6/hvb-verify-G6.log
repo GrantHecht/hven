@@ -1,0 +1,143 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T08:41:25Z argv=verify --leg G6 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/round.toml
+STEP S1 SELF ok
+STEP S2 ROOT ok
+STEP S3 MANIFEST ok
+STEP S4 NAMES ok
+STEP S5 PIN ok
+STEP S6 PROV ok
+STEP S7 PROTO ok
+STEP S8 SCHEMA ok
+STEP S9 PARSE ok
+STEP S10 REL-RES ok
+ERRCOUNT QB@x101 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x101 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x101 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x102 CAP-238-01 rows=238 walled=0 error_outcome=14 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x102 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x102 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x103 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x103 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x103 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x104 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x104 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x104 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x105 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x105 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x105 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x106 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x106 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x106 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x107 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x107 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x107 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x108 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x108 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x108 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x109 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x109 CAP-238-1 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x109 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x110 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x110 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x110 TRAIN-238 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x111 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x111 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x111 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x112 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x112 CAP-238-1 rows=238 walled=0 error_outcome=14 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x112 TRAIN-238 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x113 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x113 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x113 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x114 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x114 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x114 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x115 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x115 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x115 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x116 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x116 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x116 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x117 CAP-238-01 rows=238 walled=0 error_outcome=14 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x117 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x117 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x118 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x118 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x118 TRAIN-238 rows=238 walled=0 error_outcome=21 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x119 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x119 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x119 TRAIN-238 rows=238 walled=0 error_outcome=21 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x120 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x120 CAP-238-1 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x120 TRAIN-238 rows=238 walled=0 error_outcome=21 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x121 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x121 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x121 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x122 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x122 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x122 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x123 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x123 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x123 TRAIN-238 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x124 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x124 CAP-238-1 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x124 TRAIN-238 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x125 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x125 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x125 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x126 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x126 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x126 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x127 CAP-238-01 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x127 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x127 TRAIN-238 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x128 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x128 CAP-238-1 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x128 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x129 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x129 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x129 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x130 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x130 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x130 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x131 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x131 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x131 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x132 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x132 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x132 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x133 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x133 CAP-238-1 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x133 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x134 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x134 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x134 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x135 CAP-238-01 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x135 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x135 TRAIN-238 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x136 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x136 CAP-238-1 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x136 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x137 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x137 CAP-238-1 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x137 TRAIN-238 rows=238 walled=0 error_outcome=20 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x138 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x138 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x138 TRAIN-238 rows=238 walled=0 error_outcome=18 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x139 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x139 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x139 TRAIN-238 rows=238 walled=0 error_outcome=21 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x140 CAP-238-01 rows=238 walled=0 error_outcome=15 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x140 CAP-238-1 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x140 TRAIN-238 rows=238 walled=0 error_outcome=17 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x141 CAP-238-01 rows=238 walled=0 error_outcome=16 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x141 CAP-238-1 rows=238 walled=0 error_outcome=19 void=0 exception=0 harness_error=0
+ERRCOUNT QB@x141 TRAIN-238 rows=238 walled=0 error_outcome=21 void=0 exception=0 harness_error=0
+STEP S11 ERR ok
+STEP S12 REL-CNT ok
+STEP S13 MODE ok
+STEP S14 CLASSIFY ok
+GRADE GOVERNED relaxations=none
+GRADE GOVERNED relaxations=none
+RESULT verify rc=0
+rc=0

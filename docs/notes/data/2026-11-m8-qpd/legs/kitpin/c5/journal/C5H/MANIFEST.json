@@ -1,0 +1,276 @@
+{
+ "arms": {
+  "QB": {
+   "build_id": "3eabb21723212e26",
+   "compiler": "clang version 22.1.8 (Fedora 22.1.8-4.fc44)",
+   "hven_sha": "f02e11035d117c17a76fcf4528cff4e2acaa4e6a",
+   "lane_sha256": "0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4",
+   "lib_closure_sha256": "7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1"
+  },
+  "QP": {
+   "build_id": "fccef8dc7de0088a",
+   "compiler": "clang version 22.1.8 (Fedora 22.1.8-4.fc44)",
+   "hven_sha": "8eb8bb2c0efccb347df47026d3d1eab7fbeb31e8",
+   "lane_sha256": "819dd6622fb644231658b1ac1a81c801514c025ca1d0329d3d69699510078d31",
+   "lib_closure_sha256": "7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1"
+  }
+ },
+ "cache_hits": [
+  {
+   "grade": "LEGACY-RELAXED",
+   "measured_utc": "2026-12-04T03:39:23Z",
+   "relaxations": "ungoverned-kit",
+   "source_leg": "C5S",
+   "source_manifest_sha256": "04da211cbd102fa8e7a39fc844f04599fbbd1850962608641138b9c7376fd3a2",
+   "source_round": "2026-12-qpd-c5",
+   "source_uid": "QB|C5-REACH|cutest/BT7/hven-sqp/default",
+   "tier": "corun",
+   "uid": "QB|C5-REACH|cutest/BT7/hven-sqp/default"
+  },
+  {
+   "grade": "LEGACY-RELAXED",
+   "measured_utc": "2026-12-04T04:30:08Z",
+   "relaxations": "ungoverned-kit",
+   "source_leg": "C5S",
+   "source_manifest_sha256": "04da211cbd102fa8e7a39fc844f04599fbbd1850962608641138b9c7376fd3a2",
+   "source_round": "2026-12-qpd-c5",
+   "source_uid": "QB|C5-WALL|cutest/LAKES/hven-sqp/default",
+   "tier": "solo",
+   "uid": "QB|C5-WALL|cutest/LAKES/hven-sqp/default"
+  }
+ ],
+ "cert_not_read": [],
+ "completed_utc": "2026-12-04T04:31:52Z",
+ "config_sha256": "6a7f71ef22a61e5371c6d5e4ce586dfe4ca16838d4fbba2fe535dbfc5552cb9a",
+ "error_cells": [],
+ "exception_cells": [],
+ "files": {
+  "LEG.json": "9b057c63e97be597c602231b8103bda76c493a5b5e8df6df8b3c86af6612d077",
+  "TOPOLOGY.txt": "90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd",
+  "cells.jsonl": "f252941e2d0d47f90c146243d21d1f76b691c0fb8a974245258569c4ce43713d",
+  "parts/C5-REACH/QB/default/sd/counters-hven-sqp.csv": "915c769f27bba2bb2d0b52dcb82bf094dc24e58bc965e527b89fddd5831cb34f",
+  "parts/C5-REACH/QB/default/sd/options/BT7-hven-sqp.txt": "64defb52ebdd36c6277a540fa7188a3456cb241b461732d6da19a331f58dfc90",
+  "parts/C5-REACH/QB/default/sd/results.csv": "0e4302c7fe0d5c2d3aeff9c90615bb760d80a609c420e4cbe50f36725943d2ae",
+  "parts/C5-REACH/QB/default/sd/tiers.csv": "6d1356761c581304fe364dfa42b7f41bcfabe3e3347e9bc915afd5fb18672ad1",
+  "parts/C5-REACH/QP/default/sd/counters-hven-sqp.csv": "39b33515fe5e9092f97ef4e06375cd46bd4ea66044e6c9f61d1b51f8dd1d6c60",
+  "parts/C5-REACH/QP/default/sd/options/BT7-hven-sqp.txt": "fe919b438ea570b657345d771c6039b96423086dbd5dc5acbafc6c6175ec2669",
+  "parts/C5-REACH/QP/default/sd/results.csv": "6bba50f817c711760dabd2fbe091f75e590fa9034033eddd139246d7c4afec02",
+  "parts/C5-REACH/QP/default/sd/tiers.csv": "69eeea0e2ac60c59d0a3a1367c9537c5bb58f4c9c62cc51c7d87dd6b2a3bc500",
+  "parts/C5-WALL/QB/default/sd/options/LAKES-hven-sqp.txt": "64defb52ebdd36c6277a540fa7188a3456cb241b461732d6da19a331f58dfc90",
+  "parts/C5-WALL/QB/default/sd/results.csv": "2e707b9cf9fe2b9bb97ae66697e56901a47be1cd48da2b67fcc4dbd7834c076f",
+  "parts/C5-WALL/QB/default/sd/tiers.csv": "937bd5748e3e26f743ad6994040c31e42b74c10b52a9d8ca559ef9126e6dba00",
+  "parts/C5-WALL/QP/default/sd/options/LAKES-hven-sqp.txt": "fe919b438ea570b657345d771c6039b96423086dbd5dc5acbafc6c6175ec2669",
+  "parts/C5-WALL/QP/default/sd/results.csv": "b74e92f60e24147f09edcaa9d868b7be1f4a38df2092755fabb8770aa584a807",
+  "parts/C5-WALL/QP/default/sd/tiers.csv": "dc57480c4dfdbca9022cc7efafd1d9df36c14893e65de69f6af8f977235d00a5",
+  "plan.jsonl": "f846563ab624f5adb29aa82658888230432f275e6a718df688a8361a342666a8"
+ },
+ "format": "hvb-manifest/2",
+ "host": {
+  "cpu": "AMD Ryzen 7 5800X3D 8-Core Processor",
+  "kernel": "7.2.12-200.fc44.x86_64",
+  "microcode": "0xa201211",
+  "name": "fedora",
+  "physical_cores": 8,
+  "topology_sha256": "90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd"
+ },
+ "inputs": [],
+ "kit": {
+  "cell_protocol": "76d960f0ccb1531a94a9040fa0eb708c30b25781f16187225a0b41f352f50ad6",
+  "tree": "d87a6d8c6f959705499cfb10b36c21ab3fb267ff",
+  "version": "1.0.0"
+ },
+ "leg_id": "C5H",
+ "leg_kind": "ensemble",
+ "mode_table_sha256": "a33fb0d1c1f3336a7f5d51abed68b08f149d46d70f34c9b60577c825dd4cade1",
+ "plan": {
+  "cells": 4,
+  "sha256": "f846563ab624f5adb29aa82658888230432f275e6a718df688a8361a342666a8"
+ },
+ "prior_attempts": [],
+ "reference_failures": [],
+ "round_id": "2026-12-qpd-c5",
+ "run_verdict": {
+  "grade": "LEGACY-RELAXED",
+  "loader_rc": 0,
+  "rc": 0,
+  "steps": [],
+  "tokens": []
+ },
+ "slices": [
+  {
+   "cache_env": {
+    "cell_protocol": "76d960f0ccb1531a94a9040fa0eb708c30b25781f16187225a0b41f352f50ad6",
+    "decoded": "e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7",
+    "tools": {
+     "/usr/bin/setpriv": "767e1ce9d9a47d6ccfd0511b6067e6fc5e92404f0f519003bfe2b3bd8286260a",
+     "/usr/bin/taskset": "f89b6b4a423b748246a4e9895e4140969dbe5dcdd25d88c28ab5b04111933108"
+    }
+   },
+   "containment": "systemd-scope",
+   "core_map": [
+    [
+     "pkg0/core0",
+     0
+    ],
+    [
+     "pkg0/core1",
+     1
+    ],
+    [
+     "pkg0/core2",
+     2
+    ],
+    [
+     "pkg0/core3",
+     3
+    ]
+   ],
+   "end_reason": "drained",
+   "end_utc": "2026-12-04T04:30:21Z",
+   "env": {
+    "HOME": "/home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data/stores/2026-12-qpd-c5/legs/C5H/tmp",
+    "LC_ALL": "C",
+    "MKL_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "PATH": "/usr/bin:/bin",
+    "TMPDIR": "/home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data/stores/2026-12-qpd-c5/legs/C5H/tmp"
+   },
+   "env_sha256": "5022c60529603a20218d4a6bdcdaed88da3ddc31b7f4dbac4f2aa5148139e0e2",
+   "hold": {
+    "affinity": [
+     0,
+     1,
+     2,
+     3,
+     8,
+     9,
+     10,
+     11
+    ],
+    "box_lane": "0",
+    "diagnostic": false,
+    "holder_pid": 747358,
+    "lock_inodes": {
+     "0": 23494
+    },
+    "lock_paths": {
+     "0": "/tmp/box-lane-0.lock"
+    },
+    "phys": [
+     0,
+     1,
+     2,
+     3
+    ]
+   },
+   "kit_pid": 747358,
+   "lib_closure": {
+    "QB": "7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1",
+    "QP": "7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1"
+   },
+   "mode": "corun",
+   "scope_cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/hvb-26d36a75101d.scope",
+   "scope_unit": "hvb-26d36a75101d.scope",
+   "slice": "s0001",
+   "start_utc": "2026-12-04T04:30:20Z",
+   "tools": {
+    "/usr/bin/busctl": "018af8b1530957bcfec1f0e07fb1260f3ecf9f2732c1aac3569892fad7bb2ade",
+    "/usr/bin/ldd": "59731556246d2f07d39b072592442f774996b2b0c0166ce3f8d094a8c2785d56",
+    "/usr/bin/setpriv": "767e1ce9d9a47d6ccfd0511b6067e6fc5e92404f0f519003bfe2b3bd8286260a",
+    "/usr/bin/taskset": "f89b6b4a423b748246a4e9895e4140969dbe5dcdd25d88c28ab5b04111933108"
+   },
+   "torn_tail_bytes": 0,
+   "width": 4
+  },
+  {
+   "cache_env": {
+    "cell_protocol": "76d960f0ccb1531a94a9040fa0eb708c30b25781f16187225a0b41f352f50ad6",
+    "decoded": "e0b69cf6c769ff8d097e85883331248463540fc9ad00c945d2555b1ab5cab1d7",
+    "tools": {
+     "/usr/bin/setpriv": "767e1ce9d9a47d6ccfd0511b6067e6fc5e92404f0f519003bfe2b3bd8286260a",
+     "/usr/bin/taskset": "f89b6b4a423b748246a4e9895e4140969dbe5dcdd25d88c28ab5b04111933108"
+    }
+   },
+   "containment": "systemd-scope",
+   "core_map": [
+    [
+     "pkg0/core0",
+     0
+    ]
+   ],
+   "end_reason": "drained",
+   "end_utc": "2026-12-04T04:31:52Z",
+   "env": {
+    "HOME": "/home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data/stores/2026-12-qpd-c5/legs/C5H/tmp",
+    "LC_ALL": "C",
+    "MKL_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "PATH": "/usr/bin:/bin",
+    "TMPDIR": "/home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data/stores/2026-12-qpd-c5/legs/C5H/tmp"
+   },
+   "env_sha256": "5022c60529603a20218d4a6bdcdaed88da3ddc31b7f4dbac4f2aa5148139e0e2",
+   "hold": {
+    "affinity": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     14,
+     15
+    ],
+    "box_lane": "all",
+    "diagnostic": false,
+    "holder_pid": 747872,
+    "lock_inodes": {
+     "0": 23494,
+     "1": 23495,
+     "legacy": 23493
+    },
+    "lock_paths": {
+     "0": "/tmp/box-lane-0.lock",
+     "1": "/tmp/box-lane-1.lock",
+     "legacy": "/tmp/box-build.lock"
+    },
+    "phys": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7
+    ]
+   },
+   "kit_pid": 747872,
+   "lib_closure": {
+    "QB": "7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1",
+    "QP": "7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1"
+   },
+   "mode": "exclusive",
+   "scope_cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/hvb-71a74ad51858.scope",
+   "scope_unit": "hvb-71a74ad51858.scope",
+   "slice": "s0002",
+   "start_utc": "2026-12-04T04:31:51Z",
+   "tools": {
+    "/usr/bin/busctl": "018af8b1530957bcfec1f0e07fb1260f3ecf9f2732c1aac3569892fad7bb2ade",
+    "/usr/bin/ldd": "59731556246d2f07d39b072592442f774996b2b0c0166ce3f8d094a8c2785d56",
+    "/usr/bin/setpriv": "767e1ce9d9a47d6ccfd0511b6067e6fc5e92404f0f519003bfe2b3bd8286260a",
+    "/usr/bin/taskset": "f89b6b4a423b748246a4e9895e4140969dbe5dcdd25d88c28ab5b04111933108"
+   },
+   "torn_tail_bytes": 0,
+   "width": 1
+  }
+ ],
+ "status": "COMPLETE"
+}

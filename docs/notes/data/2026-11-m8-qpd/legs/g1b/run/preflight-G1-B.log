@@ -1,0 +1,39 @@
+box-lane: lane 0 acquired 2026-12-03T14:17:13-05:00
+INSTRUMENT legs/preflight_leg.sh blob 51892682b4c0d75069895ba158d3f40418ef687d
+STAMP host=fedora utc=2026-12-03T19:17:13Z leg=G1-B commit=ba62a0e019903899d4eb2c1df7b2caa487d5c898
+ok   INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+ok   INSTRUMENT legs/g1b_read.py da691593412efc123a6e09cdeecf377345474aa8
+ok   INSTRUMENT legs/qpdcore.py a85ebd94d8611ea3db6378c24513f35551c4fd5b
+ok   INSTRUMENT legs/wall_rerun.sh 004a8ed42202c43de012fe66b58d9a5d4dc00098
+ok   INSTRUMENT legs/runcells_qpd.sh dee8685fcdb545d2bf36a68421a355a494883df9
+ok   INSTRUMENT legs/holdout_check.py b2e935598f031b4347557fa5307cdeaf0cd0fa41
+ok   INSTRUMENT tools/band.py d2e9492b0c1c68a55b910e43532495e24c1a63c2
+ok   INSTRUMENT tools/calib_extra.py feb68091be39d5c3e0459fa50b6d8cea3236b463
+ok   INSTRUMENT tools/g1_control.py 479f62a758445a9c4154c2690ed9ab23af3f83cd
+ok   INSTRUMENT tools/diaglines.py 97fbefdd75123de0302c0e100a3ab883db01d0c7
+ok   INSTRUMENT tools/runcells2.py 64f99796bdab704178b6ede4c95ff4853957a666
+ok   INSTRUMENT tools/tasks_pdiv26.tsv d214416a660b71e1d1bdba2c3277adfcf6f9a220
+ok   INSTRUMENT legs/lbuild/BINARIES-extra.txt d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+ok   INSTRUMENT legs/TOPOLOGY.txt bd1eb72a791004b80188f9a10bc177f1c539d7c6
+ok   COMMITTED legs/COLUMNS-QB-row.txt 4c48c34ba6dce5d5a673624ab5f37bc5702e47ee
+ok   COMMITTED legs/MEASURE-COLUMNS.txt dc50785c6f72c133f03b710eec3abd91fdc6fe80
+ok   COMMITTED legs/diag/DIAG-COLUMNS.txt e2b24aa2dd7bcabb136fcdb73749c11051704255
+ok   COMMITTED legs/g1b/tasks_g1bR.tsv 85d3354d253099b10efa24bfb279c9b82a3c1ad9
+ok   COMMITTED legs/g1b/tasks_g1bS.tsv 9c1ca2192f5d794b2d106ccdc0716468e31e6197
+ok   COMMITTED legs/g1b/decoded-i19.sha256 8fdd39456f59560d5648c773cfc92773a2940d67
+ok   COMMITTED legs/PREMISES-RESOLVED.txt e0384753a87e5338a81d32ef98750c5619516239
+ok   REHEARSAL legs/g1b_read.py da691593412efc123a6e09cdeecf377345474aa8 legs/rehearsal/g1b/I-19.txt PASS
+ok   REHEARSAL legs/qpdcore.py a85ebd94d8611ea3db6378c24513f35551c4fd5b legs/rehearsal/g1b/I-19.txt PASS
+ok   REHEARSAL legs/wall_rerun.sh 004a8ed42202c43de012fe66b58d9a5d4dc00098 legs/rehearsal/g1b/I-21.txt PASS
+ok   REHEARSAL legs/runcells_qpd.sh dee8685fcdb545d2bf36a68421a355a494883df9 legs/rehearsal/g1b/I-25.txt PASS
+ok   REHEARSAL legs/holdout_check.py b2e935598f031b4347557fa5307cdeaf0cd0fa41 legs/i26/rehearse.log PASS
+ok   BINARIES /home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell 9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc
+ok   BINARIES /home/ghecht/hvb-data/builds/6b46c451c7f80aca/lane/lanes/hven/hven_bench_cell 9f3458bbb2d106bceee1ed93ba1b8ad3ef4f5a7ce3251d14b3851c59b832165a
+ok   HARNESS /home/ghecht/Projects/hven-bench-qpdr-i19 56fa03fdf40acb38275f0a46058ddbd2da925f0e
+ok   DECODED 100 files equal legs/g1b/decoded-i19.sha256
+ok   HOLDOUT tools/tasks_pdiv26.tsv: RESULT holdout_check rc=0 names=20
+ok   HOLDOUT legs/g1b/tasks_g1bR.tsv: RESULT holdout_check rc=0 names=20
+ok   HOLDOUT legs/g1b/tasks_g1bS.tsv: RESULT holdout_check rc=0 names=20
+ok   PREMISE P18: P18	RESOLVED	branch=observed: i19 lane (runcells2 legs: G1-B; I-21 legs/wall_rerun.sh re-running through I-25)	evidence=
+SUMMARY leg G1-B failing checks: 0 refusals: 0
+RESULT preflight rc=0

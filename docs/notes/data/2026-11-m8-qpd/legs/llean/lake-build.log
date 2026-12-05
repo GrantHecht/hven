@@ -1,0 +1,22 @@
+⚠ [6370/6376] Built QpdProofs.Termination (11s)
+warning: QpdProofs/Termination.lean: imports `Mathlib.Tactic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [6371/6376] Ran QpdProofs.Termination:irArts
+warning: QpdProofs/Termination.lean: imports `Mathlib.Tactic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+⚠ [6372/6376] Built QpdProofs.FloatAccum (12s)
+warning: QpdProofs/FloatAccum.lean: imports `Mathlib.Tactic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+warning: QpdProofs/FloatAccum.lean:86:9: Variable name `t` is not explicitly referenced.
+
+Hint: The binding can be removed (if unused) or named `_` (if used implicitly). Alternatively, prefix the name with `_` to silence this warning:
+  [apply] _t
+
+Note: This linter can be disabled with `set_option linter.unusedVariables false`
+warning: QpdProofs/FloatAccum.lean:129:8: Unused tactic linter: `push_cast at hk ⊢` does not change the goal.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+warning: QpdProofs/FloatAccum.lean:162:63: Unused tactic linter: `push_cast at hk ⊢` does not change the goal.
+
+Note: This linter can be disabled with `set_option linter.unusedTactic false`
+⚠ [6373/6376] Ran QpdProofs.FloatAccum:irArts
+warning: QpdProofs/FloatAccum.lean: imports `Mathlib.Tactic` from package `mathlib`, which is designed for use with the module system; consider adding `module` to the start of this file
+✔ [6374/6376] Built QpdProofs (1.8s)
+Build completed successfully (6376 jobs).

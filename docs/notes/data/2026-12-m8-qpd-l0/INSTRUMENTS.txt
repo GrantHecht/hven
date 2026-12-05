@@ -1,0 +1,63 @@
+# INSTRUMENTS -- QPD-L0 (round 2026-12-qpd-l0; DECLARATION-QPD-L0.md).  DRAFT (after C807).  Paths are relative to this directory
+# (docs/notes/data/2026-12-m8-qpd-l0/).  An instrument's identity is the git blob of its file here, plus the kit export it
+# calls.  A file or kit tree that differs from this file is not the declared instrument.  Nothing here refers into the
+# terminated round's directory at run time: every round-local instrument is a COPY with its own line.
+#
+# KIT        hven-bench commit 1a1a0c1a93ec57d5a2fed7f5a782cc43cd5f291b, version 1.0.0, KIT-TREE d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+#            read-only export $HVB_DATA/kits/kit-p6b-qpd-1a1a0c1/ (the pin of DECLARATION-QPD-EXEC-KITPIN.md, unchanged).
+#            Every `hvb` call: PYTHONPATH=$HVB_DATA/kits/kit-p6b-qpd-1a1a0c1 <python> -m hvb, TMPDIR=$HVB_DATA/tmp/qpd-l0/<step>.
+#            INTERPRETER <python> = $HVB_DATA/venvs/kit-p5/bin/python (Python 3.13.12; pip freeze sha256
+#            794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4), the pin of the terminated round, unchanged.
+# BINARIES   no build: `hvb build` returns an existing COMPLETE build of the same build_id untouched (kit data/builds.py
+#            build_arm, docstring).  Expected store BINARIES.json entries, equal field for field to
+#            $HVB_DATA/stores/2026-12-qpd-x/BINARIES.json (sha256 271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d):
+#              QB  build_id 3eabb21723212e26  hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a
+#                  lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4
+#              Q0  build_id fc4defa86710f110  hven_sha 6399124ff35fb456c0e72d5f6e9cc7177d100bab
+#                  lane_sha256 dfc4cf70f23c4403218011a4df8f07224c2480c16d597f5dab5d1ae3a038b762
+#              (both lib_closure_sha256 7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1)
+# CONFIG     DRAFT round.toml after C803/C804 (READY precondition; ZC-Q0-EA / ZC-Q0-EAN): config_sha256
+#            f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc, raw_sha256
+#            87cf18ffd076c4fa11f429c52837f17a94a06d99e414afd5bac6a99acac2299e; `hvb check` rc 0.  Re-derived at the freeze if the
+#            settler changes the file (and then every rehearsal below is re-run: READY item 3 checks the record's config).
+# REHEARSE   the kit's `hvb rehearse` fails on this round (KIT-BUG KeyError('reach'), legs/dryrun/hvb-rehearse-kitbug.log); the
+#            governing rehearsal is the round-local wrapper legs/rehearse_l0.py (C802 Q1; DECLARATION-QPD-L0 section 5):
+# REHEARSE-RECORD path=legs/rehearsal/hvb-rehearse-l0.json sha256=0fc3f21899151a2dfb3701bb49aa020f45e3d4ba8b364b10b9d17e3114e2c147
+#            (log legs/rehearsal/rehearse-l0.log; MATRIX instruments=17 faults=123 cells=2091 pass=2091 fail=0 uncovered=0 error=0 rc=0; case F1 rc 2 REHEARSE-L0-ARTIFACT)
+# REHEARSED  per-instrument rehearsal evidence index: legs/rehearsal/KIT-LEGS.txt (REHEARSED <path> <blob> <evidence> <sha256>
+#            PASS), read by READY item 3 and by legs/run_l0.sh's gate.
+#
+# id | instrument | blob (this branch) path | legs | rehearsal evidence
+#   REHEARSE-L0 | the kit's hvb rehearse with the 4 artifact/rowmap readers left out (round-local, new) |
+#              22c5af65da990045d8050c38f8fb395cb679b949 legs/rehearse_l0.py | all | legs/rehearsal/rehearse-l0.log (fail-closed case F1 rc 2 +
+#              the matrix rc 0)
+#   CORUN-NR | POOL-phase CORUN-NR filter (copy, byte-identical to the terminated round's blob) |
+#              ed835913b5fccd4371e1bd7144e35530b9dc5ce2 legs/corun_nr.py | EA EAN CERT-QB CERT | F1 only (no --ncap; the LAND
+#              round's F3 rehearsal is owed with the LAND template copy).  Rehearsal against THIS config:
+#              legs/rehearsal/corun_nr/rehearse_corun_nr_l0.py (an L0 copy of the source driver, changes stated in its header)
+#              run2 (C804 config); run1 (pre-C803 config) holds the source driver's failure against L0 and the m6 line that
+#              found the ZC-Q0 STATS-MEMBERS refusal
+#   JOURNAL  | kit-journal reader (copy of blob 1aff4d17 with ONE declared change, C803 L0-7: `errors` rc 1 on a reproduced
+#              error) | b5032970ce62106191296ee8bf21e4db1a57e649 legs/journal_read.py | EA EAN | walls / budget / errors; rehearsal
+#              legs/rehearsal/journal_read/rehearse_journal_read_l0.py run3 13/13 (j6b proves the change; run2 12/13, j9l0's token expectation corrected); its DECLARED map sends
+#              EA and EAN to one capped leg "E-A" (the shared cap of 60, C802 Q4; case j12).  Dead paths in L0, never called:
+#              `cache` (M-10 sources ER*/G6) and `--keys-only` (G6); both refuse rc 2 (cases j8, j9l0)
+#   FREEZE-W | FREEZE.json writer (copy, byte-identical) | 4dc976269e15a13ae6a12a705cc4f8ee0b5f3975 legs/freeze_write.py |
+#              FREEZE | reads KIT-TREE from THIS file (its ../INSTRUMENTS.txt); rehearsal legs/rehearsal/freeze/
+#              (the p6b driver, byte-identical copy, which derives its paths from its own location)
+#   FREEZE-C | fail-closed FREEZE check (copy, byte-identical) | 10fb953803a0f3cd65d2f7e056527db795596358 legs/freeze_check.py |
+#              EA EAN CERT-QB CERT | rehearsal as FREEZE-W
+#   READY    | source of precondition READY (round-local, new; C803 L0-2/L0-5; C807 L0-10 values + --verify-record, L0-11 A-1
+#              records) | 3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7 legs/ready_check.py |
+#              decision | legs/rehearsal/ready/rehearse_ready.py run2 23/23: positive control + one fault per item (each fails
+#              its own item only), the seven A-1 record faults (each fails A1 only) and the --verify-record cases v0, v-rid,
+#              v-cfg, v-blob, v-legs, v-reh, v-forge (the kit recorder accepts a fabricated source: the kit rider), v-cli;
+#              run1 (8/8) is the pre-C807 instrument's record
+#   RUNNER   | the run-order runner (round-local, new; C807 L0-10..L0-14) | d96b0eb6147d3a43c8adb7958b4201dd48dd5922 legs/run_l0.sh | all | `bash -n` and
+#              `--dry` (legs/dryrun/run_l0-dry.log; no hold, no store write, no row); rehearsal of its C807 paths
+#              legs/rehearsal/runner/rehearse_runner.sh run1 (box-lane replaced by legs/rehearsal/runner/hvb_stub.py, git
+#              stubbed in the A-1 cases only; synthetic, never evidence): A-1 rc / record cases, plan discovery, FAILED and
+#              --clear-failed, the projection-failure pause, ready_verify, the decide output pairing
+#   CONDS    | not an instrument: the conditions rehearsal (C804) legs/rehearsal/conditions/rehearse_conditions_l0.py --
+#              every condition's member sets (static, kit planner; dynamic, kit reader) and ZC-Q0-EA / ZC-Q0-EAN true/false
+#   PARAM-EQ | generated table, not an instrument | legs/PARAM-EQUALITY.txt | -- | generated by legs/param_equality.py

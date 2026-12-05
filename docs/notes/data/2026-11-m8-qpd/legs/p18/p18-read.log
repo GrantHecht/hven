@@ -1,0 +1,54 @@
+INSTRUMENT legs/qpdcore.py blob 14917bd3da98b582f1cc8b5b69664bf978155ac0
+STAMP host=fedora utc=2026-12-03T17:26:29Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=p18 --root /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18 --rerun-root /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18 --stage2 6a2460789 --corun /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R
+STEP R-SELF
+R-SELF legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok; legs/qpdcore.py 14917bd3da98b582f1cc8b5b69664bf978155ac0 ok
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R
+STEP R-NAMES
+  I-26 TRAIN 1 name(s): cutest/LAKES
+  I-26 RESULT holdout_check rc=0 names=1
+STEP R-PIN
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R binary=QB pin=f02e11035d11 profile=PROD-R width=4 core_map=4,5,6,7 wall=1s
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R: rows 1 reached 0 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R
+STEP R-NAMES
+  I-26 TRAIN 1 name(s): cutest/LAKES
+  I-26 RESULT holdout_check rc=0 names=1
+STEP R-PIN
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R binary=QB pin=f02e11035d11 profile=PROD-R width=1 core_map=0 wall=1s
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R: rows 1 reached 0 walls 1 errors 0 void 0
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R
+REPRODUCED-WALL p18/LAKES__default__H0 corun=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R/LAKES__default__H0.row rerun=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R/LAKES__default__H0.row sha256=832d85c7745dc98b
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R
+STEP R-NAMES
+  I-26 TRAIN 1 name(s): cutest/LAKES
+  I-26 RESULT holdout_check rc=0 names=1
+STEP R-PIN
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R binary=QB pin=f02e11035d11 profile=PROD-R width=1 core_map=0 wall=3600s
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R: rows 1 reached 1 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R
+P18 RESOLVED QB/LAKES__default__H0: co-run wall at 1 s; solo re-run at 1 s = REPRODUCED-WALL (/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R/LAKES__default__H0.row); solo re-run at 3600 s = REPLACING (/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R/LAKES__default__H0.row, status numerical_error); co-run byte-unchanged (6 files)
+RESULT qpdcore rc=0

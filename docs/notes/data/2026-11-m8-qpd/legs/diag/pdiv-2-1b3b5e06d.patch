@@ -1,0 +1,197 @@
+From 1b3b5e06df9164452f644ab83a62984c42fb022d Mon Sep 17 00:00:00 2001
+From: Grant Hecht <grantrhecht@icloud.com>
+Date: Wed, 25 Nov 2026 00:42:17 -0500
+Subject: [PATCH] DIAGNOSTIC ONLY (pdiv scratch): per-QP-solve Q line (status,
+ |x|inf, every QpCounters field)
+
+---
+ src/qp/walk/walk_engine.cpp | 150 ++++++++++++++++++++++++++++++++++--
+ 1 file changed, 145 insertions(+), 5 deletions(-)
+
+diff --git a/src/qp/walk/walk_engine.cpp b/src/qp/walk/walk_engine.cpp
+index 83dca7708..c8035b3ea 100644
+--- a/src/qp/walk/walk_engine.cpp
++++ b/src/qp/walk/walk_engine.cpp
+@@ -38,6 +38,7 @@
+ 
+ #include <hven/detail/core/inf_norm.h>
+ #include <hven/detail/qp/walk/walk_engine.h>
++#include <hven/detail/pdiv_diag.h>
+ 
+ using namespace hven::detail;
+ 
+@@ -62,27 +63,166 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
+ 
+ } // namespace
+ 
++
++namespace {
++// DIAGNOSTIC (pdiv): one Q line per QpEngine::solve -- status, |x|inf, and every Index QpCounters field.
++QpSolution pdiv_log_qp(QpSolution s) {
++    if (std::FILE *pf = pdiv::log()) {
++        static bool header = false;
++        if (!header) {
++            header = true;
++            std::fprintf(pf, "QH status xinf %s\n", "factorizations schur_updates minor_iters eqp_refine_steps border_refine_steps eqp_refine_iters eqp_residual_refusals eqp_row_drift_refusals eqp_polish_steps verdict_refine_steps suspect_escalations dual_regularization_decreases symbolic_analyses ws_adds ws_drops shift_adds degenerate_steps degenerate_run_max ws_adds_bound ws_drops_bound distinct_ineq_added distinct_bound_added drop_ties ratio_ties dep_test_solves dep_tests dep_dependent dep_undecidable entry_dependency_removals mandatory_dependent_entries dep_recheck_removals dep_ride_blockers ride_exchanges ride_declines_fallthrough_blocked ride_sign_vetoes ride_predicted_signs eq_drift_violations saddle_exits saddle_exit_misses saddle_direction_solves convex_certificates ascent_rides ascent_footprint_rides ascent_footprint_rungs ascent_footprint_rung_reverts ascent_footprint_ride_refusals ascent_footprint_declines dep_pin_skips ws_count_violations dep_untested_growth dep_screen_under_mandatory_dependence ws_exchanges ws_exchanges_bound ws_exchanges_shifted dep_infeasible_certificates dep_certificate_toleranced dep_certificate_rejections dep_passovers dep_blocker_terminations dep_deferred_adds dep_border_retreats standstill_retreats border_uncertified_fallbacks dep_structural_exact dep_known_dependent_refusals dep_uncertified_trims dep_uncertified_fallbacks dep_stall_admits dep_unrun_tests dep_repair_screen_pins dep_repair_budget_stops dep_repair_restarts dep_implied_passovers rank_repairs rank_repair_releases rank_repair_misses dep_refused_exchanges reentry_exemptions zero_motion_exhausted zero_motion_cap_hits dep_structural_first dep_unlocks dep_inertia_rereads dep_inertia_reread_flips dep_grey_rereads dep_grey_reread_dependent terminal_mu_refines terminal_mu_refine_rescues terminal_polish_solves terminal_polish_rejected terminal_polish_adopted certificate_sign_refusals saddle_shifted_searches saddle_shifted_directions terminal_polish_sign_reverts certificate_bound_refusals terminal_polish_bound_reverts terminal_farkas_certificates certificate_row_refusals stagnation_drops stagnation_stops border_latches_cap border_latches_conditioning border_latch_releases border_latch_holds inertia_suspect_verdicts inertia_wrong_verdicts dense_platform_retakes dense_flagged_factorizations dense_singular_refactors dense_shifted_solve_refusals dense_shifted_k0_fallbacks dense_shifted_terminations dense_solve_residual_refusals dense_factorizations optimal_row_gray_exits sparse_scaled_retakes sparse_matched_retakes sparse_retake_refusals symbolic_analysis_reuses");
++        }
++        const double xinf = s.x.size() ? s.x.lpNorm<Eigen::Infinity>() : 0.0;
++        std::fprintf(pf, "Q %d %.17g", static_cast<int>(s.status), xinf);
++        const QpCounters &c = s.counters;
++        std::fprintf(pf, " %lld", static_cast<long long>(c.factorizations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.schur_updates));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.minor_iters));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.eqp_refine_steps));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.border_refine_steps));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.eqp_refine_iters));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.eqp_residual_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.eqp_row_drift_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.eqp_polish_steps));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.verdict_refine_steps));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.suspect_escalations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dual_regularization_decreases));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.symbolic_analyses));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_adds));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_drops));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.shift_adds));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.degenerate_steps));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.degenerate_run_max));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_adds_bound));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_drops_bound));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.distinct_ineq_added));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.distinct_bound_added));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.drop_ties));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ratio_ties));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_test_solves));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_tests));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_dependent));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_undecidable));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.entry_dependency_removals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.mandatory_dependent_entries));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_recheck_removals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_ride_blockers));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ride_exchanges));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ride_declines_fallthrough_blocked));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ride_sign_vetoes));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ride_predicted_signs));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.eq_drift_violations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.saddle_exits));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.saddle_exit_misses));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.saddle_direction_solves));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.convex_certificates));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ascent_rides));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ascent_footprint_rides));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ascent_footprint_rungs));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ascent_footprint_rung_reverts));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ascent_footprint_ride_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ascent_footprint_declines));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_pin_skips));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_count_violations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_untested_growth));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_screen_under_mandatory_dependence));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_exchanges));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_exchanges_bound));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.ws_exchanges_shifted));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_infeasible_certificates));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_certificate_toleranced));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_certificate_rejections));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_passovers));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_blocker_terminations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_deferred_adds));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_border_retreats));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.standstill_retreats));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.border_uncertified_fallbacks));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_structural_exact));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_known_dependent_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_uncertified_trims));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_uncertified_fallbacks));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_stall_admits));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_unrun_tests));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_repair_screen_pins));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_repair_budget_stops));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_repair_restarts));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_implied_passovers));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.rank_repairs));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.rank_repair_releases));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.rank_repair_misses));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_refused_exchanges));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.reentry_exemptions));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.zero_motion_exhausted));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.zero_motion_cap_hits));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_structural_first));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_unlocks));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_inertia_rereads));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_inertia_reread_flips));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_grey_rereads));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dep_grey_reread_dependent));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_mu_refines));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_mu_refine_rescues));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_polish_solves));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_polish_rejected));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_polish_adopted));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.certificate_sign_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.saddle_shifted_searches));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.saddle_shifted_directions));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_polish_sign_reverts));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.certificate_bound_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_polish_bound_reverts));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.terminal_farkas_certificates));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.certificate_row_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.stagnation_drops));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.stagnation_stops));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.border_latches_cap));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.border_latches_conditioning));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.border_latch_releases));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.border_latch_holds));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.inertia_suspect_verdicts));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.inertia_wrong_verdicts));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_platform_retakes));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_flagged_factorizations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_singular_refactors));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_shifted_solve_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_shifted_k0_fallbacks));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_shifted_terminations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_solve_residual_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.dense_factorizations));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.optimal_row_gray_exits));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.sparse_scaled_retakes));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.sparse_matched_retakes));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.sparse_retake_refusals));
++        std::fprintf(pf, " %lld", static_cast<long long>(c.symbolic_analysis_reuses));
++        std::fputc('\n', pf);
++    }
++    return s;
++}
++} // namespace
++
+ QpSolution QpEngine::solve(const QpProblem &qp) const {
+-    return tally_reuses([&] { return run(qp, nullptr, false, QpSolveOverrides{}); });
++    return pdiv_log_qp(tally_reuses([&] { return run(qp, nullptr, false, QpSolveOverrides{}); }));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed) const {
+-    return tally_reuses([&] { return run(qp, &seed, true, QpSolveOverrides{}); });
++    return pdiv_log_qp(tally_reuses([&] { return run(qp, &seed, true, QpSolveOverrides{}); }));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolveOverrides &overrides) const {
+-    return tally_reuses([&] { return run(qp, nullptr, false, overrides); });
++    return pdiv_log_qp(tally_reuses([&] { return run(qp, nullptr, false, overrides); }));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
+                            const QpSolveOverrides &overrides) const {
+-    return tally_reuses([&] { return run(qp, &seed, true, overrides); });
++    return pdiv_log_qp(tally_reuses([&] { return run(qp, &seed, true, overrides); }));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
+                            const QpSolveOverrides &overrides,
+                            const std::shared_ptr<const HotState> &hot) const {
+-    return tally_reuses([&] { return run(qp, &seed, true, overrides, hot); });
++    return pdiv_log_qp(tally_reuses([&] { return run(qp, &seed, true, overrides, hot); }));
+ }
+ 
+ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
+-- 
+2.56.1
+

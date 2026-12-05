@@ -1,0 +1,7 @@
+MODE-REGEN script=/home/ghecht/Projects/hven-bench/.claude/worktrees/kit-p6b/runs/2026-12-kit-p6b-evidence/mode_regen.py blob=66ccb97eace0ed09b561ca31b4f0995ff6b1ad52 kit=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 scratch=/home/ghecht/hvb-data/tmp/qpd-x-kitpin-p6b/mode-scratch
+box-lane: lane 0 acquired 2026-12-03T22:16:05-05:00
+PYTHONHASHSEED=0 config_sha256=b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed entries=5670
+MODE.json sha256 scratch=041733da95dfb50f39e97ed51c83e3e9c263c563ee898bff027314c233a0fe5e reference=041733da95dfb50f39e97ed51c83e3e9c263c563ee898bff027314c233a0fe5e identical=True
+rc=0
+MANIFEST scratch=99dfbcd064d014ffeaef66cb9d7d30bbd9ddba4499fb9bc48c1dd8669502c037 store=99dfbcd064d014ffeaef66cb9d7d30bbd9ddba4499fb9bc48c1dd8669502c037
+DIFF-R identical (scratch MODE/ vs store MODE/)

@@ -1,0 +1,57 @@
+{
+ "counts": {
+  "a1_legs_checked": 4,
+  "legs_complete": 4,
+  "rehearsals_checked": 7
+ },
+ "format": "hvb-external/1",
+ "inputs": [
+  {
+   "path": "/home/ghecht/hvb-data/tmp/qpd-l0/run/run_l0.log",
+   "sha256": "311731d08d612b4e4d84904a932899e8a581e12683a74aea0b678037d9a35b2b"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/tmp/qpd-l0/run/A1.jsonl",
+   "sha256": "60522ffa6b977b541d560cac144374eecbcf7178bad1b9a545ccad1ee36830d2"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-l0/BINARIES.json",
+   "sha256": "f118034f0b03e0d0f1090abba0d9f81ca356b2bcaf980258dc32ae10806b4ed9"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json",
+   "sha256": "271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-l0/legs/EA/MANIFEST.json",
+   "sha256": "3e94998ad47728fda572ca072aeb7afd15e0574da0c0334af09bb4641a48a47a"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-l0/legs/EAN/MANIFEST.json",
+   "sha256": "c223800f6c35730413d63ce7a86f41336c0804eaabc67c22d69dccb6344a7167"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-l0/legs/CERT-QB/MANIFEST.json",
+   "sha256": "d492b20bf0189a5294e62bee7c46b434c48bea5f523a1597736abe2f00ecf14a"
+  },
+  {
+   "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-l0/legs/CERT/MANIFEST.json",
+   "sha256": "ace9bf1cd91e17142784ccae21bca2edcc962259baa49e0bc7794701ba546bf2"
+  }
+ ],
+ "rc": 0,
+ "values": {
+  "budget": "BUDGET E-A reruns=0 cap=60 ok",
+  "checker_blob": "3fd8b7a5249427f886c0cbf7e4e81d873dbf46b7",
+  "config_sha256": "f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc",
+  "fails": 0,
+  "instrument_sha256": "596a84fa493657f8edef388b988ba114a20cf33532d546714a070546f26e34c1",
+  "planned_CERT": 179,
+  "planned_CERT-QB": 179,
+  "planned_EA": 8568,
+  "planned_EAN": 276,
+  "round_id": "2026-12-qpd-l0",
+  "rows_EA": 8568,
+  "rows_EAN": 276
+ }
+}

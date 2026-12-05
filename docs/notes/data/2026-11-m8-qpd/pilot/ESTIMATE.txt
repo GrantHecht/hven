@@ -1,0 +1,9 @@
+# pilot/ESTIMATE.txt -- the D-14 QB pilot's output (DECLARATION-QPD-EXEC M-16).  INFORMATIONAL ONLY, never quoted (CLAUDE.md section 7:
+# co-run wall-clock is never a measurement).  No reader, condition or decision reads it.
+round 2026-12-qpd-pilot leg PILOT2 store $HVB_DATA/stores/2026-12-qpd-pilot kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff (kit-p6b-qpd-1a1a0c1)
+journal legs/PILOT2/cells.jsonl sha256=01009e64f0073653015d06c32c3844801f7d2a43045ab53033bc488b514ea40d records=1431 attempts=1428
+slice s0001 mode=corun box_lane=0 width=4 start_utc=2026-12-04T04:41:18Z end_utc=2026-12-04T04:43:37Z end_reason=drained seconds=139
+T_corun = sum over co-run slices of (end_utc - start_utc) = 139 s
+T_excl  = sum over exclusive slices of (end_utc - start_utc) = 0 s (no exclusive slice: no co-run wall)
+G6 estimate = (T_corun, T_excl) x 41/2 = (2849.5 s, 0.0 s) = (0.79 co-run lane-h, 0.00 exclusive h)
+  (G6's 205 NLP5 .row tasks run through I-25 and are not in this estimate; pilot/round.toml header)

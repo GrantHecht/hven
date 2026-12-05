@@ -1,0 +1,5 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T12:02:44Z argv=bind round.toml K
+BIND-SOURCE binding K: precondition G6 did not pass (passed=False, rc=1): nothing is bound from it
+RESULT bind rc=2
+rc=2

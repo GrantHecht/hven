@@ -1,0 +1,88 @@
+From 10f0b46998174b9c1acadcc9966a468dab3ac07d Mon Sep 17 00:00:00 2001
+From: Grant Hecht <grantrhecht@icloud.com>
+Date: Wed, 25 Nov 2026 09:35:54 -0500
+Subject: [PATCH] DIAGNOSTIC ONLY (pdiv scratch, never push): QPD E line
+ (per-pass inertia verdict, WE/XE ws at verdict time), full-precision pivots
+ in B lines, dump gating (HVEN_PDIV_DUMPQ/DUMPSITE/DUMPMAX)
+
+---
+ src/qp/walk/walk_engine.cpp | 40 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 37 insertions(+), 3 deletions(-)
+
+diff --git a/src/qp/walk/walk_engine.cpp b/src/qp/walk/walk_engine.cpp
+index 751fa4a32..f9899fa20 100644
+--- a/src/qp/walk/walk_engine.cpp
++++ b/src/qp/walk/walk_engine.cpp
+@@ -251,6 +251,23 @@ QpSolution pdiv_log_qp(QpSolution s) {
+ }
+ } // namespace
+ 
++// DIAGNOSTIC (QPD): restrict HVEN_PDIV_QPDUMP dumps -- HVEN_PDIV_DUMPQ=lo:hi (walk-solve index window),
++// HVEN_PDIV_DUMPSITE=<prefix> (site name prefix, e.g. rung), HVEN_PDIV_DUMPMAX=<n> (at most n files).
++static bool pdiv_dump_ok(const std::string &site) {
++    static const char *q = std::getenv("HVEN_PDIV_DUMPQ");
++    static const char *sp = std::getenv("HVEN_PDIV_DUMPSITE");
++    static const long mx = pdiv::env_long("HVEN_PDIV_DUMPMAX", -1);
++    static long written = 0;
++    if (q != nullptr) {
++        long lo = -1, hi = -1;
++        if (std::sscanf(q, "%ld:%ld", &lo, &hi) == 2 && (pdiv::completed_solves < lo || pdiv::completed_solves > hi)) return false;
++    }
++    if (sp != nullptr && site.rfind(sp, 0) != 0) return false;
++    if (mx >= 0 && written >= mx) return false;
++    ++written;
++    return true;
++}
++
+ QpSolution QpEngine::solve(const QpProblem &qp) const {
+     QpSolution pdiv_s = tally_reuses([&] { return run(qp, nullptr, false, QpSolveOverrides{}); });
+     pdiv_vec_record(qp, pdiv_s, opts_.feasibility_tol);
+@@ -1178,6 +1195,23 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+         } else if (verdict == detail::InertiaVerdict::kWrong) {
+             ++counters.inertia_wrong_verdicts;
+         }
++        if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (QPD P-EQP): the pass's inertia verdict, before any repair
++            std::fprintf(pf, "E %lld %d %016llx %zu\n", static_cast<long long>(iter), static_cast<int>(verdict),
++                         static_cast<unsigned long long>(pdiv::ws_hash(ws)), ws.active_ineq().size());
++            static const long wsq_e = pdiv::env_long("HVEN_PDIV_WSQ", -1);
++            if (pdiv::completed_solves == wsq_e) {
++                std::fprintf(pf, "WE %lld", static_cast<long long>(iter));
++                for (Index r : ws.active_ineq()) std::fprintf(pf, " %lld", static_cast<long long>(r));
++                std::fprintf(pf, " |");
++                for (Index i = 0; i < n; ++i) {
++                    const int b = static_cast<int>(ws.bound_state()[static_cast<std::size_t>(i)]);
++                    if (b != 0) std::fprintf(pf, " %lld:%d", static_cast<long long>(i), b);
++                }
++                std::fprintf(pf, "\nXE %lld", static_cast<long long>(iter));
++                for (Index i = 0; i < n; ++i) std::fprintf(pf, " %.17g", x(i));
++                std::fputc('\n', pf);
++            }
++        }
+ #ifdef HVEN_TESTING
+         // Snapshotted IMMEDIATELY: section 4b's zero-multiplier probe re-enters
+         // the same verdict site for HYPOTHETICAL working sets later in this very
+@@ -3608,7 +3642,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+         ++solve_counter_;
+     }
+ 
+-    if (qp_dump_wanted(dump_, status)) [[unlikely]] {
++    if (qp_dump_wanted(dump_, status) && pdiv_dump_ok(dump_tag_.site)) [[unlikely]] {
+         QpDumpSolve ds;
+         ds.qp = &qp_in;
+         ds.opts = &opts_;
+@@ -7534,10 +7568,10 @@ void pdiv_band_line(std::FILE *pf, const QpProblem &qp, const WorkingSet &ws, co
+     }
+     std::sort(cs.begin(), cs.end(), [](const C &a, const C &b) { return a.r < b.r; });
+     if (cs.size() > 48) cs.resize(48);
+-    std::fprintf(pf, "B %d %d %lld %.17g %.3g %lld %.6g %.6g %.6g %lld %zu", pdiv::rt_site, kind,
++    std::fprintf(pf, "B %d %d %lld %.17g %.3g %lld %.17g %.17g %.17g %lld %zu", pdiv::rt_site, kind,
+                  static_cast<long long>(block_idx), best, ft, static_cast<long long>(ncand), pi_set, pi_max,
+                  rate_set, static_cast<long long>(n_marg), cs.size());
+-    for (const C &c : cs) std::fprintf(pf, " %d:%lld:%.4g:%.6g", c.k, static_cast<long long>(c.j), c.r, c.pi);
++    for (const C &c : cs) std::fprintf(pf, " %d:%lld:%.4g:%.17g", c.k, static_cast<long long>(c.j), c.r, c.pi);
+     std::fputc('\n', pf);
+ }
+ } // namespace
+-- 
+2.56.1
+

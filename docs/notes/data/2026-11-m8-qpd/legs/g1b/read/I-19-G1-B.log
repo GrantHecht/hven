@@ -1,0 +1,128 @@
+box-lane: lane 0 acquired 2026-12-03T15:11:56-05:00
+INSTRUMENT legs/g1b_read.py blob da691593412efc123a6e09cdeecf377345474aa8
+STAMP host=fedora utc=2026-12-03T20:11:56Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python argv=--root /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B --stage2 ba62a0e01 --out legs/g1b/read/I-19-G1-B.json --work /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B-read --leg G1-B
+STEP R-SELF
+R-SELF legs/g1b_read.py da691593412efc123a6e09cdeecf377345474aa8 ok; legs/qpdcore.py a85ebd94d8611ea3db6378c24513f35551c4fd5b ok
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+TOOLS tools/band.py=d2e9492b0c1c tools/calib_extra.py=feb68091be39 tools/g1_control.py=479f62a75844 tools/diaglines.py=97fbefdd7512 ok
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG
+STEP R-NAMES
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+STEP R-PIN
+R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 from the committed patches onto f02e11035d11 in a throwaway worktree
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG binary=QB+pdiv6 pin=9400544ea7f3 profile=PDIV-DIAG width=4 core_map=0,1,2,3 wall=3600s
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1
+STEP R-NAMES
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+STEP R-PIN
+R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1 binary=QB+pdiv6 pin=9400544ea7f3 profile=PDIV-DIAG-SEED-1 width=4 core_map=0,1,2,3 wall=3600s
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2
+STEP R-NAMES
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+STEP R-PIN
+R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2 binary=QB+pdiv6 pin=9400544ea7f3 profile=PDIV-DIAG-SEED-2 width=4 core_map=0,1,2,3 wall=3600s
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R
+STEP R-NAMES
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+STEP R-PIN
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R binary=QB pin=f02e11035d11 profile=PROD-R width=4 core_map=0,1,2,3 wall=3600s
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1
+STEP R-NAMES
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+STEP R-PIN
+R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1 binary=QB+pdiv6 pin=9400544ea7f3 profile=PDIV-SEEDONLY-1 width=4 core_map=0,1,2,3 wall=3600s
+STEP R-ROOT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2
+STEP R-NAMES
+  I-26 TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+  I-26 RESULT holdout_check rc=0 names=20
+STEP R-PIN
+R-PIN diag QB+pdiv6: re-derived tree f736bd2a25f9096dbe840ced5fcb4747af560ad2 (this process re-derived it from the same patch bytes already)
+STEP R-PROV
+STEP R-PROTO
+STEP ENV-PROFILE
+FILE-LEVEL ok /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2 binary=QB+pdiv6 pin=9400544ea7f3 profile=PDIV-SEEDONLY-2 width=4 core_map=0,1,2,3 wall=3600s
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1
+STEP R-SCHEMA /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1
+STEP PARSE /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1
+STEP REL-RES /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2
+STEP COUNT the G1-B roster halves (r4-2; D-14 budget: 104 + 52 + 52)
+COUNT g1b=104 g1bR=52 g1bS=52 ok
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG: rows 52 reached 52 walls 0 errors 0 void 0
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1: rows 26 reached 26 walls 0 errors 0 void 0
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2: rows 26 reached 26 walls 0 errors 0 void 0
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R: rows 52 reached 52 walls 0 errors 0 void 0
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1: rows 26 reached 26 walls 0 errors 0 void 0
+STEP R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2
+R-ERR /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2: rows 26 reached 26 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-1
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-DIAG-SEED-2
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PROD-R
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-1
+STEP REL-CNT /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B/PDIV-SEEDONLY-2
+STEP R-MODE no claim: the runcells2 .row carries no options digest (COLUMNS-QB-row.txt; D-6.1 R-MODE, last item)
+STEP R-WALL
+R-WALL BOTH-REACHED 104  NOT-REACHED 0: -
+SPIKE (D-4; reported, kept in the G1-B population: D-4's bar list is S1, S2, R1, G-STAB-*, J1, J2, the endpoint): CRESC100__default CRESC50__sqp-qn DEMBO7__sqp-qn_caller_step_limit0.1 BRITGAS__default STEENBRE__default
+STEP CONTROL C-1 g1b H0/P vs g1bR (PROD-R); C-2 g1b X1/X2 vs g1bS (seed only)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+g1_control.py: rows compared 104, exactly equal 8; differing keys ['side.backend_solve_refine_detector', 'side.backend_solve_rhs_detector', 'side.backend_solves_detector']
+CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_refine_detector
+CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solve_rhs_detector
+CONTROL excluded diag_columns key differs (allowed, D-2.4.1): side.backend_solves_detector
+CONTROL PASS C-1 52 pairs, C-2 52 pairs: identical outside hven_pin_sha and the three diag_columns keys, no measure-key difference
+VIEW diag /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/G1-B-read/view-diag files=26 excluded=0 VIEW-diag.json sha256=77426736aff9bb702f7586088344b88ecb13f149be3e4b2b96a13573627e32ce
+BAND files 26 decision tests 130294 R 172437 X 67302 drops 65130; CALIB drops 65130 in-window gaps 1799 HR ratios 77050+20320
+STAND kappa_H (runner-up mass): pick index 6 (provisional 6) within one step; mass at provisional 407 vs 1.5 x grid min 407 -> ok => STANDS
+ETA-REREAD A/A ok at band.py's kappa_H pick 0.000316
+STAND eta (mass): pick index 9 (provisional 9) within one step; mass at provisional 978 vs 1.5 x grid min 978 -> ok => STANDS
+STAND delta_m (mass): pick index 10 (provisional 10) within one step; mass at provisional 4 vs 1.5 x grid min 4 -> ok => STANDS
+STAND eta_d: frozen 1.78e-6 vs pick 1.78e-06 -> STANDS (equal or one grid step)
+STAND tau_d: frozen 1e-20 vs pick 1e-20 -> STANDS (equal or one grid step)
+R1b share 1801/65130 = 2.765% of drops -> >= 0.5%
+OUT legs/g1b/read/I-19-G1-B.json sha256=27b643a81a5c04a7ab9002c2cc805bc91f23ce0c351098ebba22498ea37c7458
+VERDICT constants standing 5/5 (kappa_H standing, eta standing, delta_m standing, eta_d standing, tau_d standing); R1b IN
+RESULT g1b_read rc=0

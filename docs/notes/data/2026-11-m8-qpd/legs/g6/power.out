@@ -1,0 +1,39 @@
+STAB-E cells 181 names 48 (calibration 18, held-out 30); complement cells 533 names 104
+UNSTABLE names (D_n(R,41) > 0): 17; D_med 0.0630
+K=11 shape none: improvement power 0.054  held-out 0.043  complement-worsening rejection 0.000
+K=11 shape a   : improvement power 0.176  held-out 0.074  complement-worsening rejection 0.000
+K=11 shape b   : improvement power 0.228  held-out 0.105  complement-worsening rejection 0.000
+K=11 shape c   : improvement power 0.020  held-out 0.013  complement-worsening rejection 0.000
+K=11 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.777  [d: mean G 0.431, per-name dD 0.086 vs D_med 0.063, achieved total 0.431]
+K=16 shape none: improvement power 0.038  held-out 0.035  complement-worsening rejection 0.000
+K=16 shape a   : improvement power 0.183  held-out 0.096  complement-worsening rejection 0.000
+K=16 shape b   : improvement power 0.259  held-out 0.133  complement-worsening rejection 0.000
+K=16 shape c   : improvement power 0.013  held-out 0.011  complement-worsening rejection 0.000
+K=16 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.876  [d: mean G 0.437, per-name dD 0.087 vs D_med 0.063, achieved total 0.437]
+K=21 shape none: improvement power 0.049  held-out 0.043  complement-worsening rejection 0.000
+K=21 shape a   : improvement power 0.182  held-out 0.098  complement-worsening rejection 0.000
+K=21 shape b   : improvement power 0.275  held-out 0.122  complement-worsening rejection 0.000
+K=21 shape c   : improvement power 0.007  held-out 0.008  complement-worsening rejection 0.000
+K=21 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.926  [d: mean G 0.438, per-name dD 0.088 vs D_med 0.063, achieved total 0.438]
+K=26 shape none: improvement power 0.051  held-out 0.044  complement-worsening rejection 0.000
+K=26 shape a   : improvement power 0.196  held-out 0.098  complement-worsening rejection 0.000
+K=26 shape b   : improvement power 0.288  held-out 0.148  complement-worsening rejection 0.000
+K=26 shape c   : improvement power 0.002  held-out 0.004  complement-worsening rejection 0.000
+K=26 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.960  [d: mean G 0.435, per-name dD 0.087 vs D_med 0.063, achieved total 0.435]
+K=31 shape none: improvement power 0.042  held-out 0.040  complement-worsening rejection 0.000
+K=31 shape a   : improvement power 0.200  held-out 0.094  complement-worsening rejection 0.000
+K=31 shape b   : improvement power 0.300  held-out 0.147  complement-worsening rejection 0.000
+K=31 shape c   : improvement power 0.005  held-out 0.004  complement-worsening rejection 0.000
+K=31 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.967  [d: mean G 0.439, per-name dD 0.088 vs D_med 0.063, achieved total 0.439]
+K=36 shape none: improvement power 0.044  held-out 0.043  complement-worsening rejection 0.000
+K=36 shape a   : improvement power 0.196  held-out 0.094  complement-worsening rejection 0.000
+K=36 shape b   : improvement power 0.320  held-out 0.159  complement-worsening rejection 0.000
+K=36 shape c   : improvement power 0.005  held-out 0.002  complement-worsening rejection 0.000
+K=36 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.976  [d: mean G 0.441, per-name dD 0.088 vs D_med 0.063, achieved total 0.441]
+K=41 shape none: improvement power 0.049  held-out 0.044  complement-worsening rejection 0.000
+K=41 shape a   : improvement power 0.189  held-out 0.107  complement-worsening rejection 0.000
+K=41 shape b   : improvement power 0.326  held-out 0.132  complement-worsening rejection 0.000
+K=41 shape c   : improvement power 0.002  held-out 0.003  complement-worsening rejection 0.000
+K=41 shape d   : improvement power 0.000  held-out 0.000  complement-worsening rejection 0.984  [d: mean G 0.443, per-name dD 0.089 vs D_med 0.063, achieved total 0.443]
+DECISION: improvement K (least favourable of a-c >= 0.8): None; with complement power under (d) >= 0.8: None
+DECISION: EXPLORATORY (a power condition fails at K = 41): no improvement-gated ship

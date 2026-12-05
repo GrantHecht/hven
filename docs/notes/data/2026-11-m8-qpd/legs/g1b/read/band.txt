@@ -1,0 +1,208 @@
+files 26  decision ratio tests (site 1/3, blocking) 130294  R lines 172437  X 67302  W(drops) 65130
+
+== P-BAND kappa_H: runner-up band residual in units of ftol*scale (kappa needed to admit it)
+  runner-up kappa: n=130294 zero=27800 none/inf=48714; per 0.5-decade bins (log10 lower edge: count):
+    <1e-8: 8871
+    1e-8.0: 1495
+    1e-7.5: 1163
+    1e-7.0: 1899
+    1e-6.5: 1168
+    1e-6.0: 847
+    1e-5.5: 623
+    1e-5.0: 499
+    1e-4.5: 372
+    1e-4.0: 183
+    1e-3.5: 224
+    1e-3.0: 346
+    1e-2.5: 2689
+    1e-2.0: 434
+    1e-1.5: 1195
+    1e-1.0: 1198
+    1e-0.5: 814
+    1e+0.0: 3938
+    1e+0.5: 5250
+    1e+1.0: 4917
+    1e+1.5: 4058
+    1e+2.0: 4131
+    1e+2.5: 1233
+    1e+3.0: 1283
+    1e+3.5: 4950
+    >=1e4: 0
+  edge mass M(kappa_H) = #runner-up within +-1/2 decade | #all candidates within:
+    kappa_H=1e-05: runner-up 1122  candidates 29471
+    kappa_H=1.78e-05: runner-up 975  candidates 26754
+    kappa_H=3.16e-05: runner-up 871  candidates 23897
+    kappa_H=5.62e-05: runner-up 691  candidates 18972
+    kappa_H=0.0001: runner-up 555  candidates 13705
+    kappa_H=0.000178: runner-up 457  candidates 8986
+    kappa_H=0.000316: runner-up 407  candidates 5259
+    kappa_H=0.000562: runner-up 526  candidates 4052
+    kappa_H=0.001: runner-up 570  candidates 3906
+    kappa_H=0.00178: runner-up 560  candidates 4318
+    kappa_H=0.00316: runner-up 3035  candidates 7729
+    kappa_H=0.00562: runner-up 2962  candidates 7100
+    kappa_H=0.01: runner-up 3123  candidates 8333
+    kappa_H=0.0178: runner-up 3954  candidates 9597
+    kappa_H=0.0316: runner-up 1629  candidates 6999
+    kappa_H=0.0562: runner-up 2485  candidates 9129
+    kappa_H=0.1: runner-up 2393  candidates 9966
+    kappa_H=0.178: runner-up 1657  candidates 11202
+    kappa_H=0.316: runner-up 2012  candidates 14174
+    kappa_H=0.562: runner-up 3001  candidates 19133
+    kappa_H=1: runner-up 4752  candidates 35029
+    kappa_H=1.78: runner-up 5864  candidates 38584
+    kappa_H=3.16: runner-up 9188  candidates 49292
+    kappa_H=5.62: runner-up 9204  candidates 57027
+    kappa_H=10: runner-up 10167  candidates 57606
+    kappa_H=17.8: runner-up 11512  candidates 77278
+    kappa_H=31.6: runner-up 8975  candidates 92005
+    kappa_H=56.2: runner-up 9155  candidates 111721
+    kappa_H=100: runner-up 8189  candidates 155937
+  RULE PICK kappa_H = 0.000316 (min runner-up mass, then candidate mass, then nearest 0.1)
+
+== P-BAND eta at kappa_H: u_j = 1 - pi_j / max_T pi over T members
+  tests with |T|>1 at kappa_H: 44920 of 130294
+  u = 1 - pi/max pi: n=853850 zero=0 none/inf=0; per 0.5-decade bins (log10 lower edge: count):
+    <1e-16: 0
+    1e-16.0: 2943
+    1e-15.5: 1503
+    1e-15.0: 678
+    1e-14.5: 609
+    1e-14.0: 438
+    1e-13.5: 249
+    1e-13.0: 301
+    1e-12.5: 298
+    1e-12.0: 171
+    1e-11.5: 476
+    1e-11.0: 405
+    1e-10.5: 562
+    1e-10.0: 850
+    1e-9.5: 7014
+    1e-9.0: 9659
+    1e-8.5: 1126
+    1e-8.0: 370
+    1e-7.5: 2599
+    1e-7.0: 2590
+    1e-6.5: 473
+    1e-6.0: 558
+    1e-5.5: 568
+    1e-5.0: 971
+    1e-4.5: 1804
+    1e-4.0: 1922
+    1e-3.5: 4037
+    1e-3.0: 5683
+    1e-2.5: 18886
+    1e-2.0: 28761
+    1e-1.5: 42211
+    1e-1.0: 70501
+    1e-0.5: 594307
+    >=1e0: 50327
+    eta=1e-08: mass 1496
+    eta=1.78e-08: mass 2039
+    eta=3.16e-08: mass 2969
+    eta=5.62e-08: mass 4795
+    eta=1e-07: mass 5189
+    eta=1.78e-07: mass 3885
+    eta=3.16e-07: mass 3063
+    eta=5.62e-07: mass 1242
+    eta=1e-06: mass 1031
+    eta=1.78e-06: mass 978
+    eta=3.16e-06: mass 1126
+    eta=5.62e-06: mass 1119
+    eta=1e-05: mass 1539
+    eta=1.78e-05: mass 2149
+    eta=3.16e-05: mass 2775
+    eta=5.62e-05: mass 3402
+    eta=0.0001: mass 3726
+    eta=0.000178: mass 4489
+    eta=0.000316: mass 5959
+    eta=0.000562: mass 7225
+    eta=0.001: mass 9720
+    eta=0.00178: mass 15579
+    eta=0.00316: mass 24569
+    eta=0.00562: mass 36158
+    eta=0.01: mass 47647
+    eta=0.0178: mass 64996
+    eta=0.0316: mass 70972
+    eta=0.0562: mass 80684
+    eta=0.1: mass 112712
+  RULE PICK eta = 1.78e-06
+
+== P-BAND delta_m: exchange runner-up edge (m+ - sigma_min v)/opt_tol over eligible non-pick members
+  exchange runner-up: n=67302 zero=14518 none/inf=49269; per 0.5-decade bins (log10 lower edge: count):
+    <1e-8: 9
+    1e-8.0: 0
+    1e-7.5: 2
+    1e-7.0: 8
+    1e-6.5: 27
+    1e-6.0: 8
+    1e-5.5: 27
+    1e-5.0: 6
+    1e-4.5: 6
+    1e-4.0: 1
+    1e-3.5: 3
+    1e-3.0: 9
+    1e-2.5: 5
+    1e-2.0: 6
+    1e-1.5: 9
+    1e-1.0: 9
+    1e-0.5: 11
+    1e+0.0: 17
+    1e+0.5: 45
+    1e+1.0: 64
+    1e+1.5: 83
+    1e+2.0: 58
+    1e+2.5: 36
+    1e+3.0: 2
+    1e+3.5: 4
+    >=1e4: 3059
+    delta_m/opt_tol=1e-06: mass 35
+    delta_m/opt_tol=1.78e-06: mass 39
+    delta_m/opt_tol=3.16e-06: mass 35
+    delta_m/opt_tol=5.62e-06: mass 36
+    delta_m/opt_tol=1e-05: mass 33
+    delta_m/opt_tol=1.78e-05: mass 28
+    delta_m/opt_tol=3.16e-05: mass 12
+    delta_m/opt_tol=5.62e-05: mass 9
+    delta_m/opt_tol=0.0001: mass 7
+    delta_m/opt_tol=0.000178: mass 6
+    delta_m/opt_tol=0.000316: mass 4
+    delta_m/opt_tol=0.000562: mass 5
+    delta_m/opt_tol=0.001: mass 12
+    delta_m/opt_tol=0.00178: mass 14
+    delta_m/opt_tol=0.00316: mass 14
+    delta_m/opt_tol=0.00562: mass 12
+    delta_m/opt_tol=0.01: mass 11
+    delta_m/opt_tol=0.0178: mass 13
+    delta_m/opt_tol=0.0316: mass 15
+    delta_m/opt_tol=0.0562: mass 20
+    delta_m/opt_tol=0.1: mass 18
+    delta_m/opt_tol=0.178: mass 15
+    delta_m/opt_tol=0.316: mass 20
+    delta_m/opt_tol=0.562: mass 16
+    delta_m/opt_tol=1: mass 28
+    delta_m/opt_tol=1.78: mass 46
+    delta_m/opt_tol=3.16: mass 62
+    delta_m/opt_tol=5.62: mass 90
+    delta_m/opt_tol=10: mass 109
+    delta_m/opt_tol=17.8: mass 135
+    delta_m/opt_tol=31.6: mass 147
+    delta_m/opt_tol=56.2: mass 151
+    delta_m/opt_tol=100: mass 141
+  RULE PICK delta_m = 0.000316 * opt_tol
+  exchange decisions 67302; exact sigma ties (runner-up e == 0, m tie-break decides): 14518
+
+== I8: select_exchange eligibility edge: candidates with scaled/(kDepCoeffTol*vmax) within +-1/2 decade of 1: 68818 of 475733 logged; exchanges 67302
+
+== I1: alpha-setter normalised pivot / largest eligible pivot
+  zero-length step: n=55950 median 0.000171 p10 1.14e-17 p1 3.72e-20; rel<1e-3 34248 (61.21%), rel<1e-6 17242
+  positive step: n=74344 median 0.113 p10 1.51e-05 p1 6.34e-18; rel<1e-3 17351 (23.34%), rel<1e-6 3577
+  setter rate <= 1e2*kEngineDenomTol (marginal): 4638 of 130294 decision tests
+
+== I1 unit-step cap edge: capped R lines with |best - (1+1e-9)| <= w: w=1e-10: 1, w=1e-08: 664, w=1e-06: 694  (of 172437 R lines)
+
+== R1b drop rule
+  drops 65130; in-window >=2 (drop_ties) 1799; window-edge near-ties (gap in 1e-12 +-1/2 dec) 7; gap<=1e-9 outside window 28
+  angle exact ties 832; angle rel gap <= 1e-12 (incl exact) 1794
+  PRIMARY near-tie count (window edge OR angle <=1e-12) = 1801 = 2.765% of drops -> R1b IN (rule: >= 0.5%)
+  drop-threshold proximity (P lines, |viol-opt_tol|/opt_tol): <=1e-3 14, <=1e-6 0 of 70673 passes

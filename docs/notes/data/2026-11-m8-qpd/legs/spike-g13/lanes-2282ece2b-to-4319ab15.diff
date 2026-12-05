@@ -1,0 +1,215 @@
+diff --git a/hven/hven_bench_cell.cpp b/hven/hven_bench_cell.cpp
+index dca6148..cbfe685 100644
+--- a/hven/hven_bench_cell.cpp
++++ b/hven/hven_bench_cell.cpp
+@@ -37,6 +37,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
++#include <cstdint>
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+@@ -689,10 +690,86 @@ hven::Index parse_override_index(const std::string &label, const std::string &v)
+     return static_cast<hven::Index>(n);
+ }
+ 
++/// ENSEMBLE MEMBERS (hven-bench docs/ensemble-rule.md).  Three harness-owned label keys, none a hven option:
++///   ens_member=<kind><seed>   the member's identity (x3 = x0 member of seed 3, t2 = trust-region member 2); a no-op here
++///                             so the row's `options_label` records it
++///   x0_perturb_rel=<r>, x0_perturb_seed=<s>   the START POINT is moved: x0_j += r * c_j * max(1, |x0_j|), c_j in
++///                             [-1, 1] from a splitmix64 stream seeded by (problem name, seed), then projected into
++///                             the declared variable box; only coordinates with xl <= x0_j <= xu move (out-of-box
++///                             coordinates are untouched).  Deterministic per (problem, seed); the Python side
++///                             (tu/ens.py x0_directions) re-derives every direction.  The solver's options, and the
++///                             binary, are untouched.
++bool is_ensemble_key(const std::string &key) {
++    return key == "ens_member" || key == "x0_perturb_rel" || key == "x0_perturb_seed";
++}
++
++std::uint64_t splitmix64_next(std::uint64_t &state) {
++    state += 0x9E3779B97F4A7C15ULL;
++    std::uint64_t z = state;
++    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
++    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
++    return z ^ (z >> 31);
++}
++
++std::uint64_t fnv1a64(const std::string &text) {
++    std::uint64_t h = 0xCBF29CE484222325ULL;
++    for (const unsigned char c : text) {
++        h ^= c;
++        h *= 0x100000001B3ULL;
++    }
++    return h;
++}
++
++/// The start point a cell solves from: the set's own, or the member's perturbed one.
++Eigen::VectorXd ensemble_start_point(const ProblemSource &source, const hven::Nlp &model,
++                                     const std::string &label) {
++    Eigen::VectorXd x0 = source.x0();
++    const auto ov = split_overrides(label);
++    const std::string *rel = nullptr;
++    const std::string *seed = nullptr;
++    for (const auto &kv : ov.sets_) {
++        if (kv.first == "x0_perturb_rel") {
++            rel = &kv.second;
++        } else if (kv.first == "x0_perturb_seed") {
++            seed = &kv.second;
++        }
++    }
++    if (rel == nullptr && seed == nullptr) {
++        return x0;
++    }
++    if (rel == nullptr || seed == nullptr) {
++        refuse_label(label, "x0_perturb_rel and x0_perturb_seed are given together");
++    }
++    const double r = parse_override_double(label, *rel);
++    const auto s = static_cast<std::uint64_t>(parse_override_index(label, *seed));
++    const hven::NlpDimensions d = model.dimensions();
++    Eigen::VectorXd xl(d.n), xu(d.n), gl(d.m), gu(d.m);
++    model.bounds(xl, xu, gl, gu);
++    if (x0.size() != d.n) {
++        throw std::runtime_error("start point size differs from the model's variable count");
++    }
++    std::uint64_t state = fnv1a64(source.problem()) + s * 0x9E3779B97F4A7C15ULL;
++    for (Eigen::Index j = 0; j < d.n; ++j) {
++        const double u = static_cast<double>(splitmix64_next(state) >> 11) / 9007199254740992.0;
++        const double c = 2.0 * u - 1.0;
++        // A-1: only a coordinate that starts INSIDE the declared box moves (then it is clipped back in); a coordinate
++        // already outside it (or NaN) is left exactly as the set gave it, so the member never "repairs" a start point.
++        // The stream advances for every coordinate either way, so a direction never depends on the box.
++        if (x0(j) >= xl(j) && x0(j) <= xu(j)) {
++            double xj = x0(j) + r * c * std::max(1.0, std::fabs(x0(j)));
++            xj = std::min(std::max(xj, xl(j)), xu(j));
++            x0(j) = xj;
++        }
++    }
++    return x0;
++}
++
+ void apply_ipm_override(hven::IpmOptions &o, const std::string &key, const std::string &v,
+                         const std::string &label) {
+     if (key == "barrier_initial") {  // A2-R2
+         o.barrier_initial = parse_override_double(label, v);
++    } else if (is_ensemble_key(key)) {  // harness-owned (start-point member); no hven option moves
++        // consumed by `ensemble_start_point`
+     } else {
+         refuse_label(label, "'" + key + "' is not an overridable hven-ipm key");
+     }
+@@ -754,6 +831,40 @@ bool apply_i19_lever(Adv &a, const std::string &key, const std::string &v, const
+     return false;  // not an i19 key, or the field is absent at this hven
+ }
+ 
++/// RST-B option overrides (settler C556): the four restoration/QP-failure options the RST-B arms vary.  Compiled in only
++/// where hven's SqpAdvancedOptions has the field, exactly like the I19 levers: at an install that lacks a field the
++/// key falls through to the usual "not an overridable hven-sqp key" refusal (exit 2).  `max_consecutive_qp_failures`
++/// exists at the m8 census pin; the other three only at the rst-b builds.
++///
++/// `advanced.restoration_max_total_factorizations` is an optional<Index>: the value `unset` (the spelling the options
++/// dump prints) leaves it nullopt, any other value is an index.  There is one spelling for "derived default".
++template <class Adv>
++bool apply_rstb_option(Adv &a, const std::string &key, const std::string &v, const std::string &label) {
++    if (key == "advanced.max_unproductive_restoration_entries") {
++        if constexpr (requires { a.max_unproductive_restoration_entries; }) {
++            return parse_override_typed(a.max_unproductive_restoration_entries, label, v);
++        }
++    } else if (key == "advanced.restoration_max_total_factorizations") {
++        if constexpr (requires { a.restoration_max_total_factorizations; }) {
++            if (v == "unset") {
++                a.restoration_max_total_factorizations.reset();
++            } else {
++                a.restoration_max_total_factorizations = parse_override_index(label, v);
++            }
++            return true;
++        }
++    } else if (key == "advanced.qp_retry_regularization_first") {
++        if constexpr (requires { a.qp_retry_regularization_first; }) {
++            return parse_override_typed(a.qp_retry_regularization_first, label, v);
++        }
++    } else if (key == "advanced.max_consecutive_qp_failures") {
++        if constexpr (requires { a.max_consecutive_qp_failures; }) {
++            return parse_override_typed(a.max_consecutive_qp_failures, label, v);
++        }
++    }
++    return false;  // not an RST-B key, or the field is absent at this hven
++}
++
+ /// `advanced.trust_region_growth=kRatioByStepType`: the enumerator exists only at H.  `E` is dependent so the
+ /// requires-expression is checked at instantiation and a missing enumerator discards the branch.
+ template <class E>
+@@ -861,6 +972,10 @@ void apply_sqp_override(hven::SqpOptions &o, const std::string &key, const std::
+         }
+     } else if (apply_i19_lever(o.advanced, key, v, label)) {  // I19-2a levers (H only)
+         // applied
++    } else if (apply_rstb_option(o.advanced, key, v, label)) {  // RST-B options (C556; only where hven has the field)
++        // applied
++    } else if (is_ensemble_key(key)) {  // harness-owned (start-point member); no hven option moves
++        // consumed by `ensemble_start_point`
+     } else {
+         refuse_label(label, "'" + key + "' is not an overridable hven-sqp key");
+     }
+@@ -1179,7 +1294,7 @@ CellReport run_ipm(const ProblemSource &source, const std::string &options_label
+     report.budget_iters =
+         effective_cap(budget_iters, static_cast<long long>(options.common.max_iterations));
+     report.budget_facts = budget_facts;
+-    const auto ipm_result = solve_shared(solver, problem, source.x0(), budget, *model);
++    const auto ipm_result = solve_shared(solver, problem, ensemble_start_point(source, *model, options_label), budget, *model);
+     fill_shared(ipm_result, rows, report);
+     report.traced = trace.active();
+ 
+@@ -1881,7 +1996,7 @@ CellReport run_sqp(const ProblemSource &source, const std::string &options_label
+     report.budget_iters =
+         effective_cap(budget_iters, static_cast<long long>(options.common.max_iterations));
+     report.budget_facts = budget_facts;
+-    const auto sqp_result = solve_shared(solver, problem, source.x0(), budget, *model);
++    const auto sqp_result = solve_shared(solver, problem, ensemble_start_point(source, *model, options_label), budget, *model);
+     fill_shared(sqp_result, rows, report);
+     report.traced = trace.active();
+ 
+@@ -1955,6 +2070,7 @@ int usage() {
+                  "                       [--budget-facts N (common.max_factorizations = N, N >= 1;\n"
+                  "                       absent = none imposed)]\n"
+                  "                       [--dump-point PATH (the returned point, caller units)]\n"
++                 "                       [--print-x0 (print the label's start point and exit)]\n"
+                  "       hven_bench_cell --lane LANE --options LABEL \n"
+                  "                       --dump-options-only [--options-dump PATH] [--budget-facts N]\n"
+                  "       hven_bench_cell --list\n");
+@@ -1974,6 +2090,7 @@ int main(int argc, char **argv) {
+     std::string point_path;
+     bool assert_reference = false;
+     bool dump_only = false;
++    bool print_x0 = false;
+ 
+     for (int i = 1; i < argc; ++i) {
+         const std::string arg = argv[i];
+@@ -2011,6 +2128,8 @@ int main(int argc, char **argv) {
+             assert_reference = true;
+         } else if (arg == "--dump-options-only") {
+             dump_only = true;
++        } else if (arg == "--print-x0") {
++            print_x0 = true;
+         } else {
+             std::fprintf(stderr, "hven_bench_cell: unknown argument %s\n", arg.c_str());
+             return usage();
+@@ -2041,6 +2160,20 @@ int main(int argc, char **argv) {
+         return 2;
+     }
+ 
++    if (print_x0) {  // the start point this label would solve from, one `X0 j base lower upper start` line per variable
++        const auto model = source->make_model();
++        const Eigen::VectorXd start = ensemble_start_point(*source, *model, options_label);
++        const Eigen::VectorXd base = source->x0();
++        const hven::NlpDimensions d = model->dimensions();
++        Eigen::VectorXd xl(d.n), xu(d.n), gl(d.m), gu(d.m);
++        model->bounds(xl, xu, gl, gu);
++        for (Eigen::Index j = 0; j < d.n; ++j) {
++            std::printf("X0 %lld %.17g %.17g %.17g %.17g\n", static_cast<long long>(j), base(j), xl(j), xu(j),
++                        start(j));
++        }
++        return 0;
++    }
++
+     CellReport report;
+     try {
+         if (lane == "hven-ipm") {

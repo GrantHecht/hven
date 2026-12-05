@@ -1,0 +1,21 @@
+# legs/MEASURE-COLUMNS.txt -- DECLARATION-QPD D-6.1 R-MEASURE (C741 ruling 1): the measure (residual-class) columns, the only
+# keys the near-ulp gate compares; every other key compares exactly.  Derived mechanically (never hand-edited) from the harness
+# hven-bench 56fa03fdf40acb38275f0a46058ddbd2da925f0e: schema/columns.py (blob 0f89082afa8accb77dcb1a654dcc1cee8e8943cc;
+# klass "measure") and schema/side_columns.py (blob b8c12d540ed2d8d1dd4c372916adb15ed1b20e52; MEASURE_COLUMNS), the members of
+# MEASURE_COLUMNS kept iff `side.<name>` is a key of legs/COLUMNS-QB-row.txt (the only QB column list committed at this stage;
+# absent: ipm_barr_inf ipm_econ_inf ipm_icon_inf ipm_kkt_inf).  The runcells2 .row measure set is `<name>` for a results line
+# and `side.<name>` for a side line.  legs/qpdcore.py re-derives this list from the harness on every read (R-MEASURE).
+# Command (run in docs/notes/data/2026-11-m8-qpd/, harness checkout at 56fa03f with both files equal to its blobs):
+#   $HVB_DATA/venvs/kit-p5/bin/python -I -c 'import sys; sys.path.insert(0, sys.argv[1] + "/schema"); import columns, side_columns; row = {l.strip() for l in open(sys.argv[2]) if l.strip()}; [print("results\t" + c.name) for c in columns.COLUMNS if c.klass == "measure"]; [print("side\t" + n) for n in sorted(side_columns.MEASURE_COLUMNS) if "side." + n in row]' /home/ghecht/Projects/hven-bench-qpdr-i19 legs/COLUMNS-QB-row.txt
+results	objective
+results	kkt_stationarity
+results	kkt_primal_eq
+results	kkt_primal_ineq
+results	kkt_complementarity
+side	eqb_inconsistent_gap
+side	eqb_max_gap
+side	sqp_complementarity
+side	sqp_feasibility
+side	sqp_kkt_residual
+side	sqp_stationarity
+side	ssn.ssn_sign_sweep_max

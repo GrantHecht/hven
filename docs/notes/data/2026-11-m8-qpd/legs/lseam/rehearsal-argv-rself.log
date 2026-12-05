@@ -1,0 +1,12 @@
+=== bad-sha.argv
+INSTRUMENT legs/seam_identity.sh blob bf7658af9c633db8c49b75ad9dd076609ecfc7e5
+STAMP host=fedora utc=2026-12-03T13:33:07Z cxx=clang version 22.1.8 (Fedora 22.1.8-4.fc44) cmake=cmake version 4.3.0 sha=0123456789abcdef0123456789abcdef01234567 patch=-
+SHA --sha 0123456789abcdef0123456789abcdef01234567 does not resolve in /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl
+RESULT rc=2 SHA
+rc=2
+=== R-SELF
+INSTRUMENT legs/seam_identity.sh blob 1b3c008627052ad06cde265783223d549718b72a
+STAMP host=fedora utc=2026-12-03T13:33:07Z cxx=clang version 22.1.8 (Fedora 22.1.8-4.fc44) cmake=cmake version 4.3.0 sha=6399124ff patch=-
+R-SELF blob 1b3c008627052ad06cde265783223d549718b72a != INSTRUMENTS.txt bf7658af9c633db8c49b75ad9dd076609ecfc7e5
+RESULT rc=2 R-SELF
+rc=2

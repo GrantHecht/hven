@@ -1,0 +1,19 @@
+# legs/rehearsal/G1-B.txt -- stage-2 rehearsal evidence of leg G1-B (DECLARATION-QPD D-3 stage 2 item 2; D-13 column M = I-19,
+# U = I-21, Z = I-25, AA = I-26; the I-3 core qpdcore.py is exercised by every one of them). Read by legs/preflight_leg.sh.
+# Instruments (blob, committed in): legs/g1b_read.py da691593412efc123a6e09cdeecf377345474aa8 f5d30afe2; legs/qpdcore.py a85ebd94d8611ea3db6378c24513f35551c4fd5b f5d30afe2
+#   (C741 ruling 1 re-pin; were 9813ab98 / 14917bd3, 90b89fd89; legs/MEASURE-COLUMNS.txt dc50785c f5d30afe2);
+#   legs/wall_rerun.sh 004a8ed42202c43de012fe66b58d9a5d4dc00098 90b89fd89; legs/runcells_qpd.sh dee8685fcdb545d2bf36a68421a355a494883df9 6a2460789;
+#   legs/holdout_check.py b2e935598f031b4347557fa5307cdeaf0cd0fa41 b03c78745. Rehearsal stage-2 reference commit (R-PROV): b680384f2 (I-21, I-25, I-26); f5d30afe2 (I-19 re-rehearsal, C741).
+# Provenance: host fedora, AMD Ryzen 7 5800X3D 8-Core Processor, clang version 22.1.8 (Fedora 22.1.8-4.fc44), interpreter
+#   $HVB_DATA/venvs/kit-p5 (Python 3.13.12, freeze 794c07d8...), kit export kit-p5-qpd-f5a8437 (KIT-TREE d9b02673); written 2026-12-03T17:27:23Z.
+# Results: I-19 (re-rehearsal at the C741 blobs, 2026-12-03T18:02:49Z, box-lane lane 0) 70 cases = the 68 of the first rehearsal + 38e12, 38e13
+#   (C741 ruling 1 partition cases): 70 PASS, 0 FAIL, 0 OPEN; 38e1 and 38e3 (measure pairs the gate accepts) rc 0 + 3 equivalence checks PASS;
+#   [first rehearsal at 9813ab98/14917bd3: 66 PASS, 2 OPEN CONTROL-FORM, superseded]; I-25 27/27 PASS (real runs, every profile);
+#   I-21 9/9 PASS (prep 1 + exclusive 8, real re-runs); I-26 10/10 PASS (legs/i26/rehearse.log). Inputs committed before each run
+#   (legs/rehearsal/g1b/{gen_synth.py,cases_i19.py,run_i25.sh,run_i21.sh}, legs/rehearsal/holdout/); every input non-vacuity-checked.
+# Format: REHEARSED <path> <blob> <evidence> <sha256 of evidence> <PASS|OPEN|FAIL>
+REHEARSED legs/g1b_read.py da691593412efc123a6e09cdeecf377345474aa8 legs/rehearsal/g1b/I-19.txt 953f02352a4c1c530e884a716c80a8055f6ee7d5201a82aed72b2056630cceae PASS
+REHEARSED legs/qpdcore.py a85ebd94d8611ea3db6378c24513f35551c4fd5b legs/rehearsal/g1b/I-19.txt 953f02352a4c1c530e884a716c80a8055f6ee7d5201a82aed72b2056630cceae PASS
+REHEARSED legs/wall_rerun.sh 004a8ed42202c43de012fe66b58d9a5d4dc00098 legs/rehearsal/g1b/I-21.txt 4a3aa5b43696f9d9ce577555a77c5f0c153d83445974ec2e897ac57f6e009238 PASS
+REHEARSED legs/runcells_qpd.sh dee8685fcdb545d2bf36a68421a355a494883df9 legs/rehearsal/g1b/I-25.txt 436b1b5c8eeee6902b267a4c6ccb4478780bbd89882f872539677b87a8591e3c PASS
+REHEARSED legs/holdout_check.py b2e935598f031b4347557fa5307cdeaf0cd0fa41 legs/i26/rehearse.log 696619b9b9e5aa096dc039927f0a5bd6e469dd17317e2d6280d02743604c1824 PASS

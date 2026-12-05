@@ -1,0 +1,26 @@
+{
+ "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+ "counts": {
+  "failed": 0,
+  "required": 26,
+  "required_passed": 26,
+  "tests_total": 4332
+ },
+ "format": "hvb-precondition/1",
+ "kind": "pass-set",
+ "kit": {
+  "tree": "d9b0267372d66188afd34e3b02fda32a05268474",
+  "version": "1.0.0"
+ },
+ "passed": true,
+ "precondition": "L-F1",
+ "rc": 0,
+ "round_id": "2026-12-qpd-x",
+ "source": {
+  "format": "hvcheck-result/1",
+  "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-F1.source.json",
+  "sha256": "c38d4415c7b87a6767afe7e557a16c414738380a4460016bdcb7ddaf924dd43f"
+ },
+ "utc": "2026-12-03T22:42:58Z",
+ "values": {}
+}

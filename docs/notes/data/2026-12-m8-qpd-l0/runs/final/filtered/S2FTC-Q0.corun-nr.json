@@ -1,0 +1,19 @@
+{
+ "byte_equal": true,
+ "cache_hits_followed": [],
+ "condition": "S2FTC-Q0",
+ "config_sha256": "f28b1f99c6a03fe941dc5953f061990a9b55907782af1ecac4278514e8554dfc",
+ "filtered_file_sha256": "bc10d4fc84feee1521e12397c97dc5dc2e76f5e3ec061133c60ccf89d8d5e685",
+ "filtered_verdict_rc": 0,
+ "forced_pairs": [],
+ "format": "qpd-corun-nr/1",
+ "kit_file_sha256": "bc10d4fc84feee1521e12397c97dc5dc2e76f5e3ec061133c60ccf89d8d5e685",
+ "kit_verdict_rc": 0,
+ "legs": [
+  "EA"
+ ],
+ "population": "paired",
+ "round_id": "2026-12-qpd-l0",
+ "rule": "planned-tier outcome = wall iff an Attempt with phase=pool and verdict=wall (exclusive tier: its exclusive attempt walled); a pair walled so on every arm is NOT_REACHED (DECLARATION-QPD-EXEC M-2)",
+ "test": "family_sign"
+}

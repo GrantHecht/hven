@@ -1,0 +1,17 @@
+RUN-C5 (p6b) run_c5.sh blob 0262837cded21c890d46a974ccc569ee557b1672 kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff HVB_DATA=/home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data corun_nr.py blob ed835913b5fccd4371e1bd7144e35530b9dc5ce2 round sha256 05da4abf0e07cf6ed230ff186254c3642c574c49609d6322f0a10d924c2307f8 utc 2026-12-04T03:38:36Z
+STEP build 2026-12-04T03:38:36Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb build --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: lane 1 acquired 2026-12-03T22:38:36-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:38:36Z argv=build --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+BUILT QB build_id=3eabb21723212e26 lane_sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 closure=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1
+BUILT QP build_id=fccef8dc7de0088a lane_sha256=819dd6622fb644231658b1ac1a81c801514c025ca1d0329d3d69699510078d31 closure=7fee999ef0f9072659ffb73643676369c89e52d32886cc5d0254bdafb75267a1
+RESULT build rc=0
+STEP-RC build rc=0 expect=0 ok
+STEP mode 2026-12-04T03:38:36Z hold=--lane: /home/ghecht/hvb-data/venvs/kit-p5/bin/python -m hvb mode --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+box-lane: lane 1 acquired 2026-12-03T22:38:36-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:38:37Z argv=mode --corpora-dir /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/corpora /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/corun_nr/c5/round.toml
+CELLROOT /home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data/cellroot/e0b69cf6c769ff8d/.scratch/h3/decoded exists and does not point at /home/ghecht/hvb-data/tmp/qpd-x-p6b-c5/data/decoded/cutest
+RESULT mode rc=4
+STEP-RC mode rc=4 expect=0 MISMATCH
+RESULT run_c5 rc=1 step=mode

@@ -1,0 +1,12 @@
+RUN1 L0 (C803 L0-2/L0-5) 2026-12-04T13:32:56Z head=74b5fd1cff53cee7eb5ecc3e82d29aaaa9ac4cf9 (working tree, uncommitted C803/C804 edits) kit tree d87a6d8c6f959705499cfb10b36c21ab3fb267ff round.toml blob f725eef838bb8d21196d94a2af7da24902956838 ready_check blob a08c4e8c490357a614531e707670c0a4947ddfe3 journal_read blob b5032970ce62106191296ee8bf21e4db1a57e649 corun_nr blob ed835913b5fccd4371e1bd7144e35530b9dc5ce2 rehearse blob 1772379abac41d314c20da5b312445d98dbf4671 INSTRUMENTS.txt blob ef9766a55ad5608d758007979a320802030b7034; scratch data root /home/ghecht/hvb-data/tmp/qpd-l0/ready-reh-run1; under box-lane lane hold. Synthetic, never evidence.
+box-lane: lane 1 acquired 2026-12-04T08:32:56-05:00
+CASE p0 PASS -- positive control: every READY item holds :: rc=0 counts={'a1_legs_checked': 4, 'legs_complete': 4, 'rehearsals_checked': 7} parse_source=hvb-external/1 nonvac_ok=True missing=[] budget=BUDGET E-A reruns=1 cap=60 ok
+CASE f-a1 PASS -- A-1 of CERT after CERT's first slice -> FAIL A1 only :: rc=1 failed_items=['A1'] ['FAIL A1 leg CERT: no A-1 line before its first SLICE-START (a1=7 first_slice=6)']
+CASE f-bin PASS -- reference QB lane_sha256 differs -> FAIL BINARIES only :: rc=1 failed_items=['BINARIES'] ['FAIL BINARIES QB: entry {"build_id":"da6f52d94bec0e33","hven_sha":"f02e11035d117c17a76fcf4528cff4e2acaa4e6a","lane_sha256":"3b1a80e2b668f7e1fc26f7bcd7']
+CASE f-reh PASS -- journal_read.py evidence edited after its KIT-LEGS line -> FAIL REHEARSAL only :: rc=1 failed_items=['REHEARSAL'] ['FAIL REHEARSAL legs/journal_read.py: evidence missing / not hashing to its line / no RESULT rc=0 / not PASS']
+CASE f-bud PASS -- cap 0 with one counted re-run -> FAIL BUDGET only :: rc=1 failed_items=['BUDGET'] ['FAIL BUDGET journal_read budget rc=1: RESULT journal_read budget rc=1 BUDGET-EXCEEDED']
+CASE f-cmp PASS -- EXPECT_ROWS[EA] + 1 -> FAIL COMPLETE only :: rc=1 failed_items=['COMPLETE'] ['FAIL COMPLETE leg EA: rows=144 planned=144 expect=145 exception=0 harness_error=0 errcount_lines=36']
+CASE f-att PASS -- an archived EA.attempt-1 directory -> FAIL ATTEMPTS only :: rc=1 failed_items=['ATTEMPTS'] ["FAIL ATTEMPTS leg EA: prior_attempts=[] attempt dirs=['EA.attempt-1'] (--new-attempt is forbidden in L0)"]
+CASE f-err PASS -- a final reproduced error on disk -> FAIL ERRORS only :: rc=1 failed_items=['ERRORS'] ['FAIL ERRORS journal_read errors rc=1: RESULT journal_read errors rc=1 ERROR-REPRODUCED corun_errors=1 reproduced=1']
+RESULT rehearse_ready rc=0 cases=8 pass=8 (synthetic, never evidence)
+EXIT rc=0

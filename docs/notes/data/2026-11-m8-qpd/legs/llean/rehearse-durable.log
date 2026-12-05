@@ -1,0 +1,43 @@
+box-lane: lane 0 acquired 2026-12-03T09:02:34-05:00
+=== sorry
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+SORRY 1 token(s):
+AXIOMS equal: 15 theorems, each [propext, Classical.choice, Quot.sound]
+RESULT rc=1 SORRY
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=sorry.patch blob=85f4721b6b9f7fe64cc658522ae3f95b0c062d73 expected=1 rc=1
+=== axiom
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+AXIOMS output differs from the committed axioms.txt:
+RESULT rc=1 AXIOMS
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=axiom.patch blob=1c22cf6e1b8c2cae7e3af9d23770f4df51aeef3c expected=1 rc=1
+=== type-error
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+BUILD lake build rc 1 (log /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/.scratch/llean/durable/type-error.json.lake-build.log)
+AXIOMS not evaluated (lake build failed)
+RESULT rc=1 BUILD
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=type-error.patch blob=e2e310833d7c857acd99775f666b91e58b5f5b94 expected=1 rc=1
+=== axioms-txt-quot-dropped
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+AXIOMS committed axioms.txt: 15 lines, 14 conforming, 14 distinct (15 each required)
+AXIOMS output differs from the committed axioms.txt:
+RESULT rc=1 AXIOMS AXIOMS
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=axioms-txt-quot-dropped.patch blob=5b4e0b821df088de4fa42e3030623eaaa9fee424 expected=1 rc=1
+=== axioms-txt-line-deleted
+TOOLCHAIN leanprover/lean4:v4.36.0: Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+AXIOMS committed axioms.txt: 14 lines, 14 conforming, 14 distinct (15 each required)
+AXIOMS output differs from the committed axioms.txt:
+RESULT rc=1 AXIOMS AXIOMS
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=axioms-txt-line-deleted.patch blob=eefcf9aaac01424ddfc6a7bca69a60483856967e expected=1 rc=1
+=== toolchain-uninstalled
+TOOLCHAIN toolchain leanprover/lean4:v4.99.0 is not installed (elan toolchain list)
+RESULT rc=2 TOOLCHAIN
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=toolchain-uninstalled.patch blob=b7e05d6c3479877108027d10e3ccf462dc9b21e8 expected=2 rc=2
+=== clean head (case 16)
+RESULT rc=0 
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=(none: positive control) blob=- expected=0 rc=0
+=== missing toolchain
+RESULT rc=2 TOOLCHAIN
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=missing-toolchain.env blob=3d3821371e088a811058aaf13bafaff84bad8256 expected=2 rc=2
+=== bad sha
+RESULT rc=2 SHA
+RECORD base=6399124ff35fb456c0e72d5f6e9cc7177d100bab input=bad-sha.argv blob=da1f59f5ac5cc646c01a438314695c56cae725cd expected=2 rc=2

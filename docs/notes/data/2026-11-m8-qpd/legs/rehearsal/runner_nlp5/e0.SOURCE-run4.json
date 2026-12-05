@@ -1,0 +1,83 @@
+{
+ "counts": {
+  "both_walls": 0,
+  "cells": 1,
+  "compared_cells": 1,
+  "differences": 0,
+  "differing_cells": 0,
+  "one_side_walls": 0,
+  "traced_violations": 0
+ },
+ "format": "qpd-runner-nlp5/1",
+ "inputs": {
+  "i25": {
+   "files": {
+    "ACOPP30__default__H0.row": "29680952ef9ee2b5f32dcc3ef32293997537116222c865950f17f23f765e6bae",
+    "RUN.prov": "08597e7badbbc80b4a713a068c41d93071c1a9ab299c112133c732e6c5a4d0fb",
+    "runcells2.log": "970c1a4085240efb08d121c0f133c8aa05dbc9dd9e6928c06e4db4db74d99fe0",
+    "tasks.tsv": "28cae4f51fb217199c997a4bcae3987dffa4762545c9a132fd2220d8247b1097"
+   },
+   "path": "/home/ghecht/hvb-data/tmp/runner-x/reh4/fx/c0"
+  },
+  "kit": {
+   "files": {
+    "LEG.json": "4b4a0e0fd00a3c814f86a26e9fa03f6d458738c85bdc2d54a6443d3e8df63043",
+    "TOPOLOGY.txt": "90409edb1688490140885d0bb74b994b6501f4a17e5be1fc11b3f6f4afd743fd",
+    "cells.jsonl": "3ece43065354a2ab4bbba5a8cacb72c715b62fcaddf3ed5a2fa152d5b001b4ca",
+    "parts/ADD1-ACOPP30/QB/default/sd/counters-hven-sqp.csv": "502f45ac3219ef7de529ea43c64989e77c7c5c3b5c275ef9e3ee0b5a607920b7",
+    "parts/ADD1-ACOPP30/QB/default/sd/options/ACOPP30-hven-sqp.txt": "64defb52ebdd36c6277a540fa7188a3456cb241b461732d6da19a331f58dfc90",
+    "parts/ADD1-ACOPP30/QB/default/sd/results.csv": "fc2b622390bb215148df26ad9907bf208df67f0da1d0fcaeed515777ff277a42",
+    "parts/ADD1-ACOPP30/QB/default/sd/tiers.csv": "0fe54cf50e8e11816caa2b3139f458d8288cda2ecb33040cf0fd0b395a4af859",
+    "plan.jsonl": "aa19b7101d990b5ff73b5db63327a2fbae4203cd28c30f8e297bb45dbb9eec18"
+   },
+   "leg": "K1",
+   "manifest": "/home/ghecht/hvb-data/tmp/qpd-x-add1/data/stores/2026-12-qpd-add1/legs/K1/MANIFEST.json",
+   "manifest_sha256": "1f9d617934e5c3a011b32fcb10e28326494bb278581bb6e357a63b6b6c4d9442"
+  }
+ },
+ "rc": 0,
+ "values": {
+  "binary": {
+   "build_id": "3eabb21723212e26",
+   "hven_sha": "f02e11035d117c17a76fcf4528cff4e2acaa4e6a",
+   "lane_sha256": "0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4"
+  },
+  "build": "3eabb21723212e26",
+  "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+  "core_blob": "ad415c635a2ce121f016667416c39e51d72ee0fc",
+  "exclude_columns": [
+   "wall_s",
+   "options_label",
+   "options_digest",
+   "cell_id",
+   "set_digest",
+   "split",
+   "budget_wall_s",
+   "counters.cell_id",
+   "traced"
+  ],
+  "instrument": "legs/runner_nlp5_check.py",
+  "instrument_blob": "1211b86df85898743164f671850c7fa5fa64a308",
+  "kit_tree": "d87a6d8c6f959705499cfb10b36c21ab3fb267ff",
+  "mode": "rehearsal",
+  "params": {
+   "arm": "QB",
+   "cells": 1,
+   "corpora_dir": "legs/add1/corpora",
+   "i25_leg": "REHEARSAL-QC",
+   "i25_member": "H0",
+   "i25_run": "rq-corpus",
+   "kit_leg": "K1",
+   "kit_member": "m0",
+   "labels": "ACOPP30=default",
+   "mode": "rehearsal",
+   "roster": "legs/rehearsal/i25x/tasks_rehearsal_qc.tsv",
+   "roster_blob": "ed74b6b0183ca537f1f452fa416cbf7139546e96",
+   "round": "legs/add1/round.toml"
+  },
+  "rowmap_blob": "83e7e06085bbd0e39d2b31cadbc3f27d2d48e8c3",
+  "rowmap_sha256": "70fb709fafd9679fb57e9398025859185b5d3032cce80d5cb57dde1e62e15bce",
+  "token": "",
+  "utc": "2026-12-04T05:31:36Z"
+ }
+}

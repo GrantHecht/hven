@@ -1,0 +1,55 @@
+box-lane: exclusive acquired 2026-12-03T12:25:54-05:00
+INSTRUMENT legs/wall_rerun.sh blob 004a8ed42202c43de012fe66b58d9a5d4dc00098
+STAMP host=fedora utc=2026-12-03T17:25:54Z argv=--leg P18 --corun /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R --diffs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/diffs.txt --rerun-root /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18 --box-lane-log /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/box-lane-rerun.log --wall 1
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+HOLD exclusive 'exclusive acquired 2026-12-03T12:25:54-05:00'
+DIFFS 1 (recorded before: 0; budget 60) co-run=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R leg=P18 run=p18 binary=QB profile=PROD-R wall=1s
+CORUN-MANIFEST /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/CORUN-MANIFEST.PROD-R.json sha256=d2b90333460e67da26c02b1271ff9affe92e5629dae620785236041cfd87d883
+RERUN 1 LAKES__default__H0 wall=1s -> /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1
+HOLD lane=all cpus=0-15 holder=3709237 acquired='exclusive acquired 2026-12-03T12:25:54-05:00' start=2026-12-03T17:25:55Z leg=P18 run=p18 pid=3709237
+HOLD-END lane=all end=2026-12-03T17:25:57Z leg=P18 run=p18 pid=3709237
+  I-25 INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+  I-25 STAMP host=fedora utc=2026-12-03T17:25:54Z argv=--leg P18 --run p18 --binary QB --tasks /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1.task.tsv --width 1 --out /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1 --box-lane-log /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/box-lane-rerun.log --rerun --wall 1
+  I-25 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-25 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-25 BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-25   I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-25   I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-25   I-26 TRAIN 1 name(s): cutest/LAKES
+  I-25   I-26 RESULT holdout_check rc=0 names=1
+  I-25 TASKS 1 from /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1.task.tsv sha256=cf029368a76330eb291b5e2a02a41621a659b92c9fc18dcc530186693b25f4e7 profiles=PROD-R 
+  I-25 PINNING core_map=0 width=1 (one runcells2 child per cpu; siblings held idle)
+  I-25 LAUNCH PROD-R sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R tasks=1 wall=1s core_map=0 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+  I-25 DONE PROD-R runcells2_rc=0 timeouts=[LAKES__default__H0] echo_written=[LAKES__default__H0]
+  I-25 RESULT runcells_qpd rc=0
+MAPPED LAKES__default__H0 outcome=REPRODUCED-WALL rerun_row=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/001-LAKES__default__H0-w1/PROD-R/LAKES__default__H0.row
+CORUN unchanged (d2b90333460e67da)
+RESULT wall_rerun rc=0
+P18-WALL1-RC=0
+INSTRUMENT legs/wall_rerun.sh blob 004a8ed42202c43de012fe66b58d9a5d4dc00098
+STAMP host=fedora utc=2026-12-03T17:25:57Z argv=--leg P18 --corun /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R --diffs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/diffs.txt --rerun-root /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18 --box-lane-log /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/box-lane-rerun.log --wall 3600
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+HOLD exclusive 'exclusive acquired 2026-12-03T12:25:54-05:00'
+DIFFS 1 (recorded before: 1; budget 60) co-run=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R leg=P18 run=p18 binary=QB profile=PROD-R wall=3600s
+CORUN-MANIFEST /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/CORUN-MANIFEST.PROD-R.json sha256=d2b90333460e67da26c02b1271ff9affe92e5629dae620785236041cfd87d883
+RERUN 2 LAKES__default__H0 wall=3600s -> /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600
+HOLD lane=all cpus=0-15 holder=3709784 acquired='exclusive acquired 2026-12-03T12:25:54-05:00' start=2026-12-03T17:25:58Z leg=P18 run=p18 pid=3709784
+HOLD-END lane=all end=2026-12-03T17:26:04Z leg=P18 run=p18 pid=3709784
+  I-25 INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+  I-25 STAMP host=fedora utc=2026-12-03T17:25:57Z argv=--leg P18 --run p18 --binary QB --tasks /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600.task.tsv --width 1 --out /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600 --box-lane-log /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/box-lane-rerun.log --rerun --wall 3600
+  I-25 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-25 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-25 BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-25   I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-25   I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-25   I-26 TRAIN 1 name(s): cutest/LAKES
+  I-25   I-26 RESULT holdout_check rc=0 names=1
+  I-25 TASKS 1 from /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600.task.tsv sha256=cf029368a76330eb291b5e2a02a41621a659b92c9fc18dcc530186693b25f4e7 profiles=PROD-R 
+  I-25 PINNING core_map=0 width=1 (one runcells2 child per cpu; siblings held idle)
+  I-25 LAUNCH PROD-R sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R tasks=1 wall=3600s core_map=0 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+  I-25 DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[]
+  I-25 RESULT runcells_qpd rc=0
+MAPPED LAKES__default__H0 outcome=REPLACING rerun_row=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-store-rerun/P18/002-LAKES__default__H0-w3600/PROD-R/LAKES__default__H0.row
+CORUN unchanged (d2b90333460e67da)
+RESULT wall_rerun rc=0
+P18-WALL3600-RC=0

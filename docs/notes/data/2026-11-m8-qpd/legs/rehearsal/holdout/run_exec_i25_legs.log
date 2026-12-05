@@ -1,0 +1,270 @@
+REHEARSAL I-26 holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a commit 867b7f8df0ba06e756fd9141c627b26b4f0fd5ac utc 2026-12-04T01:33:02Z host fedora
+PRECONDITION ok pdiv-blob: [ "$(git hash-object /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv)" = d214416a660b71e1d1bdba2c3277adfcf6f9a220 ] && [ $(grep -c . /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv) = 104 ]
+PRECONDITION ok nlp5-blob: git hash-object /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv | grep -q '^a2508b8b' && [ $(cut -f2 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv | sort -u | grep -c .) = 5 ]
+----- case pos: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:02Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+    RESULT holdout_check rc=0 names=5
+CASE pos PASS rc=0 token=- line~/^TRAIN 5 name\(s\)/
+----- case scope: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg G1-B --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:03Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg G1-B --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    R-SELF legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a != b2e935598f031b4347557fa5307cdeaf0cd0fa41, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE scope PASS rc=2 token=R-SELF line~/^R-SELF legs/holdout_check.py blob [0-9a-f]{40} != [0-9a-f]{40}, the INSTRUMENTS.txt line for leg G1-B/
+----- case 16a: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:03Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 15 small-dense name(s): rc 0
+    TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+    RESULT holdout_check rc=0 names=20
+CASE 16a PASS rc=0 token=- line~/^TRAIN 20 name\(s\)/
+----- case 16b: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case16-train.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:03Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case16-train.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 1 small-dense name(s): rc 0
+    TRAIN 3 name(s): cutest/BRITGAS cutest/BT7 hs/hs003
+    RESULT holdout_check rc=0 names=3
+CASE 16b PASS rc=0 token=- line~/^TRAIN 3 name\(s\)/
+PRECONDITION ok 36a-holdout: pyq "d=json.load(open('/home/ghecht/Projects/hven-bench-qpc/sets/split-v1.json')); sys.exit(0 if any(a['problem']=='hs001' and a['split']=='HOLDOUT' for a in d['assignments']) else 1)"
+----- case 36a: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36a-hs001.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:03Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36a-hs001.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    HOLDOUT hs/hs001 is a HOLDOUT member (HOLDOUT)
+    RESULT holdout_check rc=2 HOLDOUT names=1
+CASE 36a PASS rc=2 token=HOLDOUT line~/^HOLDOUT hs/hs001 is a HOLDOUT member/
+PRECONDITION ok 36b-holdout: pyq "d=json.load(open('/home/ghecht/Projects/hven-bench-qpc/sets/split-v1.json')); sys.exit(0 if any(a['problem']=='READING7' and a['split']=='HOLDOUT' for a in d['assignments']) else 1)"
+----- case 36b: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --store /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/store36b
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:04Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --store /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/store36b
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 1 small-dense name(s): rc 0
+    HOLDOUT cutest/READING7 is a HOLDOUT member (HOLDOUT)
+    RESULT holdout_check rc=2 HOLDOUT names=2
+CASE 36b PASS rc=2 token=HOLDOUT line~/^HOLDOUT cutest/READING7 is a HOLDOUT member/
+PRECONDITION ok 36c-unknown: ! grep -rq NOSUCHPROB /home/ghecht/Projects/hven-bench-qpc/sets
+----- case 36c: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36c-unknown.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:04Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36c-unknown.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    HOLDOUT cutest/NOSUCHPROB is in no committed set pin (unknown)
+    RESULT holdout_check rc=2 HOLDOUT names=1
+CASE 36c PASS rc=2 token=HOLDOUT line~/^HOLDOUT cutest/NOSUCHPROB is in no committed set pin/
+patching file sets/split-v1.json
+PRECONDITION ok 36d-patch-applied: [ 0 = 0 ] && [ 'e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e' != '9bbfe6afdaa50d15c61140e3a22fff6e9f6be64fa36254f2a6d15fcbab955f24' ] && [ "$(git -C /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/harness-d diff --name-only)" = sets/split-v1.json ]
+----- case 36d: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/harness-d --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:06Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/harness-d --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/harness-d head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=1
+    HOLDOUT PIN-VERIFY harness schema/split.py --verify rc 1: split: PIN DISAGREES with this script's regeneration
+    split: pinned 8402 bytes, fresh 8400 bytes
+    RESULT holdout_check rc=2 HOLDOUT names=0
+CASE 36d PASS rc=2 token=HOLDOUT line~/^HOLDOUT PIN-VERIFY harness schema/split.py --verify rc 1/
+PRECONDITION ok 36e-sd-holdout: pyq "d=json.load(open('/home/ghecht/Projects/hven-bench-qpc/sets/cutest-small-dense.json')); sys.exit(0 if any(e['problem']=='ACOPP14' and e['split']=='HOLDOUT' for e in d['problems']) else 1)"
+----- case 36e: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36e-sd-holdout.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:07Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36e-sd-holdout.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 1 small-dense name(s): rc 3
+    HOLDOUT cutest/ACOPP14 is a HOLDOUT member (HOLDOUT)
+    HOLDOUT holdout_guard.py rc 3: holdout_guard: REFUSED: ACOPP14 is a HOLDOUT member of cutest-small-dense v1. A HOLDOUT cell is never built, decoded or run by this harness (no owner-approval mechanism exists for cutest-nlp-35 either, so none is added here).
+    HOLDOUT ACOPP14 is refused by the kit's holdout guard (small-dense HOLDOUT)
+    RESULT holdout_check rc=2 HOLDOUT names=1
+CASE 36e PASS rc=2 token=HOLDOUT line~/^GUARD harness schema/holdout_guard.py on 1 small-dense name\(s\): rc 3/
+----- case nonvac: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case-nonvac-empty.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:07Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case-nonvac-empty.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg H5R; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg H5R
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    NONVAC no problem name was read
+    RESULT holdout_check rc=3 NONVAC names=0
+CASE nonvac PASS rc=3 token=NONVAC line~/^NONVAC no problem name was read/
+PRECONDITION ok 14i-differs: ! cmp -s /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/mirror/legs/holdout_check.py
+----- case 14i: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/mirror/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 65ff1f57f0acb7ee947cc43d0f834d2c095dd8a6
+    STAMP host=fedora utc=2026-12-04T01:33:08Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    R-SELF legs/holdout_check.py blob 65ff1f57f0acb7ee947cc43d0f834d2c095dd8a6 != 0d0237868c4454a190e33f773e61e8fe0a56fe8a, the INSTRUMENTS.txt line for leg H5R (legs={H5R,REHEARSAL-QC})
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE 14i PASS rc=2 token=R-SELF line~/^R-SELF legs/holdout_check.py blob [0-9a-f]{40} != [0-9a-f]{40}, the INSTRUMENTS.txt line for leg H5R/
+PRECONDITION ok 14ii-line-removed: grep -q ' legs/holdout_check\.py ' /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/INSTRUMENTS.txt && ! grep -q 'legs/holdout_check\.py' /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/mirror/INSTRUMENTS.txt
+----- case 14ii: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/mirror/legs/holdout_check.py --leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:08Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg H5R --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-H5R.ptaa/tasks_pdiv26.tsv
+    R-SELF INSTRUMENTS.txt has no blob line for legs/holdout_check.py
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE 14ii PASS rc=2 token=R-SELF line~/^R-SELF INSTRUMENTS.txt has no blob line for legs/holdout_check.py/
+REHEARSAL I-26 leg=H5R cases=12 fails=0 rc=0
+REHEARSAL I-26 holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a commit 867b7f8df0ba06e756fd9141c627b26b4f0fd5ac utc 2026-12-04T01:33:08Z host fedora
+PRECONDITION ok pdiv-blob: [ "$(git hash-object /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv)" = d214416a660b71e1d1bdba2c3277adfcf6f9a220 ] && [ $(grep -c . /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv) = 104 ]
+PRECONDITION ok nlp5-blob: git hash-object /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv | grep -q '^a2508b8b' && [ $(cut -f2 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv | sort -u | grep -c .) = 5 ]
+----- case pos: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:08Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    TRAIN 5 name(s): cutest/ACOPP118 cutest/BRITGAS cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE
+    RESULT holdout_check rc=0 names=5
+CASE pos PASS rc=0 token=- line~/^TRAIN 5 name\(s\)/
+----- case scope: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg G1-B --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:08Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg G1-B --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/tools/tasks_nlp5_x.tsv
+    R-SELF legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a != b2e935598f031b4347557fa5307cdeaf0cd0fa41, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE scope PASS rc=2 token=R-SELF line~/^R-SELF legs/holdout_check.py blob [0-9a-f]{40} != [0-9a-f]{40}, the INSTRUMENTS.txt line for leg G1-B/
+----- case 16a: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:08Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 15 small-dense name(s): rc 0
+    TRAIN 20 name(s): cutest/ACOPP118 cutest/ACOPP30 cutest/BRITGAS cutest/BT7 cutest/CRESC100 cutest/CRESC50 cutest/DEMBO7 cutest/HS101 cutest/HS117 cutest/HS56 cutest/LAKES cutest/MESH cutest/MISTAKE cutest/MSS1 cutest/NET1 cutest/OPTPRLOC cutest/SAWPATH cutest/STEENBRD cutest/STEENBRE cutest/WATER
+    RESULT holdout_check rc=0 names=20
+CASE 16a PASS rc=0 token=- line~/^TRAIN 20 name\(s\)/
+----- case 16b: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case16-train.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:09Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case16-train.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 1 small-dense name(s): rc 0
+    TRAIN 3 name(s): cutest/BRITGAS cutest/BT7 hs/hs003
+    RESULT holdout_check rc=0 names=3
+CASE 16b PASS rc=0 token=- line~/^TRAIN 3 name\(s\)/
+PRECONDITION ok 36a-holdout: pyq "d=json.load(open('/home/ghecht/Projects/hven-bench-qpc/sets/split-v1.json')); sys.exit(0 if any(a['problem']=='hs001' and a['split']=='HOLDOUT' for a in d['assignments']) else 1)"
+----- case 36a: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36a-hs001.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:09Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36a-hs001.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    HOLDOUT hs/hs001 is a HOLDOUT member (HOLDOUT)
+    RESULT holdout_check rc=2 HOLDOUT names=1
+CASE 36a PASS rc=2 token=HOLDOUT line~/^HOLDOUT hs/hs001 is a HOLDOUT member/
+PRECONDITION ok 36b-holdout: pyq "d=json.load(open('/home/ghecht/Projects/hven-bench-qpc/sets/split-v1.json')); sys.exit(0 if any(a['problem']=='READING7' and a['split']=='HOLDOUT' for a in d['assignments']) else 1)"
+----- case 36b: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --store /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/store36b
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:09Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --store /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/store36b
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 1 small-dense name(s): rc 0
+    HOLDOUT cutest/READING7 is a HOLDOUT member (HOLDOUT)
+    RESULT holdout_check rc=2 HOLDOUT names=2
+CASE 36b PASS rc=2 token=HOLDOUT line~/^HOLDOUT cutest/READING7 is a HOLDOUT member/
+PRECONDITION ok 36c-unknown: ! grep -rq NOSUCHPROB /home/ghecht/Projects/hven-bench-qpc/sets
+----- case 36c: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36c-unknown.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:10Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36c-unknown.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    HOLDOUT cutest/NOSUCHPROB is in no committed set pin (unknown)
+    RESULT holdout_check rc=2 HOLDOUT names=1
+CASE 36c PASS rc=2 token=HOLDOUT line~/^HOLDOUT cutest/NOSUCHPROB is in no committed set pin/
+patching file sets/split-v1.json
+PRECONDITION ok 36d-patch-applied: [ 0 = 0 ] && [ 'e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e' != '9bbfe6afdaa50d15c61140e3a22fff6e9f6be64fa36254f2a6d15fcbab955f24' ] && [ "$(git -C /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/harness-d diff --name-only)" = sets/split-v1.json ]
+----- case 36d: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/harness-d --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:11Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/harness-d --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/harness-d head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=1
+    HOLDOUT PIN-VERIFY harness schema/split.py --verify rc 1: split: PIN DISAGREES with this script's regeneration
+    split: pinned 8402 bytes, fresh 8400 bytes
+    RESULT holdout_check rc=2 HOLDOUT names=0
+CASE 36d PASS rc=2 token=HOLDOUT line~/^HOLDOUT PIN-VERIFY harness schema/split.py --verify rc 1/
+PRECONDITION ok 36e-sd-holdout: pyq "d=json.load(open('/home/ghecht/Projects/hven-bench-qpc/sets/cutest-small-dense.json')); sys.exit(0 if any(e['problem']=='ACOPP14' and e['split']=='HOLDOUT' for e in d['problems']) else 1)"
+----- case 36e: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36e-sd-holdout.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:12Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case36e-sd-holdout.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    GUARD harness schema/holdout_guard.py on 1 small-dense name(s): rc 3
+    HOLDOUT cutest/ACOPP14 is a HOLDOUT member (HOLDOUT)
+    HOLDOUT holdout_guard.py rc 3: holdout_guard: REFUSED: ACOPP14 is a HOLDOUT member of cutest-small-dense v1. A HOLDOUT cell is never built, decoded or run by this harness (no owner-approval mechanism exists for cutest-nlp-35 either, so none is added here).
+    HOLDOUT ACOPP14 is refused by the kit's holdout guard (small-dense HOLDOUT)
+    RESULT holdout_check rc=2 HOLDOUT names=1
+CASE 36e PASS rc=2 token=HOLDOUT line~/^GUARD harness schema/holdout_guard.py on 1 small-dense name\(s\): rc 3/
+----- case nonvac: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case-nonvac-empty.pairs
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:13Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --pairs /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/rehearsal/holdout/case-nonvac-empty.pairs
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-QC; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-QC
+    INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+    KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+    HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0
+    PINS split-v1 sha256=e19a220255717ebe0b8b715fe3ccc054b1590156ea77d0d669be240af36bd76e small-dense sha256=fd69c002ab0a1cbd0b5369bfde7ba24a266f386cda1d6abddb73a6b7f71740bf verified
+    NONVAC no problem name was read
+    RESULT holdout_check rc=3 NONVAC names=0
+CASE nonvac PASS rc=3 token=NONVAC line~/^NONVAC no problem name was read/
+PRECONDITION ok 14i-differs: ! cmp -s /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/holdout_check.py /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/mirror/legs/holdout_check.py
+----- case 14i: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/mirror/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 65ff1f57f0acb7ee947cc43d0f834d2c095dd8a6
+    STAMP host=fedora utc=2026-12-04T01:33:13Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    R-SELF legs/holdout_check.py blob 65ff1f57f0acb7ee947cc43d0f834d2c095dd8a6 != 0d0237868c4454a190e33f773e61e8fe0a56fe8a, the INSTRUMENTS.txt line for leg REHEARSAL-QC (legs={H5R,REHEARSAL-QC})
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE 14i PASS rc=2 token=R-SELF line~/^R-SELF legs/holdout_check.py blob [0-9a-f]{40} != [0-9a-f]{40}, the INSTRUMENTS.txt line for leg REHEARSAL-QC/
+PRECONDITION ok 14ii-line-removed: grep -q ' legs/holdout_check\.py ' /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/INSTRUMENTS.txt && ! grep -q 'legs/holdout_check\.py' /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/mirror/INSTRUMENTS.txt
+----- case 14ii: /home/ghecht/hvb-data/venvs/kit-p5/bin/python /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/mirror/legs/holdout_check.py --leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+    STAMP host=fedora utc=2026-12-04T01:33:13Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 argv=--leg REHEARSAL-QC --harness /home/ghecht/Projects/hven-bench-qpc --harness-sha e80654847013a53f5d5676b03a495811e2cc2907 --task-file /home/ghecht/hvb-data/tmp/qpd-x-i25/holdout-kit-REHEARSAL-QC.NLv1/tasks_pdiv26.tsv
+    R-SELF INSTRUMENTS.txt has no blob line for legs/holdout_check.py
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE 14ii PASS rc=2 token=R-SELF line~/^R-SELF INSTRUMENTS.txt has no blob line for legs/holdout_check.py/
+REHEARSAL I-26 leg=REHEARSAL-QC cases=12 fails=0 rc=0

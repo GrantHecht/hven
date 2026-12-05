@@ -1,0 +1,247 @@
+RUN 1 (C768 task 4) 2026-12-04T02:11:45Z head=fd739326c52931b9c84c7a9934f525d7119190c5 rehearse blob 0b5b9e7e58fe16f16172e080d4bcef709858e682 template-columns.txt blob 8c9db38a90e54f70b1817fdc461f813c115c327d (working tree; committed with this log)
+REHEARSAL G6 g6_run.sh 2a1fd4ba07565e27be553d0493b98364a829fcf4 g6_input_check.py 3d39a9aceced38cfb9153d36fda55e895b85b1a8 stabe_r4.py 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a rehearse 0b5b9e7e58fe16f16172e080d4bcef709858e682 cells 714 tasks 205
+PRECONDITION ok cells-714
+PRECONDITION ok w_kit-cell
+PRECONDITION ok w_cap-cell
+PRECONDITION ok tw-task
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 47692c411af20e83820405e815d963f85e712828cd0af213b26ecbaa3d70246d | RESULT g6_run rc=0 view
+PRECONDITION ok pos-view-built
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE pos expect rc=0 got rc=0 PASS -- clean store + nlp5 + r4 list: rc 0
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+CASE pos-power expect power.py load_rows reads the view (714 cells x 41 rows, corpus harness e80654847) PASS -- 714 cells, row sums [41]
+CASE power-selftest expect rc=0 got rc=0 PASS -- tools/power.py --selftest (blob 335aa1d6, unedited)
+    selftest ok
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/9/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 b1fa1c425a73b33047c54c81af7191214158af0e34e78dda057d4d7fdf3e6406 | RESULT g6_run rc=0 view
+CASE 9 expect rc=2 WALL-NORERUN got rc=2 WALL-NORERUN PASS -- a dnf_wall kit row with no solo re-run record (tiers final_phase pool)
+    WALL-NORERUN TRAIN-238/x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117: a dnf_wall row without the kit's solo re-run record (tiers.csv final_phase 'pool')
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/23a/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 511a445552474898efa2cf007a3a4f15a54f614488792220f416b1a9c4e64119 | RESULT g6_run rc=0 view
+CASE 23a expect rc=2 WALL-NORERUN got rc=2 WALL-NORERUN PASS -- G6: a dnf_wall row (CAP-238-1, hs) with no solo record
+    WALL-NORERUN CAP-238-1/x130/hs/hs010/hven-sqp/sqp-qn+ens_member=x130+x0_perturb_seed=130: a dnf_wall row without the kit's solo re-run record (tiers.csv final_phase 'pool')
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37a/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 dbebfd18731991701fdd807b548f163340a76406cb9f517ddcebaf768c64356a | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE 37a expect rc=2 WALL-NORERUN got rc=2 WALL-NORERUN PASS -- a co-run NLP5 wall (timeout, no CELL_END) with no I-21 mapping
+    WALL-NORERUN NLP5 STEENBRD__NLP-46__default__x120: a co-run wall with no I-21 re-run record (MAPPING.txt, leg G6)
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37b-kit/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 a4347e4ae46e596eb6094ac7813b0979d7b62189e1969fbec653ff3c2ceaa627 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37b-kit/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37b-kit/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE 37b-kit expect rc=0 got rc=0 PASS -- co-run wall replaced by the kit's exclusive re-run (final row reached): rc 0, = pos
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37b-row/view: 492 kit parts (984 files), 205 NLP5 rows (1 replaced by I-21 re-runs); manifest sha256 7cdee1e8cfb76189f253f7ac492803ba288cff69e98553bafdb7984ad6deaa96 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37b-row/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37b-row/rr (replaced: 1, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE 37b-row expect rc=0 got rc=0 PASS -- NLP5 co-run wall + REPLACING re-run row: rc 0, = pos
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37c-kit/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 596370403b32f2f0a7140ceb60b748326b2c1207fef207d02bd50d0bd9e9f63e | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37c-kit/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37c-kit/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE 37c-kit expect rc=0 got rc=0 PASS -- reproduced wall (kit exclusive re-run walled): rc 0, DEVIATION, class F
+    DEVIATION TRAIN-238/x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117 reproduced wall (kit exclusive re-run walled; tiers corun/exclusive/corun-ended-on-wall): class F
+    CLASS O=29478 A=0 F=1 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 3e6223b03f9cba1c24003512ebc12002197958678ffa8c992ea03f691f076813
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37c-row/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 f228c76fc20d4958819da6f648466e58807b7c3cf2aae4f27c66ca21d32acd46 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37c-row/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37c-row/rr (replaced: 0, reproduced walls: 1)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE 37c-row expect rc=0 got rc=0 PASS -- NLP5 reproduced wall (REPRODUCED-WALL mapping): rc 0, DEVIATION, class F
+    DEVIATION NLP-46/STEENBRD__NLP-46__default__x120 reproduced wall (I-21 re-run /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/37c-row/rr/001-STEENBRD__NLP-46__default__x120-w300/PROD-R/STEENBRD__NLP-46__default__x120.row walled again): class F
+    CLASS O=29478 A=0 F=1 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 06d50cdb3c5240fd2466d7e6b9f8176bfbfafeab519312e2e2f895429ca1fe06
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46a-kit/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 5b2871a93d2df7f680785a5df82c7d9460a087919e999f47dc39291f286ae270 | RESULT g6_run rc=0 view
+CASE 46a-kit expect rc=2 WALL-NORERUN got rc=2 WALL-NORERUN PASS -- zero-work dnf_wall (0 iterations, 0 f-evals, null measures), no re-run: WALL-NORERUN, not VOID
+    WALL-NORERUN TRAIN-238/x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117: a dnf_wall row without the kit's solo re-run record (tiers.csv final_phase 'pool')
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46a-row/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 3998fdd4b035a70e5f6c97302fe2b9c68f70b0163db12f1b7176453332bbdd72 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE 46a-row expect rc=2 WALL-NORERUN got rc=2 WALL-NORERUN PASS -- zero-work .row wall (echo lines only + timeout), no re-run: WALL-NORERUN
+    WALL-NORERUN NLP5 STEENBRD__NLP-46__default__x120: a co-run wall with no I-21 re-run record (MAPPING.txt, leg G6)
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46b/view: 492 kit parts (984 files), 205 NLP5 rows (1 replaced by I-21 re-runs); manifest sha256 40c1124afa9a9a5130e63da3da8d164d6b9ac239f8ee0aeef28c958256c0ec72 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46b/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46b/rr (replaced: 1, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE 46b expect rc=0 got rc=0 PASS -- zero-work walls with replacing solo rows (kit and .row): rc 0, = pos
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46c/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 41ee23d50aba82d71064e51868fe4324d0118eb5825ac4cf0621539dc15763b2 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46c/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46c/rr (replaced: 0, reproduced walls: 1)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE 46c expect rc=0 got rc=0 PASS -- zero-work reproduced walls (kit and .row): rc 0, 2 DEVIATION lines, class F
+    DEVIATION TRAIN-238/x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117 reproduced wall (kit exclusive re-run walled; tiers corun/exclusive/corun-ended-on-wall): class F
+    DEVIATION NLP-46/STEENBRD__NLP-46__default__x120 reproduced wall (I-21 re-run /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46c/rr/001-STEENBRD__NLP-46__default__x120-w300/PROD-R/STEENBRD__NLP-46__default__x120.row walled again): class F
+    CLASS O=29477 A=0 F=2 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 6438049069c66d8fc7345e48f782d1a7e5a3b9ee573069bcc01c30b1324dd2f6
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46e-kit/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 c5b6482de7e867a1038dbac8d58fa98f57955c5b51d88a0876f42d6c0f66dda2 | RESULT g6_run rc=0 view
+CASE 46e-kit expect rc=1 VOID got rc=1 VOID PASS -- the zero-work row with outcome error (not a wall): rc 1 VOID
+    VOID TRAIN-238/x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117: a void row (outcome error, status error, thrown False)
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46e-row/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 03fed29c64383346e6347cd779900ecf271629ad9853e99d840447a463157fd3 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE 46e-row expect rc=1 VOID got rc=1 VOID PASS -- an NLP5 row with status error: rc 1 VOID
+    VOID NLP5 STEENBRD__NLP-46__default__x120: threw '0' status 'error'
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46f/view: 492 kit parts (984 files), 205 NLP5 rows (1 replaced by I-21 re-runs); manifest sha256 1b61eff84e78e83139ef8953b9b8ef2b66cf8cda27e0836f2f8b21a7ae0fa4ae | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE 46f expect rc=1 VOID got rc=1 VOID PASS -- a replacing solo row that is itself void (threw=1): rc 1 VOID
+    VOID NLP5 STEENBRD__NLP-46__default__x120: threw '1' status 'optimal'
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/23b/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 753b4d795d49054947c9e9e52dccd4d4b7483ed9b281de97adb1caf1388b7dd6 | RESULT g6_run rc=0 view
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE 23b expect rc=2 COUNT got rc=2 COUNT PASS -- an NLP5 .row missing for one seed
+    COUNT view nlp5: missing ['STEENBRD__NLP-46__default__x120'], extra []
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/spike/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 7028b3aa0ea0bca543fd269798b0e6dc6667aa361b0d4c0d411157ab5a7a769d | RESULT g6_run rc=0 view
+CASE spike expect rc=2 COUNT got rc=2 COUNT PASS -- a spike cell (TRAIN-238 CRESC100 default) missing for x117 in kit and view alike
+    COUNT member x117: 713 TRAIN/CAP cells; missing [('TRAIN-238', 'sd', 'CRESC100', 'default')], extra []
+PRECONDITION ok 23c-edited
+CASE 23c-G expect rc=2 STABE-SRC got rc=2 STABE-SRC PASS -- stabe-cells.txt not blob ec8bc88
+    STABE-SRC readings/stabe-cells.txt is blob bb03ae4858707c58cce9694e84c82631417c9795, not ec8bc88eae015e4de7c1fde27d6ddf9118a8a877
+CASE 23c-X expect rc=2 STABE-SRC got rc=2 STABE-SRC PASS -- stabe_r4 on a source that is not blob ec8bc88
+PRECONDITION ok 21-sixth-removed
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/rr (replaced: 0, reproduced walls: 0)
+CASE 21-G expect rc=2 STABE got rc=2 STABE PASS -- stabe-cells-r4.txt with a sixth line removed
+    STABE readings/stabe-cells-r4.txt (713 lines, sha256 ab419ffc9e880fc63f989c0dd184745edfccbb8d249ffc485fbce3bee674fc14) != stabe-cells.txt minus exactly the five spike lines (714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67)
+CASE 21-X expect rc=2 got rc=2 PASS -- stabe_r4.py check on the file with a sixth line removed
+    R-SELF legs/stabe_r4.py 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    DERIVED readings/stabe-cells-r4.txt lines=714 sha256=f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (source blob ec8bc88eae015e4de7c1fde27d6ddf9118a8a877; omitted: TRAIN-238 CRESC100 default; TRAIN-238 CRESC50 sqp-qn; CAP-
+    STABE /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_lists/r4-six.txt (713 lines, sha256 ab419ffc9e880fc63f989c0dd184745edfccbb8d249ffc485fbce3bee674fc14) != the derivation
+    RESULT stabe_r4 rc=2 STABE
+CASE X-pos expect rc=0 got rc=0 PASS -- stabe_r4.py check on the committed readings/stabe-cells-r4.txt
+    R-SELF legs/stabe_r4.py 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    DERIVED readings/stabe-cells-r4.txt lines=714 sha256=f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (source blob ec8bc88eae015e4de7c1fde27d6ddf9118a8a877; omitted: TRAIN-238 CRESC100 default; TRAIN-238 CRESC50 sqp-qn; CAP-
+    EQUAL /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/readings/stabe-cells-r4.txt
+    RESULT stabe_r4 rc=0
+CASE X-write expect rc=0 got rc=0 PASS -- stabe_r4.py write reproduces the committed file
+    R-SELF legs/stabe_r4.py 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    DERIVED readings/stabe-cells-r4.txt lines=714 sha256=f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (source blob ec8bc88eae015e4de7c1fde27d6ddf9118a8a877; omitted: TRAIN-238 CRESC100 default; TRAIN-238 CRESC50 sqp-qn; CAP-
+    RESULT stabe_r4 rc=0
+CASE X-exists expect rc=2 got rc=2 PASS -- stabe_r4.py write refuses an existing file
+    R-SELF legs/stabe_r4.py 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    DERIVED readings/stabe-cells-r4.txt lines=714 sha256=f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (source blob ec8bc88eae015e4de7c1fde27d6ddf9118a8a877; omitted: TRAIN-238 CRESC100 default; TRAIN-238 CRESC50 sqp-qn; CAP-
+    RESULT stabe_r4 rc=2 EXISTS
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v1/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 d3fe1a1aaf44f658f879995adb6b2a8f12a0a0ddc61e83dc6adddc2326f24bfb | RESULT g6_run rc=0 view
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v2/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 ae8f8ee05c6bc295586e6ef3e95243db3b46c3dbca7501ad94fb9549b30fe3bd | RESULT g6_run rc=0 view
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v3/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 8be1c60ab0bed96c30dbf65fbe5e50f639f97fbe90b45737d2369f5f1cdfb610 | RESULT g6_run rc=0 view
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v0/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 e36addf2163791f1f98ee030f142e26a6fb71ef51d18b0a7283b5d234d092e1c | RESULT g6_run rc=0 view
+CASE v1 expect rc=2 VIEW got rc=2 VIEW PASS -- VIEW fault: a row dropped from the view (manifest re-hashed)
+    VIEW kit row TRAIN-238/QB@x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117 (results.csv) has no view row
+CASE v2 expect rc=2 VIEW got rc=2 VIEW PASS -- VIEW fault: one counter changed in the view (manifest re-hashed)
+    VIEW view row TRAIN-238/R@x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117 (counters-hven-sqp.csv) differs from the kit row
+CASE v3 expect rc=2 VIEW got rc=2 VIEW PASS -- VIEW fault: an extra row in the view (manifest re-hashed)
+    VIEW view row TRAIN-238/R@x117/cutest/BT7X/hven-sqp/default+ens_member=x117+x0_perturb_seed=117 (results.csv) is not a final kit row of G6
+CASE v0 expect rc=2 VIEW got rc=2 VIEW PASS -- a view file edited outside its data rows, manifest not re-hashed
+    VIEW TRAIN-238/R@x117/default/sd/results.csv does not re-hash to VIEW-MANIFEST.tsv
+MUTANT nowall: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_nowall.py blob f2284be3c3b4bb69538d82a078df820c01fdd5d4 (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/9/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/9/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE mut-wall-kit expect rc=0 got rc=0 PASS -- MUTATION: kit WALL-NORERUN removed, case 9's input: no WALL-NORERUN (guarded: rc 2)
+    DEVIATION TRAIN-238/x117/cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117 reproduced wall (kit exclusive re-run walled; tiers corun/pool/none): class F
+    CLASS O=29478 A=0 F=1 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 3e6223b03f9cba1c24003512ebc12002197958678ffa8c992ea03f691f076813
+MUTANT norowwall: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_norowwall.py blob b21ff815dc5550ef5798379260c572577156f692 (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE mut-wall-row expect rc=1 VOID got rc=1 VOID PASS -- MUTATION: .row WALL-NORERUN removed, case 37(a)'s input: rc 1 VOID instead of rc 2 WALL-NORERUN
+    VOID NLP5 STEENBRD__NLP-46__default__x120: threw None status None
+MUTANT nodiff: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_nodiff.py blob 506483c1a1129970b0b14e0db3bf2eb8cb769c2b (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v2/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v2/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE mut-view-diff expect rc=0 got rc=0 PASS -- MUTATION: the differing-row check removed, v2's input: rc 0
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+MUTANT nomissing: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_nomissing.py blob 1cade01856a81cbb29a0bb94d6d5d48ef77c0e0f (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+CASE mut-view-missing expect rc=99 CRASH got rc=99 CRASH PASS -- MUTATION: the missing-row check removed, v1's input: the checker crashes (KeyError) instead of refusing rc 2 VIEW
+    CRASH KeyError: 'cutest/BT7/hven-sqp/default+ens_member=x117+x0_perturb_seed=117'
+MUTANT noextra: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_noextra.py blob 4ae9755645a6882d152f6fc50e5ad92c6c62e840 (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+CASE mut-view-extra expect rc=99 CRASH got rc=99 CRASH PASS -- MUTATION: the extra-row check removed, v3's input: the checker crashes (KeyError) instead of refusing rc 2 VIEW
+    CRASH KeyError: 'cutest/BT7X/hven-sqp/default+ens_member=x117+x0_perturb_seed=117'
+MUTANT nomanifest: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_nomanifest.py blob b64ce6a9e2da75abba48c426d6dc4c790d5c2ffd (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v0/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/v0/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE mut-manifest expect rc=0 got rc=0 PASS -- MUTATION: the manifest re-hash removed, v0's input: rc 0
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+MUTANT novoid: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_novoid.py blob da517594df9fba2d17ddae9976a6a4e4be6dad58 (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46e-kit/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46e-kit/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE mut-void-kit expect rc=0 got rc=0 PASS -- MUTATION: the kit VOID check removed, 46(e)'s input: rc 0
+    CLASS O=29478 A=0 F=1 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 3e6223b03f9cba1c24003512ebc12002197958678ffa8c992ea03f691f076813
+MUTANT norowvoid: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_norowvoid.py blob c475577ed57487c899cd484207134bca3a3ce1dc (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46f/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/46f/rr (replaced: 1, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE mut-void-row expect rc=0 got rc=0 PASS -- MUTATION: the .row VOID check removed, 46(f)'s input (threw=1 re-run row): rc 0
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+MUTANT nocount5: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_nocount5.py blob 8804afca798556dcb4d6ab390eea270083b0cfee (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE mut-count-nlp5 expect rc=99 CRASH got rc=99 CRASH PASS -- MUTATION: the NLP5 task-set check removed, 23(b)'s input: crashes (no row file) instead of rc 2 COUNT
+    CRASH FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/hvb-data/tmp/qpd-x-g6/work1/23b/view/nlp5/STEENBRD__NLP-46__default__x120.row'
+MUTANT nostabe: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_nostabe.py blob c50c38bacbc9913a906e82aa305d30c1d0936c43 (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/rr (replaced: 0, reproduced walls: 0)
+STABE readings/stabe-cells-r4.txt 714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (stabe_r4.py's rehearsed output)
+CASE mut-stabe-G expect rc=0 got rc=0 PASS -- MUTATION: the r4-list check removed, 21's input: rc 0
+    CLASS O=29479 A=0 F=0 rows=29479 (TRAIN/CAP 29274, NLP5 205) view_files=1189
+    SUMMARY 2acc9adf16d24b440019b53cad9d9945cfe4d7bd0bd388a7ead4bbec652f19bc
+MUTANT noblob: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/g6_input_check_noblob.py blob 37b4486466e8404fdaf52a5649b89a7719703dfa (current 3d39a9aceced38cfb9153d36fda55e895b85b1a8)
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+NLP5 205 .row files re-derived from /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/corun/PROD-R and /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/pos/rr (replaced: 0, reproduced walls: 0)
+CASE mut-blob-G expect rc=2 STABE got rc=2 STABE PASS -- MUTATION: the stabe-cells.txt blob check removed, 23(c)'s input: caught later by STABE (blob guard is what yields STABE-SRC)
+    STABE readings/stabe-cells-r4.txt (714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67) != stabe-cells.txt minus exactly the five spike lines (714 lines, sha256 f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67)
+MUTANT noblob: /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_mut/stabe_r4_noblob.py blob 3ee8e014872514f7fd1a71d4c4b3ee67eac38101 (current 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a)
+DERIVED readings/stabe-cells-r4.txt lines=714 sha256=15f5d2ffff28728b7c849d3797a5783661e6e64126fc684dedd8a24bc71916c0 (source blob ec8bc88eae015e4de7c1fde27d6ddf9118a8a877; omitted: TRAIN-238 CRESC100 default; TRAIN-238 CRESC50 sqp-qn; CAP-238-01 DEMBO7 sqp-qn; NLP-46 BRITGAS default; NLP-46 STEENBRE default)
+CASE mut-blob-X expect rc=0 got rc=0  PASS -- MUTATION: stabe_r4's source blob check removed, 23(c)'s input: derives from the edited source (guarded: rc 2 STABE-SRC)
+CASE mut-check-X expect rc=0 got rc=0 PASS -- MUTATION: stabe_r4 check's compare (and its R-SELF) removed, 21's input: rc 0 (guarded: rc 2 STABE)
+    R-SELF legs/stabe_r4.py 1a5b756a826f8c06fb7616aca8487297ce907a09 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    DERIVED readings/stabe-cells-r4.txt lines=714 sha256=f982fc030b0faea09dacdb9ee99a736a43f89463ce28651015bdc1fe5b54ac67 (source blob ec8bc88eae015e4de7c1fde27d6ddf9118a8a877; omitted: TRAIN-238 CRESC100 default; TRAIN-238 CRESC50 sqp-qn; CAP-
+    EQUAL /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/_lists/r4-six.txt
+    RESULT stabe_r4 rc=0
+CASE mut-check-X-rself expect rc=2 got rc=2 PASS -- the same mutant WITH R-SELF: refused rc 2 R-SELF (an edited instrument never runs)
+    R-SELF legs/stabe_r4.py blob 56095e53d8eb7acf18e3c4c1276838f35005fb58 != 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a, the INSTRUMENTS.txt line for leg G6 (legs={G6})
+    RESULT stabe_r4 rc=2 R-SELF
+  g6_run.sh view rc=0: VIEW /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/mut-g6run-fx/view: 492 kit parts (984 files), 205 NLP5 rows (1 replaced by I-21 re-runs); manifest sha256 b5e838b31386d84bec59a5c6efdee9d202b40c91f5df6b152611018d6c4d2950 | RESULT g6_run rc=0 view
+PRECONDITION ok mut-g6run-view-built
+VIEW TRAIN/CAP 29274 rows = the final kit rows of G6, row for row; COUNT 714 cells x 41 members
+CASE mut-g6run expect rc=2 VIEW got rc=2 VIEW PASS -- MUTATION (builder): g6_run.sh's REPLACING substitution removed, 37(b)'s input: the checker's re-derivation refuses VIEW (guarded builder: rc 0)
+    VIEW NLP5 STEENBRD__NLP-46__default__x120: the view row is not the re-run row /home/ghecht/hvb-data/tmp/qpd-x-g6/work1/mut-g6run-fx/rr/001-STEENBRD__NLP-46__default__x120-w300/PROD-R/STEENBRD__NLP-46__default__x120.row
+CASE 14i-g6_input_check expect rc=2 got rc=2 PASS -- legs/g6_input_check.py with one appended comment line: rc 2 R-SELF
+    R-SELF legs/g6_input_check.py blob 38de28912753f28231def83b03bdf6c2311a62a2 != 3d39a9aceced38cfb9153d36fda55e895b85b1a8, the INSTRUMENTS.txt line for leg G6 (legs={G6})
+    RESULT g6_input_check rc=2 R-SELF
+CASE 14ii-g6_input_check expect rc=2 got rc=2 PASS -- INSTRUMENTS.txt without legs/g6_input_check.py's line: rc 2 R-SELF
+    R-SELF INSTRUMENTS.txt has no blob line for legs/g6_input_check.py
+    RESULT g6_input_check rc=2 R-SELF
+CASE 14i-stabe_r4 expect rc=2 got rc=2 PASS -- legs/stabe_r4.py with one appended comment line: rc 2 R-SELF
+    R-SELF legs/stabe_r4.py blob f96ef64281874f609251af7c78e88ef784457cb4 != 7858ecf17fe6a3f6e0ba63937f58fb07c8fbb21a, the INSTRUMENTS.txt line for leg G6 (legs={G6})
+    RESULT stabe_r4 rc=2 R-SELF
+CASE 14ii-stabe_r4 expect rc=2 got rc=2 PASS -- INSTRUMENTS.txt without legs/stabe_r4.py's line: rc 2 R-SELF
+    R-SELF INSTRUMENTS.txt has no blob line for legs/stabe_r4.py
+    RESULT stabe_r4 rc=2 R-SELF
+CASE 14i-g6_run expect rc=2 got rc=2 PASS -- legs/g6_run.sh with one appended comment line: rc 2 R-SELF
+    R-SELF legs/g6_run.sh blob 24f209c0a34601415784ce24f94cae4a2f83047b != 2a1fd4ba07565e27be553d0493b98364a829fcf4, the INSTRUMENTS.txt line for leg G6 (legs={G6}) (qpdcore rself rc 2)
+    RESULT g6_run rc=2 R-SELF
+CASE 14ii-g6_run expect rc=2 got rc=2 PASS -- INSTRUMENTS.txt without legs/g6_run.sh's line: rc 2 R-SELF
+    R-SELF INSTRUMENTS.txt has no blob line for legs/g6_run.sh (qpdcore rself rc 2)
+    RESULT g6_run rc=2 R-SELF
+CASE mut-rself-gi expect rc=2 got rc=2 PASS -- MUTATION: g6_input_check's R-SELF removed, 14(i)'s input: passes R-SELF and runs on to (i) KIT-LOAD (guarded: rc 2 R-SELF)
+    R-SELF legs/g6_input_check.py bef183bc210f7a7e04cb39fbd7e809310f380143 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    RESULT g6_input_check rc=2 KIT-LOAD
+CASE gate-noview expect rc=2 got rc=2 PASS -- gate on a directory without VIEW.prov: rc 2 ARGS
+    R-SELF legs/g6_run.sh 2a1fd4ba07565e27be553d0493b98364a829fcf4 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    RESULT g6_run rc=2 ARGS
+CASE view-exists expect rc=2 got rc=2 PASS -- view onto an existing directory: rc 2 ARGS
+    R-SELF legs/g6_run.sh 2a1fd4ba07565e27be553d0493b98364a829fcf4 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    RESULT g6_run rc=2 ARGS
+CASE view-notg6 expect rc=2 got rc=2 PASS -- view from a sub-run that is not I-25's G6 nlp5 run: rc 2 VIEW
+    R-SELF legs/g6_run.sh 2a1fd4ba07565e27be553d0493b98364a829fcf4 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+    RESULT g6_run rc=2 VIEW
+RESULT rehearse_g6 rc=0 cases=55 pass=55 preconditions=8/8 (synthetic, never evidence)
+EXIT rc=0

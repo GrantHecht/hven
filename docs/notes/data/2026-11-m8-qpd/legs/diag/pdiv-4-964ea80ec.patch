@@ -1,0 +1,636 @@
+From 964ea80ec6ba604df00c96384066baf7e93a9efe Mon Sep 17 00:00:00 2001
+From: Grant Hecht <grantrhecht@icloud.com>
+Date: Wed, 25 Nov 2026 06:02:21 -0500
+Subject: [PATCH] DIAGNOSTIC ONLY (pdiv scratch, never push): QPD pre-freeze
+ lines -- B (band, I1), X (exchange band, I8), W (drop window), T (dependency
+ first read + extension/GMRES/dense d*), M/WS/XV/PV (per-minor ws), V records
+ (HVEN_PDIV_VEC), QP dump env (HVEN_PDIV_QPDUMP)
+
+---
+ include/hven/detail/pdiv_diag.h               |  33 +++
+ include/hven/detail/qp/walk/ws_independence.h |   3 +
+ src/qp/walk/walk_engine.cpp                   | 233 +++++++++++++++++-
+ src/qp/walk/ws_independence.cpp               | 143 +++++++++++
+ src/sqp/sqp_solver.cpp                        |   4 +
+ 5 files changed, 411 insertions(+), 5 deletions(-)
+
+diff --git a/include/hven/detail/pdiv_diag.h b/include/hven/detail/pdiv_diag.h
+index cbfe3c6bf..7a25537d5 100644
+--- a/include/hven/detail/pdiv_diag.h
++++ b/include/hven/detail/pdiv_diag.h
+@@ -24,4 +24,37 @@ inline std::uint64_t mix(std::uint64_t z) {
+     z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+     return z ^ (z >> 31);
+ }
++
++// ---- QPD pre-freeze additions (DIAGNOSTIC ONLY; pdiv branch, never pushed) ----
++/// Integer env knob (default `def`).
++inline long env_long(const char *name, long def) {
++    const char *v = std::getenv(name);
++    return v ? std::strtol(v, nullptr, 10) : def;
++}
++/// The call site of the next ratio_test (0 unknown, 1 ordinary step, 2 reach scratch, 3 ride, 4 saddle/orient).
++inline int rt_site = 0;
++/// The running walk's effective feasibility / optimality tolerances (set at every minor head).
++inline double ftol = 0.0;
++inline double otol = 0.0;
++/// Walk solves completed so far in this process (the Q-line index of the solve in progress).
++inline long completed_solves = 0;
++/// The last dependency_test_to reading's convergence flag (read by test_candidate's T line).
++inline int dep_last_conv = -1;
++/// FNV-1a over a working set's members (active rows, then non-free bound states).
++template <class WS> inline std::uint64_t ws_hash(const WS &ws) {
++    std::uint64_t h = 0xCBF29CE484222325ULL;
++    const auto eat = [&](std::uint64_t v) {
++        for (int b = 0; b < 8; ++b) {
++            h ^= (v >> (8 * b)) & 0xFFu;
++            h *= 0x100000001B3ULL;
++        }
++    };
++    for (auto r : ws.active_ineq()) eat(static_cast<std::uint64_t>(r));
++    eat(0xFFFFFFFFULL);
++    const auto &bs = ws.bound_state();
++    for (std::size_t i = 0; i < bs.size(); ++i) {
++        if (static_cast<int>(bs[i]) != 0) eat((static_cast<std::uint64_t>(i) << 3) | static_cast<std::uint64_t>(bs[i]));
++    }
++    return h;
++}
+ } // namespace hven::pdiv
+diff --git a/include/hven/detail/qp/walk/ws_independence.h b/include/hven/detail/qp/walk/ws_independence.h
+index edecd507c..dd6bf6f51 100644
+--- a/include/hven/detail/qp/walk/ws_independence.h
++++ b/include/hven/detail/qp/walk/ws_independence.h
+@@ -223,6 +223,9 @@ DepTest certificate_coefficients(const QpProblem &qp, const WorkingSet &ws, cons
+ 
+ /// R-E's rounding floor (kDepRereadKappa): the bound on the rounding carried by a computed rho for
+ /// the coefficients `t` holds (t.v_e, t.v_w) of the candidate `a`.
++/// DIAGNOSTIC ONLY (QPD P-DEP; pdiv branch): side probes on the pass's factor, see ws_independence.cpp.
++void pdiv_dep_probe(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f, const Vec &a,
++                    const QpOptions &opts, double *out);
+ double dependency_rounding_floor(const QpProblem &qp, const WorkingSet &ws, const DepTest &t,
+                                  const Vec &a);
+ 
+diff --git a/src/qp/walk/walk_engine.cpp b/src/qp/walk/walk_engine.cpp
+index 0a7aff3ec..751fa4a32 100644
+--- a/src/qp/walk/walk_engine.cpp
++++ b/src/qp/walk/walk_engine.cpp
+@@ -66,7 +66,56 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
+ 
+ namespace {
+ // DIAGNOSTIC (pdiv): one Q line per QpEngine::solve -- status, |x|inf, and every Index QpCounters field.
++std::FILE *pdiv_vec_file() {
++    static std::FILE *f = [] {
++        const char *p = std::getenv("HVEN_PDIV_VEC");
++        std::FILE *h = p ? std::fopen(p, "w") : nullptr;
++        if (h) std::setvbuf(h, nullptr, _IOFBF, 1 << 20);
++        return h;
++    }();
++    return f;
++}
++// DIAGNOSTIC (QPD P-CANON): one V record per walk solve -- objective, solution, multipliers, exit
++// working set, the full active set {slack <= ftol*scale} and tr_active.
++void pdiv_vec_record(const QpProblem &qp, const QpSolution &s, double ftol) {
++    std::FILE *vf = pdiv_vec_file();
++    if (vf == nullptr || s.x.size() != qp.n()) return;
++    const Vec &x = s.x;
++    const double obj = qp.g.dot(x) + 0.5 * x.dot(qp.H.selfadjointView<Eigen::Upper>() * x);
++    std::fprintf(vf, "V %ld %d %.17g %lld %lld %lld\nx", pdiv::completed_solves, static_cast<int>(s.status), obj,
++                 static_cast<long long>(qp.n()), static_cast<long long>(qp.me()), static_cast<long long>(qp.mi()));
++    for (Index i = 0; i < x.size(); ++i) std::fprintf(vf, " %.17g", x(i));
++    std::fprintf(vf, "\nle");
++    for (Index i = 0; i < s.lambda_e.size(); ++i) std::fprintf(vf, " %.17g", s.lambda_e(i));
++    std::fprintf(vf, "\nli");
++    for (Index i = 0; i < s.lambda_i.size(); ++i) std::fprintf(vf, " %.17g", s.lambda_i(i));
++    std::fprintf(vf, "\nz");
++    for (Index i = 0; i < s.z.size(); ++i) std::fprintf(vf, " %.17g", s.z(i));
++    std::fprintf(vf, "\nwi ");
++    for (bool b : s.ineq_active) std::fputc(b ? '1' : '0', vf);
++    std::fprintf(vf, "\nwb ");
++    for (auto b : s.bound_state) std::fputc('0' + static_cast<int>(b), vf);
++    std::fprintf(vf, "\nfi ");
++    const double xmag = x.lpNorm<Eigen::Infinity>();
++    if (qp.mi() > 0) {
++        const Vec Aix = qp.Ai * x;
++        for (Index j = 0; j < qp.mi(); ++j) {
++            const double sc = std::max({1.0, std::abs(qp.bi(j)), qp.Ai.row(j).cwiseAbs().sum() * xmag});
++            std::fputc(qp.bi(j) - Aix(j) <= ftol * sc ? '1' : '0', vf);
++        }
++    }
++    std::fprintf(vf, "\nfb ");
++    for (Index i = 0; i < qp.n(); ++i) {
++        const bool lo = qp.lower(i) > -qp.infinite_bound && x(i) - qp.lower(i) <= ftol * std::max(1.0, std::abs(qp.lower(i)));
++        const bool up = qp.upper(i) < qp.infinite_bound && qp.upper(i) - x(i) <= ftol * std::max(1.0, std::abs(qp.upper(i)));
++        std::fputc(lo && up ? '3' : lo ? '1' : up ? '2' : '0', vf);
++    }
++    std::fprintf(vf, "\ntr ");
++    for (bool b : s.tr_active) std::fputc(b ? '1' : '0', vf);
++    std::fputc('\n', vf);
++}
+ QpSolution pdiv_log_qp(QpSolution s) {
++    ++pdiv::completed_solves;
+     if (std::FILE *pf = pdiv::log()) {
+         static bool header = false;
+         if (!header) {
+@@ -203,26 +252,36 @@ QpSolution pdiv_log_qp(QpSolution s) {
+ } // namespace
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp) const {
+-    return pdiv_log_qp(tally_reuses([&] { return run(qp, nullptr, false, QpSolveOverrides{}); }));
++    QpSolution pdiv_s = tally_reuses([&] { return run(qp, nullptr, false, QpSolveOverrides{}); });
++    pdiv_vec_record(qp, pdiv_s, opts_.feasibility_tol);
++    return pdiv_log_qp(std::move(pdiv_s));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed) const {
+-    return pdiv_log_qp(tally_reuses([&] { return run(qp, &seed, true, QpSolveOverrides{}); }));
++    QpSolution pdiv_s = tally_reuses([&] { return run(qp, &seed, true, QpSolveOverrides{}); });
++    pdiv_vec_record(qp, pdiv_s, opts_.feasibility_tol);
++    return pdiv_log_qp(std::move(pdiv_s));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolveOverrides &overrides) const {
+-    return pdiv_log_qp(tally_reuses([&] { return run(qp, nullptr, false, overrides); }));
++    QpSolution pdiv_s = tally_reuses([&] { return run(qp, nullptr, false, overrides); });
++    pdiv_vec_record(qp, pdiv_s, opts_.feasibility_tol);
++    return pdiv_log_qp(std::move(pdiv_s));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
+                            const QpSolveOverrides &overrides) const {
+-    return pdiv_log_qp(tally_reuses([&] { return run(qp, &seed, true, overrides); }));
++    QpSolution pdiv_s = tally_reuses([&] { return run(qp, &seed, true, overrides); });
++    pdiv_vec_record(qp, pdiv_s, opts_.feasibility_tol);
++    return pdiv_log_qp(std::move(pdiv_s));
+ }
+ 
+ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
+                            const QpSolveOverrides &overrides,
+                            const std::shared_ptr<const HotState> &hot) const {
+-    return pdiv_log_qp(tally_reuses([&] { return run(qp, &seed, true, overrides, hot); }));
++    QpSolution pdiv_s = tally_reuses([&] { return run(qp, &seed, true, overrides, hot); });
++    pdiv_vec_record(qp, pdiv_s, opts_.feasibility_tol);
++    return pdiv_log_qp(std::move(pdiv_s));
+ }
+ 
+ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
+@@ -984,6 +1043,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+             break; // status is still kIterationLimit: the cap's exit
+         }
+         ++counters.minor_iters;
++        if (pdiv::log() != nullptr) { // DIAGNOSTIC (QPD)
++            pdiv::ftol = eff_opts.feasibility_tol;
++            pdiv::otol = eff_opts.optimality_tol;
++        }
+         const Index standstill_steps_in = standstill_steps;
+         standstill_steps = 0;
+         const Index stagnation_idle_in = stagnation_idle;
+@@ -1427,6 +1490,32 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+         const double x_inf = x.lpNorm<Eigen::Infinity>();
+         const double step_tol = detail::qp_no_motion_tol(eff_opts.feasibility_tol, x_inf);
+         const double p_inf = p.lpNorm<Eigen::Infinity>();
++        if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (QPD): per-minor working-set signature
++            Index npin = 0;
++            for (const BoundState b : ws.bound_state()) npin += b != BoundState::kFree ? 1 : 0;
++            std::fprintf(pf, "M %lld %016llx %zu %lld %.17g %.17g\n", static_cast<long long>(iter),
++                         static_cast<unsigned long long>(pdiv::ws_hash(ws)), ws.active_ineq().size(),
++                         static_cast<long long>(npin), p_inf, x_inf);
++            static const long wsq = pdiv::env_long("HVEN_PDIV_WSQ", -1);
++            static const long wsm = pdiv::env_long("HVEN_PDIV_WSMINOR", -1);
++            if (pdiv::completed_solves == wsq) {
++                std::fprintf(pf, "WS %lld", static_cast<long long>(iter));
++                for (Index r : ws.active_ineq()) std::fprintf(pf, " %lld", static_cast<long long>(r));
++                std::fprintf(pf, " |");
++                for (Index i = 0; i < n; ++i) {
++                    const int b = static_cast<int>(ws.bound_state()[static_cast<std::size_t>(i)]);
++                    if (b != 0) std::fprintf(pf, " %lld:%d", static_cast<long long>(i), b);
++                }
++                std::fputc('\n', pf);
++                if (wsm < 0 || iter == wsm || iter + 1 == wsm) {
++                    std::fprintf(pf, "XV %lld", static_cast<long long>(iter));
++                    for (Index i = 0; i < n; ++i) std::fprintf(pf, " %.17g", x(i));
++                    std::fprintf(pf, "\nPV %lld", static_cast<long long>(iter));
++                    for (Index i = 0; i < n; ++i) std::fprintf(pf, " %.17g", p(i));
++                    std::fputc('\n', pf);
++                }
++            }
++        }
+ 
+         // THE FREE-BLOCK STATIONARITY RESIDUAL at the iterate this pass started
+         // from, with the multipliers `price` just produced, and the largest term
+@@ -2405,6 +2494,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+                 BlockKind k = BlockKind::kNone;
+                 Index i = -1;
+                 BoundState st = BoundState::kFree;
++                pdiv::rt_site = 2;
+                 const double a = ratio_test(qp, ws, x, Aix, dir, k, i, st, cap_at_unit, scratch);
+                 if (blocked != nullptr) {
+                     *blocked = k != BlockKind::kNone;
+@@ -2617,9 +2707,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
+             }
+         }
+ #else
++        pdiv::rt_site = 1;
+         double alpha = ride_blocked ? ride.alpha
+                                     : ratio_test(qp, ws, x, Aix, p, kind, block_idx, block_state,
+                                                  /*cap_at_unit=*/true, counters);
++        pdiv::rt_site = 0;
+ #endif
+ 
+         // THE ADD SITE (independent_working_set). The blocker is tested
+@@ -5355,13 +5447,31 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
+     } else {
+         a(idx) = 1.0; // the side does not change dependence
+     }
++    pdiv::dep_last_conv = -1;
+     detail::DepTest t = detail::dependency_test(qp, ws, view, a, opts);
+     ++counters.dep_tests;
++    // DIAGNOSTIC (QPD P-DEP): the first reading, before R-A / R-E touch it.
++    const bool pdiv_on = pdiv::log() != nullptr;
++    const double pdiv_rho1 = t.rho;
++    const int pdiv_conv1 = pdiv::dep_last_conv;
++    const bool pdiv_screen1 = t.screen, pdiv_unrun1 = t.unrun;
++    double pdiv_floor1 = std::numeric_limits<double>::quiet_NaN();
++    double pdiv_probe[11];
++    for (double &v : pdiv_probe) v = -2.0;
++    if (pdiv_on && !t.unrun && std::isfinite(t.rho) && pdiv_conv1 >= 0) {
++        pdiv_floor1 = detail::dependency_rounding_floor(qp, ws, t, a);
++        if (!t.screen && (t.rho < 1e-2 || pdiv_conv1 == 0)) {
++            detail::pdiv_dep_probe(qp, ws, view, a, opts, pdiv_probe);
++        }
++    }
++    bool pdiv_sd = false, pdiv_reread = false, pdiv_reread_dep = false;
++    double pdiv_rho2 = std::numeric_limits<double>::quiet_NaN(), pdiv_floor2 = pdiv_rho2;
+     // R-A (E2 fix3): an exact structural dependency overrules a numerical
+     // "independent" at every growth site (walk_engine.h, Degeneracy).
+     if (t.verdict == detail::DepVerdict::kIndependent) {
+         const detail::StructuralDependency sd = detail::structural_dependency(qp, ws, is_ineq, idx);
+         if (sd.found) {
++            pdiv_sd = true;
+             const Index solves = t.solves;
+             t = sd.test;
+             t.solves = solves;
+@@ -5378,7 +5488,11 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
+         const Index solves = t.solves + r.solves;
+         const double rho_floor =
+             r.rho <= detail::kDepTol ? detail::dependency_rounding_floor(qp, ws, r, a) : 0.0;
++        pdiv_reread = true;
++        pdiv_rho2 = r.rho;
++        pdiv_floor2 = rho_floor;
+         if (r.rho + rho_floor <= detail::kDepTol) {
++            pdiv_reread_dep = true;
+             t = std::move(r);
+             t.verdict = detail::DepVerdict::kDependent;
+             t.stall_admit = false;
+@@ -5411,6 +5525,17 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
+     if (t.unrun) {
+         ++counters.dep_unrun_tests;
+     }
++    if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (QPD P-DEP)
++        const void *fac = view.schur != nullptr ? static_cast<const void *>(view.schur)
++                                                : static_cast<const void *>(view.eliminated);
++        std::fprintf(pf, "T %016llx %p %d %lld %.6g %d %d %d %.3g %d %d %.6g %.3g %d %d", 
++                     static_cast<unsigned long long>(pdiv::ws_hash(ws)), fac, is_ineq ? 1 : 0,
++                     static_cast<long long>(idx), pdiv_rho1, pdiv_conv1, pdiv_screen1 ? 1 : 0,
++                     pdiv_unrun1 ? 1 : 0, pdiv_floor1, pdiv_sd ? 1 : 0, pdiv_reread ? 1 : 0, pdiv_rho2,
++                     pdiv_floor2, pdiv_reread_dep ? 1 : 0, static_cast<int>(t.verdict));
++        for (double v : pdiv_probe) std::fprintf(pf, " %.6g", v);
++        std::fputc('\n', pf);
++    }
+     return t;
+ }
+ 
+@@ -5584,8 +5709,12 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
+     // `bland`: the unlock scan's rule (R-B) -- min ratio, ties to the first
+     // candidate in scan order (the lowest index).
+     bool bland = false;
++    struct PdivXc { bool row; Index member; double v, scaled, m; bool removable, shifted; };
++    std::vector<PdivXc> pdiv_xc; // DIAGNOSTIC (QPD P-BAND exchange / I8)
++    const bool pdiv_on = pdiv::log() != nullptr;
+     const auto consider = [&](bool row, Index member, double v, double scaled, double m,
+                               bool removable, bool shifted = false) {
++        if (pdiv_on) pdiv_xc.push_back({row, member, v, scaled, m, removable, shifted});
+         if (!(scaled > tol)) {
+             return;
+         }
+@@ -5647,6 +5776,24 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
+     // the locked members made removable and the Bland tie rule.
+     bland = unlock && !moves;
+     scan(bland);
++    if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (QPD): exchange band + eligibility edge
++        const double ot = pdiv::otol > 0.0 ? pdiv::otol : 1e-6;
++        std::fprintf(pf, "X %d %d %lld %d %.17g %.6g %.6g %zu", bland ? 1 : 0, pk.found ? 1 : 0,
++                     static_cast<long long>(pk.j), pk.j_is_ineq ? 1 : 0, best_ratio, tol, ot, pdiv_xc.size());
++        int printed = 0;
++        for (const PdivXc &c : pdiv_xc) {
++            const double el = tol > 0.0 ? c.scaled / tol : std::numeric_limits<double>::infinity();
++            const bool edge = el >= 1e-2 && el <= 1e2;
++            const bool elig = c.scaled > tol && c.removable && !c.shifted;
++            const double e = elig ? (std::max(c.m, 0.0) - best_ratio * c.v) / ot : std::numeric_limits<double>::infinity();
++            if ((edge || (elig && e <= 1e3)) && printed < 48) {
++                ++printed;
++                std::fprintf(pf, " %d:%lld:%.17g:%.17g:%.4g:%d%d", c.row ? 1 : 0, static_cast<long long>(c.member),
++                             c.m, c.v, el, c.removable ? 1 : 0, c.shifted ? 1 : 0);
++            }
++        }
++        std::fputc('\n', pf);
++    }
+     pk.unlocked = bland && (pk.found || sh.found);
+     if (pk.found) {
+         pk.sigma = best_ratio;
+@@ -6557,6 +6704,17 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
+     if (in_window > 1) {
+         ++counters.drop_ties; // observation only -- see QpCounters
+     }
++    if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (QPD R1b): window / angle near-ties
++        double v2 = 0.0; // the largest violation outside the window
++        double a1 = -1.0, a2 = -1.0; // the two largest angles inside the window
++        for (const auto &c : cands) {
++            if (c.violation < best_viol - tie_window) { v2 = std::max(v2, c.violation); continue; }
++            if (c.angle > a1) { a2 = a1; a1 = c.angle; } else if (c.angle > a2) { a2 = c.angle; }
++        }
++        std::fprintf(pf, "W %zu %lld %.17g %.17g %.17g %.17g %d %lld\n", cands.size(),
++                     static_cast<long long>(in_window), best_viol, v2, a1, a2, pick->is_ineq ? 1 : 0,
++                     static_cast<long long>(pick->idx));
++    }
+ 
+ #ifdef HVEN_TESTING
+     // ARM L, the drop half. Bland, "New finite pivoting rules for the simplex
+@@ -6882,6 +7040,7 @@ Vec QpEngine::orient_saddle_direction(const QpProblem &qp, const WorkingSet &ws,
+     QpCounters scratch;
+     const auto first_blocker = [&](const Vec &dir, BlockKind &kind, Index &idx) {
+         BoundState side = BoundState::kFree;
++        pdiv::rt_site = 4;
+         return ratio_test(qp, ws, x, Aix, dir, kind, idx, side, /*cap_at_unit=*/false, scratch);
+     };
+     int sign = 1;
+@@ -6939,6 +7098,7 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
+     BlockKind kind = BlockKind::kNone;
+     Index block_idx = -1;
+     BoundState block_state = BoundState::kFree;
++    pdiv::rt_site = 3;
+     const double alpha = ratio_test(qp, ws, x, Aix, dir, kind, block_idx, block_state,
+                                     /*cap_at_unit=*/false, counters);
+     if (kind == BlockKind::kNone) {
+@@ -7324,6 +7484,64 @@ void lex_retie_ratio(const QpProblem &qp, const WorkingSet &ws, const Vec &x, co
+ } // namespace
+ #endif // HVEN_TESTING
+ 
++namespace {
++// DIAGNOSTIC (pdiv/QPD P-BAND): every blocking candidate within kappa <= 1e4 of the band edge.
++// Per candidate j: r_j = (slack_j - best * rate_j) / scale_j (kappa_j = r_j / ftol), pi_j = rate_j / ||a_j||_2,
++// scale_j the walk's row scale max(1, |b_j|, ||a_j||_1 ||x||_inf) (bound: max(1, |bound|, ||x||_inf)).
++void pdiv_band_line(std::FILE *pf, const QpProblem &qp, const WorkingSet &ws, const Vec &x,
++                    const Vec &Aix, const Vec &p, double best, int kind, Index block_idx) {
++    struct C { int k; Index j; double r, pi; };
++    std::vector<C> cs;
++    double pi_max = 0.0, pi_set = -1.0, rate_set = -1.0;
++    Index n_marg = 0; // eligible candidates with rate in (kEngineDenomTol, 1e2 * kEngineDenomTol]
++    const double xmag = x.lpNorm<Eigen::Infinity>();
++    const double ft = pdiv::ftol > 0.0 ? pdiv::ftol : 1e-9;
++    Index ncand = 0;
++    if (qp.mi() > 0) {
++        const Vec Aip = qp.Ai * p;
++        const auto &aw = ws.active_ineq();
++        for (Index j = 0; j < qp.mi(); ++j) {
++            if (std::binary_search(aw.begin(), aw.end(), j) || Aip(j) <= detail::kEngineDenomTol) continue;
++            ++ncand;
++            const double slack = std::max(0.0, qp.bi(j) - Aix(j));
++            const double res = slack - best * Aip(j);
++            double n1 = 0.0, n2 = 0.0;
++            for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) { n1 += std::abs(it.value()); n2 += it.value() * it.value(); }
++            const double scale = std::max({1.0, std::abs(qp.bi(j)), n1 * xmag});
++            const double r = res / scale;
++            const double pij = Aip(j) / std::sqrt(std::max(n2, 1e-300));
++            pi_max = std::max(pi_max, pij);
++            if (Aip(j) <= 1e2 * detail::kEngineDenomTol) ++n_marg;
++            if (kind == 1 && j == block_idx) { pi_set = pij; rate_set = Aip(j); }
++            if (r / ft <= 1e4) cs.push_back({1, j, r, pij});
++        }
++    }
++    for (Index i = 0; i < qp.n(); ++i) {
++        if (ws.bound_state()[static_cast<std::size_t>(i)] != BoundState::kFree) continue;
++        double slack = 0.0, rate = 0.0, bnd = 0.0;
++        if (p(i) > detail::kEngineDenomTol && qp.upper(i) < qp.infinite_bound) {
++            slack = std::max(0.0, qp.upper(i) - x(i)); rate = p(i); bnd = qp.upper(i);
++        } else if (p(i) < -detail::kEngineDenomTol && qp.lower(i) > -qp.infinite_bound) {
++            slack = std::max(0.0, x(i) - qp.lower(i)); rate = -p(i); bnd = qp.lower(i);
++        } else continue;
++        ++ncand;
++        const double scale = std::max({1.0, std::abs(bnd), xmag});
++        const double r = (slack - best * rate) / scale;
++        pi_max = std::max(pi_max, rate);
++        if (rate <= 1e2 * detail::kEngineDenomTol) ++n_marg;
++        if (kind == 2 && i == block_idx) { pi_set = rate; rate_set = rate; }
++        if (r / ft <= 1e4) cs.push_back({2, i, r, rate});
++    }
++    std::sort(cs.begin(), cs.end(), [](const C &a, const C &b) { return a.r < b.r; });
++    if (cs.size() > 48) cs.resize(48);
++    std::fprintf(pf, "B %d %d %lld %.17g %.3g %lld %.6g %.6g %.6g %lld %zu", pdiv::rt_site, kind,
++                 static_cast<long long>(block_idx), best, ft, static_cast<long long>(ncand), pi_set, pi_max,
++                 rate_set, static_cast<long long>(n_marg), cs.size());
++    for (const C &c : cs) std::fprintf(pf, " %d:%lld:%.4g:%.6g", c.k, static_cast<long long>(c.j), c.r, c.pi);
++    std::fputc('\n', pf);
++}
++} // namespace
++
+ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
+                             const Vec &p, BlockKind &kind, Index &block_idx,
+                             BoundState &block_state, bool cap_at_unit, QpCounters &counters) {
+@@ -7410,6 +7628,11 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
+                      static_cast<long long>(block_idx), best, pdiv_second,
+                      static_cast<long long>(tied), cap_at_unit ? 1 : 0);
+     }
++    if (std::FILE *pf = pdiv::log(); pf != nullptr && kind != BlockKind::kNone &&
++        !(cap_at_unit && best > 1.0 + detail::kEngineStepTieTol)) { // DIAGNOSTIC (QPD P-BAND)
++        pdiv_band_line(pf, qp, ws, x, Aix, p, best, static_cast<int>(kind), block_idx);
++    }
++    pdiv::rt_site = 0;
+ #ifdef HVEN_TESTING
+     // ARM L, the ratio-test half: re-decide the TIE -- and only the tie --
+     // by the fixed lexicographic order. `best` is the uncapped minimum, so the
+diff --git a/src/qp/walk/ws_independence.cpp b/src/qp/walk/ws_independence.cpp
+index 4ba0af347..e1000ff71 100644
+--- a/src/qp/walk/ws_independence.cpp
++++ b/src/qp/walk/ws_independence.cpp
+@@ -15,6 +15,8 @@
+ #include <hven/detail/qp/walk/ws_independence.h>
+ #include <hven/detail/pdiv_diag.h>
+ #include <cstdio>
++#include <Eigen/QR>
++#include <Eigen/SVD>
+ #include <hven/linear/symmetric_factor.h>
+ 
+ namespace hven::detail {
+@@ -348,6 +350,7 @@ DepTest dependency_test_to(const QpProblem &qp, const WorkingSet &ws, const DepF
+     if (std::FILE *pf = pdiv::log()) { // DIAGNOSTIC (pdiv)
+         std::fprintf(pf, "D %.6g %d %d\n", t.rho, converged ? 1 : 0, t.screen ? 1 : 0);
+     }
++    pdiv::dep_last_conv = converged ? 1 : 0; // DIAGNOSTIC (QPD)
+     if (t.screen || t.rho <= kDepTol) {
+         t.verdict = DepVerdict::kDependent;
+     } else if (!converged && t.rho < kDepUndecidable) {
+@@ -369,6 +372,146 @@ DepTest dependency_test_to(const QpProblem &qp, const WorkingSet &ws, const DepF
+ 
+ } // namespace
+ 
++
++// ============================================================================
++// DIAGNOSTIC ONLY (QPD P-DEP / I6; pdiv branch, never pushed). Side computations on the pass's
++// factor; nothing here feeds a decision. out[]:
++//  0 rho after up to 10 stationary refinement steps (no early target stop beyond convergence)
++//  1 converged (0/1) at that point, 2 steps taken (stall stops), 3 GMRES iterations to converge (-1 none in 10)
++//  4 rho at GMRES exit, 5 GMRES converged (0/1), 6 d* (dense LS on equilibrated A_W,free; -1 skipped)
++//  7 sigma_min(A_W,free, row-equilibrated) (-1 skipped), 8 sigma_max, 9 n_free, 10 |W| rows
++namespace {
++double pdiv_rho_of(const QpProblem &qp, const WorkingSet &ws, const DepSystem &sys, const Vec &a,
++                   const Vec &y) {
++    const Index n = qp.n();
++    const std::vector<Index> &aw = ws.active_ineq();
++    Vec ve = Vec::Zero(qp.me());
++    Vec vw = Vec::Zero(static_cast<Index>(aw.size()));
++    for (std::size_t k = 0; k < sys.comp.size(); ++k) {
++        const WsMember &m = sys.comp[k];
++        const double yk = y(sys.comp_pos[k]);
++        if (m.kind == WsMember::Kind::kEq) {
++            ve(m.idx) = yk;
++        } else if (m.kind == WsMember::Kind::kRow) {
++            const auto it = std::lower_bound(aw.begin(), aw.end(), m.idx);
++            if (it != aw.end() && *it == m.idx) vw(static_cast<Index>(it - aw.begin())) = yk;
++        }
++    }
++    Vec w = a;
++    if (qp.me() > 0) w -= qp.Ae.transpose() * ve;
++    if (qp.mi() > 0) RowSubset(qp.Ai, aw).add_t(w, vw, /*subtract=*/true);
++    double fsq = 0.0;
++    for (Index i = 0; i < n; ++i) {
++        if (ws.bound_state()[static_cast<std::size_t>(i)] == BoundState::kFree) fsq += w(i) * w(i);
++    }
++    return std::sqrt(fsq) / a.norm();
++}
++} // namespace
++
++void pdiv_dep_probe(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f, const Vec &a,
++                    const QpOptions &opts, double *out) {
++    for (int k = 0; k < 11; ++k) out[k] = -1.0;
++    const Index n = qp.n();
++    if (ws.num_free() == 0 || !(a.norm() > 0.0) || !f.usable()) return;
++    const hven::linear::SolveContextScope solve_context(hven::linear::SolveContext::kDetector);
++    const DepSystem sys(qp, ws, f, opts);
++    const double target = 0.1 * kDepTol * a.lpNorm<Eigen::Infinity>();
++    Vec rhs = Vec::Zero(sys.dim);
++    for (Index i = 0; i < n; ++i) {
++        const Index pp = sys.var_pos[static_cast<std::size_t>(i)];
++        if (pp >= 0) rhs(pp) = a(i);
++    }
++    // (a) stationary refinement, up to 10 steps.
++    Vec y0 = sys.solve(rhs);
++    Vec y = y0;
++    Vec res = sys.residual(qp, rhs, y, opts);
++    double rn = nan_sticky_inf_norm(res);
++    int steps = 0;
++    for (; steps < 10 && rn > target; ++steps) {
++        const Vec cand = y + sys.solve(res);
++        Vec cres = sys.residual(qp, rhs, cand, opts);
++        const double cn = nan_sticky_inf_norm(cres);
++        if (!(cn < rn)) break;
++        y = cand; res = std::move(cres); rn = cn;
++    }
++    out[0] = pdiv_rho_of(qp, ws, sys, a, y);
++    out[1] = rn <= target ? 1.0 : 0.0;
++    out[2] = steps;
++    // (b) right-preconditioned GMRES on K_{delta,0} with the factored K_{delta,mu} as M, from y0.
++    {
++        const Vec zero = Vec::Zero(sys.dim);
++        const auto Kmul = [&](const Vec &v) { return Vec(-sys.residual(qp, zero, v, opts)); };
++        const Vec r0 = sys.residual(qp, rhs, y0, opts);
++        const double beta = r0.norm();
++        const int kmax = 10;
++        std::vector<Vec> V, Z;
++        Eigen::MatrixXd Hh = Eigen::MatrixXd::Zero(kmax + 1, kmax);
++        Vec yb = y0;
++        int conv_it = -1;
++        if (nan_sticky_inf_norm(r0) <= target) conv_it = 0;
++        if (conv_it < 0 && beta > 0.0 && std::isfinite(beta)) {
++            V.push_back(r0 / beta);
++            for (int j = 0; j < kmax; ++j) {
++                const Vec zj = sys.solve(V[j]);
++                Z.push_back(zj);
++                Vec w = Kmul(zj);
++                for (int i = 0; i <= j; ++i) { Hh(i, j) = w.dot(V[i]); w -= Hh(i, j) * V[i]; }
++                Hh(j + 1, j) = w.norm();
++                // least squares min || beta e1 - H y ||
++                Eigen::MatrixXd Hj = Hh.topLeftCorner(j + 2, j + 1);
++                Vec e1 = Vec::Zero(j + 2); e1(0) = beta;
++                const Vec c = Hj.colPivHouseholderQr().solve(e1);
++                Vec ycand = y0;
++                for (int i = 0; i <= j; ++i) ycand += c(i) * Z[i];
++                yb = ycand;
++                const double tr = nan_sticky_inf_norm(sys.residual(qp, rhs, yb, opts));
++                if (tr <= target) { conv_it = j + 1; break; }
++                if (!(Hh(j + 1, j) > 1e-300)) break;
++                V.push_back(w / Hh(j + 1, j));
++            }
++        }
++        out[3] = conv_it;
++        out[4] = pdiv_rho_of(qp, ws, sys, a, yb);
++        out[5] = conv_it >= 0 ? 1.0 : 0.0;
++    }
++    // (c) dense d* and singular values of the row-equilibrated A_W restricted to free columns.
++    std::vector<Index> fcol;
++    for (Index i = 0; i < n; ++i) {
++        if (ws.bound_state()[static_cast<std::size_t>(i)] == BoundState::kFree) fcol.push_back(i);
++    }
++    std::vector<Index> pos(static_cast<std::size_t>(n), -1);
++    for (std::size_t k = 0; k < fcol.size(); ++k) pos[static_cast<std::size_t>(fcol[k])] = static_cast<Index>(k);
++    const Index nf = static_cast<Index>(fcol.size());
++    const std::vector<Index> &aw = ws.active_ineq();
++    const Index m = qp.me() + static_cast<Index>(aw.size());
++    out[9] = static_cast<double>(nf);
++    out[10] = static_cast<double>(m);
++    const double work = static_cast<double>(nf) * m * std::min<double>(nf, m);
++    if (m == 0 || work > 4e8) return;
++    Eigen::MatrixXd M = Eigen::MatrixXd::Zero(nf, m); // columns = rows of A_W on free columns
++    const auto put = [&](const SpMatRM &A, Index r, Index col) {
++        for (SpMatRM::InnerIterator it(A, r); it; ++it) {
++            const Index pp = pos[static_cast<std::size_t>(it.col())];
++            if (pp >= 0) M(pp, col) = it.value();
++        }
++        const double cn = M.col(col).norm();
++        if (cn > 0.0) M.col(col) /= cn;
++    };
++    for (Index r = 0; r < qp.me(); ++r) put(qp.Ae, r, r);
++    for (std::size_t k = 0; k < aw.size(); ++k) put(qp.Ai, aw[k], qp.me() + static_cast<Index>(k));
++    Vec af(nf);
++    for (Index k = 0; k < nf; ++k) af(k) = a(fcol[static_cast<std::size_t>(k)]);
++    const Eigen::ColPivHouseholderQR<Eigen::MatrixXd> qr(M);
++    const Vec yl = qr.solve(af);
++    out[6] = (af - M * yl).norm() / a.norm();
++    if (work <= 1e8) {
++        const Eigen::BDCSVD<Eigen::MatrixXd> sv(M);
++        const auto &sg = sv.singularValues();
++        out[8] = sg.size() ? sg(0) : 0.0;
++        out[7] = sg.size() ? sg(sg.size() - 1) : 0.0;
++    }
++}
++
+ DepTest dependency_test(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f,
+                         const Vec &a, const QpOptions &opts) {
+     return dependency_test_to(qp, ws, f, a, opts, 0.1 * kDepTol * a.lpNorm<Eigen::Infinity>());
+diff --git a/src/sqp/sqp_solver.cpp b/src/sqp/sqp_solver.cpp
+index 981942d81..b07bd6aa7 100644
+--- a/src/sqp/sqp_solver.cpp
++++ b/src/sqp/sqp_solver.cpp
+@@ -1898,6 +1898,10 @@ QpDumpConfig qp_dump_config(const SqpOptions &o, std::uint64_t solver_id) {
+     QpDumpConfig cfg;
+     cfg.dir = o.advanced.qp_dump_dir;
+     cfg.policy = o.advanced.qp_dump_policy;
++    if (const char *pd = std::getenv("HVEN_PDIV_QPDUMP")) { // DIAGNOSTIC (QPD P-EQP / P-SIGMA)
++        cfg.dir = pd;
++        cfg.policy = QpDumpPolicy::kAll;
++    }
+     cfg.solver_id = solver_id;
+     return cfg;
+ }
+-- 
+2.56.1
+

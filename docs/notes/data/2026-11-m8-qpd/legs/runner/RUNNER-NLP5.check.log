@@ -1,0 +1,24 @@
+INSTRUMENT legs/runner_nlp5_check.py blob 2c2a92a598128adfa8bd89feb0e322989084a134
+STAMP host=fedora utc=2026-12-04T07:34:04Z python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python leg=RUNNER-NLP5 argv=check --out /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runner/RUNNER-NLP5.SOURCE.json
+STEP R-SELF
+R-SELF legs/runner_nlp5_check.py 2c2a92a598128adfa8bd89feb0e322989084a134 ok for leg RUNNER-NLP5; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg RUNNER-NLP5
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff export=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1
+MODE mode=GOVERNED params={"arm": "QB", "cells": 5, "corpora_dir": null, "i25_leg": "H5R", "i25_member": "x101", "i25_run": "h5r", "kit_leg": "H5", "kit_member": "x101", "labels": "census", "mode": "governed", "roster": "tools/tasks_nlp5_x.tsv", "roster_blob": "a2508b8b33e49794fd80dc313c1f8006665776a3", "round": "round.toml"} rows=/home/ghecht/hvb-data/rows/2026-12-qpd-x/H5R/PROD-R
+I-26 HARNESS /home/ghecht/Projects/hven-bench-qpc head=e80654847013a53f5d5676b03a495811e2cc2907 sets/schema dirty=0 | RESULT holdout_check rc=0 names=5
+STEP R-SCHEMA /home/ghecht/hvb-data/rows/2026-12-qpd-x/H5R/PROD-R
+STEP PARSE /home/ghecht/hvb-data/rows/2026-12-qpd-x/H5R/PROD-R
+KIT leg=H5 store=/home/ghecht/hvb-data/stores/2026-12-qpd-x manifest_sha256=224ffbb8c50a0c7a1cceb60d2c39f1dac8ff3f2dc856f5329e55aa235b9bdf6a cells=5 reached=5 governed=1
+BINARY same build 3eabb21723212e26: lane_sha256 0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 hven_sha f02e11035d117c17a76fcf4528cff4e2acaa4e6a (I-25 RUN.prov = kit leg H5 manifest arms.QB)
+R-MEASURE 12 measure keys from legs/MEASURE-COLUMNS.txt (sha256 4018244bb0bc11b5f2441c6720119600d51605985bc57927a2dd7464f352b70b) = the harness re-derivation
+R-MEASURE harness=/home/ghecht/Projects/hven-bench-qpc sha=e80654847013a53f5d5676b03a495811e2cc2907
+SURFACE canonical=326 compared=317 excluded=8+traced measures=12
+STEP R-ERR /home/ghecht/hvb-data/rows/2026-12-qpd-x/H5R/PROD-R
+R-ERR /home/ghecht/hvb-data/rows/2026-12-qpd-x/H5R/PROD-R: rows 3 reached 3 walls 0 errors 0 void 0
+STEP REL-CNT /home/ghecht/hvb-data/rows/2026-12-qpd-x/H5R/PROD-R
+R-ERR kit leg H5: kept rows 3 reached 3 walls 0 harness errors 0 solver failures (compared) 0
+EXCLUDED BRITGAS/default/x101 (BRITGAS__NLP-46__default__x101.row; round.toml [exclude] NLP-46/cutest/BRITGAS/hven-sqp/default): read and structurally checked, not compared
+EXCLUDED STEENBRE/default/x101 (STEENBRE__NLP-46__default__x101.row; round.toml [exclude] NLP-46/cutest/STEENBRE/hven-sqp/default): read and structurally checked, not compared
+SAME 3 cells x 317 columns (min_population 1; 2 excluded, 0 not reached); traced 1 (I-25) / 0 (kit) on every reached kept row
+RUNNER-NLP5 rc=0 counts={'both_walls': 0, 'cells': 5, 'compared_cells': 3, 'differences': 0, 'differing_cells': 0, 'excluded_cells': 2, 'one_side_walls': 0, 'traced_violations': 0} out=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/runner/RUNNER-NLP5.SOURCE.json sha256=d6b9a4c9053ddffc925f5647c15406b100dd17db31c7acf6203059b988fbf36c
+RESULT runner_nlp5_check rc=0 mode=GOVERNED compared_cells=3 excluded=2 of 5
