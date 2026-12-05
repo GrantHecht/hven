@@ -55,8 +55,8 @@ programs are the reference for the new surface, and the full rename table is
 - **Five new `QpOptions` fields, all default off.** `degeneracy_repair_key`, `degeneracy_drop_band`,
   `degeneracy_ratio_band` and `degeneracy_exchange_band` (`bool`, default `false`), plus the
   experimental `degeneracy_perturbation` (`bool`, default `false`; not combined with
-  `degeneracy_ratio_band`). They are reachable as `qp.degeneracy_*` in `docs/options-reference.md` and
-  are part of the engine-options hash. With all five off the walk's decisions are the previous ones.
+  `degeneracy_ratio_band`). They are listed as `qp.degeneracy_*` in `docs/options-reference.md`.
+  With all five off the walk's decisions are the previous ones.
   They have not been evaluated as defaults; no default changes.
 - **A new counter group, `SqpCounters::qpd`.** `QpdCounters` carries 14 `Index` counters (the walk's
   QPD fields summed over every QP solve of an SQP solve), declared after every existing field, so no
