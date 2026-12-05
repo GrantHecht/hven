@@ -8851,6 +8851,18 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // point where its column nearly vanishes can certify a point whose caller-unit
     // grad L is O(1). IPOPT's unscaled `dual_inf_tol` (default 1) is the published
     // form of this sanity bound; it is loose on purpose, for the reason above.
+    // RELATIVE FORMS WERE MEASURED AND NOT ADOPTED (2026-12, false-opt (b);
+    // docs/notes/2026-12-scaling-degenerate-column.md): over every column-scaled
+    // kOptimal of the TRAIN members, IPOPT's s_d form and a gradient-normalised form
+    // do not separate SAWPATH's optima from the hs033 false point; the
+    // multiplier-normalised form does, but on one problem's optima and with no
+    // principled threshold in five decades. A componentwise rounding-floor form
+    // (each residual against u times its own summands) also separates and is
+    // principled, but is a stricter guard than this one and is left to a ruling. The
+    // rounding-level instance is closed at its source (the column rule's no-data
+    // floor); a start coordinate of ~1e-10..1e-8 can still fire the gate and crush the
+    // objective factor, and this bound (exactly 1 there) does not refuse it -- open,
+    // with data, in the design note.
     if (mj.converged && column_units_ != nullptr &&
         !(caller_unit_stationarity(mj.kkt, st.x, seam.lower(), seam.upper(),
                                    opts_.common.feasibility_tol, kkt_bound_tol_,
