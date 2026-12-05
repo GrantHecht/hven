@@ -1,0 +1,37 @@
+--- /home/ghecht/Projects/hven/.claude/worktrees/stat-guard/src/sqp/sqp_solver.cpp	2026-12-05 13:42:05.879847720 -0500
++++ src-at/src/sqp/sqp_solver.cpp	2026-12-05 13:09:25.112797060 -0500
+@@ -25,6 +25,8 @@
+ #include <cmath>
+ #include <cstddef>
+ #include <cstring>
++#include <cstdio>
++#include <cstdlib>
+ #include <exception>
+ #include <limits>
+ #include <optional>
+@@ -1032,7 +1034,6 @@
+     for (int k = 0; k <= kStationarityPolishRefinementSteps; ++k) {
+         rhs.head(nf) = b - sres - M * yhat;
+         rhs.tail(nu) = -(M.transpose() * sres);
+-        // trace: qp.mode silent -- the multiplier polish's least squares, not a QP kernel.
+         factor.solve(rhs, sol);
+         if (!sol.allFinite()) {
+             return std::nullopt;
+@@ -9267,6 +9268,17 @@
+             }
+         }
+     }
++    if (column_units_ != nullptr && mj.converged) {
++        if (const char *dp = std::getenv("HVEN_SCRATCH_DUMP")) {
++            if (FILE *fp = std::fopen(dp, "a")) {
++                const Vec &dd = *column_units_;
++                std::fprintf(fp, "{\"ev\":\"acc\",\"iter\":%ld,\"x\":[", (long)iter);
++                for (Index j = 0; j < st.x.size(); ++j) std::fprintf(fp, "%s%.17g", j ? "," : "", st.x(j) * dd(j));
++                std::fprintf(fp, "]}\n");
++                std::fclose(fp);
++            }
++        }
++    }
+     // THE CALLER'S PROBE BUDGET (the 4-argument solve()'s own note
+     // has the contract). Evaluated HERE, beside the max_iter test and
+     // after `converged` is already known, which is what gives the

@@ -447,12 +447,22 @@ one of those four therefore cannot silently miss the trace.
   restoration sub-solve runs unscaled. Where the caller-unit rounding floor
   exceeds `feas_tol`, every iterate is refused and the solve ends `max_iter`: a
   refusal streak to the cap is the expected spelling of that case. **Since M7 W2
-  SCW it also counts the caller-unit STATIONARITY ceiling's refusals** on a
+  SCW it also counts the caller-unit STATIONARITY guard's refusals** on a
   column-scaled solve: the scaled stationarity reads each component through
   `obj * d_j`, so a factor read where its column nearly vanishes can certify a
-  point whose caller-unit grad L is O(1); a kOptimal there also needs the
-  caller-unit stationarity <= 1 (IPOPT's unscaled `dual_inf_tol`, loose on
-  purpose).
+  point whose caller-unit grad L is O(1); a kOptimal there also needs each
+  caller-unit component r_j within `optimality_tol` or within `optimality_tol`
+  relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|)
+  (componentwise since 2026-12; before, the absolute bound <= 1, IPOPT's unscaled
+  `dual_inf_tol`). A point it refuses is first offered a least-squares re-estimate
+  of its prices at the same x: **`stationarity_polishes`** counts those (one
+  factorization each, not in `factorizations`), **`stationarity_polish_adoptions`**
+  those adopted (both tests pass at the new prices; the solve then ends kOptimal
+  there and the refusal is NOT counted). A refusal streak that stops reducing the
+  guard's measure (10% over 10 refused majors) ends the solve kStalled,
+  `stop_reason` `caller_stationarity_stalled` (kAcceptable when every caller-unit
+  component passes at `acceptable_stationarity_tol`). Both counters appended last
+  (2026-12, stat-guard), not folded.
 
   **`restoration_curvature_switches` COUNTS THE PHASE'S CURVATURE RESTARTS** (M7
   W2 RST, appended last after `scaled_convergence_refusals`). Under
@@ -476,7 +486,8 @@ one of those four therefore cannot silently miss the trace.
   since M7 W2 SCW -- the rule evaluates the Jacobians once at the start point,
   unless the warm start carries the decision (the native `SqpWarmStart`'s carried column factors),
   when no probe runs; that query is charged one `evals_values`,
-  as the warm-resolution probe's is, so the `evals_full` / `evals_values`
+  as the warm-resolution probe's is, and when the one-point rule fires, its
+  confirmation read at x + 0.1 max(1, |x|) is charged a second (since 2026-12), so the `evals_full` / `evals_values`
   partition stays a count of every model query. A solve the column layer scaled
   also pays one `evals_full` for the caller-unit re-measurement of the returned
   point. Both are on the counters before the `sqp.solve.end` emission, so the

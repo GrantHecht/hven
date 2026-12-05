@@ -138,6 +138,20 @@ namespace hven::detail {
 // needs the full definition, and nothing in this header does either.
 struct HotState;
 
+/// @brief The column-scaling policy a carried decision was made under
+/// (SqpWarmState::column_policy):
+///        the mode (SqpColumnScaling as an int), the gate the rule was held to and the factor
+///        limit it clamped at, both as the rule received them (kAlways' gate is 1), and the
+///        rule's no-data floor. Compared exactly.
+struct ColumnDecisionPolicy {
+    int mode = -1; ///< -1: no provenance
+    double threshold = 0.0;
+    double factor_limit = 0.0;
+    double no_data_floor = 0.0;
+
+    friend bool operator==(const ColumnDecisionPolicy &, const ColumnDecisionPolicy &) = default;
+};
+
 // One solve's exit state, in the shape a later solve's warm-start machinery
 // consumes. See this header's own note above for the sign conventions and
 // the valid/cold contract.
@@ -302,14 +316,20 @@ struct SqpWarmState {
     // Empty: no decision recorded, and a receiving solve under kAlways/kAuto runs the
     // rule itself. Size n: the column factors the producing solve ran under, all 1.0
     // when it ran the rule and left the variables unscaled. A receiving solve under
-    // kAlways/kAuto whose ingest gate admits this object takes the decision as it is
-    // (no rule probe), so a warm chain stays in the variables its cold root chose:
-    // the rule is not re-read at a converged point, where a variable sitting at a
-    // value that zeroes its own Jacobian column would read as a scale of its own.
-    // kOff ignores it. Only this native struct carries the decision: the
-    // WarmStart payload route and interior-point crossover re-read the rule. Not part of the
-    // structure hash.
+    // kAlways/kAuto whose ingest gate admits this object AND whose policy equals
+    // `column_policy` takes the decision as it is (no rule probe), so a warm chain stays in the
+    // variables its cold root chose: the rule is not re-read at a converged point, where a variable
+    // sitting at a value that zeroes its own Jacobian column would read as a scale of its own. kOff
+    // ignores it. Only this native struct carries the decision: the WarmStart payload route and
+    // interior-point crossover re-read the rule. Not part of the structure hash.
     Vec column_factors;
+
+    // THE POLICY THAT PRODUCED `column_factors`, its provenance. A receiving solve takes the
+    // carried factors only when its own policy is identical; any other policy -- a different
+    // mode, gate or factor limit, or a record with no provenance (the default, mode == -1) --
+    // re-runs the rule and its confirmation read at the warm point. Not part of the structure
+    // hash.
+    ColumnDecisionPolicy column_policy;
 };
 
 } // namespace hven::detail

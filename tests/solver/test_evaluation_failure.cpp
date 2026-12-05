@@ -1649,4 +1649,67 @@ TEST(RiderNonFiniteAbort, ExitDiagnosticsAreTheFailedPointsOwnWithNoSinkAttached
     EXPECT_NEAR(r.stationarity, kSingleAccumulation, 1e-6 * kSingleAccumulation);
 }
 
+// ---------------------------------------------------------------------------
+// THE CLEARED-DUAL EXIT'S SHARED DUAL DIAGNOSTICS (stat-guard review): a finite first-order
+// bundle and a non-finite Hessian at the start end the solve kNumericalError with the prices
+// cleared. The returned lambda and z are zeros, so a stationarity or complementarity read at
+// the measurement's own prices describes prices the caller is not handed: both are NaN.
+// ---------------------------------------------------------------------------
+
+// min x0 + x1^2/2 ... x0 in [0, 10] sits on its lower bound with a sign-feasible price
+// z0 = 1; x1 is free with gradient x1 - 1 = -0.5 at 0.5. The measured stationarity is 0.5
+// (x1's); at the exported zero prices it would read 1 (x0's). The Hessian is NaN everywhere.
+class NanHessianBoundModel final : public hven::Nlp {
+  public:
+    hven::NlpDimensions dimensions() const override {
+        hven::NlpDimensions d;
+        d.n = 2;
+        d.m = 0;
+        d.jacobian_nonzeros = 0;
+        d.hessian_nonzeros = 2;
+        return d;
+    }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef, hven::VecRef) const override {
+        xl[0] = 0.0;
+        xu[0] = 10.0;
+        xl[1] = -10.0;
+        xu[1] = 10.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override {
+        return x[0] + 0.5 * (x[1] - 1.0) * (x[1] - 1.0);
+    }
+    void eval_grad_f(hven::ConstVecRef x, hven::VecRef g) const override {
+        g[0] = 1.0;
+        g[1] = x[1] - 1.0;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r[0] = 0;
+        c[0] = 0;
+        r[1] = 1;
+        c[1] = 1;
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef, hven::VecRef v) const override {
+        v[0] = std::numeric_limits<double>::quiet_NaN();
+        v[1] = 1.0;
+    }
+    std::string name() const override { return "NanHessianBoundModel"; }
+};
+
+TEST(ClearedDualExit, AFiniteBundleWithANonFiniteHessianReportsNoDualDiagnosticsAtZeroPrices) {
+    auto nlp = std::make_shared<NanHessianBoundModel>();
+    Problem problem(nlp);
+    SqpSolver solver(quiet_sqp());
+    Eigen::VectorXd x0(2);
+    x0 << 0.0, 0.5;
+    SqpResult r;
+    ASSERT_NO_THROW(r = solver.solve(problem, x0));
+    ASSERT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_TRUE(all_zero(r.lambda));
+    EXPECT_TRUE(all_zero(r.z)) << "the premise: the exported prices are zeros";
+    EXPECT_TRUE(std::isnan(r.stationarity)) << r.stationarity;
+    EXPECT_TRUE(std::isnan(r.complementarity)) << r.complementarity;
+    // The primal half is still measured.
+    EXPECT_FALSE(std::isnan(r.feasibility));
+}
+
 } // namespace

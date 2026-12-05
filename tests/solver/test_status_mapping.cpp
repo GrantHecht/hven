@@ -249,6 +249,8 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
                     "restoration phase spent its own factorization budget"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kTrustRegionFloor),
                     "trust region reached its floor"));
+    EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kCallerStationarityStalled),
+                    "stayed above optimality_tol both absolutely and relative to its own terms"));
     EXPECT_EQ(sqp_msg(SolveStatus::kStalled), "stalled: the iteration stopped making progress");
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kDiverging), "diverging"));
 }

@@ -164,6 +164,8 @@ const char *to_string(StopReason reason) {
         return "restoration_work_limit";
     case StopReason::kRestorationSecondOrderRefuted:
         return "restoration_second_order_refuted";
+    case StopReason::kCallerStationarityStalled:
+        return "caller_stationarity_stalled";
     }
     throw std::invalid_argument(
         fmt::format("to_string(StopReason): unrecognized value ({})", static_cast<int>(reason)));

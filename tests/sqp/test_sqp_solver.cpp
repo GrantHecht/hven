@@ -13801,7 +13801,7 @@ TEST(Rf1AcceptableLabel, OnlyTheFailureExitsAreLabelable) {
                                     SolveStatus::kWorkLimit,      SolveStatus::kTimeLimit};
     int labelable = 0;
     for (const SolveStatus s : statuses) {
-        for (int r = 0; r <= static_cast<int>(StopReason::kRestorationSecondOrderRefuted); ++r) {
+        for (int r = 0; r <= static_cast<int>(StopReason::kCallerStationarityStalled); ++r) {
             const auto reason = static_cast<StopReason>(r);
             const bool expect =
                 (s == SolveStatus::kNumericalError &&
@@ -13811,13 +13811,14 @@ TEST(Rf1AcceptableLabel, OnlyTheFailureExitsAreLabelable) {
                   reason == StopReason::kRestorationNoClaim)) ||
                 (s == SolveStatus::kStalled && (reason == StopReason::kSubproblemIterationLimit ||
                                                 reason == StopReason::kTrustRegionFloor ||
-                                                reason == StopReason::kRestorationWorkLimit));
+                                                reason == StopReason::kRestorationWorkLimit ||
+                                                reason == StopReason::kCallerStationarityStalled));
             EXPECT_EQ(sqp_exit_is_labelable(s, reason), expect)
                 << to_string(s) << " / " << to_string(reason);
             labelable += expect ? 1 : 0;
         }
     }
-    EXPECT_EQ(labelable, 7);
+    EXPECT_EQ(labelable, 8);
 }
 
 // RF-1 design 3.1: each rung's skip rule, and the order.

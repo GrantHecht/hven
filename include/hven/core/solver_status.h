@@ -233,6 +233,15 @@ enum class StopReason {
     /// within the local radius of the point, confirmed at three shrinking scales, and nothing
     /// more. Verdict kInfeasible, uncertified. SQP.
     kRestorationSecondOrderRefuted = 18,
+    /// A column-scaled solve converged in its scaled units, the caller-unit stationarity
+    /// guard refused the point (a component above `optimality_tol` both absolutely and
+    /// relative to its own terms), a least-squares re-estimate of the prices did not
+    /// resolve it, and kRefusalStallWindow consecutive refused majors did not reduce the
+    /// guard's measure by 10%: what is left is below the scaled iteration's resolution.
+    /// Verdict kStalled (kAcceptable when every caller-unit component passes the guard at
+    /// `acceptable_stationarity_tol` and the point passes the rest of the acceptable
+    /// tier). SQP.
+    kCallerStationarityStalled = 19,
 };
 
 /// @brief What the SQP restoration certificate's second-order check established behind a

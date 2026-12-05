@@ -199,6 +199,11 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
             return "stalled: the trust region reached its floor at a feasible point whose rejected "
                    "steps promised less than the objective's rounding floor";
         }
+        if (reason == StopReason::kCallerStationarityStalled) {
+            return "stalled: the column-scaled iteration converged in its own units, but a "
+                   "stationarity component in yours stayed above optimality_tol both absolutely "
+                   "and relative to its own terms";
+        }
         return "stalled: the iteration stopped making progress";
     case SolveStatus::kDiverging:
         return "diverging: the iterates grew without bound";

@@ -1,0 +1,14 @@
+cells 547; bit-identical 539; status/iteration movers 1; other-column changes 3; missing 4
+optimal/acceptable rows with NaN shared stationarity or complementarity: base 0 of 480, branch 0 of 480
+
+## movers: cell problem | status | iterations | objective | kkt_stationarity (shared, caller units) | side.sqp_stationarity (engine record, caller units) | kkt_complementarity | scaled_convergence_refusals
+sqp-qn | SAWPATH | optimal->optimal | 44->36 | 750.45894675974705->750.45894675954787 | 0.98684566668998064->94.318757000362538 | 0.98684566668998064->94.318757000362538 | 2.3008849102836798e-14->1.884560914967321e-14 | 8->0
+
+## other-column changes (status and iterations equal): cell problem keys
+default SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ipm SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+sqp-ssn SAWPATH ['eval_jac', 'side.evals_values', 'side.harness_eval_jac'] 
+MISSING sqp-ssn BRITGAS
+MISSING sqp-ssn DECONVC
+MISSING sqp-ssn STEENBRG
+MISSING sqp-ssn YORKNET

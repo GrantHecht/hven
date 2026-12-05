@@ -2583,11 +2583,13 @@ struct SqpCounters {
     ///        restoration sub-solve runs unscaled and has no guard). Where the
     ///        caller-unit rounding floor exceeds feasibility_tol, every iterate is refused
     ///        and the solve ends kIterationLimit: a refusal streak to max_iterations is the
-    ///        expected spelling of that case, and of the stationarity ceiling below
-    ///        when its caller-unit floor exceeds 1. ALSO COUNTS a
-    ///        column-scaled iterate refused by the caller-unit STATIONARITY ceiling
-    ///        (<= 1, IPOPT's unscaled dual_inf_tol), which a column factor read where
-    ///        its column nearly vanishes can otherwise hide.
+    ///        expected spelling of that case. ALSO COUNTS a column-scaled iterate refused by
+    ///        the caller-unit STATIONARITY guard (each component within optimality_tol
+    ///        absolutely or relative to its own terms; detail::caller_stationarity_guard),
+    ///        which a column factor read where its column nearly vanishes can otherwise
+    ///        hide, and which a multiplier polish (`stationarity_polishes`) did not resolve.
+    ///        A streak of them that stops improving ends the solve kStalled
+    ///        (StopReason::kCallerStationarityStalled).
     Index scaled_convergence_refusals = 0;
     /// @brief THE RESTORATION PHASE'S CURVATURE SWITCHES: restoration
     ///        sub-solves on the exact model that met a switch trigger
@@ -2837,6 +2839,15 @@ struct SqpCounters {
     Index restoration_second_order_limit_stops = 0;
     Index restoration_second_order_factorizations = 0;
     Index restoration_second_order_jacobian_evals = 0;
+    /// @brief THE MULTIPLIER POLISH (stat-guard, 2026-12): least-squares re-estimates of the
+    ///        row prices at a column-scaled iterate the caller-unit stationarity guard refused
+    ///        (detail::polish_stationarity_multipliers; one factorization each, not in
+    ///        `factorizations`), and how many of them were ADOPTED: re-measured from scratch,
+    ///        passed the convergence test and the guard, and ended the solve kOptimal at the
+    ///        same x with the polished prices. 0 on a solve that ran unscaled. Appended last
+    ///        among the direct fields; not folded (the restoration sub-solve runs unscaled).
+    Index stationarity_polishes = 0;
+    Index stationarity_polish_adoptions = 0;
 
     /// M8 QPD: the fourteen QPD counters (QpCounters' fields of the same names) summed over every
     /// QP solve this SQP solve performs -- primary, retry, SOC, elastic rungs, restoration -- by
@@ -2995,7 +3006,9 @@ struct SqpCounters {
     X(restoration_second_order_refuted_stops, counter_never_absent)                                \
     X(restoration_second_order_limit_stops, counter_never_absent)                                  \
     X(restoration_second_order_factorizations, counter_never_absent)                               \
-    X(restoration_second_order_jacobian_evals, counter_never_absent)
+    X(restoration_second_order_jacobian_evals, counter_never_absent)                               \
+    X(stationarity_polishes, counter_never_absent)                                                 \
+    X(stationarity_polish_adoptions, counter_never_absent)
 
 /// @brief `HVEN_SQP_COUNTERS_FIELDS`' entry count -- the DIRECT fields only.
 inline constexpr std::size_t kSqpCountersFieldCount =
