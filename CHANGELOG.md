@@ -67,6 +67,14 @@ programs are the reference for the new surface, and the full rename table is
   for a unit; a problem the gate fires on for real keeps its factors unchanged. Cost: one more
   `evals_values` on a solve whose one-point rule fires (eval-count pin: a fired solve is the kOff
   solve's `evals_values + 2`, was `+ 1`).
+- **Review fixes (stat-guard).** The guard reads bound activity in the caller's units
+  (`feasibility_tol / d_j`; a large column factor no longer turns an interior point into an active
+  one) and fails closed on non-finite or mis-sized inputs. A confirmation read that cannot be made
+  (no finite probe point, `EvaluationError` at the probe, a non-finite probe Jacobian entry) vetoes
+  the scaling and is counted; the probe steps the other way instead of overflowing. A carried
+  column decision is taken only under the policy that made it (`SqpWarmState::column_policy`);
+  otherwise the rule and its confirmation re-run. The non-finite-subproblem exit, which returns
+  zero prices, reports `stationarity` and `complementarity` as NaN rather than at the old prices.
 - **Docs:** what an SQP `optimal` guarantees on a column-scaled solve (`options-reference.md`,
   `getting-started.md`, `counters.md`, the SNOPT-like guide);
   `docs/notes/2026-12-caller-stationarity-guard.md`.

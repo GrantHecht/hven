@@ -273,6 +273,42 @@ both pre-existing hidden-gradient solve tests); the old ceiling back in place of
 - No golden trace line, options dump or unfired solve's eval count moves: the read runs only when
   the one-point rule fires, and the guard only on column-scaled solves.
 
+## Review fixes
+
+An outside read of the branch raised five findings; each was reproduced by a failing test on
+`a20d51a6b` first, then fixed in its own commit (the acceptance arms, what follows a refusal and the
+no-data floor are untouched).
+
+1. **Bound activity in caller units.** The guard compared `x~ - l~` with `feasibility_tol`; `x - l = d_j
+   (x~ - l~)`, so with `d_j = 2^30` a point one caller unit inside its lower bound was active and its
+   positive grad L accepted as a bound price. The threshold is `feasibility_tol / d_j`, shared by the
+   guard and the history rows' `caller_unit_stationarity` (now in `detail`).
+4. **The confirmation read can fail.** A probe `EvaluationError` aborted the solve, a non-finite probe
+   Jacobian entry was replaced by the first read's value ("confirming" without a confirmation), and
+   `x + step` could overflow. `column_probe_point` returns `nullopt` when no direction is finite and
+   steps down on overflow; no probe, a thrown `EvaluationError` or a non-finite stored entry vetoes the
+   scaling, the attempted read charged (`evals_values` = unscaled + 2). A coordinate the caller left
+   outside its box is still probed where it is, as documented (not changed).
+5. **Carried decisions.** `SqpWarmState` now carries `ColumnDecisionPolicy` (mode, effective gate,
+   effective factor limit, no-data floor) beside the factors; a receiving solve with any other policy,
+   or a record with none, re-runs the rule and both reads.
+6. **Guard input contract.** Non-finite or non-positive tolerances, a mis-sized or non-positive
+   `per_var_tol`/`d`, non-finite prices (also on structurally empty rows), non-finite `x` and a NaN box
+   all fail closed.
+7. **Cleared-dual exit.** On the non-finite-subproblem exit the prices are zeroed, but the declared
+   stash was built after that, with `z_at` the old `z`, and passed `finish`'s price match: the shared
+   stationarity/complementarity described old `z`. The stash now marks the dual half unmeasured there
+   (NaN), as the failed-restoration arm does; `z` is zeroed after, with no diagnostic left describing it.
+
+Evidence. Failing-first on `a20d51a6b` (Release): findings 1, 6, 7 and the throw/overflow cases of 4 and
+finding 5's three option changes fail; the probe-NaN case and the no-provenance case of 5 are covered by
+the same tests but were not separately run on the old tree (the first aborts on the throw, the second
+needs the new field). Full ctest Release and Debug: 4535/4535 each. TRAIN sweep (547 cells: 141 problems
+x default/sqp-qn/sqp-ssn/sqp-ipm, 17 deadline cells skipped), Release lane binaries at `a20d51a6b` and
+`c223f0580`, one process per physical core, `MKL_NUM_THREADS=1`: 543 cells identical on every column
+(timing aside), 0 differ, and the 4 `sqp-ssn` cells (BRITGAS, DECONVC, STEENBRG, YORKNET) that throw the
+pre-existing SSN start-price error do so with the identical last stderr line in both. No mover.
+
 ## Open for a ruling
 
 - **The reported caller-unit stationarity of an accepted point can be large.** SAWPATH `sqp-qn`
