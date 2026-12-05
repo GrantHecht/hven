@@ -240,6 +240,58 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
                          const NlpEval &ev, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                          const Vec &bound_tol);
 
+/// @brief The relative-error floor of the caller-unit stationarity guard: 2^-40, the
+///        rounding of a component's own summands over k = 2^13 steps (gamma_k, u = 2^-53).
+///        A tolerance under it is read at it. docs/notes/2026-12-caller-stationarity-guard.md.
+inline constexpr double kStationarityRoundingAllowance = 0x1p-40;
+
+/// @brief The caller-unit stationarity guard's verdict on one measured point.
+struct CallerStationarityVerdict {
+    /// True when every component passes (and the measurement is finite).
+    bool accepted = false;
+    /// max_j s_j / max(obj * d_j, S_j): the smallest tolerance at or above
+    /// kStationarityRoundingAllowance under which the point passes. NaN when not finite.
+    double measure = 0.0;
+    /// The component attaining `measure`; -1 when none (n = 0 or not finite).
+    Index worst = -1;
+};
+
+/// @brief THE CALLER-UNIT STATIONARITY GUARD of a column-scaled solve: a mixed
+///        absolute / componentwise-relative (Oettli-Prager) test of the measured
+///        stationarity residual.
+///
+/// Component j, with s_j its residual (the sided arms of evaluate_kkt over
+/// `kkt.grad_lag`, all in engine units) and S_j = |grad f_j| + sum_i |J_ij lambda_i|
+/// its own summands (equality and inequality rows), passes when
+///   s_j <= max(tol * obj * d_j, max(tol, kStationarityRoundingAllowance) * S_j).
+/// The first arm is the caller-unit absolute test (s_j / (obj d_j) <= tol, what an
+/// unscaled solve requires); the second is a relative backward error: (x, lambda) is
+/// an exact stationary point of a problem whose gradient and Jacobian entries in
+/// column j are each perturbed by at most that relative amount. The ratio s_j / S_j
+/// is invariant under every positive diagonal scaling of variables, rows and the
+/// objective, so it is computed in engine units and equals the caller's. All
+/// summands zero gives s_j = 0, which passes. The bound price z_j adds no summand:
+/// where a sided arm reads it, a residual is non-zero only when the sign-feasible
+/// price is 0.
+/// @param kkt       The measurement of @p x (engine units).
+/// @param ev        The evaluation it was taken from.
+/// @param lambda_e  Equality prices it was taken at.
+/// @param lambda_i  Inequality prices it was taken at.
+/// @param x         The iterate (engine units).
+/// @param lo        Lower bounds (engine units).
+/// @param up        Upper bounds (engine units).
+/// @param bound_tol Scalar activity tolerance, used where @p per_var_tol is empty.
+/// @param per_var_tol Per-variable activity tolerances, or empty.
+/// @param obj       The objective factor (1 without the row layer).
+/// @param d         The column factors (x_caller = d * x_engine).
+/// @param tol       The tolerance (common.optimality_tol).
+/// @return The verdict; not accepted when anything is non-finite or mis-sized.
+CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
+                                                    const Vec &lambda_e, const Vec &lambda_i,
+                                                    const Vec &x, const Vec &lo, const Vec &up,
+                                                    double bound_tol, const Vec &per_var_tol,
+                                                    double obj, const Vec &d, double tol);
+
 /// @brief Measures (x, lambda_e, lambda_i) against the model, reusing an
 ///        evaluation already taken at the SAME x.
 ///

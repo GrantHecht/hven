@@ -286,10 +286,11 @@ void record_terminal_kkt(SqpResult &out, const SqpKkt &kkt) {
     out.convergence.kkt_residual = kkt.residual();
 }
 
-// THE CALLER-UNIT STATIONARITY CEILING's measure (M7 W2 SCW): the engine's
-// per-variable stationarity residual -- evaluate_kkt_over_impl's arms, verbatim, on
-// the scaled grad L -- mapped to the caller's units, s_j / (obj * d_j), and maxed.
-constexpr double kCallerStationarityCeiling = 1.0;
+// THE CALLER-UNIT STATIONARITY of a column-scaled iterate (the history rows' measure):
+// the engine's per-variable stationarity residual -- evaluate_kkt_over_impl's arms,
+// verbatim, on the scaled grad L -- mapped to the caller's units, s_j / (obj * d_j), and
+// maxed. The convergence guard reads it componentwise against its own summands
+// (detail::caller_stationarity_guard).
 
 double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
                                 double bound_tol, const Vec &per_var_tol, double obj,
@@ -814,6 +815,69 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
     }
     return evaluate_kkt_over_impl(n, me, mi, lo, up, ev, x, lambda_e, lambda_i,
                                   [&bound_tol](Index i) { return bound_tol(i); });
+}
+
+CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
+                                                    const Vec &lambda_e, const Vec &lambda_i,
+                                                    const Vec &x, const Vec &lo, const Vec &up,
+                                                    double bound_tol, const Vec &per_var_tol,
+                                                    double obj, const Vec &d, double tol) {
+    CallerStationarityVerdict out;
+    const Index n = x.size();
+    if (!kkt.finite || kkt.grad_lag.size() != n || ev.grad.size() != n || d.size() != n ||
+        lo.size() != n || up.size() != n || ev.Je.cols() != n || ev.Ji.cols() != n ||
+        ev.Je.rows() != lambda_e.size() || ev.Ji.rows() != lambda_i.size() || !(obj > 0.0) ||
+        !std::isfinite(obj)) {
+        out.measure = std::numeric_limits<double>::quiet_NaN();
+        return out;
+    }
+    // S_j = |grad f_j| + sum_i |J_ij lambda_i|, one pass over each row block.
+    Vec summands = ev.grad.cwiseAbs();
+    const auto add_rows = [&summands](const SpMatRM &J, const Vec &lambda) {
+        for (Index i = 0; i < J.outerSize(); ++i) {
+            const double li = std::abs(lambda(i));
+            for (SpMatRM::InnerIterator it(J, i); it; ++it) {
+                summands(it.col()) += std::abs(it.value()) * li;
+            }
+        }
+    };
+    add_rows(ev.Je, lambda_e);
+    add_rows(ev.Ji, lambda_i);
+    const double rel_tol = std::max(tol, kStationarityRoundingAllowance);
+    bool accepted = true;
+    for (Index j = 0; j < n; ++j) {
+        const double act = per_var_tol.size() == n ? per_var_tol(j) : bound_tol;
+        const bool at_lower = (x(j) - lo(j)) <= act;
+        const bool at_upper = (up(j) - x(j)) <= act;
+        const double g = kkt.grad_lag(j);
+        double s = 0.0;
+        if (at_lower && at_upper) {
+            s = 0.0;
+        } else if (at_lower) {
+            s = std::max(0.0, -g);
+        } else if (at_upper) {
+            s = std::max(0.0, g);
+        } else {
+            s = std::abs(g);
+        }
+        const double abs_unit = obj * d(j);
+        if (!std::isfinite(summands(j)) || !(abs_unit > 0.0)) {
+            out.measure = std::numeric_limits<double>::quiet_NaN();
+            out.worst = j;
+            out.accepted = false;
+            return out;
+        }
+        if (s > std::max(tol * abs_unit, rel_tol * summands(j))) {
+            accepted = false;
+        }
+        const double m = s == 0.0 ? 0.0 : s / std::max(abs_unit, summands(j));
+        if (out.worst < 0 || m > out.measure) {
+            out.measure = m;
+            out.worst = j;
+        }
+    }
+    out.accepted = accepted;
+    return out;
 }
 
 } // namespace detail
@@ -3471,6 +3535,29 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
             opts_.column_scaling == SqpColumnScaling::kAuto ? opts_.column_scaling_threshold : 1.0;
         cs = detail::compute_column_scaling(n, at.Je, at.Ji, rule);
         probe_evals = 1;
+        // THE CONFIRMATION READ (column_scaling.h): a rule that would install factors is
+        // re-run on the entrywise max of this read and one at column_probe_point. If that
+        // does not fire, the spread was the start point's (a column small only because its
+        // variable sits near a zero of its derivatives), not the problem's: nothing is
+        // installed. If it does, the one-point factors stand unchanged. Charged as the
+        // first probe is.
+        if (cs.active) {
+            NlpEval at2;
+            at2.grad = Vec::Zero(n);
+            at2.ce = Vec::Zero(seam.me());
+            at2.ci = Vec::Zero(seam.mi());
+            at2.Je = SpMatRM(seam.me(), n);
+            at2.Ji = SpMatRM(seam.mi(), n);
+            seam.jacobians_only(at2,
+                                detail::column_probe_point(x_rule, seam.lower(), seam.upper()));
+            const detail::ColumnScaling confirmed =
+                detail::compute_column_scaling(n, detail::abs_max_merge(at.Je, at2.Je),
+                                               detail::abs_max_merge(at.Ji, at2.Ji), rule);
+            if (!confirmed.active) {
+                cs = confirmed;
+            }
+            probe_evals = 2;
+        }
     }
 
     // THE HAND-OFF, for exactly the length of the inner call, a throw included. The
@@ -8885,9 +8972,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // kOptimal must be feasible for the problem the CALLER posed, so the same
     // tolerance is required of the caller-unit measure too, and a refusal keeps the
     // solve iterating (it ends kOptimal at a point that passes both, or at the cap).
-    // Stationarity is NOT re-judged in caller units: on a badly scaled problem the
-    // caller's absolute grad-L floor is set by rounding in its largest columns, and
-    // the scaled stationarity is the measure the scaling exists to make meaningful.
+    // Stationarity is NOT held to the caller-unit ABSOLUTE tolerance alone: on a badly
+    // scaled problem the caller's absolute grad-L floor is set by rounding in its largest
+    // columns. The column layer's guard below reads it componentwise instead.
     // Unscaled solves never enter: the identity is untouched.
     if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
         !(mj.caller_row.feasibility <= opts_.common.feasibility_tol)) {
@@ -8895,28 +8982,23 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         ++st.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
     }
-    // THE CALLER-UNIT STATIONARITY CEILING (M7 W2 SCW), column-scaled solves only. A
-    // column factor multiplies its stationarity component, so a factor read at a
-    // point where its column nearly vanishes can certify a point whose caller-unit
-    // grad L is O(1). IPOPT's unscaled `dual_inf_tol` (default 1) is the published
-    // form of this sanity bound; it is loose on purpose, for the reason above.
-    // RELATIVE FORMS WERE MEASURED AND NOT ADOPTED (2026-12, false-opt (b);
-    // docs/notes/2026-12-scaling-degenerate-column.md): over every column-scaled
-    // kOptimal of the TRAIN members, IPOPT's s_d form and a gradient-normalised form
-    // do not separate SAWPATH's optima from the hs033 false point; the
-    // multiplier-normalised form does, but on one problem's optima and with no
-    // principled threshold in five decades. A componentwise rounding-floor form
-    // (each residual against u times its own summands) also separates and is
-    // principled, but is a stricter guard than this one and is left to a ruling. The
-    // rounding-level instance is closed at its source (the column rule's no-data
-    // floor); a start coordinate of ~1e-10..1e-8 can still fire the gate and crush the
-    // objective factor, and this bound (exactly 1 there) does not refuse it -- open,
-    // with data, in the design note.
+    // THE CALLER-UNIT STATIONARITY GUARD (M7 W2 SCW; componentwise since 2026-12,
+    // docs/notes/2026-12-caller-stationarity-guard.md), column-scaled solves only. A column
+    // factor and the objective factor multiply each stationarity component, so a factor
+    // read where its column nearly vanishes can crush a component whose caller-unit grad L
+    // is O(1) under the scaled test. Each component must pass, in the caller's units,
+    // either the absolute test an unscaled solve applies (|r_j| <= optimality_tol) or the
+    // componentwise relative backward error |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|)
+    // <= optimality_tol (Oettli-Prager; detail::caller_stationarity_guard). It replaces the
+    // absolute ceiling (<= 1, IPOPT's `dual_inf_tol`), which passed the hs033 false point
+    // (exactly 1) and has no unit-free meaning. Unscaled solves never enter.
     if (mj.converged && column_units_ != nullptr &&
-        !(caller_unit_stationarity(mj.kkt, st.x, seam.lower(), seam.upper(),
-                                   opts_.common.feasibility_tol, kkt_bound_tol_,
-                                   st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
-                                   *column_units_) <= kCallerStationarityCeiling)) {
+        !detail::caller_stationarity_guard(mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x,
+                                           seam.lower(), seam.upper(), opts_.common.feasibility_tol,
+                                           kkt_bound_tol_,
+                                           st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
+                                           *column_units_, opts_.common.optimality_tol)
+             .accepted) {
         mj.converged = false;
         ++st.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);

@@ -515,6 +515,225 @@ TEST(ColumnScalingNoDataFloor, Hs33FromARoundingLevelPerturbedStartIsSolvedHones
     EXPECT_NEAR(ref.f, sol.f, 1e-8) << "the same stationary point as the unperturbed start";
 }
 
+// ---------------------------------------------------------------------------
+// THE CONFIRMATION READ AND THE CALLER-UNIT STATIONARITY GUARD (2026-12,
+// docs/notes/2026-12-caller-stationarity-guard.md).
+// ---------------------------------------------------------------------------
+
+TEST(ColumnScalingConfirmationRead, TheProbePointStepsInsideTheBox) {
+    const Vec x = (Vec(4) << 0.0, 50.0, 1.0, 2.0).finished();
+    const Vec lo = (Vec(4) << 0.0, -1e20, 0.0, 2.0).finished();
+    const Vec up = (Vec(4) << 1e20, 1e20, 1.05, 2.0).finished();
+    const Vec p = detail::column_probe_point(x, lo, up);
+    EXPECT_DOUBLE_EQ(0.1, p(0)) << "+0.1 * max(1, |x|)";
+    EXPECT_DOUBLE_EQ(55.0, p(1)) << "relative to |x| above 1";
+    EXPECT_DOUBLE_EQ(0.9, p(2)) << "the upper bound is closer: step down";
+    EXPECT_DOUBLE_EQ(2.0, p(3)) << "a fixed variable stays put";
+    // An unprojected start outside its box is probed where it is, not pulled in.
+    const Vec out = (Vec(2) << 200.0, 0.01).finished();
+    const Vec q = detail::column_probe_point(out, (Vec(2) << 1e-3, 0.5).finished(),
+                                             (Vec(2) << 1.0, 1e3).finished());
+    EXPECT_DOUBLE_EQ(180.0, q(0)) << "above its upper bound: steps down, stays outside";
+    EXPECT_DOUBLE_EQ(0.11, q(1)) << "below its lower bound: steps up, stays outside";
+    EXPECT_THROW(detail::column_probe_point(x, lo.head(3), up), std::invalid_argument);
+    Vec bad = x;
+    bad(1) = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(detail::column_probe_point(bad, lo, up), std::invalid_argument);
+}
+
+TEST(ColumnScalingConfirmationRead, TheMergeIsTheEntrywiseMaxOverTheUnionPattern) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const SpMatRM a = dense_to_sparse(2, 3, {-2.0, 0.0, nan, 0.0, 1e-10, 0.0});
+    const SpMatRM b = dense_to_sparse(2, 3, {1.0, -3.0, 4.0, 0.0, -0.2, 0.0});
+    const SpMatRM m = detail::abs_max_merge(a, b);
+    EXPECT_DOUBLE_EQ(2.0, m.coeff(0, 0));
+    EXPECT_DOUBLE_EQ(3.0, m.coeff(0, 1)) << "a pattern entry of b alone";
+    EXPECT_DOUBLE_EQ(4.0, m.coeff(0, 2)) << "a non-finite side gives way to the finite one";
+    EXPECT_DOUBLE_EQ(0.2, m.coeff(1, 1));
+    EXPECT_THROW(detail::abs_max_merge(a, SpMatRM(3, 3)), std::invalid_argument);
+}
+
+TEST(ColumnScalingConfirmationRead, ANearZeroOfTheDerivativeIsNotAUnit) {
+    // HS33's rows at x0 = (a, a, 3), a = 1e-10: the columns 2a sit ~3e-11 of their
+    // rows, above the no-data floor, so the one-point rule fires (the residual false-opt
+    // class). At the probe point (a + 0.1, a + 0.1, 3.3) they are 0.2: the merged read
+    // does not fire.
+    const double a = 1e-10;
+    const ColumnScaling one = hs33_like_rule(a);
+    ASSERT_TRUE(one.active) << "the premise: the one-point rule fires";
+    const SpMatRM Ji0 = dense_to_sparse(2, 3, {2 * a, 2 * a, -6.0, -2 * a, -2 * a, -6.0});
+    const double b = a + 0.1;
+    const SpMatRM Ji1 = dense_to_sparse(2, 3, {2 * b, 2 * b, -6.6, -2 * b, -2 * b, -6.6});
+    ColumnScalingRule rule;
+    rule.factor_limit = 1e12;
+    rule.threshold = 67108864.0;
+    const ColumnScaling merged =
+        compute_column_scaling(3, SpMatRM(0, 3), detail::abs_max_merge(Ji0, Ji1), rule);
+    EXPECT_FALSE(merged.active);
+    EXPECT_LT(merged.spread, 1e3);
+    // A genuinely small unit (a constant coefficient) survives the second read.
+    const SpMatRM L = dense_to_sparse(1, 2, {1.0, 1e-11});
+    const ColumnScaling lin =
+        compute_column_scaling(2, detail::abs_max_merge(L, L), SpMatRM(0, 2), rule);
+    EXPECT_TRUE(lin.active);
+}
+
+// The guard's arithmetic on hand-built points: one variable, objective factor `obj`,
+// column factor `d`, an optional inequality row.
+detail::CallerStationarityVerdict guard_at(double g, double jac, double lam, double obj, double d,
+                                           double tol = 1e-6, double x = 0.0, double lo = -1e20,
+                                           double up = 1e20) {
+    detail::NlpEval ev;
+    ev.grad = Vec::Constant(1, g);
+    ev.ce = Vec(0);
+    ev.ci = Vec::Zero(1);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = dense_to_sparse(1, 1, {jac});
+    const Vec lam_i = Vec::Constant(1, lam);
+    const Vec xv = Vec::Constant(1, x), lov = Vec::Constant(1, lo), upv = Vec::Constant(1, up);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(1, 0, 1, lov, upv, ev, xv, Vec(0), lam_i, 1e-9);
+    return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, xv, lov, upv, 1e-9, Vec(), obj,
+                                             Vec::Constant(1, d), tol);
+}
+
+TEST(CallerStationarityGuard, AllSummandsZeroPasses) {
+    const auto v = guard_at(0.0, 0.0, 0.0, 1e-11, 1.0);
+    EXPECT_TRUE(v.accepted);
+    EXPECT_EQ(0.0, v.measure);
+    EXPECT_TRUE(guard_at(0.0, 3.0, 0.0, 1.0, 1.0).accepted) << "lambda = 0, grad 0";
+}
+
+TEST(CallerStationarityGuard, TheCrushedComponentOfTheHs033FalsePointIsRefused) {
+    // d/dx3 f = 1, lambda = 0, the engine reads it through obj * d = 6.6e-11: the scaled
+    // residual passes optimality_tol, the caller's is 1 and its own summand is 1.
+    const auto v = guard_at(6.6e-11, 0.0, 0.0, 6.6e-11, 1.0);
+    EXPECT_FALSE(v.accepted);
+    EXPECT_DOUBLE_EQ(1.0, v.measure);
+}
+
+TEST(CallerStationarityGuard, WithLambdaZeroTheAbsoluteArmDecides) {
+    // No special case: S = |g| = s, so the relative arm reads 1 and the caller-unit
+    // absolute test (s / (obj d) <= tol) decides.
+    EXPECT_TRUE(guard_at(5e-7, 0.0, 0.0, 1.0, 1.0).accepted);
+    EXPECT_FALSE(guard_at(5e-6, 0.0, 0.0, 1.0, 1.0).accepted);
+    EXPECT_TRUE(guard_at(5e-6, 0.0, 0.0, 1.0, 1e2).accepted) << "caller residual 5e-8";
+    EXPECT_FALSE(guard_at(5e-6, 0.0, 0.0, 1e-3, 1.0).accepted) << "caller residual 5e-3";
+}
+
+TEST(CallerStationarityGuard, ARoundingLevelResidualOfLargeSummandsPasses) {
+    // SAWPATH's shape: summands ~7e12 balancing to a caller-unit residual of ~1 (above
+    // the absolute arm and above the retired ceiling), relative 1.4e-13.
+    const double g = 7.2e12, r = 0.987;
+    const auto v = guard_at(g + r, -1.0, g, 1.0, 1.0);
+    EXPECT_TRUE(v.accepted);
+    EXPECT_LT(v.measure, 1e-12);
+    // The same summands off by 1e-5 relative are not stationary to 1e-6.
+    EXPECT_FALSE(guard_at(g * (1 + 1e-5), -1.0, g, 1.0, 1.0).accepted);
+}
+
+TEST(CallerStationarityGuard, TheVerdictIsInvariantUnderDiagonalScaling) {
+    // Engine values for caller (g, J, lambda) = (3 + 1e-9 rel, 2, -1.5): scale the
+    // variable by d, the row by s and the objective by w. The relative measure is
+    // the same in every frame; the absolute arm reads s_j / (w d).
+    const double g = 3.0 * (1 + 3e-7), J = 2.0, lam = -1.5;
+    const auto base = guard_at(g, J, lam, 1.0, 1.0, 1e-9);
+    for (const double d : {1e-6, 1.0, 1024.0}) {
+        for (const double sr : {1e-3, 8.0}) {
+            for (const double w : {1e-8, 0.5}) {
+                // engine: grad = w d g, J~ = s J d, lambda~ = w lambda / s.
+                const auto v = guard_at(w * d * g, sr * J * d, w * lam / sr, w, d, 1e-9);
+                EXPECT_EQ(base.accepted, v.accepted) << d << " " << sr << " " << w;
+                EXPECT_NEAR(base.measure, v.measure, 1e-6 * base.measure)
+                    << d << " " << sr << " " << w;
+            }
+        }
+    }
+}
+
+TEST(CallerStationarityGuard, TheBoundArmsAreTheMeasurementsOwn) {
+    // At the lower bound a positive grad L is a sign-feasible price: s = 0.
+    EXPECT_TRUE(guard_at(1.0, 0.0, 0.0, 1e-11, 1.0, 1e-6, 0.0, 0.0).accepted);
+    // A negative one is a residual in full, and its summand is itself.
+    EXPECT_FALSE(guard_at(-1e-11, 0.0, 0.0, 1e-11, 1.0, 1e-6, 0.0, 0.0).accepted);
+    // Fixed: no direction to certify.
+    EXPECT_TRUE(guard_at(-1.0, 0.0, 0.0, 1e-11, 1.0, 1e-6, 0.0, 0.0, 0.0).accepted);
+}
+
+TEST(CallerStationarityGuard, ATolBelowTheRoundingAllowanceIsReadAtIt) {
+    const double g = 7.2e12;
+    // Residual 1e-13 relative: above tol = 1e-15 but under 2^-40 ~ 9.1e-13.
+    EXPECT_TRUE(guard_at(g * (1 + 1e-13), -1.0, g, 1.0, 1.0, 1e-15).accepted);
+    EXPECT_FALSE(guard_at(g * (1 + 1e-11), -1.0, g, 1.0, 1.0, 1e-15).accepted);
+}
+
+TEST(CallerStationarityGuard, ANonFiniteOrMisSizedMeasurementIsRefused) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto v = guard_at(nan, 0.0, 0.0, 1.0, 1.0);
+    EXPECT_FALSE(v.accepted);
+    EXPECT_TRUE(std::isnan(v.measure));
+    detail::NlpEval ev;
+    ev.grad = Vec::Zero(1);
+    ev.ce = Vec(0);
+    ev.ci = Vec(0);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(0, 1);
+    const Vec z1 = Vec::Zero(1);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(
+        1, 0, 0, Vec::Constant(1, -1e20), Vec::Constant(1, 1e20), ev, z1, Vec(0), Vec(0), 1e-9);
+    EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
+                                                   Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
+                                                   1e-9, Vec(), 1.0, Vec::Ones(2), 1e-6)
+                     .accepted)
+        << "d of the wrong size";
+    EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
+                                                   Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
+                                                   1e-9, Vec(), 0.0, Vec::Ones(1), 1e-6)
+                     .accepted)
+        << "a zero objective factor";
+}
+
+// THE SOLVE-LEVEL REGRESSION OF THE RESIDUAL CLASS: HS33 from x0 = (a, a, 3) with a in
+// the 1e-10..1e-8 band, above the no-data floor. The one-point rule fires there and
+// crushed the objective factor to ~1e-10, and the old ceiling (<= 1) passed the start
+// at major 0. The confirmation read un-fires it: the solve is the unperturbed one.
+TEST(ColumnScalingConfirmationRead, Hs33FromTheLargePerturbationBandIsSolvedHonestly) {
+    test_support::Hs33Model model;
+    const SqpResult ref =
+        SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(SolveStatus::kOptimal, ref.status);
+    for (const double a : {1e-10, 3e-9, 1e-8}) {
+        const Vec x0 = (Vec(3) << a, 0.7 * a, 3.0).finished();
+        const SqpResult sol = SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), x0);
+        EXPECT_FALSE(sol.scaling.columns_active) << a;
+        ASSERT_EQ(SolveStatus::kOptimal, sol.status) << a;
+        EXPECT_GE(sol.counters.major_iters, 1) << a;
+        EXPECT_LE(sol.convergence.stationarity, SqpOptions{}.common.optimality_tol) << a;
+        // HS33's two KKT points reachable from here: (0, 0, 2), f = -4, the unperturbed
+        // start's answer, and the global (0, sqrt2, sqrt2), f = -6 + sqrt2 = -4.5858.
+        EXPECT_TRUE(std::abs(sol.f - ref.f) <= 1e-7 || std::abs(sol.f + 4.585786437626905) <= 1e-7)
+            << a << " " << sol.f;
+    }
+}
+
+// The guard on its own: kAlways keeps the one-point premise out of the confirmation
+// read's reach (it re-reads, but the caller asked for the factors), so a column-scaled
+// solve from the band is judged by the guard alone. Whatever the solve's outcome, it is
+// never kOptimal with an O(1) caller-unit residual.
+TEST(CallerStationarityGuard, NoKOptimalWithAnOrderOneCallerResidual) {
+    test_support::Hs33Model model;
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAlways;
+    opts.column_scaling_factor_max = 1e12;
+    for (const double a : {1e-10, 1e-8}) {
+        const Vec x0 = (Vec(3) << a, 0.7 * a, 3.0).finished();
+        const SqpResult sol = SqpSolver{opts}.solve(hven::detail::problem_ref(model), x0);
+        if (sol.status == SolveStatus::kOptimal) {
+            EXPECT_LE(sol.convergence.stationarity, 1e-3) << a;
+        }
+    }
+}
+
 // THE HISTORY ROW'S CALLER-UNIT STATIONARITY (`stationarity_caller`) ON A COLUMN-SCALED
 // SOLVE divides each variable's residual by its own obj * d_j (2026-12, false-opt (c)).
 // At the returned point it therefore agrees with the caller-unit re-measurement the
@@ -1060,7 +1279,8 @@ template <class Model> Equivalence expect_scaled_equivalence(const Model &model,
     EXPECT_EQ(ref.counters.factorizations, sol.counters.factorizations);
     EXPECT_EQ(ref.counters.restoration_h_out, sol.counters.restoration_h_out);
     EXPECT_EQ(ref.counters.evals_full + 1, sol.counters.evals_full) << "the re-measurement";
-    EXPECT_EQ(ref.counters.evals_values + 1, sol.counters.evals_values) << "the rule's probe";
+    EXPECT_EQ(ref.counters.evals_values + 2, sol.counters.evals_values)
+        << "the rule's read and its confirmation read";
     EXPECT_EQ(ref.history.size(), sol.history.size());
     EXPECT_TRUE(sol.x.isApprox(scaled_model.to_caller(ref.x), 0.0));
     EXPECT_TRUE(hven::detail::engine_rows(sol).lambda_e.isApprox(
@@ -1960,8 +2180,9 @@ TEST(ColumnScalingWarmChain, AFiredDecisionIsCarriedWithoutAProbe) {
     ASSERT_TRUE(reread.scaling.columns_active);
     EXPECT_TRUE(SqpWarmAccess::state(carried.sqp_warm_start).column_factors.isApprox(d, 0.0))
         << "the chain keeps d";
-    EXPECT_EQ(reread.counters.evals_values, carried.counters.evals_values + 1)
-        << "a carried decision costs no probe";
+    EXPECT_EQ(reread.counters.evals_values, carried.counters.evals_values + 2)
+        << "a carried decision costs no probe (a re-read fired one costs two: the rule's read "
+           "and its confirmation read)";
     EXPECT_EQ(SolveStatus::kOptimal, carried.status);
 }
 
