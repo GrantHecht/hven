@@ -1,0 +1,2 @@
+# rehearsal INSTRUMENTS file (preflight-l7-missing); fields: leg path git-blob-sha rehearsal-evidence stage-2-commit
+L7 docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh 69f4bc5e81c816a26855625169c2805b38cf29b2 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt b796af75402d4ac19083b26fd8014f68512a3839

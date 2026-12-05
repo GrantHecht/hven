@@ -1,0 +1,5 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 leg=L6
+STAMP toolchain=bash5.3.9(1)-release;git version 2.56.1 host=fedora utc=2026-12-03T19:54:22Z qpcs-m8=63b840325bfdf25be16e3988e6e919a68e19d53b
+OK tests/qp/witness_mutations/run_mutations.py blob=4a4fe8de6168836293ffffb7a62e23318e7c9549 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L6.txt commit=0300e2548dc64d4388c065d3eb14b0b994b138b8
+OK docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt commit=b796af75402d4ac19083b26fd8014f68512a3839
+RESULT preflight_leg L6 rc=0

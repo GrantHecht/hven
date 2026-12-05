@@ -1227,15 +1227,58 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
 
 * `QpCertificateSeam::lambda_e` / `lambda_i`: OPTIONAL multipliers presented with `x` and `z` by the same hook
   (`qp_certificate_present(x, z, lambda_e, lambda_i, eff_opts)`); an empty vector (the reset state) presents nothing.
-  They let a fixture put a NaN or a nonzero off-working-set multiplier in front of the certificate's DATA HALF
-  (`QpCertificateData.ANanExportedMultiplierIsRefusedByTheDataHalf`, `...AMultiplierOffTheWorkingSetIsRefused`).
-* `QpCertificateGateSeam` and its hook `qp_certificate_gate_verdict(holds)`, one call in `src/qp/walk/walk_engine.cpp`
-  immediately after the data half's verdict: it numbers every verdict on the thread (`gate_reads`), counts every
-  refusal (`gate_refusals`) and, armed, forces the refusal of the reads whose ordinal is in `[refuse_from, refuse_to)`.
-  The status and the counter after it are the production statements. Its purpose is the SQP fold fixtures
-  (`hven_sqp_seam_tests`, `SqpQpcFold.*`): a driver folds `certificate_gate_refusals` from its walk solves at five
-  sites, and the only observation that sees every walk solve whatever site ran it is the walk's own verdict, so the
-  fixtures compare the folded total against `gate_refusals`.
+  They let a fixture fix every input of the certificate (the B-era `QpCertificateData.*` fixtures that used them
+  were removed with the data half at 191b6d310; `QpWitnessSeam.C2Guard_*` and `QpWitnessSeam.FX3_*` present
+  `lambda_e` now).
+* `QpCertificateGateSeam` and its hook `qp_certificate_gate_verdict(true)`, THE EXIT SEAM: one `#ifdef HVEN_TESTING`
+  block in `src/qp/walk/walk_engine.cpp` at the walk's single kOptimal site, immediately after
+  `status = QpStatus::kOptimal;` (the extracted `terminal_certificate_gate` returned `kNone`). Since QPC shipped C1
+  alone (191b6d310) nothing in production refuses there, so the block is the certified-exit verdict: it numbers
+  every verdict on the thread (`gate_reads`) and, armed, forces the refusal of the reads whose ordinal is in
+  `[refuse_from, refuse_to)` by setting `status = QpStatus::kNumericalError` (the status the bound and sign refusals
+  set; every statement after the status is production's). A forced refusal writes NO counter, so `gate_refusals`
+  counts forced refusals only and `certificate_gate_refusals` stays 0. The block is hven's own Apache-2.0 code, not
+  a session file: no deviation, no `notices/` entry. Its purpose is the SQP fold fixtures (`hven_sqp_seam_tests`,
+  `tests/sqp/seam/test_sqp_witness_fold_seams.cpp`, `SqpWitnessFold.*`): a driver folds its walk solves' counters at
+  five sites, and the only observation that sees every walk solve whatever site ran it is the walk's own exit, so
+  the fixtures attribute exit-seam reads to sites through the `qp.mode` trace event and compare folded totals
+  against `gate_reads`; forced refusals drive the cap-retry, elastic and restoration sites.
+  Its second knob, `stamp_witness` and the hook `qp_certificate_stamp_witness(counters.witness)` in the same block,
+  adds 1 to every `StationarityWitnessCounters` field at every exit-seam verdict, whether or not the reading's
+  option is on (M8 QPC-S): the fold fixtures run with the option OFF, so every witness field they see is pure
+  stamp, and they assert each folded field equals `gate_reads` at all five sites together.
+  `tests/qp/seam/test_qp_witness_seams.cpp` (`hven_qp_seam_tests`, `QpWitnessSeam.*`) holds the walk-level
+  fixtures on the same seams: the C2 guard (a point the reverted data half refused is certified kOptimal).
+
+### The stationarity-witness reading's tests and mutation dry run (M8 QPC-S)
+
+`tests/qp/test_stationarity_witness.cpp` (in `hven_qp_tests`, ordinary build, no seam) holds the reading's
+fixtures: reading-level ones hand a hand-built exported point to `detail::stationarity_witness_reading` and
+read the tier; engine-level ones run `QpEngine` with `QpOptions::stationarity_witness_reading` on and read
+`QpCounters::witness` (F18 pins neutrality: the `QpSolution` bitwise equal and `QpCounters` equal with `.witness`
+zeroed, over both algebras). The partition identity over the HS battery is
+`HsBattery.WitnessReadingPartitionIdentityAndNeutrality`. The seam counter
+`QpCertificateGateSeam::witness_reads` (HVEN_TESTING) is incremented at the call site, so a seam fixture
+(`QpWitnessSeam.WitnessReadsAnchorTheExitSeamCounts`) asserts `witness_reads == gate_reads` and `gate_refusals == 0`
+over a run whose every walk had the option on and no forced refusal, and that a forced refusal is read;
+`QpWitnessSeam.OptionOffTakesNoReading` asserts the option-off walk takes no reading. The exit data-half reading's
+fixtures are FX1-FX6 (FX3, engine level, in `tests/qp/seam/test_qp_witness_seams.cpp`).
+
+`tests/qp/witness_mutations/run_mutations.py <build dir>` is the mutation dry run: each mutation is a list of exact
+string replacements on a COPY of `src/qp/walk/stationarity_witness.cpp` (an anchor that does not occur exactly once
+fails loudly), compiled with the real TU's flags and linked AHEAD of `libhven.a` into a copy of `hven_qp_tests`,
+and a mutation is KILLED when at least one of its named killer tests fails under it (SURVIVED otherwise). A
+BASELINE run of the unmutated executable comes first and aborts the script if any named killer fails there, so a
+kill is never a failure of clean code. The link command is the single `&&`-separated segment of ninja's
+`-t commands` output that writes the test executable. Nothing in the tree is modified. Run it under `box-lane`.
+The exit-reading mutations ME1-ME5 (AMENDMENT-QPCS-M8 section 3.5) are listed with their reading-level killers;
+FX3 and the five SQP fold-drop mutations of that amendment's section 5 row 8 (named MF1-MF5 there, a name clash with
+the flip mutations MF1/MF2 below) need the seam executables and are not run by this runner.
+The row-snap mutations (MS*, MF1; settler C621 amendment) and the completeness mutations C3/C4 are completeness or
+reading mutations, not soundness ones: a snap only generates candidates, and every verdict is the from-scratch check
+of the snapped vector. C3/C4's killers (FH, FR) read the winning candidate, not the tier: stage 2 repairs a stage-1
+accuracy loss one solve later, and a fixture on which the tier moves needs a conditioning that makes it move under
+rounding too.
 
 ### The zero-motion cap's size (QPD rider N4)
 

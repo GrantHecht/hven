@@ -1,0 +1,14 @@
+Rehearsal inputs for DECLARATION-QPCS-legs-r3 r3-8 case 32 (compare_l4.py), health checks only, not leg rows.
+
+offline-p7.tsv  tests/qp/witness_replay/witness_eval_aligned.py (blob 10f0b3b76f4bced38fc9fcce6335d5cded2600cf) run as
+                  OMP_NUM_THREADS=1 python -I witness_eval_aligned.py offline-p7.tsv dumps-train dumps-sensq
+                numpy 2.5.5, scipy 1.18.1 (the qpcs worktree venv), host fedora, 2026-11-30T16:39:19Z
+replay-p7.tsv   hven_witness_replay (Release, clang 22.1.8, the production flag regime of the R1 build; source blob
+                2d48cfd1fed9f98389cc58d399185153095e1c11), built at qpcs-m8 10667c8a20d60416993c6bfcdc68799ef54ae9f9, run under box-lane on
+                dumps-train dumps-sensq
+dumps           the p7 corpus, /home/ghecht/Projects/hven/.claude/worktrees/qpcs/.scratch/p7/dumps-train (1038 files) and dumps-sensq (78 files): 1116 QPCSDUMP files, as the C640 L4 input
+                (dump listing sha256: 1a7c651d64899f2e...)
+Reading: both files carry the 23rd column exit_data_half_refusal; it is 0 on all 1116 dumps on both sides (the p7 exports all
+satisfy the data half), so on the real pair the field agrees trivially and the planted-disagreement case is what exercises it.
+compare_l4.py on this pair (offline against production replay): rc 0, the C640 pattern (2 exact/floor differences on the
+predicted dumps, 0 STOP; exit data-half 1116 of 1116 agree).

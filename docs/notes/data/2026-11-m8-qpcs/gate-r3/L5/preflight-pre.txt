@@ -1,0 +1,7 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 leg=L5
+STAMP toolchain=bash5.3.9(1)-release;git version 2.56.1 host=fedora utc=2026-12-03T20:21:38Z qpcs-m8=74f11fb1b2b0d598313976f31fb19026d81c627c
+OK docs/notes/data/2026-11-m8-qpcs/legs-r3/l5_cells_r3.py blob=df40b696ac0be834153d3671c6fcf2ff2561da4a evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L5.txt commit=77d8d29e326a74d2aec8e3f1084ce66668cb6d31
+OK docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l5_report.py blob=d64bf1967b9d3fb9fd629db4a268b1fcabfd4ae2 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L5.txt commit=77d8d29e326a74d2aec8e3f1084ce66668cb6d31
+OK docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=fcd96dedd63223697e2ccde71556bee456e1c0e2 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L5.txt commit=77d8d29e326a74d2aec8e3f1084ce66668cb6d31
+OK docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L5.txt commit=77d8d29e326a74d2aec8e3f1084ce66668cb6d31
+RESULT preflight_leg L5 rc=0

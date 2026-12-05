@@ -1,0 +1,20 @@
+box-lane: lane 0 acquired 2026-12-03T08:02:32-05:00
+run_serial: CO-RUN width 4 (5 co-run cells, 0 solo-tier cells); core map pkg0/core0=cpu0,pkg0/core1=cpu1,pkg0/core2=cpu2,pkg0/core3=cpu3
+run_serial: cutest/MSS2/hven-sqp/default [cpu 0]
+run_serial: cutest/MSS3/hven-sqp/default [cpu 1]
+run_serial: cutest/READING8/hven-sqp/default [cpu 2]
+run_serial: cutest/TAX213322/hven-sqp/default [cpu 3]
+run_serial: cutest/TAX53322/hven-sqp/default [cpu 3]
+run_serial: cutest/MSS3/hven-sqp/default [solo]
+run_serial: cutest/READING8/hven-sqp/default [solo]
+run_serial: 5 cells -> /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store-l2w/L2W/X8/default/leg/results.csv
+box-lane: lane 0 acquired 2026-12-03T09:25:39-05:00
+run_serial: CO-RUN width 4 (5 co-run cells, 0 solo-tier cells); core map pkg0/core0=cpu0,pkg0/core1=cpu1,pkg0/core2=cpu2,pkg0/core3=cpu3
+run_serial: cutest/BIGBANK/hven-sqp/sqp-qn [cpu 0]
+run_serial: cutest/MSS3/hven-sqp/sqp-qn [cpu 1]
+run_serial: cutest/READING8/hven-sqp/sqp-qn [cpu 2]
+run_serial: cutest/TAX213322/hven-sqp/sqp-qn [cpu 3]
+run_serial: cutest/TAX53322/hven-sqp/sqp-qn [cpu 1]
+run_serial: cutest/TAX213322/hven-sqp/sqp-qn [solo]
+run_serial: cutest/TAX53322/hven-sqp/sqp-qn [solo]
+run_serial: 5 cells -> /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/legs-r3/store-l2w/L2W/X8/sqp-qn/leg/results.csv

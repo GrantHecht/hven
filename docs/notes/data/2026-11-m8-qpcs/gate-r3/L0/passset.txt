@@ -1,0 +1,18 @@
+R-SELF blob b918fe31cad02b8ab593cfbfe772ec5d779440ed docs/notes/data/2026-11-m8-qpcs/legs-r3/ctest_passset.py
+STAMP toolchain=python3.13.12 host=fedora utc=2026-12-02T14:47:14Z qpcs-m8=e24ae4cc943684ff332c2bcfca3f81d506ba7906
+R-SELF PASS (1 INSTRUMENTS.txt line(s))
+Release: B' 4263 tests (3 skipped, 0 failed), RDA' 4332 tests (3 skipped, 0 failed), NEW 69
+MISSING Release: none
+UNDECLARED Release: none
+ABSENT Release: none
+COLLIDING Release: none
+FAILED Release: none
+SKIP-MISMATCH Release: none
+Debug: B' 4263 tests (9 skipped, 0 failed), RDA' 4332 tests (9 skipped, 0 failed), NEW 69
+MISSING Debug: none
+UNDECLARED Debug: none
+ABSENT Debug: none
+COLLIDING Debug: none
+FAILED Debug: none
+SKIP-MISMATCH Debug: none
+RESULT rc=0 PASS

@@ -1,0 +1,9 @@
+R-SELF blob 2db850491968ce46043bbcc07ed5e760ae5175ab docs/notes/data/2026-11-m8-qpcs/legs-r3/l4_identity.sh
+STAMP toolchain=bash-5.3.9+2.56.1 host=fedora utc=2026-12-03T19:52:45Z qpcs-m8=63b840325bfdf25be16e3988e6e919a68e19d53b
+R-SELF PASS (1 INSTRUMENTS.txt line(s))
+REF 7121e69a4344a552120a2a3e743ca5b2e8022cfd RDA 5466e5367680fdc6b39f3a1d4291b0ba7a52ef07
+CHANGED
+CHANGED include/hven/detail/qp/walk/stationarity_witness.h
+CHANGED include/hven/detail/qp/walk/walk_engine.h
+CHANGED src/qp/walk/stationarity_witness.cpp
+RESULT rc=1 CHANGED

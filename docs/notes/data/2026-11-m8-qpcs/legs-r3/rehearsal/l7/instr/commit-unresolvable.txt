@@ -1,0 +1,2 @@
+# rehearsal INSTRUMENTS file (commit-unresolvable); fields: leg path git-blob-sha rehearsal-evidence stage-2-commit
+L7 docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py d25f56da9346d415ac1d74f88429b4dff7afc1b0 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L7.txt 0000000000000000000000000000000000000000

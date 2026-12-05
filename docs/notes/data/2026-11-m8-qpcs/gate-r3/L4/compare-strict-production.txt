@@ -1,0 +1,86 @@
+R-SELF blob c4fd93f030cb273486d72cc6ce34145d3bce78c4 tests/qp/witness_replay/compare_l4.py
+STAMP toolchain=python3.13.12 host=fedora utc=2026-12-03T19:54:22Z qpcs-m8=63b840325bfdf25be16e3988e6e919a68e19d53b
+R-SELF PASS (1 INSTRUMENTS.txt line(s))
+## strict-vs-production: 1116 dumps compared (offline 1116, replay 1116)
+
+| tier | offline | replay |
+|---|---|---|
+| column_local | 506 | 506 |
+| exact | 179 | 177 |
+| floor | 3 | 5 |
+| component_only | 17 | 17 |
+| rowless | 207 | 207 |
+| refusal | 204 | 204 |
+
+asserted tier agreement (exact and floor read as one pass class): 1116 of 1116 (tier differences: 0 borderline in the band [0.5, 2], 0 STOP)
+exact/floor sub-classification differences (reported, not asserted): 2 on predicted dumps, 0 in the band, 0 on UNPREDICTED dumps (STOP)
+dumps with any compared-field difference: 25; by field: {'tie_class': 3, 'snapped_rows': 23, 'exact_floor': 2, 'exact_floor_class': 2, 'winning_class': 1, 'rounding_excused': 1}
+rho-tied winning-class differences (same tier, rho equal to 1e-2; not asserted): 3
+other non-tier differences: 0 in band, 0 outside the band
+
+EXACT/FLOOR REPORT (reported, not asserted; predicted set: qpcs_150727_00021.txt, qpcs_150945_00001.txt, qpcs_151002_00001.txt, qpcs_151323_00001.txt, qpcs_151385_00001.txt)
+  qpcs_151002_00001.txt [predicted]
+      offline: tier=exact win=6 rho=0 rho_loc=0 dcol=205 |r|/(c u m)=0.64 |r|/(c u m + 100 u mA)=0.02462
+      replay:  tier=floor win=3 rho=2.164e+07 rho_loc=0 dcol=65 |r|/(c u m)=1.276 |r|/(c u m + 100 u mA)=0.06077
+  qpcs_151385_00001.txt [predicted]
+      offline: tier=exact win=6 rho=0 rho_loc=0 dcol=205 |r|/(c u m)=0.64 |r|/(c u m + 100 u mA)=0.02462
+      replay:  tier=floor win=3 rho=2.164e+07 rho_loc=0 dcol=65 |r|/(c u m)=1.276 |r|/(c u m + 100 u mA)=0.06077
+winning-class differences (reported, not asserted): 1
+  qpcs_151223_00001.txt tier refusal/refusal win 7/2 rho 113.4/1e+08
+rounding_excused differences (reported, not asserted; rounding-scale by definition): 1
+  qpcs_151312_00001.txt tier exact/exact win 1/1 rounding_excused 1/0
+magnitude_dependent differences (reported, not asserted; rounding-scale by definition): 0
+snapped_rows differences (reported, not asserted; rider L4): 23
+  qpcs_150708_00001.txt tier refusal/refusal win 6/6 snapped 3/6
+  qpcs_150714_00002.txt tier exact/exact win 3/3 snapped 9/10
+  qpcs_150714_00011.txt tier refusal/refusal win 7/0 snapped 13/0
+  qpcs_150723_00002.txt tier exact/exact win 3/3 snapped 0/1
+  qpcs_150727_00011.txt tier exact/exact win 3/3 snapped 0/1
+  qpcs_150727_00012.txt tier exact/exact win 3/3 snapped 0/1
+  qpcs_150727_00016.txt tier exact/exact win 3/3 snapped 0/1
+  qpcs_150727_00021.txt tier exact/exact win 3/3 snapped 0/2
+  qpcs_150900_00001.txt tier exact/exact win 3/3 snapped 4/8
+  qpcs_150903_00001.txt tier exact/exact win 3/3 snapped 1/8
+  qpcs_150906_00001.txt tier exact/exact win 3/3 snapped 4/8
+  qpcs_150909_00001.txt tier exact/exact win 3/3 snapped 0/2
+  qpcs_150919_00001.txt tier exact/exact win 3/3 snapped 4/9
+  qpcs_150942_00001.txt tier exact/exact win 3/3 snapped 4/9
+  qpcs_150945_00001.txt tier floor/floor win 6/6 snapped 37/35
+  qpcs_151002_00001.txt tier exact/floor win 6/3 snapped 39/37
+  qpcs_151223_00001.txt tier refusal/refusal win 7/2 snapped 4/0
+  qpcs_151284_00001.txt tier exact/exact win 3/3 snapped 4/8
+  qpcs_151287_00001.txt tier exact/exact win 3/3 snapped 2/7
+  qpcs_151293_00001.txt tier exact/exact win 3/3 snapped 2/4
+  qpcs_151323_00001.txt tier floor/floor win 6/6 snapped 37/35
+  qpcs_151385_00001.txt tier exact/floor win 6/3 snapped 39/37
+  qpcs_151607_00001.txt tier refusal/refusal win 6/2 snapped 3/0
+dumps that are floor on either side: 5
+  qpcs_150727_00013.txt
+      offline: tier=floor win=3 rho=9.651e+07 rho_loc=0 dcol=79 |r|/(c u m)=28.68 |r|/(c u m + 100 u mA)=0.8354
+      replay:  tier=floor win=3 rho=9.651e+07 rho_loc=0 dcol=79 |r|/(c u m)=28.68 |r|/(c u m + 100 u mA)=0.8354
+  qpcs_150945_00001.txt
+      offline: tier=floor win=6 rho=7.619e+07 rho_loc=0.1291 dcol=90 |r|/(c u m)=4.2 |r|/(c u m + 100 u mA)=0.2
+      replay:  tier=floor win=6 rho=7.647e+07 rho_loc=0.1292 dcol=205 |r|/(c u m)=4.25 |r|/(c u m + 100 u mA)=0.1635
+  qpcs_151002_00001.txt
+      offline: tier=exact win=6 rho=0 rho_loc=0 dcol=205 |r|/(c u m)=0.64 |r|/(c u m + 100 u mA)=0.02462
+      replay:  tier=floor win=3 rho=2.164e+07 rho_loc=0 dcol=65 |r|/(c u m)=1.276 |r|/(c u m + 100 u mA)=0.06077
+  qpcs_151323_00001.txt
+      offline: tier=floor win=6 rho=7.619e+07 rho_loc=0.1291 dcol=90 |r|/(c u m)=4.2 |r|/(c u m + 100 u mA)=0.2
+      replay:  tier=floor win=6 rho=7.647e+07 rho_loc=0.1292 dcol=205 |r|/(c u m)=4.25 |r|/(c u m + 100 u mA)=0.1635
+  qpcs_151385_00001.txt
+      offline: tier=exact win=6 rho=0 rho_loc=0 dcol=205 |r|/(c u m)=0.64 |r|/(c u m + 100 u mA)=0.02462
+      replay:  tier=floor win=3 rho=2.164e+07 rho_loc=0 dcol=65 |r|/(c u m)=1.276 |r|/(c u m + 100 u mA)=0.06077
+dumps with a deciding quantity in the band [0.5, 2] (borderline list), agreeing or not: 9
+  qpcs_150721_00001.txt tier offline=exact replay=exact | offline rho_hat=1e+08 rho=0.6024 rho_loc=0.6024 rho_comp=nan | replay rho_hat=1e+08 rho=0.5968
+  qpcs_150737_00005.txt tier offline=column_local replay=column_local | offline rho_hat=0.7421 rho=0.7421 rho_loc=0 rho_comp=nan | replay rho_hat=0.7421 rho=0.7421
+  qpcs_150810_00001.txt tier offline=exact replay=exact | offline rho_hat=1.001e+08 rho=0.7559 rho_loc=0.7559 rho_comp=nan | replay rho_hat=1.001e+08 rho=0.7559
+  qpcs_150810_00002.txt tier offline=exact replay=exact | offline rho_hat=1e+08 rho=0.7551 rho_loc=0.7551 rho_comp=nan | replay rho_hat=1e+08 rho=0.7556
+  qpcs_150810_00003.txt tier offline=exact replay=exact | offline rho_hat=1e+08 rho=0.7552 rho_loc=0.7552 rho_comp=nan | replay rho_hat=1e+08 rho=0.756
+  qpcs_150811_00001.txt tier offline=exact replay=exact | offline rho_hat=1e+08 rho=0.7559 rho_loc=0.7559 rho_comp=nan | replay rho_hat=1e+08 rho=0.758
+  qpcs_150811_00002.txt tier offline=exact replay=exact | offline rho_hat=1e+08 rho=0.7559 rho_loc=0.7559 rho_comp=nan | replay rho_hat=1e+08 rho=0.7559
+  qpcs_150811_00003.txt tier offline=exact replay=exact | offline rho_hat=1e+08 rho=0.7567 rho_loc=0.7567 rho_comp=nan | replay rho_hat=1e+08 rho=0.7562
+  qpcs_150825_00001.txt tier offline=exact replay=exact | offline rho_hat=2747 rho=0.6052 rho_loc=0.6052 rho_comp=nan | replay rho_hat=2747 rho=0.6052
+exit data-half (exit_data_half_refusal, asserted, no band): 1116 of 1116 agree, 0 DISAGREE
+
+L4 strict-vs-production: PASS
+RESULT rc=0 PASS
