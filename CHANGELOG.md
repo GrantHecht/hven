@@ -77,6 +77,56 @@ programs are the reference for the new surface, and the full rename table is
   `hven::detail`, `warmstart/warm_start.h` and `drivers/json_lines_trace_sink.h`, and
   `IpmLinearOptions::accelerate_zero_tol` on every platform. Trace keys and strings are unchanged.
 
+## Unreleased — stat-guard (the residual false-`optimal` class on column-scaled solves)
+
+- **The caller-unit stationarity guard is componentwise (replaces the ceiling of 1).** On a
+  column-scaled solve an `optimal` now needs every component r_j of the caller-unit Lagrangian
+  gradient to pass `|r_j| <= optimality_tol` (the unscaled absolute test) or
+  `|r_j| <= optimality_tol * (|grad f_j| + sum_i |J_ij lambda_i|)` (a componentwise relative
+  backward error; floored at 2^-40). Neither test reads a quantity of another component. The old
+  bound, caller-unit stationarity `<= 1`, passed hs033/HS33 from starts perturbed by ~1e-10..1e-8
+  at major 0 with residual exactly 1. Refusals are counted in `scaled_convergence_refusals` as
+  before. (An interim SNOPT-style normwise arm, `optimality_tol * (1 + ||lambda||inf)`, was removed
+  in review: a large price on an unrelated row, even a zero row, let it certify a component with
+  residual 1.)
+- **A refusal now makes progress or ends.** A refused point first gets a least-squares
+  re-estimate of its row prices at the same x, in the guard's own componentwise weights
+  (`detail::polish_stationarity_multipliers`, one `hven::linear` factorization); the candidate is
+  re-measured and adopted only when the convergence test and the guard both pass at it. New
+  counters `stationarity_polishes` and `stationarity_polish_adoptions` (appended to
+  `SqpCounters`; one more trailing key each on the trace's `sqp` counters, golden lines
+  re-derived). A refusal streak in which the guard's measure stops falling by 10% for 10 majors
+  ends the solve `stalled` with the new `StopReason::kCallerStationarityStalled`
+  (`caller_stationarity_stalled`), labelled `acceptable` only when every caller-unit component
+  passes the guard at `termination.acceptable_stationarity_tol`. Before, a refused point repeated
+  to `max_iter`.
+- **The column gate's confirmation read.** When `column_scaling` would install factors, the
+  Jacobians are read once more at `x + 0.1 max(1, |x|)` (IPOPT's perturbation radius) and the rule
+  re-run on the entrywise max of the two reads; if that does not fire, nothing is installed. A
+  column small only because its variable starts near a zero of its derivatives is no longer taken
+  for a unit; a problem the gate fires on for real keeps its factors unchanged. Cost: one more
+  `evals_values` on a solve whose one-point rule fires (eval-count pin: a fired solve is the kOff
+  solve's `evals_values + 2`, was `+ 1`).
+- **Review fixes (stat-guard).** The guard reads bound activity in the caller's units
+  (`feasibility_tol / d_j`; a large column factor no longer turns an interior point into an active
+  one) and fails closed on non-finite or mis-sized inputs. A confirmation read that cannot be made
+  (no finite probe point, `EvaluationError` at the probe, a non-finite probe Jacobian entry) vetoes
+  the scaling and is counted; the probe steps the other way instead of overflowing. A carried
+  column decision is taken only under the policy that made it (`SqpWarmState::column_policy`);
+  otherwise the rule and its confirmation re-run. The non-finite-subproblem exit, which returns
+  zero prices, reports `stationarity` and `complementarity` as NaN rather than at the old prices.
+- **Re-review fixes (stat-guard).** The guard's `stalled` exit now needs actual stasis: 10 refused
+  majors that each left x unchanged to rounding level (componentwise `10 eps max(1, |x_j|)`) with
+  the measure not falling by 10%; a moving iterate or an elastic/restoration phase entry restarts
+  the window. The multiplier polish is polled against `max_factorizations` before it factorizes and
+  each factorization is charged to `factorizations` (+1 per polish on column-scaled solves that
+  polish), and a failure of its factorization or any refinement solve is no proposal rather than an
+  escaped exception. `stationarity_polishes` / `stationarity_polish_adoptions` are declared after
+  `witness` (offsets of the earlier groups preserved; `sizeof`, JSON and goldens unchanged).
+- **Docs:** what an SQP `optimal` guarantees on a column-scaled solve (`options-reference.md`,
+  `getting-started.md`, `counters.md`, the SNOPT-like guide);
+  `docs/notes/2026-12-caller-stationarity-guard.md`.
+
 ## Unreleased — false-opt (a false `optimal` from degenerate column scaling)
 
 - **The column rule's no-data floor (a declared change to the SCW rule).** `column_scaling = kAuto`

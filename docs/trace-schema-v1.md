@@ -78,7 +78,7 @@ Core, in wire order:
 | `watchdog` | bool | the watchdog **armed** this iteration | the watchdog **restored** this pass | never; the meanings differ by engine |
 | `rolled_back` | bool | a non-finite step rollback happened at this iteration | `rolled_back` | never |
 | `factorizations` | int | the call's running KKT factorization count at the row; each stepped row's count exceeds the previous row's by exactly `1 + inertia_corrections` | the (sub-)solve's running `counters.factorizations` (the SOLVE'S TOTAL so far, not the row's own work: the `sqp` block's `factorizations_delta` is the row's) | never |
-| `stationarity_caller` | double | `kkt_inf / obj_scale`: the caller's objective scale | on a column-scaled solve, `max_j s_j / (obj_scale * d_j)` over the per-variable residuals `s_j` of `SqpKkt::stationarity` (the caller-unit stationarity ceiling's own measure); else `SqpKkt::stationarity / obj_scale` when row scaling is active, else as `stationarity` | never |
+| `stationarity_caller` | double | `kkt_inf / obj_scale`: the caller's objective scale | on a column-scaled solve, `max_j s_j / (obj_scale * d_j)` over the per-variable residuals `s_j` of `SqpKkt::stationarity` (the caller-unit residual the stationarity guard reads); else `SqpKkt::stationarity / obj_scale` when row scaling is active, else as `stationarity` | never |
 | `feasibility_caller` | double | `max(econ_inf, icon_inf)` (the IPM scales no rows: equal to `feasibility`) | feasibility of the caller's rows and box (row/column factors removed); equals `feasibility` on an unscaled solve | never |
 | `complementarity_caller` | double | `barr_inf / obj_scale` | `SqpKkt::complementarity / obj_scale` when row scaling is active, else as `complementarity` | never |
 
@@ -211,7 +211,10 @@ analysed).
 (SQP, beside `status` `stalled`: the last QP stopped at its minor-iteration cap), as is `trust_region_floor`
 (SQP, beside `stalled`: the radius reached its floor at a feasible point whose rejected step promised less than
 the objective's rounding floor), as is `restoration_work_limit` (SQP, beside `stalled`: the restoration phase
-spent its own factorization budget), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
+spent its own factorization budget), stat-guard adds `caller_stationarity_stalled` (SQP, beside `stalled` or, at a point whose
+caller-unit stationarity passes at `acceptable_stationarity_tol`, as the origin of an `acceptable`:
+a column-scaled solve whose caller-unit stationarity guard refused 10 consecutive scaled-converged
+majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
 uncertified: the second-order check found a lower-violation point no escape went to -- under exact second
 derivatives a proof that the restored point is not a local minimizer of the violation, under differenced ones only
 that a strictly lower-violation point exists within the local radius; `message` names the mode's claim and the

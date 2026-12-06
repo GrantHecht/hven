@@ -948,6 +948,13 @@ FactorizeOutcome SymmetricFactor::factorize_on_platform(const SpMatRM &A) {
 
 SolveInfo SymmetricFactor::solve(ConstMatRef RHS, MatRef X) const {
     require_solvable("solve");
+#ifdef HVEN_TESTING
+    if (detail::testing::SolveThrowInjector::active &&
+        detail::testing::SolveThrowInjector::pass-- <= 0) {
+        ++detail::testing::SolveThrowInjector::thrown;
+        throw std::runtime_error("injected solve failure (SolveThrowInjector)");
+    }
+#endif
     const SolveInfo info = dense_active_ ? detail::run_dense_solve(*dense_, RHS, X, "solve")
                                          : run_solve(*session_, RHS, X, "solve");
 #ifdef HVEN_TESTING
@@ -963,6 +970,13 @@ SolveInfo SymmetricFactor::solve(ConstMatRef RHS, MatRef X) const {
 
 SolveInfo SymmetricFactor::solve_single(ConstVecRef rhs, VecRef x) const {
     require_solvable("solve");
+#ifdef HVEN_TESTING
+    if (detail::testing::SolveThrowInjector::active &&
+        detail::testing::SolveThrowInjector::pass-- <= 0) {
+        ++detail::testing::SolveThrowInjector::thrown;
+        throw std::runtime_error("injected solve failure (SolveThrowInjector)");
+    }
+#endif
     const SolveInfo info = dense_active_ ? detail::run_dense_solve(*dense_, rhs, x, "solve")
                                          : run_solve(*session_, rhs, x, "solve");
 #ifdef HVEN_TESTING

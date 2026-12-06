@@ -676,21 +676,37 @@ struct SqpOptions {
     /// crosses as x / d, z * d; its radius, regularization, hot factorization and prox centre are
     /// not carried (they are scaled-space state).
     ///
-    /// A kOptimal on a column-scaled solve also needs the caller-unit stationarity
-    /// <= 1 (IPOPT's unscaled `dual_inf_tol`): a coarse bound against a factor that
-    /// hides an O(1) gradient, counted in SqpCounters::scaled_convergence_refusals.
+    /// A kOptimal on a column-scaled solve also needs every caller-unit stationarity
+    /// component r_j to pass |r_j| <= common.optimality_tol or, relative to its own terms,
+    /// |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= common.optimality_tol (a guard
+    /// against a factor that hides an O(1) gradient; no quantity of another component enters
+    /// component j's test). A point it refuses has its row prices re-estimated at the same x
+    /// (SqpCounters::stationarity_polishes, adopted only when both tests pass); otherwise the
+    /// refusal is counted in SqpCounters::scaled_convergence_refusals, and a window of
+    /// kRefusalStallWindow (10) refused majors that each left x unchanged to rounding level
+    /// (componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the measure did not fall by 10% ends
+    /// the solve kStalled (StopReason::kCallerStationarityStalled); a moving iterate, or the entry
+    /// of an elastic/restoration phase, restarts the window. The polish is polled against
+    /// common.max_factorizations before it factorizes and each factorization is charged to
+    /// SqpCounters::factorizations. A rule that
+    /// would fire is confirmed by a second Jacobian read at x + 0.1 max(1, |x|); if the entrywise
+    /// max of the two reads does not fire, nothing is installed. A confirmation that cannot be made
+    /// (no finite probe point, a read that throws EvaluationError, a non-finite Jacobian entry in
+    /// it) also installs nothing.
     ///
     /// THE DECISION TRAVELS WITH THE WARM START (SqpWarmStart::column_factors): a
     /// warm start the ingest gate admits and that carries a decision is solved under
     /// it, without the rule; so is a decision of "unscaled". Only the native
     /// SqpWarmStart carries it: the WarmStart payload route and interior-point
     /// crossover warm starts re-read the rule.
+    /// A carried decision is taken only under the policy that made it (mode, gate, factor limit):
+    /// under any other the rule and its confirmation read run again at the warm point.
     ///
     /// COST: whenever the rule runs, one Jacobian evaluation at the start point,
     /// counted in `evals_values` as the warm-start probe's is (none on a carried
-    /// decision); a solve that fires also pays one full evaluation at the end (the
-    /// caller-unit re-measurement, `evals_full`), two under kAuto, whose row layer
-    /// re-measures too.
+    /// decision), and a second one (the confirmation read) when that one fires; a solve that fires
+    /// also pays one full evaluation at the end (the caller-unit re-measurement, `evals_full`), two
+    /// under kAuto, whose row layer re-measures too.
     ///
     /// Default kAuto. kAuto's engagement of the row
     /// layer uses the one-sided objective rule (problem_scaling.h,

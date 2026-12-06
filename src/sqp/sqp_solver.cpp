@@ -42,6 +42,7 @@
 // `FanOutTraceSink` and holds them through `unique_ptr`s; this file builds
 // them, resets them and defines `~SqpSolver`, so it is the file that needs them
 // complete.
+#include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/solver/callback_rows.h>
 #include <hven/detail/solver/return_best.h>
 #include <hven/detail/sqp/column_scaling.h>
@@ -285,38 +286,6 @@ void record_terminal_kkt(SqpResult &out, const SqpKkt &kkt) {
     out.convergence.feasibility = kkt.feasibility;
     out.convergence.complementarity = kkt.complementarity;
     out.convergence.kkt_residual = kkt.residual();
-}
-
-// THE CALLER-UNIT STATIONARITY CEILING's measure (M7 W2 SCW): the engine's
-// per-variable stationarity residual -- evaluate_kkt_over_impl's arms, verbatim, on
-// the scaled grad L -- mapped to the caller's units, s_j / (obj * d_j), and maxed.
-constexpr double kCallerStationarityCeiling = 1.0;
-
-double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
-                                double bound_tol, const Vec &per_var_tol, double obj,
-                                const Vec &d) {
-    if (!k.finite || k.grad_lag.size() != x.size() || d.size() != x.size()) {
-        return std::numeric_limits<double>::quiet_NaN();
-    }
-    double out = 0.0;
-    for (Index i = 0; i < x.size(); ++i) {
-        const double tol = per_var_tol.size() == x.size() ? per_var_tol(i) : bound_tol;
-        const bool at_lower = (x(i) - lo(i)) <= tol;
-        const bool at_upper = (up(i) - x(i)) <= tol;
-        const double g = k.grad_lag(i);
-        double s = 0.0;
-        if (at_lower && at_upper) {
-            s = 0.0;
-        } else if (at_lower) {
-            s = std::max(0.0, -g);
-        } else if (at_upper) {
-            s = std::max(0.0, g);
-        } else {
-            s = std::abs(g);
-        }
-        out = std::max(out, s / (obj * d(i)));
-    }
-    return out;
 }
 
 // THE CARRIED COLUMN DECISION (SqpWarmState::column_factors, M7 W2 SCW): usable
@@ -817,6 +786,300 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
                                   [&bound_tol](Index i) { return bound_tol(i); });
 }
 
+double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
+                                double bound_tol, const Vec &per_var_tol, double obj,
+                                const Vec &d) {
+    if (!k.finite || k.grad_lag.size() != x.size() || d.size() != x.size() ||
+        lo.size() != x.size() || up.size() != x.size()) {
+        return std::numeric_limits<double>::quiet_NaN();
+    }
+    double out = 0.0;
+    for (Index i = 0; i < x.size(); ++i) {
+        const double tol = engine_activity_tolerance(
+            per_var_tol.size() == x.size() ? per_var_tol(i) : bound_tol, d(i));
+        const bool at_lower = (x(i) - lo(i)) <= tol;
+        const bool at_upper = (up(i) - x(i)) <= tol;
+        const double g = k.grad_lag(i);
+        double s = 0.0;
+        if (at_lower && at_upper) {
+            s = 0.0;
+        } else if (at_lower) {
+            s = std::max(0.0, -g);
+        } else if (at_upper) {
+            s = std::max(0.0, g);
+        } else {
+            s = std::abs(g);
+        }
+        out = std::max(out, s / (obj * d(i)));
+    }
+    return out;
+}
+
+CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
+                                                    const Vec &lambda_e, const Vec &lambda_i,
+                                                    const Vec &x, const Vec &lo, const Vec &up,
+                                                    double bound_tol, const Vec &per_var_tol,
+                                                    double obj, const Vec &d, double tol) {
+    CallerStationarityVerdict out;
+    const Index n = x.size();
+    // THE INPUT CONTRACT: every block correctly sized and finite where it must be, or the
+    // guard fails closed (never accepts a point it could not read). The tolerances are
+    // finite and positive (a NaN or infinite one would accept anything), the column
+    // factors finite and positive, the prices finite whether or not a row stores an
+    // entry (a NaN price on a structurally empty row would otherwise escape the sum), and
+    // the box NaN-free (an infinite bound is an absent one).
+    if (!kkt.finite || kkt.grad_lag.size() != n || ev.grad.size() != n || d.size() != n ||
+        lo.size() != n || up.size() != n || ev.Je.cols() != n || ev.Ji.cols() != n ||
+        ev.Je.rows() != lambda_e.size() || ev.Ji.rows() != lambda_i.size() || !(obj > 0.0) ||
+        !std::isfinite(obj) || !(tol > 0.0) || !std::isfinite(tol) || !(bound_tol > 0.0) ||
+        !std::isfinite(bound_tol) || (per_var_tol.size() != 0 && per_var_tol.size() != n) ||
+        !(per_var_tol.array() > 0.0).all() || !per_var_tol.allFinite() ||
+        !(d.array() > 0.0).all() || !d.allFinite() || !lambda_e.allFinite() ||
+        !lambda_i.allFinite() || !x.allFinite() || lo.hasNaN() || up.hasNaN() ||
+        !kkt.grad_lag.allFinite()) {
+        out.measure = std::numeric_limits<double>::quiet_NaN();
+        return out;
+    }
+    // S_j = |grad f_j| + sum_i |J_ij lambda_i|, one pass over each row block.
+    Vec summands = ev.grad.cwiseAbs();
+    const auto add_rows = [&summands](const SpMatRM &J, const Vec &lambda) {
+        for (Index i = 0; i < J.outerSize(); ++i) {
+            const double li = std::abs(lambda(i));
+            for (SpMatRM::InnerIterator it(J, i); it; ++it) {
+                summands(it.col()) += std::abs(it.value()) * li;
+            }
+        }
+    };
+    add_rows(ev.Je, lambda_e);
+    add_rows(ev.Ji, lambda_i);
+    const double rel_tol = std::max(tol, kStationarityRoundingAllowance);
+    bool accepted = true;
+    for (Index j = 0; j < n; ++j) {
+        // The activity tolerance is the caller's, in the caller's units: x - l = d_j (x~ - l~).
+        const double act =
+            engine_activity_tolerance(per_var_tol.size() == n ? per_var_tol(j) : bound_tol, d(j));
+        const bool at_lower = (x(j) - lo(j)) <= act;
+        const bool at_upper = (up(j) - x(j)) <= act;
+        const double g = kkt.grad_lag(j);
+        double s = 0.0;
+        if (at_lower && at_upper) {
+            s = 0.0;
+        } else if (at_lower) {
+            s = std::max(0.0, -g);
+        } else if (at_upper) {
+            s = std::max(0.0, g);
+        } else {
+            s = std::abs(g);
+        }
+        // The absolute arm's unit: obj * d_j maps a caller-unit residual to this component.
+        // Nothing of another component enters either arm.
+        const double abs_unit = obj * d(j);
+        if (!std::isfinite(summands(j)) || !(abs_unit > 0.0)) {
+            out.measure = std::numeric_limits<double>::quiet_NaN();
+            out.worst = j;
+            out.accepted = false;
+            return out;
+        }
+        if (s > std::max(tol * abs_unit, rel_tol * summands(j))) {
+            accepted = false;
+        }
+        const double m = s == 0.0 ? 0.0 : s / std::max(abs_unit, summands(j));
+        if (out.worst < 0 || m > out.measure) {
+            out.measure = m;
+            out.worst = j;
+        }
+    }
+    out.accepted = accepted;
+    return out;
+}
+
+bool guard_x_stationary(const Vec &x, const Vec &x_prev) {
+    if (x.size() != x_prev.size()) {
+        return false;
+    }
+    for (Index j = 0; j < x.size(); ++j) {
+        const double level = kGuardStasisRoundingFactor * std::numeric_limits<double>::epsilon() *
+                             std::max(1.0, std::abs(x(j)));
+        if (!(std::abs(x(j) - x_prev(j)) <= level)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
+    const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i, const Vec &x,
+    const Vec &lo, const Vec &up, double bound_tol, const Vec &per_var_tol, double obj,
+    const Vec &d, int threads, hven::linear::DensePolicy dense, Index *factorizations) {
+    const Index n = x.size();
+    const Index me = lambda_e.size();
+    const Index mi = lambda_i.size();
+    // The guard's input contract; a polish of a point the guard cannot read proposes nothing.
+    if (!kkt.finite || kkt.grad_lag.size() != n || ev.grad.size() != n || d.size() != n ||
+        lo.size() != n || up.size() != n || ev.Je.cols() != n || ev.Ji.cols() != n ||
+        ev.Je.rows() != me || ev.Ji.rows() != mi || !(obj > 0.0) || !std::isfinite(obj) ||
+        !(bound_tol > 0.0) || !std::isfinite(bound_tol) ||
+        (per_var_tol.size() != 0 && per_var_tol.size() != n) ||
+        !(per_var_tol.array() > 0.0).all() || !per_var_tol.allFinite() ||
+        !(d.array() > 0.0).all() || !d.allFinite() || !lambda_e.allFinite() ||
+        !lambda_i.allFinite() || !x.allFinite() || lo.hasNaN() || up.hasNaN() ||
+        !kkt.grad_lag.allFinite() || !ev.grad.allFinite()) {
+        return std::nullopt;
+    }
+    // S~_j, as the guard sums it.
+    Vec summands = ev.grad.cwiseAbs();
+    for (Index i = 0; i < me; ++i) {
+        for (SpMatRM::InnerIterator it(ev.Je, i); it; ++it) {
+            summands(it.col()) += std::abs(it.value() * lambda_e(i));
+        }
+    }
+    for (Index i = 0; i < mi; ++i) {
+        for (SpMatRM::InnerIterator it(ev.Ji, i); it; ++it) {
+            summands(it.col()) += std::abs(it.value() * lambda_i(i));
+        }
+    }
+    if (!summands.allFinite()) {
+        return std::nullopt;
+    }
+    // THE FREE COMPONENTS and their weights. A bound-active component's residual is the bound
+    // price's (sided arms); the polish leaves it to the re-measurement.
+    std::vector<Index> free_pos(static_cast<std::size_t>(n), -1);
+    std::vector<double> weight;
+    std::vector<Index> free_cols;
+    for (Index j = 0; j < n; ++j) {
+        const double act =
+            engine_activity_tolerance(per_var_tol.size() == n ? per_var_tol(j) : bound_tol, d(j));
+        if ((x(j) - lo(j)) <= act || (up(j) - x(j)) <= act) {
+            continue;
+        }
+        // 1 / min(1, max(obj d_j, S~_j)): the tighter of the engine test and the guard.
+        const double scale = std::min(1.0, std::max(obj * d(j), summands(j)));
+        if (!(scale > 0.0) || !std::isfinite(scale)) {
+            return std::nullopt;
+        }
+        free_pos[static_cast<std::size_t>(j)] = static_cast<Index>(free_cols.size());
+        free_cols.push_back(j);
+        weight.push_back(1.0 / scale);
+    }
+    // THE ROWS TO MOVE: every equality row, every inequality row with a positive price.
+    std::vector<Index> rows; // < me: equality row; >= me: inequality row (index - me)
+    for (Index i = 0; i < me; ++i) {
+        rows.push_back(i);
+    }
+    for (Index i = 0; i < mi; ++i) {
+        if (lambda_i(i) > 0.0) {
+            rows.push_back(me + i);
+        }
+    }
+    const Index nf = static_cast<Index>(free_cols.size());
+    const Index nu = static_cast<Index>(rows.size());
+    if (nf == 0 || nu == 0) {
+        return std::nullopt;
+    }
+    // M = W J~_U' on the free components, each column (row of U) normalized to unit 2-norm.
+    std::vector<Eigen::Triplet<double>> mt;
+    Vec dscale = Vec::Ones(nu);
+    for (Index u = 0; u < nu; ++u) {
+        const Index r = rows[static_cast<std::size_t>(u)];
+        const SpMatRM &J = r < me ? ev.Je : ev.Ji;
+        const Index row = r < me ? r : r - me;
+        const std::size_t first = mt.size();
+        double sq = 0.0;
+        for (SpMatRM::InnerIterator it(J, row); it; ++it) {
+            const Index f = free_pos[static_cast<std::size_t>(it.col())];
+            if (f < 0) {
+                continue;
+            }
+            const double v = weight[static_cast<std::size_t>(f)] * it.value();
+            sq += v * v;
+            mt.emplace_back(f, u, v);
+        }
+        const double nrm = std::sqrt(sq);
+        if (nrm > 0.0 && std::isfinite(nrm)) {
+            dscale(u) = 1.0 / nrm;
+            for (std::size_t k = first; k < mt.size(); ++k) {
+                mt[k] = Eigen::Triplet<double>(mt[k].row(), mt[k].col(), mt[k].value() / nrm);
+            }
+        } else if (!std::isfinite(nrm)) {
+            return std::nullopt;
+        }
+    }
+    Eigen::SparseMatrix<double> M(nf, nu);
+    M.setFromTriplets(mt.begin(), mt.end());
+    M.makeCompressed();
+    Vec b(nf);
+    for (Index f = 0; f < nf; ++f) {
+        b(f) = -weight[static_cast<std::size_t>(f)] *
+               kkt.grad_lag(free_cols[static_cast<std::size_t>(f)]);
+    }
+    if (!b.allFinite()) {
+        return std::nullopt;
+    }
+    // K = [[I, M], [M', -delta^2 I]], upper triangle, every diagonal present.
+    const Index N = nf + nu;
+    std::vector<Eigen::Triplet<double>> kt;
+    kt.reserve(mt.size() + static_cast<std::size_t>(N));
+    for (Index f = 0; f < nf; ++f) {
+        kt.emplace_back(f, f, 1.0);
+    }
+    for (const auto &t : mt) {
+        kt.emplace_back(t.row(), nf + t.col(), t.value());
+    }
+    for (Index u = 0; u < nu; ++u) {
+        kt.emplace_back(nf + u, nf + u, -kStationarityPolishDelta * kStationarityPolishDelta);
+    }
+    SpMatRM K(N, N);
+    K.setFromTriplets(kt.begin(), kt.end());
+    K.makeCompressed();
+    hven::linear::SymmetricFactor factor(sqp_kkt_options(threads, dense));
+    Vec sres = Vec::Zero(nf);
+    Vec yhat = Vec::Zero(nu);
+    Vec rhs(N);
+    Vec sol(N);
+    // The factorization and every refinement solve sit inside ONE guard: the dense arm throws
+    // BackendError, and the platform sessions can raise a raw std::runtime_error, from a solve as
+    // from a factorize. Whatever the backend does, the polish only PROPOSES; a failure of any kind
+    // is no proposal and the refusal stands -- never an exception out of the solve.
+    try {
+        factor.analyze(K);
+        if (factorizations != nullptr) {
+            ++*factorizations; // the attempt is charged whether or not the backend accepts it
+        }
+        if (factor.factorize(K).status != hven::linear::FactorizeOutcome::Status::kOk) {
+            return std::nullopt;
+        }
+        for (int k = 0; k <= kStationarityPolishRefinementSteps; ++k) {
+            rhs.head(nf) = b - sres - M * yhat;
+            rhs.tail(nu) = -(M.transpose() * sres);
+            // trace: qp.mode silent -- the multiplier polish's least squares, not a QP kernel.
+            factor.solve(rhs, sol);
+            if (!sol.allFinite()) {
+                return std::nullopt;
+            }
+            sres += sol.head(nf);
+            yhat += sol.tail(nu);
+        }
+    } catch (const std::exception &) {
+        return std::nullopt;
+    }
+    Vec le = lambda_e;
+    Vec li = lambda_i;
+    for (Index u = 0; u < nu; ++u) {
+        const Index r = rows[static_cast<std::size_t>(u)];
+        const double step = dscale(u) * yhat(u);
+        if (r < me) {
+            le(r) += step;
+        } else {
+            li(r - me) += step;
+        }
+    }
+    // A sign-infeasible inequality price is no candidate: the export would sweep it.
+    if (!le.allFinite() || !li.allFinite() || (mi > 0 && (li.array() < 0.0).any())) {
+        return std::nullopt;
+    }
+    return std::make_pair(std::move(le), std::move(li));
+}
+
 } // namespace detail
 
 namespace {
@@ -1040,9 +1303,10 @@ bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
                reason == StopReason::kRestorationFailed ||
                reason == StopReason::kRestorationNoClaim;
     }
-    return status == SolveStatus::kStalled &&
-           (reason == StopReason::kSubproblemIterationLimit ||
-            reason == StopReason::kTrustRegionFloor || reason == StopReason::kRestorationWorkLimit);
+    return status == SolveStatus::kStalled && (reason == StopReason::kSubproblemIterationLimit ||
+                                               reason == StopReason::kTrustRegionFloor ||
+                                               reason == StopReason::kRestorationWorkLimit ||
+                                               reason == StopReason::kCallerStationarityStalled);
 }
 
 bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, double feasibility_i,
@@ -3496,8 +3760,18 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
     // The carried record is also refused when the scaled start point or scaled warm
     // vectors it would produce are not all finite: a warm start degrades to the rule,
     // it never throws.
-    bool use_carried =
-        warm_point && carried_column_factors_usable(warm.column_factors, n, column_factor_limit());
+    // THE POLICY THIS SOLVE WOULD RUN THE RULE UNDER, which a carried decision must match: the
+    // mode, the gate and the factor limit as the rule receives them, the no-data floor. A record
+    // made under any other policy (or under none: a hand-built one) is not taken -- the rule runs,
+    // with its confirmation read -- so a decision never outlives the settings that justified it.
+    detail::ColumnDecisionPolicy policy;
+    policy.mode = static_cast<int>(opts_.column_scaling);
+    policy.threshold =
+        opts_.column_scaling == SqpColumnScaling::kAuto ? opts_.column_scaling_threshold : 1.0;
+    policy.factor_limit = column_factor_limit();
+    policy.no_data_floor = detail::kColumnNoDataFloor;
+    bool use_carried = warm_point && warm.column_policy == policy &&
+                       carried_column_factors_usable(warm.column_factors, n, column_factor_limit());
     if (use_carried) {
         const Vec &f = warm.column_factors;
         use_carried = x0.cwiseQuotient(f).allFinite() && warm.x.cwiseQuotient(f).allFinite() &&
@@ -3526,6 +3800,47 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
             opts_.column_scaling == SqpColumnScaling::kAuto ? opts_.column_scaling_threshold : 1.0;
         cs = detail::compute_column_scaling(n, at.Je, at.Ji, rule);
         probe_evals = 1;
+        // THE CONFIRMATION READ (column_scaling.h): a rule that would install factors is
+        // re-run on the entrywise max of this read and one at column_probe_point. If that
+        // does not fire, the spread was the start point's (a column small only because its
+        // variable sits near a zero of its derivatives), not the problem's: nothing is
+        // installed. If it does, the one-point factors stand unchanged. Charged as the
+        // first probe is.
+        if (cs.active) {
+            // A confirmation that cannot be made is a veto: no finite probe point, a read
+            // that throws EvaluationError (the model valid at the start but not here), or a
+            // read with a non-finite stored Jacobian entry. Only the model's own
+            // EvaluationError is caught; the attempted read is charged either way.
+            const std::optional<Vec> probe =
+                detail::column_probe_point(x_rule, seam.lower(), seam.upper());
+            bool confirmed_usable = false;
+            NlpEval at2;
+            if (probe) {
+                at2.grad = Vec::Zero(n);
+                at2.ce = Vec::Zero(seam.me());
+                at2.ci = Vec::Zero(seam.mi());
+                at2.Je = SpMatRM(seam.me(), n);
+                at2.Ji = SpMatRM(seam.mi(), n);
+                probe_evals = 2;
+                try {
+                    seam.jacobians_only(at2, *probe);
+                    confirmed_usable = jacobian_values_finite(at2);
+                } catch (const EvaluationError &) {
+                    confirmed_usable = false;
+                }
+            }
+            if (!confirmed_usable) {
+                cs.active = false;
+                cs.cols = Vec();
+            } else {
+                const detail::ColumnScaling confirmed =
+                    detail::compute_column_scaling(n, detail::abs_max_merge(at.Je, at2.Je),
+                                                   detail::abs_max_merge(at.Ji, at2.Ji), rule);
+                if (!confirmed.active) {
+                    cs = confirmed;
+                }
+            }
+        }
     }
 
     // THE HAND-OFF, for exactly the length of the inner call, a throw included. The
@@ -3563,7 +3878,9 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
             column_report_spread_ = cs.spread;
             out = solve_impl(seam, bridge, x0, warm, budget);
         }
-        detail::SqpWarmAccess::mutable_state(out.sqp_warm_start).column_factors = Vec::Ones(n);
+        detail::SqpWarmState &carried = detail::SqpWarmAccess::mutable_state(out.sqp_warm_start);
+        carried.column_factors = Vec::Ones(n);
+        carried.column_policy = policy;
         return out;
     }
 
@@ -3609,7 +3926,9 @@ SqpResult SqpSolverImpl::solve_column_scaled(AssemblyEvalSeam &seam, NlpModelAss
         column_report_max_ = cs.col_max;
         out = solve_impl(scaled_seam, scaled_bridge, scaled_x0, scaled_warm, budget);
     }
-    detail::SqpWarmAccess::mutable_state(out.sqp_warm_start).column_factors = d;
+    detail::SqpWarmState &carried = detail::SqpWarmAccess::mutable_state(out.sqp_warm_start);
+    carried.column_factors = d;
+    carried.column_policy = policy;
     return out;
 }
 
@@ -3706,6 +4025,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     last_stop_reason_ = StopReason::kNone;
     stop_detail_.clear();
     interrupted_ready_ = false;
+    caller_guard_acceptable_ = false;
     validate(budget);
 
     // THE ARGUMENT REFUSALS RUN FIRST, ahead of the `begin` line, and the
@@ -4585,6 +4905,14 @@ struct SqpSolverImpl::SolveState {
     std::chrono::steady_clock::time_point limit_clock_start{};
     // Which limit ended the solve, if one did; SolveStatus::kOptimal means none.
     SolveStatus limit_exit = SolveStatus::kOptimal;
+    // THE CALLER-UNIT GUARD'S REFUSAL WINDOW (stat-guard S3 and the stasis rule of the 2026-12
+    // re-review): detail::RefusalWindow, fed each refused major's guard measure and x. The
+    // stall exit (`guard_stalled`) fires only on kRefusalStallWindow refusals that each left x
+    // unchanged to rounding level with the measure not falling by kRefusalStallFactor; moving
+    // x restarts the window, and so does the entry of an elastic/restoration phase
+    // (enter_restoration).
+    detail::RefusalWindow guard_window;
+    bool guard_stalled = false;
     // A COPY, taken once, and NOT a reference into the seam: `finish` puts the
     // seam back to the identity for the length of one evaluation, and a
     // reference would alias the member being overwritten. Empty and free when
@@ -6524,6 +6852,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.moved_x = false;
     st.resto.duals_cleared = false;
     st.resto.stopped_in_recovery = false;
+    // A phase entry restarts the guard's stasis window (the phase moves x and the prices).
+    st.guard_window.reset();
 
     // Majors already spent, on both phases, at this point.
     const Index spent = iter + 1 + st.out.counters.restoration_iters;
@@ -9021,9 +9351,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // kOptimal must be feasible for the problem the CALLER posed, so the same
     // tolerance is required of the caller-unit measure too, and a refusal keeps the
     // solve iterating (it ends kOptimal at a point that passes both, or at the cap).
-    // Stationarity is NOT re-judged in caller units: on a badly scaled problem the
-    // caller's absolute grad-L floor is set by rounding in its largest columns, and
-    // the scaled stationarity is the measure the scaling exists to make meaningful.
+    // Stationarity is NOT held to the caller-unit ABSOLUTE tolerance alone: on a badly
+    // scaled problem the caller's absolute grad-L floor is set by rounding in its largest
+    // columns. The column layer's guard below reads it componentwise instead.
     // Unscaled solves never enter: the identity is untouched.
     if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
         !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
@@ -9031,31 +9361,86 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         ++st.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
     }
-    // THE CALLER-UNIT STATIONARITY CEILING (M7 W2 SCW), column-scaled solves only. A
-    // column factor multiplies its stationarity component, so a factor read at a
-    // point where its column nearly vanishes can certify a point whose caller-unit
-    // grad L is O(1). IPOPT's unscaled `dual_inf_tol` (default 1) is the published
-    // form of this sanity bound; it is loose on purpose, for the reason above.
-    // RELATIVE FORMS WERE MEASURED AND NOT ADOPTED (2026-12, false-opt (b);
-    // docs/notes/2026-12-scaling-degenerate-column.md): over every column-scaled
-    // kOptimal of the TRAIN members, IPOPT's s_d form and a gradient-normalised form
-    // do not separate SAWPATH's optima from the hs033 false point; the
-    // multiplier-normalised form does, but on one problem's optima and with no
-    // principled threshold in five decades. A componentwise rounding-floor form
-    // (each residual against u times its own summands) also separates and is
-    // principled, but is a stricter guard than this one and is left to a ruling. The
-    // rounding-level instance is closed at its source (the column rule's no-data
-    // floor); a start coordinate of ~1e-10..1e-8 can still fire the gate and crush the
-    // objective factor, and this bound (exactly 1 there) does not refuse it -- open,
-    // with data, in the design note.
-    if (mj.converged && column_units_ != nullptr &&
-        !(caller_unit_stationarity(mj.kkt, st.x, seam.lower(), seam.upper(),
-                                   opts_.common.feasibility_tol, kkt_bound_tol_,
-                                   st.solve_scaling.active ? st.solve_scaling.obj : 1.0,
-                                   *column_units_) <= kCallerStationarityCeiling)) {
-        mj.converged = false;
-        ++st.out.counters.scaled_convergence_refusals;
-        emit_note(MessageKind::kScaledConvergenceRefused, iter);
+    // THE CALLER-UNIT STATIONARITY GUARD (M7 W2 SCW; componentwise since 2026-12,
+    // docs/notes/2026-12-caller-stationarity-guard.md), column-scaled solves only. A column
+    // factor and the objective factor multiply each stationarity component, so a factor
+    // read where its column nearly vanishes can crush a component whose caller-unit grad L
+    // is O(1) under the scaled test. Each component must pass, in the caller's units,
+    // |r_j| <= optimality_tol or the componentwise relative backward error
+    // |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= optimality_tol (Oettli-Prager;
+    // detail::caller_stationarity_guard). Neither test reads a quantity of another component.
+    // Unscaled solves never enter.
+    //
+    // A REFUSAL MAKES PROGRESS OR ENDS (S3). First the multiplier polish: the prices
+    // re-estimated by least squares at the same x in the guard's own weights
+    // (detail::polish_stationarity_multipliers), re-measured from scratch and adopted only
+    // when the convergence test and the guard both pass at them -- the scaled iteration
+    // resolves each engine component only to an absolute floor, so a price whose component
+    // the scaling made small is left inaccurate by exactly what the guard reads. Otherwise
+    // the major is refused and the solve iterates on; a window of refusals in which x has
+    // stopped (to rounding level) and the guard's measure stops falling ends the solve
+    // kStalled (kCallerStationarityStalled; detail::RefusalWindow). The polish factorizes, so
+    // it is polled against max_factorizations first and charged to `factorizations`.
+    if (mj.converged && column_units_ != nullptr) {
+        const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+        const auto guard = [&](const SqpKkt &k, const Vec &le, const Vec &li, double tol) {
+            return detail::caller_stationarity_guard(k, st.ev, le, li, st.x, seam.lower(),
+                                                     seam.upper(), opts_.common.feasibility_tol,
+                                                     kkt_bound_tol_, objf, *column_units_, tol);
+        };
+        const detail::CallerStationarityVerdict verdict =
+            guard(mj.kkt, st.lambda_e, st.lambda_i, opts_.common.optimality_tol);
+        if (!verdict.accepted) {
+            bool adopted = false;
+            // THE WORK CEILING POLLS BEFORE THE POLISH FACTORIZES: at or over
+            // CommonOptions::max_factorizations no polish is attempted and the refusal stands
+            // (the exit below then ends the solve kWorkLimit). Each factorization the polish does
+            // take is charged to `factorizations`, the same deterministic work accounting the
+            // ceiling reads.
+            const bool polish_allowed =
+                !opts_.common.max_factorizations ||
+                st.out.counters.factorizations < *opts_.common.max_factorizations;
+            std::optional<std::pair<Vec, Vec>> polished;
+            if (polish_allowed) {
+                Index polish_factorizations = 0;
+                ++st.out.counters.stationarity_polishes;
+                polished = detail::polish_stationarity_multipliers(
+                    mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
+                    opts_.common.feasibility_tol, kkt_bound_tol_, objf, *column_units_,
+                    opts_.common.threads, opts_.linear.dense_factorization, &polish_factorizations);
+                st.out.counters.factorizations += polish_factorizations;
+            }
+            if (polished) {
+                const SqpKkt k = measure_kkt(seam, st.ev, st.x, polished->first, polished->second);
+                if (k.stationarity <= opts_.common.optimality_tol &&
+                    k.feasibility <= opts_.common.feasibility_tol &&
+                    k.complementarity <= opts_.common.optimality_tol &&
+                    guard(k, polished->first, polished->second, opts_.common.optimality_tol)
+                        .accepted) {
+                    st.lambda_e = polished->first;
+                    st.lambda_i = polished->second;
+                    mj.kkt = k;
+                    measure_iterate();
+                    ++st.out.counters.stationarity_polish_adoptions;
+                    adopted = true;
+                }
+            }
+            if (!adopted) {
+                mj.converged = false;
+                ++st.out.counters.scaled_convergence_refusals;
+                emit_note(MessageKind::kScaledConvergenceRefused, iter);
+                // THE STASIS RULE (RefusalWindow): the stall exit fires only on a window of
+                // refused majors that left x unchanged to rounding level AND whose guard
+                // measure has not fallen by kRefusalStallFactor. An iterate still moving is
+                // making progress the measure may not show yet; it restarts the window.
+                if (st.guard_window.refuse(verdict.measure, st.x)) {
+                    st.guard_stalled = true;
+                    caller_guard_acceptable_ = guard(mj.kkt, st.lambda_e, st.lambda_i,
+                                                     opts_.termination.acceptable_stationarity_tol)
+                                                   .accepted;
+                }
+            }
+        }
     }
     // THE CALLER'S PROBE BUDGET (the 4-argument solve()'s own note
     // has the contract). Evaluated HERE, beside the max_iter test and
@@ -9106,8 +9491,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         push_history(mj.row);
         return MajorOutcome::kFinishCurrent;
     };
+    // THE GUARD'S STALL (S3) ends the solve on the limits' terms: never costing an answer
+    // already found, never buying another major.
+    const bool guard_stall_exhausted = !mj.converged && st.guard_stalled;
     if (mj.converged || st.interrupted || token_stop || probe_exhausted || work_exhausted ||
-        stall_exhausted || time_exhausted ||
+        stall_exhausted || time_exhausted || guard_stall_exhausted ||
         iter + st.out.counters.restoration_iters >= st.eff_max_iter) {
         if ((st.interrupted || token_stop) && !mj.converged) {
             return stop_exit(token_stop);
@@ -9132,6 +9520,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 restoration_stall_fired_ = true;
             } else if (time_exhausted) {
                 st.limit_exit = SolveStatus::kTimeLimit;
+            } else if (guard_stall_exhausted) {
+                st.limit_exit = SolveStatus::kStalled;
             }
         }
         // `!probe_exhausted`: a probe-budget stop takes the ORDINARY
@@ -9149,7 +9539,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // `st.mb.snap_valid`: the restoration order (RF-1 ruling B2) may have captured nothing,
         // and the phase then hands back its last point. The shared order captures the first
         // measured pass, so on every other driver the conjunct is true here.
-        if (!mj.converged && !probe_exhausted && st.mb.snap_valid &&
+        // `!guard_stall_exhausted`: the guard's stall reports the point the scaled test
+        // passed at, the one its caller-unit verdict is about.
+        if (!mj.converged && !probe_exhausted && !guard_stall_exhausted && st.mb.snap_valid &&
             detail::return_best_applies(opts_.common.return_best,
                                         st.limit_exit != SolveStatus::kOptimal
                                             ? st.limit_exit
@@ -11038,7 +11430,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             check_major_pushed_once(iter);
             publish_stop_at(iter,
                             !mj.converged && mj.interrupted_exit ? interrupt_reason(mj)
-                                                                 : StopReason::kNone,
+                            : !mj.converged && st.limit_exit == SolveStatus::kStalled
+                                ? StopReason::kCallerStationarityStalled
+                                : StopReason::kNone,
                             std::string());
             if (!mj.converged && mj.interrupted_exit && stop_returns_best) {
                 return finish_best(SolveStatus::kInterrupted);
@@ -11116,9 +11510,14 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                        st.strategy.get(), engine_->hot_state()),
                        // Live, like the current-iterate exit: no trial was
                        // taken, so `st.ev` is still at `st.x`.
+                       // THE DUAL HALF IS UNMEASURED WHEN THE PRICES WERE CLEARED: `mj.kkt` was
+                       // measured at the prices the lines above discarded, and the exported z is
+                       // zeroed below, so a stationarity or complementarity read off it would
+                       // describe prices the caller is not handed. The primal half stands.
                        stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                  seam.upper()));
+                                                  seam.upper(), !nonfinite_exit));
             if (nonfinite_exit) {
+                // After the diagnostics, which no longer describe z on this exit (above).
                 finished.z.setZero();
             }
             return finished;
@@ -11939,8 +12338,11 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // caller-unit ones just written (NaN when unmeasured, which fails the test). Top level only:
     // a restoration sub-solve's status is read by the parent's switch. The best iterate is
     // dropped as attach_best_iterate drops it for any kAcceptable.
+    // THE GUARD'S STALL EXIT is labelled on the caller-unit stationarity it stopped on
+    // (caller_guard_acceptable_): the engine's passed the scaled test there and says nothing.
     if (!is_restoration_sub_driver_ &&
         detail::sqp_exit_is_labelable(out.status, last_stop_reason_) &&
+        (last_stop_reason_ != StopReason::kCallerStationarityStalled || caller_guard_acceptable_) &&
         detail::sqp_point_acceptable(kkt, detail::engine_rows(out).feasibility_e,
                                      detail::engine_rows(out).feasibility_i, opts_.termination)) {
         std::string origin = fmt::format("exit {}", to_string(last_stop_reason_));

@@ -42,6 +42,23 @@
 // or 0. The floor is relative to the ROW, so it is invariant under the row's units
 // (the row layer's business) and under Ruiz's row half.
 //
+// THE CONFIRMATION READ (2026-12, docs/notes/2026-12-caller-stationarity-guard.md).
+// One point can show a column as small because its variable sits near a zero of the
+// column's derivatives (d(x^2)/dx = 2x at x ~ 1e-10), not because of its units: above
+// the no-data floor that is real data, and one sample cannot tell it from a genuinely
+// small unit. When the one-point rule would install factors, the driver reads the
+// Jacobians once more at column_probe_point(x) and re-runs the rule on the entrywise
+// max of the two reads (abs_max_merge). A unit is a property of the variable and
+// survives the second read; a near-zero of the derivative does not. The read is a
+// VETO on the gate, not a second rule: when the merged read does not fire, nothing is
+// installed; when it does, the one-point factors are installed unchanged (a problem
+// the gate fires on for real keeps the factors it always had). One extra Jacobian
+// read (`evals_values`) on a solve the one-point rule fires, none otherwise.
+// A CONFIRMATION THAT CANNOT BE MADE IS A VETO TOO: no finite probe point (every direction
+// overflows), a probe read that throws EvaluationError, or a probe Jacobian with a
+// non-finite stored entry leaves nothing to confirm with, so nothing is installed (the
+// attempted read is still charged).
+//
 // THE GATE. A problem is column-scaled only when the spread max_j d_j / min_j d_j of
 // the factors (over columns that carry data) is at least the threshold. Below it the
 // solve is the unscaled solve plus the rule's one Jacobian probe (`evals_values`).
@@ -59,6 +76,8 @@
 //     residuals re-measured on its own model at the returned point.
 //   * A kOptimal needs, beside the scaled test, the CALLER-unit feasibility
 //     <= feas_tol (sqp/sqp_solver.cpp, the convergence test).
+
+#include <optional>
 
 #include <hven/core/types.h>
 #include <hven/detail/model/absent_bound.h>
@@ -133,6 +152,27 @@ struct ColumnScaling {
 ///         included.
 ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &Ji,
                                      const ColumnScalingRule &rule);
+
+/// @brief The confirmation read's offset, relative to max(1, |x_j|): 0.1, IPOPT's
+///        `point_perturbation_radius` default (its equilibration-based scaling reads its
+///        Jacobians around x0 for the same reason). The banner's CONFIRMATION READ.
+inline constexpr double kColumnProbeRadius = 0.1;
+
+/// @brief The confirmation read's point: x_j + r max(1, |x_j|), or x_j - r max(1, |x_j|)
+///        when the upper bound is closer than that, then projected onto [lo, up] (a fixed
+///        variable stays put); a coordinate already outside its box (an unprojected start)
+///        is not projected. Deterministic. A step that would overflow is taken the other way.
+/// @return The point, or nullopt when some coordinate has no finite probe (both directions
+///         overflow); the confirmation then cannot be made and nothing is installed.
+/// @throws std::invalid_argument if the sizes differ or a coordinate of x is not finite.
+std::optional<Vec> column_probe_point(const Vec &x, const Vec &lo, const Vec &up,
+                                      double radius = kColumnProbeRadius);
+
+/// @brief The entrywise max of |a| and |b| over the union of their patterns; where one
+///        side is non-finite the other's value is taken (both non-finite: kept, and the
+///        rule skips it).
+/// @throws std::invalid_argument if the shapes differ.
+SpMatRM abs_max_merge(const SpMatRM &a, const SpMatRM &b);
 
 /// @brief The caller's model seen in the scaled variables x~ = x / d.
 ///

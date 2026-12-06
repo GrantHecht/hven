@@ -1,0 +1,105 @@
+--- src-br/src/sqp/sqp_solver.cpp	2026-12-05 07:36:33.000000000 -0500
++++ src-trace/src/sqp/sqp_solver.cpp	2026-12-05 10:03:37.018302520 -0500
+@@ -25,6 +25,9 @@
+ #include <cmath>
+ #include <cstddef>
+ #include <cstring>
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
+ #include <exception>
+ #include <limits>
+ #include <optional>
+@@ -890,7 +893,7 @@
+         }
+         // The normwise arm's unit: obj * d_j maps a caller-unit residual to this
+         // component, times SNOPT's (1 + ||lambda||inf).
+-        const double abs_unit = obj * d(j) * (1.0 + lambda_inf);
++        const double abs_unit = obj * d(j) * (std::getenv("HVEN_SG_STRICT") ? 1.0 : (1.0 + lambda_inf));
+         if (!std::isfinite(summands(j)) || !(abs_unit > 0.0)) {
+             out.measure = std::numeric_limits<double>::quiet_NaN();
+             out.worst = j;
+@@ -2055,6 +2058,8 @@
+ // convexity asserted under kLbfgsDamped (ruling C30 AMEND-6). A copy of `o.qp` under kExact.
+ QpOptions engine_qp_options(const SqpOptions &o) {
+     QpOptions q = o.qp;
++    if (const char *e = std::getenv("HVEN_QPTOL")) q.optimality_tol = std::atof(e);
++    if (const char *e = std::getenv("HVEN_QPPREG")) q.primal_regularization = std::atof(e);
+     if (o.hessian_mode == SqpHessianMode::kLbfgsDamped) {
+         q.hessian_known_convex = true;
+     }
+@@ -9055,6 +9060,74 @@
+     // optimality_tol (Oettli-Prager; detail::caller_stationarity_guard). It replaces the
+     // absolute ceiling (<= 1, IPOPT's `dual_inf_tol`), which passed the hs033 false point
+     // (exactly 1) and has no unit-free meaning. Unscaled solves never enter.
++    if (column_units_ != nullptr) {
++        if (const char *dp = std::getenv("HVEN_SCRATCH_DUMP")) {
++            if (FILE *fp = std::fopen(dp, "a")) {
++                const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
++                const Vec &dd = *column_units_;
++                const double laminf = caller_multiplier_inf_norm(st.lambda_e, st.lambda_i, st.solve_scaling);
++                const auto v = detail::caller_stationarity_guard(
++                    mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
++                    opts_.common.feasibility_tol, kkt_bound_tol_, objf, dd, laminf,
++                    opts_.common.optimality_tol);
++                const Index n = st.x.size();
++                Vec S = st.ev.grad.cwiseAbs();
++                for (Index i = 0; i < st.ev.Je.outerSize(); ++i)
++                    for (SpMatRM::InnerIterator it(st.ev.Je, i); it; ++it)
++                        S(it.col()) += std::abs(it.value() * st.lambda_e(i));
++                for (Index i = 0; i < st.ev.Ji.outerSize(); ++i)
++                    for (SpMatRM::InnerIterator it(st.ev.Ji, i); it; ++it)
++                        S(it.col()) += std::abs(it.value() * st.lambda_i(i));
++                const double tol = opts_.common.optimality_tol;
++                std::vector<std::pair<double, Index>> w;
++                int nfail_strict = 0;
++                for (Index j = 0; j < n; ++j) {
++                    const double act = detail::engine_activity_tolerance(kkt_bound_tol_.size() == n ? kkt_bound_tol_(j) : opts_.common.feasibility_tol, dd(j));
++                    const bool al = (st.x(j) - seam.lower()(j)) <= act, au = (seam.upper()(j) - st.x(j)) <= act;
++                    const double g = mj.kkt.grad_lag(j);
++                    const double sj = (al && au) ? 0.0 : al ? std::max(0.0, -g) : au ? std::max(0.0, g) : std::abs(g);
++                    const double u = objf * dd(j);
++                    const double thr = std::max(tol * u, std::max(tol, 0x1p-40) * S(j));
++                    if (sj > thr) ++nfail_strict;
++                    w.push_back({sj / thr, j});
++                }
++                std::sort(w.rbegin(), w.rend());
++                const auto lam_c_e = [&](Index i) { return st.solve_scaling.active && st.solve_scaling.eq_rows.size() == st.lambda_e.size() ? st.lambda_e(i) * st.solve_scaling.eq_rows(i) / objf : st.lambda_e(i); };
++                const auto lam_c_i = [&](Index i) { return st.solve_scaling.active && st.solve_scaling.ineq_rows.size() == st.lambda_i.size() ? st.lambda_i(i) * st.solve_scaling.ineq_rows(i) / objf : st.lambda_i(i); };
++                std::fprintf(fp, "{\"ev\":\"g\",\"iter\":%ld,\"conv\":%d,\"acc\":%d,\"measure\":%.6g,\"nfs\":%d,\"obj\":%.17g,\"tested\":%.6g,\"feas\":%.6g,\"comp\":%.6g,\"laminf\":%.6g,\"f\":%.17g,\"worst\":[",
++                             (long)iter, (int)mj.converged, (int)v.accepted, v.measure, nfail_strict, objf, mj.kkt.stationarity, mj.kkt.feasibility, mj.kkt.complementarity, laminf, mj.row.f / objf);
++                for (std::size_t k = 0; k < w.size() && k < 4; ++k) {
++                    const Index j = w[k].second;
++                    const double u = objf * dd(j);
++                    std::fprintf(fp, "%s{\"j\":%ld,\"ratio\":%.6g,\"d\":%.17g,\"x\":%.17g,\"lo\":%.6g,\"up\":%.6g,\"r\":%.17g,\"g\":%.17g,\"S\":%.6g,\"rows\":[", k ? "," : "", (long)j, w[k].first, dd(j), st.x(j) * dd(j), seam.lower()(j) * dd(j), seam.upper()(j) * dd(j), mj.kkt.grad_lag(j) / u, st.ev.grad(j) / u, S(j) / u);
++                    bool first = true;
++                    for (Index i = 0; i < st.ev.Je.outerSize(); ++i)
++                        for (SpMatRM::InnerIterator it(st.ev.Je, i); it; ++it)
++                            if (it.col() == j) { std::fprintf(fp, "%s[\"e\",%ld,%.17g,%.17g]", first ? "" : ",", (long)i, it.value() * st.lambda_e(i) / u, lam_c_e(i)); first = false; }
++                    for (Index i = 0; i < st.ev.Ji.outerSize(); ++i)
++                        for (SpMatRM::InnerIterator it(st.ev.Ji, i); it; ++it)
++                            if (it.col() == j) { std::fprintf(fp, "%s[\"i\",%ld,%.17g,%.17g]", first ? "" : ",", (long)i, it.value() * st.lambda_i(i) / u, lam_c_i(i)); first = false; }
++                    std::fprintf(fp, "]}");
++                }
++                std::fprintf(fp, "],\"es\":[");
++                for (Index j = 0; j < n; ++j) std::fprintf(fp, "%s%.6g", j ? "," : "", std::abs(mj.kkt.grad_lag(j)));
++                std::fprintf(fp, "],\"eS\":[");
++                for (Index j = 0; j < n; ++j) std::fprintf(fp, "%s%.6g", j ? "," : "", S(j));
++                std::fprintf(fp, "],\"dd\":[");
++                for (Index j = 0; j < n; ++j) std::fprintf(fp, "%s%.6g", j ? "," : "", dd(j));
++                std::fprintf(fp, "],\"ele\":[");
++                for (Index i = 0; i < st.lambda_e.size(); ++i) std::fprintf(fp, "%s%.6g", i ? "," : "", st.lambda_e(i));
++                std::fprintf(fp, "],\"x\":[");
++                for (Index j = 0; j < n; ++j) std::fprintf(fp, "%s%.17g", j ? "," : "", st.x(j) * dd(j));
++                std::fprintf(fp, "],\"le\":[");
++                for (Index i = 0; i < st.lambda_e.size(); ++i) std::fprintf(fp, "%s%.17g", i ? "," : "", lam_c_e(i));
++                std::fprintf(fp, "],\"li\":[");
++                for (Index i = 0; i < st.lambda_i.size(); ++i) std::fprintf(fp, "%s%.17g", i ? "," : "", lam_c_i(i));
++                std::fprintf(fp, "]}\n");
++                std::fclose(fp);
++            }
++        }
++    }
+     if (mj.converged && column_units_ != nullptr &&
+         !detail::caller_stationarity_guard(
+              mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),

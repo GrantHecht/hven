@@ -1,0 +1,14 @@
+box-lane: lane 1 acquired 2026-12-05T13:28:31-05:00
+BASE rc=0 [  PASSED  ] 81 tests.
+N6_uniform_weights rc=1 2 failed: StationarityPolish.TheWeightsShareAMisfitByEachComponentsOwnScale 
+N8_bound_active_in_ls rc=1 2 failed: StationarityPolish.ABoundActiveColumnIsNotFitted 
+N9_no_refinement rc=1 10 failed: StationarityPolish.AnInaccuratePriceIsReEstimatedAtTheSameX StationarityPolish.ABoundActiveColumnIsNotFitted StationarityPolish.RefinementReachesTheUnregularizedLeastSquares StationarityPolish.ASignInfeasibleInequalityPriceIsNoCandidate ScaledConvergenceGuard.ACallerUnitGradientAColumnFactorHidIsRefusedThenPolished 
+RESTORED_BUILD_OK
+ M include/hven/core/solver_counters.h
+ M include/hven/core/solver_status.h
+ M include/hven/detail/sqp/sqp_solver_impl.h
+ M src/core/enum_names.cpp
+ M src/solver/options_reference.cpp
+ M src/solver/result_message.cpp
+ M src/sqp/sqp_solver.cpp
+MUT_DONE

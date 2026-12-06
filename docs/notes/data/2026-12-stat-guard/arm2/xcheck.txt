@@ -1,0 +1,4 @@
+SAWPATH sqp-qn under arm 2 (final code): accepted x vs the default configuration accepted x, max_j |x_j - x*_j| / max(1, |x*_j|)
+sqp-qn: scaled-converged at majors [36]; status optimal at 36; refusals 0, polishes 1, adoptions 1; f 750.45894675954787; caller stationarity 94.318757000362538; x dev 2.02e-09
+sqp-qn x2: scaled-converged at majors [62]; status optimal at 62; refusals 0, polishes 1, adoptions 1; f 750.45894675971783; caller stationarity 15.952591134706736; x dev 3.41e-10
+sqp-qn x3: scaled-converged at majors [37]; status optimal at 37; refusals 0, polishes 1, adoptions 1; f 750.45894675901275; caller stationarity 1.3885010700113667; x dev 3.32e-11
