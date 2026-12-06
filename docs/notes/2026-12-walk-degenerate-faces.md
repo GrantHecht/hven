@@ -750,7 +750,11 @@ unconditional and both options off:
   one lane, MKL_NUM_THREADS = 1, 600 s per cell; `land/nlp/sweep-a`, `movers-a.txt`): base =
   `stat-guard/final/sweep-merged`, built at 9d2edd860, whose `git diff 9d2edd860 1b76fffac -- src
   include cmake CMakeLists.txt dep` is empty (the same solver code as m8 1b76fffac). Result:
-  **cells 547; bit-identical 547; movers 0; other-column changes 0.**
+  **cells 547; bit-identical 547; movers 0; other-column changes 0.** Repeated after m8 moved
+  (resto-mono, c78af6c22, merged at 051af99a5): the landed head a58f0d613 against resto-mono's own
+  merged-tree sweep (`resto-mono/review-fixes/sweep-merged`, built at 214d3b8f7, whose `git diff
+  214d3b8f7 c78af6c22 -- src include cmake CMakeLists.txt dep` is empty): `land/nlp/sweep-b`,
+  `movers-b.txt`: **547 bit-identical again.**
 - **Harness**: the m8 base runs (`runs/m8-*`) were made at 10a16aa4d + harness; `git diff
   10a16aa4d 1b76fffac -- src/qp include/hven/detail/qp include/hven/qp` is empty and every other
   change in src/include between them is SQP-side or a testing hook, so the walk is m8's. The landed
@@ -777,8 +781,13 @@ two false kInfeasible it was written for); on no QP of the default arm.
 
 With the defaults off the existing suite passes except where a pin names the new fields or the
 rounding check moved a default-path answer; nothing else moved (the first full Release run at the
-gated code: 4 of 4572 failed, the three options-dump pins and the SAWPATH premise below; the full
-Release and Debug runs at the landed head are in the PR). Declared:
+gated code: 4 of 4572 failed, the three options-dump pins and the SAWPATH premise below). At the
+landed head a58f0d613 (m8 c78af6c22 merged): full ctest Release 4582 / 4582 and Debug 4582 / 4582
+passed (`--timeout 3000`). Two route pins of the new fixtures are narrowed by measurement: MESH's
+verified-probe route is Release's (a Debug build rounds the face differently and ends
+kNumericalError with an unadopted fallback), and BRITGAS m47's default-path route off the reference
+build is recorded, not pinned (macOS/Accelerate CI: kOptimal at a point 1.0e-4 off stationarity,
+UNOBSERVED whether the rounding check fired there). Declared:
 - options-dump pins: `tests/solver/fixtures/options_dump/sqp_{default,perturbed}.txt` and
   `support/options_perturbed.h` gain `qp.converged_refinement` / `qp.strict_row_certificate`;
   `docs/options-reference.md` regenerated; `sizeof(QpOptions)` 88 -> 96 and `sizeof(SqpOptions)` 776
