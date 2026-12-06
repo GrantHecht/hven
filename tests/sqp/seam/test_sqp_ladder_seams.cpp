@@ -1919,6 +1919,76 @@ SqpResult linear_row_hand_back(int capture_limit) {
 }
 } // namespace
 
+// resto-mono I1 -- THE NO-WORSE EXIT. One variable, two rows that a single x cannot both meet:
+//
+//     cE_1 = 3 x,   cE_2 = 9.95 + 10/3 - x,   x0 = 10/3,  so cE(x0) = (10, 9.95), inf-norm 10.
+//
+// The linearization is inconsistent, so the main QP goes elastic; the seam's off-row rungs
+// exhaust the ladder and restoration is requested. The phase minimizes the l1 sum, which falls at
+// rate 2 as x falls -- while cE_2 RISES at rate 1, so every phase step lowers l1 and raises the
+// inf-norm the convergence test reads. The budget stops the phase mid-way (kIterationLimit, no
+// verdict): its point is worse than the entry in that measure, so the entry point is reported.
+class TwoRowsOneVariableModel final : public NlpModel {
+  public:
+    Index n() const override { return 1; }
+    Index me() const override { return 2; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 0.5 * x(0) * x(0); }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, x(0)); }
+    Vec eval_ce(const Vec &x) const override {
+        Vec c(2);
+        c << 3.0 * x(0), 9.95 + 10.0 / 3.0 - x(0);
+        return c;
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = obj_scale;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM j(2, 1);
+        j.insert(0, 0) = 3.0;
+        j.insert(1, 0) = -1.0;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override {
+        static const Vec l = Vec::Constant(1, -100.0);
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u = Vec::Constant(1, 100.0);
+        return u;
+    }
+    Vec start_point() const override { return Vec::Constant(1, 10.0 / 3.0); }
+};
+
+TEST(Rf1RestorationSeam, I1AFailedRestorationReportsNoWorseAPointThanItsEntry) {
+    const SeamReset guard;
+    Seam::off_rows_rungs = 1000; // the main loop's elastic ladder ends unusable
+    TwoRowsOneVariableModel model;
+    SqpOptions o = quiet();
+    o.advanced.equality_basis = false; // both rows in the phase (no E1-R)
+    o.common.max_iterations = 4;       // the budget ends the phase mid-way
+    o.trust_region_initial = 1.0;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    // The premise: one restoration, stopped by the budget, whose point lowered l1 and raised the
+    // inf-norm above the entry's 10.
+    ASSERT_EQ(sol.counters.restoration_entries, 1);
+    ASSERT_GE(sol.counters.restoration_iters, 1);
+    ASSERT_LT(sol.counters.restoration_h_out, sol.counters.restoration_h_in);
+    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    EXPECT_NE(sol.status, SolveStatus::kInfeasible);
+    EXPECT_FALSE(sol.infeasibility_certified);
+    // The exit reports the entry point, not the worse one.
+    EXPECT_DOUBLE_EQ(sol.x(0), 10.0 / 3.0);
+    EXPECT_LE(std::max(std::abs(model.eval_ce(sol.x)(0)), std::abs(model.eval_ce(sol.x)(1))),
+              10.0 + 1e-12);
+}
+
 TEST(Rf1RestorationSeam, ThePhaseHandsBackItsBestPointNotItsLast) {
     const SqpResult free_run = linear_row_hand_back(0);
     ASSERT_EQ(free_run.counters.restoration_entries, 1);
