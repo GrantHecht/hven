@@ -66,26 +66,102 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
 } // namespace
 
 QpSolution QpEngine::solve(const QpProblem &qp) const {
-    return tally_reuses([&] { return run(qp, nullptr, false, QpSolveOverrides{}); });
+    return tally_reuses([&] { return run_with_fallback(qp, nullptr, false, QpSolveOverrides{}); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed) const {
-    return tally_reuses([&] { return run(qp, &seed, true, QpSolveOverrides{}); });
+    return tally_reuses([&] { return run_with_fallback(qp, &seed, true, QpSolveOverrides{}); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolveOverrides &overrides) const {
-    return tally_reuses([&] { return run(qp, nullptr, false, overrides); });
+    return tally_reuses([&] { return run_with_fallback(qp, nullptr, false, overrides); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
                            const QpSolveOverrides &overrides) const {
-    return tally_reuses([&] { return run(qp, &seed, true, overrides); });
+    return tally_reuses([&] { return run_with_fallback(qp, &seed, true, overrides); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
                            const QpSolveOverrides &overrides,
                            const std::shared_ptr<const HotState> &hot) const {
-    return tally_reuses([&] { return run(qp, &seed, true, overrides, hot); });
+    return tally_reuses([&] { return run_with_fallback(qp, &seed, true, overrides, hot); });
+}
+
+QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *seed, bool warm,
+                                       const QpSolveOverrides &overrides,
+                                       const std::shared_ptr<const HotState> &hot) const {
+    QpSolution s = run(qp, seed, warm, overrides, hot);
+    // THE ONE-STEP FALLBACK (walk_engine.h, Degeneracy; walk-degen). Under EXACT FACE
+    // STEPS the walk has no motion toward a min-violation point: an iterate off rows it cannot
+    // meet stays where the exact steps block -- a dead end there may carry no certificate, a
+    // crawl there runs to the minor cap.
+    // The one-step refinement's regularized compromise IS such a motion (an implicit
+    // least-squares phase 1), and it is what reached the infeasibility verdicts of the walk
+    // before walk-degen (and solved the infeasible-start QPs exact steps leave at a crawl). The
+    // same walk is the answer to THE ASCENT REFUSAL (a converged step on an indefinite face that
+    // ascends with no verified direction to ride; section 4c). So such a solve is redone once
+    // from the same seed on that walk, and its answer is ADOPTED
+    // ONLY IF IT IS A VERDICT -- kInfeasible (a verified Farkas certificate) or kOptimal (the
+    // same terminal certificate, the strict row certificate included) -- else the first answer
+    // stands. Both solves' work is charged. Bounded: the fallback walk never falls back.
+    // THE TRIGGER: a failed exit (kNumericalError, kIterationLimit) whose final iterate is OFF
+    // ITS ROWS -- some equality or inequality row violated beyond the infeasibility margin
+    // (kInfeasibilityMarginFactor x feasibility_tol) at the walk's own row scale -- or that ended
+    // at THE ASCENT REFUSAL.
+    const auto off_rows = [&](const Vec &x) {
+        if (x.size() != qp.n() || !x.allFinite()) {
+            return false;
+        }
+        const double xmag = x.lpNorm<Eigen::Infinity>();
+        const double tol = detail::kInfeasibilityMarginFactor * opts_.feasibility_tol;
+        const auto beyond = [&](double viol, double b, double a1) {
+            return viol > tol * std::max({1.0, std::abs(b), a1 * xmag});
+        };
+        if (qp.me() > 0) {
+            const Vec r = qp.Ae * x - qp.be;
+            for (Index j = 0; j < qp.me(); ++j) {
+                if (beyond(std::abs(r(j)), qp.be(j), qp.Ae.row(j).cwiseAbs().sum())) {
+                    return true;
+                }
+            }
+        }
+        if (qp.mi() > 0) {
+            const Vec r = qp.Ai * x - qp.bi;
+            for (Index j = 0; j < qp.mi(); ++j) {
+                if (beyond(std::max(0.0, r(j)), qp.bi(j), qp.Ai.row(j).cwiseAbs().sum())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    if ((s.status != QpStatus::kNumericalError && s.status != QpStatus::kIterationLimit) ||
+        !opts_.converged_refinement ||
+        (s.counters.ascent_refusals == 0 && !off_rows(s.x))) {
+        return s;
+    }
+    QpOptions fo = opts_;
+    fo.converged_refinement = false;
+    const QpEngine fallback(fo, threads_, dense_policy_);
+    QpSolution f = fallback.run(qp, seed, warm, overrides, nullptr);
+    const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal;
+    QpSolution &kept = adopt ? f : s;
+    const QpCounters &spent = adopt ? s.counters : f.counters;
+    kept.counters.minor_iters += spent.minor_iters;
+    kept.counters.factorizations += spent.factorizations;
+    kept.counters.dense_factorizations += spent.dense_factorizations;
+    kept.counters.schur_updates += spent.schur_updates;
+    kept.counters.symbolic_analyses += spent.symbolic_analyses;
+    kept.counters.eqp_refine_steps += spent.eqp_refine_steps;
+    kept.counters.border_refine_steps += spent.border_refine_steps;
+    ++kept.counters.one_step_fallbacks;
+    if (adopt) {
+        ++kept.counters.one_step_fallback_verdicts;
+        kept.counters.dead_end_uncertified_violations += s.counters.dead_end_uncertified_violations;
+        kept.counters.ascent_refusals += s.counters.ascent_refusals;
+    }
+    return std::move(kept);
 }
 
 std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
@@ -1861,9 +1937,35 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         }
                     }
                     probe.refresh(ws);
-                    if (!convex_overruled && probe_zero_multiplier_drops(
-                                                 qp, x, shift, lambda_i, z, ws, kkt, face, *border_,
-                                                 counters, probe, last_drop, eff_opts)) {
+                    // THE VERIFIED PROBE (walk-degen; section 4b): under EXACT FACE STEPS a
+                    // probe drop is made real only on a VERIFIED direction of negative curvature
+                    // of the reduced face (the saddle exit's own search).
+                    // VERIFIED means USABLE: the saddle exit's direction, oriented as the exit
+                    // orients it (orient_saddle_direction: empty when the ride would only
+                    // re-enter the probed member at zero length, which undoes the drop).
+                    const std::function<bool(const WorkingSet &, const DropRecord &)>
+                        probe_verify = [&](const WorkingSet &reduced, const DropRecord &probed) {
+                            if (!saddle_kkt) {
+                                saddle_kkt =
+                                    std::make_unique<detail::KktFactor>(threads_, dense_policy_);
+                            }
+                            detail::DepFactorView probe_view;
+                            Vec d = saddle_direction(qp, reduced, x, *saddle_kkt, saddle_face,
+                                                     counters, eff_opts, curvature_tol,
+                                                     probe_view);
+                            if (d.size() > 0) {
+                                d = orient_saddle_direction(qp, reduced, x, Aix, std::move(d),
+                                                            &probed, probe, seen, step_tol);
+                            }
+                            return d.size() > 0;
+                        };
+                    if (!convex_overruled &&
+                        probe_zero_multiplier_drops(
+                            qp, x, shift, lambda_i, z, ws, kkt, face, *border_, counters, probe,
+                            last_drop, eff_opts,
+                            eff_opts.converged_refinement && eff_opts.independent_working_set
+                                ? &probe_verify
+                                : nullptr)) {
                         if (eff_opts.independent_working_set) {
                             pt_release(seen, last_drop.is_ineq, last_drop.idx);
                         }
@@ -2355,6 +2457,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // left to the ordinary add. THE REGULARIZATION FOOTPRINT (section 4c): a p that holds its
         // pins but leaves working rows by the dual_mu footprint.
         Vec footprint_ride_dir; // non-empty: the footprint ride's direction (-p)
+        Vec ascent_saddle_dir;  // non-empty: THE ASCENT SADDLE RIDE's direction (walk-degen)
+        bool ascent_refused = false; // THE ASCENT REFUSAL (walk-degen)
         if (eff_opts.independent_working_set && !ride_blocked) {
             const Vec gx = qp.H.selfadjointView<Eigen::Upper>() * x + qp.g;
             const double slope = gx.dot(p);
@@ -2442,6 +2546,44 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             walk_obs.record().ascent_footprint =
                                 detail::testing::QpWalkFootprint::kDeclined;
 #endif
+                            // THE ASCENT SADDLE RIDE (walk-degen; section 4c): under EXACT FACE
+                            // STEPS the ordinary step along p is never taken as the verified
+                            // ascent it is on this kWrong face (s > 0, p'Hp < 0) when the face
+                            // carries a VERIFIED direction of negative curvature: that direction
+                            // (the saddle exit's search, its descent sign) is ridden instead.
+                            // The footprint branch exists for the one-step refinement's dual_mu
+                            // footprint; a converged step that still leaves its rows is the
+                            // indefinite face's own ill-conditioning, which no rung removes, and
+                            // the ordinary step then cycles (BRITGAS: an exact 7-pass cycle to the
+                            // minor cap). None found: the ordinary step stands, as before.
+                            if (eff_opts.converged_refinement) {
+                                if (!saddle_kkt) {
+                                    saddle_kkt = std::make_unique<detail::KktFactor>(threads_,
+                                                                                     dense_policy_);
+                                }
+                                detail::DepFactorView asc_view;
+                                Vec d = saddle_direction(qp, ws, x, *saddle_kkt, saddle_face,
+                                                         counters, eff_opts, curvature_tol,
+                                                         asc_view);
+                                if (d.size() > 0) {
+                                    d = orient_saddle_direction(
+                                        qp, ws, x, Aix, std::move(d),
+                                        dropped.active ? &dropped : nullptr, probe, seen,
+                                        step_tol);
+                                }
+                                if (d.size() > 0) {
+                                    ++counters.ascent_saddle_rides;
+                                    ascent_saddle_dir = std::move(d);
+                                    guard = true;
+                                } else {
+                                    // THE ASCENT REFUSAL: no ride, and the ordinary step is a
+                                    // verified ascent on an indefinite face. A walk that ascends
+                                    // can only come back (BRITGAS: an exact 7-pass cycle, to the
+                                    // minor cap); the solve ends here, kNumericalError, and THE
+                                    // ONE-STEP FALLBACK answers it (run_with_fallback).
+                                    ascent_refused = true;
+                                }
+                            }
                         }
                     } else if (const detail::FootprintSlope along_p = detail::footprint_merit_slope(
                                    qp, ws,
@@ -2472,7 +2614,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #endif
                 const RideOutcome ao =
                     ride_direction(counters, seen, qp,
-                                   footprint_ride_dir.size() > 0 ? footprint_ride_dir : Vec(-p),
+                                   footprint_ride_dir.size() > 0
+                                       ? footprint_ride_dir
+                                       : (ascent_saddle_dir.size() > 0 ? ascent_saddle_dir
+                                                                       : Vec(-p)),
                                    Aix, ws, x, &pass_view, eff_opts, ride);
                 if (ao == RideOutcome::kStepped) {
                     degenerate_run = 0;
@@ -2511,6 +2656,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 // kDeclined (a testing arm only): the ordinary step.
             }
+        }
+        if (ascent_refused) {
+            ++counters.ascent_refusals;
+            status = QpStatus::kNumericalError;
+#ifdef HVEN_TESTING
+            walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
+#endif
+            break;
         }
 
         BlockKind kind = BlockKind::kNone;
@@ -3047,6 +3200,27 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 pt_clear(seen);
                 continue;
             }
+            // THE DEAD-END ROW CERTIFICATE (walk_engine.h, Degeneracy; walk-degen): a dead end
+            // that would end kNumericalError on an iterate whose rows carry a structural
+            // violation gets the terminal classification's own row-half certificate, verified on
+            // the QP's data (a proof wherever it is read). Under EXACT FACE STEPS an inconsistent
+            // working face is met here -- its exact step leaves the box and the blocker is
+            // dependent -- rather than at the terminal classification of the regularized
+            // compromise point. Uncertified, the dead end is counted for THE INFEASIBILITY
+            // FALLBACK (QpEngine::solve_with_fallback).
+            bool dead_end_certified = false;
+            if (add_exit == AddExit::kTerminate || add_exit == AddExit::kRejected ||
+                add_exit == AddExit::kToleranced) {
+                if (worst_structural_violation(qp, x, Aix, ai_row_norm1, lambda_i, ae_row_norm1,
+                                               lambda_e, eff_opts) > 0.0) {
+                    dead_end_certified = verify_terminal_farkas(qp, ws, x, ai_row_norm1,
+                                                                ae_row_norm1, pass_view, counters,
+                                                                eff_opts);
+                    if (!dead_end_certified) {
+                        ++counters.dead_end_uncertified_violations;
+                    }
+                }
+            }
             if (add_exit != AddExit::kNone) {
                 // The iterate the walk stands on: no step past the blocker.
                 if (add_exit == AddExit::kInfeasible) {
@@ -3061,6 +3235,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     ++(add_exit == AddExit::kRejected ? counters.dep_certificate_rejections
                                                       : counters.dep_blocker_terminations);
                     status = QpStatus::kNumericalError;
+                }
+                if (dead_end_certified) {
+                    ++counters.dead_end_farkas_certificates;
+                    status = QpStatus::kInfeasible;
+                    farkas = QpFarkasCertificate{}; // blocker-shaped; this one is not (as terminal)
                 }
 #ifdef HVEN_TESTING
                 walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
@@ -4658,7 +4837,10 @@ bool QpEngine::probe_zero_multiplier_drops(const QpProblem &qp, const Vec &x_k, 
                                            detail::KktFactor &kkt, EliminatedFace &face,
                                            BorderState &border, QpCounters &counters,
                                            ProbeState &probe, DropRecord &dropped,
-                                           const QpOptions &opts) const {
+                                           const QpOptions &opts,
+                                           const std::function<bool(const WorkingSet &,
+                                                                    const DropRecord &)> *verify)
+    const {
     struct Candidate {
         bool is_ineq = false;
         Index idx = -1;
@@ -4713,7 +4895,20 @@ bool QpEngine::probe_zero_multiplier_drops(const QpProblem &qp, const Vec &x_k, 
 
         const detail::InertiaVerdict verdict =
             probe_inertia(qp, ws, x_k, kkt, face, border, counters, opts);
-        if (verdict == detail::InertiaVerdict::kWrong) {
+        // THE VERIFIED PROBE (walk-degen): a kWrong with no verified direction of negative
+        // curvature on the reduced face is restored as a kOk is.
+        bool unverified = false;
+        DropRecord probed;
+        probed.active = true;
+        probed.is_ineq = c.is_ineq;
+        probed.idx = c.idx;
+        probed.from = held;
+        if (verdict == detail::InertiaVerdict::kWrong && verify != nullptr &&
+            !(*verify)(ws, probed)) {
+            unverified = true;
+            ++counters.probe_unverified_restores;
+        }
+        if (verdict == detail::InertiaVerdict::kWrong && !unverified) {
 #ifdef HVEN_TESTING
             // The seam's per-minor record of the OTHER drop route -- the one
             // QpCounters::ws_drops merges with the Dantzig rule's.

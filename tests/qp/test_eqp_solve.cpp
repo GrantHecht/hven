@@ -299,7 +299,8 @@ TEST(EqpConvergedRefinement, TheLoopKeepsOnlyStrictlyDecreasingSteps) {
         Vec y = Vec::Zero(1);
         Vec res = residual_of(y);
         const Index kept = refine_until_converged(
-            y, res, 1e-3, 10, [](const Vec &r) { return Vec(0.5 * r); }, residual_of);
+            y, res, 1e-3, 10, [](const Vec &r) { return Vec(0.5 * r); }, residual_of,
+            /*rate_rule=*/false);
         EXPECT_EQ(kept, 10); // 1/2^10 < 1e-3 is reached at the tenth step
         EXPECT_NEAR(res(0), std::ldexp(1.0, -10), 0.0);
     }
@@ -307,7 +308,8 @@ TEST(EqpConvergedRefinement, TheLoopKeepsOnlyStrictlyDecreasingSteps) {
         Vec y = Vec::Zero(1);
         Vec res = residual_of(y);
         const Index kept = refine_until_converged(
-            y, res, 1e-3, 10, [](const Vec &r) { return Vec(3.0 * r); }, residual_of);
+            y, res, 1e-3, 10, [](const Vec &r) { return Vec(3.0 * r); }, residual_of,
+            /*rate_rule=*/false);
         EXPECT_EQ(kept, 0);
         EXPECT_EQ(y(0), 0.0);
         EXPECT_EQ(res(0), 1.0);
@@ -317,7 +319,7 @@ TEST(EqpConvergedRefinement, TheLoopKeepsOnlyStrictlyDecreasingSteps) {
         Vec res = residual_of(y);
         const Index kept = refine_until_converged(
             y, res, 1e-3, 10, [](const Vec &r) { return Vec::Constant(r.size(), std::nan("")); },
-            residual_of);
+            residual_of, /*rate_rule=*/false);
         EXPECT_EQ(kept, 0);
         EXPECT_EQ(y(0), 0.0);
         EXPECT_EQ(res(0), 1.0);
@@ -328,10 +330,55 @@ TEST(EqpConvergedRefinement, TheLoopKeepsOnlyStrictlyDecreasingSteps) {
         int calls = 0;
         const Index kept = refine_until_converged(
             y, res, 1e-3, 10,
-            [&calls](const Vec &r) { return Vec((calls++ == 0 ? 0.5 : 3.0) * r); }, residual_of);
+            [&calls](const Vec &r) { return Vec((calls++ == 0 ? 0.5 : 3.0) * r); }, residual_of,
+            /*rate_rule=*/false);
         EXPECT_EQ(kept, 1);
         EXPECT_EQ(y(0), 0.5);
         EXPECT_EQ(res(0), 0.5);
         EXPECT_EQ(calls, 2);
+    }
+}
+
+// THE RATE RULE (walk-degen round 2, kConvergedRefineContraction = 0.5): with it on, the loop goes
+// on only while each kept step at least halves the residual. A solve contracting by 1/2 exactly
+// (the boundary: <= is a halving) runs to the floor as without the rule; one contracting by 3/4
+// keeps its first step, which lowers the residual, and stops there; a halving step then a 3/4
+// one keeps both and stops.
+TEST(EqpConvergedRefinement, TheRateRuleStopsAfterTheFirstStepThatDoesNotHalve) {
+    const auto residual_of = [](const Vec &y) { return Vec::Constant(1, 1.0 - y(0)); };
+    {
+        Vec y = Vec::Zero(1);
+        Vec res = residual_of(y);
+        const Index kept = refine_until_converged(
+            y, res, 1e-3, 10, [](const Vec &r) { return Vec(0.5 * r); }, residual_of,
+            /*rate_rule=*/true);
+        EXPECT_EQ(kept, 10);
+    }
+    {
+        Vec y = Vec::Zero(1);
+        Vec res = residual_of(y);
+        int calls = 0;
+        const Index kept = refine_until_converged(
+            y, res, 1e-3, 10,
+            [&calls](const Vec &r) {
+                ++calls;
+                return Vec(0.25 * r);
+            },
+            residual_of, /*rate_rule=*/true);
+        EXPECT_EQ(kept, 1);
+        EXPECT_EQ(calls, 1);
+        EXPECT_EQ(res(0), 0.75);
+    }
+    {
+        Vec y = Vec::Zero(1);
+        Vec res = residual_of(y);
+        int calls = 0;
+        const Index kept = refine_until_converged(
+            y, res, 1e-3, 10,
+            [&calls](const Vec &r) { return Vec((calls++ == 0 ? 0.5 : 0.25) * r); }, residual_of,
+            /*rate_rule=*/true);
+        EXPECT_EQ(kept, 2);
+        EXPECT_EQ(calls, 2);
+        EXPECT_EQ(res(0), 0.375);
     }
 }

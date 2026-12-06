@@ -869,6 +869,33 @@
 // could not see. And a contract still past 1x once the gray returns are spent refuses the
 // certificate (kNumericalError, optimal_row_gray_exits) instead of certifying gray. Neither adds
 // a loop: the reading feeds the existing bounded gray return; the refusal is an exit.
+// What exact face steps remove, and what answers it instead (walk-degen round 2):
+// - THE DEAD-END ROW CERTIFICATE. The one-step answer on an INCONSISTENT working face is the
+//   regularized compromise point, which the terminal classification read and certified
+//   infeasible; the exact step leaves the box instead and its blocker is dependent, so the walk
+//   meets the contradiction at the add site. A dead end that would end kNumericalError on an
+//   iterate with a structural row violation reads verify_terminal_farkas there (a proof on the
+//   QP's data, any iterate): kInfeasible, dead_end_farkas_certificates. Uncertified:
+//   dead_end_uncertified_violations. An exit.
+// - THE ONE-STEP FALLBACK (QpEngine::run_with_fallback). The walk has no phase 1; the one-step
+//   refinement's compromise is an implicit least-squares one. A converged solve that ends
+//   kNumericalError or kIterationLimit with its final iterate OFF ITS ROWS (a row past
+//   kInfeasibilityMarginFactor x feasibility_tol at the walk's row scale), or at THE ASCENT
+//   REFUSAL (4c), is redone
+//   ONCE from the same seed with converged_refinement off, and that answer is adopted only if it
+//   is kOptimal or kInfeasible (one_step_fallbacks, one_step_fallback_verdicts; both solves'
+//   minors, factorizations and refinement steps charged). The fallback never falls back.
+// - THE VERIFIED PROBE (4b). After a zero-multiplier probe drop the exact step is zero (the
+//   dropped multiplier was zero), so no ride is armed and the face's kWrong ends at the saddle
+//   exit; the one-step residual used to arm THE DECLINED RIDE, which undid the drop. Under exact
+//   steps a probe's kWrong is kept only with a usable negative-curvature direction (the saddle
+//   exit's search, oriented as the exit orients it); else the member is restored as on kOk
+//   (probe_unverified_restores).
+// - THE ASCENT SADDLE RIDE / THE ASCENT REFUSAL (4c). On a kWrong face whose step is a verified
+//   ascent but leaves its rows (where the footprint branch declines), the face's verified
+//   negative-curvature direction is ridden instead (ascent_saddle_rides); with none, the ascent
+//   is not taken and the solve ends kNumericalError (ascent_refusals; a fallback trigger).
+//   MEASURED: BRITGAS repeated an exact 7-pass ascent cycle to its minor cap.
 //
 // THE DEAD-END RANK REPAIR (M7 W2 RDV; ws_independence.h, rank_repair). Where the add-site rule
 // would END the solve -- no admissible member and no verified certificate (kRejected) or no
@@ -919,6 +946,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -2509,6 +2537,11 @@ class QpEngine {
     QpSolution run(const QpProblem &qp_in, const QpSolution *seed, bool warm,
                    const QpSolveOverrides &overrides,
                    const std::shared_ptr<const HotState> &hot = nullptr) const;
+    // run(), then THE ONE-STEP FALLBACK (walk-degen; walk_engine.cpp): every public solve
+    // goes through here.
+    QpSolution run_with_fallback(const QpProblem &qp, const QpSolution *seed, bool warm,
+                                 const QpSolveOverrides &overrides,
+                                 const std::shared_ptr<const HotState> &hot = nullptr) const;
 
     // Step 1a: the START CENTER -- the clamped seed primal, plus kFixed
     // detection. NO seeded bound-state hint is materialized here; that is
@@ -3061,11 +3094,17 @@ class QpEngine {
     // algebra runs.
     // CURVATURE SOURCE: the subproblem Hessian -- the exact model Hessian, or a caller-asserted
     // convex B, in which case this certifies B, not the NLP.
+    // `verify` (non-null under QpOptions::converged_refinement, walk-degen): a kWrong is kept
+    // only if it returns true for the reduced set -- a VERIFIED direction of negative curvature
+    // (the saddle exit's search); otherwise the member is restored as on kOk and counted
+    // (probe_unverified_restores).
     bool probe_zero_multiplier_drops(const QpProblem &qp, const Vec &x_k, const Vec &shift,
                                      const Vec &lambda_i, const Vec &z, WorkingSet &ws,
                                      detail::KktFactor &kkt, EliminatedFace &face,
                                      BorderState &border, QpCounters &counters, ProbeState &probe,
-                                     DropRecord &dropped, const QpOptions &opts) const;
+                                     DropRecord &dropped, const QpOptions &opts,
+                                     const std::function<bool(const WorkingSet &,
+                                                              const DropRecord &)> *verify) const;
 
     // H's diagonal, gathered once (qp.H stores the upper triangle, so the
     // diagonal entries are the ones with col == row).

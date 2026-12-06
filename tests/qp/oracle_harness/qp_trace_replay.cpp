@@ -7,7 +7,7 @@
 // QpCounters field, and one TSV line per minor iteration. Nothing here classifies or decides.
 //
 // usage: hven_qp_trace_replay DUMP ARM
-//   ARM: base | rk | db | rb | eb | pt   (as in qp_oracle_replay)
+//   ARM: base | rk | db | rb | eb | pt | off | cr | src   (as in qp_oracle_replay)
 
 #include <cmath>
 #include <cstdio>
@@ -147,6 +147,13 @@ void print_counters(const hven::QpCounters &c) {
     HVEN_QPT_PUT(dense_solve_residual_refusals)
     HVEN_QPT_PUT(dense_factorizations)
     HVEN_QPT_PUT(optimal_row_gray_exits)
+    HVEN_QPT_PUT(dead_end_farkas_certificates)
+    HVEN_QPT_PUT(dead_end_uncertified_violations)
+    HVEN_QPT_PUT(one_step_fallbacks)
+    HVEN_QPT_PUT(one_step_fallback_verdicts)
+    HVEN_QPT_PUT(probe_unverified_restores)
+    HVEN_QPT_PUT(ascent_saddle_rides)
+    HVEN_QPT_PUT(ascent_refusals)
     HVEN_QPT_PUT(sparse_scaled_retakes)
     HVEN_QPT_PUT(sparse_matched_retakes)
     HVEN_QPT_PUT(sparse_retake_refusals)
@@ -177,11 +184,11 @@ void print_records() {
                 "capped dmult dtol ws_in ws_out sig_out obj_in x_inf active_res stat_free "
                 "stat_scale dual_mu pdelta inertia a_dot_p dep_rows dep_screen dep_res dep_verdict "
                 "exch_idx exch_coef b1_examined b1_passed b1_pass_viol b1_rank_rows b1_rank "
-                "shift_adds facts eqp_path rel_idx p_rel\n");
+                "shift_adds facts eqp_path rel_idx p_rel refine slope php in_face asc_ride asc_fp\n");
     for (const QpWalkMinorRecord &r : QpWalkObserver::records) {
         std::printf("T %ld %d %d %ld %d %d %.3e %.3e %.3e %d %d %.3e %ld %d %.3e %.3e %ld %ld %016llx "
                     "%.12e %.3e %.3e %.3e %.3e %.3e %.3e %d %.3e %ld %d %.3e %d %ld %.3e %ld %ld "
-                    "%.3e %ld %ld %ld %ld %d %ld %.3e\n",
+                    "%.3e %ld %ld %ld %ld %d %ld %.3e %ld %.3e %.3e %d %d %d\n",
                     static_cast<long>(r.minor), static_cast<int>(r.action),
                     static_cast<int>(r.block), static_cast<long>(r.block_index),
                     side_code(r.block_side), static_cast<int>(r.drop_route), r.alpha, r.p_inf,
@@ -198,7 +205,9 @@ void print_records() {
                     r.add_b1_passed_violation, static_cast<long>(r.add_b1_rank_rows),
                     static_cast<long>(r.add_b1_rank), static_cast<long>(r.shift_adds),
                     static_cast<long>(r.pass_factorizations), static_cast<int>(r.eqp_path),
-                    static_cast<long>(r.released_index), r.p_released);
+                    static_cast<long>(r.released_index), r.p_released,
+                    static_cast<long>(r.eqp_call_refine_steps), r.step_slope, r.step_php,
+                    r.step_in_face, r.ascent_ride ? 1 : 0, static_cast<int>(r.ascent_footprint));
     }
 }
 
@@ -234,6 +243,10 @@ int main(int argc, char **argv) {
     } else if (arm == "off") {
         opts.converged_refinement = false;
         opts.strict_row_certificate = false;
+    } else if (arm == "cr") {
+        opts.strict_row_certificate = false;
+    } else if (arm == "src") {
+        opts.converged_refinement = false;
     } else if (arm != "base") {
         std::fprintf(stderr, "qp_trace_replay: unknown arm %s\n", arm.c_str());
         return 2;

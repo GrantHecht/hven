@@ -337,7 +337,7 @@ inline Vec refine_bordered_solve_iterated(
         Vec res = residual_of(best);
         steps += refine_until_converged(
             best, res, floor, detail::kMaxBorderRefineSteps - 1,
-            [&](const Vec &r) { return schur.solve(r); }, residual_of);
+            [&](const Vec &r) { return schur.solve(r); }, residual_of, opts.converged_refinement);
         if (steps_out != nullptr) {
             *steps_out = steps;
         }

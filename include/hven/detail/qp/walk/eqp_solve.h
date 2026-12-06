@@ -137,7 +137,8 @@
 // after the mandatory mu-free step, further mu-free steps against the SAME
 // proximal target (mu backed out, delta kept) are taken, each kept only if it
 // STRICTLY reduces the residual's inf-norm, until that residual is at
-// kBorderRefineRelFloor * max(1, ||rhs||inf) or kMaxBorderRefineSteps steps in
+// kBorderRefineRelFloor * max(1, ||rhs||inf), a step fails to halve it (THE RATE RULE,
+// kConvergedRefineContraction; walk-degen round 2), or kMaxBorderRefineSteps steps in
 // all. It replaces the accuracy stop here and the footprint / STEP RESOLVED /
 // accuracy loop on the bordered path; dual_mu = 0 and a dense shifted factor keep
 // the model step. No state outlives the solve and no factorization is added.
@@ -152,9 +153,11 @@
 // refresh re-admits it -- the release -> re-admission cycle (PF-1b). Converging
 // puts the iterate on the row before it is released. MEASURED (P-1a deciders,
 // p1a-diag 51b392194): contraction 0.74 per step on PF1's cycle face. Global
-// (every solve) convergence was measured and REJECTED -- it removes the
-// zero-centred stabilization a degenerate NLP needs (ALLINITC) -- so it is
-// armed only where the walk has evidence the footprint is cycling.
+// (every solve) convergence was measured at NLP level in M8 QPC and rejected for
+// ALLINITC; walk-degen measured it at QP level against independent oracles and it is
+// now the default (QpOptions::converged_refinement, EXACT FACE STEPS, walk_engine.h),
+// with THE RATE RULE bounding its cost. With that option off it is armed only where
+// the walk has evidence the footprint is cycling, as before.
 //
 // --- THE EQP-SITE RESIDUAL CHECK (M7 W2 E4, ruling E4-4) ---
 //
@@ -330,13 +333,29 @@ constexpr double kAccuracyContraction = 0.1;
 // mandatory mu-free step. kModel is the rule every solve took before M8 QPC.
 enum class EqpRefinement : unsigned char { kModel, kConverged };
 
+// THE CONVERGED REFINEMENT's rate rule (walk-degen round 2): the loop goes on only while each
+// step at least HALVES the residual. A step that lowers it by less is kept and ends the loop:
+// the refinement has reached what this factor resolves -- the rounding floor of the solve, or a
+// direction whose contraction mu / (mu + s_i) is too slow to finish within the budget -- and
+// further steps buy nothing the face can read. Prior art: Arioli, Demmel & Duff (1989, SIAM J.
+// Matrix Anal. Appl. 10) stop iterative refinement when the backward error fails to halve; MA57
+// and MUMPS use that rate test. Their other test, a normwise backward error at a few units of
+// rounding, was MEASURED here and REJECTED (walk-degen note): on flat faces ||y|| carries the
+// 1/primal_delta multipliers, so mu * |lambda| (the footprint this refinement exists to remove)
+// sits far below rounding * ||K|| ||y||, and that test stops with the footprint in place (-43
+// correct optima on corpus A default against the floor rule).
+constexpr double kConvergedRefineContraction = 0.5;
+
 // THE CONVERGED REFINEMENT's loop, shared by both paths: from `y` with residual `res`, take
 // further steps `y += solve(res)` against `residual_of`, each kept only while the inf-norm
-// strictly falls (a NaN keeps nothing), until the norm is at `floor` or `max_steps` steps have
+// strictly falls (a NaN keeps nothing), until the norm is at `floor`, a kept step contracted it
+// by less than kConvergedRefineContraction (`rate_rule`: on under QpOptions::converged_refinement;
+// the release re-admission's arming without it keeps the M8 QPC loop), or `max_steps` steps have
 // been kept. Returns the steps kept; `y` and `res` are updated in place.
 template <class SolveFn, class ResidualFn>
 inline Index refine_until_converged(Vec &y, Vec &res, double floor, Index max_steps,
-                                    const SolveFn &solve, const ResidualFn &residual_of) {
+                                    const SolveFn &solve, const ResidualFn &residual_of,
+                                    bool rate_rule) {
     double res_inf = detail::nan_sticky_inf_norm(res);
     Index kept = 0;
     while (kept < max_steps && res_inf > floor) {
@@ -346,10 +365,14 @@ inline Index refine_until_converged(Vec &y, Vec &res, double floor, Index max_st
         if (!(cres_inf < res_inf)) {
             break; // stagnated, diverging, or NaN -- keep the better answer
         }
+        const bool contracted = cres_inf <= kConvergedRefineContraction * res_inf;
         y = cand;
         res = std::move(cres);
         res_inf = cres_inf;
         ++kept;
+        if (rate_rule && !contracted) {
+            break; // THE RATE RULE: kept, and the last one
+        }
     }
     return kept;
 }
@@ -729,7 +752,8 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
                     y, res,
                     detail::kBorderRefineRelFloor * std::max(1.0, detail::nan_sticky_inf_norm(rhs)),
                     detail::kMaxBorderRefineSteps - 1,
-                    [&](const Vec &r) { return detail::solve_vec(kkt, r); }, residual_of);
+                    [&](const Vec &r) { return detail::solve_vec(kkt, r); }, residual_of,
+                    opts.converged_refinement);
             } else if (opts.independent_working_set) {
                 accuracy_steps += refine_to_accuracy(y_model, y);
             }

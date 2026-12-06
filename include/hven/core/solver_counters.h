@@ -793,6 +793,34 @@ struct QpCounters {
     Index perturb_activations = 0;
     Index perturb_resets = 0;
     Index perturb_resumes = 0;
+    /// walk-degen: add-site dead ends (no admissible member, no verified blocker certificate)
+    /// at an iterate with a structural row violation that the ROW HALF'S CERTIFICATE
+    /// (QpEngine::verify_terminal_farkas, the terminal classification's own) proves infeasible:
+    /// each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible
+    /// working face is met at the add site, not at the terminal classification.
+    Index dead_end_farkas_certificates = 0;
+    /// walk-degen: such dead ends whose certificate did NOT verify (the infeasibility
+    /// fallback's trigger), and THE ONE-STEP FALLBACK (walk_engine.h, Degeneracy): solves
+    /// redone once on the one-step-refinement walk, and of them the ones whose verdict
+    /// (kInfeasible or kOptimal) was adopted. A fallback's work (minors, factorizations, refinement steps) is charged to the
+    /// solve either way.
+    Index dead_end_uncertified_violations = 0;
+    Index one_step_fallbacks = 0;
+    Index one_step_fallback_verdicts = 0;
+    /// walk-degen: THE VERIFIED PROBE (walk_engine.h, section 4b) -- zero-multiplier probe
+    /// drops whose reduced face read a trusted kWrong but carried no VERIFIED direction of
+    /// negative curvature (the saddle exit's search found none): restored as a kOk probe is.
+    /// Under QpOptions::converged_refinement only.
+    Index probe_unverified_restores = 0;
+    /// walk-degen: THE ASCENT SADDLE RIDE (walk_engine.h, section 4c) -- passes whose ordinary
+    /// step was a verified ascent on a kWrong face the ascent guard's footprint branch declined,
+    /// where the face's verified negative-curvature direction was ridden instead. Under
+    /// QpOptions::converged_refinement only.
+    Index ascent_saddle_rides = 0;
+    /// walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no
+    /// verified direction to ride: the ascent is not taken and the solve ends kNumericalError
+    /// (a fallback trigger, run_with_fallback). Under QpOptions::converged_refinement only.
+    Index ascent_refusals = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.
