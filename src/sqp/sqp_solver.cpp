@@ -4793,6 +4793,11 @@ struct SqpSolverImpl::SolveState {
         // carried to its all-rows attempt (resto-mono R1: both attempts are one entry, under
         // `max_restoration_escapes`). Written only on the way into the retry.
         Index escapes_carry = 0;
+        // A `restoration_entered` has been emitted whose `restoration_exited` has not: set where
+        // the entry is announced, cleared by whichever exit closes it (the all-rows continuation's
+        // included), and read by the entry's unwind owner, which closes an entry an exception
+        // leaves open.
+        bool entry_open = false;
         // Written by `enter_restoration` on the exits it decides, and read
         // only by the caller's two tagged restoration finish arms.
         SolveStatus status = SolveStatus::kInfeasible;
@@ -6837,6 +6842,31 @@ void record_restoration_excursion(SqpCounters &c, double h_in, double h_out, dou
     c.restoration_sub_status = to_restoration_sub_status(sub_status);
 }
 
+// RUNS `f` WHEN THE SCOPE IS LEFT BY AN EXCEPTION, and only then (the count of in-flight exceptions
+// at construction is compared at destruction, as the solve's InterruptedSolveRecorder does). `f`
+// must not let an exception out: one that tries is swallowed, so the exception in flight
+// propagates unchanged. Unarmed, it does nothing.
+template <class F> class OnUnwind {
+  public:
+    OnUnwind(F f, bool armed)
+        : f_(std::move(f)), armed_(armed), uncaught_(std::uncaught_exceptions()) {}
+    OnUnwind(const OnUnwind &) = delete;
+    OnUnwind &operator=(const OnUnwind &) = delete;
+    ~OnUnwind() {
+        if (armed_ && std::uncaught_exceptions() > uncaught_) {
+            try {
+                f_();
+            } catch (...) {
+            }
+        }
+    }
+
+  private:
+    F f_;
+    bool armed_;
+    int uncaught_;
+};
+
 } // namespace
 
 SqpSolverImpl::RestorationOutcome
@@ -6922,8 +6952,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             m.a = constraint_violation_l1(st.ev);
             return m;
         });
+        st.resto.entry_open = true;
     }
     const auto note_exit = [&](const char *exit_s, std::optional<double> violation) {
+        st.resto.entry_open = false;
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationExited, iter);
             m.s = exit_s;
@@ -6934,6 +6966,23 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             return m;
         });
     };
+
+    // THE ENTRY'S OWNER ON AN EXCEPTION (resto-followup). An exception out of the phase -- a
+    // callback's at a depth-1 event, a model's, an allocation's -- bypasses every `note_exit`
+    // below, and would leave the trace with a `restoration_entered` that has no
+    // `restoration_exited`. This frame owns the entry (the all-rows continuation is the same
+    // entry, a deeper call, and does not arm its own): on an exception it closes the entry with
+    // the declared exit value `interrupted`, `a` absent -- no restored point was measured, as on
+    // the non-finite exit -- and the in-flight exception propagates unchanged. The excursion
+    // counter is NOT moved: `restoration_entries` counts MEASURED excursions, and this one has no
+    // outcome to record (docs/counters.md). The sub-solve's work is folded where it is caught
+    // (`run_phase`).
+    const OnUnwind close_entry_on_exception{[&] {
+                                                if (st.resto.entry_open) {
+                                                    note_exit("interrupted", std::nullopt);
+                                                }
+                                            },
+                                            !continuation};
 
     // THE RESTORATION-ENTRY STASH (M8 AP-5 G2): the point restoration was entered
     // from -- x, the multipliers and `at_start` -- copied only when something can
@@ -7202,6 +7251,187 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const Index phase_f_entry = st.out.counters.factorizations;
     detail::RestorationStallWindow phase_stall(opts_.advanced.restoration_stall_factorizations);
     bool phase_stalled = false;
+    const auto fold_phase = [&](const SqpResult &phase, const RestorationModel &wrapper) {
+        // EVERY WORK counter the sub-solve moved is folded in: the
+        // work was spent (the SOC/elastic convention, ported). Its
+        // majors are the ONE work quantity that gets its own field
+        // rather than joining major_iters -- see SqpCounters.
+        //
+        // steps_accepted AND rejected_steps ARE DELIBERATELY NOT
+        // FOLDED, and that is not an omission: they do not measure
+        // work, they describe WHAT HAPPENED TO THE CALLER'S ITERATE
+        // (how many times it moved, how many times the radius shrank
+        // under it). The sub-solve's acceptances move a point in the
+        // WRAPPER's variables, on a different objective; adding them
+        // would make steps_accepted stop being "the number of times
+        // x moved" -- which is exactly what SqpCounters promises and
+        // what the major_iters identity there is written against.
+        st.out.counters.restoration_iters += phase.counters.major_iters;
+        st.out.counters.qp_minor_iters += phase.counters.qp_minor_iters;
+        st.out.counters.factorizations += phase.counters.factorizations;
+        st.row_work_base_minor += phase.counters.qp_minor_iters; // I19-1: not this row's work
+        st.row_work_base_fact += phase.counters.factorizations;
+        st.out.counters.eqp_refine_steps += phase.counters.eqp_refine_steps;
+        st.out.counters.border_refine_steps += phase.counters.border_refine_steps;
+        st.out.counters.eqp_refine_iters += phase.counters.eqp_refine_iters;
+        st.out.counters.eqp_residual_refusals += phase.counters.eqp_residual_refusals;
+        st.out.counters.eqp_row_drift_refusals += phase.counters.eqp_row_drift_refusals;
+        st.out.counters.converged_refinement_arms += phase.counters.converged_refinement_arms;
+        st.out.counters.certificate_gate_refusals += phase.counters.certificate_gate_refusals;
+        detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
+        detail::accumulate_witness_counters(st.out.counters.witness, phase.counters.witness);
+        st.out.counters.optimal_row_gray_exits += phase.counters.optimal_row_gray_exits;
+        st.out.counters.sparse_scaled_retakes += phase.counters.sparse_scaled_retakes;
+        st.out.counters.sparse_matched_retakes += phase.counters.sparse_matched_retakes;
+        st.out.counters.sparse_retake_refusals += phase.counters.sparse_retake_refusals;
+        st.out.counters.eqp_polish_steps += phase.counters.eqp_polish_steps;
+        st.out.counters.dense_platform_retakes += phase.counters.dense_platform_retakes;
+        st.out.counters.dense_flagged_factorizations += phase.counters.dense_flagged_factorizations;
+        st.out.counters.dense_factorizations += phase.counters.dense_factorizations;
+        st.out.counters.dense_singular_refactors += phase.counters.dense_singular_refactors;
+        st.out.counters.dense_shifted_solve_refusals += phase.counters.dense_shifted_solve_refusals;
+        st.out.counters.dense_shifted_k0_fallbacks += phase.counters.dense_shifted_k0_fallbacks;
+        st.out.counters.dense_shifted_terminations += phase.counters.dense_shifted_terminations;
+        st.out.counters.dense_solve_residual_refusals +=
+            phase.counters.dense_solve_residual_refusals;
+        st.out.counters.terminal_polish_solves += phase.counters.terminal_polish_solves;
+        st.out.counters.terminal_polish_rejected += phase.counters.terminal_polish_rejected;
+        st.out.counters.terminal_polish_adopted += phase.counters.terminal_polish_adopted;
+        st.out.counters.verdict_refine_steps += phase.counters.verdict_refine_steps;
+        st.out.counters.suspect_escalations += phase.counters.suspect_escalations;
+        st.out.counters.inertia_suspect_verdicts += phase.counters.inertia_suspect_verdicts;
+        st.out.counters.inertia_wrong_verdicts += phase.counters.inertia_wrong_verdicts;
+        st.out.counters.symbolic_analyses += phase.counters.symbolic_analyses;
+        // THE SUBPROBLEM-EXIT GROUP'S WORK HALF (M7 W2 M1) FOLDS, on the
+        // qp_minor_iters argument: all three count QP SOLVES, and the sub-solve's
+        // subproblems are QP solves this solve caused. Its ROUTING half --
+        // qp_failures_routed and qp_failures_in_a_row_peak -- does NOT fold, on
+        // rejected_steps' argument two paragraphs above: those two describe what
+        // happened to the CALLER's iterate, and a radius shrunk under the
+        // feasibility wrapper's own point is not that.
+        st.out.counters.qp_maxiter_exits += phase.counters.qp_maxiter_exits;
+        st.out.counters.qp_numerical_exits += phase.counters.qp_numerical_exits;
+        st.out.counters.qp_cap_retries += phase.counters.qp_cap_retries;
+        st.out.counters.qp_retry_rung_shrink += phase.counters.qp_retry_rung_shrink;
+        st.out.counters.qp_retry_rung_cold += phase.counters.qp_retry_rung_cold;
+        st.out.counters.qp_retry_rung_algebra += phase.counters.qp_retry_rung_algebra;
+        st.out.counters.qp_retry_rung_regularization += phase.counters.qp_retry_rung_regularization;
+        st.out.counters.qp_retry_replays += phase.counters.qp_retry_replays;
+        st.out.counters.qp_failure_box_projections += phase.counters.qp_failure_box_projections;
+        st.out.counters.trust_region_floor_exits += phase.counters.trust_region_floor_exits;
+        st.out.counters.soc_qp_iteration_limits += phase.counters.soc_qp_iteration_limits;
+        st.out.counters.qp_failure_steps_judged += phase.counters.qp_failure_steps_judged;
+        st.out.counters.qp_failure_steps_accepted += phase.counters.qp_failure_steps_accepted;
+        st.out.counters.nonfinite_subproblems += phase.counters.nonfinite_subproblems;
+        st.out.counters.nonfinite_box_projections += phase.counters.nonfinite_box_projections;
+        st.out.counters.nonfinite_step_rollbacks += phase.counters.nonfinite_step_rollbacks;
+        st.out.counters.elastic_last_rung_fallbacks += phase.counters.elastic_last_rung_fallbacks;
+        // THE EXCURSION RECORD DOES NOT FOLD AND CANNOT (M7 W2 M2): this sub-solve
+        // runs with `allow_restoration_` false, so its own `restoration_entries` is
+        // structurally 0 and its four absolutes are untouched defaults. Folding a
+        // guaranteed zero would only suggest it might not be one -- the
+        // full-step-mode counters' argument, a few lines below.
+        st.out.counters.soc_steps += phase.counters.soc_steps;
+        st.out.counters.soc_applied += phase.counters.soc_applied;
+        st.out.counters.soc_qp_infeasible += phase.counters.soc_qp_infeasible;
+        st.out.counters.soc_rejected += phase.counters.soc_rejected;
+        st.out.counters.elastic_activations += phase.counters.elastic_activations;
+        st.out.counters.elastic_escalations += phase.counters.elastic_escalations;
+        // The fallback partition folds exactly as the two above do, so the identities stay
+        // stated over a WHOLE solve. Today the five are identically zero here: restoration
+        // runs at kWalk (`ropts.qp_mode`), which never reaches the certified fallback.
+        st.out.counters.elastic_from_ipqp_escape += phase.counters.elastic_from_ipqp_escape;
+        st.out.counters.ipqp_suspicion_disproved += phase.counters.ipqp_suspicion_disproved;
+        st.out.counters.ipqp_fallback_rung_b += phase.counters.ipqp_fallback_rung_b;
+        st.out.counters.elastic_rho0_ceiling_hits += phase.counters.elastic_rho0_ceiling_hits;
+        st.out.counters.elastic_floor_retries += phase.counters.elastic_floor_retries;
+        // The VALUES-only counters ARE folded, exactly like every other
+        // WORK counter above (qp_minor_iters, factorizations, ...):
+        // the sub-solve's own solve_impl runs through the SAME three
+        // call sites the values/full split exists for, so its
+        // split is real work spent evaluating `feasibility`, not a
+        // property of the WRAPPER's variables the way steps_accepted/
+        // rejected_steps are (see the note just below for that
+        // distinction).
+        st.out.counters.evals_full += phase.counters.evals_full;
+        st.out.counters.evals_values += phase.counters.evals_values;
+        // AND THE REGULARIZED CURVATURE'S OWN READS OF h (M7 W2 RST): values-only model
+        // queries the wrapper made for mu at a point whose rows it did not have in hand.
+        st.out.counters.evals_values += wrapper.curvature_residual_evals();
+        // The crash-basis counters ARE folded, for the same reason
+        // the values counters are and NOT for the reason the
+        // full-step pair below is omitted. The sub-solve inherits
+        // `crash_basis` from `opts_` like every other lever in ropts,
+        // it is COLD by construction (a fresh 2-arg solve()), and its
+        // own first subproblem therefore gets a crash basis of its
+        // own -- real seeding work, on the feasibility wrapper's
+        // geometry, that this solve caused. It is NOT identically
+        // zero and folding a live quantity is the only honest option:
+        // the restoration wrapper's slack columns start AT their own
+        // lower bound of 0, so a restoration entered with the lever
+        // on seeds every one of them.
+        st.out.counters.crash_seeded_rows += phase.counters.crash_seeded_rows;
+        st.out.counters.crash_seeded_bounds += phase.counters.crash_seeded_bounds;
+        // The SSN counters ARE folded, and for the exact OPPOSITE of the
+        // "identically zero, so folding it would only suggest it might not
+        // be" argument the next paragraph makes about the warm-start
+        // pair's counters. They are identically zero too --
+        // `ropts.qp_mode` is reset to kWalk above, so the sub-solve has no
+        // SSN kernel to run -- and folding them is what makes that reset
+        // OBSERVABLE FROM OUTSIDE. THE R6 PAIR IS ZERO FOR A DIFFERENT
+        // REASON, because the sign sweep is NOT conditioned on qp_mode and
+        // does run on this sub-solve: it is zero because the sub-solve is a
+        // WALK solve, and an active-set price is non-negative by the walk's
+        // own drop rule, so there is nothing to clamp. With the fold in place a kSsn solve
+        // that entered restoration reports its main loop's SSN work and
+        // nothing else, and any future change that let the mode leak back
+        // in shows up here as a number instead of as silence. The fold
+        // also keeps the aggregate honest against the factorization fold
+        // above, which does NOT discriminate by kernel: without it,
+        // restoration-nested SSN work would contribute factorizations that
+        // `ssn_iters` denied, breaking sqp_solver_types.h's `ssn_iters <=
+        // factorizations` in the direction that hides work.
+        //
+        // DELETING THIS LINE IS AN EQUIVALENT MUTANT, AND SAYING SO IS
+        // NOT A HOLE IN THE TESTING -- it is the same statement as
+        // "the reset above works", read from the other side. Because
+        // `ropts.qp_mode` is kWalk, `phase.counters.ssn` is all-zero, so
+        // removing this fold changes no observable of the SHIPPED
+        // code. What it removes is a MEASUREMENT: it is only with this
+        // fold present that letting the mode leak back in moves
+        // `ssn_iters` (131 -> 140). The two mutations are therefore
+        // not independent, and the one that matters -- deleting the
+        // reset -- dies on this fixture with or without this line,
+        // since the folded FACTORIZATIONS move too (234 -> 247).
+        accumulate_ssn_counters(st.out.counters.ssn, phase.counters.ssn);
+        // AND THE IPQP TIER'S, folded for exactly the same reason and
+        // subject to exactly the same argument: `ropts.qp_mode` is kWalk,
+        // so `phase.counters.ipqp` is all-zero (bar the two min-folded alpha
+        // fields, which fold their +inf identity), and this line changes
+        // no observable of the shipped code. What it preserves is the
+        // MEASUREMENT: it is only with the fold present that letting the
+        // mode leak back in would move the tier's counters.
+        accumulate_ipqp_counters(st.out.counters.ipqp, phase.counters.ipqp);
+        // THE CURVATURE-SOURCE GROUP (M7 QN stage 3) folds: eval_hess calls are work this solve
+        // caused, and the QN events are the sub-solve's own instance's.
+        fold_restoration_qn_counters(st.out.counters, phase.counters);
+        // The full-step-mode counters are deliberately absent from this
+        // fold, and they are absent because they are IDENTICALLY ZERO
+        // on the sub-solve: it runs the 2-arg solve() on a fresh
+        // driver, which is cold by construction, and the full-step
+        // mode never engages on a cold solve. Folding a guaranteed
+        // zero would only suggest it might not be one.
+        // THE PHASE'S CURVATURE SWITCHES (M7 W2 RST) fold as work: each is a sub-solve
+        // stopped at its first failed walk subproblem to be restarted on the regularized model.
+        st.out.counters.restoration_curvature_switches +=
+            phase.counters.restoration_curvature_switches;
+        // THE SUB-SOLVE'S REJECTED EVALUATIONS (M8 B5) are this solve's: the
+        // feasibility wrapper evaluated the caller's model at them.
+        st.out.evaluation_errors.count += phase.evaluation_errors.count;
+        if (!phase.evaluation_errors.last_message.empty()) {
+            st.out.evaluation_errors.last_message = phase.evaluation_errors.last_message;
+        }
+    };
     const auto run_phase = [&](const RestorationModel &wrapper, int max_iter,
                                bool stop_on_qp_failure) -> SqpResult {
         SqpOptions phase_opts = ropts;
@@ -7390,7 +7620,20 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // below turns into this solve's stop at the restoration-entry point.
         SolveBudget sub_budget;
         sub_budget.stop = st.stop_token;
-        SqpResult phase_result = sub.solve(wrapper, wrapper.start_point(), sub_budget);
+        SqpResult phase_result;
+        try {
+            phase_result = sub.solve(wrapper, wrapper.start_point(), sub_budget);
+        } catch (...) {
+            // THE WORK THE SUB-SOLVE HAD DONE WHEN IT THREW is this solve's, folded exactly as a
+            // returned phase's is: the sub-solve's own unwinding kept its partial result
+            // (record_interrupted_solve), and the entry's exception then closes the entry's
+            // trace. Nothing here may throw over the exception in flight.
+            try {
+                fold_phase(sub.take_interrupted_result(), wrapper);
+            } catch (...) {
+            }
+            throw;
+        }
         sub_reason = sub.last_stop_reason();
         sub_detail = sub.last_stop_detail();
         phase_stalled =
@@ -7399,187 +7642,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     };
     SqpResult rs = run_phase(feasibility, ropts.common.max_iterations, regularize_on_failure);
 
-    const auto fold_phase = [&](const SqpResult &phase, const RestorationModel &wrapper) {
-        // EVERY WORK counter the sub-solve moved is folded in: the
-        // work was spent (the SOC/elastic convention, ported). Its
-        // majors are the ONE work quantity that gets its own field
-        // rather than joining major_iters -- see SqpCounters.
-        //
-        // steps_accepted AND rejected_steps ARE DELIBERATELY NOT
-        // FOLDED, and that is not an omission: they do not measure
-        // work, they describe WHAT HAPPENED TO THE CALLER'S ITERATE
-        // (how many times it moved, how many times the radius shrank
-        // under it). The sub-solve's acceptances move a point in the
-        // WRAPPER's variables, on a different objective; adding them
-        // would make steps_accepted stop being "the number of times
-        // x moved" -- which is exactly what SqpCounters promises and
-        // what the major_iters identity there is written against.
-        st.out.counters.restoration_iters += phase.counters.major_iters;
-        st.out.counters.qp_minor_iters += phase.counters.qp_minor_iters;
-        st.out.counters.factorizations += phase.counters.factorizations;
-        st.row_work_base_minor += phase.counters.qp_minor_iters; // I19-1: not this row's work
-        st.row_work_base_fact += phase.counters.factorizations;
-        st.out.counters.eqp_refine_steps += phase.counters.eqp_refine_steps;
-        st.out.counters.border_refine_steps += phase.counters.border_refine_steps;
-        st.out.counters.eqp_refine_iters += phase.counters.eqp_refine_iters;
-        st.out.counters.eqp_residual_refusals += phase.counters.eqp_residual_refusals;
-        st.out.counters.eqp_row_drift_refusals += phase.counters.eqp_row_drift_refusals;
-        st.out.counters.converged_refinement_arms += phase.counters.converged_refinement_arms;
-        st.out.counters.certificate_gate_refusals += phase.counters.certificate_gate_refusals;
-        detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
-        detail::accumulate_witness_counters(st.out.counters.witness, phase.counters.witness);
-        st.out.counters.optimal_row_gray_exits += phase.counters.optimal_row_gray_exits;
-        st.out.counters.sparse_scaled_retakes += phase.counters.sparse_scaled_retakes;
-        st.out.counters.sparse_matched_retakes += phase.counters.sparse_matched_retakes;
-        st.out.counters.sparse_retake_refusals += phase.counters.sparse_retake_refusals;
-        st.out.counters.eqp_polish_steps += phase.counters.eqp_polish_steps;
-        st.out.counters.dense_platform_retakes += phase.counters.dense_platform_retakes;
-        st.out.counters.dense_flagged_factorizations += phase.counters.dense_flagged_factorizations;
-        st.out.counters.dense_factorizations += phase.counters.dense_factorizations;
-        st.out.counters.dense_singular_refactors += phase.counters.dense_singular_refactors;
-        st.out.counters.dense_shifted_solve_refusals += phase.counters.dense_shifted_solve_refusals;
-        st.out.counters.dense_shifted_k0_fallbacks += phase.counters.dense_shifted_k0_fallbacks;
-        st.out.counters.dense_shifted_terminations += phase.counters.dense_shifted_terminations;
-        st.out.counters.dense_solve_residual_refusals +=
-            phase.counters.dense_solve_residual_refusals;
-        st.out.counters.terminal_polish_solves += phase.counters.terminal_polish_solves;
-        st.out.counters.terminal_polish_rejected += phase.counters.terminal_polish_rejected;
-        st.out.counters.terminal_polish_adopted += phase.counters.terminal_polish_adopted;
-        st.out.counters.verdict_refine_steps += phase.counters.verdict_refine_steps;
-        st.out.counters.suspect_escalations += phase.counters.suspect_escalations;
-        st.out.counters.inertia_suspect_verdicts += phase.counters.inertia_suspect_verdicts;
-        st.out.counters.inertia_wrong_verdicts += phase.counters.inertia_wrong_verdicts;
-        st.out.counters.symbolic_analyses += phase.counters.symbolic_analyses;
-        // THE SUBPROBLEM-EXIT GROUP'S WORK HALF (M7 W2 M1) FOLDS, on the
-        // qp_minor_iters argument: all three count QP SOLVES, and the sub-solve's
-        // subproblems are QP solves this solve caused. Its ROUTING half --
-        // qp_failures_routed and qp_failures_in_a_row_peak -- does NOT fold, on
-        // rejected_steps' argument two paragraphs above: those two describe what
-        // happened to the CALLER's iterate, and a radius shrunk under the
-        // feasibility wrapper's own point is not that.
-        st.out.counters.qp_maxiter_exits += phase.counters.qp_maxiter_exits;
-        st.out.counters.qp_numerical_exits += phase.counters.qp_numerical_exits;
-        st.out.counters.qp_cap_retries += phase.counters.qp_cap_retries;
-        st.out.counters.qp_retry_rung_shrink += phase.counters.qp_retry_rung_shrink;
-        st.out.counters.qp_retry_rung_cold += phase.counters.qp_retry_rung_cold;
-        st.out.counters.qp_retry_rung_algebra += phase.counters.qp_retry_rung_algebra;
-        st.out.counters.qp_retry_rung_regularization += phase.counters.qp_retry_rung_regularization;
-        st.out.counters.qp_retry_replays += phase.counters.qp_retry_replays;
-        st.out.counters.qp_failure_box_projections += phase.counters.qp_failure_box_projections;
-        st.out.counters.trust_region_floor_exits += phase.counters.trust_region_floor_exits;
-        st.out.counters.soc_qp_iteration_limits += phase.counters.soc_qp_iteration_limits;
-        st.out.counters.qp_failure_steps_judged += phase.counters.qp_failure_steps_judged;
-        st.out.counters.qp_failure_steps_accepted += phase.counters.qp_failure_steps_accepted;
-        st.out.counters.nonfinite_subproblems += phase.counters.nonfinite_subproblems;
-        st.out.counters.nonfinite_box_projections += phase.counters.nonfinite_box_projections;
-        st.out.counters.nonfinite_step_rollbacks += phase.counters.nonfinite_step_rollbacks;
-        st.out.counters.elastic_last_rung_fallbacks += phase.counters.elastic_last_rung_fallbacks;
-        // THE EXCURSION RECORD DOES NOT FOLD AND CANNOT (M7 W2 M2): this sub-solve
-        // runs with `allow_restoration_` false, so its own `restoration_entries` is
-        // structurally 0 and its four absolutes are untouched defaults. Folding a
-        // guaranteed zero would only suggest it might not be one -- the
-        // full-step-mode counters' argument, a few lines below.
-        st.out.counters.soc_steps += phase.counters.soc_steps;
-        st.out.counters.soc_applied += phase.counters.soc_applied;
-        st.out.counters.soc_qp_infeasible += phase.counters.soc_qp_infeasible;
-        st.out.counters.soc_rejected += phase.counters.soc_rejected;
-        st.out.counters.elastic_activations += phase.counters.elastic_activations;
-        st.out.counters.elastic_escalations += phase.counters.elastic_escalations;
-        // The fallback partition folds exactly as the two above do, so the identities stay
-        // stated over a WHOLE solve. Today the five are identically zero here: restoration
-        // runs at kWalk (`ropts.qp_mode`), which never reaches the certified fallback.
-        st.out.counters.elastic_from_ipqp_escape += phase.counters.elastic_from_ipqp_escape;
-        st.out.counters.ipqp_suspicion_disproved += phase.counters.ipqp_suspicion_disproved;
-        st.out.counters.ipqp_fallback_rung_b += phase.counters.ipqp_fallback_rung_b;
-        st.out.counters.elastic_rho0_ceiling_hits += phase.counters.elastic_rho0_ceiling_hits;
-        st.out.counters.elastic_floor_retries += phase.counters.elastic_floor_retries;
-        // The VALUES-only counters ARE folded, exactly like every other
-        // WORK counter above (qp_minor_iters, factorizations, ...):
-        // the sub-solve's own solve_impl runs through the SAME three
-        // call sites the values/full split exists for, so its
-        // split is real work spent evaluating `feasibility`, not a
-        // property of the WRAPPER's variables the way steps_accepted/
-        // rejected_steps are (see the note just below for that
-        // distinction).
-        st.out.counters.evals_full += phase.counters.evals_full;
-        st.out.counters.evals_values += phase.counters.evals_values;
-        // AND THE REGULARIZED CURVATURE'S OWN READS OF h (M7 W2 RST): values-only model
-        // queries the wrapper made for mu at a point whose rows it did not have in hand.
-        st.out.counters.evals_values += wrapper.curvature_residual_evals();
-        // The crash-basis counters ARE folded, for the same reason
-        // the values counters are and NOT for the reason the
-        // full-step pair below is omitted. The sub-solve inherits
-        // `crash_basis` from `opts_` like every other lever in ropts,
-        // it is COLD by construction (a fresh 2-arg solve()), and its
-        // own first subproblem therefore gets a crash basis of its
-        // own -- real seeding work, on the feasibility wrapper's
-        // geometry, that this solve caused. It is NOT identically
-        // zero and folding a live quantity is the only honest option:
-        // the restoration wrapper's slack columns start AT their own
-        // lower bound of 0, so a restoration entered with the lever
-        // on seeds every one of them.
-        st.out.counters.crash_seeded_rows += phase.counters.crash_seeded_rows;
-        st.out.counters.crash_seeded_bounds += phase.counters.crash_seeded_bounds;
-        // The SSN counters ARE folded, and for the exact OPPOSITE of the
-        // "identically zero, so folding it would only suggest it might not
-        // be" argument the next paragraph makes about the warm-start
-        // pair's counters. They are identically zero too --
-        // `ropts.qp_mode` is reset to kWalk above, so the sub-solve has no
-        // SSN kernel to run -- and folding them is what makes that reset
-        // OBSERVABLE FROM OUTSIDE. THE R6 PAIR IS ZERO FOR A DIFFERENT
-        // REASON, because the sign sweep is NOT conditioned on qp_mode and
-        // does run on this sub-solve: it is zero because the sub-solve is a
-        // WALK solve, and an active-set price is non-negative by the walk's
-        // own drop rule, so there is nothing to clamp. With the fold in place a kSsn solve
-        // that entered restoration reports its main loop's SSN work and
-        // nothing else, and any future change that let the mode leak back
-        // in shows up here as a number instead of as silence. The fold
-        // also keeps the aggregate honest against the factorization fold
-        // above, which does NOT discriminate by kernel: without it,
-        // restoration-nested SSN work would contribute factorizations that
-        // `ssn_iters` denied, breaking sqp_solver_types.h's `ssn_iters <=
-        // factorizations` in the direction that hides work.
-        //
-        // DELETING THIS LINE IS AN EQUIVALENT MUTANT, AND SAYING SO IS
-        // NOT A HOLE IN THE TESTING -- it is the same statement as
-        // "the reset above works", read from the other side. Because
-        // `ropts.qp_mode` is kWalk, `phase.counters.ssn` is all-zero, so
-        // removing this fold changes no observable of the SHIPPED
-        // code. What it removes is a MEASUREMENT: it is only with this
-        // fold present that letting the mode leak back in moves
-        // `ssn_iters` (131 -> 140). The two mutations are therefore
-        // not independent, and the one that matters -- deleting the
-        // reset -- dies on this fixture with or without this line,
-        // since the folded FACTORIZATIONS move too (234 -> 247).
-        accumulate_ssn_counters(st.out.counters.ssn, phase.counters.ssn);
-        // AND THE IPQP TIER'S, folded for exactly the same reason and
-        // subject to exactly the same argument: `ropts.qp_mode` is kWalk,
-        // so `phase.counters.ipqp` is all-zero (bar the two min-folded alpha
-        // fields, which fold their +inf identity), and this line changes
-        // no observable of the shipped code. What it preserves is the
-        // MEASUREMENT: it is only with the fold present that letting the
-        // mode leak back in would move the tier's counters.
-        accumulate_ipqp_counters(st.out.counters.ipqp, phase.counters.ipqp);
-        // THE CURVATURE-SOURCE GROUP (M7 QN stage 3) folds: eval_hess calls are work this solve
-        // caused, and the QN events are the sub-solve's own instance's.
-        fold_restoration_qn_counters(st.out.counters, phase.counters);
-        // The full-step-mode counters are deliberately absent from this
-        // fold, and they are absent because they are IDENTICALLY ZERO
-        // on the sub-solve: it runs the 2-arg solve() on a fresh
-        // driver, which is cold by construction, and the full-step
-        // mode never engages on a cold solve. Folding a guaranteed
-        // zero would only suggest it might not be one.
-        // THE PHASE'S CURVATURE SWITCHES (M7 W2 RST) fold as work: each is a sub-solve
-        // stopped at its first failed walk subproblem to be restarted on the regularized model.
-        st.out.counters.restoration_curvature_switches +=
-            phase.counters.restoration_curvature_switches;
-        // THE SUB-SOLVE'S REJECTED EVALUATIONS (M8 B5) are this solve's: the
-        // feasibility wrapper evaluated the caller's model at them.
-        st.out.evaluation_errors.count += phase.evaluation_errors.count;
-        if (!phase.evaluation_errors.last_message.empty()) {
-            st.out.evaluation_errors.last_message = phase.evaluation_errors.last_message;
-        }
-    };
     fold_phase(rs, feasibility);
 
     // THE REGULARIZED RESTART (M7 W2 RST, kModelThenRegularized). The first sub-solve
