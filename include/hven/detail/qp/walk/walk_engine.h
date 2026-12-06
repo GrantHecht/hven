@@ -3375,6 +3375,14 @@ class QpEngine {
     // its solves go to dep_test_solves. The local-factor fallback runs a full eliminated EQP
     // solve and charges its eqp_* counters. QpSolution::farkas is left absent (it is
     // blocker-shaped).
+    // The row half's VERIFICATION of one candidate (y_e free, y_i clamped >= 0), as stated above
+    // verify_terminal_farkas: w widened by its rounding bound before the box minimum, the sum's
+    // own rounding floor, the classifier's margin at x's row scales. Also the second reading of
+    // an add-site certificate before it may end kInfeasible (walk-degen: THE ROUNDING CHECK).
+    bool farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai_row_norm1,
+                          const Vec &ae_row_norm1, const QpOptions &opts, const Vec &y_e,
+                          const Vec &y_i_raw) const;
+
     bool verify_terminal_farkas(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                 const Vec &ai_row_norm1, const Vec &ae_row_norm1,
                                 const detail::DepFactorView &view, QpCounters &counters,

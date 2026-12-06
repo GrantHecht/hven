@@ -821,6 +821,11 @@ struct QpCounters {
     /// verified direction to ride: the ascent is not taken and the solve ends kNumericalError
     /// (where THE ONE-STEP FALLBACK takes it). Under QpOptions::converged_refinement only.
     Index ascent_refusals = 0;
+    /// walk-degen: THE ROUNDING CHECK (walk_engine.cpp, the add site) -- add-site Farkas
+    /// certificates verify_farkas accepted as exact whose second reading as a row-half
+    /// certificate (with its rounding floor) failed: ended kNumericalError (toleranced), never
+    /// kInfeasible.
+    Index farkas_rounding_refusals = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.
