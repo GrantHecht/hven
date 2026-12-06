@@ -15,7 +15,7 @@ import collections
 import csv
 import sys
 
-CLASSES = ['correct_optimal', 'FALSE_OPTIMAL', 'optimal_saddle', 'correct_infeasible', 'FALSE_INFEASIBLE',
+CLASSES = ['correct_optimal', 'FALSE_OPTIMAL', 'tolerance_band', 'optimal_saddle', 'correct_infeasible', 'FALSE_INFEASIBLE',
            'infeasible_unverified', 'honest_failure']
 TOL = 1e-6
 ARM_ORDER = ['base', 'wit', 'rk', 'db', 'rb', 'eb', 'pt', 'ipqp', 'ssn']
@@ -104,14 +104,14 @@ def main():
     print('|' + '---|' * (len(CLASSES) + 2))
     for (l, k), c in sorted(kinds.items()):
         print(f'| {l} | {k} | ' + ' | '.join(str(c[x]) for x in CLASSES) + ' |')
-    print('\n## 2. Every FALSE_OPTIMAL / FALSE_INFEASIBLE\n')
+    print('\n## 2. Every FALSE_OPTIMAL / FALSE_INFEASIBLE / tolerance_band (reason band:F)\n')
     print('| corpus | arm | id | kind | cls | truth | reason | primal_rel | stat_xonly | gap_rel | given_sign | given_stat | gate | witness |')
     print('|' + '---|' * 14)
     for r in sorted(rows, key=lambda r: (r['label'], ARM_ORDER.index(r['arm']) if r['arm'] in ARM_ORDER else 99, r['id'])):
-        if r['class'] in ('FALSE_OPTIMAL', 'FALSE_INFEASIBLE'):
+        if r['class'] in ('FALSE_OPTIMAL', 'FALSE_INFEASIBLE', 'tolerance_band'):
             gate = f"h{r['gate_holds'][:1]} s{r['gate_signs_hold'][:1]} b{g(r['gate_bound_worst'])}" if r['gate_holds'] != '' else ''
             print(f"| {r['label']} | {r['arm']} | {r['id'].split('/', 1)[-1]} | {r['kind']} | {r['cls']} | {r['truth']} |"
-                  f" {r['class'] if r['class'] == 'FALSE_INFEASIBLE' else r['reason']} | {g(r['primal_rel'])} |"
+                  f" {r['class'] if r['class'] == 'FALSE_INFEASIBLE' else ('band:' if r['class'] == 'tolerance_band' else '') + r['reason']} | {g(r['primal_rel'])} |"
                   f" {g(r['stat_xonly'])} | {g(r['gap_rel'])} | {g(r['given_sign'])} | {g(r['given_stat_raw'])} | {gate} |"
                   f" {r['witness_flag']} |")
     # 3. signature of the base arm's false optima, with the witness arm's reading of the same QP

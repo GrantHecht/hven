@@ -6,8 +6,10 @@ solver's own verdict except its status.
 Classes, for a status the arm returned:
   optimal  -> correct_optimal | FALSE_OPTIMAL (reasons: P primal past TOL_P, D no sign-respecting
               multiplier meets stationarity past TOL_D, F objective worse than an ESTABLISHED convex
-              optimum past TOL_F relative to max(1, |f*|)) | optimal_saddle (nonconvex: first-order
-              point with negative curvature on the active face's null space)
+              optimum past TOL_F relative to max(1, |f*|); F ALONE is not a false optimum but
+              tolerance_band: the point is a KKT point within tolerance whose objective is still
+              more than TOL_F off) | optimal_saddle (nonconvex: first-order point with negative
+              curvature on the active face's null space)
   infeasible -> correct_infeasible | FALSE_INFEASIBLE (both LPs find the constraints feasible) |
               infeasible_unverified (feasibility truth unknown)
   anything else (iteration_limit, numerical_error, threw, the per-QP cap) -> honest_failure
@@ -56,6 +58,13 @@ def classify(status, rd, truth, cls, so2, tol):
             reasons.append('D')
         if truth.get('status') == 'optimal' and rd.get('gap_rel') is not None and rd['gap_rel'] > tol:
             reasons.append('F')
+        if reasons == ['F']:
+            # TOLERANCE-BAND (settler ruling, walk-degen round 2): x passes primal feasibility,
+            # stationarity with sign-respecting multipliers on its active set (so multiplier signs
+            # and complementarity too) within tol on the independent recomputation; only the
+            # objective gap to the established optimum exceeds tol -- the stationarity residual
+            # times the distance to the optimum. Reported on its own, not a false optimum.
+            return 'tolerance_band', 'F'
         if reasons:
             return 'FALSE_OPTIMAL', ''.join(reasons)
         if cls != 'convex' and so2 is not None and so2[0] is not None and so2[0] < -1e-8 * max(1.0, so2[1]):

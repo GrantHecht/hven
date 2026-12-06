@@ -66,14 +66,18 @@ so the tables can group it. An external QP (no SQP options) carries `src=externa
 ## Reading the table
 
 `tables.md` per pass: (1) counts per class for each (corpus label, arm), with the FALSE_OPTIMAL count also at
-1e-8 and 1e-4; (2) every FALSE_OPTIMAL / FALSE_INFEASIBLE row with its magnitudes; (3) the base arm's false
+1e-8 and 1e-4; (2) every FALSE_OPTIMAL / FALSE_INFEASIBLE / tolerance_band row with its magnitudes; (3) the base arm's false
 optima by signature, with the witness arm's verdict; (4) class transitions arm vs base; (5) the truth's
 source per QP. Classes:
 
 - `correct_optimal`: status optimal; primal <= 1e-6, a sign-respecting multiplier meets stationarity <= 1e-6,
   and (convex, established optimum) objective gap <= 1e-6 relative.
 - `FALSE_OPTIMAL` (reason letters): `P` primal, `D` no stationary sign-respecting multiplier exists at x, `F`
-  objective worse than an established convex optimum.
+  objective worse than an established convex optimum -- `F` only together with `P` or `D`.
+- `tolerance_band` (reason `F`): primal, stationarity, multiplier signs and complementarity all pass at 1e-6 on
+  the recomputation, but the objective gap to an established convex optimum exceeds 1e-6 relative (the
+  stationarity residual times the distance to the optimum on flat, large-gradient QPs). Reported separately;
+  not a false optimum (settler ruling, walk-degen round 2, `docs/notes/2026-12-walk-degenerate-faces.md`).
 - `optimal_saddle`: nonconvex, first-order point, negative curvature on the active face's null space.
 - `correct_infeasible` / `FALSE_INFEASIBLE` / `infeasible_unverified`: status infeasible against the two LPs.
 - `honest_failure`: any other status (iteration limit, numerical error, threw, the per-QP cap).
