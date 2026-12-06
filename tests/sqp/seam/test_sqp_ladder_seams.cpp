@@ -38,6 +38,7 @@
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
 
@@ -2156,6 +2157,160 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
     // it). Rows of the first run play no part in this count.
     const std::size_t restart_rows = statuses.size() - first_run_rows;
     EXPECT_EQ(restart_rows, hven::detail::kRestorationStallMinPasses + 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// resto-mono review fixes (B1, B2, S3, S4): fixtures through the ladder seam.
+namespace {
+
+// Every message the solve emitted, the per-kind string copied (the event holds a view).
+struct MessageLog final : TraceSink {
+    struct Row {
+        MessageKind kind;
+        std::string s;
+    };
+    std::vector<Row> rows;
+    void on_message(const MessageTraceEvent &e) override {
+        rows.push_back({e.kind, e.s ? std::string(*e.s) : std::string()});
+    }
+    Index count(MessageKind k) const {
+        return static_cast<Index>(std::count_if(rows.begin(), rows.end(),
+                                                [k](const Row &r) { return r.kind == k; }));
+    }
+    std::vector<std::string> strings_of(MessageKind k) const {
+        std::vector<std::string> out;
+        for (const Row &r : rows) {
+            if (r.kind == k) {
+                out.push_back(r.s);
+            }
+        }
+        return out;
+    }
+};
+
+[[maybe_unused]] SqpResult solve_logged(const NlpModel &model, const SqpOptions &o, MessageLog &log) {
+    SqpSolver driver(o);
+    driver.attach_trace(&log);
+    return driver.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// Dense equality rows given as function pointers; f = |x|^2 / 2 and an optional diagonal curvature
+// on the LAST row (the saddle fixture).
+class DenseRowsModel : public NlpModel {
+  public:
+    using Ce = Vec (*)(const Vec &);
+    using Je = Mat (*)(const Vec &);
+    DenseRowsModel(Index n, Index me, Ce ce, Je je, Vec x0, Mat last_row_curvature = Mat())
+        : n_(n), me_(me), ce_(ce), je_(je), x0_(std::move(x0)), lower_(Vec::Constant(n, -100.0)),
+          upper_(Vec::Constant(n, 100.0)), curv_(std::move(last_row_curvature)) {}
+    Index n() const override { return n_; }
+    Index me() const override { return me_; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 0.5 * x.squaredNorm(); }
+    Vec eval_grad(const Vec &x) const override { return x; }
+    Vec eval_ce(const Vec &x) const override { return ce_(x); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &lambda_e,
+                      const Vec &) const override {
+        SpMatRM h(n_, n_);
+        for (Index i = 0; i < n_; ++i) {
+            double d = obj_scale;
+            if (curv_.size() > 0) {
+                d += lambda_e(me_ - 1) * curv_(i, i);
+            }
+            h.insert(i, i) = d;
+        }
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        const Mat j = je_(x);
+        SpMatRM s(me_, n_);
+        for (Index r = 0; r < me_; ++r) {
+            for (Index c = 0; c < n_; ++c) {
+                s.insert(r, c) = j(r, c);
+            }
+        }
+        s.makeCompressed();
+        return s;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, n_); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    Index n_, me_;
+    Ce ce_;
+    Je je_;
+    Vec x0_, lower_, upper_;
+    Mat curv_;
+};
+
+double inf_rows(const NlpModel &m, const Vec &x) {
+    return m.eval_ce(x).lpNorm<Eigen::Infinity>();
+}
+
+} // namespace
+
+// B1 (review): I1 exempts only a CERTIFIED kInfeasible. A second-order-refuted exit is kInfeasible
+// and uncertified, and its restored point may be worse than the entry in the convergence test's
+// measure. Rows (3u, 9.95 + 10/3 - u, 1 - v^2) at (10/3, 0): the phase lowers the l1 sum by
+// lowering u (inf-norm up to 13.28) and stops at the v-saddle, which the check refutes with no
+// escape budget.
+TEST(Rf1RestorationSeam, B1AnUncertifiedRefutedExitIsNeverWorseThanItsEntry) {
+    const SeamReset guard;
+    Seam::off_rows_rungs = 1000;
+    Mat curv = Mat::Zero(2, 2);
+    curv(1, 1) = -2.0;
+    DenseRowsModel model(
+        2, 3,
+        [](const Vec &x) {
+            Vec c(3);
+            c << 3.0 * x(0), 9.95 + 10.0 / 3.0 - x(0), 1.0 - x(1) * x(1);
+            return c;
+        },
+        [](const Vec &x) {
+            Mat j = Mat::Zero(3, 2);
+            j(0, 0) = 3.0;
+            j(1, 0) = -1.0;
+            j(2, 1) = -2.0 * x(1);
+            return j;
+        },
+        vec2(10.0 / 3.0, 0.0), curv);
+    SqpOptions o = quiet();
+    o.advanced.equality_basis = false;
+    o.advanced.max_restoration_escapes = 0;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.common.max_iterations = 200;
+    o.trust_region_initial = 1.0;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(sol.counters.restoration_entries, 1);
+    ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
+    ASSERT_FALSE(sol.infeasibility_certified);
+    ASSERT_EQ(sol.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
+}
+
+// B1 (review), the other uncertified route: the certificate gate refuses (restoration_proximity
+// > 0 certified stationarity of h + P, not of h) on a convex pair whose restored point is worse in
+// the inf-norm than the entry.
+TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
+    const SeamReset guard;
+    Seam::off_rows_rungs = 1000;
+    TwoRowsOneVariableModel model;
+    SqpOptions o = quiet();
+    o.advanced.equality_basis = false;
+    o.advanced.restoration_proximity = 1.0;
+    o.common.max_iterations = 200;
+    o.trust_region_initial = 1.0;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(sol.counters.restoration_entries, 1);
+    ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
+    ASSERT_FALSE(sol.infeasibility_certified) << "the gate refused";
+    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
 }
 
 } // namespace hven

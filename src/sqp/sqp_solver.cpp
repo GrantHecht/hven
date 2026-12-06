@@ -7952,11 +7952,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
     // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
     // point is reported with its own multipliers and measurement, and the verdict stands. A
-    // kInfeasible verdict keeps the restored point: it is where the certificate (or the refuted
-    // claim) was taken. IPOPT and Uno leave restoration only at a point that reduces the
+    // CERTIFIED kInfeasible verdict keeps the restored point: it is where the certificate was
+    // taken. An uncertified kInfeasible (the second-order check refuted the point, or the
+    // certificate gate refused it) is a failed restoration like any other and is held to the
+    // rule, its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
     // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
-    if (st.resto.status != SolveStatus::kInfeasible && !stopped_in_recovery &&
-        !(kkt_r.feasibility <= mj.kkt.feasibility)) {
+    if (!(st.resto.status == SolveStatus::kInfeasible && st.out.infeasibility_certified) &&
+        !stopped_in_recovery && !(kkt_r.feasibility <= mj.kkt.feasibility)) {
         st.x = std::move(entry_x);
         st.resto.moved_x = false;
         st.resto.multipliers_are_caller_scale = false;
