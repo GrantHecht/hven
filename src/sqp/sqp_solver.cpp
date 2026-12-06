@@ -6850,11 +6850,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.moved_x = false;
     st.resto.duals_cleared = false;
     st.resto.stopped_in_recovery = false;
-    // A phase entry restarts the guard's stasis window (the phase moves x and the prices). Once
-    // per ENTRY: the all-rows retry (resto-mono R1) is the same entry and has not moved x.
-    if (!all_rows) {
-        st.guard_window.reset();
-    }
 
     // Majors already spent, on both phases, at this point.
     const Index spent = iter + 1 + st.out.counters.restoration_iters;
@@ -6916,6 +6911,12 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.used = true;
     if (!continuation) {
         ++st.resto.entries;
+        // A phase entry restarts the guard's stasis window (the phase moves x and the prices).
+        // Once per ADMITTED entry, here beside the count: a refused request creates no entry and
+        // moves nothing, and the all-rows retry (resto-mono R1) is the same entry and has not
+        // moved x. (A refusal ends the solve, so the window is never read after one; the reset
+        // sits here because this is where the entry is created, not because a test could see it.)
+        st.guard_window.reset();
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationEntered, iter);
             m.a = constraint_violation_l1(st.ev);
