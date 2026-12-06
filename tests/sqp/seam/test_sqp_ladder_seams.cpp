@@ -38,6 +38,7 @@
 #include <hven/detail/sqp/ladder_testing.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/sqp/sqp_solver_types.h>
+#include <hven/trace/trace.h>
 
 #include "qp/support/qp_as_nlp_model.h"
 
@@ -184,6 +185,31 @@ TEST(SqpLadderSeam, L1ARefusedRequestAtAFeasiblePointIsNeverInfeasible) {
     EXPECT_LE(std::abs(model.eval_ce(sol.x)(0)), o.common.feasibility_tol);
     // The F4 guard held: at the feasible iterate the failures took the shrink ladder.
     EXPECT_GE(sol.counters.qp_failures_routed, 1);
+}
+
+// resto-mono G2: every walk QP fails, at a FEASIBLE start (h = 0), as a plain numerical error
+// (no E2 stamp, so no elastic tier). The shrink ladder runs to the radius floor -- and there,
+// with nothing to restore, the solve ends with the subproblem failure at the start point instead
+// of entering restoration (which resumed at once and handed the same QP back, until the entry
+// rule refused: MESH/SPANHYD/MSS1's loop).
+TEST(SqpLadderSeam, G2ASolverFailureAtAFeasiblePointIsNoRestorationRequest) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    QpAsNlpModel model = line_model(vec2(0.0, 2.0));
+    SqpOptions o = quiet();
+    o.advanced.max_consecutive_qp_failures = 1000; // the shrink ladder runs to the floor
+    SqpSolver driver(o);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
+
+    ASSERT_GE(Seam::forced, 2);
+    EXPECT_EQ(sol.counters.restoration_entries, 0);
+    EXPECT_EQ(sol.counters.elastic_activations, 0);
+    EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+    EXPECT_FALSE(sol.infeasibility_certified);
+    EXPECT_NEAR(sol.x(0), 0.0, 1e-12);
+    EXPECT_NEAR(sol.x(1), 2.0, 1e-12);
 }
 
 // L3: the READING6 shape (E2-D1 Q1). QP 0 at h = 2 ends kNumericalError through an
@@ -528,9 +554,11 @@ TEST(SqpLadderSeam, R2ACarriedPriceIsNotACertificate) {
 // move, design 3.1): the retry ladder takes R1 once (Delta 1 -> 0.5), then R3 (the other
 // algebra) at the SAME radius, whose forced failure is the attempt before it again -- a replay,
 // counted and not charged (interpretation 1). So every trial (Delta = 1, 0.5, 0.5) raises f and
-// is rejected, routed and uncharged; the third failure has no rung left and the floor rule sends
-// the iterate to restoration, which converges at once and hands back to a solve that finishes.
-// With the step off the same three failures charge two (the replay is not charged).
+// is rejected, routed and uncharged; the third failure has no rung left. resto-mono G2 (declared
+// pin move): the iterate is feasible (the model has no rows), so the floor rule no longer sends
+// it to a restoration that converged at once and only reset the radius; the solve ends with the
+// subproblem failure there. With the step off the same three failures charge two (the replay is
+// not charged).
 TEST(SqpLadderSeam, R2AJudgedRejectedStepIsNotChargedToTheBudget) {
     for (const bool on : {true, false}) {
         SCOPED_TRACE(on ? "qp_failure_step on" : "qp_failure_step off");
@@ -544,12 +572,13 @@ TEST(SqpLadderSeam, R2AJudgedRejectedStepIsNotChargedToTheBudget) {
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
         ASSERT_EQ(Seam::forced, 3);
-        EXPECT_EQ(sol.status, SolveStatus::kOptimal);
-        EXPECT_NEAR(sol.x(0), 1.0 / std::sqrt(30.0), 1e-6);
+        EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+        EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+        EXPECT_EQ(sol.x(0), 0.0) << "the failures' iterate";
         EXPECT_EQ(sol.counters.qp_retry_rung_shrink, 1);
         EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
         EXPECT_EQ(sol.counters.qp_retry_replays, 1);
-        EXPECT_EQ(sol.counters.restoration_entries, 1);
+        EXPECT_EQ(sol.counters.restoration_entries, 0);
         EXPECT_EQ(sol.counters.qp_failures_routed, 3);
         if (on) {
             EXPECT_EQ(sol.counters.qp_failure_steps_judged, 3);
@@ -1481,6 +1510,18 @@ Index rungs_taken(const SqpResult &r) {
            r.counters.qp_retry_rung_algebra + r.counters.qp_retry_rung_regularization;
 }
 
+// resto-mono G2 (declared pin move for the four fixtures below that end on spent rungs at the
+// FEASIBLE start (0, 2)): the floor rule no longer requests a restoration there -- it resumed at
+// once and only reset the radius, after which these fixtures' forced failures had run out and
+// the solve finished. The solve now ends with the subproblem failure, at the start point.
+void expect_failure_at_line_start(const SqpResult &r) {
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+    EXPECT_EQ(r.x(0), 0.0);
+    EXPECT_EQ(r.x(1), 2.0);
+}
+
 SqpResult solve_line(const Vec &x0, const SqpOptions &o = quiet()) {
     QpAsNlpModel model = line_model(x0);
     SqpSolver driver(o);
@@ -1491,8 +1532,9 @@ SqpResult solve_line(const Vec &x0, const SqpOptions &o = quiet()) {
 
 // Routed failures at one feasible iterate each take a different rung: R1 (the forced step reaches
 // past the shrunk radius), R3 (no seed to drop, so R2 is skipped), then none (R4 needs a dependent
-// or zero-motion exit), so the floor rule requests restoration. The forced iterate is the same
-// point each time and the shrink left the walk's counts unchanged: the second attempt is a replay.
+// or zero-motion exit), so the floor rule is reached -- at a feasible iterate, where it now ends
+// the solve (resto-mono G2) instead of requesting restoration. The forced iterate is the same point
+// each time and the shrink left the walk's counts unchanged: the second attempt is a replay.
 TEST(Rf1RetryLadderSeam, EachRoutedFailureTakesADifferentRung) {
     const SeamReset guard;
     Seam::fail_walk_qps = 3;
@@ -1506,8 +1548,7 @@ TEST(Rf1RetryLadderSeam, EachRoutedFailureTakesADifferentRung) {
     EXPECT_EQ(sol.counters.qp_retry_rung_cold, 0);
     EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
     EXPECT_EQ(rungs_taken(sol), 2);
-    EXPECT_EQ(sol.counters.restoration_entries, 1);
-    expect_line_optimum(sol);
+    expect_failure_at_line_start(sol);
 }
 
 // A dependent-blocker failure reaches R4 once the others are spent (budget raised to four).
@@ -1522,7 +1563,7 @@ TEST(Rf1RetryLadderSeam, ADependentBlockerFailureReachesTheRegularizationRung) {
     EXPECT_EQ(Seam::forced, 4);
     EXPECT_EQ(sol.counters.qp_retry_rung_regularization, 1);
     EXPECT_EQ(rungs_taken(sol), 3); // R1, R3, R4
-    expect_line_optimum(sol);
+    expect_failure_at_line_start(sol);
 }
 
 // THE REPLAY GUARD: three failures with one fingerprint are one charged failure and two replays.
@@ -1537,7 +1578,7 @@ TEST(Rf1RetryLadderSeam, AnIdenticalFailureIsCountedAsAReplayAndNotCharged) {
     EXPECT_EQ(sol.counters.qp_retry_replays, 2);
     EXPECT_EQ(sol.counters.qp_failures_routed, 3);
     EXPECT_EQ(sol.counters.qp_failures_in_a_row_peak, 1);
-    expect_line_optimum(sol);
+    expect_failure_at_line_start(sol);
 }
 
 // AFTER THE RUNGS, an infeasible linearization goes to the elastic tier (design 3.1).
@@ -1594,15 +1635,17 @@ TEST(Rf1RetryLadderSeam, ANoMotionFailureAtAFeasiblePointEndsAtTheFloor) {
     EXPECT_EQ(sol.stop_reason, StopReason::kTrustRegionFloor);
 }
 
-// ... and a failure that still promises a decrease requests restoration as before.
-TEST(Rf1RetryLadderSeam, AFailureThatPromisesADecreaseStillRequestsRestoration) {
+// ... and a failure that still promises a decrease no longer requests restoration at a feasible
+// point (resto-mono G2, reversing RF-1 design 3.4's "requests restoration as before"; renamed from
+// AFailureThatPromisesADecreaseStillRequestsRestoration): it ends with the subproblem failure.
+TEST(Rf1RetryLadderSeam, AFailureThatPromisesADecreaseAtAFeasiblePointEndsWithTheFailure) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1000;
     Seam::as_e2_termination = false;
     Seam::forced_point = {0.5, 1.5};
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
     EXPECT_EQ(sol.counters.trust_region_floor_exits, 0);
-    EXPECT_GE(sol.counters.restoration_entries, 1);
+    expect_failure_at_line_start(sol);
 }
 
 // THE FAILURE STILL PROPAGATES (moved here from SqpSolverQpFailure.RepeatedQpNumericalErrorStill
@@ -1877,6 +1920,76 @@ SqpResult linear_row_hand_back(int capture_limit) {
 }
 } // namespace
 
+// resto-mono I1 -- THE NO-WORSE EXIT. One variable, two rows that a single x cannot both meet:
+//
+//     cE_1 = 3 x,   cE_2 = 9.95 + 10/3 - x,   x0 = 10/3,  so cE(x0) = (10, 9.95), inf-norm 10.
+//
+// The linearization is inconsistent, so the main QP goes elastic; the seam's off-row rungs
+// exhaust the ladder and restoration is requested. The phase minimizes the l1 sum, which falls at
+// rate 2 as x falls -- while cE_2 RISES at rate 1, so every phase step lowers l1 and raises the
+// inf-norm the convergence test reads. The budget stops the phase mid-way (kIterationLimit, no
+// verdict): its point is worse than the entry in that measure, so the entry point is reported.
+class TwoRowsOneVariableModel final : public NlpModel {
+  public:
+    Index n() const override { return 1; }
+    Index me() const override { return 2; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 0.5 * x(0) * x(0); }
+    Vec eval_grad(const Vec &x) const override { return Vec::Constant(1, x(0)); }
+    Vec eval_ce(const Vec &x) const override {
+        Vec c(2);
+        c << 3.0 * x(0), 9.95 + 10.0 / 3.0 - x(0);
+        return c;
+    }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = obj_scale;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        SpMatRM j(2, 1);
+        j.insert(0, 0) = 3.0;
+        j.insert(1, 0) = -1.0;
+        j.makeCompressed();
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 1); }
+    const Vec &lower() const override {
+        static const Vec l = Vec::Constant(1, -100.0);
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u = Vec::Constant(1, 100.0);
+        return u;
+    }
+    Vec start_point() const override { return Vec::Constant(1, 10.0 / 3.0); }
+};
+
+TEST(Rf1RestorationSeam, I1AFailedRestorationReportsNoWorseAPointThanItsEntry) {
+    const SeamReset guard;
+    Seam::off_rows_rungs = 1000; // the main loop's elastic ladder ends unusable
+    TwoRowsOneVariableModel model;
+    SqpOptions o = quiet();
+    o.advanced.equality_basis = false; // both rows in the phase (no E1-R)
+    o.common.max_iterations = 3;       // the budget ends the phase mid-way
+    o.trust_region_initial = 1.0;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    // The premise: one restoration, stopped by the budget, whose point lowered l1 and raised the
+    // inf-norm above the entry's 10.
+    ASSERT_EQ(sol.counters.restoration_entries, 1);
+    ASSERT_GE(sol.counters.restoration_iters, 1);
+    ASSERT_LT(sol.counters.restoration_h_out, sol.counters.restoration_h_in);
+    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    EXPECT_NE(sol.status, SolveStatus::kInfeasible);
+    EXPECT_FALSE(sol.infeasibility_certified);
+    // The exit reports the entry point, not the worse one.
+    EXPECT_DOUBLE_EQ(sol.x(0), 10.0 / 3.0);
+    EXPECT_LE(std::max(std::abs(model.eval_ce(sol.x)(0)), std::abs(model.eval_ce(sol.x)(1))),
+              10.0 + 1e-12);
+}
+
 TEST(Rf1RestorationSeam, ThePhaseHandsBackItsBestPointNotItsLast) {
     const SqpResult free_run = linear_row_hand_back(0);
     ASSERT_EQ(free_run.counters.restoration_entries, 1);
@@ -2044,6 +2157,281 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
     // it). Rows of the first run play no part in this count.
     const std::size_t restart_rows = statuses.size() - first_run_rows;
     EXPECT_EQ(restart_rows, hven::detail::kRestorationStallMinPasses + 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// resto-mono review fixes (B1, B2, S3, S4): fixtures through the ladder seam.
+namespace {
+
+// Every message the solve emitted, the per-kind string copied (the event holds a view).
+struct MessageLog final : TraceSink {
+    struct Row {
+        MessageKind kind;
+        std::string s;
+    };
+    std::vector<Row> rows;
+    void on_message(const MessageTraceEvent &e) override {
+        rows.push_back({e.kind, e.s ? std::string(*e.s) : std::string()});
+    }
+    Index count(MessageKind k) const {
+        return static_cast<Index>(std::count_if(rows.begin(), rows.end(),
+                                                [k](const Row &r) { return r.kind == k; }));
+    }
+    std::vector<std::string> strings_of(MessageKind k) const {
+        std::vector<std::string> out;
+        for (const Row &r : rows) {
+            if (r.kind == k) {
+                out.push_back(r.s);
+            }
+        }
+        return out;
+    }
+};
+
+[[maybe_unused]] SqpResult solve_logged(const NlpModel &model, const SqpOptions &o, MessageLog &log) {
+    SqpSolver driver(o);
+    driver.attach_trace(&log);
+    return driver.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// Dense equality rows given as function pointers; f = |x|^2 / 2 and an optional diagonal curvature
+// on the LAST row (the saddle fixture).
+class DenseRowsModel : public NlpModel {
+  public:
+    using Ce = Vec (*)(const Vec &);
+    using Je = Mat (*)(const Vec &);
+    DenseRowsModel(Index n, Index me, Ce ce, Je je, Vec x0, Mat last_row_curvature = Mat())
+        : n_(n), me_(me), ce_(ce), je_(je), x0_(std::move(x0)), lower_(Vec::Constant(n, -100.0)),
+          upper_(Vec::Constant(n, 100.0)), curv_(std::move(last_row_curvature)) {}
+    Index n() const override { return n_; }
+    Index me() const override { return me_; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return 0.5 * x.squaredNorm(); }
+    Vec eval_grad(const Vec &x) const override { return x; }
+    Vec eval_ce(const Vec &x) const override { return ce_(x); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &lambda_e,
+                      const Vec &) const override {
+        SpMatRM h(n_, n_);
+        for (Index i = 0; i < n_; ++i) {
+            double d = obj_scale;
+            if (curv_.size() > 0) {
+                d += lambda_e(me_ - 1) * curv_(i, i);
+            }
+            h.insert(i, i) = d;
+        }
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        const Mat j = je_(x);
+        SpMatRM s(me_, n_);
+        for (Index r = 0; r < me_; ++r) {
+            for (Index c = 0; c < n_; ++c) {
+                s.insert(r, c) = j(r, c);
+            }
+        }
+        s.makeCompressed();
+        return s;
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, n_); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return x0_; }
+
+  private:
+    Index n_, me_;
+    Ce ce_;
+    Je je_;
+    Vec x0_, lower_, upper_;
+    Mat curv_;
+};
+
+template <class Model>
+double inf_rows(const Model &m, const Vec &x) {
+    const Vec c = m.eval_ce(x);
+    return c.lpNorm<Eigen::Infinity>();
+}
+
+} // namespace
+
+// B1 (review): I1 exempts only a CERTIFIED kInfeasible. A second-order-refuted exit is kInfeasible
+// and uncertified, and its restored point may be worse than the entry in the convergence test's
+// measure. Rows (3u, 9.95 + 10/3 - u, 1 - v^2) at (10/3, 0): the phase lowers the l1 sum by
+// lowering u (inf-norm up to 13.28) and stops at the v-saddle, which the check refutes with no
+// escape budget.
+TEST(Rf1RestorationSeam, B1AnUncertifiedRefutedExitIsNeverWorseThanItsEntry) {
+    const SeamReset guard;
+    Seam::off_rows_rungs = 1000;
+    Mat curv = Mat::Zero(2, 2);
+    curv(1, 1) = -2.0;
+    DenseRowsModel model(
+        2, 3,
+        [](const Vec &x) {
+            Vec c(3);
+            c << 3.0 * x(0), 9.95 + 10.0 / 3.0 - x(0), 1.0 - x(1) * x(1);
+            return c;
+        },
+        [](const Vec &x) {
+            Mat j = Mat::Zero(3, 2);
+            j(0, 0) = 3.0;
+            j(1, 0) = -1.0;
+            j(2, 1) = -2.0 * x(1);
+            return j;
+        },
+        vec2(10.0 / 3.0, 0.0), curv);
+    SqpOptions o = quiet();
+    o.advanced.equality_basis = false;
+    o.advanced.max_restoration_escapes = 0;
+    o.hessian_mode = SqpHessianMode::kLbfgsDamped;
+    o.common.max_iterations = 200;
+    o.trust_region_initial = 1.0;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(sol.counters.restoration_entries, 1);
+    ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
+    ASSERT_FALSE(sol.infeasibility_certified);
+    ASSERT_EQ(sol.stop_reason, StopReason::kRestorationSecondOrderRefuted);
+    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
+}
+
+// B1 (review), the other uncertified route: the certificate gate refuses (restoration_proximity
+// > 0 certified stationarity of h + P, not of h) on a convex pair whose restored point is worse in
+// the inf-norm than the entry.
+TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
+    const SeamReset guard;
+    Seam::off_rows_rungs = 1000;
+    TwoRowsOneVariableModel model;
+    SqpOptions o = quiet();
+    o.advanced.equality_basis = false;
+    o.advanced.restoration_proximity = 1.0;
+    o.common.max_iterations = 200;
+    o.trust_region_initial = 1.0;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(sol.counters.restoration_entries, 1);
+    ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
+    ASSERT_FALSE(sol.infeasibility_certified) << "the gate refused";
+    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
+}
+
+// B2 (review): G2's "feasible" is the convergence test's whole feasibility test. One row of
+// gradient 1e4 (row factor 0.01) at residual 5e-5: the engine reads 5e-7 (inside 1e-6), the
+// caller's units 5e-5 (outside). The convergence test refuses that point under scaling, so a
+// solver failure there is not a failure at a feasible point and restoration is requested.
+TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    DenseRowsModel model(
+        2, 1,
+        [](const Vec &x) {
+            Vec c(1);
+            c << 1e4 * (x(0) + x(1) - 2.0);
+            return c;
+        },
+        [](const Vec &) {
+            Mat j(1, 2);
+            j << 1e4, 1e4;
+            return j;
+        },
+        vec2(0.0, 2.0 + 5e-9));
+    SqpOptions o = quiet();
+    o.row_scaling = true;
+    o.advanced.max_consecutive_qp_failures = 1000;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_GE(Seam::forced, 2);
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_NEAR(sol.scaling.row_min, 0.01, 1e-12);
+    EXPECT_GE(sol.counters.restoration_entries, 1) << "G2 must not read engine units alone";
+}
+
+// S4 (review): an exhausted elastic ladder at a feasible point (a row-half refusal routes there at
+// any h) that then ends the solve through G2 is a counted, traced subproblem failure, exactly once
+// -- the same accounting the shared block gives every other failed subproblem.
+TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
+    for (const bool iteration_limit : {false, true}) {
+        SCOPED_TRACE(iteration_limit ? "kIterationLimit" : "kNumericalError");
+        const SeamReset guard;
+        Seam::fail_walk_qps = 1000; // every walk subproblem fails: the shrink ladder runs out
+        Seam::as_e2_termination = false;
+        Seam::as_iteration_limit = iteration_limit;
+        Seam::exhaust_main_elastic = 1;
+        // Two rows at +6e-7 and -6e-7: each inside feas_tol (so G2 calls the point feasible) but
+        // their l1 sum is not, which is what sends a spent shrink ladder to the elastic tier.
+        DenseRowsModel model(
+            2, 2,
+            [](const Vec &x) {
+                Vec c(2);
+                c << x(0) + x(1) - 2.0, x(0) - x(1) + 2.0;
+                return c;
+            },
+            [](const Vec &) {
+                Mat j(2, 2);
+                j << 1.0, 1.0, 1.0, -1.0;
+                return j;
+            },
+            vec2(0.0, 2.0 + 6e-7));
+        SqpOptions o = quiet();
+        o.advanced.max_consecutive_qp_failures = 1000; // the rungs run out before the budget
+        MessageLog log;
+        const SqpResult sol = solve_logged(model, o, log);
+        ASSERT_GE(Seam::forced, 2) << "the routed failures before the exhausted ladder";
+        ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
+        EXPECT_EQ(sol.counters.restoration_entries, 0);
+        // The two statuses the failed subproblem folds into (map_status / the QP-failure finish).
+        EXPECT_EQ(sol.status, iteration_limit ? SolveStatus::kStalled : SolveStatus::kNumericalError)
+            << sol.message;
+        if (!iteration_limit) {
+            EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+        }
+        // Every failed subproblem is one counted exit and one traced message -- the routed ones
+        // and the last, which ended the solve through the exhausted-elastic G2 exit.
+        const Index counted = sol.counters.qp_maxiter_exits + sol.counters.qp_numerical_exits;
+        EXPECT_EQ(counted, Seam::forced);
+        EXPECT_EQ(iteration_limit ? sol.counters.qp_numerical_exits : sol.counters.qp_maxiter_exits,
+                  0);
+        const std::vector<std::string> failures = log.strings_of(MessageKind::kSubproblemFailure);
+        ASSERT_EQ(static_cast<Index>(failures.size()), counted) << "the trace-schema identity";
+        for (const std::string &f : failures) {
+            EXPECT_EQ(f, iteration_limit ? "iteration_limit" : "numerical_error");
+        }
+    }
+}
+
+// S3 (review): R1's retained-rows run and its all-rows retry are ONE restoration entry: one
+// `restoration_entered`, one `restoration_exited`, `restoration_entries` equal to both. Rows
+// (x - 5, 2x + 3) are parallel (the basis keeps one) and inconsistent; restoring the retained row
+// alone leaves the other worse than at the entry x = 0, so the all-rows retry runs.
+TEST(Rf1RestorationSeam, S3TheRetainedRowsRetryIsOneEntryInTheTrace) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1;       // an E2 termination at h > feas_tol opens the elastic tier,
+    Seam::exhaust_main_elastic = 1; // whose exhaustion requests restoration
+    DenseRowsModel model(
+        1, 2,
+        [](const Vec &x) {
+            Vec c(2);
+            c << x(0) - 5.0, 2.0 * x(0) + 3.0;
+            return c;
+        },
+        [](const Vec &) {
+            Mat j(2, 1);
+            j << 1.0, 2.0;
+            return j;
+        },
+        Vec::Zero(1));
+    SqpOptions o = quiet();
+    o.common.max_iterations = 200;
+    MessageLog log;
+    const SqpResult sol = solve_logged(model, o, log);
+    ASSERT_GE(sol.equality_basis.split_dropped_count, 1) << "premise: the basis dropped a row";
+    const std::vector<std::string> exits = log.strings_of(MessageKind::kRestorationExited);
+    EXPECT_EQ(log.count(MessageKind::kRestorationEntered), sol.counters.restoration_entries);
+    EXPECT_EQ(static_cast<Index>(exits.size()), sol.counters.restoration_entries);
+    EXPECT_EQ(sol.counters.restoration_entries, 1);
+    for (const std::string &e : exits) {
+        EXPECT_NE(e, "retained_rows_not_reduced") << "no undeclared exit value";
+    }
 }
 
 } // namespace hven

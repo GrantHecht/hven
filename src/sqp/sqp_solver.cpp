@@ -1260,6 +1260,11 @@ detail::RetryRung detail::choose_retry_rung(const RetryRungInputs &in) {
     return RetryRung::kNone;
 }
 
+bool detail::subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible) {
+    return (qp_status == QpStatus::kNumericalError || qp_status == QpStatus::kIterationLimit) &&
+           feasible;
+}
+
 bool detail::trust_region_floor_exit_applies(double feasibility, double feasibility_tol, double f,
                                              double pred) {
     // Negation-safe: a NaN reading on either side refuses the exit.
@@ -4786,6 +4791,10 @@ struct SqpSolverImpl::SolveState {
         // step since that resume (`enter_restoration`).
         Index entries = 0;
         Index accepted_at_resume = 0;
+        // The second-order escapes the retained-rows attempt of the CURRENT entry spent,
+        // carried to its all-rows attempt (resto-mono R1: both attempts are one entry, under
+        // `max_restoration_escapes`). Written only on the way into the retry.
+        Index escapes_carry = 0;
         // Written by `enter_restoration` on the exits it decides, and read
         // only by the caller's two tagged restoration finish arms.
         SolveStatus status = SolveStatus::kInfeasible;
@@ -5265,6 +5274,13 @@ struct SqpSolverImpl::MajorState {
     // The two caller-unit measurements the export boundary cannot recompute
     // from a scalar. Untouched, and unread, on an unscaled solve.
     CallerScaleRowMeasures caller_row;
+    // True once `caller_row` was measured (a row- or column-scaled solve): the caller-unit
+    // feasibility gate of the convergence test is then active.
+    bool caller_guard = false;
+    // The convergence test's feasibility gates at this major's point (detail::FeasibilityGates).
+    detail::FeasibilityGates feasibility_gates() const {
+        return {kkt.feasibility, caller_row.feasibility, caller_guard};
+    }
     // THE CONVERGENCE DECISION, preserved because the caller's ordinary
     // terminal exit reports kOptimal or kIterationLimit from it.
     bool converged = false;
@@ -6827,7 +6843,8 @@ void record_restoration_excursion(SqpCounters &c, double h_in, double h_out, dou
 
 SqpSolverImpl::RestorationOutcome
 SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                 NlpModelAssembly &bridge, Index iter, RestorationCandidate cand) {
+                                 NlpModelAssembly &bridge, Index iter, RestorationCandidate cand,
+                                 bool all_rows) {
     // Reset every call: a solve may enter restoration more than
     // once (a resumed restoration followed by a second request),
     // and this flag must describe only THIS call's outcome. See
@@ -6835,8 +6852,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.moved_x = false;
     st.resto.duals_cleared = false;
     st.resto.stopped_in_recovery = false;
-    // A phase entry restarts the guard's stasis window (the phase moves x and the prices).
-    st.guard_window.reset();
+    // A phase entry restarts the guard's stasis window (the phase moves x and the prices). Once
+    // per ENTRY: the all-rows retry (resto-mono R1) is the same entry and has not moved x.
+    if (!all_rows) {
+        st.guard_window.reset();
+    }
 
     // Majors already spent, on both phases, at this point.
     const Index spent = iter + 1 + st.out.counters.restoration_iters;
@@ -6850,7 +6870,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const bool entry_admissible =
         st.resto.entries < opts_.advanced.max_restoration_entries &&
         (st.resto.entries == 0 || st.out.counters.steps_accepted > st.resto.accepted_at_resume);
-    if (!allow_restoration_ || !entry_admissible) {
+    // THE ALL-ROWS ATTEMPT IS THE SAME ENTRY, NOT A SECOND ONE (resto-mono R1; review S3): it was
+    // already admitted, counted and announced by the retained-rows attempt that called for it.
+    const bool continuation = all_rows;
+    if (!continuation && (!allow_restoration_ || !entry_admissible)) {
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationRefused, iter);
             m.s = !allow_restoration_ ? "nested" : "entry_rule";
@@ -6893,12 +6916,14 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         return RestorationOutcome::kRefused;
     }
     st.resto.used = true;
-    ++st.resto.entries;
-    emit_message([&] {
-        MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationEntered, iter);
-        m.a = constraint_violation_l1(st.ev);
-        return m;
-    });
+    if (!continuation) {
+        ++st.resto.entries;
+        emit_message([&] {
+            MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationEntered, iter);
+            m.a = constraint_violation_l1(st.ev);
+            return m;
+        });
+    }
     const auto note_exit = [&](const char *exit_s, std::optional<double> violation) {
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationExited, iter);
@@ -7043,7 +7068,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // E1-R: the phase restores the retained rows only, so its pinned end-game
     // cannot re-create the dependence the split removed.
     std::optional<detail::EqualityRowSubsetModel> resto_rows;
-    if (st.eqb.basis.reduces()) {
+    if (st.eqb.basis.reduces() && !all_rows) {
         resto_rows.emplace(bridge.model(), st.eqb.basis.retained());
         resto_ev.ce = resto_rows->restrict(resto_ev.ce);
         resto_ev.Je = resto_rows->restrict(resto_ev.Je);
@@ -7682,7 +7707,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     };
     PhaseReading reading = read_phase();
     std::optional<RestorationModel> escape_restart;
-    Index escapes_this_entry = 0;
+    Index escapes_this_entry = continuation ? st.resto.escapes_carry : 0;
     bool second_order_refuted = false;
     SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     std::string second_order_detail; // the last check's message detail (limited / refuted exits)
@@ -7931,6 +7956,39 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         return RestorationOutcome::kExited;
     }
     const double h_r = constraint_violation_l1(ev_r);
+    // THE CONVERGENCE TEST'S FEASIBILITY GATES at the restored point and at the entry point
+    // (resto-mono review B2): the engine inf-norm and, on a scaled solve, the caller-unit one.
+    // R1's retry and I1's no-worse exit compare them gate by gate, in every active unit system.
+    const detail::FeasibilityGates entry_gates = mj.feasibility_gates();
+    detail::FeasibilityGates gates_r{kkt_r.feasibility, std::numeric_limits<double>::quiet_NaN(),
+                                     mj.caller_guard};
+    if (mj.caller_guard) {
+        gates_r.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev_r, x_r,
+                                                   st.solve_scaling, column_units_)
+                             .feasibility;
+    }
+
+    // THE RETAINED ROWS ARE NOT THE PROBLEM (resto-mono R1). E1-R restores the retained rows
+    // only, and the dropped rows are dependent on them only to first order at the split point:
+    // a phase that drives the retained rows to zero can leave the dropped ones worse than at
+    // entry (LEWISPOL: 9 rows in 6 variables, the retained 6 restored exactly, the full l1
+    // violation 27 -> 35, a no-claim exit at the worse point). Measured on every row -- the
+    // convergence test's own inf-norm, `kkt_r` -- a restored point no better than the entry is
+    // no restoration, so the phase is run once more over EVERY row, from the same entry, with
+    // what is left of the budget; the retry is the same entry (not counted twice). Not after a
+    // stop or a limit, which end the phase on their own terms.
+    if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
+        rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
+        !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
+        !gates_r.within(opts_.common.feasibility_tol) &&
+        !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol) &&
+        iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter) {
+        // The entry stays open: no exit event, no entry count; the escapes spent so far carry.
+        st.resto.escapes_carry = escapes_this_entry;
+        // From the requesting iterate: a measured candidate's bundle was consumed above.
+        return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{nullptr, nullptr},
+                                 /*all_rows=*/true);
+    }
 
     // THE RESUME TEST READS THE CONVERGENCE TEST'S FEASIBILITY MEASURE (M7 W2 SNR):
     // `kkt_r.feasibility`, the inf-norm over rows AND box that `mj.converged` gates on,
@@ -8037,6 +8095,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // measured.
     record_restoration_excursion(st.out.counters, excursion_h_in, h_r, excursion_f_in, ev_r.f,
                                  rs.status, kkt_r.feasibility);
+    // The entry point's own multipliers and start flag, for the no-worse exit below.
+    Vec entry_x = st.x;
+    Vec entry_lambda_e = st.lambda_e;
+    Vec entry_lambda_i = st.lambda_i;
+    const bool entry_at_start = st.at_start;
     st.x = x_r;
     st.ev_lags_x = true;
     st.at_start = false;
@@ -8241,10 +8304,34 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.detail = describe_sub_solve_failure(sub_reason, sub_detail);
         break;
     }
+    // THE NO-WORSE EXIT (resto-mono I1). A restoration that ends here has failed to restore, and
+    // the point it reports must be no worse, in the convergence test's own feasibility measure
+    // (`kkt.feasibility`, the inf-norm over rows and box), than the point it was entered from: the
+    // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
+    // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
+    // point is reported with its own multipliers and measurement, and the verdict stands. A
+    // CERTIFIED kInfeasible verdict keeps the restored point: it is where the certificate was
+    // taken. An uncertified kInfeasible (the second-order check refuted the point, or the
+    // certificate gate refused it) is a failed restoration like any other and is held to the
+    // rule, its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
+    // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
+    if (!(st.resto.status == SolveStatus::kInfeasible && st.out.infeasibility_certified) &&
+        !stopped_in_recovery && !gates_r.no_worse_than(entry_gates)) {
+        st.x = std::move(entry_x);
+        st.resto.moved_x = false;
+        st.resto.multipliers_are_caller_scale = false;
+        st.resto.kkt = mj.kkt;
+        st.resto.f = st.ev.f;
+        st.lambda_e = std::move(entry_lambda_e);
+        st.lambda_i = std::move(entry_lambda_i);
+        st.at_start = entry_at_start;
+        st.ev_lags_x = false;
+    }
     note_exit(st.resto.status == SolveStatus::kInfeasible    ? "locally_infeasible"
               : st.resto.status == SolveStatus::kInterrupted ? "interrupted"
                                                              : "failed",
-              h_r);
+              st.resto.moved_x ? std::optional<double>(h_r)
+                               : std::optional<double>(constraint_violation_l1(st.ev)));
     if (stopped_in_recovery) {
         return_entry_point();
     } else if (latch_is_phase_terminal_stop) {
@@ -8694,6 +8781,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (st.solve_scaling.active || column_units_ != nullptr) {
             mj.caller_row = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
                                                       st.solve_scaling, column_units_);
+            mj.caller_guard = true;
             if (column_units_ != nullptr) {
                 mj.caller_row.stationarity = caller_unit_stationarity(
                     mj.kkt, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
@@ -9256,8 +9344,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // docs/notes/data/2026-10-m7-wx-r1/). Stationarity and feasibility are then
     // both met at a point that is
     // not a KKT point. The tolerance is kkt_tol, absolute, as for stationarity.
+    const detail::FeasibilityGates feasibility_gates = mj.feasibility_gates();
     mj.converged = mj.kkt.stationarity <= opts_.common.optimality_tol &&
-                   mj.kkt.feasibility <= opts_.common.feasibility_tol &&
+                   feasibility_gates.engine_within(opts_.common.feasibility_tol) &&
                    mj.kkt.complementarity <= opts_.common.optimality_tol;
     // THE CALLER-UNIT FEASIBILITY GUARD (M7 W2 SCL). On a scaled solve the test
     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
@@ -9270,7 +9359,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // columns. The column layer's guard below reads it componentwise instead.
     // Unscaled solves never enter: the identity is untouched.
     if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
-        !(mj.caller_row.feasibility <= opts_.common.feasibility_tol)) {
+        !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
         mj.converged = false;
         ++st.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
@@ -9970,7 +10059,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.qs.x =
                     Eigen::Map<const Vec>(target.data(), static_cast<Index>(target.size())) - st.x;
             }
-            mj.qs.status = QpStatus::kNumericalError;
+            mj.qs.status = SqpLadderSeam::as_iteration_limit ? QpStatus::kIterationLimit
+                                                             : QpStatus::kNumericalError;
             mj.qs.lambda_e.setZero();
             mj.qs.lambda_i.setZero();
             mj.qs.z.setZero();
@@ -10175,6 +10265,39 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         lr.factorizations = report.total_factorizations;
         return lr;
     };
+    // THE FAILED-SUBPROBLEM ACCOUNTING, ONE SPELLING (resto-mono review S4): `map_status` folds
+    // kIterationLimit and kNumericalError into one SolveStatus, so each failed subproblem that
+    // ends an attempt is counted by what it was (`qp_maxiter_exits` / `qp_numerical_exits`) and
+    // traced as one `subproblem_failure`. Every exit that returns on a failed main subproblem
+    // goes through these two: the shared block below and the exhausted-elastic no-restoration
+    // exit above it. `k` is the driver's run of failures after the exit was handled; a notice
+    // while the solve goes on, a warning when it ends the solve.
+    const auto count_qp_failure = [&]() -> const char * {
+        switch (mj.qs.status) {
+        case QpStatus::kIterationLimit:
+            ++st.out.counters.qp_maxiter_exits;
+            return "iteration_limit";
+        case QpStatus::kNumericalError:
+            ++st.out.counters.qp_numerical_exits;
+            return "numerical_error";
+        case QpStatus::kOptimal:
+        case QpStatus::kInfeasible:
+            break;
+        }
+        return nullptr;
+    };
+    const auto note_qp_failure = [&](const char *failure_s, bool ends_solve) {
+        if (failure_s == nullptr) {
+            return;
+        }
+        emit_message([&] {
+            MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
+            m.s = failure_s;
+            m.k = st.qp_failures_in_a_row;
+            m.severity = ends_solve ? MessageSeverity::kWarning : MessageSeverity::kNotice;
+            return m;
+        });
+    };
     std::optional<ElasticLadderRow> ladder_row;
     if (mj.fallback_report && mj.qs.status != QpStatus::kInfeasible) {
         ladder_row = make_ladder_row(*mj.fallback_report, ElasticEntry::kIpqpFallback,
@@ -10210,6 +10333,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         bool ladder_usable = report.usable;
 #ifdef HVEN_TESTING
         if (seam_exhaust_elastic) {
+            ladder_usable = false;
+        }
+        if (!is_restoration_sub_driver_ && detail::testing::SqpLadderSeam::exhaust_main_elastic > 0) {
+            --detail::testing::SqpLadderSeam::exhaust_main_elastic;
             ladder_usable = false;
         }
 #endif
@@ -10279,6 +10406,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     take_rung(rung);
                     return MajorOutcome::kContinue;
                 }
+            }
+            // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT (resto-mono G2). The main QP
+            // failed (a solver failure, not a verified-infeasible linearization) at a point the
+            // convergence test already calls feasible, and the elastic tier could not finish it
+            // either: restoration has nothing to restore there -- it resumes at once, resets the
+            // radius and hands the same QP back, up to `max_restoration_entries` times. Ends as
+            // the subproblem failure it is (IPOPT refuses restoration at an almost-feasible point;
+            // Uno enters it only on an infeasible subproblem).
+            if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
+                mj.row.verdict = StepVerdict::kReject;
+                note_qp_failure(count_qp_failure(), true);
+                push_history(mj.row);
+                return MajorOutcome::kFinishQpFailure;
             }
             const RestorationOutcome elastic_outcome =
                 enter_restoration(st, mj, seam, bridge, iter, elastic_cand);
@@ -10378,32 +10518,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // of that status (M7 W2 R2).
         // One `subproblem_failure` per counted exit; `k` is the driver's run of failures after the
         // exit was handled; a notice while the solve goes on, a warning when it ends the solve.
-        const char *failure_s = nullptr;
-        const auto note_failure = [&](bool ends_solve) {
-            if (failure_s == nullptr) {
-                return;
-            }
-            emit_message([&] {
-                MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
-                m.s = failure_s;
-                m.k = st.qp_failures_in_a_row;
-                m.severity = ends_solve ? MessageSeverity::kWarning : MessageSeverity::kNotice;
-                return m;
-            });
-        };
-        switch (mj.qs.status) {
-        case QpStatus::kIterationLimit:
-            ++st.out.counters.qp_maxiter_exits;
-            failure_s = "iteration_limit";
-            break;
-        case QpStatus::kNumericalError:
-            ++st.out.counters.qp_numerical_exits;
-            failure_s = "numerical_error";
-            break;
-        case QpStatus::kOptimal:
-        case QpStatus::kInfeasible:
-            break;
-        }
+        const char *const failure_s = count_qp_failure();
+        const auto note_failure = [&](bool ends_solve) { note_qp_failure(failure_s, ends_solve); };
         // THE PHASE'S CURVATURE SWITCH (M7 W2 RST; SqpOptions::restoration_curvature ==
         // kModelThenRegularized). On a restoration sub-driver told to, the first walk
         // subproblem that fails on the exact model ends this sub-solve at its iterate, which
@@ -10553,6 +10669,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (trust_region_floor_exit(mj, st.ev.f, pred)) {
                     ++st.out.counters.trust_region_floor_exits;
                     st.exit_reason = StopReason::kTrustRegionFloor;
+                    push_history(mj.row);
+                    return MajorOutcome::kFinishQpFailure;
+                }
+                // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT (resto-mono G2; the
+                // elastic requester above states the rule): the retry ladder is spent, and the
+                // exit is this failed subproblem's own.
+                if (subproblem_failure_at_feasible_point(mj)) {
+                    note_failure(true);
                     push_history(mj.row);
                     return MajorOutcome::kFinishQpFailure;
                 }
@@ -11494,6 +11618,12 @@ SolveStatus SqpSolverImpl::map_status(QpStatus qp_status) {
         break;
     }
     return SolveStatus::kNumericalError;
+}
+
+bool SqpSolverImpl::subproblem_failure_at_feasible_point(const MajorState &mj) const {
+    return !is_restoration_sub_driver_ &&
+           detail::subproblem_failure_at_feasible_point_applies(
+               mj.qs.status, mj.feasibility_gates().within(opts_.common.feasibility_tol));
 }
 
 bool SqpSolverImpl::trust_region_floor_exit(const MajorState &mj, double f, double pred) const {

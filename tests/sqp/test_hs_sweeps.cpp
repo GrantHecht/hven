@@ -1168,22 +1168,27 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // AND AN INTEL ONE READS 21/39 (Xeon 6975P-C, avx512, mkl_auto_branch=14; CI run 45064036804):
     // off the reference build the two Linux columns are both observed, so either is accepted
     // there and the pair is recorded; the reference build keeps 22/40 exactly.
+    // resto-mono G2 (declared mover): 22/40 -> 22/29 on the reference build. The failing chain
+    // at p = 1 stands on a FEASIBLE iterate, so its spent retry ladder no longer requests the
+    // restoration RF-1 added there (it resumed at once and only reset the radius): the chain
+    // ends with the same kNumericalError eleven majors sooner, every objective unchanged. The
+    // off-reference and Debug columns move by the same restoration (40 -> 29, 39 -> 28).
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
     EXPECT_EQ(22, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(40, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
+    EXPECT_EQ(29, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
 #elif defined(NDEBUG) && defined(__linux__) && !defined(USE_ACCELERATE_SPARSE)
     {
         const auto &hs15 = problem("HS15").cell[kArmWarm][kOn][kOn];
         hven::test_support::record_off_reference_route(
             "HsSweepCorpus.hs15_warm_on_on",
             fmt::format("full_step_majors={} majors={}", hs15.full_step_majors, hs15.majors));
-        EXPECT_TRUE((hs15.full_step_majors == 22 && hs15.majors == 40) ||
-                    (hs15.full_step_majors == 21 && hs15.majors == 39))
+        EXPECT_TRUE((hs15.full_step_majors == 22 && hs15.majors == 29) ||
+                    (hs15.full_step_majors == 21 && hs15.majors == 28))
             << hs15.full_step_majors << "/" << hs15.majors;
     }
 #else
     EXPECT_EQ(21, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(39, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
+    EXPECT_EQ(28, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
 #endif
     // HS26's TWO COLUMNS ARE CONFIG-SPLIT SINCE M7 W2 E4 FIX ROUND 2 (declared).
     // MEASURED: Release holds at 12 / 29 and Debug reads 13 / 30 -- one more major, a
@@ -1455,10 +1460,12 @@ void check_soc_costs_what_it_costs() {
     // corpus total is bit-identical to the base before kopt-1x.
     // RF-1 A+B2 (declared mover): Release 3355 -> 3406, all of it HS15's warm arms (the rungs and
     // the restoration of the failing chain at p = 1); Debug 3346 -> 3392.
+    // resto-mono G2 (declared mover): that restoration was requested at a feasible iterate and is
+    // gone; Release 3406 -> 3355, the total before RF-1; Debug 3392 -> 3341.
 #ifdef NDEBUG
-    EXPECT_EQ(3406, total_minors) << corpus_table();
+    EXPECT_EQ(3355, total_minors) << corpus_table();
 #else
-    EXPECT_EQ(3392, total_minors) << corpus_table();
+    EXPECT_EQ(3341, total_minors) << corpus_table();
 #endif
 #else
     // OFF THE REFERENCE BUILD (WX B6): the corpus total is a route pin (the macOS lane reads
@@ -1657,42 +1664,38 @@ TEST(HsSweepCorpus, Hs15WarmKdOffWithTheFailedSubproblemStep) {
     // The off-reference Release lanes (macOS, Windows; CI run 44991274789) read Debug's 39; the
     // off-reference Linux Release runner of CI run 45036848180 reads the reference 40, and the
     // off-reference Intel runner of CI run 45064036804 reads 39: either, off the reference build.
+    // resto-mono G2 (declared mover). The held-off arm's chain at p = 1 stands on a FEASIBLE
+    // iterate: its spent rungs no longer request the restoration RF-1 added (it resumed at once and
+    // reset the radius), so it ends 11 majors sooner (40 -> 29, 39 -> 28), at the same stop. AND
+    // THE STEP ARM IS NO LONGER RESCUED: its rescue ran through that same restoration -- the radius
+    // it reset let the failed-subproblem steps carry the iterate off the singular branch -- so it
+    // now stops with the held-off arm, on the same 29 majors, and the old pin that the step arm
+    // differs is replaced by this reading. A real cost of the rule, recorded in
+    // docs/notes/2026-12-restoration-invariant.md.
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_EQ(off.majors, 40);
+    EXPECT_EQ(off.majors, 29);
 #elif defined(NDEBUG) && defined(__linux__) && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_TRUE(off.majors == 40 || off.majors == 39) << off.majors;
+    EXPECT_TRUE(off.majors == 29 || off.majors == 28) << off.majors;
 #else
-    EXPECT_EQ(off.majors, 39);
+    EXPECT_EQ(off.majors, 28);
 #endif
     EXPECT_EQ(off.status_failures, 1);
     EXPECT_FALSE(off.reached_p1);
     ASSERT_EQ(off.fvals.size(), 5u);
-    EXPECT_NEAR(off.fvals[4], 1.0, 1e-2) << "the failing chain stops next to the origin";
+    // The stop moved with the restoration that is gone: the chain now ends where its subproblem
+    // failed, f = 1.0652 (Release), not at the 1.0038 the post-restoration majors reached.
+    EXPECT_NEAR(off.fvals[4], 1.065, 2e-2) << "the failing chain stops next to the origin";
+    // The step arm: the same chain, the same stop.
+    EXPECT_EQ(on.majors, off.majors);
+    EXPECT_EQ(on.status_failures, 1);
+    EXPECT_FALSE(on.reached_p1);
+    ASSERT_EQ(on.fvals.size(), off.fvals.size());
+    for (std::size_t i = 0; i < on.fvals.size(); ++i) {
+        EXPECT_NEAR(on.fvals[i], off.fvals[i], 1e-6 * std::max(1.0, std::abs(off.fvals[i])));
+    }
 #if !HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
     hven::test_support::record_off_reference_route("HsSweepCorpus.hs15_failure_step", row(on));
-#else
-#if defined(NDEBUG) && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_EQ(on.majors, 43);
-    EXPECT_EQ(on.minors, 149);
-    EXPECT_EQ(on.factorizations, 64);
-    EXPECT_EQ(on.rejected, 6);
-#else
-    EXPECT_EQ(on.majors, 42);
-    EXPECT_EQ(on.minors, 142);
-    EXPECT_EQ(on.factorizations, 58);
-    EXPECT_EQ(on.rejected, 4);
 #endif
-#endif
-    EXPECT_EQ(on.status_failures, 0);
-    EXPECT_TRUE(on.reached_p1);
-    ASSERT_EQ(on.fvals.size(), 7u);
-    for (std::size_t i = 0; i < 4; ++i) {
-        EXPECT_NEAR(on.fvals[i], off.fvals[i], 1e-6 * std::max(1.0, std::abs(off.fvals[i])))
-            << "the two arms agree before p = 1";
-    }
-    for (std::size_t i = 4; i < 7; ++i) {
-        EXPECT_NEAR(on.fvals[i], 0.25, 1e-9) << "the rescued branch's KKT point";
-    }
 }
 
 // ---------------------------------------------------------------------

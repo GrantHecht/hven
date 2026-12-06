@@ -2389,10 +2389,16 @@ struct SqpCounters {
     double restoration_h_in = 0.0;
 
     /// @brief The l1 constraint violation at the point the last restoration
-    ///        entry RETURNED.
+    ///        phase ENDED at -- the phase candidate's, which is the point the entry
+    ///        RETURNED except after a no-worse rollback (below).
     ///
     /// `h_out` of the record: the same quantity as `restoration_h_in`, at the
-    /// restored point. NOT the resume test's reading: that test
+    /// phase's restored point. THE PHASE CANDIDATE'S TELEMETRY (resto-mono I1): on a failed
+    /// restoration whose restored point was worse than the entry in the convergence test's
+    /// feasibility gates, the solve reports the ENTRY point instead (the no-worse exit), and
+    /// this field, `restoration_f_out` and `restoration_feas_out` still describe the candidate
+    /// the phase produced and the driver declined to report -- `restoration_feas_out >
+    /// feasibility_tol` with `result.x` equal to the entry is that case. NOT the resume test's reading: that test
     /// reads the inf-norm `restoration_feas_out`, which this l1 sum bounds from
     /// above on the rows, so `restoration_h_out <= feasibility_tol` on an in-box point
     /// implies the entry resumed but not conversely. The resume reading is
@@ -2415,8 +2421,8 @@ struct SqpCounters {
     /// Same overwrite rule, same units, same non-fold as `restoration_h_in`.
     double restoration_f_in = 0.0;
 
-    /// @brief The objective at the point the last restoration entry RETURNED
-    ///       .
+    /// @brief The objective at the point the last restoration phase ENDED at
+    ///       (the phase candidate's; see `restoration_h_out` for the no-worse rollback).
     ///
     /// `f_out` of the record. With `restoration_f_in` it is the EXCURSION the
     /// currency cannot show: a restoration that buys feasibility at many orders
@@ -2608,8 +2614,10 @@ struct SqpCounters {
     ///        the restoration sub-solve.
     Index nonfinite_step_rollbacks = 0;
     /// @brief THE RESUME TEST'S READING: the inf-norm violation, rows and
-    ///        box, at the point the last restoration entry RETURNED -- the measure the
-    ///        convergence test gates on (`SqpKkt::feasibility`), in the engine's units.
+    ///        box, at the point the last restoration phase ENDED at (the phase candidate's;
+    ///        after a no-worse rollback the reported point is the entry, see
+    ///        `restoration_h_out`) -- the measure the convergence test gates on
+    ///        (`SqpKkt::feasibility`), in the engine's units.
     ///        `restoration_feas_out <= feasibility_tol` iff that entry resumed, unless it is
     ///        counted in `restoration_reduction_resumes`. Same overwrite rule as
     ///        `restoration_h_out`; appended last; not folded.

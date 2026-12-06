@@ -43,6 +43,12 @@ struct SqpLadderSeam {
     /// RF-1: zero the exit's minor and factorization counts, so two forced exits at the same
     /// forced point carry equal fingerprints (the replay guard's fixture).
     static inline bool as_replay = false;
+    /// Spell the forced exit kIterationLimit instead of kNumericalError (the other solver
+    /// failure the no-restoration-at-a-feasible-point rule covers).
+    static inline bool as_iteration_limit = false;
+    /// How many of the TOP-LEVEL driver's elastic ladders end unusable (the ladder's own report
+    /// is discarded, as for `exhaust_restoration_elastic` on the sub-driver); 0 = off.
+    static inline int exhaust_main_elastic = 0;
     /// How many exits were forced (read by the test).
     static inline int forced = 0;
     /// THE RESTORATION SUB-DRIVER'S OWN (M7 W2 RST): how many of ITS kOptimal walk
@@ -99,6 +105,8 @@ struct SqpLadderSeam {
         as_row_refusal = false;
         as_stagnation_stop = false;
         as_replay = false;
+        as_iteration_limit = false;
+        exhaust_main_elastic = 0;
         forced = 0;
         fail_restoration_walk_qps = 0;
         pass_restoration_walk_qps = 0;
