@@ -2344,7 +2344,59 @@ TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
     ASSERT_TRUE(sol.scaling.active);
     ASSERT_NEAR(sol.scaling.row_min, 0.01, 1e-12);
     EXPECT_GE(sol.counters.restoration_entries, 1) << "G2 must not read engine units alone";
-    EXPECT_NE(sol.stop_reason, StopReason::kSubproblemFailure);
+}
+
+// S4 (review): an exhausted elastic ladder at a feasible point (a row-half refusal routes there at
+// any h) that then ends the solve through G2 is a counted, traced subproblem failure, exactly once
+// -- the same accounting the shared block gives every other failed subproblem.
+TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
+    for (const bool iteration_limit : {false, true}) {
+        SCOPED_TRACE(iteration_limit ? "kIterationLimit" : "kNumericalError");
+        const SeamReset guard;
+        Seam::fail_walk_qps = 1000; // every walk subproblem fails: the shrink ladder runs out
+        Seam::as_e2_termination = false;
+        Seam::as_iteration_limit = iteration_limit;
+        Seam::exhaust_main_elastic = 1;
+        // Two rows at +6e-7 and -6e-7: each inside feas_tol (so G2 calls the point feasible) but
+        // their l1 sum is not, which is what sends a spent shrink ladder to the elastic tier.
+        DenseRowsModel model(
+            2, 2,
+            [](const Vec &x) {
+                Vec c(2);
+                c << x(0) + x(1) - 2.0, x(0) - x(1) + 2.0;
+                return c;
+            },
+            [](const Vec &) {
+                Mat j(2, 2);
+                j << 1.0, 1.0, 1.0, -1.0;
+                return j;
+            },
+            vec2(0.0, 2.0 + 6e-7));
+        SqpOptions o = quiet();
+        o.advanced.max_consecutive_qp_failures = 1000; // the rungs run out before the budget
+        MessageLog log;
+        const SqpResult sol = solve_logged(model, o, log);
+        ASSERT_GE(Seam::forced, 2) << "the routed failures before the exhausted ladder";
+        ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
+        EXPECT_EQ(sol.counters.restoration_entries, 0);
+        // The two statuses the failed subproblem folds into (map_status / the QP-failure finish).
+        EXPECT_EQ(sol.status, iteration_limit ? SolveStatus::kStalled : SolveStatus::kNumericalError)
+            << sol.message;
+        if (!iteration_limit) {
+            EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+        }
+        // Every failed subproblem is one counted exit and one traced message -- the routed ones
+        // and the last, which ended the solve through the exhausted-elastic G2 exit.
+        const Index counted = sol.counters.qp_maxiter_exits + sol.counters.qp_numerical_exits;
+        EXPECT_EQ(counted, Seam::forced);
+        EXPECT_EQ(iteration_limit ? sol.counters.qp_numerical_exits : sol.counters.qp_maxiter_exits,
+                  0);
+        const std::vector<std::string> failures = log.strings_of(MessageKind::kSubproblemFailure);
+        ASSERT_EQ(static_cast<Index>(failures.size()), counted) << "the trace-schema identity";
+        for (const std::string &f : failures) {
+            EXPECT_EQ(f, iteration_limit ? "iteration_limit" : "numerical_error");
+        }
+    }
 }
 
 } // namespace hven

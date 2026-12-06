@@ -9655,7 +9655,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.qs.x =
                     Eigen::Map<const Vec>(target.data(), static_cast<Index>(target.size())) - st.x;
             }
-            mj.qs.status = QpStatus::kNumericalError;
+            mj.qs.status = SqpLadderSeam::as_iteration_limit ? QpStatus::kIterationLimit
+                                                             : QpStatus::kNumericalError;
             mj.qs.lambda_e.setZero();
             mj.qs.lambda_i.setZero();
             mj.qs.z.setZero();
@@ -9860,6 +9861,39 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         lr.factorizations = report.total_factorizations;
         return lr;
     };
+    // THE FAILED-SUBPROBLEM ACCOUNTING, ONE SPELLING (resto-mono review S4): `map_status` folds
+    // kIterationLimit and kNumericalError into one SolveStatus, so each failed subproblem that
+    // ends an attempt is counted by what it was (`qp_maxiter_exits` / `qp_numerical_exits`) and
+    // traced as one `subproblem_failure`. Every exit that returns on a failed main subproblem
+    // goes through these two: the shared block below and the exhausted-elastic no-restoration
+    // exit above it. `k` is the driver's run of failures after the exit was handled; a notice
+    // while the solve goes on, a warning when it ends the solve.
+    const auto count_qp_failure = [&]() -> const char * {
+        switch (mj.qs.status) {
+        case QpStatus::kIterationLimit:
+            ++st.out.counters.qp_maxiter_exits;
+            return "iteration_limit";
+        case QpStatus::kNumericalError:
+            ++st.out.counters.qp_numerical_exits;
+            return "numerical_error";
+        case QpStatus::kOptimal:
+        case QpStatus::kInfeasible:
+            break;
+        }
+        return nullptr;
+    };
+    const auto note_qp_failure = [&](const char *failure_s, bool ends_solve) {
+        if (failure_s == nullptr) {
+            return;
+        }
+        emit_message([&] {
+            MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
+            m.s = failure_s;
+            m.k = st.qp_failures_in_a_row;
+            m.severity = ends_solve ? MessageSeverity::kWarning : MessageSeverity::kNotice;
+            return m;
+        });
+    };
     std::optional<ElasticLadderRow> ladder_row;
     if (mj.fallback_report && mj.qs.status != QpStatus::kInfeasible) {
         ladder_row = make_ladder_row(*mj.fallback_report, ElasticEntry::kIpqpFallback,
@@ -9895,6 +9929,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         bool ladder_usable = report.usable;
 #ifdef HVEN_TESTING
         if (seam_exhaust_elastic) {
+            ladder_usable = false;
+        }
+        if (!is_restoration_sub_driver_ && detail::testing::SqpLadderSeam::exhaust_main_elastic > 0) {
+            --detail::testing::SqpLadderSeam::exhaust_main_elastic;
             ladder_usable = false;
         }
 #endif
@@ -9974,6 +10012,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // Uno enters it only on an infeasible subproblem).
             if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
                 mj.row.verdict = StepVerdict::kReject;
+                note_qp_failure(count_qp_failure(), true);
                 push_history(mj.row);
                 return MajorOutcome::kFinishQpFailure;
             }
@@ -10075,32 +10114,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // of that status (M7 W2 R2).
         // One `subproblem_failure` per counted exit; `k` is the driver's run of failures after the
         // exit was handled; a notice while the solve goes on, a warning when it ends the solve.
-        const char *failure_s = nullptr;
-        const auto note_failure = [&](bool ends_solve) {
-            if (failure_s == nullptr) {
-                return;
-            }
-            emit_message([&] {
-                MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
-                m.s = failure_s;
-                m.k = st.qp_failures_in_a_row;
-                m.severity = ends_solve ? MessageSeverity::kWarning : MessageSeverity::kNotice;
-                return m;
-            });
-        };
-        switch (mj.qs.status) {
-        case QpStatus::kIterationLimit:
-            ++st.out.counters.qp_maxiter_exits;
-            failure_s = "iteration_limit";
-            break;
-        case QpStatus::kNumericalError:
-            ++st.out.counters.qp_numerical_exits;
-            failure_s = "numerical_error";
-            break;
-        case QpStatus::kOptimal:
-        case QpStatus::kInfeasible:
-            break;
-        }
+        const char *const failure_s = count_qp_failure();
+        const auto note_failure = [&](bool ends_solve) { note_qp_failure(failure_s, ends_solve); };
         // THE PHASE'S CURVATURE SWITCH (M7 W2 RST; SqpOptions::restoration_curvature ==
         // kModelThenRegularized). On a restoration sub-driver told to, the first walk
         // subproblem that fails on the exact model ends this sub-solve at its iterate, which
