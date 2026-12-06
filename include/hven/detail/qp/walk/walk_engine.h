@@ -847,9 +847,9 @@
 // 1.5 decades below the backend's static-pivot floor (PF-1b: 2394 perturbed pivots on the PF1
 // face); dual_regularization_decreases, which counted that rung, is identically 0. Nothing is
 // certified; a walk that never re-admits a released row is untouched, bit for bit. Under
-// EXACT FACE STEPS (below, the default) every solve already converges, so this arming is inert.
+// EXACT FACE STEPS (below, experimental) every solve already converges, so this arming is inert.
 //
-// EXACT FACE STEPS (QpOptions::converged_refinement, default on; walk-degen,
+// EXACT FACE STEPS (QpOptions::converged_refinement, EXPERIMENTAL, default off; walk-degen,
 // docs/notes/2026-12-walk-degenerate-faces.md). Every EQP solve takes THE CONVERGED REFINEMENT
 // (eqp_solve.h) from the first pass: the step meets its own working rows to the refinement
 // floor, not to the dual_mu footprint dual_mu * |lambda|. WHY: a constraint IMPLIED by the
@@ -862,14 +862,16 @@
 // off rows already met (walk-rows root cause 1). MEASURED (the QP oracle harness, walk-degen
 // note): it is the largest single lever on honest failures of solvable QPs. No factorization is
 // added; nothing is certified by it; the walk's decisions are unchanged in kind.
-// THE STRICT ROW CERTIFICATE (QpOptions::strict_row_certificate, default on; walk-degen). The
-// row contract (worst_row_ratio) reads a working inequality row on BOTH sides when its
+// THE STRICT ROW CERTIFICATE (QpOptions::strict_row_certificate, EXPERIMENTAL, default off;
+// walk-degen). The row contract (worst_row_ratio) reads a working inequality row on BOTH sides when its
 // multiplier carries stationarity (lambda_j max|a_j| > optimality_tol * the KKT-point test's
 // scale): a priced row the point is not on is a complementarity error the one-sided reading
 // could not see. And a contract still past 1x once the gray returns are spent refuses the
 // certificate (kNumericalError, optimal_row_gray_exits) instead of certifying gray. Neither adds
 // a loop: the reading feeds the existing bounded gray return; the refusal is an exit.
-// What exact face steps remove, and what answers it instead (walk-degen round 2):
+// What exact face steps remove, and what answers it instead (walk-degen round 2). Each of the
+// four below is armed under converged_refinement only (the dead-end certificate also on that
+// option's own fallback walk), so with the option off the walk is the walk before walk-degen:
 // - THE DEAD-END ROW CERTIFICATE. The one-step answer on an INCONSISTENT working face is the
 //   regularized compromise point, which the terminal classification read and certified
 //   infeasible; the exact step leaves the box instead and its blocker is dependent, so the walk
@@ -882,8 +884,7 @@
 //   armed THE DECLINED RIDE and perturbed degenerate vertices. A converged solve that ends
 //   kNumericalError, or kIterationLimit by THE STAGNATION READING or with its final iterate OFF
 //   ITS ROWS (a row past kInfeasibilityMarginFactor x feasibility_tol at the walk's row scale),
-//   is redone
-//   ONCE from the same seed with converged_refinement off, and that answer is adopted only if it
+//   is redone ONCE from the same seed with converged_refinement off, and that answer is adopted only if it
 //   is kOptimal or kInfeasible (one_step_fallbacks, one_step_fallback_verdicts; both solves'
 //   minors, factorizations and refinement steps charged). The fallback never falls back.
 // - THE VERIFIED PROBE (4b). After a zero-multiplier probe drop the exact step is zero (the
@@ -3636,6 +3637,11 @@ class QpEngine {
     // row. Per solve, never carried between solves.
     mutable EqpRefinement eqp_refinement_ = EqpRefinement::kModel;
     const std::atomic<bool> *stop_flag_ = nullptr;
+    // THE ONE-STEP FALLBACK's second walk (run_with_fallback; walk-degen): true only on the engine
+    // that walk runs on. It runs with converged_refinement off but is still the exact-step
+    // path's, so THE DEAD-END ROW CERTIFICATE stays armed on it. False on every engine a caller
+    // constructs.
+    bool fallback_walk_ = false;
 };
 
 } // namespace hven::detail

@@ -721,8 +721,8 @@ struct QpCounters {
     Index dense_factorizations = 0;
     // Would-be kOptimal exits whose worst equality or working row residual is still past 1x of
     // row_tolerance after the polish and the gray returns (gray-zone exits). Under
-    // QpOptions::strict_row_certificate (the default) such an exit is REFUSED (kNumericalError);
-    // without it, it is certified kOptimal. Counted either way.
+    // QpOptions::strict_row_certificate (experimental, default off) such an exit is REFUSED
+    // (kNumericalError); without it, it is certified kOptimal. Counted either way.
     Index optimal_row_gray_exits = 0;
     // THE PLATFORM-SOLVE RESPONSE (M8 sparse-equil-v4; detail/kkt/kkt_factor.h).
     // Retake factorizations of a sparse platform KKT factorization whose refined
@@ -797,14 +797,16 @@ struct QpCounters {
     /// at an iterate with a structural row violation that the ROW HALF'S CERTIFICATE
     /// (QpEngine::verify_terminal_farkas, the terminal classification's own) proves infeasible:
     /// each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible
-    /// working face is met at the add site, not at the terminal classification.
+    /// working face is met at the add site, not at the terminal classification. Under
+    /// QpOptions::converged_refinement (and its one-step fallback walk) only; 0 with it off.
     Index dead_end_farkas_certificates = 0;
     /// walk-degen: such dead ends whose certificate did NOT verify; and THE ONE-STEP FALLBACK
     /// (walk_engine.h, Degeneracy; every kNumericalError, and a kIterationLimit by the
     /// stagnation reading or off its rows):
     /// solves redone once on the one-step-refinement walk, and of them the ones whose verdict
     /// (kInfeasible or kOptimal) was adopted. A fallback's work (minors, factorizations,
-    /// refinement steps) is charged to the solve either way.
+    /// refinement steps) is charged to the solve either way. All three under
+    /// QpOptions::converged_refinement only; 0 with it off.
     Index dead_end_uncertified_violations = 0;
     Index one_step_fallbacks = 0;
     Index one_step_fallback_verdicts = 0;
@@ -825,7 +827,8 @@ struct QpCounters {
     /// walk-degen: THE ROUNDING CHECK (walk_engine.cpp, the add site) -- add-site Farkas
     /// certificates verify_farkas accepted as exact whose second reading as a row-half
     /// certificate (with its rounding floor) failed: ended kNumericalError (toleranced), never
-    /// kInfeasible.
+    /// kInfeasible. NOT option-gated: it closes a false kInfeasible the walk could return
+    /// before walk-degen (docs/notes/2026-12-walk-degenerate-faces.md, section 17).
     Index farkas_rounding_refusals = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).

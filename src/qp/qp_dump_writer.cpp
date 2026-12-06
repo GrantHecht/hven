@@ -113,12 +113,12 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     if (op.degeneracy_perturbation) {
         qpd += " pt=1";
     }
-    // walk-degen's two default-true switches, each only when CLEARED (absent: true).
-    if (!op.converged_refinement) {
-        qpd += " cr=0";
+    // walk-degen's two experimental switches, each only when set (absent: false).
+    if (op.converged_refinement) {
+        qpd += " cr=1";
     }
-    if (!op.strict_row_certificate) {
-        qpd += " src=0";
+    if (op.strict_row_certificate) {
+        qpd += " src=1";
     }
     o += fmt::format("result status={} minors={} facts={} hkc={} maxiter={}{}\n",
                      static_cast<int>(s.status), static_cast<long>(c.minor_iters),

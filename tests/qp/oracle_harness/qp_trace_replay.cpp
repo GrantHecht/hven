@@ -7,7 +7,7 @@
 // QpCounters field, and one TSV line per minor iteration. Nothing here classifies or decides.
 //
 // usage: hven_qp_trace_replay DUMP ARM
-//   ARM: base | rk | db | rb | eb | pt | off | cr | src   (as in qp_oracle_replay)
+//   ARM: base | rk | db | rb | eb | pt | on | off | cr | src   (as in qp_oracle_replay)
 
 #include <cmath>
 #include <cstdio>
@@ -241,13 +241,9 @@ int main(int argc, char **argv) {
         opts.degeneracy_exchange_band = true;
     } else if (arm == "pt") {
         opts.degeneracy_perturbation = true;
-    } else if (arm == "off") {
-        opts.converged_refinement = false;
-        opts.strict_row_certificate = false;
-    } else if (arm == "cr") {
-        opts.strict_row_certificate = false;
-    } else if (arm == "src") {
-        opts.converged_refinement = false;
+    } else if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
+        opts.converged_refinement = arm == "on" || arm == "cr";
+        opts.strict_row_certificate = arm == "on" || arm == "src";
     } else if (arm != "base") {
         std::fprintf(stderr, "qp_trace_replay: unknown arm %s\n", arm.c_str());
         return 2;

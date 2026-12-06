@@ -64,13 +64,13 @@
       "the production ratio test; restore the exact data before any terminal verdict "             \
       "(QPD-P). False is the production walk.")                                                    \
     X(converged_refinement, r_any(),                                                               \
-      "Every walk EQP solve converges its dual-regularization-free refinement, so the step "      \
-      "meets its working rows to the refinement floor. False takes one refinement step "          \
-      "(converged only after a release re-admission).")                                            \
+      "Experimental: every walk EQP solve converges its dual-regularization-free refinement, "   \
+      "so the step meets its working rows to the refinement floor. False takes one refinement "   \
+      "step (converged only after a release re-admission) and is the production walk.")                                            \
     X(strict_row_certificate, r_any(),                                                             \
-      "kOptimal's row contract reads a priced working inequality row on both sides, and a "       \
-      "contract still past 1x after the gray returns refuses the certificate. False is the "      \
-      "one-sided reading and the gray certificate.")                                               \
+      "Experimental: kOptimal's row contract reads a priced working inequality row on both "     \
+      "sides, and a contract still past 1x after the gray returns refuses the certificate. "     \
+      "False is the one-sided reading and the gray certificate (the production walk).")                                               \
     X(stationarity_witness_reading, r_any(),                                                       \
       "Read the stationarity witness at the walk's kOptimal exit and count the outcome in "        \
       "the witness counters. Non-enforcing: status, point and every other counter are "            \

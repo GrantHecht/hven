@@ -155,9 +155,9 @@
 // p1a-diag 51b392194): contraction 0.74 per step on PF1's cycle face. Global
 // (every solve) convergence was measured at NLP level in M8 QPC and rejected for
 // ALLINITC; walk-degen measured it at QP level against independent oracles and it is
-// now the default (QpOptions::converged_refinement, EXACT FACE STEPS, walk_engine.h),
-// with THE RATE RULE bounding its cost. With that option off it is armed only where
-// the walk has evidence the footprint is cycling, as before.
+// an experimental option, default off (QpOptions::converged_refinement, EXACT FACE STEPS,
+// walk_engine.h), with THE RATE RULE bounding its cost under it. With that option off (the
+// default) it is armed only where the walk has evidence the footprint is cycling, as before.
 //
 // --- THE EQP-SITE RESIDUAL CHECK (M7 W2 E4, ruling E4-4) ---
 //

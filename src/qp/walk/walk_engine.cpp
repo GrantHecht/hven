@@ -92,6 +92,11 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
                                        const QpSolveOverrides &overrides,
                                        const std::shared_ptr<const HotState> &hot) const {
     QpSolution s = run(qp, seed, warm, overrides, hot);
+    // Off the exact-step path (QpOptions::converged_refinement false, the default) there is no
+    // fallback: the solve is run() exactly, nothing below is evaluated.
+    if (!opts_.converged_refinement) {
+        return s;
+    }
     // THE ONE-STEP FALLBACK (walk_engine.h, Degeneracy; walk-degen). Under EXACT FACE
     // STEPS the walk has no motion toward a min-violation point: an iterate off rows it cannot
     // meet stays where the exact steps block -- a dead end there may carry no certificate, a
@@ -145,7 +150,7 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
          (s.counters.stagnation_stops > 0 || off_rows(s.x)));
     // A STOP REQUEST (the SQP driver's stop poll) is never answered with a second walk.
     const bool stopping = stop_flag_ != nullptr && stop_flag_->load(std::memory_order_relaxed);
-    if (!opts_.converged_refinement || !trigger || stopping) {
+    if (!trigger || stopping) {
         return s;
     }
     QpOptions fo = opts_;
@@ -154,6 +159,7 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
     // first walk's (run() writes them); the fallback solve writes neither.
     QpEngine fallback(fo, threads_, dense_policy_);
     fallback.set_stop_flag(stop_flag_);
+    fallback.fallback_walk_ = true;
     QpSolution f = fallback.run(qp, seed, warm, overrides, nullptr);
     const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal;
     QpSolution &kept = adopt ? f : s;
@@ -226,12 +232,12 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     if (opts.stationarity_witness_reading) {
         fold(7);
     }
-    // walk-degen: two options whose default is true, folded only when CLEARED (tags 8, 9), so the
-    // default options hash as they did before the fields existed.
-    if (!opts.converged_refinement) {
+    // walk-degen: the two experimental switches (default false), folded only when SET (tags 8, 9),
+    // so the default options hash as they did before the fields existed.
+    if (opts.converged_refinement) {
         fold(8);
     }
-    if (!opts.strict_row_certificate) {
+    if (opts.strict_row_certificate) {
         fold(9);
     }
     // And the thread count in force, which is not a QpOptions field but IS part
@@ -3242,11 +3248,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // the QP's data (a proof wherever it is read). Under EXACT FACE STEPS an inconsistent
             // working face is met here -- its exact step leaves the box and the blocker is
             // dependent -- rather than at the terminal classification of the regularized
-            // compromise point. Uncertified, the dead end is counted for THE INFEASIBILITY
-            // FALLBACK (QpEngine::solve_with_fallback).
+            // compromise point. Uncertified, the dead end is counted for THE ONE-STEP FALLBACK
+            // (QpEngine::run_with_fallback). Armed under QpOptions::converged_refinement and on
+            // that option's fallback walk only (the exact-step path): off it (the default) the
+            // add site ends exactly as it did before walk-degen.
             bool dead_end_certified = false;
-            if (add_exit == AddExit::kTerminate || add_exit == AddExit::kRejected ||
-                add_exit == AddExit::kToleranced) {
+            if ((eff_opts.converged_refinement || fallback_walk_) &&
+                (add_exit == AddExit::kTerminate || add_exit == AddExit::kRejected ||
+                 add_exit == AddExit::kToleranced)) {
                 if (worst_structural_violation(qp, x, Aix, ai_row_norm1, lambda_i, ae_row_norm1,
                                                lambda_e, eff_opts) > 0.0) {
                     dead_end_certified = verify_terminal_farkas(qp, ws, x, ai_row_norm1,

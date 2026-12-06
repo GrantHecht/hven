@@ -137,10 +137,10 @@ inline QpDump load_qp_dump(const std::string &path) {
                     d.opts.degeneracy_exchange_band = true;
                 } else if (tok == "pt=1") {
                     d.opts.degeneracy_perturbation = true;
-                } else if (tok == "cr=0") { // walk-degen's default-true switches (absent: true)
-                    d.opts.converged_refinement = false;
-                } else if (tok == "src=0") {
-                    d.opts.strict_row_certificate = false;
+                } else if (tok == "cr=1") { // walk-degen's experimental switches (absent: false)
+                    d.opts.converged_refinement = true;
+                } else if (tok == "src=1") {
+                    d.opts.strict_row_certificate = true;
                 }
             }
             continue;
