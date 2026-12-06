@@ -229,8 +229,11 @@ movers, **no solved cell lost**:
 The four other differing cells (default and sqp-ipm MSS1, sqp-qn MSS2 and SPANHYD) keep status and
 iterations; their stop reason moves from the refused restoration to the subproblem failure (G2).
 
-**Tests.** Failing first against cc6717b33 (tests only changed): the G2 seam fixture, the I1 fixture
-and the declared R2A pin fail there. Full ctest Release and Debug, `--timeout 3000`: see the PR.
+**Tests.** Failing first against cc6717b33 (the new seam file only): the G2 fixture (restoration
+entered), the I1 fixture (x = 0.333, inf-norm 12.95 reported against the entry's 10) and the
+declared R2A pin fail there (`ff.log`). Full ctest, `--timeout 3000`: Release 4524/4524 at
+0952b538b; Debug 4524/4524 at 566da2356 (an earlier Debug run measured the HS15 corpus Debug
+minors pin, 3341, which 566da2356 sets). CI: see the PR.
 
 **G1 (not shipped), for the ruling.** With G1 (absolute row gate) on top: failing set +4 (MESH);
 TRAIN default/sqp-qn: ACOPR57 (sqp-qn) max_iter -> optimal, **DALLASM (sqp-qn) optimal ->
