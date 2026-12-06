@@ -109,7 +109,8 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
     // perturbed degenerate vertex, the compromise point -- end here), and a kIterationLimit whose
     // final iterate is OFF ITS ROWS -- some equality or inequality row violated beyond the
     // infeasibility margin (kInfeasibilityMarginFactor x feasibility_tol) at the walk's own row
-    // scale: the crawl of an infeasible start. A kIterationLimit on its rows is the caller's
+    // scale: the crawl of an infeasible start -- or that THE STAGNATION READING ended (the walk's
+    // own stop, not the cap). A kIterationLimit at the minor cap on its rows is the caller's
     // budget spent, which a second walk would only overrun.
     const auto off_rows = [&](const Vec &x) {
         if (x.size() != qp.n() || !x.allFinite()) {
@@ -138,8 +139,10 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
         }
         return false;
     };
-    const bool trigger = s.status == QpStatus::kNumericalError ||
-                         (s.status == QpStatus::kIterationLimit && off_rows(s.x));
+    const bool trigger =
+        s.status == QpStatus::kNumericalError ||
+        (s.status == QpStatus::kIterationLimit &&
+         (s.counters.stagnation_stops > 0 || off_rows(s.x)));
     // A STOP REQUEST (the SQP driver's stop poll) is never answered with a second walk.
     const bool stopping = stop_flag_ != nullptr && stop_flag_->load(std::memory_order_relaxed);
     if (!opts_.converged_refinement || !trigger || stopping) {

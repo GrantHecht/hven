@@ -800,7 +800,8 @@ struct QpCounters {
     /// working face is met at the add site, not at the terminal classification.
     Index dead_end_farkas_certificates = 0;
     /// walk-degen: such dead ends whose certificate did NOT verify; and THE ONE-STEP FALLBACK
-    /// (walk_engine.h, Degeneracy; every kNumericalError, and a kIterationLimit off its rows):
+    /// (walk_engine.h, Degeneracy; every kNumericalError, and a kIterationLimit by the
+    /// stagnation reading or off its rows):
     /// solves redone once on the one-step-refinement walk, and of them the ones whose verdict
     /// (kInfeasible or kOptimal) was adopted. A fallback's work (minors, factorizations,
     /// refinement steps) is charged to the solve either way.
