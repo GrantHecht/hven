@@ -3,10 +3,13 @@
 Branch `walk-degen` from m8 10a16aa4d with `qp-harness` (341c11784) merged. Judge: the QP oracle
 harness (`docs/notes/2026-12-qp-oracle-harness.md`, `tests/qp/oracle_harness/`). Data:
 `$HVB_DATA/qp-corpus/runs/walk-degen-*` (judged tables), `$HVB_DATA/tmp/walk-degen/` (traces,
-classification tables, scripts). STATUS: diagnosis done; candidate c2 implemented and
-judged; it misses the literal bar by ONE tolerance-band false optimum on corpus A default, and it
-does not remove most dead ends (section 6); per the brief it is held for a ruling: no test
-rewrites, no NLP sweep, no PR.
+classification tables, scripts). STATUS (round 1): diagnosis done; candidate c2 implemented and
+judged; it missed the literal bar by ONE tolerance-band false optimum on corpus A default, and it
+does not remove most dead ends (section 6); held for a ruling. STATUS (round 2, sections 9-16):
+the settler accepted c2's direction and set landing conditions; this round carries them out --
+the judge's TOLERANCE-BAND class, the lost infeasibility verdicts, the QPs c2 made worse, the
+refinement's cost, the final harness pass, the TRAIN sweep, tests. Round-2 data:
+`$HVB_DATA/qp-corpus/runs/walk-degen-r2-*`, `$HVB_DATA/tmp/walk-degen/r2/`.
 
 ## 1. What was measured, and how
 
@@ -336,3 +339,336 @@ None of these were rewritten: the brief allows test rewrites only after a candid
 3. The harness's F criterion (1e-6 relative objective) is tighter than the walk's own
    stationarity tolerance guarantees on flat, large-gradient QPs (NET3, LAKES, SAWPATH): a
    tolerance-band rule in the judge or a sharper certificate is a separate decision.
+
+## 9. Round 2: the judge's TOLERANCE-BAND class, and the base and c2 tables re-read under it
+
+Settler ruling: an answer that passes primal feasibility, stationarity, multiplier signs and
+complementarity within 1e-6 on the independent recomputation, but whose objective gap to the
+established convex optimum exceeds 1e-6, is `tolerance_band`, reported on its own and not a false
+optimum (`judge.py`: the reason set is exactly `F`; `stat_xonly` is the best sign-respecting
+multiplier fit on the active set, so it already carries signs and complementarity). The bar from
+here on: zero NEW KKT-violating false optima, zero false infeasible, on every corpus.
+
+The re-tabulation applies that rule to the existing judged rows (a pure function of the `reason`
+column; `runs/walk-degen-r2-rejudge-*`). Old numbers in brackets:
+
+| corpus | arm | correct opt | FALSE OPT | tolerance band | correct infeas | FALSE INFEAS | fail (solvable) |
+|---|---|---|---|---|---|---|---|
+| A default | m8 base | 2090 | 9 [9] | 0 | 501 | 0 | 268 |
+| A default | c2 | 2174 | 4 [5] | 1 (NET3 m41) | 502 | 0 | 197 |
+| A sqp-qn | m8 base | 2531 | 13 [24] | 11 | 724 | 0 | 213 |
+| A sqp-qn | c2 | 2597 | 4 [9] | 5 | 725 | 0 | 166 |
+| MM | m8 base | 68 | 0 [0] | 0 | 0 | 0 | 44 |
+| MM | c2 | 74 | 0 [0] | 0 | 0 | 0 | 37 |
+
+The base's 11 sqp-qn band answers are the harness note's "objective-only" signatures (CRESC50 x7,
+HS84 x4: KKT within 1e-6, the gap the residual times the distance to the optimum, and HS84's a
+positive multiplier on a row the point is off by 1.3e-5 absolute). Under the band class c2 has NO
+new false optimum on any corpus: every FALSE_OPTIMAL left in c2 is a base one (A default CRESC50
+soc m105/m116/m139/m150, D, nonconvex; A sqp-qn CRESC50 m77/m98/m123/m147, DF). NET3 m41 -- round
+1's one miss of the literal bar -- is band.
+
+## 10. The lost infeasibility verdicts
+
+**Which half (verified).** The replay arms `cr` (converged refinement alone) and `src` (strict row
+certificate alone) on the five QPs: every loss is the converged refinement's (`cr` loses all, `src`
+keeps all). A default DALLASM m0, A sqp-qn CRESC100 m12 soc, DEMBO7 m2, HS91 m11; the ctest fixture
+`E2Fix4ARealTerminalViolationStillEndsInfeasible` is the same mechanism (section 15).
+
+**Why (verified on traces; HS91 m11 is the smallest: n = 5, one inequality row, all bounds).** The
+row cannot be met inside the box. On the one-step walk the working face (the row and four bounds)
+gives the regularized COMPROMISE point: the step balances the row's 1/dual_mu stiffness against H,
+moves 0.43 to a point inside the box with the row still violated by 0.019, takes it (no blocker),
+and the terminal classification reads the structural violation and verifies the Farkas certificate
+(`terminal_farkas_certificates`). Under exact face steps the same face's step is the exact one,
+2.33 long: it leaves the box, its blocker is the last free variable's bound, which is DEPENDENT on
+the working set (|W| = n), no member is admissible, the add-site certificate (built from that
+blocker's dependency) does not verify, and the add-site rule ends the solve kNumericalError --
+the terminal classification, where the proof lived, is never reached. DALLASM and DEMBO7 are the
+same (an iterate off rows it cannot meet; the exact step blocked by a dependent bound). CRESC100 m12
+is different in kind: the exact walk crawls to a vertex (|W| = n = 6) off its rows by ~1 relative
+where neither certificate verifies; the one-step walk wanders elsewhere (to a point 640 off) and
+finds its add-site certificate there. That is path-dependent: the converged walk has no phase 1,
+and the one-step walk's compromise steps are an implicit least-squares one.
+
+**Fix (two parts).**
+1. THE DEAD-END ROW CERTIFICATE (`walk_engine.cpp`, add site; `walk_engine.h`, Degeneracy): a dead
+   end that would end kNumericalError on an iterate whose rows carry a structural violation reads
+   the terminal classification's own row-half certificate, `verify_terminal_farkas`, at that
+   iterate. It is verified on the QP's data with the classifier's margin (min over the box of
+   w'x - y'b > floor + 10 sum |y_j| tol_j), so it is a proof wherever it is read; nothing else
+   changes. Recovers DALLASM, DEMBO7, HS91 (and E2Fix4). Unconditional (it is a proof): it also
+   fires under `converged_refinement = false` (the `off` arm gains 44 / 14 correct infeasibility
+   verdicts on corpus A).
+2. THE ONE-STEP FALLBACK (`QpEngine::run_with_fallback`): a converged solve that ends
+   kNumericalError or kIterationLimit with its final iterate OFF ITS ROWS (a row past
+   kInfeasibilityMarginFactor x feasibility_tol at the walk's own row scale), or at THE ASCENT
+   REFUSAL (section 11), is redone once from the same seed with `converged_refinement` off, and that
+   answer is adopted only if it is a verdict (kInfeasible or kOptimal; the strict row certificate
+   stays on). Both solves' minors, factorizations and refinement steps are charged. It never
+   recurses. Recovers CRESC100 m12; it is also what recovers the infeasible-start QPs exact steps
+   leave at a crawl (MM QSHELL, QCAPRI, STADAT1: section 11). It is a stopgap for the missing
+   phase 1 (out of scope here, section 8 (ii)), and is offered as such for the ruling (section 16).
+
+Prior art. Active-set QP codes certify infeasibility from a phase-1 problem or a dual ray, never
+from where a primal-feasibility homotopy happens to stall: SQOPT/SNOPT minimize the sum of
+infeasibilities (phase 1) and declare infeasibility when that minimum is positive (Gill, Murray &
+Saunders 2005, SIAM Review 47; SQOPT/SNOPT user guides); Goldfarb & Idnani's dual method (1983)
+declares it when a violated constraint admits no dual step (the dual ray is the certificate); qpOASES
+detects it when the homotopy cannot reach the target data (Ferreau et al. 2014); LP codes (HiGHS,
+CLP) return a Farkas ray from the dual simplex. The walk's certificate is the Farkas inequality
+checked on the data, which is the same object; reading it at every dead end on an off-row iterate
+is what a code without a phase 1 can do, and the fallback is what it borrows until it has one.
+
+**Result (final candidate, section 13):** no correct infeasibility verdict is lost on any corpus
+(A default 501 -> 547, A sqp-qn 724 -> 742), and no false infeasibility anywhere.
+
+## 11. The QPs c2 made worse: causes, and what answers each
+
+Every QP round 1 listed (c2 vs m8, 31 on corpus A, 4 on MM), traced under c2 and under the arms
+`cr` / `src`; the exits are c2's (`tr-c2loss/`, `r2/worse/`):
+
+| cause | QPs | c2 defect? | answered by |
+|---|---|---|---|
+| infeasible face met at the add site, not the terminal classification (section 10) | A default DALLASM m0; A sqp-qn DEMBO7 m2, HS91 m11 | yes | the dead-end row certificate |
+| infeasible start: the exact walk crawls / dead-ends OFF its rows (no phase 1) | A default ACOPR57 m1 / m2, NET3 m12; A sqp-qn CRESC100 m12 soc; MM QSHELL, QCAPRI | yes (the regularized compromise was the walk's only motion toward its rows) | the one-step fallback |
+| an exact 7-pass ASCENT CYCLE to the minor cap: drop 112, ride 275 to f = -0.2429, add 112, then the EQP step on the new kWrong face -- a verified ascent (slope +56, p'Hp -447) whose p leaves its rows (the converged refinement cannot converge on an indefinite face: mu / (mu + s_i) > 1 for s_i in (-2mu, 0)), so the ascent guard's footprint branch declines and the step returns to the start point | A default BRITGAS m4 (4500 minors, 1894 kWrong), m7 | yes | THE ASCENT SADDLE RIDE (ride the face's verified negative curvature; fires 3x on corpus A) else THE ASCENT REFUSAL + the one-step fallback |
+| a ZERO-MULTIPLIER PROBE drop at a stationary point: the exact post-drop step is ZERO (the dropped multiplier was 1e-30), so no ride is armed and the probed face's kWrong ends at the saddle exit, which finds no usable direction; under the one-step step the 4e-9 residual armed THE DECLINED RIDE, which undid the drop | A default MESH m10 | yes | THE VERIFIED PROBE (a probe's kWrong kept only with a usable negative-curvature direction; 209 restores on corpus A default) |
+| zero-motion exhaustion at a feasible, stationary (stat 1e-13), kOk vertex with a real wrong-signed multiplier whose release re-enters at zero length: a degenerate vertex the exact path lands on and the one-step path's rounding residual stepped around | A default BRITGAS m27 (and m39 in round 1), CRESC100 m0, CRESC50 m1, DEMBO7 m7, SPANHYD m39 | no (degeneracy: the perturbation / EXPAND lever, section 8 (iv)) | the one-step fallback |
+| saddle-exit miss: trusted kWrong on a nonconvex face at IPOPT's own local optimum, no verified direction (the base walk's 43-QP class; c2's path lands there instead of on the kOk face) | A default SPANHYD m43/m53/m57/m71/m75/m77, MESH m6 rung0, BRITGAS m48 | no (section 2.3) | the one-step fallback |
+| a wrong-inertia read (trusted kWrong) on a CONVEX QP, the suspect ladder exhausted | MM STADAT1 | no (the 10 convex sqp-qn saddle misses of section 2.3 are the same misread) | the one-step fallback |
+| dependent-blocker dead end at a feasible iterate on a kWrong face | A default MESH m14; A sqp-qn MESH m92 | no (nonconvex probe/ride, section 8 (iii)) | m14: the one-step fallback; m92: not answered (unknown truth) |
+| the strict row certificate refuses a band answer (a positive multiplier on a row the point is off by 1.3e-5 ABSOLUTE) | A sqp-qn HS84 m3 / m4 | no: the certificate doing its job on a band answer | m3 recovered under the final candidate; m4 not (section 13) |
+| stagnation stop on a band answer | A sqp-qn CRESC50 m97 / m108 / m162 soc | no (CRESC50's long degenerate crawls, section 2.3) | not answered |
+| zero-motion exhaustion on QPs infeasible at 1e-8 (both LPs: infeasible) where base returned a 1.5e-8-feasible point the judge passes at 1e-6 | A sqp-qn MSS1 m75 / m81 / m104 soc | no: base's "optimal" is a tolerance-feasible answer on an infeasible QP | not answered (m81 recovered) |
+| cost: the per-QP 600 s cap | MM STADAT3 | yes (cost) | section 12 |
+
+What "the one-step fallback" means for the remaining rows (QpEngine::run_with_fallback): a converged
+solve that ends kNumericalError, or kIterationLimit with its final iterate off its rows, is redone
+once from the same seed on the one-step walk (`converged_refinement` off, the strict row certificate
+on), and only a verdict (kOptimal, kInfeasible) is adopted. The rows marked "no" are not c2 defects
+in the sense the ruling asks: they are the base walk's own failure classes (degenerate-vertex
+exhaustion, saddle-exit misses, convex wrong-inertia reads) that the exact path reaches on QPs where
+the one-step path's rounding-sized residual happened to step around them. Fixing those classes is
+sections 8 (iii)-(iv); the fallback is what keeps c2 from losing what m8 solved meanwhile, and it
+is measured, not assumed: section 13 shows no QP is answered worse than m8 on corpus A default and
+none KKT-falsely on any corpus.
+
+## 12. Cost: where the time goes, and the rate rule
+
+**Where (verified on per-pass traces; the trace tool's `refine` column is the pass's refinement
+steps).** Same minors, same factorizations, more refinement solves. MM POWELL20 (n = 10 000, all
+5 001 passes on the bordered path): m8 1.04 bordered refinement steps per pass (5 195 in all), c2
+5.85 (29 269; 576 passes at 4, 941 at 5, 931 at 6, 958 at 7, 619 at 8, 279 at 9, 95 at the cap of
+10), and 8x the unregularized polish steps (8 132 vs 1 026); co-run wall 138 s -> 302 s with
+minors 5 002 -> 5 001 and factorizations 39 -> 39. Corpus A in total (eliminated + bordered
+steps per minor, over QPs): m8 p50 1.00 / p90 2.00 / p99 5.3; c2 1.33 / 5.3 / 11.2.
+
+**Why a fixed depth is wasted (verified, MM QGROW7, 735 converged solves traced step by step).**
+The starting residual of the converged loop is already at rounding relative to the solution:
+||r|| / ||y|| has p50 1.8e-16 (||y|| ~ 1e7: the flat faces' 1/primal_delta multipliers), so
+the floor kBorderRefineRelFloor * max(1, ||rhs||) = 7e-14 is out of reach for 290 of 735 solves,
+which then spend steps contracting by 0.4 (p50) to 1.3 (p90, a stall) until a step fails to
+decrease or the cap of 10 stops them.
+
+**Rules measured (corpus A, code r2g -- the round-2 fixes before the fallback was widened to every
+kNumericalError -- arm base; correct optima, A default / A sqp-qn; refinement steps):**
+
+| rule | A default | A sqp-qn | eliminated + bordered steps (A default) | verdict |
+|---|---|---|---|---|
+| c2: floor or no decrease or 10 | 2215 | 2598 | 501 583 + 127 175 | baseline |
+| backward error at 10 u (normwise, ||K|| ||y|| + ||rhs||) | 2173 | -- | 155 849 + 79 356 | REJECTED: -42 |
+| backward error + halving (Arioli-Demmel-Duff in full) | 2172 | -- | 110 990 + 63 101 | REJECTED: -43 |
+| halving (a step must lower the residual by 2x to continue) | 2215 | 2588 | 172 277 + 86 367 | -10 on sqp-qn |
+| **10% (a step lowering it by less than 10% is the last)** | 2212 | 2599 | 289 712 + 90 668 | **chosen** |
+
+The normwise backward-error test is wrong for this loop for a structural reason: the footprint
+the loop exists to remove is mu * |lambda| in the constraint rows, and relative to ||K|| ||y||
+(||y|| carrying those same 1/primal_delta multipliers) it is below rounding -- the test declares
+convergence with the footprint in place, and the implied-blocker dead ends come back. The
+stagnation rule keeps every contracting step and cuts the tail.
+
+**Result (final candidate; co-run walls are informational, the exclusive ones in section 13):**
+A default refinement steps 501 583 + 127 175 (c2) -> 291 860 + 94 272; per minor p50 1.25, p90
+4.4, p99 10.4. MM STADAT3, which hit the 600 s cap under c2, solves (co-run 168 s; m8 156 s).
+POWELL20 is NOT reduced: its converged loop contracts by more than 10% at every step and needs
+~5.6 bordered steps per pass to reach the floor (28 237 in all; co-run 281 s vs m8 138 s). What
+POWELL20 pays for is real convergence on a face that does not need it (no degenerate step, no
+dependent blocker: the m8 walk solves it in the same 5 002 minors), and no local quantity the walk
+reads tells such a face from one that does; bounding it further needs a per-face criterion (e.g.
+converge only where a blocker tested dependent or the drop/re-entry memory fired), which is a
+design of its own -- offered for the ruling, not done here. The rate rule also moved one MM QP:
+STADAT2 ended kIterationLimit by the stagnation reading (41 s alone); the final code's fallback
+takes that exit and STADAT2 is solved (section 13).
+
+Exclusive timings (`box-lane --exclusive`, one replay process pinned, MKL_NUM_THREADS = 1, AMD Ryzen 7
+5800X3D, 2026-12-06; informational, `r2/timing/solo.log`):
+
+| MM QP | m8 | c2 | candidate at 74ad4289e (replay r2j: the rate rule, before the rounding check and the stagnation trigger) |
+|---|---|---|---|
+| POWELL20 | 131 s | 282 s | 268 s (5 001 minors; 28 237 bordered refinement steps) |
+| STADAT2 | 42 s | 95 s | 41 s -- kIterationLimit by the stagnation reading under r2j; the final code falls back on it (section 13) |
+| STADAT3 | 155 s | > 650 s (cap) | 164 s |
+
+## 13. The final candidate on all three corpora (harness, `runs/walk-degen-r2-{Ad,Aq,B}-k`)
+
+Code a9ac2185b (everything above: c2 + the dead-end row certificate, the one-step fallback on every
+kNumericalError and on a kIterationLimit by the stagnation reading or off its rows, the verified
+probe, the ascent saddle ride / refusal, the rate rule at 10%, and THE ROUNDING CHECK: the add
+site's exact Farkas certificate is read a second time with its rounding floor before it may end
+kInfeasible -- added after the j pass found two false kInfeasible on MM QFFFFF80 / QSCFXM2, which m8's
+walk also produces on QPs of the candidate's BRITGAS trajectory, section 14). Arms: `base` = the
+candidate's defaults, `off` = both c2 options off (m8's walk plus the unconditional dead-end
+certificate and rounding check). Class counts (m8 base in brackets, judge with TOLERANCE-BAND):
+
+| corpus | correct opt | FALSE OPT | band | saddle | correct infeas | FALSE INFEAS | fail (solvable) |
+|---|---|---|---|---|---|---|---|
+| A default | 2221 [2090] | 4 [9] | 0 [0] | 7 [5] | 547 [501] | 0 [0] | 158 [268] |
+| A sqp-qn | 2601 [2531] | 5 [13] | 10 [11] | 0 | 742 [724] | 0 [0] | 158 [213] |
+| MM | 77 [68] | 0 [0] | 0 [0] | 0 | 0 | 0 [0] | 35 [44] |
+
+**Zero new KKT-violating false optima, zero false infeasible, on every corpus**: every FALSE_OPTIMAL
+left is one of m8's (A default CRESC50 soc m105 / m116 / m139 / m150, D; A sqp-qn CRESC50 m77 / m98
+/ m123 / m147 / m151, DF).
+
+**Every QP that got worse against m8 (class transitions, `trans.py`):**
+- A default: NONE. (m8 -> candidate: 128 failures -> correct, 46 -> correct infeasible, 3 false
+  optima -> correct, 2 -> failure, 2 failures -> saddle (HS92 m24 / m25, IPOPT's own stopping
+  point).)
+- A sqp-qn (4): HS84 m4 (band -> kNumericalError: the strict row certificate refuses a positive
+  multiplier on a row the point is off by 1.3e-5 absolute; the fallback walk refuses it too); MSS1
+  m36 main (correct -> kNumericalError: m8 certified it GRAY -- a working row past 1x of its
+  tolerance, 7.7e-8 relative, inside the judge's 1e-6 -- and the strict row certificate refuses gray
+  exits by design, on both walks); MSS1 m100 / m104 soc (both LPs: INFEASIBLE; m8's "optimal" is a
+  1.5e-8-feasible point the judge passes at 1e-6; the candidate ends kNumericalError). The first two
+  are the strict row certificate's measured cost (two refusals of answers the judge accepts, against
+  the 9 sqp-qn and 1 default false optima it removed in round 1); the last two are not regressions in
+  substance.
+- MM: NONE (9 failures -> correct: HUESTIS, QETAMACR, QGROW22, QGROW7, QSCFXM1, QSCRS8, QSCSD1,
+  QSCSD6, QSTANDAT; QSHELL, QCAPRI, STADAT1, STADAT2 kept through the
+  fallback, STADAT3 inside its cap at 168 s co-run). 37 fallbacks, 5 adopted. Co-run wall over the
+  corpus (informational, a cap counted 600 s): 4 680 s -> 6 874 s.
+
+Mechanism counts (A default / A sqp-qn): dead-end certificates 44 / 15; one-step fallbacks 193 /
+207, of which adopted 15 / 12; verified-probe restores 209 / 0; ascent saddle rides 3 / 0; ascent
+refusals 11 / 0. Refinement steps per minor over QPs (A default): p50 1.24, p90 4.4, p99 10.4
+(m8 1.00 / 2.00 / 5.3).
+
+## 14. NLP level: TRAIN 547 cells vs m8 cc6717b33
+
+Procedure `ainf-fix-v3b` (`$HVB_DATA/tmp/walk-degen/nlp/`: lane source `ainf-fix-v2/lanesrc`, Release,
+sequential MKL, 547 cells = 141 TRAIN problems x 4 labels minus the 17 deadline-truncated ones;
+co-run, one process per physical core of one box lane, MKL_NUM_THREADS = 1, 600 s per cell). Base
+rows: `ssn-start/review-fixes/sweep-after` (hven 3af00ff71; `git diff 3af00ff71 cc6717b33 --
+src include cmake CMakeLists.txt dep` is empty: the same solver code). Candidate a9ac2185b:
+`sweep-k`, movers `movers-k.txt` (j, one commit earlier: `sweep-j`, the same four losses). Every
+status mover and the deadline cell were re-run ALONE (exclusive, `r2/timing/solo.log`): all
+reproduced.
+
+| label | cell | m8 | candidate |
+|---|---|---|---|
+| default | ALLINITC | optimal (28) | numerical_error (103) |
+| sqp-ipm | ALLINITC | optimal (28) | numerical_error (103) |
+| default | BRITGAS | optimal (50) | stalled (50) [j: numerical_error (48)] |
+| default | CRESC100 | optimal (211) | max_iter (272) |
+| sqp-ipm | CRESC100 | max_iter (227) | optimal (48) |
+| sqp-ssn | CRESC100 | max_iter (266) | optimal (44) |
+| sqp-qn | ACOPR57 | max_iter (300) | optimal (140) |
+| sqp-qn | MSS1 | numerical_error (109) | optimal (32) |
+| sqp-ipm | MSS2 | numerical_error, 516 s alone | DEADLINE (600 s, alone too) |
+
+Ten more cells change status between two failures (MESH x4, LAKES x2, STEENBRB/C/G sqp-qn, ACOPP57
+sqp-ipm optimal -> acceptable). Co-run wall (informational): 4 099 s -> 5 883 s over the sweep;
+BRITGAS default 180 s -> 373 s alone; ACOPR118 sqp-qn 181 s -> 509 s co-run.
+
+**QP-level attribution of the four solved -> unsolved cells** (`r2/attr/`: the lane patched with
+`lane-dump.patch`, built against m8 and against the candidate; every walk solve dumped and sampled
+by `corpus_a.py` into `runs/walk-degen-r2-train-{m8,m8b,j}`; each trajectory's QPs judged under the
+candidate's replay and m8's (`runs/walk-degen-r2-attr-*`); the dump lanes reproduce the sweep rows):
+
+| cell | trajectory | QPs | candidate vs m8 on the same QPs |
+|---|---|---|---|
+| ALLINITC default / sqp-ipm | m8's | 28 each | 28 correct under both |
+| ALLINITC default / sqp-ipm | candidate's | 38 each | 24 correct + 14 failures under both: identical classes |
+| BRITGAS default | m8's | 61 | 17 failures -> correct; nothing worse |
+| BRITGAS default | candidate's | 62 | 4 failures -> correct; 2 FALSE_INFEASIBLE under BOTH (major 47 main and its elastic rung: m8's own walk's add-site certificate, the rounding gap of section 13; the final code's rounding check turns both into honest failures) |
+| CRESC100 default | m8's | 40 | 4 failures -> correct; nothing worse |
+| CRESC100 default | candidate's | 55 | 1 failure -> correct; 1 FALSE_OPTIMAL under both (m92 soc) |
+
+**Verdict: no lost cell is explained by a QP answer that got worse.** On both trajectories of every
+lost cell, the candidate's answer on each QP is at least as good as m8's on the same QP (same
+class or better). The SQP fares worse along answers that are as correct or more correct -- the
+round-1 premonition (M8 QPC rejected global convergence for ALLINITC at NLP level: "it removes the
+zero-centred stabilization a degenerate NLP needs") is exactly what happens on ALLINITC. This is the
+brief's ruling point; per the brief no test was rewritten and no PR opened (section 16). The
+deadline cell is the cost ruling point: MSS2 sqp-ipm is unsolved in both, but the candidate's cost
+pushes it past its deadline, alone as well as co-run.
+
+## 15. Tests: not moved (the TRAIN ruling point came first)
+
+Per the brief, tests follow only a clean TRAIN step; section 14 is a ruling point, so no fixture
+was rewritten, no pin moved, and no PR opened. What is known for the next step (ctest Release, full
+suite, `--timeout 3000`, at a9ac2185b: 107 of 4 522 fail; at the j code 87): the round-1 kinds
+(options / reference / golden pins; mechanism fixtures that assert an inexact-step mechanism
+fires, which keep their coverage with `converged_refinement = false`; count / route pins on the HS
+battery, the warm-start corpus and SQP route fixtures), and three kinds new in round 2 that are NOT
+pin moves and need design attention before any rewrite:
+- `SqpWitnessFold.*` (5) and `QpWitnessSeam.WitnessReadsAnchorTheExitSeamCounts`: the one-step
+  fallback keeps the adopted walk's nested `witness` counters and drops the first walk's -- the
+  witness fold's accounting must define what a fallback solve reports.
+- `QpCapRetry.AStagnationStopIsNotRetried`: the SQP deliberately does not retry a stagnation stop;
+  the walk now retries it itself (the stagnation trigger). The two contracts must be reconciled
+  (the SQP's reason not to retry vs. the walk's evidence that the one-step walk solves STADAT2).
+- `QpEngineStructuralViolation.E2Fix4ARealTerminalViolationStillEndsInfeasible`: the verdict is
+  KEPT (kInfeasible, both algebras) -- the dead-end row certificate gives it at the box corner -- and
+  only its route pins (`terminal_mu_refines`, the violation at the returned point) move.
+Every fixture whose status changes still needs its harness verdict before its pin moves.
+
+## 16. Termination, verified vs inferred, and what is open for the ruling
+
+**The Lean termination model** (`proofs/lean/QpdProofs/Termination.lean`). Its premises, per
+mechanism: the dead-end row certificate, the ascent refusal and the rounding check are TERMINAL
+exits (no successor state) and add nothing. The verified probe only restores, as the probe's kOk
+branch does, and each member is probed at most once per point as before. The ascent saddle ride is
+a ride: a moving ride strictly decreases f; a zero-length one is a zero-motion event inside the
+zero-motion cap -- the saddle exit's premises, unchanged. The rate rule only shortens a loop already
+capped at kMaxBorderRefineSteps. THE ONE-STEP FALLBACK is OUTSIDE the model: it runs a second,
+complete walk (`converged_refinement` off, which never falls back), so the composite is bounded by
+two walks' caps (2x the minor cap, 2x every budget); the model's premises hold for each walk
+verbatim, and its statement is per walk, not per `QpEngine::solve` -- that sentence is what the model
+would need to say. Not re-proved.
+
+**Verified:** the re-tabulation as the rule applied to the judged rows, and the amended judge on
+every round-2 pass (it judged them); which half lost the infeasibility verdicts (replay arms); the HS91, BRITGAS,
+MESH m10, POWELL20, QGROW7 mechanisms (traces); every harness table above (judged from the
+replays); every TRAIN status mover re-run alone; the attribution tables (judged); the exclusive
+timings. **Inferred:** that the fallback's adopted answers would be the same in-cell (the harness
+replays cold/warm as the dump says; the in-cell SQP state is not replayed); that the zero-motion
+and saddle-exit losses are degeneracy / inertia classes rather than defects of the exact step
+(they are reached by the exact path where the one-step path's residual stepped around them; no
+fix of either was attempted).
+
+**Process notes.** Two oracle `.rc` files in the read-only `qp-corpus/oracle/` (B/mm STADAT1 and
+POWELL20, QPs without an oracle answer) were rewritten by my early passes' oracle retry (same kind
+of record: a crash and a timeout); every later pass ran with `QPH_NO_RETRY=1`, and the attribution
+passes keep their own oracle dir (`runs/walk-degen-r2-attr-oracle`). The amended judge's full
+re-run on MM was started and cancelled (lane time); the re-tabulation rests on the rule being a
+pure function of `reason`.
+
+**Open for the ruling:**
+1. TRAIN (section 14): four solved cells lost (ALLINITC default / sqp-ipm, BRITGAS default,
+   CRESC100 default), four gained (CRESC100 sqp-ipm / sqp-ssn, ACOPR57 sqp-qn, MSS1 sqp-qn), every
+   loss with QP answers no worse than m8's on both trajectories. ALLINITC is the M8 QPC finding
+   again. Options: accept the outer-iteration losses; or keep exact face steps off the SQP's
+   path where it needs the zero-centred stabilization (e.g. converged refinement on degenerate faces
+   only); or an NLP-side change.
+2. Cost (sections 12, 14): POWELL20 stays ~2x m8 alone (268 s vs 131 s) -- its refinement converges
+   honestly and the rate rule cannot tell a face that does not need it; MSS2 sqp-ipm (unsolved in
+   both) is pushed past its 600 s deadline, alone as well. A per-face criterion for converging is
+   the next design if the ruling wants the cost bounded further.
+3. The one-step fallback (sections 10, 11) is a stopgap for a phase 1 and for the degeneracy /
+   inertia classes; it doubles the walk's cost on its failures (193 / 207 fallbacks on corpus A,
+   15 / 12 adopted) and changes the SQP-visible contract of a walk failure (section 15). Accept as a
+   stopgap, or require the phase 1 and the degeneracy lever first.
+4. The strict row certificate's measured cost: A sqp-qn HS84 m4 and MSS1 m36 refused (answers the
+   judge accepts at 1e-6).
