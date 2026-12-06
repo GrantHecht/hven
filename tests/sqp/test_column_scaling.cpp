@@ -1302,13 +1302,16 @@ SqpResult solve_crushed(const CrushedComponentModel &model, Index max_iterations
     return SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
 }
 
-// z inches at the regularization's pace (0.1 per major) with the guard's measure constant, or
-// falling ~0.5% per major toward z = 20: every refused major MOVES x, so the window never
-// completes and no stalled exit is taken, however many majors are refused. (On the pre-fix
-// rule both stalled after 11 majors.)
+// A SLOW-PROGRESS SOLVE: eps = 100 puts the crushed component's engine gradient well above the
+// QP's tolerance, where the iterate's behaviour is the same in every build (at small eps its
+// step sits on a tolerance and flips between builds). z advances every major -- by far more than
+// rounding -- with the guard's measure constant (zs = 0) or falling slowly (zs = 1e7: 100 -> 24
+// over the 300 majors, well under 10% per window), and every major is refused. The window
+// never completes, so no stalled exit is taken: the solve ends at the cap, its own honest end.
+// (On the pre-fix rule both stalled after 11 majors.)
 TEST(CallerStationarityGuard, SlowProgressDoesNotStall) {
-    for (const double zs : {0.0, 20.0}) {
-        CrushedComponentModel model(0.1, 0.0, 1e6, zs);
+    for (const double zs : {0.0, 1e7}) {
+        CrushedComponentModel model(100.0, 0.0, 1e12, zs);
         const SqpResult sol = solve_crushed(model);
         ASSERT_TRUE(sol.scaling.columns_active) << zs;
         EXPECT_NE(SolveStatus::kStalled, sol.status) << zs;
@@ -1316,12 +1319,8 @@ TEST(CallerStationarityGuard, SlowProgressDoesNotStall) {
         EXPECT_EQ(std::string::npos, sol.message.find("caller_stationarity_stalled")) << zs;
         EXPECT_GT(sol.counters.scaled_convergence_refusals, 5 * hven::detail::kRefusalStallWindow)
             << zs << ": the premise, many refusals while moving";
-        // Its own honest end: the iterate kept moving up to the cap (zs = 0), or ended on the
-        // engine's own tiers once the residual had fallen (zs = 20).
-        EXPECT_TRUE(sol.status == SolveStatus::kIterationLimit ||
-                    sol.status == SolveStatus::kOptimal || sol.status == SolveStatus::kAcceptable)
-            << zs << " status " << static_cast<int>(sol.status);
-        EXPECT_GT(sol.x(3), 1.0) << zs << ": z advanced";
+        EXPECT_EQ(SolveStatus::kIterationLimit, sol.status) << zs;
+        EXPECT_GT(sol.x(3), 1e6) << zs << ": z advanced";
     }
 }
 
@@ -1397,12 +1396,12 @@ TEST(RefusalWindow, AFallingMeasureRestartsAndResetClearsEverything) {
 // `factorizations` after. The fixture refuses every major (z keeps moving), so the polish is
 // entered at each.
 TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
-    CrushedComponentModel model(0.1);
+    CrushedComponentModel model(100.0, 0.0, 1e12);
     const SqpResult ref = solve_crushed(model, 30);
     ASSERT_EQ(ref.counters.stationarity_polishes, ref.counters.scaled_convergence_refusals);
-    // The ordinary (non-polish) factorizations of the whole run: every polish is charged one.
-    const Index ordinary = ref.counters.factorizations - ref.counters.stationarity_polishes;
-    ASSERT_GE(ordinary, 1);
+    // The premise: one ordinary factorization per major, and every polish charged one more.
+    ASSERT_EQ(ref.counters.major_iters,
+              ref.counters.factorizations - ref.counters.stationarity_polishes);
     // Zero cap: no polish runs, nothing is charged, the work limit ends the solve.
     {
         const SqpResult sol = solve_crushed(model, 30, 0);
@@ -1410,7 +1409,7 @@ TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
         EXPECT_EQ(0, sol.counters.stationarity_polishes);
         EXPECT_EQ(0, sol.counters.factorizations);
     }
-    // At the cap (the ordinary factorizations already spent equal it): the polish is not
+    // At the cap (the first major's ordinary factorization equals it): the polish is not
     // entered; the refusal stands and the limit ends the solve.
     {
         const SqpResult sol = solve_crushed(model, 30, 1);
@@ -1419,12 +1418,16 @@ TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
         EXPECT_EQ(1, sol.counters.factorizations);
     }
     // Under the cap each polish is charged: the solve ends with exactly the cap spent, the
-    // polishes being the cap minus the ordinary factorizations, never one more.
-    for (Index cap = ordinary + 1; cap <= ordinary + 12; ++cap) {
+    // factorizations being the majors' ordinary one each plus one per polish (a polish at
+    // or over the cap is never entered, so the count never passes it).
+    for (Index cap = 2; cap <= 20; ++cap) {
         const SqpResult sol = solve_crushed(model, 60, cap);
         EXPECT_EQ(SolveStatus::kWorkLimit, sol.status) << cap;
         EXPECT_EQ(cap, sol.counters.factorizations) << cap;
-        EXPECT_EQ(cap - ordinary, sol.counters.stationarity_polishes) << cap;
+        EXPECT_EQ(sol.counters.major_iters,
+                  sol.counters.factorizations - sol.counters.stationarity_polishes)
+            << cap;
+        EXPECT_GE(sol.counters.stationarity_polishes, 1) << cap;
     }
 }
 
