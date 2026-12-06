@@ -14040,6 +14040,22 @@ TEST(Rf1TrustRegionFloor, TheExitNeedsAFeasiblePointAndANoiseLevelPromise) {
     EXPECT_FALSE(trust_region_floor_exit_applies(0.0, 1e-6, f, nan));
 }
 
+// resto-mono G2: a solver failure (kNumericalError / kIterationLimit) at a point the convergence
+// test calls feasible -- inclusive, NaN-safe -- and never an answer (kOptimal, kInfeasible).
+TEST(RestoMonoG2, NoRestorationForASolverFailureAtAFeasiblePoint) {
+    using hven::detail::subproblem_failure_at_feasible_point_applies;
+    EXPECT_TRUE(subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, 0.0, 1e-6));
+    EXPECT_TRUE(
+        subproblem_failure_at_feasible_point_applies(QpStatus::kIterationLimit, 1e-6, 1e-6));
+    EXPECT_FALSE(
+        subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, 2e-6, 1e-6));
+    EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kInfeasible, 0.0, 1e-6));
+    EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kOptimal, 0.0, 1e-6));
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_FALSE(
+        subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, nan, 1e-6));
+}
+
 // RF-1 design 3.2: the projection onto the box, window included where it meets it.
 TEST(Rf1BoxProjection, TheIterateLandsInsideTheWindowedBox) {
     QpProblem qp;

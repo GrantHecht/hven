@@ -997,6 +997,13 @@ detail::RetryRung detail::choose_retry_rung(const RetryRungInputs &in) {
     return RetryRung::kNone;
 }
 
+bool detail::subproblem_failure_at_feasible_point_applies(QpStatus qp_status, double feasibility,
+                                                          double feasibility_tol) {
+    // Negation-safe: a NaN feasibility reading refuses (the point is not known feasible).
+    return (qp_status == QpStatus::kNumericalError || qp_status == QpStatus::kIterationLimit) &&
+           feasibility <= feasibility_tol;
+}
+
 bool detail::trust_region_floor_exit_applies(double feasibility, double feasibility_tol, double f,
                                              double pred) {
     // Negation-safe: a NaN reading on either side refuses the exit.
@@ -7602,6 +7609,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     }
     const double h_r = constraint_violation_l1(ev_r);
 
+
     // THE RESUME TEST READS THE CONVERGENCE TEST'S FEASIBILITY MEASURE (M7 W2 SNR):
     // `kkt_r.feasibility`, the inf-norm over rows AND box that `mj.converged` gates on,
     // at the same `feas_tol`. The phase resumes exactly when the solve's own convergence
@@ -7707,6 +7715,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // measured.
     record_restoration_excursion(st.out.counters, excursion_h_in, h_r, excursion_f_in, ev_r.f,
                                  rs.status, kkt_r.feasibility);
+    // The entry point's own multipliers and start flag, for the no-worse exit below.
+    Vec entry_x = st.x;
+    Vec entry_lambda_e = st.lambda_e;
+    Vec entry_lambda_i = st.lambda_i;
+    const bool entry_at_start = st.at_start;
     st.x = x_r;
     st.ev_lags_x = true;
     st.at_start = false;
@@ -7911,10 +7924,32 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.resto.detail = describe_sub_solve_failure(sub_reason, sub_detail);
         break;
     }
+    // THE NO-WORSE EXIT (resto-mono I1). A restoration that ends here has failed to restore, and
+    // the point it reports must be no worse, in the convergence test's own feasibility measure
+    // (`kkt.feasibility`, the inf-norm over rows and box), than the point it was entered from: the
+    // phase minimizes an l1 measure under its own globalization, and may leave the inf-norm (or,
+    // on a reduced equality basis, the dropped rows) worse than at entry. When it does, the entry
+    // point is reported with its own multipliers and measurement, and the verdict stands. A
+    // kInfeasible verdict keeps the restored point: it is where the certificate (or the refuted
+    // claim) was taken. IPOPT and Uno leave restoration only at a point that reduces the
+    // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
+    if (st.resto.status != SolveStatus::kInfeasible && !stopped_in_recovery &&
+        !(kkt_r.feasibility <= mj.kkt.feasibility)) {
+        st.x = std::move(entry_x);
+        st.resto.moved_x = false;
+        st.resto.multipliers_are_caller_scale = false;
+        st.resto.kkt = mj.kkt;
+        st.resto.f = st.ev.f;
+        st.lambda_e = std::move(entry_lambda_e);
+        st.lambda_i = std::move(entry_lambda_i);
+        st.at_start = entry_at_start;
+        st.ev_lags_x = false;
+    }
     note_exit(st.resto.status == SolveStatus::kInfeasible    ? "locally_infeasible"
               : st.resto.status == SolveStatus::kInterrupted ? "interrupted"
                                                              : "failed",
-              h_r);
+              st.resto.moved_x ? std::optional<double>(h_r)
+                               : std::optional<double>(constraint_violation_l1(st.ev)));
     if (stopped_in_recovery) {
         return_entry_point();
     } else if (latch_is_phase_terminal_stop) {
@@ -9888,6 +9923,18 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     return MajorOutcome::kContinue;
                 }
             }
+            // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT (resto-mono G2). The main QP
+            // failed (a solver failure, not a verified-infeasible linearization) at a point the
+            // convergence test already calls feasible, and the elastic tier could not finish it
+            // either: restoration has nothing to restore there -- it resumes at once, resets the
+            // radius and hands the same QP back, up to `max_restoration_entries` times. Ends as
+            // the subproblem failure it is (IPOPT refuses restoration at an almost-feasible point;
+            // Uno enters it only on an infeasible subproblem).
+            if (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) {
+                mj.row.verdict = StepVerdict::kReject;
+                push_history(mj.row);
+                return MajorOutcome::kFinishQpFailure;
+            }
             const RestorationOutcome elastic_outcome =
                 enter_restoration(st, mj, seam, bridge, iter, elastic_cand);
             // THE PHASE'S CURVATURE SWITCH, SECOND TRIGGER (M7 W2 RST rider M1). Inside a
@@ -10161,6 +10208,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (trust_region_floor_exit(mj, st.ev.f, pred)) {
                     ++st.out.counters.trust_region_floor_exits;
                     st.exit_reason = StopReason::kTrustRegionFloor;
+                    push_history(mj.row);
+                    return MajorOutcome::kFinishQpFailure;
+                }
+                // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT (resto-mono G2; the
+                // elastic requester above states the rule): the retry ladder is spent, and the
+                // exit is this failed subproblem's own.
+                if (subproblem_failure_at_feasible_point(mj)) {
+                    note_failure(true);
                     push_history(mj.row);
                     return MajorOutcome::kFinishQpFailure;
                 }
@@ -11095,6 +11150,12 @@ SolveStatus SqpSolverImpl::map_status(QpStatus qp_status) {
         break;
     }
     return SolveStatus::kNumericalError;
+}
+
+bool SqpSolverImpl::subproblem_failure_at_feasible_point(const MajorState &mj) const {
+    return !is_restoration_sub_driver_ &&
+           detail::subproblem_failure_at_feasible_point_applies(mj.qs.status, mj.kkt.feasibility,
+                                                                opts_.common.feasibility_tol);
 }
 
 bool SqpSolverImpl::trust_region_floor_exit(const MajorState &mj, double f, double pred) const {

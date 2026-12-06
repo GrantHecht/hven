@@ -391,6 +391,14 @@ RetryRung choose_retry_rung(const RetryRungInputs &in);
 /// @brief R4's primal regularization: `min(kRetryRegularizationCap, 100 * configured)`.
 double retry_regularization(double primal_regularization);
 
+/// @brief The no-restoration rule for a solver failure at a feasible point (resto-mono G2): the
+///        subproblem ended kNumericalError or kIterationLimit -- a solver failure, not a verified
+///        infeasible linearization -- at a point whose convergence-test feasibility is within
+///        @p feasibility_tol. Restoration has nothing to restore there; the driver ends the solve
+///        with the subproblem failure instead of requesting it. A NaN feasibility refuses.
+bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, double feasibility,
+                                                  double feasibility_tol);
+
 /// @brief The trust-region floor exit's conjuncts (RF-1 design 3.4): the convergence test's
 ///        feasibility within @p feasibility_tol and the last rejected step's predicted decrease
 ///        at most `kNoiseFloorFactor * eps * max(1, |f|)`. A NaN on either side refuses.
@@ -1766,6 +1774,9 @@ class SqpSolverImpl {
     // radius does NOT hit the floor -- its next value is trust_region_max.
     // RF-1 design 3.4: the floor exit's two conjuncts at the current iterate.
     bool trust_region_floor_exit(const MajorState &mj, double f, double pred) const;
+    // resto-mono G2: the top-level driver's QP failed at a feasible iterate (never on the
+    // restoration sub-driver, whose nested request is refused anyway).
+    bool subproblem_failure_at_feasible_point(const MajorState &mj) const;
     bool shrink_hits_floor(double delta) const;
     double shrunk_radius(double delta) const;
 

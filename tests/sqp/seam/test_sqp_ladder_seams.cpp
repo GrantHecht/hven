@@ -186,6 +186,31 @@ TEST(SqpLadderSeam, L1ARefusedRequestAtAFeasiblePointIsNeverInfeasible) {
     EXPECT_GE(sol.counters.qp_failures_routed, 1);
 }
 
+// resto-mono G2: every walk QP fails, at a FEASIBLE start (h = 0), as a plain numerical error
+// (no E2 stamp, so no elastic tier). The shrink ladder runs to the radius floor -- and there,
+// with nothing to restore, the solve ends with the subproblem failure at the start point instead
+// of entering restoration (which resumed at once and handed the same QP back, until the entry
+// rule refused: MESH/SPANHYD/MSS1's loop).
+TEST(SqpLadderSeam, G2ASolverFailureAtAFeasiblePointIsNoRestorationRequest) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    QpAsNlpModel model = line_model(vec2(0.0, 2.0));
+    SqpOptions o = quiet();
+    o.advanced.max_consecutive_qp_failures = 1000; // the shrink ladder runs to the floor
+    SqpSolver driver(o);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
+
+    ASSERT_GE(Seam::forced, 2);
+    EXPECT_EQ(sol.counters.restoration_entries, 0);
+    EXPECT_EQ(sol.counters.elastic_activations, 0);
+    EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+    EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+    EXPECT_FALSE(sol.infeasibility_certified);
+    EXPECT_NEAR(sol.x(0), 0.0, 1e-12);
+    EXPECT_NEAR(sol.x(1), 2.0, 1e-12);
+}
+
 // L3: the READING6 shape (E2-D1 Q1). QP 0 at h = 2 ends kNumericalError through an
 // E2 termination: the elastic tier opens, and the solve reaches the optimum.
 TEST(SqpLadderSeam, L3AnE2TerminationAtAnInfeasibleIterateOpensTheElasticTier) {
@@ -528,9 +553,11 @@ TEST(SqpLadderSeam, R2ACarriedPriceIsNotACertificate) {
 // move, design 3.1): the retry ladder takes R1 once (Delta 1 -> 0.5), then R3 (the other
 // algebra) at the SAME radius, whose forced failure is the attempt before it again -- a replay,
 // counted and not charged (interpretation 1). So every trial (Delta = 1, 0.5, 0.5) raises f and
-// is rejected, routed and uncharged; the third failure has no rung left and the floor rule sends
-// the iterate to restoration, which converges at once and hands back to a solve that finishes.
-// With the step off the same three failures charge two (the replay is not charged).
+// is rejected, routed and uncharged; the third failure has no rung left. resto-mono G2 (declared
+// pin move): the iterate is feasible (the model has no rows), so the floor rule no longer sends
+// it to a restoration that converged at once and only reset the radius; the solve ends with the
+// subproblem failure there. With the step off the same three failures charge two (the replay is
+// not charged).
 TEST(SqpLadderSeam, R2AJudgedRejectedStepIsNotChargedToTheBudget) {
     for (const bool on : {true, false}) {
         SCOPED_TRACE(on ? "qp_failure_step on" : "qp_failure_step off");
@@ -544,12 +571,13 @@ TEST(SqpLadderSeam, R2AJudgedRejectedStepIsNotChargedToTheBudget) {
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
         ASSERT_EQ(Seam::forced, 3);
-        EXPECT_EQ(sol.status, SolveStatus::kOptimal);
-        EXPECT_NEAR(sol.x(0), 1.0 / std::sqrt(30.0), 1e-6);
+        EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
+        EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
+        EXPECT_EQ(sol.x(0), 0.0) << "the failures' iterate";
         EXPECT_EQ(sol.counters.qp_retry_rung_shrink, 1);
         EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
         EXPECT_EQ(sol.counters.qp_retry_replays, 1);
-        EXPECT_EQ(sol.counters.restoration_entries, 1);
+        EXPECT_EQ(sol.counters.restoration_entries, 0);
         EXPECT_EQ(sol.counters.qp_failures_routed, 3);
         if (on) {
             EXPECT_EQ(sol.counters.qp_failure_steps_judged, 3);
@@ -1481,6 +1509,18 @@ Index rungs_taken(const SqpResult &r) {
            r.counters.qp_retry_rung_algebra + r.counters.qp_retry_rung_regularization;
 }
 
+// resto-mono G2 (declared pin move for the four fixtures below that end on spent rungs at the
+// FEASIBLE start (0, 2)): the floor rule no longer requests a restoration there -- it resumed at
+// once and only reset the radius, after which these fixtures' forced failures had run out and
+// the solve finished. The solve now ends with the subproblem failure, at the start point.
+void expect_failure_at_line_start(const SqpResult &r) {
+    EXPECT_EQ(r.status, SolveStatus::kNumericalError) << r.message;
+    EXPECT_EQ(r.stop_reason, StopReason::kSubproblemFailure);
+    EXPECT_EQ(r.counters.restoration_entries, 0);
+    EXPECT_EQ(r.x(0), 0.0);
+    EXPECT_EQ(r.x(1), 2.0);
+}
+
 SqpResult solve_line(const Vec &x0, const SqpOptions &o = quiet()) {
     QpAsNlpModel model = line_model(x0);
     SqpSolver driver(o);
@@ -1491,8 +1531,9 @@ SqpResult solve_line(const Vec &x0, const SqpOptions &o = quiet()) {
 
 // Routed failures at one feasible iterate each take a different rung: R1 (the forced step reaches
 // past the shrunk radius), R3 (no seed to drop, so R2 is skipped), then none (R4 needs a dependent
-// or zero-motion exit), so the floor rule requests restoration. The forced iterate is the same
-// point each time and the shrink left the walk's counts unchanged: the second attempt is a replay.
+// or zero-motion exit), so the floor rule is reached -- at a feasible iterate, where it now ends
+// the solve (resto-mono G2) instead of requesting restoration. The forced iterate is the same point
+// each time and the shrink left the walk's counts unchanged: the second attempt is a replay.
 TEST(Rf1RetryLadderSeam, EachRoutedFailureTakesADifferentRung) {
     const SeamReset guard;
     Seam::fail_walk_qps = 3;
@@ -1506,8 +1547,7 @@ TEST(Rf1RetryLadderSeam, EachRoutedFailureTakesADifferentRung) {
     EXPECT_EQ(sol.counters.qp_retry_rung_cold, 0);
     EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
     EXPECT_EQ(rungs_taken(sol), 2);
-    EXPECT_EQ(sol.counters.restoration_entries, 1);
-    expect_line_optimum(sol);
+    expect_failure_at_line_start(sol);
 }
 
 // A dependent-blocker failure reaches R4 once the others are spent (budget raised to four).
@@ -1522,7 +1562,7 @@ TEST(Rf1RetryLadderSeam, ADependentBlockerFailureReachesTheRegularizationRung) {
     EXPECT_EQ(Seam::forced, 4);
     EXPECT_EQ(sol.counters.qp_retry_rung_regularization, 1);
     EXPECT_EQ(rungs_taken(sol), 3); // R1, R3, R4
-    expect_line_optimum(sol);
+    expect_failure_at_line_start(sol);
 }
 
 // THE REPLAY GUARD: three failures with one fingerprint are one charged failure and two replays.
@@ -1537,7 +1577,7 @@ TEST(Rf1RetryLadderSeam, AnIdenticalFailureIsCountedAsAReplayAndNotCharged) {
     EXPECT_EQ(sol.counters.qp_retry_replays, 2);
     EXPECT_EQ(sol.counters.qp_failures_routed, 3);
     EXPECT_EQ(sol.counters.qp_failures_in_a_row_peak, 1);
-    expect_line_optimum(sol);
+    expect_failure_at_line_start(sol);
 }
 
 // AFTER THE RUNGS, an infeasible linearization goes to the elastic tier (design 3.1).
@@ -1594,15 +1634,17 @@ TEST(Rf1RetryLadderSeam, ANoMotionFailureAtAFeasiblePointEndsAtTheFloor) {
     EXPECT_EQ(sol.stop_reason, StopReason::kTrustRegionFloor);
 }
 
-// ... and a failure that still promises a decrease requests restoration as before.
-TEST(Rf1RetryLadderSeam, AFailureThatPromisesADecreaseStillRequestsRestoration) {
+// ... and a failure that still promises a decrease no longer requests restoration at a feasible
+// point (resto-mono G2, reversing RF-1 design 3.4's "requests restoration as before"; renamed from
+// AFailureThatPromisesADecreaseStillRequestsRestoration): it ends with the subproblem failure.
+TEST(Rf1RetryLadderSeam, AFailureThatPromisesADecreaseAtAFeasiblePointEndsWithTheFailure) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1000;
     Seam::as_e2_termination = false;
     Seam::forced_point = {0.5, 1.5};
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
     EXPECT_EQ(sol.counters.trust_region_floor_exits, 0);
-    EXPECT_GE(sol.counters.restoration_entries, 1);
+    expect_failure_at_line_start(sol);
 }
 
 // THE FAILURE STILL PROPAGATES (moved here from SqpSolverQpFailure.RepeatedQpNumericalErrorStill
