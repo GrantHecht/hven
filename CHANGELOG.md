@@ -101,6 +101,14 @@ programs are the reference for the new surface, and the full rename table is
   column decision is taken only under the policy that made it (`SqpWarmState::column_policy`);
   otherwise the rule and its confirmation re-run. The non-finite-subproblem exit, which returns
   zero prices, reports `stationarity` and `complementarity` as NaN rather than at the old prices.
+- **Re-review fixes (stat-guard).** The guard's `stalled` exit now needs actual stasis: 10 refused
+  majors that each left x unchanged to rounding level (componentwise `10 eps max(1, |x_j|)`) with
+  the measure not falling by 10%; a moving iterate or an elastic/restoration phase entry restarts
+  the window. The multiplier polish is polled against `max_factorizations` before it factorizes and
+  each factorization is charged to `factorizations` (+1 per polish on column-scaled solves that
+  polish), and a failure of its factorization or any refinement solve is no proposal rather than an
+  escaped exception. `stationarity_polishes` / `stationarity_polish_adoptions` are declared after
+  `witness` (offsets of the earlier groups preserved; `sizeof`, JSON and goldens unchanged).
 - **Docs:** what an SQP `optimal` guarantees on a column-scaled solve (`options-reference.md`,
   `getting-started.md`, `counters.md`, the SNOPT-like guide);
   `docs/notes/2026-12-caller-stationarity-guard.md`.

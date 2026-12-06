@@ -568,6 +568,78 @@ binaries were built before `clang-format`, one source comment (the `qp.mode` sit
 annotation on the polish's solve) and one header doc comment (`sqp_options.h`); the committed
 code differs from them by whitespace and comments only.
 
+## Re-review fixes (stasis, work ceiling, solve failures, counters)
+
+A scoped outside review of the B2/S3 round (`a20d51a6b..0d9c190a7`) found no path to a false
+`optimal` and three should-fix items and a nit. Each was fixed failing-test-first, one commit each.
+
+1. **The stall exit fires only on stasis.** The window ended the solve `kStalled` when the guard's
+   best measure had not fallen 10% over 10 refused majors, without asking whether the iterate had
+   stopped (the S3 fixture itself inched toward its optimum), and it survived elastic/restoration
+   activity. Ruled rule, now `detail::RefusalWindow`: the exit needs `kRefusalStallWindow = 10`
+   refused majors that each left x unchanged to rounding level, componentwise
+   `|dx_j| <= 10 eps max(1, |x_j|)` (`kGuardStasisRoundingFactor`, the engine's variables), AND a
+   best measure that did not fall by 10%. Movement beyond that level restarts the window at that
+   refusal; so does `enter_restoration` (`reset()`; the one entry of every elastic and restoration
+   phase). Tests: slow progress must not stall (eps = 100: z advances every major, measure constant
+   or 100 -> 24 over the 300 majors; ends at the cap); true stasis still stalls (x frozen after one
+   step at eps = 1e-3: `acceptable`; z = 1e14 advancing 0.1 per major, 1e-15 of its size: `stalled`);
+   `RefusalWindow` unit tests (stasis-only completion, movement restart, rounding-level movement,
+   falling measure, `reset()`). **Not covered by an integration test:** a restoration entry inside
+   a refusal window (no column-scaled fixture reaches one); the `reset()` call in
+   `enter_restoration` is verified by inspection and the unit test of `reset()` only.
+   *Fixture note:* the first fixtures (eps = 0.1) passed in Release and failed in Debug: the engine
+   gradient there (~1e-9) is the QP's own tolerance and the step flips between builds; eps = 100 is
+   clear of it and identical in both (checked).
+2. **The polish respects `max_factorizations`.** It factorized with the ceiling checked only later,
+   and the factorization was uncounted. Now the ceiling is polled before the polish (at or over it
+   no polish runs, the refusal stands, the limit ends the solve `kWorkLimit`) and each polish
+   factorization taken is charged to `factorizations`. Tests: zero cap, at cap, caps 2..20 (exactly
+   the cap spent; factorizations = one ordinary per major + one per polish). **Pin moved:** the
+   `factorizations` of every column-scaled solve that polishes, +1 per polish. On the measured sets
+   that is SAWPATH `sqp-qn` only (TRAIN: 47398 -> 47399, one polish; the other two SAWPATH `sqp-qn`
+   ensemble members that polish: +1 each); statuses, iterations and every other column unchanged.
+3. **A polish solve failure is no proposal.** The `try` ended before the refinement solves. Now
+   the factorization and all three solves sit under one `catch (const std::exception &)`: the dense
+   arm's `BackendError` and a platform session's raw `std::runtime_error` both mean "no proposal".
+   A boundary-level test cannot reach it (no input makes a healthy solve throw), so a seam was
+   added by the repository's convention (docs/testing.md, "A tenth seam"):
+   `SolveThrowInjector`, `HVEN_TESTING`-gated at the top of `SymmetricFactor::solve`/`solve_single`
+   in the two Apache-2.0 adapter files; `SqpPolishSolveSeam.*` throws at each of the three solves
+   under both dense policies. Production cost: none (compiled out). The Accelerate hook mirrors
+   the MKL one and is compiled by the macOS CI lane.
+4. **Counters.** `stationarity_polishes` / `stationarity_polish_adoptions` are declared AFTER
+   `witness`, so every offset the struct had before stat-guard (`qpd`, `witness`) is preserved. The
+   table keeps them last among the direct fields, so the offsets-increase assert, the JSON key
+   order, the trace goldens, the field count and `sizeof` (1968) are unchanged. The prose no longer
+   says "one factorization each": the counter counts polishes entered; each that reaches its
+   factorization is charged one in `factorizations`.
+
+### Evidence
+
+Failing first, Release, against the pre-fix source (`0d9c190a7`) with the final tests (the test
+files and the injector hooks copied in; `RefusalWindow` tests removed, being new API): the
+slow-progress test fails (stalled after 11 majors, `kCallerStationarityStalled`; z at 2047), the
+ceiling test fails (polishes uncharged), and the seam test fails with the raw
+`std::runtime_error` escaping the polish. The true-stasis test passes before and after, as it must.
+
+Merged tree (`origin/m8` cc6717b33 merged; no conflicts): ctest Release 4560 run, 0 failed
+(4562 registered; `FailByDesignControl` skipped, the 2 disabled `EqpRefinementAb` not run).
+ctest Debug see the PR; counts are in the report that closed this round.
+
+TRAIN 547 cells (141 problems x 4 labels less the 17 deadline-truncated), one process per physical
+core, `MKL_NUM_THREADS=1`, counters and statuses only. Against m8 cc6717b33 (a fresh base sweep):
+543 bit-identical; **SAWPATH `sqp-qn`** optimal -> optimal, 44 -> 36 majors, 8 refusals -> 0, one
+polish adopted (the intended change); SAWPATH `default`, `sqp-ipm`, `sqp-ssn`: only the extra
+Jacobian read of the confirmation read (`eval_jac`, `evals_values`, `harness_eval_jac`). The four
+`sqp-ssn` cells that threw the SSN start-price error on older m8 now run on both sides and are
+identical (BRITGAS 36, DECONVC 197, STEENBRG 170 optimal; YORKNET `numerical_error` at 12, as on
+m8). Against the pre-fix branch rows (`arm2`): 542 bit-identical, one cell differs, SAWPATH
+`sqp-qn`, in `factorizations` only (+1, the charged polish); the four SSN cells are absent from
+the pre-fix rows. The 80-cell perturbation band: 80/80 optimal, bit-identical to the pre-fix
+rows. The 24 SAWPATH cells: statuses unchanged (21 optimal, 2 max_iter, 1 numerical_error); three
+`sqp-qn` cells differ from the pre-fix rows in `factorizations` only (+1 each).
+
 ## Open for a ruling
 
 - **The reported caller-unit stationarity of an accepted point can still be large.** SAWPATH
