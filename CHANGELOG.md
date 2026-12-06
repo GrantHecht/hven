@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- **SQP: no restoration for a QP solver failure at a feasible point.** Before: a subproblem that
+  failed numerically (or hit its iteration cap) at a point already feasible was routed, once its
+  retry ladder or elastic ladder was spent, into feasibility restoration, which resumed at once,
+  reset the radius and met the same failure, up to `max_restoration_entries` times. After: such a
+  failure ends the solve with the subproblem failure (`StopReason::kSubproblemFailure`, or
+  `kSubproblemIterationLimit` with kStalled). RF-1's "a failure that promises a decrease requests
+  restoration" is reversed.
+- **SQP restoration: a failed restoration no longer reports a worse point.** Before: a restoration
+  that neither resumed nor certified reported its restored point even when that point's constraint
+  violation (the convergence test's inf-norm) was larger than where restoration was entered. After:
+  the entry point is reported in that case; the status is unchanged. And on a reduced equality
+  basis, a phase run over the retained rows that leaves the full violation no lower is retried once
+  over every row. See `docs/notes/2026-12-restoration-invariant.md`.
+
 - **SQP, SSN subproblem mode: no more start-price exception.** Before: when the previous
   subproblem was finished by the walk, a wrong-signed price it kept on an active lower (upper)
   bound was handed to the SSN engine as a price on the opposite bound. Where that bound did not
