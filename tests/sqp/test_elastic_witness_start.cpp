@@ -272,7 +272,22 @@ LadderArms run_ladder_arms(const char *cell) {
     opts.qp = p.d0.opts;
     QpEngine engine0(p.d0.opts, p.d0.threads, hven::linear::DensePolicy::kNever);
     const QpSolution failed = engine0.solve(p.d0.qp, p.d0.overrides);
-    EXPECT_EQ(failed.status, QpStatus::kInfeasible) << "qp0's replay at this head";
+    // qp0 is INFEASIBLE (both LPs, HiGHS and Clarabel; the walk-degen landing's oracle run on this
+    // dump). Re-premised (declared default-path move, walk-degen THE ROUNDING CHECK,
+    // docs/notes/2026-12-walk-degenerate-faces.md section 17): SAWPATH's replay used to end
+    // kInfeasible on an add-site Farkas certificate that fails as a row-half certificate once its
+    // rounding floor is counted -- a true verdict on an unsound proof. The walk now ends
+    // kNumericalError there (farkas_rounding_refusals). YORKNET's qp0 still ends kInfeasible. The
+    // ladder below is seeded from `failed` either way, and its route pins are unchanged.
+    EXPECT_NE(failed.status, QpStatus::kOptimal) << "qp0's replay at this head";
+    if (std::string(cell) == "SAWPATH") {
+#if HVEN_TEST_ROUTE_REFERENCE
+        EXPECT_EQ(failed.status, QpStatus::kNumericalError) << "qp0's replay at this head";
+        EXPECT_GE(failed.counters.farkas_rounding_refusals, 1) << "qp0's replay at this head";
+#endif
+    } else {
+        EXPECT_EQ(failed.status, QpStatus::kInfeasible) << "qp0's replay at this head";
+    }
     for (int arm = 0; arm < 3; ++arm) {
         opts.advanced.elastic_witness_start = arm >= 1;
         opts.advanced.elastic_last_optimal_rung = arm == 2;

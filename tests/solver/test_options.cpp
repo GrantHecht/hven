@@ -813,6 +813,10 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
         << "degeneracy_exchange_band";
     EXPECT_TRUE(moved([](QpOptions &o) { o.degeneracy_perturbation = true; }))
         << "degeneracy_perturbation";
+    EXPECT_TRUE(moved([](QpOptions &o) { o.converged_refinement = true; }))
+        << "converged_refinement";
+    EXPECT_TRUE(moved([](QpOptions &o) { o.strict_row_certificate = true; }))
+        << "strict_row_certificate";
     EXPECT_TRUE(moved([](QpOptions &o) { o.stationarity_witness_reading = true; }))
         << "stationarity_witness_reading";
 
