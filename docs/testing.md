@@ -1510,6 +1510,25 @@ which a residual-verified solve may accept (`tests/sqp/seam/test_sqp_second_orde
 `SqpSecondOrderSeam.*`, in `hven_sqp_seam_tests`). Cost to production: none; the knobs and their
 reads are compiled only under `HVEN_TESTING`, which no production or ordinary test object sees.
 
+## A tenth seam, on a throwing solve (stat-guard re-review fixes)
+
+`hven::linear::detail::testing::SolveThrowInjector` (`hven/detail/linear/fault_injection.h`),
+`#ifdef HVEN_TESTING` only, read at the top of `SymmetricFactor::solve()` and `solve_single()` in
+`symmetric_factor_mkl.cpp` and `symmetric_factor_accelerate.cpp` (the Apache-2.0 adapter files: the
+boundary, no MPL-derived session file touched, no `notices/` entry). Once `pass` solves have run
+untouched, every later solve throws `std::runtime_error` INSTEAD of running -- the raw exception a
+platform session can raise from a solve; the dense arm raises `BackendError`. No input this
+repository can build makes a solve through a healthy factor throw. Nothing is touched before the
+throw, so the factor's state is what a real throwing solve leaves; the injector is faithful for any
+consumer that asks only whether the call returned.
+
+Its one consumer is the SQP multiplier polish (`detail::polish_stationarity_multipliers`): a failure
+of its factorization or of ANY of its refinement solves is no proposal and the guard's refusal
+stands, never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_solve_seams.cpp`,
+`SqpPolishSolveSeam.*`, in `hven_sqp_seam_tests`, both dense policies, a throw at each of the
+three solves). Cost to production: none; the injector and its reads compile only under
+`HVEN_TESTING`.
+
 ## The linear injectors through the public handles (M8 B5 riders)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),

@@ -315,8 +315,14 @@ lower bound before the shim negates anything. Do not assume the two agree.
   residuals but reports `x`, `f`, multipliers and the four terminal residuals
   in caller units. A `kOptimal` result may therefore show a caller-scale
   `kkt_residual` above `optimality_tol` (`SqpResult::scaling` carries both).
-  Column-scaled solves also require a caller-unit feasibility check and a coarse
-  caller-unit stationarity bound (`SqpCounters::scaled_convergence_refusals`).
+  Column-scaled solves also require a caller-unit feasibility check and a
+  componentwise caller-unit stationarity check: each component within
+  `optimality_tol` absolutely or relative to its own terms
+  (`SqpCounters::scaled_convergence_refusals`). This is not SNOPT's test: SNOPT tests its
+  reduced gradients against `Major optimality tolerance` scaled by the size of the duals, on its
+  scaled problem (User's Guide v7, section 7.7, eq. (7.2)). A point the check refuses gets its
+  multipliers re-estimated first; a refusal streak that stops improving ends `stalled`
+  (`caller_stationarity_stalled`).
 - **Limits count differently.** `common.max_iterations` counts subproblems
   including restoration ones; SNOPT's major iteration count is not the same
   quantity. The minor cap is per QP in both, but hven's walk and SNOPT's QP will

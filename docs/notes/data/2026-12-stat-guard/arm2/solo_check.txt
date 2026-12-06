@@ -1,0 +1,4 @@
+arm 2: the three cells that differ from the branch, re-run alone (one process, MKL_NUM_THREADS=1) vs the co-run sawall-arm2 leg; keys that differ (wall-clock aside):
+sqp-qn differing keys: [] | status optimal majors 36 polishes 1 adoptions 1
+sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_2 differing keys: [] | status optimal majors 62 polishes 1 adoptions 1
+sqp-qn_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_3 differing keys: [] | status optimal majors 37 polishes 1 adoptions 1

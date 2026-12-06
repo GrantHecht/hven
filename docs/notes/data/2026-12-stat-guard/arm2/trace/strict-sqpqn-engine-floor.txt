@@ -1,0 +1,38 @@
+iter 223 engine stat max 0.0925 at j=6 (eS 0.0925, d 1) | max engine summand 1.71e+03 at j=582 (es 4.66e-12, rel 2.7e-15, d 64)
+  u*maxS = 1.89e-13  max |lam~_e| 13.3
+   j 582 eS 1.71e+03 es 4.66e-12 rel 2.7e-15 d 64
+   j 4 eS 1.4e+03 es 7.17e-12 rel 5.1e-15 d 3.81e-06
+   j 3 eS 953 es 1.39e-11 rel 1.5e-14 d 0.000977
+   j 34 eS 465 es 3.33e-12 rel 7.2e-15 d 32
+   j 2 eS 197 es 2.77e-11 rel 1.4e-13 d 0.0625
+   j 580 eS 71.5 es 3.17e-11 rel 4.4e-13 d 2.62e+05
+   j 487 eS 67.6 es 1.09e-11 rel 1.6e-13 d 1.31e+05
+   j 490 eS 66.8 es 1.11e-11 rel 1.7e-13 d 1.31e+05
+   p-col j 8 eS 5.62e-07 es 2.44e-10 rel 0.00043 d 2 caller r 2.38e-06
+   p-col j 11 eS 1.99e-06 es 5.08e-11 rel 2.6e-05 d 4 caller r 2.47e-07
+iter 224 engine stat max 0.0925 at j=6 (eS 0.0925, d 1) | max engine summand 1.71e+03 at j=582 (es 4.55e-12, rel 2.7e-15, d 64)
+  u*maxS = 1.89e-13  max |lam~_e| 13.3
+   j 582 eS 1.71e+03 es 4.55e-12 rel 2.7e-15 d 64
+   j 4 eS 1.4e+03 es 6.82e-12 rel 4.9e-15 d 3.81e-06
+   j 3 eS 953 es 1.41e-11 rel 1.5e-14 d 0.000977
+   j 34 eS 465 es 3.33e-12 rel 7.2e-15 d 32
+   j 2 eS 197 es 2.81e-11 rel 1.4e-13 d 0.0625
+   j 580 eS 71.5 es 3.17e-11 rel 4.4e-13 d 2.62e+05
+   j 487 eS 67.6 es 1.09e-11 rel 1.6e-13 d 1.31e+05
+   j 490 eS 66.8 es 1.11e-11 rel 1.7e-13 d 1.31e+05
+   p-col j 8 eS 5.62e-07 es 2.44e-10 rel 0.00043 d 2 caller r 2.38e-06
+   p-col j 11 eS 1.99e-06 es 5.07e-11 rel 2.6e-05 d 4 caller r 2.47e-07
+iter 225 engine stat max 0.0925 at j=6 (eS 0.0925, d 1) | max engine summand 1.71e+03 at j=582 (es 4.89e-12, rel 2.9e-15, d 64)
+  u*maxS = 1.89e-13  max |lam~_e| 13.3
+   j 582 eS 1.71e+03 es 4.89e-12 rel 2.9e-15 d 64
+   j 4 eS 1.4e+03 es 7.38e-12 rel 5.3e-15 d 3.81e-06
+   j 3 eS 953 es 1.4e-11 rel 1.5e-14 d 0.000977
+   j 34 eS 465 es 3.3e-12 rel 7.1e-15 d 32
+   j 2 eS 197 es 2.78e-11 rel 1.4e-13 d 0.0625
+   j 580 eS 71.5 es 3.16e-11 rel 4.4e-13 d 2.62e+05
+   j 487 eS 67.6 es 1.09e-11 rel 1.6e-13 d 1.31e+05
+   j 490 eS 66.8 es 1.11e-11 rel 1.7e-13 d 1.31e+05
+   p-col j 8 eS 5.62e-07 es 2.44e-10 rel 0.00044 d 2 caller r 2.38e-06
+   p-col j 11 eS 1.99e-06 es 5.07e-11 rel 2.6e-05 d 4 caller r 2.47e-07
+status=max_iter
+iterations=225

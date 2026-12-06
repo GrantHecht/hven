@@ -169,6 +169,29 @@ struct DenseSolveFaultInjector {
     }
 };
 
+// A THROWING SOLVE (BOTH backends; use sites at the top of SymmetricFactor::solve() and
+// solve_single(), symmetric_factor_mkl.cpp and symmetric_factor_accelerate.cpp, after the
+// solvability check). When active, the first `pass` solves run untouched, and every later one
+// throws std::runtime_error INSTEAD of running: the raw exception a platform session can raise
+// from a solve (the dense arm raises hven::BackendError, a std::runtime_error as well). It
+// exists because no input this repository can build makes a solve through a healthy factor
+// throw; the consumer is the SQP multiplier polish's rule that a failed factorization OR solve
+// is no proposal. Nothing is touched before the throw, so the factor's own state is exactly
+// what a real throwing solve leaves -- faithful for any consumer that only asks whether the
+// call returned.
+struct SolveThrowInjector {
+    static inline bool active = false;
+    static inline int pass = 0;
+    // Read-out: solves that threw.
+    static inline int thrown = 0;
+
+    static void reset() {
+        active = false;
+        pass = 0;
+        thrown = 0;
+    }
+};
+
 // Fault injection for SymmetricFactor::inertia()'s SparseGetInertia call
 // (Accelerate only). SparseGetInertia is a side-effect-free query against an
 // already-successful factorization, so unlike the injector above, this one is

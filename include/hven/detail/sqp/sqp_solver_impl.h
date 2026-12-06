@@ -45,6 +45,7 @@
 #include <hven/detail/sqp/quasi_newton/qn_models.h>
 #include <hven/detail/sqp/sqp_major_row.h>
 #include <hven/detail/warmstart/crossover.h>
+#include <hven/linear/dense_policy.h>
 #include <hven/qp/qp_types.h>
 #include <hven/sqp/sqp_solver.h>
 #include <hven/sqp/sqp_solver_types.h>
@@ -239,6 +240,196 @@ SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &
 SqpKkt evaluate_kkt_over(Index n, Index me, Index mi, const Vec &lo, const Vec &up,
                          const NlpEval &ev, const Vec &x, const Vec &lambda_e, const Vec &lambda_i,
                          const Vec &bound_tol);
+
+/// @brief The relative-error floor of the caller-unit stationarity guard: 2^-40, the
+///        rounding of a component's own summands over k = 2^13 steps (gamma_k, u = 2^-53).
+///        A tolerance under it is read at it. docs/notes/2026-12-caller-stationarity-guard.md.
+inline constexpr double kStationarityRoundingAllowance = 0x1p-40;
+
+/// @brief A bound-activity tolerance given in the CALLER's variable units, as the engine
+///        variable x~ = x / d reads it: a variable is active within tol (caller units) when
+///        x~ - l~ <= tol / d. The one rule both the guard and the history rows' caller-unit
+///        stationarity apply, so a large factor d cannot turn a point tol / d_j-far inside
+///        its bound (in the caller's units, many tolerances inside) into an active one.
+inline double engine_activity_tolerance(double caller_tol, double d_j) noexcept {
+    return caller_tol / d_j;
+}
+
+/// @brief The caller-unit stationarity of a column-scaled iterate (the history rows' measure):
+///        the per-variable stationarity residual of evaluate_kkt's arms on the engine
+///        grad L, with bound activity read in the caller's units
+///        (engine_activity_tolerance), mapped to the caller's units, s_j / (obj d_j), and
+///        maxed. NaN when @p k is not finite or a size disagrees.
+/// @param k           The measurement of @p x (engine units).
+/// @param x           The iterate (engine units).
+/// @param lo          Lower bounds (engine units).
+/// @param up          Upper bounds (engine units).
+/// @param bound_tol   Scalar activity tolerance in caller units, used where @p per_var_tol is
+///                    empty.
+/// @param per_var_tol Per-variable activity tolerances in caller units, or empty.
+/// @param obj         The objective factor (1 without the row layer).
+/// @param d           The column factors (x_caller = d * x_engine).
+double caller_unit_stationarity(const SqpKkt &k, const Vec &x, const Vec &lo, const Vec &up,
+                                double bound_tol, const Vec &per_var_tol, double obj, const Vec &d);
+
+/// @brief The caller-unit stationarity guard's verdict on one measured point.
+struct CallerStationarityVerdict {
+    /// True when every component passes (and the measurement is finite).
+    bool accepted = false;
+    /// max_j s~_j / max(obj d_j, S~_j) (engine units, see below), which is
+    /// max_j |r_j| / max(1, S_j) in the caller's: the smallest tolerance at or above
+    /// kStationarityRoundingAllowance under which the point passes. NaN when not finite.
+    double measure = 0.0;
+    /// The component attaining `measure`; -1 when none (n = 0 or not finite).
+    Index worst = -1;
+};
+
+/// @brief THE CALLER-UNIT STATIONARITY GUARD of a column-scaled solve: each component
+///        must pass an absolute or a componentwise (Oettli-Prager) test, each reading only
+///        quantities of its own component.
+///
+/// Let r_j be component j's residual in the CALLER's units (the sided arms of
+/// evaluate_kkt over `kkt.grad_lag`, divided by obj * d_j) and
+/// S_j = |grad f_j| + sum_i |J_ij lambda_i| its own summands (equality and inequality
+/// rows, caller units). Component j passes when
+///   r_j <= tol                                            (absolute), or
+///   r_j <= max(tol, kStationarityRoundingAllowance) * S_j (componentwise).
+/// The first is the test an unscaled solve applies. The second is a relative backward
+/// error: (x, lambda) is an exact stationary point of a problem whose gradient and
+/// Jacobian entries in column j are each perturbed by at most that relative amount.
+/// r_j / S_j is invariant under every positive diagonal scaling of variables, rows and
+/// the objective, so the arithmetic runs in engine units (the test reads
+/// s~_j <= max(tol obj d_j, rel S~_j)). NEITHER ARM READS A QUANTITY OF ANOTHER
+/// COMPONENT: a price on a row with no entry in column j, however large, cannot move
+/// column j's threshold (the retired normwise arm, tol (1 + ||lambda||inf), could; see
+/// docs/notes/2026-12-caller-stationarity-guard.md, "B2"). All summands zero gives
+/// r_j = 0, which passes. The bound price z_j adds no summand: where a sided arm reads it,
+/// a residual is non-zero only when the sign-feasible price is 0.
+/// @param kkt        The measurement of @p x (engine units).
+/// @param ev         The evaluation it was taken from.
+/// @param lambda_e   Equality prices it was taken at (engine units).
+/// @param lambda_i   Inequality prices it was taken at (engine units).
+/// @param x          The iterate (engine units).
+/// @param lo         Lower bounds (engine units).
+/// @param up         Upper bounds (engine units).
+/// @param bound_tol  Scalar activity tolerance in CALLER units, used where @p per_var_tol is
+///                   empty. Variable j is bound-active when its distance to the bound,
+///                   x~ - l~ in engine units, is at most tol / d_j (engine_activity_tolerance).
+/// @param per_var_tol Per-variable activity tolerances in caller units, or empty.
+/// @param obj        The objective factor (1 without the row layer).
+/// @param d          The column factors (x_caller = d * x_engine).
+/// @param tol        The tolerance (common.optimality_tol).
+/// @return The verdict; not accepted (it fails closed) unless every block is correctly sized
+///         and finite -- x, the prices of both blocks, grad L, d (> 0), obj (> 0), both
+///         tolerances (> 0), @p per_var_tol empty or of length n and positive -- and the box
+///         NaN-free.
+CallerStationarityVerdict caller_stationarity_guard(const SqpKkt &kkt, const NlpEval &ev,
+                                                    const Vec &lambda_e, const Vec &lambda_i,
+                                                    const Vec &x, const Vec &lo, const Vec &up,
+                                                    double bound_tol, const Vec &per_var_tol,
+                                                    double obj, const Vec &d, double tol);
+
+/// @brief The quasi-definite regularization of the multiplier polish's least-squares system
+///        (its columns are normalized to unit 2-norm): delta^2 = 1e-8, the sparse backend's own
+///        pivot-perturbation level (MKL's symmetric-indefinite default, iparm[9] = 8), so the
+///        regularization the system carries is this one and never the backend's substitute for a
+///        smaller pivot. The refinement steps below take it to the unregularized least squares
+///        along every direction whose singular value is well above delta; a direction near or
+///        below it is under-fitted, and the candidate then fails the re-measurement (the
+///        refusal stands). The stationarity witness, which factorizes densely, uses 1e-8.
+inline constexpr double kStationarityPolishDelta = 1e-4;
+/// @brief Refinement steps of the polish toward the unregularized least squares, after the
+///        first solve (the stationarity witness's count).
+inline constexpr int kStationarityPolishRefinementSteps = 2;
+
+/// @brief THE MULTIPLIER POLISH a refused column-scaled convergence takes before iterating on
+///        (S3): a least-squares re-estimate of the row prices at the SAME x, in the guard's own
+///        per-component weights.
+///
+/// A column-scaled iteration resolves every engine component only to its own absolute floor
+/// (the QP's and the convergence test's tolerances in engine units). A component whose engine
+/// terms the scaling made small therefore keeps a caller-unit residual the iteration does not
+/// see -- measured on SAWPATH under sqp-qn: x at the optimum to 1e-11, one row price off by
+/// 4e-4 of itself, every later major leaving it there. The polish solves
+///   min_dlambda || W (r~ + J~_U' dlambda) ||_2,  W = diag(1 / min(1, max(obj d_j, S~_j)))
+/// over the free (not bound-active) components j and the rows U = every equality row and
+/// every inequality row with a positive price (the others keep theirs), in engine units. The
+/// weight is the reciprocal of the tightest of the engine test (s~_j <= tol) and the guard
+/// (s~_j <= tol max(obj d_j, S~_j)), so a component's weighted residual reads its residual
+/// against what a certificate needs of it. Columns of W J~_U' are normalized to unit 2-norm,
+/// the system [[I, M], [M', -delta^2 I]] (delta = kStationarityPolishDelta) is factorized once
+/// (hven::linear) and refined kStationarityPolishRefinementSteps times toward the unregularized
+/// least squares.
+///
+/// It proposes; it never certifies. The caller re-measures the candidate from scratch and
+/// adopts it only when the engine's convergence test and the guard both pass there.
+/// @return The candidate prices (engine units), or std::nullopt when nothing could be
+///         proposed: a non-finite or mis-sized input, no free component or no row to move,
+///         a factorization or solve the backend refused or threw on (any std::exception: the
+///         dense arm's BackendError, a platform session's raw runtime_error), a non-finite
+///         solve, or an inequality price the solve drove negative.
+/// @param factorizations When non-null, incremented once if the polish reached its
+///        factorization (the attempt, whether or not the backend accepted it), so the caller
+///        can charge it to the solve's deterministic work accounting.
+std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
+    const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i, const Vec &x,
+    const Vec &lo, const Vec &up, double bound_tol, const Vec &per_var_tol, double obj,
+    const Vec &d, int threads, hven::linear::DensePolicy dense, Index *factorizations = nullptr);
+
+/// @brief THE REFUSAL STALL WINDOW: a column-scaled solve whose convergence the caller-unit
+///        guard has refused for this many consecutive majors, with neither the guard's measure
+///        falling by kRefusalStallFactor nor a polish succeeding, AND with x unchanged to
+///        rounding level (guard_x_stationary) across every one of them, ends kStalled with
+///        StopReason::kCallerStationarityStalled (S3). The scaled iteration has converged
+///        there and has stopped; what is left is below its resolution. An iterate that is
+///        still moving restarts the window, as does the entry of an elastic/restoration phase.
+inline constexpr Index kRefusalStallWindow = 10;
+/// @brief The rounding level of the stasis test, in units of machine epsilon: a refused major
+///        left x unchanged when every component moved by at most
+///        kGuardStasisRoundingFactor * eps * max(1, |x_j|) (the engine's variables).
+inline constexpr double kGuardStasisRoundingFactor = 10.0;
+/// @brief True when @p x moved from @p x_prev by no more than rounding level in every
+///        component (the stasis test of the refusal window).
+bool guard_x_stationary(const Vec &x, const Vec &x_prev);
+
+/// @brief The decrease of the guard's best measure that counts as progress (10%, the
+///        restoration stall rule's factor).
+inline constexpr double kRefusalStallFactor = 0.9;
+
+/// @brief THE REFUSAL WINDOW of the caller-unit guard (S3 and the stasis rule): fed one
+///        (guard measure, x) per refused major, it reports when the window of
+///        kRefusalStallWindow refusals has run out, every one of which left x unchanged to
+///        rounding level (guard_x_stationary) while the best measure did not fall by
+///        kRefusalStallFactor. A refusal at an x that moved, or a measure that fell, restarts
+///        the window at that refusal; reset() restarts it from nothing (the entry of an
+///        elastic/restoration phase, which moves x and the prices).
+class RefusalWindow {
+  public:
+    /// @return true when this refusal completes the window (the solve ends stalled).
+    bool refuse(double measure, const Vec &x) {
+        const bool stationary = prev_valid_ && guard_x_stationary(x, prev_x_);
+        prev_x_ = x;
+        prev_valid_ = true;
+        if (!stationary || measure < kRefusalStallFactor * best_) {
+            best_ = measure;
+            since_best_ = 0;
+            return false;
+        }
+        return ++since_best_ >= kRefusalStallWindow;
+    }
+    void reset() {
+        best_ = std::numeric_limits<double>::infinity();
+        since_best_ = 0;
+        prev_valid_ = false;
+    }
+    Index since_best() const { return since_best_; }
+
+  private:
+    double best_ = std::numeric_limits<double>::infinity();
+    Index since_best_ = 0;
+    Vec prev_x_;
+    bool prev_valid_ = false;
+};
 
 /// @brief Measures (x, lambda_e, lambda_i) against the model, reusing an
 ///        evaluation already taken at the SAME x.
@@ -2231,6 +2422,12 @@ class SqpSolverImpl {
     RestorationStallWindow *restoration_stall_ = nullptr;
     Index restoration_stall_offset_ = 0;
     bool restoration_stall_fired_ = false;
+    // THE CALLER-UNIT GUARD'S STALL EXIT (StopReason::kCallerStationarityStalled): whether the
+    // point it stopped at passes the guard at `termination.acceptable_stationarity_tol`. The
+    // acceptable label reads it for that exit IN PLACE OF the engine stationarity, which the
+    // scaled test already passed there and which therefore says nothing. Set at the exit,
+    // reset at every solve's entry.
+    bool caller_guard_acceptable_ = false;
     // eval_hess calls make_warm_start's exit probe made, folded by `finish` (whose arguments
     // include that call, so the probe cannot write the result it is evaluated beside).
     Index exit_probe_hess_calls_ = 0;

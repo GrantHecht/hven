@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -169,6 +170,62 @@ bool usable(double v, double row_max, double floor) {
 }
 
 } // namespace
+
+std::optional<Vec> column_probe_point(const Vec &x, const Vec &lo, const Vec &up, double radius) {
+    if (lo.size() != x.size() || up.size() != x.size()) {
+        throw std::invalid_argument(
+            fmt::format("column_probe_point: x has size {}, the box {} / {}; all three must agree",
+                        x.size(), lo.size(), up.size()));
+    }
+    if (!x.allFinite()) {
+        throw std::invalid_argument("column_probe_point: x has a non-finite coordinate");
+    }
+    Vec out(x.size());
+    for (Index j = 0; j < x.size(); ++j) {
+        const double step = radius * std::max(1.0, std::abs(x(j)));
+        // Up unless that overflows or leaves the box; then down. A direction whose end point
+        // is not finite is no direction: when neither is, there is no probe.
+        double v = x(j) + step;
+        if (!std::isfinite(v) || v > up(j)) {
+            v = x(j) - step;
+        }
+        if (!std::isfinite(v)) {
+            return std::nullopt;
+        }
+        // A coordinate the caller left outside its box (project_start_point = false) is
+        // read where it is, so its probe is not pulled into the box either.
+        const bool inside = x(j) >= lo(j) && x(j) <= up(j);
+        out(j) = inside ? std::min(std::max(v, lo(j)), up(j)) : v;
+    }
+    return out;
+}
+
+SpMatRM abs_max_merge(const SpMatRM &a, const SpMatRM &b) {
+    if (a.rows() != b.rows() || a.cols() != b.cols()) {
+        throw std::invalid_argument(fmt::format("abs_max_merge: shapes {}x{} and {}x{} differ",
+                                                a.rows(), a.cols(), b.rows(), b.cols()));
+    }
+    std::vector<Eigen::Triplet<double>> t;
+    t.reserve(static_cast<std::size_t>(a.nonZeros() + b.nonZeros()));
+    for (const SpMatRM *m : {&a, &b}) {
+        for (Index i = 0; i < m->outerSize(); ++i) {
+            for (SpMatRM::InnerIterator it(*m, i); it; ++it) {
+                t.emplace_back(i, it.col(), std::abs(it.value()));
+            }
+        }
+    }
+    SpMatRM out(a.rows(), a.cols());
+    out.setFromTriplets(t.begin(), t.end(), [](double u, double w) {
+        if (!std::isfinite(u)) {
+            return w;
+        }
+        if (!std::isfinite(w)) {
+            return u;
+        }
+        return std::max(u, w);
+    });
+    return out;
+}
 
 ColumnScaling compute_column_scaling(Index n, const SpMatRM &Je, const SpMatRM &Ji,
                                      const ColumnScalingRule &rule) {

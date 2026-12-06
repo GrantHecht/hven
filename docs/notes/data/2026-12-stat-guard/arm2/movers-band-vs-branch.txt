@@ -1,0 +1,6 @@
+cells 80; bit-identical 80; status/iteration movers 0; other-column changes 0; missing 0
+optimal/acceptable rows with NaN shared stationarity or complementarity: base 0 of 80, branch 0 of 80
+
+## movers: cell problem | status | iterations | objective | kkt_stationarity (shared, caller units) | side.sqp_stationarity (engine record, caller units) | kkt_complementarity | scaled_convergence_refusals
+
+## other-column changes (status and iterations equal): cell problem keys
