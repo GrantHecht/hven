@@ -4471,6 +4471,10 @@ struct SqpSolverImpl::SolveState {
         // step since that resume (`enter_restoration`).
         Index entries = 0;
         Index accepted_at_resume = 0;
+        // The second-order escapes the retained-rows attempt of the CURRENT entry spent,
+        // carried to its all-rows attempt (resto-mono R1: both attempts are one entry, under
+        // `max_restoration_escapes`). Written only on the way into the retry.
+        Index escapes_carry = 0;
         // Written by `enter_restoration` on the exits it decides, and read
         // only by the caller's two tagged restoration finish arms.
         SolveStatus status = SolveStatus::kInfeasible;
@@ -6533,7 +6537,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const bool entry_admissible =
         st.resto.entries < opts_.advanced.max_restoration_entries &&
         (st.resto.entries == 0 || st.out.counters.steps_accepted > st.resto.accepted_at_resume);
-    if (!allow_restoration_ || !entry_admissible) {
+    // THE ALL-ROWS ATTEMPT IS THE SAME ENTRY, NOT A SECOND ONE (resto-mono R1; review S3): it was
+    // already admitted, counted and announced by the retained-rows attempt that called for it.
+    const bool continuation = all_rows;
+    if (!continuation && (!allow_restoration_ || !entry_admissible)) {
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationRefused, iter);
             m.s = !allow_restoration_ ? "nested" : "entry_rule";
@@ -6576,12 +6583,14 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         return RestorationOutcome::kRefused;
     }
     st.resto.used = true;
-    ++st.resto.entries;
-    emit_message([&] {
-        MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationEntered, iter);
-        m.a = constraint_violation_l1(st.ev);
-        return m;
-    });
+    if (!continuation) {
+        ++st.resto.entries;
+        emit_message([&] {
+            MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationEntered, iter);
+            m.a = constraint_violation_l1(st.ev);
+            return m;
+        });
+    }
     const auto note_exit = [&](const char *exit_s, std::optional<double> violation) {
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kRestorationExited, iter);
@@ -7365,7 +7374,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     };
     PhaseReading reading = read_phase();
     std::optional<RestorationModel> escape_restart;
-    Index escapes_this_entry = 0;
+    Index escapes_this_entry = continuation ? st.resto.escapes_carry : 0;
     bool second_order_refuted = false;
     SecondOrderCheckState second_order_state = SecondOrderCheckState::kNotRun;
     std::string second_order_detail; // the last check's message detail (limited / refuted exits)
@@ -7641,8 +7650,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         !gates_r.within(opts_.common.feasibility_tol) &&
         !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol) &&
         iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter) {
-        note_exit("retained_rows_not_reduced", h_r);
-        --st.resto.entries;
+        // The entry stays open: no exit event, no entry count; the escapes spent so far carry.
+        st.resto.escapes_carry = escapes_this_entry;
         // From the requesting iterate: a measured candidate's bundle was consumed above.
         return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{nullptr, nullptr},
                                  /*all_rows=*/true);

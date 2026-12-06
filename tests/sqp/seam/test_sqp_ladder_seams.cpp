@@ -2399,4 +2399,39 @@ TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
     }
 }
 
+// S3 (review): R1's retained-rows run and its all-rows retry are ONE restoration entry: one
+// `restoration_entered`, one `restoration_exited`, `restoration_entries` equal to both. Rows
+// (x - 5, 2x + 3) are parallel (the basis keeps one) and inconsistent; restoring the retained row
+// alone leaves the other worse than at the entry x = 0, so the all-rows retry runs.
+TEST(Rf1RestorationSeam, S3TheRetainedRowsRetryIsOneEntryInTheTrace) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1;       // an E2 termination at h > feas_tol opens the elastic tier,
+    Seam::exhaust_main_elastic = 1; // whose exhaustion requests restoration
+    DenseRowsModel model(
+        1, 2,
+        [](const Vec &x) {
+            Vec c(2);
+            c << x(0) - 5.0, 2.0 * x(0) + 3.0;
+            return c;
+        },
+        [](const Vec &) {
+            Mat j(2, 1);
+            j << 1.0, 2.0;
+            return j;
+        },
+        Vec::Zero(1));
+    SqpOptions o = quiet();
+    o.common.max_iterations = 200;
+    MessageLog log;
+    const SqpResult sol = solve_logged(model, o, log);
+    ASSERT_GE(sol.equality_basis.split_dropped_count, 1) << "premise: the basis dropped a row";
+    const std::vector<std::string> exits = log.strings_of(MessageKind::kRestorationExited);
+    EXPECT_EQ(log.count(MessageKind::kRestorationEntered), sol.counters.restoration_entries);
+    EXPECT_EQ(static_cast<Index>(exits.size()), sol.counters.restoration_entries);
+    EXPECT_EQ(sol.counters.restoration_entries, 1);
+    for (const std::string &e : exits) {
+        EXPECT_NE(e, "retained_rows_not_reduced") << "no undeclared exit value";
+    }
+}
+
 } // namespace hven
