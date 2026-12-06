@@ -997,11 +997,9 @@ detail::RetryRung detail::choose_retry_rung(const RetryRungInputs &in) {
     return RetryRung::kNone;
 }
 
-bool detail::subproblem_failure_at_feasible_point_applies(QpStatus qp_status, double feasibility,
-                                                          double feasibility_tol) {
-    // Negation-safe: a NaN feasibility reading refuses (the point is not known feasible).
+bool detail::subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible) {
     return (qp_status == QpStatus::kNumericalError || qp_status == QpStatus::kIterationLimit) &&
-           feasibility <= feasibility_tol;
+           feasible;
 }
 
 bool detail::trust_region_floor_exit_applies(double feasibility, double feasibility_tol, double f,
@@ -4944,6 +4942,13 @@ struct SqpSolverImpl::MajorState {
     // The two caller-unit measurements the export boundary cannot recompute
     // from a scalar. Untouched, and unread, on an unscaled solve.
     CallerScaleRowMeasures caller_row;
+    // True once `caller_row` was measured (a row- or column-scaled solve): the caller-unit
+    // feasibility gate of the convergence test is then active.
+    bool caller_guard = false;
+    // The convergence test's feasibility gates at this major's point (detail::FeasibilityGates).
+    detail::FeasibilityGates feasibility_gates() const {
+        return {kkt.feasibility, caller_row.feasibility, caller_guard};
+    }
     // THE CONVERGENCE DECISION, preserved because the caller's ordinary
     // terminal exit reports kOptimal or kIterationLimit from it.
     bool converged = false;
@@ -7609,6 +7614,17 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         return RestorationOutcome::kExited;
     }
     const double h_r = constraint_violation_l1(ev_r);
+    // THE CONVERGENCE TEST'S FEASIBILITY GATES at the restored point and at the entry point
+    // (resto-mono review B2): the engine inf-norm and, on a scaled solve, the caller-unit one.
+    // R1's retry and I1's no-worse exit compare them gate by gate, in every active unit system.
+    const detail::FeasibilityGates entry_gates = mj.feasibility_gates();
+    detail::FeasibilityGates gates_r{kkt_r.feasibility, std::numeric_limits<double>::quiet_NaN(),
+                                     mj.caller_guard};
+    if (mj.caller_guard) {
+        gates_r.caller = caller_scale_row_measures(seam.lower(), seam.upper(), ev_r, x_r,
+                                                   st.solve_scaling, column_units_)
+                             .feasibility;
+    }
 
     // THE RETAINED ROWS ARE NOT THE PROBLEM (resto-mono R1). E1-R restores the retained rows
     // only, and the dropped rows are dependent on them only to first order at the split point:
@@ -7622,8 +7638,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
         rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
         !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
-        !(kkt_r.feasibility <= opts_.common.feasibility_tol) &&
-        !(kkt_r.feasibility < mj.kkt.feasibility) &&
+        !gates_r.within(opts_.common.feasibility_tol) &&
+        !gates_r.improves_on(entry_gates, opts_.common.feasibility_tol) &&
         iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter) {
         note_exit("retained_rows_not_reduced", h_r);
         --st.resto.entries;
@@ -7958,7 +7974,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // rule, its verdict standing. IPOPT and Uno leave restoration only at a point that reduces the
     // violation (required_infeasibility_reduction; funnel/filter sufficient decrease).
     if (!(st.resto.status == SolveStatus::kInfeasible && st.out.infeasibility_certified) &&
-        !stopped_in_recovery && !(kkt_r.feasibility <= mj.kkt.feasibility)) {
+        !stopped_in_recovery && !gates_r.no_worse_than(entry_gates)) {
         st.x = std::move(entry_x);
         st.resto.moved_x = false;
         st.resto.multipliers_are_caller_scale = false;
@@ -8423,6 +8439,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (st.solve_scaling.active || column_units_ != nullptr) {
             mj.caller_row = caller_scale_row_measures(seam.lower(), seam.upper(), st.ev, st.x,
                                                       st.solve_scaling, column_units_);
+            mj.caller_guard = true;
             if (column_units_ != nullptr) {
                 mj.caller_row.stationarity = caller_unit_stationarity(
                     mj.kkt, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol,
@@ -8985,8 +9002,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // docs/notes/data/2026-10-m7-wx-r1/). Stationarity and feasibility are then
     // both met at a point that is
     // not a KKT point. The tolerance is kkt_tol, absolute, as for stationarity.
+    const detail::FeasibilityGates feasibility_gates = mj.feasibility_gates();
     mj.converged = mj.kkt.stationarity <= opts_.common.optimality_tol &&
-                   mj.kkt.feasibility <= opts_.common.feasibility_tol &&
+                   feasibility_gates.engine_within(opts_.common.feasibility_tol) &&
                    mj.kkt.complementarity <= opts_.common.optimality_tol;
     // THE CALLER-UNIT FEASIBILITY GUARD (M7 W2 SCL). On a scaled solve the test
     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
@@ -8999,7 +9017,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // the scaled stationarity is the measure the scaling exists to make meaningful.
     // Unscaled solves never enter: the identity is untouched.
     if (mj.converged && (st.solve_scaling.active || column_units_ != nullptr) &&
-        !(mj.caller_row.feasibility <= opts_.common.feasibility_tol)) {
+        !feasibility_gates.caller_within(opts_.common.feasibility_tol)) {
         mj.converged = false;
         ++st.out.counters.scaled_convergence_refusals;
         emit_note(MessageKind::kScaledConvergenceRefused, iter);
@@ -11178,8 +11196,8 @@ SolveStatus SqpSolverImpl::map_status(QpStatus qp_status) {
 
 bool SqpSolverImpl::subproblem_failure_at_feasible_point(const MajorState &mj) const {
     return !is_restoration_sub_driver_ &&
-           detail::subproblem_failure_at_feasible_point_applies(mj.qs.status, mj.kkt.feasibility,
-                                                                opts_.common.feasibility_tol);
+           detail::subproblem_failure_at_feasible_point_applies(
+               mj.qs.status, mj.feasibility_gates().within(opts_.common.feasibility_tol));
 }
 
 bool SqpSolverImpl::trust_region_floor_exit(const MajorState &mj, double f, double pred) const {

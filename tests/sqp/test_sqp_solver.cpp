@@ -14041,19 +14041,48 @@ TEST(Rf1TrustRegionFloor, TheExitNeedsAFeasiblePointAndANoiseLevelPromise) {
 }
 
 // resto-mono G2: a solver failure (kNumericalError / kIterationLimit) at a point the convergence
-// test calls feasible -- inclusive, NaN-safe -- and never an answer (kOptimal, kInfeasible).
+// test calls feasible, and never an answer (kOptimal, kInfeasible).
 TEST(RestoMonoG2, NoRestorationForASolverFailureAtAFeasiblePoint) {
     using hven::detail::subproblem_failure_at_feasible_point_applies;
-    EXPECT_TRUE(subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, 0.0, 1e-6));
-    EXPECT_TRUE(
-        subproblem_failure_at_feasible_point_applies(QpStatus::kIterationLimit, 1e-6, 1e-6));
-    EXPECT_FALSE(
-        subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, 2e-6, 1e-6));
-    EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kInfeasible, 0.0, 1e-6));
-    EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kOptimal, 0.0, 1e-6));
+    EXPECT_TRUE(subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, true));
+    EXPECT_TRUE(subproblem_failure_at_feasible_point_applies(QpStatus::kIterationLimit, true));
+    EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, false));
+    EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kInfeasible, true));
+    EXPECT_FALSE(subproblem_failure_at_feasible_point_applies(QpStatus::kOptimal, true));
+}
+
+// resto-mono review B2: the convergence test's feasibility gates, one spelling for the no-worse
+// exit (I1), the retained-rows retry (R1) and the no-restoration rule (G2). Inclusive,
+// NaN-safe, and every active unit system is read: the engine inf-norm alone on an unscaled
+// solve, the engine AND the caller-unit measure on a scaled one (rows or columns).
+TEST(RestoMonoB2, FeasibilityGatesReadEveryActiveUnitSystem) {
+    using hven::detail::FeasibilityGates;
+    const double tol = 1e-6;
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_FALSE(
-        subproblem_failure_at_feasible_point_applies(QpStatus::kNumericalError, nan, 1e-6));
+    // Unscaled: the caller field is not read, whatever it holds.
+    EXPECT_TRUE((FeasibilityGates{1e-6, 99.0, false}).within(tol));
+    EXPECT_FALSE((FeasibilityGates{2e-6, 0.0, false}).within(tol));
+    // Scaled: engine inside, caller outside -- the point the convergence test refuses.
+    EXPECT_TRUE((FeasibilityGates{5e-7, 5e-5, true}).engine_within(tol));
+    EXPECT_FALSE((FeasibilityGates{5e-7, 5e-5, true}).within(tol));
+    EXPECT_TRUE((FeasibilityGates{5e-7, 1e-6, true}).within(tol));
+    EXPECT_FALSE((FeasibilityGates{nan, 0.0, true}).within(tol));
+    EXPECT_FALSE((FeasibilityGates{0.0, nan, true}).within(tol));
+    // No worse than the entry in ANY active system: better in one and worse in the other is worse.
+    const FeasibilityGates entry{10.0, 1000.0, true};
+    EXPECT_TRUE((FeasibilityGates{10.0, 1000.0, true}).no_worse_than(entry));
+    EXPECT_TRUE((FeasibilityGates{3.0, 5.0, true}).no_worse_than(entry));
+    EXPECT_FALSE((FeasibilityGates{3.0, 1000.5, true}).no_worse_than(entry)) << "caller worse";
+    EXPECT_FALSE((FeasibilityGates{10.5, 5.0, true}).no_worse_than(entry)) << "engine worse";
+    EXPECT_TRUE((FeasibilityGates{3.0, 1e9, false}).no_worse_than(FeasibilityGates{10.0, 0.0, false}))
+        << "an unscaled solve reads the engine alone";
+    EXPECT_FALSE((FeasibilityGates{nan, 5.0, true}).no_worse_than(entry));
+    EXPECT_FALSE((FeasibilityGates{3.0, nan, true}).no_worse_than(entry));
+    // Improves on: each active gate strictly lower or already within tol.
+    EXPECT_TRUE((FeasibilityGates{3.0, 5.0, true}).improves_on(entry, tol));
+    EXPECT_FALSE((FeasibilityGates{3.0, 1000.0, true}).improves_on(entry, tol));
+    EXPECT_FALSE((FeasibilityGates{10.0, 5.0, true}).improves_on(entry, tol));
+    EXPECT_TRUE((FeasibilityGates{3.0, 5e-7, true}).improves_on(FeasibilityGates{10.0, 1e-7, true}, tol));
 }
 
 // RF-1 design 3.2: the projection onto the box, window included where it meets it.

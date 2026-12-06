@@ -391,13 +391,45 @@ RetryRung choose_retry_rung(const RetryRungInputs &in);
 /// @brief R4's primal regularization: `min(kRetryRegularizationCap, 100 * configured)`.
 double retry_regularization(double primal_regularization);
 
+/// @brief The convergence test's feasibility gates, measured at one point (resto-mono review B2):
+///        the engine-unit inf-norm (`kkt.feasibility`) every solve applies and, on a row- or
+///        column-scaled solve (`caller_guard`), the caller-unit measure the test also requires.
+///        THE ONE PLACE the driver spells "feasible by the convergence test": the restoration
+///        no-worse exit (I1), its retained-rows retry (R1) and the no-restoration rule (G2) read
+///        it, and so does the convergence test itself. Every comparison is negation-safe: a NaN
+///        reading is never within a tolerance, never no worse, never an improvement.
+struct FeasibilityGates {
+    double engine = std::numeric_limits<double>::quiet_NaN();
+    double caller = std::numeric_limits<double>::quiet_NaN();
+    bool caller_guard = false;
+
+    bool engine_within(double tol) const { return engine <= tol; }
+    /// True when no caller-unit gate applies (an unscaled solve), else the gate itself.
+    bool caller_within(double tol) const { return !caller_guard || caller <= tol; }
+    /// Every active gate within @p tol: the point the convergence test calls feasible.
+    bool within(double tol) const { return engine_within(tol) && caller_within(tol); }
+    /// No worse than @p entry in ANY active unit system: each active gate's measure is at most
+    /// the entry's. The point reported by a failed restoration must satisfy this, so that
+    /// whenever the entry passes the convergence test's feasibility gates the reported point
+    /// does too (a point better in one unit system and worse in the other is not dominated).
+    bool no_worse_than(const FeasibilityGates &entry) const {
+        return engine <= entry.engine && (!caller_guard || caller <= entry.caller);
+    }
+    /// A restoration that did its job against @p entry: every active gate either strictly below
+    /// the entry's or already within @p tol.
+    bool improves_on(const FeasibilityGates &entry, double tol) const {
+        return (engine < entry.engine || engine <= tol) &&
+               (!caller_guard || caller < entry.caller || caller <= tol);
+    }
+};
+
 /// @brief The no-restoration rule for a solver failure at a feasible point (resto-mono G2): the
 ///        subproblem ended kNumericalError or kIterationLimit -- a solver failure, not a verified
-///        infeasible linearization -- at a point whose convergence-test feasibility is within
-///        @p feasibility_tol. Restoration has nothing to restore there; the driver ends the solve
-///        with the subproblem failure instead of requesting it. A NaN feasibility refuses.
-bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, double feasibility,
-                                                  double feasibility_tol);
+///        infeasible linearization -- at a point the convergence test calls feasible (all its
+///        feasibility gates, @p feasible; resto-mono review B2). Restoration has nothing to
+///        restore there; the driver ends the solve with the subproblem failure instead of
+///        requesting it.
+bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible);
 
 /// @brief The trust-region floor exit's conjuncts (RF-1 design 3.4): the convergence test's
 ///        feasibility within @p feasibility_tol and the last rejected step's predicted decrease

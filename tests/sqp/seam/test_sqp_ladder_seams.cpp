@@ -2247,8 +2247,10 @@ class DenseRowsModel : public NlpModel {
     Mat curv_;
 };
 
-double inf_rows(const NlpModel &m, const Vec &x) {
-    return m.eval_ce(x).lpNorm<Eigen::Infinity>();
+template <class Model>
+double inf_rows(const Model &m, const Vec &x) {
+    const Vec c = m.eval_ce(x);
+    return c.lpNorm<Eigen::Infinity>();
 }
 
 } // namespace
@@ -2311,6 +2313,38 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     ASSERT_FALSE(sol.infeasibility_certified) << "the gate refused";
     ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
+}
+
+// B2 (review): G2's "feasible" is the convergence test's whole feasibility test. One row of
+// gradient 1e4 (row factor 0.01) at residual 5e-5: the engine reads 5e-7 (inside 1e-6), the
+// caller's units 5e-5 (outside). The convergence test refuses that point under scaling, so a
+// solver failure there is not a failure at a feasible point and restoration is requested.
+TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    DenseRowsModel model(
+        2, 1,
+        [](const Vec &x) {
+            Vec c(1);
+            c << 1e4 * (x(0) + x(1) - 2.0);
+            return c;
+        },
+        [](const Vec &) {
+            Mat j(1, 2);
+            j << 1e4, 1e4;
+            return j;
+        },
+        vec2(0.0, 2.0 + 5e-9));
+    SqpOptions o = quiet();
+    o.row_scaling = true;
+    o.advanced.max_consecutive_qp_failures = 1000;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_GE(Seam::forced, 2);
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_NEAR(sol.scaling.row_min, 0.01, 1e-12);
+    EXPECT_GE(sol.counters.restoration_entries, 1) << "G2 must not read engine units alone";
+    EXPECT_NE(sol.stop_reason, StopReason::kSubproblemFailure);
 }
 
 } // namespace hven
