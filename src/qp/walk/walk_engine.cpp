@@ -144,10 +144,9 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
         }
         return false;
     };
-    const bool trigger =
-        s.status == QpStatus::kNumericalError ||
-        (s.status == QpStatus::kIterationLimit &&
-         (s.counters.stagnation_stops > 0 || off_rows(s.x)));
+    const bool trigger = s.status == QpStatus::kNumericalError ||
+                         (s.status == QpStatus::kIterationLimit &&
+                          (s.counters.stagnation_stops > 0 || off_rows(s.x)));
     // A STOP REQUEST (the SQP driver's stop poll) is never answered with a second walk.
     const bool stopping = stop_flag_ != nullptr && stop_flag_->load(std::memory_order_relaxed);
     if (!trigger || stopping) {
@@ -1959,16 +1958,15 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // VERIFIED means USABLE: the saddle exit's direction, oriented as the exit
                     // orients it (orient_saddle_direction: empty when the ride would only
                     // re-enter the probed member at zero length, which undoes the drop).
-                    const std::function<bool(const WorkingSet &, const DropRecord &)>
-                        probe_verify = [&](const WorkingSet &reduced, const DropRecord &probed) {
+                    const std::function<bool(const WorkingSet &, const DropRecord &)> probe_verify =
+                        [&](const WorkingSet &reduced, const DropRecord &probed) {
                             if (!saddle_kkt) {
                                 saddle_kkt =
                                     std::make_unique<detail::KktFactor>(threads_, dense_policy_);
                             }
                             detail::DepFactorView probe_view;
                             Vec d = saddle_direction(qp, reduced, x, *saddle_kkt, saddle_face,
-                                                     counters, eff_opts, curvature_tol,
-                                                     probe_view);
+                                                     counters, eff_opts, curvature_tol, probe_view);
                             if (d.size() > 0) {
                                 d = orient_saddle_direction(qp, reduced, x, Aix, std::move(d),
                                                             &probed, probe, seen, step_tol);
@@ -1976,12 +1974,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             return d.size() > 0;
                         };
                     if (!convex_overruled &&
-                        probe_zero_multiplier_drops(
-                            qp, x, shift, lambda_i, z, ws, kkt, face, *border_, counters, probe,
-                            last_drop, eff_opts,
-                            eff_opts.converged_refinement && eff_opts.independent_working_set
-                                ? &probe_verify
-                                : nullptr)) {
+                        probe_zero_multiplier_drops(qp, x, shift, lambda_i, z, ws, kkt, face,
+                                                    *border_, counters, probe, last_drop, eff_opts,
+                                                    eff_opts.converged_refinement &&
+                                                            eff_opts.independent_working_set
+                                                        ? &probe_verify
+                                                        : nullptr)) {
                         if (eff_opts.independent_working_set) {
                             pt_release(seen, last_drop.is_ineq, last_drop.idx);
                         }
@@ -2472,8 +2470,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // nor the ride along -p would move x is a degenerate pivot, not an ascent: it is
         // left to the ordinary add. THE REGULARIZATION FOOTPRINT (section 4c): a p that holds its
         // pins but leaves working rows by the dual_mu footprint.
-        Vec footprint_ride_dir; // non-empty: the footprint ride's direction (-p)
-        Vec ascent_saddle_dir;  // non-empty: THE ASCENT SADDLE RIDE's direction (walk-degen)
+        Vec footprint_ride_dir;      // non-empty: the footprint ride's direction (-p)
+        Vec ascent_saddle_dir;       // non-empty: THE ASCENT SADDLE RIDE's direction (walk-degen)
         bool ascent_refused = false; // THE ASCENT REFUSAL (walk-degen)
         if (eff_opts.independent_working_set && !ride_blocked) {
             const Vec gx = qp.H.selfadjointView<Eigen::Upper>() * x + qp.g;
@@ -2578,14 +2576,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                                                      dense_policy_);
                                 }
                                 detail::DepFactorView asc_view;
-                                Vec d = saddle_direction(qp, ws, x, *saddle_kkt, saddle_face,
-                                                         counters, eff_opts, curvature_tol,
-                                                         asc_view);
+                                Vec d =
+                                    saddle_direction(qp, ws, x, *saddle_kkt, saddle_face, counters,
+                                                     eff_opts, curvature_tol, asc_view);
                                 if (d.size() > 0) {
-                                    d = orient_saddle_direction(
-                                        qp, ws, x, Aix, std::move(d),
-                                        dropped.active ? &dropped : nullptr, probe, seen,
-                                        step_tol);
+                                    d = orient_saddle_direction(qp, ws, x, Aix, std::move(d),
+                                                                dropped.active ? &dropped : nullptr,
+                                                                probe, seen, step_tol);
                                 }
                                 if (d.size() > 0) {
                                     ++counters.ascent_saddle_rides;
@@ -2628,13 +2625,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #ifdef HVEN_TESTING
                 walk_obs.record().ascent_ride = true;
 #endif
-                const RideOutcome ao =
-                    ride_direction(counters, seen, qp,
-                                   footprint_ride_dir.size() > 0
-                                       ? footprint_ride_dir
-                                       : (ascent_saddle_dir.size() > 0 ? ascent_saddle_dir
-                                                                       : Vec(-p)),
-                                   Aix, ws, x, &pass_view, eff_opts, ride);
+                const RideOutcome ao = ride_direction(
+                    counters, seen, qp,
+                    footprint_ride_dir.size() > 0
+                        ? footprint_ride_dir
+                        : (ascent_saddle_dir.size() > 0 ? ascent_saddle_dir : Vec(-p)),
+                    Aix, ws, x, &pass_view, eff_opts, ride);
                 if (ao == RideOutcome::kStepped) {
                     degenerate_run = 0;
                     if (ride.dx_inf > step_tol) {
@@ -3258,9 +3254,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                  add_exit == AddExit::kToleranced)) {
                 if (worst_structural_violation(qp, x, Aix, ai_row_norm1, lambda_i, ae_row_norm1,
                                                lambda_e, eff_opts) > 0.0) {
-                    dead_end_certified = verify_terminal_farkas(qp, ws, x, ai_row_norm1,
-                                                                ae_row_norm1, pass_view, counters,
-                                                                eff_opts);
+                    dead_end_certified = verify_terminal_farkas(
+                        qp, ws, x, ai_row_norm1, ae_row_norm1, pass_view, counters, eff_opts);
                     if (!dead_end_certified) {
                         ++counters.dead_end_uncertified_violations;
                     }
@@ -4877,15 +4872,11 @@ detail::InertiaVerdict QpEngine::probe_inertia(const QpProblem &qp, const Workin
     return verdict;
 }
 
-bool QpEngine::probe_zero_multiplier_drops(const QpProblem &qp, const Vec &x_k, const Vec &shift,
-                                           const Vec &lambda_i, const Vec &z, WorkingSet &ws,
-                                           detail::KktFactor &kkt, EliminatedFace &face,
-                                           BorderState &border, QpCounters &counters,
-                                           ProbeState &probe, DropRecord &dropped,
-                                           const QpOptions &opts,
-                                           const std::function<bool(const WorkingSet &,
-                                                                    const DropRecord &)> *verify)
-    const {
+bool QpEngine::probe_zero_multiplier_drops(
+    const QpProblem &qp, const Vec &x_k, const Vec &shift, const Vec &lambda_i, const Vec &z,
+    WorkingSet &ws, detail::KktFactor &kkt, EliminatedFace &face, BorderState &border,
+    QpCounters &counters, ProbeState &probe, DropRecord &dropped, const QpOptions &opts,
+    const std::function<bool(const WorkingSet &, const DropRecord &)> *verify) const {
     struct Candidate {
         bool is_ineq = false;
         Index idx = -1;
@@ -6386,8 +6377,7 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
         const double up = qp.upper(i);
         const bool lo_inf = !(std::abs(lo) < qp.infinite_bound);
         const bool up_inf = !(std::abs(up) < qp.infinite_bound);
-        const bool needed_inf =
-            w(i) > 0.0 ? lo_inf : (w(i) < 0.0 ? up_inf : (lo_inf || up_inf));
+        const bool needed_inf = w(i) > 0.0 ? lo_inf : (w(i) < 0.0 ? up_inf : (lo_inf || up_inf));
         if (needed_inf && std::abs(w(i)) <= e) {
             continue;
         }

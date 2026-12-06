@@ -863,8 +863,8 @@
 // note): it is the largest single lever on honest failures of solvable QPs. No factorization is
 // added; nothing is certified by it; the walk's decisions are unchanged in kind.
 // THE STRICT ROW CERTIFICATE (QpOptions::strict_row_certificate, EXPERIMENTAL, default off;
-// walk-degen). The row contract (worst_row_ratio) reads a working inequality row on BOTH sides when its
-// multiplier carries stationarity (lambda_j max|a_j| > optimality_tol * the KKT-point test's
+// walk-degen). The row contract (worst_row_ratio) reads a working inequality row on BOTH sides when
+// its multiplier carries stationarity (lambda_j max|a_j| > optimality_tol * the KKT-point test's
 // scale): a priced row the point is not on is a complementarity error the one-sided reading
 // could not see. And a contract still past 1x once the gray returns are spent refuses the
 // certificate (kNumericalError, optimal_row_gray_exits) instead of certifying gray. Neither adds
@@ -884,9 +884,9 @@
 //   armed THE DECLINED RIDE and perturbed degenerate vertices. A converged solve that ends
 //   kNumericalError, or kIterationLimit by THE STAGNATION READING or with its final iterate OFF
 //   ITS ROWS (a row past kInfeasibilityMarginFactor x feasibility_tol at the walk's row scale),
-//   is redone ONCE from the same seed with converged_refinement off, and that answer is adopted only if it
-//   is kOptimal or kInfeasible (one_step_fallbacks, one_step_fallback_verdicts; both solves'
-//   minors, factorizations and refinement steps charged). The fallback never falls back.
+//   is redone ONCE from the same seed with converged_refinement off, and that answer is adopted
+//   only if it is kOptimal or kInfeasible (one_step_fallbacks, one_step_fallback_verdicts; both
+//   solves' minors, factorizations and refinement steps charged). The fallback never falls back.
 // - THE VERIFIED PROBE (4b). After a zero-multiplier probe drop the exact step is zero (the
 //   dropped multiplier was zero), so no ride is armed and the face's kWrong ends at the saddle
 //   exit; the one-step residual used to arm THE DECLINED RIDE, which undid the drop. Under exact
@@ -3100,13 +3100,11 @@ class QpEngine {
     // only if it returns true for the reduced set -- a VERIFIED direction of negative curvature
     // (the saddle exit's search); otherwise the member is restored as on kOk and counted
     // (probe_unverified_restores).
-    bool probe_zero_multiplier_drops(const QpProblem &qp, const Vec &x_k, const Vec &shift,
-                                     const Vec &lambda_i, const Vec &z, WorkingSet &ws,
-                                     detail::KktFactor &kkt, EliminatedFace &face,
-                                     BorderState &border, QpCounters &counters, ProbeState &probe,
-                                     DropRecord &dropped, const QpOptions &opts,
-                                     const std::function<bool(const WorkingSet &,
-                                                              const DropRecord &)> *verify) const;
+    bool probe_zero_multiplier_drops(
+        const QpProblem &qp, const Vec &x_k, const Vec &shift, const Vec &lambda_i, const Vec &z,
+        WorkingSet &ws, detail::KktFactor &kkt, EliminatedFace &face, BorderState &border,
+        QpCounters &counters, ProbeState &probe, DropRecord &dropped, const QpOptions &opts,
+        const std::function<bool(const WorkingSet &, const DropRecord &)> *verify) const;
 
     // H's diagonal, gathered once (qp.H stores the upper triangle, so the
     // diagonal entries are the ones with col == row).

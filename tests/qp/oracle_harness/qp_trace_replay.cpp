@@ -1,10 +1,11 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// qp_trace_replay -- the per-minor companion of qp_oracle_replay (tests/qp/oracle_harness/README.md).
-// A TEST-ONLY diagnostic tool built against the HVEN_TESTING library (the walk's read-only trace
-// seam, walk_trace.h): it solves one D4QP dump under one arm and prints the status, every nonzero
-// QpCounters field, and one TSV line per minor iteration. Nothing here classifies or decides.
+// qp_trace_replay -- the per-minor companion of qp_oracle_replay
+// (tests/qp/oracle_harness/README.md). A TEST-ONLY diagnostic tool built against the HVEN_TESTING
+// library (the walk's read-only trace seam, walk_trace.h): it solves one D4QP dump under one arm
+// and prints the status, every nonzero QpCounters field, and one TSV line per minor iteration.
+// Nothing here classifies or decides.
 //
 // usage: hven_qp_trace_replay DUMP ARM
 //   ARM: base | rk | db | rb | eb | pt | on | off | cr | src   (as in qp_oracle_replay)
@@ -181,34 +182,34 @@ void print_counters(const hven::QpCounters &c) {
 int side_code(hven::BoundState s) { return static_cast<int>(s); }
 
 void print_records() {
-    std::printf("T minor action block idx side route alpha p_inf dx_inf degen ride raw_ratio tied "
-                "capped dmult dtol ws_in ws_out sig_out obj_in x_inf active_res stat_free "
-                "stat_scale dual_mu pdelta inertia a_dot_p dep_rows dep_screen dep_res dep_verdict "
-                "exch_idx exch_coef b1_examined b1_passed b1_pass_viol b1_rank_rows b1_rank "
-                "shift_adds facts eqp_path rel_idx p_rel refine slope php in_face asc_ride asc_fp\n");
+    std::printf(
+        "T minor action block idx side route alpha p_inf dx_inf degen ride raw_ratio tied "
+        "capped dmult dtol ws_in ws_out sig_out obj_in x_inf active_res stat_free "
+        "stat_scale dual_mu pdelta inertia a_dot_p dep_rows dep_screen dep_res dep_verdict "
+        "exch_idx exch_coef b1_examined b1_passed b1_pass_viol b1_rank_rows b1_rank "
+        "shift_adds facts eqp_path rel_idx p_rel refine slope php in_face asc_ride asc_fp\n");
     for (const QpWalkMinorRecord &r : QpWalkObserver::records) {
-        std::printf("T %ld %d %d %ld %d %d %.3e %.3e %.3e %d %d %.3e %ld %d %.3e %.3e %ld %ld %016llx "
-                    "%.12e %.3e %.3e %.3e %.3e %.3e %.3e %d %.3e %ld %d %.3e %d %ld %.3e %ld %ld "
-                    "%.3e %ld %ld %ld %ld %d %ld %.3e %ld %.3e %.3e %d %d %d\n",
-                    static_cast<long>(r.minor), static_cast<int>(r.action),
-                    static_cast<int>(r.block), static_cast<long>(r.block_index),
-                    side_code(r.block_side), static_cast<int>(r.drop_route), r.alpha, r.p_inf,
-                    r.dx_inf, r.degenerate ? 1 : 0, r.ride ? 1 : 0, r.raw_ratio,
-                    static_cast<long>(r.ratio_tied), r.ratio_capped ? 1 : 0,
-                    r.decision_multiplier, r.decision_tol, static_cast<long>(r.ws_size_in),
-                    static_cast<long>(r.ws_size_out),
-                    static_cast<unsigned long long>(r.ws_sig_out), r.obj_in, r.x_inf,
-                    r.active_res_inf, r.stat_free_inf, r.stat_scale, r.dual_mu, r.primal_delta,
-                    r.inertia_verdict, r.add_a_dot_p, static_cast<long>(r.add_dep_rows),
-                    r.add_dep_screen, r.add_dep_residual, r.add_dep_verdict,
-                    static_cast<long>(r.add_exchanged_index), r.add_exchange_coefficient,
-                    static_cast<long>(r.add_b1_examined), static_cast<long>(r.add_b1_passed_over),
-                    r.add_b1_passed_violation, static_cast<long>(r.add_b1_rank_rows),
-                    static_cast<long>(r.add_b1_rank), static_cast<long>(r.shift_adds),
-                    static_cast<long>(r.pass_factorizations), static_cast<int>(r.eqp_path),
-                    static_cast<long>(r.released_index), r.p_released,
-                    static_cast<long>(r.eqp_call_refine_steps), r.step_slope, r.step_php,
-                    r.step_in_face, r.ascent_ride ? 1 : 0, static_cast<int>(r.ascent_footprint));
+        std::printf(
+            "T %ld %d %d %ld %d %d %.3e %.3e %.3e %d %d %.3e %ld %d %.3e %.3e %ld %ld %016llx "
+            "%.12e %.3e %.3e %.3e %.3e %.3e %.3e %d %.3e %ld %d %.3e %d %ld %.3e %ld %ld "
+            "%.3e %ld %ld %ld %ld %d %ld %.3e %ld %.3e %.3e %d %d %d\n",
+            static_cast<long>(r.minor), static_cast<int>(r.action), static_cast<int>(r.block),
+            static_cast<long>(r.block_index), side_code(r.block_side),
+            static_cast<int>(r.drop_route), r.alpha, r.p_inf, r.dx_inf, r.degenerate ? 1 : 0,
+            r.ride ? 1 : 0, r.raw_ratio, static_cast<long>(r.ratio_tied), r.ratio_capped ? 1 : 0,
+            r.decision_multiplier, r.decision_tol, static_cast<long>(r.ws_size_in),
+            static_cast<long>(r.ws_size_out), static_cast<unsigned long long>(r.ws_sig_out),
+            r.obj_in, r.x_inf, r.active_res_inf, r.stat_free_inf, r.stat_scale, r.dual_mu,
+            r.primal_delta, r.inertia_verdict, r.add_a_dot_p, static_cast<long>(r.add_dep_rows),
+            r.add_dep_screen, r.add_dep_residual, r.add_dep_verdict,
+            static_cast<long>(r.add_exchanged_index), r.add_exchange_coefficient,
+            static_cast<long>(r.add_b1_examined), static_cast<long>(r.add_b1_passed_over),
+            r.add_b1_passed_violation, static_cast<long>(r.add_b1_rank_rows),
+            static_cast<long>(r.add_b1_rank), static_cast<long>(r.shift_adds),
+            static_cast<long>(r.pass_factorizations), static_cast<int>(r.eqp_path),
+            static_cast<long>(r.released_index), r.p_released,
+            static_cast<long>(r.eqp_call_refine_steps), r.step_slope, r.step_php, r.step_in_face,
+            r.ascent_ride ? 1 : 0, static_cast<int>(r.ascent_footprint));
     }
 }
 
