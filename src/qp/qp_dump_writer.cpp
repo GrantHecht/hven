@@ -5,6 +5,7 @@
 // once per qualifying walk solve and only when a dump directory is configured.
 
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -91,8 +92,16 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
                      op.schur_condition_max,
                      op.working_set_algebra == QpWorkingSetAlgebra::kRefactorize ? 0 : 1,
                      op.trust_region_radius, op.independent_working_set ? 1 : 0, s.threads);
-    o += fmt::format("overrides {:.17g} {:.17g} {:.17g}\n", ov.trust_region_radius,
-                     ov.primal_regularization, ov.dual_regularization);
+    // THE ROW-ACCURACY CAP (row-accuracy) follows the three levers only when set (finite): an
+    // absent pair reads as no cap, so a dump of an uncapped solve is byte-identical to one
+    // written before the field existed.
+    std::string rac;
+    if (std::isfinite(ov.row_accuracy_cap)) {
+        rac = fmt::format(" {:.17g} {}", ov.row_accuracy_cap,
+                          static_cast<long>(ov.row_accuracy_eq_rows));
+    }
+    o += fmt::format("overrides {:.17g} {:.17g} {:.17g}{}\n", ov.trust_region_radius,
+                     ov.primal_regularization, ov.dual_regularization, rac);
     o += fmt::format("warm {} seed {} hot {} k0_reused {}\n", s.warm ? 1 : 0,
                      s.seed != nullptr ? 1 : 0, s.hot ? 1 : 0, static_cast<long>(c.k0_reused));
     // The QPD switches follow `maxiter`, each only when set: an absent token reads as false, so a

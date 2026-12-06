@@ -240,6 +240,9 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("ascent_saddle_rides", static_cast<double>(c.ascent_saddle_rides));
     o.k.emplace_back("ascent_refusals", static_cast<double>(c.ascent_refusals));
     o.k.emplace_back("farkas_rounding_refusals", static_cast<double>(c.farkas_rounding_refusals));
+    o.k.emplace_back("row_accuracy_polish_opens", static_cast<double>(c.row_accuracy_polish_opens));
+    o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));
+    o.k.emplace_back("terminal_polish_adopted", static_cast<double>(c.terminal_polish_adopted));
     o.k.emplace_back("dep_blocker_terminations", static_cast<double>(c.dep_blocker_terminations));
     o.k.emplace_back("zero_motion_exhausted", static_cast<double>(c.zero_motion_exhausted));
 #define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.f));

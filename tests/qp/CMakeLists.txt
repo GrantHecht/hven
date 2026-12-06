@@ -87,6 +87,7 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qp_platform_retake.cpp
         seam/test_qp_rank_repair.cpp
         seam/test_qp_retained_analyses.cpp
+        seam/test_qp_row_accuracy.cpp
         seam/test_qp_refused_exchange.cpp
         seam/test_qp_release_readmission.cpp
         seam/test_qp_saddle_exit.cpp
@@ -100,7 +101,8 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qpd_walk_seam.cpp
     DEFINITIONS
         HVEN_QP_E2D4_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/e2-d4"
-        HVEN_QP_WALK_DEGEN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/walk-degen")
+        HVEN_QP_WALK_DEGEN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/walk-degen"
+        HVEN_QP_ROW_ACCURACY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/row-accuracy")
 
 ################################################################################
 # L4 replay tool (stationarity-witness reading round, design v3 delta section 7): a TEST-ONLY

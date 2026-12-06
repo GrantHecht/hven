@@ -899,6 +899,21 @@
 //   is not taken and the solve ends kNumericalError (ascent_refusals; a fallback trigger).
 //   MEASURED: BRITGAS repeated an exact 7-pass ascent cycle to its minor cap.
 //
+// THE ROW-ACCURACY CAP (row-accuracy; docs/notes/2026-12-row-accuracy.md). Armed, like the
+// mechanisms above, under converged_refinement and on its fallback walk, and only when the caller
+// passes a finite QpSolveOverrides::row_accuracy_cap. On a face whose row stiffness is far below
+// dual_mu the regularized step ignores a row and the converged refinement cannot take the
+// footprint back out (its contraction there is dual_mu / (dual_mu + stiffness) ~ 1): the answer
+// is certified with the row residual inside the row contract yet LARGER than the outer
+// iteration's own infeasibility, and the SQP then takes an ascent direction for h (ALLINITC
+// major 20: 3.3e-12 against h_k = 8.2e-13). So at a would-be kOptimal exit the terminal polish
+// (dual_mu = 0 on the face) also opens when row_accuracy_reading's l1 residual exceeds
+// max(cap, its rounding floor); the entry counts as row-triggered (a candidate must close every
+// row's contract and is not refused for stationarity at rounding) and is adopted only under the
+// polish's own acceptance test, so the cap can make the answer more exact and never certifies
+// anything the walk would not. Counted in row_accuracy_polish_opens. Adds no loop: one polish,
+// which the exit already had.
+//
 // THE DEAD-END RANK REPAIR (M7 W2 RDV; ws_independence.h, rank_repair). Where the add-site rule
 // would END the solve -- no admissible member and no verified certificate (kRejected) or no
 // pass-over within tolerance (N3) -- on an ordinary step, after the border retreat, the WORKING
@@ -1601,6 +1616,51 @@ inline TerminalKkt terminal_kkt(const QpProblem &qp, const WorkingSet &ws, const
             out.complementarity =
                 std::max(out.complementarity, std::abs(x(i) - at) / row_scale * std::abs(z(i)));
         }
+    }
+    return out;
+}
+
+// THE ROW-ACCURACY CAP's reading (row-accuracy; the note at QpSolveOverrides::row_accuracy_cap
+// and THE ROW-ACCURACY CAP under Degeneracy above). `residual` is the l1 linearized violation of
+// the MANDATORY rows at x -- sum |a_j x - b_j| over the first `eq_rows` equality rows plus
+// sum max(0, a_j x - b_j) over the working inequality rows -- in the QP's own units, read
+// WITHOUT row scales and without the dual_mu*|lambda| footprint allowance: it is the quantity the
+// SQP's infeasibility measure h (sum |c_E| + sum max(0, c_I)) becomes at the linearization, on
+// the rows a re-solve of the face can repair. `floor` is its ROUNDING LEVEL: the first-order
+// forward-error bound of evaluating each residual in floating point, gamma_k (|a_j|^T |x| +
+// |b_j|) with gamma_k = k u, k = nnz(a_j) + 1 (the dot product and the subtraction), summed over
+// the same rows -- below it a residual is indistinguishable from zero in the walk's arithmetic,
+// so a cap below it is read as the floor. A NaN anywhere makes `residual` NaN.
+struct RowAccuracyReading {
+    double residual = 0.0;
+    double floor = 0.0;
+    /// Past the cap: !(residual <= max(cap, floor)), so a NaN residual reads exceeded.
+    bool exceeds(double cap) const { return !(residual <= std::max(cap, floor)); }
+};
+
+inline RowAccuracyReading row_accuracy_reading(const QpProblem &qp, const WorkingSet &ws,
+                                               const Vec &x, Index eq_rows) {
+    constexpr double kUnit = 0.5 * std::numeric_limits<double>::epsilon();
+    RowAccuracyReading out;
+    const auto read = [&](const SpMatRM &A, const Vec &b, Index j, bool one_sided) {
+        double dot = 0.0;
+        double mag = 0.0;
+        double nnz = 0.0;
+        for (SpMatRM::InnerIterator it(A, j); it; ++it) {
+            dot += it.value() * x(it.col());
+            mag += std::abs(it.value()) * std::abs(x(it.col()));
+            nnz += 1.0;
+        }
+        const double r = dot - b(j);
+        out.residual += one_sided ? ((r > 0.0 || std::isnan(r)) ? r : 0.0) : std::abs(r);
+        out.floor += (nnz + 1.0) * kUnit * (mag + std::abs(b(j)));
+    };
+    const Index me = std::min(eq_rows, qp.me());
+    for (Index j = 0; j < me; ++j) {
+        read(qp.Ae, qp.be, j, false);
+    }
+    for (const Index j : ws.active_ineq()) {
+        read(qp.Ai, qp.bi, j, true);
     }
     return out;
 }

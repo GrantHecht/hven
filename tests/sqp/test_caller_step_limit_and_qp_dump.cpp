@@ -32,6 +32,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/hven.h>
 
 #include "model/support/hs071_problem.h"
@@ -1068,6 +1069,110 @@ TEST(QpDump, AnExistingFileOfTheNextNameIsNeverReplaced) {
     for (const auto &e : fs::directory_iterator(dir.path)) {
         EXPECT_EQ(e.path().extension(), ".txt") << "no temporary file is left: " << e.path();
     }
+}
+
+// --- THE ROW-ACCURACY CAP (sqp_solver_impl.h, kRowAccuracyKappa) --------------------------------
+
+// The l1 violation of a MAIN subproblem's rows at p = 0: be = -c_E and bi = -c_I, so this is the
+// driver's own h_k (constraint_violation_l1, summed in the same order) bit for bit.
+double h_at_zero(const test_support::QpDump &d) {
+    double h = 0.0;
+    for (Index i = 0; i < d.qp.me(); ++i) {
+        h += std::abs(d.qp.be(i));
+    }
+    for (Index j = 0; j < d.qp.mi(); ++j) {
+        const double v = -d.qp.bi(j);
+        h += (v > 0.0 || std::isnan(v)) ? v : 0.0;
+    }
+    return h;
+}
+
+// Under converged_refinement every main-iteration walk solve carries kappa * h_k, recorded in its
+// dump; with the option off no dump carries a cap (the default path's overrides, and its dumps,
+// are exactly what they were before the cap existed).
+TEST(QpRowAccuracyCap, MainSolvesCarryKappaTimesHkUnderTheOptionAndNoCapWithoutIt) {
+    for (const bool on : {false, true}) {
+        SCOPED_TRACE(on);
+        TempDir dir(on ? "rac_on" : "rac_off");
+        SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
+        o.qp.converged_refinement = on;
+        Problem p(std::make_shared<hven_model_tests::Hs071Problem>());
+        SqpSolver s(o);
+        const SqpResult r = s.solve(p, hven_model_tests::hs071_start());
+        ASSERT_EQ(r.status, SolveStatus::kOptimal);
+        Index mains = 0;
+        for (const fs::path &f : dump_files(dir.path)) {
+            SCOPED_TRACE(f.string());
+            const test_support::QpDump d = test_support::load_qp_dump(f.string());
+            if (!on) {
+                EXPECT_TRUE(std::isinf(d.overrides.row_accuracy_cap));
+                EXPECT_EQ(d.overrides.row_accuracy_eq_rows, -1);
+                continue;
+            }
+            ASSERT_TRUE(std::isfinite(d.overrides.row_accuracy_cap)) << "every d0 solve is capped";
+            if (f.filename().string().find("_main.txt") != std::string::npos) {
+                ++mains;
+                EXPECT_EQ(d.overrides.row_accuracy_cap, detail::kRowAccuracyKappa * h_at_zero(d));
+                EXPECT_EQ(d.overrides.row_accuracy_eq_rows, d.qp.me());
+            }
+        }
+        if (on) {
+            EXPECT_GE(mains, r.counters.major_iters);
+        }
+    }
+}
+
+// Restoration sub-solves are never capped: the sub-driver's own h is its wrapper's slack-absorbed
+// rows, not the parent's infeasibility (docs/notes/2026-12-row-accuracy.md).
+TEST(QpRowAccuracyCap, RestorationSubSolvesCarryNoCap) {
+    struct Inf final : Nlp {
+        NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+        void bounds(VecRef xl, VecRef xu, VecRef gl, VecRef gu) const override {
+            xl.setConstant(-kInfinity);
+            xu.setConstant(kInfinity);
+            gl << 0.0;
+            gu << 0.0;
+        }
+        double eval_f(ConstVecRef x) const override { return x[0] + x[1]; }
+        void eval_grad_f(ConstVecRef, VecRef g) const override { g << 1.0, 1.0; }
+        void eval_g(ConstVecRef x, VecRef g) const override {
+            g[0] = x[0] * x[0] + x[1] * x[1] + 1.0;
+        }
+        void jacobian_structure(IndexVecRef r, IndexVecRef c) const override {
+            r << 0, 0;
+            c << 0, 1;
+        }
+        void hessian_structure(IndexVecRef r, IndexVecRef c) const override {
+            r << 0, 1;
+            c << 0, 1;
+        }
+        void eval_jacobian(ConstVecRef x, VecRef v) const override { v << 2.0 * x[0], 2.0 * x[1]; }
+        void eval_hessian(ConstVecRef, double, ConstVecRef l, VecRef v) const override {
+            v << 2.0 * l[0], 2.0 * l[0];
+        }
+    };
+    TempDir dir("rac_resto");
+    SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
+    o.qp.converged_refinement = true;
+    Problem p(std::make_shared<Inf>());
+    SqpSolver s(o);
+    const SqpResult r = s.solve(p, Vec::Constant(2, 1.0));
+    ASSERT_GE(r.counters.restoration_entries, 1) << "premise";
+    Index sub = 0;
+    Index top = 0;
+    for (const fs::path &f : dump_files(dir.path)) {
+        SCOPED_TRACE(f.string());
+        const test_support::QpDump d = test_support::load_qp_dump(f.string());
+        if (f.filename().string().find("_d0_") != std::string::npos) {
+            ++top;
+            EXPECT_TRUE(std::isfinite(d.overrides.row_accuracy_cap));
+        } else {
+            ++sub;
+            EXPECT_TRUE(std::isinf(d.overrides.row_accuracy_cap));
+        }
+    }
+    EXPECT_GE(sub, 1) << "premise: restoration sub-solves were dumped";
+    EXPECT_GE(top, 1);
 }
 
 } // namespace

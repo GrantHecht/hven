@@ -495,6 +495,20 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
             "-- qp_types.h) -- got {}",
             opts.dual_regularization));
     }
+    // THE ROW-ACCURACY CAP is per-solve DRIVER INPUT too: +inf (no cap) or >= 0, never NaN;
+    // its row count -1 (every equality row) or >= 0 (checked against me() in run()).
+    if (!(overrides.row_accuracy_cap >= 0.0)) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: SolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
+            "for \"no cap\" (qp_types.h) -- got {}",
+            overrides.row_accuracy_cap));
+    }
+    if (overrides.row_accuracy_eq_rows < -1) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
+            "or >= 0 (qp_types.h) -- got {}",
+            overrides.row_accuracy_eq_rows));
+    }
     QpOptions eff = opts;
     eff.trust_region_radius = std::isfinite(overrides.trust_region_radius)
                                   ? overrides.trust_region_radius
@@ -623,6 +637,19 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
+    if (overrides.row_accuracy_eq_rows > me) {
+        throw std::invalid_argument(fmt::format(
+            "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
+            "rows (qp_types.h: -1 or 0..me)",
+            overrides.row_accuracy_eq_rows, me));
+    }
+    // THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy): armed on the exact-step path only (the
+    // option, or its fallback walk); +inf everywhere else, which no reading exceeds.
+    const double row_accuracy_cap = (opts_.converged_refinement || fallback_walk_)
+                                        ? overrides.row_accuracy_cap
+                                        : std::numeric_limits<double>::infinity();
+    const Index row_accuracy_eq_rows =
+        overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows;
 
     // Step 0: an empty box (lower(i) > upper(i) beyond feas_tol), checked
     // before the working set / start point are even built;
@@ -2088,9 +2115,20 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         if (eff_opts.dual_regularization > 0.0 ||
                             eff_opts.primal_regularization > 0.0) {
                             bool row_triggered = false;
-                            if (polish_footprint_open(qp, ws, x, lambda_e, lambda_i, z,
-                                                      ai_row_norm1, ae_row_norm1, eff_opts,
-                                                      row_triggered)) {
+                            bool polish_open = polish_footprint_open(qp, ws, x, lambda_e, lambda_i,
+                                                                     z, ai_row_norm1, ae_row_norm1,
+                                                                     eff_opts, row_triggered);
+                            // THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy): mandatory rows
+                            // whose l1 residual exceeds the caller's cap open the polish as a
+                            // row-triggered entry. Unread at +inf (the option off, or no cap).
+                            if (std::isfinite(row_accuracy_cap) &&
+                                detail::row_accuracy_reading(qp, ws, x, row_accuracy_eq_rows)
+                                    .exceeds(row_accuracy_cap)) {
+                                ++counters.row_accuracy_polish_opens;
+                                row_triggered = true;
+                                polish_open = true;
+                            }
+                            if (polish_open) {
                                 x_inc = x;
                                 lambda_e_inc = lambda_e;
                                 lambda_i_inc = lambda_i;

@@ -830,6 +830,11 @@ struct QpCounters {
     /// kInfeasible. NOT option-gated: it closes a false kInfeasible the walk could return
     /// before walk-degen (docs/notes/2026-12-walk-degenerate-faces.md, section 17).
     Index farkas_rounding_refusals = 0;
+    /// row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal exits
+    /// at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy_cap and
+    /// opened the terminal polish as a row-triggered entry (whether or not the polish then
+    /// adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.
+    Index row_accuracy_polish_opens = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.

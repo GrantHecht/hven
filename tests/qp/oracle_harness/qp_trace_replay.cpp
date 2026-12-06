@@ -156,6 +156,7 @@ void print_counters(const hven::QpCounters &c) {
     HVEN_QPT_PUT(ascent_saddle_rides)
     HVEN_QPT_PUT(ascent_refusals)
     HVEN_QPT_PUT(farkas_rounding_refusals)
+    HVEN_QPT_PUT(row_accuracy_polish_opens)
     HVEN_QPT_PUT(sparse_scaled_retakes)
     HVEN_QPT_PUT(sparse_matched_retakes)
     HVEN_QPT_PUT(sparse_retake_refusals)

@@ -1907,7 +1907,8 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
                                                const SqpOptions &opts, SqpCounters &out,
                                                std::optional<double> rho_0_override,
                                                TraceSink *sink, IpqpEngine *tier,
-                                               detail::QnLiftBridge *qn) {
+                                               detail::QnLiftBridge *qn, double row_accuracy_cap,
+                                               Index row_accuracy_eq_rows) {
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -1971,7 +1972,11 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         // here would cap the SLACKS at Delta too. (The tier arm needs the same
         // thing and cannot get it from the sentinel, which it resolves to its own
         // radius; its engine is constructed with `tr_radius = +inf` instead.)
-        const QpSolveOverrides elastic_overrides;
+        // THE ROW-ACCURACY CAP (sqp_solver_impl.h) is the one lever a walk rung takes: the
+        // caller's, or no cap.
+        QpSolveOverrides elastic_overrides;
+        elastic_overrides.row_accuracy_cap = row_accuracy_cap;
+        elastic_overrides.row_accuracy_eq_rows = row_accuracy_eq_rows;
         if (engine.dump_enabled()) [[unlikely]] {
             engine.set_dump_site(fmt::format("rung{}", rungs_climbed));
         }
@@ -2212,8 +2217,9 @@ QpSolution detail::certified_feasibility_fallback(
     // the counter is named for activations, so the first attempt is charged here and the retry
     // below charges its own -- `elastic_activations == walk-route + elastic_from_ipqp_escape`.
     ++out.elastic_from_ipqp_escape;
-    ElasticLadderReport report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts,
-                                                    out, std::nullopt, sink, tier, qn);
+    ElasticLadderReport report =
+        run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink,
+                           tier, qn, overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows);
     // THE ENTRY'S CLAMP, kept across the retry below: an OVERRIDE placement reads UNCLAMPED, and
     // a clamp the engine then declined is the most interesting row this telemetry has.
     const bool entry_ceiling_hit = report.rho0_ceiling_hit;
@@ -2231,7 +2237,8 @@ QpSolution detail::certified_feasibility_fallback(
         const Index first_minor = report.total_minor_iters; // I19-1, report-only
         const Index first_fact = report.total_factorizations;
         report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out,
-                                    kElasticRhoInit, sink, tier, qn);
+                                    kElasticRhoInit, sink, tier, qn, overrides.row_accuracy_cap,
+                                    overrides.row_accuracy_eq_rows);
         report.total_minor_iters += first_minor;
         report.total_factorizations += first_fact;
     }
@@ -6600,6 +6607,17 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
 // same engine, with `walk_owns_this_qp` false, and is deliberately left there
 // (ownership doc section 6.2).
 // ---------------------------------------------------------------------------
+
+void SqpSolverImpl::set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const {
+    // Off the exact-step path, and inside a restoration sub-solve, the pair stays at "no cap": the
+    // overrides -- and the QP dump -- are exactly what they were before the cap existed.
+    if (!opts_.qp.converged_refinement || is_restoration_sub_driver_) {
+        return;
+    }
+    o.row_accuracy_cap = detail::row_accuracy_cap_of(constraint_violation_l1(st.ev));
+    o.row_accuracy_eq_rows = st.qp.me();
+}
+
 void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
                                     const detail::SqpWarmState &warm,
                                     const QpSolveOverrides &overrides, bool offer_hot,
@@ -9786,6 +9804,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 
     QpSolveOverrides overrides;
     overrides.trust_region_radius = st.delta;
+    // THE ROW-ACCURACY CAP (sqp_solver_impl.h): main, retry, the tier's walk and the fallback's
+    // cold walk read it from here.
+    set_row_accuracy(st, overrides);
     // R4 (RF-1 design 3.1): one re-solve at a raised primal regularization.
     if (st.pending_rung == RetryRung::kRegularization) {
         overrides.primal_regularization =
@@ -10379,6 +10400,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // FINITE on the shipped path: `delta` starts at trust_region_initial.
         const double window = std::min(st.delta, opts_.qp.trust_region_radius);
         const ElasticSeedSource elastic_seed_source{&mj.qs, nullptr};
+        QpSolveOverrides rung_accuracy; // THE ROW-ACCURACY CAP (sqp_solver_impl.h)
+        set_row_accuracy(st, rung_accuracy);
         // CONSUMED, NEVER RE-RUN: `++elastic_activations` lives inside the ladder, so a
         // second run on the fallback's own report would double-charge the activation.
         const ElasticLadderReport report =
@@ -10386,7 +10409,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 ? std::move(*mj.fallback_report)
                 : run_elastic_ladder(*engine_, st.qp, elastic_seed_source, window, opts_,
                                      st.out.counters, std::nullopt, ipqp_trace_,
-                                     elastic_rung_tier(), st.qn_bridge ? &*st.qn_bridge : nullptr);
+                                     elastic_rung_tier(), st.qn_bridge ? &*st.qn_bridge : nullptr,
+                                     rung_accuracy.row_accuracy_cap,
+                                     rung_accuracy.row_accuracy_eq_rows);
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return abandon_stopped_qp(true);
         }
@@ -10396,7 +10421,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         if (seam_exhaust_elastic) {
             ladder_usable = false;
         }
-        if (!is_restoration_sub_driver_ && detail::testing::SqpLadderSeam::exhaust_main_elastic > 0) {
+        if (!is_restoration_sub_driver_ &&
+            detail::testing::SqpLadderSeam::exhaust_main_elastic > 0) {
             --detail::testing::SqpLadderSeam::exhaust_main_elastic;
             ladder_usable = false;
         }
@@ -10916,6 +10942,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         seed_soc.x.setZero();
         QpSolveOverrides soc_overrides;
         soc_overrides.trust_region_radius = st.delta;
+        set_row_accuracy(st, soc_overrides); // THE ROW-ACCURACY CAP (sqp_solver_impl.h)
         {
             // The SOC re-solve is not a safe point (G4); the flag is restored on every exit.
             struct StopFlagRestore {

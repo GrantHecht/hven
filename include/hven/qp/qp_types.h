@@ -332,6 +332,20 @@ struct QpSolveOverrides {
         std::numeric_limits<double>::infinity(); ///< +inf = use opts_.trust_region_radius.
     double primal_regularization = -1.0;         ///< <0 = use opts_.primal_regularization.
     double dual_regularization = -1.0;           ///< <0 = use opts_.dual_regularization.
+    /// THE ROW-ACCURACY CAP (row-accuracy; walk_engine.h, THE ROW-ACCURACY CAP): a ceiling on
+    /// the l1 residual of the mandatory rows at the walk's terminal point -- the equality rows
+    /// (the leading `row_accuracy_eq_rows` of them) plus the working inequality rows' positive
+    /// parts -- in the QP's own units. A terminal point past it opens the walk's unregularized
+    /// terminal polish. The SQP driver sets it to kappa * h_k on its main-iteration solves (the
+    /// inexact-SQP condition ||c + J p||_1 <= kappa ||c||_1). +inf (the default) is no cap; must be
+    /// >= 0 or +inf, never NaN. Read only under QpOptions::converged_refinement (and by that
+    /// option's one-step fallback walk); inert otherwise.
+    double row_accuracy_cap = std::numeric_limits<double>::infinity();
+    /// How many LEADING equality rows the row-accuracy cap reads; -1 (the default) reads every
+    /// equality row. A caller that appends rows of its own after the model's (the quasi-Newton
+    /// mixed lift) names the model's count here so the cap reads the linearized constraints and
+    /// not the appended model rows. Must be -1 or 0..me. Unread while row_accuracy_cap is +inf.
+    Index row_accuracy_eq_rows = -1;
 };
 
 } // namespace hven

@@ -109,6 +109,13 @@ inline QpDump load_qp_dump(const std::string &path) {
             d.overrides.trust_region_radius = num(a);
             d.overrides.primal_regularization = num(b);
             d.overrides.dual_regularization = num(c);
+            // row-accuracy: the cap and its equality-row count, written only when set (absent:
+            // no cap, the default overrides -- every dump written before the field loads so).
+            std::string cap, rows;
+            if (is >> cap >> rows) {
+                d.overrides.row_accuracy_cap = num(cap);
+                d.overrides.row_accuracy_eq_rows = std::stol(rows);
+            }
             continue;
         }
         if (key == "warm") {

@@ -926,12 +926,16 @@ struct ElasticSeedSource {
 ///               solved through the mixed lift, after the elastic augmentation (the slack
 ///               columns carry no curvature), and the exhaustion test's predicted decrease
 ///               reads B. NULL -- the default -- is the exact-Hessian ladder, unchanged.
-ElasticLadderReport run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
-                                       const ElasticSeedSource &seed, double window,
-                                       const SqpOptions &opts, SqpCounters &out,
-                                       std::optional<double> rho_0_override = std::nullopt,
-                                       TraceSink *sink = nullptr, IpqpEngine *tier = nullptr,
-                                       detail::QnLiftBridge *qn = nullptr);
+/// @param row_accuracy_cap, row_accuracy_eq_rows  THE ROW-ACCURACY CAP every walk rung is solved
+///               under (QpSolveOverrides' two fields; the defaults are no cap). Not read by the
+///               tier arm.
+ElasticLadderReport
+run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed,
+                   double window, const SqpOptions &opts, SqpCounters &out,
+                   std::optional<double> rho_0_override = std::nullopt, TraceSink *sink = nullptr,
+                   IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
+                   double row_accuracy_cap = std::numeric_limits<double>::infinity(),
+                   Index row_accuracy_eq_rows = -1);
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -989,6 +993,33 @@ inline constexpr double kAdaptiveMuMin = 1e-12;
 /// @brief Ceiling of the schedule's dual regularization; equals
 ///        QpOptions::dual_regularization's own default.
 inline constexpr double kAdaptiveMuMax = 1e-8;
+
+// --- The row-accuracy cap (row-accuracy) -------------------------------------
+//
+// THE INEXACT-SQP CONDITION (Byrd, Curtis and Nocedal, SIAM J. Optim. 19 (2008) 351-369), in the
+// funnel's own measure: a QP answer p is an admissible SQP step only if its linearized violation
+// h_lin(p) = ||c_E + J_E p||_1 + ||(c_I + J_I p)^+||_1 is at most kappa * h_k, h_k =
+// constraint_violation_l1 at the current iterate (engine units, the QP's own units). kappa < 1
+// makes p a descent direction for h (D h(x; p) <= h_lin - h_k <= -(1 - kappa) h_k); kappa below
+// the funnel's h-type margin kFunnelBeta leaves an h-type trial (12) acceptable at a small enough
+// radius (h(x + p) <= kappa h_k + O(||p||^2) <= beta tau). The driver hands kappa * h_k to every
+// MAIN-ITERATION walk solve (main, retry ladder, SOC, elastic rungs, the fallback's cold walk) as
+// QpSolveOverrides::row_accuracy_cap, under QpOptions::converged_refinement only, and never inside
+// a restoration sub-solve (whose own h is the wrapper's slack-absorbed rows, not the parent's
+// infeasibility: docs/notes/2026-12-row-accuracy.md). The walk enforces it where it can: past the
+// cap, its unregularized terminal polish opens (walk_engine.h, THE ROW-ACCURACY CAP).
+
+/// @brief kappa in the row-accuracy cap above: admissible (0, kFunnelBeta); 0.1 by the
+///        derivation and the sensitivity measurement of docs/notes/2026-12-row-accuracy.md.
+inline constexpr double kRowAccuracyKappa = 0.1;
+
+/// @brief The row-accuracy cap for an iterate whose infeasibility is @p h: kappa * h, or +inf
+///        (no cap) when h is not a finite non-negative number.
+inline double row_accuracy_cap_of(double h) {
+    return (h >= 0.0 && h < std::numeric_limits<double>::infinity())
+               ? kRowAccuracyKappa * h
+               : std::numeric_limits<double>::infinity();
+}
 
 // --- The seeded dual clamp --------------------------------------------------
 //
@@ -1780,6 +1811,10 @@ class SqpSolverImpl {
     /// @param overrides The caller's own walk levers.
     /// @param offer_hot True to offer the retained hot handle to the walk.
     /// @param use_crash True to seed the first working set from the crash basis.
+    // THE ROW-ACCURACY CAP (the note at kRowAccuracyKappa): sets @p o's row-accuracy pair for a
+    // main-iteration walk solve at st's iterate -- kappa * h_k over st.qp's equality rows --
+    // under QpOptions::converged_refinement outside restoration; leaves it at "no cap" otherwise.
+    void set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const;
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);
 
