@@ -271,9 +271,8 @@ Fixed in one commit each, each with a fixture that failed on 9d71e8dbb; then `or
   passes a gate the reported point does too. Its cost is a rollback of a restoration that improved
   one unit system at the expense of the other; that is the conservative direction for a failed
   restoration. R1 retries unless every active gate strictly improved or is within tolerance. The
-  trust-region-floor exit's own feasibility test (`trust_region_floor_exit_applies`, RF-1) still
-  reads the engine unit only; it predates this work and is left for a ruling (it would be one more
-  caller of the same struct). Fixtures: row-scaled G2 (one row of gradient 1e4, residual 5e-5:
+  trust-region-floor exit's own feasibility test (`trust_region_floor_exit_applies`, RF-1) read
+  the engine unit only when this was written; it reads the struct since the follow-up (section 8). Fixtures: row-scaled G2 (one row of gradient 1e4, residual 5e-5:
   engine 5e-7 inside, caller 5e-5 outside) fails on the old head; the struct's gates and
   comparisons (incl. caller-only worse, NaN, unscaled-ignores-caller) are unit-tested. **Not
   built:** an end-to-end crossed-unit fixture for I1 and R1. Crossing the units on I1 needs a
@@ -312,3 +311,52 @@ review fixes; no cell changes status or iterations against the earlier branch ru
 `kkt_complementarity` columns, which read NaN on m8's own code too (m8's change, not this
 branch's). Full ctest, `--timeout 3000`: Release 4569/4569, Debug 4569/4569 (tests that skip on a missing
 corpus, or are disabled, are not counted).
+
+## 8. Follow-ups after the re-review (branch `resto-followup`)
+
+The re-review of the landed work found no correctness blocker and four loose ends. One commit each.
+Data: `$HVB_DATA/tmp/resto-followup/`.
+
+- **The trust-region-floor exit reads every gate.** `trust_region_floor_exit_applies` took the
+  engine-unit `kkt.feasibility` alone, so on a row- or column-scaled solve it ended the solve
+  `kStalled`/`kTrustRegionFloor` when the engine gate passed and the caller-unit gate failed --
+  ahead of G2 and restoration, at a point the convergence test would refuse. It now takes
+  `FeasibilityGates::within` (a `bool feasible`), the same verdict G2 reads; the precedence stated
+  in section 5 (the floor exit is checked first, then G2) stands, and now both use one meaning of
+  "feasible". On an unscaled solve nothing changes (the sweep below). Fixture: B2's row-scaled model
+  with every failed QP forced to a zero step (predicted decrease 0): on c78af6c22 the solve ended
+  at the floor with `restoration_entries` 0; now restoration is requested. The unit test of the
+  predicate gained the crossed rows.
+- **The stasis window resets where the entry is created.** The `RefusalWindow` reset sat above the
+  admission and budget checks, so a refused request reset it although no entry existed. It moved
+  into the admitted, non-continuation block beside the entry count. No test can see it: every
+  refusal ends the solve (only a RESUMED phase continues the main loop; the nested, entry-rule and
+  budget refusals all return to a finish arm), so the window is never read after a refusal. The
+  change states the invariant; it changes no behaviour.
+- **An exception out of the restoration phase closes the entry.** After `restoration_entered`, an
+  exception from the sub-solve (a callback's at a depth-1 event, a model's) bypassed every exit:
+  an unmatched trace entry and the sub-solve's work lost from the counters. Now one owner per entry
+  (the first frame of `enter_restoration`; the all-rows continuation is a deeper call of the same
+  entry and arms none) closes it on unwinding with the declared exit value `interrupted` -- no new
+  trace value -- with `a` absent, and `run_phase` folds the sub-solve's partial counters (the
+  partial result its own unwinding kept) through the same fold a returned phase uses. The in-flight
+  exception is never touched: the guards are destructors that swallow their own failures, so the
+  original object propagates (the fixture asserts the thrown type, message and a field). **Counter
+  rule, stated once:** `restoration_entries` counts MEASURED excursions. The exception exit has no
+  restored point and records no excursion, exactly as the non-finite exit (`restoration_exited{s:
+  non_finite}`, `a` absent) which was already paired in the trace and excluded from the count; both
+  are documented in `docs/counters.md`, the counter's header and `docs/trace-schema-v1.md`:
+  `restoration_entered` lines == `restoration_entries` + the `restoration_exited` lines with `a`
+  absent. The fixture throws from an iteration callback at the third depth-1 event (the public,
+  seam-free way into the phase; `SolveThrowInjector` is not needed to reach it). Failing first on
+  c78af6c22: entered 1, exited 0, `restoration_iters` 0 in two of three scan points.
+- **Crossed-unit I1 fixture: not built.** An end-to-end fixture needs a restored point whose engine
+  inf-norm is no worse than the entry's and whose caller inf-norm is worse. With rows scaled by
+  `min(1, G/||grad||)`, a falling row that drives the l1 phase must have the larger gradient (the
+  phase follows the l1 slope), hence the smaller factor, while the crossing needs the RISING row to
+  carry the smaller factor than the row that dominates the entry; with linear rows these two
+  conditions contradict (algebra: the rising row `r2 a2' <= E0` forces `r1 > r2`, the l1 fall forces
+  `g1 > g2`, i.e. `r1 < r2`), and nonlinear rows that evade it (large gradient at the start, small
+  total rise) make the phase's first linearized step take the other direction. No existing seam knob
+  injects a restored point. The predicates of both sites are unit-tested on crossed gates
+  (`RestoMonoB2.FeasibilityGatesReadEveryActiveUnitSystem`).

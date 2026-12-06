@@ -644,9 +644,18 @@ one of those four therefore cannot silently miss the trace.
   restoration, the entry rule (`SqpOptions::max_restoration_entries` and its
   progress guard) and a spent budget never enter the phase;
   the non-finite exit entered it and measured nothing, and the driver's rule
-  there is that nothing unmeasured may be reported as evidence. Nothing folds
-  from the restoration sub-solve either: nested restoration is refused, so its
-  own record is structurally empty.
+  there is that nothing unmeasured may be reported as evidence. So does an
+  exception out of the restoration phase (a callback's at a depth-1 event, a
+  model's): the entry's `restoration_entered` is closed in the trace by
+  `restoration_exited{s: interrupted}` with `a` absent, and the sub-solve's work
+  is folded into the interrupted solve's counters (`SqpSolver::last_result()`),
+  but no excursion is recorded and `restoration_entries` does not move. The
+  non-finite exit and the exception exit are therefore paired in the trace and
+  excluded from the completed-excursion count: `restoration_entered` lines ==
+  `restoration_entries` + the `restoration_exited` lines whose `a` is absent
+  (`non_finite`, and `interrupted` from an exception). Nothing folds from the
+  restoration sub-solve's own excursion record: nested restoration is refused, so
+  it is structurally empty.
 
   THE INTERIOR-POINT ENGINE HAS NO AGGREGATE COUNTER STRUCT. Its countable
   quantities are loose fields on `IpmResult`. The KKT-analysis count this

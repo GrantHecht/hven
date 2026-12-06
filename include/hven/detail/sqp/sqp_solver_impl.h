@@ -622,11 +622,12 @@ struct FeasibilityGates {
 ///        requesting it.
 bool subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bool feasible);
 
-/// @brief The trust-region floor exit's conjuncts (RF-1 design 3.4): the convergence test's
-///        feasibility within @p feasibility_tol and the last rejected step's predicted decrease
-///        at most `kNoiseFloorFactor * eps * max(1, |f|)`. A NaN on either side refuses.
-bool trust_region_floor_exit_applies(double feasibility, double feasibility_tol, double f,
-                                     double pred);
+/// @brief The trust-region floor exit's conjuncts (RF-1 design 3.4): the point is feasible by the
+///        convergence test (@p feasible: every active feasibility gate within tolerance,
+///        `FeasibilityGates::within`, so the caller-unit gate of a scaled solve is read too) and
+///        the last rejected step's predicted decrease is at most
+///        `kNoiseFloorFactor * eps * max(1, |f|)`. A NaN @p pred or @p f refuses.
+bool trust_region_floor_exit_applies(bool feasible, double f, double pred);
 
 /// @brief Project a failed subproblem's iterate onto its box, the trust-region window
 ///        `[-window, window]` included where it meets the box (RF-1 design 3.2).

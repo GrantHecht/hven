@@ -22,6 +22,16 @@
   before it may end `kInfeasible`** (not option-gated). Before: the walk could return a false
   `kInfeasible` when the certificate's implied bound sat inside its own rounding. After: such a
   certificate ends `kNumericalError` (`QpCounters::farkas_rounding_refusals`).
+- **SQP restoration follow-ups.** (1) The trust-region-floor exit now reads every feasibility gate
+  of the convergence test: on a row- or column-scaled solve it could end the solve
+  `kStalled`/`kTrustRegionFloor` at a point the caller-unit gate refuses, ahead of restoration.
+  (2) The guard's stasis window resets where a restoration entry is created, not on a refused
+  request (no behaviour change). (3) An exception out of the restoration phase now closes its
+  `restoration_entered` with `restoration_exited{s: interrupted}` (`a` absent), folds the
+  sub-solve's work into the interrupted solve's counters and propagates unchanged;
+  `restoration_entries` counts measured excursions only, so this exit and the non-finite exit are
+  paired in the trace and not counted (documented in `docs/counters.md` and the trace schema).
+
 - **SQP: no restoration for a QP solver failure at a feasible point.** Before: a subproblem that
   failed numerically (or hit its iteration cap) at a point already feasible was routed, once its
   retry ladder or elastic ladder was spent, into feasibility restoration, which resumed at once,

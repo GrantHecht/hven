@@ -2339,7 +2339,12 @@ struct SqpCounters {
     /// left to restore with), and the NON-FINITE exit -- where the restored point or its KKT
     /// measurement is not finite -- ran the phase but measured nothing, so it moves neither this
     /// count nor the four fields, on the driver's own rule at that exit: nothing was measured, so
-    /// nothing may be reported as evidence.
+    /// nothing may be reported as evidence. The same rule covers an exception out of the phase:
+    /// its `restoration_entered` is closed in the trace (`restoration_exited{s: interrupted}`,
+    /// `a` absent) and the sub-solve's work is folded into the partial result's counters, but no
+    /// excursion is recorded. So the non-finite exit and the exception exit are paired in the
+    /// trace and excluded from this count; `restoration_entered` lines equal this count plus
+    /// those two kinds of `restoration_exited` line (the ones with `a` absent).
     ///
     /// NOT `restoration_iters`, which counts the sub-solve's MAJORS. One entry
     /// of sixteen iterations reports `restoration_entries == 1` and

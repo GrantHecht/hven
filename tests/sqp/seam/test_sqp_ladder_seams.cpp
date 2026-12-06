@@ -2346,6 +2346,45 @@ TEST(SqpLadderSeam, B2G2ReadsTheCallerUnitFeasibilityToo) {
     EXPECT_GE(sol.counters.restoration_entries, 1) << "G2 must not read engine units alone";
 }
 
+// Follow-up to B2: the trust-region-floor exit reads the same gates. The B2 fixture with every
+// failed QP ending at a zero step (pred = 0, below the rounding floor): the engine gate passes
+// (5e-7) and the caller-unit gate fails (5e-5). The floor exit must not fire there -- that point
+// is not feasible by the convergence test -- so the failure reaches restoration (as in B2)
+// instead of ending the solve kStalled / kTrustRegionFloor at once.
+TEST(SqpLadderSeam, B2TrustRegionFloorExitReadsTheCallerUnitFeasibilityToo) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1000;
+    Seam::as_e2_termination = false;
+    Seam::forced_point = {0.0,
+                          2.0 + 5e-9}; // the start point itself: a zero step, predicted decrease 0
+    DenseRowsModel model(
+        2, 1,
+        [](const Vec &x) {
+            Vec c(1);
+            c << 1e4 * (x(0) + x(1) - 2.0);
+            return c;
+        },
+        [](const Vec &) {
+            Mat j(1, 2);
+            j << 1e4, 1e4;
+            return j;
+        },
+        vec2(0.0, 2.0 + 5e-9));
+    SqpOptions o = quiet();
+    o.row_scaling = true;
+    o.advanced.max_consecutive_qp_failures = 1000;
+    const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_GE(Seam::forced, 2);
+    ASSERT_TRUE(sol.scaling.active);
+    ASSERT_NEAR(sol.scaling.row_min, 0.01, 1e-12);
+    // Restoration is requested (the old head ended the solve at the floor, entries 0). The solve
+    // may well end at a floor exit LATER -- the restored point passes both gates -- so the floor
+    // exit's count and the final stop reason are not asserted.
+    EXPECT_GE(sol.counters.restoration_entries, 1)
+        << "the floor exit must not pre-empt restoration at a point the caller-unit gate refuses; "
+        << "status " << static_cast<int>(sol.status) << ": " << sol.message;
+}
+
 // S4 (review): an exhausted elastic ladder at a feasible point (a row-half refusal routes there at
 // any h) that then ends the solve through G2 is a counted, traced subproblem failure, exactly once
 // -- the same accounting the shared block gives every other failed subproblem.
