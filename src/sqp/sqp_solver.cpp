@@ -6852,8 +6852,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     st.resto.moved_x = false;
     st.resto.duals_cleared = false;
     st.resto.stopped_in_recovery = false;
-    // A phase entry restarts the guard's stasis window (the phase moves x and the prices).
-    st.guard_window.reset();
+    // A phase entry restarts the guard's stasis window (the phase moves x and the prices). Once
+    // per ENTRY: the all-rows retry (resto-mono R1) is the same entry and has not moved x.
+    if (!all_rows) {
+        st.guard_window.reset();
+    }
 
     // Majors already spent, on both phases, at this point.
     const Index spent = iter + 1 + st.out.counters.restoration_iters;
