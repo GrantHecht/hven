@@ -14030,15 +14030,24 @@ TEST(Rf1TrustRegionFloor, TheExitNeedsAFeasiblePointAndANoiseLevelPromise) {
     const double eps = std::numeric_limits<double>::epsilon();
     const double f = -7.1e6;
     const double noise = 100.0 * eps * std::abs(f);
-    EXPECT_TRUE(trust_region_floor_exit_applies(1e-9, 1e-6, f, noise));
-    EXPECT_TRUE(trust_region_floor_exit_applies(1e-6, 1e-6, f, -1.0));
-    EXPECT_FALSE(trust_region_floor_exit_applies(1e-6, 1e-6, f, 2.0 * noise));
-    EXPECT_FALSE(trust_region_floor_exit_applies(2e-6, 1e-6, f, 0.0));
-    EXPECT_TRUE(trust_region_floor_exit_applies(0.0, 1e-6, 0.5, 100.0 * eps));
-    EXPECT_FALSE(trust_region_floor_exit_applies(0.0, 1e-6, 0.5, 101.0 * eps));
+    using hven::detail::FeasibilityGates;
+    const double tol = 1e-6;
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_FALSE(trust_region_floor_exit_applies(nan, 1e-6, f, 0.0));
-    EXPECT_FALSE(trust_region_floor_exit_applies(0.0, 1e-6, f, nan));
+    const auto feasible = [&](const FeasibilityGates &g) { return g.within(tol); };
+    EXPECT_TRUE(trust_region_floor_exit_applies(feasible({1e-9, nan, false}), f, noise));
+    EXPECT_TRUE(trust_region_floor_exit_applies(feasible({1e-6, nan, false}), f, -1.0));
+    EXPECT_FALSE(trust_region_floor_exit_applies(feasible({1e-6, nan, false}), f, 2.0 * noise));
+    EXPECT_FALSE(trust_region_floor_exit_applies(feasible({2e-6, nan, false}), f, 0.0));
+    EXPECT_TRUE(trust_region_floor_exit_applies(feasible({0.0, nan, false}), 0.5, 100.0 * eps));
+    EXPECT_FALSE(trust_region_floor_exit_applies(feasible({0.0, nan, false}), 0.5, 101.0 * eps));
+    EXPECT_FALSE(trust_region_floor_exit_applies(feasible({nan, nan, false}), f, 0.0));
+    EXPECT_FALSE(trust_region_floor_exit_applies(feasible({0.0, nan, false}), f, nan));
+    // The caller-unit gate of a scaled solve is read too (follow-up to resto-mono B2): engine
+    // inside, caller outside refuses; both inside accepts; an unscaled solve ignores `caller`.
+    EXPECT_FALSE(trust_region_floor_exit_applies(feasible({5e-7, 5e-5, true}), f, 0.0));
+    EXPECT_TRUE(trust_region_floor_exit_applies(feasible({5e-7, 5e-7, true}), f, 0.0));
+    EXPECT_FALSE(trust_region_floor_exit_applies(feasible({5e-7, nan, true}), f, 0.0));
+    EXPECT_TRUE(trust_region_floor_exit_applies(feasible({5e-7, 5e-5, false}), f, 0.0));
 }
 
 // resto-mono G2: a solver failure (kNumericalError / kIterationLimit) at a point the convergence

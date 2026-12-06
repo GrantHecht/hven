@@ -1265,12 +1265,10 @@ bool detail::subproblem_failure_at_feasible_point_applies(QpStatus qp_status, bo
            feasible;
 }
 
-bool detail::trust_region_floor_exit_applies(double feasibility, double feasibility_tol, double f,
-                                             double pred) {
-    // Negation-safe: a NaN reading on either side refuses the exit.
-    return feasibility <= feasibility_tol && pred <= kNoiseFloorFactor *
-                                                         std::numeric_limits<double>::epsilon() *
-                                                         std::max(1.0, std::abs(f));
+bool detail::trust_region_floor_exit_applies(bool feasible, double f, double pred) {
+    // Negation-safe: a NaN pred refuses the exit (the gates' own comparisons are negation-safe).
+    return feasible && pred <= kNoiseFloorFactor * std::numeric_limits<double>::epsilon() *
+                                   std::max(1.0, std::abs(f));
 }
 
 bool detail::project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x) {
@@ -11627,8 +11625,8 @@ bool SqpSolverImpl::subproblem_failure_at_feasible_point(const MajorState &mj) c
 }
 
 bool SqpSolverImpl::trust_region_floor_exit(const MajorState &mj, double f, double pred) const {
-    return detail::trust_region_floor_exit_applies(mj.kkt.feasibility, opts_.common.feasibility_tol,
-                                                   f, pred);
+    return detail::trust_region_floor_exit_applies(
+        mj.feasibility_gates().within(opts_.common.feasibility_tol), f, pred);
 }
 
 bool SqpSolverImpl::shrink_hits_floor(double delta) const {
