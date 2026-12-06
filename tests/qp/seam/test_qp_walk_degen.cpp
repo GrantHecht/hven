@@ -16,7 +16,8 @@
 //   Ad_BRITGAS_m4_main     no oracle answer; KKT point             THE ASCENT REFUSAL + fallback
 //   Ad_LEWISPOL_m0_rung3   optimal 7.618682952675449 (all three)   THE STRICT ROW CERTIFICATE
 //   MM_QFFFFF80            optimal 873147.46 (Clarabel + IPOPT)    THE ROUNDING CHECK
-//   MM_QSCFXM2             optimal 27776161.58 (all three)         THE ROUNDING CHECK (Release)
+//   MM_QSCFXM2             optimal 27776161.58 (all three)         THE ROUNDING CHECK (Release;
+//                                                                 contract only, route recorded)
 //   Tj_BRITGAS_m47_main    feasible, local -9.436e-5 (IPOPT)       THE ROUNDING CHECK, default path
 //   Tj_BRITGAS_m47_rung0   the same QP's elastic rung              THE ROUNDING CHECK, default path
 // Off the reference build (support/route_reference.h) the route -- which mechanism fired, and
@@ -325,11 +326,11 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesQscfxm2sUnsoundCertificate) {
         EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), 27776161.578610715,
                     1e-6 * 27776161.58);
     }
-#if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(on.counters.farkas_rounding_refusals, 1) << route(on);
-#else
+    // The route is recorded, never pinned, on every build: a ~5000-minor trajectory that two
+    // reference-dispatch CI runs of the same commit split (run 47633824020: the check fired;
+    // run 47640307827: kNumericalError after 4740 minors with no refusal and an unadopted
+    // fallback). The pinned rounding-check route is QFFFFF80's.
     test_support::record_off_reference_route("QpWalkDegen.QSCFXM2", route(on));
-#endif
 #endif
 }
 

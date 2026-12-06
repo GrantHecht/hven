@@ -787,7 +787,10 @@ passed (`--timeout 3000`). Two route pins of the new fixtures are narrowed by me
 verified-probe route is Release's (a Debug build rounds the face differently and ends
 kNumericalError with an unadopted fallback), and BRITGAS m47's default-path route off the reference
 build is recorded, not pinned (macOS/Accelerate CI: kOptimal at a point 1.0e-4 off stationarity,
-UNOBSERVED whether the rounding check fired there). Declared:
+UNOBSERVED whether the rounding check fired there). QSCFXM2's option-on route is recorded on every
+build, never pinned: two reference-dispatch Linux CI runs of the same code split (one with the
+rounding refusal, one ending kNumericalError after 4740 minors without it; neither kInfeasible).
+Declared:
 - options-dump pins: `tests/solver/fixtures/options_dump/sqp_{default,perturbed}.txt` and
   `support/options_perturbed.h` gain `qp.converged_refinement` / `qp.strict_row_certificate`;
   `docs/options-reference.md` regenerated; `sizeof(QpOptions)` 88 -> 96 and `sizeof(SqpOptions)` 776
@@ -804,7 +807,7 @@ IPOPT -0.0128), BRITGAS default d1 m7 (the ascent saddle ride, a KKT point no wo
 -16.3347), BRITGAS default m4 (the ascent refusal + fallback, -1.394354726514926), LEWISPOL default
 m0 rung 3 (the strict row certificate refuses m8's false optimum; optimum 7.618682952675449),
 MM QFFFFF80 and QSCFXM2 (the rounding check on the option-on path, optima 873147.46 and 27776161.58;
-QSCFXM2 Release only, ~140 s), BRITGAS m47 main / rung 0 (the rounding check on the default path,
+QSCFXM2 Release only, ~140 s, its route recorded), BRITGAS m47 main / rung 0 (the rounding check on the default path,
 feasible). Routes (which mechanism fired) are pinned on the reference build only.
 
 ### 17.6 Termination (final statement)
