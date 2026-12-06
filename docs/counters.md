@@ -149,6 +149,32 @@ QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appen
   closing exchanges also count in `band_closing_repicks` and share R1a's budget and flag.
 - QPD-P (`degeneracy_perturbation`): `perturb_activations`, `perturb_resets`, `perturb_resumes`.
 
+walk-degen (the walk on degenerate faces; `docs/notes/2026-12-walk-degenerate-faces.md`) appends
+eight more `QpCounters` fields after the QPD group, all `Index`. Seven are 0 wherever the
+EXPERIMENTAL `QpOptions::converged_refinement` is off (the default); one is not option-gated:
+
+- THE DEAD-END ROW CERTIFICATE: `dead_end_farkas_certificates` (an add-site dead end on an iterate
+  with a structural row violation, ended `kInfeasible` by the terminal classification's row-half
+  certificate), `dead_end_uncertified_violations` (the same dead end, certificate not verified).
+  Under `converged_refinement` and on its one-step fallback walk.
+- THE ONE-STEP FALLBACK: `one_step_fallbacks` (a converged solve redone once on the one-step walk),
+  `one_step_fallback_verdicts` (of those, the ones whose `kOptimal` / `kInfeasible` was adopted).
+  The adopted solve's counters are the fallback walk's, with the first walk's minors,
+  factorizations, Schur updates, symbolic analyses and refinement steps added; the first walk's
+  other counters (its nested `witness` group included) are dropped -- an open contract question,
+  option-on only (the note, section 17).
+- THE VERIFIED PROBE: `probe_unverified_restores`. THE ASCENT SADDLE RIDE / REFUSAL:
+  `ascent_saddle_rides`, `ascent_refusals`.
+- THE ROUNDING CHECK: `farkas_rounding_refusals` -- add-site Farkas certificates `verify_farkas`
+  accepted as exact whose second reading as a row-half certificate (with its rounding floor)
+  failed; the walk ends `kNumericalError`, never `kInfeasible`. UNCONDITIONAL (it closes a false
+  `kInfeasible` the walk could return before walk-degen; the note, section 17, has the measurement).
+
+`optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
+`QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
+None of the eight is folded into `SqpCounters`; a consumer reads them through the ledger's
+per-subproblem `QpCounters`.
+
 Amendment to design v3.1 section 2.1 (R1a's closing flag, declared at review): the flag's tracked
 members are pruned when they leave the working set, at the top of every pass and again before the
 pass-end event test; a flag with no member left clears, and a full step clears the members tracked

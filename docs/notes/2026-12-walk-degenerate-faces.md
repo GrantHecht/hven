@@ -9,7 +9,13 @@ does not remove most dead ends (section 6); held for a ruling. STATUS (round 2, 
 the settler accepted c2's direction and set landing conditions; this round carries them out --
 the judge's TOLERANCE-BAND class, the lost infeasibility verdicts, the QPs c2 made worse, the
 refinement's cost, the final harness pass, the TRAIN sweep, tests. Round-2 data:
-`$HVB_DATA/qp-corpus/runs/walk-degen-r2-*`, `$HVB_DATA/tmp/walk-degen/r2/`.
+`$HVB_DATA/qp-corpus/runs/walk-degen-r2-*`, `$HVB_DATA/tmp/walk-degen/r2/`. STATUS (landing,
+section 17): settler ruling -- the code lands with BOTH options default OFF and documented as
+EXPERIMENTAL; the default path is m8's walk (identity evidence in section 17); the default flips
+later, after the NLP-level losses of section 14 are diagnosed and a phase 1 exists. Sections 4-16
+describe the candidate with both options ON (round 2 called it "the defaults"); read "default" there
+as "option on". Landing data: `$HVB_DATA/qp-corpus/runs/walk-degen-land-*`,
+`$HVB_DATA/tmp/walk-degen/land/`.
 
 ## 1. What was measured, and how
 
@@ -186,7 +192,8 @@ steps), and the measurements below keep it an option.
 
 ## 4. Design (candidate c2)
 
-Two options, default ON (`QpOptions`, `include/hven/qp/qp_types.h`):
+Two options (`QpOptions`, `include/hven/qp/qp_types.h`; default ON in rounds 1-2, landed default
+OFF and EXPERIMENTAL, section 17):
 
 1. **`converged_refinement` -- exact face steps.** Every EQP solve takes THE CONVERGED REFINEMENT
    (`eqp_solve.h`: further mu-free refinement steps against the proximal target, dual_mu backed out
@@ -672,3 +679,149 @@ pure function of `reason`.
    stopgap, or require the phase 1 and the degeneracy lever first.
 4. The strict row certificate's measured cost: A sqp-qn HS84 m4 and MSS1 m36 refused (answers the
    judge accepts at 1e-6).
+
+## 17. Landing: both options default OFF (settler ruling)
+
+**Ruling.** The code lands with `converged_refinement` and `strict_row_certificate` default OFF and
+documented as EXPERIMENTAL, so the default path is m8's walk; the default flips later, after the
+NLP-level losses of section 14 are diagnosed (another agent) and a phase 1 exists. Code at
+b21923ba5 (the gating) on m8 1b76fffac (merged at 768df4545). Data: `runs/walk-degen-land-*`,
+`$HVB_DATA/tmp/walk-degen/land/` (`scr/` scripts, `nlp/` the TRAIN sweep, `logs/`).
+
+### 17.1 What each mechanism is gated by, and why
+
+| mechanism | armed under | inert with both options off? | evidence |
+|---|---|---|---|
+| exact face steps (the converged refinement from the first pass) | `converged_refinement` | yes: `eqp_refinement_` starts at kModel, as in m8 | code; identity below |
+| THE RATE RULE (`refine_until_converged`'s 10% stop) | `converged_refinement` (the `rate_rule` argument is the option) | yes: the release re-admission's converged loop is m8's | code; `EqpConvergedRefinement.*` |
+| THE ONE-STEP FALLBACK (`run_with_fallback`) | `converged_refinement` | yes: returns `run()`'s answer before reading anything | code; fixtures |
+| THE DEAD-END ROW CERTIFICATE | `converged_refinement`, and the fallback's own walk (`fallback_walk_`) | yes: m8's add-site exit | code; `QpWalkDegen.TheDeadEndRowCertificateProvesFletchersInfeasibility` (off: kNumericalError, counters 0) |
+| THE VERIFIED PROBE | `converged_refinement` (and `independent_working_set`) | yes: the probe gets no verifier | code; MESH fixture (off: counter 0) |
+| THE ASCENT SADDLE RIDE / REFUSAL | `converged_refinement` | yes: the footprint branch declines as in m8 | code; BRITGAS fixtures (off: counters 0) |
+| the strict two-sided row reading; the gray refusal | `strict_row_certificate` | yes: one-sided reading, gray certified | code; LEWISPOL fixture |
+| THE ROUNDING CHECK (add-site certificate re-read) | nothing: UNCONDITIONAL | no, by decision (17.2) | 17.2 |
+
+Why the dead-end certificate is gated although it is a proof: on the one-step walk it fires too
+(round 2's `off` arm gained 44 / 14 correct infeasibility verdicts on corpus A, every one an m8
+honest failure), so leaving it on would move the default path; the ruling keeps the default path
+m8's. It is armed on the fallback walk because that walk is the exact-step path's and round 2's
+candidate armed it there (the option-on tables at the landed code equal round 2's QP by QP, 17.4;
+what the fallback walk would answer without it was not measured). Offered for a separate ruling:
+arming it on the default path is a pure gain in verdicts (a verified Farkas certificate, never a
+false one) and would be measured on its own.
+
+The three contract questions the fallback raises stay OPEN and are option-on only (none is reached
+with the option off): (a) the fallback keeps the adopted walk's nested `witness` counters and drops
+the first walk's (`SqpWitnessFold.*`, `QpWitnessSeam.WitnessReadsAnchorTheExitSeamCounts` fail under
+the option); (b) the SQP deliberately does not retry a stagnation stop (`QpCapRetry.
+AStagnationStopIsNotRetried`) while the fallback retries it inside the walk; (c) E2Fix4's route pins
+(`terminal_mu_refines`, the violation at the returned point) move under the option while its verdict
+holds.
+
+### 17.2 The rounding check (8b20ab991): unconditional, by measurement
+
+The add-site exact Farkas certificate was accepted by `verify_farkas` without a rounding floor of its
+own; the check reads the same y a second time as a row-half certificate (`farkas_certifies`: widened
+w, the sum's own floor, the classifier's margin) before the walk may end kInfeasible. The gap is in
+m8: m8's walk returns kInfeasible on feasible QPs through it (below). Measured with the check
+unconditional and both options off:
+
+- TRAIN 547 cells vs m8 1b76fffac: 547 bit-identical (every key, the pin sha and wall columns aside;
+  17.3). No cell moved.
+- Harness, default arm, QP by QP against m8's base: A default and A sqp-qn identical (class, status,
+  minors, factorizations); MM identical as well; `farkas_rounding_refusals` = 0 on every QP of the
+  three corpora.
+- Outside the corpora, what it moves on the default path (all three found by the fixtures):
+  - BRITGAS default major 47, main and elastic rung 0 (round 2's attribution trajectory,
+    `runs/walk-degen-r2-train-j`): FEASIBLE (IPOPT local -9.436e-5); m8's walk ends kInfeasible on
+    both (FALSE_INFEASIBLE in round 2's judged attribution); now kNumericalError (honest failure).
+  - SAWPATH major 0 qp0 (ctest fixture `e2-d4/C11_SAWPATH_qp0.txt`, an m7-era scratch dump):
+    INFEASIBLE (HiGHS and Clarabel, oracle run at landing, `land/sawpath/`); m8's walk ends
+    kInfeasible on a certificate that fails the rounding re-read (2 refusals) -- a true verdict on an
+    unsound proof -- and now ends kNumericalError. `SqpElasticWitnessStart.
+    SawpathMajor0LadderNeedsTheLastOptimalRung`'s premise line is re-premised (declared); its ladder
+    pins, seeded from that failed solve, are unchanged.
+  The rule's condition holds: nothing moved but unsound infeasibility verdicts (two false, one true
+  on an unsound proof), so the check stays unconditional.
+
+### 17.3 Identity of the default path
+
+- **TRAIN** (procedure ainf-fix-v3b as in section 14; lane source `ainf-fix-v2/lanesrc`; co-run,
+  one lane, MKL_NUM_THREADS = 1, 600 s per cell; `land/nlp/sweep-a`, `movers-a.txt`): base =
+  `stat-guard/final/sweep-merged`, built at 9d2edd860, whose `git diff 9d2edd860 1b76fffac -- src
+  include cmake CMakeLists.txt dep` is empty (the same solver code as m8 1b76fffac). Result:
+  **cells 547; bit-identical 547; movers 0; other-column changes 0.**
+- **Harness**: the m8 base runs (`runs/m8-*`) were made at 10a16aa4d + harness; `git diff
+  10a16aa4d 1b76fffac -- src/qp include/hven/detail/qp include/hven/qp` is empty and every other
+  change in src/include between them is SQP-side or a testing hook, so the walk is m8's. The landed
+  replay's `base` arm (the dump's options: both off) against m8's base, QP by QP (`land/scr/
+  identity.py`): **A default 2965 / 2965 identical; A sqp-qn 3560 / 3560 identical; MM 113 / 113
+identical** (class, status, minors, factorizations; `farkas_rounding_refusals` = 0 on every QP).
+
+### 17.4 Option-on tables at the landed code (arm `on`; m8 base in brackets)
+
+| corpus | correct opt | FALSE OPT | band | saddle | correct infeas | FALSE INFEAS | honest fail (all) |
+|---|---|---|---|---|---|---|---|
+| A default | 2221 [2090] | 4 [9] | 0 [0] | 7 [5] | 547 [501] | 0 [0] | 184 [358] |
+| A sqp-qn | 2601 [2531] | 5 [13] | 10 [11] | 0 [0] | 742 [724] | 0 [0] | 200 [280] |
+| MM | 77 [68] | 0 [0] | 0 [0] | 0 [0] | 0 [0] | 0 [0] | 36 [45] |
+
+Against round 2's final candidate (`runs/walk-degen-r2-*-k`, both options then default): A default
+and A sqp-qn identical QP by QP (class, status, minors, factorizations) -- the gating moved nothing
+on the option-on path; MM identical too (77 / 0 / 36; the per-QP cap 600 s, one process and one
+cap per arm). Failures on solvable QPs (the judge's column): A default 158 [268], A sqp-qn 158
+[213], MM 35 [44]. The rounding check fires on the option-on arm on MM QFFFFF80 and QSCFXM2 only (the
+two false kInfeasible it was written for); on no QP of the default arm.
+
+### 17.5 Tests
+
+With the defaults off the existing suite passes except where a pin names the new fields or the
+rounding check moved a default-path answer; nothing else moved (the first full Release run at the
+gated code: 4 of 4572 failed, the three options-dump pins and the SAWPATH premise below; the full
+Release and Debug runs at the landed head are in the PR). Declared:
+- options-dump pins: `tests/solver/fixtures/options_dump/sqp_{default,perturbed}.txt` and
+  `support/options_perturbed.h` gain `qp.converged_refinement` / `qp.strict_row_certificate`;
+  `docs/options-reference.md` regenerated; `sizeof(QpOptions)` 88 -> 96 and `sizeof(SqpOptions)` 776
+  -> 784 (round 1, unchanged); the options fingerprint folds each switch when SET (tags 8, 9), so
+  default options hash as before; the QP dump writes `cr=1` / `src=1` when set (absent: off), so a
+  default dump is byte-identical to m8's.
+- `SqpElasticWitnessStart.SawpathMajor0LadderNeedsTheLastOptimalRung`: re-premised (17.2).
+New: `tests/qp/seam/test_qp_walk_degen.cpp` (fixtures `tests/qp/fixtures/walk-degen/`, README with
+each corpus id and oracle value): the default/fingerprint/dump round trip of the two switches, and
+one fixture per mechanism, option on, expectation the oracle's -- HS91 sqp-qn m11 (a lost
+infeasibility verdict, infeasible), FLETCHER default m1 (the dead-end row certificate, infeasible),
+CRESC100 sqp-qn m12 soc (the one-step fallback, infeasible), MESH default m10 (the verified probe,
+IPOPT -0.0128), BRITGAS default d1 m7 (the ascent saddle ride, a KKT point no worse than m8's
+-16.3347), BRITGAS default m4 (the ascent refusal + fallback, -1.394354726514926), LEWISPOL default
+m0 rung 3 (the strict row certificate refuses m8's false optimum; optimum 7.618682952675449),
+MM QFFFFF80 and QSCFXM2 (the rounding check on the option-on path, optima 873147.46 and 27776161.58;
+QSCFXM2 Release only, ~140 s), BRITGAS m47 main / rung 0 (the rounding check on the default path,
+feasible). Routes (which mechanism fired) are pinned on the reference build only.
+
+### 17.6 Termination (final statement)
+
+`proofs/lean/QpdProofs/Termination.lean`'s statement is PER WALK (one `QpEngine::run`), and its
+header now says so. With the options off (the default) a public solve is exactly one walk. Under
+`converged_refinement` a solve may run a second, complete walk (the one-step fallback, which never
+falls back): bounded by two walks' caps, each walk satisfying the model's premises verbatim; the
+composite is not stated in Lean. walk-degen adds no constructor (section 16).
+
+### 17.7 Oracle records (housekeeping)
+
+The two `.rc` files round 2's early passes rewrote in the read-only `oracle/B/mm` are valid
+no-answer records in run_pool's format (`<rc> <wall>` then the stderr tail; no `.json`, so the
+judge reads the truth as unknown, as in every judged run since m8): STADAT1 `-6 8.17` with
+"double free or corruption (out)" (a crash inside a comparator package), POWELL20 `124 300.01` (the
+300 s cap). Re-derived at landing into a scratch directory (`land/oracle-check/`, run_pool's own
+invocation and cap): STADAT1 aborts again (SIGABRT, 8.3 s, the same message), POWELL20 times out
+again at 300 s. Left as they are. Every landing pass ran with `QPH_NO_RETRY=1`.
+
+### 17.8 Verified vs inferred; open
+
+Verified: the gating (code and the off-arm assertions of the fixtures); the default path's identity
+on TRAIN and on the harness corpora; the rounding check's movers and their truths; the option-on
+tables equal round 2's QP by QP. Inferred: that no other default-path QP outside the corpora and the
+suite is moved by the rounding check (the check fired on no corpus QP and no TRAIN cell).
+Open for the settler: (1) arming the dead-end row certificate on the default path (17.1); (2) the
+three fallback contract questions (17.1); (3) the NLP-level losses and the cost (sections 14, 16),
+which decide when the defaults flip.

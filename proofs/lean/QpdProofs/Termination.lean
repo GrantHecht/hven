@@ -30,6 +30,17 @@ same point (nor for the zero-multiplier probe's drops and the dependency re-chec
 do not read the point memory). The model does NOT assume it: `repair` and `otherRelease` have no
 "not already released" precondition, and `l1_premise_fails` exhibits a run that releases the same
 member twice at one point. Termination does not need L1: every release counts a point event.
+
+SCOPE: ONE WALK (walk-degen, docs/notes/2026-12-walk-degenerate-faces.md sections 16-17). The
+statement is per walk -- one `QpEngine::run`. Under the EXPERIMENTAL QpOptions::converged_refinement
+(default off) a public solve may run a SECOND, complete walk: THE ONE-STEP FALLBACK
+(`QpEngine::run_with_fallback`) redoes a failed exact-step solve once with that option off, and the
+fallback walk never falls back. The model's premises hold for each walk verbatim, so such a solve
+is bounded by two walks' caps; the model does not state the composite. With the option off (the
+default) a solve is exactly one walk. walk-degen's other mechanisms add no constructor: the
+dead-end row certificate, the ascent refusal and the rounding check are terminal exits; the
+verified probe only restores (as the probe's kOk branch); the ascent saddle ride is a ride (the
+saddle exit's premises); the refinement's rate rule shortens a loop already capped.
 -/
 import Mathlib.Tactic
 

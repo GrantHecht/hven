@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **QP walk: two EXPERIMENTAL options for degenerate faces, both default off.**
+  `QpOptions::converged_refinement` (exact face steps: every walk EQP solve converges its
+  dual-regularization-free refinement, so a step meets its own working rows instead of leaving the
+  `dual_regularization * |lambda|` footprint that made implied constraints block) and
+  `QpOptions::strict_row_certificate` (`kOptimal` reads a priced working row on both sides, and a
+  gray-zone row contract refuses the certificate). With `converged_refinement` on, the walk also
+  arms the mechanisms the exact path needs: a dead-end row certificate, a one-step fallback walk,
+  a verified zero-multiplier probe, an ascent saddle ride / refusal, and a 10% rate rule on the
+  refinement. Measured against independent QP oracles (the QP oracle harness), both on: more
+  correct optima (corpus A default 2090 -> 2221, A sqp-qn 2531 -> 2601, Maros-Meszaros 68 -> 77),
+  fewer false optima (9 -> 4, 13 -> 5), more correct infeasibility verdicts, no false
+  infeasibility. Why off: at NLP level (TRAIN) three cells the default solves are lost (ALLINITC,
+  BRITGAS, CRESC100: outer-iteration defects exposed by more exact QP answers, under diagnosis), and
+  large QPs cost about 1.5-2x. Default behaviour is unchanged; the options fold into the QP
+  options fingerprint and the QP dump (`cr=1`, `src=1`) only when set. Eight new `QpCounters`
+  fields (`docs/counters.md`). See `docs/notes/2026-12-walk-degenerate-faces.md`.
+- **QP walk: an add-site infeasibility certificate is read a second time with its rounding floor
+  before it may end `kInfeasible`** (not option-gated). Before: the walk could return a false
+  `kInfeasible` when the certificate's implied bound sat inside its own rounding. After: such a
+  certificate ends `kNumericalError` (`QpCounters::farkas_rounding_refusals`).
+
 - **SQP, SSN subproblem mode: no more start-price exception.** Before: when the previous
   subproblem was finished by the walk, a wrong-signed price it kept on an active lower (upper)
   bound was handed to the SSN engine as a price on the opposite bound. Where that bound did not
