@@ -1642,10 +1642,14 @@ class SqpSolverImpl {
     /// @param iter   This major's index.
     /// @param cand   The point to restore from, and its values-only bundle when
     ///               the site has already measured it.
+    /// @param all_rows Restore every equality row even when the equality basis is reduced
+    ///               (resto-mono R1): the call's own retry after a retained-rows phase left
+    ///               the full violation no lower than at entry. False at every request site.
     /// @return What the phase decided.
     RestorationOutcome enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
                                          NlpModelAssembly &bridge, Index iter,
-                                         RestorationCandidate cand = {nullptr, nullptr});
+                                         RestorationCandidate cand = {nullptr, nullptr},
+                                         bool all_rows = false);
 
     /// @brief One major: the KKT measurement of the iterate it starts at,
     ///        through to the history row it emits.

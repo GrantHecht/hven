@@ -6506,7 +6506,8 @@ void record_restoration_excursion(SqpCounters &c, double h_in, double h_out, dou
 
 SqpSolverImpl::RestorationOutcome
 SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSeam &seam,
-                                 NlpModelAssembly &bridge, Index iter, RestorationCandidate cand) {
+                                 NlpModelAssembly &bridge, Index iter, RestorationCandidate cand,
+                                 bool all_rows) {
     // Reset every call: a solve may enter restoration more than
     // once (a resumed restoration followed by a second request),
     // and this flag must describe only THIS call's outcome. See
@@ -6720,7 +6721,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // E1-R: the phase restores the retained rows only, so its pinned end-game
     // cannot re-create the dependence the split removed.
     std::optional<detail::EqualityRowSubsetModel> resto_rows;
-    if (st.eqb.basis.reduces()) {
+    if (st.eqb.basis.reduces() && !all_rows) {
         resto_rows.emplace(bridge.model(), st.eqb.basis.retained());
         resto_ev.ce = resto_rows->restrict(resto_ev.ce);
         resto_ev.Je = resto_rows->restrict(resto_ev.Je);
@@ -7609,6 +7610,27 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     }
     const double h_r = constraint_violation_l1(ev_r);
 
+    // THE RETAINED ROWS ARE NOT THE PROBLEM (resto-mono R1). E1-R restores the retained rows
+    // only, and the dropped rows are dependent on them only to first order at the split point:
+    // a phase that drives the retained rows to zero can leave the dropped ones worse than at
+    // entry (LEWISPOL: 9 rows in 6 variables, the retained 6 restored exactly, the full l1
+    // violation 27 -> 35, a no-claim exit at the worse point). Measured on every row -- the
+    // convergence test's own inf-norm, `kkt_r` -- a restored point no better than the entry is
+    // no restoration, so the phase is run once more over EVERY row, from the same entry, with
+    // what is left of the budget; the retry is the same entry (not counted twice). Not after a
+    // stop or a limit, which end the phase on their own terms.
+    if (resto_rows && !stopped_in_recovery && !latch_is_phase_terminal_stop &&
+        rs.status != SolveStatus::kInterrupted && rs.status != SolveStatus::kTimeLimit &&
+        !(rs.status == SolveStatus::kWorkLimit && !phase_stalled) &&
+        !(kkt_r.feasibility <= opts_.common.feasibility_tol) &&
+        !(kkt_r.feasibility < mj.kkt.feasibility) &&
+        iter + 1 + st.out.counters.restoration_iters < st.eff_max_iter) {
+        note_exit("retained_rows_not_reduced", h_r);
+        --st.resto.entries;
+        // From the requesting iterate: a measured candidate's bundle was consumed above.
+        return enter_restoration(st, mj, seam, bridge, iter, RestorationCandidate{nullptr, nullptr},
+                                 /*all_rows=*/true);
+    }
 
     // THE RESUME TEST READS THE CONVERGENCE TEST'S FEASIBILITY MEASURE (M7 W2 SNR):
     // `kkt_r.feasibility`, the inf-norm over rows AND box that `mj.converged` gates on,
