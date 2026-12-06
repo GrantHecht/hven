@@ -170,6 +170,13 @@ EXPERIMENTAL `QpOptions::converged_refinement` is off (the default); one is not 
   failed; the walk ends `kNumericalError`, never `kInfeasible`. UNCONDITIONAL (it closes a false
   `kInfeasible` the walk could return before walk-degen; the note, section 17, has the measurement).
 
+row-accuracy (`docs/notes/2026-12-row-accuracy.md`) appends one more, `row_accuracy_polish_opens`
+(`Index`): would-be `kOptimal` exits at which the mandatory rows' l1 residual exceeded
+`QpSolveOverrides::row_accuracy_cap` and opened the terminal polish (adopted or not). 0 unless
+`converged_refinement` is on and the caller passed a finite cap (the SQP does, on its main-iteration
+solves, under that option). Not folded into `SqpCounters`; the polish it opens is counted in
+`terminal_polish_solves` / `terminal_polish_adopted` as before.
+
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
 None of the eight is folded into `SqpCounters`; a consumer reads them through the ledger's

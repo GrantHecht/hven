@@ -34,7 +34,7 @@ D4QP 1
 dims n me mi
 infinite_bound v
 opts primal_delta dual_mu feas_tol opt_tol max_iter schur_cap schur_cond_max ws_algebra tr_radius independent threads
-overrides tr_radius primal_delta dual_mu
+overrides tr_radius primal_delta dual_mu [row_accuracy_cap row_accuracy_eq_rows]
 warm W seed S hot H k0_reused K
 result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1] [cr=1] [src=1]
 H rows cols nnz        then nnz lines "i j v"
@@ -55,7 +55,9 @@ x_final n              then n lines
 - `infinite_bound`: the QP's `infinite_bound`, at or beyond which a bound is absent.
 - `opts`: the engine's `QpOptions` as constructed; `max_iter` is the cap the solve ran at;
   `ws_algebra` 0 = kRefactorize, 1 = kSchurBorder; `independent` 0/1.
-- `overrides`: the solve's `QpSolveOverrides` (+inf or negative = use the options).
+- `overrides`: the solve's `QpSolveOverrides` (+inf or negative = use the options). Two more tokens
+  follow only when the solve carried a finite row-accuracy cap: `row_accuracy_cap row_accuracy_eq_rows`
+  (row-accuracy; absent = no cap, so every dump written before the field reads as uncapped).
 - `warm`/`seed`/`hot`: 0/1 flags for a warm solve, a seed given, a hot start offered; `k0_reused` the
   solve's counter.
 - `result`: QpStatus `status` (0 optimal, 1 iteration limit, 2 infeasible, 3 numerical error),

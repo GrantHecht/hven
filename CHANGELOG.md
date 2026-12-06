@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **SQP + QP walk: the row-accuracy cap (inexact-SQP condition for the exact-step QP options).**
+  Under the EXPERIMENTAL `QpOptions::converged_refinement` (default off; nothing changes with it off:
+  547 of 547 TRAIN cells bit-identical to m8, and an uncapped QP dump is byte-identical to the old
+  format) the SQP hands each main-iteration QP solve a cap `kappa * h_k` (kappa = 0.1, `h_k` the
+  funnel's own l1 infeasibility) through the new `QpSolveOverrides::row_accuracy_cap` /
+  `row_accuracy_eq_rows`, recorded in the QP dump after the `overrides` levers only when finite
+  (`docs/qp-dump-format.md`). The walk opens its unregularized terminal polish when the mandatory rows'
+  l1 residual exceeds the cap (new counter `QpCounters::row_accuracy_polish_opens`,
+  `docs/counters.md`); it cannot certify anything the walk would not. Fixes ALLINITC (major 20: a row
+  violated four times the NLP's own infeasibility, certified `kOptimal`, then cycled in the funnel).
+  Option defaults are NOT flipped; the evidence for that decision is
+  `docs/notes/2026-12-row-accuracy.md` section 7.
 - **QP walk: two EXPERIMENTAL options for degenerate faces, both default off.**
   `QpOptions::converged_refinement` (exact face steps: every walk EQP solve converges its
   dual-regularization-free refinement, so a step meets its own working rows instead of leaving the
