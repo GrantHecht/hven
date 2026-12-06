@@ -164,7 +164,11 @@ the phase, whose l1 globalization may legitimately wander.
   kNumericalError/kIterationLimit at a point within `feas_tol` (convergence measure) never requests
   restoration: not from the spent retry ladder at the radius floor, not from an exhausted elastic
   ladder (a verified-infeasible QP still may). The solve ends with the subproblem failure
-  (kNumericalError + kSubproblemFailure, or kStalled + kSubproblemIterationLimit). This reverses
+  (kNumericalError + kSubproblemFailure, or kStalled + kSubproblemIterationLimit). **Precedence:**
+  at the radius floor the pre-existing trust-region-floor exit is checked first (feasible point,
+  predicted decrease at noise level: kStalled + kTrustRegionFloor); G2 only sees the failures that
+  exit leaves, so a floor-exit-eligible failure ends as the floor exit, not as the subproblem
+  failure. This reverses
   RF-1 design 3.4's "a failure that promises a decrease requests restoration as before"; five seam
   fixtures pinned that restoration-as-radius-reset and are declared pin moves. **Its one measured
   cost** is a unit fixture: HS15's parametric warm sweep (`HsSweepCorpus.Hs15WarmKdOffWith
