@@ -242,3 +242,73 @@ minors pin, 3341, which 566da2356 sets). CI: see the PR.
 **G1 (not shipped), for the ruling.** With G1 (absolute row gate) on top: failing set +4 (MESH);
 TRAIN default/sqp-qn: ACOPR57 (sqp-qn) max_iter -> optimal, **DALLASM (sqp-qn) optimal ->
 numerical_error**; the relative gate behaved the same on DALLASM.
+
+## 7. Review fixes (outside review of 9d71e8dbb; six findings, all accepted)
+
+Fixed in one commit each, each with a fixture that failed on 9d71e8dbb; then `origin/m8`
+(1b76fffac) merged. Data: `$HVB_DATA/tmp/resto-mono/review-fixes/`.
+
+- **B1, I1 exempted every `kInfeasible` exit.** The kInfeasible status is assigned before
+  certification, and certification can still be refused (the second-order check refutes the point
+  past the escape budget; or `feasibility_subsolve_certifies` refuses at `restoration_proximity >
+  0`). I1 now exempts only `kInfeasible && infeasibility_certified`; every other exit, uncertified
+  kInfeasible included, is held to the rule with its verdict standing. Fixtures: a second-order-
+  refuted exit and a certificate-gate refusal, each reporting a restored point at inf-norm 13.28
+  against the entry's 10 before the fix.
+- **B2, I1, R1 and G2 read only the engine unit.** The convergence test also requires, on a row-
+  or column-scaled solve, the caller-unit measure (`caller_scale_row_measures`: rows over their
+  factors, the box times the column factors). One struct, `detail::FeasibilityGates`
+  (`sqp_solver_impl.h`), now spells "the convergence test's feasibility gates" and the convergence
+  test itself, G2, I1 and R1 all read it; on an unscaled solve every comparison reduces to the
+  engine inf-norm, byte for byte (the sweep below is the check). G2 calls a point feasible only
+  when EVERY active gate is within tolerance. **"Worse" is worse in ANY active gate**, not in all:
+  the invariant is that the reported point is never worse than the entry in the measure the
+  convergence test would apply, and that test passes a point only when every gate passes. If the
+  restored point were better in the engine unit and worse in the caller unit, "all" would keep it,
+  and a point whose entry passed the engine gate and failed the caller gate could become one that
+  fails the other way (the test then sees a different refusal at the reported point than at the
+  entry). "Any" makes the reported point dominate the entry gate by gate, so whenever the entry
+  passes a gate the reported point does too. Its cost is a rollback of a restoration that improved
+  one unit system at the expense of the other; that is the conservative direction for a failed
+  restoration. R1 retries unless every active gate strictly improved or is within tolerance. The
+  trust-region-floor exit's own feasibility test (`trust_region_floor_exit_applies`, RF-1) still
+  reads the engine unit only; it predates this work and is left for a ruling (it would be one more
+  caller of the same struct). Fixtures: row-scaled G2 (one row of gradient 1e4, residual 5e-5:
+  engine 5e-7 inside, caller 5e-5 outside) fails on the old head; the struct's gates and
+  comparisons (incl. caller-only worse, NaN, unscaled-ignores-caller) are unit-tested. **Not
+  built:** an end-to-end crossed-unit fixture for I1 and R1. Crossing the units on I1 needs a
+  restored point whose engine inf-norm is no worse than the entry's and whose caller inf-norm is
+  worse; with rows scaled by `min(1, G/||grad||)` the l1 phase (which runs in engine units) is
+  driven toward the rows with the heaviest ENGINE weight, which are the ones the caller units
+  also weight most, and I could not construct a small fixture that crosses; the shared struct's unit tests cover both sites' predicates.
+- **S3, R1 was not one logical entry.** The retained-rows attempt emitted `restoration_entered`, an
+  undeclared exit value (`retained_rows_not_reduced`) and recursed into a second `entered`; only
+  the final excursion counted in `restoration_entries`, and the escape count restarted, allowing
+  twice `max_restoration_escapes`. The all-rows attempt is now a continuation of the same entry:
+  no second admission check, entry count or `entered` event, no exit event for the first attempt,
+  the escape count carried across, and the m8 stasis-window reset taken once per entry. One
+  `restoration_entered`, one final `restoration_exited`, `restoration_entries` equal to both. No new
+  trace exit value. Fixture: rows (x - 5, 2x + 3), a dropped parallel row, the elastic tier
+  exhausted by the seam: two `entered` events and the undeclared exit before the fix.
+- **S4, exhausted-elastic G2 bypassed terminal QP-failure accounting.** The early return happened
+  before the shared block that counts `qp_maxiter_exits` / `qp_numerical_exits` and emits
+  `subproblem_failure`. The counting and the message are two lambdas shared by that block and the
+  G2 exit, once each. Fixture (two seam knobs, `as_iteration_limit` and `exhaust_main_elastic`):
+  both statuses, the trace-schema identity (lines == counted exits) holds. On the 425 class cells
+  the only effect is that `qp_numerical_exits` is higher by the exits that were never counted (31
+  cells).
+- **S5, counter documentation.** `restoration_h_out` / `f_out` / `feas_out` are the phase
+  candidate's telemetry, recorded before an I1 rollback; header and `docs/counters.md` say so. No
+  value changed.
+- **N6.** The pre-existing trust-region-floor exit is checked before G2 (stated in section 5).
+
+**Evidence on the merged tree** (library = 214d3b8f7, Release, same lane protocol as section 6):
+TRAIN 547 vs `stat-guard/final/sweep-merged` (m8 at 1b76fffac's code): 530 identical, 17 differ,
+13 status/iteration movers, **the same 13 movers with the same iterations and objectives as the
+branch's earlier list against cc6717b33**, no solved cell lost; all 17 differing cells re-run alone
+reproduce the co-run row on every non-timing column. The 425 class cells: 133 solved, as before the
+review fixes; no cell changes status or iterations against the earlier branch run; 31 differ in
+`qp_numerical_exits` only (S4), one (YORKNET member x1) in the shared `kkt_stationarity` /
+`kkt_complementarity` columns, which read NaN on m8's own code too (m8's change, not this
+branch's). Full ctest, `--timeout 3000`: Release 4569/4569, Debug 4569/4569 (tests that skip on a missing
+corpus, or are disabled, are not counted).

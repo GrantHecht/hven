@@ -12,9 +12,17 @@
 - **SQP restoration: a failed restoration no longer reports a worse point.** Before: a restoration
   that neither resumed nor certified reported its restored point even when that point's constraint
   violation (the convergence test's inf-norm) was larger than where restoration was entered. After:
-  the entry point is reported in that case; the status is unchanged. And on a reduced equality
-  basis, a phase run over the retained rows that leaves the full violation no lower is retried once
-  over every row. See `docs/notes/2026-12-restoration-invariant.md`.
+  the entry point is reported in that case; the status is unchanged. Only a CERTIFIED
+  `kInfeasible` exit keeps the restored point (an uncertified one -- second-order refuted, or the
+  certificate gate refused -- is held to the rule too). On a row- or column-scaled solve every
+  feasibility comparison reads the convergence test's whole test (engine and caller units: worse
+  in either measure rolls back). And on a reduced equality basis, a phase run over the retained
+  rows that leaves the full violation no lower is retried once over every row, as ONE restoration
+  entry (one `restoration_entered` / one exit, one escape budget; the undeclared
+  `retained_rows_not_reduced` exit value is gone). `restoration_h_out` / `f_out` / `feas_out`
+  document the phase candidate, which after a rollback is not the reported point. A no-restoration
+  exit through an exhausted elastic ladder is counted (`qp_maxiter_exits` / `qp_numerical_exits`)
+  and traced (`subproblem_failure`). See `docs/notes/2026-12-restoration-invariant.md`.
 
 - **SQP, SSN subproblem mode: no more start-price exception.** Before: when the previous
   subproblem was finished by the walk, a wrong-signed price it kept on an active lower (upper)
