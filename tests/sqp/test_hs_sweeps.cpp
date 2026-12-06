@@ -1461,11 +1461,11 @@ void check_soc_costs_what_it_costs() {
     // RF-1 A+B2 (declared mover): Release 3355 -> 3406, all of it HS15's warm arms (the rungs and
     // the restoration of the failing chain at p = 1); Debug 3346 -> 3392.
     // resto-mono G2 (declared mover): that restoration was requested at a feasible iterate and is
-    // gone; Release 3406 -> 3355, the total before RF-1.
+    // gone; Release 3406 -> 3355, the total before RF-1; Debug 3392 -> 3341.
 #ifdef NDEBUG
     EXPECT_EQ(3355, total_minors) << corpus_table();
 #else
-    EXPECT_EQ(3346, total_minors) << corpus_table();
+    EXPECT_EQ(3341, total_minors) << corpus_table();
 #endif
 #else
     // OFF THE REFERENCE BUILD (WX B6): the corpus total is a route pin (the macOS lane reads
