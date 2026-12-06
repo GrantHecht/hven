@@ -515,6 +515,14 @@ one of those four therefore cannot silently miss the trace.
     test called feasible was refused). `h_out` is still the l1 sum, which
     bounds the rows' inf-norm from above, so `h_out <= feas_tol` on an in-box
     point still implies the entry resumed -- one way only.
+  * **The `out` half is the phase candidate's** (resto-mono I1/review S5): `h_out`,
+    `f_out` and `feas_out` describe the point the restoration phase produced, not
+    necessarily the point the solve reports. A failed restoration whose point was worse
+    than the entry in any of the convergence test's feasibility gates is rolled back --
+    the entry point is reported, with its own multipliers -- and the three fields keep
+    the declined candidate's values (`feas_out > feas_tol` with the result's `x` equal to
+    the entry is that case). On every other exit (a resume, a certified infeasible exit, a
+    failed restoration that was no worse) the candidate IS the reported point.
   * **Absolutes, never ratios.** An objective ratio is undefined at `f_in` near
     zero and meaningless across a sign change, and the TRAIN cells in
     restoration's neighbourhood include negative objectives.
