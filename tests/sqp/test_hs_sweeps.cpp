@@ -1682,7 +1682,9 @@ TEST(HsSweepCorpus, Hs15WarmKdOffWithTheFailedSubproblemStep) {
     EXPECT_EQ(off.status_failures, 1);
     EXPECT_FALSE(off.reached_p1);
     ASSERT_EQ(off.fvals.size(), 5u);
-    EXPECT_NEAR(off.fvals[4], 1.0, 1e-2) << "the failing chain stops next to the origin";
+    // The stop moved with the restoration that is gone: the chain now ends where its subproblem
+    // failed, f = 1.0652 (Release), not at the 1.0038 the post-restoration majors reached.
+    EXPECT_NEAR(off.fvals[4], 1.065, 2e-2) << "the failing chain stops next to the origin";
     // The step arm: the same chain, the same stop.
     EXPECT_EQ(on.majors, off.majors);
     EXPECT_EQ(on.status_failures, 1);

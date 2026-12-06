@@ -1972,7 +1972,7 @@ TEST(Rf1RestorationSeam, I1AFailedRestorationReportsNoWorseAPointThanItsEntry) {
     TwoRowsOneVariableModel model;
     SqpOptions o = quiet();
     o.advanced.equality_basis = false; // both rows in the phase (no E1-R)
-    o.common.max_iterations = 4;       // the budget ends the phase mid-way
+    o.common.max_iterations = 3;       // the budget ends the phase mid-way
     o.trust_region_initial = 1.0;
     const SqpResult sol = SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
     // The premise: one restoration, stopped by the budget, whose point lowered l1 and raised the
