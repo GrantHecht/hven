@@ -339,12 +339,11 @@ TEST(EqpConvergedRefinement, TheLoopKeepsOnlyStrictlyDecreasingSteps) {
     }
 }
 
-// THE RATE RULE (walk-degen round 2, kConvergedRefineContraction = 0.5): with it on, the loop goes
-// on only while each kept step at least halves the residual. A solve contracting by 1/2 exactly
-// (the boundary: <= is a halving) runs to the floor as without the rule; one contracting by 3/4
-// keeps its first step, which lowers the residual, and stops there; a halving step then a 3/4
-// one keeps both and stops.
-TEST(EqpConvergedRefinement, TheRateRuleStopsAfterTheFirstStepThatDoesNotHalve) {
+// THE RATE RULE (walk-degen round 2, kConvergedRefineContraction = 0.9): with it on, the loop goes
+// on only while each kept step lowers the residual by at least 10%. A solve contracting by 1/2
+// runs to the floor as without the rule; one contracting by 0.95 keeps its first step, which
+// lowers the residual, and stops there; a halving step then a 0.95 one keeps both and stops.
+TEST(EqpConvergedRefinement, TheRateRuleStopsAfterTheFirstStepThatStagnates) {
     const auto residual_of = [](const Vec &y) { return Vec::Constant(1, 1.0 - y(0)); };
     {
         Vec y = Vec::Zero(1);
@@ -362,12 +361,12 @@ TEST(EqpConvergedRefinement, TheRateRuleStopsAfterTheFirstStepThatDoesNotHalve) 
             y, res, 1e-3, 10,
             [&calls](const Vec &r) {
                 ++calls;
-                return Vec(0.25 * r);
+                return Vec(0.0625 * r);
             },
             residual_of, /*rate_rule=*/true);
         EXPECT_EQ(kept, 1);
         EXPECT_EQ(calls, 1);
-        EXPECT_EQ(res(0), 0.75);
+        EXPECT_EQ(res(0), 0.9375);
     }
     {
         Vec y = Vec::Zero(1);
@@ -375,10 +374,10 @@ TEST(EqpConvergedRefinement, TheRateRuleStopsAfterTheFirstStepThatDoesNotHalve) 
         int calls = 0;
         const Index kept = refine_until_converged(
             y, res, 1e-3, 10,
-            [&calls](const Vec &r) { return Vec((calls++ == 0 ? 0.5 : 0.25) * r); }, residual_of,
+            [&calls](const Vec &r) { return Vec((calls++ == 0 ? 0.5 : 0.0625) * r); }, residual_of,
             /*rate_rule=*/true);
         EXPECT_EQ(kept, 2);
         EXPECT_EQ(calls, 2);
-        EXPECT_EQ(res(0), 0.375);
+        EXPECT_EQ(res(0), 0.46875);
     }
 }

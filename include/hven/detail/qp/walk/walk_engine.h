@@ -878,10 +878,10 @@
 //   QP's data, any iterate): kInfeasible, dead_end_farkas_certificates. Uncertified:
 //   dead_end_uncertified_violations. An exit.
 // - THE ONE-STEP FALLBACK (QpEngine::run_with_fallback). The walk has no phase 1; the one-step
-//   refinement's compromise is an implicit least-squares one. A converged solve that ends
-//   kNumericalError or kIterationLimit with its final iterate OFF ITS ROWS (a row past
-//   kInfeasibilityMarginFactor x feasibility_tol at the walk's row scale), or at THE ASCENT
-//   REFUSAL (4c), is redone
+//   refinement's compromise is an implicit least-squares one, and its rounding-sized residual
+//   armed THE DECLINED RIDE and perturbed degenerate vertices. A converged solve that ends
+//   kNumericalError, or kIterationLimit with its final iterate OFF ITS ROWS (a row past
+//   kInfeasibilityMarginFactor x feasibility_tol at the walk's row scale), is redone
 //   ONCE from the same seed with converged_refinement off, and that answer is adopted only if it
 //   is kOptimal or kInfeasible (one_step_fallbacks, one_step_fallback_verdicts; both solves'
 //   minors, factorizations and refinement steps charged). The fallback never falls back.

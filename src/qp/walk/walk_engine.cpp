@@ -95,20 +95,22 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
     // THE ONE-STEP FALLBACK (walk_engine.h, Degeneracy; walk-degen). Under EXACT FACE
     // STEPS the walk has no motion toward a min-violation point: an iterate off rows it cannot
     // meet stays where the exact steps block -- a dead end there may carry no certificate, a
-    // crawl there runs to the minor cap.
+    // crawl there runs to the minor cap -- and the inexact step's own rounding-sized residual,
+    // which used to arm THE DECLINED RIDE and to perturb degenerate vertices, is gone.
     // The one-step refinement's regularized compromise IS such a motion (an implicit
     // least-squares phase 1), and it is what reached the infeasibility verdicts of the walk
-    // before walk-degen (and solved the infeasible-start QPs exact steps leave at a crawl). The
-    // same walk is the answer to THE ASCENT REFUSAL (a converged step on an indefinite face that
-    // ascends with no verified direction to ride; section 4c). So such a solve is redone once
-    // from the same seed on that walk, and its answer is ADOPTED
+    // before walk-degen (and solved the infeasible-start QPs exact steps leave at a crawl). So
+    // such a solve is redone once from the same seed on that walk, and its answer is ADOPTED
     // ONLY IF IT IS A VERDICT -- kInfeasible (a verified Farkas certificate) or kOptimal (the
     // same terminal certificate, the strict row certificate included) -- else the first answer
     // stands. Both solves' work is charged. Bounded: the fallback walk never falls back.
-    // THE TRIGGER: a failed exit (kNumericalError, kIterationLimit) whose final iterate is OFF
-    // ITS ROWS -- some equality or inequality row violated beyond the infeasibility margin
-    // (kInfeasibilityMarginFactor x feasibility_tol) at the walk's own row scale -- or that ended
-    // at THE ASCENT REFUSAL.
+    // THE TRIGGER: every kNumericalError (the walk's own refusals and dead ends: under exact
+    // steps the mechanisms the one-step residual used to answer -- the declined ride, the
+    // perturbed degenerate vertex, the compromise point -- end here), and a kIterationLimit whose
+    // final iterate is OFF ITS ROWS -- some equality or inequality row violated beyond the
+    // infeasibility margin (kInfeasibilityMarginFactor x feasibility_tol) at the walk's own row
+    // scale: the crawl of an infeasible start. A kIterationLimit on its rows is the caller's
+    // budget spent, which a second walk would only overrun.
     const auto off_rows = [&](const Vec &x) {
         if (x.size() != qp.n() || !x.allFinite()) {
             return false;
@@ -136,14 +138,19 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
         }
         return false;
     };
-    if ((s.status != QpStatus::kNumericalError && s.status != QpStatus::kIterationLimit) ||
-        !opts_.converged_refinement ||
-        (s.counters.ascent_refusals == 0 && !off_rows(s.x))) {
+    const bool trigger = s.status == QpStatus::kNumericalError ||
+                         (s.status == QpStatus::kIterationLimit && off_rows(s.x));
+    // A STOP REQUEST (the SQP driver's stop poll) is never answered with a second walk.
+    const bool stopping = stop_flag_ != nullptr && stop_flag_->load(std::memory_order_relaxed);
+    if (!opts_.converged_refinement || !trigger || stopping) {
         return s;
     }
     QpOptions fo = opts_;
     fo.converged_refinement = false;
-    const QpEngine fallback(fo, threads_, dense_policy_);
+    // The fallback walk polls the same stop flag. The ledger record and the QP dump are the
+    // first walk's (run() writes them); the fallback solve writes neither.
+    QpEngine fallback(fo, threads_, dense_policy_);
+    fallback.set_stop_flag(stop_flag_);
     QpSolution f = fallback.run(qp, seed, warm, overrides, nullptr);
     const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal;
     QpSolution &kept = adopt ? f : s;

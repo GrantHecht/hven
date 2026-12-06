@@ -137,8 +137,8 @@
 // after the mandatory mu-free step, further mu-free steps against the SAME
 // proximal target (mu backed out, delta kept) are taken, each kept only if it
 // STRICTLY reduces the residual's inf-norm, until that residual is at
-// kBorderRefineRelFloor * max(1, ||rhs||inf), a step fails to halve it (THE RATE RULE,
-// kConvergedRefineContraction; walk-degen round 2), or kMaxBorderRefineSteps steps in
+// kBorderRefineRelFloor * max(1, ||rhs||inf), a step lowers it by less than 10% (THE RATE
+// RULE, kConvergedRefineContraction; walk-degen round 2), or kMaxBorderRefineSteps steps in
 // all. It replaces the accuracy stop here and the footprint / STEP RESOLVED /
 // accuracy loop on the bordered path; dual_mu = 0 and a dense shifted factor keep
 // the model step. No state outlives the solve and no factorization is added.
@@ -334,17 +334,20 @@ constexpr double kAccuracyContraction = 0.1;
 enum class EqpRefinement : unsigned char { kModel, kConverged };
 
 // THE CONVERGED REFINEMENT's rate rule (walk-degen round 2): the loop goes on only while each
-// step at least HALVES the residual. A step that lowers it by less is kept and ends the loop:
-// the refinement has reached what this factor resolves -- the rounding floor of the solve, or a
-// direction whose contraction mu / (mu + s_i) is too slow to finish within the budget -- and
-// further steps buy nothing the face can read. Prior art: Arioli, Demmel & Duff (1989, SIAM J.
-// Matrix Anal. Appl. 10) stop iterative refinement when the backward error fails to halve; MA57
-// and MUMPS use that rate test. Their other test, a normwise backward error at a few units of
-// rounding, was MEASURED here and REJECTED (walk-degen note): on flat faces ||y|| carries the
-// 1/primal_delta multipliers, so mu * |lambda| (the footprint this refinement exists to remove)
-// sits far below rounding * ||K|| ||y||, and that test stops with the footprint in place (-43
-// correct optima on corpus A default against the floor rule).
-constexpr double kConvergedRefineContraction = 0.5;
+// step lowers the residual by at least 10%. A step that lowers it by less is kept and ends the
+// loop: the refinement has stagnated -- at the rounding floor of the solve, or on a direction whose
+// contraction mu / (mu + s_i) is too close to 1 to finish within the budget -- and further steps
+// buy nothing the face can read. Prior art: Arioli, Demmel & Duff (1989, SIAM J. Matrix Anal.
+// Appl. 10) stop iterative refinement when the backward error fails to HALVE (MA57, MUMPS);
+// IPOPT stops on a residual ratio below 1e-10 or no improvement (residual_ratio_max,
+// residual_improvement_factor). MEASURED here (walk-degen note, section 12): the halving factor
+// lost 10 correct optima on corpus A sqp-qn against the unbounded loop (the flat faces' mu-free
+// steps contract by 0.5-0.9 and still remove the footprint); 0.9 keeps them; and the normwise
+// backward-error test at a few units of rounding was REJECTED -- on flat faces ||y|| carries the
+// 1/primal_delta multipliers, so mu * |lambda|, the footprint this refinement exists to remove,
+// sits far below rounding * ||K|| ||y|| and the test stops with it in place (-42 correct optima
+// on corpus A default).
+constexpr double kConvergedRefineContraction = 0.9;
 
 // THE CONVERGED REFINEMENT's loop, shared by both paths: from `y` with residual `res`, take
 // further steps `y += solve(res)` against `residual_of`, each kept only while the inf-norm

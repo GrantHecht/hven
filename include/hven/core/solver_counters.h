@@ -799,11 +799,11 @@ struct QpCounters {
     /// each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible
     /// working face is met at the add site, not at the terminal classification.
     Index dead_end_farkas_certificates = 0;
-    /// walk-degen: such dead ends whose certificate did NOT verify (the infeasibility
-    /// fallback's trigger), and THE ONE-STEP FALLBACK (walk_engine.h, Degeneracy): solves
-    /// redone once on the one-step-refinement walk, and of them the ones whose verdict
-    /// (kInfeasible or kOptimal) was adopted. A fallback's work (minors, factorizations, refinement steps) is charged to the
-    /// solve either way.
+    /// walk-degen: such dead ends whose certificate did NOT verify; and THE ONE-STEP FALLBACK
+    /// (walk_engine.h, Degeneracy; every kNumericalError, and a kIterationLimit off its rows):
+    /// solves redone once on the one-step-refinement walk, and of them the ones whose verdict
+    /// (kInfeasible or kOptimal) was adopted. A fallback's work (minors, factorizations,
+    /// refinement steps) is charged to the solve either way.
     Index dead_end_uncertified_violations = 0;
     Index one_step_fallbacks = 0;
     Index one_step_fallback_verdicts = 0;
@@ -819,7 +819,7 @@ struct QpCounters {
     Index ascent_saddle_rides = 0;
     /// walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no
     /// verified direction to ride: the ascent is not taken and the solve ends kNumericalError
-    /// (a fallback trigger, run_with_fallback). Under QpOptions::converged_refinement only.
+    /// (where THE ONE-STEP FALLBACK takes it). Under QpOptions::converged_refinement only.
     Index ascent_refusals = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
