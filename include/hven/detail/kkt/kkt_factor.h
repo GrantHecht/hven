@@ -125,7 +125,33 @@ enum class PlatformRetake : std::uint8_t {
 /// across swaps (kkt_counters(); dense_response_tally() reads it), and every hit
 /// is recorded on the open AnalysisReuseTally scopes (QpCounters /
 /// SqpCounters::symbolic_analysis_reuses).
-inline constexpr std::size_t kRetainedAnalyses = 8;
+/// THE CAP, and the one thing it trades (M8 QP-LA). It was 8 through M8's measurement
+/// rounds; it is 32 because a bound-eliminated K's pattern is set by the walk's FREE
+/// SET, so one bound pin entering or leaving moves it, and a walk that crawls over a
+/// degenerate face revisits a few hundred free sets thousands of times. Measured on
+/// the 13 cells of docs/notes/2026-12-qp-linear-algebra-cost.md: ACOPP118 default pays
+/// 16,214 backend symbolic analyses at 8 and 4,162 at 32 (42.1 s -> 28.7 s serial), and
+/// no other cell's count or wall moves by more than 1%. An offline LRU replay of that
+/// cell's own analysis-request stream puts the ceiling at 2,322 distinct patterns:
+/// a cap of 64 reaches 2,367 analyses and 26.7 s, which is 2 s more for twice the
+/// memory below, so 32 is where this stops.
+///
+/// WHAT IT COSTS is peak memory: every retained entry holds a live backend session, so
+/// the QP factor's footprint scales with the cap. Measured peak RSS of the whole bench
+/// process, cap 8 -> 32: ACOPR118 default 52 -> 121 MB, BIGBANK default 223 -> 272 MB,
+/// DALLASM sqp-qn 54 -> 88 MB, ACOPP118 default 27 -> 40 MB. A problem whose KKT factor
+/// is much larger than these pays proportionally more, and NOTHING HERE BOUNDS THAT
+/// ABSOLUTELY: bounding retained memory rather than retained COUNT needs
+/// SymmetricFactor to report its backend memory (Pardiso iparm[14..16]), which this
+/// change does not add. Registered as the follow-up in the note above.
+///
+/// It is a pure cost/benefit lever on ONE observable class: a hit refactorizes into a
+/// symbolic analysis of the IDENTICAL pattern, so the trajectory, the statuses and the
+/// iterates do not depend on it (the 547-cell TRAIN sweep in the note is row-identical
+/// at 8 and 32 outside the three counters below). Only
+/// `backend_symbolic_analyses`, `backend_symbolic_repeats` and
+/// `symbolic_analysis_reuses` move with it.
+inline constexpr std::size_t kRetainedAnalyses = 32;
 
 /// One retained analyzed session and the pattern it was analyzed on.
 struct RetainedAnalysis {

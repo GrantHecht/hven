@@ -1009,7 +1009,9 @@ Rebuild: `SqpCounters` changes size; code built against the old headers needs a 
 
 No trajectory moves; one counter is added (`docs/notes/data/2026-11-m8-pf5/`).
 
-- A QP-side KKT factor (`detail::KktFactor`) keeps up to eight analyzed backend sessions besides its current one and,
+- A QP-side KKT factor (`detail::KktFactor`) keeps up to `detail::kRetainedAnalyses` analyzed backend sessions besides
+  its current one (eight when PF-5 landed, 32 since M8 QP-LA raised it: see the constant in
+  `include/hven/detail/kkt/kkt_factor.h` and `docs/notes/2026-12-qp-linear-algebra-cost.md`) and,
   when its pattern returns to one of them within a QP solve, refactorizes into that session's existing symbolic instead
   of paying a new analysis. A hit is keyed on the pattern hash, order and stored entries and confirmed by an exact
   comparison of the index arrays. The list is freed at every QP solve's exit; a swapped-in session whose

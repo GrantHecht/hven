@@ -224,17 +224,20 @@ TEST(RetainedAnalyses, AnEqualHashOnAnotherPatternIsAMiss) {
     expect_identical_to_fresh(k, B2, o2);
 }
 
-// THE BOUND. Ten patterns P0..P9 in turn: the list holds the eight before the current
-// one, most recently used first, and P0 has been freed. P1 (the least recently used
-// survivor) is then a hit and P0 a miss.
-TEST(RetainedAnalyses, TheListHoldsTheEightMostRecentlyUsedPatterns) {
-    ASSERT_EQ(kRetainedAnalyses, 8u);
+// THE BOUND. kRetainedAnalyses + 2 patterns P0..P[N+1] in turn: the list holds the
+// kRetainedAnalyses before the current one, most recently used first, and P0 has been
+// freed. P1 (the least recently used survivor) is then a hit and P0 a miss. WRITTEN IN
+// TERMS OF THE CAP, not of its value: the cap is a tuning constant (kkt_factor.h) and
+// this test states the policy, so moving it must not mean rewriting the indices.
+TEST(RetainedAnalyses, TheListHoldsTheCapsWorthOfMostRecentlyUsedPatterns) {
+    static_assert(kRetainedAnalyses >= 2, "the P1-hit / P0-miss probes below need two survivors");
+    const std::size_t count = kRetainedAnalyses + 2; // P0 is evicted, P[count-1] is current
     KktFactor k(0, DensePolicy::kNever);
     const Index n = 30;
     const Index m = 10;
     std::vector<SpMatRM> P;
     std::set<std::uint64_t> hashes;
-    for (std::uint64_t s = 31; P.size() < 10; ++s) {
+    for (std::uint64_t s = 31; P.size() < count; ++s) {
         SpMatRM K = make_kkt(n, m, s, s, 1e-8);
         if (hashes.insert(hven::pattern_hash(K)).second) {
             P.push_back(std::move(K));
@@ -246,15 +249,16 @@ TEST(RetainedAnalyses, TheListHoldsTheEightMostRecentlyUsedPatterns) {
     }
     ASSERT_EQ(k.retained.size(), kRetainedAnalyses);
     for (std::size_t i = 0; i < kRetainedAnalyses; ++i) {
-        EXPECT_EQ(k.retained[i].pattern_hash, hven::pattern_hash(P[8 - i])) << "entry " << i;
+        EXPECT_EQ(k.retained[i].pattern_hash, hven::pattern_hash(P[count - 2 - i]))
+            << "entry " << i;
     }
     {
         const AnalysisReuseTally reuses;
         ASSERT_EQ(factorize_checked(k, P[1]).status, FactorizeOutcome::Status::kOk);
         EXPECT_EQ(reuses.reuses(), 1);
-        // The hit's entry left the list and the outgoing P9 entered it at the front.
+        // The hit's entry left the list and the outgoing P[count-1] entered it at the front.
         ASSERT_EQ(k.retained.size(), kRetainedAnalyses);
-        EXPECT_EQ(k.retained[0].pattern_hash, hven::pattern_hash(P[9]));
+        EXPECT_EQ(k.retained[0].pattern_hash, hven::pattern_hash(P[count - 1]));
     }
     {
         const AnalysisReuseTally reuses;
