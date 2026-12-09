@@ -2496,6 +2496,7 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
         SCOPED_TRACE(seed_mode_name(mode));
         InfeasibleCircleLineModel model;
         SqpOptions opts;
+        opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
         opts.linear.dense_factorization = policy;
         // M7 W2 E2: the entry repair releases a seed pin dependent on the
         // equalities on this knife-edge model, and the candidate premise below
