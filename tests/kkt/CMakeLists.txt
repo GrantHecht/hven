@@ -10,6 +10,7 @@ list(APPEND _hven_kkt_sources
     test_border_ops.cpp
     test_kkt_assembly.cpp
     test_kkt_factor.cpp
+    test_kkt_fixed_pattern.cpp
     test_kkt_inertia_probe.cpp
     test_kkt_partial_solve.cpp
     test_kkt_retained_analyses.cpp

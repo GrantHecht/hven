@@ -257,6 +257,14 @@ struct KktFactor {
     /// sparse_matched_retakes are their deltas.
     Index scaled_retakes = 0;
     Index matched_retakes = 0;
+    /// THE FIXED-PATTERN PROTOTYPE (factorize_checked_padded below). pad_dim > 0 iff the
+    /// platform session's current numerics factor a PADDED matrix of order pad_dim, in
+    /// which the caller's row i sits at position pad_kept[i] and every other row is a
+    /// decoupled positive pivot. solve_vec(), solve_mat() and kkt_inertia() then answer
+    /// in the caller's coordinates. Cleared with the rest of the numerics' description
+    /// as every factorization returns.
+    std::vector<Index> pad_kept;
+    Index pad_dim = 0;
 };
 
 // The analyze-or-not decision for K, carrying the pattern hash it was taken
@@ -756,6 +764,38 @@ inline void clear_platform_retake_request(KktFactor &k) {
 /// @brief Frees the retake sessions `k`'s current numerics do not live in (and
 /// the scaled session's analysis record with it).
 void release_idle_retake_sessions(KktFactor &k);
+
+// THE FIXED-PATTERN PROTOTYPE (docs/notes/2026-12-qp-linear-algebra-cost.md, section 10).
+// DEFAULT OFF; an internal switch, not an option: enabled by the environment variable
+// HVEN_QP_FIXED_PATTERN=1 read once per process, or by set_fixed_pattern_eqp() (tests).
+//
+// The bound-eliminated K's pattern is a function of the free set, so every pin that enters
+// or leaves moves it and costs a symbolic analysis. factorize_checked_padded() factors,
+// in its place, K_pad: the pattern of `K_full` (assemble_kkt_full: every variable, the
+// same constraint rows), whose entries are K's values at kept[i], kept[j], an EXPLICIT
+// ZERO at every other off-diagonal position and `p` = max |K_ij| on every other diagonal.
+// Up to a symmetric permutation K_pad = diag(K, p I), so (exact arithmetic) the kept part
+// of K_pad^-1 [r; 0] is K^-1 r, inertia(K_pad) = inertia(K) + (n_pad, 0, 0), and the
+// pattern moves only when the constraint rows do. p = max |K_ij| leaves the max-abs, the
+// infinity and the one norm of K_pad equal to K's, so a backend's pivot-perturbation
+// threshold (a multiple of ||K||) is unchanged and a pad pivot is never perturbed.
+// Falls back to factorize_checked(k, K, site) -- the eliminated factorization, bit for
+// bit -- where padding cannot be exact or cannot help: a pending platform-retake request,
+// a K the dense arm would take, an empty or non-finite K.
+
+/// @brief True iff the fixed-pattern prototype is on (see above).
+bool fixed_pattern_eqp_enabled() noexcept;
+/// @brief Turns the fixed-pattern prototype on or off for the process (tests).
+void set_fixed_pattern_eqp(bool on) noexcept;
+
+/// @brief factorize_checked(k, K, site) through the padded matrix described above.
+/// `kept` is strictly increasing, K.rows() long, every entry < K_full.rows(); `K_full`
+/// holds, at (kept[i], kept[j]), a stored entry for every stored entry (i, j) of K, and
+/// a stored diagonal entry in every row. Throws std::invalid_argument otherwise.
+hven::linear::FactorizeOutcome factorize_checked_padded(KktFactor &k, const SpMatRM &K,
+                                                        const SpMatRM &K_full,
+                                                        const std::vector<Index> &kept,
+                                                        const DenseShiftSite &site);
 
 /// @brief Frees every retained analysis of `k` (THE RETAINED ANALYSES); the
 /// current session and its numerics are untouched. Called at QP-solve exit.

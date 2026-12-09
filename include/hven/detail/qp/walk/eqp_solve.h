@@ -575,7 +575,21 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
 
     // A dense factorization the detector flags is refactored shifted;
     // kkt.dense_shifted then gates the one unconditional step below.
-    detail::factorize_checked(kkt, asm_.K, detail::DenseShiftSite{n_free});
+    if (detail::fixed_pattern_eqp_enabled()) {
+        // THE FIXED-PATTERN PROTOTYPE (kkt_factor.h): the same K, factored inside the
+        // full-variable pattern so a pin does not move it. Everything below works on K.
+        const KktAssembly full = assemble_kkt_full(qp, ws, opts);
+        std::vector<Index> kept(static_cast<std::size_t>(dim));
+        for (Index k = 0; k < n_free; ++k) {
+            kept[static_cast<std::size_t>(k)] = asm_.free_of_full[static_cast<std::size_t>(k)];
+        }
+        for (Index k = n_free; k < dim; ++k) {
+            kept[static_cast<std::size_t>(k)] = k + (n - n_free);
+        }
+        detail::factorize_checked_padded(kkt, asm_.K, full.K, kept, detail::DenseShiftSite{n_free});
+    } else {
+        detail::factorize_checked(kkt, asm_.K, detail::DenseShiftSite{n_free});
+    }
 
     auto scatter = [&](const Vec &yy) {
         EqpResult res;

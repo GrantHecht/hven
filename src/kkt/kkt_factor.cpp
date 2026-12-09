@@ -5,8 +5,10 @@
 // Not kkt_factorization.cpp, which implements the IPM/IPQP `KktFactorization`.
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -229,6 +231,8 @@ void clear_shift_marker(KktFactor &k) {
     k.check_armed = false;
     k.scaled_perturbed_pivots.reset();
     k.retake_scale.resize(0);
+    k.pad_kept.clear();
+    k.pad_dim = 0;
 }
 
 hven::linear::SymmetricFactor &retake_session(KktFactor &k, PlatformRetake tier) {
@@ -450,7 +454,9 @@ hven::linear::FactorizeOutcome factorize_checked(KktFactor &k, const SpMatRM &K)
     return factorize_checked(k, K, analysis_decision(k, K));
 }
 
-Vec solve_vec(const KktFactor &k, const Vec &rhs) {
+namespace {
+
+Vec solve_vec_raw(const KktFactor &k, const Vec &rhs) {
     Vec x(rhs.size());
     switch (k.numerics) {
     case PlatformRetake::kNone:
@@ -472,7 +478,7 @@ Vec solve_vec(const KktFactor &k, const Vec &rhs) {
     return x;
 }
 
-void solve_mat(const KktFactor &k, const Mat &rhs, Mat &x) {
+void solve_mat_raw(const KktFactor &k, const Mat &rhs, Mat &x) {
     x.resize(rhs.rows(), rhs.cols());
     switch (k.numerics) {
     case PlatformRetake::kNone:
@@ -501,16 +507,71 @@ void solve_mat(const KktFactor &k, const Mat &rhs, Mat &x) {
     }
 }
 
+void check_padded_rows(const KktFactor &k, Index rows, const char *who) {
+    if (rows != static_cast<Index>(k.pad_kept.size())) {
+        throw std::invalid_argument(
+            fmt::format("{}: right-hand side has {} rows, the padded factor answers for {}", who,
+                        static_cast<long long>(rows), static_cast<long long>(k.pad_kept.size())));
+    }
+}
+
+} // namespace
+
+Vec solve_vec(const KktFactor &k, const Vec &rhs) {
+    if (k.pad_dim == 0) {
+        return solve_vec_raw(k, rhs);
+    }
+    // THE FIXED-PATTERN PROTOTYPE: [rhs; 0] in K_pad's coordinates, the kept part back.
+    check_padded_rows(k, rhs.size(), "solve_vec");
+    Vec rp = Vec::Zero(k.pad_dim);
+    for (std::size_t i = 0; i < k.pad_kept.size(); ++i) {
+        rp(k.pad_kept[i]) = rhs(static_cast<Index>(i));
+    }
+    const Vec xp = solve_vec_raw(k, rp);
+    Vec x(rhs.size());
+    for (std::size_t i = 0; i < k.pad_kept.size(); ++i) {
+        x(static_cast<Index>(i)) = xp(k.pad_kept[i]);
+    }
+    return x;
+}
+
+void solve_mat(const KktFactor &k, const Mat &rhs, Mat &x) {
+    if (k.pad_dim == 0) {
+        solve_mat_raw(k, rhs, x);
+        return;
+    }
+    check_padded_rows(k, rhs.rows(), "solve_mat");
+    Mat rp = Mat::Zero(k.pad_dim, rhs.cols());
+    for (std::size_t i = 0; i < k.pad_kept.size(); ++i) {
+        rp.row(k.pad_kept[i]) = rhs.row(static_cast<Index>(i));
+    }
+    Mat xp;
+    solve_mat_raw(k, rp, xp);
+    x.resize(rhs.rows(), rhs.cols());
+    for (std::size_t i = 0; i < k.pad_kept.size(); ++i) {
+        x.row(static_cast<Index>(i)) = xp.row(k.pad_kept[i]);
+    }
+}
+
 hven::linear::InertiaEvidence kkt_inertia(const KktFactor &k) {
+    hven::linear::InertiaEvidence e;
     switch (k.numerics) {
     case PlatformRetake::kScaled:
-        return k.scaled_session->inertia();
+        e = k.scaled_session->inertia();
+        break;
     case PlatformRetake::kMatched:
-        return k.matched_session->inertia();
+        e = k.matched_session->inertia();
+        break;
     case PlatformRetake::kNone:
+        e = k.factor.inertia();
         break;
     }
-    return k.factor.inertia();
+    if (k.pad_dim > 0 && e.state == hven::linear::InertiaEvidence::State::kObserved) {
+        // Every pad row is a decoupled pivot p > 0 (factorize_checked_padded): exactly one
+        // positive eigenvalue each, so K's inertia is K_pad's less that many positives.
+        e.positive -= k.pad_dim - static_cast<Index>(k.pad_kept.size());
+    }
+    return e;
 }
 
 PlatformRetake platform_retake_verdict(const KktFactor &k, bool missed, bool engine_refused) {
@@ -542,9 +603,18 @@ bool retake_in_place(KktFactor &k, const SpMatRM &K, PlatformRetake tier) {
         return false;
     }
     const PlatformRetake before = k.numerics;
+    // THE FIXED-PATTERN PROTOTYPE: a retake factors the caller's own K (the eliminated
+    // path's retake, unchanged), so its numerics are unpadded; a failed retake leaves the
+    // padded platform numerics in place, and their map with them.
+    std::vector<Index> pad_kept = std::move(k.pad_kept);
+    const Index pad_dim = k.pad_dim;
+    k.pad_kept.clear();
+    k.pad_dim = 0;
     if (take_retake(k, K, tier)) {
         return true;
     }
+    k.pad_kept = std::move(pad_kept);
+    k.pad_dim = pad_dim;
     // The platform's numerics never left k.factor: restore them, disarmed.
     k.numerics = PlatformRetake::kNone;
     k.check_armed = false;
@@ -568,6 +638,100 @@ hven::linear::SymmetricFactor::Counters kkt_counters(const KktFactor &k) {
 }
 
 void release_retained_analyses(KktFactor &k) noexcept { k.retained.clear(); }
+
+namespace {
+// -1 = not yet read from the environment.
+std::atomic<int> g_fixed_pattern{-1};
+} // namespace
+
+bool fixed_pattern_eqp_enabled() noexcept {
+    int v = g_fixed_pattern.load(std::memory_order_relaxed);
+    if (v < 0) {
+        const char *e = std::getenv("HVEN_QP_FIXED_PATTERN");
+        v = (e != nullptr && e[0] == '1' && e[1] == '\0') ? 1 : 0;
+        g_fixed_pattern.store(v, std::memory_order_relaxed);
+    }
+    return v == 1;
+}
+
+void set_fixed_pattern_eqp(bool on) noexcept {
+    g_fixed_pattern.store(on ? 1 : 0, std::memory_order_relaxed);
+}
+
+hven::linear::FactorizeOutcome factorize_checked_padded(KktFactor &k, const SpMatRM &K,
+                                                        const SpMatRM &K_full,
+                                                        const std::vector<Index> &kept,
+                                                        const DenseShiftSite &site) {
+    const Index dim = K.rows();
+    const Index pdim = K_full.rows();
+    if (static_cast<Index>(kept.size()) != dim || K.cols() != dim || K_full.cols() != pdim ||
+        !K.isCompressed() || !K_full.isCompressed()) {
+        throw std::invalid_argument(fmt::format(
+            "factorize_checked_padded: K is {}x{} with {} kept rows, K_full is {}x{} (both must "
+            "be square and compressed)",
+            static_cast<long long>(K.rows()), static_cast<long long>(K.cols()), kept.size(),
+            static_cast<long long>(K_full.rows()), static_cast<long long>(K_full.cols())));
+    }
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        if (kept[i] < 0 || kept[i] >= pdim || (i > 0 && kept[i] <= kept[i - 1])) {
+            throw std::invalid_argument(fmt::format(
+                "factorize_checked_padded: kept[{}] = {} is not strictly increasing in [0, {})", i,
+                static_cast<long long>(kept[i]), static_cast<long long>(pdim)));
+        }
+    }
+    // THE FALLBACKS: where padding is not exact or cannot help, the eliminated
+    // factorization, bit for bit. A pending request is taken on K, as before.
+    const auto values = K.coeffs();
+    const bool finite = values.allFinite();
+    if (dim == 0 || pdim == dim || !finite || k.requested != PlatformRetake::kNone ||
+        hven::linear::detail::dense_selected(k.options, dim)) {
+        return factorize_checked(k, K, site);
+    }
+    double pad = values.size() > 0 ? values.cwiseAbs().maxCoeff() : 0.0;
+    if (!(pad > 0.0)) {
+        pad = 1.0;
+    }
+
+    // K_pad: K_full's pattern, K's values at the kept positions, explicit zeros elsewhere
+    // off the diagonal, `pad` on every other diagonal.
+    SpMatRM kp = K_full;
+    std::fill(kp.valuePtr(), kp.valuePtr() + kp.nonZeros(), 0.0);
+    const auto *outer = kp.outerIndexPtr();
+    const auto *inner = kp.innerIndexPtr();
+    double *val = kp.valuePtr();
+    const auto find = [&](Index row, Index col) -> Index {
+        const auto *b = inner + outer[row];
+        const auto *e = inner + outer[row + 1];
+        const auto *it = std::lower_bound(b, e, static_cast<SpMatRM::StorageIndex>(col));
+        if (it == e || *it != col) {
+            throw std::invalid_argument(
+                fmt::format("factorize_checked_padded: K_full has no stored entry at ({}, {})",
+                            static_cast<long long>(row), static_cast<long long>(col)));
+        }
+        return static_cast<Index>(it - inner);
+    };
+    for (Index r = 0; r < dim; ++r) {
+        const Index pr = kept[static_cast<std::size_t>(r)];
+        for (SpMatRM::InnerIterator it(K, r); it; ++it) {
+            val[find(pr, kept[static_cast<std::size_t>(it.col())])] = it.value();
+        }
+    }
+    std::size_t next = 0;
+    for (Index i = 0; i < pdim; ++i) {
+        if (next < kept.size() && kept[next] == i) {
+            ++next;
+            continue;
+        }
+        val[find(i, i)] = pad;
+    }
+
+    std::vector<Index> map = kept; // before anything moves: a throw leaves `k` as it was
+    const hven::linear::FactorizeOutcome outcome =
+        factorize_checked(k, kp, DenseShiftSite{site.n_primal});
+    k.pad_kept = std::move(map);
+    k.pad_dim = pdim;
+    return outcome;
+}
 
 AnalysisReuseTally::AnalysisReuseTally() noexcept : outer_(t_reuse_innermost) {
     t_reuse_innermost = this;
