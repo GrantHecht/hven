@@ -496,14 +496,17 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
             opts.dual_regularization));
     }
     // THE ROW-ACCURACY CAP is per-solve DRIVER INPUT too: +inf (no cap) or >= 0, never NaN;
-    // its row count -1 (every equality row) or >= 0 (checked against me() in run()).
-    if (!(overrides.row_accuracy_cap >= 0.0)) {
+    // its row count -1 (every equality row) or >= 0 (checked against me() in run()). Validated
+    // only where it is read (run(): QpOptions::converged_refinement, or the fallback walk, which
+    // is only ever built from a solve that already passed this check): inert fields are not
+    // refused with the option off.
+    if (opts.converged_refinement && !(overrides.row_accuracy_cap >= 0.0)) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
             "for \"no cap\" (qp_types.h) -- got {}",
             overrides.row_accuracy_cap));
     }
-    if (overrides.row_accuracy_eq_rows < -1) {
+    if (opts.converged_refinement && overrides.row_accuracy_eq_rows < -1) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
             "or >= 0 (qp_types.h) -- got {}",
@@ -637,7 +640,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
-    if (overrides.row_accuracy_eq_rows > me) {
+    if ((opts_.converged_refinement || fallback_walk_) && overrides.row_accuracy_eq_rows > me) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
             "rows (qp_types.h: -1 or 0..me)",
@@ -6403,10 +6406,13 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
     if (!(margin < kInf)) {
         return false;
     }
-    // min of w_i x_i over w_i in [w - e, w + e] and x_i in the box: the corners. On a column
-    // unbounded on the side w_i's sign needs, |w_i| <= e reads as zero (the rounding floor's
-    // convention, verify_farkas's exact_tol); a larger w_i needing the infinite side fails,
-    // and a finite needed side contributes its corner.
+    // min of w_i x_i over w_i in [w - e, w + e] and x_i in the box: the corners. Every feasible x
+    // has w'x <= y'b, so the QP is infeasible when min w'x > y'b, and that minimum must be FINITE:
+    // w_i > 0 needs l_i finite, w_i < 0 needs u_i finite. A computed interval that contains zero
+    // does not prove the exact coefficient zero, and any nonzero exact w_i on an unbounded side
+    // makes the minimum -inf (a feasible QP can be rescued by a large x_i there). So the corners
+    // alone decide: w + e > 0 with l_i infinite, or w - e < 0 with u_i infinite, fails; with both
+    // sides infinite only the exact interval {0} (w = 0 and e = 0) is admissible.
     double box_min = 0.0;
     double box_abs = 0.0;
     for (Index i = 0; i < n; ++i) {
