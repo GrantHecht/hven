@@ -11,14 +11,17 @@
 //     observation of the same claim;
 //   - THE KEY: a retained entry whose hash equals K's but whose pattern does not is a
 //     miss (the exact comparison), never a hit;
-//   - THE BOUND: at most kRetainedAnalyses entries, most recently used first, the least
-//     recently used one freed;
+//   - THE BOUND: at most the adaptive capacity's worth of entries, most recently used
+//     first, the least recently used one freed; the capacity starts at
+//     kRetainedAnalysesFloor and grows, up to kRetainedAnalyses, only on a miss on an
+//     evicted pattern;
 //   - THE COUNTS: kkt_counters() and the dense tally carry across a swap; every hit is
 //     recorded on the open AnalysisReuseTally scopes and is not a backend analysis.
 
 #include <cstdint>
 #include <cstring>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -224,41 +227,53 @@ TEST(RetainedAnalyses, AnEqualHashOnAnotherPatternIsAMiss) {
     expect_identical_to_fresh(k, B2, o2);
 }
 
-// THE BOUND. kRetainedAnalyses + 2 patterns P0..P[N+1] in turn: the list holds the
-// kRetainedAnalyses before the current one, most recently used first, and P0 has been
-// freed. P1 (the least recently used survivor) is then a hit and P0 a miss. WRITTEN IN
-// TERMS OF THE CAP, not of its value: the cap is a tuning constant (kkt_factor.h) and
-// this test states the policy, so moving it must not mean rewriting the indices.
-TEST(RetainedAnalyses, TheListHoldsTheCapsWorthOfMostRecentlyUsedPatterns) {
-    static_assert(kRetainedAnalyses >= 2, "the P1-hit / P0-miss probes below need two survivors");
-    const std::size_t count = kRetainedAnalyses + 2; // P0 is evicted, P[count-1] is current
-    KktFactor k(0, DensePolicy::kNever);
-    const Index n = 30;
-    const Index m = 10;
+// Distinct patterns, in a fixed order, from consecutive seeds.
+std::vector<SpMatRM> distinct_patterns(std::size_t count, std::uint64_t seed0, Index n = 30,
+                                       Index m = 10) {
     std::vector<SpMatRM> P;
     std::set<std::uint64_t> hashes;
-    for (std::uint64_t s = 31; P.size() < count; ++s) {
+    for (std::uint64_t s = seed0; P.size() < count; ++s) {
         SpMatRM K = make_kkt(n, m, s, s, 1e-8);
         if (hashes.insert(hven::pattern_hash(K)).second) {
             P.push_back(std::move(K));
         }
     }
+    return P;
+}
+
+// THE BOUND. kRetainedAnalysesFloor + 2 patterns P0..P[N+1] in turn, none revisited:
+// the list holds the floor's worth before the current one, most recently used first,
+// and P0 has been freed. P1 (the least recently used survivor) is then a hit, and P0 a
+// miss -- on an EVICTED pattern, so the capacity grows by one and nothing is freed.
+// WRITTEN IN TERMS OF THE CONSTANTS, not of their values (kkt_factor.h, THE CAP).
+TEST(RetainedAnalyses, TheListHoldsTheCapacitysWorthOfMostRecentlyUsedPatterns) {
+    static_assert(kRetainedAnalysesFloor >= 2,
+                  "the P1-hit / P0-miss probes below need two survivors");
+    static_assert(kRetainedAnalysesFloor < kRetainedAnalyses, "the probe grows the capacity");
+    const std::size_t floor = kRetainedAnalysesFloor;
+    const std::size_t count = floor + 2; // P0 is evicted, P[count-1] is current
+    KktFactor k(0, DensePolicy::kNever);
+    const std::vector<SpMatRM> P = distinct_patterns(count, 31);
     for (const SpMatRM &K : P) {
         ASSERT_EQ(factorize_checked(k, K).status, FactorizeOutcome::Status::kOk);
-        EXPECT_LE(k.retained.size(), kRetainedAnalyses);
+        EXPECT_LE(k.retained.size(), floor);
     }
-    ASSERT_EQ(k.retained.size(), kRetainedAnalyses);
-    for (std::size_t i = 0; i < kRetainedAnalyses; ++i) {
+    ASSERT_EQ(k.retained.size(), floor);
+    EXPECT_EQ(k.retained_capacity, floor);
+    for (std::size_t i = 0; i < floor; ++i) {
         EXPECT_EQ(k.retained[i].pattern_hash, hven::pattern_hash(P[count - 2 - i]))
             << "entry " << i;
     }
+    ASSERT_EQ(k.evicted.size(), 1u);
+    EXPECT_EQ(k.evicted[0], hven::pattern_hash(P[0]));
     {
         const AnalysisReuseTally reuses;
         ASSERT_EQ(factorize_checked(k, P[1]).status, FactorizeOutcome::Status::kOk);
         EXPECT_EQ(reuses.reuses(), 1);
         // The hit's entry left the list and the outgoing P[count-1] entered it at the front.
-        ASSERT_EQ(k.retained.size(), kRetainedAnalyses);
+        ASSERT_EQ(k.retained.size(), floor);
         EXPECT_EQ(k.retained[0].pattern_hash, hven::pattern_hash(P[count - 1]));
+        EXPECT_EQ(k.retained_capacity, floor);
     }
     {
         const AnalysisReuseTally reuses;
@@ -266,8 +281,59 @@ TEST(RetainedAnalyses, TheListHoldsTheCapsWorthOfMostRecentlyUsedPatterns) {
         ASSERT_EQ(factorize_checked(k, P[0]).status, FactorizeOutcome::Status::kOk);
         EXPECT_EQ(reuses.reuses(), 0);
         EXPECT_EQ(analyses.analyses(), 1);
-        EXPECT_EQ(k.retained.size(), kRetainedAnalyses);
+        EXPECT_EQ(k.retained_capacity, floor + 1);
+        EXPECT_TRUE(k.evicted.empty());
+        EXPECT_EQ(k.retained.size(), floor + 1);
         EXPECT_EQ(k.retained[0].pattern_hash, hven::pattern_hash(P[1]));
+    }
+}
+
+// THE CAP's adaptation. A stream that never revisits a pattern keeps the floor (the M8
+// behaviour, and its memory); a cycle longer than the floor grows the capacity until
+// the whole cycle is retained, after which every refactorization is a hit; the
+// capacity never exceeds kRetainedAnalyses; release resets it.
+TEST(RetainedAnalyses, TheCapacityGrowsOnlyWithDemonstratedReuse) {
+    {
+        KktFactor k(0, DensePolicy::kNever);
+        for (const SpMatRM &K : distinct_patterns(kRetainedAnalyses + 8, 701)) {
+            ASSERT_EQ(factorize_checked(k, K).status, FactorizeOutcome::Status::kOk);
+        }
+        EXPECT_EQ(k.retained_capacity, kRetainedAnalysesFloor);
+        EXPECT_EQ(k.retained.size(), kRetainedAnalysesFloor);
+        EXPECT_LE(k.evicted.size(), kRetainedAnalyses);
+    }
+    {
+        // A cycle that fits under the cap: grows to exactly what it needs.
+        const std::size_t cycle = kRetainedAnalysesFloor + 4;
+        static_assert(kRetainedAnalysesFloor + 4 <= kRetainedAnalyses + 1);
+        KktFactor k(0, DensePolicy::kNever);
+        const std::vector<SpMatRM> P = distinct_patterns(cycle, 801);
+        Index last_pass_analyses = -1;
+        for (int pass = 0; pass < 6; ++pass) {
+            const hven::linear::AnalysisTally analyses;
+            for (const SpMatRM &K : P) {
+                ASSERT_EQ(factorize_checked(k, K).status, FactorizeOutcome::Status::kOk);
+            }
+            last_pass_analyses = analyses.analyses();
+        }
+        EXPECT_EQ(k.retained_capacity, cycle - 1);
+        EXPECT_EQ(last_pass_analyses, 0);
+        release_retained_analyses(k);
+        EXPECT_EQ(k.retained_capacity, kRetainedAnalysesFloor);
+        EXPECT_TRUE(k.evicted.empty());
+        EXPECT_TRUE(k.retained.empty());
+    }
+    {
+        // A cycle longer than the cap: the capacity stops at kRetainedAnalyses.
+        KktFactor k(0, DensePolicy::kNever);
+        const std::vector<SpMatRM> P = distinct_patterns(kRetainedAnalyses + 6, 901);
+        for (int pass = 0; pass < 4; ++pass) {
+            for (const SpMatRM &K : P) {
+                ASSERT_EQ(factorize_checked(k, K).status, FactorizeOutcome::Status::kOk);
+                EXPECT_LE(k.retained.size(), kRetainedAnalyses);
+            }
+        }
+        EXPECT_EQ(k.retained_capacity, kRetainedAnalyses);
     }
 }
 
