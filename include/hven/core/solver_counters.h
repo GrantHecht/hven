@@ -835,6 +835,34 @@ struct QpCounters {
     /// opened the terminal polish as a row-triggered entry (whether or not the polish then
     /// adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.
     Index row_accuracy_polish_opens = 0;
+    /// qp-phase1: THE FEASIBILITY PHASE (QpOptions::feasibility_phase; walk_engine.h, Phase 1;
+    /// docs/notes/2026-12-qp-phase1.md). All 0 with the option off.
+    /// `phase1_entries`: solves whose start violated a row, so phase 1 ran (0 or 1 per walk).
+    /// `phase1_minors`: minors phase 1 spent (each is also a minor_iters, under the one cap).
+    /// `phase1_restarts`: face-entry restarts on an inconsistent working set (crash rows
+    /// dropped, then seed members) and entry-detector removals. `phase1_drops`: working-set
+    /// members released on a wrong-signed phase-1 multiplier. `phase1_breakpoints_passed`:
+    /// violated constraints a long step passed to feasibility. `phase1_perturbations`: tied
+    /// hard constraints relaxed outward by the lazy perturbation; `phase1_restores`: its exact
+    /// restores. `phase1_projection_entries`: face entries that took the projection (zero
+    /// gradient) instead of the QP's own step. `phase1_certificates`: stationary positive sums
+    /// whose certificate the verifier accepted (kInfeasible); `phase1_unverified_infeasible`:
+    /// those it refused (kNumericalError, certificate_row_refusals counted too).
+    /// `phase1_drift_after_handoff`: walks whose ordinary loop later saw a row violated past
+    /// the infeasibility margin after a feasible hand-off. `phase1_bland_steps`: zero-length
+    /// steps decided by the least-index rule after the restore budget.
+    Index phase1_entries = 0;
+    Index phase1_minors = 0;
+    Index phase1_restarts = 0;
+    Index phase1_drops = 0;
+    Index phase1_breakpoints_passed = 0;
+    Index phase1_perturbations = 0;
+    Index phase1_restores = 0;
+    Index phase1_projection_entries = 0;
+    Index phase1_certificates = 0;
+    Index phase1_unverified_infeasible = 0;
+    Index phase1_drift_after_handoff = 0;
+    Index phase1_bland_steps = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.

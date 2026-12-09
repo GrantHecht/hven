@@ -1351,6 +1351,9 @@ inline bool hessian_is_nonneg_diagonal(const SpMatRM &H) {
 // RUNGS, i.e. delta 1e-8 -> 1e-5 at the defaults. Per-SOLVE.
 constexpr double kSuspectDeltaFactor = 10.0;
 constexpr Index kMaxSuspectEscalations = 3;
+// THE FEASIBILITY PHASE's exact restores of its lazy perturbation per walk; past them a tie is
+// decided by the least-index rule (docs/notes/2026-12-qp-phase1.md section 3.4).
+constexpr Index kPhase1Restores = 2;
 
 // THE REGULARIZATION FOOTPRINT's rung (section 4c): the effective dual_regularization is
 // multiplied by kDualRegDecreaseFactor, never to 0. A mu below the backend's static-pivot floor
@@ -3690,6 +3693,34 @@ class QpEngine {
     // matches. Joined there by the usable-numerics conjunct.
     mutable std::uint64_t border_kkt_session_id_ = 0;
     mutable std::uint64_t border_kkt_epoch_ = 0;
+    // THE FEASIBILITY PHASE (QpOptions::feasibility_phase; docs/notes/2026-12-qp-phase1.md;
+    // walk_phase1.cpp). Run by run() before the ordinary loop, on the same factor state, minor
+    // cap and counters. kSkipped: the start meets every row (nothing ran, nothing counted).
+    // kHandOff: x is in the box, every row within row_tolerance, W satisfied; the ordinary loop
+    // continues from (x, W). The other exits end the solve with that status.
+    enum class Phase1Exit { kSkipped, kHandOff, kInfeasible, kNumericalError, kIterationLimit };
+    struct Phase1Context {
+        const QpProblem &qp; // the effective problem (TR folded in)
+        WorkingSet &ws;
+        Vec &x;
+        Vec &lambda_e;
+        Vec &lambda_i;
+        Vec &z;
+        Vec &shift;
+        Vec &Aix;
+        const Vec &ai_row_norm1;
+        const Vec &ae_row_norm1;
+        detail::KktFactor &kkt;
+        EliminatedFace &face;
+        QpCounters &counters;
+        QpOptions &eff_opts;
+        std::vector<std::uint8_t> &shift_refused;
+        Index eff_max_iter;
+        const std::atomic<bool> *stop;
+        bool eliminated_only;
+    };
+    Phase1Exit run_phase1(Phase1Context &c) const;
+
     // THE RELEASE RE-ADMISSION (Degeneracy): the refinement every EQP solve of the CURRENT run()
     // takes -- kModel at run() entry and exit, kConverged once the walk has re-admitted a released
     // row. Per solve, never carried between solves.

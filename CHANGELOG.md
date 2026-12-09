@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **QP walk: an EXPERIMENTAL feasibility phase, default off.** `QpOptions::feasibility_phase`
+  gives the walk a QPOPT/LSSOL-style phase 1 on its own KKT system: an infeasible start minimizes
+  the scaled sum of infeasibilities over the working set's face (equality rows mandatory, violated
+  inequality rows and bounds elastic) with long steps, and hands a feasible point and working set
+  to the ordinary walk under the same per-solve minor cap and counters (twelve new `phase1_*`
+  `QpCounters` fields, `docs/counters.md`). A stationary positive sum ends `kInfeasible` only on a
+  certificate the Farkas verifier accepts, else `kNumericalError`. The one-step fallback does not
+  run under it. The QP dump writes `fp=1` only when set. With the option off nothing changes.
+  Evidence and the decision: `docs/notes/2026-12-qp-phase1.md`.
 - **SQP + QP walk: the row-accuracy cap (inexact-SQP condition for the exact-step QP options).**
   Under the EXPERIMENTAL `QpOptions::converged_refinement` (default off; nothing changes with it off:
   547 of 547 TRAIN cells bit-identical to m8, and an uncapped QP dump is byte-identical to the old

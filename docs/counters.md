@@ -177,6 +177,22 @@ row-accuracy (`docs/notes/2026-12-row-accuracy.md`) appends one more, `row_accur
 solves, under that option). Not folded into `SqpCounters`; the polish it opens is counted in
 `terminal_polish_solves` / `terminal_polish_adopted` as before.
 
+qp-phase1 (the walk's feasibility phase; `docs/notes/2026-12-qp-phase1.md`) appends twelve
+`QpCounters` fields after `row_accuracy_polish_opens`, all `Index`, all 0 unless the EXPERIMENTAL
+`QpOptions::feasibility_phase` is on (default off) and the start violates a row:
+`phase1_entries` (0 or 1 per walk), `phase1_minors` (minors phase 1 spent; each is also a
+`minor_iters`, under the one per-solve cap), `phase1_restarts` (face-entry restarts on an
+inconsistent working set, and entry-detector removals), `phase1_drops` (releases on a wrong-signed
+phase-1 multiplier), `phase1_breakpoints_passed` (violated constraints a long step passed to
+feasibility), `phase1_perturbations` / `phase1_restores` (the lazy perturbation's relaxed tied
+constraints and its exact restores), `phase1_projection_entries` (face entries that took the
+projection instead of the QP's own step), `phase1_certificates` (a stationary positive sum ended
+`kInfeasible` on a verified certificate), `phase1_unverified_infeasible` (the same, refused:
+`kNumericalError`, `certificate_row_refusals` counted too), `phase1_drift_after_handoff` (walks
+whose ordinary loop saw an equality row past the margin after a feasible hand-off) and
+`phase1_bland_steps` (zero-length steps decided by the least-index rule after the restore
+budget). Not folded into `SqpCounters`. Under the option the one-step fallback does not run.
+
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
 None of the eight is folded into `SqpCounters`; a consumer reads them through the ledger's

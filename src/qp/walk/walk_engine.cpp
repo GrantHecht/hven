@@ -92,6 +92,11 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
                                        const QpSolveOverrides &overrides,
                                        const std::shared_ptr<const HotState> &hot) const {
     QpSolution s = run(qp, seed, warm, overrides, hot);
+    // THE FEASIBILITY PHASE (QpOptions::feasibility_phase) retires the fallback: the solve is
+    // run() exactly, one walk, one record.
+    if (opts_.feasibility_phase) {
+        return s;
+    }
     // Off the exact-step path (QpOptions::converged_refinement false, the default) there is no
     // fallback: the solve is run() exactly, nothing below is evaluated.
     if (!opts_.converged_refinement) {
@@ -238,6 +243,10 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     }
     if (opts.strict_row_certificate) {
         fold(9);
+    }
+    // qp-phase1: the feasibility phase (default false), folded only when SET (tag 10).
+    if (opts.feasibility_phase) {
+        fold(10);
     }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
@@ -1032,7 +1041,37 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // stage 1 may price it only on a working set equal to this one (polish_terminal_point).
     // Re-assigned per pass into the same storage.
     WorkingSet eqp_ws = ws;
-    for (Index iter = 0; !crossed_bounds && iter < eff_max_iter; ++iter) {
+    // THE FEASIBILITY PHASE (QpOptions::feasibility_phase, experimental; walk_phase1.cpp,
+    // docs/notes/2026-12-qp-phase1.md): before the loop, on the same factor state, minor cap and
+    // counters. A hand-off continues the loop from phase 1's (x, W), its index at the minors
+    // already spent; any other exit ends the solve with its status. Off: nothing here runs and
+    // the loop starts at 0.
+    Index loop_start = 0;
+    bool phase1_terminal = false;
+    bool phase1_handed_off = false;
+    bool phase1_drift_counted = false;
+    if (eff_opts.feasibility_phase && !crossed_bounds) {
+        Phase1Context p1{qp,           ws,           x,        lambda_e,  lambda_i,
+                         z,            shift,        Aix,      ai_row_norm1, ae_row_norm1,
+                         kkt,          face,         counters, eff_opts,  seen.shift_refused,
+                         eff_max_iter, stop,         eliminated_only};
+        const Phase1Exit p1x = run_phase1(p1);
+        loop_start = counters.minor_iters;
+        if (p1x == Phase1Exit::kHandOff) {
+            phase1_handed_off = true;
+            lambda_e.setZero();
+            lambda_i.setZero();
+            z.setZero();
+            refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen, eff_opts);
+        } else if (p1x != Phase1Exit::kSkipped) {
+            phase1_terminal = true;
+            status = p1x == Phase1Exit::kInfeasible       ? QpStatus::kInfeasible
+                     : p1x == Phase1Exit::kNumericalError ? QpStatus::kNumericalError
+                                                          : QpStatus::kIterationLimit;
+        }
+    }
+    for (Index iter = loop_start; !crossed_bounds && !phase1_terminal && iter < eff_max_iter;
+         ++iter) {
         if (detail::poll_stop(stop, detail::StopPollSite::kWalk)) [[unlikely]] {
             break; // status is still kIterationLimit: the cap's exit
         }
@@ -1471,6 +1510,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 eq_rows_met = true;
             } else if (eq_rows_met) {
                 ++counters.eq_drift_violations;
+            }
+            if (eq_structural && phase1_handed_off && !phase1_drift_counted) {
+                phase1_drift_counted = true;
+                ++counters.phase1_drift_after_handoff;
             }
         }
         // The factor this pass holds for `ws`; valid until `ws` changes. THE SADDLE

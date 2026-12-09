@@ -243,6 +243,18 @@ struct QpOptions {
     /// option, certified without it). False is the one-sided reading and the gray certificate.
     bool strict_row_certificate = false;
 
+    /// EXPERIMENTAL: the walk's feasibility phase ("phase 1"; docs/notes/2026-12-qp-phase1.md).
+    /// Default false (the walk has no phase 1: violated rows are targeted by the shift homotopy and
+    /// THE ONE-STEP FALLBACK answers what that leaves, as before). With it on, a start whose rows
+    /// are violated first minimizes the scaled sum of infeasibilities over the working set's face
+    /// (equality rows mandatory, violated inequality rows and bounds elastic), on the walk's own
+    /// KKT system and inside the solve's minor cap, and hands a feasible point and working set to
+    /// the ordinary walk; a stationary positive sum ends kInfeasible only on a certificate the
+    /// strict Farkas verifier accepts, else kNumericalError (certificate_row_refusals counted).
+    /// The one-step fallback does not run. Independent of converged_refinement. A start that
+    /// meets every row runs exactly as with the option off.
+    bool feasibility_phase = false;
+
     /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
     /// in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on the
     /// walk reads the exported point once more at every kOptimal exit, writes

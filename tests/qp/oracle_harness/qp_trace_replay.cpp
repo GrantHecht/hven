@@ -152,6 +152,18 @@ void print_counters(const hven::QpCounters &c) {
     HVEN_QPT_PUT(dead_end_uncertified_violations)
     HVEN_QPT_PUT(one_step_fallbacks)
     HVEN_QPT_PUT(one_step_fallback_verdicts)
+    HVEN_QPT_PUT(phase1_entries)
+    HVEN_QPT_PUT(phase1_minors)
+    HVEN_QPT_PUT(phase1_restarts)
+    HVEN_QPT_PUT(phase1_drops)
+    HVEN_QPT_PUT(phase1_breakpoints_passed)
+    HVEN_QPT_PUT(phase1_perturbations)
+    HVEN_QPT_PUT(phase1_restores)
+    HVEN_QPT_PUT(phase1_projection_entries)
+    HVEN_QPT_PUT(phase1_certificates)
+    HVEN_QPT_PUT(phase1_unverified_infeasible)
+    HVEN_QPT_PUT(phase1_drift_after_handoff)
+    HVEN_QPT_PUT(phase1_bland_steps)
     HVEN_QPT_PUT(probe_unverified_restores)
     HVEN_QPT_PUT(ascent_saddle_rides)
     HVEN_QPT_PUT(ascent_refusals)
@@ -246,6 +258,10 @@ int main(int argc, char **argv) {
     } else if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
         opts.converged_refinement = arm == "on" || arm == "cr";
         opts.strict_row_certificate = arm == "on" || arm == "src";
+    } else if (arm == "p1" || arm == "p1on") {
+        opts.feasibility_phase = true;
+        opts.converged_refinement = arm == "p1on";
+        opts.strict_row_certificate = arm == "p1on";
     } else if (arm != "base") {
         std::fprintf(stderr, "qp_trace_replay: unknown arm %s\n", arm.c_str());
         return 2;

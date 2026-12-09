@@ -129,6 +129,10 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     if (op.strict_row_certificate) {
         qpd += " src=1";
     }
+    // qp-phase1's experimental switch, only when set (absent: false).
+    if (op.feasibility_phase) {
+        qpd += " fp=1";
+    }
     o += fmt::format("result status={} minors={} facts={} hkc={} maxiter={}{}\n",
                      static_cast<int>(s.status), static_cast<long>(c.minor_iters),
                      static_cast<long>(c.factorizations), op.hessian_known_convex ? 1 : 0,

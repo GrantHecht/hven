@@ -36,7 +36,7 @@ infinite_bound v
 opts primal_delta dual_mu feas_tol opt_tol max_iter schur_cap schur_cond_max ws_algebra tr_radius independent threads
 overrides tr_radius primal_delta dual_mu [row_accuracy_cap row_accuracy_eq_rows]
 warm W seed S hot H k0_reused K
-result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1] [cr=1] [src=1]
+result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1] [cr=1] [src=1] [fp=1]
 H rows cols nnz        then nnz lines "i j v"
 g n                    then n lines
 Ae rows cols nnz       then nnz lines "i j v"

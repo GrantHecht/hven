@@ -16,6 +16,8 @@
 //                    exchange_band, perturbation)
 //   on     base with walk-degen's converged_refinement and strict_row_certificate both on;
 //          off both off; cr / src only that one of the two on
+//   p1     base with qp-phase1's feasibility_phase on (cr / src off); p1on feasibility_phase,
+//          converged_refinement and strict_row_certificate all on
 //   ipqp   detail::IpqpEngine, default IpqpOptions, the trust region folded into the box
 //   ssn    detail::SsnEngine, default SsnOptions, start x = the dump's seed x (or 0) with zero
 //          multipliers, the dump's overrides
@@ -241,6 +243,22 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("ascent_refusals", static_cast<double>(c.ascent_refusals));
     o.k.emplace_back("farkas_rounding_refusals", static_cast<double>(c.farkas_rounding_refusals));
     o.k.emplace_back("row_accuracy_polish_opens", static_cast<double>(c.row_accuracy_polish_opens));
+    o.k.emplace_back("phase1_entries", static_cast<double>(c.phase1_entries));
+    o.k.emplace_back("phase1_minors", static_cast<double>(c.phase1_minors));
+    o.k.emplace_back("phase1_restarts", static_cast<double>(c.phase1_restarts));
+    o.k.emplace_back("phase1_drops", static_cast<double>(c.phase1_drops));
+    o.k.emplace_back("phase1_breakpoints_passed", static_cast<double>(c.phase1_breakpoints_passed));
+    o.k.emplace_back("phase1_perturbations", static_cast<double>(c.phase1_perturbations));
+    o.k.emplace_back("phase1_restores", static_cast<double>(c.phase1_restores));
+    o.k.emplace_back("phase1_projection_entries", static_cast<double>(c.phase1_projection_entries));
+    o.k.emplace_back("phase1_certificates", static_cast<double>(c.phase1_certificates));
+    o.k.emplace_back("phase1_unverified_infeasible", static_cast<double>(c.phase1_unverified_infeasible));
+    o.k.emplace_back("phase1_drift_after_handoff", static_cast<double>(c.phase1_drift_after_handoff));
+    o.k.emplace_back("phase1_bland_steps", static_cast<double>(c.phase1_bland_steps));
+    o.k.emplace_back("certificate_row_refusals", static_cast<double>(c.certificate_row_refusals));
+    o.k.emplace_back("terminal_farkas_certificates", static_cast<double>(c.terminal_farkas_certificates));
+    o.k.emplace_back("zero_motion_cap_hits", static_cast<double>(c.zero_motion_cap_hits));
+    o.k.emplace_back("symbolic_analyses", static_cast<double>(c.symbolic_analyses));
     o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));
     o.k.emplace_back("terminal_polish_adopted", static_cast<double>(c.terminal_polish_adopted));
     o.k.emplace_back("dep_blocker_terminations", static_cast<double>(c.dep_blocker_terminations));
@@ -380,6 +398,12 @@ int main(int argc, char **argv) {
                 // on both, off neither, cr / src only that one.
                 opts.converged_refinement = arm == "on" || arm == "cr";
                 opts.strict_row_certificate = arm == "on" || arm == "src";
+                o = run_walk(d, opts);
+            } else if (arm == "p1" || arm == "p1on") {
+                // qp-phase1's switch, set explicitly whatever the dump carries.
+                opts.feasibility_phase = true;
+                opts.converged_refinement = arm == "p1on";
+                opts.strict_row_certificate = arm == "p1on";
                 o = run_walk(d, opts);
             } else if (arm == "ipqp") {
                 o = run_ipqp(d, opts);

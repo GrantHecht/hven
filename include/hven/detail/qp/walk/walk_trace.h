@@ -215,6 +215,8 @@ enum class QpWalkAction : int {
     /// read kSuspect, or refused a ride whose add site landed outside the row budget: the pass is
     /// solved again, nothing moved.
     kFootprintRung,
+    /// qp-phase1: a feasibility-phase minor (face entry, step, drop or exit).
+    kPhase1,
 };
 
 /// THE ASCENT GUARD's REGULARIZATION FOOTPRINT branch (4c) on this pass.

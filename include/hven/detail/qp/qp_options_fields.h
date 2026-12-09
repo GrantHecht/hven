@@ -71,6 +71,11 @@
       "Experimental: kOptimal's row contract reads a priced working inequality row on both "     \
       "sides, and a contract still past 1x after the gray returns refuses the certificate. "     \
       "False is the one-sided reading and the gray certificate (the production walk).")                                               \
+    X(feasibility_phase, r_any(),                                                                  \
+      "Experimental: an infeasible start first minimizes the scaled sum of infeasibilities "      \
+      "on the walk's own KKT system (equality rows mandatory, violated rows and bounds "          \
+      "elastic) and hands a feasible point to the walk; infeasibility only on a verified "        \
+      "certificate. False is the production walk (no phase 1).")                                  \
     X(stationarity_witness_reading, r_any(),                                                       \
       "Read the stationarity witness at the walk's kOptimal exit and count the outcome in "        \
       "the witness counters. Non-enforcing: status, point and every other counter are "            \

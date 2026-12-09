@@ -148,6 +148,8 @@ inline QpDump load_qp_dump(const std::string &path) {
                     d.opts.converged_refinement = true;
                 } else if (tok == "src=1") {
                     d.opts.strict_row_certificate = true;
+                } else if (tok == "fp=1") { // qp-phase1's switch (absent: false)
+                    d.opts.feasibility_phase = true;
                 }
             }
             continue;
