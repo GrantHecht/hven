@@ -12650,7 +12650,8 @@ W2T7PlainWalk w2t7_plain_walk(const QpProblem &qp, double dual_mu, QpWorkingSetA
 
 } // namespace
 
-TEST(QpEngineStructuralViolation, T7ACertifiedInfeasibleExitRETURNSTheRefinedPointInBothAlgebras) {
+TEST(QpEngineStructuralViolation,
+     T7AUncertifiableInfeasibleExitRETURNSTheRefinedPointInBothAlgebras) {
     // T6b Z-8, OWED AND NOW PINNED, and the DECLARED BREAK T7 item 11 spends on it: until this
     // task only kSchurBorder refined, so the ELIMINATED oracle came back at 1.111111e-1 while
     // border came back at 2.943550e-4 -- T6b disclosure (c), border out-refining its oracle.
@@ -12662,13 +12663,22 @@ TEST(QpEngineStructuralViolation, T7ACertifiedInfeasibleExitRETURNSTheRefinedPoi
     const W2T7PlainWalk bordered = w2t7_plain_walk(qp, 1.0e-4, QpWorkingSetAlgebra::kSchurBorder);
     const W2T7PlainWalk eliminated = w2t7_plain_walk(qp, 1.0e-4, QpWorkingSetAlgebra::kRefactorize);
 
-    EXPECT_EQ(bordered.status, QpStatus::kInfeasible);
-    EXPECT_EQ(eliminated.status, QpStatus::kInfeasible) << "the VERDICT is still mode-paired";
-    // The verdict is a VERIFIED Farkas certificate (SDL-6), in both algebras. The refined
-    // verdict moves the working set off the pass's factor, so the certificate's null-direction
-    // candidate runs on the local eliminated-factor fallback (verify_terminal_farkas).
-    EXPECT_EQ(bordered.terminal_farkas_certificates, 1);
-    EXPECT_EQ(eliminated.terminal_farkas_certificates, 1);
+    // FARKAS-UNBOUNDED (docs/notes/2026-12-farkas-unbounded.md): this QP IS infeasible, but both
+    // columns are FREE, and the certificate the null-direction search reaches (y_e = -y_i to about
+    // 1e-17) is a Farkas proof only if A'y cancels EXACTLY on them: an exact nonzero coefficient
+    // on a free column makes min w'x = -inf. a = 1e-2 is not a power of two, so whether the
+    // refinement lands on y_e + y_i = 0 exactly is a last-bit matter and differs between builds:
+    // Release x86-64 ends with an exact A'y of -1.11e-18 on each column (kNumericalError, no
+    // certificate); Debug lands on the cancellation (kInfeasible, one certificate). The pin is the
+    // invariant: the verdict is mode-paired, is one of those two (never kOptimal), and is
+    // kInfeasible exactly when a verified certificate was counted. The refined point is what
+    // comes back either way (the assertions below), which is what this test is about.
+    EXPECT_EQ(bordered.status, eliminated.status) << "the VERDICT is still mode-paired";
+    EXPECT_TRUE(bordered.status == QpStatus::kInfeasible ||
+                bordered.status == QpStatus::kNumericalError)
+        << static_cast<int>(bordered.status);
+    EXPECT_EQ(bordered.terminal_farkas_certificates, bordered.status == QpStatus::kInfeasible);
+    EXPECT_EQ(eliminated.terminal_farkas_certificates, eliminated.status == QpStatus::kInfeasible);
     EXPECT_GT(bordered.dep_test_solves, 0);
     EXPECT_GT(eliminated.dep_test_solves, 0);
     EXPECT_EQ(bordered.verdict_refine_steps, 9) << "the loop ran and adopted";

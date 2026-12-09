@@ -36,9 +36,11 @@
 #include <exception>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
+#include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/stationarity_witness.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
@@ -6410,20 +6412,79 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
     // has w'x <= y'b, so the QP is infeasible when min w'x > y'b, and that minimum must be FINITE:
     // w_i > 0 needs l_i finite, w_i < 0 needs u_i finite. A computed interval that contains zero
     // does not prove the exact coefficient zero, and any nonzero exact w_i on an unbounded side
-    // makes the minimum -inf (a feasible QP can be rescued by a large x_i there). So the corners
-    // alone decide: w + e > 0 with l_i infinite, or w - e < 0 with u_i infinite, fails; with both
-    // sides infinite only the exact interval {0} (w = 0 and e = 0) is admissible.
+    // makes the minimum -inf (a feasible QP can be rescued by a large x_i there): an unbounded
+    // needed side is never excused by a rounding bound.
+    //
+    // A column with an unbounded side whose rows touch it (w_abs > 0) has its coefficient
+    // evaluated EXACTLY (ExactSum: error-free products, nonoverlapping expansion), which recovers
+    // an exact cancellation soundly: exact w_i == 0 contributes nothing and carries no error term;
+    // exact w_i > 0 with l_i infinite, or < 0 with u_i infinite, rejects; a nonzero exact w_i on a
+    // finite needed side keeps the interval, clipped to the exact sign's side. When exactness is
+    // refused (non-finite term, product below 2^-960) the strict interval rule decides: reject
+    // unless the interval is exactly {0}.
+    std::vector<Index> exact_cols;
+    for (Index i = 0; i < n; ++i) {
+        if (w_abs(i) > 0.0 && (!(std::abs(qp.lower(i)) < qp.infinite_bound) ||
+                               !(std::abs(qp.upper(i)) < qp.infinite_bound))) {
+            exact_cols.push_back(i);
+        }
+    }
+    std::vector<detail::ExactSign> exact_sign(static_cast<std::size_t>(n),
+                                              detail::ExactSign::kRefused);
+    if (!exact_cols.empty()) {
+        std::vector<Index> slot(static_cast<std::size_t>(n), -1);
+        for (std::size_t k = 0; k < exact_cols.size(); ++k) {
+            slot[static_cast<std::size_t>(exact_cols[k])] = static_cast<Index>(k);
+        }
+        std::vector<detail::ExactSum> sums(exact_cols.size());
+        const auto accumulate = [&](const SpMatRM &a, const Vec &y) {
+            for (Index r = 0; r < a.outerSize(); ++r) {
+                const double yr = y(r);
+                if (yr == 0.0) {
+                    continue;
+                }
+                for (SpMatRM::InnerIterator it(a, r); it; ++it) {
+                    const Index k = slot[static_cast<std::size_t>(it.col())];
+                    if (k >= 0) {
+                        sums[static_cast<std::size_t>(k)].add_product(it.value(), yr);
+                    }
+                }
+            }
+        };
+        if (qp.me() > 0) {
+            accumulate(qp.Ae, y_e);
+        }
+        if (qp.mi() > 0) {
+            accumulate(qp.Ai, y_i);
+        }
+        for (std::size_t k = 0; k < exact_cols.size(); ++k) {
+            exact_sign[static_cast<std::size_t>(exact_cols[k])] = sums[k].sign();
+        }
+    }
     double box_min = 0.0;
     double box_abs = 0.0;
     for (Index i = 0; i < n; ++i) {
-        const double e = gamma * w_abs(i);
         const double lo = qp.lower(i);
         const double up = qp.upper(i);
         const bool lo_inf = !(std::abs(lo) < qp.infinite_bound);
         const bool up_inf = !(std::abs(up) < qp.infinite_bound);
-        const bool needed_inf = w(i) > 0.0 ? lo_inf : (w(i) < 0.0 ? up_inf : (lo_inf || up_inf));
-        if (needed_inf && std::abs(w(i)) <= e) {
-            continue;
+        double e = gamma * w_abs(i);
+        double w_lo = w(i) - e;
+        double w_hi = w(i) + e;
+        const detail::ExactSign xs = exact_sign[static_cast<std::size_t>(i)];
+        if (xs == detail::ExactSign::kZero) {
+            continue; // the exact coefficient is zero: no term, no error term
+        }
+        if (xs == detail::ExactSign::kPositive) {
+            if (lo_inf || !(w_hi > 0.0)) {
+                return false;
+            }
+            w_lo = std::max(w_lo, 0.0);
+        } else if (xs == detail::ExactSign::kNegative) {
+            if (up_inf || !(w_lo < 0.0)) {
+                return false;
+            }
+            w_hi = std::min(w_hi, 0.0);
         }
         const auto corner = [](double wv, double b, bool b_inf, double b_sign) {
             if (wv == 0.0) {
@@ -6434,9 +6495,8 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
             }
             return wv * b;
         };
-        const double t =
-            std::min({corner(w(i) - e, lo, lo_inf, -1.0), corner(w(i) - e, up, up_inf, 1.0),
-                      corner(w(i) + e, lo, lo_inf, -1.0), corner(w(i) + e, up, up_inf, 1.0)});
+        const double t = std::min({corner(w_lo, lo, lo_inf, -1.0), corner(w_lo, up, up_inf, 1.0),
+                                   corner(w_hi, lo, lo_inf, -1.0), corner(w_hi, up, up_inf, 1.0)});
         if (!(t > -kInf)) {
             return false;
         }
