@@ -10896,6 +10896,27 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     const detail::RejectCause reject_cause = verdict == StepVerdict::kReject
                                                  ? st.strategy->last_reject_cause()
                                                  : detail::RejectCause::kNone;
+    // THE ELASTIC STEP'S FUNNEL RESTORATION (SqpAdvancedOptions::elastic_funnel_restoration;
+    // 2026-12 restoration speed). The elastic tier answers a subproblem whose linearization
+    // cannot be met inside the radius; its step minimizes the linearized l1 violation there, and
+    // that minimum does not fall as the radius shrinks. When the funnel refuses the step for
+    // its h-type sufficient decrease (Eq. (12)) and the step's OWN linearized violation already
+    // exceeds kFunnelBeta times the width, no smaller radius can pass the test: the shrink loop
+    // would walk the radius to its floor (HS99EXP: 41 majors from 256 to 1e-10) before the
+    // floor requests restoration. Request it now -- the funnel and filter methods' rule for an
+    // incompatible subproblem (KLV; Fletcher & Leyffer 2002). The rejected trial is the offer.
+    // Main driver only (a phase never services a nested request), and only where the QP
+    // carries every row (a reduced equality basis measures the linearization on fewer rows).
+    if (verdict == StepVerdict::kReject && reject_cause == detail::RejectCause::kFunnelDecrease &&
+        elastic_applied && allow_restoration_ && opts_.advanced.elastic_funnel_restoration) {
+        if (const auto *funnel = dynamic_cast<const FunnelStrategy *>(st.strategy.get())) {
+            const std::optional<double> h_lin = linearized_violation_l1(
+                st.qp, mj.qs.x, seam.me(), seam.mi(), detail::ProblemScaling{});
+            if (h_lin.has_value() && *h_lin > detail::kFunnelBeta * funnel->width()) {
+                verdict = StepVerdict::kRestore;
+            }
+        }
+    }
     // A ZERO-STEP COMMIT HAS NO JUDGEMENT (M7 W2 R2-1 rider R2): a non-finite step
     // rollback of this commit must not retract the funnel move of an EARLIER major.
     if (zero_step && !zero_elastic_exhaustion) {
@@ -11060,6 +11081,46 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // kOptimal); fall through with the ORIGINAL verdict
             // below. qs_soc/ev_soc/x_soc are unused.
             ++st.out.counters.soc_qp_infeasible;
+        }
+    }
+
+    // THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset; 2026-12 restoration speed),
+    // on the restoration phase's sub-driver only: a trial the phase funnel refused for its
+    // CEILING (Eq. (8)) -- the wrapper's own rows left violated by the linearization error of
+    // the rows the step moved -- is judged once more with its slacks set to their closed form
+    // for its x, where those rows hold and the objective is the parent's l1 violation. The
+    // ceiling is an absolute width (kFunnelTauBar = 100 in raw row units, the phase's h0 being
+    // 0 by construction), so without this a phase restoring a violation of 1e4..1e6 is held to
+    // steps whose curved rows move under 100 units (LAKES, HS99EXP, NET3). IPOPT's analogue is
+    // its restoration-within-restoration, which resets p and n to their closed form when the
+    // restoration line search fails (IpRestoRestoPhase.cpp). The reset trial is accepted only
+    // if it lowers the parent violation: an h-type acceptance on the width alone that does not
+    // would trade the one measure the phase exists for against an artificial one. A trial
+    // accepted this way is committed as the ordinary trial (no SOC point is involved).
+    if (verdict == StepVerdict::kReject && reject_cause == detail::RejectCause::kFunnelCeiling &&
+        !mj.soc_applied && is_restoration_sub_driver_ && restoration_wrapper_ != nullptr &&
+        opts_.advanced.restoration_slack_reset && mj.ev_trial.all_finite) {
+        Vec x_reset = mj.x_trial;
+        NlpEval ev_reset = mj.ev_trial;
+        reset_restoration_trial(seam, x_reset, ev_reset, st.out.evaluation_errors);
+        ++st.out.counters.evals_values;
+        if (ev_reset.all_finite) {
+            StepContext reset_ctx = mj.ctx;
+            reset_ctx.f_new = ev_reset.f;
+            reset_ctx.h_new = constraint_violation_l1(ev_reset);
+            const StepVerdict reset_verdict = st.strategy->judge(reset_ctx);
+            const bool lowers = reset_ctx.f_new < reset_ctx.f_old;
+            if (reset_verdict == StepVerdict::kAcceptObjectiveStep ||
+                (reset_verdict == StepVerdict::kAcceptFeasibilityStep && lowers)) {
+                verdict = reset_verdict;
+                mj.x_trial = std::move(x_reset);
+                mj.ev_trial = std::move(ev_reset);
+                mj.ctx = reset_ctx;
+            } else if (reset_verdict == StepVerdict::kAcceptFeasibilityStep) {
+                if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get())) {
+                    funnel->retract_last_judgement();
+                }
+            }
         }
     }
 
@@ -12561,6 +12622,25 @@ SqpResult SqpSolverImpl::take_interrupted_result() {
     }
     interrupted_ready_ = false;
     return std::move(interrupted_result_);
+}
+
+// THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset; 2026-12 restoration speed).
+// The phase's QP moves the slacks along their linearization, so at a trial where a curved row
+// has moved away from its linearization the wrapper's own rows are violated by that error and
+// its objective is the QP's slack sum rather than the parent's violation. Resetting the slacks
+// to their closed form for the trial's x makes the wrapper's rows hold and its objective the
+// parent's l1 violation there, so the phase judges the step by the actual violation reduction
+// against the prediction (as an l1 trust-region method does), not by the linearization error
+// against its own funnel's width. ONE MORE VALUES EVALUATION per measured trial: the second
+// measurement is the model's own, so the judged values are never an arithmetic patch.
+void SqpSolverImpl::reset_restoration_trial(AssemblyEvalSeam &seam, Vec &x, NlpEval &ev,
+                                            EvaluationErrors &log) const {
+    if (!is_restoration_sub_driver_ || restoration_wrapper_ == nullptr ||
+        !opts_.advanced.restoration_slack_reset || !ev.all_finite) {
+        return;
+    }
+    restoration_wrapper_->reset_slacks(x, ev.ce, ev.ci);
+    ev = trial_values(seam, x, log);
 }
 
 } // namespace hven

@@ -447,6 +447,31 @@ double RestorationModel::original_violation_l1(const Vec &y, const Vec &ce, cons
     return h;
 }
 
+void RestorationModel::reset_slacks(Vec &y, const Vec &ce, const Vec &ci) const {
+    if (y.size() != n_ || ce.size() != me_ || ci.size() != mi_) {
+        throw std::invalid_argument(
+            fmt::format("RestorationModel::reset_slacks: sizes (y {}, ce {}, ci {}) are not the "
+                        "wrapper's ({}, {}, {})",
+                        y.size(), ce.size(), ci.size(), n_, me_, mi_));
+    }
+    if (!ce.allFinite() || !ci.allFinite()) {
+        throw std::invalid_argument(
+            "RestorationModel::reset_slacks: a row value is not finite; there are no closed-form "
+            "slacks for a point whose rows are not measured");
+    }
+    // The parent rows read back out of the wrapper's: cE = ce - sigmaE (sp - sm), cI = ci + sigmaI
+    // si (original_violation_l1's identities), then the start point's construction.
+    for (Index k = 0; k < me_; ++k) {
+        const double c = ce(k) - sigma_e_(k) * (y(nx_ + k) - y(nx_ + me_ + k));
+        y(nx_ + k) = std::max(0.0, -c) / sigma_e_(k);      // sp
+        y(nx_ + me_ + k) = std::max(0.0, c) / sigma_e_(k); // sm
+    }
+    for (Index j = 0; j < mi_; ++j) {
+        const double c = ci(j) + sigma_i_(j) * y(nx_ + 2 * me_ + j);
+        y(nx_ + 2 * me_ + j) = std::max(0.0, c) / sigma_i_(j); // si
+    }
+}
+
 const Vec &RestorationModel::slack_scale_e() const { return sigma_e_; }
 
 const Vec &RestorationModel::slack_scale_i() const { return sigma_i_; }

@@ -367,6 +367,27 @@ struct SqpAdvancedOptions {
     /// reconciles them.
     bool elastic_last_optimal_rung = false;
 
+    /// The restoration phase's slack reset (2026-12 restoration speed). True: a trial of the
+    /// restoration sub-solve that the phase funnel refuses for its ceiling (Eq. (8): the wrapper's
+    /// own rows left violated by the linearization error of the rows the step moved) is judged once
+    /// more with its slack block set to the closed form for its x
+    /// (`RestorationModel::reset_slacks`), where those rows hold and the phase objective is the
+    /// parent's l1 violation; it is taken only if that violation falls. The ceiling is an absolute
+    /// width, so without the reset a phase restoring a violation of 1e4..1e6 is held to steps whose
+    /// curved rows move under ~100 units. One more values evaluation per such trial. False (the
+    /// default, pending a ruling on the data in docs/notes/2026-12-restoration-speed.md section 5):
+    /// the refusal stands.
+    bool restoration_slack_reset = false;
+
+    /// The elastic step's funnel restoration (2026-12 restoration speed). True: an elastic-tier
+    /// step rejected by the funnel's h-type sufficient decrease (Eq. (12)) whose OWN linearized
+    /// violation already exceeds `kFunnelBeta` times the funnel width requests restoration at
+    /// once, instead of shrinking the radius: the elastic l1 model's attainable violation does not
+    /// fall as the radius shrinks, so no smaller radius can satisfy the test (the funnel and
+    /// filter methods enter restoration on an incompatible subproblem; KLV, Fletcher & Leyffer).
+    /// False: the rejection shrinks the radius toward the floor as any other.
+    bool elastic_funnel_restoration = true;
+
     /// The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1 (RF-1).
     /// At k > 0 the restoration phase also resumes at a point with
     /// `h_r <= k * restoration_h_in` and its box held, when the sub-solve certified

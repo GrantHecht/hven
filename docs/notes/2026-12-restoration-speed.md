@@ -1,0 +1,232 @@
+# Restoration that is too slow or stalls, and the elastic weight (resto-slow, 2026-12)
+
+Branch `resto-slow` from m8 b830743c1. Follows `2026-12-restoration-invariant.md` (resto-mono),
+which left three restoration failure classes as "a design, not a local fix": the phase too slow
+for the budget (37 cells: HS99EXP 22, NET1 13, LAKES 1, NET3 1), the phase stall window (26:
+LAKES 20, HS99EXP 6) and the phase walking to a non-finite point (16: S365). Counters and
+statuses only; nothing here quotes a timing. Data: `$HVB_DATA/tmp/resto-slow/` (README there).
+
+## 1. The classes on m8 b830743c1
+
+The 79 cells of the three classes (taken from the resto-mono per-cell mechanism classification of
+`remeasure-diag`, the TRAIN-238 starts, the two `caller_step_limit` corpora and NLP-46) re-run on
+m8 b830743c1 (`resto-followup`'s binary), co-run: one process per physical core of one box lane,
+`MKL_NUM_THREADS=1`, 600 s per cell. **All 79 still fail**, with the same statuses as at
+cc6717b33.
+
+**An independent oracle.** IPOPT 3.14 (cyipopt 1.7, exact Hessian, `tol` 1e-8, dense CUTEst
+derivatives through the C interface; `tools/ipopt_cutest.py`, finite-difference checked) on the
+same problems, as stated and with the objective replaced by 0 (the pure feasibility problem):
+
+| problem | IPOPT, the NLP | IPOPT, feasibility only |
+|---|---|---|
+| HS99EXP | optimal, 19 iterations, f = -1.26000625e12 | feasible, 7 |
+| NET1 | optimal, 43 | feasible, 28 |
+| LAKES | optimal, 14, f = 350525.1 | feasible, 16 |
+| NET3 | optimal, 192 | feasible, 64 |
+| S365 | restoration failed | restoration failed |
+
+So HS99EXP, NET1, NET3 and **LAKES are feasible** -- LAKES's SIF comment "Probably infeasible" is
+wrong, and its 20 stall-window exits are not honest stops at an infeasible stationary point. S365
+is the exception (section 2.4).
+
+## 2. Mechanisms, on fresh traces
+
+### 2.1 The main loop spends ~40 majors shrinking the radius before restoration
+
+HS99EXP (TRAIN, `default`): the start violates the rows by h = 1.44e6 (l1). Every QP is
+incompatible within the radius, so every major is the elastic tier's. **The elastic weight is not
+small**: the ladder is at rho = 1e8 (its maximum) on every one of the 50 main majors of every
+default-config HS99EXP cell, and of the NET1 caller-step-limit cells (trace `ladder.rho`). The
+elastic step does minimize the linearized violation inside the radius -- it simply cannot reduce it
+by more than about the radius (the violation sits in rows whose closing variables must move by
+~1e5). The funnel's h-type test (Eq. (12)) wants `h_new <= 0.99 * width`; once the width has
+caught up with h (eight h-steps), a 1% reduction (~1e4) is out of reach at R = 256, the step is
+refused (`reject_h_funnel`), the radius halves -- and halving can only make the attainable
+reduction smaller. 41 refusals take the radius from 256 to 1e-10, where the floor requests
+restoration. The same pattern costs 37-42 majors on every LAKES, NET1 (`caller_step_limit` 0.1)
+and HS99EXP cell and 17-22 on every S365 cell (`reject_h_funnel` counts, all target cells).
+
+The resto-mono inference "the main loop's elastic weight is too small for the scale" is refuted.
+
+### 2.2 The phase is limited by an absolute ceiling on the linearization error
+
+In the phase, h is the WRAPPER's row violation `|c(x) + sigma (s+ - s-)|`, which at the start
+point is 0 by construction and afterwards is exactly the linearization error of the rows the step
+moved (the QP moves the slacks along the linearization). The phase funnel is seeded from that h0
+~ 0, so its width is the absolute floor `kFunnelTauBar` = 100 (raw row units), and the width only
+shrinks after that. Every phase rejection on the uncapped target cells is `reject_funnel_ceiling`
+(HS99EXP 61, LAKES 24, NET3 14 per cell): a trial whose curved rows move 100 units away from their
+linearization is refused, whatever the violation being restored (1e4 on LAKES, 1e6 on HS99EXP).
+The radius then oscillates between the largest radius whose error stays under the width and twice
+that (LAKES: 2-4-8; HS99EXP sqp-qn: 16384-32768), and the phase gains about the radius per two
+majors. On LAKES that is ~4% of h per stall window, so the window cuts the phase: **"stall" there
+measures a slow phase, not a stationary one** (the window asks for 10% over its factorizations).
+
+IPOPT's restoration also carries p and n as NLP variables, but its restoration filter's
+theta_max is `resto.theta_max_fact` = 1e8 times max(1, theta) (`IpRestoMinC_1Nrm.cpp`) -- no
+absolute ceiling of the kind that binds here.
+
+### 2.3 The regularized curvature caps the step at O(1) far from feasibility
+
+After a failed phase QP (the `kModelThenRegularized` switch), the phase runs on
+B = mu D^2 with mu = min(1, h). NET1 (`caller_step_limit` 1, x1): h = 1.5e3, the phase step is
+interior to its radius (64) at length 1.467 every major and the violation falls by 1.467 per major
+(actual reduction twice the predicted: the true l1 has no curvature along the step). The rule is
+cited as Levenberg-Marquardt's mu ~ ||c|| (Yamashita-Fukushima 2001, Fan-Yuan 2005), but those
+rates are for the least-squares objective, whose gradient J^T c shrinks with ||c||; the l1
+objective's gradient is O(1) whatever h is, so at mu = 1 the step is O(1/d^2) however far the
+point is from feasibility. 16 of the 79 cells switch.
+
+### 2.4 S365's non-finite point is the problem's
+
+S365's elements PX and QX are `ROOT + Y^2` with ROOT = sqrt(X^2) = |X| and gradient X / ROOT,
+which is 0/0 at X = 0. The phase drives x2 (and x3) to exactly 0 -- the l1 violation decreases
+toward that face -- where the values are finite and the Jacobian is NaN (checked through the CUTEst
+interface: a non-finite Jacobian at x2 = 0 and at x2 = 1e-300). hven's existing non-finite step
+rollback (M7 W2 R2-1) does what IPOPT and Uno do on an evaluation error -- reject, shrink, retry
+(62 rollbacks on TRAIN sqp-qn x1) -- until the radius floor. IPOPT itself ends "restoration
+failed" on S365 from the same start. The derivative is undefined where the violation's minimum
+lies (S365MOD exists to remove the kink); the exit is honest, and nothing here changes it.
+
+## 3. Prior art
+
+(Papers and documentation; IPOPT 3.14.19 source (EPL) and Uno at aca3551 (MIT) read, nothing
+copied; SNOPT's user guide only.)
+
+- **IPOPT** (Waechter & Biegler 2006, Sec. 3.3). Restoration minimizes
+  `rho sum(p + n) + zeta/2 ||D_R (x - x_R)||^2`, rho = `resto_penalty_parameter` = 1e3,
+  zeta = sqrt(mu), D_R = diag(1/max(1, |x_R,i|)) (`IpRestoIpoptNLP.cpp`). p and n are initialized
+  in closed form for x (`IpRestoIterateInitializer.cpp`; n = a + sqrt(a^2 + b), the mu-smoothed
+  max(0, -c)), and are reset to that closed form for the current x only by the
+  restoration-within-restoration (`IpRestoRestoPhase.cpp`), when the phase's own line search fails.
+  The restoration filter's theta_max is 1e8 max(1, theta_ref). Exit: acceptable to the original
+  filter and theta <= max(kappa_resto theta_entry, ...), kappa = 0.9. **Infeasibility is in raw row
+  units** (no row scaling of theta beyond the NLP's own gradient-based scaling). **Fast
+  convergence** comes from Newton steps on the barrier restoration problem (no trust region).
+  **Evaluation errors**: `Eval_Error` in the line search cuts alpha by `alpha_red_factor` = 0.5 and
+  skips the SOC; restoration uses the same line search.
+- **filterSQP** (Fletcher & Leyffer 2002; Fletcher, Gould, Leyffer, Toint, Waechter 2002; KLV
+  arXiv 2409.09208 Sec. 2.3): restoration minimizes the l1 violation `||c(x)||_1` with a trust-region
+  SLP/SQP whose subproblem carries the elastic variables u, v (`c + A d - u + v = 0`); the elastic
+  variables live in the subproblem only, so the restoration merit is the true violation at x.
+- **SNOPT** (Gill, Murray & Saunders 2005; SNOPT 7 guide): elastic mode on an infeasible QP or
+  QP multipliers above `sigma_k * omega`, with gamma = sigma_k * omega, sigma_k = 1 + ||g(x_k)||_inf,
+  `Elastic weight` omega = 1e4; gamma times 10 at an elastic optimum with nonzero v, w; at the
+  maximum, locally infeasible. The elastic variables are QP-level; the merit is the true violation.
+- **Uno** (Vanaret & Leyffer, arXiv 2406.13454; `l1RelaxedProblem`, `TrustRegionStrategy`): the
+  elastic variables are NLP-level (set at the switch to restoration: IPOPT's closed form under the
+  IPM, 0 under the active-set preset), but acceptance reads the true constraint violation of x
+  (`set_infeasibility_measure` is not overridden). An evaluation error shrinks the trust radius.
+- **Penalty SQP with steering.** Byrd, Lopez-Calva & Nocedal (Math. Program. 133, 2012): the
+  slacks live in the QP only, the merit is `f + pi v(x)`, pi steered so the step attains a fraction
+  epsilon_1 of the best linearized infeasibility reduction (their (2.12)-(2.13)). Byrd, Curtis &
+  Nocedal (SIOPT 20, 2010) and Burke, Curtis & Wang (SIOPT 24, 2014, SQuID): a pure feasibility
+  QP beside the penalty QP, the combination required to attain beta of the feasibility QP's
+  linearized reduction (BCW (3.10)), and the penalty driven to O(R_inf^2) near an infeasible
+  stationary point (3.13) for quadratic local convergence to it (Thm 4.25).
+- **Knitro** documents a feasibility mode (`bar_feasible`, `bar_switchrule`) and states that
+  feasibility error is always measured in the original, unscaled values; nothing on scaling it.
+- **Levenberg-Marquardt** for c(x) = 0 (Yamashita & Fukushima 2001; Fan & Yuan 2005): mu_k =
+  ||c||^2 or ||c||^delta for the objective 1/2 ||c||^2, whose gradient is O(||c||); globalized LM
+  adapts a multiplier of that mu by the actual/predicted ratio (Fan 2006), i.e. a trust region.
+
+**Answers to the brief's questions.** *Scaling of the infeasibility measure*: every solver above
+measures it in the model's own row units (IPOPT after its NLP scaling, Knitro explicitly
+unscaled); none rescales rows inside restoration. *The elastic weight*: SNOPT scales it by
+1 + ||g|| and raises it tenfold; steering methods (BLCN, BCN, BCW) raise it until the step attains
+a fraction of the best linearized infeasibility reduction. hven's ladder already climbs to 1e8 and
+its step attains the best linearized reduction inside the radius (2.1), so steering would not
+change these cells. *Fast convergence to feasibility*: Newton steps without a radius (IPOPT), or a
+trust-region method whose merit is the true violation so the radius can grow (filterSQP, Uno,
+SL1QP). *Evaluation failures*: reject and shrink (IPOPT, Uno), as hven's rollback already does.
+
+## 4. Design, what shipped, and what awaits a ruling
+
+**Shipped, default on: the elastic step's funnel restoration** (`elastic_funnel_restoration`).
+An elastic-tier step refused by Eq. (12) whose own linearized violation already exceeds
+`kFunnelBeta * width` requests restoration at once, the refused trial as the offer: the elastic
+l1 model's attainable violation does not fall as the radius shrinks, so the shrink loop of 2.1
+cannot end in an acceptance -- the funnel and filter methods' rule for an incompatible subproblem
+(KLV; Fletcher & Leyffer 2002). Main driver only (a phase never services a nested request); not on
+a reduced equality basis (its QP measures fewer rows than the funnel's h).
+
+**Implemented, default OFF, for a ruling: the slack reset** (`restoration_slack_reset`,
+`RestorationModel::reset_slacks`). A phase trial refused by the phase funnel's ceiling is judged
+once more with its slacks set to their closed form for its x (IPOPT's restoration-within-
+restoration is the analogue) and taken if the parent violation falls. It attacks mechanism 2.2
+directly, and on the class cells it moves violations by orders of magnitude (5.2), but on TRAIN
+it is not yet neutral (5.3), so it ships off.
+
+**Measured and dropped: mu = min(h, 1/h)** in the regularized curvature (2.3). It turned NET1
+(`caller_step_limit` 1, x1) into a solve in 14 majors, and lost NET3 three times (default,
+sqp-ipm, sqp-ssn: optimal in 13 -> a stall-window exit at major 1; the regularized phase at
+mu ~ 6e-6 is an SLP that the stall window cuts) and CRESC100 (default, optimal -> numerical_error
+at major 1). The far-field rule needs the adaptive multiplier of globalized LM (Fan 2006), i.e.
+state across phase majors; that is the design below, not a constant.
+
+Not changed: the elastic ladder (its weight is at its maximum on these cells, 2.1: a steering rule
+would not change them), the non-finite rollback (S365, 2.4), the stall window (it measures
+progress; it cuts LAKES because the phase crawls, 2.2).
+
+**The design left for a ruling (larger than local).** What the class cells need is a
+restoration phase whose step is Newton-like far from feasibility and whose acceptance reads the
+true violation: (i) the slack reset made unconditional in the phase, with (ii) a second-order
+correction or a nonmonotone/watchdog acceptance for the l1 merit's Maratos effect near
+feasibility (the always-reset variant crawled at R ~ 1e-3 on BRITGAS, HS101 and DEMBO7 at
+h ~ 1e-3: ratio < 0.75 at every accepted step, so the radius never grew -- the classic SL1QP
+Maratos behaviour, which the slack formulation's funnel had been hiding), (iii) a convex
+regularized model with an adaptive LM multiplier mu_k = lambda_k h_k updated by the
+actual/predicted ratio, and (iv) a third curvature-switch trigger on a solved phase step with a
+negative predicted decrease (a nonconvex phase QP's local answer: HS99EXP, every trial at twice the
+accepted radius). Each of (i)-(iv) was prototyped here; their interaction on TRAIN (5.3) is what
+needs the next round.
+
+## 5. Evidence
+
+Co-run per CLAUDE.md section 7: one process pinned per physical core of one box lane,
+`MKL_NUM_THREADS=1`, 600 s per cell, the lane's 300-iteration budget; counters and statuses only.
+Base: origin/m8 5aded0a55 (the row-accuracy `train-off` leg's binary, hven 7e4ad8717, whose
+`src/`, `include/` and `cmake/` are identical to 5aded0a55's, verified by `git diff --stat`).
+Branch library: resto-slow head (merge of 5aded0a55). Data: `$HVB_DATA/tmp/resto-slow/`.
+
+### 5.1 The class cells (79), base -> shipped
+
+Solved 0 -> 6, no cell lost: HS99EXP TRAIN `default` m0 and x1..x5, stalled -> optimal in
+106-110 majors at f = -1.26000625e12 (IPOPT's optimum), feasibility 1e-9. The other 73 keep their
+status; S365 x1/x2/x4 (sqp-qn) end numerical_error at 59 instead of 80 majors (same h).
+
+### 5.2 The slack reset (off by default), class cells
+
+With the reset on top (reset + funnel restoration, 'fix5'): the same 6 solves, and LAKES phases
+reach h = 5.8e3..8.9e3 instead of 9.9e3 (six of them then end numerical_error instead of stalled,
+same major count); the always-reset prototype brought HS99EXP sqp-qn phases from 1.4e6 to 1e-10 in
+74 phase majors (the main loop then stopped on a walk QP failure, outside this scope) and NET3
+NLP-46 x1 from 3.4 to 2.8e-3.
+
+### 5.3 TRAIN 547 vs base
+
+Shipped (funnel restoration only): 528 cells bit-identical, 19 status/iteration movers, solved
+484 -> 487, **no solved cell lost**, no other column changed. Movers: HS99EXP default, sqp-ipm,
+sqp-ssn stalled -> optimal (50 -> 106-110); iteration cuts on solves with the same objective --
+HS74 and HS75 (all four configs, ~50 -> ~28), BT7 default 97 -> 72, NET1 sqp-qn 48 -> 21, HS101
+sqp-qn 270 -> 251; BURKEHAN (all four) certified infeasible in 28-31 majors instead of 43-60; one
+rise, HS91 sqp-qn 141 -> 209 (optimal, same objective). Every mover re-run alone reproduces the
+co-run row (see the data dir, `alone6/`).
+
+Slack reset on (fix5, mover cells of the earlier always-reset run): won CRESC100 sqp-ipm and
+sqp-ssn (max_iter -> optimal) beside the HS99EXP three, lost NET3 default, sqp-ipm, sqp-ssn
+(optimal in 13 -> max_iter at major 4: the second restoration entry, at h = 1.7e-4, ran the whole
+budget). The always-reset variant lost BRITGAS x3, DEMBO7 x2, HS101 x3, SAWPATH, MSS1 and CRESC4
+sqp-ipm (the Maratos crawl of section 4).
+
+### 5.4 Tests
+
+`tests/sqp/test_restoration_speed.cpp`: the closed form and refusals of `reset_slacks`; a far
+linear row beside a curved one (HS99EXP's structure in two variables), solved by the shipped
+defaults in 6 majors against 27 with the funnel restoration off. Failing first: the file does not
+compile against 5aded0a55 (no lever, no `reset_slacks`). Declared pin moves: two trace-message
+fixtures and six restoration-seed/proximity fixtures whose subject is the elastic-exhaustion route
+now set `elastic_funnel_restoration = false`; the SQP human-trace goldens are regenerated (the
+restoration fixture reaches the same certified local infeasibility at major 32 instead of 44; the
+elastic fixture likewise); the options dump and reference gain the two levers.

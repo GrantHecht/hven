@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **SQP: an elastic step that cannot pass the funnel requests restoration at once.** Before: an
+  elastic-tier step refused by the funnel's h-type sufficient decrease shrank the radius, and since
+  the elastic step's attainable linearized violation does not fall as the radius shrinks, the
+  shrink loop ran to the radius floor before restoration (HS99EXP: 41 majors). After: when the
+  step's own linearized violation already exceeds `kFunnelBeta` times the funnel width,
+  restoration is requested immediately (`SqpAdvancedOptions::elastic_funnel_restoration`, default
+  on). TRAIN: HS99EXP solved in three configs, HS74/HS75/NET1/BT7 and BURKEHAN's certificate in
+  fewer majors, no solved cell lost. New, default off: `SqpAdvancedOptions::restoration_slack_reset`
+  (a restoration trial refused by the phase funnel's ceiling is judged again with its slacks at
+  their closed form; `RestorationModel::reset_slacks`), pending a ruling. See
+  `docs/notes/2026-12-restoration-speed.md`.
+
 - **SQP + QP walk: the row-accuracy cap (inexact-SQP condition for the exact-step QP options).**
   Under the EXPERIMENTAL `QpOptions::converged_refinement` (default off; nothing changes with it off:
   547 of 547 TRAIN cells bit-identical to m8, and an uncapped QP dump is byte-identical to the old

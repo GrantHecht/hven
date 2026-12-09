@@ -235,6 +235,20 @@ class RestorationModel final : public NlpModel {
     /// (RF-1 ruling B2). NaN in, NaN out.
     /// @throws std::invalid_argument if a size is not the wrapper's.
     double original_violation_l1(const Vec &y, const Vec &ce, const Vec &ci) const;
+    /// THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset). Rewrites the slack block
+    /// of the augmented point @p y in place to the closed-form values for its original variables:
+    /// each row's whole violation in the one slack that absorbs it, in that slack's units --
+    /// exactly the construction of the start point. @p ce and @p ci are the WRAPPER's own row
+    /// values at @p y (no model call is made: the parent rows are read back out as in
+    /// `original_violation_l1`). At the result the wrapper's equality rows are zero and its
+    /// inequality rows non-positive up to rounding, and `eval_f` is h(x) at zeta = 0; for fixed
+    /// x these are the smallest slacks that satisfy the rows. The x-block is not touched.
+    /// Prior art: IPOPT's restoration-within-restoration sets p and n to their closed form for
+    /// the current x (IpRestoRestoPhase.cpp); filterSQP, SNOPT's elastic mode and penalty SQP
+    /// keep the elastic variables in the subproblem, so the merit is the true violation.
+    /// @throws std::invalid_argument if a size is not the wrapper's or a row value is not
+    /// finite (the slacks would be meaningless).
+    void reset_slacks(Vec &y, const Vec &ce, const Vec &ci) const;
     const Vec &slack_scale_e() const;
     const Vec &slack_scale_i() const;
 

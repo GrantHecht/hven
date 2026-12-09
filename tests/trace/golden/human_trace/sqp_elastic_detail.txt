@@ -217,121 +217,21 @@ tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 100
       . qp.mode walk optimal at elastic_rung, 2 iterations
       . qp.mode walk optimal at elastic_rung, 2 iterations
       . qp.mode walk optimal at elastic_rung, 2 iterations
-   29 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 1.56e-02 1.56e-02 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   30 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 7.81e-03 7.81e-03 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   31 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 3.91e-03 3.91e-03 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   32 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 1.95e-03 1.95e-03 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   33 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 9.77e-04 9.77e-04 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   34 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 4.88e-04 4.88e-04 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   35 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 2.44e-04 2.44e-04 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   36 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 1.22e-04 1.22e-04 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   37 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 6.10e-05 6.10e-05 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   38 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 3.05e-05 3.05e-05 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-   39 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 1.53e-05 1.53e-05 1.00e+00     2    0 J b
-      . qp.mode walk escaped at dispatch, 3 iterations
-      . qp.mode walk optimal at elastic_rung, 6 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      . qp.mode walk optimal at elastic_rung, 2 iterations
-      ! elastic ladder exhausted after 6 rungs (entered: verified infeasible in trust region; main QP: infeasible; last rung: optimal at rho 1e+08; closed no, reduced no, promises_f no; slack_l1 1.0e+00)
-      - restoration entered at iter 40: h 1.0e+00
+      - restoration entered at iter 29: h 1.0e+00
       . qp.mode walk optimal at dispatch, 4 iterations
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
-    0 R  1.0007857e+00 1.00e+00 0.00e+00 0.00e+00 1.00e-01 1.00e-01 0.00e+00     4    1 F b
+    0 R  1.0000594e+00 1.00e+00 0.00e+00 0.00e+00 1.00e-01 1.00e-01 0.00e+00     4    1 F b
       . qp.mode walk optimal at dispatch, 2 iterations
-    1 R  9.9301149e-01 1.69e-01 2.00e-02 0.00e+00 8.45e-02 2.00e-01 2.00e-02     2    1 H
+    1 R  9.9850406e-01 2.00e-01 2.00e-02 0.00e+00 9.99e-02 2.00e-01 2.00e-02     2    1 H
       . qp.mode walk optimal at dispatch, 2 iterations
-    2 R  9.8698851e-01 0.00e+00 1.30e-02 0.00e+00 1.30e-02 2.00e-01 1.30e-02     2    1 H
+    2 R  9.8149594e-01 2.78e-17 1.85e-02 0.00e+00 1.85e-02 2.00e-01 1.85e-02     2    1 H
     3 R  1.0000000e+00 0.00e+00 0.00e+00 0.00e+00        - 2.00e-01 0.00e+00     -    - -
       - restoration second-order check: passed (h 1.000e+00; cone 2)
-      ! restoration exited at iter 40: locally_infeasible, h 1.0e+00, threshold 1.0e-06
+      ! restoration exited at iter 29: locally_infeasible, h 1.0e+00, threshold 1.0e-06
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
-   40 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00        - 7.63e-06 1.00e+00     2    0 Q dn
+   29 E  7.7766854e-03 1.00e+00 1.00e+00 0.00e+00 1.56e-02 1.56e-02 1.00e+00     2    0 Q bd
 exit        Infeasible (none) -- locally infeasible (certified: restoration reached a stationary point of the infeasibility measure, and it passed the second-order check)
-iterations  41 · restoration entries 1 · factorizations 78
+iterations  30 · restoration entries 1 · factorizations 56
 objective   0.00000000e+00
 diagnostics stationarity 1.0e+00 · feasibility 1.0e+00 · complementarity 0.0e+00   (declared)
-counters    soc 0 · elastic 33 · qp minors 693 · start level cold · scaling off
+counters    soc 0 · elastic 22 · qp minors 462 · start level cold · scaling off
