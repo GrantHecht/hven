@@ -2,26 +2,29 @@
 
 ## Unreleased
 
-- **QP walk: the retained-analysis cap is 32, not 8** (`detail::kRetainedAnalyses`). On the
+- **QP walk: the retained-analysis list adapts from 8 up to 32 entries** (`detail::kRetainedAnalysesFloor`
+  = 8, `detail::kRetainedAnalyses` = 32, `KktFactor::retained_capacity` / `evicted`). On the
   bound-elimination path a KKT matrix's sparsity pattern is set by the walk's FREE SET, so one
   bound pin entering or leaving moves it and the walk pays a backend symbolic analysis unless the
   pattern is still in the per-factor LRU of analyzed sessions. A walk crawling a degenerate face
   revisits a few hundred free sets thousands of times, and 8 was too few to catch that: ACOPP118
   default paid 16,214 backend symbolic analyses for 33,922 QP minors, 38% of its serial run time in
-  Pardiso's reordering phase. At 32 it pays 4,162, and 42.1 s becomes 28.7 s serial (1.47x); the
-  offline ceiling for that cell is 2,322 (its distinct-pattern count), and 64 buys only 2 s more for
-  twice the memory. **Numerics are untouched**: a hit refactorizes into a symbolic analysis of the
-  identical pattern, confirmed index array by index array, so the trajectory cannot depend on the
-  cap -- 547 of 547 TRAIN cells and all 13 timing cells are row-identical to m8 outside
-  `backend_symbolic_analyses`, `backend_symbolic_repeats` and `symbolic_analysis_reuses`. **The
-  price is peak memory**, since every retained entry holds a live backend session: measured peak RSS
-  8 -> 32 rises 52 -> 121 MB on ACOPR118 default and 223 -> 272 MB on BIGBANK default, and nothing
-  bounds it absolutely (bounding retained MEMORY rather than retained count needs
-  `linear::SymmetricFactor` to report its backend memory; registered). No `iparm` change; the
-  Accelerate path is unchanged. The diagnosis behind it -- why a numeric factorization and a symbolic
-  analysis per minor, why the Schur-border path is off on these solves (the pin-count cap latch and
-  the standstill retreat), the prior art and the three design options NOT taken -- is
-  `docs/notes/2026-12-qp-linear-algebra-cost.md`.
+  Pardiso's reordering phase. The list now starts at 8 and grows by one, up to 32, on each miss
+  whose pattern was recently evicted (an ARC-style ghost list of hashes, reset with the list at each
+  QP-solve exit). ACOPP118 default then pays 4,221 analyses (a flat 32: 4,162, measured 1.46x
+  faster serial; the adaptive arm was not re-timed). A
+  flat 32 (this branch's first version) cost real memory where it bought nothing -- peak RSS MSS2
+  sqp-ipm 659 -> 959 MB, BIGBANK sqp-qn 341 -> 434 MB, ACOPR118 default 53 -> 123 MB -- and a
+  budget on K's size was measured not to fix it (a session's memory is mostly fixed overhead);
+  adaptive, all four are back at their cap-8 footprint. **Numerics are untouched**: a hit
+  refactorizes into a symbolic analysis of the identical pattern, confirmed index array by index
+  array, so the trajectory cannot depend on the list's size; the TRAIN 547 sweep is row-identical
+  to m8 outside `backend_symbolic_analyses`, `backend_symbolic_repeats` and
+  `symbolic_analysis_reuses`. No `iparm` change; the Accelerate path is unchanged. The diagnosis
+  (why a numeric factorization and a symbolic analysis per minor, why the Schur-border path is off
+  on these solves) and a prototyped, measured and NOT landed fixed-pattern eliminated KKT (exact in
+  exact arithmetic, but not on Pardiso under the walk's 1e-8 regularization, because the pivot
+  order matters; mixed cost) are in `docs/notes/2026-12-qp-linear-algebra-cost.md`.
 - **SQP + QP walk: the row-accuracy cap (inexact-SQP condition for the exact-step QP options).**
   Under the EXPERIMENTAL `QpOptions::converged_refinement` (default off; nothing changes with it off:
   547 of 547 TRAIN cells bit-identical to m8, and an uncapped QP dump is byte-identical to the old

@@ -126,15 +126,14 @@ enum class PlatformRetake : std::uint8_t {
 /// is recorded on the open AnalysisReuseTally scopes (QpCounters /
 /// SqpCounters::symbolic_analysis_reuses).
 /// THE CAP, and the one thing it trades (M8 QP-LA). It was 8 through M8's measurement
-/// rounds; it is 32 because a bound-eliminated K's pattern is set by the walk's FREE
-/// SET, so one bound pin entering or leaving moves it, and a walk that crawls over a
-/// degenerate face revisits a few hundred free sets thousands of times. Measured on
-/// the 13 cells of docs/notes/2026-12-qp-linear-algebra-cost.md: ACOPP118 default pays
-/// 16,214 backend symbolic analyses at 8 and 4,162 at 32 (42.1 s -> 28.7 s serial), and
-/// no other cell's count or wall moves by more than 1%. An offline LRU replay of that
-/// cell's own analysis-request stream puts the ceiling at 2,322 distinct patterns:
-/// a cap of 64 reaches 2,367 analyses and 26.7 s, which is 2 s more for twice the
-/// memory below, so 32 is where this stops.
+/// rounds; it grows up to 32 (adaptively, below) because a bound-eliminated K's pattern is set by
+/// the walk's FREE SET, so one bound pin entering or leaving moves it, and a walk that crawls over
+/// a degenerate face revisits a few hundred free sets thousands of times. Measured on the 13 cells
+/// of docs/notes/2026-12-qp-linear-algebra-cost.md: ACOPP118 default pays 16,214 backend symbolic
+/// analyses at 8, 4,162 at a flat 32 (42.1 s -> 28.7 s serial) and 4,221 adaptive, and no other
+/// cell's count or wall moves by more than 1%. An offline LRU replay of that cell's own
+/// analysis-request stream puts the ceiling at 2,322 distinct patterns: a cap of 64 reaches 2,367
+/// analyses and 26.7 s, which is 2 s more for twice the memory below, so 32 is where this stops.
 ///
 /// WHAT IT COSTS is peak memory: every retained entry holds a live backend session, so
 /// the QP factor's footprint scales with the number retained. Measured peak RSS of the

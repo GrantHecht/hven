@@ -1,7 +1,9 @@
 # The QP walk's linear-algebra cost: why it refactorizes and re-analyses on nearly every minor
 
-Date 2026-12-07. Branch `qp-la-cost`, from `m8` 5aded0a55. Diagnosis plus one landed
-change (`kRetainedAnalyses` 8 -> 32).
+Date 2026-12-07, extended 2026-12-09. Branch `qp-la-cost`, from `m8` 5aded0a55. Diagnosis
+plus one landed change: the retained-analysis list grows from 8 up to 32 entries, ADAPTIVELY
+(section 8.1; the flat 32 of 2026-12-07 cost memory where it bought nothing). Option (b) was
+worked out, prototyped and measured (section 10); the recommendation is section 11.
 
 Counters are the currency; wall-clock is informational and, where quoted, is serial and
 single-threaded under one `box-lane --exclusive` hold per cell (CLAUDE.md section 7).
@@ -443,15 +445,252 @@ need. Raw rows and the comparison script: `$HVB_DATA/tmp/qp-la-cost/sweep/{base,
 **Debug 4584/4584 passed** (1227 s), each under its own `box-lane` hold. Debug keeps
 Eigen's runtime asserts live, which is why both were run.
 
+### 8.1 The adaptive capacity (2026-12-09), replacing the flat 32
+
+**Why.** Peak RSS of the whole bench process, flat 32 against 8, measured on the four
+heaviest TRAIN-class cells (BIGBANK is the largest TRAIN problem, n = 2,230): MSS2 sqp-ipm
+659 -> 959 MB, BIGBANK sqp-qn 341 -> 434 MB, ACOPR118 default 53 -> 123 MB, BIGBANK default
+229 -> 279 MB -- and none of the four gains anything from the extra entries. That is
+material. Making the cap a function of K's size was tried first (a floor of 8, then extra
+entries only while the retained patterns' stored entries sum to at most 2^17) and
+**measured not to work**: BIGBANK default 273 MB and ACOPR118 123 MB, unchanged. A retained
+session's memory is mostly fixed overhead (about 2-3 MB at ~3,400 stored entries, 12 MB on
+MSS2), and ACOPP118 (needs the entries) and ACOPR118 (does not) have K's of the same size.
+What separates them is REUSE.
+
+**What.** The list's capacity starts at `kRetainedAnalysesFloor` = 8 (the M8 behaviour)
+and grows by one, up to `kRetainedAnalyses` = 32, on each miss whose pattern was recently
+EVICTED -- a hit a larger list would have had (an ARC-style ghost list: Megiddo & Modha,
+*ARC: A Self-Tuning, Low Overhead Replacement Cache*, FAST 2003). `KktFactor::evicted`
+keeps the hashes of the last 32 evictions, eight bytes each, no session. The ghost match is
+on the hash alone: it only sizes the list, and a hit is still confirmed index array by
+index array. Capacity and ghosts are reset with the list at every QP-solve exit. Tests:
+`tests/kkt/test_kkt_retained_analyses.cpp` (THE BOUND restated on the floor;
+`TheCapacityGrowsOnlyWithDemonstratedReuse`: a non-revisiting stream stays at 8, a cycle
+grows to exactly its length minus one and then pays no analyses, a cycle longer than the cap
+stops at 32, release resets).
+
+**Measured.** Peak RSS (co-run, RSS only, not a timing):
+
+| cell | cap 8 | flat 32 | K-size budget | adaptive |
+|---|---|---|---|---|
+| MSS2 sqp-ipm | 659 MB | 959 | 651 | 621 |
+| BIGBANK sqp-qn | 341 | 434 | 350 | 343 |
+| ACOPR118 default | 53 | 123 | 123 | 52 |
+| BIGBANK default | 229 | 279 | 273 | 229 |
+
+(Raw: `$HVB_DATA/tmp/qp-la-cost/mem/`. The MSS2 spread at and below the cap-8 level is
+allocator noise between runs, not a saving.) **TRAIN 547** (same protocol as section 8, against the same m8 base rows): **547 of 547
+ROW-IDENTICAL** outside the three symbolic counters, all rc=0; **no cell pays more analyses
+than at cap 8**; total backend symbolic analyses 1,054,057 -> 1,027,219 (-2.5%; flat 32:
+1,025,645). The adaptive list keeps essentially all of flat 32's reuse: ACOPP118 default
+16,214 -> 4,221 (flat 32: 4,162), ACOPP118 sqp-ipm 15,782 -> 7,473 (7,421), ACOPP57 sqp-ipm
+1,746 -> 578 (574), STEENBRB sqp-ipm 38,202 -> 36,673 (36,618). 32 cells change their count
+against cap 8; 50 pay slightly more than at flat 32, by at most 59 analyses (ACOPP118
+default, +1.4%) or 8.6% (ACOPR118 sqp-qn, 209 -> 227, i.e. its cap-8 count).
+Rows: `$HVB_DATA/tmp/qp-la-cost/sweep/adapt/`. **ctest `--timeout 3000`: Release 4585/4585,
+Debug 4585/4585.** **Serial timing: not re-taken for the adaptive arm.** The 13-cell
+serial re-run was started and abandoned after one cell: concurrent agents' lane jobs kept
+the `box-lane --exclusive` hold from being granted for over 30 minutes per cell. The wall
+evidence is therefore the flat-32 table above, which the adaptive arm matches in every
+counter that can move a wall: on the one cell whose wall moved (ACOPP118 default, 1.46x)
+it pays 4,221 analyses against flat 32's 4,162 (+1.4%), and on the cells where the extra
+entries bought nothing its counts are cap 8's, whose walls were already within 1% of flat
+32's. Inferred, not measured: the adaptive arm's ACOPP118 default wall is within a few
+percent of 28.7 s.
+
 ## 9. Registered follow-ups
 
-1. **Bound retained-analysis memory, not count.** Needs `linear::SymmetricFactor` to
-   report its backend memory (Pardiso `iparm[14..16]`, read-only; Accelerate has no
-   equivalent and would be `UNOBSERVED`). Then the cap becomes "32 entries or a memory
-   budget, whichever binds first", and the 32x multiplier on a large problem's QP factor
-   goes away.
-2. **Measure option (b)'s factorization cost before building it** -- assemble the
-   superset and the eliminated K at a sample of traced working sets and time one
-   factorization plus one solve of each. One afternoon, and it decides (b) outright.
-3. **Option (c), the pins-in-K0 rebuild.** The largest headroom and a round of its own.
-4. **Option (d) needs an `IPARM-SURFACE` decision** before any work starts.
+1. ~~Bound retained-analysis memory, not count.~~ Done differently: the capacity adapts to
+   demonstrated reuse (8.1). A memory budget on top would still need
+   `linear::SymmetricFactor` to report backend memory (Pardiso `iparm[14..16]`,
+   read-only; `UNOBSERVED` on Accelerate); not needed by any cell measured.
+2. ~~Measure option (b)'s factorization cost before building it.~~ Done, by a shadow run
+   at identical working sets (section 10.3): mixed cost, inexact on the backend.
+3. **Option (c), the pins-in-K0 rebuild**, now with a pattern-preserving fold (10.6). The
+   largest headroom and a round of its own.
+4. **Option (d) and Pardiso's low-rank refactorization (10.4) need an `IPARM-SURFACE`
+   decision** before any work starts.
+
+## 10. Option (b) worked out, prototyped and measured: exact on paper, not on the backend
+
+Date 2026-12-09. Prototype on the experiment branch `qp-la-cost-fixed-pattern` (commit
+8797a94cc, default off, internal switch `HVEN_QP_FIXED_PATTERN=1`); NOT on `qp-la-cost`.
+
+### 10.1 The design
+
+Keep the eliminated system exactly as the walk defines it -- `K` of order
+`n_free + me + n_working`, its right-hand sides, residual checks, refinement, polish and
+platform retakes all unchanged -- and change only what the backend factors. With `kept`
+the strictly increasing map of K's rows into the full-variable layout of
+`assemble_kkt_full` (free variable k -> `free_of_full[k]`, constraint row r ->
+`r + n - n_free`), factor
+
+    K_pad = pattern of K_full;  K_pad[kept i, kept j] = K[i, j];
+            K_pad[p, p] = pad for every pinned variable p;  every other entry an EXPLICIT 0,
+
+with `pad = max |K_ij|`. Up to a symmetric permutation, `K_pad = diag(K, pad * I)`. The
+pattern is a function of the working ROWS only, so a pin entering or leaving does not
+move it and the retained analyses serve every free set. `KktFactor` carries the map
+(`pad_kept`, `pad_dim`); `solve_vec` / `solve_mat` scatter `[r; 0]` and gather the kept
+part; `kkt_inertia` subtracts the pad count from the positive class; a platform retake
+factors K itself, so the retake path is the eliminated one bit for bit; the map is cleared
+with the rest of the numerics' description whenever any factorization returns. Fallbacks to
+the plain eliminated factorization: a pending platform-retake request, a K the dense arm
+would take, an empty or non-finite K.
+
+### 10.2 The equivalence argument, and where it stops
+
+**Exact arithmetic.** Solutions: the kept block of `K_pad^-1 [r; 0]` is `K^-1 r`, and the
+pad block is 0. Multipliers: unchanged by construction, since the walk recovers bound
+multipliers from the eliminated answer exactly as before. **Inertia:** each pad row is
+decoupled, so `inertia(K_pad) = inertia(K) + (n_pinned, 0, 0)`. This also holds through a
+pivoted LDL^T in floating point: a pad row's off-diagonals start as exact zeros, every
+update into them is a product with an exact zero, so they stay exactly zero in any
+elimination order; the pad pivot stays exactly `pad`. Since `pad` equals the max-abs entry,
+it does not raise the max-abs, one or infinity norm of the matrix, so a backend's
+perturbation threshold (`1e-8 ||K||` on Pardiso) is not moved by the padding and a pad
+pivot is never perturbed. `tests/kkt/test_kkt_fixed_pattern.cpp` pins this on a
+regularized K and on a saddle point (mu = 0): solves agree to 1e-10 relative, inertia is
+exact, and four pinned sets cost ONE backend analysis against four.
+
+**Where it stops: the elimination ORDER.** One fixed analysis means one fixed fill-reducing
+order, restricted to the free set; the eliminated path's order is recomputed for each free
+set. In exact arithmetic the order does not matter. On this backend it does, well above
+rounding: hven's walk factors with `primal_regularization = dual_regularization = 1e-8`,
+which is at or under Pardiso's static-pivot threshold `1e-8 ||K||`. Whether a constraint
+pivot is taken in a 2x2 block or perturbed therefore depends on the order, and so do the
+answer (to ~1/(1e-8 ||K||) in near-null directions, then partly repaired by refinement) and
+the inertia reading. That is not something padding can fix. The only way to make the two
+paths agree would be to factor the eliminated K in the padded system's restricted order,
+i.e. hand Pardiso a user permutation (`iparm[4]`, an IPARM-SURFACE change, not made). That
+would also need a fresh symbolic analysis per free set (a user permutation is input to the
+analysis), which defeats the purpose. **Exactness and one-analysis-per-pattern are
+incompatible on Pardiso under hven's regularization.** On Accelerate (threshold partial
+pivoting, no static perturbation; no perturbed-pivot report) the order dependence is at
+the rounding-times-condition level, which at a 1e-8 regularization is still well above
+1e-16 -- not observed on Mac hardware here, so UNOBSERVED.
+
+**Interaction with regularization and with the border path.** The kept block carries the
+same delta and mu entries; the padding adds nothing to them. The border path is untouched:
+it already factors K0 over all variables, with pins as GMSW borders.
+
+### 10.3 Measured: the shadow run (same working sets, both forms)
+
+A scratch build (`HVEN_QPFP_SHADOW`, never committed; patch
+`$HVB_DATA/tmp/qp-la-cost/proto_plus_shadow.patch`) factors every eliminated-path K BOTH
+ways at the same working set, continues on the eliminated answer (the trajectory is the
+baseline's: majors, minors and statuses equal the m8 rows), and records per-form time,
+analyses, inertia and the relative difference of the two answers to the same right-hand
+side. Serial: one `box-lane --exclusive` hold per cell, `taskset -c 2`, MKL/OMP threads 1,
+Release `-O3`, clang++ 22.1.8, `HVEN_MKL_THREADING=sequential`, AMD Ryzen 7 5800X3D, kernel
+7.2.12-200.fc44, 2026-12-09, tree = qp-la-cost 1dc14c36b (flat cap 32) + prototype + shadow.
+Times are in-process sums of the factorization (with its analyses) and ONE solve per
+minor; the walk's real solve count per minor is about 2 (ACOPP118: 73,364 solves for
+33,922 minors), which favours the eliminated form further.
+
+| cell | facts | analyses elim / pad | fact s elim / pad (+assembly) | 1 solve s elim / pad | dim elim / pad | nnz elim / pad | total s elim / pad |
+|---|---|---|---|---|---|---|---|
+| ACOPP118 default | 33,702 | 4,158 / 1 | 9.14 / 7.17 (+1.56) | 2.55 / 3.24 | 478 / 580 | 2,252 / 3,426 | 11.69 / 11.97 |
+| STEENBRB default | 29,665 | 28,208 / 3 | 11.83 / 17.86 (+1.38) | 1.16 / 3.55 | 243 / 587 | 746 / 4,137 | 12.99 / 22.79 |
+| NET3 default | 29,990 | 17,307 / 1,296 | 24.99 / 12.16 (+1.83) | 3.50 / 6.45 | 917 / 1,771 | 2,047 / 4,040 | 28.49 / 20.43 |
+| ACOPR118 default | 9,530 | 8,595 / 1,483 | 10.87 / 3.74 (+0.49) | 0.99 / 1.02 | 562 / 623 | 3,372 / 3,554 | 11.86 / 5.24 |
+| BIGBANK default | 3,197 | 2,344 / 1 | 10.73 / 1.94 (+0.36) | 0.97 / 1.31 | 2,454 / 3,192 | 5,250 / 7,218 | 11.71 / 3.61 |
+
+(NET3's and ACOPR118's padded analyses are working-ROW changes, which still move the
+pattern.) **Cost: mixed, and decided by the pin share.** Where few variables are pinned
+(ACOPR118, BIGBANK, NET3) the padded matrix is barely larger and the saved analyses win
+(-28% to -69% on this linear algebra); where most are pinned (STEENBRB: 360 of 468) the
+padded factor is 5.5x the stored entries and costs MORE than analysis plus factorization
+of the small K (+75%); ACOPP118 is a wash at cap 32.
+
+| cell | inertia readings that disagree | answers differing >= 1e-1 relative | median difference (decade [1e-k, 1e-k+1)) |
+|---|---|---|---|
+| ACOPP118 default | 154 / 33,700 (0.5%) | 115 (0.3%) | 1e-10 |
+| STEENBRB default | 6,130 / 29,660 (20.7%) | 12,109 (40.8%) | 1e-3 |
+| NET3 default | 309 / 29,990 (1.0%) | 6,930 (23.1%) | 1e-5 |
+| ACOPR118 default | 293 / 9,528 (3.1%) | 284 (3.0%) | 1e-13 |
+| BIGBANK default | 0 / 3,197 | 0 | 1e-12 |
+
+**Exactness: not achieved, and not for a bug.** BIGBANK, the one cell with almost no
+perturbed pivots (382 in 3,197 factorizations, all in one), agrees to <= 1.4e-7 with zero
+inertia disagreements. The cells with many (STEENBRB: 41,788 perturbed pivots eliminated,
+51,014 padded; 3,673 vs 7,658 factorizations carrying one) disagree at O(1) on a large
+share of faces, in BOTH directions of correctness (STEENBRB's inertia verdict is right on
+11,310 eliminated vs 13,784 padded faces).
+
+**And it changes the trajectory** (switch on vs off, same binary, co-run, counters only):
+ACOPP118 default 14 -> 5 majors and 33,922 -> 945 minors (same optimum to 2e-11 relative);
+ACOPP57 default 85 -> 523 minors; STEENBRB default 81 -> 88 majors, 22,871 -> 37,711
+minors; NET3 default optimal -> numerical_error. Rows: `$HVB_DATA/tmp/qp-la-cost/smoke/`.
+The TRAIN 547 sweep for the prototype was NOT run: by the task's own terms, an equivalence
+that cannot be made exact is the ruling point, and a 547-cell outcome table would judge a
+trajectory change the design did not set out to make.
+
+### 10.4 Low-rank updates of the numeric factorization
+
+`hven::linear` exposes analyze / factorize / solve / partial solve; neither backend
+offers it a rank-one update of an existing LDL^T. MKL Pardiso documents a "low rank
+update" mode (`iparm[38]`, oneMKL Developer Reference, from memory; the documentation is
+not on the box and the semantics were NOT verified here) that accelerates a numeric
+refactorization when the caller lists the few entries that changed -- exactly the
+padded-K situation (a pin changes one row and column). It is an `iparm` write, so an
+IPARM-SURFACE change; not made. The evidence it would need: a residual and inertia battery
+against a full refactorization at the same pattern; per-minor factorization time on the 13
+cells; the TRAIN 547 outcome sweep; the tycho-lane review. Accelerate offers `SparseRefactor`
+(symbolic reuse); a partial/low-rank refactorization API was not verified (UNOBSERVED).
+
+### 10.5 Prior art for keep-versus-eliminate
+
+IPOPT's documented `fixed_variable_treatment` option chooses between eliminating fixed
+variables (`make_parameter`, the default) and keeping them in the system as constraints or
+relaxed bounds (`make_constraint`, `relax_bounds`). That is the same trade-off at
+problem-setup time, where IPOPT's pattern is fixed afterwards anyway. Section 6 stands as
+written. Nothing found keeps an active-set KKT at a fixed pattern by decoupled rows, and
+this measurement says why that is not a free lunch: it buys the analysis back at the price
+of the larger factor and of the order-dependence above.
+
+### 10.6 What the prototype does point to
+
+The padded K IS the border path's K0 with the current pins folded in by decoupling rather
+than by borders, and that pattern is K0's own. So the pins-only dead end of option (c) (a
+K0 rebuild "cannot fold a pin back into K0", section 4a) has a pattern-preserving answer:
+`rebuild_k0` can fold the current pins into K0 as pad rows -- a NUMERIC refactorization of
+K0, no symbolic analysis -- clearing the pin borders and letting the GMSW update path carry
+the next ~`max_schur_border_dimension` changes. That gives per-minor border updates
+instead of per-minor factorizations, with one analysis per working-row pattern. It changes
+the trajectory just as the prototype does (same order-dependence), so it needs its own
+round, judged on outcomes with its own oracle, not on identity. This is the redesign that
+section 11 recommends.
+
+## 11. Recommendation, and what share of the gap to IPOPT is left
+
+1. **Land the adaptive retained-analysis capacity (8.1) as the default.** It keeps
+   ACOPP118's measured 1.46x, is numerics-neutral by construction and by the TRAIN sweep,
+   and costs no memory where it buys nothing.
+2. **Do not land the fixed-pattern prototype, neither as the default nor as an option.**
+   The equivalence the walk depends on cannot be made exact on Pardiso under hven's
+   1e-8 regularization (10.2). Its cost is mixed: -28% to -69% of the eliminated path's
+   linear algebra where few variables are pinned, +75% on STEENBRB, a wash on ACOPP118
+   (10.3). An option nobody should switch on is a maintenance cost. It stays on the
+   experiment branch as the record.
+3. **The redesign worth a round is 10.6**: fold the pins into the border path's K0 by
+   decoupling at each rebuild (numeric refactorization only, K0's own pattern), so the
+   GMSW update path survives box-shaped working sets instead of latching onto elimination.
+   It is a declared trajectory change, judged on TRAIN outcomes with its own oracle. A
+   cheaper interim, also a trajectory change: pad only when `pad_dim <= ~1.3 * dim(K)`,
+   which keeps NET3's, ACOPR118's and BIGBANK's gains and skips STEENBRB.
+4. **The gap to IPOPT is the crawl, not the linear algebra.** ACOPP118 default: 28.7 s
+   serial at the landed change against IPOPT's 0.05 s. The profile of section 1 puts about
+   10% of the run in walk logic and 0.03% in evaluations; the shadow run puts the
+   eliminated path's factorizations plus one solve per minor at 11.7 s. If ALL linear
+   algebra were free, the walk's own logic over 33,922 minors (10.1% of the 41.8 s
+   profile, about 4 s) would still be about 80x IPOPT's wall, whose 17 iterations it is
+   set against. So the linear algebra is at most about half of hven's wall on this cell,
+   and removing it entirely would still leave that 80x. NET3 (78 s vs 0.42 s;
+   28.5 s of factorization plus one solve per minor) and STEENBRB (25 s vs 0.15 s; 13.0 s)
+   are the same shape. What moves the gap is the minor count:
+   `docs/notes/2026-12-walk-degenerate-faces.md` (phase 1, anti-degeneracy). The prototype's
+   accidental trajectory change shows how fragile the crawl is: ACOPP118 solved to the same
+   optimum in 5 majors and 945 minors when only the pivot order changed (co-run,
+   informational, 4.9 s engine time).
