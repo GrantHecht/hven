@@ -6415,23 +6415,27 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
     // makes the minimum -inf (a feasible QP can be rescued by a large x_i there): an unbounded
     // needed side is never excused by a rounding bound.
     //
-    // A column with an unbounded side whose rows touch it (w_abs > 0) has its coefficient
-    // evaluated EXACTLY (ExactSum: error-free products, nonoverlapping expansion), which recovers
-    // an exact cancellation soundly: exact w_i == 0 contributes nothing and carries no error term;
-    // exact w_i > 0 with l_i infinite, or < 0 with u_i infinite, rejects; a nonzero exact w_i on a
-    // finite needed side keeps the interval, clipped to the exact sign's side. When exactness is
-    // refused (non-finite term, product below 2^-960) the strict interval rule decides: reject
-    // unless the interval is exactly {0}.
+    // EVERY column with an unbounded side (either bound at or beyond infinite_bound) has its
+    // coefficient evaluated EXACTLY (ExactSum: error-free products, nonoverlapping expansion),
+    // selected structurally and never by the rounded w_abs, which underflows to zero on products
+    // far below the double range while the exact w_i is nonzero. A column is "touched" when at
+    // least one product a_ij y_i has both factors nonzero; an untouched column is exactly zero.
+    // Exact w_i == 0 contributes nothing and carries no error term; exact w_i > 0 with l_i
+    // infinite, or < 0 with u_i infinite, rejects; a nonzero exact w_i on a finite needed side
+    // keeps the interval, clipped to the exact sign's side. When exactness is refused (non-finite
+    // term, product below 2^-960) on a column with an unbounded side the certificate is REJECTED:
+    // the rounded interval is not evidence there (it can be exactly {0} while the exact w_i is
+    // not). Columns bounded on both sides keep the interval rule.
     std::vector<Index> exact_cols;
     for (Index i = 0; i < n; ++i) {
-        if (w_abs(i) > 0.0 && (!(std::abs(qp.lower(i)) < qp.infinite_bound) ||
-                               !(std::abs(qp.upper(i)) < qp.infinite_bound))) {
+        if (!(std::abs(qp.lower(i)) < qp.infinite_bound) ||
+            !(std::abs(qp.upper(i)) < qp.infinite_bound)) {
             exact_cols.push_back(i);
         }
     }
-    std::vector<detail::ExactSign> exact_sign(static_cast<std::size_t>(n),
-                                              detail::ExactSign::kRefused);
+    std::vector<detail::ExactSign> exact_sign; // sized only when some column has an unbounded side
     if (!exact_cols.empty()) {
+        exact_sign.assign(static_cast<std::size_t>(n), detail::ExactSign::kRefused);
         std::vector<Index> slot(static_cast<std::size_t>(n), -1);
         for (std::size_t k = 0; k < exact_cols.size(); ++k) {
             slot[static_cast<std::size_t>(exact_cols[k])] = static_cast<Index>(k);
@@ -6471,7 +6475,12 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
         double e = gamma * w_abs(i);
         double w_lo = w(i) - e;
         double w_hi = w(i) + e;
-        const detail::ExactSign xs = exact_sign[static_cast<std::size_t>(i)];
+        const detail::ExactSign xs = (lo_inf || up_inf)
+                                         ? exact_sign[static_cast<std::size_t>(i)]
+                                         : detail::ExactSign::kRefused; // bounded: interval rule
+        if ((lo_inf || up_inf) && xs == detail::ExactSign::kRefused) {
+            return false; // exactness refused on an unbounded side: no certificate
+        }
         if (xs == detail::ExactSign::kZero) {
             continue; // the exact coefficient is zero: no term, no error term
         }

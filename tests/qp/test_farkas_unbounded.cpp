@@ -198,3 +198,114 @@ TEST(FarkasUnbounded, ANonzeroExactCoefficientIsJudgedOnItsOwnSign) {
     EXPECT_FALSE(verifies(cancelling_qp(0.0, inf), neg)) << "a negative w needs a finite upper";
     EXPECT_TRUE(verifies(cancelling_qp(-inf, 0.0), neg));
 }
+
+// ---- structural selection of unbounded columns; refusal on them rejects -------------------------
+
+namespace {
+
+constexpr double kInfty = std::numeric_limits<double>::infinity();
+
+// n = 1, one coefficient a on the single column, one row of the given kind, bounds [lo, up].
+QpProblem one_column_qp(bool equality, double a, double b, double lo, double up) {
+    QpProblem qp;
+    qp.H = Eigen::SparseMatrix<double>(1, 1);
+    qp.H.setIdentity();
+    qp.g = Vec::Zero(1);
+    Eigen::MatrixXd A(1, 1);
+    A << a;
+    SpMatRM row = A.sparseView();
+    SpMatRM none(0, 1);
+    if (equality) {
+        qp.Ae = row;
+        qp.be = Vec::Constant(1, b);
+        qp.Ai = none;
+        qp.bi = Vec(0);
+    } else {
+        qp.Ae = none;
+        qp.be = Vec(0);
+        qp.Ai = row;
+        qp.bi = Vec::Constant(1, b);
+    }
+    qp.lower = Vec::Constant(1, lo);
+    qp.upper = Vec::Constant(1, up);
+    return qp;
+}
+
+bool verifies_e(const QpProblem &qp, const Vec &y_e) {
+    const QpOptions opts;
+    const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever);
+    return QpEngineTestAccess::farkas_certifies(eng, qp, Vec::Zero(qp.n()), opts, y_e,
+                                                Vec::Zero(qp.mi()));
+}
+
+} // namespace
+
+// Review finding: columns were selected for exact evaluation by w_abs > 0, and w_abs underflows.
+// Ae = 2^-600, be = -2^420 is feasible at x = -2^1020 (finite); with y_e = 2^-500 the exact
+// w = 2^-1100 > 0 on a free column, so the box minimum is -inf, but w and w_abs both round to 0.
+TEST(FarkasUnbounded, AnUnderflowedCoefficientOnAFreeColumnIsNotACertificate) {
+    const QpProblem qp = one_column_qp(true, 0x1p-600, -0x1p420, -kInfty, kInfty);
+    const Vec y = Vec::Constant(1, 0x1p-500);
+    const Vec w = Vec(qp.Ae.transpose() * y);
+    ASSERT_EQ(w(0), 0.0) << "premise: the rounded coefficient underflows to zero";
+    EXPECT_FALSE(verifies_e(qp, y));
+}
+
+TEST(FarkasUnbounded, AnUnderflowedCoefficientIsNotDeclaredInfeasibleEndToEnd) {
+    const QpProblem qp = one_column_qp(true, 0x1p-600, -0x1p420, -kInfty, kInfty);
+    const QpEngine eng(QpOptions{}, 0, hven::linear::DensePolicy::kNever);
+    const QpSolution s = eng.solve(qp);
+    EXPECT_NE(s.status, QpStatus::kInfeasible)
+        << "dead_end_cert=" << s.counters.dead_end_farkas_certificates
+        << " terminal_cert=" << s.counters.terminal_farkas_certificates;
+}
+
+// Refusal (a product below 2^-960) on a column with ONE unbounded side rejects, on an inequality
+// row too: the lower side is unbounded, the exact coefficient 2^-1100 is positive, and the
+// rounded interval is {0}.
+TEST(FarkasUnbounded, ARefusedUnderflowOnAHalfUnboundedColumnRejects) {
+    const QpProblem qp = one_column_qp(false, 0x1p-600, -0x1p420, -kInfty, 0.0);
+    const Vec y = Vec::Constant(1, 0x1p-500);
+    EXPECT_FALSE(verifies(qp, y));
+}
+
+// A refused product when the rounded coefficient is NOT zero (2^-1000 < 2^-960) also rejects.
+TEST(FarkasUnbounded, ARefusedNonzeroProductOnAFreeColumnRejects) {
+    const QpProblem qp = one_column_qp(true, 0x1p-500, -0x1p420, -kInfty, kInfty);
+    EXPECT_FALSE(verifies_e(qp, Vec::Constant(1, 0x1p-500)));
+}
+
+// Refusal by a non-finite term rejects.
+TEST(FarkasUnbounded, ANonFiniteTermOnAFreeColumnRejects) {
+    EXPECT_FALSE(
+        verifies_e(one_column_qp(true, kInfty, -1.0, -kInfty, kInfty), Vec::Constant(1, 1.0)));
+    EXPECT_FALSE(verifies_e(
+        one_column_qp(true, std::numeric_limits<double>::quiet_NaN(), -1.0, -kInfty, kInfty),
+        Vec::Constant(1, 1.0)));
+    EXPECT_FALSE(verifies_e(one_column_qp(true, 1.0, -1.0, -kInfty, kInfty),
+                            Vec::Constant(1, std::numeric_limits<double>::quiet_NaN())));
+}
+
+// An unbounded column that no used row touches (every y on its rows is zero) is exactly zero and
+// does not block an otherwise valid certificate: x0 free, row 0 touches it with y = 0; row 1 is
+// x1 <= -1 on x1 in [0, 1] with y = 1.
+TEST(FarkasUnbounded, AnUntouchedFreeColumnStillCertifies) {
+    QpProblem qp;
+    qp.H = Eigen::SparseMatrix<double>(2, 2);
+    qp.H.setIdentity();
+    qp.g = Vec::Zero(2);
+    qp.Ae.resize(0, 2);
+    qp.be = Vec(0);
+    Eigen::MatrixXd Aid(2, 2);
+    Aid << 0x1p-600, 0.0, 0.0, 1.0;
+    qp.Ai = Aid.sparseView();
+    qp.bi = Vec(2);
+    qp.bi << 0.0, -1.0;
+    qp.lower = Vec(2);
+    qp.lower << -kInfty, 0.0;
+    qp.upper = Vec(2);
+    qp.upper << kInfty, 1.0;
+    Vec y(2);
+    y << 0.0, 1.0;
+    EXPECT_TRUE(verifies(qp, y));
+}

@@ -8,8 +8,9 @@
   inside its rounding bound and whose needed box side was unbounded, treating it as zero. A feasible
   QP could then be declared infeasible: with `w_j` exactly `2^-53` on a free column the minimum of
   `w'x` over the box is `-inf`, not `0`. Now an unbounded needed side is never excused by a rounding
-  bound; instead such columns have `w_j` evaluated exactly (error-free products and a nonoverlapping
-  expansion, new internal `detail::ExactSum`, a strict-FP translation unit), so an exact
+  bound; instead every column with an unbounded side (selected structurally, not by the rounded
+  magnitude, which can underflow) has `w_j` evaluated exactly (error-free products and a
+  nonoverlapping expansion, an exactness refusal there rejects; new internal `detail::ExactSum`, a strict-FP translation unit), so an exact
   cancellation still certifies and a nonzero exact coefficient on an unbounded needed side refuses.
   Consequence: a certificate whose `A'y` is only zero to rounding on a free column is no longer a
   proof, and the verdict is `kNumericalError`; on a few hand-built infeasible QPs with free columns

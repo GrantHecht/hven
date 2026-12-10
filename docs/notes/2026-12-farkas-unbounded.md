@@ -31,15 +31,27 @@ under either `converged_refinement` setting.
 ## 2. The rule
 
 1. An unbounded needed side is never excused by a rounding bound.
-2. A column with an unbounded side that the certificate's rows touch (`w_abs_j > 0`) has `w_j`
-   evaluated EXACTLY (section 3). Exact `w_j == 0`: the column contributes nothing and carries no
-   error term. Exact `w_j > 0` with `l_j` infinite, or `< 0` with `u_j` infinite: reject. Exact
-   `w_j` nonzero on a finite needed side: the existing interval treatment, clipped to the exact
-   sign's side (`[max(w - e, 0), w + e]` for positive), so nothing is weakened.
-3. If exactness is refused, the strict interval rule decides: reject unless the interval is exactly
-   `{0}` (`w_abs_j == 0`, the column untouched).
+2. EVERY column with an unbounded side (either bound at or beyond `infinite_bound`) has `w_j`
+   evaluated EXACTLY (section 3). The selection is structural, never by the rounded `w_abs_j`. A
+   column is "touched" when some product `a_ij y_i` has both factors nonzero; an untouched column
+   is exactly zero. Exact `w_j == 0`: the column contributes nothing and carries no error term.
+   Exact `w_j > 0` with `l_j` infinite, or `< 0` with `u_j` infinite: reject. Exact `w_j` nonzero
+   on a finite needed side: the existing interval treatment, clipped to the exact sign's side
+   (`[max(w - e, 0), w + e]` for positive), so nothing is weakened.
+3. If exactness is refused (non-finite term, or a product below `2^-960`) on a column with an
+   unbounded side, the certificate is REJECTED: no fall-through to the interval rule. The
+   interval can be exactly `{0}` while the exact coefficient is not.
 4. Columns bounded on both sides keep today's interval bound unchanged; they are never evaluated
    exactly.
+
+Review finding (Codex review of this branch, confirmed): an earlier revision selected columns for
+exact evaluation by `w_abs_j > 0` and let a refusal fall through to the interval rule. `w_abs` is a
+rounded sum and underflows. One free variable, `Ae = [2^-600]`, `be = -2^420`, candidate
+`y_e = 2^-500`: feasible at `x = -2^1020`, and the exact `w = 2^-1100 > 0` makes the box minimum
+`-inf`, but `w` and `w_abs` both round to zero, so no column was selected and the verifier returned
+true (a false `kInfeasible`). The refusal fall-through had the same hole (the interval is `{0}`
+exactly there). Both are fixed by the rules above; the cases are tests in
+`tests/qp/test_farkas_unbounded.cpp`.
 
 ## 3. The exact evaluation
 
