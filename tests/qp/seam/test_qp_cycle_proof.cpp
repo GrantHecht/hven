@@ -122,6 +122,25 @@ void expect_cycle_ended(const QpDump &d, const Traced &t, Index m8_minors, Index
         const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, s);
         const double xs = std::max(1.0, s.x.lpNorm<Eigen::Infinity>());
         EXPECT_LE(std::max({k.eq, k.ineq, k.box}) / xs, 1e-4) << route(d, s);
+        // THE EXACT DATA (qp-degen D2): the point a cycle stop returns sits on its pins' exact
+        // bounds and inside the exact box, whatever QPD-P shifts were in force when its best
+        // iterate was recorded.
+        Index off_pin = 0;
+        Index off_box = 0;
+        for (Index i = 0; i < d.qp.n(); ++i) {
+            const BoundState b = s.bound_state[static_cast<std::size_t>(i)];
+            if ((b == BoundState::kAtLower || b == BoundState::kFixed) && s.x(i) != d.qp.lower(i)) {
+                ++off_pin;
+            }
+            if (b == BoundState::kAtUpper && s.x(i) != d.qp.upper(i)) {
+                ++off_pin;
+            }
+            if (s.x(i) < d.qp.lower(i) || s.x(i) > d.qp.upper(i)) {
+                ++off_box;
+            }
+        }
+        EXPECT_EQ(off_pin, 0) << route(d, s);
+        EXPECT_EQ(off_box, 0) << route(d, s);
     }
 }
 

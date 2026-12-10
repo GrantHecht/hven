@@ -201,8 +201,10 @@ not progress over the lowest level it was left at. `cycle_stops` -- walks ended 
 before the minor cap by `detail::kCycleEventBudget` = 2 such events with no progress of the best
 level between them, at the best iterate (0 or 1). `point_memory_holds` -- moving steps whose level
 did not progress, which kept the point memory's release/re-entry count (the zero-motion cap's) and
-cleared its per-point marks. None is folded into `SqpCounters`; a walk a cycle stop ended reaches
-the SQP as any `kIterationLimit` (`qp_maxiter_exits`).
+cleared its per-point marks. All three are folded into `SqpCounters::qpd` (the trace's
+`counters.qpd` object) under the same names, summed over every QP solve the SQP performs like the
+QPD group (qp-degen D2); a walk a cycle stop ended reaches the SQP as any `kIterationLimit`
+(`qp_maxiter_exits`).
 
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
@@ -531,6 +533,21 @@ one of those four therefore cannot silently miss the trace.
   after the nested `witness` group (2026-12, stat-guard), so `qpd` and `witness`
   keep their offsets; they stay last among the direct fields in the table and the
   JSON. Not folded.
+
+  **THE FIRST-ORDER TEST AT A NON-FINITE HESSIAN** (qp-degen D2,
+  `docs/notes/2026-12-qp-phase2-degeneracy.md` section 9). When the subproblem built at an
+  iterate has a non-finite Lagrangian Hessian and nothing else non-finite (f, c, the
+  gradient and the Jacobian are finite there), the main driver first estimates prices
+  WITHOUT second derivatives -- least squares over the equality rows and the inequality rows
+  within `feasibility_tol` of active, rows priced negative dropped and the solve repeated,
+  at most 8 times -- and measures them with the convergence test (and, on a column-scaled
+  solve, the caller-unit stationarity guard). **`hessian_free_kkt_tests`** counts those
+  estimates (one per such major, entered at or under the `max_factorizations` ceiling;
+  each least-squares solve that factorizes is charged one in `factorizations`, and one
+  with no row to price charges none); **`hessian_free_certifications`** those that passed:
+  the solve ends kOptimal at that iterate with those prices, before the non-finite-step
+  rollback or the `non_finite_iterate` / `non_finite_start` exit. Declared last, after the
+  stat-guard pair. Main driver only, so not folded.
 
   **`restoration_curvature_switches` COUNTS THE PHASE'S CURVATURE RESTARTS** (M7
   W2 RST, appended last after `scaled_convergence_refusals`). Under

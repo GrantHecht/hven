@@ -1662,7 +1662,8 @@ static_assert(counters_offsets_increase(kOffsetsIpqpCounters, kIpqpCountersField
 /// second-order-correction re-solve, every elastic rung and the restoration phase's sub-solves --
 /// the solves the per-subproblem ledger does not see. A field here has the SAME NAME as the
 /// QpCounters field it sums, so a field added to one without the other fails to compile at the
-/// fold. Every field is 0 wherever its mechanism's QpOptions field is off.
+/// fold. Every field is 0 wherever its mechanism's QpOptions field is off (the three cycle-proof
+/// counters have no option: 0 wherever the walk does not run the cycle-proof memory).
 ///
 /// Field meanings are QpCounters' (see the QPD group there).
 struct QpdCounters {
@@ -1680,6 +1681,11 @@ struct QpdCounters {
     Index perturb_activations = 0;
     Index perturb_resets = 0;
     Index perturb_resumes = 0;
+    // THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs
+    // independent_working_set without QPD R1a, i.e. the default path).
+    Index cycle_events = 0;
+    Index cycle_stops = 0;
+    Index point_memory_holds = 0;
 
     bool operator==(const QpdCounters &) const = default;
 };
@@ -1698,7 +1704,10 @@ struct QpdCounters {
     X(exchange_leaver_residual_drops, counter_never_absent)                                        \
     X(perturb_activations, counter_never_absent)                                                   \
     X(perturb_resets, counter_never_absent)                                                        \
-    X(perturb_resumes, counter_never_absent)
+    X(perturb_resumes, counter_never_absent)                                                       \
+    X(cycle_events, counter_never_absent)                                                          \
+    X(cycle_stops, counter_never_absent)                                                           \
+    X(point_memory_holds, counter_never_absent)
 
 /// @brief `HVEN_QPD_COUNTERS_FIELDS`' entry count.
 inline constexpr std::size_t kQpdCountersFieldCount =
@@ -2923,7 +2932,8 @@ struct SqpCounters {
     Index restoration_second_order_limit_stops = 0;
     Index restoration_second_order_factorizations = 0;
     Index restoration_second_order_jacobian_evals = 0;
-    /// M8 QPD: the fourteen QPD counters (QpCounters' fields of the same names) summed over every
+    /// M8 QPD: the QPD counters (QpCounters' fields of the same names; fourteen, plus qp-degen D1's
+    /// three cycle-proof counters) summed over every
     /// QP solve this SQP solve performs -- primary, retry, SOC, elastic rungs, restoration -- by
     /// `detail::accumulate_qpd_counters`. A fourth nested aggregate, serialized through its own
     /// table (HVEN_QPD_COUNTERS_FIELDS). Zero wherever the QPD options are off.
@@ -2962,6 +2972,18 @@ struct SqpCounters {
     ///        restoration sub-solve runs unscaled).
     Index stationarity_polishes = 0;
     Index stationarity_polish_adoptions = 0;
+    /// @brief THE FIRST-ORDER TEST AT A NON-FINITE HESSIAN (qp-degen D2): `hessian_free_kkt_tests`
+    ///        counts the iterates whose subproblem had a non-finite Lagrangian Hessian and nothing
+    ///        else non-finite, at which least-squares prices without second derivatives
+    ///        (detail::hessian_free_multipliers) were estimated and measured by the convergence
+    ///        test (one per such major; its factorizations are charged to `factorizations`).
+    ///        `hessian_free_certifications` counts those that passed it and ended the solve
+    ///        kOptimal at that iterate with those prices, before any rollback or exit. Main driver
+    ///        only (the restoration sub-driver never enters), so not folded.
+    ///
+    ///        DECLARED LAST, after the stat-guard pair, so every field offset is unmoved.
+    Index hessian_free_kkt_tests = 0;
+    Index hessian_free_certifications = 0;
 };
 
 #define HVEN_SQP_COUNTERS_FIELDS(X)                                                                \
@@ -3105,7 +3127,9 @@ struct SqpCounters {
     X(restoration_second_order_factorizations, counter_never_absent)                               \
     X(restoration_second_order_jacobian_evals, counter_never_absent)                               \
     X(stationarity_polishes, counter_never_absent)                                                 \
-    X(stationarity_polish_adoptions, counter_never_absent)
+    X(stationarity_polish_adoptions, counter_never_absent)                                         \
+    X(hessian_free_kkt_tests, counter_never_absent)                                                \
+    X(hessian_free_certifications, counter_never_absent)
 
 /// @brief `HVEN_SQP_COUNTERS_FIELDS`' entry count -- the DIRECT fields only.
 inline constexpr std::size_t kSqpCountersFieldCount =

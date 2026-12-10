@@ -3937,6 +3937,96 @@ TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     EXPECT_EQ(sol.x.lpNorm<Eigen::Infinity>(), 0.0) << "the point it reached: the start";
     // x0 = 0 is INSIDE [-10, 10]: an interior |t|^p point, not a box rounding (M7 W2 W1).
     EXPECT_EQ(sol.counters.nonfinite_box_projections, 0);
+    // The first-order test ran there without second derivatives (no row to price, so nothing
+    // factorized) and refused: x1 = 0 is not stationary.
+    EXPECT_EQ(sol.counters.hessian_free_kkt_tests, 1);
+    EXPECT_EQ(sol.counters.hessian_free_certifications, 0);
+}
+
+// THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). f = x0 + |x0|^1.5 + (x1 - 3)^2
+// on x0 >= 0 with c(x) = x1 - 1 <= 0 (and, in the second variant, the redundant 1 - x1 <= 0): the
+// solution is (0, 1) with price 4 on the first row (and 0 on the second) and bound price 1 on x0.
+// With both rows the minimum-norm least squares splits the price (3, -1): the negative row is
+// dropped and the second pass prices (4, 0).
+// The Hessian entry 0.75 |x0|^-0.5 is +inf there. Started AT the solution with zero prices, the
+// iterate passes the convergence test only with prices the subproblem would have supplied; the
+// subproblem cannot be built. Least-squares prices without second derivatives certify it.
+namespace {
+class InfiniteCurvatureAtSolutionModel : public NlpModel {
+  public:
+    explicit InfiniteCurvatureAtSolutionModel(bool redundant_row) : redundant_(redundant_row) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return redundant_ ? 2 : 1; }
+    double eval_f(const Vec &x) const override {
+        return x(0) + std::pow(std::abs(x(0)), 1.5) + (x(1) - 3.0) * (x(1) - 3.0);
+    }
+    Vec eval_grad(const Vec &x) const override {
+        Vec g(2);
+        g << 1.0 + 1.5 * std::sqrt(std::abs(x(0))) * (x(0) < 0.0 ? -1.0 : 1.0), 2.0 * (x(1) - 3.0);
+        return g;
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        Vec c(mi());
+        c(0) = x(1) - 1.0;
+        if (redundant_) {
+            c(1) = 1.0 - x(1);
+        }
+        return c;
+    }
+    SpMatRM eval_hess(const Vec &x, double s, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = s * 0.75 / std::sqrt(std::abs(x(0))); // +inf at x0 = 0
+        h.insert(1, 1) = s * 2.0;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override { return SpMatRM(0, 2); }
+    SpMatRM eval_jac_i(const Vec &) const override {
+        SpMatRM j(mi(), 2);
+        j.insert(0, 1) = 1.0;
+        if (redundant_) {
+            j.insert(1, 1) = -1.0;
+        }
+        j.makeCompressed();
+        return j;
+    }
+    const Vec &lower() const override { return lo_; }
+    const Vec &upper() const override { return up_; }
+    Vec start_point() const override { return Vec{{0.0, 1.0}}; }
+
+  private:
+    bool redundant_;
+    Vec lo_ = Vec{{0.0, -10.0}};
+    Vec up_ = Vec::Constant(2, 10.0);
+};
+} // namespace
+
+TEST(SqpSolverQpFailure, AKktPointWithANonFiniteHessianIsCertifiedWithoutSecondDerivatives) {
+    for (const bool redundant : {false, true}) {
+        SCOPED_TRACE(redundant ? "with the redundant row (a negative price dropped)" : "one row");
+        InfiniteCurvatureAtSolutionModel model(redundant);
+        SqpOptions opts;
+        opts.row_scaling = false;
+        SqpSolver driver(opts);
+        SqpResult sol;
+        ASSERT_NO_THROW(sol = driver.solve(hven::detail::problem_ref(model), model.start_point()));
+        EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+        EXPECT_EQ(sol.counters.hessian_free_kkt_tests, 1);
+        EXPECT_EQ(sol.counters.hessian_free_certifications, 1);
+        EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+        EXPECT_EQ(sol.counters.qp_minor_iters, 0) << "no subproblem was solved";
+        EXPECT_EQ(sol.x(0), 0.0);
+        EXPECT_EQ(sol.x(1), 1.0);
+        ASSERT_EQ(hven::detail::engine_rows(sol).lambda_i.size(), model.mi());
+        EXPECT_NEAR(hven::detail::engine_rows(sol).lambda_i(0), 4.0, 1e-9);
+        if (redundant) {
+            EXPECT_EQ(hven::detail::engine_rows(sol).lambda_i(1), 0.0);
+        }
+        EXPECT_LE(sol.stationarity, opts.common.optimality_tol);
+        EXPECT_LE(sol.complementarity, opts.common.optimality_tol);
+    }
 }
 
 // THE BOX-ROUNDING PROJECTION (M7 W2 W1). f = |x0|^1.5 + (x1 - 1)^4 with x0 >= 1e-16, from

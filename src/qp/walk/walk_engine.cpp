@@ -1700,6 +1700,19 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             lambda_e = cycle_best_lambda_e;
                             lambda_i = cycle_best_lambda_i;
                             z = cycle_best_z;
+                            // THE SWAPPED-IN BEST MAY CARRY QPD-P SHIFTS a later restore cleared
+                            // (the restore sites at a perturbed KKT point or certificate resume
+                            // with `active` = 0 and do not reset the best): when the perturbation
+                            // was ever armed its pins are re-seated on the exact bounds here, and
+                            // the post-loop restore has nothing left to do. `Aix` and the shifts
+                            // are not refreshed: nothing after the loop reads them.
+                            if (seen.perturb.enabled && seen.perturb.work != nullptr) {
+                                const bool shifted = seen.perturb.active > 0;
+                                detail::perturb_restore(seen.perturb, ws, x);
+                                if (shifted) {
+                                    ++counters.perturb_resets;
+                                }
+                            }
                         }
                         ++counters.cycle_stops;
 #ifdef HVEN_TESTING
