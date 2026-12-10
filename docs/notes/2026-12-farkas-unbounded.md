@@ -134,13 +134,18 @@ cases.
 
 ## 5. Evidence
 
-Library code: commit `261afa8e0` of the branch (before a later amend of its tests); the evidence below was taken on
-its build; later commits on the branch change test files and docs only, and the branch then merges
-m8 0fb83b5e9 (the retained-analysis capacity change, `kkt_factor`), after which the evidence was not
-re-taken: CI on the merged tree is the check for that merge.
+Each piece of evidence names the tree it was taken on. The production verifier changed after the first
+measurements: commit `9bbeba78e` made the unbounded-side columns structurally selected (every column
+with an unbounded side is evaluated exactly on every call, a refusal rejects the certificate). So:
 
-* **Tests.** Full ctest, Release and Debug: 4610 of 4610, zero failures, on the final tree.
-* **QP oracle harness** (`harness.sh`, arms `base,on`, corpora Ad = A default 5930 cells, Aq = A sqp-qn
+* **Pre-fix tree** (library code at `261afa8e0`): the original harness comparison (base2 vs fix2), the
+  cost counts, and the first TRAIN comparison below.
+* **Fix tree** (`9bbeba78e`, then the m8 merge `0fb83b5e9` already in it): the fix-round harness
+  (fix3 vs fix2), the fix-round TRAIN comparison, ctest Release and Debug, and CI.
+
+* **Tests (fix tree).** Full ctest, Release and Debug: 4617 of 4617, zero failures. (The earlier 4610
+  was on the pre-fix tree.) CI run 48478974037 is the check on the pushed fix tree.
+* **QP oracle harness, pre-fix tree** (`harness.sh`, arms `base,on`, corpora Ad = A default 5930 cells, Aq = A sqp-qn
   7120 cells, B = Maros-Meszaros 226 cells). `base2` = replay binary built from 5aded0a55, `fix2` = this
   tree, same build configuration. Class and status transitions base2 -> fix2: **0 on all three corpora**
   (5930, 7120, 226 cells). Iteration, factorization, minor-iteration and reason columns: **0 cells
@@ -148,7 +153,9 @@ re-taken: CI on the merged tree is the check for that merge.
   on Ad and Aq exactly; on B one wall-capped cell, Q25FV47 arm `base`, reads `cap` there and
   `numerical_error` in `base2` -- a base-vs-base difference of the 300 s cap, not of the fix.) No
   correct-infeasible verdict is lost and no false-infeasible appears.
-* **Cost** (a counting build of the same tree, replay-only over the same lists and arms; the patch
+* **Cost, pre-fix tree. These counts were taken BEFORE structural selection and now UNDERCOUNT:
+  the fix tree evaluates every unbounded-side column exactly on every call, not only the flagged ones.**
+  (A counting build of the pre-fix tree, replay-only over the same lists and arms; the patch
   is scratch and not committed): `farkas_certifies` calls and exact
   evaluations, summed over the per-process files of a base,on replay: Ad 1799 calls, 0 with an exact
   evaluation; Aq 2671 calls, 50 with one (62 flagged columns, 62 products; all 62 exact-nonzero, none
@@ -160,10 +167,19 @@ re-taken: CI on the merged tree is the check for that merge.
   factorization per walk iteration; the factorization and iteration counters are bit-identical to
   base (above), so the added cost is not in the asserted currency. Wall-clock is informational and
   not quoted.
-* **TRAIN** 141 problems, labels default / sqp-qn / sqp-ssn / sqp-ipm, 547 cells (17 deadline-truncated
+* **TRAIN, pre-fix tree** 141 problems, labels default / sqp-qn / sqp-ssn / sqp-ipm, 547 cells (17 deadline-truncated
   cells skipped, as in the ainf-fix sweeps), base = m8 5aded0a55, fix = this tree, same lane build
   recipe: **547 of 547 identical** (status, iterations, objective, feasibility, every counter; timing
   columns aside), no status changes. The base and fix sweeps both run to rc 0.
+
+* **Fix round, harness (fix tree).** `fix3` = replay binary of `9bbeba78e`, compared with `fix2`, same
+  arms and corpora: class and status transitions **0** on Ad (5930 cells), Aq (7120 cells) and B (226
+  cells).
+* **Fix round, TRAIN (fix tree).** 547 cells, base = the pre-fix sweep, fix = `9bbeba78e` (with the m8
+  merge): no status, iteration or factorization difference. 505 cells identical (timing aside) and 42
+  differ only in symbolic-analysis side counters (`backend_symbolic_analyses`,
+  `backend_symbolic_repeats`, `symbolic_analysis_reuses`), attributed to the m8 merge (the retained-analysis
+  capacity change), not to the verifier. No cell lacks a status row.
 
 ## 6. The alternative not adopted: a radius-limited verdict
 
