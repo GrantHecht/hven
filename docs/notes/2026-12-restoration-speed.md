@@ -149,11 +149,16 @@ offer, when ALL of the following hold (`elastic_step_requests_restoration`, funn
 
 1. the iterate is infeasible, `h_old > feasibility_tol` (restoration has something to restore);
 2. the elastic ladder is exhausted, `ElasticLadderReport::weight_exhausted`: the final rung solved
-   kOptimal and either it ran at `kElasticRhoMax` and the rung below exceeded its violation bound by
-   at most `kElasticWeightGainRel` (0.1% of max(1, bound)), or no rung lay below it, or the stall
-   early-exit fired (the last increase moved the augmented solution by nothing). False whenever the
-   penalty could still be raised, and on a last-optimal-rung hand-back;
-3. the step's own linearized violation exceeds `kFunnelBeta * width` (strictly).
+   kOptimal, ran at `kElasticRhoMax`, and the last tenfold increase left the violation bound FLAT:
+   `|gain| <= kElasticWeightGainRel * max(1, bound)` (0.1%), `gain = bound(rung below) - bound(final
+   rung)`, or no rung lay below it (a first rung placed at the cap). The test is symmetric (4.1,
+   third finding). False whenever the penalty could still be raised, on a real gain, on a real
+   worsening, on a non-finite bound, on a last-optimal-rung hand-back and on the stall early-exit
+   (two equal rungs below the cap do not say a higher weight cannot help);
+3. the step's own linearized violation exceeds `kFunnelBeta * width` (strictly);
+4. the restoration entry rule would admit the request right now (`restoration_entry_admissible`,
+   the one predicate `enter_restoration` also uses), so the trigger can never produce a refusal the
+   shrink route would not.
 
 Main driver only (a phase never services a nested request); not on a reduced equality basis (the
 step's linearized violation is then measured on fewer rows than the funnel's h, and is not
@@ -173,6 +178,32 @@ could keep the step off the minimizer at the cap (the cap-crossing case in the t
 check does notice a penalty that is still gaining, but not one that is stuck from the start).
 Where the ladder could still be raised (a rung below the cap that was not stalled), the trigger
 does not fire and the radius shrinks as before.
+
+### 4.1 The guard, its review rounds and what closed each
+
+1. *First review* (BLOCKER): the first version requested restoration whenever the funnel refused
+   an elastic step for its decrease, assuming the elastic step minimizes the linearized
+   violation; it could fire at a feasible iterate or while the penalty could still rise. Closed by
+   conditions 1-3 (`h_old > feasibility_tol`, `weight_exhausted`, the strict `h_lin` bound),
+   afe94a342. The same review's SHOULD-FIX (the slack-reset acceptance compared wrapper
+   objectives, not the parent violation) was closed by `slack_reset_admits`.
+2. *Scoped re-review of that fix*: the trigger could request restoration at a state the entry rule
+   would then refuse (a refusal the old shrink route would never have produced), and the stall
+   early-exit was counted as exhaustion although two equal rungs below the cap say nothing about a
+   higher weight. Closed by condition 4 (`restoration_entry_admissible`, shared with
+   `enter_restoration`) and by removing the stall branch from `weight_exhausted`, b6ee051b8.
+   Those commits also required a gain in [0, rel * max(1, bound)] at the cap.
+3. *Measured, third finding (this round)*: with the gain required to be >= 0 the six HS99EXP default
+   class cells went optimal in 110 majors -> stalled in 12-14, and the elastic human-trace golden
+   became Debug/Release sensitive. The cause was measured, not inferred: at major 8 (the step fix7
+   requested restoration at) the last two rung bounds are 1066558.5989279444 -> 1066558.598927987
+   in Release (gain -4.3e-8) and 1066558.5989276357 -> 1066558.5989276781 in Debug (gain -4.2e-8),
+   i.e. |gain|/bound = 4e-14, rounding. Over the 14 majors of the cell the cap gain takes both signs
+   and exact zero, never above ~1e-12 relative, and which majors read as exhausted differs between the
+   two builds (Release: gains 0, -1.3e-6 (a 1e-12 relative), +4.9e-9, -4.7e-8, ...; Debug: -2.3e-10,
+   -7e-10, +5.1e-9, +6.5e-9, ...). A hard zero threshold on a quantity at rounding level therefore
+   decides on the build, not on the ladder. Closed by making the test symmetric: flat within
+   tolerance IS exhaustion. A real worsening (`gain < -tol`) is still not exhausted.
 
 **Review claim: restoration requested this way ends in a later kNumericalError where the old path
 would not** -- see 5.6.
@@ -310,6 +341,34 @@ The unguarded and guarded binaries agree everywhere because on every cell where 
 the ladder was at its cap and the last increase gained nothing (2.1 measured that on HS99EXP and
 NET1); the guard is a safeguard against a premise that did not fail on this corpus, not a
 restriction of the gain.
+
+### 5.7 The symmetric gain test (fix9 = af14a2cf7, on the merge of m8 4f1cf3269)
+
+Same protocol as 5.5. Base: a lane binary built from origin/m8 4f1cf3269 (a detached worktree);
+branch: resto-slow af14a2cf7 (code) = b6ee051b8 + the m8 merges + the symmetric test. Data:
+`$HVB_DATA/tmp/resto-slow/` (README, "Guard round 3").
+
+- *Measured cause (4.1, third finding).* Ladder bounds traced on HS99EXP default m0 in a Release
+  and a Debug build of the same tree: the cap gain is a rounding-level number of either sign.
+- Release and Debug full ctest, 4634/4634 each, on the commit; the human-trace goldens
+  (`TheRestorationFixture`, `TheElasticFixture`) pass in both builds against the checked-in files,
+  unregenerated.
+- The 79 class cells: solved 0 -> 6 vs base, none lost; the six HS99EXP default cells are optimal
+  in 110 majors again; all 79 cells are identical to fix7 in every column but timing and pin.
+- `elastic_funnel_restoration = false`: the 19 TRAIN movers equal the base in every column but
+  timing, label and pin (19 of 19, against the m8 4f1cf3269 sweep and against the earlier row-accuracy
+  base).
+- TRAIN 547 (four labels): solved 484 -> 487, none lost; 528 cells bit-identical to base, 19
+  status/iteration movers (the same 19 as 5.3: HS99EXP default/sqp-ipm/sqp-ssn stalled -> optimal,
+  the HS74/HS75/BT7/NET1/HS101 iteration cuts, BURKEHAN in 28-31 majors, HS91 sqp-qn 141 -> 209);
+  no other column changes; 31 numerical_error cells before and after. Against fix7: 0
+  status/iteration movers; 42 cells differ in the symbolic-analysis counters only, which is the
+  m8 merge (the retained-analysis list), not this branch.
+- Five starts (default and sqp-qn, 1365 cells; base = the row-accuracy options-off legs): solved per
+  start default +1 each (HS99EXP), sqp-qn +0; no loss; the only status changes are the five
+  HS99EXP solves. Against fix7's leg: 0 status/iteration movers. Four cells hit the 600 s deadline
+  as in base and fix7 (sqp-qn ACOPR118 x2/x4/x5, YORKNET x1).
+- Re-runs alone: none needed -- no solved cell was lost and none moved into numerical_error.
 
 ### 5.6 Does a restoration requested this way end in a later numerical_error?
 

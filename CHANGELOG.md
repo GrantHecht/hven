@@ -9,9 +9,11 @@
   restoration (HS99EXP: 41 majors). After (`SqpAdvancedOptions::elastic_funnel_restoration`, default
   on): restoration is requested immediately when (a) the iterate is infeasible
   (`h_old > feasibility_tol`), (b) the elastic ladder is exhausted -- it ended at `kElasticRhoMax`
-  with the last penalty increase buying a gain in [0, 0.1%] of the violation
-  (`ElasticLadderReport::weight_exhausted`; a worsening bound and the stall early-exit do not
-  count), so the step is read as the minimizer rather than a finite-penalty trade-off (evidence,
+  with the last penalty increase leaving the violation bound flat, |gain| <= 0.1% of
+  max(1, bound) in either direction (`ElasticLadderReport::weight_exhausted`; the test is
+  symmetric because the two bounds agree to rounding at the cap and the sign of rounding differs
+  between a Debug and a Release build; a real worsening, a real gain and the stall early-exit do
+  not count), so the step is read as the minimizer rather than a finite-penalty trade-off (evidence,
   not proof), (c) the step's own linearized violation exceeds `kFunnelBeta` times the funnel
   width, and (d) the restoration entry rule would admit the request right now
   (`restoration_entry_admissible`, the one predicate `enter_restoration` also uses), so the
