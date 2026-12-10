@@ -36,9 +36,11 @@
 #include <exception>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
+#include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/stationarity_witness.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/walk/walk_engine.h>
@@ -511,14 +513,17 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
             opts.dual_regularization));
     }
     // THE ROW-ACCURACY CAP is per-solve DRIVER INPUT too: +inf (no cap) or >= 0, never NaN;
-    // its row count -1 (every equality row) or >= 0 (checked against me() in run()).
-    if (!(overrides.row_accuracy_cap >= 0.0)) {
+    // its row count -1 (every equality row) or >= 0 (checked against me() in run()). Validated
+    // only where it is read (run(): QpOptions::converged_refinement, or the fallback walk, which
+    // is only ever built from a solve that already passed this check): inert fields are not
+    // refused with the option off.
+    if (opts.converged_refinement && !(overrides.row_accuracy_cap >= 0.0)) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
             "for \"no cap\" (qp_types.h) -- got {}",
             overrides.row_accuracy_cap));
     }
-    if (overrides.row_accuracy_eq_rows < -1) {
+    if (opts.converged_refinement && overrides.row_accuracy_eq_rows < -1) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
             "or >= 0 (qp_types.h) -- got {}",
@@ -652,7 +657,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
-    if (overrides.row_accuracy_eq_rows > me) {
+    if ((opts_.converged_refinement || fallback_walk_) && overrides.row_accuracy_eq_rows > me) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
             "rows (qp_types.h: -1 or 0..me)",
@@ -6433,21 +6438,92 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
     if (!(margin < kInf)) {
         return false;
     }
-    // min of w_i x_i over w_i in [w - e, w + e] and x_i in the box: the corners. On a column
-    // unbounded on the side w_i's sign needs, |w_i| <= e reads as zero (the rounding floor's
-    // convention, verify_farkas's exact_tol); a larger w_i needing the infinite side fails,
-    // and a finite needed side contributes its corner.
+    // min of w_i x_i over w_i in [w - e, w + e] and x_i in the box: the corners. Every feasible x
+    // has w'x <= y'b, so the QP is infeasible when min w'x > y'b, and that minimum must be FINITE:
+    // w_i > 0 needs l_i finite, w_i < 0 needs u_i finite. A computed interval that contains zero
+    // does not prove the exact coefficient zero, and any nonzero exact w_i on an unbounded side
+    // makes the minimum -inf (a feasible QP can be rescued by a large x_i there): an unbounded
+    // needed side is never excused by a rounding bound.
+    //
+    // EVERY column with an unbounded side (either bound at or beyond infinite_bound) has its
+    // coefficient evaluated EXACTLY (ExactSum: error-free products, nonoverlapping expansion),
+    // selected structurally and never by the rounded w_abs, which underflows to zero on products
+    // far below the double range while the exact w_i is nonzero. A column is "touched" when at
+    // least one product a_ij y_i has both factors nonzero; an untouched column is exactly zero.
+    // Exact w_i == 0 contributes nothing and carries no error term; exact w_i > 0 with l_i
+    // infinite, or < 0 with u_i infinite, rejects; a nonzero exact w_i on a finite needed side
+    // keeps the interval, clipped to the exact sign's side. When exactness is refused (non-finite
+    // term, product below 2^-960) on a column with an unbounded side the certificate is REJECTED:
+    // the rounded interval is not evidence there (it can be exactly {0} while the exact w_i is
+    // not). Columns bounded on both sides keep the interval rule.
+    std::vector<Index> exact_cols;
+    for (Index i = 0; i < n; ++i) {
+        if (!(std::abs(qp.lower(i)) < qp.infinite_bound) ||
+            !(std::abs(qp.upper(i)) < qp.infinite_bound)) {
+            exact_cols.push_back(i);
+        }
+    }
+    std::vector<detail::ExactSign> exact_sign; // sized only when some column has an unbounded side
+    if (!exact_cols.empty()) {
+        exact_sign.assign(static_cast<std::size_t>(n), detail::ExactSign::kRefused);
+        std::vector<Index> slot(static_cast<std::size_t>(n), -1);
+        for (std::size_t k = 0; k < exact_cols.size(); ++k) {
+            slot[static_cast<std::size_t>(exact_cols[k])] = static_cast<Index>(k);
+        }
+        std::vector<detail::ExactSum> sums(exact_cols.size());
+        const auto accumulate = [&](const SpMatRM &a, const Vec &y) {
+            for (Index r = 0; r < a.outerSize(); ++r) {
+                const double yr = y(r);
+                if (yr == 0.0) {
+                    continue;
+                }
+                for (SpMatRM::InnerIterator it(a, r); it; ++it) {
+                    const Index k = slot[static_cast<std::size_t>(it.col())];
+                    if (k >= 0) {
+                        sums[static_cast<std::size_t>(k)].add_product(it.value(), yr);
+                    }
+                }
+            }
+        };
+        if (qp.me() > 0) {
+            accumulate(qp.Ae, y_e);
+        }
+        if (qp.mi() > 0) {
+            accumulate(qp.Ai, y_i);
+        }
+        for (std::size_t k = 0; k < exact_cols.size(); ++k) {
+            exact_sign[static_cast<std::size_t>(exact_cols[k])] = sums[k].sign();
+        }
+    }
     double box_min = 0.0;
     double box_abs = 0.0;
     for (Index i = 0; i < n; ++i) {
-        const double e = gamma * w_abs(i);
         const double lo = qp.lower(i);
         const double up = qp.upper(i);
         const bool lo_inf = !(std::abs(lo) < qp.infinite_bound);
         const bool up_inf = !(std::abs(up) < qp.infinite_bound);
-        const bool needed_inf = w(i) > 0.0 ? lo_inf : (w(i) < 0.0 ? up_inf : (lo_inf || up_inf));
-        if (needed_inf && std::abs(w(i)) <= e) {
-            continue;
+        double e = gamma * w_abs(i);
+        double w_lo = w(i) - e;
+        double w_hi = w(i) + e;
+        const detail::ExactSign xs = (lo_inf || up_inf)
+                                         ? exact_sign[static_cast<std::size_t>(i)]
+                                         : detail::ExactSign::kRefused; // bounded: interval rule
+        if ((lo_inf || up_inf) && xs == detail::ExactSign::kRefused) {
+            return false; // exactness refused on an unbounded side: no certificate
+        }
+        if (xs == detail::ExactSign::kZero) {
+            continue; // the exact coefficient is zero: no term, no error term
+        }
+        if (xs == detail::ExactSign::kPositive) {
+            if (lo_inf || !(w_hi > 0.0)) {
+                return false;
+            }
+            w_lo = std::max(w_lo, 0.0);
+        } else if (xs == detail::ExactSign::kNegative) {
+            if (up_inf || !(w_lo < 0.0)) {
+                return false;
+            }
+            w_hi = std::min(w_hi, 0.0);
         }
         const auto corner = [](double wv, double b, bool b_inf, double b_sign) {
             if (wv == 0.0) {
@@ -6458,9 +6534,8 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
             }
             return wv * b;
         };
-        const double t =
-            std::min({corner(w(i) - e, lo, lo_inf, -1.0), corner(w(i) - e, up, up_inf, 1.0),
-                      corner(w(i) + e, lo, lo_inf, -1.0), corner(w(i) + e, up, up_inf, 1.0)});
+        const double t = std::min({corner(w_lo, lo, lo_inf, -1.0), corner(w_lo, up, up_inf, 1.0),
+                                   corner(w_hi, lo, lo_inf, -1.0), corner(w_hi, up, up_inf, 1.0)});
         if (!(t > -kInf)) {
             return false;
         }
