@@ -175,8 +175,8 @@ with an unbounded side is evaluated exactly on every call, a refusal rejects the
 * **Fix round, harness (fix tree).** `fix3` = replay binary of `9bbeba78e`, compared with `fix2`, same
   arms and corpora: class and status transitions **0** on Ad (5930 cells), Aq (7120 cells) and B (226
   cells).
-* **Fix round, TRAIN (fix tree).** 547 cells, base = the pre-fix sweep, fix = `9bbeba78e` (with the m8
-  merge): no status, iteration or factorization difference. 505 cells identical (timing aside) and 42
+* **Fix round, TRAIN (fix tree).** 547 cells, fix3 = `9bbeba78e` (with the m8 merge `0fb83b5e9`) against the earlier
+  sweeps (base = m8 5aded0a55; the pre-fix tree was identical to it): no status, iteration or factorization difference. 505 cells identical (timing aside) and 42
   differ only in symbolic-analysis side counters (`backend_symbolic_analyses`,
   `backend_symbolic_repeats`, `symbolic_analysis_reuses`), attributed to the m8 merge (the retained-analysis
   capacity change), not to the verifier. No cell lacks a status row.
