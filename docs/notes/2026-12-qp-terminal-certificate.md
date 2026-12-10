@@ -1,0 +1,809 @@
+# A complete terminal certificate for the walk's kOptimal (design; 2026-12)
+
+Branch `qp-terminal-cert` from m8 0fb83b5e9. **Diagnosis and design only. No solver code is changed;
+this note asks for a ruling before anything is implemented.** It answers the external flip review's
+blocker B1 ("kOptimal lacks a complete terminal certificate",
+`$HVB_DATA/tmp/flip-review/codex-review-output.md`). It also covers B4 (the row-accuracy cap is
+only a polish trigger) and S7 (a strict gray refusal has no reason of its own). Scripts and tables:
+`$HVB_DATA/tmp/qp-terminal-cert/` (`cert_eval.py`, `curves.py`, `eval-base2.tsv`,
+`curves-base2.md`, `combo.md`, `fo_table.md`, `traces/`). The evaluator and the curve script are
+also checked in as `tests/qp/oracle_harness/cert_eval.py` and `cert_curves.py`.
+
+Provenance. The harness passes read here are the farkas-unbounded round's `base2` passes:
+`$HVB_DATA/qp-corpus/runs/farkas-unbounded-base2-{Ad,Aq,B}`. Their replay binary is
+`$HVB_DATA/tmp/farkas-unbounded/bin/replay-base2`, built from that round's m8 base, and its arms
+are `base` (default options) and `on` (`converged_refinement` and `strict_row_certificate` on).
+Their class counts equal the brief's figures exactly: base 9 / 13 + 11 band / 0, on 4 / 5 + 10
+band / 0. m8 0fb83b5e9 adds only the qp-la-cost retained-analysis change on top, which
+`docs/notes/2026-12-walk-degenerate-faces.md` (whose identity it inherits) and the qp-la-cost
+round declare numerically neutral. That neutrality is inferred here, not re-measured. All readings
+below were recomputed offline in Python from each dump and the replay's exported vectors. No
+solver was run in this round.
+
+## 0. Summary
+
+**What the false optima violate (measured, offline, every one).** There are 22 FALSE_OPTIMAL rows
+on the m8 default arm and 9 on the exact-step (`on`) arm, plus 21 tolerance-band rows and 12
+saddles. Each falls in one of four groups:
+
+1. **Stationarity: the exported multipliers do not price the gradient.** These are all 11 CRESC50
+   QPs (default and sqp-qn).
+   - The exported residual is 4.7e-5..8.7e-3 relative to the data's gradient scale, and about
+     the same relative to the walk's own scale with its multiplier terms.
+   - Even the best sign-respecting multipliers leave 1.1e-6..8.6e-6, so the x itself is not a
+     KKT point either.
+   - The trace shows the route: every one was certified by the **zero-motion disjunct**
+     (`||p||inf <= step_tol`). That disjunct never reads stationarity. On a face with a large
+     reduced curvature (CRESC50: `H_22 = 1.2e4`) a reduced gradient of order 1e-5 moves x
+     by about 3e-10 < step_tol.
+2. **Primal: a row violated past `feas_tol`.** These are LEWISPOL rungs 3-6 (7.7e-6), ALLINITC
+   sqp-qn m21 (1.8e-6), STEENBRG m59 (7.7e-6) and MSS2 m5 (1.3e-7).
+   - Each was certified through the **gray exit** (`optimal_row_gray_exits` = 1 in every trace):
+     the row is past 1x `row_tolerance` but inside the 10x structural margin, whose
+     regularization footprint `mu |lambda|` excuses up to 1e-5 of the row scale.
+   - STEENBRG and MSS2 also fail stationarity (1.4e-2, 8.3e-5).
+3. **Complementarity: a positive multiplier on a working inequality the point sits inside**
+   (HS84 bands, gap 1.3e-6..6.6e-5 of |f|). The row contract reads working rows one-sided, so
+   slack under a price is never read.
+4. **Second order: the 12 saddles** (HS88/HS92 restoration QPs, STEENBRB m71).
+   - All 12 are first-order exact (every residual about 0).
+   - Each solve logged at least one kSuspect inertia verdict, and the suspect-stall gate
+     certifies on first-order evidence alone. That the deciding verdict was kSuspect is
+     inferred: the trace counts suspect verdicts per solve, not at the exit.
+
+A fifth mechanism produces no false optimum, but a naive test would pay for it in refusals. On the stationary
+(non-snapping) disjunct, `price()` sets the pinned columns' z at the pass's EQP answer while the
+UN-snapped iterate is exported. The exported z then disagree with the exported x by `(H p)_i`
+(BRITGAS, SPANHYD, MESH). Re-pricing z at the exported x, which is free, removes it.
+
+**Recommended test** (4.1-4.2):
+- **The bound re-price**, then four readings: P (every row and bound, past rounding,
+  row-relative), S (stationarity over the walk's scale), D (dual signs) and C (a complementarity
+  gap over `max(1,|f|)`).
+- **Tolerances:** `tau_P = 10 feas_tol`, `tau_S = tau_D = 10 opt_tol`, `tau_C = 100 feas_tol`
+  (1e-8 / 1e-8 / 1e-7 at the QP defaults).
+- **Plus** the SQP's row-accuracy cap over ALL rows when one is handed in, and a TRUSTED inertia
+  for nonconvex H.
+- **Where:** at the walk's single kOptimal site, and in `refine_on_face`.
+- **On failure:** a bounded repair (an unregularized face re-solve accepted by the certificate;
+  at most 2 constraint-naming returns per solve). Then a distinct kNumericalError reason the SQP
+  routes on: gray row vs structural row (S7), cap, stationarity, sign, complementarity, second
+  order.
+
+**What it catches, and what it costs** (section 2.5; before any repair):
+
+| | false optima caught | band caught | correct optima refused |
+|---|---|---|---|
+| default arm | 22/22 | 11/11 | 28/4689 (0.60 %; A default 6, A sqp-qn 21, MM 1) |
+| on arm | 9/9 | 9/10 | 24/4896 (0.49 %; 14/9/1) |
+
+- The 52 refusals split by reading P 42, S 9, D 2, C 2 (pooled over both arms; a refusal can fail
+  more than one reading).
+- With `tau_P` = 100 `feas_tol` instead, the refusals fall to 9 and 15, and every false optimum
+  is still caught.
+- The existing non-enforced data half would refuse 177 and 211. A componentwise stationarity
+  test would refuse 5-10x more than the normwise one: section 2.5 has the whole curve.
+- The saddles need the second-order clause; how many correct nonconvex optima it would refuse
+  depends on how often a correct exit is decided by a kSuspect verdict, which is not measured
+  (section 6).
+
+## 1. Every way the walk returns kOptimal, and what each one checks (verified by reading)
+
+### 1.1 One producer and one adopter
+
+- **The producer.** `QpEngine::run()` sets `status = QpStatus::kOptimal` at exactly one place,
+  `walk_engine.cpp:2223`, at the end of the certified branch of the terminal classification.
+- **The adopter.** `QpEngine::run_with_fallback()` (`:163`) is reached only under
+  `converged_refinement`. It adopts a second `run()`'s kOptimal by status alone. That second
+  answer came out of the same line 2223, so it passed the same gate.
+- **A second producer outside the walk.** `QpEngine::refine_on_face()` (`:258`) re-solves a face
+  handed to it by the SSN or IPQP tier and returns its point and prices as the answer. The SQP
+  keeps the incoming kOptimal status for it (`sqp_solver.cpp:6129`, `:6482`, `:12000`). It checks
+  the box and the non-working rows at `feas_tol`, and inertia `kOk`. It reads no multiplier sign:
+  the SQP only counts strictly negative refined duals in `ssn_refine_neg_duals`. It is not on the
+  default path, but it is an optimal answer that bypasses the walk's gate.
+
+### 1.2 How a pass reaches the classification
+
+A pass reaches the classification by one of two disjuncts (`:1591-1623`):
+
+- **Zero motion:** `||p||inf <= step_tol`. x is snapped onto the EQP answer and the shifts are
+  refreshed. The refresh can add working rows after the pass's inertia verdict was taken (the
+  header's ORDERING CAVEAT).
+- **Stationary on the working set (`stationary_proper`):**
+  `free_block_stationarity(x, lambda) <= opt_tol * S_walk` and no structural violation. Nothing
+  moves.
+- **The stagnation reading never classifies.** Every route out of it is a drop, a resume, or a
+  stop with `kIterationLimit`.
+
+It is then classified only if all of the following hold:
+
+1. `drop_worst` releases nothing. Its sign test is **absolute**, `-lambda > opt_tol`. It reads only
+   working rows whose shift is 0, and pins. Exempt re-entered members are skipped, and if their
+   worst multiplier exceeds `opt_tol * S_walk` the result is kNumericalError
+   (`zero_motion_exhausted`).
+2. No gray hold is issued.
+3. No QPD-P perturbation is active.
+4. `worst_structural_violation == 0` after the optional verdict-site face refinement and the
+   mu-free refinement.
+5. Not a runaway.
+6. The pass's inertia verdict is not a trusted kWrong, or it was overruled by the structural convex
+   certificate.
+7. The zero-multiplier probe drops nothing.
+8. If the verdict was kSuspect, the free-block stationarity test holds again.
+9. The terminal polish runs if it is opened. It opens when either regularization is positive and
+   one of these holds: a row is past 1x, the complementarity product exceeds 100 `feas_tol`,
+   stationarity exceeds 1e-3 `opt_tol`, or (under the exact-step options) the row-accuracy cap is
+   exceeded.
+10. `terminal_certificate_gate` holds. It checks the bound half, then the sign half, then the row
+    contract. A row past 1x is deferred up to 16 times (`kGrayReturnBudget`). After that it is
+    certified "gray" by default (`optimal_row_gray_exits`), or refused under
+    `strict_row_certificate`.
+
+### 1.3 What is checked, in what units, over which rows (all on the EFFECTIVE QP: trust region folded into the box)
+
+| condition | where | units / scale | rows and bounds read | tolerance | gap |
+|---|---|---|---|---|---|
+| primal, structural | `worst_structural_violation`, gate bound half | row scale `s_j = max(1,|b_j|,||a_j||_1 ||x||inf)` | ALL eq rows (two-sided), ALL ineq rows (one-sided), ALL bounds | `10 x row_tolerance`, `row_tolerance = max(feas s_j, min(mu|lambda_j|, 1e-6 s_j))` | a priced row or bound is excused up to **1e-5 s_j** by the regularization footprint. At mu = 1e-8 any multiplier above 100 s_j earns the full excuse. |
+| primal, 1x contract | `worst_row_ratio` (gate) | same | eq rows and **working** ineq rows only (one-sided) | `1 x row_tolerance` | past 1x it is only deferred, then certified gray. Non-working inequalities are read only at 10x. A working row with slack is never read (one-sided) unless `strict_row_certificate` is on. |
+| stationarity | KKT-point test; `free_block_stationarity` | normwise inf, over `S_walk = max(1, ||g||, ||Hx||, ||Ae'le||, ||Ai'li||)` | **free columns only** | `opt_tol` | the multiplier terms are in the scale, so large multipliers widen the test. It is read on the pass's point; the polish re-reads it only if it adopts. Pinned columns are never read, and there z is priced at the EQP answer `eqp.x`, not at the exported x (`price()`, `:6954`), so `r_i = (H(x - eqp.x))_i` there is unread. It is not re-read on the exported point. The data half that would re-read it exists (`certificate_reading`) but is NOT enforced (191b6d310). |
+| dual signs | drop rule (absolute `opt_tol`); gate sign half (`opt_tol * S_walk`) | relative to `S_walk` | working rows and pins | `opt_tol` | rows with a positive shift are skipped by the drop rule; the gate reads them. Off-working multipliers are zero by construction (`price`, export). |
+| complementarity | none as such | -- | -- | -- | **Unchecked.** A working inequality with a positive multiplier may sit strictly inside its row (one-sided reading). A pinned bound sits on its bound exactly. The polish's product reading only opens the polish. |
+| row-accuracy cap h_k | polish trigger only (`:2124`), option-on only | l1, unscaled, engine units | eq rows (first `eq_rows`) and **working** ineq rows | `max(cap, floor)` | there is no post-check: a failed, rejected or unadopted polish still certifies. Non-working inequality rows are omitted from the reading (B4). |
+| second order | the pass's inertia verdict on the WORKING face; zero-multiplier probe; convex overrule | inertia counts | the working set (weakly active members included) | trusted kOk, or kSuspect with the stationarity re-read | PD of the reduced Hessian on the working face's null space. Weakly active members shrink that space below the critical cone's span. A kSuspect verdict certifies on first-order evidence alone. The verdict can be one refresh stale. |
+
+### 1.4 What the regularization does to the exported multipliers
+
+- **The regularized row identity.** The EQP is solved with `-mu I` in the (2,2) block and a
+  proximal `delta I` term. A working row therefore satisfies `a_j'x - mu lambda_j = b_j` up to the
+  refinement. The row residual against the true QP is `mu |lambda_j|`, which `row_tolerance`
+  excuses up to 1e-6 `s_j` (1x) and 1e-5 `s_j` (structural).
+- **Where it is removed, and where not.** The EQP-site unregularized polish (`polish_eqp_core`) and
+  the terminal polish remove it only where they are adopted. The terminal polish is adopted only
+  if no residual worsens by more than 4x, one improves by 4x, and its rows are no worse.
+  Otherwise the exported pair is the regularized one.
+- **What the returned pair does not satisfy.** It is not checked against the unregularized system
+  anywhere at the exit.
+- **The shift homotopy.** Positive shifts on violated rows are read as "being driven". The drop
+  rule skips their signs; the gate does not.
+- **TR-pinned duals.** They are cleared to zero at export, after the gate (`:3768`). The gate
+  therefore saw the real z, but a consumer reading the export does not.
+- **On kNumericalError / kInfeasible all multipliers are cleared.**
+
+### 1.5 What the nonconvex case can claim
+
+The pass's verdict is an inertia read on the working face, so kOptimal certifies:
+
+- a first-order KKT point of the working face (to the tolerances above), and
+- a reduced Hessian that is positive definite on the null space of the working constraints.
+
+That is a local minimizer only when the working set holds no weakly active member (strict
+complementarity). Otherwise the critical cone is larger than that null space, and only the probe's
+single-member drops look into it. With a kSuspect verdict, or under the convex overrule (H
+structurally PSD), nothing second-order is read.
+
+## 2. Diagnosis: every optimal claim, read against the full KKT conditions (measured)
+
+### 2.1 Method
+
+- **Population.** Every (QP, arm) whose replay status is `optimal` in the six base2 passes:
+  - A default: 2965 QPs x {base, on};
+  - A sqp-qn: 3560 x 2;
+  - MM: 113 x 2.
+
+  That is 9649 optimal claims, classed by the harness judge at 1e-6 as follows:
+
+  | | correct | FALSE_OPTIMAL | band | saddle |
+  |---|---|---|---|---|
+  | base | 4689 | 22 | 11 | 5 |
+  | on | 4896 | 9 | 10 | 7 |
+
+  ALL the correct optima are read, not a sample.
+- **What is read.** `cert_eval.py` reads each dump and the replay's exported
+  `(x, lambda_e, lambda_i, z, tr_active)`. It recovers the trust-region duals the walk clears at
+  export as the residual on those columns, and computes from the QP data alone (sign convention
+  and effective box as `kkt.py`) the readings named in 4.1: primal, `h_lin`, stationarity,
+  signs, complementarity, plus the bound re-price, the data half and second order.
+  - Stationarity is read in four scalings: data scale `max(1,||g||,||Hx||)`; walk scale (adding
+    `||Ae'le||`, `||Ai'li||`); componentwise over the largest term; componentwise over the sum of
+    the terms (Oettli-Prager, the SQP guard's form).
+  - Every reading is taken past its rounding floor.
+  - The data half is `certificate_reading` and its verdict, with the working set approximated by
+    the nonzero multipliers.
+  - Second order: dense `lambda_min` of H on the null space of the strongly active constraints,
+    for nonconvex QPs with n <= 1500.
+- **Routes.** `cert_curves.py` turns the readings into refusals per threshold and judged class.
+  The certification ROUTE was read from per-minor traces for all 89 claims that are not correct
+  or whose exported stationarity exceeds 1e-9 of the walk scale. The traces come from the
+  walk-degen landing's trace-replay binary (`$HVB_DATA/tmp/walk-degen/land/bin/g1/
+  hven_qp_trace_replay`, the landed walk whose default path section 17.3 of the degenerate-faces
+  note shows identical to m8's).
+  - Trace data: `traces/`, `parse_tr.py`.
+  - Wall-clock: none quoted. Co-run is not used for any assertion.
+
+### 2.2 Every false optimum, band and saddle: what it violates, and what catches it
+
+Readings are relative, as defined in 4.1 (`S*` is stationarity after the bound re-price over the
+walk scale). "Caught by" uses the recommended thresholds (P 1e-8, S/D 1e-8, C 1e-7). A row with
+two arms lists the base arm's readings; the on arm's are within a factor of 3 of them
+(`curves-base2.md` lists both).
+
+| corpus | problem | kind | major | arms | judge | P (row) | h_lin | S* (walk scale) | S (export, data scale) | D* | C* | stat_best (x only) | caught by (tau_P 1e-8, tau_S 1e-8, tau_C 1e-7) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| default | CRESC50 | main | 68 | base | FALSE_OPT D | 3.1e-15 | 8.5e-13 | 2.8e-04 | 4.5e-04 | -0.0e+00 | 6.9e-12 | 8.1e-06 | S |
+| default | CRESC50 | soc | 105 | base+on | FALSE_OPT D | 4.9e-16 | 2.6e-14 | 2.0e-03 | 2.3e-03 | -0.0e+00 | 2.1e-13 | 4.0e-06 | S |
+| default | CRESC50 | soc | 116 | base+on | FALSE_OPT D | 5.8e-18 | 2.6e-15 | 4.6e-03 | 8.7e-03 | -0.0e+00 | 6.2e-13 | 3.6e-06 | S |
+| default | CRESC50 | soc | 139 | base+on | FALSE_OPT D | 1.8e-15 | 1.3e-13 | 2.4e-03 | 2.6e-03 | -0.0e+00 | 4.1e-13 | 3.1e-06 | S |
+| default | CRESC50 | soc | 150 | base+on | FALSE_OPT D | 7.5e-16 | 2.4e-14 | 2.9e-03 | 3.0e-03 | -0.0e+00 | 7.4e-14 | 1.5e-06 | S |
+| default | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-06 | 1.5e-06 | 0.0e+00 | 0.0e+00 | 4.9e-15 | P,S |
+| default | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-07 | 1.5e-07 | 0.0e+00 | 0.0e+00 | 5.1e-15 | P,S |
+| default | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-08 | 1.5e-08 | 0.0e+00 | 0.0e+00 | 5.2e-15 | P,S |
+| default | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-09 | 1.5e-09 | 0.0e+00 | 0.0e+00 | 1.5e-09 | P |
+| sqp-qn | ALLINITC | main | 21 | base | FALSE_OPT P | 1.8e-06 | 3.6e-06 | 1.2e-18 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | P |
+| sqp-qn | CRESC50 | soc | 67 | base | FALSE_OPT DF | 1.6e-12 | 8.1e-10 | 8.5e-04 | 8.5e-04 | -0.0e+00 | 2.3e-11 | 4.1e-06 | S |
+| sqp-qn | CRESC50 | main | 77 | base+on | FALSE_OPT DF | 1.0e-12 | 6.0e-10 | 2.6e-03 | 2.8e-03 | -0.0e+00 | 1.8e-11 | 8.6e-06 | S |
+| sqp-qn | CRESC50 | soc | 98 | base+on | FALSE_OPT DF | 5.9e-13 | 4.4e-11 | 9.4e-05 | 9.4e-05 | -0.0e+00 | 1.3e-12 | 3.3e-06 | S |
+| sqp-qn | CRESC50 | main | 123 | base+on | FALSE_OPT DF | 5.0e-13 | 2.0e-11 | 3.4e-04 | 3.4e-04 | -0.0e+00 | 6.5e-13 | 2.3e-06 | S |
+| sqp-qn | CRESC50 | main | 147 | base+on | FALSE_OPT DF | 2.9e-13 | 1.2e-11 | 5.5e-03 | 5.5e-03 | -0.0e+00 | 3.8e-13 | 1.1e-06 | S |
+| sqp-qn | CRESC50 | main | 151 | base+on | FALSE_OPT DF | 3.8e-13 | 2.7e-12 | 4.7e-05 | 4.7e-05 | -0.0e+00 | 8.7e-14 | 1.1e-06 | S |
+| sqp-qn | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-06 | 1.5e-06 | 0.0e+00 | 0.0e+00 | 4.9e-15 | P,S |
+| sqp-qn | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-07 | 1.5e-07 | 0.0e+00 | 0.0e+00 | 5.1e-15 | P,S |
+| sqp-qn | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-08 | 1.5e-08 | 0.0e+00 | 0.0e+00 | 5.2e-15 | P,S |
+| sqp-qn | LEWISPOL | elastic | 0 | base | FALSE_OPT P | 7.7e-06 | 2.7e-05 | 1.5e-09 | 1.5e-09 | 0.0e+00 | 0.0e+00 | 1.5e-09 | P |
+| sqp-qn | MSS2 | elastic | 5 | base | FALSE_OPT D | 1.3e-07 | 2.1e-06 | 8.3e-05 | 8.3e-05 | 0.0e+00 | 0.0e+00 | 5.9e-05 | P,S |
+| sqp-qn | STEENBRG | main | 59 | base | FALSE_OPT PD | 7.7e-06 | 4.1e-05 | 1.4e-02 | 1.4e-02 | 0.0e+00 | 0.0e+00 | 6.8e-06 | P,S |
+| default | HS88 | rest-main | 9 | base+on | saddle S | 0.0e+00 | 0.0e+00 | 1.4e-44 | 1.4e-44 | 0.0e+00 | 0.0e+00 | 1.4e-44 | (2nd order: 4.4) |
+| default | HS88 | rest-main | 14 | base+on | saddle S | 0.0e+00 | 0.0e+00 | 1.4e-44 | 1.4e-44 | 0.0e+00 | 0.0e+00 | 1.4e-44 | (2nd order: 4.4) |
+| default | HS92 | rest-main | 9 | base+on | saddle S | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | (2nd order: 4.4) |
+| default | HS92 | rest-main | 22 | base+on | saddle S | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | (2nd order: 4.4) |
+| default | HS92 | rest-main | 24 | on | saddle S | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | (2nd order: 4.4) |
+| default | HS92 | rest-main | 25 | on | saddle S | 0.0e+00 | 0.0e+00 | 1.1e-16 | 0.0e+00 | 0.0e+00 | 0.0e+00 | 0.0e+00 | (2nd order: 4.4) |
+| default | STEENBRB | main | 71 | base+on | saddle S | 4.1e-18 | 5.5e-17 | 8.9e-17 | 4.6e-26 | 0.0e+00 | 0.0e+00 | 4.6e-26 | (2nd order: 4.4) |
+| sqp-qn | CRESC50 | soc | 88 | base+on | band F | 7.6e-13 | 2.6e-11 | 5.1e-05 | 5.1e-05 | -0.0e+00 | 6.5e-13 | 2.8e-07 | S |
+| sqp-qn | CRESC50 | soc | 97 | base+on | band F | 5.9e-13 | 2.4e-11 | 2.0e-05 | 2.0e-05 | -0.0e+00 | 6.6e-13 | 4.1e-07 | S |
+| sqp-qn | CRESC50 | soc | 108 | base+on | band F | 1.8e-13 | 2.5e-11 | 1.3e-04 | 1.3e-04 | -0.0e+00 | 7.4e-13 | 3.1e-07 | S |
+| sqp-qn | CRESC50 | soc | 141 | base+on | band F | 4.5e-13 | 5.1e-12 | 4.4e-05 | 4.4e-05 | -0.0e+00 | 1.3e-13 | 3.9e-08 | S |
+| sqp-qn | CRESC50 | main | 153 | base+on | band F | 2.9e-14 | 5.3e-13 | 2.2e-03 | 2.2e-03 | -0.0e+00 | 1.6e-14 | 9.4e-07 | S |
+| sqp-qn | CRESC50 | soc | 162 | base+on | band F | 4.2e-14 | 3.1e-13 | 3.6e-04 | 3.6e-04 | -0.0e+00 | 9.6e-15 | 7.7e-07 | S |
+| sqp-qn | HS84 | main | 3 | base+on | band F | 0.0e+00 | 0.0e+00 | 5.4e-14 | 5.3e-14 | -0.0e+00 | 1.3e-06 | 5.3e-14 | C |
+| sqp-qn | HS84 | main | 4 | base | band F | 0.0e+00 | 0.0e+00 | 1.1e-11 | 1.1e-11 | -0.0e+00 | 6.6e-05 | 1.1e-11 | C |
+| sqp-qn | HS84 | main | 5 | base | band F | 0.0e+00 | 0.0e+00 | 1.1e-11 | 1.1e-11 | -0.0e+00 | 1.3e-05 | 1.1e-11 | C |
+| sqp-qn | HS84 | main | 6 | base+on | band F | 0.0e+00 | 0.0e+00 | 1.1e-11 | 1.1e-11 | -0.0e+00 | 2.6e-06 | 1.1e-11 | C |
+| sqp-qn | LAUNCH | main | 10 | base+on | band F | 9.5e-18 | 1.4e-13 | 2.7e-07 | 7.1e-07 | -0.0e+00 | 1.2e-17 | 1.0e-07 | S |
+| sqp-qn | SAWPATH | rest-main | 2 | on | band F | 0.0e+00 | 1.4e-13 | 3.6e-21 | 0.0e+00 | 9.6e-10 | 0.0e+00 | 1.0e-08 | NONE |
+
+**Mechanisms (route read from the traces):**
+
+| group | rows | certification route | what the gate missed |
+|---|---|---|---|
+| CRESC50 FALSE_OPT and band | 11 FO + 6 band (base) | ZERO MOTION on every base row (`p_inf` 3e-13..1e-9 <= step_tol) | stationarity is never read on that disjunct. The walk's own `stat_free / S_walk` at the certifying pass was 4.7e-5..6.6e-3 (trace), the terminal polish was rejected, and the export stands. The face (m68): 5 working rows in R^6, one degree of freedom, reduced curvature about 1e4. |
+| CRESC50 on-arm (5 rows) | | the one-step fallback's adopted walk (`one_step_fallback_verdicts` = 1); the trace records the first walk only | the same missing reading (inferred) |
+| LEWISPOL, ALLINITC, MSS2, STEENBRG | 11 FO | zero motion, then the gray exit (`optimal_row_gray_exits` = 1 in every trace) | the row contract defers (gray returns, at most 16, each only while the previous one added a member), then certifies the row past 1x. The structural margin (10 x row_tolerance, footprint capped at 1e-6 s_j) cannot see 7.7e-6. |
+| HS84 bands | 4 base, 2 on | zero motion | a working inequality priced at lambda = 19 sits 1.3e-5 absolute inside its row. The one-sided row read and the absence of a complementarity read let it through. |
+| LAUNCH band | 1 | zero motion | stationarity 2.7e-7 (S) |
+| saddles | 5 base, 7 on | zero motion; every solve logged kSuspect verdicts (2-12) | the suspect-stall gate certifies on first-order evidence; nothing second-order is read |
+
+**False-refusal mechanisms among correct optima (the 25 traced):**
+- BRITGAS and SPANHYD: the stationary disjunct, export not snapped. Pinned z is priced at
+  `eqp.x`, so pinned-column residual `(Hp)_i` with `p_inf` up to 7. The bound re-price removes
+  it: at 1e-9, base refusals fall from 12 to 7 and on refusals from 13 to 4 (2.5).
+- CRESC50 soc 184/207/241 and YORKNET: zero motion with stationarity 3e-9..8.5e-4. The x is
+  KKT to 1e-6 (judge) but not to 1e-8: correct by the judge's tolerance, not by the walk's.
+
+### 2.3 The regularization's footprint, measured
+
+What the regularization leaves in correct optima, read past rounding on the exported pair:
+
+| reading | p50 | p90 | p99 | p99.9 | max |
+|---|---|---|---|---|---|
+| P | 0 | 7e-15 | 7.2e-10 | 2.0e-7 | 5.8e-7 |
+| S, export, walk scale | 4e-17 | 2e-15 | 5.1e-10 | 1.5e-5 | 8.5e-4 |
+| S after re-price | 3e-17 | 2e-15 | 4.5e-10 | 4.5e-9 | 8.5e-4 |
+| D after re-price | | | 5e-13 | 7.3e-10 | 1.9e-7 |
+| C | | | 1e-13 | 5.2e-10 | 5.2e-7 |
+| x-only stationarity (judge, best multipliers) | | | 4.9e-10 | 5.4e-9 | 6.9e-7 |
+
+- **Rows.** The `mu |lambda|` footprint the row tests excuse is the P tail: 42 correct optima
+  read P > 1e-8 and 14 read P > 1e-7.
+- **Signs.** The sign tail is the regularized multipliers' own.
+- **The polish.** It removes most of the footprint where it is adopted. It is rejected wherever
+  its acceptance heuristics or the row contract say no (every CRESC50 row above).
+
+### 2.4 Nonconvex claims
+
+| class (base / on) | read | weakly active member | strongly-active null space not PD |
+|---|---|---|---|
+| correct | 1040 / 1149 | 401 / 490 | 37 / 59 |
+| saddle | 5 / 7 | 1 / 1 | 5 / 7 |
+| FALSE_OPT | 5 / 4 | 0 / 0 | 0 / 0 |
+
+Read with n <= 1500 and a dense eigensolve; strongly active means multiplier > 1e-8 of its local
+scale.
+
+- **The sufficient test.** PD on the null space of the strongly active constraints (the test SQIC
+  and qpOASES name) would catch every saddle. It would also refuse 37 and 59 correct local optima,
+  where the judge's necessary test (all active constraints, weakly active included) passes:
+  weak minimizers whose critical-cone condition the sufficient test cannot see.
+- **What the walk has instead.** Its own read is the inertia of the WORKING face. The saddles got
+  through on kSuspect verdicts.
+
+### 2.5 Trade-off curves (refusals per threshold; the whole grid is in `curves-base2.md` and `combo.md`)
+
+Each cell gives FALSE_OPT caught (base / on), then band caught (base / on), then correct optima
+REFUSED (base / on, out of 4689 / 4896). The saddle column is 0 for every first-order test.
+
+| reading | 1e-10 | 1e-9 | 1e-8 | 1e-7 | 1e-6 |
+|---|---|---|---|---|---|
+| P (rows, bounds) | 11/22, 0/9; 0, 0; **86/90** | 11, 0; 0, 0; **47/42** | 11, 0; 0, 0; **23/19** | 11, 0; 0, 0; **4/10** | 10, 0; 0, 0; **0/0** |
+| S export, data scale | 21, 9; 7, 7; **64/76** | 21, 9; 7, 7; **14/18** | 19, 9; 7, 7; **7/11** | 17, 9; 7, 7; **6/9** | 15, 9; 6, 6; **5/7** |
+| S* re-priced, walk scale | 21, 9; 7, 7; **60/69** | 21, 9; 7, 7; **7/4** | 19, 9; 7, 7; **5/4** | 17, 9; 7, 6; **4/4** | 15, 9; 6, 6; **3/3** |
+| S* componentwise, largest term | 21, 9; 7, 7; **122/151** | 21, 9; 7, 7; **98/117** | 21, 9; 7, 7; **78/87** | 21, 9; 7, 7; **60/63** | 21, 9; 7, 7; **51/56** |
+| S* Oettli-Prager | 21, 9; 7, 7; **103/123** | 21, 9; 7, 7; **84/95** | 21, 9; 7, 7; **66/67** | 19, 8; 7, 7; **48/44** | 17, 6; 2, 2; **36/37** |
+| D* (data scale) | 0, 0; 0, 1; **21/36** | 0, 0; 0, 0; **1/3** | 0, 0; 0, 0; **1/1** | 0, 0; 0, 0; **1/1** | 0, 0; 0, 0; **0/0** |
+| C* | 0, 0; 4, 2; **9/9** | 0, 0; 4, 2; **4/5** | 0, 0; 4, 2; **2/3** | 0, 0; 4, 2; **1/1** | 0, 0; 4, 2; **0/0** |
+| data half as designed (fixed thresholds) | FO 22/22, 9/9; band 7/11, 7/10; **CO 177/211** | | | | |
+
+Combined (P, S* walk scale, D*, C*), refusing on any:
+
+| tau_P | tau_S = tau_D | tau_C | FO caught | band caught | CO refused base [Ad/Aq/B] | CO refused on | reasons (both arms) |
+|---|---|---|---|---|---|---|---|
+| 1e-9 | 1e-9 | 1e-9 | 22/22, 9/9 | 11/11, 9/10 | 56 [17/38/1] | 52 [25/24/3] | P 89, S 11, D 4, C 9 |
+| 1e-8 | 1e-9 | 1e-8 | 22/22, 9/9 | 11/11, 9/10 | 31 [6/24/1] | 28 [14/11/3] | P 42, S 11, D 4, C 5 |
+| **1e-8** | **1e-8** | **1e-7** | **22/22, 9/9** | **11/11, 9/10** | **28 [6/21/1]** | **24 [14/9/1]** | P 42, S 9, D 2, C 2 |
+| 1e-7 | 1e-8 | 1e-7 | 22/22, 9/9 | 11/11, 9/10 | 9 [4/4/1] | 15 [10/4/1] | P 14, S 9, D 2, C 2 |
+
+What the curves say:
+
+1. **Stationarity on the export, normwise, is the decisive reading.**
+   - It alone catches 21/22 and 9/9 at every tau up to 1e-8. The 22nd, ALLINITC, is P's.
+   - Its cost falls by about an order of magnitude between 1e-10 and 1e-9, the walk's own
+     `opt_tol`. Below that it refuses the rounding-level residual of correct exits.
+   - The bound re-price halves its cost or better (walk scale at 1e-9: 12/13 down to 7/4) at no
+     cost in catches.
+2. **The componentwise forms do not separate.**
+   - The largest-term form and the Oettli-Prager form catch the same false optima as the normwise
+     form, and refuse 10-30x more correct ones.
+   - The reason: the correct optima's residuals sit on components whose own terms are tiny
+     against the rest of the gradient. The largest offenders are CRESC4's elastic rung and
+     SPANHYD's 1e8 penalty columns.
+   - The SQP-level guard is componentwise because scaling can crush a component. The QP's
+     certificate is read in the QP's own units, where that is not the failure observed.
+3. **P is the costliest reading at tight tau.** Its refusals are the footprint tail (2.3).
+4. **C is cheap and alone catches HS84.**
+5. **D catches nothing here, at about one correct refusal from 1e-9 up.** It is kept because the
+   sign half exists for adopted polishes (RDV-5) and costs nothing.
+6. **The existing data half, enforced as designed, refuses 6-9x more correct optima** than the
+   recommendation for fewer band catches. The difference is its slack reading (C568) and its
+   product. Enforcing it as it stands (the review's "minimal fix") is NOT recommended.
+
+## 3. Prior art (papers, user guides and official documentation; no SNOPT/SQOPT/QPOPT source, no qpOASES/QPALM/PIQP source)
+
+Read for facts, never copied. Items that could not be confirmed from an accessible primary source
+are marked unverified.
+
+- **SQOPT 7 user's guide** (Gill, Murray, Saunders; sections 2.2, 4.6, 5.5).
+  - *Conditions.* Optimal when the reduced costs `d_j = g_j - pi'a_j` of ALL nonbasic columns of
+    `(A -I)` have the right sign and the superbasic reduced gradient is near zero:
+    `d_j/||pi|| >= -t` at a lower bound, `<= t` at an upper bound, `|d_j|/||pi|| <= t` for
+    superbasics.
+  - *Scaling.* `||pi|| = max(sigma/sqrt(m), 1)`, `sigma = sum |pi_i|`. Partial price 1 for QP:
+    every column is priced, not only a working set.
+  - *Feasibility.* Absolute per variable and slack, default 1e-6, in the scaled problem when
+    scaling is on.
+  - *On failure.* Exit 4 "weak QP minimizer" (reduced Hessian singular or very small multipliers).
+    The unscaled max primal and dual infeasibilities are printed, with the advice to tighten the
+    tolerances or turn scaling off. No distinct "unscaled infeasible" status was found.
+- **SNOPT 7 user's guide and paper** (Gill, Murray, Saunders, *SIAM Rev.* 47 (2005) section 2.11,
+  eq. 2.9; guide section 7, eqs. 7.1-7.2).
+  - *Optimality.* Complementarity-weighted reduced cost `max_j Comp_j/||pi|| <= tau_D`, with
+    `Comp_j = d_j min(x_j - l_j, 1)`.
+  - *Feasibility.* Rows by `max viol/||x||`. Both default to 1e-6, both on the scaled problem.
+  - *On failure.* INFO 3 "requested accuracy could not be achieved". (Already recorded in
+    `docs/notes/2026-12-caller-stationarity-guard.md`.)
+- **SQIC** (Gill and Wong, *Math. Prog. Comp.* 7 (2015) 71-112, section 7.1 eq. 7.2; Results
+  2.1/2.2).
+  - *Conditions.* Correct reduced-KKT inertia; `max_B |z_i| <= eps_opt ||pi||inf`; nonbasic sign
+    conditions. eps_opt = eps_fea = 1e-6.
+  - *Refinement.* One refinement step when the conditioning estimate is past 1e9 and the residual
+    exceeds `eps_M^0.8 cond`.
+  - *Reset.* An EXPAND reset is re-run at an apparently optimal point (at most twice); non-trivial
+    adjustments resume the iterations.
+  - *Second order.* The termination labels a point a "likely weak minimizer" or a "dead point".
+    Verifying the critical-cone condition at a point with zero multipliers is NP-hard (Murty and
+    Kabadi; Pardalos and Vavasis). The tractable checks are positive semidefinite on the null space
+    of ALL active rows (necessary) and positive definite on the null space of the STRONGLY active
+    rows (sufficient).
+- **qpOASES** (Ferreau et al., *Math. Prog. Comp.* 6 (2014) sections 3.4-3.7, 6.1, 6.2; user's
+  manual 3.1, section 5.9.1).
+  - *Termination.* A homotopy-distance test, i.e. a backward error in data space, not a KKT
+    residual test.
+  - *Drift correction.* Every iteration clips signs and bounds and redefines g so the iterate is
+    exactly optimal for perturbed data.
+  - *Refinement.* 0-2 iterative refinement steps.
+  - *After the solve.* `getKktViolation` reports stationarity, feasibility and complementarity a
+    posteriori; it is not part of termination.
+  - *Nonconvex.* Second-order sufficiency is checked a posteriori on the strongly active set
+    (`|y| > 1e-8`), and only "critical points" are claimed. Its benchmark judge recomputes
+    stationarity, feasibility and complementarity on the original data (<= 1e-4).
+- **OSQP** (Stellato et al., *Math. Prog. Comp.* 12 (2020), sections 3.4, 4, 5.1; eqs. 26-31).
+  - *Termination.*
+    `||Ax - z||inf <= eps_abs + eps_rel max(||Ax||, ||z||)` and
+    `||Px + q + A'y||inf <= eps_abs + eps_rel max(||Px||, ||A'y||, ||q||)`, evaluated on the
+    UNSCALED problem by default (`scaled_termination = false`). Complementarity holds by
+    construction.
+  - *Polish.* Guesses the active set from the signs of y, solves the reduced KKT with a delta of
+    about 1e-6 quasi-definite regularization, refines (`polish_refine_iter = 3`) against the
+    UNREGULARIZED KKT matrix, and keeps the polished point only when it passes; otherwise the ADMM
+    point stands and `status_polish` says so. The exact acceptance rule is unverified.
+  - *On failure.* `SOLVED_INACCURATE` at 10x the tolerances.
+- **HiGHS** (official docs: options, the KKT page).
+  - *Tolerances.* Primal and dual feasibility and residual tolerances of 1e-7 (`kkt_tolerance`
+    overrides them all); the QP solver regularizes the Hessian by `qp_regularization_value` 1e-7.
+  - *On failure.* The IPM and PDLP solutions are re-tested on relative norms restricted to the
+    defining components, and "Optimal" is downgraded to "Unknown" when the stricter test fails. The
+    simplex driver analyses the unscaled solution and tightens the scaled tolerances when it fails
+    (a comment in MIT-licensed source). Whether the active-set QP solver does the same is
+    unverified.
+- **ProxQP** (Bambade et al., RSS 2022 section II-A; proxsuite docs) and **PIQP** (Schwan et al.,
+  arXiv 2304.00290 section III-B eq. 13; paper only).
+  - *Both* are proximal methods, and both certify on the ORIGINAL, unregularized residuals (primal,
+    dual, and a duality gap); the proximal terms appear only in inner-subproblem tests. ProxQP
+    applies iterative refinement (10 steps, refactorize past 1e-6). PIQP perturbs the
+    regularization and refactorizes rather than refining.
+  - *ProxQP specifics.* The gap test is optional (`check_duality_gap`):
+    `|x'Hx + g'x + b'y + u'[z]+ + l'[z]-| <= eps_gap_abs + eps_gap_rel max(terms)`.
+  - *PIQP specifics.* The gap test is part of termination, and the paper states that leaving it
+    out yields inaccurate Maros-Meszaros solutions.
+- **QPALM** (Hermans, Themelis, Patrinos, arXiv 2010.02653 section 5.4.1, eqs. 5.3-5.4; paper
+  only).
+  - *Termination.* On the unscaled residuals of the original problem; the proximal term is only in
+    the inner test. eps_a = eps_r = 1e-4.
+  - *Nonconvex.* First order only; dead points are reported a posteriori.
+- **Friedlander and Orban** (*Math. Prog. Comp.* 4 (2012) section 7). An "exact" primal-dual
+  regularization: the termination is on original-problem residuals normalized by
+  `1 + ||c|| + ||A||_F + ||Q||_F` (and `|c'x|` for the gap). Too-small regularization is raised by
+  100x, with an abort after 5 failures.
+- **IPOPT** (Wachter and Biegler, *Math. Prog.* 106 (2006) section 3.10).
+  - *Refinement* runs against the PERTURBED system. A large residual raises the pivot tolerance.
+  - *Termination* is on the scaled error `E_0 <= tol` and also on the unscaled `dual_inf_tol`,
+    `constr_viol_tol` and `compl_inf_tol`.
+- **Gill, Saunders and Shinnerl** (SIMAX 17 (1996) section 6). One refinement step against the
+  same quasidefinite K; if that fails, the factors are declared unreliable and the pivot tolerance
+  is raised.
+- **Commercial.**
+  - *Gurobi:* absolute FeasibilityTol and OptimalityTol of 1e-6. Solution-quality attributes come
+    in unscaled and scaled forms (ConstrVio, DualVio, ComplVio, ...). Statuses OPTIMAL / SUBOPTIMAL
+    / NUMERIC.
+  - *CPLEX:* status 5 `CPX_STAT_OPTIMAL_INFEAS`, "optimal solution is available, but with
+    infeasibilities after unscaling".
+  - *MOSEK:* relative primal, dual and gap tests at 1e-8 for QO; on a stall it re-tests at 1000x
+    (`NEAR_REL`) and otherwise reports UNKNOWN.
+- **Test-set conventions.**
+  - *Maros-Meszaros* (1999): reference objectives; no stopping convention could be confirmed in
+    the sources reached (unverified).
+  - *qpbenchmark* (Apache-2.0): a solve counts only if the solver says found AND the primal
+    residual, dual residual and duality gap are each below the accuracy level (1e-9 / 1e-6 / 1e-3).
+    It reports a separate "correctness rate" for success claims that fail the check. The residual
+    formulas were confirmed from the docstrings of the qpsolvers wrapper, which is LGPL. Those
+    docstrings were read for their formulas only, and nothing here depends on them beyond the
+    statement above.
+  - *GALAHAD* (docs): CQP tests each component against `max(stop_abs, stop_rel x typical value)`
+    for primal, dual and complementarity. QPA claims a weak second-order critical point for
+    indefinite H.
+
+**What this says for hven.**
+
+1. Every proximal or regularized method surveyed certifies on the ORIGINAL problem's residuals, and
+   none on the regularized system's. The walk's exit is the exception.
+2. Active-set codes price ALL nonbasics at termination, not only the members of a working set.
+3. A gap or complementarity test is needed: residual-only certificates pass bad answers (PIQP;
+   qpbenchmark's correctness rate).
+4. On failure, the surveyed solvers do one of three things:
+   - refine against the unregularized system and keep the result only if it passes (OSQP polish);
+   - resume iterating (SQIC's EXPAND reset at the optimal point);
+   - downgrade to a distinct status (OSQP `SOLVED_INACCURATE`, CPLEX `OPTIMAL_INFEAS`, Gurobi
+     `SUBOPTIMAL`, HiGHS `Unknown`, MOSEK `UNKNOWN`).
+
+   None reports "optimal" on a failed check.
+5. For nonconvex QPs, the established methods certify first order plus a reduced-Hessian test.
+   They label a weak minimizer or a dead point rather than claim a local minimizer. Positive
+   definite on the null space of the strongly active rows is the standard tractable sufficient
+   test (SQIC Result 2.2; qpOASES section 6.2).
+
+## 4. Design (recommendation; for the ruling, not implemented)
+
+### 4.1 The certificate
+
+There is one free function, `detail::terminal_certificate(qp, ws, x, lambda_e, lambda_i, z, opts,
+cap)`, returning `TerminalCertificate {bool holds; QpCertificateRefusal reason; readings}`.
+
+**Inputs.**
+- The EFFECTIVE QP: trust region folded into the box, QPD-P perturbation already restored.
+- The point and multipliers about to be exported. z is taken BEFORE the trust-region clearing,
+  so the window's duals are read like any other bound's.
+- The working set is read for one thing only: which columns are pinned.
+
+**Cost.** One `Hx`, one `Ae'lambda_e`, one `Ai'lambda_i`, one `Ae x`, one `Ai x`, and their
+absolute-value twins for the rounding floors: O(nnz(H) + nnz(A) + n), with no solve.
+
+**Step 0, the bound re-price (free).** On every pinned column, z_i is recomputed AT THE
+EXPORTED x: `z_i = (Hx + g + Ae'le + Ai'li)_i`. Today `price()` evaluates z at the pass's EQP
+answer, while the stationary disjunct exports the un-snapped iterate (section 2.2). This step
+removes that mismatch by construction, and moves nothing else.
+
+**The conditions.** Every row and every bound is read, nothing is excused by the regularization
+footprint, and everything is in the QP's own (engine) units. The conditions are read in this order,
+and the first one that fails names the reason. `u = eps/2`. `fl` is each quantity's own rounding
+floor:
+- rows: `(nnz_j + 1) u (|a_j||x| + |b_j|)`;
+- stationarity: `c_i u m_i`, where `m_i` sums the magnitudes of the terms of `r_i` (Higham section
+  3.1; the floor `certificate_reading` already uses).
+
+| # | condition | reading | pass iff |
+|---|---|---|---|
+| P | primal, every equality row (two-sided), inequality row (one-sided) and bound | `max(0, v_j - fl_j) / s_j`, `s_j = max(1,|b_j|,||a_j||_1||x||inf)` | `<= tau_P` |
+| H | the SQP's row-accuracy cap, when one is handed in | `h_lin = sum |Ae x - be| + sum (Ai x - bi)+` over ALL rows; floor as `row_accuracy_reading` | `<= max(cap, floor)` |
+| D | dual signs: `lambda_i >= 0` on every row; z of the right sign FOR THE SIDE x IS ON (nearest finite bound; a fixed column is unsigned) | worst wrong-signed magnitude / the data scale (below) | `<= tau_D` |
+| S | stationarity, on every column (pinned columns read 0 after step 0) | `max_i max(0, |r_i| - fl_i) / sigma_i` | `<= tau_S` |
+| C | complementarity | `sum_j lambda_j+ (b_j - a_j x)+ + sum_i |z_i| dist_i` over `max(1, |f(x)|)`: the objective the slack priced rows hide | `<= tau_C` |
+| 2 | second order (only when H is not structurally convex, `hessian_is_nonneg_diagonal` false, and `hessian_known_convex` unset) | the verdict that classified the point | a TRUSTED `kOk`; see 4.4 |
+
+The scale choices are in 4.2 and are set from the measured curves of section 2.
+
+### 4.2 Tolerances, and their relation to the caller's options and to the SQP
+
+**The scales.**
+
+| reading | scale |
+|---|---|
+| P | the row scale every row test of the walk already uses: `s_j = max(1, |b_j|, ||a_j||_1 ||x||inf)`; for a bound, `max(1, |bound|, ||x||inf)` |
+| S | `S_walk = max(1, ||g||inf, ||Hx||inf, ||Ae'le||inf, ||Ai'li||inf)`, the walk's own `free_block_stationarity` scale, now over every column. The data-only scale (multiplier terms left out) costs 1-3 more refusals at each tau (2.5) for no extra catch; it is the safer choice against a huge multiplier hiding a residual. **Offered as the alternative for the ruling.** |
+| D | `S_data = max(1, ||g||inf, ||Hx||inf)` (normwise; as measured in 2.5). The local-scale form refuses about 25x more for no catch. |
+| C | `max(1, |f(x)|)`, the judge's objective normalization and the duality-gap form ProxQP and PIQP use |
+
+**The tolerances, tied to the options the caller sets.**
+
+| | value | at the QP defaults |
+|---|---|---|
+| `tau_P` | `kCertP x feasibility_tol`, `kCertP = 10` | 1e-8 |
+| `tau_S = tau_D` | `kCertS x optimality_tol`, `kCertS = 10` | 1e-8 |
+| `tau_C` | `kCertC x feasibility_tol`, `kCertC = 100` | 1e-7 |
+
+The factors are not new:
+- 10 is the classifier's structural margin, and the data half's row and stationarity factors.
+- 100 is the polish's complementarity factor (`kTerminalPolishComplFactor`).
+
+They measure, against the curve:
+- `tau_S` = 1e-8 is the knee: below 1e-9 rounding-level exits are refused, and above 1e-8 the
+  false optima start to pass (19/22 at 1e-8 on S alone, with P covering the rest).
+- `tau_C` = 1e-7 still catches every HS84 band (gap >= 1.3e-6) and refuses 1 and 1.
+- `tau_P` = 10 `feas_tol` is the choice that **puts the "past 1x" contract back into the
+  certificate without the footprint excuse**. It refuses 42 correct optima (both arms, before
+  repair), where 100 `feas_tol` refuses 14. Both catch every false optimum, because the
+  primal-only false optima are at >= 1.3e-7. **This is the main choice for the ruling.**
+  Recommended: 10 `feas_tol` with the repair rung first, and measured (section 6). Fall back to
+  100 `feas_tol` if the repair recovers too few.
+
+**The relation to the SQP (the SQP's test is never looser than what the QP certifies).**
+
+- **Units.** The SQP hands the walk `feasibility_tol = optimality_tol = 1e-9` in engine units, 3
+  decades under its own `common.optimality_tol = 1e-6` (`common_options.h`). It measures its own
+  KKT in the same engine units (`measure_kkt`), and adds the caller-unit componentwise guard
+  (`docs/notes/2026-12-caller-stationarity-guard.md`).
+- **The QP certifies more than the SQP needs.** A certified step's subproblem stationarity
+  `<= 1e-8 S_walk` and rows `<= 1e-8 s_j` hold in the units the SQP measures in, two decades
+  inside the SQP's test. The certificate reads rows and stationarity normwise over global scales,
+  which is no looser than the SQP's engine test at the same point. That comparison is inferred
+  from the two definitions, not measured. So the SQP can never accept a point on a measure the QP
+  did not establish more tightly. The invariant to keep:
+  `kCertS x qp.optimality_tol <= sqp.optimality_tol / 10` and
+  `kCertP x qp.feasibility_tol <= sqp.feasibility_tol / 10`. At the defaults (SQP 1e-6 and 1e-6;
+  QP 1e-9 and 1e-9) both sides are 1e-8 against 1e-7, so it holds with one decade to spare. An options validator can check it once at construction.
+- **The row-accuracy cap.** Under the exact-step options the SQP hands `kappa h_k`. The
+  certificate's H reading enforces it over ALL rows, and it is a refusal (`kRowAccuracyCap`),
+  not a polish trigger.
+  - The floor stays `row_accuracy_reading`'s rounding level, so `h_k = 0` is still read as the
+    floor.
+  - For elastic rungs, whose rows carry their slacks, the cap is read over the rung's own
+    (augmented) rows. Their residual is then the elastic QP's, not the parent's `h_lin`. Whether
+    the SQP should hand a rung a cap at all is a separate ruling; the review asked that its
+    semantics be stated, and this is that statement.
+
+### 4.3 What the walk does when the certificate fails
+
+The ladder is bounded and taken in this order. At every rung the certificate is the only
+acceptance test: a rung that does not make it hold leaves the incumbent in place.
+
+1. **Step 0, the bound re-price.** Always taken; free.
+2. **The unregularized face re-solve.** This is today's terminal polish stage 2: the final face
+   with mu = 0, delta backed out, `kTerminalPolishSteps` refinements against the UNREGULARIZED
+   system. Its candidate is adopted iff THE CERTIFICATE HOLDS on it. The present 4x
+   no-worse / strictly-better acceptance stays only as a tie-break between two candidates that
+   both hold. Cost: one factorization of a matrix the walk has already factorized once with
+   mu > 0 (`terminal_polish_solves`, outside `factorizations`, as today), once per exit, at
+   most `kCertificateResolveBudget` = 2 per solve. Today's polish already runs at every exit
+   it opens on.
+   Optional sub-rung, for a refusal on S or D only: at the fixed x, the multipliers re-solved by
+   least squares on the working set, reusing the same factor (one solve). This recovers a correct
+   x whose prices alone are wrong (the CO-fix column).
+3. **The certificate return.** When the failing condition NAMES a constraint, the walk acts on it
+   and resumes the loop once:
+   - a wrong-signed multiplier: release it (an ordinary drop);
+   - a violated non-working row, or a working inequality priced while slack (C): add or release
+     it;
+   - a gray row (P past `tau_P` but inside the structural margin): take the ordinary step, as the
+     KOPT-1X returns do now.
+
+   Gray rows keep today's returns (`kGrayReturnBudget` = 16, each only while the previous one
+   added a member; YORKNET qp5 needs 8). The D and C returns get their own
+   `kCertificateReturnBudget` = 2 per solve, under the same progress rule. A failure of S alone
+   names no constraint, so it takes no return: a zero-motion point cannot be stepped off (2.2).
+4. **An honest refusal.** The status is `kNumericalError` with
+   `QpSolution::certificate_refusal = reason` (a new field; the multipliers are cleared as for
+   every kNumericalError), and the matching counter.
+
+### 4.4 Second order
+
+- **What kOptimal claims.** On a QP whose H is not structurally convex it claims: a first-order
+  KKT point (4.1), with the reduced Hessian positive definite on the working face's null space,
+  read off a TRUSTED inertia.
+- **A kSuspect verdict.** Today a kSuspect verdict certifies on the stationarity re-read alone;
+  every saddle solve in the corpora logged kSuspect verdicts (section 2.2; that the deciding verdict
+  was one is inferred). Under this design it gets ONE inertia
+  re-read: a fresh factorization of the final face, with the existing `reread_wrong_inertia`
+  machinery. If that does not read kOk, the refusal is `kSecondOrderUnverified`.
+- **Weakly active members.** A working member whose multiplier is below `tau_D` of its scale makes
+  the working face's null space smaller than the critical cone. The zero-multiplier probe already
+  tests single releases. Beyond that the certificate claims nothing more: SQIC and qpOASES label
+  such a point a weak minimizer, and verifying the cone is NP-hard. It is REPORTED, as a counter
+  `certificate_weakly_active` and a flag on the solution, and NOT refused. A refusal here would
+  need a copositivity test no solver surveyed makes.
+- **Convex QPs.** On a structurally convex H, or `hessian_known_convex`, nothing second-order is
+  read.
+
+### 4.5 Reasons the SQP routes on (subsuming the gray refusal, S7)
+
+`enum class QpCertificateRefusal { kNone, kRowStructural, kRowGray, kBound, kRowAccuracyCap,
+kSign, kStationarity, kComplementarity, kSecondOrderUnverified }`, carried on `QpSolution`. One
+counter per reason, plus `certificate_reads`, `certificate_reprices`,
+`certificate_resolve_adoptions`, `certificate_returns`, `certificate_weakly_active`.
+
+| reason | meaning | SQP routing (proposal) | `qp_failure_step` offered? |
+|---|---|---|---|
+| kRowStructural | a row violated past the structural margin, no verified Farkas certificate (today's `certificate_row_refusals`) | elastic, as today | no |
+| kRowGray | a row past `tau_P` but inside the structural margin: NOT evidence of infeasibility | retry ladder (shrink / reseed), NOT elastic; this is the S7 fix | no (the step is not in the linearized feasible set to `tau_P`) |
+| kBound | x off its box (today's `certificate_bound_refusals`) | as today | no |
+| kRowAccuracyCap | `h_lin` over the SQP's cap | the inexact-SQP condition failed: shrink the radius (the step is not a descent direction for h) | no |
+| kSign / kComplementarity | a priced constraint is wrong-signed or slack | retry ladder | yes: the point is feasible to `tau_P` |
+| kStationarity | x is not stationary to `tau_S` and the re-solve could not repair it | retry ladder; then failure step | yes |
+| kSecondOrderUnverified | first-order point; curvature unverified | the SQP's curvature response (regularized restart / QN lift), as for a trusted kWrong | yes |
+
+### 4.6 Where it lives, so every kOptimal passes through one gate
+
+- **In the walk.** `terminal_certificate_gate` (`walk_engine.cpp:4069`) becomes the complete
+  certificate: the bound and sign halves are absorbed, the row contract becomes P, and S, C, H
+  and the second-order clause are added. It stays the walk's single kOptimal site (`:2223`),
+  after the polish and the reverts, as now.
+- **The zero-motion disjunct.** It remains an observation that allows the snap, and NEVER a
+  certificate.
+- **`run_with_fallback`.** It adopts only a `run()` whose kOptimal already passed the gate.
+  Add an assertion, and a counter of gate passes per public solve.
+- **`refine_on_face`.** It calls the same function before returning `true`. It is the second
+  producer, today without a sign read.
+- **The SQP.** It does not re-implement the certificate. It routes on `certificate_refusal`.
+- **The stationarity witness.** It stays a reading.
+
+### 4.7 Why it cannot loop
+
+- The certificate is a pure function of the exported quantities.
+- Step 0 is idempotent.
+- Rung 2 runs at most `kCertificateResolveBudget` = 2 times per solve and ends in an adoption
+  or a refusal.
+- Rung 3 resumes the loop at most `kGrayReturnBudget` + `kCertificateReturnBudget` times per
+  solve, each time only after a working-set change. The resumed walk keeps its own minor cap and
+  termination argument. The Lean statement is per walk and unaffected: a return is a working-set
+  change followed by ordinary passes, the shape the gray return already has.
+- After the budget, the next failed certificate refuses.
+
+So a solve meets at most 1 + `kGrayReturnBudget` + `kCertificateReturnBudget` certificate
+reads that fail. The added work per solve is at most:
+- that many O(nnz) readings, and
+- `kCertificateResolveBudget` = 2 unregularized factorizations, plus at most 2 refinement solves
+  each.
+
+The fallback walk (option-on) is a second walk with its own budget. Its composite is bounded by
+two walks, as section 17.6 of the degenerate-faces note states. Finding B3's shared minor budget
+is a separate fix.
+
+## 5. Cost
+
+**Correct answers turned into refusals.** From the curve (2.5), at the recommended thresholds and
+BEFORE the repair rung:
+
+| arm | refused | A default | A sqp-qn | MM | false optima removed | bands removed |
+|---|---|---|---|---|---|---|
+| default | 28 / 4689 (0.60 %) | 6 | 21 | 1 | 22 | 11 |
+| on | 24 / 4896 (0.49 %) | 14 | 9 | 1 | 9 | 9 |
+
+- **By reading:** P 42, S 9, D 2, C 2 (pooled).
+- **The P refusals are the repair rung's target.** They are the regularization footprint on a
+  correct face, which the unregularized re-solve exists to remove. The x-only readings say a
+  multiplier re-solve alone would recover at most 3-4 of the 52: the rest need the point to
+  move, not only the prices.
+- **What a refusal costs the SQP.** Every refusal becomes an SQP retry rung or a failure step,
+  not a lost solve. What it costs at NLP level is what the TRAIN step of section 6 measures.
+- **The `tau_P` = 100 `feas_tol` alternative:** 9 and 15 refused.
+
+**Work.** Per would-be kOptimal exit:
+- the certificate: O(nnz(H) + nnz(Ae) + nnz(Ai) + n) multiply-adds (two extra mat-vecs and
+  their absolute twins over today's gate);
+- on a failure only: one unregularized factorization of the final face plus two refinement
+  solves (today's polish stage 2), at most twice per solve.
+
+At most 1 + 16 + 2 exits per walk (a gray return costs a step and a read, as today). No new factorization is charged to
+`factorizations`.
+
+## 6. Measurement plan (for the implementation round, after the ruling)
+
+1. **Identity before behaviour.**
+   - Land the certificate as a READING first: the counters only, with `holds` and `reason`
+     recorded and not acted on.
+   - Check that the harness passes are QP-by-QP identical to base2 on all three corpora and both
+     arms (class, status, minors, factorizations).
+   - Check that its offline twin (`cert_eval.py`) and the in-walk reading agree on every optimal
+     claim, refusal by refusal. This validates the C++ readings against the Python ones before
+     anything acts on them.
+2. **Enforce; harness transitions** on A default, A sqp-qn and MM, base and on arms, against
+   base2.
+   - Tables of class transitions:
+     - FALSE_OPTIMAL -> honest_failure or correct;
+     - band -> honest or correct;
+     - correct -> honest_failure (the cost);
+     - saddle -> honest;
+     - any -> FALSE_INFEASIBLE.
+   - Counters per reason and per repair rung.
+   - **Bar:** zero new FALSE_OPTIMAL and zero new FALSE_INFEASIBLE on any corpus or arm. Every
+     present false optimum leaves the class. The correct -> refused count is reported against the
+     2.5 prediction (28 / 24 before repair), with the repair rung's recoveries separated out.
+3. **Second order separately.** Measure the kSuspect re-read on the nonconvex A default QPs:
+   saddles caught (expect 5 and 7), correct nonconvex optima refused (unmeasured today: the replay
+   does not export the deciding verdict). The replay should also export the final inertia
+   verdict so this can be read.
+4. **NLP TRAIN** (547 cells, the standing procedure; co-run per CLAUDE.md section 7, counters and
+   statuses only), default options, then the exact-step options.
+   - Movers are attributed per cell to the reasons that fired.
+   - The comparison is against the m8 sweep.
+   - A co-run deviation is a candidate until re-run alone.
+5. **Then ask whether the exact-step flip's B1 is closed.** The other review blockers (B2 Farkas,
+   B3 fallback budget, B5 ledger/dump truth) are separate rounds.
+
+## 7. Verified vs inferred; what was not done
+
+**Verified by running or reading:**
+- every readings table above (9649 optimal claims, recomputed offline from dumps and exported
+  vectors);
+- the certification route of all 89 non-correct or non-stationary claims (traces);
+- the single kOptimal site and what each check reads (code);
+- the brief's class counts reproduced from base2.
+
+**Inferred:**
+- That m8 0fb83b5e9 replays as base2 did. The qp-la-cost change is declared numerically neutral;
+  not re-run here.
+- The on-arm fallback-adopted CRESC50 routes (the trace records only the first walk).
+- That the saddles' deciding verdict was kSuspect: the trace counts per solve.
+- That the repair rung recovers the P refusals: its acceptance under the certificate is new, so
+  this is unmeasured.
+- The routing table's SQP effects.
+- The working set in the data-half reproduction is approximated by the nonzero multipliers.
+
+**Not done:**
+- no C++ change and no build (the walk is untouched);
+- no harness run of a candidate;
+- no NLP run;
+- the row-accuracy cap's all-rows reading was not measured: the corpus A dumps carry no cap,
+  since they were written on the default path;
+- `refine_on_face`'s exits were not measured: they are not on the default path or in the
+  corpora;
+- MM QPs above the size cap, and HOLDOUT, were not read;
+- the second-order cost on correct nonconvex optima under the proposed kSuspect re-read was not
+  measured (the replay does not export the verdict).
