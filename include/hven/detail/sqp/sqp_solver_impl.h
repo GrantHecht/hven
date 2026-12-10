@@ -848,6 +848,18 @@ struct ElasticLadderReport {
     bool reduced = false; ///< kOptimal && slack_l1 + rung_residual_l1 <= violation_l1 - feas_tol.
     bool promises_f = false; ///< kOptimal and predicted_decrease(qp, p_elastic) > 0.
     bool usable = false;     ///< kOptimal && (closed || reduced || promises_f).
+    /// @brief True iff the penalty can no longer lower this step's linearized violation, read
+    /// from the ladder's own rungs: the final rung solved kOptimal AND either (a) it ran at
+    /// kElasticRhoMax and the preceding rung's violation bound differs from its own by at most
+    /// kElasticWeightGainRel (relative to max(1, bound), either sign: flat within tolerance; a
+    /// bound that WORSENED by more than the tolerance is not exhausted), or it had no preceding
+    /// rung. The stall early-exit does NOT count: two equal rungs do not say a
+    /// higher weight cannot help. False whenever the weight could still be raised, and on a
+    /// last-optimal-rung hand-back. It is evidence, not a proof: the l1 penalty is exact only
+    /// past a threshold the ladder does not compute, the cap is the largest weight this tier
+    /// ever tries, and flatness at the cap does not prove the step minimizes the linearized
+    /// violation (a step pinned by the radius on a large objective slope looks flat too).
+    bool weight_exhausted = false;
     QpStatus qp_status = QpStatus::kOptimal; ///< qs_e.status, for the history row.
     Index qp_minor_iters = 0;                ///< qs_e's own count, for the row.
     Index qp_factorizations = 0;             ///< qs_e's own count, for the row.
@@ -2497,6 +2509,12 @@ class SqpSolverImpl {
     // for the length of one sub-solve: the best tracker reads the parent's violation off it
     // (`restoration_best_improves`). Null on every other driver, which keeps the shared order.
     const RestorationModel *restoration_wrapper_ = nullptr;
+    // THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset): on the phase's sub-driver,
+    // a measured trial point's slack block is set to its closed form and the point measured
+    // again (`RestorationModel::reset_slacks`); everywhere else, and at a trial whose values are
+    // not finite, @p ev is returned unchanged. @p x and @p ev are the trial and its values.
+    void reset_restoration_trial(AssemblyEvalSeam &seam, Vec &x, NlpEval &ev,
+                                 EvaluationErrors &log) const;
     // THE PHASE'S STALL WINDOW (RF-1 ruling S-1), owned by the parent's phase and shared by
     // its runs; null on every other driver. `restoration_stall_offset_` is the phase's
     // factorizations spent before this run, so the window reads the phase's cumulative count.

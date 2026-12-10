@@ -85,6 +85,13 @@
     X(elastic_witness_start, r_any(), "Start each elastic walk rung at the feasible witness point.") \
     X(elastic_last_optimal_rung, r_any(),                                                          \
       "A ladder rung that fails above a solved rung reports the solved rung instead.")             \
+    X(restoration_slack_reset, r_any(),                                                            \
+      "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at "  \
+      "their closed form.")                                                                       \
+    X(elastic_funnel_restoration, r_any(),                                                         \
+      "Request restoration when an elastic step that is the linearized-violation minimizer (the "  \
+      "ladder's penalty exhausted) at an infeasible iterate cannot pass the funnel's sufficient "   \
+      "decrease.")                                                                                \
     X(restoration_resume_reduction, r_closed_open(0.0, 1.0),                                       \
       "Sufficient-reduction resume fraction of the entry violation. 0 is off.")                    \
     X(restoration_stall_factorizations, r_ge(0.0),                                                 \
