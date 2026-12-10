@@ -1,7 +1,9 @@
 # A complete terminal certificate for the walk's kOptimal (design; 2026-12)
 
-Branch `qp-terminal-cert` from m8 0fb83b5e9. **Diagnosis and design only. No solver code is changed;
-this note asks for a ruling before anything is implemented.** It answers the external flip review's
+Branch `qp-terminal-cert` from m8 0fb83b5e9. Sections 0-7 are the diagnosis and design as written
+for the ruling (no solver code changed then). **Update: the rulings are given, and stage A -- the
+certificate implemented as a reading that changes nothing -- is on this branch and measured in
+section 8.** It answers the external flip review's
 blocker B1 ("kOptimal lacks a complete terminal certificate",
 `$HVB_DATA/tmp/flip-review/codex-review-output.md`). It also covers B4 (the row-accuracy cap is
 only a polish trigger) and S7 (a strict gray refusal has no reason of its own). Scripts and tables:
@@ -807,3 +809,117 @@ At most 1 + 16 + 2 exits per walk (a gray return costs a step and a read, as tod
 - MM QPs above the size cap, and HOLDOUT, were not read;
 - the second-order cost on correct nonconvex optima under the proposed kSuspect re-read was not
   measured (the replay does not export the verdict).
+
+## 8. Stage A (implemented): the certificate as a READING, measured
+
+Branch `qp-terminal-cert`. The rulings of 2026-12-09 decided the note's open choices: stationarity on the
+**data-only scale** `max(1, ||g||, ||Hx||)` (not the walk's scale), `tau_P = 10 feasibility_tol` (not
+100), the nonconvex claim "KKT point with the reduced Hessian positive semidefinite on the working face"
+plus a report of weakly active members (the strongly-active PD test is not adopted), gray and structural
+rows as separate reasons. Stage A adds the function and records it; it changes no behaviour. Stage B
+(enforcement, repairs, SQP routing) is a separate round.
+
+### 8.1 What landed
+
+- `detail::terminal_certificate` (`include/hven/detail/qp/walk/terminal_certificate.h`,
+  `src/qp/walk/terminal_certificate.cpp`): one pure function of the effective QP, the working set's pins,
+  the point and multipliers about to be exported, the effective options, the row-accuracy cap and
+  whether the deciding inertia verdict was trusted. Readings P (rows beyond rounding, bounds), H (the cap
+  over the leading `row_accuracy_eq_rows` equalities and EVERY inequality row), D, S, C, second order, in
+  that order; the first failure names the reason (`detail::QpCertificateRefusal`). Inside P a row past
+  the walk's structural margin is named first, then a bound, then a gray row.
+- **The bound re-price** prices every ACTIVE column at x: pinned in the working set, or sitting exactly
+  on a finite bound of the effective box. The second half is a decision made while matching the offline
+  evaluator: `cert_eval.py` re-prices every column on a bound, and a first C++ version that re-priced
+  only working-set pins disagreed with it on 5 MM claims (QCAPRI both arms, QETAMACR, QSCFXM1, QSCSD6
+  on). There a free column sits exactly on its bound with a residual; KKT allows that column a bound
+  multiplier of the right sign, and reading its residual as stationarity would refuse a KKT point. The
+  reading now prices it, and D reads its sign. **For stage B:** adopting the re-priced z puts a
+  multiplier on a column the working set reports `kFree`, which the export invariant forbids; stage B
+  must either report such a column at its bound or keep the re-price as a reading on those columns.
+- Called at the walk's single kOptimal site (`walk_engine.cpp`, before `status = kOptimal`, with
+  `verdict == kOk || convex_overruled` as the trusted flag) and in `refine_on_face` before it returns
+  `true`. The reading is exported on `QpSolution::certificate` (a `detail` type; no public API is added),
+  counted in eleven `QpCounters` fields `terminal_cert_*` (`docs/counters.md`), and written to the QP
+  dump as `tcr=<reason>` on the result line **only for a failed reading** (`docs/qp-dump-format.md`; every
+  other dump is byte-identical). The harness replay exports it as `k cert_*` lines.
+- Unit tests `tests/qp/test_qp_terminal_certificate.cpp` (19): each check and each reason code on
+  hand-built QPs, one per false-optimum mechanism (zero motion on a curved face with CRESC50's scales,
+  a gray row inside the footprint, HS84's priced slack row, a saddle under a suspect verdict, bound
+  multipliers priced at the EQP answer), the data-only scale against a cancelling 1e8 multiplier pair,
+  reason order, NaN, the counter fold, the dump token, and two walk solves (read at every kOptimal exit,
+  never read on an infeasible one).
+
+### 8.2 Identity (measured)
+
+Replay binaries built from this branch before the change (`replay-m8`, = m8 0fb83b5e9's code) and after
+it (`replay-cand`); both harness arms (`base`, `on`) on all three corpora, co-run per section 7 of
+CLAUDE.md (statuses, counters and vectors only). Scripts and rows: `$HVB_DATA/tmp/qp-terminal-cert/a/`
+(`pass.sh`, `identity.py`, `runs/{m8,cand}-{Ad,Aq,B}`).
+
+| corpus | result files m8 vs cand | identical outside the new `k cert_*` / `k terminal_cert_*` lines | judged rows identical |
+|---|---|---|---|
+| A default | 5930 | 5930 | 5930 / 5930 |
+| A sqp-qn | 7120 | 7120 | 7120 / 7120 |
+| MM | 209 (17 QPs hit the cap in both) | 209 | 226 / 226 |
+
+Every status, minor and factorization count, every exported vector and every judged class is
+identical. The m8 binary also replays identically to the farkas-unbounded `base2` passes this note's
+diagnosis read (same three tables, 0 differ), which **closes the inference of section 7**: m8 0fb83b5e9
+replays as base2 did.
+
+NLP TRAIN 547 (all four labels, co-run, one lane, counters and statuses only), against the qp-la-cost
+round's `sweep/adapt` (built from fbb1db6a0, whose library differs from m8 0fb83b5e9 only in comments):
+**547 / 547 cells row-identical** outside timing and the pin-SHA field (`$HVB_DATA/tmp/qp-terminal-cert/nlp/`).
+
+### 8.3 Agreement with the offline evaluator (measured)
+
+`cmp_cert.py` runs `cert_eval.evaluate` on the SAME exported vectors as the C++ reading, for every
+optimal claim of the candidate passes: **9,649 claims** (the note's population exactly), every one read
+in the walk (`cert_read = 1`). Compared: P = `p_rel_beyond`, S = `stat_data_rz`, D = `sign_data_rz`, C =
+`gap_rel_rz`, at the ruled tolerances, and the first failing first-order condition in the C++ order.
+
+- **First-order verdict and first reason: 9,649 / 9,649 agree.** No disagreement remains.
+- **Values:** equal to 1e-6 relative (or both below 1e-3 of their tolerance) on 9,634; the other 15 are
+  stationarity readings between 2e-11 and 5e-10 (20x or more below `tau_S`), equal to 8e-5 relative at
+  worst: the beyond-rounding subtraction taken in a different summation order (ACOPP118, ACOPP57,
+  ACOPR57).
+- The one disagreement found (and resolved by the re-price decision in 8.1) was the working-set-only
+  re-price.
+
+### 8.4 What the reading says (measured; nothing acts on it yet)
+
+| arm | class | claims | reading fails [Ad/Aq/MM] | first reason |
+|---|---|---|---|---|
+| base | correct | 4689 | 52 [30/21/1] | row_gray 23, stationarity 4, complementarity 1, **second_order 24** |
+| base | FALSE_OPTIMAL | 22 | 22 | row_gray 11, stationarity 11 |
+| base | band | 11 | 11 | stationarity 7, complementarity 4 |
+| base | saddle | 5 | 5 | second_order 5 |
+| on | correct | 4896 | 53 [43/9/1] | row_gray 19, stationarity 4, complementarity 1, **second_order 29** |
+| on | FALSE_OPTIMAL | 9 | 9 | stationarity 9 |
+| on | band | 10 | 9 | stationarity 7, complementarity 2 (SAWPATH holds, as predicted) |
+| on | saddle | 7 | 7 | second_order 7 |
+
+- **First order reproduces section 2.5's prediction exactly:** 28 / 24 correct optima refused before
+  repair (P 42 pooled, all of them GRAY rows, none past the structural margin; S 8; C 2), every false
+  optimum and 20 of 21 bands caught.
+- **Second order, the quantity section 6 item 3 said was unmeasured:** every one of the 12 saddles is
+  decided on an untrusted verdict, as inferred in section 2.2 (now measured at the exit, not per solve).
+  So are **24 (base) and 29 (on) correct nonconvex optima** out of 1,492 / 1,618 nonconvex correct claims
+  (MESH 11+11, HS92, HS88, SPANHYD, MSS1 and others). Under stage B these get the one inertia re-read;
+  how many it confirms is stage B's measurement. Weakly active members are reported on 329 / 408
+  correct nonconvex claims and on no saddle.
+- No claim reads a sign failure first; the row-accuracy cap is not read on these corpora (their dumps
+  carry no cap).
+- The full per-claim list: `$HVB_DATA/tmp/qp-terminal-cert/a/classes.txt`; the agreement rows:
+  `cmp-{Ad,Aq,B}.tsv`.
+
+### 8.5 Found while implementing (for stage B's ruling)
+
+- **Elastic rungs are handed a cap today.** Ruling 4 says rungs are not handed a row-accuracy cap
+  ("today's behaviour"); the code passes the caller's cap to every walk rung
+  (`sqp_solver.cpp` `run_elastic_ladder`, `elastic_overrides.row_accuracy_cap`, set by
+  `set_row_accuracy` under `converged_refinement` outside restoration), with `row_accuracy_eq_rows` =
+  the parent's equality count. Default path unaffected (no cap off the exact-step options). Stage A's H
+  reading reads whatever cap arrives; stage B needs the ruling restated against the code.
+- The re-price on active-but-not-working columns (8.1) needs an export decision before z is adopted.

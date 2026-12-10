@@ -36,7 +36,7 @@ infinite_bound v
 opts primal_delta dual_mu feas_tol opt_tol max_iter schur_cap schur_cond_max ws_algebra tr_radius independent threads
 overrides tr_radius primal_delta dual_mu [row_accuracy_cap row_accuracy_eq_rows]
 warm W seed S hot H k0_reused K
-result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1] [cr=1] [src=1]
+result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1] [cr=1] [src=1] [tcr=R]
 H rows cols nnz        then nnz lines "i j v"
 g n                    then n lines
 Ae rows cols nnz       then nnz lines "i j v"
@@ -67,7 +67,13 @@ x_final n              then n lines
   `degeneracy_drop_band`, `rb` `degeneracy_ratio_band`, `eb` `degeneracy_exchange_band`, `pt`
   `degeneracy_perturbation`, and walk-degen's two experimental switches the same way: `cr`
   `converged_refinement`, `src` `strict_row_certificate`. A dump written before they existed
-  carries neither token and replays under neither, as it was solved.
+  carries neither token and replays under neither, as it was solved. `tcr=R` (qp-terminal-cert) is
+  an OUTCOME token, not a switch: present only when the solve reached a would-be `kOptimal` exit
+  whose terminal certificate reading failed, `R` the first failed condition
+  (`detail::QpCertificateRefusal`: 1 row past the structural margin, 2 gray row, 3 bound, 4
+  row-accuracy cap, 5 sign, 6 stationarity, 7 complementarity, 8 second order unverified). A dump
+  whose solve held its reading, or reached no such exit, carries no `tcr` and is byte-identical to
+  one written before the token existed. Readers ignore it.
 - `H` is the stored upper triangle; `Ae`, `Ai` are row-major.
 - `seed_bound_state`: 0 free, 1 at lower, 2 at upper, 3 fixed. `seed_ineq_active`: 0/1 per row.
 
