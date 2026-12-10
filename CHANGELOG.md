@@ -24,6 +24,20 @@
   ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
   `docs/notes/2026-12-restoration-speed.md`.
 
+- **QP walk: the terminal optimality certificate, as a READING** (stage A of
+  `docs/notes/2026-12-qp-terminal-certificate.md`; review finding B1). One pure function,
+  `detail::terminal_certificate` (`detail/qp/walk/terminal_certificate.h`), reads every would-be
+  `kOptimal` exit of the walk and of `refine_on_face` against the full KKT conditions of the
+  effective QP: every row and bound with no regularization allowance (10 `feasibility_tol`), the
+  caller's row-accuracy cap over all rows when one is passed, dual signs and stationarity on every
+  column over the data scale after the bound multipliers are re-priced at the exported x (10
+  `optimality_tol`), the complementarity gap (100 `feasibility_tol` of `max(1, |f|)`), and a trusted
+  inertia verdict for a nonconvex H. The verdict, the first failed condition
+  (`detail::QpCertificateRefusal`) and the residuals are recorded on `QpSolution::certificate`, in
+  eleven new `QpCounters` fields (`terminal_cert_*`, `docs/counters.md`) and, for a failed reading
+  only, as a `tcr=<reason>` token on the QP dump's result line (`docs/qp-dump-format.md`; absent
+  otherwise, so every other dump is byte-identical). **Nothing acts on it**: no status, iterate or
+  multiplier changes (harness and TRAIN identity in the note, section 8). Enforcement is stage B.
 - **QP walk: the retained-analysis list adapts from 8 up to 32 entries** (`detail::kRetainedAnalysesFloor`
   = 8, `detail::kRetainedAnalyses` = 32, `KktFactor::retained_capacity` / `evicted`). On the
   bound-elimination path a KKT matrix's sparsity pattern is set by the walk's FREE SET, so one

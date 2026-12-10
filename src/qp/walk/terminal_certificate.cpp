@@ -1,0 +1,315 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// THE TERMINAL CERTIFICATE (detail/qp/walk/terminal_certificate.h; design and measurements:
+// docs/notes/2026-12-qp-terminal-certificate.md). Once per would-be kOptimal exit, O(nnz).
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+
+#include <hven/detail/core/inf_norm.h>
+#include <hven/detail/qp/walk/terminal_certificate.h>
+#include <hven/detail/qp/walk/walk_engine.h>
+
+namespace hven::detail {
+
+const char *certificate_refusal_name(QpCertificateRefusal r) noexcept {
+    switch (r) {
+    case QpCertificateRefusal::kNone:
+        return "none";
+    case QpCertificateRefusal::kRowStructural:
+        return "row_structural";
+    case QpCertificateRefusal::kRowGray:
+        return "row_gray";
+    case QpCertificateRefusal::kBound:
+        return "bound";
+    case QpCertificateRefusal::kRowAccuracyCap:
+        return "row_accuracy_cap";
+    case QpCertificateRefusal::kSign:
+        return "sign";
+    case QpCertificateRefusal::kStationarity:
+        return "stationarity";
+    case QpCertificateRefusal::kComplementarity:
+        return "complementarity";
+    case QpCertificateRefusal::kSecondOrderUnverified:
+        return "second_order_unverified";
+    }
+    return "unknown";
+}
+
+TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                         const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                         const QpOptions &opts, double row_accuracy_cap,
+                                         Index row_accuracy_eq_rows, bool inertia_trusted,
+                                         Vec *z_repriced) {
+    constexpr double kUnit = 0.5 * std::numeric_limits<double>::epsilon();
+    const auto smax = [](double acc, double v) { return nan_sticky_max(acc, v); };
+    const Index n = qp.n();
+    const Index me = qp.me();
+    const Index mi = qp.mi();
+    const auto &bs = ws.bound_state();
+    const double tau_p = kCertificateRowFactor * opts.feasibility_tol;
+    const double tau_s = kCertificateStationarityFactor * opts.optimality_tol;
+    const double tau_c = kCertificateComplementarityFactor * opts.feasibility_tol;
+
+    TerminalCertificate out;
+    out.read = true;
+    out.cap = row_accuracy_cap;
+    out.inertia_trusted = inertia_trusted;
+    out.nonconvex = !(opts.hessian_known_convex || hessian_is_nonneg_diagonal(qp.H));
+
+    const double xmag = x.lpNorm<Eigen::Infinity>();
+    const double ib = qp.infinite_bound;
+    const auto lo_of = [&](Index i) { return normalize_bound(qp.lower(i), ib); };
+    const auto up_of = [&](Index i) { return normalize_bound(qp.upper(i), ib); };
+
+    // --- The stationarity terms, per column -------------------------------------------------
+    const Vec hx = qp.H.selfadjointView<Eigen::Upper>() * x;
+    Vec atl = Vec::Zero(n);
+    // m: the sum of the term magnitudes (|z| added after the re-price); c: the term count.
+    const SpMatRM h_abs = qp.H.cwiseAbs();
+    Vec m = h_abs.selfadjointView<Eigen::Upper>() * x.cwiseAbs() + qp.g.cwiseAbs();
+    Vec c = SpMatRM(h_abs.cwiseSign()).selfadjointView<Eigen::Upper>() * Vec::Ones(n) +
+            Vec::Constant(n, 2.0);
+    if (me > 0) {
+        atl += qp.Ae.transpose() * lambda_e;
+        const SpMatRM a_abs = qp.Ae.cwiseAbs();
+        m += a_abs.transpose() * lambda_e.cwiseAbs();
+        c += SpMatRM(a_abs.cwiseSign()).transpose() * Vec::Ones(me);
+    }
+    if (mi > 0) {
+        atl += qp.Ai.transpose() * lambda_i;
+        const SpMatRM a_abs = qp.Ai.cwiseAbs();
+        m += a_abs.transpose() * lambda_i.cwiseAbs();
+        c += SpMatRM(a_abs.cwiseSign()).transpose() * Vec::Ones(mi);
+    }
+    const Vec r0 = hx + qp.g + atl;
+    double s_data = 1.0;
+    for (Index i = 0; i < n; ++i) {
+        s_data = smax(s_data, smax(std::abs(qp.g(i)), std::abs(hx(i))));
+    }
+
+    // --- Step 0: the bound re-price ---------------------------------------------------------
+    // Every ACTIVE column is priced at x: pinned in the working set, or sitting exactly on a
+    // finite bound of the effective box (an active bound the working set does not hold; KKT allows
+    // it a multiplier of the right sign, and D reads that sign). A free column off its bounds
+    // carries none.
+    Vec zr = Vec::Zero(n);
+    for (Index i = 0; i < n; ++i) {
+        const bool on_bound = x(i) == lo_of(i) || x(i) == up_of(i);
+        if (bs[static_cast<std::size_t>(i)] != BoundState::kFree || on_bound) {
+            zr(i) = r0(i);
+            const double floor_i = c(i) * kUnit * (m(i) + std::abs(z(i)));
+            if (!(std::abs(zr(i) - z(i)) <= floor_i)) {
+                ++out.repriced;
+            }
+        }
+    }
+
+    // --- P: every row and bound, no regularization allowance --------------------------------
+    double row_worst = 0.0;
+    bool row_structural = false;
+    double cap_residual = 0.0;
+    double cap_floor = 0.0;
+    const Index cap_eq = row_accuracy_eq_rows < 0 ? me : std::min(row_accuracy_eq_rows, me);
+    const auto read_row = [&](const SpMatRM &A, const Vec &b, Index j, bool two_sided, double mult,
+                              bool in_cap) {
+        double dot = 0.0;
+        double mag = 0.0;
+        double norm1 = 0.0;
+        double nnz = 0.0;
+        for (SpMatRM::InnerIterator it(A, j); it; ++it) {
+            dot += it.value() * x(it.col());
+            mag += std::abs(it.value()) * std::abs(x(it.col()));
+            norm1 += std::abs(it.value());
+            nnz += 1.0;
+        }
+        const double r = dot - b(j);
+        const double viol = std::isnan(r) ? r : (two_sided ? std::abs(r) : std::max(0.0, r));
+        const double floor_j = (nnz + 1.0) * kUnit * (mag + std::abs(b(j)));
+        const double scale = std::max({1.0, std::abs(b(j)), norm1 * xmag});
+        const double rel = std::isnan(viol) ? viol : std::max(0.0, viol - floor_j) / scale;
+        row_worst = smax(row_worst, rel);
+        if (!(rel <= tau_p)) {
+            // The walk's own structural margin, footprint allowance included
+            // (QpEngine::violation_is_structural): past it the row is the walk's evidence of
+            // infeasibility; inside it, a gray row.
+            const double row_tol = std::max(opts.feasibility_tol * scale,
+                                            std::min(opts.dual_regularization * std::abs(mult),
+                                                     kInfeasibilityAbsorbTol * scale));
+            if (!(viol <= kInfeasibilityMarginFactor * row_tol)) {
+                row_structural = true;
+            }
+        }
+        if (in_cap) {
+            cap_residual += viol;
+            cap_floor += floor_j;
+        }
+    };
+    for (Index j = 0; j < me; ++j) {
+        read_row(qp.Ae, qp.be, j, true, lambda_e(j), j < cap_eq);
+    }
+    for (Index j = 0; j < mi; ++j) {
+        read_row(qp.Ai, qp.bi, j, false, lambda_i(j), true);
+    }
+    double bound_worst = 0.0;
+    for (Index i = 0; i < n; ++i) {
+        const double lo = lo_of(i);
+        const double up = up_of(i);
+        const double below =
+            std::isfinite(lo) ? lo - x(i) : -std::numeric_limits<double>::infinity();
+        const double above =
+            std::isfinite(up) ? x(i) - up : -std::numeric_limits<double>::infinity();
+        if (std::isnan(x(i))) {
+            bound_worst = smax(bound_worst, x(i));
+            continue;
+        }
+        const double v = std::max({0.0, below, above});
+        if (v > 0.0) {
+            const double bound = below >= above ? lo : up;
+            bound_worst = smax(bound_worst, v / std::max({1.0, std::abs(bound), xmag}));
+        }
+    }
+    out.row = row_worst;
+    out.bound = bound_worst;
+    out.cap_residual = cap_residual;
+    out.cap_floor = cap_floor;
+
+    // --- D and C: signs and complementarity, against the side x sits on ----------------------
+    double wrong = 0.0;
+    double gap = 0.0;
+    for (Index j = 0; j < mi; ++j) {
+        const double l = lambda_i(j);
+        wrong = smax(wrong, std::isnan(l) ? l : std::max(0.0, -l));
+    }
+    if (mi > 0) {
+        const Vec slack = qp.bi - qp.Ai * x;
+        for (Index j = 0; j < mi; ++j) {
+            const double l = lambda_i(j);
+            const double s = slack(j);
+            gap += (std::isnan(l) || std::isnan(s)) ? std::numeric_limits<double>::quiet_NaN()
+                                                    : std::max(l, 0.0) * std::max(s, 0.0);
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        const double lo = lo_of(i);
+        const double up = up_of(i);
+        const double dlo = std::isfinite(lo) ? x(i) - lo : std::numeric_limits<double>::infinity();
+        const double dup = std::isfinite(up) ? up - x(i) : std::numeric_limits<double>::infinity();
+        const bool fixed = std::isfinite(lo) && std::isfinite(up) && lo == up;
+        const bool side_lo = dlo <= dup;
+        const double zi = zr(i);
+        if (std::isnan(zi)) {
+            wrong = smax(wrong, zi);
+            gap = std::numeric_limits<double>::quiet_NaN();
+            continue;
+        }
+        if (!fixed) {
+            wrong = smax(wrong, side_lo ? std::max(0.0, -zi) : std::max(0.0, zi));
+        }
+        const double dist =
+            side_lo ? (std::isfinite(dlo) ? dlo : 0.0) : (std::isfinite(dup) ? dup : 0.0);
+        if (zi != 0.0) {
+            gap += std::abs(zi) * std::max(dist, 0.0);
+        }
+    }
+    out.sign = wrong / s_data;
+    const double f = qp.g.dot(x) + 0.5 * x.dot(hx);
+    out.complementarity = gap / std::max(1.0, std::abs(f));
+
+    // --- S: stationarity on every column, beyond rounding, over the data scale ---------------
+    double stat = 0.0;
+    for (Index i = 0; i < n; ++i) {
+        const double res = r0(i) - zr(i);
+        const double floor_i = c(i) * kUnit * (m(i) + std::abs(zr(i)));
+        stat = smax(stat, std::isnan(res) ? res : std::max(0.0, std::abs(res) - floor_i));
+    }
+    out.stationarity = stat / s_data;
+
+    // --- Weakly active working members (reported only) --------------------------------------
+    const double weak_tol = tau_s * s_data;
+    for (const Index j : ws.active_ineq()) {
+        if (std::abs(lambda_i(j)) <= weak_tol) {
+            ++out.weakly_active;
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        const BoundState st = bs[static_cast<std::size_t>(i)];
+        if ((st == BoundState::kAtLower || st == BoundState::kAtUpper) &&
+            std::abs(zr(i)) <= weak_tol) {
+            ++out.weakly_active;
+        }
+    }
+
+    // --- The verdict: the first condition that fails names the reason -----------------------
+    using R = QpCertificateRefusal;
+    if (!(row_worst <= tau_p) && row_structural) {
+        out.reason = R::kRowStructural;
+    } else if (!(bound_worst <= tau_p)) {
+        out.reason = R::kBound;
+    } else if (!(row_worst <= tau_p)) {
+        out.reason = R::kRowGray;
+    } else if (std::isfinite(row_accuracy_cap) &&
+               !(cap_residual <= std::max(row_accuracy_cap, cap_floor))) {
+        out.reason = R::kRowAccuracyCap;
+    } else if (!(out.sign <= tau_s)) {
+        out.reason = R::kSign;
+    } else if (!(out.stationarity <= tau_s)) {
+        out.reason = R::kStationarity;
+    } else if (!(out.complementarity <= tau_c)) {
+        out.reason = R::kComplementarity;
+    } else if (out.nonconvex && !inertia_trusted) {
+        out.reason = R::kSecondOrderUnverified;
+    } else {
+        out.reason = R::kNone;
+    }
+    out.holds = out.reason == R::kNone;
+    if (z_repriced != nullptr) {
+        *z_repriced = std::move(zr);
+    }
+    return out;
+}
+
+void count_terminal_certificate(QpCounters &counters, const TerminalCertificate &cert) noexcept {
+    if (!cert.read) {
+        return;
+    }
+    ++counters.terminal_cert_reads;
+    if (cert.weakly_active > 0) {
+        ++counters.terminal_cert_weakly_active;
+    }
+    if (cert.repriced > 0) {
+        ++counters.terminal_cert_reprices;
+    }
+    switch (cert.reason) {
+    case QpCertificateRefusal::kNone:
+        break;
+    case QpCertificateRefusal::kRowStructural:
+        ++counters.terminal_cert_row_structural;
+        break;
+    case QpCertificateRefusal::kRowGray:
+        ++counters.terminal_cert_row_gray;
+        break;
+    case QpCertificateRefusal::kBound:
+        ++counters.terminal_cert_bound;
+        break;
+    case QpCertificateRefusal::kRowAccuracyCap:
+        ++counters.terminal_cert_cap;
+        break;
+    case QpCertificateRefusal::kSign:
+        ++counters.terminal_cert_sign;
+        break;
+    case QpCertificateRefusal::kStationarity:
+        ++counters.terminal_cert_stationarity;
+        break;
+    case QpCertificateRefusal::kComplementarity:
+        ++counters.terminal_cert_complementarity;
+        break;
+    case QpCertificateRefusal::kSecondOrderUnverified:
+        ++counters.terminal_cert_second_order;
+        break;
+    }
+}
+
+} // namespace hven::detail

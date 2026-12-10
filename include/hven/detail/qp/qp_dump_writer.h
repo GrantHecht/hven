@@ -49,6 +49,9 @@ struct QpDumpSolve {
     const QpCounters *counters = nullptr;
     Index max_iter = 0; ///< The cap the solve ran at.
     const Vec *x_final = nullptr;
+    /// The solve's terminal certificate reading; a failed one adds `tcr=<reason>` to the result
+    /// line (absent otherwise, so a dump without a failed reading is byte-identical).
+    const TerminalCertificate *certificate = nullptr;
 };
 
 /// @brief A process-unique driver token for QpDumpConfig::solver_id.
