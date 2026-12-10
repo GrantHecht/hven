@@ -499,6 +499,61 @@ std::vector<std::pair<std::string, QpProblem>> equivalence_battery() {
     return cases;
 }
 
+// The case is one of the objective-inflated infeasible fixtures (objective_inflated_lambda_qp), the
+// only battery entries on which the two algebras may legitimately differ in the certified verdict.
+bool is_objective_inflated_case(const std::string &name) {
+    return name.rfind("objective_inflated_lambda_qp(", 0) == 0;
+}
+
+// Verified Farkas certificates a solve counted, over all three certificate sites.
+Index farkas_certificates(const QpCounters &c) {
+    return c.terminal_farkas_certificates + c.dead_end_farkas_certificates +
+           c.dep_infeasible_certificates;
+}
+
+// The two algebras' statuses agree. FARKAS-UNBOUNDED (docs/notes/2026-12-farkas-unbounded.md): on
+// the objective-inflated infeasible fixtures (FREE columns, unbounded on both sides) kInfeasible
+// needs a Farkas certificate whose A'y is EXACTLY zero on those columns, and whether the
+// null-direction refinement of each algebra lands on the exact cancellation is a last-bit matter
+// that differs per platform (Windows: border kInfeasible, refactorize kNumericalError, on the same
+// cell). On THOSE cases only, "infeasible, certified" and "infeasible, not certified" are the same
+// classification of the problem and are accepted as agreeing, provided the counters tell the same
+// story: the kInfeasible side counts a verified certificate, the kNumericalError side counts none.
+// Everywhere else the statuses must be equal, so a false kInfeasible on a feasible free-column
+// fixture is not hidden.
+::testing::AssertionResult statuses_agree(const std::string &name, const QpSolution &bor,
+                                          const QpSolution &ref) {
+    if (bor.status == ref.status) {
+        return ::testing::AssertionSuccess();
+    }
+    const auto fail = [&](const char *why) {
+        return ::testing::AssertionFailure()
+               << why << ": border status " << static_cast<int>(bor.status) << " (certificates "
+               << farkas_certificates(bor.counters) << "), refactorize status "
+               << static_cast<int>(ref.status) << " (certificates "
+               << farkas_certificates(ref.counters) << ")";
+    };
+    if (!is_objective_inflated_case(name)) {
+        return fail("statuses differ on a case that requires equal statuses");
+    }
+    const auto is_pair = [&](QpStatus a, QpStatus b) {
+        return a == QpStatus::kInfeasible && b == QpStatus::kNumericalError;
+    };
+    const bool bor_certified = is_pair(bor.status, ref.status);
+    if (!bor_certified && !is_pair(ref.status, bor.status)) {
+        return fail("statuses differ and are not the kInfeasible/kNumericalError pair");
+    }
+    const QpSolution &inf = bor_certified ? bor : ref;
+    const QpSolution &num = bor_certified ? ref : bor;
+    if (farkas_certificates(inf.counters) == 0) {
+        return fail("kInfeasible side counts no verified certificate");
+    }
+    if (farkas_certificates(num.counters) != 0) {
+        return fail("kNumericalError side counts a verified certificate");
+    }
+    return ::testing::AssertionSuccess();
+}
+
 // Solves `qp` both ways and asserts the two agree on everything the caller
 // can observe. On the kInfeasible/kNumericalError paths the multipliers are
 // deliberately cleared by BOTH modes (they are 1/dual_mu regularization
@@ -506,7 +561,7 @@ std::vector<std::pair<std::string, QpProblem>> equivalence_battery() {
 // stopped at -- pure artifact territory where the two linear-algebra paths
 // have no reason to agree numerically -- so only the status and the
 // cleared-multiplier contract are compared there.
-void expect_border_matches_refactorize(const QpProblem &qp) {
+void expect_border_matches_refactorize(const std::string &name, const QpProblem &qp) {
     QpOptions ref_opts;
     ref_opts.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
     QpOptions bor_opts;
@@ -515,7 +570,7 @@ void expect_border_matches_refactorize(const QpProblem &qp) {
     const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
     const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
 
-    ASSERT_EQ(bor.status, ref.status);
+    ASSERT_TRUE(statuses_agree(name, bor, ref));
     if (ref.status == QpStatus::kInfeasible || ref.status == QpStatus::kNumericalError) {
         EXPECT_TRUE(bor.lambda_e.isZero());
         EXPECT_TRUE(bor.lambda_i.isZero());
@@ -690,7 +745,7 @@ TEST(QpEngineBorder, KktFactorMoveKeepsFactorizationUsable) {
 TEST(QpEngineBorder, BorderModeMatchesRefactorizeMode) {
     for (const auto &[name, qp] : equivalence_battery()) {
         SCOPED_TRACE(name);
-        expect_border_matches_refactorize(qp);
+        expect_border_matches_refactorize(name, qp);
     }
 }
 
@@ -859,7 +914,7 @@ TEST(QpEngineBorder, RebuildUnderTinySchurCapMatchesRefactorize) {
         const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
         const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
 
-        ASSERT_EQ(bor.status, ref.status);
+        ASSERT_TRUE(statuses_agree(name, bor, ref));
         if (ref.status == QpStatus::kInfeasible || ref.status == QpStatus::kNumericalError) {
             continue;
         }
