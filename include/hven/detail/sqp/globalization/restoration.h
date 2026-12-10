@@ -120,6 +120,17 @@ inline bool restoration_best_improves(double phase_violation, double parent_h, d
     return phase_violation <= feasibility_tol && parent_h < best_parent_h;
 }
 
+/// @brief THE RESTORATION ENTRY RULE (M7 W2 RST; SqpOptions::max_restoration_entries), the ONE
+/// copy: a first request is serviced; a later one only below the cap AND only once the main loop
+/// has accepted a step since the previous resume (@p steps_accepted beyond
+/// @p accepted_at_resume). Read by `SqpSolverImpl::enter_restoration` to refuse a request and by
+/// the elastic funnel restoration trigger to decline one the entry would refuse -- so that
+/// trigger can never produce an outcome the shrink route would not.
+inline bool restoration_entry_admissible(long long entries, long long max_entries,
+                                         long long steps_accepted, long long accepted_at_resume) {
+    return entries < max_entries && (entries == 0 || steps_accepted > accepted_at_resume);
+}
+
 /// @brief THE SLACK RESET's acceptance (SqpAdvancedOptions::restoration_slack_reset): a reset
 /// trial the phase funnel judged acceptable is taken only if the PARENT problem's l1 violation at
 /// the trial (@p parent_h_reset) is strictly below its value at the current phase iterate

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -362,15 +363,129 @@ TEST(RestorationSlackReset, ShortensThePhaseOnACurvedRow) {
                              off.counters.evals_values));
 }
 
+// THE F1 COUNTEREXAMPLE FAMILY (review of the first guarded trigger): min slope * x s.t.
+// x = dist. With slope above the penalty cap (kElasticRhoMax = 1e8) every rung of the elastic
+// ladder answers x = -radius: flat in the weight, so "exhausted" by the ladder's own evidence,
+// yet the step is NOT the linearized-violation minimizer and a smaller radius gives a step the
+// funnel accepts. A trigger that fires there may meet a restoration entry the entry rule refuses
+// (right after a resume) and end the solve kNumericalError where shrinking succeeds. The trigger
+// is gated on the entry rule, so the lever ON must never end worse than OFF.
+struct SteepLinearRowModel : public NlpModel {
+    SteepLinearRowModel(double slope_, double dist_) : slope(slope_), dist(dist_) {}
+    double slope, dist;
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return slope * x(0); }
+    Vec eval_grad(const Vec &) const override { return Vec{{slope}}; }
+    Vec eval_ce(const Vec &x) const override { return Vec{{x(0) - dist}}; }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.makeCompressed();
+        return h;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &) const override {
+        Eigen::SparseMatrix<double, Eigen::RowMajor> j(1, 1);
+        j.insert(0, 0) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, 1);
+    }
+    const Vec &lower() const override {
+        static const Vec l{{-kInfBound}};
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u{{kInfBound}};
+        return u;
+    }
+    Vec start_point() const override { return Vec{{0.0}}; }
+};
+
+SqpResult solve_steep(const NlpModel &model, bool lever, double resume_reduction, double radius) {
+    SqpOptions opts;
+    opts.common.max_iterations = 300;
+    opts.trust_region_initial = radius;
+    opts.advanced.restoration_resume_reduction = resume_reduction;
+    opts.advanced.elastic_funnel_restoration = lever;
+    SqpSolver driver(opts);
+    return driver.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// The same far row as FarRowModel with a steep objective on the free variable: the elastic
+// ladder's every rung moves q the wrong way (slope above kElasticRhoMax).
+class SteepFarRowModel : public FarRowModel {
+  public:
+    explicit SteepFarRowModel(double slope) : slope_(slope) {}
+    double eval_f(const Vec &x) const override { return x(0) * x(0) + slope_ * x(1); }
+    Vec eval_grad(const Vec &x) const override { return Vec{{2.0 * x(0), slope_}}; }
+
+  private:
+    double slope_;
+};
+
+// WHAT THE TRIGGER MAY NOT DO: end a solve worse than the shrink route. Driven here over the
+// F1 family, the resume fraction (a resume before feasibility leaves the next elastic refusal
+// right after a resume, where the entry rule refuses a request) and the starting radius. The
+// scan RECORDS every cell; the assertion is the invariant, one-sided: lever ON never ends
+// kNumericalError where OFF does not, and never loses an OFF solve.
+TEST(ElasticFunnelRestorationIntegration, NeverEndsWorseThanTheShrinkRouteOnTheSteepRowFamily) {
+    int cells = 0;
+    int on_entries_more = 0;
+    int on_ne = 0;
+    int off_ne = 0;
+    const double resumes[] = {0.1, 0.5, 0.9, 0.99};
+    const double radii[] = {1.0, 1e3, 1e6};
+    const auto check = [&](const char *tag, const NlpModel &model, double resume, double radius) {
+        const SqpResult on = solve_steep(model, true, resume, radius);
+        const SqpResult off = solve_steep(model, false, resume, radius);
+        ++cells;
+        on_ne += on.status == SolveStatus::kNumericalError;
+        off_ne += off.status == SolveStatus::kNumericalError;
+        on_entries_more += on.counters.restoration_entries > off.counters.restoration_entries;
+        std::fprintf(stderr,
+                     "STEEP %s resume %g radius %g: on %d maj %d ent %d | off %d maj %d ent %d\n",
+                     tag, resume, radius, static_cast<int>(on.status),
+                     static_cast<int>(on.counters.major_iters),
+                     static_cast<int>(on.counters.restoration_entries),
+                     static_cast<int>(off.status), static_cast<int>(off.counters.major_iters),
+                     static_cast<int>(off.counters.restoration_entries));
+        if (on.status == SolveStatus::kNumericalError) {
+            EXPECT_EQ(off.status, SolveStatus::kNumericalError)
+                << tag << ": lever ON ended kNumericalError where OFF did not";
+        }
+        if (off.status == SolveStatus::kOptimal) {
+            EXPECT_EQ(on.status, SolveStatus::kOptimal) << tag;
+        }
+    };
+    for (const double resume : resumes) {
+        for (const double radius : radii) {
+            check("lin2e8_1e8", SteepLinearRowModel(2e8, 1e8), resume, radius);
+            check("lin2e8_1e10", SteepLinearRowModel(2e8, 1e10), resume, radius);
+            check("far2e8", SteepFarRowModel(2e8), resume, radius);
+        }
+    }
+    std::fprintf(stderr,
+                 "STEEP cells %d on_numerical_error %d off_numerical_error %d on_more_entries %d\n",
+                 cells, on_ne, off_ne, on_entries_more);
+    ::testing::Test::RecordProperty("steep_scan",
+                                    fmt::format("cells {} on_ne {} off_ne {} on_more_entries {}",
+                                                cells, on_ne, off_ne, on_entries_more));
+}
+
 // ---------------------------------------------------------------------------------------------
 // THE ELASTIC FUNNEL RESTORATION'S TRIGGER (elastic_step_requests_restoration).
 
 // One firing configuration; each test below changes exactly one argument.
 bool fires(double h_lin, double width = 100.0, double h_old = 1e4, bool weight_exhausted = true,
            bool may_restore = true, bool lever = true, bool elastic = true, bool decrease = true,
-           std::optional<double> h_lin_override = std::nullopt, bool use_override = false) {
+           std::optional<double> h_lin_override = std::nullopt, bool use_override = false,
+           bool entry_admissible = true) {
     return hven::detail::elastic_step_requests_restoration(
-        lever, may_restore, elastic, weight_exhausted, decrease, h_old, 1e-6,
+        lever, may_restore, entry_admissible, elastic, weight_exhausted, decrease, h_old, 1e-6,
         use_override ? h_lin_override : std::optional<double>(h_lin), width);
 }
 
@@ -406,6 +521,27 @@ TEST(ElasticFunnelRestorationTrigger, EveryOtherConjunctIsNecessary) {
     // nullopt h_lin is a reduced equality basis (the QP's rows are not the model's) or a
     // non-finite step: no number of the funnel's own problem, no trigger.
     EXPECT_FALSE(fires(0.0, 100.0, 1e4, true, true, true, true, true, std::nullopt, true));
+    EXPECT_FALSE(fires(1e4, 100.0, 1e4, true, true, true, true, true, std::nullopt, false,
+                       /*entry_admissible=*/false))
+        << "an entry the restoration entry rule would refuse";
+}
+
+// THE ENTRY RULE (restoration_entry_admissible), the one predicate `enter_restoration` and the
+// trigger share: each condition is necessary.
+TEST(RestorationEntryRule, EachConditionIsNecessary) {
+    using hven::detail::restoration_entry_admissible;
+    // First request: serviced whatever the accepted-step counts say (cap permitting).
+    EXPECT_TRUE(restoration_entry_admissible(0, 10, 0, 0));
+    EXPECT_TRUE(restoration_entry_admissible(0, 1, 0, 5)) << "entries == 0 needs no accepted step";
+    // The cap: at entries == max, refused even with accepted steps since the resume.
+    EXPECT_TRUE(restoration_entry_admissible(9, 10, 7, 3));
+    EXPECT_FALSE(restoration_entry_admissible(10, 10, 7, 3));
+    EXPECT_FALSE(restoration_entry_admissible(11, 10, 7, 3));
+    EXPECT_FALSE(restoration_entry_admissible(0, 0, 0, 0)) << "a cap of 0 admits nothing";
+    // A later request needs a step accepted since the resume (strictly).
+    EXPECT_TRUE(restoration_entry_admissible(1, 10, 4, 3));
+    EXPECT_FALSE(restoration_entry_admissible(1, 10, 3, 3)) << "nothing accepted since the resume";
+    EXPECT_FALSE(restoration_entry_admissible(1, 10, 2, 3));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -451,11 +587,50 @@ TEST(ElasticLadderWeightEvidence, AClimbToTheCapWithNothingGainedIsExhausted) {
     EXPECT_TRUE(r.weight_exhausted);
 }
 
-TEST(ElasticLadderWeightEvidence, TheStallEarlyExitIsExhaustedBeforeTheCap) {
-    const auto r = run_ladder(one_row_qp(0.0), 1.0, /*early_exit=*/true);
+// THE STALL EARLY-EXIT IS NOT EVIDENCE. With g = 5e7 the minimizer is p = -1 at rho = 100 and at
+// rho = 1000 (two equal rungs, so the early exit fires before the cap), yet p = +1 -- a
+// lower violation -- at the cap. Two equal rungs do not say a higher weight cannot help.
+TEST(ElasticLadderWeightEvidence, TheStallEarlyExitBeforeTheCapIsNotExhausted) {
+    const auto r = run_ladder(one_row_qp(5e7), 1.0, /*early_exit=*/true);
     ASSERT_EQ(r.qp_status, hven::QpStatus::kOptimal);
-    EXPECT_LT(r.rho_final, hven::detail::kElasticRhoMax);
-    EXPECT_TRUE(r.weight_exhausted);
+    EXPECT_LT(r.rho_final, hven::detail::kElasticRhoMax) << "the early exit fired";
+    EXPECT_FALSE(r.weight_exhausted);
+    // And the same fixture without the early exit climbs to the cap and finds the lower-violation
+    // step the early exit stopped short of (p = +1, violation 4): the weight still helped.
+    const auto full = run_ladder(one_row_qp(5e7), 1.0, /*early_exit=*/false);
+    ASSERT_EQ(full.qp_status, hven::QpStatus::kOptimal);
+    EXPECT_DOUBLE_EQ(full.rho_final, hven::detail::kElasticRhoMax);
+    EXPECT_LT(full.slack_l1 + 0.5, r.slack_l1) << "the early exit's step is the worse one";
+    EXPECT_FALSE(full.weight_exhausted);
+    // A flat ladder with the early exit on still stops early and is not exhausted: only a final
+    // rung AT the cap counts.
+    const auto flat = run_ladder(one_row_qp(0.0), 1.0, /*early_exit=*/true);
+    ASSERT_EQ(flat.qp_status, hven::QpStatus::kOptimal);
+    EXPECT_LT(flat.rho_final, hven::detail::kElasticRhoMax);
+    EXPECT_FALSE(flat.weight_exhausted);
+}
+
+// THE CAP RUNG'S TEST (elastic_weight_gain_exhausted): the gain must lie in [0, rel * max(1,
+// bound)]. A bound that WORSENED at the cap (negative gain) is not exhaustion; a real gain is not;
+// no predecessor is; NaN never is.
+TEST(ElasticLadderWeightEvidence, TheGainTestHasBothEdges) {
+    using hven::detail::elastic_weight_gain_exhausted;
+    using hven::detail::kElasticWeightGainRel;
+    EXPECT_TRUE(elastic_weight_gain_exhausted(false, 0.0, 7.0)) << "no earlier rung";
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0, 4.0)) << "no gain at all";
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 + 0.5 * kElasticWeightGainRel * 4.0, 4.0));
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 + kElasticWeightGainRel * 4.0, 4.0))
+        << "the edge";
+    EXPECT_FALSE(elastic_weight_gain_exhausted(true, 4.0 + 2.0 * kElasticWeightGainRel * 4.0, 4.0))
+        << "a real gain";
+    EXPECT_FALSE(elastic_weight_gain_exhausted(true, 4.0 - 1e-9, 4.0)) << "the bound worsened";
+    EXPECT_FALSE(elastic_weight_gain_exhausted(true, 1.0, 9.0)) << "the bound worsened a lot";
+    EXPECT_FALSE(
+        elastic_weight_gain_exhausted(true, std::numeric_limits<double>::quiet_NaN(), 4.0));
+    EXPECT_FALSE(
+        elastic_weight_gain_exhausted(true, 4.0, std::numeric_limits<double>::quiet_NaN()));
+    // Relative to max(1, bound): a tiny bound uses an absolute scale of 1.
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 0.5 * kElasticWeightGainRel, 0.0));
 }
 
 TEST(ElasticLadderWeightEvidence, ALadderThatClosesIsNotExhausted) {

@@ -384,8 +384,9 @@ struct SqpAdvancedOptions {
     /// once, instead of shrinking the radius, when all of: the iterate is infeasible
     /// (h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::
     /// weight_exhausted`: it ended at its maximum penalty with the last increase buying under 0.1%
-    /// of the violation, or on the stall early-exit), which reads the step as the linearized-
-    /// violation minimizer inside the radius; and the step's own linearized violation exceeds
+    /// of the violation), which reads the step as the linearized-violation minimizer inside the
+    /// radius; the restoration entry rule would admit the request right now (else the shrink
+    /// route runs, as with the lever off); and the step's own linearized violation exceeds
     /// `kFunnelBeta` times the funnel width. The least linearized violation attainable inside the
     /// radius does not fall as the radius shrinks, so no smaller radius can satisfy the test (the
     /// funnel and filter methods enter restoration on an incompatible subproblem; KLV, Fletcher &

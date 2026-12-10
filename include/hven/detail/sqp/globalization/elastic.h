@@ -81,6 +81,20 @@ inline constexpr double kElasticStallScale = 1e-12;
 /// the violation is not trading objective for violation any more.
 inline constexpr double kElasticWeightGainRel = 1e-3;
 
+/// THE EXHAUSTION TEST of the final rung at kElasticRhoMax (ElasticLadderReport::weight_exhausted),
+/// one function so its edges are pinned by a test: the rung has no predecessor to compare with, or
+/// the last tenfold increase moved the violation bound DOWN by a gain in [0, kElasticWeightGainRel]
+/// of max(1, the final bound). A WORSENING bound (negative gain) is not exhaustion, and a
+/// non-finite bound never is.
+inline bool elastic_weight_gain_exhausted(bool has_prev_rung, double prev_rung_bound,
+                                          double rung_bound) {
+    if (!has_prev_rung) {
+        return true;
+    }
+    const double gain = prev_rung_bound - rung_bound;
+    return gain >= 0.0 && gain <= kElasticWeightGainRel * std::max(1.0, rung_bound);
+}
+
 /// ElasticQp::eq_slack/ineq_slack entry for a row that was NOT relaxed.
 inline constexpr Index kNoSlack = -1;
 

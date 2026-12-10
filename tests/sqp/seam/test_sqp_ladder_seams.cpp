@@ -2174,8 +2174,8 @@ struct MessageLog final : TraceSink {
         rows.push_back({e.kind, e.s ? std::string(*e.s) : std::string()});
     }
     Index count(MessageKind k) const {
-        return static_cast<Index>(std::count_if(rows.begin(), rows.end(),
-                                                [k](const Row &r) { return r.kind == k; }));
+        return static_cast<Index>(
+            std::count_if(rows.begin(), rows.end(), [k](const Row &r) { return r.kind == k; }));
     }
     std::vector<std::string> strings_of(MessageKind k) const {
         std::vector<std::string> out;
@@ -2188,7 +2188,8 @@ struct MessageLog final : TraceSink {
     }
 };
 
-[[maybe_unused]] SqpResult solve_logged(const NlpModel &model, const SqpOptions &o, MessageLog &log) {
+[[maybe_unused]] SqpResult solve_logged(const NlpModel &model, const SqpOptions &o,
+                                        MessageLog &log) {
     SqpSolver driver(o);
     driver.attach_trace(&log);
     return driver.solve(hven::detail::problem_ref(model), model.start_point());
@@ -2247,8 +2248,7 @@ class DenseRowsModel : public NlpModel {
     Mat curv_;
 };
 
-template <class Model>
-double inf_rows(const Model &m, const Vec &x) {
+template <class Model> double inf_rows(const Model &m, const Vec &x) {
     const Vec c = m.eval_ce(x);
     return c.lpNorm<Eigen::Infinity>();
 }
@@ -2419,7 +2419,8 @@ TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
         ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
         EXPECT_EQ(sol.counters.restoration_entries, 0);
         // The two statuses the failed subproblem folds into (map_status / the QP-failure finish).
-        EXPECT_EQ(sol.status, iteration_limit ? SolveStatus::kStalled : SolveStatus::kNumericalError)
+        EXPECT_EQ(sol.status,
+                  iteration_limit ? SolveStatus::kStalled : SolveStatus::kNumericalError)
             << sol.message;
         if (!iteration_limit) {
             EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
@@ -2444,7 +2445,7 @@ TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
 // alone leaves the other worse than at the entry x = 0, so the all-rows retry runs.
 TEST(Rf1RestorationSeam, S3TheRetainedRowsRetryIsOneEntryInTheTrace) {
     const SeamReset guard;
-    Seam::fail_walk_qps = 1;       // an E2 termination at h > feas_tol opens the elastic tier,
+    Seam::fail_walk_qps = 1;        // an E2 termination at h > feas_tol opens the elastic tier,
     Seam::exhaust_main_elastic = 1; // whose exhaustion requests restoration
     DenseRowsModel model(
         1, 2,
@@ -2471,6 +2472,94 @@ TEST(Rf1RestorationSeam, S3TheRetainedRowsRetryIsOneEntryInTheTrace) {
     for (const std::string &e : exits) {
         EXPECT_NE(e, "retained_rows_not_reduced") << "no undeclared exit value";
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// SLACK RESET (2026-12 restoration speed): a reset trial the phase funnel judged acceptable but
+// the parent-violation test refuses must put the funnel's judgement back (the width the judge
+// moved is retracted). A curved row the phase must walk along: min (x - s)^2 s.t.
+// a (x^2 - 100) = 0, from x = s = 1000 (test_restoration_speed.cpp, SquareRowModel); the seam
+// refuses every acceptable reset trial, the fault path no small fixture takes.
+class SquareRowSeamModel : public NlpModel {
+  public:
+    SquareRowSeamModel(double a, double s) : a_(a), s_(s) {}
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return (x(0) - s_) * (x(0) - s_); }
+    Vec eval_grad(const Vec &x) const override { return Vec{{2.0 * (x(0) - s_)}}; }
+    Vec eval_ce(const Vec &x) const override { return Vec{{a_ * (x(0) * x(0) - 100.0)}}; }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &le, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = 2.0 * obj_scale + 2.0 * a_ * le(0);
+        h.makeCompressed();
+        return h;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &x) const override {
+        Eigen::SparseMatrix<double, Eigen::RowMajor> j(1, 1);
+        j.insert(0, 0) = 2.0 * a_ * x(0);
+        j.makeCompressed();
+        return j;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, 1);
+    }
+    const Vec &lower() const override {
+        static const Vec l{{-1e20}};
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u{{1e20}};
+        return u;
+    }
+    Vec start_point() const override { return Vec{{s_}}; }
+
+  private:
+    double a_, s_;
+};
+
+TEST(SqpLadderSeam, ARefusedSlackResetRestoresThePriorFunnelWidth) {
+    SeamReset guard;
+    // The refusals the parent-violation test makes by itself (a Newton step on x^2 = 100 from the
+    // flat side overshoots: the funnel's h-type test accepts the reset trial -- its rows hold --
+    // while the parent violation rises) and, with the seam, every acceptable reset trial. Each
+    // refusal must leave the funnel where the judgement found it; the check bites where the
+    // judgement moved the width (an h-type acceptance, which the seam forces in the second pass:
+    // no small fixture's phase step carries a non-positive predicted decrease).
+    struct Cell {
+        double a, s;
+    };
+    const Cell cells[] = {{20.0, 1000.0}, {20.0, 1.0},  {20.0, 0.5},  {20.0, 3.0},
+                          {2.0, 1.0},     {200.0, 1.0}, {20.0, 100.0}};
+    std::size_t natural = 0, natural_moved = 0, forced = 0, forced_moved = 0, unrestored = 0;
+    for (const bool force : {false, true}) {
+        for (const Cell &c : cells) {
+            Seam::reset();
+            Seam::refuse_slack_reset = force;
+            Seam::reset_judged_h_type = force;
+            const SquareRowSeamModel model(c.a, c.s);
+            SqpOptions o;
+            o.common.verbosity = hven::Verbosity::kSilent;
+            o.common.max_iterations = 300;
+            o.advanced.restoration_slack_reset = true;
+            const SqpResult sol =
+                SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+            static_cast<void>(sol);
+            for (const auto &r : Seam::reset_refusals) {
+                (force ? forced : natural) += 1;
+                (force ? forced_moved : natural_moved) += r.judged != r.before ? 1 : 0;
+                unrestored += r.after != r.before ? 1 : 0;
+            }
+        }
+    }
+    std::fprintf(stderr,
+                 "RESET refusals natural %zu (width-moving %zu) forced %zu (width-moving %zu)\n",
+                 natural, natural_moved, forced, forced_moved);
+    EXPECT_EQ(unrestored, 0u) << "a refused reset left the judgement's width move";
+    ASSERT_GT(natural + forced, 0u) << "premise: the phase offered acceptable resets";
+    EXPECT_GT(natural_moved + forced_moved, 0u)
+        << "premise: at least one judgement moved the width, so the check bites";
 }
 
 } // namespace hven

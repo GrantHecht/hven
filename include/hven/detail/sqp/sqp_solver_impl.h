@@ -850,12 +850,14 @@ struct ElasticLadderReport {
     bool usable = false;     ///< kOptimal && (closed || reduced || promises_f).
     /// @brief True iff the penalty can no longer lower this step's linearized violation, read
     /// from the ladder's own rungs: the final rung solved kOptimal AND either (a) it ran at
-    /// kElasticRhoMax and the preceding rung's violation bound exceeded its own by at most
-    /// kElasticWeightGainRel (relative), or it had no preceding rung, or (b) the stall
-    /// early-exit fired (the last weight increase moved the augmented solution by nothing).
-    /// False whenever the weight could still be raised, and on a last-optimal-rung hand-back.
-    /// It is evidence, not a proof: the l1 penalty is exact only past a threshold the ladder
-    /// does not compute, and the cap is the largest weight this tier ever tries.
+    /// kElasticRhoMax and the preceding rung's violation bound exceeded its own by a gain in
+    /// [0, kElasticWeightGainRel] (relative; a bound that WORSENED is not exhausted), or it had
+    /// no preceding rung. The stall early-exit does NOT count: two equal rungs do not say a
+    /// higher weight cannot help. False whenever the weight could still be raised, and on a
+    /// last-optimal-rung hand-back. It is evidence, not a proof: the l1 penalty is exact only
+    /// past a threshold the ladder does not compute, the cap is the largest weight this tier
+    /// ever tries, and flatness at the cap does not prove the step minimizes the linearized
+    /// violation (a step pinned by the radius on a large objective slope looks flat too).
     bool weight_exhausted = false;
     QpStatus qp_status = QpStatus::kOptimal; ///< qs_e.status, for the history row.
     Index qp_minor_iters = 0;                ///< qs_e's own count, for the row.

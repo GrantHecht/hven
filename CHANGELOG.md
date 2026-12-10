@@ -9,10 +9,13 @@
   restoration (HS99EXP: 41 majors). After (`SqpAdvancedOptions::elastic_funnel_restoration`, default
   on): restoration is requested immediately when (a) the iterate is infeasible
   (`h_old > feasibility_tol`), (b) the elastic ladder is exhausted -- it ended at `kElasticRhoMax`
-  with the last penalty increase buying under 0.1% of the violation, or on the stall early-exit
-  (`ElasticLadderReport::weight_exhausted`), so the step is read as the minimizer rather than a
-  finite-penalty trade-off -- and (c) the step's own linearized violation exceeds `kFunnelBeta`
-  times the funnel width. New, default off: `SqpAdvancedOptions::restoration_slack_reset` (a
+  with the last penalty increase buying a gain in [0, 0.1%] of the violation
+  (`ElasticLadderReport::weight_exhausted`; a worsening bound and the stall early-exit do not
+  count), so the step is read as the minimizer rather than a finite-penalty trade-off (evidence,
+  not proof), (c) the step's own linearized violation exceeds `kFunnelBeta` times the funnel
+  width, and (d) the restoration entry rule would admit the request right now
+  (`restoration_entry_admissible`, the one predicate `enter_restoration` also uses), so the
+  trigger never produces a refusal the old shrink route would not. New, default off: `SqpAdvancedOptions::restoration_slack_reset` (a
   restoration trial refused by the phase funnel's ceiling is judged again with its slacks at their
   closed form and taken only if the PARENT problem's l1 violation falls below its value at the
   current phase iterate; `RestorationModel::reset_slacks`), pending a ruling. TRAIN 547: solved 484
