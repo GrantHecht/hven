@@ -28,6 +28,7 @@ list(APPEND _hven_qp_sources
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
     test_qp_row_contract.cpp
+    test_qp_terminal_certificate.cpp
     test_qp_types.cpp
     test_qp_warm_start.cpp
     test_terminal_certificate_gate.cpp

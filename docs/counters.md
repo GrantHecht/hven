@@ -177,6 +177,22 @@ row-accuracy (`docs/notes/2026-12-row-accuracy.md`) appends one more, `row_accur
 solves, under that option). Not folded into `SqpCounters`; the polish it opens is counted in
 `terminal_polish_solves` / `terminal_polish_adopted` as before.
 
+qp-terminal-cert (`docs/notes/2026-12-qp-terminal-certificate.md`; `detail/qp/walk/terminal_certificate.h`)
+appends eleven more (`Index`), THE TERMINAL CERTIFICATE READING. At every would-be `kOptimal` exit of
+the walk and of `refine_on_face`, the complete certificate is read on the point about to be exported
+(every row and bound with no regularization allowance at 10 `feasibility_tol`; the caller's
+row-accuracy cap over all rows when one is passed; dual signs and stationarity on every column over
+the data scale `max(1, ||g||, ||Hx||)` at 10 `optimality_tol`, after the bound multipliers are
+re-priced at the exported x; the complementarity gap over `max(1, |f|)` at 100 `feasibility_tol`; a
+trusted inertia verdict for a nonconvex H). It is a READING: no status depends on it.
+`terminal_cert_reads` counts readings; `terminal_cert_row_structural`, `_row_gray`, `_bound`, `_cap`,
+`_sign`, `_stationarity`, `_complementarity` and `_second_order` count readings that FAILED, by the
+first condition that failed (in that order: a row past the walk's structural margin, a failing bound,
+a gray row, then the rest); `terminal_cert_weakly_active` readings with a working member whose
+multiplier is at most 10 `optimality_tol` of the data scale; `terminal_cert_reprices` readings whose
+re-price moved a pinned bound multiplier past rounding. The residuals themselves are on
+`QpSolution::certificate` (`detail::TerminalCertificate`). Not folded into `SqpCounters`.
+
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
 None of the eight is folded into `SqpCounters`; a consumer reads them through the ledger's

@@ -28,6 +28,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/model/absent_bound.h>
+#include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/qp/qp_types.h>
 
 namespace hven::detail {
@@ -190,6 +191,12 @@ struct QpSolution {
     /// (residual <= exact_tol) on a kInfeasible, a toleranced one (above it) on
     /// a kNumericalError -- see QpFarkasCertificate.
     QpFarkasCertificate farkas;
+
+    /// The terminal certificate reading of a would-be kOptimal exit (walk run() and
+    /// refine_on_face; detail/qp/walk/terminal_certificate.h): its verdict and the residuals
+    /// certified. `read` is false where no such exit was reached. A READING: the status does not
+    /// depend on it.
+    TerminalCertificate certificate;
 };
 
 /// The QP tier's one definition of NO MOTION: a step of inf-norm at most this moves nothing the

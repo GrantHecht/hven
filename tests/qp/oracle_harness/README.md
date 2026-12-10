@@ -17,6 +17,7 @@ tolerances and the first base rates: `docs/notes/2026-12-qp-oracle-harness.md`.
 | `oracle.py` | per-QP truth from IPOPT (cyipopt), Clarabel, HiGHS; convexity; LP feasibility. |
 | `judge.py` | classifies every (QP, arm). |
 | `tables.py` | base-rate tables, false-optimum lists, signatures, arm transitions, oracle agreement. |
+| `cert_eval.py`, `cert_curves.py` | offline terminal-certificate readings of every optimal claim in judged passes, and the candidate tests' trade-off curves (`docs/notes/2026-12-qp-terminal-certificate.md`). |
 | `run_pool.py` | the co-run pool (one process per physical core of the lane, `MKL_NUM_THREADS=1`, per-QP `timeout`). |
 | `run_corpus.sh` | one pass: replay, oracle, judge, tables. |
 | `oracle_agreement.py` | oracle agreement over lists of QPs (LPs, statuses, pairwise objectives). |
