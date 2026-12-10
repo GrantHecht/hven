@@ -2,6 +2,27 @@
 
 ## Unreleased
 
+- **QP walk: the cycle-proof memory (default path).** The walk could go round a genuine cycle of
+  working sets: on a linearly dependent working set its moving steps may ascend, and the zero-motion
+  point memory, cleared by any motion, never fired (ACOPP118 default: seven subproblems to the
+  4,710-minor cap; NET3's restoration QP a period-4 loop to 13,325). The walk now keeps a history
+  of the level (row level, then objective) each working set was left at; a working set re-entered
+  after motion at a level that does not progress is a cycle event (`QpCounters::cycle_events`). The
+  first arms the QPD-P perturbation and a least-index drop; two with no progress of the best level
+  between them end the walk `kIterationLimit` at its best point (`cycle_stops`), the minor cap's
+  status reached early -- it certifies nothing. A moving step that does not progress keeps the
+  point memory's release count, so the zero-motion cap bounds such runs (`point_memory_holds`).
+  ACOPP118's seven QPs stop at 160-578 minors (32,970 -> 2,004), NET3's at 1,506; STEENBRB is
+  unchanged. QP oracle harness, base arm, against m8: correct optima 2090 -> 2093 (A default),
+  2531 -> 2532 (A sqp-qn), MM 68 -> 67 (STADAT1 lost, as is ACOPR118 m1 on A default: near-cycles
+  the m8 walk left late are now ended); no new false optimum or false infeasibility; total minors
+  -41% / -61% / -14%. NLP TRAIN 547: solved 482 -> 480. Gained ACOPR57 and YORKNET (sqp-qn); lost
+  NET3 (default, sqp-ipm, sqp-ssn: a non-finite model Hessian at the optimum's point after another
+  SQP path) and SAWPATH (sqp-qn: a different restoration path, then the restoration entry cap);
+  both losses confirmed alone. ACOPP118 default: 14 -> 10 majors, QP minors 33,922 -> 2,108, serial
+  wall 28.6 s -> 7.0 s. The dependency detector's removal pass now records a trace action (`kDependencyRemoval`). The
+  design's "exemptions persist" was measured to lose correct optima and is not what runs
+  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8).
 - **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
   option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and
   terminal certificate sites) skipped any column whose aggregated coefficient `w_j = (A'y)_j` fell

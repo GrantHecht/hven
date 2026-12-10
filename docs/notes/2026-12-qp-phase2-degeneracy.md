@@ -1,6 +1,8 @@
 # The walk's crawl at feasible points: diagnosis and design (2026-12)
 
-Branch `qp-degen` from m8 5aded0a55. STATUS: diagnosis and design, held for ruling. No code change.
+Branch `qp-degen` from m8 5aded0a55 (m8 0fb83b5e9 merged in). STATUS: diagnosis and design ruled; D1 implemented
+and measured (section 8, which replaces the inferred D1 yields of 5.1 and 5.6; serial timings
+partly pending, 8.6); D2 not started.
 Scratch, traces and scripts: `$HVB_DATA/tmp/qp-degen/` (`scr/`, `traces/`, `dep/`, `defic/`, `xdump/`,
 `runs/crawl10/`). The per-minor tap was built from a scratch copy of the tree (never committed); it is kept as `tap.patch`, against 5aded0a55. The tap
 only adds fields to the test-only trace record. It is inert: the base-arm counters equal the step-0
@@ -754,3 +756,285 @@ The harness tables, the crawlers' counters and the serial timings go into the no
   records on NET3), which the seam's contract calls a bug. A one-line fix, for the next seam change.
 - ACOPR118 was not traced. Its LA profile (qp-la-cost) has the same latch-free eliminated-path shape;
   whether it is the same dependent-pin cycle is open.
+
+## 8. D1 implemented and measured (qp-degen, 2026-12-10)
+
+Code: `src/qp/walk/walk_engine.cpp` (`run()`: the level, the history hook after `price`, the
+progress-keyed memory at every moving-step site, the budgeted stop; `drop_worst`: the least-index
+drop), `walk_engine.h` (THE CYCLE-PROOF MEMORY, section 4; `kCycleObjectiveTol`,
+`kCycleEventBudget`), `degeneracy_band.h` (`PerturbState` owns its exact rows and bounds, so QPD-P
+can be armed on the walk's own effective problem mid-solve), `walk_trace.h` (`kDependencyRemoval`,
+`kCycleStop`), `solver_counters.h` (`cycle_events`, `cycle_stops`, `point_memory_holds`). Tests:
+`tests/qp/seam/test_qp_cycle_proof.cpp`, fixtures `tests/qp/fixtures/qp-degen/`. Scratch:
+`$HVB_DATA/tmp/qp-degen/d1/` (scripts, `runs/qpdegen-*` harness passes, `sweep-*` TRAIN sweeps,
+`timing/`, the variant sources `src-varA`, `src-varC`). Every run: `box-lane`, co-run one process
+per physical core, `MKL_NUM_THREADS=1`, counters and statuses only, except section 8.6.
+
+### 8.1 What runs (and where it departs from 5.1)
+
+- **The level.** An iterate's level is `(rho, f)`: `rho` its row level (the largest equality-row
+  residual, working-row residual, or violation of any other inequality row, in units of that row's
+  `row_tolerance`; on its rows when `rho <= kInfeasibilityMarginFactor` = 10, THE EQUALITY DRIFT's
+  structural margin) and `f` the objective, with rounding floor
+  `phi = 1e-12 max(1, |g'x| + |x'Hx|/2)`. A level progresses over a reference when `rho` halved
+  while off the rows, or `rho` did not rise (on the rows, or no higher than the reference's) and
+  `f` fell by more than `phi`. On the rows this is 5.1's objective test. DEPARTURE 1: off the rows
+  5.1 has no measure; the first build used "on the rows or nothing" and missed ACOPP118 m3 and m10,
+  whose whole crawl sits 1.2e-5 off the equality rows, past 1x and inside 10x of `row_tolerance`
+  (the 1x test saw them off the rows; the 10x margin with the row level catches them). Shifted
+  inequality rows are in `rho` because without them the walk's feasibility progress on an
+  infeasible QP read as a cycle (DEMBO7 sqp-qn m2, below).
+- **Working-set history** as 5.1, keyed by two independent 64-bit signatures (a stand-in for the
+  collision check against the stored set, which would cost O(n) memory per entry). DEPARTURE 2: a
+  re-entry with no motion since the working set was last left is not an event (it is the point
+  memory's, bounded by the cap): without this exclusion every zero-step drop/re-entry pair the
+  memory already handles would be an event (simulated on the base traces: events at minors 55-280
+  on all seven ACOPP118 QPs, from ordinary drop/re-add pairs).
+- **The budget.** The solve's first event arms QPD-P and the least-index drop (the eligible
+  candidate of smallest index, rows before bounds, replaces Dantzig's pick: Bland's choice, not just
+  a tie-break) and restarts the history; `kCycleEventBudget` = 2 events with no progress of the best
+  level between them end the walk `kIterationLimit` at the best iterate any pass started from (its
+  working set and that pass's multipliers). The best is read at every pass: read only at
+  working-set changes (the first build, `d1c`), NET3's optimum was never seen, because the pass that
+  starts there follows a removal pass that undid the previous pass's add before any price, and the
+  stop returned f = -302.5610052 instead of the optimum -302.5610336. DEPARTURE 3: "two events" became "two events with
+  no progress of the best level between them, the second from the armed walk's own history"; the
+  plain count ended walks the m8 walk solves (STEENBRC default m42: optimal in 1251 minors, stopped
+  at 477; DEMBO7 sqp-qn m2: infeasibility certified in 15 minors, stopped at 13). Termination is
+  unchanged in kind: a best-level progress chain is finite.
+- **Progress-keyed point memory.** DEPARTURE 4 (the substantive one): 5.1's rule ("a move that does
+  not decrease ... exemptions persist") was built as ruled (arm `d1a` below) and lost correct optima.
+  What runs keeps only the memory's COUNT of releases and re-entries across non-progressing moving
+  steps (so THE ZERO-MOTION CAP is per level, not per point) and clears the per-point marks
+  (exemptions, the exchange restriction "not exchanged out by a step that does not move", the
+  known-dependent mark) on every moving step, as m8 does. The measurement (A default, base arm):
+
+  | arm | rule 1 | correct optima (m8 2090) | lost / gained | minors (m8 218,980) |
+  |---|---|---|---|---|
+  | d1a | as ruled: count and every mark persist | 2086 | 18 / 14 | 121,234 |
+  | varA | count, released and exempt marks persist | 2083 | 10 / 3 | 125,865 |
+  | varC | no rule 1 (m8's memory), history only | 2091 | 2 / 3 | 128,070 |
+  | **d1c (landed)** | count persists, marks per point | **2093** | **1 / 4** | **128,979** |
+
+  The losses under d1a are the persistent marks firing on non-cycling walks: kept exemptions end the
+  walk at THE ZERO-MOTION EXHAUSTION TEST (CRESC50, DECONVC, MESH, five SPANHYD QPs), kept
+  "entered here" marks and known-dependent marks leave a dependent blocker with no admissible
+  exchange (`dep_blocker_terminations`: ACOPR57 x6, DALLASM, SPANHYD, YORKNET, traced in
+  `d1/diag1/`). On MM the as-ruled arm lost 4 of 68 correct optima (on-arm 77 -> 71). With the
+  history in place the persistent marks add no termination guarantee (8.1 termination), so the
+  landed rule keeps only the count. Ruling requested on this departure.
+- **Trace-seam gap fixed**: the dependency detector's removal pass records `kDependencyRemoval`
+  (NET3: 2958 kUnset records before, 0 after).
+
+### 8.2 Crawlers (QP level, base arm, the ten QPs of section 2)
+
+| QP | status | minors | factorizations | cycle_events |
+|---|---|---|---|---|
+| ACOPP118 m3 | kIterationLimit -> kIterationLimit | 4710 -> 332 | 4617 -> 239 | 3 |
+| ACOPP118 m5 | kIterationLimit -> kIterationLimit | 4710 -> 217 | 4622 -> 129 | 2 |
+| ACOPP118 m7 | kIterationLimit -> kIterationLimit | 4710 -> 267 | 4627 -> 184 | 3 |
+| ACOPP118 m8 | kIterationLimit -> kIterationLimit | 4710 -> 578 | 4663 -> 531 | 2 |
+| ACOPP118 m9 | kIterationLimit -> kIterationLimit | 4710 -> 274 | 4654 -> 218 | 2 |
+| ACOPP118 m10 | kIterationLimit -> kIterationLimit | 4710 -> 160 | 4652 -> 102 | 2 |
+| ACOPP118 m11 | kIterationLimit -> kIterationLimit | 4710 -> 176 | 4654 -> 120 | 3 |
+| NET3 rest m0 | kIterationLimit -> kIterationLimit | 13325 -> 1506 | 13198 -> 1379 | 2 |
+| STEENBRB m4 | kNumericalError -> kNumericalError | 1212 -> 1212 | 1239 -> 1239 | 0 |
+| STEENBRB m5 | kNumericalError -> kNumericalError | 919 -> 919 | 1120 -> 1120 | 0 |
+
+All seven ACOPP118 QPs end at a cycle stop (32,970 -> 2,004 minors, -94%); NET3's loop ends at
+1506 minors (f -302.5610052 against the optimum -302.5610336: the walk's best point on its rows
+when the loop began, 9e-8 relative); STEENBRB is bit-identical (its march has no recurrence). The
+walk-level `symbolic_analyses` is 1 (2 on NET3) before and after. Pre-registered check 1 (5.6:
+"each stops at a cycle event at no more than one period plus its entry minor") holds in kind: the
+stops fall at minors 160-578, inside 5.6's predicted 200-400 except m8 (578); the entry minor is
+not separately measured. 5.6's "NET3 stops near minor 2000" was 1506.
+
+### 8.3 QP oracle harness: class transitions, m8 0fb83b5e9 vs D1
+
+Passes `runs/qpdegen-{Ad,Aq,B}-{before,d1c,d1d}` (before = this branch's merge base, identical code
+to m8 0fb83b5e9; d1d = the committed code, d1c the same without the every-pass best reading of 8.1:
+the two are identical QP by QP in class, status, minors and factorizations on all three corpora). **The before passes reproduce section 4's m8 base rates exactly**: base 2090 / 9 / 358,
+2531 / 13 (+11 band) / 280, 68 / 0 / 45; on 2221 / 4 / 184, 2601 / 5 / 200, 77 / 0 / 36.
+
+| corpus, arm | correct optima | FALSE OPT | correct infeas | FALSE INFEAS | honest failures (solvable) | changes in / out of correct | minors |
+|---|---|---|---|---|---|---|---|
+| A default, base | 2090 -> **2093** | 9 -> 9 | 501 -> 501 | 0 -> 0 | 358 -> 355 (268 -> 266) | +4 / -1 | 218,980 -> 128,979 |
+| A sqp-qn, base | 2531 -> **2532** | 13 -> 13 | 724 -> 724 | 0 -> 0 | 280 -> 279 (213 -> 212) | +1 / 0 | 202,670 -> 79,476 |
+| MM, base | 68 -> **67** | 0 -> 0 | 0 | 0 | 45 -> 46 (44 -> 44) | 0 / -1 | 85,405 -> 73,865 |
+| A default, on | 2221 -> 2219 | 4 -> 4 | 547 -> 547 | 0 -> 0 | 184 -> 186 (158 -> 159) | +1 / -3 | 239,033 -> 147,616 |
+| A sqp-qn, on | 2601 -> 2602 | 5 -> 5 | 742 -> 742 | 0 -> 0 | 200 -> 200 (158 -> 159) | +2 / -1, band -1 | 202,967 -> 98,210 |
+| MM, on | 77 -> 75 | 0 -> 0 | 0 | 0 | 36 -> 38 (35 -> 36) | 0 / -2 | 127,217 -> 110,466 |
+
+**No new false optimum and no new false infeasibility on any corpus or arm** (the FALSE_OPTIMAL and
+FALSE_INFEASIBLE sets are unchanged QP by QP). Every QP that changes class (status, minors,
+factorizations, D1 counters):
+
+| corpus, arm | QP | before | after | why |
+|---|---|---|---|---|
+| Ad base | ACOPR118 m1 main (convex, optimal) | correct, 3008 minors | kIterationLimit at a cycle stop, 407 minors, 2 events | the m8 walk re-enters working sets at no lower level and leaves the near-cycle after ~3000 minors on below-resolution noise; D1 ends it. LOST. Also lost on the on-arm (2021 -> 1328 minors). |
+| Ad base | BRITGAS m2 main (local) | kIterationLimit, 4500 | correct, 426, 1 event | the first event's least-index drop leaves the cycle |
+| Ad base | BRITGAS m11 rung0 (unknown, KKT) | kIterationLimit, 7800 | correct, 1786, 1 event | same |
+| Ad base | SPANHYD m17 rung0 (local) | kIterationLimit, 1290 | correct, 149, 1 event | same |
+| Ad base | SPANHYD m41 main (local) | kNumericalError, 77 | correct, 93, 1 event | same |
+| Aq base | YORKNET d1 m38 (convex, optimal) | kIterationLimit, 7680 | correct, 148, 1 event | same (also on the on-arm) |
+| MM base | STADAT1 (truth unknown; judged KKT) | correct, 2609 | kIterationLimit at a cycle stop, 2053, 3 events | a near-cycle the m8 walk leaves late, as ACOPR118 m1. LOST. |
+| Ad on | BRITGAS m22 main (unknown, KKT) | correct, 599 | kNumericalError (zero-motion exhaustion), 747, 1 event | the armed walk (least-index drop) takes another path that ends at the exhaustion test. LOST (option-on arm). |
+| Ad on | MSS1 rest m8 (convex, optimal) | correct, 403 | cycle stop, 61, 2 events | an early re-entry at no lower level under exact face steps. LOST (option-on arm). |
+| Aq on | ACOPR118 m150 (unknown, KKT) | kIterationLimit, 5300 | correct, 263, 1 event | the least-index drop leaves the cycle |
+| Aq on | SAWPATH rest m2 (convex) | tolerance band, 902 | cycle stop, 803, 4 events | LOST (band answer, option-on arm) |
+| Aq on | STEENBRD m178 (convex, optimal) | correct, 339 | kIterationLimit by the stagnation reading, 435, 1 event | the armed walk stagnates; LOST (option-on arm) |
+| MM on | STADAT1, STADAT2 (STADAT2 convex optimal) | correct, 4920 / 4749 | kNumericalError 4364 / cycle stop 2087 | STADAT1: no event in the adopted walk's counters (the one-step fallback keeps only its own walk's), STADAT2 a late-escaping near-cycle. LOST (option-on arm). |
+
+Net on the default path (base arm): +5 correct, -2 lost (ACOPR118 m1, STADAT1), no new false
+verdict; pre-registered check 2 ("no QP changes class except capped -> early stop") does NOT hold
+strictly: 2 QPs that the m8 walk solved after a long near-cycle are now ended by it, and 5 failures
+are solved. Event-free QPs are bit-identical on the base arms of both A corpora (0 of the 82 status /
+minor / factorization changes is on a QP without a cycle event); on MM two event-free failures
+(Q25FV47, QSCFXM1) now end at the zero-motion cap (failure to failure, 14,090 -> 3,445 and
+1,551 -> 1,233 minors): the per-level count. Total minors fall 41% / 61% / 14%.
+
+### 8.4 NLP: TRAIN 547 (ainf-fix-v3b procedure), m8 0fb83b5e9 vs D1
+
+`d1/sweep-before`, `d1/sweep-d1d` (lane source `ainf-fix-v2/lanesrc`, 141 TRAIN problems x 4
+labels minus `deadline17.txt`, one lane co-run, 600 s per cell; every cell rc 0 in both).
+`d1/tools/cmp_train.py`: **494 of 547 cells identical** (timing keys aside); 28 same status with
+moved majors; 17 differ in other columns only; **8 status changes**:
+
+| label | problem | status | majors | QP minors | cause |
+|---|---|---|---|---|---|
+| default | NET3 | optimal -> numerical_error | 13 -> 14 | 29,924 -> 18,087 | major 11's main QP (corpus `d0_m11_main`, feasible) was a kNumericalError dead end (62 minors) and is now a cycle stop, kIterationLimit (24 minors): the SQP accepts the capped step (f 5859390.13, infeasibility 1.1e-6) where m8 opened the elastic ladder and restoration at once. Major 12's QP is again a cycle stop (16 minors) and its step is rejected; major 13 opens the ladder (exhausted) and restoration, which converges (one major, 1002 minors) to a point at feasibility 5.1e-10 and f = 5859393.7023161, the m8 optimum's objective to 3e-13 relative. At major 14 the Lagrangian Hessian evaluated there is non-finite (`stop_reason=non_finite_iterate`, "non-finite Lagrangian Hessian entry at major 14"; stationarity and complementarity export NaN). NET3's pressure-drop element has second derivative ~ \|FLOW\|^(A0FLEX-2) = \|FLOW\|^-0.146, infinite at FLOW = 0, so the restoration exit very probably sits with a pipe flow exactly at 0 (inferred: the trace does not name the entry). LOST, at the right point, by a model singularity the SQP does not guard |
+| sqp-ipm | NET3 | optimal -> numerical_error | 13 -> 14 | same | the same walk subproblems (identical rows) |
+| sqp-ssn | NET3 | optimal -> numerical_error | 13 -> 14 | same | the same |
+| sqp-qn | SAWPATH | optimal -> numerical_error | 36 -> 17 | 47,704 -> 8,476 | restoration major 1: m8's QP crawled to its 17,425-minor cap and the step was rejected; D1 stops it at a cycle after 149 minors and the step is accepted. The restoration then takes another path and ends kNumericalError (as m8's restoration also did, at major 74, f_rec 0.00938) at major 45 with f_rec 0.00703; the outer walk resumes there, major 16's QP and elastic rung escape, the ladder is exhausted and a second restoration is refused (`restoration_refused`, entry rule: the entry cap spent), so the solve ends numerical_error at f = 21863.87. m8 resumed from its restoration's point and converged (f = 750.459). LOST |
+| sqp-qn | ACOPR57 | max_iter -> optimal | 300 -> 193 | 8,312 -> 1,410 | GAINED |
+| sqp-qn | YORKNET | numerical_error -> optimal | 1 -> 152 | 19,108 -> 19,628 | GAINED |
+| sqp-qn | ACOPR118 | stalled -> max_iter | 154 -> 300 | 32,959 -> 8,782 | failure to failure |
+| sqp-ipm | YORKNET | numerical_error -> stalled | 102 -> 91 | 44,231 -> 21,411 | failure to failure |
+
+Net: 2 problems lost (NET3 on three labels, SAWPATH sqp-qn), 2 gained (ACOPR57 and YORKNET
+sqp-qn). Both losses are the SQP routing a cycle stop's `kIterationLimit` (a usable, judged step)
+where m8's walk returned a dead end or a crawl that routed elsewhere; neither is a QP verdict that
+became wrong. NET3 is lost at the optimum's point by a non-finite model Hessian there (an SQP
+evaluation guard question, registered in 8.10); SAWPATH by a different restoration path ending
+where the entry cap forbids a second restoration. ACOPP118 default keeps its optimum in 10 majors
+instead of 14 (QP minors 33,922 -> 2,108). Solved (status optimal) 482 -> 480 of 547. Every D1 loss
+cell reproduces alone, byte for byte (8.6).
+
+Movers with the status unchanged (28): on the 21 solved cells, 14 take fewer majors and 7 more
+(BRITGAS default/ipm/ssn, STEENBRB default/ssn, DEMBO7 ipm, STEENBRC ipm); the 7 failure-to-failure
+cells (MSS1 x2, SPANHYD x3, YORKNET x2) all stop earlier. Three solved cells land on a different
+local optimum: STEENBRD default and ssn 9074.194 -> 9030.082 (lower), STEENBRB ipm 9075.855 ->
+9119.968 (higher). Over the 478 cells solved in both sweeps: majors 10,376 -> 10,299, QP minors
+886,838 -> 721,994 (-19%).
+
+### 8.5 NLP crawler cells (counters; `d1/sweep-before`, `d1/sweep-d1d`, `d1/crawl-d1d-cyc`)
+
+`cycle_events` / `cycle_stops` are ledger sums over the primary engine's QP solves, from a scratch
+copy of the lane patched to print them (`d1/lanesrc-cyc`, never committed; its rows are otherwise
+identical to the unpatched sweep's). Symbolic analyses: the backend's (`backend_symbolic_analyses`).
+
+| problem | label | status | majors | QP minors | factorizations | symbolic analyses | cycle events / stops |
+|---|---|---|---|---|---|---|---|
+| ACOPP118 | default | optimal -> optimal | 14 -> 10 | 33,922 -> 2,108 | 34,235 -> 2,719 | 4,221 -> 1,608 | 7 / 3 |
+| ACOPR118 | default | optimal -> optimal | 22 -> 17 | 13,085 -> 14,468 | 14,874 -> 14,508 | 10,266 -> 10,676 | 2 / 1 |
+| NET3 | default | optimal -> numerical_error | 13 -> 14 | 29,924 -> 18,087 | 30,607 -> 18,705 | 17,651 -> 17,715 | 9 / 3 |
+| STEENBRB | default | optimal -> optimal | 81 -> 91 | 22,871 -> 23,520 | 29,827 -> 30,691 | 28,288 -> 28,940 | 4 / 0 |
+| ACOPP118 | sqp-qn | optimal -> optimal | 119 -> 119 | 679 -> 679 | 106 -> 106 | 89 -> 89 | 0 / 0 |
+| ACOPR118 | sqp-qn | stalled -> max_iter | 154 -> 300 | 32,959 -> 8,782 | 5,463 -> 3,553 | 227 -> 1,620 | 25 / 10 |
+| NET3 | sqp-qn | numerical_error -> numerical_error | 4 -> 4 | 10,976 -> 10,973 | 10,929 -> 10,930 | 9,487 -> 9,492 | 1 / 0 |
+| STEENBRB | sqp-qn | numerical_error -> numerical_error | 64 -> 64 | 17,418 -> 17,418 | 18,355 -> 18,355 | 17,345 -> 17,345 | 0 / 0 |
+
+ACOPP118 default: the same optimum in 10 majors, QP minors -94%, factorizations -92%. ACOPR118
+default reaches its optimum in fewer majors at slightly more minors (its QPs were not crawlers).
+STEENBRB default takes another SQP path to the same optimum (+10 majors). NET3 is 8.4's loss.
+
+### 8.6 Serial wall time and the losses re-run alone
+
+One `box-lane --exclusive` hold per cell, `taskset -c 2`, `MKL_NUM_THREADS=1`, the d1/sweep lane
+binaries, wall clock of the process (`d1/timing/results.txt`; AMD Ryzen 7 5800X3D, clang++ 22.1.8,
+Release -O3, sequential MKL, 2026-12-10). Wall clock is a reading, not the currency (counters
+are); a single timing per cell.
+
+| cell | m8 base | D1 | note |
+|---|---|---|---|
+| default ACOPP118 | 28.60 s optimal | 7.04 s optimal | -75% |
+| default ACOPR118 | 49.25 s optimal | PENDING (`timing2.sh`) | |
+| default STEENBRB | PENDING | PENDING | |
+| default NET3 | PENDING | 68.00 s numerical_error | loss, alone |
+| sqp-ipm NET3 | PENDING | 68.00 s numerical_error | loss, alone |
+| sqp-ssn NET3 | PENDING | 68.12 s numerical_error | loss, alone |
+| sqp-qn SAWPATH | PENDING | 95.96 s numerical_error | loss, alone |
+
+**The losses re-run alone.** All four D1 loss cells (NET3 default, sqp-ipm, sqp-ssn; SAWPATH sqp-qn)
+were re-run alone under the serial rule and end numerical_error; each alone `.out` equals its
+co-run row in every non-timing key (status, majors, minors, factorizations, objective, residuals),
+as do the alone rows of ACOPP118 (both builds) and ACOPR118 (m8 base). The losses are therefore
+confirmed, not co-run candidates. The m8 side of the four (optimal in the co-run, in section 4's
+base and in `ainf-fix-v3b`) and the rows marked PENDING are the rest of `d1/timing2.sh`, still
+running at the time of writing (log `d1/timing2.log`, rows appended to `d1/timing/results.txt`).
+
+### 8.7 Tests
+
+- New: `tests/qp/seam/test_qp_cycle_proof.cpp`. ACOPP118 m9 and m10 (a cycle detected and ended far
+  inside the cap, an honest status, a cycle stop recorded as the last pass and leaving the point
+  within 1e-4 of its rows; the exact route pinned on the reference build), NET3's restoration QP (no
+  verdict the oracle contradicts, ended far inside its cap, every pass labelled), STEENBRB m5 (no
+  cycle event on a march), a small degenerate vertex (certified, no event). FAILING FIRST: the same
+  file against the merge base with the new counters read as 0 fails the three crawler tests on
+  their minor bounds (4710 > 1500, 4710 > 1500, 13325 > 6000) and NET3 on 2958 unlabelled passes
+  (`d1/failing_first_before.log`).
+- Declared re-pin: `QpRdvRankRepair.SawpathQp1Border/Refactorize`, Debug only. Debug's two-pass cycle
+  on SAWPATH qp1 was left by a stagnation drop; it is now a cycle event whose least-index drop leaves
+  it first (one event, the same point f = -376.163994774, 44 minors). The assertion becomes
+  `stagnation_drops + cycle_events >= 1`; YORKNET qp5 still takes the stagnation drop.
+- `tests/qp/qpd_mutations.py`: three mutation texts follow `PerturbState`'s exact copies.
+- Full ctest at the D1 code (on m8 0fb83b5e9): Release 4600 / 4600, Debug 4600 / 4600.
+  After merging m8 605befac8 (farkas-unbounded, qp-terminal-cert): Release 4641 / 4641, Debug
+  4641 / 4641; the crawler traces and `QpCycleProof` are identical to the pre-merge build.
+- CI on 7e12b6a25 (PR #37, run 48570748273): linux-clang-release and windows-clang-release pass;
+  macos-clang-release never ran (both attempts cancelled: "job was not acquired by Runner of type
+  hosted", macOS arm64 capacity). No Accelerate evidence exists for D1 yet.
+
+### 8.8 What the data says about D3 (QPD-P on by default; not in scope, not changed)
+
+The `pt` arm on top of D1 (`runs/qpdegen-*-d1d`, arm pt, against D1's base arm): A default 2126
+correct (+33), 9 false optima (= base), 4 tolerance-band answers (base 0); A sqp-qn 2551 (+19), 729
+correct infeasibility verdicts (+5), 13 false optima (= base); MM 78 correct (+11), 0 false optima. D1 arming QPD-P at a
+cycle event did not make the option's own false optima appear on the base arm (no class change into
+FALSE_OPTIMAL anywhere). STEENBRB's two march QPs, which no D1 rule touches, are solved by `pt` at
+QP level (section 2.3). The data continue to favour D3 as a separate round on the full SQP after D2;
+the four band answers on A default are its cost to read.
+
+### 8.9 Verified vs inferred (D1)
+
+Verified by running: every number in 8.1-8.4 and 8.7 (harness passes, traces, sweeps, ctest);
+the failing-first run; the before passes reproducing section 4's base rates; the variant arms
+(d1a as ruled, varA, varC) on A default and A sqp-qn; the NET3 best-point bug and its fix (the
+removal pass hid the optimum from a WS-change-only reading; the NET3 QP now returns f =
+-302.5610336352, the oracle's optimum, d1c returned -302.5610051864); the causes named for the TRAIN
+losses (trace diffs of the cells, the corpus QP at NET3 major 11). Inferred: that the late escapes
+of ACOPR118 m1 and STADAT1 under m8 are below-resolution noise rather than structure (not traced
+past the stop); that NET3's non-finite Hessian entry is a pipe flow at exactly 0 (the element's
+formula makes it the only candidate seen; the entry was not read); that D2 removes the cycles' cause so the stop fires rarely (D2 not built).
+
+### 8.10 Open, registered
+
+- Ruling on DEPARTURE 4 (persistent marks) and DEPARTURE 3 (budget form).
+- The SQP routes a cycle stop as any `kIterationLimit` (accepts a judged step, may retry with a
+  doubled cap). The two TRAIN losses are this routing; whether a cycle stop should be routed like
+  the stagnation stop (no retry) or like a dead end (elastic ladder) is an SQP question, not
+  changed here (`sqp_solver.cpp` untouched).
+- The Lean termination model (`proofs/lean/QpdProofs/Termination.lean`) is not updated: D1 adds a
+  budgeted stop and a per-level count; the statement "moving steps descend" is still its premise.
+- `cycle_events` is not folded into `SqpCounters`; the NLP-level counts in 8.5 come from a scratch,
+  never-committed lane patch summing the ledger (primary solves only, a lower bound).
+- NET3's loss ends at the optimum's point on a non-finite Lagrangian Hessian (8.4). The SQP turns
+  any non-finite Hessian entry into numerical_error; whether it should guard a model singularity
+  at an iterate (e.g. nudge off FLOW = 0, or fall back to the previous Hessian) is an SQP question,
+  not D1's. Which entry is non-finite is not yet read (a one-cell run with the Hessian dumped at
+  major 14 would settle it).
+- Every walk solve on the default path (independent_working_set without QPD R1a) now copies the
+  caller's QP so QPD-P can be armed mid-solve, whether or not an event occurs. Its cost is not
+  measured separately (the serial timings of 8.6 include it).
+- The m8-side alone rows and the remaining serial timings of 8.6 (`d1/timing2.sh`, running).
+- macOS CI (8.7).
