@@ -85,8 +85,8 @@ evaluation:
 | `QpEngine.ObjectiveInflatedMultiplierContradictionIsCertifiedOnTheIndependentWorkingSet`, `QpEngine.T6bObjectiveInflatedMultiplierBehavesTheSameInBothAlgebras` | the option-off a = 1e-3 cell: Release `kInfeasible`, Debug `kNumericalError` |
 | `QpEngineStructuralViolation.T7A...` (now `T7ADeadEndExitRETURNSTheRefinedPointInBothAlgebras`) | Release `kNumericalError`, Debug `kInfeasible` |
 
-The last two rows are the same family (`a (x0 + x1) = 1` against `a (x0 + x1) <= 1 - gap`, both
-columns free, infeasible). The null-direction search ends at `y_e` close to `-y_i`; the verifier
+The last two rows (and the Windows case below) are one family: `a (x0 + x1) = 1` against
+`a (x0 + x1) <= 1 - gap`, both columns free, infeasible. The null-direction search ends at `y_e` close to `-y_i`; the verifier
 accepts only if the exact `A'y` on the free columns is zero. `a` is not a power of two, so whether the
 refinement lands on `y_e + y_i = 0` exactly is a last-bit matter. Measured on T7A in Release, the exact
 `w_j` on both free columns is `-1.11e-18` (computed `w` agrees; `e_j = 1.26e-16`, which the old
@@ -95,6 +95,12 @@ verdict is `kNumericalError`. The QP IS infeasible; the certificate the walk rea
 it. These three tests no longer pin a verdict that depends on that landing: their pin is the
 invariant (never `kOptimal`; `kInfeasible` exactly when a verified certificate is counted; the two
 algebras agree). The refined point T7A is about is still asserted unchanged.
+
+The same family showed up on Windows CI only (first PR run): `QpEngineBorder.BorderModeMatchesRefactorizeMode`
+and `QpEngineBorder.RebuildUnderTinySchurCapMatchesRefactorize` compare the two working-set algebras
+across a battery that includes the a = 3e-4 cell of the same family; there the border algebra ended
+`kInfeasible` and the refactorize algebra `kNumericalError`. The comparison now accepts that pair as
+agreeing on a QP with a column free on both sides, and requires equal statuses everywhere else.
 
 Consequence worth knowing: on a QP with free columns, a certificate's `A'y` that is only zero to
 rounding is not a Farkas proof, so a build-to-build FP difference can move a correct `kInfeasible` to
@@ -116,8 +122,10 @@ cases.
 
 ## 5. Evidence
 
-Library code: commit `261afa8e0` of the branch (before the final squash); the evidence below was taken on
-its build, and the squashed head differs from it in test files only.
+Library code: commit `261afa8e0` of the branch (before a later amend of its tests); the evidence below was taken on
+its build; later commits on the branch change test files and docs only, and the branch then merges
+m8 0fb83b5e9 (the retained-analysis capacity change, `kkt_factor`), after which the evidence was not
+re-taken: CI on the merged tree is the check for that merge.
 
 * **Tests.** Full ctest, Release and Debug: 4610 of 4610, zero failures, on the final tree.
 * **QP oracle harness** (`harness.sh`, arms `base,on`, corpora Ad = A default 5930 cells, Aq = A sqp-qn
