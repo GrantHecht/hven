@@ -1,0 +1,427 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// test_qp_terminal_enforce.cpp -- THE TERMINAL CERTIFICATE ENFORCED (stage B; detail/qp/walk/
+// terminal_certificate.h, QpEngine::enforce_terminal_certificate;
+// docs/notes/2026-12-qp-terminal-certificate.md section 9). Each repair path (the unregularized
+// face re-solve recovers; each reason code refuses once the repairs are spent), the
+// return-to-walk budgets, the second-order re-read, rulings 4 and 5 (the exported multipliers are
+// the certificate's; no multiplier on a kFree column), one case per false-optimum mechanism, and
+// QpEngine::refine_on_face's enforcement.
+
+#include <cmath>
+#include <limits>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/walk/terminal_certificate.h>
+#include <hven/detail/qp/walk/walk_engine.h>
+
+#include "qp/support/qp_engine_ordinary_access.h"
+
+using namespace hven;
+using namespace hven::detail;
+using hven::Index;
+using hven::Vec;
+using R = QpCertificateRefusal;
+using A = TerminalCertAction;
+
+namespace {
+
+const double kInf = std::numeric_limits<double>::infinity();
+
+SpMatRM upper_of(const Eigen::MatrixXd &H) {
+    return Eigen::MatrixXd(H.triangularView<Eigen::Upper>()).sparseView();
+}
+
+QpProblem make_qp(const Eigen::MatrixXd &H, const Vec &g, const Eigen::MatrixXd &Ae, const Vec &be,
+                  const Eigen::MatrixXd &Ai, const Vec &bi, const Vec &lo, const Vec &up) {
+    QpProblem qp;
+    qp.H = upper_of(H);
+    qp.g = g;
+    qp.Ae = Ae.sparseView();
+    qp.be = be;
+    qp.Ai = Ai.sparseView();
+    qp.bi = bi;
+    qp.lower = lo;
+    qp.upper = up;
+    return qp;
+}
+
+Vec v(std::initializer_list<double> xs) {
+    Vec out(static_cast<Index>(xs.size()));
+    Index i = 0;
+    for (double x : xs) {
+        out(i++) = x;
+    }
+    return out;
+}
+
+Eigen::MatrixXd none(Index n) { return Eigen::MatrixXd(0, n); }
+
+// min 1/2 (x0^2 + x1^2) - x0 - x1  s.t.  x0 + x1 = 1, x0 <= 0.75, 0 <= x <= 10:
+// x* = (0.5, 0.5), lambda_e = 0.5.
+QpProblem convex_qp() {
+    Eigen::MatrixXd Ae(1, 2);
+    Ae << 1.0, 1.0;
+    Eigen::MatrixXd Ai(1, 2);
+    Ai << 1.0, 0.0;
+    return make_qp(Eigen::MatrixXd::Identity(2, 2), v({-1.0, -1.0}), Ae, v({1.0}), Ai, v({0.75}),
+                   v({0.0, 0.0}), v({10.0, 10.0}));
+}
+
+// min 1/2 x^2 + s x with the WORKING row x <= 0.5, -10 <= x <= 10, at x = 0.5: the row's
+// multiplier is -(0.5 + s): wrong-signed for s > -0.5.
+QpProblem one_row_qp(double s) {
+    Eigen::MatrixXd Ai(1, 1);
+    Ai << 1.0;
+    return make_qp(Eigen::MatrixXd::Identity(1, 1), v({s}), none(1), Vec(0), Ai, v({0.5}),
+                   v({-10.0}), v({10.0}));
+}
+
+struct Fixture {
+    QpEngine engine{QpOptions{}, 1, hven::linear::DensePolicy::kNever};
+    QpOptions opts{};
+    TerminalCertBudget budget{};
+    QpCounters counters{};
+    TerminalCertOutcome run(const QpProblem &qp, const WorkingSet &ws, Vec &x, Vec &le, Vec &li,
+                            Vec &z, bool trusted = true, bool gray_ok = false,
+                            bool release_ok = false, double cap = kInf) {
+        return QpEngineTestAccess::enforce_cert(engine, qp, ws, x, le, li, z, opts, cap, trusted,
+                                                gray_ok, release_ok, budget, counters);
+    }
+};
+
+} // namespace
+
+// THE REPAIR RECOVERS (mechanism 2's shape when the face is right): a gray row (inside the
+// footprint margin, past tau_P) on a face whose unregularized solve meets it. The candidate holds
+// and is adopted; the exported x and multipliers are the candidate's.
+TEST(QpTerminalEnforce, FaceResolveRecoversAGrayRow) {
+    Fixture f;
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    const double d = 7.7e-6;
+    Vec x = v({0.5 + 0.5 * d, 0.5 + 0.5 * d});
+    Vec le = v({1e3});
+    Vec li = v({0.0});
+    Vec z = v({0.0, 0.0});
+    ASSERT_EQ(terminal_certificate(qp, ws, x, le, li, z, f.opts, kInf, -1, true).reason,
+              R::kRowGray);
+    const auto o = f.run(qp, ws, x, le, li, z);
+    EXPECT_EQ(o.action, A::kCertified);
+    EXPECT_TRUE(o.cert.holds);
+    EXPECT_NEAR(x(0), 0.5, 1e-12);
+    EXPECT_NEAR(x(1), 0.5, 1e-12);
+    EXPECT_NEAR(le(0), 0.5, 1e-10);
+    EXPECT_EQ(f.counters.terminal_cert_resolves, 1);
+    EXPECT_EQ(f.counters.terminal_cert_resolve_adoptions, 1);
+    EXPECT_EQ(f.budget.resolves_left, kCertificateResolveBudget - 1);
+    EXPECT_EQ(f.counters.factorizations, 0); // charged to terminal_cert_resolves only
+}
+
+// Gray with the re-solves spent: a return when the walk allows one, else a refusal.
+TEST(QpTerminalEnforce, GrayRowReturnsOrRefusesOnceTheResolvesAreSpent) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    const double d = 7.7e-6;
+    for (const bool allowed : {true, false}) {
+        Fixture f;
+        f.budget.resolves_left = 0;
+        Vec x = v({0.5 + 0.5 * d, 0.5 + 0.5 * d});
+        Vec le = v({1e3});
+        Vec li = v({0.0});
+        Vec z = v({0.0, 0.0});
+        const Vec x_in = x;
+        const auto o = f.run(qp, ws, x, le, li, z, true, allowed);
+        EXPECT_EQ(o.action, allowed ? A::kReturnGray : A::kRefuse);
+        EXPECT_EQ(o.cert.reason, R::kRowGray);
+        EXPECT_EQ(x, x_in); // nothing adopted
+        EXPECT_EQ(f.counters.terminal_cert_resolves, 0);
+    }
+}
+
+// MECHANISM 1 (CRESC50): the zero-motion shortcut on a strongly curved face. The exported x is
+// not stationary; the face re-solve reaches the face's exact minimizer, which holds. With the
+// re-solves spent the exit refuses kStationarity -- S names no member, so no return.
+TEST(QpTerminalEnforce, ZeroMotionStationarityIsResolvedOrRefused) {
+    Eigen::MatrixXd H(1, 1);
+    H << 1e4;
+    const QpProblem qp =
+        make_qp(H, v({-1e-5}), none(1), Vec(0), none(1), Vec(0), v({-1.0}), v({1.0}));
+    const WorkingSet ws(1, 0);
+    {
+        Fixture f;
+        Vec x = v({0.0});
+        Vec le(0), li(0);
+        Vec z = v({0.0});
+        const auto o = f.run(qp, ws, x, le, li, z);
+        EXPECT_EQ(o.action, A::kCertified);
+        EXPECT_NEAR(x(0), 1e-9, 1e-18);
+    }
+    {
+        Fixture f;
+        f.budget.resolves_left = 0;
+        Vec x = v({0.0});
+        Vec le(0), li(0);
+        Vec z = v({0.0});
+        const auto o = f.run(qp, ws, x, le, li, z, true, true, true);
+        EXPECT_EQ(o.action, A::kRefuse);
+        EXPECT_EQ(o.cert.reason, R::kStationarity);
+    }
+}
+
+// A SIGN failure the face re-solve cannot repair (the same face gives the same multiplier):
+// released when allowed (the member named, its wrong-signed magnitude carried), at most
+// kCertificateReturnBudget times per solve, then refused.
+TEST(QpTerminalEnforce, WrongSignReleasesTheMemberWithinItsBudget) {
+    const QpProblem qp = one_row_qp(1.0); // lambda = -1.5
+    WorkingSet ws(1, 1);
+    ws.add_ineq(0);
+    Fixture f;
+    for (Index k = 0; k < kCertificateReturnBudget + 1; ++k) {
+        Vec x = v({0.5});
+        Vec le(0);
+        Vec li = v({-1.5});
+        Vec z = v({0.0});
+        const auto o = f.run(qp, ws, x, le, li, z, true, false, true);
+        EXPECT_EQ(o.cert.reason, R::kSign);
+        if (k < kCertificateReturnBudget) {
+            EXPECT_EQ(o.action, A::kRelease);
+            EXPECT_TRUE(o.release_is_ineq);
+            EXPECT_EQ(o.release_idx, 0);
+            EXPECT_NEAR(o.release_violation, 1.5, 1e-12);
+        } else {
+            EXPECT_EQ(o.action, A::kRefuse);
+        }
+    }
+    EXPECT_EQ(f.budget.releases_left, 0);
+    EXPECT_EQ(f.budget.resolves_left, 0); // both re-solves spent and refused by the certificate
+    EXPECT_EQ(f.counters.terminal_cert_resolve_adoptions, 0);
+    // The walk not allowing a return (its minor cap): refused at once.
+    Fixture g;
+    Vec x = v({0.5});
+    Vec le(0);
+    Vec li = v({-1.5});
+    Vec z = v({0.0});
+    EXPECT_EQ(g.run(qp, ws, x, le, li, z, true, false, false).action, A::kRefuse);
+}
+
+// MECHANISM 3 (HS84): a working inequality priced while the point sits inside it. The face
+// re-solve puts x on the row (recovers); with the re-solves spent the row is released.
+TEST(QpTerminalEnforce, PricedSlackRowIsResolvedOrReleased) {
+    Eigen::MatrixXd Ai(1, 1);
+    Ai << -1.0;
+    const double x0 = -1.0 + 1.3e-5;
+    const double lam = 19.0;
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(1, 1), v({lam - x0}), none(1), Vec(0),
+                                 Ai, v({1.0}), v({-10.0}), v({10.0}));
+    WorkingSet ws(1, 1);
+    ws.add_ineq(0);
+    {
+        Fixture f;
+        Vec x = v({x0});
+        Vec le(0);
+        Vec li = v({lam});
+        Vec z = v({0.0});
+        const auto o = f.run(qp, ws, x, le, li, z);
+        EXPECT_EQ(o.action, A::kCertified);
+        EXPECT_NEAR(x(0), -1.0, 1e-14);
+        EXPECT_GT(li(0), 0.0);
+    }
+    {
+        Fixture f;
+        f.budget.resolves_left = 0;
+        Vec x = v({x0});
+        Vec le(0);
+        Vec li = v({lam});
+        Vec z = v({0.0});
+        const auto o = f.run(qp, ws, x, le, li, z, true, false, true);
+        EXPECT_EQ(o.cert.reason, R::kComplementarity);
+        EXPECT_EQ(o.action, A::kRelease);
+        EXPECT_TRUE(o.release_is_ineq);
+        EXPECT_EQ(o.release_idx, 0);
+    }
+}
+
+// MECHANISM 4 (HS88/HS92, STEENBRB): a first-order exact point on an untrusted verdict gets ONE
+// fresh inertia read of the terminal face. A saddle reads kWrong and is refused; a local
+// minimizer (x0 pinned, the reduced face convex) reads kOk and is certified. One per solve.
+TEST(QpTerminalEnforce, SecondOrderGetsOneInertiaReread) {
+    Eigen::MatrixXd H(2, 2);
+    H << -1.0, 0.0, 0.0, 1.0;
+    {
+        const QpProblem saddle = make_qp(H, v({0.0, 0.0}), none(2), Vec(0), none(2), Vec(0),
+                                         v({-1.0, -1.0}), v({1.0, 1.0}));
+        Fixture f;
+        Vec x = v({0.0, 0.0});
+        Vec le(0), li(0);
+        Vec z = v({0.0, 0.0});
+        const auto o = f.run(saddle, WorkingSet(2, 0), x, le, li, z, /*trusted=*/false, true, true);
+        EXPECT_EQ(o.action, A::kRefuse);
+        EXPECT_EQ(o.cert.reason, R::kSecondOrderUnverified);
+        EXPECT_EQ(f.counters.terminal_cert_inertia_rereads, 1);
+        EXPECT_EQ(f.counters.terminal_cert_inertia_reread_flips, 0);
+        EXPECT_EQ(f.counters.terminal_cert_resolves, 0); // nothing else is taken
+    }
+    {
+        // min -1/2 x0^2 + 0.1 x0 + 1/2 x1^2 on the box: x* = (-1, 0), z0 = 1.1 at the lower bound.
+        const QpProblem qp = make_qp(H, v({0.1, 0.0}), none(2), Vec(0), none(2), Vec(0),
+                                     v({-1.0, -1.0}), v({1.0, 1.0}));
+        WorkingSet ws(2, 0);
+        ws.bound_state()[0] = BoundState::kAtLower;
+        Fixture f;
+        Vec x = v({-1.0, 0.0});
+        Vec le(0), li(0);
+        Vec z = v({1.1, 0.0});
+        const auto o = f.run(qp, ws, x, le, li, z, false);
+        EXPECT_EQ(o.action, A::kCertified);
+        EXPECT_TRUE(o.cert.inertia_trusted);
+        EXPECT_EQ(f.counters.terminal_cert_inertia_reread_flips, 1);
+        EXPECT_TRUE(f.budget.reread_spent);
+        // A second untrusted exit in the same solve: the re-read is spent.
+        Vec x2 = v({-1.0, 0.0});
+        Vec z2 = v({1.1, 0.0});
+        EXPECT_EQ(f.run(qp, ws, x2, le, li, z2, false).action, A::kRefuse);
+        EXPECT_EQ(f.counters.terminal_cert_inertia_rereads, 1);
+    }
+}
+
+// Every other reason code, refused once the re-solves are spent (no return names them).
+TEST(QpTerminalEnforce, EachRemainingReasonRefusesWhenTheRepairsAreSpent) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    const auto refuse = [&](Vec x, Vec le, Vec li, Vec z, double cap) {
+        Fixture f;
+        f.budget.resolves_left = 0;
+        const auto o = f.run(qp, ws, x, le, li, z, true, true, true, cap);
+        EXPECT_EQ(o.action, A::kRefuse);
+        return o.cert.reason;
+    };
+    EXPECT_EQ(refuse(v({0.5005, 0.5005}), v({0.4995}), v({0.0}), v({0.0, 0.0}), kInf),
+              R::kRowStructural);
+    EXPECT_EQ(refuse(v({-1e-6, 1.0 + 1e-6}), v({0.0}), v({0.0}), v({0.0, 0.0}), kInf), R::kBound);
+    const Vec xc = v({0.75 + 4e-9, 0.25 - 4e-9});
+    EXPECT_EQ(refuse(xc, v({-(xc(0) - 1.0)}), v({0.0}), v({0.0, 0.0}), 1e-9), R::kRowAccuracyCap);
+}
+
+// MECHANISM 5 and RULING 4: on a certified exit z is the re-priced z the certificate read (the
+// walk's z was priced at its pass's EQP answer).
+TEST(QpTerminalEnforce, CertifiedExitExportsTheRepricedMultipliers) {
+    Eigen::MatrixXd H(2, 2);
+    H << 2.0, 1.0, 1.0, 2.0;
+    const QpProblem qp = make_qp(H, v({1.0, -2e-3}), none(2), Vec(0), none(2), Vec(0),
+                                 v({0.0, -10.0}), v({10.0, 10.0}));
+    WorkingSet ws(2, 0);
+    ws.bound_state()[0] = BoundState::kAtLower;
+    Fixture f;
+    Vec x = v({0.0, 1e-3});
+    Vec le(0), li(0);
+    Vec z = v({1.0, 0.0});
+    const auto o = f.run(qp, ws, x, le, li, z);
+    EXPECT_EQ(o.action, A::kCertified);
+    EXPECT_DOUBLE_EQ(z(0), 1.0 + 1e-3);
+    EXPECT_EQ(z(1), 0.0);
+    EXPECT_EQ(f.counters.terminal_cert_resolves, 0);
+}
+
+// RULING 5, the certificate's half: a column the working set leaves free, exactly on a bound,
+// is priced only when its residual is not negligible (above tau_D x the data scale); a
+// negligible one keeps z = 0 and S reads it.
+TEST(QpTerminalEnforce, FreeColumnOnABoundIsPricedOnlyPastNegligible) {
+    // min 1/2 x^2 + s x on [0, 10] with x free at 0: the residual at x = 0 is s.
+    for (const double s : {1e-3, 1e-12}) {
+        const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(1, 1), v({s}), none(1), Vec(0),
+                                     none(1), Vec(0), v({0.0}), v({10.0}));
+        const WorkingSet ws(1, 0);
+        Vec zr;
+        const auto c = terminal_certificate(qp, ws, v({0.0}), Vec(0), Vec(0), v({0.0}), QpOptions{},
+                                            kInf, -1, true, &zr);
+        EXPECT_TRUE(c.holds) << certificate_refusal_name(c.reason);
+        EXPECT_EQ(zr(0), s > 1e-8 ? s : 0.0);
+    }
+}
+
+// RULING 5, the export: on a certified point a free column carrying a (non-negligible,
+// admissible) multiplier is reported at its bound; any other free column carries no multiplier.
+TEST(QpTerminalEnforce, CertifiedBoundExportKeepsTheInvariant) {
+    const QpProblem qp =
+        make_qp(Eigen::MatrixXd::Identity(4, 4), v({0.0, 0.0, 0.0, 0.0}), none(4), Vec(0), none(4),
+                Vec(0), v({0.0, 0.0, 1.0, -5.0}), v({10.0, 10.0, 1.0, 5.0}));
+    // col 0 on its lower bound, z > 0: exported kAtLower. col 1 on its upper bound with z > 0
+    // (wrong side, as a negligible boundary case would be): zeroed, stays free. col 2 on its
+    // fixed bound: kFixed. col 3 pinned already: untouched.
+    std::vector<BoundState> bs = {BoundState::kFree, BoundState::kFree, BoundState::kFree,
+                                  BoundState::kAtUpper};
+    const Vec x = v({0.0, 10.0, 1.0, 5.0});
+    Vec z = v({0.3, 0.2, -0.4, -0.7});
+    EXPECT_EQ(certified_bound_export(qp, x, z, bs), 2);
+    EXPECT_EQ(bs[0], BoundState::kAtLower);
+    EXPECT_EQ(bs[1], BoundState::kFree);
+    EXPECT_EQ(bs[2], BoundState::kFixed);
+    EXPECT_EQ(bs[3], BoundState::kAtUpper);
+    EXPECT_EQ(z(0), 0.3);
+    EXPECT_EQ(z(1), 0.0);
+    EXPECT_EQ(z(2), -0.4);
+    for (std::size_t i = 0; i < bs.size(); ++i) {
+        if (bs[i] == BoundState::kFree) {
+            EXPECT_EQ(z(static_cast<Index>(i)), 0.0);
+        }
+    }
+}
+
+// THE WALK: every kOptimal it returns holds the certificate, and its exported multipliers are
+// the certificate's (no kFree column carries one).
+TEST(QpTerminalEnforce, WalkKOptimalAlwaysHoldsTheCertificate) {
+    Eigen::MatrixXd H(2, 2);
+    H << -1.0, 0.0, 0.0, 1.0;
+    const QpProblem nonconvex =
+        make_qp(H, v({0.1, 0.0}), none(2), Vec(0), none(2), Vec(0), v({-1.0, -1.0}), v({1.0, 1.0}));
+    for (const QpProblem &qp : {convex_qp(), nonconvex}) {
+        for (const auto alg :
+             {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+            QpOptions opts;
+            opts.working_set_algebra = alg;
+            const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever);
+            const QpSolution s = engine.solve(qp);
+            ASSERT_EQ(s.status, QpStatus::kOptimal);
+            EXPECT_TRUE(s.certificate.holds) << certificate_refusal_name(s.certificate.reason);
+            for (Index i = 0; i < qp.n(); ++i) {
+                if (s.bound_state[static_cast<std::size_t>(i)] == BoundState::kFree) {
+                    EXPECT_EQ(s.z(i), 0.0);
+                }
+            }
+        }
+    }
+}
+
+// refine_on_face: its answer is returned as an optimal one only if it holds the certificate. A
+// face whose exact solve prices its working row with the wrong sign (the face's own gates read
+// no sign) is refused, the reason recorded; a correct face is returned with the certificate's z.
+TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
+    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever);
+    QpSolution face;
+    face.status = QpStatus::kOptimal;
+    face.x = v({0.5});
+    face.lambda_e = Vec(0);
+    face.lambda_i = v({0.0});
+    face.z = v({0.0});
+    face.bound_state = {BoundState::kFree};
+    face.ineq_active = {true};
+    face.tr_active = {false};
+    {
+        QpSolution out;
+        EXPECT_FALSE(engine.refine_on_face(one_row_qp(1.0), face, QpSolveOverrides{}, out));
+        EXPECT_TRUE(out.certificate.read);
+        EXPECT_EQ(out.certificate.reason, R::kSign);
+        EXPECT_EQ(out.counters.terminal_cert_refusals, 1);
+    }
+    {
+        QpSolution out;
+        ASSERT_TRUE(engine.refine_on_face(one_row_qp(-1.0), face, QpSolveOverrides{}, out));
+        EXPECT_TRUE(out.certificate.holds);
+        EXPECT_NEAR(out.x(0), 0.5, 1e-14);
+        EXPECT_NEAR(out.lambda_i(0), 0.5, 1e-12);
+        EXPECT_EQ(out.counters.terminal_cert_refusals, 0);
+    }
+}

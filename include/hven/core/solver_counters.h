@@ -837,12 +837,13 @@ struct QpCounters {
     Index row_accuracy_polish_opens = 0;
     /// qp-terminal-cert: THE TERMINAL CERTIFICATE READING (detail/qp/walk/terminal_certificate.h;
     /// docs/notes/2026-12-qp-terminal-certificate.md). Taken at every would-be kOptimal exit of
-    /// the walk and of refine_on_face; a READING, nothing acts on it. `terminal_cert_reads` counts
-    /// the readings; each reason field counts readings that FAILED with that first reason (rows
-    /// past the structural margin, gray rows, bounds, the row-accuracy cap, signs, stationarity,
-    /// complementarity, an unverified second order); `terminal_cert_weakly_active` readings with
-    /// a weakly active working member; `terminal_cert_reprices` readings whose bound re-price
-    /// moved a pinned z past rounding. Not folded into SqpCounters.
+    /// the walk and of refine_on_face; ENFORCED since stage B (below). `terminal_cert_reads` counts
+    /// the readings (one per exit reached, a return's included; the reason fields read the final
+    /// verdict after the repairs); each reason field counts readings that FAILED with that first
+    /// reason (rows past the structural margin, gray rows, bounds, the row-accuracy cap, signs,
+    /// stationarity, complementarity, an unverified second order); `terminal_cert_weakly_active`
+    /// readings with a weakly active working member; `terminal_cert_reprices` readings whose bound
+    /// re-price moved a pinned z past rounding. Not folded into SqpCounters.
     Index terminal_cert_reads = 0;
     Index terminal_cert_row_structural = 0;
     Index terminal_cert_row_gray = 0;
@@ -854,6 +855,25 @@ struct QpCounters {
     Index terminal_cert_second_order = 0;
     Index terminal_cert_weakly_active = 0;
     Index terminal_cert_reprices = 0;
+    /// qp-terminal-cert stage B: THE CERTIFICATE ENFORCED (every kOptimal passes it). Per solve:
+    /// `terminal_cert_resolves` unregularized face re-solves a failed certificate spent (each one
+    /// factorization, NOT in `factorizations`, as terminal_polish_solves) and
+    /// `terminal_cert_resolve_adoptions` those whose candidate the certificate accepted;
+    /// `terminal_cert_gray_returns` returns to the walk on a gray row and
+    /// `terminal_cert_releases` on a sign or complementarity failure (a member released);
+    /// `terminal_cert_inertia_rereads` second-order re-reads (one fresh factorization each, not
+    /// in `factorizations`) and `terminal_cert_inertia_reread_flips` those that read a trusted kOk;
+    /// `terminal_cert_refusals` exits refused (kNumericalError; the reason on
+    /// QpSolution::certificate); `terminal_cert_bound_exports` columns the working set left free,
+    /// exactly on a bound with a non-negligible admissible multiplier, exported at that bound.
+    Index terminal_cert_resolves = 0;
+    Index terminal_cert_resolve_adoptions = 0;
+    Index terminal_cert_gray_returns = 0;
+    Index terminal_cert_releases = 0;
+    Index terminal_cert_inertia_rereads = 0;
+    Index terminal_cert_inertia_reread_flips = 0;
+    Index terminal_cert_refusals = 0;
+    Index terminal_cert_bound_exports = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.
@@ -2427,8 +2447,8 @@ struct SqpCounters {
     /// feasibility gates, the solve reports the ENTRY point instead (the no-worse exit), and
     /// this field, `restoration_f_out` and `restoration_feas_out` still describe the candidate
     /// the phase produced and the driver declined to report -- `restoration_feas_out >
-    /// feasibility_tol` with `result.x` equal to the entry is that case. NOT the resume test's reading: that test
-    /// reads the inf-norm `restoration_feas_out`, which this l1 sum bounds from
+    /// feasibility_tol` with `result.x` equal to the entry is that case. NOT the resume test's
+    /// reading: that test reads the inf-norm `restoration_feas_out`, which this l1 sum bounds from
     /// above on the rows, so `restoration_h_out <= feasibility_tol` on an in-box point
     /// implies the entry resumed but not conversely. The resume reading is
     /// `restoration_feas_out`'s.

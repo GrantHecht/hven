@@ -83,5 +83,16 @@ struct QpEngineTestAccess {
         out.kind = k == QpEngine::BlockKind::kNone ? 0 : (k == QpEngine::BlockKind::kIneq ? 1 : 2);
         return out;
     }
+    // qp-terminal-cert stage B: the enforced certificate's decision at one exit, read directly.
+    static TerminalCertOutcome enforce_cert(const QpEngine &eng, const QpProblem &qp,
+                                            const WorkingSet &ws, Vec &x, Vec &lambda_e,
+                                            Vec &lambda_i, Vec &z, const QpOptions &opts,
+                                            double cap, bool trusted, bool gray_return_allowed,
+                                            bool release_allowed, TerminalCertBudget &budget,
+                                            QpCounters &counters) {
+        return eng.enforce_terminal_certificate(qp, ws, x, lambda_e, lambda_i, z, opts, cap, -1,
+                                                trusted, gray_return_allowed, release_allowed,
+                                                budget, counters);
+    }
 };
 } // namespace hven::detail

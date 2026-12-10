@@ -73,6 +73,21 @@ struct TerminalCertificate {
     Index weakly_active = 0;
     /// Active columns whose bound multiplier the re-price moved past the column's rounding floor.
     Index repriced = 0;
+    /// The data scale max(1, ||g||inf, ||Hx||inf) that S and D are read over (and the negligible
+    /// multiplier threshold tau_D x data_scale of the free-on-bound re-price).
+    double data_scale = 1.0;
+    /// Stage B's face re-solve at this exit, when one was taken (QpEngine::
+    /// enforce_terminal_certificate): `resolve_reason` is the candidate's first failed condition
+    /// (kNone: it held and was adopted), with its P/S/D/C readings; `resolve_tried` false when no
+    /// re-solve was taken, `resolve_solved` false when it returned no finite answer.
+    bool resolve_tried = false;
+    bool resolve_solved = false;
+    QpCertificateRefusal resolve_reason = QpCertificateRefusal::kNone;
+    double resolve_row = 0.0;
+    double resolve_bound = 0.0;
+    double resolve_stationarity = 0.0;
+    double resolve_sign = 0.0;
+    double resolve_complementarity = 0.0;
 };
 
 } // namespace hven::detail
