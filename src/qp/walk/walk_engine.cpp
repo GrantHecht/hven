@@ -147,7 +147,9 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
         }
         return false;
     };
-    const bool trigger = s.status == QpStatus::kNumericalError ||
+    // A kInexact answer triggers it as the stage-B refusal it replaces did (qp-cert-contract): a
+    // certified verdict of the fallback walk is adopted, else the inexact answer stands.
+    const bool trigger = s.status == QpStatus::kNumericalError || s.status == QpStatus::kInexact ||
                          (s.status == QpStatus::kIterationLimit &&
                           (s.counters.stagnation_stops > 0 || off_rows(s.x)));
     // A STOP REQUEST (the SQP driver's stop poll) is never answered with a second walk.
@@ -166,9 +168,8 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
     // Every kOptimal of run() passed the terminal certificate (stage B).
     assert(f.status != QpStatus::kOptimal || f.certificate.holds);
     assert(s.status != QpStatus::kOptimal || s.certificate.holds);
-    // An inexact answer of the fallback walk is an answer (qp-cert-contract), as kOptimal is.
-    const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal ||
-                       f.status == QpStatus::kInexact;
+    // Only a VERDICT is adopted; an inexact fallback answer is not one (qp-cert-contract).
+    const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal;
     QpSolution &kept = adopt ? f : s;
     const QpCounters &spent = adopt ? s.counters : f.counters;
     kept.counters.minor_iters += spent.minor_iters;

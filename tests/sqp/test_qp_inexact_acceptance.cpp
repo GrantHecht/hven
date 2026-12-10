@@ -24,6 +24,7 @@ using detail::QpCertificateRefusal;
 using detail::QpInexactBounds;
 using detail::QpInexactSite;
 using detail::QpInexactVerdict;
+using detail::QpSolution;
 using detail::TerminalCertificate;
 using R = QpCertificateRefusal;
 

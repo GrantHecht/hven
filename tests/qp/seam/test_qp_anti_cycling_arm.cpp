@@ -2005,8 +2005,16 @@ QpSolution e2d4_solve(const QpDump &d, QpWorkingSetAlgebra alg) {
 /// kOptimal with the KKT conditions recomputed from the QP (qp_dump.h): the walk's
 /// row-scaled feasibility leaves primal residuals of a few 1e-7 on these rows (the
 /// E2-OFF walk lands on the same points), so primal <= 1e-5, dual <= 1e-6.
-void expect_e2d4_kkt(const QpDump &d, const QpSolution &s) {
-    EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+void expect_e2d4_kkt(const QpDump &d, const QpSolution &s, bool second_order_inexact = false) {
+    // `second_order_inexact` (qp-cert-contract): the point is first-order exact on a nonconvex face
+    // whose inertia stays untrusted after the certificate's one re-read -- kInexact
+    // (second_order_unverified), never kOptimal; the KKT battery below is unchanged.
+    if (second_order_inexact) {
+        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact));
+        EXPECT_EQ(s.certificate.reason, hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+    } else {
+        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+    }
     const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, s);
     EXPECT_LE(k.eq, 1e-5);
     EXPECT_LE(k.ineq, 1e-5);
@@ -2366,9 +2374,14 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
         // re-read -- a valid answer that cannot carry the kOptimal label. It was kOptimal before
         // the certificate was enforced, kNumericalError under stage B; it is kInexact with reason
         // second_order_unverified now. The objective and minors below are the same point's.
-        ASSERT_EQ(static_cast<int>(s_off.status), static_cast<int>(QpStatus::kInexact));
-        EXPECT_EQ(s_off.certificate.reason,
-                  hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+        // qp3's option-off walk certifies (its point holds the certificate); qp4-qp6's do not.
+        if (!expect_exchange) {
+            ASSERT_EQ(static_cast<int>(s_off.status), static_cast<int>(QpStatus::kOptimal));
+        } else {
+            ASSERT_EQ(static_cast<int>(s_off.status), static_cast<int>(QpStatus::kInexact));
+            EXPECT_EQ(s_off.certificate.reason,
+                      hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+        }
         // `off_minors` RE-DERIVED, M7 W2 E4 fix round 1 (declared mover), per cell at
         // the four call sites below: 596 -> 586, 192 -> 197, 191 -> 181, 184 -> 180.
         // The OPTION-OFF walk is reached by every EQP solve too (E4-5), so the
@@ -2411,7 +2424,11 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
         const QpSolution s = e2d4_solve(d, alg);
-        expect_e2d4_kkt(d, s);
+        // DECLARED RE-PIN, qp-cert-contract (design note section 3.4): on qp5 and qp6 the
+        // exchanged walk ends at the option-off point on the same untrusted nonconvex face.
+        const std::string f(file);
+        expect_e2d4_kkt(d, s,
+                        f.find("qp5") != std::string::npos || f.find("qp6") != std::string::npos);
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_LE(std::abs(hven::test_support::qp_dump_objective(d, s.x) - f_off),
                   1e-7 * std::abs(f_off));
