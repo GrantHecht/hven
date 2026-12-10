@@ -664,6 +664,14 @@ struct QpCounters {
     // minor cap.
     Index stagnation_drops = 0;
     Index stagnation_stops = 0;
+    // THE CYCLE-PROOF MEMORY (walk_engine.h, section 4): `cycle_events` counts the re-entries of a
+    // working set, after the iterate moved, at a level that does not progress over the lowest
+    // level that working set was left at; `cycle_stops` the walks the cycle budget ended
+    // kIterationLimit before the minor cap; `point_memory_holds` the moving steps whose level did
+    // not progress (the point memory's release count was kept across them).
+    Index cycle_events = 0;
+    Index cycle_stops = 0;
+    Index point_memory_holds = 0;
     // THE LATCH AND ITS REASON (walk_engine.h, section 4): border mode's
     // latches onto the elimination path, by reason -- `border_latches_cap` with more pins than
     // max_schur_border_dimension, `border_latches_conditioning` with the pins under it and C

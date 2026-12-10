@@ -177,6 +177,17 @@ row-accuracy (`docs/notes/2026-12-row-accuracy.md`) appends one more, `row_accur
 solves, under that option). Not folded into `SqpCounters`; the polish it opens is counted in
 `terminal_polish_solves` / `terminal_polish_adopted` as before.
 
+qp-degen D1 (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8; `walk_engine.h`, THE
+CYCLE-PROOF MEMORY) appends three, all `Index`, all 0 unless `independent_working_set` (the
+default) is on: `cycle_events` -- re-entries of a working set, after the iterate moved since that
+working set was last left, at a level (row level, then objective less its rounding floor) that does
+not progress over the lowest level it was left at. `cycle_stops` -- walks ended `kIterationLimit`
+before the minor cap by `detail::kCycleEventBudget` = 2 such events with no progress of the best
+level between them, at the best iterate (0 or 1). `point_memory_holds` -- moving steps whose level
+did not progress, which kept the point memory's release/re-entry count (the zero-motion cap's) and
+cleared its per-point marks. None is folded into `SqpCounters`; a walk a cycle stop ended reaches
+the SQP as any `kIterationLimit` (`qp_maxiter_exits`).
+
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
 None of the eight is folded into `SqpCounters`; a consumer reads them through the ledger's

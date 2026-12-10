@@ -835,6 +835,47 @@
 // bring the rows to their floor within the minors left (the cap's status either way); a run that
 // can takes the pass's ordinary step. Each drop it makes spends one of kStagnationDropBudget; with
 // the budget spent, the next reading ends the walk kIterationLimit at once. It certifies nothing.
+// THE CYCLE-PROOF MEMORY (independent_working_set; cycle_events, cycle_stops, point_memory_holds;
+// docs/notes/2026-12-qp-phase2-degeneracy.md, D1). The walk's moving steps are descent steps only
+// in exact arithmetic on an independent working set; on a dependent one (non-unique multipliers, a
+// released pin whose exact step is zero) a moving step may ascend, and a memory cleared by any
+// motion lets the walk close a genuine cycle of working sets. Two rules make that impossible:
+// THE LEVEL of an iterate is the pair (rho, f): rho its ROW LEVEL, the largest equality-row
+// residual, working-row residual or violation of any other inequality row (a homotopy-shifted row)
+// in units of that row's row_tolerance (on its rows when rho <= kInfeasibilityMarginFactor, THE
+// EQUALITY DRIFT's structural margin), and f the objective, whose rounding floor is
+// phi = kCycleObjectiveTol * max(1, |g'x| + |x'Hx| / 2). A level PROGRESSES over a reference when
+// the rows improved (a halving of rho while off them) or did not get worse (on them, or no higher
+// than the reference's) and f fell by more than phi. On its rows this is the objective alone (the
+// design's rule); off them the rows come first. No chain of progress returns to a level it left
+// (off the rows rho never rises along it; a step that keeps rho lowers f).
+// (1) PROGRESS-KEYED POINT MEMORY. A moving step whose level progresses over the level the point
+// memory was last cleared at clears it, as every moving step used to. Any other moving step keeps
+// the memory's COUNT of releases and re-entries, so THE ZERO-MOTION CAP bounds them across such
+// steps (point_memory_holds), and clears its per-point marks (exemptions, the exchange restriction,
+// the known-dependent mark) as before. DEVIATION from the design's "exemptions persist", by
+// measurement (docs/notes/2026-12-qp-phase2-degeneracy.md section 8): marks kept across
+// non-descending steps end correct solves at the exhaustion test and the add-site dead end. The
+// bounded restarts (the start repair, the post-probe restart, a gray return, the QPD-P restore)
+// clear the memory and the history below unconditionally.
+// (2) THE WORKING-SET HISTORY. At each pass whose working set differs from the previous pass's,
+// the previous working set is recorded as LEFT at the iterate's level (per working set the lowest
+// such level, keyed by two independent 64-bit signatures of the bound states and working rows), and
+// the current working set is looked up: a working set re-entered after the iterate has moved since
+// it was last left at that level, at a level that does not progress over it, is a CYCLE EVENT.
+// Re-entries with no motion in between are the point memory's (bounded by the cap) and are not
+// events. The first cycle event of a solve arms the QPD-P perturbation (unless QPD R1a owns the
+// ratio test) and the least-index drop (the eligible member of smallest index, rows before bounds,
+// replaces Dantzig's pick) and restarts the history, so the armed walk is ended only by a cycle of
+// its own. kCycleEventBudget events with no progress of the best level between them end the walk
+// kIterationLimit -- the minor cap's status, reached early -- at the best iterate (the lowest level
+// any pass started from; its working set and that pass's multipliers), or at the current iterate
+// when the best does not progress over it.
+// It certifies nothing: its outcomes are the cap's status or the ordinary walk on perturbed ties.
+// Termination: between restarts a working set is re-entered after motion only at a level that
+// progresses over the lowest it was left at (no progress chain closes, finitely many working
+// sets), motion-free runs are bounded by the cap, and cycle events are budgeted between progresses
+// of the best level, of which a progress chain has finitely many.
 // THE RELEASE RE-ADMISSION (independent_working_set; converged_refinement_arms; M8 QPC). When
 // the shift refresh re-admits the row the previous pass's drop released, every EQP solve of the
 // rest of this solve takes THE CONVERGED REFINEMENT (eqp_solve.h) in place of its one mu-free
@@ -1426,6 +1467,14 @@ constexpr Index kGrayReturnBudget = 16;
 constexpr Index kStagnationSteps = 10;
 constexpr double kStagnationObjectiveTol = 1e-12;
 constexpr Index kStagnationDropBudget = 4;
+
+// THE CYCLE-PROOF MEMORY (section 4): the objective's rounding floor relative to
+// max(1, |g'x| + |x'Hx| / 2) (a recurring working set's objective repeats to ~1e-13 relative on
+// ACOPP118's cycles; the stagnation reading's own resolution), and the cycle events a solve
+// may take with no progress of the best level between them: the first arms the perturbation and
+// the least-index drop, the second ends the walk.
+constexpr double kCycleObjectiveTol = 1e-12;
+constexpr Index kCycleEventBudget = 2;
 
 // THE LATCH AND ITS REASON (section 4): a conditioning latch's CULPRITS are the pins whose
 // entry in C's near-null or dominant direction is at least kLatchCulpritFrac of that
@@ -2680,8 +2729,16 @@ class QpEngine {
         // note on its last pick. Inert (enabled == false) unless QpOptions::degeneracy_ratio_band.
         detail::BandState band;
         // QPD-P (degeneracy_band.h): the lazily perturbed data. Inert unless
-        // QpOptions::degeneracy_perturbation.
+        // QpOptions::degeneracy_perturbation, or armed by THE CYCLE-PROOF MEMORY's first cycle
+        // event.
         detail::PerturbState perturb;
+        // THE CYCLE-PROOF MEMORY (section 4): the level (objective, row level) the point memory
+        // was last cleared at (+inf: the next moving step clears it), the moving steps taken so far
+        // (the working-set history's stamp), and the least-index drop its first cycle event arms.
+        double pt_anchor = std::numeric_limits<double>::infinity();
+        double pt_anchor_rows = std::numeric_limits<double>::infinity();
+        Index pt_moves = 0;
+        bool cycle_least_index = false;
     };
 
     static constexpr std::uint8_t kPtReleased = 1;
