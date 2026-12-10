@@ -1076,3 +1076,141 @@ system's answer at 1e-8. Options, none taken here: (i) both variants within the 
 dependent rows, as the walk's ws_independence machinery can); (iii) the note's pre-registered fallback
 `tau_P = 100 feasibility_tol` (section 4.2), which ruling 1 forbids and is listed only because the note
 named it; (iv) accept kNumericalError on these as the honest answer and judge the NLP cost.
+
+### 9.6 Stage B evidence, round 2 (merged with m8 `605befac8`; NLP cost measured)
+
+Ruling for this round: the QP recovery target is waived; unrecovered refusals stand as honest
+`kNumericalError` PROVIDED the NLP-level cost is acceptable. Nothing in the algorithm was changed. The
+branch was merged with m8 `605befac8` (the Farkas change; conflicts in `CHANGELOG.md` only, both entries
+kept; source count 70) as `8f48e2f75`. Evidence: `$HVB_DATA/tmp/qp-terminal-cert/b/round2/` (README
+there).
+
+**Verdict: the cost is NOT acceptable as it stands.** Five NLP cells solved on the base are lost,
+every one reproduced solo; no cell is gained from the certificate (the two cells that improved on the
+candidate, below, are trajectory side effects, not recoveries of refused QPs).
+
+**ctest, merged tree, full suite.** Release 26 of 4648 fail; Debug 24 of 4648 fail (4650 registered, the
+rest skipped or disabled as on every build). The tests were not edited or re-pinned. Reason codes were
+read from a scratch copy that prints the refusal reason (stderr only, not committed) and each failing
+test re-run alone.
+
+| failing test(s) | what it pinned | cause |
+|---|---|---|
+| QpE2WorkingSet.ADeclinedRide...SteenbrbRestorationQp4/5/6 (Qp4 Release only) | kOptimal on a STEENBRB restoration QP | refused, `second_order_unverified` (1 each) |
+| QpPlatformRetake.TheCoupledScaledFixtureIsSolvedAtEveryScale; ...YorknetRestorationQp26EscalatesToTheMatchedRetake; QpYrkRefusedExchange.YorknetRestorationQp26Border / Refactorize | kOptimal (fixtures at 6 scales; YORKNET qp 26) | refused, `second_order_unverified` (6; 1; 1; 1) |
+| QpWa1AscentFootprint.SyntheticRide...; QpWalkDegen.TheStrictRowCertificateRefusesLewispolsFalseOptimum | kOptimal (synthetic ride; LEWISPOL qp) | refused, `row_gray` (2; 1) |
+| Threads.ZeroLeavesEveryFactorAtTheBackendDefault | a hot handle on the SQP exit | `row_gray` walk refusal + `sign` refusal in `refine_on_face`; no kOptimal exit |
+| SqpSolverRestorationSeed x6 (TheSeedOffer...Dense, TheExhaustedLadder...Dense, AJacobianPoisoned...Dense, TheSeedsEvaluationIsCountedExactlyOnce x3) | seed offers / evaluation counts on a restoration run | `row_gray` walk refusals (1,1,33,1,1,2) |
+| F7ColdScaleSmoke.TheR6SignSweep... x2; CorpusTask6bPhaseB.TheShippedKSsnConfigurationIsUnmovedByTheFourLevers | the sign sweep repairs exported face prices; the shipped kSsn counts | `sign` refusals in `refine_on_face` (6; 4; 2): the sweep's repair target now refuses |
+| QpCertificateSign.WrongSignInsideTheRelativeToleranceIsCertified | exported z = (5, -5) for a wrong sign inside tolerance | no refusal: the certified exit exports the re-priced multipliers (ruling 4), -2.5e-9 / 5e-9 (inferred from the values) |
+| QpDegeneracyArm.CertificateToleratesABoundViolation... | x returned bit-for-bit as presented | no refusal: x returned is 0, the presented -2.5e-7 off the bound is gone (inferred: a re-solve adoption or the bound export) |
+| QpWitnessSeam.C2Guard_..., FX3_... | x = (0.5, 0.5) pinned | no refusal: x now (0.50000001, 0.49999999) (inferred: a re-solve adoption) |
+| HsSweepCorpus.Corpus, Hs15WarmKdOffWithTheFailedSubproblemStep (Release only; the pins are NDEBUG-gated) | HS10/HS15 major and full-step counts (28/42 -> 26/40; 29 -> 28) | no refusal: trajectory moved by repairs/exports |
+| B1Gate.TheWatchdogRestoreCarriesTheComplementarityGate... | a refused warm triple must not end kOptimal (expects kIterationLimit) | no refusal: ends kOptimal with complementarity 1e-12 (the certificate passes it) |
+| SqpSolverAdaptiveMu.MuScheduleIsQuantizedAndMonotoneDenseArm (Debug only) | a decade drop in Debug | trajectory moved; not diagnosed |
+
+So of the 26 (Release): 19 pin a kOptimal (or a run of them) the certificate now refuses -- second_order_unverified
+7 tests, row_gray 8 plus the Threads test, sign-refusing sweep repairs 3; 4 pin a value the certified
+exit exports differently (CertificateSign, DegeneracyArm, C2Guard, FX3); HsSweepCorpus x2 pin
+trajectory counts and B1Gate pins a non-kOptimal ending. Debug adds the AdaptiveMu trajectory test and
+lacks QpE2 Qp4 and HsSweepCorpus x2. No human-trace golden moved. Skipped tests (thread-scope, a few
+YORKNET-gated) are environment skips as on any build.
+
+**NLP TRAIN sweep, 547 cells (four labels), candidate vs the base sweep of m8 `4f1cf3269`.** The base
+differs from m8 `605befac8` only by the Farkas change, which measured 547/547 identical at status /
+iteration / factorization level, so the existing base sweep is the comparison. Co-run protocol as the
+base sweep (4 processes pinned one per physical core, `MKL_NUM_THREADS=1`, 600 s deadline per cell;
+counters and statuses only, no wall-clock claim). The candidate binary is the merged tree plus a
+stderr-only observation patch (the process-wide sum of the `terminal_cert_*` counters, which no
+SqpCounters field carries); every loss was re-run solo with the unpatched build too and matched the
+patched one bit for bit. Pre-flight: 547 rows; 545 complete; two cells hit the 600 s deadline
+(sqp-qn YORKNET, sqp-ipm MSS2, below); no exception rows; no SSN start-price throws appeared in either
+sweep. Base 547/547 clean.
+
+| label | optimal base -> cand | acceptable | numerical_error base -> cand | iterations, cells solved in both | factorizations, same |
+|---|---|---|---|---|---|
+| default (136) | 125 -> 124 | 0 -> 0 | 6 -> 7 | 2548 -> 2555 | 324743 -> 345815 |
+| sqp-qn (137) | 113 -> 112 | 2 -> 2 | 10 -> 10 (+1 deadline) | 2796 -> 2750 | 27902 -> 21740 |
+| sqp-ssn (136) | 121 -> 121 | 0 -> 1 | 7 -> 8 | 2502 -> 2510 | 301070 -> 328174 |
+| sqp-ipm (138) | 123 -> 121 | 0 -> 0 | 8 -> 10 (+1 deadline) | 2468 -> 2447 | 418146 -> 402089 |
+| all (547) | 482 -> 478 | 2 -> 3 | 31 -> 33 (+2 deadline) | | |
+
+Every status change (base -> candidate):
+
+| label | cell | change | iterations | factorizations |
+|---|---|---|---|---|
+| default | NET3 | optimal -> numerical_error | 13 -> 51 | 30607 -> 45600 |
+| sqp-ssn | NET3 | optimal -> numerical_error | 13 -> 51 | 30844 -> 46442 |
+| sqp-ipm | NET3 | optimal -> numerical_error | 13 -> 51 | 30607 -> 45600 |
+| sqp-qn | SAWPATH | optimal -> numerical_error | 36 -> 21 | 47399 -> 57792 |
+| sqp-ipm | HS91 | optimal -> numerical_error | 62 -> 62 | 1653 -> 2506 |
+| sqp-qn | YORKNET | numerical_error -> deadline (600 s) | | |
+| sqp-ipm | MSS2 | numerical_error -> deadline (600 s) | | |
+| default | YORKNET | numerical_error -> numerical_error | 12 -> 229 | 32503 -> 42594 |
+| sqp-ssn | YORKNET | numerical_error -> max_iter | 12 -> 229 | 32734 -> 36558 |
+| sqp-ssn | ALLINITC | max_iter -> acceptable | 300 -> 191 | 3036 -> 895 |
+| sqp-ssn | WATER | max_iter -> optimal | 286 -> 45 | 2286 -> 1081 |
+
+(The default-label YORKNET row is the same status; listed because it ran 229 iterations.) 537 of 547
+cells keep their status; 489 of those are identical in iterations, factorizations, objective and the
+four KKT residuals; the rest differ in counters or last digits (full list in `round2/cmp-out.md`).
+Two cells improve (ssn WATER, ALLINITC), neither a refused-QP recovery.
+
+**The `terminal_cert_*` counters, summed per label** (cells that ran to completion; the two deadline
+cells carry none):
+
+| counter | default | sqp-qn | sqp-ssn | sqp-ipm | total |
+|---|---|---|---|---|---|
+| reads | 7799 | 12177 | 6015 | 6447 | 32438 |
+| readings failing: row_gray / stationarity / complementarity / second_order | 278 / 0 / 1 / 14 | 32 / 1 / 0 / 0 | 71 / 0 / 2 / 9 | 60 / 0 / 1 / 9 | 441 / 1 / 4 / 32 |
+| row_structural, bound, cap, sign failing readings | 0 | 0 | 0 | 0 | 0 |
+| weakly_active readings / reprices | 2455 / 296 | 1998 / 222 | 2317 / 217 | 2355 / 179 | 9125 / 914 |
+| resolves / adoptions | 195 / 3 | 59 / 26 | 23 / 2 | 25 / 3 | 302 / 34 |
+| gray returns / releases | 126 / 1 | 11 / 0 | 62 / 2 | 53 / 1 | 252 / 4 |
+| inertia re-reads / flips | 18 / 4 | 0 / 0 | 9 / 0 | 11 / 2 | 38 / 6 |
+| refusals | 166 | 22 | 18 | 16 | 222 |
+| bound exports | 0 | 0 | 0 | 0 | 0 |
+
+(These sums are the QpCounters the driver folds in at its walk-solve sites. The tests above show
+`refine_on_face` refusals (sign, row_gray) and the HS91 solo run shows 39 of them against 4 in this
+table, so the `refine_on_face` readings are NOT in these sums -- inferred from those counts, the fold
+site was not traced. Refusals fall in 24 cells; default YORKNET alone is 151 of the default 166.)
+
+**What the SQP did with them.** `qp_numerical_exits` summed over all cells: default 366 -> 546,
+sqp-qn 105 -> 109, sqp-ssn 116 -> 143, sqp-ipm 586 -> 587; `qp_failures_routed` 26 -> 30, 37 -> 36,
+32 -> 34, 68 -> 41; retry rungs (shrink / cold / algebra / regularization) default 31/11/5/3 ->
+34/12/5/3, qn 22/10/9/4 -> 19/8/8/3, ssn 34/13/5/3 -> 36/13/6/3, ipm 56/27/15/4 -> 45/17/6/3. The
+ladder exists and fires, but on the lost cells it ends in `numerical_error`.
+
+**The five lost cells, solo (box-lane --exclusive, base and candidate, each alone):** all five
+reproduce, bit-identical to the co-run values (status, iterations, factorizations, objective). Refused
+QP, as `(refusal reason) -> driver iteration of the failing QP`, from the patched build's stderr (the
+driver iteration counter, restoration sub-driver included, so numbers repeat across phases):
+
+- NET3 (default / ssn / ipm, identical): second_order_unverified -> 11; row_gray -> 22; row_gray -> 3
+  (and four more kNumericalError exits with no certificate refusal: iterations 41, 15, 17, 45). Base had
+  one exit.
+- SAWPATH (sqp-qn): row_gray -> 4, 5, 6 and stationarity -> 44; four exits (0, 2, 36, 48) without a
+  certificate refusal. Base had eight exits and still solved.
+- HS91 (sqp-ipm): 39 row_gray refusals in `refine_on_face` and then row_gray walk refusals at
+  iterations 58, 59, 60 and 61 (four in a row), ending numerical_error at objective 1.36190 against
+  the base's 1.36266 at optimal.
+
+The deadline cells, solo: sqp-qn YORKNET base numerical_error at 113 s, candidate not done at 600 s
+(refusals: stationarity x2, row_gray x1 among eight exits); sqp-ipm MSS2 base numerical_error at 516 s,
+candidate not done at 600 s (first QP refused, second_order_unverified, at iteration 0). Neither was
+solved on the base; wall-clock is informational.
+
+**The MM on-arm 74 vs 77 discrepancy (resolved, report only).** The Stage-A m8 pass ran with a 300 s
+per-QP cap (`pass-m8-B.log`: rc=124 at 300 s); the published 77 ran under the 600 s cap
+(`walk-degen-land-B-g1`). Three on-arm MM QPs hit the 300 s cap in the Stage-A runs, in both the m8 and
+the candidate passes, and are correct optima at 600 s: POWELL20 (landed 280 s), QSHELL (337 s) and
+STADAT3 (167 s, slowed under that pass's co-run load). The base arm of the same QPs solves in 135 / 171 /
+160 s in the Stage-A pass. So 77 - 3 = 74; no certificate effect, a wall-cap and load artifact.
+
+**Not done:** the unpatched-binary sweep of all 547 cells (the sweep ran the observation-patched
+binary; the five lost cells and the two deadline cells were reproduced with the unpatched one);
+gains by refusal reason per major index for every cell (only the reproduced losses were decoded); a
+Mac build.
+
+**Outcome: no PR opened.** Criterion for a PR was no reproduced solved-cell loss; there are five.
