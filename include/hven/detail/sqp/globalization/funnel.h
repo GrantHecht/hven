@@ -37,6 +37,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 #include <fmt/format.h>
@@ -467,5 +468,29 @@ class FunnelStrategy final : public GlobalizationStrategy {
     /// Full-step-mode flag; false is the mode-less class, exactly.
     bool full_step_ = false;
 };
+
+/// @brief THE ELASTIC STEP'S FUNNEL RESTORATION TRIGGER (SqpAdvancedOptions::
+/// elastic_funnel_restoration), as one decision so its boundary is pinned by a test.
+///
+/// Fires iff every conjunct holds: the lever is on; this driver may service a restoration request
+/// (not a restoration sub-driver); @p entry_admissible -- the restoration ENTRY RULE
+/// (restoration_entry_admissible) would admit the request right now, so the trigger can never
+/// produce a refusal the old shrink route would not (a heuristic accelerator never yields an
+/// outcome the old route would not); the step came from the elastic tier AND that tier's penalty
+/// ladder is exhausted (ElasticLadderReport::weight_exhausted -- the step is read as the
+/// linearized-violation minimizer in the radius; where the weight could still be raised it is
+/// not, and the shrink loop runs); the funnel refused it for its h-type decrease; the iterate is
+/// infeasible (@p h_old > @p feasibility_tol); and @p h_lin, the step's own linearized l1
+/// violation (nullopt on a reduced equality basis or a non-finite step), exceeds kFunnelBeta times
+/// @p funnel_width. Strict: at h_lin == kFunnelBeta * width it does not fire.
+inline bool elastic_step_requests_restoration(bool lever_on, bool may_restore,
+                                              bool entry_admissible, bool elastic_applied,
+                                              bool weight_exhausted, bool refused_for_decrease,
+                                              double h_old, double feasibility_tol,
+                                              std::optional<double> h_lin, double funnel_width) {
+    return lever_on && may_restore && entry_admissible && elastic_applied && weight_exhausted &&
+           refused_for_decrease && h_old > feasibility_tol && h_lin.has_value() &&
+           *h_lin > kFunnelBeta * funnel_width;
+}
 
 } // namespace hven::detail

@@ -233,7 +233,12 @@ TEST(TraceMessagesIpm, ResumedExitsExistOnTheBatteryAndEveryEntryIsPaired) {
 
 TEST(TraceMessagesSqp, RestorationEntryExitAndTheElasticLadderOnAnInfeasibleProblem) {
     Problem problem(std::make_shared<Infeasible>());
-    SqpSolver solver(sqp_quiet());
+    // THE ELASTIC EXHAUSTION ROUTE is this fixture's subject; with the elastic step's funnel
+    // restoration on (2026-12 restoration speed) the refused elastic step requests restoration
+    // before the ladder is exhausted, so the lever is off here.
+    SqpOptions o = sqp_quiet();
+    o.advanced.elastic_funnel_restoration = false;
+    SqpSolver solver(o);
     CaptureSink sink;
     solver.attach_trace(&sink);
     const SqpResult r = solver.solve(problem, ones2());
@@ -258,7 +263,12 @@ TEST(TraceMessagesSqp, RestorationEntryExitAndTheElasticLadderOnAnInfeasibleProb
 
 TEST(TraceMessagesSqp, TheElasticExhaustionNamesItsEntryBothStatusesAndTheVerdict) {
     Problem problem(std::make_shared<Infeasible>());
-    SqpSolver solver(sqp_quiet());
+    // THE ELASTIC EXHAUSTION ROUTE is this fixture's subject; with the elastic step's funnel
+    // restoration on (2026-12 restoration speed) the refused elastic step requests restoration
+    // before the ladder is exhausted, so the lever is off here.
+    SqpOptions o = sqp_quiet();
+    o.advanced.elastic_funnel_restoration = false;
+    SqpSolver solver(o);
     CaptureSink sink;
     solver.attach_trace(&sink);
     const SqpResult r = solver.solve(problem, ones2());

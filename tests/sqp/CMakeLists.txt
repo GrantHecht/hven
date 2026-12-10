@@ -33,6 +33,7 @@ list(APPEND _hven_sqp_sources
     test_qp_mode_sites.cpp
     test_qpd_counter_fold.cpp
     test_restoration_second_order.cpp
+    test_restoration_speed.cpp
     test_scale_smoke.cpp
     test_sqp_qn_mode.cpp
     test_sqp_restoration.cpp

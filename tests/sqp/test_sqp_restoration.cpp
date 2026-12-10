@@ -2496,6 +2496,7 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
         SCOPED_TRACE(seed_mode_name(mode));
         InfeasibleCircleLineModel model;
         SqpOptions opts;
+        opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
         opts.linear.dense_factorization = policy;
         // M7 W2 E2: the entry repair releases a seed pin dependent on the
         // equalities on this knife-edge model, and the candidate premise below
@@ -2592,6 +2593,7 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         // without); the seeding rule itself is the same at either site.
         opts.row_scaling = true;
         opts.advanced.qp_failure_step = false; // M7 W2 R2: the pre-R2 route (see the family's note)
+        opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -2870,6 +2872,7 @@ static void run_the_off_diagonal_start_offers_the_ladder_step_and_the_guard_refu
     (void)want_seeded; // read on the reference build only
     InfeasibleCircleLineModel model(1.0, 0.0);
     SqpOptions opts;
+    opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_factorization = policy;
     opts.trust_region_min = 1e-5;
     SqpSolver driver(opts);
@@ -3014,6 +3017,7 @@ TEST(SqpSolverRestorationSeed, TheGuardAndThePhaseRunOnTheCallerScale) {
 static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::DensePolicy policy) {
     SeedCountingModel model(2.0, 2.0);
     SqpOptions opts;
+    opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_factorization = policy;
     // M7 W2 E2: the entry repair releases a seed pin dependent on the
     // equalities on this knife-edge model, and the candidate premise below
@@ -3089,6 +3093,7 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceDenseArm) {
 // and nothing else -- so the seed's evaluation is still counted exactly once.
 TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceUnderTheDefaultPlusProbe) {
     SqpOptions opts;
+    opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.qp.independent_working_set = false;
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 200;
@@ -3861,6 +3866,7 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
                                                              double kkt_tol) {
     WatchedCircleLineModel model(2.0, 1.999999);
     SqpOptions opts;
+    opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
     opts.linear.dense_factorization = policy;
     // M7 W2 E2: in Debug the E2 walk's end point satisfies the exact residual
     // (5.5e-7 < 6.3e-7) and is then rightly certified; premise 2 belongs to the
@@ -5301,6 +5307,8 @@ TEST(SqpSolverRestorationSeed, TheElasticSiteOfferIsGatedByTheOption) {
         for (const bool offer : {true, false}) {
             InfeasibleCircleLineModel model;
             SqpOptions opts;
+            opts.advanced.elastic_funnel_restoration =
+                false; // resto-slow: pins the exhaustion route
             opts.qp_mode = mode;
             opts.common.max_iterations = 200;
             opts.advanced.restoration_elastic_seed = offer;

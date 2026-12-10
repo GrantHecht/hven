@@ -95,7 +95,32 @@ struct SqpLadderSeam {
     /// How many restoration walk steps were perturbed (read by the test).
     static inline int perturbed_restoration_steps = 0;
 
+    /// THE SLACK RESET'S REFUSALS (2026-12 restoration speed): one record per reset trial the
+    /// phase funnel judged acceptable but the parent-violation test refused, taken by the
+    /// restoration sub-driver. `before` is the funnel width the judgement started from,
+    /// `judged` the width right after it, `after` the width once the refusal has been settled.
+    /// A refusal that does not put the judgement back leaves after == judged != before.
+    struct ResetRefusal {
+        double before;
+        double judged;
+        double after;
+    };
+    static inline std::vector<ResetRefusal> reset_refusals;
+    /// Refuse every slack-reset trial the phase funnel judged acceptable, as the parent-violation
+    /// test does for a trial that does not lower the parent's violation -- the one fault path no
+    /// small fixture takes (it needs a trial the funnel accepts on the wrapper's own measures
+    /// while the parent violation rises). Off by default.
+    static inline bool refuse_slack_reset = false;
+    /// Judge every slack-reset trial with a non-positive predicted decrease (what a nonconvex
+    /// phase QP's step carries), so the phase funnel reads it as an h-TYPE trial and an
+    /// acceptance moves the funnel width (Eq. (13)); a feasible-start f-type acceptance does not,
+    /// and no small fixture's phase step has pred_df <= 0. Off by default.
+    static inline bool reset_judged_h_type = false;
+
     static void reset() {
+        reset_refusals.clear();
+        refuse_slack_reset = false;
+        reset_judged_h_type = false;
         fail_walk_qps = 0;
         pass_walk_qps = 0;
         forced_point.clear();

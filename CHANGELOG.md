@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **SQP: an elastic step that cannot pass the funnel requests restoration at once, when it is the
+  linearized-violation minimizer.** Before: an elastic-tier step refused by the funnel's h-type
+  sufficient decrease shrank the radius, although the least linearized violation attainable inside
+  the radius cannot fall as the radius shrinks, so the shrink loop ran to the radius floor before
+  restoration (HS99EXP: 41 majors). After (`SqpAdvancedOptions::elastic_funnel_restoration`, default
+  on): restoration is requested immediately when (a) the iterate is infeasible
+  (`h_old > feasibility_tol`), (b) the elastic ladder is exhausted -- it ended at `kElasticRhoMax`
+  with the last penalty increase leaving the violation bound flat, |gain| <= 0.1% of
+  max(1, bound) in either direction (`ElasticLadderReport::weight_exhausted`; the test is
+  symmetric because the two bounds agree to rounding at the cap and the sign of rounding differs
+  between a Debug and a Release build; a real worsening, a real gain and the stall early-exit do
+  not count), so the step is read as the minimizer rather than a finite-penalty trade-off (evidence,
+  not proof), (c) the step's own linearized violation exceeds `kFunnelBeta` times the funnel
+  width, and (d) the restoration entry rule would admit the request right now
+  (`restoration_entry_admissible`, the one predicate `enter_restoration` also uses), so the
+  trigger never produces a refusal the old shrink route would not. New, default off: `SqpAdvancedOptions::restoration_slack_reset` (a
+  restoration trial refused by the phase funnel's ceiling is judged again with its slacks at their
+  closed form and taken only if the PARENT problem's l1 violation falls below its value at the
+  current phase iterate; `RestorationModel::reset_slacks`), pending a ruling. TRAIN 547: solved 484
+  -> 487 (HS99EXP in three configurations), none lost, 528 cells bit-identical, HS74/HS75/NET1/BT7
+  and BURKEHAN's certificate in fewer majors, HS91 sqp-qn 141 -> 209 majors (optimal); five-start
+  ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
+  `docs/notes/2026-12-restoration-speed.md`.
+
 - **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
   option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and
   terminal certificate sites) skipped any column whose aggregated coefficient `w_j = (A'y)_j` fell
@@ -53,6 +77,7 @@
   on these solves) and a prototyped, measured and NOT landed fixed-pattern eliminated KKT (exact in
   exact arithmetic, but not on Pardiso under the walk's 1e-8 regularization, because the pivot
   order matters; mixed cost) are in `docs/notes/2026-12-qp-linear-algebra-cost.md`.
+
 - **SQP + QP walk: the row-accuracy cap (inexact-SQP condition for the exact-step QP options).**
   Under the EXPERIMENTAL `QpOptions::converged_refinement` (default off; nothing changes with it off:
   547 of 547 TRAIN cells bit-identical to m8, and an uncapped QP dump is byte-identical to the old

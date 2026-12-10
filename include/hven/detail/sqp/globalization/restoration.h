@@ -120,6 +120,27 @@ inline bool restoration_best_improves(double phase_violation, double parent_h, d
     return phase_violation <= feasibility_tol && parent_h < best_parent_h;
 }
 
+/// @brief THE RESTORATION ENTRY RULE (M7 W2 RST; SqpOptions::max_restoration_entries), the ONE
+/// copy: a first request is serviced; a later one only below the cap AND only once the main loop
+/// has accepted a step since the previous resume (@p steps_accepted beyond
+/// @p accepted_at_resume). Read by `SqpSolverImpl::enter_restoration` to refuse a request and by
+/// the elastic funnel restoration trigger to decline one the entry would refuse -- so that
+/// trigger can never produce an outcome the shrink route would not.
+inline bool restoration_entry_admissible(long long entries, long long max_entries,
+                                         long long steps_accepted, long long accepted_at_resume) {
+    return entries < max_entries && (entries == 0 || steps_accepted > accepted_at_resume);
+}
+
+/// @brief THE SLACK RESET's acceptance (SqpAdvancedOptions::restoration_slack_reset): a reset
+/// trial the phase funnel judged acceptable is taken only if the PARENT problem's l1 violation at
+/// the trial (@p parent_h_reset) is strictly below its value at the current phase iterate
+/// (@p parent_h_old), both read through RestorationModel::original_violation_l1. The wrapper's
+/// objective is not the parent violation (it carries slack sums at non-closed-form slacks and a
+/// proximal term), so it cannot decide this. NaN never wins.
+inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, double parent_h_reset) {
+    return judged_acceptable && parent_h_reset < parent_h_old;
+}
+
 /// @brief The l1 FEASIBILITY PROBLEM of the restoration phase, as an NlpModel
 /// wrapping the caller's own model:
 ///
@@ -235,6 +256,20 @@ class RestorationModel final : public NlpModel {
     /// (RF-1 ruling B2). NaN in, NaN out.
     /// @throws std::invalid_argument if a size is not the wrapper's.
     double original_violation_l1(const Vec &y, const Vec &ce, const Vec &ci) const;
+    /// THE SLACK RESET (SqpAdvancedOptions::restoration_slack_reset). Rewrites the slack block
+    /// of the augmented point @p y in place to the closed-form values for its original variables:
+    /// each row's whole violation in the one slack that absorbs it, in that slack's units --
+    /// exactly the construction of the start point. @p ce and @p ci are the WRAPPER's own row
+    /// values at @p y (no model call is made: the parent rows are read back out as in
+    /// `original_violation_l1`). At the result the wrapper's equality rows are zero and its
+    /// inequality rows non-positive up to rounding, and `eval_f` is h(x) at zeta = 0; for fixed
+    /// x these are the smallest slacks that satisfy the rows. The x-block is not touched.
+    /// Prior art: IPOPT's restoration-within-restoration sets p and n to their closed form for
+    /// the current x (IpRestoRestoPhase.cpp); filterSQP, SNOPT's elastic mode and penalty SQP
+    /// keep the elastic variables in the subproblem, so the merit is the true violation.
+    /// @throws std::invalid_argument if a size is not the wrapper's or a row value is not
+    /// finite (the slacks would be meaningless).
+    void reset_slacks(Vec &y, const Vec &ce, const Vec &ci) const;
     const Vec &slack_scale_e() const;
     const Vec &slack_scale_i() const;
 
