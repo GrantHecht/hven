@@ -26,6 +26,20 @@
   ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
   `docs/notes/2026-12-restoration-speed.md`.
 
+- **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
+  option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and
+  terminal certificate sites) skipped any column whose aggregated coefficient `w_j = (A'y)_j` fell
+  inside its rounding bound and whose needed box side was unbounded, treating it as zero. A feasible
+  QP could then be declared infeasible: with `w_j` exactly `2^-53` on a free column the minimum of
+  `w'x` over the box is `-inf`, not `0`. Now an unbounded needed side is never excused by a rounding
+  bound; instead every column with an unbounded side (selected structurally, not by the rounded
+  magnitude, which can underflow) has `w_j` evaluated exactly (error-free products and a
+  nonoverlapping expansion, an exactness refusal there rejects; new internal `detail::ExactSum`, a strict-FP translation unit), so an exact
+  cancellation still certifies and a nonzero exact coefficient on an unbounded needed side refuses.
+  Consequence: a certificate whose `A'y` is only zero to rounding on a free column is no longer a
+  proof, and the verdict is `kNumericalError`; on a few hand-built infeasible QPs with free columns
+  whether the refined null direction lands on the exact cancellation differs between Release and
+  Debug builds. See `docs/notes/2026-12-farkas-unbounded.md`.
 - **QP walk: the terminal optimality certificate, as a READING** (stage A of
   `docs/notes/2026-12-qp-terminal-certificate.md`; review finding B1). One pure function,
   `detail::terminal_certificate` (`detail/qp/walk/terminal_certificate.h`), reads every would-be

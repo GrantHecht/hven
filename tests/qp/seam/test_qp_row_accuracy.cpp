@@ -92,6 +92,24 @@ TEST(QpRowAccuracy, ACapOfNanNegativeOrTooManyRowsIsRefusedAtTheBoundary) {
     EXPECT_THROW((void)solve(d, o, rows), std::invalid_argument);
 }
 
+// The fields are inert with the option off (qp_types.h: unread unless armed), so an option-off
+// solve never refuses them -- and answers exactly as with the defaults.
+TEST(QpRowAccuracy, TheInertFieldsAreNotValidatedWithTheOptionOff) {
+    const QpDump d = allinitc();
+    QpOptions off = d.opts;
+    off.converged_refinement = false;
+    const QpSolution ref = solve(d, off, d.overrides);
+    QpSolveOverrides bad = d.overrides;
+    bad.row_accuracy_cap = std::numeric_limits<double>::quiet_NaN();
+    bad.row_accuracy_eq_rows = d.qp.me() + 7;
+    const QpSolution s = solve(d, off, bad);
+    EXPECT_EQ(s.status, ref.status);
+    EXPECT_EQ(s.x, ref.x);
+    bad.row_accuracy_cap = -1.0;
+    bad.row_accuracy_eq_rows = -2;
+    EXPECT_NO_THROW((void)solve(d, off, bad));
+}
+
 // The defect the cap answers, pinned as measured: with the options on and no cap the walk
 // certifies kOptimal with the row violated by MORE than h_k (the regularized step ignores a row
 // whose stiffness a0^2 / H00 = 1.6e-19 is eleven decades below dual_mu, and the converged
