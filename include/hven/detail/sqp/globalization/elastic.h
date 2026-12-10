@@ -76,23 +76,27 @@ inline constexpr double kElasticRhoDualMuSafety = 1e-2;
 inline constexpr double kElasticStallScale = 1e-12;
 
 /// A rung AT kElasticRhoMax counts as "the weight no longer lowers the violation" when the rung
-/// below it exceeded its violation bound by at most this fraction of max(1, the rung's own bound)
-/// (ElasticLadderReport::weight_exhausted). A tenfold weight increase that buys under 0.1% of
-/// the violation is not trading objective for violation any more.
+/// below it differs from its violation bound by at most this fraction of max(1, the rung's own
+/// bound), in either direction (ElasticLadderReport::weight_exhausted). A tenfold weight increase
+/// that moves the bound by under 0.1% of the violation is not trading objective for violation any
+/// more.
 inline constexpr double kElasticWeightGainRel = 1e-3;
 
 /// THE EXHAUSTION TEST of the final rung at kElasticRhoMax (ElasticLadderReport::weight_exhausted),
 /// one function so its edges are pinned by a test: the rung has no predecessor to compare with, or
-/// the last tenfold increase moved the violation bound DOWN by a gain in [0, kElasticWeightGainRel]
-/// of max(1, the final bound). A WORSENING bound (negative gain) is not exhaustion, and a
-/// non-finite bound never is.
+/// the last tenfold increase left the violation bound FLAT -- |gain| <= kElasticWeightGainRel of
+/// max(1, the final bound), the gain being prev - final. The test is symmetric on purpose: at the
+/// cap the two bounds are the same quantity up to rounding (HS99EXP: gains of 1e-8 on bounds of
+/// 1e6, of either sign and of different sign in a Debug and a Release build), so a hard zero
+/// threshold would read the rounding of the build, not the ladder. A REAL worsening
+/// (gain < -tolerance) is still not exhaustion, nor is a real gain, nor a non-finite bound.
 inline bool elastic_weight_gain_exhausted(bool has_prev_rung, double prev_rung_bound,
                                           double rung_bound) {
     if (!has_prev_rung) {
         return true;
     }
     const double gain = prev_rung_bound - rung_bound;
-    return gain >= 0.0 && gain <= kElasticWeightGainRel * std::max(1.0, rung_bound);
+    return std::abs(gain) <= kElasticWeightGainRel * std::max(1.0, rung_bound);
 }
 
 /// ElasticQp::eq_slack/ineq_slack entry for a row that was NOT relaxed.

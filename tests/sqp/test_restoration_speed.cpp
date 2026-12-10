@@ -610,20 +610,33 @@ TEST(ElasticLadderWeightEvidence, TheStallEarlyExitBeforeTheCapIsNotExhausted) {
     EXPECT_FALSE(flat.weight_exhausted);
 }
 
-// THE CAP RUNG'S TEST (elastic_weight_gain_exhausted): the gain must lie in [0, rel * max(1,
-// bound)]. A bound that WORSENED at the cap (negative gain) is not exhaustion; a real gain is not;
-// no predecessor is; NaN never is.
+// THE CAP RUNG'S TEST (elastic_weight_gain_exhausted): the gain must satisfy |gain| <= rel *
+// max(1, bound) -- flat within tolerance, SYMMETRIC, so the sign of rounding noise cannot decide.
+// Four edges: +tol and -tol each exhaust and just past either does not; NaN never does; no
+// predecessor always does.
 TEST(ElasticLadderWeightEvidence, TheGainTestHasBothEdges) {
     using hven::detail::elastic_weight_gain_exhausted;
     using hven::detail::kElasticWeightGainRel;
     EXPECT_TRUE(elastic_weight_gain_exhausted(false, 0.0, 7.0)) << "no earlier rung";
     EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0, 4.0)) << "no gain at all";
-    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 + 0.5 * kElasticWeightGainRel * 4.0, 4.0));
-    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 + kElasticWeightGainRel * 4.0, 4.0))
-        << "the edge";
-    EXPECT_FALSE(elastic_weight_gain_exhausted(true, 4.0 + 2.0 * kElasticWeightGainRel * 4.0, 4.0))
-        << "a real gain";
-    EXPECT_FALSE(elastic_weight_gain_exhausted(true, 4.0 - 1e-9, 4.0)) << "the bound worsened";
+    // The edges are probed a hair either side of the tolerance (an exact-edge probe would test
+    // the rounding of the subtraction, which is the thing the symmetric test exists to ignore).
+    const double tol = kElasticWeightGainRel * 4.0;
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 + 0.5 * tol, 4.0));
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 + tol * (1.0 - 1e-6), 4.0))
+        << "just inside the positive edge";
+    EXPECT_FALSE(elastic_weight_gain_exhausted(true, 4.0 + tol * (1.0 + 1e-6), 4.0))
+        << "just past the positive edge: a real gain";
+    // The negative side mirrors it: rounding-level worsening is flat; a real worsening is not.
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 - 1e-9, 4.0)) << "rounding-level worsening";
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 - 0.5 * tol, 4.0));
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 4.0 - tol * (1.0 - 1e-6), 4.0))
+        << "just inside the negative edge";
+    EXPECT_FALSE(elastic_weight_gain_exhausted(true, 4.0 - tol * (1.0 + 1e-6), 4.0))
+        << "just past the negative edge: a real worsening";
+    // HS99EXP, major 8, as measured (Release and Debug): bound 1066558.6, gain -4.2e-8 -- flat.
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 1066558.5989279444, 1066558.598927987));
+    EXPECT_TRUE(elastic_weight_gain_exhausted(true, 1066558.598927987, 1066558.5989279444));
     EXPECT_FALSE(elastic_weight_gain_exhausted(true, 1.0, 9.0)) << "the bound worsened a lot";
     EXPECT_FALSE(
         elastic_weight_gain_exhausted(true, std::numeric_limits<double>::quiet_NaN(), 4.0));

@@ -850,9 +850,10 @@ struct ElasticLadderReport {
     bool usable = false;     ///< kOptimal && (closed || reduced || promises_f).
     /// @brief True iff the penalty can no longer lower this step's linearized violation, read
     /// from the ladder's own rungs: the final rung solved kOptimal AND either (a) it ran at
-    /// kElasticRhoMax and the preceding rung's violation bound exceeded its own by a gain in
-    /// [0, kElasticWeightGainRel] (relative; a bound that WORSENED is not exhausted), or it had
-    /// no preceding rung. The stall early-exit does NOT count: two equal rungs do not say a
+    /// kElasticRhoMax and the preceding rung's violation bound differs from its own by at most
+    /// kElasticWeightGainRel (relative to max(1, bound), either sign: flat within tolerance; a
+    /// bound that WORSENED by more than the tolerance is not exhausted), or it had no preceding
+    /// rung. The stall early-exit does NOT count: two equal rungs do not say a
     /// higher weight cannot help. False whenever the weight could still be raised, and on a
     /// last-optimal-rung hand-back. It is evidence, not a proof: the l1 penalty is exact only
     /// past a threshold the ladder does not compute, the cap is the largest weight this tier

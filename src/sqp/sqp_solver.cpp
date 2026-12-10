@@ -2058,10 +2058,11 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         const double rung_row_residual = elastic_rung_row_residual_l1(elastic, qs_e.x);
         const double rung_bound = v.size() > 0 ? v.lpNorm<1>() + rung_row_residual : 0.0;
         if (!(rho < kElasticRhoMax)) {
-            // At the cap: exhausted when the last increase gained (almost) nothing -- a gain in
-            // [0, kElasticWeightGainRel] of max(1, own bound); a NEGATIVE gain (the bound
-            // worsened) is not exhaustion -- or when there was no earlier rung to compare (a
-            // first rung placed at the cap).
+            // At the cap: exhausted when the last increase left the bound flat -- |gain| <=
+            // kElasticWeightGainRel of max(1, own bound), either sign (the two bounds agree to
+            // rounding, and the sign of rounding is a property of the build) -- or when there was
+            // no earlier rung to compare (a first rung placed at the cap). A real worsening or a
+            // real gain is not exhaustion.
             exhausted_exit =
                 elastic_weight_gain_exhausted(has_prev_rung, prev_rung_bound, rung_bound);
             break;
@@ -10929,7 +10930,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // penalty was high enough -- a finite-penalty elastic step trades objective against
     // violation -- so the trigger reads, from the ladder itself, that the weight is exhausted
     // (ElasticLadderReport::weight_exhausted: the cap kElasticRhoMax reached with the last
-    // increase buying a gain in [0, kElasticWeightGainRel]). That is evidence for "this step is
+    // increase leaving the bound flat within kElasticWeightGainRel). That is evidence for "this step is
     // the minimizer", not a proof: the l1 penalty is exact only beyond a threshold the ladder
     // does not compute, and a step pinned by the radius against a steep objective is flat in the
     // weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no separate

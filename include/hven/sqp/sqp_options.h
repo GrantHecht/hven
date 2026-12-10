@@ -383,8 +383,8 @@ struct SqpAdvancedOptions {
     /// step rejected by the funnel's h-type sufficient decrease (Eq. (12)) requests restoration at
     /// once, instead of shrinking the radius, when all of: the iterate is infeasible
     /// (h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::
-    /// weight_exhausted`: it ended at its maximum penalty with the last increase buying under 0.1%
-    /// of the violation), which reads the step as the linearized-violation minimizer inside the
+    /// weight_exhausted`: it ended at its maximum penalty with the last increase moving the
+    /// violation bound by under 0.1%, in either direction), which reads the step as the linearized-violation minimizer inside the
     /// radius; the restoration entry rule would admit the request right now (else the shrink
     /// route runs, as with the lever off); and the step's own linearized violation exceeds
     /// `kFunnelBeta` times the funnel width. The least linearized violation attainable inside the
