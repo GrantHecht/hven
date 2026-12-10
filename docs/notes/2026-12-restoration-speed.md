@@ -144,12 +144,38 @@ SL1QP). *Evaluation failures*: reject and shrink (IPOPT, Uno), as hven's rollbac
 ## 4. Design, what shipped, and what awaits a ruling
 
 **Shipped, default on: the elastic step's funnel restoration** (`elastic_funnel_restoration`).
-An elastic-tier step refused by Eq. (12) whose own linearized violation already exceeds
-`kFunnelBeta * width` requests restoration at once, the refused trial as the offer: the elastic
-l1 model's attainable violation does not fall as the radius shrinks, so the shrink loop of 2.1
-cannot end in an acceptance -- the funnel and filter methods' rule for an incompatible subproblem
-(KLV; Fletcher & Leyffer 2002). Main driver only (a phase never services a nested request); not on
-a reduced equality basis (its QP measures fewer rows than the funnel's h).
+An elastic-tier step refused by Eq. (12) requests restoration at once, the refused trial as the
+offer, when ALL of the following hold (`elastic_step_requests_restoration`, funnel.h):
+
+1. the iterate is infeasible, `h_old > feasibility_tol` (restoration has something to restore);
+2. the elastic ladder is exhausted, `ElasticLadderReport::weight_exhausted`: the final rung solved
+   kOptimal and either it ran at `kElasticRhoMax` and the rung below exceeded its violation bound by
+   at most `kElasticWeightGainRel` (0.1% of max(1, bound)), or no rung lay below it, or the stall
+   early-exit fired (the last increase moved the augmented solution by nothing). False whenever the
+   penalty could still be raised, and on a last-optimal-rung hand-back;
+3. the step's own linearized violation exceeds `kFunnelBeta * width` (strictly).
+
+Main driver only (a phase never services a nested request); not on a reduced equality basis (the
+step's linearized violation is then measured on fewer rows than the funnel's h, and is not
+computed).
+
+**What the argument needs, and what the guard gives.** The argument "no smaller radius can pass
+Eq. (12)" holds only if the elastic step attains the least linearized violation available inside
+the radius: that minimum cannot fall as the radius shrinks. A finite-penalty elastic step trades
+objective against violation and need not attain it (the first version of this lever assumed it
+did, and also fired at feasible iterates). No value in the tier gives that minimum directly (there
+is no separate feasibility solve; adding one costs a QP per refusal), so condition 2 reads the
+ladder's own rungs: raising the penalty tenfold at the cap bought essentially no violation. This
+guarantees the weight is at the largest value the tier ever tries and no longer moving the step;
+it does not prove optimality of the violation: an l1 penalty is exact only past a threshold (the
+multiplier norm) that the ladder does not compute, so an objective gradient above `kElasticRhoMax`
+could keep the step off the minimizer at the cap (the cap-crossing case in the tests shows the
+check does notice a penalty that is still gaining, but not one that is stuck from the start).
+Where the ladder could still be raised (a rung below the cap that was not stalled), the trigger
+does not fire and the radius shrinks as before.
+
+**Review claim: restoration requested this way ends in a later kNumericalError where the old path
+would not** -- see 5.6.
 
 **Implemented, default OFF, for a ruling: the slack reset** (`restoration_slack_reset`,
 `RestorationModel::reset_slacks`). A phase trial refused by the phase funnel's ceiling is judged

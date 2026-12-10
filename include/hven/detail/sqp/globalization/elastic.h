@@ -75,6 +75,12 @@ inline constexpr double kElasticRhoDualMuSafety = 1e-2;
 /// relative, what "differs" is rounding, not a rung that changed anything.
 inline constexpr double kElasticStallScale = 1e-12;
 
+/// A rung AT kElasticRhoMax counts as "the weight no longer lowers the violation" when the rung
+/// below it exceeded its violation bound by at most this fraction of max(1, the rung's own bound)
+/// (ElasticLadderReport::weight_exhausted). A tenfold weight increase that buys under 0.1% of
+/// the violation is not trading objective for violation any more.
+inline constexpr double kElasticWeightGainRel = 1e-3;
+
 /// ElasticQp::eq_slack/ineq_slack entry for a row that was NOT relaxed.
 inline constexpr Index kNoSlack = -1;
 

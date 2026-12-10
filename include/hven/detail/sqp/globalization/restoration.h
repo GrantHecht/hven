@@ -120,6 +120,16 @@ inline bool restoration_best_improves(double phase_violation, double parent_h, d
     return phase_violation <= feasibility_tol && parent_h < best_parent_h;
 }
 
+/// @brief THE SLACK RESET's acceptance (SqpAdvancedOptions::restoration_slack_reset): a reset
+/// trial the phase funnel judged acceptable is taken only if the PARENT problem's l1 violation at
+/// the trial (@p parent_h_reset) is strictly below its value at the current phase iterate
+/// (@p parent_h_old), both read through RestorationModel::original_violation_l1. The wrapper's
+/// objective is not the parent violation (it carries slack sums at non-closed-form slacks and a
+/// proximal term), so it cannot decide this. NaN never wins.
+inline bool slack_reset_admits(bool judged_acceptable, double parent_h_old, double parent_h_reset) {
+    return judged_acceptable && parent_h_reset < parent_h_old;
+}
+
 /// @brief The l1 FEASIBILITY PROBLEM of the restoration phase, as an NlpModel
 /// wrapping the caller's own model:
 ///

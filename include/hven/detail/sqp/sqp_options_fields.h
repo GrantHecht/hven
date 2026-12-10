@@ -89,8 +89,9 @@
       "Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at "  \
       "their closed form.")                                                                       \
     X(elastic_funnel_restoration, r_any(),                                                         \
-      "Request restoration when an elastic step's own linearized violation cannot pass the "      \
-      "funnel's sufficient decrease.")                                                            \
+      "Request restoration when an elastic step that is the linearized-violation minimizer (the "  \
+      "ladder's penalty exhausted) at an infeasible iterate cannot pass the funnel's sufficient "   \
+      "decrease.")                                                                                \
     X(restoration_resume_reduction, r_closed_open(0.0, 1.0),                                       \
       "Sufficient-reduction resume fraction of the entry violation. 0 is off.")                    \
     X(restoration_stall_factorizations, r_ge(0.0),                                                 \

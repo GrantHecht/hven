@@ -1961,6 +1961,11 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
     double rho = rho_0;
     Index ladder_minor_total = 0; // I19-1, report-only
     Index ladder_fact_total = 0;
+    // THE WEIGHT-EXHAUSTION EVIDENCE (ElasticLadderReport::weight_exhausted): the violation bound
+    // of the previous rung, and whether the loop ended on the evidence that raising the weight
+    // no longer lowers it.
+    double prev_rung_bound = std::numeric_limits<double>::infinity();
+    bool exhausted_exit = false;
     for (;;) {
         // WHICH ENGINE SOLVES THIS RUNG (M7 W0 T3). `tier` is non-null iff the
         // caller resolved `SqpOptions::elastic_rung_engine` to kTier; a caller
@@ -2051,7 +2056,16 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         // SHUT means the step's violation bound is within tolerance: the slacks AND the rung's
         // own rows, the bound `closed` reads below. A rung off its rows is not shut.
         const double rung_row_residual = elastic_rung_row_residual_l1(elastic, qs_e.x);
-        if (v_max + rung_row_residual <= opts.common.feasibility_tol || !(rho < kElasticRhoMax)) {
+        const double rung_bound = v.size() > 0 ? v.lpNorm<1>() + rung_row_residual : 0.0;
+        if (!(rho < kElasticRhoMax)) {
+            // At the cap: exhausted when the last increase gained (almost) nothing, or when
+            // there was no earlier rung to compare (a first rung placed at the cap).
+            exhausted_exit =
+                !has_prev_rung ||
+                prev_rung_bound - rung_bound <= kElasticWeightGainRel * std::max(1.0, rung_bound);
+            break;
+        }
+        if (v_max + rung_row_residual <= opts.common.feasibility_tol) {
             break;
         }
         // THE STALL EARLY-EXIT. This rung left the augmented
@@ -2067,6 +2081,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         if (opts.advanced.elastic_ladder_early_exit && has_prev_rung &&
             (qs_e.x - qs_e_prev.x).lpNorm<Eigen::Infinity>() <=
                 kElasticStallScale * std::max(1.0, qs_e_prev.x.lpNorm<Eigen::Infinity>())) {
+            exhausted_exit = true;
             break;
         }
         rho = std::min(rho * kElasticRhoFactor, kElasticRhoMax);
@@ -2074,6 +2089,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         ++out.elastic_escalations;
         ++rungs_climbed;
         qs_e_prev = qs_e;
+        prev_rung_bound = rung_bound;
         has_prev_rung = true;
         // CHAIN THE SEED. Only g changes between rungs, so
         // H/Ae/Ai's hashes and the effective (primal_delta,
@@ -2158,6 +2174,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
     report.reduced = reduced;
     report.promises_f = promises_f;
     report.usable = usable;
+    report.weight_exhausted = qs_e.status == QpStatus::kOptimal && exhausted_exit;
     report.qp_status = qs_e.status;
     report.qp_minor_iters = qs_e.counters.minor_iters;
     report.qp_factorizations = qs_e.counters.factorizations;
@@ -10123,6 +10140,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // answered, so the row marks it (SOC is gated on !elastic_applied) and reads the
     // ladder's counts below. `fallback_report` is engaged here iff that happened.
     bool elastic_applied = mj.fallback_report.has_value();
+    bool elastic_weight_exhausted = false; // ElasticLadderReport::weight_exhausted of this major
     bool rho0_ceiling_hit = mj.fallback_report && mj.fallback_report->rho0_ceiling_hit;
 #ifdef HVEN_TESTING
     bool seam_exhaust_elastic = false;
@@ -10547,6 +10565,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.qs = elastic_project(report.elastic, st.qp, report.qs_e,
                                 /*carry_multipliers=*/report.closed);
         elastic_applied = true;
+        elastic_weight_exhausted = report.weight_exhausted;
     }
 
     mj.row.qp_solved = true;
@@ -10898,21 +10917,31 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                                  : detail::RejectCause::kNone;
     // THE ELASTIC STEP'S FUNNEL RESTORATION (SqpAdvancedOptions::elastic_funnel_restoration;
     // 2026-12 restoration speed). The elastic tier answers a subproblem whose linearization
-    // cannot be met inside the radius; its step minimizes the linearized l1 violation there, and
-    // that minimum does not fall as the radius shrinks. When the funnel refuses the step for
-    // its h-type sufficient decrease (Eq. (12)) and the step's OWN linearized violation already
-    // exceeds kFunnelBeta times the width, no smaller radius can pass the test: the shrink loop
-    // would walk the radius to its floor (HS99EXP: 41 majors from 256 to 1e-10) before the
-    // floor requests restoration. Request it now -- the funnel and filter methods' rule for an
-    // incompatible subproblem (KLV; Fletcher & Leyffer 2002). The rejected trial is the offer.
-    // Main driver only (a phase never services a nested request), and only where the QP
-    // carries every row (a reduced equality basis measures the linearization on fewer rows).
+    // cannot be met inside the radius. The argument for requesting restoration at once rests on
+    // one fact: the LEAST linearized violation attainable inside the radius cannot fall as the
+    // radius shrinks, so if the elastic step attains that least value and still exceeds
+    // kFunnelBeta times the funnel width, no smaller radius can pass Eq. (12) either, and the
+    // shrink loop would only walk the radius to its floor (HS99EXP: 41 majors from 256 to 1e-10)
+    // before the floor requests restoration. The step attains that least value only if the
+    // penalty was high enough -- a finite-penalty elastic step trades objective against
+    // violation -- so the trigger reads, from the ladder itself, that the weight is exhausted
+    // (ElasticLadderReport::weight_exhausted: the cap kElasticRhoMax reached with the last
+    // increase buying under kElasticWeightGainRel, or the stall early-exit). That is evidence
+    // for "this step is the minimizer", not a proof: the l1 penalty is exact only beyond a
+    // threshold the ladder does not compute; no separate feasibility solve is made (it would
+    // cost a QP per refusal). It also fires only at an infeasible iterate (h_old > feas_tol),
+    // where restoration has something to restore. Where the weight could still be raised, the
+    // shrink loop runs as before. The rejected trial is the offer. Main driver only (a phase
+    // never services a nested request), and only where the QP carries every row (a reduced
+    // equality basis measures the linearization on fewer rows).
     if (verdict == StepVerdict::kReject && reject_cause == detail::RejectCause::kFunnelDecrease &&
-        elastic_applied && allow_restoration_ && opts_.advanced.elastic_funnel_restoration) {
+        opts_.advanced.elastic_funnel_restoration) {
         if (const auto *funnel = dynamic_cast<const FunnelStrategy *>(st.strategy.get())) {
             const std::optional<double> h_lin = linearized_violation_l1(
                 st.qp, mj.qs.x, seam.me(), seam.mi(), detail::ProblemScaling{});
-            if (h_lin.has_value() && *h_lin > detail::kFunnelBeta * funnel->width()) {
+            if (detail::elastic_step_requests_restoration(
+                    true, allow_restoration_, elastic_applied, elastic_weight_exhausted, true,
+                    mj.ctx.h_old, opts_.common.feasibility_tol, h_lin, funnel->width())) {
                 verdict = StepVerdict::kRestore;
             }
         }
@@ -11095,8 +11124,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // its restoration-within-restoration, which resets p and n to their closed form when the
     // restoration line search fails (IpRestoRestoPhase.cpp). The reset trial is accepted only
     // if it lowers the parent violation: an h-type acceptance on the width alone that does not
-    // would trade the one measure the phase exists for against an artificial one. A trial
-    // accepted this way is committed as the ordinary trial (no SOC point is involved).
+    // would trade the one measure the phase exists for against an artificial one: the parent's
+    // l1 violation at the reset trial must be strictly below its value at the current phase
+    // iterate (read from the wrapper's rows, not from the wrapper objective). A trial accepted
+    // this way is committed as the ordinary trial (no SOC point is involved).
     if (verdict == StepVerdict::kReject && reject_cause == detail::RejectCause::kFunnelCeiling &&
         !mj.soc_applied && is_restoration_sub_driver_ && restoration_wrapper_ != nullptr &&
         opts_.advanced.restoration_slack_reset && mj.ev_trial.all_finite) {
@@ -11109,14 +11140,23 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             reset_ctx.f_new = ev_reset.f;
             reset_ctx.h_new = constraint_violation_l1(ev_reset);
             const StepVerdict reset_verdict = st.strategy->judge(reset_ctx);
-            const bool lowers = reset_ctx.f_new < reset_ctx.f_old;
-            if (reset_verdict == StepVerdict::kAcceptObjectiveStep ||
-                (reset_verdict == StepVerdict::kAcceptFeasibilityStep && lowers)) {
+            // THE PARENT'S violation, read back out of the wrapper's own rows at the current
+            // phase iterate and at the reset trial: the wrapper objective (`f_new`, `f_old`)
+            // is the slack sum plus the proximal term, which at non-closed-form slacks is not
+            // the parent violation, so it cannot say whether the phase's own purpose advanced.
+            const double parent_h_old =
+                restoration_wrapper_->original_violation_l1(st.x, st.ev.ce, st.ev.ci);
+            const double parent_h_reset =
+                restoration_wrapper_->original_violation_l1(x_reset, ev_reset.ce, ev_reset.ci);
+            const bool accepted = reset_verdict == StepVerdict::kAcceptObjectiveStep ||
+                                  reset_verdict == StepVerdict::kAcceptFeasibilityStep;
+            if (detail::slack_reset_admits(accepted, parent_h_old, parent_h_reset)) {
                 verdict = reset_verdict;
                 mj.x_trial = std::move(x_reset);
                 mj.ev_trial = std::move(ev_reset);
                 mj.ctx = reset_ctx;
-            } else if (reset_verdict == StepVerdict::kAcceptFeasibilityStep) {
+            } else if (accepted) {
+                // Refused: the judgement moved the funnel; put it back.
                 if (auto *funnel = dynamic_cast<FunnelStrategy *>(st.strategy.get())) {
                     funnel->retract_last_judgement();
                 }

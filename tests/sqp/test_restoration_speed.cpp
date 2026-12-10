@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 #include <Eigen/SparseCore>
@@ -241,6 +242,271 @@ TEST(RestorationSpeed, EachLeverShortensTheWayToTheRow) {
     EXPECT_LT(cost(both), cost(none));
     EXPECT_LE(cost(both), cost(reset_only));
     EXPECT_LE(cost(both), cost(early_only));
+}
+
+// THE SAME FAR ROW TWICE: two identical equality rows, so the equality basis drops one and the
+// QP carries fewer rows than the model. The trigger reads the step's linearized violation on the
+// QP's rows, which on a reduced basis is not the funnel's h: it must not fire.
+class DupFarRowModel : public FarRowModel {
+  public:
+    Index me() const override { return 2; }
+    Vec eval_ce(const Vec &x) const override {
+        const double c = x(1) - kW * std::sin(x(0)) - kB;
+        return Vec{{c, c}};
+    }
+    SpMatRM eval_hess(const Vec &x, double obj_scale, const Vec &le, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.insert(0, 0) = 2.0 * obj_scale + (le(0) + le(1)) * kW * std::sin(x(0));
+        h.makeCompressed();
+        return h;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &x) const override {
+        Eigen::SparseMatrix<double, Eigen::RowMajor> j(2, 2);
+        for (int r = 0; r < 2; ++r) {
+            j.insert(r, 0) = -kW * std::cos(x(0));
+            j.insert(r, 1) = 1.0;
+        }
+        j.makeCompressed();
+        return j;
+    }
+};
+
+SqpResult solve_model(const NlpModel &model, const Vec &x0, bool slack_reset,
+                      bool funnel_restoration) {
+    SqpOptions opts;
+    opts.common.max_iterations = 300;
+    opts.advanced.restoration_slack_reset = slack_reset;
+    opts.advanced.elastic_funnel_restoration = funnel_restoration;
+    SqpSolver driver(opts);
+    return driver.solve(hven::detail::problem_ref(model), x0);
+}
+
+TEST(ElasticFunnelRestorationIntegration, ARowSplitByTheEqualityBasisNeverFiresTheTrigger) {
+    const DupFarRowModel model;
+    const SqpResult on = solve_model(model, model.start_point(), false, true);
+    const SqpResult off = solve_model(model, model.start_point(), false, false);
+    ASSERT_TRUE(on.equality_basis.computed);
+    ASSERT_EQ(on.equality_basis.dropped_rows.size(), 1u) << "the basis must be reduced";
+    EXPECT_EQ(on.status, off.status);
+    EXPECT_EQ(on.counters.major_iters, off.counters.major_iters);
+    EXPECT_EQ(on.counters.restoration_entries, off.counters.restoration_entries);
+    EXPECT_EQ(on.counters.rejected_steps, off.counters.rejected_steps);
+}
+
+TEST(ElasticFunnelRestorationIntegration, AFeasibleStartNeverRestores) {
+    const FarRowModel model;
+    const Vec x0{{0.0, kB}}; // cE = kB - 0 - kB = 0, the optimum
+    const SqpResult on = solve_model(model, x0, false, true);
+    const SqpResult off = solve_model(model, x0, false, false);
+    EXPECT_EQ(on.status, SolveStatus::kOptimal);
+    EXPECT_EQ(on.counters.restoration_entries, 0);
+    EXPECT_EQ(on.counters.major_iters, off.counters.major_iters);
+}
+
+// A CURVED ROW THE PHASE MUST WALK ALONG: min (x - s)^2  s.t.  a (x^2 - 100) = 0. The row's
+// root is x = 10; from x = s the Newton step is long and the row's linearization error over it
+// (a d^2) is far above the phase funnel's absolute ceiling, so the phase's trials are refused by
+// the ceiling until the slack reset judges them by the parent violation.
+struct SquareRowModel : public NlpModel {
+    SquareRowModel(double a_, double s_) : a(a_), s(s_) {}
+    double a, s;
+    Index n() const override { return 1; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override { return (x(0) - s) * (x(0) - s); }
+    Vec eval_grad(const Vec &x) const override { return Vec{{2.0 * (x(0) - s)}}; }
+    Vec eval_ce(const Vec &x) const override { return Vec{{a * (x(0) * x(0) - 100.0)}}; }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &le, const Vec &) const override {
+        SpMatRM h(1, 1);
+        h.insert(0, 0) = 2.0 * obj_scale + 2.0 * a * le(0);
+        h.makeCompressed();
+        return h;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &x) const override {
+        Eigen::SparseMatrix<double, Eigen::RowMajor> j(1, 1);
+        j.insert(0, 0) = 2.0 * a * x(0);
+        j.makeCompressed();
+        return j;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, 1);
+    }
+    const Vec &lower() const override {
+        static const Vec l{{-kInfBound}};
+        return l;
+    }
+    const Vec &upper() const override {
+        static const Vec u{{kInfBound}};
+        return u;
+    }
+    Vec start_point() const override { return Vec{{s}}; }
+};
+
+// THE RESET BLOCK IS EXERCISED (deleting it makes the two arms identical and this fail). From
+// x = 1000 the Newton step is ~500 long against a linearization error a d^2 = 5e6: every phase
+// trial is a ceiling refusal, and with the reset the phase judges them by the parent violation
+// and finishes in about half the phase iterations (19 against 37 measured), same majors.
+TEST(RestorationSlackReset, ShortensThePhaseOnACurvedRow) {
+    const SquareRowModel model(20.0, 1000.0);
+    const SqpResult on = solve_model(model, model.start_point(), true, true);
+    const SqpResult off = solve_model(model, model.start_point(), false, true);
+    ASSERT_EQ(on.status, SolveStatus::kOptimal);
+    ASSERT_EQ(off.status, SolveStatus::kOptimal);
+    EXPECT_NEAR(on.x(0), 10.0, 1e-6);
+    EXPECT_LT(on.counters.restoration_iters, off.counters.restoration_iters);
+    ::testing::Test::RecordProperty(
+        "reset", fmt::format("on maj{} ri{} ev{} off maj{} ri{} ev{}", on.counters.major_iters,
+                             on.counters.restoration_iters, on.counters.evals_values,
+                             off.counters.major_iters, off.counters.restoration_iters,
+                             off.counters.evals_values));
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE ELASTIC FUNNEL RESTORATION'S TRIGGER (elastic_step_requests_restoration).
+
+// One firing configuration; each test below changes exactly one argument.
+bool fires(double h_lin, double width = 100.0, double h_old = 1e4, bool weight_exhausted = true,
+           bool may_restore = true, bool lever = true, bool elastic = true, bool decrease = true,
+           std::optional<double> h_lin_override = std::nullopt, bool use_override = false) {
+    return hven::detail::elastic_step_requests_restoration(
+        lever, may_restore, elastic, weight_exhausted, decrease, h_old, 1e-6,
+        use_override ? h_lin_override : std::optional<double>(h_lin), width);
+}
+
+TEST(ElasticFunnelRestorationTrigger, BoundaryIsStrictlyBetaTimesTheWidth) {
+    const double width = 100.0;
+    const double edge = hven::detail::kFunnelBeta * width;
+    EXPECT_TRUE(fires(std::nextafter(edge, 1e300), width)) << "just above the boundary fires";
+    EXPECT_TRUE(fires(edge * (1.0 + 1e-9), width));
+    EXPECT_FALSE(fires(edge, width)) << "at the boundary it does not (the step can pass (12))";
+    EXPECT_FALSE(fires(edge * (1.0 - 1e-9), width)) << "just below the boundary does not fire";
+    EXPECT_FALSE(fires(std::nextafter(edge, 0.0), width));
+}
+
+TEST(ElasticFunnelRestorationTrigger, DoesNotFireAtAFeasibleIterate) {
+    // h_old at or below feasibility_tol (1e-6 in `fires`): there is nothing to restore.
+    EXPECT_FALSE(fires(1e4, 100.0, /*h_old=*/1e-6));
+    EXPECT_FALSE(fires(1e4, 100.0, /*h_old=*/0.0));
+    EXPECT_FALSE(fires(1e4, 100.0, /*h_old=*/1e-9));
+    EXPECT_TRUE(fires(1e4, 100.0, /*h_old=*/std::nextafter(1e-6, 1.0)));
+}
+
+TEST(ElasticFunnelRestorationTrigger, DoesNotFireWhileThePenaltyCouldStillRise) {
+    EXPECT_FALSE(fires(1e4, 100.0, 1e4, /*weight_exhausted=*/false));
+    EXPECT_TRUE(fires(1e4, 100.0, 1e4, /*weight_exhausted=*/true));
+}
+
+TEST(ElasticFunnelRestorationTrigger, EveryOtherConjunctIsNecessary) {
+    EXPECT_TRUE(fires(1e4));
+    EXPECT_FALSE(fires(1e4, 100.0, 1e4, true, /*may_restore=*/false)) << "restoration sub-driver";
+    EXPECT_FALSE(fires(1e4, 100.0, 1e4, true, true, /*lever=*/false));
+    EXPECT_FALSE(fires(1e4, 100.0, 1e4, true, true, true, /*elastic=*/false));
+    EXPECT_FALSE(fires(1e4, 100.0, 1e4, true, true, true, true, /*decrease=*/false));
+    // nullopt h_lin is a reduced equality basis (the QP's rows are not the model's) or a
+    // non-finite step: no number of the funnel's own problem, no trigger.
+    EXPECT_FALSE(fires(0.0, 100.0, 1e4, true, true, true, true, true, std::nullopt, true));
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE LADDER'S EVIDENCE (ElasticLadderReport::weight_exhausted).
+
+// min g p + p^2/2   s.t.  p = 5,  |p| <= window (the elastic box). The relaxed row's violation is
+// 5 - p. With g = 0 and window 1 the least violation is 4 at p = 1 for every penalty >= 1.
+hven::detail::QpProblem one_row_qp(double g) {
+    hven::detail::QpProblem qp;
+    qp.H = SpMatRM(1, 1);
+    qp.H.insert(0, 0) = 1.0;
+    qp.H.makeCompressed();
+    qp.g = Vec::Constant(1, g);
+    qp.Ae = SpMatRM(1, 1);
+    qp.Ae.insert(0, 0) = 1.0;
+    qp.Ae.makeCompressed();
+    qp.be = Vec::Constant(1, 5.0);
+    qp.Ai = SpMatRM(0, 1);
+    qp.bi = Vec(0);
+    qp.lower = Vec::Constant(1, -1e6);
+    qp.upper = Vec::Constant(1, 1e6);
+    return qp;
+}
+
+hven::detail::ElasticLadderReport run_ladder(const hven::detail::QpProblem &qp, double window,
+                                             bool early_exit = false) {
+    SqpOptions opts;
+    opts.advanced.elastic_ladder_early_exit = early_exit;
+    hven::detail::QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever);
+    SqpCounters counters;
+    return hven::detail::run_elastic_ladder(engine, qp, hven::detail::ElasticSeedSource{}, window,
+                                            opts, counters);
+}
+
+TEST(ElasticLadderWeightEvidence, AClimbToTheCapWithNothingGainedIsExhausted) {
+    // The relaxation cannot close inside the radius (violation 4 at best) and the penalty is
+    // past the point where it matters: every rung from the first returns the same p = 1.
+    const auto r = run_ladder(one_row_qp(0.0), 1.0);
+    ASSERT_EQ(r.qp_status, hven::QpStatus::kOptimal);
+    EXPECT_FALSE(r.closed);
+    EXPECT_DOUBLE_EQ(r.rho_final, hven::detail::kElasticRhoMax);
+    EXPECT_NEAR(r.slack_l1, 4.0, 1e-6);
+    EXPECT_TRUE(r.weight_exhausted);
+}
+
+TEST(ElasticLadderWeightEvidence, TheStallEarlyExitIsExhaustedBeforeTheCap) {
+    const auto r = run_ladder(one_row_qp(0.0), 1.0, /*early_exit=*/true);
+    ASSERT_EQ(r.qp_status, hven::QpStatus::kOptimal);
+    EXPECT_LT(r.rho_final, hven::detail::kElasticRhoMax);
+    EXPECT_TRUE(r.weight_exhausted);
+}
+
+TEST(ElasticLadderWeightEvidence, ALadderThatClosesIsNotExhausted) {
+    // Window 10 holds the root p = 5: the ladder shuts below the cap.
+    const auto r = run_ladder(one_row_qp(0.0), 10.0);
+    ASSERT_EQ(r.qp_status, hven::QpStatus::kOptimal);
+    EXPECT_TRUE(r.closed);
+    EXPECT_LT(r.rho_final, hven::detail::kElasticRhoMax);
+    EXPECT_FALSE(r.weight_exhausted);
+}
+
+TEST(ElasticLadderWeightEvidence, TheLastIncreaseStillBuyingViolationIsNotExhausted) {
+    // g = 5e7 pushes p to -1 (violation 6) until the penalty passes it: at rho = 1e7 the
+    // minimizer is p = -1, at the cap rho = 1e8 it is p = 1 (violation 4). The step AT THE CAP
+    // is not the one the weight has finished with, so the trigger must not read it as the minimum.
+    const auto r = run_ladder(one_row_qp(5e7), 1.0);
+    ASSERT_EQ(r.qp_status, hven::QpStatus::kOptimal);
+    EXPECT_DOUBLE_EQ(r.rho_final, hven::detail::kElasticRhoMax);
+    EXPECT_FALSE(r.weight_exhausted) << "slack_l1 " << r.slack_l1;
+}
+
+// ---------------------------------------------------------------------------------------------
+// THE SLACK RESET'S ACCEPTANCE reads the PARENT violation.
+
+TEST(RestorationSlackReset, RefusesATrialWhoseWrapperObjectiveFallsButParentViolationRises) {
+    const TwoRowModel model;
+    const Vec xa = model.start_point(); // cE = 12 + 3 - 2 = 13, cI = 6 - 12 = -6
+    const RestorationModel w(model, xa, measure(model, xa));
+    // The current phase iterate: a point with a small parent violation but slacks far from their
+    // closed form (so the wrapper's rows are violated and its objective is large).
+    const Vec xo{{0.8, 0.1}}; // cE = 1.92 + 0.1 - 2 = 0.02
+    Vec y_old(5);
+    y_old << xo(0), xo(1), 9.0, 9.0, 9.0;
+    // The trial: a point with a LARGER parent violation, its slacks at the closed form.
+    const Vec xn{{1.5, 0.5}}; // cE = 6.75 + 0.5 - 2 = 5.25
+    Vec y_new(5);
+    y_new << xn(0), xn(1), 0.0, 0.0, 0.0;
+    w.reset_slacks(y_new, w.eval_ce(y_new), w.eval_ci(y_new));
+
+    const double f_old = w.eval_f(y_old);
+    const double f_new = w.eval_f(y_new);
+    const double h_old = w.original_violation_l1(y_old, w.eval_ce(y_old), w.eval_ci(y_old));
+    const double h_new = w.original_violation_l1(y_new, w.eval_ce(y_new), w.eval_ci(y_new));
+    ASSERT_LT(f_new, f_old) << "the wrapper objective falls";
+    ASSERT_GT(h_new, h_old) << "while the parent violation rises";
+    EXPECT_FALSE(hven::detail::slack_reset_admits(true, h_old, h_new));
+    EXPECT_FALSE(hven::detail::slack_reset_admits(false, h_new, h_old)) << "not judged acceptable";
+    EXPECT_TRUE(hven::detail::slack_reset_admits(true, h_new, h_old));
+    EXPECT_FALSE(hven::detail::slack_reset_admits(true, h_old, h_old)) << "strictly lower";
+    EXPECT_FALSE(
+        hven::detail::slack_reset_admits(true, h_old, std::numeric_limits<double>::quiet_NaN()));
 }
 
 } // namespace

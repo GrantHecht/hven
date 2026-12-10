@@ -380,12 +380,17 @@ struct SqpAdvancedOptions {
     bool restoration_slack_reset = false;
 
     /// The elastic step's funnel restoration (2026-12 restoration speed). True: an elastic-tier
-    /// step rejected by the funnel's h-type sufficient decrease (Eq. (12)) whose OWN linearized
-    /// violation already exceeds `kFunnelBeta` times the funnel width requests restoration at
-    /// once, instead of shrinking the radius: the elastic l1 model's attainable violation does not
-    /// fall as the radius shrinks, so no smaller radius can satisfy the test (the funnel and
-    /// filter methods enter restoration on an incompatible subproblem; KLV, Fletcher & Leyffer).
-    /// False: the rejection shrinks the radius toward the floor as any other.
+    /// step rejected by the funnel's h-type sufficient decrease (Eq. (12)) requests restoration at
+    /// once, instead of shrinking the radius, when all of: the iterate is infeasible
+    /// (h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::
+    /// weight_exhausted`: it ended at its maximum penalty with the last increase buying under 0.1%
+    /// of the violation, or on the stall early-exit), which reads the step as the linearized-
+    /// violation minimizer inside the radius; and the step's own linearized violation exceeds
+    /// `kFunnelBeta` times the funnel width. The least linearized violation attainable inside the
+    /// radius does not fall as the radius shrinks, so no smaller radius can satisfy the test (the
+    /// funnel and filter methods enter restoration on an incompatible subproblem; KLV, Fletcher &
+    /// Leyffer). Evidence, not proof, that the step is the minimizer. False: the rejection shrinks
+    /// the radius toward the floor as any other.
     bool elastic_funnel_restoration = true;
 
     /// The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1 (RF-1).
