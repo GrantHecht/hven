@@ -102,7 +102,14 @@ void swap_in(KktFactor &k, hven::linear::SymmetricFactor &incoming, const Counte
     k.retained.insert(k.retained.begin(),
                       RetainedAnalysis{k.analyzed_pattern, std::move(k.analyzed_outer),
                                        std::move(k.analyzed_inner), std::move(incoming)});
-    if (k.retained.size() > kRetainedAnalyses) {
+    // THE CAP (kkt_factor.h): the least recently used entries past the adaptive
+    // capacity are freed, and their hashes remembered. Both pushes fit in the room the
+    // caller reserved (`retained`) or the bound below (`evicted`), so nothing here throws.
+    while (k.retained.size() > k.retained_capacity) {
+        if (k.evicted.size() == kRetainedAnalyses) {
+            k.evicted.pop_back();
+        }
+        k.evicted.insert(k.evicted.begin(), k.retained.back().pattern_hash);
         k.retained.pop_back();
     }
     k.analyzed_outer = std::move(outer);
@@ -211,6 +218,14 @@ void analyze_if_needed(KktFactor &k, const SpMatRM &K, const AnalysisDecision &d
     std::vector<SpMatRM::StorageIndex> inner;
     copy_pattern(K, outer, inner);
     k.retained.reserve(kRetainedAnalyses + 1);
+    k.evicted.reserve(kRetainedAnalyses);
+    // THE CAP's adaptation: a miss on an evicted pattern is a hit a larger list would
+    // have had.
+    const auto ghost = std::find(k.evicted.begin(), k.evicted.end(), pattern);
+    if (ghost != k.evicted.end()) {
+        k.evicted.erase(ghost);
+        k.retained_capacity = std::min(k.retained_capacity + 1, kRetainedAnalyses);
+    }
     swap_in(k, fresh, Counters{}, pattern, outer, inner);
 }
 
@@ -567,7 +582,11 @@ hven::linear::SymmetricFactor::Counters kkt_counters(const KktFactor &k) {
     return c;
 }
 
-void release_retained_analyses(KktFactor &k) noexcept { k.retained.clear(); }
+void release_retained_analyses(KktFactor &k) noexcept {
+    k.retained.clear();
+    k.evicted.clear();
+    k.retained_capacity = kRetainedAnalysesFloor;
+}
 
 AnalysisReuseTally::AnalysisReuseTally() noexcept : outer_(t_reuse_innermost) {
     t_reuse_innermost = this;

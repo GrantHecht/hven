@@ -125,7 +125,44 @@ enum class PlatformRetake : std::uint8_t {
 /// across swaps (kkt_counters(); dense_response_tally() reads it), and every hit
 /// is recorded on the open AnalysisReuseTally scopes (QpCounters /
 /// SqpCounters::symbolic_analysis_reuses).
-inline constexpr std::size_t kRetainedAnalyses = 8;
+/// THE CAP, and the one thing it trades (M8 QP-LA). It was 8 through M8's measurement
+/// rounds; it grows up to 32 (adaptively, below) because a bound-eliminated K's pattern is set by
+/// the walk's FREE SET, so one bound pin entering or leaving moves it, and a walk that crawls over
+/// a degenerate face revisits a few hundred free sets thousands of times. Measured on the 13 cells
+/// of docs/notes/2026-12-qp-linear-algebra-cost.md: ACOPP118 default pays 16,214 backend symbolic
+/// analyses at 8, 4,162 at a flat 32 (42.1 s -> 28.7 s serial) and 4,221 adaptive, and no other
+/// cell's count or wall moves by more than 1%. An offline LRU replay of that cell's own
+/// analysis-request stream puts the ceiling at 2,322 distinct patterns: a cap of 64 reaches 2,367
+/// analyses and 26.7 s, which is 2 s more for twice the memory below, so 32 is where this stops.
+///
+/// WHAT IT COSTS is peak memory: every retained entry holds a live backend session, so
+/// the QP factor's footprint scales with the number retained. Measured peak RSS of the
+/// whole bench process with a flat cap of 32 against 8 (qp-la-cost note, section 8):
+/// MSS2 sqp-ipm 659 -> 959 MB, BIGBANK sqp-qn 341 -> 434 MB, ACOPR118 default 53 ->
+/// 123 MB, BIGBANK default 229 -> 279 MB -- and none of those four cells gains a
+/// measurable wall from the extra entries. A budget on K's size cannot separate the cells
+/// that need the entries from those that do not: ACOPP118 (which goes from 16,214 to
+/// 4,162 analyses) and ACOPR118 (10,271 -> 10,245) have K's of the same size, about
+/// 3,400 stored entries, and a session's memory is mostly fixed overhead (measured, about
+/// 2-3 MB per retained session at that size, 12 MB on MSS2). What separates them is
+/// REUSE. So the capacity ADAPTS (an ARC-style ghost list, Megiddo & Modha, FAST 2003):
+/// it starts at kRetainedAnalysesFloor (the M8 behaviour); the hashes of evicted entries
+/// are remembered (KktFactor::evicted, no session, eight bytes each); and each miss on a
+/// pattern that was evicted -- a hit a larger list would have had -- raises the capacity
+/// by one, up to kRetainedAnalyses. A walk that never revisits a free set keeps the old 8;
+/// one that crawls a degenerate face grows to what its revisits earn. The ghost match is
+/// on the hash alone: it sizes the list and decides nothing about any factorization.
+/// Capacity and ghosts are released with the list.
+/// It is a pure cost/benefit lever on ONE observable class: a hit refactorizes into a
+/// symbolic analysis of the IDENTICAL pattern, so the trajectory, the statuses and the
+/// iterates do not depend on it (the 547-cell TRAIN sweep in the note is row-identical
+/// at 8 and 32 outside the three counters below). Only
+/// `backend_symbolic_analyses`, `backend_symbolic_repeats` and
+/// `symbolic_analysis_reuses` move with it.
+inline constexpr std::size_t kRetainedAnalyses = 32;
+/// The capacity a KktFactor's list starts at (and returns to on release).
+inline constexpr std::size_t kRetainedAnalysesFloor = 8;
+static_assert(kRetainedAnalysesFloor >= 1 && kRetainedAnalysesFloor <= kRetainedAnalyses);
 
 /// One retained analyzed session and the pattern it was analyzed on.
 struct RetainedAnalysis {
@@ -172,6 +209,11 @@ struct KktFactor {
     /// THE RETAINED ANALYSES (above), most recently used first, at most
     /// kRetainedAnalyses.
     std::vector<RetainedAnalysis> retained;
+    /// THE CAP's adaptive capacity, in [kRetainedAnalysesFloor, kRetainedAnalyses].
+    std::size_t retained_capacity = kRetainedAnalysesFloor;
+    /// Hashes of the most recently evicted entries, most recent first, at most
+    /// kRetainedAnalyses: a miss on one of them raises retained_capacity.
+    std::vector<std::uint64_t> evicted;
     /// The counters of every session that has left `factor`, less what each
     /// had when it entered: kkt_counters() = factor.counters() + this.
     hven::linear::SymmetricFactor::Counters departed_counters;
@@ -731,8 +773,9 @@ inline void clear_platform_retake_request(KktFactor &k) {
 /// the scaled session's analysis record with it).
 void release_idle_retake_sessions(KktFactor &k);
 
-/// @brief Frees every retained analysis of `k` (THE RETAINED ANALYSES); the
-/// current session and its numerics are untouched. Called at QP-solve exit.
+/// @brief Frees every retained analysis of `k` (THE RETAINED ANALYSES) and resets the
+/// adaptive capacity and its ghost list; the current session and its numerics are
+/// untouched. Called at QP-solve exit.
 void release_retained_analyses(KktFactor &k) noexcept;
 
 /// @brief Counts retained-analysis hits (THE RETAINED ANALYSES) on the calling
