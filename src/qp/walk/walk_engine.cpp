@@ -42,6 +42,7 @@
 #include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/stationarity_witness.h>
+#include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
 using namespace hven::detail;
@@ -261,6 +262,7 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
                               const QpSolveOverrides &overrides, QpSolution &out) const {
     out = face;
     out.counters = QpCounters{};
+    out.certificate = detail::TerminalCertificate{};
 
     qp_in.validate();
     const Index n = qp_in.n();
@@ -425,6 +427,19 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
     Vec lambda_i = Vec::Zero(mi);
     Vec z = Vec::Zero(n);
     price(qp, ws, eqp, lambda_e, lambda_i, z);
+    // THE TERMINAL CERTIFICATE READING (terminal_certificate.h): this face's answer is returned
+    // as an optimal one, so it is read like the walk's kOptimal exit -- on the face's QP (TR pins
+    // fixed in place), z before the trust-region clearing, under the trusted kOk verdict checked
+    // above. RECORDED, NOT ENFORCED.
+    {
+        const double cap = (opts_.converged_refinement || fallback_walk_)
+                               ? overrides.row_accuracy_cap
+                               : std::numeric_limits<double>::infinity();
+        out.certificate = detail::terminal_certificate(
+            qp, ws, eqp.x, lambda_e, lambda_i, z, eff_opts, cap,
+            overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows, true);
+        detail::count_terminal_certificate(out.counters, out.certificate);
+    }
     if (have_tr) {
         // Section 6's reporting exclusion, applied here for the same
         // reason `run()` applies it: a trust-region pin is not a bound of
@@ -686,6 +701,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     std::vector<bool> tr_active(static_cast<std::size_t>(n), false);
     QpProblem tr_problem;
     const bool tr_enabled = std::isfinite(eff_opts.trust_region_radius) && !crossed_bounds;
+    // THE TERMINAL CERTIFICATE READING (terminal_certificate.h): taken at the kOptimal site below
+    // and exported on QpSolution::certificate. A reading: nothing in this function reads it back.
+    detail::TerminalCertificate terminal_cert;
     if (tr_enabled) {
         // TODO(perf): this deep-copies H/Ae/Ai/g/be/bi every solve purely
         // to get a place to put lo_eff/up_eff, none of which ever differ
@@ -2223,6 +2241,16 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                                          lambda_i, z, eff_opts);
                                 detail::fold_witness_reading(counters.witness, reading);
                             }
+                            // THE TERMINAL CERTIFICATE READING (qp-terminal-cert; terminal_certificate.h):
+                            // the complete certificate, read on the point about to be exported
+                            // (the effective QP, z before the trust-region clearing), with the
+                            // inertia verdict that classified it. RECORDED, NOT ENFORCED: the
+                            // status below does not depend on it.
+                            terminal_cert = detail::terminal_certificate(
+                                qp, ws, x, lambda_e, lambda_i, z, eff_opts, row_accuracy_cap,
+                                row_accuracy_eq_rows,
+                                verdict == detail::InertiaVerdict::kOk || convex_overruled);
+                            detail::count_terminal_certificate(counters, terminal_cert);
                             // kind == kNone: the bound half, the sign half and the row contract
                             // held. No data half is read (QPC shipped C1 alone, 191b6d310).
                             status = QpStatus::kOptimal;
@@ -3799,6 +3827,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         out.ineq_active[static_cast<std::size_t>(row)] = true;
     }
     out.counters = counters;
+    out.certificate = terminal_cert;
     if (farkas.present &&
         (status == QpStatus::kInfeasible || status == QpStatus::kNumericalError)) {
         out.farkas = std::move(farkas);
@@ -3828,6 +3857,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         ds.counters = &out.counters;
         ds.max_iter = eff_max_iter;
         ds.x_final = &out.x;
+        ds.certificate = &out.certificate;
         write_qp_dump(dump_, dump_tag_, ds);
     }
     if (dump_.enabled()) [[unlikely]] {
