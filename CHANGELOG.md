@@ -26,6 +26,18 @@
   ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
   `docs/notes/2026-12-restoration-speed.md`.
 
+- **QP walk: the terminal certificate ENFORCED -- work in progress, not ready to land** (stage B of
+  `docs/notes/2026-12-qp-terminal-certificate.md`, section 9). Every `kOptimal` of the walk and of
+  `refine_on_face` must pass the certificate; a failure takes bounded repairs (an unregularized face
+  re-solve, at most 2 per solve; a return to the walk for a gray row, or a release of the member a sign
+  or complementarity failure names, at most 2; one fresh inertia read for an unverified second order)
+  and otherwise ends `kNumericalError` with the reason on `QpSolution::certificate`. A certified exit
+  exports the re-priced bound multipliers, and a free column on a bound with a non-negligible
+  multiplier is reported at that bound. Eight new `QpCounters` fields (`terminal_cert_resolves`, ...,
+  `docs/counters.md`). Measured on the QP harness: zero false optima and zero false infeasible on all
+  three corpora and both arms, but only 10 of 28 / 9 of 24 correct optima the reading refused are
+  recovered (pre-registered target 20 / 17), so the round stopped before the NLP sweep and the PR.
+
 - **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
   option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and
   terminal certificate sites) skipped any column whose aggregated coefficient `w_j = (A'y)_j` fell

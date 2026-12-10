@@ -9,9 +9,12 @@
  *        4.2 and 4.4, as ruled): one pure function of the point and multipliers a would-be
  *        kOptimal exit is about to export.
  *
- * Read at every would-be kOptimal exit of QpEngine::run() and of QpEngine::refine_on_face(). It
- * is a READING today: its verdict and readings are recorded (QpSolution::certificate, the
- * QpCounters terminal_cert_* fields, the QP dump's `tcr` token) and nothing acts on them.
+ * Read at every would-be kOptimal exit of QpEngine::run() and of QpEngine::refine_on_face(), and
+ * ENFORCED (stage B): no kOptimal is returned on a failed certificate. In run() a failure takes
+ * the bounded repairs of QpEngine::enforce_terminal_certificate (an unregularized face re-solve,
+ * the returns to the walk, one inertia re-read for second order) and otherwise ends
+ * kNumericalError; refine_on_face returns false. The verdict and readings are recorded
+ * (QpSolution::certificate, the QpCounters terminal_cert_* fields, the QP dump's `tcr` token).
  *
  * WHAT IT READS, on the EFFECTIVE QP (trust region folded into the box), in the QP's own units:
  *
@@ -21,7 +24,9 @@
  *     z at its pass's EQP answer, which the stationary disjunct does not export; this removes
  *     that mismatch. A column on its bound that the working set leaves free may carry a KKT
  *     bound multiplier of the right sign (D reads it); reading its residual as stationarity
- *     instead would refuse a KKT point. The re-priced z is returned
+ *     instead would refuse a KKT point. Such a column is priced only when its residual exceeds
+ *     tau_D x the data scale (else z = 0 and S reads it); a certified one is exported at its
+ *     bound (certified_bound_export, ruling 5). The re-priced z is returned
  *     through @p z_repriced when asked for; the input is never modified.
  *  P. Every equality row (two-sided), inequality row (one-sided) and bound, with NO
  *     regularization allowance: a row's violation beyond its rounding floor
@@ -51,6 +56,8 @@
  * The first condition that fails, in the order P, H, D, S, C, 2, names the reason. Cost: two
  * products with H and with each A and their absolute-value twins; no solve.
  */
+
+#include <vector>
 
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
@@ -82,6 +89,15 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
                                          const QpOptions &opts, double row_accuracy_cap,
                                          Index row_accuracy_eq_rows, bool inertia_trusted,
                                          Vec *z_repriced = nullptr);
+
+/// @brief RULING 5's EXPORT (stage B), on a CERTIFIED point whose z is the re-priced z the
+///        certificate read: a column @p bound_state leaves kFree that carries a non-zero z sits
+///        exactly on a bound with a non-negligible multiplier (step 0); it is reported at that
+///        bound (kFixed when both bounds equal x, kAtLower with z > 0, kAtUpper with z < 0), and
+///        any other kFree column's z is zeroed, so no kFree column carries a multiplier.
+/// @return the number of columns reported at a bound.
+Index certified_bound_export(const QpProblem &qp, const Vec &x, Vec &z,
+                             std::vector<BoundState> &bound_state);
 
 /// @brief Folds one reading into the terminal_cert_* counters.
 void count_terminal_certificate(QpCounters &counters, const TerminalCertificate &cert) noexcept;
