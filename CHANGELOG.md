@@ -15,7 +15,10 @@
   times the funnel width. New, default off: `SqpAdvancedOptions::restoration_slack_reset` (a
   restoration trial refused by the phase funnel's ceiling is judged again with its slacks at their
   closed form and taken only if the PARENT problem's l1 violation falls below its value at the
-  current phase iterate; `RestorationModel::reset_slacks`), pending a ruling. See
+  current phase iterate; `RestorationModel::reset_slacks`), pending a ruling. TRAIN 547: solved 484
+  -> 487 (HS99EXP in three configurations), none lost, 528 cells bit-identical, HS74/HS75/NET1/BT7
+  and BURKEHAN's certificate in fewer majors, HS91 sqp-qn 141 -> 209 majors (optimal); five-start
+  ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
   `docs/notes/2026-12-restoration-speed.md`.
 
 - **SQP + QP walk: the row-accuracy cap (inexact-SQP condition for the exact-step QP options).**

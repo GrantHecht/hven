@@ -251,8 +251,78 @@ sqp-ipm (the Maratos crawl of section 4).
 `tests/sqp/test_restoration_speed.cpp`: the closed form and refusals of `reset_slacks`; a far
 linear row beside a curved one (HS99EXP's structure in two variables), solved by the shipped
 defaults in 6 majors against 27 with the funnel restoration off. Failing first: the file does not
-compile against 5aded0a55 (no lever, no `reset_slacks`). Declared pin moves: two trace-message
-fixtures and six restoration-seed/proximity fixtures whose subject is the elastic-exhaustion route
-now set `elastic_funnel_restoration = false`; the SQP human-trace goldens are regenerated (the
-restoration fixture reaches the same certified local infeasibility at major 32 instead of 44; the
-elastic fixture likewise); the options dump and reference gain the two levers.
+compile against 5aded0a55 (no lever, no `reset_slacks`). Added with the guard (section 5.5):
+- `ElasticFunnelRestorationTrigger`: the boundary is strict at `kFunnelBeta * width` (one ulp above
+  fires, at and below does not), no fire at `h_old <= feasibility_tol`, no fire while the ladder
+  is not exhausted, and each other conjunct (lever, main driver only, elastic step, refused for the
+  decrease, a computed `h_lin` -- nullopt is a reduced basis) is necessary;
+- `ElasticLadderWeightEvidence`: a climb to the cap with nothing gained reads exhausted; the stall
+  early-exit reads exhausted below the cap; a ladder that closes does not; a last increase that
+  still buys violation (g = 5e7: p = -1 at rho 1e7, p = 1 at the cap) does not;
+- `ElasticFunnelRestorationIntegration`: a row duplicated so the equality basis drops one never
+  fires the trigger (lever on == lever off, counters equal); a feasible start never restores;
+- `RestorationSlackReset.RefusesATrialWhoseWrapperObjectiveFallsButParentViolationRises`: a pair of
+  augmented points with `f_new < f_old` and the parent violation larger at the trial; the
+  acceptance (`slack_reset_admits`) refuses it, takes the opposite pair, refuses a tie and NaN;
+- `RestorationSlackReset.ShortensThePhaseOnACurvedRow`: min (x-1000)^2 s.t. 20 (x^2 - 100) = 0, every
+  phase trial a ceiling refusal; reset on 19 phase iterations, off 37, same majors -- deleting the
+  reset block makes them equal and the test fail.
+The nested-driver exclusion is the `may_restore` argument of the same predicate (the call site
+passes `allow_restoration_`), pinned at the predicate; no integration test drives a nested request.
+
+**Declared pin moves.** Nine fixtures (seven in `test_sqp_restoration.cpp`, two in
+`test_trace_messages.cpp`) carry `elastic_funnel_restoration = false` because their subject is the
+elastic-exhaustion route. With the corrected guard each was re-run with the lever ON (pins
+removed): all still fail -- the model there is infeasible, the ladder always ends at the cap, the
+step's own violation exceeds the width, so the guard is satisfied and restoration is requested
+before the exhaustion route is reached. They genuinely exercise the old route; the pins stay. The
+SQP human-trace goldens regenerated at the lever's first version still match (the guard fires on
+those fixtures); the options dump and reference gain the two levers.
+
+### 5.5 The guarded trigger (fix7 = afe94a342), same protocol
+
+Release and Debug full ctest, 4610/4610 each (the previous head had no clean full Debug run).
+`elastic_funnel_restoration = false`: the 19 TRAIN movers of 5.3 are identical to the m8 base in
+every column but timing, label and pin (19 of 19). The guard removed none of the gain:
+
+- the 79 class cells: **bit-identical status, iteration count and violations to the unguarded
+  binary** (the six HS99EXP solves, S365 at 59 majors, LAKES/NET1/NET3 unchanged); vs base 0 -> 6
+  solved, none lost;
+- TRAIN 547: **547 of 547 bit-identical to the unguarded binary**; vs base the same 19 movers,
+  solved 484 -> 487, none lost, 31 numerical_error cells before and after (the same 31). HS99EXP
+  (default, sqp-ipm, sqp-ssn), HS74, HS75, BT7, NET1, HS101, BURKEHAN keep their gains; HS91 sqp-qn
+  keeps its one rise (141 -> 209 majors, optimal, same objective).
+- Five starts (x1..x5, 137 problems, default and sqp-qn; base = the row-accuracy options-off legs,
+  hven 7e4ad8717, source-identical to 5aded0a55): solved per start default +1 each (HS99EXP stalled
+  -> optimal, 5 of 5), sqp-qn +0 each; no loss. 57 status/iteration movers: the 19 TRAIN movers
+  at every start where the cell moves, plus S365MOD (infeasible, iterations 64 -> 51 default,
+  51 -> 37 sqp-qn), S365 sqp-qn 80 -> 59 (numerical_error both). HS91 sqp-qn rises 141..143 ->
+  209..212 at all five starts: the one regression in cost, optimal and same objective. Four
+  cells hit the 600 s deadline in base and in this leg alike (sqp-qn YORKNET x1, ACOPR118 x2/x4/x5).
+
+Re-run alone under `box-lane --exclusive` (base and fix7): HS91 sqp-qn m0 141 -> 209 majors and
+x1 143 -> 211 reproduce (factorizations 757 -> 873: a real, if modest, cost rise); the two other-
+column ensemble changes, HS101 sqp-qn x3 and x4, are max_iter at 291 iterations on both binaries
+with different factorization counts (11825 -> 10723, 11826 -> 10724): not solved either way, so
+no status or solved-count effect. No cell lost a solve, so there was no loss to re-run.
+
+The unguarded and guarded binaries agree everywhere because on every cell where the lever acted
+the ladder was at its cap and the last increase gained nothing (2.1 measured that on HS99EXP and
+NET1); the guard is a safeguard against a premise that did not fail on this corpus, not a
+restriction of the gain.
+
+### 5.6 Does a restoration requested this way end in a later numerical_error?
+
+The review's concern: the entry rule (`max_restoration_entries`, and a later request is refused
+unless the main loop has accepted a step since the previous resume) makes a refused request exit
+kNumericalError, so an earlier request might use an entry the old path would not have needed.
+The old path requested restoration too, at the radius floor, under the same rule and from the same
+iterate state -- no step is accepted while the radius shrinks to the floor when the premise
+(guard, section 4) holds, so a second request after a resume is refused in both routes. A
+difference could arise only where the old path would have found an acceptable step at some smaller
+radius, which is exactly what the guard's premise excludes. Measured: the numerical_error set on
+TRAIN 547 is the same 31 cells before and after; none of the 57 ensemble movers or 79 class cells
+changes status to numerical_error (S365 sqp-qn is numerical_error in base and after, fewer
+majors). A trace of a lever-induced kNumericalError: none found, and the argument above says it
+cannot arise where the premise holds; where the premise is only evidenced (section 4's caveat) it
+is not excluded.
