@@ -130,6 +130,7 @@ inline SqpOptions sqp_all_perturbed() {
     o.qp.degeneracy_perturbation = true;
     o.qp.converged_refinement = true;
     o.qp.strict_row_certificate = true;
+    o.qp.feasibility_phase = true;
     o.qp.stationarity_witness_reading = true;
     o.qp_mode = QpMode::kIpqp;
     o.row_scaling = true;

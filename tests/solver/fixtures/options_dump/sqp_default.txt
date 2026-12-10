@@ -34,6 +34,7 @@ qp.degeneracy_exchange_band = false
 qp.degeneracy_perturbation = false
 qp.converged_refinement = false
 qp.strict_row_certificate = false
+qp.feasibility_phase = false
 qp.stationarity_witness_reading = false
 qp_mode = kWalk
 row_scaling = false

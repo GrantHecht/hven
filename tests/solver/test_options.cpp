@@ -817,6 +817,8 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
         << "converged_refinement";
     EXPECT_TRUE(moved([](QpOptions &o) { o.strict_row_certificate = true; }))
         << "strict_row_certificate";
+    EXPECT_TRUE(moved([](QpOptions &o) { o.feasibility_phase = true; }))
+        << "feasibility_phase";
     EXPECT_TRUE(moved([](QpOptions &o) { o.stationarity_witness_reading = true; }))
         << "stationarity_witness_reading";
 
