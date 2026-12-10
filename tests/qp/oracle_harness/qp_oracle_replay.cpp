@@ -260,6 +260,42 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
 #undef HVEN_QPH_PUT
 }
 
+// qp-terminal-cert: the walk's own terminal certificate reading at its kOptimal exit
+// (QpSolution::certificate; detail/qp/walk/terminal_certificate.h), as the walk took it, and the
+// terminal_cert_* counters. cert_read = 0 where no kOptimal exit was reached.
+void cert_reading(const QpSolution &s, ArmOut &o) {
+    const auto &c = s.certificate;
+    o.k.emplace_back("cert_read", c.read ? 1.0 : 0.0);
+    o.k.emplace_back("cert_holds", c.holds ? 1.0 : 0.0);
+    o.k.emplace_back("cert_reason", static_cast<double>(static_cast<int>(c.reason)));
+    o.k.emplace_back("cert_row", c.row);
+    o.k.emplace_back("cert_bound", c.bound);
+    o.k.emplace_back("cert_cap", c.cap);
+    o.k.emplace_back("cert_cap_resid", c.cap_residual);
+    o.k.emplace_back("cert_cap_floor", c.cap_floor);
+    o.k.emplace_back("cert_stat", c.stationarity);
+    o.k.emplace_back("cert_sign", c.sign);
+    o.k.emplace_back("cert_compl", c.complementarity);
+    o.k.emplace_back("cert_nonconvex", c.nonconvex ? 1.0 : 0.0);
+    o.k.emplace_back("cert_trusted", c.inertia_trusted ? 1.0 : 0.0);
+    o.k.emplace_back("cert_weak", static_cast<double>(c.weakly_active));
+    o.k.emplace_back("cert_repriced", static_cast<double>(c.repriced));
+    const hven::QpCounters &k = s.counters;
+#define HVEN_QPH_CERT(f) o.k.emplace_back(#f, static_cast<double>(k.f));
+    HVEN_QPH_CERT(terminal_cert_reads)
+    HVEN_QPH_CERT(terminal_cert_row_structural)
+    HVEN_QPH_CERT(terminal_cert_row_gray)
+    HVEN_QPH_CERT(terminal_cert_bound)
+    HVEN_QPH_CERT(terminal_cert_cap)
+    HVEN_QPH_CERT(terminal_cert_sign)
+    HVEN_QPH_CERT(terminal_cert_stationarity)
+    HVEN_QPH_CERT(terminal_cert_complementarity)
+    HVEN_QPH_CERT(terminal_cert_second_order)
+    HVEN_QPH_CERT(terminal_cert_weakly_active)
+    HVEN_QPH_CERT(terminal_cert_reprices)
+#undef HVEN_QPH_CERT
+}
+
 ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
@@ -275,6 +311,7 @@ ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts) {
     o.tr_active = s.tr_active;
     walk_counters(s.counters, o);
     gate_reading(d, opts, s, o);
+    cert_reading(s, o);
     return o;
 }
 

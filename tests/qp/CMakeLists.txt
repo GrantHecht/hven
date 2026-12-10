@@ -16,6 +16,8 @@ list(APPEND _hven_qp_sources
     test_dense_oracle.cpp
     test_eqp_refine_ab.cpp
     test_eqp_solve.cpp
+    test_exact_sum.cpp
+    test_farkas_unbounded.cpp
     test_ipqp_acceptance.cpp
     test_ipqp_certification.cpp
     test_ipqp_counters.cpp
@@ -28,6 +30,7 @@ list(APPEND _hven_qp_sources
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
     test_qp_row_contract.cpp
+    test_qp_terminal_certificate.cpp
     test_qp_types.cpp
     test_qp_warm_start.cpp
     test_terminal_certificate_gate.cpp

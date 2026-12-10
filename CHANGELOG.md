@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
+  option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and
+  terminal certificate sites) skipped any column whose aggregated coefficient `w_j = (A'y)_j` fell
+  inside its rounding bound and whose needed box side was unbounded, treating it as zero. A feasible
+  QP could then be declared infeasible: with `w_j` exactly `2^-53` on a free column the minimum of
+  `w'x` over the box is `-inf`, not `0`. Now an unbounded needed side is never excused by a rounding
+  bound; instead every column with an unbounded side (selected structurally, not by the rounded
+  magnitude, which can underflow) has `w_j` evaluated exactly (error-free products and a
+  nonoverlapping expansion, an exactness refusal there rejects; new internal `detail::ExactSum`, a strict-FP translation unit), so an exact
+  cancellation still certifies and a nonzero exact coefficient on an unbounded needed side refuses.
+  Consequence: a certificate whose `A'y` is only zero to rounding on a free column is no longer a
+  proof, and the verdict is `kNumericalError`; on a few hand-built infeasible QPs with free columns
+  whether the refined null direction lands on the exact cancellation differs between Release and
+  Debug builds. See `docs/notes/2026-12-farkas-unbounded.md`.
+- **QP walk: the terminal optimality certificate, as a READING** (stage A of
+  `docs/notes/2026-12-qp-terminal-certificate.md`; review finding B1). One pure function,
+  `detail::terminal_certificate` (`detail/qp/walk/terminal_certificate.h`), reads every would-be
+  `kOptimal` exit of the walk and of `refine_on_face` against the full KKT conditions of the
+  effective QP: every row and bound with no regularization allowance (10 `feasibility_tol`), the
+  caller's row-accuracy cap over all rows when one is passed, dual signs and stationarity on every
+  column over the data scale after the bound multipliers are re-priced at the exported x (10
+  `optimality_tol`), the complementarity gap (100 `feasibility_tol` of `max(1, |f|)`), and a trusted
+  inertia verdict for a nonconvex H. The verdict, the first failed condition
+  (`detail::QpCertificateRefusal`) and the residuals are recorded on `QpSolution::certificate`, in
+  eleven new `QpCounters` fields (`terminal_cert_*`, `docs/counters.md`) and, for a failed reading
+  only, as a `tcr=<reason>` token on the QP dump's result line (`docs/qp-dump-format.md`; absent
+  otherwise, so every other dump is byte-identical). **Nothing acts on it**: no status, iterate or
+  multiplier changes (harness and TRAIN identity in the note, section 8). Enforcement is stage B.
 - **QP walk: the retained-analysis list adapts from 8 up to 32 entries** (`detail::kRetainedAnalysesFloor`
   = 8, `detail::kRetainedAnalyses` = 32, `KktFactor::retained_capacity` / `evicted`). On the
   bound-elimination path a KKT matrix's sparsity pattern is set by the walk's FREE SET, so one

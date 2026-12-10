@@ -33,6 +33,20 @@ struct QpEngineTestAccess {
         return QpEngine::convex_overrules_wrong_inertia(qp, ws, x, lambda_e, lambda_i, counters,
                                                         opts, verdict);
     }
+    // The Farkas row-half verifier, read directly (the add-site's second reading and the terminal
+    // classification's candidate check).
+    static bool farkas_certifies(const QpEngine &eng, const QpProblem &qp, const Vec &x,
+                                 const QpOptions &opts, const Vec &y_e, const Vec &y_i_raw) {
+        Vec ai_norm1 = Vec::Zero(qp.mi());
+        Vec ae_norm1 = Vec::Zero(qp.me());
+        for (Index j = 0; j < qp.mi(); ++j) {
+            ai_norm1(j) = qp.Ai.row(j).cwiseAbs().sum();
+        }
+        for (Index j = 0; j < qp.me(); ++j) {
+            ae_norm1(j) = qp.Ae.row(j).cwiseAbs().sum();
+        }
+        return eng.farkas_certifies(qp, x, ai_norm1, ae_norm1, opts, y_e, y_i_raw);
+    }
     // PF-2d: the dependency test on one candidate, counted (the grey re-read lives here).
     static detail::DepTest candidate(const QpProblem &qp, const WorkingSet &ws,
                                      const detail::DepFactorView &view, bool is_ineq, Index idx,

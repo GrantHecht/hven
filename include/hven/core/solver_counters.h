@@ -843,6 +843,25 @@ struct QpCounters {
     /// opened the terminal polish as a row-triggered entry (whether or not the polish then
     /// adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.
     Index row_accuracy_polish_opens = 0;
+    /// qp-terminal-cert: THE TERMINAL CERTIFICATE READING (detail/qp/walk/terminal_certificate.h;
+    /// docs/notes/2026-12-qp-terminal-certificate.md). Taken at every would-be kOptimal exit of
+    /// the walk and of refine_on_face; a READING, nothing acts on it. `terminal_cert_reads` counts
+    /// the readings; each reason field counts readings that FAILED with that first reason (rows
+    /// past the structural margin, gray rows, bounds, the row-accuracy cap, signs, stationarity,
+    /// complementarity, an unverified second order); `terminal_cert_weakly_active` readings with
+    /// a weakly active working member; `terminal_cert_reprices` readings whose bound re-price
+    /// moved a pinned z past rounding. Not folded into SqpCounters.
+    Index terminal_cert_reads = 0;
+    Index terminal_cert_row_structural = 0;
+    Index terminal_cert_row_gray = 0;
+    Index terminal_cert_bound = 0;
+    Index terminal_cert_cap = 0;
+    Index terminal_cert_sign = 0;
+    Index terminal_cert_stationarity = 0;
+    Index terminal_cert_complementarity = 0;
+    Index terminal_cert_second_order = 0;
+    Index terminal_cert_weakly_active = 0;
+    Index terminal_cert_reprices = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.
