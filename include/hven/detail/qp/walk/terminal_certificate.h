@@ -12,9 +12,11 @@
  * Read at every would-be kOptimal exit of QpEngine::run() and of QpEngine::refine_on_face(), and
  * ENFORCED (stage B): no kOptimal is returned on a failed certificate. In run() a failure takes
  * the bounded repairs of QpEngine::enforce_terminal_certificate (an unregularized face re-solve,
- * the returns to the walk, one inertia re-read for second order) and otherwise ends
- * kNumericalError; refine_on_face returns false. The verdict and readings are recorded
- * (QpSolution::certificate, the QpCounters terminal_cert_* fields, the QP dump's `tcr` token).
+ * the returns to the walk, one inertia re-read for second order) and otherwise ends kInexact (the
+ * walk's own answer, multipliers kept: certificate_reason_is_inexact) or kNumericalError (a
+ * structural row, a bound, the cap); refine_on_face returns the same outcome (qp-cert-contract).
+ * The verdict and readings are recorded (QpSolution::certificate, the QpCounters terminal_cert_*
+ * fields, the QP dump's `tcr` token).
  *
  * WHAT IT READS, on the EFFECTIVE QP (trust region folded into the box), in the QP's own units:
  *
@@ -98,6 +100,18 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
 /// @return the number of columns reported at a bound.
 Index certified_bound_export(const QpProblem &qp, const Vec &x, Vec &z,
                              std::vector<BoundState> &bound_state);
+
+/// @brief qp-cert-contract: true iff a certificate that failed on @p r leaves a usable answer of
+///        the subproblem -- QpStatus::kInexact, multipliers kept: a gray row, a wrong sign,
+///        stationarity, complementarity, an unverified second order. A structural row, a bound
+///        and the row-accuracy cap are not (kNumericalError): their point is not an answer of the
+///        subproblem the caller posed.
+constexpr bool certificate_reason_is_inexact(QpCertificateRefusal r) noexcept {
+    return r == QpCertificateRefusal::kRowGray || r == QpCertificateRefusal::kSign ||
+           r == QpCertificateRefusal::kStationarity ||
+           r == QpCertificateRefusal::kComplementarity ||
+           r == QpCertificateRefusal::kSecondOrderUnverified;
+}
 
 /// @brief Folds one reading into the terminal_cert_* counters.
 void count_terminal_certificate(QpCounters &counters, const TerminalCertificate &cert) noexcept;

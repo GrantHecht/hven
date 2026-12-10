@@ -76,6 +76,11 @@ struct TerminalCertificate {
     /// The data scale max(1, ||g||inf, ||Hx||inf) that S and D are read over (and the negligible
     /// multiplier threshold tau_D x data_scale of the free-on-bound re-price).
     double data_scale = 1.0;
+    /// x'Hx at the point read (qp-cert-contract): the curvature of the QP along its own answer,
+    /// which for a step subproblem is the step. Read on every reading (one dot product: Hx is
+    /// already formed for S); the SQP driver's acceptance of an inexact answer whose second order
+    /// is unverified requires it >= 0 (detail::qp_inexact_verdict). NaN reads NaN.
+    double curvature = 0.0;
     /// Stage B's face re-solve at this exit, when one was taken (QpEngine::
     /// enforce_terminal_certificate): `resolve_reason` is the candidate's first failed condition
     /// (kNone: it held and was adopted), with its P/S/D/C readings; `resolve_tried` false when no

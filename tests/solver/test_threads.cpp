@@ -500,12 +500,12 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // appended the eight `restoration_second_order_*`; 145 since stat-guard appended
 // `stationarity_polishes` and `stationarity_polish_adoptions`; plus the nested `QpdCounters` since
 // M8 QPD, the nested `StationarityWitnessCounters` since M8 QPC-S and the nested
-// `TerminalCertCounters` since qp-cert-contract.)
+// `TerminalCertCounters` since qp-cert-contract; 156 since qp-cert-contract appended the eleven
+// `qp_inexact_*` after it.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
-    static_assert(sizeof(SqpCounters) == 145 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) +
-                                             sizeof(QpdCounters) +
-                                             sizeof(StationarityWitnessCounters) +
-                                             sizeof(hven::TerminalCertCounters),
+    static_assert(sizeof(SqpCounters) ==
+                      156 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
+                          sizeof(StationarityWitnessCounters) + sizeof(hven::TerminalCertCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     HVEN_EXPECT_SAME(a, b, major_iters);
@@ -649,6 +649,17 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_EXPECT_SAME(a, b, restoration_second_order_jacobian_evals);
     HVEN_EXPECT_SAME(a, b, stationarity_polishes);
     HVEN_EXPECT_SAME(a, b, stationarity_polish_adoptions);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_row_gray);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_stationarity);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_complementarity);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_second_order);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_main);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_soc);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_elastic);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_face);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_refused_sign);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_refused_reading);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_refused_curvature);
     expect_ssn_counters_identical(a.ssn, b.ssn);
     expect_ipqp_counters_identical(a.ipqp, b.ipqp);
     expect_qpd_counters_identical(a.qpd, b.qpd);
@@ -817,7 +828,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     const QpSolution face =
         face_of(off, {BoundState::kFree, BoundState::kFree}, std::vector<bool>{true});
     QpSolution refined;
-    ASSERT_TRUE(walk.refine_on_face(qp, face, QpSolveOverrides{}, refined));
+    ASSERT_EQ(walk.refine_on_face(qp, face, QpSolveOverrides{}, refined), QpStatus::kOptimal);
     EXPECT_EQ(refined.counters.factorizations, 1)
         << "PREMISE: the EQP-refine temporary was actually constructed on this path";
     EXPECT_EQ(walk.num_threads(), kAskedFor)

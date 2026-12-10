@@ -640,6 +640,8 @@ const char *spec_spelling(QpStatus v) {
         return "\"infeasible\"";
     case QpStatus::kNumericalError:
         return "\"numerical_error\"";
+    case QpStatus::kInexact:
+        return "\"inexact\"";
     }
     return kUnspelled;
 }
@@ -3239,7 +3241,9 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // QPC's two, the same route, by eight keys.
     // 139 -> 141 at stat-guard, `stationarity_polishes` and `stationarity_polish_adoptions`,
     // appended after the eight `restoration_second_order_*`, the same route, by two keys.
-    EXPECT_EQ(kSqpCountersFieldCount, 141u);
+    // 141 -> 152 at qp-cert-contract, the eleven `qp_inexact_*`, appended last among the direct
+    // fields, the same route, by eleven keys.
+    EXPECT_EQ(kSqpCountersFieldCount, 152u);
     EXPECT_EQ(::hven::detail::kAggregateArity<SsnCounters>, kSsnCountersFieldCount);
     EXPECT_EQ(::hven::detail::kAggregateArity<IpqpCounters>, kIpqpCountersFieldCount);
     EXPECT_EQ(kQpdCountersFieldCount, 14u);
@@ -3249,7 +3253,7 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     EXPECT_EQ(kWitnessCountersFieldCount, 26u);
     EXPECT_EQ(::hven::detail::kAggregateArity<TerminalCertCounters>,
               kTerminalCertCountersFieldCount);
-    EXPECT_EQ(kTerminalCertCountersFieldCount, 19u);
+    EXPECT_EQ(kTerminalCertCountersFieldCount, 20u);
     // PLUS FIVE: `ssn`, `ipqp`, `qpd`, (M8 QPC-S) `witness` and (qp-cert-contract)
     // `terminal_cert` are nested aggregates, one initializer each.
     EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 5);

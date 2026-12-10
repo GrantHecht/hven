@@ -107,8 +107,8 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
 | `QpdCounters` | `core/solver_counters.h:1597-1614` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
 | `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
-| `TerminalCertCounters` | `core/solver_counters.h` (after the witness table) | 19 | the terminal certificate totals, nested as `SqpCounters::terminal_cert`: `QpCounters`' `terminal_cert_*` fields summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s (qp-cert-contract) |
-| `SqpCounters` | `core/solver_counters.h:1795-2857` | 139 direct table entries (143 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
+| `TerminalCertCounters` | `core/solver_counters.h` (after the witness table) | 20 | the terminal certificate totals, nested as `SqpCounters::terminal_cert`: `QpCounters`' `terminal_cert_*` fields summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s (qp-cert-contract) |
+| `SqpCounters` | `core/solver_counters.h:1795-2857` | 152 direct table entries (156 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
 | `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
@@ -202,7 +202,9 @@ at the walk's exit takes bounded repairs (`QpEngine::enforce_terminal_certificat
 face re-solve (at most 2 per solve), a return to the walk (a gray row: under the row contract's own
 16-return budget; a sign or complementarity failure: the member it names is released, at most 2 per
 solve), one fresh inertia read for an unverified second order (one per solve); else `kNumericalError`
-with the reason on `QpSolution::certificate`. `terminal_cert_resolves` counts the face re-solves (one
+with the reason on `QpSolution::certificate` (since qp-cert-contract: `kInexact` for a gray row, a
+sign, stationarity, complementarity or an unverified second order, `kNumericalError` for a structural
+row, a bound or the cap; below). `terminal_cert_resolves` counts the face re-solves (one
 factorization each, charged here and NOT to `factorizations`, as `terminal_polish_solves` is) and
 `terminal_cert_resolve_adoptions` those whose candidate the certificate accepted;
 `terminal_cert_gray_returns` and `terminal_cert_releases` the returns; `terminal_cert_inertia_rereads`
@@ -214,9 +216,31 @@ routes on as before; every other reason, a gray row included, takes the plain `k
 path); `terminal_cert_bound_exports` the columns the working set left free, exactly on a bound with a
 non-negligible multiplier of the admissible sign, that a certified exit reports at that bound
 (`bound_state`, with that multiplier in `z`). `refine_on_face` counts `terminal_cert_refusals` and
-`terminal_cert_bound_exports` the same way (it takes no repair: a refused face returns false).
+`terminal_cert_bound_exports` the same way (it takes no repair).
 
-qp-cert-contract folds all nineteen into `SqpCounters::terminal_cert` (`TerminalCertCounters`, the
+qp-cert-contract appends `terminal_cert_inexact` (`Index`): exits returned `QpStatus::kInexact` -- the
+walk's (or `refine_on_face`'s) own answer, kept with its re-priced multipliers and exported as a
+certified answer would be (bound exports included), whose certificate still fails after the repairs on
+a gray row, a sign, stationarity, complementarity or an unverified second order. From then on
+`terminal_cert_refusals` counts only the `kNumericalError` exits (a structural row, a bound, the cap),
+the two are disjoint, and a `kInexact` exit on a sign no longer counts `certificate_sign_refusals`.
+
+**THE DRIVER'S DECISIONS ON `kInexact` ANSWERS** (qp-cert-contract; eleven direct `SqpCounters` fields,
+`detail/sqp/qp_inexact_acceptance.h`). Every consumer of a subproblem answer -- the main QP, its retry
+and the IPQP fallback's cold walk (site `main`), the SOC re-solve (`soc`), each elastic rung
+(`elastic`), each tier-3 `refine_on_face` answer (`face`); the restoration phase runs the same code and
+is folded -- decides a `kInexact` answer with one rule: accepted iff every first-order reading is within
+max(its certificate tolerance, 0.1 x the SQP's own tolerance: `feasibility_tol` for rows and bounds,
+`optimality_tol` for stationarity, signs and complementarity), the failing reason is not a wrong sign,
+and, when the answer's second order is unverified, its curvature x'Hx >= 0. An accepted answer is an
+ordinary step. `qp_inexact_accepted_row_gray`, `_stationarity`, `_complementarity`, `_second_order`
+count acceptances by reason and `qp_inexact_accepted_main`, `_soc`, `_elastic`, `_face` by site (the two
+partitions sum to the same total); `qp_inexact_refused_sign`, `_reading`, `_curvature` count refusals by
+verdict. A refused main, SOC or rung answer becomes a failed subproblem (`kNumericalError`, multipliers
+cleared: the failure step, the retry ladder, elastic, restoration); a refused face answer leaves the
+tier's own answer standing.
+
+qp-cert-contract folds all of them (nineteen, then twenty with `terminal_cert_inexact`) into `SqpCounters::terminal_cert` (`TerminalCertCounters`, the
 same names; `detail::accumulate_terminal_cert_counters`): the walk's readings at the five sites that
 fold `certificate_gate_refusals` (primary, retry, SOC, elastic rungs, restoration sub-solves), and
 `refine_on_face`'s at its four SQP call sites (the SSN tier-3 refinement and its hoisted R5 form, the

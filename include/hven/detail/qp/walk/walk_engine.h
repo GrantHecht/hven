@@ -2283,7 +2283,11 @@ enum class CertificateRefusal {
 // exported. kReturnGray: a gray row the repairs did not close; the walk takes the gray return.
 // kRelease: a sign or complementarity failure naming a member; the walk releases it and resumes.
 // kRefuse: kNumericalError, the reason on the certificate.
-enum class TerminalCertAction { kCertified, kReturnGray, kRelease, kRefuse };
+// kInexact (qp-cert-contract): the walk's own answer, its certificate still failing after the
+// repairs on a reason whose point is a usable subproblem answer (a gray row, a sign, stationarity,
+// complementarity, an unverified second order) -- exported QpStatus::kInexact with the re-priced
+// multipliers kept. kRefuse: a structural row, a bound or the row-accuracy cap (kNumericalError).
+enum class TerminalCertAction { kCertified, kReturnGray, kRelease, kInexact, kRefuse };
 struct TerminalCertBudget {
     Index resolves_left = kCertificateResolveBudget;
     Index releases_left = kCertificateReturnBudget;
@@ -2458,15 +2462,22 @@ class QpEngine {
     // Cost and state. `out.counters` reports only what this call paid (at most
     // one factorization). Nothing persistent is touched.
     //
-    // Returns true iff the refinement was ACCEPTED. `out` is written either way:
-    // on refusal it is `face` verbatim, with this call's own cost.
+    // THE OUTCOME (qp-cert-contract), the walk's own vocabulary: kOptimal -- the face's answer
+    // passed the terminal certificate; kInexact -- the face solved, its answer is finite, legal and
+    // stationary on the face, but the certificate fails on a gray row, a sign, stationarity or
+    // complementarity (`out` then carries that answer with its re-priced multipliers and the
+    // reading on `out.certificate`; the CALLER decides whether it is a usable step);
+    // kNumericalError
+    // -- no usable answer (a face this function cannot read or solve, an off-box or row-violating
+    // answer, a structural row, a bound or the row-accuracy cap). On kNumericalError `out` is
+    // `face` verbatim, with this call's own cost and reading.
     //
     // Public-API precondition: the trust-region gate assumes its window is
     // centred at `clamp(0, l, u)`, which holds today only because every seeding
     // site zeroes `seed.x` first. This function takes no centre parameter and
     // does NOT validate that assumption.
-    bool refine_on_face(const QpProblem &qp_in, const QpSolution &face,
-                        const QpSolveOverrides &overrides, QpSolution &out) const;
+    QpStatus refine_on_face(const QpProblem &qp_in, const QpSolution &face,
+                            const QpSolveOverrides &overrides, QpSolution &out) const;
 
     /// The SQP driver's stop flag for this engine's minor-loop poll (M8 AP-5 G4;
     /// detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears

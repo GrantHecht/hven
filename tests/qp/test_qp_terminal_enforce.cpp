@@ -3,8 +3,11 @@
 
 // test_qp_terminal_enforce.cpp -- THE TERMINAL CERTIFICATE ENFORCED (stage B; detail/qp/walk/
 // terminal_certificate.h, QpEngine::enforce_terminal_certificate;
-// docs/notes/2026-12-qp-terminal-certificate.md section 9). Each repair path (the unregularized
-// face re-solve recovers; each reason code refuses once the repairs are spent), the
+// docs/notes/2026-12-qp-terminal-certificate.md section 9), with the outcome vocabulary of
+// qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md section 4.1). Each repair
+// path (the unregularized face re-solve recovers; once the repairs are spent a gray row, a sign,
+// stationarity, complementarity or an unverified second order exits kInexact, and a structural
+// row, a bound or the cap refuses), the
 // return-to-walk budgets, the second-order re-read, rulings 4 and 5 (the exported multipliers are
 // the certificate's; no multiplier on a kFree column), one case per false-optimum mechanism, and
 // QpEngine::refine_on_face's enforcement.
@@ -120,8 +123,9 @@ TEST(QpTerminalEnforce, FaceResolveRecoversAGrayRow) {
     EXPECT_EQ(f.counters.factorizations, 0); // charged to terminal_cert_resolves only
 }
 
-// Gray with the re-solves spent: a return when the walk allows one, else a refusal.
-TEST(QpTerminalEnforce, GrayRowReturnsOrRefusesOnceTheResolvesAreSpent) {
+// Gray with the re-solves spent: a return when the walk allows one, else the walk's own answer,
+// kInexact (qp-cert-contract; stage B refused it).
+TEST(QpTerminalEnforce, GrayRowReturnsOrExitsInexactOnceTheResolvesAreSpent) {
     const QpProblem qp = convex_qp();
     const WorkingSet ws(2, 1);
     const double d = 7.7e-6;
@@ -134,7 +138,7 @@ TEST(QpTerminalEnforce, GrayRowReturnsOrRefusesOnceTheResolvesAreSpent) {
         Vec z = v({0.0, 0.0});
         const Vec x_in = x;
         const auto o = f.run(qp, ws, x, le, li, z, true, allowed);
-        EXPECT_EQ(o.action, allowed ? A::kReturnGray : A::kRefuse);
+        EXPECT_EQ(o.action, allowed ? A::kReturnGray : A::kInexact);
         EXPECT_EQ(o.cert.reason, R::kRowGray);
         EXPECT_EQ(x, x_in); // nothing adopted
         EXPECT_EQ(f.counters.terminal_cert_resolves, 0);
@@ -143,8 +147,8 @@ TEST(QpTerminalEnforce, GrayRowReturnsOrRefusesOnceTheResolvesAreSpent) {
 
 // MECHANISM 1 (CRESC50): the zero-motion shortcut on a strongly curved face. The exported x is
 // not stationary; the face re-solve reaches the face's exact minimizer, which holds. With the
-// re-solves spent the exit refuses kStationarity -- S names no member, so no return.
-TEST(QpTerminalEnforce, ZeroMotionStationarityIsResolvedOrRefused) {
+// re-solves spent the exit is kInexact on kStationarity -- S names no member, so no return.
+TEST(QpTerminalEnforce, ZeroMotionStationarityIsResolvedOrInexact) {
     Eigen::MatrixXd H(1, 1);
     H << 1e4;
     const QpProblem qp =
@@ -166,14 +170,14 @@ TEST(QpTerminalEnforce, ZeroMotionStationarityIsResolvedOrRefused) {
         Vec le(0), li(0);
         Vec z = v({0.0});
         const auto o = f.run(qp, ws, x, le, li, z, true, true, true);
-        EXPECT_EQ(o.action, A::kRefuse);
+        EXPECT_EQ(o.action, A::kInexact);
         EXPECT_EQ(o.cert.reason, R::kStationarity);
     }
 }
 
 // A SIGN failure the face re-solve cannot repair (the same face gives the same multiplier):
 // released when allowed (the member named, its wrong-signed magnitude carried), at most
-// kCertificateReturnBudget times per solve, then refused.
+// kCertificateReturnBudget times per solve, then kInexact (the driver never takes it: sign).
 TEST(QpTerminalEnforce, WrongSignReleasesTheMemberWithinItsBudget) {
     const QpProblem qp = one_row_qp(1.0); // lambda = -1.5
     WorkingSet ws(1, 1);
@@ -192,19 +196,19 @@ TEST(QpTerminalEnforce, WrongSignReleasesTheMemberWithinItsBudget) {
             EXPECT_EQ(o.release_idx, 0);
             EXPECT_NEAR(o.release_violation, 1.5, 1e-12);
         } else {
-            EXPECT_EQ(o.action, A::kRefuse);
+            EXPECT_EQ(o.action, A::kInexact);
         }
     }
     EXPECT_EQ(f.budget.releases_left, 0);
     EXPECT_EQ(f.budget.resolves_left, 0); // both re-solves spent and refused by the certificate
     EXPECT_EQ(f.counters.terminal_cert_resolve_adoptions, 0);
-    // The walk not allowing a return (its minor cap): refused at once.
+    // The walk not allowing a return (its minor cap): kInexact at once.
     Fixture g;
     Vec x = v({0.5});
     Vec le(0);
     Vec li = v({-1.5});
     Vec z = v({0.0});
-    EXPECT_EQ(g.run(qp, ws, x, le, li, z, true, false, false).action, A::kRefuse);
+    EXPECT_EQ(g.run(qp, ws, x, le, li, z, true, false, false).action, A::kInexact);
 }
 
 // MECHANISM 3 (HS84): a working inequality priced while the point sits inside it. The face
@@ -245,8 +249,9 @@ TEST(QpTerminalEnforce, PricedSlackRowIsResolvedOrReleased) {
 }
 
 // MECHANISM 4 (HS88/HS92, STEENBRB): a first-order exact point on an untrusted verdict gets ONE
-// fresh inertia read of the terminal face. A saddle reads kWrong and is refused; a local
-// minimizer (x0 pinned, the reduced face convex) reads kOk and is certified. One per solve.
+// fresh inertia read of the terminal face. A saddle reads kWrong and exits kInexact
+// (second_order_unverified, its curvature along the answer recorded); a local minimizer (x0
+// pinned, the reduced face convex) reads kOk and is certified. One per solve.
 TEST(QpTerminalEnforce, SecondOrderGetsOneInertiaReread) {
     Eigen::MatrixXd H(2, 2);
     H << -1.0, 0.0, 0.0, 1.0;
@@ -258,8 +263,9 @@ TEST(QpTerminalEnforce, SecondOrderGetsOneInertiaReread) {
         Vec le(0), li(0);
         Vec z = v({0.0, 0.0});
         const auto o = f.run(saddle, WorkingSet(2, 0), x, le, li, z, /*trusted=*/false, true, true);
-        EXPECT_EQ(o.action, A::kRefuse);
+        EXPECT_EQ(o.action, A::kInexact);
         EXPECT_EQ(o.cert.reason, R::kSecondOrderUnverified);
+        EXPECT_EQ(o.cert.curvature, 0.0); // x = 0
         EXPECT_EQ(f.counters.terminal_cert_inertia_rereads, 1);
         EXPECT_EQ(f.counters.terminal_cert_inertia_reread_flips, 0);
         EXPECT_EQ(f.counters.terminal_cert_resolves, 0); // nothing else is taken
@@ -282,13 +288,15 @@ TEST(QpTerminalEnforce, SecondOrderGetsOneInertiaReread) {
         // A second untrusted exit in the same solve: the re-read is spent.
         Vec x2 = v({-1.0, 0.0});
         Vec z2 = v({1.1, 0.0});
-        EXPECT_EQ(f.run(qp, ws, x2, le, li, z2, false).action, A::kRefuse);
+        EXPECT_EQ(f.run(qp, ws, x2, le, li, z2, false).action, A::kInexact);
         EXPECT_EQ(f.counters.terminal_cert_inertia_rereads, 1);
     }
 }
 
-// Every other reason code, refused once the re-solves are spent (no return names them).
-TEST(QpTerminalEnforce, EachRemainingReasonRefusesWhenTheRepairsAreSpent) {
+// The three reasons whose point is not an answer of the subproblem -- a structural row, a bound,
+// the row-accuracy cap -- refuse once the re-solves are spent (kNumericalError; no return names
+// them). They are never kInexact.
+TEST(QpTerminalEnforce, StructuralReasonsRefuseWhenTheRepairsAreSpent) {
     const QpProblem qp = convex_qp();
     const WorkingSet ws(2, 1);
     const auto refuse = [&](Vec x, Vec le, Vec li, Vec z, double cap) {
@@ -395,9 +403,11 @@ TEST(QpTerminalEnforce, WalkKOptimalAlwaysHoldsTheCertificate) {
     }
 }
 
-// refine_on_face: its answer is returned as an optimal one only if it holds the certificate. A
-// face whose exact solve prices its working row with the wrong sign (the face's own gates read
-// no sign) is refused, the reason recorded; a correct face is returned with the certificate's z.
+// refine_on_face: its answer is returned kOptimal only if it holds the certificate. A face whose
+// exact solve prices its working row with the wrong sign (the face's own gates read no sign) is
+// returned kInexact (qp-cert-contract; stage B returned false): the face's answer with its
+// multipliers and the reading attached, counted terminal_cert_inexact, not a refusal. A correct
+// face is returned kOptimal with the certificate's z.
 TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
     const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever);
     QpSolution face;
@@ -411,17 +421,25 @@ TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
     face.tr_active = {false};
     {
         QpSolution out;
-        EXPECT_FALSE(engine.refine_on_face(one_row_qp(1.0), face, QpSolveOverrides{}, out));
+        EXPECT_EQ(engine.refine_on_face(one_row_qp(1.0), face, QpSolveOverrides{}, out),
+                  QpStatus::kInexact);
+        EXPECT_EQ(out.status, QpStatus::kInexact);
         EXPECT_TRUE(out.certificate.read);
+        EXPECT_FALSE(out.certificate.holds);
         EXPECT_EQ(out.certificate.reason, R::kSign);
-        EXPECT_EQ(out.counters.terminal_cert_refusals, 1);
+        EXPECT_NEAR(out.x(0), 0.5, 1e-14);
+        EXPECT_NEAR(out.lambda_i(0), -1.5, 1e-12); // kept, wrong-signed
+        EXPECT_EQ(out.counters.terminal_cert_refusals, 0);
+        EXPECT_EQ(out.counters.terminal_cert_inexact, 1);
     }
     {
         QpSolution out;
-        ASSERT_TRUE(engine.refine_on_face(one_row_qp(-1.0), face, QpSolveOverrides{}, out));
+        ASSERT_EQ(engine.refine_on_face(one_row_qp(-1.0), face, QpSolveOverrides{}, out),
+                  QpStatus::kOptimal);
         EXPECT_TRUE(out.certificate.holds);
         EXPECT_NEAR(out.x(0), 0.5, 1e-14);
         EXPECT_NEAR(out.lambda_i(0), 0.5, 1e-12);
         EXPECT_EQ(out.counters.terminal_cert_refusals, 0);
+        EXPECT_EQ(out.counters.terminal_cert_inexact, 0);
     }
 }

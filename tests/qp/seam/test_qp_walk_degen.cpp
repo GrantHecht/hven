@@ -289,7 +289,13 @@ TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
     }
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(src.status, QpStatus::kNumericalError) << route(src);
-    EXPECT_EQ(on.status, QpStatus::kOptimal) << route(on);
+    // DECLARED RE-PIN OF A WRONG ANSWER, qp-cert-contract (docs/notes/2026-12-qp-certificate-
+    // driver-contract.md section 3.4; CHANGELOG): this pin held kOptimal on a point whose working
+    // row is off by 5.8e-7 relative (58x tau_P) -- the stage-A note's LEWISPOL false optimum,
+    // which the terminal certificate's repairs do not remove. It is never kOptimal: the walk's
+    // own answer comes back kInexact (row_gray), the reading attached, for the caller to judge.
+    EXPECT_EQ(on.status, QpStatus::kInexact) << route(on);
+    EXPECT_EQ(on.certificate.reason, detail::QpCertificateRefusal::kRowGray) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.LEWISPOL", route(on));
 #endif

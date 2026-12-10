@@ -70,9 +70,9 @@ class QnLiftBridge {
                      const QpSolveOverrides &o);
     QpSolution solve(const QpEngine &engine, const QpProblem &qp, const QpSolution &seed,
                      const QpSolveOverrides &o, const std::shared_ptr<const HotState> &hot);
-    /// Tier 3 on an externally identified face (QpEngine::refine_on_face).
-    bool refine_on_face(const QpEngine &engine, const QpProblem &qp, const QpSolution &face,
-                        const QpSolveOverrides &o, QpSolution &out);
+    /// Tier 3 on an externally identified face (QpEngine::refine_on_face); its outcome.
+    QpStatus refine_on_face(const QpEngine &engine, const QpProblem &qp, const QpSolution &face,
+                            const QpSolveOverrides &o, QpSolution &out);
     /// The SSN tier. `out` is un-lifted in place.
     void solve(SsnEngine &engine, const QpProblem &qp, const SsnStart &start,
                const SsnOptions &sopts, const QpSolveOverrides &o, SsnResult *out);

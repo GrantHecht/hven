@@ -50,6 +50,7 @@
 #include <hven/detail/sqp/equality_basis_testing.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/detail/sqp/ladder_testing.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/warmstart/crossover.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/detail/warmstart/sqp_warm_state.h>
@@ -1213,6 +1214,7 @@ bool detail::qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, 
     switch (qs.status) {
     case QpStatus::kNumericalError:
     case QpStatus::kIterationLimit:
+    case QpStatus::kInexact: // resolved before any consumer reads it; a failure if not
         break;
     case QpStatus::kOptimal:
     case QpStatus::kInfeasible:
@@ -1515,8 +1517,7 @@ void detail::accumulate_witness_counters(StationarityWitnessCounters &total,
 #undef HVEN_WITNESS_SUM
 }
 
-void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total,
-                                               const QpCounters &one) {
+void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total, const QpCounters &one) {
 #define HVEN_TERMINAL_CERT_SUM(f, absent) total.f += one.f;
     HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
 #undef HVEN_TERMINAL_CERT_SUM
@@ -2010,6 +2011,12 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         qs_e = tier != nullptr ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung, qn)
                : qn != nullptr ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
                                : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
+        // qp-cert-contract: a rung's inexact answer is decided by the driver's one rule; refused,
+        // it ends the ladder as a non-optimal rung does.
+        detail::resolve_qp_inexact(qs_e,
+                                   detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol,
+                                                             opts.common.optimality_tol),
+                                   detail::QpInexactSite::kElastic, out);
         out.qp_minor_iters += qs_e.counters.minor_iters;
         out.factorizations += qs_e.counters.factorizations;
         ladder_minor_total += qs_e.counters.minor_iters;
@@ -2245,6 +2252,10 @@ QpSolution detail::certified_feasibility_fallback(
         }
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        detail::resolve_qp_inexact(cold,
+                                   detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol,
+                                                             opts.common.optimality_tol),
+                                   detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
                           QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
         return cold;
@@ -2302,6 +2313,10 @@ QpSolution detail::certified_feasibility_fallback(
         }
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        detail::resolve_qp_inexact(cold,
+                                   detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol,
+                                                             opts.common.optimality_tol),
+                                   detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
                           QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
         return cold;
@@ -6062,11 +6077,13 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     if (sres.certification_deferred) {
         if (ssn_exit_is_a_usable_step(sres, sopts.fb_tol)) {
             const QpSolution r5_face = ssn_result_to_qp_solution(sres);
+            // qp-cert-contract: an inexact face answer is taken iff the driver's rule accepts it.
             // trace: qp.mode silent -- the tier-3 face EQP on a face the SSN
             // already produced, not a kernel the dispatch chooses between.
-            r5_took = qn != nullptr
-                          ? qn->refine_on_face(*engine_, qp, r5_face, ssn_overrides, r5_refined)
-                          : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined);
+            r5_took = detail::face_refinement_taken(
+                qn != nullptr ? qn->refine_on_face(*engine_, qp, r5_face, ssn_overrides, r5_refined)
+                              : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined),
+                r5_refined, inexact_bounds(), out.counters);
             r5_have = true;
             if (r5_took) {
                 // GOULD'S LEMMA, SPENT. The face EQP's own KKT
@@ -6167,8 +6184,10 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         } else {
             // trace: qp.mode silent -- the tier-3 face EQP on the certifying
             // SSN exit's face; excluded by kind (QpModeTraceEvent).
-            took = qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                                 : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+            took = detail::face_refinement_taken(
+                qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
+                              : engine_->refine_on_face(qp, qs, ssn_overrides, refined),
+                refined, inexact_bounds(), out.counters);
         }
         const Index refine_facts = refined.counters.factorizations;
         const Index refine_steps = refined.counters.eqp_refine_steps;
@@ -6524,9 +6543,10 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         QpSolution refined;
         // trace: qp.mode silent -- the tier-3 face EQP on the IPQP tier's own
         // face; excluded by kind, and it reports no minor count for `iters`.
-        const bool took = qn != nullptr
-                              ? qn->refine_on_face(*engine_, qp, face, ipqp_overrides, refined)
-                              : engine_->refine_on_face(qp, face, ipqp_overrides, refined);
+        const bool took = detail::face_refinement_taken(
+            qn != nullptr ? qn->refine_on_face(*engine_, qp, face, ipqp_overrides, refined)
+                          : engine_->refine_on_face(qp, face, ipqp_overrides, refined),
+            refined, inexact_bounds(), out.counters);
         const Index refine_facts = refined.counters.factorizations;
         const Index refine_steps = refined.counters.eqp_refine_steps;
         // The same read, for the E4 group this call can also have spent
@@ -6704,6 +6724,10 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
          : have_seed   ? eng.solve(qp, seed, overrides)
          : use_crash   ? eng.solve(qp, crash_seed, overrides)
                        : eng.solve(qp, overrides);
+    // qp-cert-contract: an inexact answer is decided HERE, before any consumer reads the status
+    // (qp_inexact_acceptance.h): accepted, it is the major's ordinary step; refused, it is the
+    // failed subproblem it was before the contract.
+    detail::resolve_qp_inexact(qs, inexact_bounds(), detail::QpInexactSite::kMain, st.out.counters);
     // THE WALK'S OWN LINE, at the invocation and not at the `kWalk`
     // dispatch arm: this is where the kernel has actually run, so the
     // status and the minor count are the ones it produced.
@@ -7348,6 +7372,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.eqp_row_drift_refusals += phase.counters.eqp_row_drift_refusals;
         st.out.counters.converged_refinement_arms += phase.counters.converged_refinement_arms;
         st.out.counters.certificate_gate_refusals += phase.counters.certificate_gate_refusals;
+        detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
         detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
         detail::accumulate_witness_counters(st.out.counters.witness, phase.counters.witness);
         detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert,
@@ -10111,6 +10136,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         QpSolution retried = st.qn_bridge
                                  ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
                                  : retry_engine.solve(st.qp, retry_seed, overrides);
+        // qp-cert-contract: the retry is the major's subproblem too.
+        detail::resolve_qp_inexact(retried, inexact_bounds(), detail::QpInexactSite::kMain,
+                                   st.out.counters);
         // THE RETRY ANNOUNCES ITSELF, like every other kernel invocation in
         // this driver (M6 W4 T5's contract, held in place by the source scan in
         // tests/sqp/test_qp_mode_sites.cpp). Its own site, on `kSocResolve`'s
@@ -10420,6 +10448,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             ++st.out.counters.qp_maxiter_exits;
             return "iteration_limit";
         case QpStatus::kNumericalError:
+        case QpStatus::kInexact: // resolved at the solve site; a failure if not
             ++st.out.counters.qp_numerical_exits;
             return "numerical_error";
         case QpStatus::kOptimal:
@@ -10968,10 +10997,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // penalty was high enough -- a finite-penalty elastic step trades objective against
     // violation -- so the trigger reads, from the ladder itself, that the weight is exhausted
     // (ElasticLadderReport::weight_exhausted: the cap kElasticRhoMax reached with the last
-    // increase leaving the bound flat within kElasticWeightGainRel). That is evidence for "this step is
-    // the minimizer", not a proof: the l1 penalty is exact only beyond a threshold the ladder
-    // does not compute, and a step pinned by the radius against a steep objective is flat in the
-    // weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no separate
+    // increase leaving the bound flat within kElasticWeightGainRel). That is evidence for "this
+    // step is the minimizer", not a proof: the l1 penalty is exact only beyond a threshold the
+    // ladder does not compute, and a step pinned by the radius against a steep objective is flat in
+    // the weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no separate
     // feasibility solve is made (it would cost a QP per refusal). BECAUSE it is only evidence,
     // the trigger is an accelerator that may never produce an outcome the shrink route would
     // not: it fires only where the restoration ENTRY RULE would admit the request right now
@@ -11057,6 +11086,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                             ? st.qn_bridge->solve(*engine_, soc_qp, seed_soc, soc_overrides)
                             : engine_->solve(soc_qp, seed_soc, soc_overrides);
         }
+        // qp-cert-contract: an accepted inexact correction is an ordinary one.
+        detail::resolve_qp_inexact(mj.qs_soc, inexact_bounds(), detail::QpInexactSite::kSoc,
+                                   st.out.counters);
         release_step_limit_pins(mj.qs_soc, st.step_limit_sides);
         // ONE LINE FOR THE CORRECTION'S OWN WALK (M6 W4 T5), at `site`
         // `soc_resolve`: it runs INSIDE a major whose dispatch line is
@@ -11876,6 +11908,7 @@ SolveStatus SqpSolverImpl::map_status(QpStatus qp_status) {
     case QpStatus::kOptimal:
     case QpStatus::kIterationLimit:
     case QpStatus::kNumericalError:
+    case QpStatus::kInexact:
         break;
     }
     return SolveStatus::kNumericalError;
@@ -12170,8 +12203,10 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     QpSolution refined;
     // trace: qp.mode silent -- the tier-3 face EQP on the warm grade's face; excluded
     // by kind (QpModeTraceEvent), on the same terms as the kSsn arm's own.
-    const bool took = qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                                    : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+    const bool took = detail::face_refinement_taken(
+        qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
+                      : engine_->refine_on_face(qp, qs, ssn_overrides, refined),
+        refined, inexact_bounds(), counters);
     const Index refine_facts = refined.counters.factorizations;
     const Index refine_steps = refined.counters.eqp_refine_steps;
     // The same read, for the E4 group this call can also have spent

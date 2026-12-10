@@ -41,6 +41,7 @@
 #include <hven/detail/sqp/globalization/soc.h>
 #include <hven/detail/sqp/globalization/trust_region.h>
 #include <hven/detail/sqp/nlp_eval.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 #include <hven/detail/sqp/quasi_newton/qn_models.h>
 #include <hven/detail/sqp/sqp_major_row.h>
@@ -2062,6 +2063,13 @@ class SqpSolverImpl {
     // kInfeasible (the elastic tier consumes that status upstream), which is why
     // the kInfeasible arm is kept only to keep the mapping total.
     static SolveStatus map_status(QpStatus qp_status);
+
+    /// qp-cert-contract: this driver's bounds for an inexact QP answer (qp_inexact_acceptance.h),
+    /// from its QP engine's options and its own tolerances.
+    detail::QpInexactBounds inexact_bounds() const noexcept {
+        return detail::qp_inexact_bounds(opts_.qp, opts_.common.feasibility_tol,
+                                         opts_.common.optimality_tol);
+    }
 
     // The two halves of the shrink rule, kept as one pair so the floor test and
     // the shrink itself can never disagree about what the next radius is. A +inf

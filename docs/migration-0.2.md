@@ -1095,3 +1095,22 @@ rebuild. Aggregate initializers of `SqpCounters` take four nested aggregates now
 
 Rebuild: `SqpCounters` changes size (+152 bytes, `terminal_cert` declared last); code built against the old
 headers needs a rebuild. Aggregate initializers of `SqpCounters` take five nested aggregates now.
+
+## qp-cert-contract (b) -- `QpStatus::kInexact` and the driver's acceptance rule
+
+- New `QpStatus::kInexact` (value 4): the QP solver stopped at its own answer -- finite, in the box,
+  stationary on its final face, multipliers kept -- but the terminal certificate still fails after the
+  bounded repairs. The reason and readings are on `QpSolution::certificate` (a `detail` type; public
+  naming is a later API round). `kOptimal` is never returned on a point that fails the certificate;
+  `kNumericalError` keeps "no usable answer" and the structural row / bound / row-accuracy-cap
+  refusals. A `switch` over `QpStatus` needs the new case; the trace spells it `inexact`.
+- `QpEngine::refine_on_face` (detail) returns the `QpStatus` outcome (`kOptimal`, `kInexact`,
+  `kNumericalError`) instead of `bool`.
+- `detail::TerminalCertificate` gains `curvature` (x'Hx at the point read).
+- New counters: `QpCounters::terminal_cert_inexact` (and `TerminalCertCounters::terminal_cert_inexact`,
+  the trace's `terminal_cert` object, now 20 keys), and eleven direct `SqpCounters` fields
+  `qp_inexact_accepted_{row_gray,stationarity,complementarity,second_order,main,soc,elastic,face}` and
+  `qp_inexact_refused_{sign,reading,curvature}`, appended last among the direct fields (trace keys after
+  `stationarity_polish_adoptions`). `terminal_cert_refusals` now counts only `kNumericalError` exits.
+
+Rebuild: `QpCounters` and `SqpCounters` change size (`SqpCounters` 2120 -> 2216 bytes).

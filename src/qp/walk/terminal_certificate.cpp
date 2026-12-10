@@ -66,6 +66,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
 
     // --- The stationarity terms, per column -------------------------------------------------
     const Vec hx = qp.H.selfadjointView<Eigen::Upper>() * x;
+    out.curvature = x.dot(hx);
     Vec atl = Vec::Zero(n);
     // m: the sum of the term magnitudes (|z| added after the re-price); c: the term count.
     const SpMatRM h_abs = qp.H.cwiseAbs();

@@ -26,17 +26,30 @@
   ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
   `docs/notes/2026-12-restoration-speed.md`.
 
-- **QP walk: the terminal certificate ENFORCED -- work in progress, not ready to land** (stage B of
-  `docs/notes/2026-12-qp-terminal-certificate.md`, section 9). Every `kOptimal` of the walk and of
-  `refine_on_face` must pass the certificate; a failure takes bounded repairs (an unregularized face
-  re-solve, at most 2 per solve; a return to the walk for a gray row, or a release of the member a sign
-  or complementarity failure names, at most 2; one fresh inertia read for an unverified second order)
-  and otherwise ends `kNumericalError` with the reason on `QpSolution::certificate`. A certified exit
-  exports the re-priced bound multipliers, and a free column on a bound with a non-negligible
-  multiplier is reported at that bound. Eight new `QpCounters` fields (`terminal_cert_resolves`, ...,
-  `docs/counters.md`). Measured on the QP harness: zero false optima and zero false infeasible on all
-  three corpora and both arms, but only 10 of 28 / 9 of 24 correct optima the reading refused are
-  recovered (pre-registered target 20 / 17), so the round stopped before the NLP sweep and the PR.
+- **QP walk: the terminal certificate ENFORCED, with a `kInexact` outcome and one SQP acceptance rule**
+  (qp-terminal-cert stage B, `docs/notes/2026-12-qp-terminal-certificate.md` section 9, and the contract
+  of `docs/notes/2026-12-qp-certificate-driver-contract.md`). Every `kOptimal` of the walk and of
+  `refine_on_face` passes the terminal certificate; a failure takes bounded repairs (an unregularized face
+  re-solve, at most 2 per solve; a return to the walk for a gray row, or a release of the member a sign or
+  complementarity failure names, at most 2; one fresh inertia read for an unverified second order). What
+  survives the repairs ends **`QpStatus::kInexact`** (new) when the walk stopped at its own answer -- a gray
+  row, a sign, stationarity, complementarity, an unverified second order: multipliers kept, the reason and
+  readings on `QpSolution::certificate` -- and `kNumericalError` for a structural row, a bound or the
+  row-accuracy cap. `kOptimal` is never returned on a point that fails the certificate; `refine_on_face`
+  returns the same outcome (`QpStatus`) instead of `bool`. The SQP driver decides every `kInexact` answer
+  (main QP, retry, IPQP fallback walk, SOC, elastic rung, face refinement; restoration alike) with one
+  rule (`detail::qp_inexact_verdict`): accepted as an ordinary step iff every first-order reading is within
+  max(its certificate tolerance, 0.1 x the SQP's own tolerance), never on a wrong sign, and with x'Hx >= 0
+  when the second order is unverified; otherwise the failed-subproblem route of before. New counters:
+  `QpCounters::terminal_cert_inexact`, the nested `SqpCounters::terminal_cert` (every certificate reading,
+  `refine_on_face`'s included, which no SQP counter carried before), and the eleven `qp_inexact_*`.
+  **Declared re-pins** (design note section 3.4): eight QP pins that held a valid but uncertifiable point
+  as `kOptimal` now read `kInexact`; two pins that held WRONG answers are corrected --
+  `QpWalkDegen.TheStrictRowCertificateRefusesLewispolsFalseOptimum` (a 58x gray row pinned `kOptimal`, now
+  `kInexact`) and `B1Gate.TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers` (its
+  `kIterationLimit` was the consequence of a QP false optimum; the solve now converges to the unique KKT
+  point); six values a repair made correct are re-derived; the Debug dense-arm premise of
+  `SqpSolverAdaptiveMu` is "no decade drop" on both builds.
 
 - **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
   option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and

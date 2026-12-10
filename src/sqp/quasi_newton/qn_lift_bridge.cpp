@@ -252,9 +252,9 @@ QpSolution QnLiftBridge::solve(const QpEngine &engine, const QpProblem &qp, cons
     return out;
 }
 
-bool QnLiftBridge::refine_on_face(const QpEngine &engine, const QpProblem &qp,
-                                  const QpSolution &face, const QpSolveOverrides &o,
-                                  QpSolution &out) {
+QpStatus QnLiftBridge::refine_on_face(const QpEngine &engine, const QpProblem &qp,
+                                      const QpSolution &face, const QpSolveOverrides &o,
+                                      QpSolution &out) {
     const MixedLift *L = nullptr;
     const QpProblem &lp = lifted(qp, &L);
     QpSolution lface = lift_walk_seed(*L, face);
@@ -262,10 +262,10 @@ bool QnLiftBridge::refine_on_face(const QpEngine &engine, const QpProblem &qp,
         lface.x = lift_point(*L, qn_->mixed_lift(), n_struct_, face.x);
     }
     QpSolution lout;
-    const bool took = engine.refine_on_face(lp, lface, o, lout);
+    const QpStatus outcome = engine.refine_on_face(lp, lface, o, lout);
     out = unlift_walk(*L, std::move(lout));
     tally_.kwrong_seen += walk_read_wrong_inertia(out.counters) ? 1 : 0;
-    return took;
+    return outcome;
 }
 
 void QnLiftBridge::solve(SsnEngine &engine, const QpProblem &qp, const SsnStart &start,

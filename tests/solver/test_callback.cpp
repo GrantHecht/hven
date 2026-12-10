@@ -2869,7 +2869,18 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(restoration_second_order_factorizations)                                                     \
     X(restoration_second_order_jacobian_evals)                                                     \
     X(stationarity_polishes)                                                                       \
-    X(stationarity_polish_adoptions)
+    X(stationarity_polish_adoptions)                                                               \
+    X(qp_inexact_accepted_row_gray)                                                                \
+    X(qp_inexact_accepted_stationarity)                                                            \
+    X(qp_inexact_accepted_complementarity)                                                         \
+    X(qp_inexact_accepted_second_order)                                                            \
+    X(qp_inexact_accepted_main)                                                                    \
+    X(qp_inexact_accepted_soc)                                                                     \
+    X(qp_inexact_accepted_elastic)                                                                 \
+    X(qp_inexact_accepted_face)                                                                    \
+    X(qp_inexact_refused_sign)                                                                     \
+    X(qp_inexact_refused_reading)                                                                  \
+    X(qp_inexact_refused_curvature)
 
 // The 18 fields of SsnCounters and the 42 of IpqpCounters (39 until M7 W2 A2), the two nested
 // groups SqpCounters carries.
@@ -2985,8 +2996,10 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // fourteen `Index`); 1744 -> 1952 at M8 QPC-S (the nested
     // `StationarityWitnessCounters witness`, 26 `Index`, declared after `qpd`); 1952 -> 1968 at
     // stat-guard (`stationarity_polishes`, `stationarity_polish_adoptions`); 1968 -> 2120 at
-    // qp-cert-contract (the nested `TerminalCertCounters terminal_cert`, 19 `Index`, declared last).
-    static_assert(sizeof(hven::SqpCounters) == 2120,
+    // qp-cert-contract (the nested `TerminalCertCounters terminal_cert`, 19 `Index`, declared
+    // last); 2120 -> 2216 at qp-cert-contract's contract (`terminal_cert_inexact` in the nested
+    // group and the eleven direct `qp_inexact_*` declared after it).
+    static_assert(sizeof(hven::SqpCounters) == 2216,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");
@@ -2998,7 +3011,7 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
                   "QpdCounters moved -- HVEN_QPD_COUNTERS_FIELDS is the mask");
     static_assert(sizeof(hven::StationarityWitnessCounters) == 208,
                   "StationarityWitnessCounters moved -- HVEN_WITNESS_COUNTERS_FIELDS is the mask");
-    static_assert(sizeof(hven::TerminalCertCounters) == 152,
+    static_assert(sizeof(hven::TerminalCertCounters) == 160,
                   "TerminalCertCounters moved -- HVEN_TERMINAL_CERT_COUNTERS_FIELDS is the mask");
 #endif
 #define X(field) EXPECT_EQ(a.field, b.field) << #field;

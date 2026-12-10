@@ -1451,17 +1451,23 @@ TEST(B1Gate, TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers) 
     // with lambda_i = 1e+06 on a row 8e-07 slack: inside the walk's own row
     // tolerance, and a pinned 1e-07 radius cannot step past it.
     //
-    // WHAT HAPPENS NOW, MEASURED: every major repeats that zero step, the watchdog
-    // restores at major kWarmFullStepWindow + 1 (its subject is back), and the solve
-    // ends kIterationLimit at the cap. That is the honest status for a solve that cannot
-    // move; it is not a certificate.
+    // DECLARED RE-PIN OF A WRONG ANSWER, qp-cert-contract (docs/notes/2026-12-qp-certificate-
+    // driver-contract.md section 3.4; CHANGELOG). The kIterationLimit this fixture pinned after
+    // WX-R1 was the CONSEQUENCE OF A QP FALSE OPTIMUM: major 0's QP certified x = 0 with
+    // lambda_i = 1e6 on a row 8e-7 slack -- complementarity reading 0.80, 8e6x tau_C -- so every
+    // major repeated a zero step. The walk's terminal certificate now refuses that point and
+    // releases the priced slack row (a bounded repair), the walk moves, and the solve converges to
+    // the problem's unique KKT point x* = eps, f* = -S eps + eps^2/2, complementarity ~1e-12.
+    // The PROPERTY this fixture exists for still holds and is still asserted: the watchdog
+    // restores, and the triple the ingest gate refused (x = 0 at the stale price) is never what
+    // the solve certifies -- it certifies a different, correct point.
     const bool restored = std::any_of(sol.history.begin(), sol.history.end(),
                                       [](const IterationRecord &row) { return row.watchdog; });
     EXPECT_TRUE(restored) << "the watchdog must actually restore, or this pins nothing";
-    EXPECT_NE(SolveStatus::kOptimal, sol.status)
-        << "the triple the ingest gate refused must not be certified after the restore";
-    EXPECT_EQ(SolveStatus::kIterationLimit, sol.status);
-    EXPECT_GT(sol.convergence.complementarity, opts.common.optimality_tol);
+    ASSERT_EQ(SolveStatus::kOptimal, sol.status);
+    EXPECT_NEAR(sol.x(0), model.x_star(), 1e-12) << "certified, but not the refused x = 0";
+    EXPECT_NEAR(sol.f, model.f_star(), 1e-9 * std::abs(model.f_star()));
+    EXPECT_LE(sol.convergence.complementarity, opts.common.optimality_tol);
 }
 
 // =====================================================================

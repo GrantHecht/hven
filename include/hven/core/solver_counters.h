@@ -874,6 +874,13 @@ struct QpCounters {
     Index terminal_cert_inertia_reread_flips = 0;
     Index terminal_cert_refusals = 0;
     Index terminal_cert_bound_exports = 0;
+    /// qp-cert-contract: exits returned QpStatus::kInexact -- the walk's (or refine_on_face's)
+    /// own answer, kept with its re-priced multipliers, whose certificate still fails after the
+    /// repairs on a gray row, a sign, stationarity, complementarity or an unverified second
+    /// order (the reason on QpSolution::certificate). Disjoint from terminal_cert_refusals,
+    /// which since qp-cert-contract counts only the kNumericalError exits (a structural row, a
+    /// bound, the row-accuracy cap).
+    Index terminal_cert_inexact = 0;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.
@@ -1810,6 +1817,7 @@ struct TerminalCertCounters {
     Index terminal_cert_inertia_reread_flips = 0;
     Index terminal_cert_refusals = 0;
     Index terminal_cert_bound_exports = 0;
+    Index terminal_cert_inexact = 0;
 
     bool operator==(const TerminalCertCounters &) const = default;
 };
@@ -1833,7 +1841,8 @@ struct TerminalCertCounters {
     X(terminal_cert_inertia_rereads, counter_never_absent)                                         \
     X(terminal_cert_inertia_reread_flips, counter_never_absent)                                    \
     X(terminal_cert_refusals, counter_never_absent)                                                \
-    X(terminal_cert_bound_exports, counter_never_absent)
+    X(terminal_cert_bound_exports, counter_never_absent)                                           \
+    X(terminal_cert_inexact, counter_never_absent)
 
 /// @brief `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`' entry count.
 inline constexpr std::size_t kTerminalCertCountersFieldCount =
@@ -3056,6 +3065,33 @@ struct SqpCounters {
     /// DECLARED LAST, after the stat-guard direct fields, so every field offset this struct
     /// already had is unmoved; the JSON puts it after `witness` with the other nested groups.
     TerminalCertCounters terminal_cert;
+
+    /// @brief qp-cert-contract: THE DRIVER'S DECISIONS ON kInexact QP ANSWERS
+    ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
+    ///        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
+    ///        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
+    ///        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
+    ///        Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
+    ///        `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+    ///        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
+    ///        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
+    ///        answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+    ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
+    ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
+    ///
+    ///        DECLARED LAST, after `terminal_cert`; direct fields, listed last among the direct
+    ///        entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested groups).
+    Index qp_inexact_accepted_row_gray = 0;
+    Index qp_inexact_accepted_stationarity = 0;
+    Index qp_inexact_accepted_complementarity = 0;
+    Index qp_inexact_accepted_second_order = 0;
+    Index qp_inexact_accepted_main = 0;
+    Index qp_inexact_accepted_soc = 0;
+    Index qp_inexact_accepted_elastic = 0;
+    Index qp_inexact_accepted_face = 0;
+    Index qp_inexact_refused_sign = 0;
+    Index qp_inexact_refused_reading = 0;
+    Index qp_inexact_refused_curvature = 0;
 };
 
 #define HVEN_SQP_COUNTERS_FIELDS(X)                                                                \
@@ -3199,7 +3235,18 @@ struct SqpCounters {
     X(restoration_second_order_factorizations, counter_never_absent)                               \
     X(restoration_second_order_jacobian_evals, counter_never_absent)                               \
     X(stationarity_polishes, counter_never_absent)                                                 \
-    X(stationarity_polish_adoptions, counter_never_absent)
+    X(stationarity_polish_adoptions, counter_never_absent)                                         \
+    X(qp_inexact_accepted_row_gray, counter_never_absent)                                          \
+    X(qp_inexact_accepted_stationarity, counter_never_absent)                                      \
+    X(qp_inexact_accepted_complementarity, counter_never_absent)                                   \
+    X(qp_inexact_accepted_second_order, counter_never_absent)                                      \
+    X(qp_inexact_accepted_main, counter_never_absent)                                              \
+    X(qp_inexact_accepted_soc, counter_never_absent)                                               \
+    X(qp_inexact_accepted_elastic, counter_never_absent)                                           \
+    X(qp_inexact_accepted_face, counter_never_absent)                                              \
+    X(qp_inexact_refused_sign, counter_never_absent)                                               \
+    X(qp_inexact_refused_reading, counter_never_absent)                                            \
+    X(qp_inexact_refused_curvature, counter_never_absent)
 
 /// @brief `HVEN_SQP_COUNTERS_FIELDS`' entry count -- the DIRECT fields only.
 inline constexpr std::size_t kSqpCountersFieldCount =

@@ -6803,13 +6803,13 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
                                              "claim above is live once more "
                                              "and this premise can be restored";
         } else {
-            // Dense arm: Release holds mu (no drop); Debug sees ONE decade drop, so the
-            // refactorization claim in the loop above is live there (and passes).
-#ifdef NDEBUG
-            EXPECT_FALSE(saw_decade_drop) << "mu moved on the dense arm in Release";
-#else
-            EXPECT_TRUE(saw_decade_drop) << "the dense arm no longer drops a decade in Debug";
-#endif
+            // Dense arm: mu holds (no drop) on both builds. RE-PREMISED at qp-cert-contract
+            // (declared; docs/notes/2026-12-qp-certificate-driver-contract.md section 3.4): Debug
+            // used to see ONE decade drop, reacting to a 4.9e-8 gray row (the dual_mu footprint)
+            // on major 9's QP; the terminal certificate's face re-solve now repairs that row to
+            // an exact one, so the footprint the schedule reacts to is gone in Debug too, as it
+            // already was in Release.
+            EXPECT_FALSE(saw_decade_drop) << "mu moved on the dense arm";
         }
     }
 }
@@ -14097,7 +14097,8 @@ TEST(RestoMonoB2, FeasibilityGatesReadEveryActiveUnitSystem) {
     EXPECT_TRUE((FeasibilityGates{3.0, 5.0, true}).no_worse_than(entry));
     EXPECT_FALSE((FeasibilityGates{3.0, 1000.5, true}).no_worse_than(entry)) << "caller worse";
     EXPECT_FALSE((FeasibilityGates{10.5, 5.0, true}).no_worse_than(entry)) << "engine worse";
-    EXPECT_TRUE((FeasibilityGates{3.0, 1e9, false}).no_worse_than(FeasibilityGates{10.0, 0.0, false}))
+    EXPECT_TRUE(
+        (FeasibilityGates{3.0, 1e9, false}).no_worse_than(FeasibilityGates{10.0, 0.0, false}))
         << "an unscaled solve reads the engine alone";
     EXPECT_FALSE((FeasibilityGates{nan, 5.0, true}).no_worse_than(entry));
     EXPECT_FALSE((FeasibilityGates{3.0, nan, true}).no_worse_than(entry));
@@ -14105,7 +14106,8 @@ TEST(RestoMonoB2, FeasibilityGatesReadEveryActiveUnitSystem) {
     EXPECT_TRUE((FeasibilityGates{3.0, 5.0, true}).improves_on(entry, tol));
     EXPECT_FALSE((FeasibilityGates{3.0, 1000.0, true}).improves_on(entry, tol));
     EXPECT_FALSE((FeasibilityGates{10.0, 5.0, true}).improves_on(entry, tol));
-    EXPECT_TRUE((FeasibilityGates{3.0, 5e-7, true}).improves_on(FeasibilityGates{10.0, 1e-7, true}, tol));
+    EXPECT_TRUE(
+        (FeasibilityGates{3.0, 5e-7, true}).improves_on(FeasibilityGates{10.0, 1e-7, true}, tol));
 }
 
 // RF-1 design 3.2: the projection onto the box, window included where it meets it.

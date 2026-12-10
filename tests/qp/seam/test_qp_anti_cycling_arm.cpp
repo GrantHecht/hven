@@ -2360,7 +2360,15 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
         QpOptions off = d.opts;
         off.independent_working_set = false;
         const QpSolution s_off = hven::test_support::solve_qp_dump(d, off);
-        ASSERT_EQ(static_cast<int>(s_off.status), static_cast<int>(QpStatus::kOptimal));
+        // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
+        // section 3.4): the option-off walk ends at the same first-order exact point (readings
+        // <= 6e-14) on a nonconvex face whose inertia stays untrusted after the certificate's one
+        // re-read -- a valid answer that cannot carry the kOptimal label. It was kOptimal before
+        // the certificate was enforced, kNumericalError under stage B; it is kInexact with reason
+        // second_order_unverified now. The objective and minors below are the same point's.
+        ASSERT_EQ(static_cast<int>(s_off.status), static_cast<int>(QpStatus::kInexact));
+        EXPECT_EQ(s_off.certificate.reason,
+                  hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
         // `off_minors` RE-DERIVED, M7 W2 E4 fix round 1 (declared mover), per cell at
         // the four call sites below: 596 -> 586, 192 -> 197, 191 -> 181, 184 -> 180.
         // The OPTION-OFF walk is reached by every EQP solve too (E4-5), so the

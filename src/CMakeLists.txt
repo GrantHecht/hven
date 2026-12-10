@@ -149,6 +149,7 @@ target_sources(hven PRIVATE
     sqp/globalization/soc_elastic_restoration.cpp   # one TU for the three step-recovery tiers
     sqp/globalization/second_order_certificate.cpp  # the restoration certificate's second-order check
     sqp/problem_scaling.cpp
+    sqp/qp_inexact_acceptance.cpp  # the driver's one acceptance rule for a kInexact QP answer
     sqp/quasi_newton/lbfgs_damped.cpp
     sqp/quasi_newton/mixed_lift.cpp
     sqp/quasi_newton/qn_lift_bridge.cpp
@@ -275,7 +276,8 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 70 (farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
+# Current count: 71 (qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
+# unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
 # strict-FP (-fno-fast-math -ffp-contract=off) and a PCH built under the target's fast-math flags
 # must not be consumed by it; qp-terminal-cert added qp/walk/terminal_certificate.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(nnz) reading per would-be kOptimal exit; QPC-S commit 3 added qp/walk/stationarity_witness.cpp, OUT of the PCH on the
@@ -289,7 +291,7 @@ endif()
 # OUT of the PCH: two LAPACK calls the certificate's small tier makes). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 70)
+set(_hven_expected_source_count 71)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

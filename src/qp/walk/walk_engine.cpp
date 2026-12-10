@@ -166,7 +166,9 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
     // Every kOptimal of run() passed the terminal certificate (stage B).
     assert(f.status != QpStatus::kOptimal || f.certificate.holds);
     assert(s.status != QpStatus::kOptimal || s.certificate.holds);
-    const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal;
+    // An inexact answer of the fallback walk is an answer (qp-cert-contract), as kOptimal is.
+    const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal ||
+                       f.status == QpStatus::kInexact;
     QpSolution &kept = adopt ? f : s;
     const QpCounters &spent = adopt ? s.counters : f.counters;
     kept.counters.minor_iters += spent.minor_iters;
@@ -261,8 +263,8 @@ std::shared_ptr<const HotState> QpEngine::hot_state() const {
                  border_kkt_session_id_, border_kkt_epoch_, options_hash_});
 }
 
-bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
-                              const QpSolveOverrides &overrides, QpSolution &out) const {
+QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
+                                  const QpSolveOverrides &overrides, QpSolution &out) const {
     out = face;
     out.counters = QpCounters{};
     out.certificate = detail::TerminalCertificate{};
@@ -275,7 +277,7 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
     // A face this function cannot read is a face it must not guess at.
     if (face.x.size() != n || static_cast<Index>(face.bound_state.size()) != n ||
         static_cast<Index>(face.ineq_active.size()) != mi || !face.x.allFinite()) {
-        return false;
+        return QpStatus::kNumericalError;
     }
 
     const QpOptions eff_opts = resolve_effective_options(opts_, overrides);
@@ -338,10 +340,10 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
         // DETERMINES x and there is no refinement to make (the same
         // empty-system case `eliminated_candidate` short-circuits, and it
         // costs no factorization there either).
-        return false;
+        return QpStatus::kNumericalError;
     }
     if (me + n_working > ws.num_free()) {
-        return false; // THE RANK PRE-SCREEN -- see refine_on_face's header note
+        return QpStatus::kNumericalError; // THE RANK PRE-SCREEN -- see refine_on_face's header note
     }
 
     // --- One exact solve on that face ---------------------------------
@@ -381,14 +383,14 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
         if (eqp.shifted_refused) {
             ++out.counters.dense_shifted_solve_refusals;
         }
-        return false;
+        return QpStatus::kNumericalError;
     }
     if (detail::inertia_verdict(detail::kkt_inertia(kkt), ws.num_free(), me + n_working) !=
         detail::InertiaVerdict::kOk) {
-        return false;
+        return QpStatus::kNumericalError;
     }
     if (eqp.x.size() != n || !eqp.x.allFinite()) {
-        return false;
+        return QpStatus::kNumericalError;
     }
 
     // --- The gate: is this a legal answer to the SUBPROBLEM? ----------
@@ -409,7 +411,7 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
         }
         if (eqp.x(i) < lo_eff - eff_opts.feasibility_tol ||
             eqp.x(i) > up_eff + eff_opts.feasibility_tol) {
-            return false;
+            return QpStatus::kNumericalError;
         }
     }
     if (mi > 0) {
@@ -420,7 +422,7 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
             }
             const double row_scale = std::max(1.0, qp.Ai.row(r).cwiseAbs().sum());
             if (Aix(r) - qp.bi(r) > eff_opts.feasibility_tol * row_scale) {
-                return false;
+                return QpStatus::kNumericalError;
             }
         }
     }
@@ -434,8 +436,8 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
     // returned as an optimal one, so it passes the walk's certificate or is not returned -- read
     // on the face's QP (TR pins fixed in place), z before the trust-region clearing, under the
     // trusted kOk verdict checked above. The face solve above IS the unregularized re-solve
-    // (solve_eqp's polish), so no repair is taken: a failed reading returns false and the caller
-    // keeps its own answer (ssn_refine_refused).
+    // (solve_eqp's polish), so no repair is taken: a failed reading returns kInexact or
+    // kNumericalError (below) and the caller decides.
     Vec z_cert;
     {
         const double cap = (opts_.converged_refinement || fallback_walk_)
@@ -447,9 +449,18 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
             &z_cert);
         detail::count_terminal_certificate(out.counters, out.certificate);
     }
+    // qp-cert-contract: a failed reading on a reason that leaves a usable answer (a gray row, a
+    // sign, stationarity, complementarity) returns that answer kInexact, filled in below exactly as
+    // a certified one, the reading attached; the caller decides whether to take it. A structural
+    // row, a bound or the cap returns kNumericalError and the caller keeps its own answer.
+    QpStatus outcome = QpStatus::kOptimal;
     if (!out.certificate.holds) {
-        ++out.counters.terminal_cert_refusals;
-        return false;
+        if (!detail::certificate_reason_is_inexact(out.certificate.reason)) {
+            ++out.counters.terminal_cert_refusals;
+            return QpStatus::kNumericalError;
+        }
+        ++out.counters.terminal_cert_inexact;
+        outcome = QpStatus::kInexact;
     }
     // Ruling 4: the exported multipliers are the ones the certificate read. Ruling 5: a column the
     // face leaves free that sits exactly on a bound with a non-negligible multiplier of the
@@ -486,7 +497,10 @@ bool QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face,
     out.bound_state = std::move(refined_bound_state);
     // ineq_active/tr_active are the caller's OWN exports, carried verbatim, and so is
     // bound_state outside ruling 5's columns: this solve did not change the face, it solved it.
-    return true;
+    if (outcome == QpStatus::kInexact) {
+        out.status = QpStatus::kInexact;
+    }
+    return outcome;
 }
 
 QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
@@ -2333,11 +2347,18 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                counters, seen, eff_opts);
                                 continue;
                             }
+                            if (cert_out.action == detail::TerminalCertAction::kInexact) {
+                                // The walk's own answer, uncertified (qp-cert-contract): kept with
+                                // its multipliers, the reason on QpSolution::certificate.
+                                ++counters.terminal_cert_inexact;
+                                status = QpStatus::kInexact;
+                                break;
+                            }
                             if (cert_out.action == detail::TerminalCertAction::kRefuse) {
                                 // The reasons the SQP already routes on keep their counters:
-                                // a structural row (elastic), a bound and a sign; every other
-                                // reason -- a gray row included -- takes the plain
-                                // kNumericalError path (the retry ladder).
+                                // a structural row (elastic) and a bound; the cap takes the plain
+                                // kNumericalError path (the retry ladder). Every other reason
+                                // exits kInexact above.
                                 ++counters.terminal_cert_refusals;
                                 switch (terminal_cert.reason) {
                                 case detail::QpCertificateRefusal::kRowStructural:
@@ -3839,8 +3860,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // factorization, but the working set that produced it was never
     // certified. Reuses current_structural_hash/current_values_hash
     // computed above rather than re-hashing H/Ae/Ai.
+    // A kInexact exit commits too (qp-cert-contract): the walk ended on its own face, priced on
+    // the K0 it built for that face, so the factorization is that face's whatever the reading.
     if (opts_.working_set_algebra == QpWorkingSetAlgebra::kSchurBorder &&
-        status == QpStatus::kOptimal && !eliminated_only) {
+        (status == QpStatus::kOptimal || status == QpStatus::kInexact) && !eliminated_only) {
         border_structural_hash_ = current_structural_hash;
         border_values_hash_ = current_values_hash;
         // Condition (d): commit the EFFECTIVE pair this solve resolved
@@ -3893,10 +3916,19 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // admissible sign. Such a column is EXPORTED AT THAT BOUND with that multiplier, so the
     // invariant holds on the point certified. Only the caller-facing view changes: the hot-start
     // ledger below reads ws, the face K0 was built on.
+    // A kInexact exit exports the same way (qp-cert-contract): its multipliers are kept, and are
+    // the re-priced ones the reading was taken on.
     std::vector<BoundState> reported_bound_state = ws.bound_state();
-    if (status == QpStatus::kOptimal) {
+    std::vector<Index> bound_exports;
+    if (status == QpStatus::kOptimal || status == QpStatus::kInexact) {
         counters.terminal_cert_bound_exports +=
             detail::certified_bound_export(qp, x, z, reported_bound_state);
+        for (Index i = 0; i < n; ++i) {
+            const auto si = static_cast<std::size_t>(i);
+            if (reported_bound_state[si] != ws.bound_state()[si]) {
+                bound_exports.push_back(i);
+            }
+        }
     }
     for (Index i = 0; i < n; ++i) {
         if (reported_bound_state[static_cast<std::size_t>(i)] == BoundState::kFree) {
@@ -3941,8 +3973,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     }
     out.counters = counters;
     out.certificate = terminal_cert;
-    if (farkas.present &&
-        (status == QpStatus::kInfeasible || status == QpStatus::kNumericalError)) {
+    out.bound_exports = std::move(bound_exports);
+    // A kInexact exit carries it as a refusal did (qp-cert-contract): a caller that refuses the
+    // answer reads what it read before.
+    if (farkas.present && (status == QpStatus::kInfeasible || status == QpStatus::kNumericalError ||
+                           status == QpStatus::kInexact)) {
         out.farkas = std::move(farkas);
     }
 
@@ -4483,7 +4518,17 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
             return out;
         }
     }
-    // (4) AN HONEST REFUSAL.
+    // (4) THE OUTCOME (qp-cert-contract). The walk stopped at its OWN answer -- a point of its
+    // final face, priced on that face -- and the repairs are spent. On a reason that leaves a
+    // usable answer of the subproblem (a gray row, a sign, stationarity, complementarity, an
+    // unverified second order) the answer is exported kInexact with the multipliers the reading
+    // was taken on; whether it is good enough is the caller's decision, never this function's.
+    // A structural row, a bound and the row-accuracy cap remain refusals (kNumericalError).
+    if (detail::certificate_reason_is_inexact(cert.reason) && x.allFinite()) {
+        z = std::move(zr);
+        out.action = A::kInexact;
+        return out;
+    }
     out.action = A::kRefuse;
     return out;
 }
