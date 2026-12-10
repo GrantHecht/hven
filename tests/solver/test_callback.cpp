@@ -2984,8 +2984,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // eight `restoration_second_order_*`); 1632 -> 1744 at M8 QPD (the nested `QpdCounters qpd`,
     // fourteen `Index`); 1744 -> 1952 at M8 QPC-S (the nested
     // `StationarityWitnessCounters witness`, 26 `Index`, declared after `qpd`); 1952 -> 1968 at
-    // stat-guard (`stationarity_polishes`, `stationarity_polish_adoptions`).
-    static_assert(sizeof(hven::SqpCounters) == 1968,
+    // stat-guard (`stationarity_polishes`, `stationarity_polish_adoptions`); 1968 -> 2120 at
+    // qp-cert-contract (the nested `TerminalCertCounters terminal_cert`, 19 `Index`, declared last).
+    static_assert(sizeof(hven::SqpCounters) == 2120,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");
@@ -2997,6 +2998,8 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
                   "QpdCounters moved -- HVEN_QPD_COUNTERS_FIELDS is the mask");
     static_assert(sizeof(hven::StationarityWitnessCounters) == 208,
                   "StationarityWitnessCounters moved -- HVEN_WITNESS_COUNTERS_FIELDS is the mask");
+    static_assert(sizeof(hven::TerminalCertCounters) == 152,
+                  "TerminalCertCounters moved -- HVEN_TERMINAL_CERT_COUNTERS_FIELDS is the mask");
 #endif
 #define X(field) EXPECT_EQ(a.field, b.field) << #field;
     HVEN_T2_SQP_COUNTER_FIELDS(X)
@@ -3017,6 +3020,11 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // The stationarity-witness nested group (M8 QPC-S), declared after `qpd`, likewise.
 #define X(field, absent) EXPECT_EQ(a.witness.field, b.witness.field) << "witness." #field;
     HVEN_WITNESS_COUNTERS_FIELDS(X)
+#undef X
+    // The terminal certificate nested group (qp-cert-contract), declared last, likewise.
+#define X(field, absent)                                                                           \
+    EXPECT_EQ(a.terminal_cert.field, b.terminal_cert.field) << "terminal_cert." #field;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(X)
 #undef X
 }
 

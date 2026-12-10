@@ -107,7 +107,8 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
 | `QpdCounters` | `core/solver_counters.h:1597-1614` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
 | `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
-| `SqpCounters` | `core/solver_counters.h:1795-2857` | 139 direct table entries (143 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd` and `witness` | the SQP driver, `sqp/` |
+| `TerminalCertCounters` | `core/solver_counters.h` (after the witness table) | 19 | the terminal certificate totals, nested as `SqpCounters::terminal_cert`: `QpCounters`' `terminal_cert_*` fields summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s (qp-cert-contract) |
+| `SqpCounters` | `core/solver_counters.h:1795-2857` | 139 direct table entries (143 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
 | `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
@@ -193,7 +194,8 @@ first condition that failed (in that order: a row past the walk's structural mar
 a gray row, then the rest); `terminal_cert_weakly_active` readings with a working member whose
 multiplier is at most 10 `optimality_tol` of the data scale; `terminal_cert_reprices` readings whose
 re-price moved a pinned bound multiplier past rounding. The residuals themselves are on
-`QpSolution::certificate` (`detail::TerminalCertificate`). Not folded into `SqpCounters`.
+`QpSolution::certificate` (`detail::TerminalCertificate`). Folded into `SqpCounters::terminal_cert`
+(below).
 
 qp-terminal-cert stage B appends eight more (`Index`), THE CERTIFICATE ENFORCED. A failed certificate
 at the walk's exit takes bounded repairs (`QpEngine::enforce_terminal_certificate`): an unregularized
@@ -212,8 +214,16 @@ routes on as before; every other reason, a gray row included, takes the plain `k
 path); `terminal_cert_bound_exports` the columns the working set left free, exactly on a bound with a
 non-negligible multiplier of the admissible sign, that a certified exit reports at that bound
 (`bound_state`, with that multiplier in `z`). `refine_on_face` counts `terminal_cert_refusals` and
-`terminal_cert_bound_exports` the same way (it takes no repair: a refused face returns false). Not
-folded into `SqpCounters`.
+`terminal_cert_bound_exports` the same way (it takes no repair: a refused face returns false).
+
+qp-cert-contract folds all nineteen into `SqpCounters::terminal_cert` (`TerminalCertCounters`, the
+same names; `detail::accumulate_terminal_cert_counters`): the walk's readings at the five sites that
+fold `certificate_gate_refusals` (primary, retry, SOC, elastic rungs, restoration sub-solves), and
+`refine_on_face`'s at its four SQP call sites (the SSN tier-3 refinement and its hoisted R5 form, the
+IPQP tier-3 refinement, the SSN warm grade), adopted or refused. Before the fold those readings
+reached no SQP-visible counter: an adopted refinement's `QpCounters` were overwritten by the tier's
+own, a refused one's were dropped; they now travel in the kept answer's `QpCounters`
+(`detail::fold_terminal_cert_counters`) or, on a refused-and-handed-off face, straight into the total.
 
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.

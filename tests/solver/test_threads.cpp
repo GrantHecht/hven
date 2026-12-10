@@ -368,6 +368,17 @@ void expect_witness_counters_identical(const StationarityWitnessCounters &a,
 #undef HVEN_EXPECT_WITNESS
 }
 
+// EVERY field of the terminal certificate nested counters (qp-cert-contract), through its own
+// X-macro table.
+void expect_terminal_cert_counters_identical(const hven::TerminalCertCounters &a,
+                                             const hven::TerminalCertCounters &b) {
+    static_assert(sizeof(hven::TerminalCertCounters) == hven::kTerminalCertCountersFieldCount * 8,
+                  "TerminalCertCounters changed size: give the new field a table entry.");
+#define HVEN_EXPECT_TERMINAL_CERT(f, absent) HVEN_EXPECT_SAME(a, b, f);
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_EXPECT_TERMINAL_CERT)
+#undef HVEN_EXPECT_TERMINAL_CERT
+}
+
 // EVERY field of the SSN tier's nested counters -- all 18.
 void expect_ssn_counters_identical(const SsnCounters &a, const SsnCounters &b) {
     static_assert(sizeof(SsnCounters) == 18 * 8,
@@ -488,11 +499,13 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // appended `converged_refinement_arms` and `certificate_gate_refusals`; 143 since ainf-fix
 // appended the eight `restoration_second_order_*`; 145 since stat-guard appended
 // `stationarity_polishes` and `stationarity_polish_adoptions`; plus the nested `QpdCounters` since
-// M8 QPD and the nested `StationarityWitnessCounters` since M8 QPC-S.)
+// M8 QPD, the nested `StationarityWitnessCounters` since M8 QPC-S and the nested
+// `TerminalCertCounters` since qp-cert-contract.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     static_assert(sizeof(SqpCounters) == 145 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) +
                                              sizeof(QpdCounters) +
-                                             sizeof(StationarityWitnessCounters),
+                                             sizeof(StationarityWitnessCounters) +
+                                             sizeof(hven::TerminalCertCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     HVEN_EXPECT_SAME(a, b, major_iters);
@@ -640,6 +653,7 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     expect_ipqp_counters_identical(a.ipqp, b.ipqp);
     expect_qpd_counters_identical(a.qpd, b.qpd);
     expect_witness_counters_identical(a.witness, b.witness);
+    expect_terminal_cert_counters_identical(a.terminal_cert, b.terminal_cert);
 }
 
 // The deterministic half of the result object itself. The two TIMING fields

@@ -132,6 +132,10 @@ void expect_same_counters(const SqpCounters &a, const SqpCounters &b, const char
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.witness.f, b.witness.f) << tag << " witness." #f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent)                                                                  \
+    EXPECT_EQ(a.terminal_cert.f, b.terminal_cert.f) << tag << " terminal_cert." #f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
 }
 
 } // namespace

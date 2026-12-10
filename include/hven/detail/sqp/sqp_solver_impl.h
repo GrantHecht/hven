@@ -814,6 +814,25 @@ void accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one);
 void accumulate_witness_counters(StationarityWitnessCounters &total,
                                  const StationarityWitnessCounters &one);
 
+/// @brief Folds one QP solve's terminal certificate counters (qp-cert-contract) into a solve's
+///        running total.
+/// @param total The running total (`SqpCounters::terminal_cert`), updated in place.
+/// @param one   The QP solve's counters; each TerminalCertCounters field sums the QpCounters field
+///              of the same name (generated from `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`, so a new
+///              field cannot be left unfolded). Called at the five walk fold sites and, through
+///              the QP-scale fold below, for every refine_on_face reading.
+void accumulate_terminal_cert_counters(TerminalCertCounters &total, const QpCounters &one);
+
+/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::terminal_cert` is
+///        already the sum over that sub-solve's readings.
+void accumulate_terminal_cert_counters(TerminalCertCounters &total,
+                                       const TerminalCertCounters &one);
+
+/// @brief The QP-scale fold: a refine_on_face call's terminal_cert_* readings added to the
+///        QpCounters of the answer it refined (`dst`), so they travel with that answer into
+///        SqpCounters whether the refinement was adopted or refused.
+void fold_terminal_cert_counters(QpCounters &dst, const QpCounters &one);
+
 /// @brief True iff this tier exit is a step the routing chain may use.
 /// @param res   The tier's result.
 /// @param opts  The QpOptions the tier ran under -- its tolerances.

@@ -78,7 +78,8 @@ point's two SCALARS, never the point; `ipm.iter` carries none of the callback's
 `XSL` / `RHS`.
 
 **Nesting.** Three events carry a nested object: `ipqp.escape`'s `evidence`,
-`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `qpd` / `witness` sub-objects.
+`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `qpd` / `witness` /
+`terminal_cert` sub-objects.
 `evidence` is **not flattenable** — `fired` and `window` appear in both of its
 blocks with different meanings.
 
@@ -655,6 +656,16 @@ fields are `QpCounters`' QPD fields (`repair_order_snaps`, `drop_band_repicks`, 
 in `docs/counters.md`) summed over every QP solve the SQP performs, SOC, elastic and restoration
 solves included. Every value is an integer with no sentinel, 0 whenever the `qp.degeneracy_*`
 options are off (the default).
+
+**THE `terminal_cert` SUB-OBJECT (qp-cert-contract).** After `witness`, `counters` carries
+`"terminal_cert": { 19 fields }`, generated from `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`, a declared
+additive trailing key: no existing key moves. Each key is the `QpCounters` field of the same name
+(`terminal_cert_reads`, the eight failure reasons `terminal_cert_row_structural` ...
+`terminal_cert_second_order`, `terminal_cert_weakly_active`, `terminal_cert_reprices`, and the
+stage-B repair fields `terminal_cert_resolves` ... `terminal_cert_bound_exports`; meanings in
+`docs/counters.md`) summed over every terminal certificate reading of the solve's subproblems: the
+walk's at every QP solve the SQP folds and `refine_on_face`'s at its four call sites. Every value is
+an integer with no sentinel.
 
 **THE `witness` SUB-OBJECT (M8 QPC-S).** After `qpd`, `counters` carries
 `"witness": { 26 fields }`, generated from `HVEN_WITNESS_COUNTERS_FIELDS` like the other

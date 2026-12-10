@@ -1489,6 +1489,8 @@ void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution
     total.dense_factorizations += refined.counters.dense_factorizations;
     total.dense_singular_refactors += refined.counters.dense_singular_refactors;
     total.dense_shifted_solve_refusals += refined.counters.dense_shifted_solve_refusals;
+    // The face's certificate reading (qp-cert-contract), which no answer carries on this path.
+    detail::accumulate_terminal_cert_counters(total.terminal_cert, refined.counters);
     total.ssn.ssn_refine_factorizations += refined.counters.factorizations;
     ++total.ssn.ssn_refine_refused;
     ssn_budget_charge += refined.counters.factorizations;
@@ -1511,6 +1513,26 @@ void detail::accumulate_witness_counters(StationarityWitnessCounters &total,
 #define HVEN_WITNESS_SUM(f, absent) total.f += one.f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_SUM)
 #undef HVEN_WITNESS_SUM
+}
+
+void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total,
+                                               const QpCounters &one) {
+#define HVEN_TERMINAL_CERT_SUM(f, absent) total.f += one.f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
+#undef HVEN_TERMINAL_CERT_SUM
+}
+
+void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total,
+                                               const TerminalCertCounters &one) {
+#define HVEN_TERMINAL_CERT_SUM(f, absent) total.f += one.f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
+#undef HVEN_TERMINAL_CERT_SUM
+}
+
+void detail::fold_terminal_cert_counters(QpCounters &dst, const QpCounters &one) {
+#define HVEN_TERMINAL_CERT_SUM(f, absent) dst.f += one.f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
+#undef HVEN_TERMINAL_CERT_SUM
 }
 
 void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one) {
@@ -2001,6 +2023,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         out.certificate_gate_refusals += qs_e.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(out.qpd, qs_e.counters);
         detail::accumulate_witness_counters(out.witness, qs_e.counters.witness);
+        detail::accumulate_terminal_cert_counters(out.terminal_cert, qs_e.counters);
         out.optimal_row_gray_exits += qs_e.counters.optimal_row_gray_exits;
         out.sparse_scaled_retakes += qs_e.counters.sparse_scaled_retakes;
         out.sparse_matched_retakes += qs_e.counters.sparse_matched_retakes;
@@ -6165,6 +6188,10 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         const Index refine_dense = refined.counters.dense_factorizations;
         const Index refine_refactors = refined.counters.dense_singular_refactors;
         const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+        // The face's certificate reading (qp-cert-contract), carried across the swap below like
+        // the E4 group: it travels with whichever answer this subproblem keeps.
+        QpCounters refine_cert;
+        detail::fold_terminal_cert_counters(refine_cert, refined.counters);
         if (took) {
             // TASK-6 INSTRUMENT (re-review NF-1), and it is counted
             // HERE, before the move, because `refined` is the only
@@ -6205,6 +6232,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         qs.counters.dense_factorizations += refine_dense;
         qs.counters.dense_singular_refactors += refine_refactors;
         qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+        detail::fold_terminal_cert_counters(qs.counters, refine_cert);
         ssn_budget_charge += refine_facts;
     } else {
         // THE HAND-OFF. Every escape, and the driver's own
@@ -6517,6 +6545,10 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         const Index refine_dense = refined.counters.dense_factorizations;
         const Index refine_refactors = refined.counters.dense_singular_refactors;
         const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+        // The face's certificate reading (qp-cert-contract), carried across the swap below like
+        // the E4 group: it travels with whichever answer this subproblem keeps.
+        QpCounters refine_cert;
+        detail::fold_terminal_cert_counters(refine_cert, refined.counters);
         if (took) {
             ++out.counters.ipqp.ipqp_refine_accepted;
             ipqp_chain_owns_the_step = true;
@@ -6540,6 +6572,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             qs.counters.dense_factorizations += refine_dense;
             qs.counters.dense_singular_refactors += refine_refactors;
             qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+            detail::fold_terminal_cert_counters(qs.counters, refine_cert);
             ipqp_budget_charge += refine_facts;
             emit_ipqp_route_and_mode(IpqpTraceRouteTarget::kRefine, QpTraceOutcome::kOptimal);
         } else {
@@ -6563,6 +6596,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             out.counters.dense_factorizations += refine_dense;
             out.counters.dense_singular_refactors += refine_refactors;
             out.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+            detail::accumulate_terminal_cert_counters(out.counters.terminal_cert, refine_cert);
             ipqp_budget_charge += refine_facts;
             charge_ipqp_subproblem_cost(out.counters, ires);
             route_to_warm_grade();
@@ -7316,6 +7350,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.certificate_gate_refusals += phase.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
         detail::accumulate_witness_counters(st.out.counters.witness, phase.counters.witness);
+        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert,
+                                                  phase.counters.terminal_cert);
         st.out.counters.optimal_row_gray_exits += phase.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += phase.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += phase.counters.sparse_matched_retakes;
@@ -9985,6 +10021,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     st.out.counters.certificate_gate_refusals += mj.qs.counters.certificate_gate_refusals;
     detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs.counters);
     detail::accumulate_witness_counters(st.out.counters.witness, mj.qs.counters.witness);
+    detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert, mj.qs.counters);
     st.out.counters.optimal_row_gray_exits += mj.qs.counters.optimal_row_gray_exits;
     st.out.counters.sparse_scaled_retakes += mj.qs.counters.sparse_scaled_retakes;
     st.out.counters.sparse_matched_retakes += mj.qs.counters.sparse_matched_retakes;
@@ -10104,6 +10141,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.certificate_gate_refusals += retried.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, retried.counters);
         detail::accumulate_witness_counters(st.out.counters.witness, retried.counters.witness);
+        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert, retried.counters);
         st.out.counters.optimal_row_gray_exits += retried.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += retried.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += retried.counters.sparse_matched_retakes;
@@ -11047,6 +11085,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.certificate_gate_refusals += mj.qs_soc.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs_soc.counters);
         detail::accumulate_witness_counters(st.out.counters.witness, mj.qs_soc.counters.witness);
+        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert,
+                                                  mj.qs_soc.counters);
         st.out.counters.optimal_row_gray_exits += mj.qs_soc.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += mj.qs_soc.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += mj.qs_soc.counters.sparse_matched_retakes;
@@ -12150,6 +12190,10 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     const Index refine_dense = refined.counters.dense_factorizations;
     const Index refine_refactors = refined.counters.dense_singular_refactors;
     const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+    // The face's certificate reading (qp-cert-contract), carried across the swap below like
+    // the E4 group: it travels with whichever answer this subproblem keeps.
+    QpCounters refine_cert;
+    detail::fold_terminal_cert_counters(refine_cert, refined.counters);
     if (took) {
         for (Index j = 0; j < refined.lambda_i.size(); ++j) {
             if (refined.lambda_i(j) < 0.0) {
@@ -12178,6 +12222,7 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     qs.counters.dense_factorizations += refine_dense;
     qs.counters.dense_singular_refactors += refine_refactors;
     qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+    detail::fold_terminal_cert_counters(qs.counters, refine_cert);
     ssn_budget_charge += refine_facts;
     return false;
 }

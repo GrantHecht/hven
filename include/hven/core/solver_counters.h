@@ -1780,6 +1780,78 @@ static_assert(counters_offsets_increase(kOffsetsWitnessCounters, kWitnessCounter
               "an entry is out of declaration position. The JSON key order is the table's, so "
               "this must be the struct's.");
 
+/// @brief THE TERMINAL CERTIFICATE COUNTERS at the SQP scale (qp-cert-contract): the QpCounters
+///        fields of the same names (terminal_cert_*, see QpCounters for each one's meaning)
+///        summed over EVERY reading this SQP solve's subproblems took -- the walk's (primary,
+///        retry, SOC, elastic rungs, restoration sub-solves) AND QpEngine::refine_on_face's (the
+///        SSN tier-3 refinement, its hoisted R5 form, the IPQP tier-3 refinement and the SSN
+///        warm grade), accepted or refused. Folded by `detail::accumulate_terminal_cert_counters`.
+///
+/// Members are bare snake_case and keep QpCounters' own `terminal_cert_` names, so one table
+/// (HVEN_TERMINAL_CERT_COUNTERS_FIELDS) names the field on both sides of the fold, as
+/// HVEN_QPD_COUNTERS_FIELDS does for QpdCounters.
+struct TerminalCertCounters {
+    Index terminal_cert_reads = 0;
+    Index terminal_cert_row_structural = 0;
+    Index terminal_cert_row_gray = 0;
+    Index terminal_cert_bound = 0;
+    Index terminal_cert_cap = 0;
+    Index terminal_cert_sign = 0;
+    Index terminal_cert_stationarity = 0;
+    Index terminal_cert_complementarity = 0;
+    Index terminal_cert_second_order = 0;
+    Index terminal_cert_weakly_active = 0;
+    Index terminal_cert_reprices = 0;
+    Index terminal_cert_resolves = 0;
+    Index terminal_cert_resolve_adoptions = 0;
+    Index terminal_cert_gray_returns = 0;
+    Index terminal_cert_releases = 0;
+    Index terminal_cert_inertia_rereads = 0;
+    Index terminal_cert_inertia_reread_flips = 0;
+    Index terminal_cert_refusals = 0;
+    Index terminal_cert_bound_exports = 0;
+
+    bool operator==(const TerminalCertCounters &) const = default;
+};
+
+#define HVEN_TERMINAL_CERT_COUNTERS_FIELDS(X)                                                      \
+    X(terminal_cert_reads, counter_never_absent)                                                   \
+    X(terminal_cert_row_structural, counter_never_absent)                                          \
+    X(terminal_cert_row_gray, counter_never_absent)                                                \
+    X(terminal_cert_bound, counter_never_absent)                                                   \
+    X(terminal_cert_cap, counter_never_absent)                                                     \
+    X(terminal_cert_sign, counter_never_absent)                                                    \
+    X(terminal_cert_stationarity, counter_never_absent)                                            \
+    X(terminal_cert_complementarity, counter_never_absent)                                         \
+    X(terminal_cert_second_order, counter_never_absent)                                            \
+    X(terminal_cert_weakly_active, counter_never_absent)                                           \
+    X(terminal_cert_reprices, counter_never_absent)                                                \
+    X(terminal_cert_resolves, counter_never_absent)                                                \
+    X(terminal_cert_resolve_adoptions, counter_never_absent)                                       \
+    X(terminal_cert_gray_returns, counter_never_absent)                                            \
+    X(terminal_cert_releases, counter_never_absent)                                                \
+    X(terminal_cert_inertia_rereads, counter_never_absent)                                         \
+    X(terminal_cert_inertia_reread_flips, counter_never_absent)                                    \
+    X(terminal_cert_refusals, counter_never_absent)                                                \
+    X(terminal_cert_bound_exports, counter_never_absent)
+
+/// @brief `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`' entry count.
+inline constexpr std::size_t kTerminalCertCountersFieldCount =
+    0 HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
+
+static_assert(std::is_standard_layout_v<TerminalCertCounters>,
+              "TerminalCertCounters must stay standard-layout for the offsetof order check below.");
+inline constexpr std::size_t kOffsetsTerminalCertCounters[] = {
+#define HVEN_COUNTERS_OFFSET_ONE(f, absent) offsetof(TerminalCertCounters, f),
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_COUNTERS_OFFSET_ONE)
+#undef HVEN_COUNTERS_OFFSET_ONE
+};
+static_assert(counters_offsets_increase(kOffsetsTerminalCertCounters,
+                                        kTerminalCertCountersFieldCount),
+              "TerminalCertCounters and HVEN_TERMINAL_CERT_COUNTERS_FIELDS disagree about ORDER: "
+              "an entry is out of declaration position. The JSON key order is the table's, so "
+              "this must be the struct's.");
+
 /// @brief Aggregate work counters for a whole solve.
 ///
 /// major_iters counts SUBPROBLEMS SOLVED -- not iterates evaluated, and not steps
@@ -2974,6 +3046,16 @@ struct SqpCounters {
     ///        restoration sub-solve runs unscaled).
     Index stationarity_polishes = 0;
     Index stationarity_polish_adoptions = 0;
+
+    /// qp-cert-contract: THE TERMINAL CERTIFICATE COUNTERS (TerminalCertCounters), QpCounters'
+    /// terminal_cert_* fields summed over every reading of this solve's subproblems -- the walk's
+    /// at the five sites that fold `certificate_gate_refusals`, and refine_on_face's at its four
+    /// SQP call sites, whose readings no other counter carried. A nested aggregate serialized
+    /// through its own table (HVEN_TERMINAL_CERT_COUNTERS_FIELDS).
+    ///
+    /// DECLARED LAST, after the stat-guard direct fields, so every field offset this struct
+    /// already had is unmoved; the JSON puts it after `witness` with the other nested groups.
+    TerminalCertCounters terminal_cert;
 };
 
 #define HVEN_SQP_COUNTERS_FIELDS(X)                                                                \

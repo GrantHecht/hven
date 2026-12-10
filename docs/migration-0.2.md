@@ -1082,3 +1082,16 @@ Rebuild: `QpCounters`, `SqpCounters` and `QpOptions` change size (`SqpCounters` 
 section's, `witness` declared after `qpd`); code built against the old headers needs a
 rebuild. Aggregate initializers of `SqpCounters` take four nested aggregates now (`ssn`, `ipqp`, `qpd`,
 `witness`), not three.
+
+## qp-cert-contract (a) -- the terminal certificate counters reach `SqpCounters`
+
+- New counters `TerminalCertCounters` (`core/solver_counters.h`, 19 `Index` fields named as the `QpCounters`
+  `terminal_cert_*` fields), nested as `SqpCounters::terminal_cert` and summed over every terminal certificate
+  reading of an SQP solve's subproblems by `detail::accumulate_terminal_cert_counters`: the walk's (primary,
+  retry, SOC, elastic rungs, restoration) and `QpEngine::refine_on_face`'s at its four SQP call sites, which
+  previously reached no SQP-visible counter. Trace: a trailing `"terminal_cert"` sub-object of
+  `sqp.solve.end`'s `counters` (after `witness`); `dump_counters` gains `terminal_cert.*` keys. `QpCounters`
+  is unchanged apart from carrying a refinement's readings in the answer it refined.
+
+Rebuild: `SqpCounters` changes size (+152 bytes, `terminal_cert` declared last); code built against the old
+headers needs a rebuild. Aggregate initializers of `SqpCounters` take five nested aggregates now.
