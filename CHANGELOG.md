@@ -2,6 +2,64 @@
 
 ## Unreleased
 
+- **QP walk: the cycle-proof memory (default path).** The walk could go round a genuine cycle of
+  working sets: on a linearly dependent working set its moving steps may ascend, and the zero-motion
+  point memory, cleared by any motion, never fired (ACOPP118 default: seven subproblems to the
+  4,710-minor cap; NET3's restoration QP a period-4 loop to 13,325). The walk now keeps a history
+  of the level (row level, then objective) each working set was left at; a working set re-entered
+  after motion at a level that does not progress is a cycle event (`QpCounters::cycle_events`). The
+  first arms the QPD-P perturbation and a least-index drop; two with no progress of the best level
+  between them end the walk `kIterationLimit` at its best point (`cycle_stops`), the minor cap's
+  status reached early -- it certifies nothing. A moving step that does not progress keeps the
+  point memory's release count, so the zero-motion cap bounds such runs (`point_memory_holds`).
+  ACOPP118's seven QPs stop at 160-578 minors (32,970 -> 2,004), NET3's at 1,506; STEENBRB is
+  unchanged. QP oracle harness, base arm, against m8: correct optima 2090 -> 2093 (A default),
+  2531 -> 2532 (A sqp-qn), MM 68 -> 67 (STADAT1 lost, as is ACOPR118 m1 on A default: near-cycles
+  the m8 walk left late are now ended); no new false optimum or false infeasibility; total minors
+  -41% / -61% / -14%. NLP TRAIN 547: solved 482 -> 480. Gained ACOPR57 and YORKNET (sqp-qn); lost
+  NET3 (default, sqp-ipm, sqp-ssn: a non-finite model Hessian at the optimum's point after another
+  SQP path) and SAWPATH (sqp-qn: a different restoration path, then the restoration entry cap);
+  both losses confirmed alone. ACOPP118 default: 14 -> 10 majors, QP minors 33,922 -> 2,108, serial
+  wall 28.6 s -> 7.0 s. The dependency detector's removal pass now records a trace action (`kDependencyRemoval`). The
+  design's "exemptions persist" was measured to lose correct optima and is not what runs
+  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8). Those NLP losses are closed by the
+  two SQP entries that follow.
+- **SQP: an exhausted elastic ladder whose next exit would end the solve takes the retry rungs
+  first, in the main driver too.** RF-1's rule (a rung left at the iterate before the always-refused
+  nested restoration request) applied only inside the restoration phase. The main driver now
+  applies it wherever the exit after an exhausted ladder is terminal: the no-restoration-at-a-feasible-
+  point rule (G2), a restoration request the entry rule would refuse, or restoration not allowed. A
+  request restoration would service keeps its place. (Prior art: at a QP failure at a feasible
+  point, shrink, then a terminal exit.) Counted in `qp_retry_rung_*`. NET3 (default, sqp-ipm,
+  sqp-ssn) ended at the G2 exit with every rung unused, and SAWPATH sqp-qn at the entry rule; all
+  four now solve, at m8's optima.
+  - Declared re-pins: HS15's warm continuation chain takes two more majors before the same
+    failure at the same stop (21 / 28 -> 23 / 30; corpus minors +12, Release and Debug).
+  - Against m8 adc90f02a, TRAIN 547 solved goes 487 -> 489: sqp-qn ACOPR57 and YORKNET gained,
+    no loss.
+  - QP oracle harness on all three corpora and both arms: no false optimum or false infeasibility
+    on either build; correct optima +1 net; minors -13% to -61%.
+  - Four STEENBRD/STEENBRE cells reach lower local optima.
+- **QP walk: the cycle-proof memory, review fix round.** The working-set history now compares
+  one function of (point, working set): a set's leave and re-entry levels are both read under that
+  set, with multiplier-free row tolerances at the feasibility floor, and a QPD-P activation clears it
+  (a new data epoch). Off the rows any fall of the row level is progress (the halving rule called
+  ACOPR118 m1's slow feasibility phase a cycle: a false stop at 407 minors; now optimal in 3008, as
+  on m8). A kIterationLimit exit whose QPD-P pins were re-seated re-prices their bound multipliers at
+  the exported point; the one-step fallback reports both walks' QPD counters; the main driver's
+  rung-first exit after an exhausted ladder is counted (`qp_maxiter_exits` / `qp_numerical_exits`)
+  and traced (`subproblem_failure`). Against m8 adc90f02a: TRAIN 547 solved 487 -> 489, no cell lost;
+  QP harness, no false optimum or false infeasibility on any corpus or arm, minors -11% to -60%.
+  Cycle tests assert invariants off the reference build (`docs/notes/2026-12-qp-phase2-degeneracy.md`
+  section 9.5).
+- **SQP: a first-order test at a non-finite Hessian.** Where only the Lagrangian Hessian is
+  non-finite at an iterate, least-squares prices are estimated without second derivatives and
+  measured by the convergence test, which alone certifies (`SqpCounters::hessian_free_kkt_tests`,
+  `hessian_free_certifications`, appended last). The walk's cycle-proof counters are folded into
+  `SqpCounters::qpd`. A cycle stop that swaps in a best iterate carrying cleared QPD-P shifts
+  re-seats them on the exact bounds. A cycle stop stays `kIterationLimit` with its terminal
+  certificate unread, so it is never a `kInexact` answer
+  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 9).
 - **SQP: an elastic step that cannot pass the funnel requests restoration at once, when it is the
   linearized-violation minimizer.** Before: an elastic-tier step refused by the funnel's h-type
   sufficient decrease shrank the radius, although the least linearized violation attainable inside

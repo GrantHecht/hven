@@ -300,12 +300,12 @@ mut("M-P2", "restoration leaves the pins at the perturbed bounds", WE,
     "    for (std::size_t i = 0; i < 0; ++i) {\n        const Index c = static_cast<Index>(i);",
     "Perturb.RestoreIsExact")
 mut("M-P4", "restoration does not clamp free coordinates into the exact box", WE,
-    "            x(c) = std::min(std::max(x(c), st.exact->lower(c)), st.exact->upper(c));",
+    "            x(c) = std::min(std::max(x(c), st.exact_lower(c)), st.exact_upper(c));",
     "            (void)c;",
     "Perturb.RestoreClampsFreeCoordinates")
 mut("M-P3", "rows relaxed inward instead of outward", WE,
-    "                st.work->bi(m.idx) = st.exact->bi(m.idx) + st.eps_row[k];",
-    "                st.work->bi(m.idx) = st.exact->bi(m.idx) - st.eps_row[k];",
+    "                st.work->bi(m.idx) = st.exact_bi(m.idx) + st.eps_row[k];",
+    "                st.work->bi(m.idx) = st.exact_bi(m.idx) - st.eps_row[k];",
     "Perturb.ActivationBreaksTie")
 
 def sh(cmd, cwd, log=None, check=False, timeout=TEST_TIMEOUT):

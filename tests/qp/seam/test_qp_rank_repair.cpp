@@ -186,10 +186,12 @@ void expect_yorknet_qp1(QpWorkingSetAlgebra alg) {
 void print_walk(const char *tag, const QpDump &d, const QpSolution &s) {
     const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, s);
     std::printf("[ rdv ] %s status=%d minors=%ld stagnation_drops=%ld stagnation_stops=%ld "
-                "f=%.12g stationarity=%.3e eq=%.3e\n",
+                "cycle_events=%ld point_memory_holds=%ld f=%.12g stationarity=%.3e eq=%.3e\n",
                 tag, static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.stagnation_drops),
                 static_cast<long>(s.counters.stagnation_stops),
+                static_cast<long>(s.counters.cycle_events),
+                static_cast<long>(s.counters.point_memory_holds),
                 hven::test_support::qp_dump_objective(d, s.x), k.stationarity, k.eq);
     const EqRowContract c = eq_row_contract(d, s);
     std::printf("[ rdv ] %s eq row contract: worst ratio=%.3e row=%ld resid=%.3e row_scale=%.4g "
@@ -278,9 +280,12 @@ void expect_repaired(const QpDump &d, const QpSolution &s, double stationarity_t
     // Release: the repaired walk REACHES its KKT point.
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
 #else
-    // Debug: the declared move, a stagnation drop out of the two-pass cycle, then the KKT point.
+    // Debug: the declared move, a way out of the two-pass cycle, then the KKT point. The way out
+    // was a stagnation drop; since qp-degen D1 (declared) SAWPATH qp1's cycle is a cycle event of
+    // THE CYCLE-PROOF MEMORY, whose least-index drop leaves it first (same point, f
+    // -376.163994774, 44 minors), and YORKNET qp5 still takes the stagnation drop.
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_GE(s.counters.stagnation_drops, 1);
+    EXPECT_GE(s.counters.stagnation_drops + s.counters.cycle_events, 1);
 #endif
     if (s.status == QpStatus::kOptimal) {
         expect_certified_kkt(d, s, stationarity_tol);

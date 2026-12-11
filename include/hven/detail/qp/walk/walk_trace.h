@@ -215,6 +215,12 @@ enum class QpWalkAction : int {
     /// read kSuspect, or refused a ride whose add site landed outside the row budget: the pass is
     /// solved again, nothing moved.
     kFootprintRung,
+    /// THE WORKING-SET INDEPENDENCE detector (its entry run or the re-check) removed a dependent
+    /// member: the pass is spent on the removal, nothing priced, nothing moved.
+    kDependencyRemoval,
+    /// THE CYCLE-PROOF MEMORY (walk_engine.h, section 4): the cycle budget ended the walk
+    /// kIterationLimit on this pass, at its best point.
+    kCycleStop,
 };
 
 /// THE ASCENT GUARD's REGULARIZATION FOOTPRINT branch (4c) on this pass.

@@ -1140,9 +1140,10 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // working inequality row two-sided (slack counted as a violation); the one-sided read restores
     // the earlier config split.
 #if defined(NDEBUG) && !defined(USE_ACCELERATE_SPARSE)
-    // qp-cert-contract (declared mover; docs/notes/2026-12-qp-certificate-driver-contract.md section
-    // 3.4): the terminal certificate's face re-solve repairs priced slack rows on main QPs (a
-    // complementarity failure made correct), and this arm needs two majors fewer: 28 / 42 -> 26 / 40.
+    // qp-cert-contract (declared mover; docs/notes/2026-12-qp-certificate-driver-contract.md
+    // section 3.4): the terminal certificate's face re-solve repairs priced slack rows on main QPs
+    // (a complementarity failure made correct), and this arm needs two majors fewer: 28 / 42 -> 26
+    // / 40.
     EXPECT_EQ(26, problem("HS10").cell[kArmWarm][kOn][kOn].full_step_majors);
     EXPECT_EQ(40, problem("HS10").cell[kArmWarm][kOn][kOn].majors);
 #else
@@ -1178,21 +1179,29 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // off-reference and Debug columns move by the same restoration (40 -> 29, 39 -> 28).
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
     // qp-cert-contract (declared mover, the same repair): 22 / 29 -> 21 / 28.
-    EXPECT_EQ(21, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(28, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
-#elif defined(NDEBUG) && defined(__linux__) && !defined(USE_ACCELERATE_SPARSE)
+    // qp-degen D3 (declared mover): 21 / 28 -> 23 / 30, Release and Debug measured. The chain at
+    // p = 1 ends at an exhausted elastic ladder on a FEASIBLE iterate, where G2 refuses
+    // restoration; that exit now takes the retry rungs left at the iterate first (two more full
+    // majors) and then ends with the same kNumericalError at the same stop. Every cold arm and
+    // every other problem is unchanged (the control).
+    EXPECT_EQ(23, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
+    EXPECT_EQ(30, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
+#elif defined(NDEBUG) || defined(USE_ACCELERATE_SPARSE)
     {
+        // OFF THE REFERENCE BUILD (Linux off-reference, Windows and macOS Release; any Accelerate
+        // build): qp-degen D3's re-pin is observed on the reference build and Linux Debug only,
+        // so this column is recorded, not pinned; the invariant every observed column has held
+        // (the chain's majors past its full steps) is asserted.
         const auto &hs15 = problem("HS15").cell[kArmWarm][kOn][kOn];
         hven::test_support::record_off_reference_route(
             "HsSweepCorpus.hs15_warm_on_on",
             fmt::format("full_step_majors={} majors={}", hs15.full_step_majors, hs15.majors));
-        EXPECT_TRUE((hs15.full_step_majors == 22 && hs15.majors == 29) ||
-                    (hs15.full_step_majors == 21 && hs15.majors == 28))
+        EXPECT_EQ(hs15.majors - hs15.full_step_majors, 7)
             << hs15.full_step_majors << "/" << hs15.majors;
     }
 #else
-    EXPECT_EQ(21, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(28, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
+    EXPECT_EQ(23, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
+    EXPECT_EQ(30, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
 #endif
     // HS26's TWO COLUMNS ARE CONFIG-SPLIT SINCE M7 W2 E4 FIX ROUND 2 (declared).
     // MEASURED: Release holds at 12 / 29 and Debug reads 13 / 30 -- one more major, a
@@ -1467,10 +1476,12 @@ void check_soc_costs_what_it_costs() {
     // resto-mono G2 (declared mover): that restoration was requested at a feasible iterate and is
     // gone; Release 3406 -> 3355, the total before RF-1; Debug 3392 -> 3341.
     // qp-cert-contract (declared mover, the repairs above): Release 3355 -> 3343.
+    // qp-degen D3 (declared mover): +12, all of it HS15's warm arms (the rungs taken before the
+    // G2 exit, above): Release 3343 -> 3355, Debug 3341 -> 3353.
 #ifdef NDEBUG
-    EXPECT_EQ(3343, total_minors) << corpus_table();
+    EXPECT_EQ(3355, total_minors) << corpus_table();
 #else
-    EXPECT_EQ(3341, total_minors) << corpus_table();
+    EXPECT_EQ(3353, total_minors) << corpus_table();
 #endif
 #else
     // OFF THE REFERENCE BUILD (WX B6): the corpus total is a route pin (the macOS lane reads
@@ -1679,11 +1690,15 @@ TEST(HsSweepCorpus, Hs15WarmKdOffWithTheFailedSubproblemStep) {
     // docs/notes/2026-12-restoration-invariant.md.
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
     // qp-cert-contract (declared mover): one major fewer, 29 -> 28, at the same stop.
-    EXPECT_EQ(off.majors, 28);
-#elif defined(NDEBUG) && defined(__linux__) && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_TRUE(off.majors == 29 || off.majors == 28) << off.majors;
+    // qp-degen D3 (declared mover): 28 -> 30, Release and Debug measured: the exhausted ladder at
+    // the feasible iterate takes the rungs left there before the G2 exit; the same stop and the
+    // same single failure.
+    EXPECT_EQ(off.majors, 30);
+#elif defined(NDEBUG) || defined(USE_ACCELERATE_SPARSE)
+    // Off the reference build the D3 column is unobserved and not pinned; the step arm still
+    // equals the held-off arm, asserted below.
 #else
-    EXPECT_EQ(off.majors, 28);
+    EXPECT_EQ(off.majors, 30);
 #endif
     EXPECT_EQ(off.status_failures, 1);
     EXPECT_FALSE(off.reached_p1);

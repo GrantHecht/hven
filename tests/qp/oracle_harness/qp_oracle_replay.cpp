@@ -247,6 +247,13 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("terminal_polish_adopted", static_cast<double>(c.terminal_polish_adopted));
     o.k.emplace_back("dep_blocker_terminations", static_cast<double>(c.dep_blocker_terminations));
     o.k.emplace_back("zero_motion_exhausted", static_cast<double>(c.zero_motion_exhausted));
+    // qp-degen D1: the cycle-proof memory, and the stops and LA cost the crawler tables read.
+    o.k.emplace_back("cycle_events", static_cast<double>(c.cycle_events));
+    o.k.emplace_back("cycle_stops", static_cast<double>(c.cycle_stops));
+    o.k.emplace_back("point_memory_holds", static_cast<double>(c.point_memory_holds));
+    o.k.emplace_back("stagnation_stops", static_cast<double>(c.stagnation_stops));
+    o.k.emplace_back("zero_motion_cap_hits", static_cast<double>(c.zero_motion_cap_hits));
+    o.k.emplace_back("symbolic_analyses", static_cast<double>(c.symbolic_analyses));
 #define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPH_PUT)
 #undef HVEN_QPH_PUT

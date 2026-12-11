@@ -68,7 +68,13 @@ TEST(QpdCounterFold, OffIsZeroAndOnReachesTheTotal) {
         off.common.max_iterations = 200;
         const SqpResult r_off =
             SqpSolver(off).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        EXPECT_EQ(r_off.counters.qpd, QpdCounters{}) << "HS" << number;
+        // The fourteen option-gated fields are 0 with the options off; the cycle-proof three
+        // (qp-degen D1) run on the default path and are not option-gated.
+        QpdCounters gated = r_off.counters.qpd;
+        gated.cycle_events = 0;
+        gated.cycle_stops = 0;
+        gated.point_memory_holds = 0;
+        EXPECT_EQ(gated, QpdCounters{}) << "HS" << number;
 
         SqpOptions on = off;
         on.qp.degeneracy_repair_key = true;

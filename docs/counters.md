@@ -102,20 +102,22 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 
 | group | header, line range | fields | produced by |
 |---|---|---|---|
-| `QpCounters` | `core/solver_counters.h:113-802` | 137 (136 `Index` and the `bool k0_reused`; no table), plus the nested `witness` | the walk (active-set) QP tier, `qp/` |
+| `QpCounters` | `core/solver_counters.h:113-901` | 168 (167 `Index` and the `bool k0_reused`; no table; counted from the declarations on the qp-degen head), plus the nested `witness` | the walk (active-set) QP tier, `qp/` |
 | `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
-| `QpdCounters` | `core/solver_counters.h:1597-1614` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
+| `QpdCounters` | `core/solver_counters.h:1697-1719` | 17 | the QPD totals, nested as `SqpCounters::qpd`: the walk's seventeen QPD fields (M8 QPD's fourteen and qp-degen's three cycle-proof counters) summed over every QP solve of an SQP solve |
 | `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
 | `TerminalCertCounters` | `core/solver_counters.h` (after the witness table) | 20 | the terminal certificate totals, nested as `SqpCounters::terminal_cert`: `QpCounters`' `terminal_cert_*` fields summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s (qp-cert-contract) |
-| `SqpCounters` | `core/solver_counters.h:1795-2857` | 152 direct table entries (156 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
+| `SqpCounters` | `core/solver_counters.h:1977-3127` | 154 direct table entries (158 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
 | `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
-`sizeof(SqpCounters)` is 1744 bytes: 143 words of direct fields, plus `SsnCounters` (18 words),
-`IpqpCounters` (43) and `QpdCounters` (14), which it carries whole (pinned in
-`tests/solver/test_threads.cpp`). Counting each field once, with the nested groups inside
-`SqpCounters` and not again beside it, the SQP side is 137 + 139 + 18 + 43 + 14 = 351 fields across
+`sizeof(SqpCounters)` is 2256 bytes: 158 words of direct fields, plus `SsnCounters` (18 words),
+`IpqpCounters` (43), `QpdCounters` (17), `StationarityWitnessCounters` (26) and
+`TerminalCertCounters` (20), which it carries whole (pinned in `tests/solver/test_threads.cpp`;
+measured on the qp-degen head with `sizeof`, 2026-12-11). Counting each field once, with the nested groups inside
+`SqpCounters` and not again beside it, the SQP side is 168 + 154 + 18 + 43 + 17 + 26 + 20 = 446 fields (the qp-degen head; 351 before the
+nested witness and terminal-certificate groups and the later appends) across
 `QpCounters` (per-subproblem) and `SqpCounters` (per-solve). The previous figures in this page (100,
 50 direct, "131 across the four groups") were stale: `SqpCounters` has grown from 50 to 139 table
 entries since the M7 W2 M3a re-derivation recorded below, most recently by the eight
@@ -248,6 +250,19 @@ IPQP tier-3 refinement, the SSN warm grade), adopted or refused. Before the fold
 reached no SQP-visible counter: an adopted refinement's `QpCounters` were overwritten by the tier's
 own, a refused one's were dropped; they now travel in the kept answer's `QpCounters`
 (`detail::fold_terminal_cert_counters`) or, on a refused-and-handed-off face, straight into the total.
+
+qp-degen D1 (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8; `walk_engine.h`, THE
+CYCLE-PROOF MEMORY) appends three, all `Index`, all 0 unless `independent_working_set` (the
+default) is on: `cycle_events` -- re-entries of a working set, after the iterate moved since that
+working set was last left, at a level (row level, then objective less its rounding floor) that does
+not progress over the lowest level it was left at. `cycle_stops` -- walks ended `kIterationLimit`
+before the minor cap by `detail::kCycleEventBudget` = 2 such events with no progress of the best
+level between them, at the best iterate (0 or 1). `point_memory_holds` -- moving steps whose level
+did not progress, which kept the point memory's release/re-entry count (the zero-motion cap's) and
+cleared its per-point marks. All three are folded into `SqpCounters::qpd` (the trace's
+`counters.qpd` object) under the same names, summed over every QP solve the SQP performs like the
+QPD group (qp-degen D2); a walk a cycle stop ended reaches the SQP as any `kIterationLimit`
+(`qp_maxiter_exits`).
 
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
@@ -383,7 +398,10 @@ one of those four therefore cannot silently miss the trace.
   fold from the restoration sub-solve on `qp_cap_retries`' argument. The sum of
   the four rung counters equals the routed failures that changed the QP; a
   routed failure that took no rung (the radius floor, a judged failure step) is
-  in `qp_failures_routed` only.
+  in `qp_failures_routed` only. Since qp-degen D3 a rung is also taken (and counted
+  here) by an exhausted elastic ladder whose next exit would end the solve -- inside
+  the restoration phase (RF-1 design 4.3), and in the main driver where G2 or the
+  restoration entry rule would refuse restoration.
 
   **THE QPC PAIR FOLDS LIKE THE E4 GROUP** (M8 QPC). `converged_refinement_arms`
   (walks that re-admitted a released row and converged every EQP solve's mu-free
@@ -576,6 +594,21 @@ one of those four therefore cannot silently miss the trace.
   after the nested `witness` group (2026-12, stat-guard), so `qpd` and `witness`
   keep their offsets; they stay last among the direct fields in the table and the
   JSON. Not folded.
+
+  **THE FIRST-ORDER TEST AT A NON-FINITE HESSIAN** (qp-degen D2,
+  `docs/notes/2026-12-qp-phase2-degeneracy.md` section 9). When the subproblem built at an
+  iterate has a non-finite Lagrangian Hessian and nothing else non-finite (f, c, the
+  gradient and the Jacobian are finite there), the main driver first estimates prices
+  WITHOUT second derivatives -- least squares over the equality rows and the inequality rows
+  within `feasibility_tol` of active, rows priced negative dropped and the solve repeated,
+  at most 8 times -- and measures them with the convergence test (and, on a column-scaled
+  solve, the caller-unit stationarity guard). **`hessian_free_kkt_tests`** counts those
+  estimates (one per such major, entered at or under the `max_factorizations` ceiling;
+  each least-squares solve that factorizes is charged one in `factorizations`, and one
+  with no row to price charges none); **`hessian_free_certifications`** those that passed:
+  the solve ends kOptimal at that iterate with those prices, before the non-finite-step
+  rollback or the `non_finite_iterate` / `non_finite_start` exit. Declared last, after the
+  stat-guard pair. Main driver only, so not folded.
 
   **`restoration_curvature_switches` COUNTS THE PHASE'S CURVATURE RESTARTS** (M7
   W2 RST, appended last after `scaled_convergence_refusals`). Under

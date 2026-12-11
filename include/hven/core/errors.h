@@ -37,6 +37,11 @@
 //     where it cannot, the solve ends kNumericalError (kNonFiniteIterate).
 //     Either exit returns the point whose evaluation failed with its
 //     multipliers cleared (solver_status.h states which exits roll back).
+//     ONE EXCEPTION, SQP engine: when the Lagrangian Hessian is the only
+//     non-finite quantity at a point (start point included; an EvaluationError
+//     from eval_hess past the start point counts too), the first-order test is
+//     applied there first with multipliers estimated without second derivatives,
+//     and a point that passes it ends the solve SolveStatus::kOptimal.
 //   * Any other exception thrown by a user callback (a model evaluation, the
 //     iteration callback, a trace sink, the KKT hook) propagates out of `solve`
 //     unchanged -- the same object, with its original type. hven never wraps it.

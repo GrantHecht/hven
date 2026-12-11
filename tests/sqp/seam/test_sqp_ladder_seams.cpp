@@ -2439,6 +2439,94 @@ TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
     }
 }
 
+// qp-degen D3: AN EXHAUSTED LADDER WHOSE NEXT EXIT ENDS THE SOLVE TAKES A RUNG FIRST, in the main
+// driver as in the phase (RF-1 design 4.3). The first walk subproblem ends through an E2
+// termination at an iterate whose rows are inside feas_tol one by one but not in l1 (S4's
+// point): the elastic tier opens at once, its ladder is exhausted, and G2 refuses restoration
+// there. Before D3 the solve ended kNumericalError on that first failure with every rung unused
+// (NET3's end on TRAIN); now a rung is taken at the iterate and the next subproblem, which
+// passes, finishes the solve.
+TEST(SqpLadderSeam, D3AnExhaustedLadderAtAFeasiblePointTakesARungBeforeTheG2Exit) {
+    const SeamReset guard;
+    Seam::fail_walk_qps = 1;
+    Seam::as_e2_termination = true;
+    Seam::exhaust_main_elastic = 1;
+    DenseRowsModel model(
+        2, 2,
+        [](const Vec &x) {
+            Vec c(2);
+            c << x(0) + x(1) - 2.0, x(0) - x(1) + 2.0;
+            return c;
+        },
+        [](const Vec &) {
+            Mat j(2, 2);
+            j << 1.0, 1.0, 1.0, -1.0;
+            return j;
+        },
+        vec2(0.0, 2.0 + 6e-7));
+    MessageLog log;
+    const SqpResult sol = solve_logged(model, quiet(), log);
+    ASSERT_EQ(Seam::forced, 1);
+    ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
+    EXPECT_EQ(sol.counters.restoration_entries, 0);
+    EXPECT_EQ(sol.counters.qp_retry_rung_shrink + sol.counters.qp_retry_rung_cold +
+                  sol.counters.qp_retry_rung_algebra + sol.counters.qp_retry_rung_regularization,
+              1);
+    // The rung-first exit is a failed subproblem like any other (review): one status-specific exit
+    // (the E2 termination is a kNumericalError) and one traced `subproblem_failure`.
+    EXPECT_EQ(sol.counters.qp_failures_routed, 1);
+    EXPECT_EQ(sol.counters.qp_numerical_exits, 1);
+    EXPECT_EQ(sol.counters.qp_maxiter_exits, 0);
+    const std::vector<std::string> failures = log.strings_of(MessageKind::kSubproblemFailure);
+    ASSERT_EQ(failures.size(), 1U);
+    EXPECT_EQ(failures.front(), "numerical_error");
+    EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+    EXPECT_NEAR(sol.x(0), 0.0, 1e-6);
+    EXPECT_NEAR(sol.x(1), 2.0, 1e-6);
+}
+
+// qp-degen D3, the entry-rule exit (SAWPATH sqp-qn's end on TRAIN, where no step had been
+// accepted since the resume): the same exhausted ladder at an INFEASIBLE iterate requests
+// restoration. Where the entry rule would refuse the request (a cap of 0 refuses every one) a
+// rung is taken first and the solve finishes; where it would service it, restoration keeps its
+// place and no rung is taken.
+TEST(SqpLadderSeam, D3AnExhaustedLadderTakesARungOnlyWhereRestorationWouldBeRefused) {
+    for (const Index cap : {Index{0}, Index{1}}) {
+        SCOPED_TRACE(cap);
+        const SeamReset guard;
+        Seam::fail_walk_qps = 1;
+        Seam::as_e2_termination = true;
+        Seam::exhaust_main_elastic = 1;
+        DenseRowsModel model(
+            2, 2,
+            [](const Vec &x) {
+                Vec c(2);
+                c << x(0) + x(1) - 2.0, x(0) - x(1) + 2.0;
+                return c;
+            },
+            [](const Vec &) {
+                Mat j(2, 2);
+                j << 1.0, 1.0, 1.0, -1.0;
+                return j;
+            },
+            vec2(0.5, 2.5));
+        SqpOptions o = quiet();
+        o.advanced.max_restoration_entries = cap;
+        const SqpResult sol =
+            SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_EQ(Seam::forced, 1);
+        ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
+        const Index rungs = sol.counters.qp_retry_rung_shrink + sol.counters.qp_retry_rung_cold +
+                            sol.counters.qp_retry_rung_algebra +
+                            sol.counters.qp_retry_rung_regularization;
+        EXPECT_EQ(sol.counters.restoration_entries, cap == 0 ? 0 : 1);
+        EXPECT_EQ(rungs, cap == 0 ? 1 : 0);
+        EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
+        EXPECT_NEAR(sol.x(0), 0.0, 1e-6);
+        EXPECT_NEAR(sol.x(1), 2.0, 1e-6);
+    }
+}
+
 // S3 (review): R1's retained-rows run and its all-rows retry are ONE restoration entry: one
 // `restoration_entered`, one `restoration_exited`, `restoration_entries` equal to both. Rows
 // (x - 5, 2x + 3) are parallel (the basis keeps one) and inconsistent; restoring the retained row

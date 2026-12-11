@@ -920,10 +920,12 @@ bool guard_x_stationary(const Vec &x, const Vec &x_prev) {
     return true;
 }
 
-std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
-    const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i, const Vec &x,
-    const Vec &lo, const Vec &up, double bound_tol, const Vec &per_var_tol, double obj,
-    const Vec &d, int threads, hven::linear::DensePolicy dense, Index *factorizations) {
+std::optional<std::pair<Vec, Vec>>
+polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
+                                const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
+                                double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
+                                int threads, hven::linear::DensePolicy dense, Index *factorizations,
+                                bool sign_screen) {
     const Index n = x.size();
     const Index me = lambda_e.size();
     const Index mi = lambda_i.size();
@@ -1087,10 +1089,58 @@ std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
         }
     }
     // A sign-infeasible inequality price is no candidate: the export would sweep it.
-    if (!le.allFinite() || !li.allFinite() || (mi > 0 && (li.array() < 0.0).any())) {
+    if (!le.allFinite() || !li.allFinite() || (sign_screen && mi > 0 && (li.array() < 0.0).any())) {
         return std::nullopt;
     }
     return std::make_pair(std::move(le), std::move(li));
+}
+
+std::optional<std::pair<Vec, Vec>>
+hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const Vec &up,
+                         double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
+                         double near_active_tol, int threads, hven::linear::DensePolicy dense,
+                         const std::function<SqpKkt(const Vec &, const Vec &)> &measure,
+                         Index *factorizations) {
+    const Index me = ev.ce.size();
+    const Index mi = ev.ci.size();
+    if (!ev.all_finite || !(near_active_tol >= 0.0)) {
+        return std::nullopt;
+    }
+    // THE SEED: unit prices on the near-active rows, zero elsewhere. polish moves exactly the
+    // equality rows and the positively priced inequality rows, and its candidate is the least-
+    // squares price vector over them (the seed sets only the weights).
+    const Vec seed_e = Vec::Zero(me);
+    Vec seed_i = Vec::Zero(mi);
+    for (Index j = 0; j < mi; ++j) {
+        if (ev.ci(j) >= -near_active_tol) {
+            seed_i(j) = 1.0;
+        }
+    }
+    for (int pass = 0; pass <= kHessianFreeMultiplierPasses; ++pass) {
+        // NO ROW TO PRICE: the prices are zero, and nothing is factorized.
+        if (me == 0 && !(seed_i.array() > 0.0).any()) {
+            return std::make_pair(Vec(Vec::Zero(me)), Vec(Vec::Zero(mi)));
+        }
+        const SqpKkt k = measure(seed_e, seed_i);
+        auto cand =
+            polish_stationarity_multipliers(k, ev, seed_e, seed_i, x, lo, up, bound_tol,
+                                            per_var_tol, obj, d, threads, dense, factorizations,
+                                            /*sign_screen=*/false);
+        if (!cand) {
+            return std::nullopt;
+        }
+        bool dropped = false;
+        for (Index j = 0; j < mi; ++j) {
+            if (cand->second(j) < 0.0) {
+                seed_i(j) = 0.0; // a negative price: the row leaves the set
+                dropped = true;
+            }
+        }
+        if (!dropped) {
+            return cand;
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace detail
@@ -9883,6 +9933,27 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // own subproblem was finite, is restored at a shrunk radius (see
     // roll_back_nonfinite_step). The exit below is what is left when it cannot be.
     if (!subproblem_data_finite(st.qp)) {
+        // THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). Only the Hessian is not
+        // finite here (a |t|^p term, 1 < p < 2, at t = 0; or eval_hess threw) while f, c, the
+        // gradient and the Jacobian are: the iterate may already be a KKT point whose prices
+        // only the subproblem would have supplied (a point resumed from restoration carries none).
+        // Least-squares prices at x (detail::hessian_free_multipliers) are measured with the
+        // convergence test above; when they pass it the solve ends kOptimal here, before the
+        // rollback or the exit below. They only propose: the test certifies.
+        {
+            Vec le;
+            Vec li;
+            SqpKkt k;
+            if (hessian_free_certificate(st, mj, seam, le, li, k)) {
+                st.lambda_e = std::move(le);
+                st.lambda_i = std::move(li);
+                mj.kkt = std::move(k);
+                measure_iterate();
+                mj.converged = true;
+                push_history(mj.row);
+                return MajorOutcome::kFinishCurrent;
+            }
+        }
         if (roll_back_nonfinite_step()) {
             return MajorOutcome::kContinue;
         }
@@ -10608,7 +10679,21 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // AN EXHAUSTED LADDER INSIDE THE PHASE IS A ROUTED FAILURE FIRST (RF-1 design
             // 4.3): its nested restoration request is always refused, so a rung left at this
             // iterate is tried before it. The curvature switch still reads the refusal.
-            if (is_restoration_sub_driver_ && !stop_phase_on_qp_failure_ && mj.walk_owns_this_qp &&
+            //
+            // THE SAME IN THE MAIN DRIVER WHEN NOTHING ELSE IS LEFT (qp-degen D3): the two exits
+            // below that end the solve at once -- the no-restoration-at-a-feasible-point rule
+            // (G2), and a restoration request the entry rule refuses (no step accepted since the
+            // last resume, or the entry cap spent; or restoration not allowed) -- are taken only
+            // after the rungs left at this iterate. Prior art: at a QP failure at a feasible point,
+            // shrink, then a terminal exit (docs/notes/2026-12-restoration-invariant.md section 4).
+            // A request restoration would service keeps its place (KLV's trigger).
+            const bool ladder_exit_is_terminal =
+                is_restoration_sub_driver_ || !allow_restoration_ ||
+                (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) ||
+                !detail::restoration_entry_admissible(
+                    st.resto.entries, opts_.advanced.max_restoration_entries,
+                    st.out.counters.steps_accepted, st.resto.accepted_at_resume);
+            if (ladder_exit_is_terminal && !stop_phase_on_qp_failure_ && mj.walk_owns_this_qp &&
                 st.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
                 mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite()) {
                 const RetryRung rung = next_rung();
@@ -10618,6 +10703,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     ++st.out.counters.qp_failures_routed;
                     st.out.counters.qp_failures_in_a_row_peak = std::max(
                         st.out.counters.qp_failures_in_a_row_peak, st.qp_failures_in_a_row);
+                    // THE FAILED-SUBPROBLEM ACCOUNTING, as at every exit on a failed main
+                    // subproblem: counted by what it was, traced once, a notice (the solve goes
+                    // on).
+                    note_qp_failure(count_qp_failure(), false);
                     ++st.rejections_at_iterate;
                     ++st.counted_run_at_iterate;
                     ++st.out.counters.rejected_steps;
@@ -12733,6 +12822,64 @@ std::string SqpSolverImpl::describe_nonfinite_point(const SolveState &st, Index 
         return std::string("non-finite ") + nonfinite_subproblem_name(st.qp) + where;
     }
     return std::string("non-finite Lagrangian gradient") + where;
+}
+
+bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &mj,
+                                             AssemblyEvalSeam &seam, Vec &lambda_e, Vec &lambda_i,
+                                             SqpKkt &kkt) {
+    // THE SCOPE: the main driver (the restoration sub-driver's convergence is the phase's own),
+    // a measured iterate, and a subproblem whose only non-finite block is H.
+    if (is_restoration_sub_driver_ || !mj.kkt.finite || !st.ev.all_finite ||
+        !jacobian_values_finite(st.ev) || !st.qp_built || stored_values_finite(st.qp.H) ||
+        !st.qp.g.allFinite() || !st.qp.be.allFinite() || !st.qp.bi.allFinite() ||
+        !stored_values_finite(st.qp.Ae) || !stored_values_finite(st.qp.Ai)) {
+        return false;
+    }
+    // THE FEASIBILITY HALF does not depend on the prices: the major's own gates decide it.
+    const detail::FeasibilityGates gates = mj.feasibility_gates();
+    if (!gates.within(opts_.common.feasibility_tol)) {
+        return false;
+    }
+    // THE WORK CEILING polls before the estimate factorizes, as for the multiplier polish.
+    if (opts_.common.max_factorizations &&
+        st.out.counters.factorizations >= *opts_.common.max_factorizations) {
+        return false;
+    }
+    ++st.out.counters.hessian_free_kkt_tests;
+    const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
+    const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(st.n);
+    const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
+    Index factorizations = 0;
+    const auto measure = [&](const Vec &le, const Vec &li) {
+        return measure_kkt(seam, st.ev, st.x, le, li);
+    };
+    auto cand = detail::hessian_free_multipliers(
+        st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf,
+        d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_factorization,
+        measure, &factorizations);
+    st.out.counters.factorizations += factorizations;
+    if (!cand) {
+        return false;
+    }
+    SqpKkt k = measure(cand->first, cand->second);
+    // THE CONVERGENCE TEST'S STATIONARITY AND COMPLEMENTARITY CONJUNCTS, at the candidate; the
+    // caller-unit stationarity guard of a column-scaled solve as well.
+    if (!k.finite || !(k.stationarity <= opts_.common.optimality_tol) ||
+        !(k.complementarity <= opts_.common.optimality_tol)) {
+        return false;
+    }
+    if (column_units_ != nullptr && !detail::caller_stationarity_guard(
+                                         k, st.ev, cand->first, cand->second, st.x, seam.lower(),
+                                         seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_,
+                                         objf, *column_units_, opts_.common.optimality_tol)
+                                         .accepted) {
+        return false;
+    }
+    ++st.out.counters.hessian_free_certifications;
+    lambda_e = std::move(cand->first);
+    lambda_i = std::move(cand->second);
+    kkt = std::move(k);
+    return true;
 }
 
 QpProblem SqpSolverImpl::build_exact_subproblem(SolveState &st, AssemblyEvalSeam &seam) {

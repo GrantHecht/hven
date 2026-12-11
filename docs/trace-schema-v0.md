@@ -647,15 +647,17 @@ engine's six-field E4 GROUP (below) and 56 until **M7 W2 E4 fix round 2** made
 that group SEVEN with `eqp_row_drift_refusals` (below); this section carried the
 37 until W5 T9 fix2.
 
-**THE `qpd` SUB-OBJECT (M8 QPD).** After `ipqp`, `counters` carries `"qpd": { 14 fields }`, generated
+**THE `qpd` SUB-OBJECT (M8 QPD).** After `ipqp`, `counters` carries `"qpd": { 17 fields }`, generated
 from `HVEN_QPD_COUNTERS_FIELDS`, a declared additive trailing key: no existing key moves. The
 fields are `QpCounters`' QPD fields (`repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`,
 `ratio_band_repicks`, `band_closing_repicks`, `band_pin_shift_admits`, `band_flag_extra_passes`,
 `band_closing_passes`, `band_budget_exhausted`, `exchange_band_repicks`,
-`exchange_leaver_residual_drops`, `perturb_activations`, `perturb_resets`, `perturb_resumes`; meanings
-in `docs/counters.md`) summed over every QP solve the SQP performs, SOC, elastic and restoration
-solves included. Every value is an integer with no sentinel, 0 whenever the `qp.degeneracy_*`
-options are off (the default).
+`exchange_leaver_residual_drops`, `perturb_activations`, `perturb_resets`, `perturb_resumes`, and
+since qp-degen D2 the walk's cycle-proof `cycle_events`, `cycle_stops`, `point_memory_holds`,
+appended last; meanings in `docs/counters.md`) summed over every QP solve the SQP performs, SOC,
+elastic and restoration solves included. Every value is an integer with no sentinel; the first
+fourteen are 0 whenever the `qp.degeneracy_*` options are off (the default), the last three
+whenever the walk does not run its cycle-proof memory.
 
 **THE `terminal_cert` SUB-OBJECT (qp-cert-contract).** After `witness`, `counters` carries
 `"terminal_cert": { 20 fields }`, generated from `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`, a declared
@@ -1009,6 +1011,8 @@ group; `SqpOptions::hessian_mode`).
 | `qp_inexact_refused_sign` | integer | `SqpCounters::qp_inexact_refused_sign` | `kInexact` answers refused because the failing reason is a wrong-signed multiplier (never accepted) |
 | `qp_inexact_refused_reading` | integer | `SqpCounters::qp_inexact_refused_reading` | refused because a first-order reading is past its bound (NaN included) |
 | `qp_inexact_refused_curvature` | integer | `SqpCounters::qp_inexact_refused_curvature` | refused because the second order is unverified and x'Hx < 0 along the answer. A refused main, SOC or rung answer is a failed subproblem (`numerical_error`); a refused face answer leaves the tier's answer standing |
+| `hessian_free_kkt_tests` | integer | `SqpCounters::hessian_free_kkt_tests` | iterates whose subproblem had a non-finite Lagrangian Hessian and nothing else non-finite, at which prices estimated without second derivatives were measured by the convergence test (qp-degen D2); appended after the qp-cert-contract keys |
+| `hessian_free_certifications` | integer | `SqpCounters::hessian_free_certifications` | of those, the ones that passed it: the solve ended kOptimal there with those prices |
 
 LAST in the table and last in the struct, after `restoration_reduction_resumes`, so
 the counters object gains exactly fourteen keys before the `ssn` object and the two

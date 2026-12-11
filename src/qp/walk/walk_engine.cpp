@@ -35,6 +35,7 @@
 #include <bit>
 #include <exception>
 #include <optional>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -185,6 +186,12 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
 #define HVEN_TERMINAL_CERT_SUM(f, absent) kept.counters.f += spent.f;
     HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
 #undef HVEN_TERMINAL_CERT_SUM
+    // And EVERY QPD field (qp-degen review): the walk not kept may have taken cycle events, a cycle
+    // stop, point-memory holds and QPD-P activations on this subproblem (QpCounters' own field
+    // list, the one SqpCounters::qpd folds).
+#define HVEN_QPD_SUM(f, absent) kept.counters.f += spent.f;
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
+#undef HVEN_QPD_SUM
     ++kept.counters.one_step_fallbacks;
     if (adopt) {
         ++kept.counters.one_step_fallback_verdicts;
@@ -794,14 +801,20 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // kkt_assembly.h/eqp_solve.h/bordered_eqp.h -- sees the effective
     // bounds. That is the entire implementation of section 6's "TR bounds
     // participate exactly like real bounds".
-    // QPD-P reads and perturbs a work copy of the effective problem (restored exactly before any
-    // terminal verdict); otherwise `qp` is the effective problem itself.
-    const QpProblem &qp_base = tr_enabled ? tr_problem : qp_in;
+    // QPD-P perturbs the effective problem in place (restored exactly before any terminal verdict),
+    // so the walk reads a problem it owns: the trust-region copy, or else a copy of the caller's
+    // whenever QPD-P may run -- the option, or THE CYCLE-PROOF MEMORY's first cycle event (section
+    // 4), which arms it mid-solve on the independent walk.
+    const bool perturbation_armable =
+        eff_opts.degeneracy_perturbation ||
+        (eff_opts.independent_working_set && !eff_opts.degeneracy_ratio_band);
     QpProblem qp_work;
-    if (eff_opts.degeneracy_perturbation) {
-        qp_work = qp_base;
+    if (!tr_enabled && perturbation_armable) {
+        qp_work = qp_in;
     }
-    const QpProblem &qp = eff_opts.degeneracy_perturbation ? qp_work : qp_base;
+    QpProblem *const qp_mut =
+        tr_enabled ? &tr_problem : (perturbation_armable ? &qp_work : nullptr);
+    const QpProblem &qp = qp_mut != nullptr ? *qp_mut : qp_in;
 
     // Step 1b: NOW ingest the seed's working set, against the effective
     // bounds just computed -- deliberately after section 6, so a seeded
@@ -859,7 +872,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         seen.band.pick_ratio = eff_opts.degeneracy_ratio_band;
     }
     if (eff_opts.degeneracy_perturbation) {
-        detail::perturb_init(seen.perturb, qp_work, qp_base, x, seen.band.colcap,
+        detail::perturb_init(seen.perturb, *qp_mut, *qp_mut, x, seen.band.colcap,
                              eff_opts.feasibility_tol);
     }
     // QPD R1c's parameters (null: production's exchange).
@@ -1025,6 +1038,109 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     bool gray_return_progress = true;
     Index stagnation_drops_left = detail::kStagnationDropBudget;
     bool stagnation_resume_spent = false;
+    // THE CYCLE-PROOF MEMORY (walk_engine.h, section 4; independent_working_set only).
+    const bool cycle_proof = eff_opts.independent_working_set;
+    // The objective at `xv` and its rounding floor phi.
+    const auto objective_level = [&](const Vec &xv, double &phi) {
+        const Vec Hx = qp.H.selfadjointView<Eigen::Upper>() * xv;
+        const double gx = qp.g.dot(xv);
+        const double xhx = xv.dot(Hx);
+        phi = detail::kCycleObjectiveTol * std::max(1.0, std::abs(gx) + 0.5 * std::abs(xhx));
+        return gx + 0.5 * xhx;
+    };
+    // The ROW LEVEL at `xv`: the largest equality-row residual, working-row residual of `ws`, or
+    // violation of any other inequality row (a homotopy-shifted row the walk is still driving to
+    // feasibility), each in units of its row_tolerance (this pass's multipliers; +inf for a
+    // non-finite residual). At most kInfeasibilityMarginFactor is ON ITS ROWS (no violation
+    // violation_is_structural calls evidence: THE EQUALITY DRIFT's test). Read off Ae and Ai
+    // directly (a moving step's Aix is refreshed later in the pass).
+    std::vector<std::uint8_t> row_level_working(static_cast<std::size_t>(mi), 0);
+    const auto row_level = [&](const Vec &xv) {
+        const double xmag = xv.lpNorm<Eigen::Infinity>();
+        double level = 0.0;
+        const auto read = [&](double r, double b, double norm1, double lam) {
+            const double row_scale = std::max({1.0, std::abs(b), norm1 * xmag});
+            const double ratio = r / row_tolerance(row_scale, lam, eff_opts);
+            level =
+                std::max(level, ratio == ratio ? ratio : std::numeric_limits<double>::infinity());
+        };
+        for (Index j = 0; j < me; ++j) {
+            read(std::abs(qp.Ae.row(j).dot(xv) - qp.be(j)), qp.be(j), ae_row_norm1(j), lambda_e(j));
+        }
+        if (mi > 0) {
+            for (const Index j : ws.active_ineq()) {
+                row_level_working[static_cast<std::size_t>(j)] = 1;
+            }
+            const Vec aix = qp.Ai * xv;
+            for (Index j = 0; j < mi; ++j) {
+                const double r = aix(j) - qp.bi(j);
+                const bool working = row_level_working[static_cast<std::size_t>(j)] != 0;
+                read(working ? std::abs(r) : std::max(0.0, r), qp.bi(j), ai_row_norm1(j),
+                     working ? lambda_i(j) : 0.0);
+            }
+            for (const Index j : ws.active_ineq()) {
+                row_level_working[static_cast<std::size_t>(j)] = 0;
+            }
+        }
+        return level;
+    };
+    // PROGRESS of a level over a reference: walk_engine.h's cycle_level_progress (section 4).
+    const auto progress = [](double rho, double f, double phi, double rho_ref, double f_ref) {
+        return detail::cycle_level_progress(rho, f, phi, rho_ref, f_ref);
+    };
+    // A moving step to `xv` (rule 1): the point memory clears only on progress over the level it
+    // was last cleared at; otherwise it is kept.
+    const auto pt_moved = [&](const Vec &xv) {
+        ++seen.pt_moves;
+        if (!cycle_proof) {
+            pt_clear(seen);
+            return;
+        }
+        double phi = 0.0;
+        const double f = objective_level(xv, phi);
+        const double rho = row_level(xv);
+        if (progress(rho, f, phi, seen.pt_anchor_rows, seen.pt_anchor)) {
+            pt_clear(seen);
+            seen.pt_anchor = f;
+            seen.pt_anchor_rows = rho;
+        } else {
+            // No progress: the releases and re-entries made so far stay on THE ZERO-MOTION CAP's
+            // count; the per-point marks (exemptions, the exchange restriction, the
+            // known-dependent mark) are the new point's to make (measured: kept across such
+            // steps they end correct solves at the exhaustion test and the add-site dead end).
+            const Index events = seen.pt_events;
+            const Index rereleases = seen.pt_repair_rereleases;
+            pt_clear(seen);
+            seen.pt_events = events;
+            seen.pt_repair_rereleases = rereleases;
+            ++counters.point_memory_holds;
+        }
+    };
+    // Rule 2's state: the working-set history (walk_engine.h's CycleHistory), and the best iterate
+    // any pass started from (its working set and multipliers).
+    detail::CycleHistory cycle_history(qp, ae_row_norm1, ai_row_norm1, eff_opts);
+    // Cycle events this solve, and since the best level last progressed: the budget counts the
+    // latter (a walk whose best point keeps improving between events is not going round).
+    Index cycle_events_seen = 0;
+    Index cycle_events_since_best = 0;
+    double cycle_best_rho = std::numeric_limits<double>::infinity();
+    double cycle_best_f = std::numeric_limits<double>::infinity();
+    Vec cycle_best_x;
+    WorkingSet cycle_best_ws(0, 0);
+    Vec cycle_best_lambda_e;
+    Vec cycle_best_lambda_i;
+    Vec cycle_best_z;
+    bool cycle_best_valid = false;
+    // An exit re-seated QPD-P pins on the exact data (THE EXIT RE-PRICE below the loop).
+    bool exit_pins_reseated = false;
+    // A bounded restart (start repair, post-probe restart, gray return, QPD-P restore): the point
+    // memory and the history start afresh.
+    const auto cycle_restart = [&] {
+        pt_clear(seen);
+        seen.pt_anchor = std::numeric_limits<double>::infinity();
+        seen.pt_anchor_rows = std::numeric_limits<double>::infinity();
+        cycle_history.restart();
+    };
     // THE TERMINAL CERTIFICATE's repair budgets (stage B), per solve.
     detail::TerminalCertBudget cert_budget;
 
@@ -1453,6 +1569,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         pt_mark(seen, removed_row, removed.idx, kPtKnownDependent);
                     }
                     deferred_member = detail::WsMember{};
+#ifdef HVEN_TESTING
+                    walk_obs.record().action = detail::testing::QpWalkAction::kDependencyRemoval;
+#endif
                     continue;
                 }
                 deferred_member = detail::WsMember{};
@@ -1477,7 +1596,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #endif
                 degenerate_run = 0; // observation only -- x moved onto bounds
                 recheck_pending = eff_opts.independent_working_set;
-                pt_clear(seen);
+                cycle_restart();
                 // Pinning moved x onto bounds, which can violate general
                 // rows; the homotopy picks them up exactly as at a start
                 // point.
@@ -1547,6 +1666,111 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 eq_rows_met = true;
             } else if (eq_rows_met) {
                 ++counters.eq_drift_violations;
+            }
+        }
+        // THE CYCLE-PROOF MEMORY's working-set history (rule 2, walk_engine.h section 4), read at
+        // the iterate the pass starts from; the best iterate on this pass's multipliers.
+        if (cycle_proof) {
+            std::uint64_t sig1 = 0x9e3779b97f4a7c15ULL;
+            std::uint64_t sig2 = 0xc2b2ae3d27d4eb4fULL;
+            const auto fold = [&](std::uint64_t key) {
+                // Two independent splitmix64 finalizers, summed: order-independent.
+                std::uint64_t a = key * 0x9e3779b97f4a7c15ULL;
+                a = (a ^ (a >> 30)) * 0xbf58476d1ce4e5b9ULL;
+                a = (a ^ (a >> 27)) * 0x94d049bb133111ebULL;
+                sig1 += a ^ (a >> 31);
+                std::uint64_t b = (key + 0x632be59bd9b4e019ULL) * 0xff51afd7ed558ccdULL;
+                b = (b ^ (b >> 33)) * 0xc4ceb9fe1a85ec53ULL;
+                b = (b ^ (b >> 29)) * 0x165667b19e3779f9ULL;
+                sig2 += b ^ (b >> 32);
+            };
+            for (const Index j : ws.active_ineq()) {
+                fold(static_cast<std::uint64_t>(j) * 4U);
+            }
+            for (Index i = 0; i < n; ++i) {
+                const BoundState st = ws.bound_state()[static_cast<std::size_t>(i)];
+                if (st != BoundState::kFree) {
+                    fold(static_cast<std::uint64_t>(mi + i) * 4U + static_cast<std::uint64_t>(st));
+                }
+            }
+            // The best iterate is read at every pass (a pass that changes the working set and is
+            // undone before the next price -- the dependency re-check's removal -- would otherwise
+            // hide the point it started from: NET3's optimum).
+            double phi = 0.0;
+            const double f = objective_level(x, phi);
+            const double rho = row_level(x);
+            if (progress(rho, f, phi, cycle_best_rho, cycle_best_f)) {
+                cycle_events_since_best = 0;
+                cycle_best_rho = rho;
+                cycle_best_f = f;
+                cycle_best_x = x;
+                cycle_best_ws = ws;
+                cycle_best_lambda_e = lambda_e;
+                cycle_best_lambda_i = lambda_i;
+                cycle_best_z = z;
+                cycle_best_valid = true;
+            }
+            // THE WORKING-SET HISTORY (CycleHistory): the previous working set recorded as left
+            // when this pass runs on another, and the cycle-event test at a re-entry; its levels
+            // are read under the working set they belong to.
+            const bool cycle_event =
+                cycle_history.on_pass(sig1, sig2, ws.active_ineq(), x, f, phi, seen.pt_moves);
+            if (cycle_event) {
+                ++counters.cycle_events;
+                ++cycle_events_seen;
+                ++cycle_events_since_best;
+                if (cycle_events_since_best >= detail::kCycleEventBudget) {
+                    // The budget is spent: the walk ends at its best point with the cap's
+                    // status (rule 2), reached early.
+                    if (cycle_best_valid && progress(cycle_best_rho, cycle_best_f, phi, rho, f)) {
+                        x = cycle_best_x;
+                        ws = cycle_best_ws;
+                        lambda_e = cycle_best_lambda_e;
+                        lambda_i = cycle_best_lambda_i;
+                        z = cycle_best_z;
+                        // THE SWAPPED-IN BEST MAY CARRY QPD-P SHIFTS a later restore cleared
+                        // (the restore sites at a perturbed KKT point or certificate resume
+                        // with `active` = 0 and do not reset the best): when the perturbation
+                        // was ever armed its pins are re-seated on the exact bounds here, and
+                        // the post-loop restore has nothing left to do. `Aix` and the shifts
+                        // are not refreshed: nothing after the loop reads them.
+                        if (seen.perturb.enabled && seen.perturb.work != nullptr) {
+                            const bool shifted = seen.perturb.active > 0;
+                            detail::perturb_restore(seen.perturb, ws, x);
+                            exit_pins_reseated = true;
+                            if (shifted) {
+                                ++counters.perturb_resets;
+                            }
+                        }
+                    }
+                    ++counters.cycle_stops;
+#ifdef HVEN_TESTING
+                    walk_obs.record().action = detail::testing::QpWalkAction::kCycleStop;
+#endif
+                    break; // status is still kIterationLimit
+                }
+                // The solve's first event arms the least-index drop and the QPD-P
+                // perturbation (unless QPD R1a owns the ratio test) and restarts the history:
+                // the armed walk is stopped only by a cycle of its own.
+                if (cycle_events_seen == 1) {
+                    cycle_history.clear_history();
+                }
+                seen.cycle_least_index = true;
+                if (cycle_events_seen == 1 && !seen.perturb.enabled && perturbation_armable &&
+                    qp_mut != nullptr) {
+                    if (!seen.band.enabled) {
+                        seen.band.enabled = true;
+                        seen.band.budget = detail::band_budget(n, mi);
+                        seen.band.ai_row_norm1 = &ai_row_norm1;
+                        seen.band.ftol = eff_opts.feasibility_tol;
+                        seen.band.pick_ratio = false;
+                    }
+                    if (seen.band.colcap.empty()) {
+                        seen.band.colcap = detail::band_column_caps(qp);
+                    }
+                    detail::perturb_init(seen.perturb, *qp_mut, *qp_mut, x, seen.band.colcap,
+                                         eff_opts.feasibility_tol);
+                }
             }
         }
         // The factor this pass holds for `ws`; valid until `ws` changes. THE SADDLE
@@ -1744,7 +1968,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     assert(!seen.band.active);
                     if (const Vec moved = x - x_before_refine;
                         moved.lpNorm<Eigen::Infinity>() > step_tol) {
-                        pt_clear(seen); // the iterate moved
+                        pt_moved(x); // the iterate moved
                     }
                     refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
                                    eff_opts);
@@ -1819,7 +2043,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     ++counters.perturb_resumes;
                     refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
                                    eff_opts);
-                    pt_clear(seen);
+                    cycle_restart();
                     continue;
                 }
 #ifdef HVEN_TESTING
@@ -1930,7 +2154,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                 eff_opts)) {
                         post_probe_restart_spent = true;
                         recheck_pending = eff_opts.independent_working_set;
-                        pt_clear(seen);
+                        cycle_restart();
 #ifdef HVEN_TESTING
                         walk_obs.record().action = detail::testing::QpWalkAction::kPostProbeRestart;
 #endif
@@ -1993,7 +2217,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // zero-motion event (FINITENESS).
                             degenerate_run = 0;
                             if (ride.dx_inf > step_tol) {
-                                pt_clear(seen);
+                                pt_moved(x);
                             }
                             (void)pt_admit(seen, counters, ride.kind == BlockKind::kIneq, ride.idx);
                             refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters,
@@ -2264,7 +2488,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             gray_return_progress = false;
                             refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters,
                                            seen, eff_opts);
-                            pt_clear(seen);
+                            cycle_restart();
                             continue;
                         } else if (gate.row_gray && eff_opts.strict_row_certificate) {
                             // THE STRICT ROW CERTIFICATE: the gray returns are spent and a row is
@@ -2603,7 +2827,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // so the release/re-entry cap bounds a drop -> zero-length
                     // ride -> drop cycle.
                     if (ride.dx_inf > step_tol) {
-                        pt_clear(seen);
+                        pt_moved(x);
                     }
                     (void)pt_admit(seen, counters, ride.kind == BlockKind::kIneq, ride.idx);
                     refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
@@ -2835,7 +3059,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 if (ao == RideOutcome::kStepped) {
                     degenerate_run = 0;
                     if (ride.dx_inf > step_tol) {
-                        pt_clear(seen);
+                        pt_moved(x);
                     }
                     (void)pt_admit(seen, counters, ride.kind == BlockKind::kIneq, ride.idx);
                     refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
@@ -2972,6 +3196,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 const Index fresh = detail::perturb_activate(seen.perturb, tied);
                 if (fresh > 0) {
                     counters.perturb_activations += fresh;
+                    // A NEW DATA EPOCH: the activation moved rows or bounds of the walk's QP, so
+                    // no level recorded on the previous data is comparable with one read from
+                    // here on (section 4 (2)). The current working set's run starts afresh too.
+                    cycle_history.new_epoch();
                     alpha = ratio_test(qp, ws, x, Aix, p, kind, block_idx, block_state,
                                        /*cap_at_unit=*/true, counters, nullptr);
                     // R1a and QPD-P are mutually exclusive (QpOptions); no note describes the
@@ -3436,7 +3664,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 farkas = QpFarkasCertificate{}; // a certificate read on perturbed data is void
                 refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
                                eff_opts);
-                pt_clear(seen);
+                cycle_restart();
                 continue;
             }
             // THE DEAD-END ROW CERTIFICATE (walk_engine.h, Degeneracy; walk-degen): a dead end
@@ -3649,7 +3877,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // clears as on any moving step (design amendment QPD-A2).
                     ++counters.band_closing_passes;
                 }
-                pt_clear(seen); // the iterate moved
+                pt_moved(x); // the iterate moved
             }
             if (xpick.found) {
                 // THE EXCHANGE: remove j, then the blocker joins below; no
@@ -3856,6 +4084,22 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     if (seen.perturb.active > 0) {
         detail::perturb_restore(seen.perturb, ws, x);
         ++counters.perturb_resets;
+        exit_pins_reseated = true;
+    }
+    // THE EXIT RE-PRICE (qp-degen D1, review fix): a kIterationLimit exit whose pins were re-seated
+    // on the exact data above (a cycle stop's best iterate, or any exit with a shift in force)
+    // moved x after its pass priced it, so z would describe the abandoned perturbed point. Every
+    // pinned column's z is re-priced AT the exported x by the terminal certificate's step 0
+    // (z_i = (Hx + g + Ae'lambda_e + Ai'lambda_i)_i), so stationarity holds there exactly. The row
+    // prices are the best pass's own, as on every kIterationLimit exit (the multipliers the last
+    // pass priced; re-solving them is a factorization): the re-seat changes rows' data by the
+    // perturbation's eps, never the face.
+    if (exit_pins_reseated && status == QpStatus::kIterationLimit) {
+        Vec zr;
+        (void)detail::terminal_certificate(qp, ws, x, lambda_e, lambda_i, z, eff_opts,
+                                           std::numeric_limits<double>::infinity(), -1,
+                                           /*inertia_trusted=*/false, &zr);
+        z = std::move(zr);
     }
 #ifdef HVEN_TESTING
     detail::testing::QpWalkObserver::end_solve(static_cast<int>(status));
@@ -7622,6 +7866,18 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
             pick = banded;
         }
     }
+    // THE CYCLE-PROOF MEMORY's least-index drop (walk_engine.h, section 4), armed by a solve's
+    // first cycle event: the eligible member of smallest index, working rows before bounds.
+    if (pt != nullptr && pt->cycle_least_index) {
+        const Candidate *least = nullptr;
+        for (const auto &c : cands) {
+            if (least == nullptr || (c.is_ineq && !least->is_ineq) ||
+                (c.is_ineq == least->is_ineq && c.idx < least->idx)) {
+                least = &c;
+            }
+        }
+        pick = least;
+    }
 
 #ifdef HVEN_TESTING
     // ARM L, the drop half. Bland, "New finite pivoting rules for the simplex
@@ -8974,7 +9230,9 @@ void detail::perturb_init(PerturbState &st, QpProblem &work, const QpProblem &ex
     st.disabled = false;
     st.active = 0;
     st.work = &work;
-    st.exact = &exact;
+    st.exact_bi = exact.bi;
+    st.exact_lower = exact.lower;
+    st.exact_upper = exact.upper;
     st.row_on.assign(static_cast<std::size_t>(mi), 0);
     st.upper_on.assign(static_cast<std::size_t>(n), 0);
     st.lower_on.assign(static_cast<std::size_t>(n), 0);
@@ -9007,18 +9265,18 @@ Index detail::perturb_activate(PerturbState &st, const std::vector<PerturbMember
         if (m.is_ineq) {
             if (st.row_on[k] == 0) {
                 st.row_on[k] = 1;
-                st.work->bi(m.idx) = st.exact->bi(m.idx) + st.eps_row[k];
+                st.work->bi(m.idx) = st.exact_bi(m.idx) + st.eps_row[k];
                 ++fresh;
             }
         } else if (m.upper) {
             if (st.upper_on[k] == 0) {
                 st.upper_on[k] = 1;
-                st.work->upper(m.idx) = st.exact->upper(m.idx) + st.eps_bound[k];
+                st.work->upper(m.idx) = st.exact_upper(m.idx) + st.eps_bound[k];
                 ++fresh;
             }
         } else if (st.lower_on[k] == 0) {
             st.lower_on[k] = 1;
-            st.work->lower(m.idx) = st.exact->lower(m.idx) - st.eps_bound[k];
+            st.work->lower(m.idx) = st.exact_lower(m.idx) - st.eps_bound[k];
             ++fresh;
         }
     }
@@ -9027,20 +9285,20 @@ Index detail::perturb_activate(PerturbState &st, const std::vector<PerturbMember
 }
 
 void detail::perturb_restore(PerturbState &st, const WorkingSet &ws, Vec &x) {
-    st.work->bi = st.exact->bi;
-    st.work->lower = st.exact->lower;
-    st.work->upper = st.exact->upper;
+    st.work->bi = st.exact_bi;
+    st.work->lower = st.exact_lower;
+    st.work->upper = st.exact_upper;
     const std::vector<BoundState> &bs = ws.bound_state();
     for (std::size_t i = 0; i < bs.size(); ++i) {
         const Index c = static_cast<Index>(i);
         if (bs[i] == BoundState::kAtUpper) {
-            x(c) = st.exact->upper(c);
+            x(c) = st.exact_upper(c);
         } else if (bs[i] == BoundState::kAtLower || bs[i] == BoundState::kFixed) {
-            x(c) = st.exact->lower(c);
+            x(c) = st.exact_lower(c);
         } else {
             // A free coordinate may sit in the relaxed margin outside its exact box: clamp it in
             // before the shifts are refreshed against the exact data.
-            x(c) = std::min(std::max(x(c), st.exact->lower(c)), st.exact->upper(c));
+            x(c) = std::min(std::max(x(c), st.exact_lower(c)), st.exact_upper(c));
         }
     }
     st.active = 0;
@@ -9049,5 +9307,118 @@ void detail::perturb_restore(PerturbState &st, const WorkingSet &ws, Vec &x) {
     std::fill(st.upper_on.begin(), st.upper_on.end(), 0);
     std::fill(st.lower_on.begin(), st.lower_on.end(), 0);
 }
+
+// ---------------------------------------------------------------------------------------------
+// THE CYCLE-PROOF MEMORY's working-set history (walk_engine.h, section 4, rule 2)
+// ---------------------------------------------------------------------------------------------
+
+bool detail::cycle_level_progress(double rho, double f, double phi, double rho_ref, double f_ref) {
+    const double on_rows = kInfeasibilityMarginFactor;
+    if (rho_ref > on_rows && rho < rho_ref * (1.0 - kCycleObjectiveTol)) {
+        return true;
+    }
+    return rho <= std::max(on_rows, rho_ref) && f < f_ref - phi;
+}
+
+detail::CycleHistory::CycleHistory(const QpProblem &qp, const Vec &ae_row_norm1,
+                                   const Vec &ai_row_norm1, const QpOptions &opts)
+    : qp_(qp), ae_row_norm1_(ae_row_norm1), ai_row_norm1_(ai_row_norm1),
+      // row_tolerance(row_scale, lambda) at its smallest over lambda, the feasibility floor (no
+      // footprint term): at the footprint's cap, points ~1e-7 x row_scale off the rows read as on
+      // them and genuine row progress there was ignored (NET3 default major 42).
+      tol_factor_(opts.feasibility_tol), working_mark_(static_cast<std::size_t>(qp.mi()), 0) {}
+
+double detail::CycleHistory::row_level(const Vec &x, const std::vector<Index> &working) const {
+    const Index me = qp_.me();
+    const Index mi = qp_.mi();
+    const double xmag = x.lpNorm<Eigen::Infinity>();
+    double level = 0.0;
+    const auto read = [&](double r, double b, double norm1) {
+        const double row_scale = std::max({1.0, std::abs(b), norm1 * xmag});
+        // A met row is 0 even at a zero tolerance (feasibility_tol = 0 reads 0/0 otherwise).
+        const double ratio = r == 0.0 ? 0.0 : r / (tol_factor_ * row_scale);
+        level = std::max(level, ratio == ratio ? ratio : std::numeric_limits<double>::infinity());
+    };
+    for (Index j = 0; j < me; ++j) {
+        read(std::abs(qp_.Ae.row(j).dot(x) - qp_.be(j)), qp_.be(j), ae_row_norm1_(j));
+    }
+    if (mi > 0) {
+        for (const Index j : working) {
+            working_mark_[static_cast<std::size_t>(j)] = 1;
+        }
+        const Vec aix = qp_.Ai * x;
+        for (Index j = 0; j < mi; ++j) {
+            const double r = aix(j) - qp_.bi(j);
+            const bool w = working_mark_[static_cast<std::size_t>(j)] != 0;
+            read(w ? std::abs(r) : std::max(0.0, r), qp_.bi(j), ai_row_norm1_(j));
+        }
+        for (const Index j : working) {
+            working_mark_[static_cast<std::size_t>(j)] = 0;
+        }
+    }
+    return level;
+}
+
+bool detail::CycleHistory::on_pass(std::uint64_t sig1, std::uint64_t sig2,
+                                   const std::vector<Index> &working, const Vec &x, double f,
+                                   double phi, Index moves) {
+    const double rho = row_level(x, working);
+    const bool changed = !have_last_ || sig1 != last_sig1_ || sig2 != last_sig2_;
+    if (!changed) {
+        if (!run_valid_ || cycle_level_progress(rho, f, phi, run_rho_, run_f_)) {
+            run_valid_ = true;
+            run_rho_ = rho;
+            run_f_ = f;
+        }
+        return false;
+    }
+    if (have_last_) {
+        // The previous working set was left here: at L(x, S), or lower where a pass on it
+        // started lower (a drop).
+        double leave_rho = row_level(x, last_working_);
+        double leave_f = f;
+        if (run_valid_ && !cycle_level_progress(leave_rho, leave_f, phi, run_rho_, run_f_)) {
+            leave_rho = run_rho_;
+            leave_f = run_f_;
+        }
+        // Per working set the lowest leave level is kept; a leave at the same level refreshes the
+        // stamp. A first-signature collision keeps the entry already there.
+        const auto [it, fresh] =
+            history_.try_emplace(last_sig1_, Leave{last_sig2_, leave_rho, leave_f, moves});
+        if (!fresh && it->second.sig2 == last_sig2_) {
+            Leave &e = it->second;
+            if (cycle_level_progress(leave_rho, leave_f, phi, e.rho, e.f)) {
+                e = Leave{last_sig2_, leave_rho, leave_f, moves};
+            } else if (!cycle_level_progress(e.rho, e.f, phi, leave_rho, leave_f)) {
+                e.stamp = moves;
+            }
+        }
+    }
+    const auto it = history_.find(sig1);
+    const bool event = it != history_.end() && it->second.sig2 == sig2 &&
+                       it->second.stamp < moves &&
+                       !cycle_level_progress(rho, f, phi, it->second.rho, it->second.f);
+    have_last_ = true;
+    last_sig1_ = sig1;
+    last_sig2_ = sig2;
+    last_working_ = working;
+    run_valid_ = true;
+    run_rho_ = rho;
+    run_f_ = f;
+    return event;
+}
+
+void detail::CycleHistory::new_epoch() {
+    history_.clear();
+    run_valid_ = false;
+}
+
+void detail::CycleHistory::restart() {
+    history_.clear();
+    have_last_ = false;
+    run_valid_ = false;
+}
+
+void detail::CycleHistory::clear_history() { history_.clear(); }
 
 } // namespace hven

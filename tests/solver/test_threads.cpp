@@ -501,10 +501,11 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // `stationarity_polishes` and `stationarity_polish_adoptions`; plus the nested `QpdCounters` since
 // M8 QPD, the nested `StationarityWitnessCounters` since M8 QPC-S and the nested
 // `TerminalCertCounters` since qp-cert-contract; 156 since qp-cert-contract appended the eleven
-// `qp_inexact_*` after it.)
+// `qp_inexact_*` after it; 158 since qp-degen D2 appended `hessian_free_kkt_tests` and
+// `hessian_free_certifications`.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     static_assert(sizeof(SqpCounters) ==
-                      156 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
+                      158 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
                           sizeof(StationarityWitnessCounters) + sizeof(hven::TerminalCertCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
@@ -660,6 +661,8 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_EXPECT_SAME(a, b, qp_inexact_refused_sign);
     HVEN_EXPECT_SAME(a, b, qp_inexact_refused_reading);
     HVEN_EXPECT_SAME(a, b, qp_inexact_refused_curvature);
+    HVEN_EXPECT_SAME(a, b, hessian_free_kkt_tests);
+    HVEN_EXPECT_SAME(a, b, hessian_free_certifications);
     expect_ssn_counters_identical(a.ssn, b.ssn);
     expect_ipqp_counters_identical(a.ipqp, b.ipqp);
     expect_qpd_counters_identical(a.qpd, b.qpd);

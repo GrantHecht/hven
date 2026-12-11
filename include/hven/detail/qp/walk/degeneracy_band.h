@@ -214,11 +214,14 @@ struct PerturbState {
     std::vector<unsigned char> row_on, upper_on, lower_on;
     std::vector<double> eps_row, eps_bound;
     QpProblem *work = nullptr;
-    const QpProblem *exact = nullptr;
+    /// The exact data the shifts are relative to and a restore puts back (copied at init, so the
+    /// work problem may be the walk's own effective problem).
+    Vec exact_bi, exact_lower, exact_upper;
 };
 
-/// Sets the state up for a solve starting at `x0` (the shifts are fixed and deterministic per
-/// solve).
+/// Sets the state up for a solve at `x0` (the shifts are fixed and deterministic per solve). The
+/// shifts are applied to `work`; `exact`'s rows and bounds are copied (it may be `work` itself,
+/// which then holds no shift yet).
 void perturb_init(PerturbState &st, QpProblem &work, const QpProblem &exact, const Vec &x0,
                   const std::vector<double> &colcap, double ftol);
 

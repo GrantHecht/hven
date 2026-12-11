@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -377,10 +378,35 @@ inline constexpr int kStationarityPolishRefinementSteps = 2;
 /// @param factorizations When non-null, incremented once if the polish reached its
 ///        factorization (the attempt, whether or not the backend accepted it), so the caller
 ///        can charge it to the solve's deterministic work accounting.
-std::optional<std::pair<Vec, Vec>> polish_stationarity_multipliers(
-    const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e, const Vec &lambda_i, const Vec &x,
-    const Vec &lo, const Vec &up, double bound_tol, const Vec &per_var_tol, double obj,
-    const Vec &d, int threads, hven::linear::DensePolicy dense, Index *factorizations = nullptr);
+/// @param sign_screen When false, a candidate with a negative inequality price is returned
+///        rather than refused (hessian_free_multipliers drops those rows and solves again).
+std::optional<std::pair<Vec, Vec>>
+polish_stationarity_multipliers(const SqpKkt &kkt, const NlpEval &ev, const Vec &lambda_e,
+                                const Vec &lambda_i, const Vec &x, const Vec &lo, const Vec &up,
+                                double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
+                                int threads, hven::linear::DensePolicy dense,
+                                Index *factorizations = nullptr, bool sign_screen = true);
+
+/// @brief The most rows hessian_free_multipliers drops in sign-repair passes before it gives up.
+inline constexpr int kHessianFreeMultiplierPasses = 8;
+
+/// @brief MULTIPLIERS WITHOUT SECOND DERIVATIVES: least-squares prices at x over the
+///        equality rows and the inequality rows with c_i(x) >= -near_active_tol, the bound-free
+///        components weighted as polish_stationarity_multipliers weights them (which solves
+///        each pass). A pass whose solve leaves an inequality price negative drops those rows
+///        and solves again, at most kHessianFreeMultiplierPasses times.
+///
+/// It proposes; it never certifies: the caller measures the candidate with the convergence test.
+/// Used where the Lagrangian Hessian is not finite at an iterate whose values, gradient and
+/// Jacobian are (the first-order test must not need second derivatives).
+/// @param measure The caller's KKT measurement at x for given (lambda_e, lambda_i).
+/// @return The candidate prices, or std::nullopt when no sign-feasible candidate was found.
+std::optional<std::pair<Vec, Vec>>
+hessian_free_multipliers(const NlpEval &ev, const Vec &x, const Vec &lo, const Vec &up,
+                         double bound_tol, const Vec &per_var_tol, double obj, const Vec &d,
+                         double near_active_tol, int threads, hven::linear::DensePolicy dense,
+                         const std::function<SqpKkt(const Vec &, const Vec &)> &measure,
+                         Index *factorizations);
 
 /// @brief THE REFUSAL STALL WINDOW: a column-scaled solve whose convergence the caller-unit
 ///        guard has refused for this many consecutive majors, with neither the guard's measure
@@ -2542,6 +2568,12 @@ class SqpSolverImpl {
     // The non-finite quantity at the iterate (its evaluation, else its
     // subproblem), or the model's own words when it threw, and where.
     std::string describe_nonfinite_point(const SolveState &st, Index iter) const;
+    /// @brief The first-order test at an iterate whose only non-finite subproblem block is the
+    ///        Lagrangian Hessian (qp-degen D2): least-squares prices without second derivatives
+    ///        (detail::hessian_free_multipliers), measured by the convergence test. True, with the
+    ///        prices and their measurement written, when they pass it.
+    bool hessian_free_certificate(SolveState &st, const MajorState &mj, AssemblyEvalSeam &seam,
+                                  Vec &lambda_e, Vec &lambda_i, SqpKkt &kkt);
     // The exact-Hessian subproblem at the iterate. An EvaluationError from the
     // Hessian propagates at the start point of a top-level solve and otherwise
     // hands back a subproblem with a NaN Hessian, which the subproblem guard
