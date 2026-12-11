@@ -117,8 +117,16 @@ void expect_cycle_ended(const QpDump &d, const Traced &t, Index m8_minors, Index
     const QpSolution &s = t.s;
     const QpCounters &c = s.counters;
     std::printf("[ qp-degen ] %s\n", route(d, s).c_str());
+    // An honest status: the cycle ended (kIterationLimit at a cycle stop, or an exit the changed
+    // trajectory reaches), or -- off the reference build, where the trajectory is decided below
+    // the regularized algebra's resolution -- a certified answer with no cycle at all (macOS CI:
+    // optimal in 2 minors; the Linux runner: ACOPP118 m10 optimal in 56). The caller checks no
+    // verdict contradicts the oracle.
+    EXPECT_NE(s.status, QpStatus::kInfeasible) << route(d, s);
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
     EXPECT_TRUE(s.status == QpStatus::kIterationLimit || s.status == QpStatus::kNumericalError)
         << route(d, s);
+#endif
     EXPECT_LE(c.minor_iters, minor_bound) << "m8 cycled to " << m8_minors << "; " << route(d, s);
     EXPECT_LE(c.cycle_stops, 1) << route(d, s);
     ASSERT_FALSE(t.records.empty());
@@ -376,7 +384,7 @@ TEST(QpCycleProof, Acopr118Major1sFeasibilityPhaseIsNotACycle) {
     const QpSolution c = hven::test_support::solve_qp_dump(capped, capped.opts);
     std::printf("[ qp-degen ] ACOPR118 m1 capped %s\n", route(d, c).c_str());
     EXPECT_NE(c.status, QpStatus::kInfeasible);
-#if HVEN_TEST_ROUTE_REFERENCE
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
     EXPECT_EQ(c.counters.cycle_events, 0) << route(d, c);
     EXPECT_EQ(c.counters.cycle_stops, 0) << route(d, c);
     EXPECT_EQ(c.status, QpStatus::kIterationLimit) << route(d, c);
@@ -406,7 +414,7 @@ TEST(QpCycleProof, ACycleStopsReseatedPointExportsRepricedBoundMultipliers) {
     const QpSolution s = hven::test_support::solve_qp_dump(d, d.opts);
     std::printf("[ qp-degen ] NET3 m11 %s resets=%ld\n", route(d, s).c_str(),
                 static_cast<long>(s.counters.perturb_resets));
-#if HVEN_TEST_ROUTE_REFERENCE
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
     ASSERT_EQ(s.counters.cycle_stops, 1) << "the premise: a cycle stop " << route(d, s);
     ASSERT_GT(s.counters.perturb_activations, 0) << "the premise: QPD-P active " << route(d, s);
     ASSERT_EQ(s.counters.perturb_resets, 1) << route(d, s);
@@ -469,7 +477,7 @@ TEST(QpCycleProof, TheOneStepFallbackSumsEveryQpdCounter) {
         std::printf("[ qp-degen ] %s whole %s | primary %s | fallback %s\n", name,
                     route(d, whole).c_str(), route(d, primary).c_str(), route(d, fallback).c_str());
         if (whole.counters.one_step_fallbacks == 0) {
-#if HVEN_TEST_ROUTE_REFERENCE
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
             ADD_FAILURE() << "the premise on the reference build: the fallback runs";
 #endif
 #define HVEN_EXPECT_SAME(f, absent) EXPECT_EQ(whole.counters.f, primary.counters.f) << #f;
@@ -478,7 +486,7 @@ TEST(QpCycleProof, TheOneStepFallbackSumsEveryQpdCounter) {
             continue;
         }
         ASSERT_EQ(whole.counters.one_step_fallbacks, 1);
-#if HVEN_TEST_ROUTE_REFERENCE
+#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
         const bool adopted = std::string(name) == "Ad_SPANHYD_m43_main.txt";
         EXPECT_EQ(whole.counters.one_step_fallback_verdicts, adopted ? 1 : 0);
         EXPECT_GT(primary.counters.point_memory_holds, 0) << "the premise: QPD work on both";
@@ -489,4 +497,36 @@ TEST(QpCycleProof, TheOneStepFallbackSumsEveryQpdCounter) {
         HVEN_QPD_COUNTERS_FIELDS(HVEN_EXPECT_SUM)
 #undef HVEN_EXPECT_SUM
     }
+}
+
+// THE HISTORY'S TOLERANCE IS THE FEASIBILITY FLOOR (qp-degen review fix round, ruling on option
+// 1). NET3 default major 42's main QP, dumped on the review head: the walk crosses a near-feasible
+// stretch (rows ~6e-8 x row scale off) trading objective for rows. With the multiplier-free
+// tolerance at the footprint's CAP those points read as ON the rows, where only f is compared: a
+// working set re-entered with its rows 8% lower and f 1.2e-2 higher was a cycle event, QPD-P was
+// armed, the infeasibility certificate was reached on perturbed data and dropped, and the walk
+// ended kNumericalError after 98 minors (the dump's own result line) -- the SQP then took the
+// failed subproblem's step instead of the elastic tier, and NET3 was lost on TRAIN. At the floor
+// the row fall is progress: no event, and the walk returns the verified kInfeasible, as d3f did.
+TEST(QpCycleProof, Net3Major42sNearFeasibleStretchIsNotACycle) {
+    const QpDump d = fixture("Ad_NET3_m42_main.txt");
+    ASSERT_NE(d.result.find("status=3 minors=98"), std::string::npos)
+        << "the premise: the cap-tolerance head ended kNumericalError";
+    const QpSolution s = hven::test_support::solve_qp_dump(d, d.opts);
+    std::printf("[ qp-degen ] NET3 m42 %s\n", route(d, s).c_str());
+    EXPECT_NE(s.status, QpStatus::kOptimal) << "the walk claims no optimum here " << route(d, s);
+    EXPECT_EQ(s.counters.cycle_stops, 0) << route(d, s);
+    if (s.status == QpStatus::kInfeasible) {
+        ASSERT_TRUE(s.farkas.present) << route(d, s);
+        EXPECT_LE(s.farkas.residual, s.farkas.exact_tol) << "an exact certificate";
+    }
+#if HVEN_TEST_ROUTE_REFERENCE
+    EXPECT_EQ(s.status, QpStatus::kInfeasible) << route(d, s);
+    EXPECT_EQ(s.counters.cycle_events, 0) << route(d, s);
+#if HVEN_TEST_RELEASE_BUILD
+    EXPECT_EQ(s.counters.minor_iters, 94) << route(d, s);
+#endif
+#else
+    test_support::record_off_reference_route("QpCycleProof.NET3m42", route(d, s));
+#endif
 }

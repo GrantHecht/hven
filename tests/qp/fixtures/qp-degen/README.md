@@ -17,8 +17,9 @@ line (the in-cell solve) and the harness base arm's replay.
 | `Ad_NET3_m11_main.txt` | `A/default/NET3/qp_p2367081_s1_00094_d0_m11_main.txt` | local optimum 0.10988912084079655 (IPOPT, KKT); nonconvex | kNumericalError after 62 minors; D1: a cycle stop after QPD-P activations (the exit re-price) |
 | `Ad_SPANHYD_m43_main.txt` | `A/default/SPANHYD/qp_p2367870_s1_00075_d0_m43_main.txt` | local optimum -29618597.00575372 (IPOPT, KKT); nonconvex | kOptimal after 99 minors; under exact face steps the one-step fallback's verdict is adopted, with point-memory holds on both walks |
 | `Ad_CRESC50_m207_soc.txt` | `A/default/CRESC50/qp_p2367701_s1_00399_d0_m207_soc.txt` (SOC) | local optimum -15.095294760414323 (IPOPT, KKT); nonconvex | kOptimal after 3 minors; under exact face steps the one-step fallback runs and the primary kInexact answer is kept, with point-memory holds on both walks |
+| `Ad_NET3_m42_main.txt` | not in corpus A: dumped from NET3 default major 42's main QP on the review head (e117ecbca, lane dump patch), `$HVB_DATA/tmp/qp-degen/d4/dump-net3/qp_p817159_s1_00118_d0_m42_main.txt` | no oracle record; the d3f walk returns kInfeasible with an exact Farkas certificate (94 minors) | the e117ecbca walk (history tolerance at the footprint cap): a false cycle event, kNumericalError after 98 minors (the dump's `result` line) |
 
 sha256: `cc101af2...` (ACOPP118 m10), `ac280449...` (ACOPP118 m9), `82c66cff...` (NET3), `816d04ab...`
 (STEENBRB m5), `1984dfcf...` (ACOPR118 m1), `ce0f1c9a...` (NET3 m11), `1c68397a...` (SPANHYD m43),
-`06795f10...` (CRESC50 m207), identical to the corpus files. The last four were added by the
+`06795f10...` (CRESC50 m207), identical to the corpus files; `9b010d16...` (NET3 m42), identical to its dump. The last four were added by the
 review fix round (`docs/notes/2026-12-qp-phase2-degeneracy.md`, section 9.5).

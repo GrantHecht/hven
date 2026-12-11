@@ -9323,11 +9323,10 @@ bool detail::cycle_level_progress(double rho, double f, double phi, double rho_r
 detail::CycleHistory::CycleHistory(const QpProblem &qp, const Vec &ae_row_norm1,
                                    const Vec &ai_row_norm1, const QpOptions &opts)
     : qp_(qp), ae_row_norm1_(ae_row_norm1), ai_row_norm1_(ai_row_norm1),
-      // row_tolerance(row_scale, lambda) at its largest over lambda: the footprint term
-      // min(dual_regularization |lambda|, kInfeasibilityAbsorbTol row_scale) at its cap.
-      tol_factor_(std::max(opts.feasibility_tol,
-                           opts.dual_regularization > 0.0 ? kInfeasibilityAbsorbTol : 0.0)),
-      working_mark_(static_cast<std::size_t>(qp.mi()), 0) {}
+      // row_tolerance(row_scale, lambda) at its smallest over lambda, the feasibility floor (no
+      // footprint term): at the footprint's cap, points ~1e-7 x row_scale off the rows read as on
+      // them and genuine row progress there was ignored (NET3 default major 42).
+      tol_factor_(opts.feasibility_tol), working_mark_(static_cast<std::size_t>(qp.mi()), 0) {}
 
 double detail::CycleHistory::row_level(const Vec &x, const std::vector<Index> &working) const {
     const Index me = qp_.me();
@@ -9336,7 +9335,8 @@ double detail::CycleHistory::row_level(const Vec &x, const std::vector<Index> &w
     double level = 0.0;
     const auto read = [&](double r, double b, double norm1) {
         const double row_scale = std::max({1.0, std::abs(b), norm1 * xmag});
-        const double ratio = r / (tol_factor_ * row_scale);
+        // A met row is 0 even at a zero tolerance (feasibility_tol = 0 reads 0/0 otherwise).
+        const double ratio = r == 0.0 ? 0.0 : r / (tol_factor_ * row_scale);
         level = std::max(level, ratio == ratio ? ratio : std::numeric_limits<double>::infinity());
     };
     for (Index j = 0; j < me; ++j) {

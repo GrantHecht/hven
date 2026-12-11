@@ -865,7 +865,8 @@
 // current working set is looked up: a working set re-entered after the iterate has moved since it
 // was last left at that level, at a level that does not progress over it, is a CYCLE EVENT. Both
 // levels are L(x, S), read under the working set S they belong to with multiplier-free row
-// tolerances, so a leave and a re-entry compare one function of the point; a QPD-P activation
+// tolerances (the feasibility floor), so a leave and a re-entry compare one function of the
+// point; a QPD-P activation
 // starts a new data epoch (the history is cleared: levels on different data are not comparable).
 // Re-entries with no motion in between are the point memory's (bounded by the cap) and are not
 // events. The first cycle event of a solve arms the QPD-P perturbation (unless QPD R1a owns the
@@ -1508,8 +1509,10 @@ bool cycle_level_progress(double rho, double f, double phi, double rho_ref, doub
 /// THE LEVEL L(x, S) = (row_level(x, S), f(x)) is a function of the point and the working set
 /// alone. A working set's leave level and its re-entry level are both read under THAT working set:
 /// its working rows count their absolute residual, every other inequality row its violation, and
-/// each row's tolerance is the largest row_tolerance can grant it (the regularization footprint at
-/// its kInfeasibilityAbsorbTol cap), so no pass's multipliers enter it. A working set S is left at
+/// each row's tolerance is the smallest row_tolerance can grant it (feasibility_tol x row scale,
+/// no regularization footprint), so no pass's multipliers enter it. (At the footprint's cap,
+/// points ~1e-7 off the rows read as on them, where only f is compared, and genuine row progress
+/// there read as a cycle: NET3 default major 42.) A working set S is left at
 /// the lower of L(x, S) at the pass that first runs on another set (S was left there after an
 /// add) and the lowest L(., S) a pass started from while S was current (S was left there by a
 /// drop: the step then ran on the smaller set, off S's dropped row).
