@@ -65,7 +65,8 @@
   failing condition), and whenever the answer's own multipliers read past the SQP's
   `optimality_tol` in the NLP's absolute stationarity units (`TerminalCertificate::dual_sign`,
   max_j |lambda_j^-| max(1, ||a_j||inf) and the wrong-signed bound prices), so no global data scale
-  can dilute a sign. **New NLP termination conjunct, always on:** convergence (and the acceptable
+  can dilute a sign. On a row- or column-scaled solve both readings are taken in the caller's units
+  (`detail::caller_dual_sign`), so a price cancelling a shrunk column cannot pass in engine units. **New NLP termination conjunct, always on:** convergence (and the acceptable
   tier) require `SqpKkt::dual_sign`, the same reading on the NLP's rows, <= the tolerance -- a
   wrong-signed inequality price that cancels the gradient at an active row is no longer certified
   (before: a warm start at such a point returned `kOptimal` in zero majors). The one-step

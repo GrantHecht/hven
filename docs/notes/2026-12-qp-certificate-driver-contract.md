@@ -648,6 +648,37 @@ model-implied and already signed inside the stationarity measure. It is the back
 kOptimal QP answer whose sign the global scale masks. `HVEN_MEASURE_NO_NLP_DUAL_SIGN` (a compile
 definition on the measurement binary only, never an option) turns it off for the measured leg.
 
+**The caller's units (scoped re-review blocker).** `dual_sign` is defined in the CALLER's units at
+both sites. A scaled solve runs on J~ = R J D with prices lambda~ = obj lambda / r (row factors r,
+objective factor obj, column factors d), so the engine's |lambda~^-| ||J~_j|| is the caller's
+|lambda^-| ||J_j|| only when no layer is on: under column scaling alone it is |lambda^-| ||J_j D||.
+The reviewer's counterexample (cI = 2^14 x0 <= 0, cE = x1 = 0, f = 6.4e-5 x0, d0 = 2^-7) read 5e-7 in
+engine units at x = 0 with lambda_i = -3.90625e-9 -- under the tolerance, with feasibility,
+complementarity and the caller-stationarity guard passing -- against the caller's 6.4e-5; the solve
+certified kOptimal there and the export sweep's caller-unit re-measurement then reported stationarity
+6.4e-5 beside it. Now one function, `detail::caller_dual_sign`, maps back through the factors:
+lambda_j = lambda~_j r_j / obj, grad c_j = J~_j / (r_j d), and a bound price z_i = z~_i / (obj d_i)
+(the inverse of the maps the caller-stationarity guard and the column layer's answer use). Per mode:
+unscaled, engine = caller, and the reading is untouched (the default path is bit-identical); row
+scaling, r_j cancels between the price and the row and obj divides out, leaving the caller's price
+times the caller's row; column scaling, the price is unchanged and each row entry is divided by its
+column factor, leaving the caller's row; both together compose. The NLP conjunct reads it in
+`SqpSolverImpl::measure_kkt`, so the convergence decision itself is taken on the caller's reading
+(the precedent of the caller-stationarity guard, which also decides in caller units before the
+status is set; nothing is revalidated after the fact); the acceptance rule re-takes a kInexact
+answer's reading through the same factors (`QpInexactBounds::caller_units`, set by the driver on a
+scaled solve, the elastic ladder and the feasibility fallback included). With the conjunct in caller
+units the counterexample simply continues and ends kOptimal at x0 = -1. Bound: the export sweep that
+zeroes wrong-signed prices then moves each caller stationarity component by at most the sum of the
+swept rows' readings, each <= optimality_tol. Tests: `NlpDualSignConjunct.AShrunkColumnCannotHide
+AWrongSignedPriceFromTheCaller` (the counterexample verbatim; with the caller-unit reading disabled it
+certifies x0 = 0 -- mutation checked), the column-scaled arm of the earlier NLP test now with unequal
+data-bearing columns and `columns_active` asserted (it never engaged before), and
+`QpInexactAcceptance.AColumnScaledSolveReadsTheDualSignInTheCallersUnits` (rows and bounds). The
+bench exposes no option to force column scaling, so there is no column-scaled TRAIN leg; TRAIN's
+`default` and `sqp-qn` labels run `column_scaling = kAuto`, which engages the column (and row) layer on
+the badly scaled cells, so the head-vs-head comparison covers those.
+
 **R4' (as corrected).** The QP <= SQP/10 invariant holds at the defaults (qp 1e-9 against SQP 1e-6). A
 caller who loosens the qp.* tolerances weakens the QP's certificates and the acceptance bound
 max(tau, 0.1 x SQP tolerance); the NLP's claims stay guarded by the NLP test, its dual-sign conjunct
@@ -670,6 +701,10 @@ kOptimal in zero majors at f = 0 in every mode** (mutation build). Units: `AGray
 BehindItIsRefused`, `TheDualSignReadingIsBoundedByTheSqpOptimalityTolerance`. The walk does not produce a
 masked-sign answer on demand, so the QP side is driven through the real certificate on real data at a
 constructed point and the NLP side through a real solve; nothing is injected.
+
+**Evidence after the caller-unit fix (head 497d08051).** ctest Release / Debug and TRAIN 547 vs the
+a5ab3eff6 sweep: PENDING (chain3). The QP harness is not re-run: nothing the oracle replay exercises
+changed (the certificate and the walk are untouched; the change is in the SQP driver).
 
 **Evidence (head a5ab3eff6; e2ee8ea33 adds only the seed test's measured Debug value).**
 - ctest Release 4682/4682 at a5ab3eff6; Debug: PENDING (chain2), the one Debug failure at a5ab3eff6 was the
