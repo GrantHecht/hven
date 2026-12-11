@@ -729,8 +729,10 @@ struct QpCounters {
     Index dense_factorizations = 0;
     // Would-be kOptimal exits whose worst equality or working row residual is still past 1x of
     // row_tolerance after the polish and the gray returns (gray-zone exits). Under
-    // QpOptions::strict_row_certificate (experimental, default off) such an exit is REFUSED
-    // (kNumericalError); without it, it is certified kOptimal. Counted either way.
+    // QpOptions::strict_row_certificate (experimental, default off) such an exit is NOT
+    // certified: it returns kInexact with the certificate reason row_gray (the reading's own
+    // first reason if it failed on its own), for the caller's acceptance rule; without the
+    // option it is certified kOptimal if the terminal certificate holds. Counted either way.
     Index optimal_row_gray_exits = 0;
     // THE PLATFORM-SOLVE RESPONSE (M8 sparse-equil-v4; detail/kkt/kkt_factor.h).
     // Retake factorizations of a sparse platform KKT factorization whose refined
@@ -806,18 +808,12 @@ struct QpCounters {
     /// (QpEngine::verify_terminal_farkas, the terminal classification's own) proves infeasible:
     /// each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible
     /// working face is met at the add site, not at the terminal classification. Under
-    /// QpOptions::converged_refinement (and its one-step fallback walk) only; 0 with it off.
-    Index dead_end_farkas_certificates = 0;
-    /// walk-degen: such dead ends whose certificate did NOT verify; and THE ONE-STEP FALLBACK
-    /// (walk_engine.h, Degeneracy; every kNumericalError, and a kIterationLimit by the
-    /// stagnation reading or off its rows):
-    /// solves redone once on the one-step-refinement walk, and of them the ones whose verdict
-    /// (kInfeasible or kOptimal) was adopted. A fallback's work (minors, factorizations,
-    /// refinement steps) is charged to the solve either way. All three under
     /// QpOptions::converged_refinement only; 0 with it off.
+    Index dead_end_farkas_certificates = 0;
+    /// walk-degen: such dead ends whose certificate did NOT verify (they end kNumericalError).
+    /// Under QpOptions::converged_refinement only; 0 with it off. (The one-step fallback's two
+    /// counters, `one_step_fallbacks` and `one_step_fallback_verdicts`, were removed with it.)
     Index dead_end_uncertified_violations = 0;
-    Index one_step_fallbacks = 0;
-    Index one_step_fallback_verdicts = 0;
     /// walk-degen: THE VERIFIED PROBE (walk_engine.h, section 4b) -- zero-multiplier probe
     /// drops whose reduced face read a trusted kWrong but carried no VERIFIED direction of
     /// negative curvature (the saddle exit's search found none): restored as a kOk probe is.
@@ -830,7 +826,7 @@ struct QpCounters {
     Index ascent_saddle_rides = 0;
     /// walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no
     /// verified direction to ride: the ascent is not taken and the solve ends kNumericalError
-    /// (where THE ONE-STEP FALLBACK takes it). Under QpOptions::converged_refinement only.
+    /// Under QpOptions::converged_refinement only.
     Index ascent_refusals = 0;
     /// walk-degen: THE ROUNDING CHECK (walk_engine.cpp, the add site) -- add-site Farkas
     /// certificates verify_farkas accepted as exact whose second reading as a row-half
@@ -852,7 +848,7 @@ struct QpCounters {
     /// stationarity, complementarity, an unverified second order); `terminal_cert_weakly_active`
     /// readings with a weakly active working member; `terminal_cert_reprices` readings whose bound
     /// re-price moved a pinned z past rounding. Folded into SqpCounters::terminal_cert (every
-    /// walk, refine_on_face and one-step fallback of the solve, restoration's included).
+    /// walk and refine_on_face of the solve, restoration's included).
     Index terminal_cert_reads = 0;
     Index terminal_cert_row_structural = 0;
     Index terminal_cert_row_gray = 0;
@@ -2834,8 +2830,9 @@ struct SqpCounters {
     ///        analyzed pattern was above the threshold. Appended last.
     Index dense_factorizations = 0;
     /// @brief QpCounters' field summed the same way: walk gray-zone exits (worst equality or
-    ///        working row residual past 1x of row_tolerance), refused under
-    ///        QpOptions::strict_row_certificate, certified kOptimal without it. Appended last.
+    ///        working row residual past 1x of row_tolerance), returned kInexact (reason
+    ///        row_gray) under QpOptions::strict_row_certificate, certified kOptimal without it
+    ///        when the terminal certificate holds. Appended last.
     Index optimal_row_gray_exits = 0;
     /// @brief 1 when a non-empty warm start (payload or native) was ignored because
     ///        `common.start_level` is kCold, as `IpmCounters::payload_ignored`.

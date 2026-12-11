@@ -142,22 +142,5 @@ struct QpEngineTestAccess {
         }
         Vec aix, ai_norm, lambda_i, ae_norm, lambda_e;
     };
-
-  public:
-    // qp-cert-contract review (SHOULD-FIX 1): the two walks of the exact-step one-step fallback,
-    // run separately so a test can check that the public solve reports their summed counters.
-    // `as_fallback` builds the fallback's own engine exactly as run_with_fallback does
-    // (converged_refinement off, the fallback flag set); otherwise this is run() alone.
-    static QpSolution walk_alone(const QpEngine &eng, const QpProblem &qp, const QpSolution *seed,
-                                 bool warm, const QpSolveOverrides &overrides, bool as_fallback) {
-        if (!as_fallback) {
-            return eng.run(qp, seed, warm, overrides);
-        }
-        QpOptions fo = eng.opts_;
-        fo.converged_refinement = false;
-        QpEngine fallback(fo, eng.threads_, eng.dense_policy_);
-        fallback.fallback_walk_ = true;
-        return fallback.run(qp, seed, warm, overrides);
-    }
 };
 } // namespace hven::detail
