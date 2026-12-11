@@ -2482,14 +2482,12 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
         if (policy != hven::linear::DensePolicy::kAuto) {
             return 0;
         }
-        if (mode == QpMode::kWalk) {
-            return 1;
-        }
-#ifdef NDEBUG
+        // RE-PIN, qp-cert-contract (declared): the dense arm's walk took the ladder's step, a
+        // rung answer with a 4.77e-7 gray row the driver's acceptance rule now refuses (4.8x its
+        // bound), so no mode takes a candidate on either arm; the ruling's subject -- the offer
+        // and the answer are mode-independent -- is asserted below, unchanged.
+        (void)mode;
         return 0;
-#else
-        return 1;
-#endif
     };
     (void)want_seeded; // read on the reference build only
     for (const QpMode mode : kSeedModes) {
@@ -2576,7 +2574,10 @@ TEST(SqpSolverRestorationSeed, TheIndependentWorkingSetReachesTheSameCertifiedAn
 // elastic route's arm and not the radius floor's.
 static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refuses_it(
     hven::linear::DensePolicy policy) {
-    const Index want_seeded = policy == hven::linear::DensePolicy::kAuto ? 1 : 0;
+    // RE-PIN, qp-cert-contract (declared): the dense arm took the ladder's step, a rung answer
+    // with a 4.77e-7 gray row the driver's acceptance rule refuses; both arms now take none.
+    const Index want_seeded = 0;
+    (void)policy;
     (void)want_seeded; // read on the reference build only
     for (const QpMode mode : kSeedModes) {
         SCOPED_TRACE(seed_mode_name(mode));
@@ -2610,8 +2611,7 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         }
         // Dense arm: the seed is taken and no row carries kRestore (the site is not the
         // ladder's exhaustion).
-        EXPECT_EQ(policy != hven::linear::DensePolicy::kAuto, saw_restore)
-            << "the ladder's exhaustion, not the floor";
+        EXPECT_TRUE(saw_restore) << "the ladder's exhaustion, not the floor";
 #else
         {
             Index restore_rows = 0;
@@ -3031,6 +3031,16 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // probe (default kAuto since M7 W2 SCW) is a counted query with none, pinned in
     // test_column_scaling.cpp.
     opts.column_scaling = SqpColumnScaling::kOff;
+    // RE-PREMISED AT qp-cert-contract (declared;
+    // docs/notes/2026-12-qp-certificate-driver-contract.md, CHANGELOG). The seed this fixture takes
+    // is the elastic ladder's step, and at the default feasibility_tol 1e-6 the rung's QP answer
+    // ends kInexact on a gray row of 4.77e-7 relative -- 4.8x the driver's acceptance bound 0.1 x
+    // feasibility_tol -- so the driver refuses it, the ladder ends, and no candidate exists to take
+    // (measured). The subject is the COUNTING of a taken seed's evaluation, not the tolerance: at
+    // feasibility_tol 1e-5 the bound is 1e-6, the same rung answers are accepted as ordinary steps,
+    // the take is back, and the trajectory is the one the counts below were derived on (evals_full
+    // 28, evals_values 36 / 37: unchanged).
+    opts.common.feasibility_tol = 1e-5;
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -3098,6 +3108,9 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceUnderTheDef
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 200;
     opts.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
+    // qp-cert-contract: the sibling's tolerance window (see its RE-PREMISED note): the take needs
+    // the elastic rung's answer to be acceptable.
+    opts.common.feasibility_tol = 1e-5;
     SeedCountingModel off_model(2.0, 2.0);
     SqpOptions off = opts;
     off.column_scaling = SqpColumnScaling::kOff;

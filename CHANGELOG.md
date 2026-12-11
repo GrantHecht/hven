@@ -50,6 +50,16 @@
   `kIterationLimit` was the consequence of a QP false optimum; the solve now converges to the unique KKT
   point); six values a repair made correct are re-derived; the Debug dense-arm premise of
   `SqpSolverAdaptiveMu` is "no decade drop" on both builds.
+  **Further declared re-premises** (the face answers and rung steps the rule now refuses, traced in
+  the design note section 7): `F7ColdScaleSmoke.TheR6SignSweep*` assert that the wrong-signed face
+  prices are produced and refused (no adopted face carries one) instead of swept;
+  `CorpusTask6bPhaseB.TheShippedKSsnConfigurationIsUnmovedByTheFourLevers` re-derives
+  f7_n1000_path_neutral's compared row in the test (the frozen artifact is untouched);
+  `SqpSolverRestorationSeed.TheSeedsEvaluationIsCountedExactlyOnce*` run at feasibility_tol 1e-5,
+  where the elastic rung's answer is acceptable and the take (and its counts) return; the two
+  dense-arm seed-offer pins read no take, as the sparse arm does. Evidence: TRAIN 547 vs m8
+  c28a08271 487 -> 489 solved, 0 lost (+ALLINITC ssn, +WATER ssn), iterations +0.26 %; QP harness:
+  zero false optima and zero false infeasible on all three corpora and both arms.
 
 - **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
   option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and

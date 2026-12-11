@@ -10,8 +10,9 @@ inferred.
 
 ## 0. The answer in brief
 
-**Status: sections 0-4 measured and written; the two arms that measure the recommended rule as one
-package (Rec, Final) were still running when the round was handed back -- PENDING (section 3.2).**
+**Status: diagnosis and design (sections 0-6) closed; the ruled contract is IMPLEMENTED on branch
+qp-cert-contract (section 7, with its evidence). Arm Final measured 486 solved / 0 lost on the
+stage-A base; the implementation on m8 c28a08271 solves 489 against 487, 0 lost.**
 
 - **The driver does not throw a refused main-QP step away**: `qp_failure_step` (default on) already
   judges it, but with the OLD multipliers, no SOC and no radius growth. Stage B's five losses come from
@@ -526,3 +527,66 @@ they show; removal of the scratch test trees `$HVB_DATA/tmp/qp-cert-driver/build
 **Not done:** HOLDOUT; a Mac build; the exact-step (converged_refinement) NLP labels; a harness pass of
 the use modes at QP level (the status split changes only the label, not the walk).
 
+
+## 7. The implementation (branch qp-cert-contract, from m8 c28a08271) and its evidence
+
+**Rulings implemented** (owner, 2026-12-10): (1) `QpStatus::kInexact` -- the walk's own answer kept
+with its multipliers and reading when the certificate still fails after stage B's repairs on a gray
+row, a sign, stationarity, complementarity or an unverified second order; structural row, bound and
+cap stay `kNumericalError`; `refine_on_face` returns the same outcome. (2) One acceptance function,
+`detail::qp_inexact_verdict` (`detail/sqp/qp_inexact_acceptance.h`), at every consumer: accept iff every
+first-order reading <= max(tau_X, 0.1 x the SQP tolerance) -- rows against `feasibility_tol`,
+stationarity, signs and complementarity against `optimality_tol` (the NLP's own complementarity
+tolerance; owner-accepted) -- never on reason sign, and x'Hx >= 0 whenever the second order is
+unverified (any reason; owner-accepted). Accepted = an ordinary step; refused = stage B's failed
+subproblem, the walk's bound exports taken back (owner ruling: the next warm seed is stage B's).
+(3) Stage B's single inertia re-read, no convexification. (4) No NLP sign conjunct. (5) Commit (a)
+first: `SqpCounters::terminal_cert` folds every reading, refine_on_face's included -- trajectory
+neutral, proven on ctest Release: the merge base and (a) fail the same 24 tests (stage B's), and the
+three new fold tests pass. Under the exact-step option (`converged_refinement`, off in the SQP) a
+kInexact walk triggers the one-step fallback as the refusal did; only a verdict is adopted.
+
+**NLP, TRAIN 547** (co-run per CLAUDE.md section 7: 4 processes pinned one per physical core of a
+box lane, SMT siblings idle, `MKL_NUM_THREADS=1`, 600 s per cell; statuses and counters only), m8
+c28a08271 vs the branch: solved 487 -> **489**, optimal 485 -> 487, **0 lost**; gained sqp-ssn
+ALLINITC (max_iter -> acceptable, f 30.4636 -> 30.4730) and sqp-ssn WATER (max_iter -> optimal, same
+f to 7e-16) -- the two refine_on_face gains arm U10/Final predicted; iterations on the 487 cells solved
+in both 10,870 -> 10,898 (+0.26 %). Objectives of common solved cells: all within 1e-6 except sqp-qn
+MSS1, which improves (acceptable -15.0000003 -> optimal -16.0000000, as in every use arm). Other
+movers: sqp-ssn YORKNET numerical_error -> max_iter (unsolved both); sqp-ipm MSS2 numerical_error ->
+the 600 s deadline in the co-run -- run ALONE (`box-lane --exclusive`, 1800 s budget) it ends
+numerical_error at major 7 (m8: numerical_error at major 5), so unsolved both. The driver's decisions
+over the 547 cells: accepted 75 (row_gray 45, second_order 27, stationarity 3; main 30, face 30, SOC
+10, elastic 5), refused 1,574 (reading 1,539, sign 26, curvature 9); certificate readings 32,164,
+kInexact exits 1,649, refusals (structural) 4.
+
+**QP oracle harness** (three corpora, both arms, m8 replay vs the branch's): **zero FALSE_OPTIMAL and
+zero FALSE_INFEASIBLE** in every corpus and arm (m8: 9 / 4 / 13 / 5 false optima, 5 / 7 saddles, 11 /
+10 tolerance-band in A default / A sqp-qn); every class count equals stage B's. Correct optima m8 ->
+branch: A default 2090 -> 2079 (base arm), 2221 -> 2204 (on); A sqp-qn 2531 -> 2524, 2601 -> 2597; MM
+68 -> 67, 74 -> 73 -- the correct optima the certificate cannot certify, now `inexact` (row_gray,
+stationarity, second_order) where stage B said numerical_error: a standalone user sees the label,
+never `optimal`.
+
+**Tests** (dispositions of section 3.4, as declared re-pins): the 8 relabels (STEENBRB qp4-qp6, the
+coupled scaled fixture, YORKNET qp26 x3, Wa1) and the E2-on walks of STEENBRB qp5/qp6 (same untrusted
+face); LEWISPOL and B1Gate re-pinned as corrected wrong answers; the repaired values (CertificateSign,
+DegeneracyArm, C2Guard, FX3, HsSweepCorpus x2); AdaptiveMu "no drop" on both builds. **The note's "10
+NLP-level pins pass unchanged" did not hold under the ruled rule** (it was measured at kappa = 1e3
+with sign allowed). Traced to the QP answer that no longer reaches the driver:
+- F7 R6 sign-sweep pair and CorpusTask6bPhaseB (f7_n1000_path_neutral): tier-3 face answers whose
+  certificate fails on a SIGN (readings 3e-7..1e-5 of the data scale) -- exactly the wrong-signed face
+  prices the R6 export sweep used to clamp -- are never taken; the tier's answer stands. Re-premised:
+  the F7 pair asserts the producer still fires and every such face is refused (`qp_inexact_refused_sign
+  > 0`), no adopted face answer carries a negative price, and the export invariant; Task6b's compared
+  row is re-derived in the test (refinements 3 -> 1, refused 1 -> 3, neg duals 10 -> 0, stationarity
+  3.22e-7 -> 9.2e-9: the clamp's cost is gone), the frozen artifact untouched.
+- SqpSolverRestorationSeed x5: the seed candidate is the elastic ladder's step, and the rung answer
+  ends kInexact on a gray row of 4.77e-7 (4.8x the bound at feasibility_tol 1e-6): refused, ladder
+  ends, no candidate. Seeding is still reachable: at feasibility_tol 1e-5 (bound 1e-6) the same answers
+  are accepted and the take returns with the exact counts the three evaluation tests pin (28 / 36 /
+  37), so those fixtures run there; the two dense-arm offer pins read 0 takes in every mode, like the
+  sparse arm, their subjects (mode independence; the ladder's exhaustion site) unchanged.
+
+Evidence and scripts: `$HVB_DATA/tmp/qp-cert-contract/` (cmp-train.txt, cmp-harness.txt, solo/,
+sweep/{m8,cand}, harness/runs/{m8,cand}-*, ctest logs).
