@@ -224,8 +224,9 @@ struct QpOptions {
     /// what let the iterate drift off rows it had met. False is the one-step refinement, converged
     /// only from a release re-admission on (the shipped walk before walk-degen). Inert when
     /// dual_regularization is 0. With it on, the walk also arms THE DEAD-END ROW CERTIFICATE,
-    /// THE ONE-STEP FALLBACK, THE VERIFIED PROBE, THE ASCENT SADDLE RIDE / REFUSAL and THE RATE
-    /// RULE (walk_engine.h); all are inert with it off. MEASURED (docs/notes/
+    /// THE VERIFIED PROBE, THE ASCENT SADDLE RIDE / REFUSAL and THE RATE RULE (walk_engine.h);
+    /// all are inert with it off. (The one-step fallback walk it used to arm was removed: every
+    /// solve is one walk under one minor cap.) MEASURED (docs/notes/
     /// 2026-12-walk-degenerate-faces.md): together with strict_row_certificate, more correct QP
     /// optima and fewer false ones against independent oracles, but three TRAIN NLP cells the
     /// default solves are lost (outer-iteration defects, under diagnosis) and large QPs cost
@@ -238,9 +239,10 @@ struct QpOptions {
     /// stationarity -- lambda_j * max|a_j| above optimality_tol times the stationarity scale, so
     /// that zeroing it would break the KKT-point test -- because a priced row the point is not on
     /// is a complementarity error the one-sided reading cannot see. And a contract still past 1x
-    /// once the gray returns are spent REFUSES the certificate (kNumericalError) instead of
-    /// certifying gray; optimal_row_gray_exits counts that exit either way (refused under this
-    /// option, certified without it). False is the one-sided reading and the gray certificate.
+    /// once the gray returns are spent is NOT certified: the terminal certificate is still read
+    /// and the answer returns kInexact with reason row_gray, so the caller's acceptance rule
+    /// decides; optimal_row_gray_exits counts that exit either way (kInexact under this option,
+    /// certified without it). False is the one-sided reading and the gray certificate.
     bool strict_row_certificate = false;
 
     /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
@@ -338,8 +340,7 @@ struct QpSolveOverrides {
     /// parts -- in the QP's own units. A terminal point past it opens the walk's unregularized
     /// terminal polish. The SQP driver sets it to kappa * h_k on its main-iteration solves (the
     /// inexact-SQP condition ||c + J p||_1 <= kappa ||c||_1). +inf (the default) is no cap; must be
-    /// >= 0 or +inf, never NaN. Read only under QpOptions::converged_refinement (and by that
-    /// option's one-step fallback walk); inert otherwise.
+    /// >= 0 or +inf, never NaN. Read only under QpOptions::converged_refinement; inert otherwise.
     double row_accuracy_cap = std::numeric_limits<double>::infinity();
     /// How many LEADING equality rows the row-accuracy cap reads; -1 (the default) reads every
     /// equality row. A caller that appends rows of its own after the model's (the quasi-Newton

@@ -2,6 +2,34 @@
 
 ## Unreleased
 
+- **QP walk: the exact-step path's one-step fallback walk is removed (EXPERIMENTAL
+  `QpOptions::converged_refinement` only; the default path is unchanged).** Under that option a
+  failed walk was redone once by a second complete walk with the option off and that walk's verdict
+  adopted. It ran outside the per-solve minor cap (`max_iterations = 5` returned 10 minors), the
+  ledger record and QP dump described the first walk while the second walk's answer was returned,
+  most counters of the walk not kept were dropped, and it re-walked stagnation stops the SQP
+  declines to retry (external flip review B3, B5, S6, S8). It was adopted only on QPs the default
+  walk already solves (QP oracle harness, on arm: 16 / 5 / 2 of 221 / 212 / 36 triggers). Every
+  public solve is now one walk under one cap, with one ledger record and one dump. Harness on arm
+  (A default / A sqp-qn / MM): correct optima 2204 -> 2189, 2598 -> 2594, 74 -> 72 (exactly the
+  adopted QPs; base arm 2081 / 2525 / 66), correct infeasibility verdicts 547 -> 546, 742 -> 741,
+  no false answer; minors -19.6 % / -15.8 % / -27.6 %. The base arm is identical QP for QP.
+  **Removed public fields:** `QpCounters::one_step_fallbacks`, `QpCounters::one_step_fallback_verdicts`
+  (no `SqpCounters` field or trace key carried them; the oracle and trace replay tools no longer
+  print them). **Removed tests** (their subject was the fallback):
+  `QpCycleProof.TheOneStepFallbackSumsEveryQpdCounter`,
+  `QpWalkDegen.TheOneStepFallbackSumsEveryTerminalCertificateCounter`; two converted to the one
+  walk's own honest answer (CRESC100 SOC, BRITGAS major 4); two added (a capped option-on solve
+  honours `max_iterations`; the ledger record and dump are the public answer).
+  `docs/notes/2026-12-qp-fallback-removal.md`.
+- **QP walk: the strict row certificate's gray exit returns `kInexact` (EXPERIMENTAL
+  `QpOptions::strict_row_certificate` only).** A row contract still past 1x once the gray returns
+  are spent returned `kNumericalError` before the terminal certificate was read. The certificate is
+  now read and the answer leaves `kInexact` with reason `row_gray` (or the reading's own first
+  reason), so the SQP's inexact-acceptance rule decides, as for every other gray reason.
+  `optimal_row_gray_exits` counts these exits as before. Declared re-pin: LEWISPOL major 0 rung 3
+  under the strict option alone, `kNumericalError` -> `kInexact` (`row_gray`). Harness on arm: 3 / 8
+  QPs move `kNumericalError` -> `kInexact`, all honest failures before and after.
 - **QP walk: the cycle-proof memory (default path).** The walk could go round a genuine cycle of
   working sets: on a linearly dependent working set its moving steps may ascend, and the zero-motion
   point memory, cleared by any motion, never fired (ACOPP118 default: seven subproblems to the

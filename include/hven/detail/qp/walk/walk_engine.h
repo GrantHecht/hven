@@ -914,12 +914,14 @@
 // walk-degen). The row contract (worst_row_ratio) reads a working inequality row on BOTH sides when
 // its multiplier carries stationarity (lambda_j max|a_j| > optimality_tol * the KKT-point test's
 // scale): a priced row the point is not on is a complementarity error the one-sided reading
-// could not see. And a contract still past 1x once the gray returns are spent refuses the
-// certificate (kNumericalError, optimal_row_gray_exits) instead of certifying gray. Neither adds
-// a loop: the reading feeds the existing bounded gray return; the refusal is an exit.
+// could not see. And a contract still past 1x once the gray returns are spent is NOT certified:
+// the exit is counted (optimal_row_gray_exits), the terminal certificate is still read, and the
+// answer leaves kInexact with the reason row_gray (the certificate's own reason first if it
+// failed on its own), so the caller's acceptance rule decides, as for every other gray reason.
+// Neither adds a loop: the reading feeds the existing bounded gray return; the rest is an exit.
 // What exact face steps remove, and what answers it instead (walk-degen round 2). Each of the
-// four below is armed under converged_refinement only (the dead-end certificate also on that
-// option's own fallback walk), so with the option off the walk is the walk before walk-degen:
+// three below is armed under converged_refinement only, so with the option off the walk is the
+// walk before walk-degen:
 // - THE DEAD-END ROW CERTIFICATE. The one-step answer on an INCONSISTENT working face is the
 //   regularized compromise point, which the terminal classification read and certified
 //   infeasible; the exact step leaves the box instead and its blocker is dependent, so the walk
@@ -927,14 +929,10 @@
 //   iterate with a structural row violation reads verify_terminal_farkas there (a proof on the
 //   QP's data, any iterate): kInfeasible, dead_end_farkas_certificates. Uncertified:
 //   dead_end_uncertified_violations. An exit.
-// - THE ONE-STEP FALLBACK (QpEngine::run_with_fallback). The walk has no phase 1; the one-step
-//   refinement's compromise is an implicit least-squares one, and its rounding-sized residual
-//   armed THE DECLINED RIDE and perturbed degenerate vertices. A converged solve that ends
-//   kNumericalError, or kIterationLimit by THE STAGNATION READING or with its final iterate OFF
-//   ITS ROWS (a row past kInfeasibilityMarginFactor x feasibility_tol at the walk's row scale),
-//   is redone ONCE from the same seed with converged_refinement off, and that answer is adopted
-//   only if it is kOptimal or kInfeasible (one_step_fallbacks, one_step_fallback_verdicts; both
-//   solves' minors, factorizations and refinement steps charged). The fallback never falls back.
+// (THE ONE-STEP FALLBACK, a second complete walk with converged_refinement off whose verdict was
+//   adopted, was REMOVED (docs/notes/2026-12-qp-fallback-removal.md): it adopted only on QPs the
+//   default walk already solves, ran outside the per-solve minor cap, and its ledger/dump/counter
+//   accounting was the first walk's. Every public solve is one run().)
 // - THE VERIFIED PROBE (4b). After a zero-multiplier probe drop the exact step is zero (the
 //   dropped multiplier was zero), so no ride is armed and the face's kWrong ends at the saddle
 //   exit; the one-step residual used to arm THE DECLINED RIDE, which undid the drop. Under exact
@@ -944,11 +942,11 @@
 // - THE ASCENT SADDLE RIDE / THE ASCENT REFUSAL (4c). On a kWrong face whose step is a verified
 //   ascent but leaves its rows (where the footprint branch declines), the face's verified
 //   negative-curvature direction is ridden instead (ascent_saddle_rides); with none, the ascent
-//   is not taken and the solve ends kNumericalError (ascent_refusals; a fallback trigger).
+//   is not taken and the solve ends kNumericalError (ascent_refusals).
 //   MEASURED: BRITGAS repeated an exact 7-pass ascent cycle to its minor cap.
 //
 // THE ROW-ACCURACY CAP (row-accuracy; docs/notes/2026-12-row-accuracy.md). Armed, like the
-// mechanisms above, under converged_refinement and on its fallback walk, and only when the caller
+// mechanisms above, under converged_refinement, and only when the caller
 // passes a finite QpSolveOverrides::row_accuracy_cap. On a face whose row stiffness is far below
 // dual_mu the regularized step ignores a row and the converged refinement cannot take the
 // footprint back out (its contraction there is dual_mu / (dual_mu + stiffness) ~ 1): the answer
@@ -2776,11 +2774,6 @@ class QpEngine {
     QpSolution run(const QpProblem &qp_in, const QpSolution *seed, bool warm,
                    const QpSolveOverrides &overrides,
                    const std::shared_ptr<const HotState> &hot = nullptr) const;
-    // run(), then THE ONE-STEP FALLBACK (walk-degen; walk_engine.cpp): every public solve
-    // goes through here.
-    QpSolution run_with_fallback(const QpProblem &qp, const QpSolution *seed, bool warm,
-                                 const QpSolveOverrides &overrides,
-                                 const std::shared_ptr<const HotState> &hot = nullptr) const;
 
     // Step 1a: the START CENTER -- the clamped seed primal, plus kFixed
     // detection. NO seeded bound-state hint is materialized here; that is
@@ -3910,11 +3903,6 @@ class QpEngine {
     // row. Per solve, never carried between solves.
     mutable EqpRefinement eqp_refinement_ = EqpRefinement::kModel;
     const std::atomic<bool> *stop_flag_ = nullptr;
-    // THE ONE-STEP FALLBACK's second walk (run_with_fallback; walk-degen): true only on the engine
-    // that walk runs on. It runs with converged_refinement off but is still the exact-step
-    // path's, so THE DEAD-END ROW CERTIFICATE stays armed on it. False on every engine a caller
-    // constructs.
-    bool fallback_walk_ = false;
 };
 
 } // namespace hven::detail
