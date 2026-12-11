@@ -702,9 +702,19 @@ BehindItIsRefused`, `TheDualSignReadingIsBoundedByTheSqpOptimalityTolerance`. Th
 masked-sign answer on demand, so the QP side is driven through the real certificate on real data at a
 constructed point and the NLP side through a real solve; nothing is injected.
 
-**Evidence after the caller-unit fix (head 497d08051).** ctest Release / Debug and TRAIN 547 vs the
-a5ab3eff6 sweep: PENDING (chain3). The QP harness is not re-run: nothing the oracle replay exercises
-changed (the certificate and the walk are untouched; the change is in the SQP driver).
+**Evidence after the caller-unit fix (head 497d08051; `$HVB_DATA/tmp/qp-cert-contract-r2/`, chain3).**
+- ctest Release 4684/4684, Debug 4684/4684.
+- TRAIN 547 (co-run, 4 processes pinned one per physical core, `MKL_NUM_THREADS=1`; statuses and counters
+  only), head 497d08051 vs the previous head a5ab3eff6: **0 status movers**, 489 solved on both, iterations
+  11,124 -> 11,124, no objective differing by more than 1e-6 relative. Head vs m8 c28a08271: solved
+  487 -> **489** (optimal 485 -> 487), **0 lost**, gained sqp-ssn ALLINITC and sqp-ssn WATER, iterations on
+  the 487 common solved cells 10,870 -> 10,898 (+0.26%), one objective change: sqp-qn MSS1 -15.000000 ->
+  -16.000000 (acceptable -> optimal).
+- The QP oracle harness is not re-run for 497d08051: the certificate and the walk are untouched, the change
+  is in the SQP driver, and nothing the oracle replay runs changed; its numbers are those of a5ab3eff6
+  below.
+- The independent review cap for this change was spent on the review and one scoped re-review; the
+  column-scaling fix was read by the maintainer before landing.
 
 **Evidence (head a5ab3eff6; e2ee8ea33 adds only the seed test's measured Debug value).**
 - ctest Release 4682/4682 at a5ab3eff6; Debug: PENDING (chain2), the one Debug failure at a5ab3eff6 was the
