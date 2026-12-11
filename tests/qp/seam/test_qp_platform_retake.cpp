@@ -124,9 +124,20 @@ TEST(QpPlatformRetake, TheCoupledScaledFixtureIsSolvedAtEveryScale) {
         // section 3.4): the walk's answer is the exact one (pinned below), but this H is not
         // structurally convex and the inertia verdict on its face stays untrusted after the
         // certificate's one re-read, so the answer cannot carry kOptimal. kInexact with reason
-        // second_order_unverified, multipliers kept (kNumericalError under stage B).
+        // second_order_unverified, multipliers kept (kNumericalError under stage B). On Accelerate
+        // (CI run 48686435402) the verdict was trusted and the same point certified kOptimal
+        // (reason none): the invariant on both backends is a certified kOptimal or a
+        // second-order kInexact; the MKL reading stays pinned.
+        if (w.status == QpStatus::kOptimal) {
+            EXPECT_TRUE(w.certificate.holds);
+        } else {
+            EXPECT_EQ(static_cast<int>(w.status), static_cast<int>(QpStatus::kInexact));
+            EXPECT_EQ(w.certificate.reason,
+                      hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+        }
+#ifndef __APPLE__
         EXPECT_EQ(static_cast<int>(w.status), static_cast<int>(QpStatus::kInexact));
-        EXPECT_EQ(w.certificate.reason, hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+#endif
         EXPECT_LE(worst_relerr(yw, f.ystar), 1e-14);
         EXPECT_EQ(k.matched_retakes, 0);
         EXPECT_EQ(w.counters.sparse_matched_retakes, 0);

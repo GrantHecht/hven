@@ -1901,11 +1901,7 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
                       : tier.solve(elastic.qp, seed, opts.advanced.ipqp, elastic_overrides);
 
     QpSolution qs;
-    qs.status = ipqp_exit_is_a_usable_step(
-                    ires,
-                    detail::effective_qp_tolerances(opts.qp, opts.common.feasibility_tol,
-                                                    opts.common.optimality_tol),
-                    opts.advanced.ipqp)
+    qs.status = ipqp_exit_is_a_usable_step(ires, opts.qp, opts.advanced.ipqp)
                     ? QpStatus::kOptimal
                     : QpStatus::kIterationLimit;
     qs.x = ires.x;
@@ -2388,13 +2384,10 @@ void tag_qp_dump(const QpEngine &engine, bool sub_driver, Index major, const cha
     engine.set_dump_tag(std::move(t));
 }
 
-// The QpOptions every engine of a solve is built with: the caller's, with its two tolerances
-// derived from the driver's own (detail::effective_qp_tolerances, qp-cert-contract review R4: no
-// certificate tolerance above a tenth of the SQP tolerance it serves; the defaults pass through
-// unchanged) and the lifted QP's convexity asserted under kLbfgsDamped (ruling C30 AMEND-6).
+// The QpOptions every engine of a solve is built with: the caller's, with the lifted QP's
+// convexity asserted under kLbfgsDamped (ruling C30 AMEND-6). A copy of `o.qp` under kExact.
 QpOptions engine_qp_options(const SqpOptions &o) {
-    QpOptions q =
-        detail::effective_qp_tolerances(o.qp, o.common.feasibility_tol, o.common.optimality_tol);
+    QpOptions q = o.qp;
     if (o.hessian_mode == SqpHessianMode::kLbfgsDamped) {
         q.hessian_known_convex = true;
     }
@@ -6473,11 +6466,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         charge_ipqp_subproblem_cost(out.counters, ires);
         return;
     }
-    const bool usable = ipqp_exit_is_a_usable_step(
-        ires,
-        detail::effective_qp_tolerances(opts_.qp, opts_.common.feasibility_tol,
-                                        opts_.common.optimality_tol),
-        iopts);
+    const bool usable = ipqp_exit_is_a_usable_step(ires, opts_.qp, iopts);
     // THE ENGINE INVARIANT, CHECKED WHERE IT IS FIRST RELIED ON: `escape_reason ==
     // kNone` MEANS a converged, FINITE point (plan section 7 note (h)), so a kNone
     // result carrying a non-finite export is an engine regression, not a routing row.

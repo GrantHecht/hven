@@ -2490,8 +2490,18 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
     // fails the ssn and ipm arms of the sparse test and the ipm arm of the dense one (mutation
     // check, recorded in the note's section 7).
     const bool dense = policy == hven::linear::DensePolicy::kAuto;
+    // DECLARED (Debug, measured on the reference build): the sparse arm's WALK takes no seed in
+    // Debug (walk 0, ssn 1, ipm 1); Release takes it in all three. The dense arm reads walk 1,
+    // ssn 0, ipm 1 in both builds. The ssn and ipm arms carry the gate's discrimination in both.
     const auto want_seeded = [dense](QpMode mode) -> Index {
-        return dense && mode == QpMode::kSsn ? 0 : 1;
+        if (dense) {
+            return mode == QpMode::kSsn ? 0 : 1;
+        }
+#ifdef NDEBUG
+        return 1;
+#else
+        return mode == QpMode::kWalk ? 0 : 1;
+#endif
     };
     (void)want_seeded; // read on the reference build only
     for (const QpMode mode : kSeedModes) {

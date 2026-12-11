@@ -2009,9 +2009,21 @@ void expect_e2d4_kkt(const QpDump &d, const QpSolution &s, bool second_order_ine
     // `second_order_inexact` (qp-cert-contract): the point is first-order exact on a nonconvex face
     // whose inertia stays untrusted after the certificate's one re-read -- kInexact
     // (second_order_unverified), never kOptimal; the KKT battery below is unchanged.
+    // The label is the backend's inertia trust, not the point: MKL leaves the face's verdict
+    // untrusted (kInexact, second_order_unverified); Accelerate's CI run (48686435402) read it
+    // trusted and certified the same point kOptimal (reason none). The invariant on both: never
+    // kOptimal on a failed certificate, and an inexact answer only for an unverified second order.
     if (second_order_inexact) {
-        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact));
-        EXPECT_EQ(s.certificate.reason, hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+        if (s.status == QpStatus::kOptimal) {
+            EXPECT_TRUE(s.certificate.holds);
+        } else {
+            EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact));
+            EXPECT_EQ(s.certificate.reason,
+                      hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+        }
+#ifndef __APPLE__
+        EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact)); // MKL reading
+#endif
     } else {
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
     }

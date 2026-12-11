@@ -86,16 +86,9 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         c += SpMatRM(a_abs.cwiseSign()).transpose() * Vec::Ones(mi);
     }
     const Vec r0 = hx + qp.g + atl;
-    // THE COLUMN SCALES (qp-cert-contract review, R2): col_scale(i) = max(1, |g_i|, |(Hx)_i|), the
-    // data magnitude of stationarity component i alone. D and the free-on-bound re-price read each
-    // multiplier against the scale of the columns it enters, never against s_data, their maximum:
-    // a large unrelated column would otherwise dilute a wrong sign anywhere else (s_data = 1e12
-    // read a multiplier of -5e4 as 5e-8). S keeps the global data scale.
-    Vec col_scale(n);
     double s_data = 1.0;
     for (Index i = 0; i < n; ++i) {
-        col_scale(i) = smax(1.0, smax(std::abs(qp.g(i)), std::abs(hx(i))));
-        s_data = smax(s_data, col_scale(i));
+        s_data = smax(s_data, smax(std::abs(qp.g(i)), std::abs(hx(i))));
     }
 
     // --- Step 0: the bound re-price ---------------------------------------------------------
@@ -109,13 +102,12 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     // construction (S's tolerance is the same). A priced one of the admissible sign is exported
     // at its bound by the walk, so the export invariant "no multiplier on a kFree column" holds
     // on the point certified; a wrong-signed one fails D.
-    // Negligible is read per column (R2): tau_D x col_scale(i), the threshold D itself applies to
-    // that column's multiplier, so a residual D would read as a wrong sign is never zeroed here.
+    const double negligible = tau_s * s_data;
     Vec zr = Vec::Zero(n);
     for (Index i = 0; i < n; ++i) {
         const bool pinned = bs[static_cast<std::size_t>(i)] != BoundState::kFree;
         const bool on_bound = x(i) == lo_of(i) || x(i) == up_of(i);
-        if (pinned || (on_bound && !(std::abs(r0(i)) <= tau_s * col_scale(i)))) {
+        if (pinned || (on_bound && !(std::abs(r0(i)) <= negligible))) {
             zr(i) = r0(i);
             const double floor_i = c(i) * kUnit * (m(i) + std::abs(z(i)));
             if (!(std::abs(zr(i) - z(i)) <= floor_i)) {
@@ -196,23 +188,9 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     // --- D and C: signs and complementarity, against the side x sits on ----------------------
     double wrong = 0.0;
     double gap = 0.0;
-    // D per entry (R2): a wrong-signed row multiplier is read in every column it enters, as its
-    // contribution |lambda_j^-| max(1, |a_ji|) (never less than the multiplier itself) over that
-    // column's own scale; an empty row reads the multiplier alone.
     for (Index j = 0; j < mi; ++j) {
         const double l = lambda_i(j);
-        const double w = std::isnan(l) ? l : std::max(0.0, -l);
-        if (!(w > 0.0) && !std::isnan(w)) {
-            continue;
-        }
-        bool any = false;
-        for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) {
-            wrong = smax(wrong, w * std::max(1.0, std::abs(it.value())) / col_scale(it.col()));
-            any = true;
-        }
-        if (!any) {
-            wrong = smax(wrong, w);
-        }
+        wrong = smax(wrong, std::isnan(l) ? l : std::max(0.0, -l));
     }
     if (mi > 0) {
         const Vec slack = qp.bi - qp.Ai * x;
@@ -237,7 +215,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
             continue;
         }
         if (!fixed) {
-            wrong = smax(wrong, (side_lo ? std::max(0.0, -zi) : std::max(0.0, zi)) / col_scale(i));
+            wrong = smax(wrong, side_lo ? std::max(0.0, -zi) : std::max(0.0, zi));
         }
         const double dist =
             side_lo ? (std::isfinite(dlo) ? dlo : 0.0) : (std::isfinite(dup) ? dup : 0.0);
@@ -245,7 +223,39 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
             gap += std::abs(zi) * std::max(dist, 0.0);
         }
     }
-    out.sign = wrong;
+    out.sign = wrong / s_data;
+    // THE NLP-UNIT DUAL-SIGN READING (qp-cert-contract review, R2'): the same quantity the SQP's
+    // termination conjunct reads (SqpKkt::dual_sign), on the QP's own rows -- a wrong-signed row
+    // price at its reach into stationarity, |lambda_j^-| max(1, ||a_j||inf), and a wrong-signed
+    // bound price (a unit row) at |z_i^-| -- absolute, so no global data scale dilutes it.
+    double dual_sign = 0.0;
+    for (Index j = 0; j < mi; ++j) {
+        const double l = lambda_i(j);
+        if (std::isnan(l)) {
+            dual_sign = smax(dual_sign, l);
+            continue;
+        }
+        if (l < 0.0) {
+            double row_inf = 0.0;
+            for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) {
+                row_inf = smax(row_inf, std::abs(it.value()));
+            }
+            dual_sign = smax(dual_sign, -l * std::max(1.0, row_inf));
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        const double lo = lo_of(i);
+        const double up = up_of(i);
+        if (std::isfinite(lo) && std::isfinite(up) && lo == up) {
+            continue; // a fixed column is unsigned
+        }
+        const double dlo = std::isfinite(lo) ? x(i) - lo : std::numeric_limits<double>::infinity();
+        const double dup = std::isfinite(up) ? up - x(i) : std::numeric_limits<double>::infinity();
+        const double zi = zr(i);
+        dual_sign = smax(
+            dual_sign, std::isnan(zi) ? zi : (dlo <= dup ? std::max(0.0, -zi) : std::max(0.0, zi)));
+    }
+    out.dual_sign = dual_sign;
     const double f = qp.g.dot(x) + 0.5 * x.dot(hx);
     out.complementarity = gap / std::max(1.0, std::abs(f));
 

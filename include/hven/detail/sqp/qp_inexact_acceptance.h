@@ -18,20 +18,22 @@
 //   common.optimality_tol, the tolerance the NLP's own stationarity and complementarity tests
 //   read; tau_X is the certificate's own tolerance (terminal_certificate.h);
 //   NEVER when the sign conjunct failed at all -- whichever condition the reading names first
-//   (TerminalCertificate::fails), and judged per entry in each column's own units
-//   (terminal_certificate.h, D), never widened toward the SQP tolerance (Murray-Prieto: a
-//   stationary point with a wrong-signed member is not a usable direction until the sign is
-//   repaired);
+//   (TerminalCertificate::fails) -- nor when the answer's own multipliers read past the SQP's
+//   optimality_tol in the NLP's absolute stationarity units (TerminalCertificate::dual_sign:
+//   |lambda_j^-| max(1, ||a_j||inf), bounds |z_i^-|; the reading the NLP termination's dual-sign
+//   conjunct takes, so an accepted answer never by itself fails it and no global data scale
+//   dilutes it) (Murray-Prieto: a stationary point with a wrong-signed member is not a usable
+//   direction until the sign is repaired);
 //   and, when the answer's second order is unverified (a nonconvex H without a trusted inertia
 //   verdict), only with nonnegative curvature along the answer, x'Hx >= 0 (for a step
 //   subproblem x is the step d).
 //
 // The bound is the stage-A invariant `kCert x qp_tol <= sqp_tol / 10` carried from "certified"
-// to "usable", and the invariant is MADE TO HOLD (qp-cert-contract review, R4): the driver hands
-// its QP engines effective tolerances derived from its own (effective_qp_tolerances: the
-// configured QP tolerance, capped where its certificate tolerance would exceed a tenth of the SQP
-// tolerance it serves, never below kQpToleranceFloor), so a loose qp.* tolerance cannot widen
-// either the certificate or this rule. A defect a decade under the NLP's own resolution is
+// to "usable". The invariant holds at the defaults (qp 1e-9 against SQP 1e-6); a caller who
+// loosens the qp.* tolerances weakens the QP's certificates and this bound with them, and the
+// NLP's claims stay guarded by the NLP test, its dual-sign conjunct included (deriving the QP
+// tolerances from the SQP's is queued as separate work: docs/notes/2026-12-qp-certificate-driver-
+// contract.md section 7). A defect a decade under the NLP's own resolution is
 // invisible to every NLP test,
 // and because the NLP's optimality measure exceeds its tolerance at every non-terminal iterate,
 // the rule is a subset of the inexact-SQP termination tests (Byrd-Curtis-Nocedal 2008 Test I;
@@ -56,48 +58,31 @@ namespace hven::detail {
 /// The fraction of the SQP's own tolerance an inexact reading may reach: one decade under it.
 inline constexpr double kInexactAcceptanceFraction = 0.1;
 
-/// The floor below which the derived QP tolerances are not pushed (about 4.5e3 unit roundoffs):
-/// a finer SQP tolerance than the QP can resolve relative to its data holds the invariant at the
-/// floor, not at a tenth of the SQP tolerance. A configured QP tolerance below it is kept.
-inline constexpr double kQpToleranceFloor = 1e-12;
-/// The relative slack a configured QP tolerance may exceed its cap by (rounding only).
-inline constexpr double kCapSlack = 1e-9;
-
-/// @brief THE EFFECTIVE QP TOLERANCES a driver with SQP tolerances @p sqp_feasibility_tol and
-///        @p sqp_optimality_tol hands its QP engines (qp-cert-contract review, R4): @p qp with
-///        optimality_tol capped at kInexactAcceptanceFraction x sqp_optimality_tol /
-///        kCertificateStationarityFactor and feasibility_tol at the smaller of
-///        kInexactAcceptanceFraction x sqp_feasibility_tol / kCertificateRowFactor and
-///        kInexactAcceptanceFraction x sqp_optimality_tol / kCertificateComplementarityFactor --
-///        so every certificate tolerance is at most a tenth of the SQP tolerance it serves -- each
-///        cap no smaller than kQpToleranceFloor. A tolerance within kCapSlack of its cap, or under
-///        it, is returned unchanged (the defaults are). Every other field is @p qp's.
-QpOptions effective_qp_tolerances(QpOptions qp, double sqp_feasibility_tol,
-                                  double sqp_optimality_tol) noexcept;
-
 /// The acceptance bounds, in the certificate's units (each reading is relative already).
 struct QpInexactBounds {
     double row = 0.0;             ///< P: rows and bounds
     double stationarity = 0.0;    ///< S: stationarity
     double complementarity = 0.0; ///< C
-    /// D: the certificate's own tau_D at the effective tolerance, never widened toward the SQP
-    /// tolerance -- a sign failing the certificate is refused (R1).
+    /// D: the certificate's own tau_D, never widened toward the SQP tolerance -- a sign failing
+    /// the certificate is refused (R1).
     double sign = 0.0;
+    /// R2': the SQP's optimality_tol, against TerminalCertificate::dual_sign (absolute).
+    double dual_sign = 0.0;
 };
 
 /// @brief The bounds for a driver whose QP engine is configured with @p qp and whose own
 ///        tolerances are @p sqp_feasibility_tol (rows) and @p sqp_optimality_tol (stationarity,
-///        complementarity): max(tau_X, kInexactAcceptanceFraction x the SQP tolerance), tau_X
-///        read at effective_qp_tolerances; the sign bound is tau_D alone.
+///        complementarity): max(tau_X, kInexactAcceptanceFraction x the SQP tolerance); the sign
+///        bound is tau_D alone and the dual-sign bound the SQP's optimality_tol.
 QpInexactBounds qp_inexact_bounds(const QpOptions &qp, double sqp_feasibility_tol,
                                   double sqp_optimality_tol) noexcept;
 
 /// The driver's verdict on one kInexact answer.
 enum class QpInexactVerdict {
-    kAccepted,         ///< an ordinary step
-    kRefusedSign,      ///< the sign conjunct failed (first or not): never accepted
-    kRefusedReading,   ///< a first-order reading past its bound (NaN included), or a reason
-                       ///< that is not an inexact one
+    kAccepted,       ///< an ordinary step
+    kRefusedSign,    ///< the sign conjunct failed (first or not), or dual_sign past optimality_tol
+    kRefusedReading, ///< a first-order reading past its bound (NaN included), or a reason
+                     ///< that is not an inexact one
     kRefusedCurvature, ///< second order unverified and x'Hx < 0 (or NaN) along the answer
 };
 

@@ -71,12 +71,15 @@ struct TerminalCertificate {
     /// S: max_i max(0, |r_i| - c_i u m_i) / max(1, ||g||inf, ||Hx||inf) over every column, r
     /// with the re-priced z.
     double stationarity = 0.0;
-    /// D, PER ENTRY (qp-cert-contract review, R2): the worst wrong-signed multiplier read in its
-    /// own column's units -- for an inequality row j, max over its nonzeros a_ji of
-    /// |lambda_j^-| max(1, |a_ji|) / max(1, |g_i|, |(Hx)_i|); for a bound, |z_i^-| / max(1, |g_i|,
-    /// |(Hx)_i|) (z against the side x sits on; a fixed column unsigned). No other column's data
-    /// enters, so a large unrelated column cannot dilute it.
+    /// D: the worst wrong-signed multiplier (lambda_i < 0; z against the side x sits on; a fixed
+    /// column unsigned) over the same data scale.
     double sign = 0.0;
+    /// qp-cert-contract review, R2': the wrong-signed multipliers in the NLP's ABSOLUTE
+    /// stationarity units, the reading SqpKkt::dual_sign takes at termination: max over rows of
+    /// |lambda_j^-| max(1, ||a_j||inf) and over non-fixed columns of the re-priced |z_i^-| against
+    /// the side x sits on. Not a certificate condition; the SQP's acceptance rule refuses an
+    /// inexact answer whose reading exceeds its optimality_tol (detail::qp_inexact_verdict).
+    double dual_sign = 0.0;
     /// C: sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i over max(1, |f(x)|).
     double complementarity = 0.0;
     bool nonconvex = false;      ///< H neither structurally convex nor declared convex
