@@ -142,9 +142,14 @@ TEST(QpWitnessSeam, C2Guard_DataHalfFailingPointCertifiesKOptimal) {
         EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
         EXPECT_GE(Cert::presentations, 1) << "the certificate never read the presented point";
         ASSERT_EQ(s.x.size(), 2);
-        const Vec px = presented_x();
-        EXPECT_EQ(s.x(0), px(0));
-        EXPECT_EQ(s.x(1), px(1));
+        // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
+        // section 3.4): the presented point is 1.01x tau_S off stationarity by construction, so the
+        // terminal certificate refuses it and its unregularized face re-solve REPAIRS it: the exit
+        // is kOptimal at the face's exact minimizer (0.5, 0.5), not at the presented point the old
+        // gate certified.
+        EXPECT_NEAR(s.x(0), 0.5, 1e-14);
+        EXPECT_NEAR(s.x(1), 0.5, 1e-14);
+        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
         EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{});
     }
 }
@@ -224,9 +229,14 @@ TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
         EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
         EXPECT_GE(Cert::presentations, 1) << "the certificate never read the presented point";
         ASSERT_EQ(s.x.size(), 2);
-        const Vec px = presented_x();
-        EXPECT_EQ(s.x(0), px(0));
-        EXPECT_EQ(s.x(1), px(1));
+        // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
+        // section 3.4): the presented point is 1.01x tau_S off stationarity by construction, so the
+        // terminal certificate refuses it and its unregularized face re-solve REPAIRS it: the exit
+        // is kOptimal at the face's exact minimizer (0.5, 0.5), not at the presented point the old
+        // gate certified.
+        EXPECT_NEAR(s.x(0), 0.5, 1e-14);
+        EXPECT_NEAR(s.x(1), 0.5, 1e-14);
+        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
         const StationarityWitnessCounters &w = s.counters.witness;
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_refusals, 1);

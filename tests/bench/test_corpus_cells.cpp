@@ -3821,7 +3821,32 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
         // The SHIPPED configuration: run_cell's default EngineConfig, which is
         // every lever at its shipped value.
         const CorpusRow row = run_cell(*cell, "ssn");
-        const std::vector<std::string> &w = it->second;
+        std::vector<std::string> w = it->second;
+        // QP-CERT-CONTRACT RE-DERIVATION (declared;
+        // docs/notes/2026-12-qp-certificate-driver-contract.md, CHANGELOG). The frozen artifact
+        // stays as it is; the row this test compares against moves here, in the open. On
+        // f7_n1000_path_neutral two of the three SSN tier-3 face refinements price their face with
+        // wrong-signed multipliers (certificate sign readings 3e-7..1e-5 of the data scale, the
+        // prices the R6 sweep used to clamp at the export). Under the contract the driver never
+        // takes a face answer whose certificate fails on a sign, so the tier's own answer stands:
+        // ssn_refinements 3 -> 1, ssn_refine_refused 1 -> 3, ssn_refine_neg_duals 10 -> 0, and the
+        // residuals are those of a point with no clamped price (stationarity 3.22e-7 -> 9.2e-9; the
+        // R6 clamp's cost is gone). Factorizations, minors, the per-QP shape and the status are
+        // unchanged, and f7_n1000_bound_neutral is unchanged in every column. The test's subject --
+        // the four levers at their shipped values move nothing -- is unchanged.
+        const bool qcc_rederived = id == "f7_n1000_path_neutral";
+        if (qcc_rederived) {
+            w[27] = "1";
+            w[28] = "3";
+            w[30] = "0";
+#ifndef NDEBUG
+            // Debug's own measured residuals of the same point (its arm compares against w).
+            w[12] = "9.198440188e-09";
+            w[15] = "9.198440188e-09";
+            w[16] = "3.328453069e-10";
+            w[18] = "1.275272534e-13";
+#endif
+        }
         // THE STATUS FIRST (Phase-B review, minor 4). It was omitted from the
         // original comparison set, and it is the one column whose movement is
         // an ANSWER change rather than a cost change -- a lever that leaked
@@ -3956,9 +3981,13 @@ TEST(CorpusTask6bPhaseB, TheShippedKSsnConfigurationIsUnmovedByTheFourLevers) {
             // columns clear the gate against their existing strings and are UNCHANGED.
             // Debug's live value on this row (3.220925019e-07, recorded below) is
             // 7.9e-06 relative from the new pin, still inside the same gate.
+            //
+            // QP-CERT-CONTRACT RE-DERIVATION (declared, see the w[] override above): the
+            // wrong-signed face prices are no longer adopted, so there is nothing for the R6 clamp
+            // to price; measured from an actual run of this tree (Release, MKL_NUM_THREADS=1).
             {"f7_n1000_path_neutral",
-             {"3.053665099e-10", "3.220950474e-07", "3.053665099e-10", "0.000000000e+00",
-              "1.271441541e-13"}},
+             {"9.198141534e-09", "9.198141534e-09", "3.328449738e-10", "0.000000000e+00",
+              "1.275271432e-13"}},
         };
         // U0 FOLLOW-UP (2026-08-16, the SAME event, after its first CI push):
         // these five columns are compared RELATIVELY, not byte-for-byte, and

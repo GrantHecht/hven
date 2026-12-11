@@ -37,6 +37,7 @@
 #include <hven/detail/qp/walk/walk_engine.h>
 
 #include "qp/support/qp_dump.h"
+#include "qp/support/qp_engine_test_access.h"
 #include "support/route_reference.h"
 
 using namespace hven;
@@ -289,10 +290,70 @@ TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
     }
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(src.status, QpStatus::kNumericalError) << route(src);
-    EXPECT_EQ(on.status, QpStatus::kOptimal) << route(on);
+    // DECLARED RE-PIN OF A WRONG ANSWER, qp-cert-contract (docs/notes/2026-12-qp-certificate-
+    // driver-contract.md section 3.4; CHANGELOG): this pin held kOptimal on a point whose working
+    // row is off by 5.8e-7 relative (58x tau_P) -- the stage-A note's LEWISPOL false optimum,
+    // which the terminal certificate's repairs do not remove. It is never kOptimal: the walk's
+    // own answer comes back kInexact (row_gray), the reading attached, for the caller to judge.
+    EXPECT_EQ(on.status, QpStatus::kInexact) << route(on);
+    EXPECT_EQ(on.certificate.reason, detail::QpCertificateRefusal::kRowGray) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.LEWISPOL", route(on));
 #endif
+}
+
+// THE ONE-STEP FALLBACK REPORTS BOTH WALKS' CERTIFICATE COUNTERS (qp-cert-contract review,
+// SHOULD-FIX 1). LEWISPOL's primary exact-step walk ends kInexact (two readings), which triggers
+// the fallback walk; the fallback reads a certificate of its own (one reading) and ends kInexact
+// too -- no verdict -- so the primary answer stands (scanned over the walk-degen, e2-d4 and
+// row-accuracy fixtures; measured). Every terminal_cert_* field of the public solve equals the
+// primary's plus the fallback's, each walk run alone through the seam (before the fix only seven
+// legacy counters were merged and the walk not kept lost its readings).
+TEST(QpWalkDegen, TheOneStepFallbackSumsEveryTerminalCertificateCounter) {
+    const QpDump d = fixture("Ad_LEWISPOL_m0_rung3.txt");
+    // Exact steps on, the strict row certificate off: both walks then read certificates (with it
+    // on, the fallback ends kNumericalError before reaching a would-be kOptimal exit).
+    const QpOptions opts = options_of(d, true, false);
+    const QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever);
+    const QpSolution *seed = d.has_seed ? &d.seed : nullptr;
+    const QpSolution whole = test_support::solve_qp_dump(d, opts);
+    const QpSolution primary =
+        QpEngineTestAccess::walk_alone(engine, d.qp, seed, d.has_seed, d.overrides, false);
+    const QpSolution fallback =
+        QpEngineTestAccess::walk_alone(engine, d.qp, seed, d.has_seed, d.overrides, true);
+    // The premise: the primary is kInexact (the trigger), the fallback read a certificate and
+    // returned no verdict (so the primary stands), and one fallback ran.
+#ifdef __APPLE__
+    // Accelerate certifies the primary kOptimal (macOS CI run 48721814406: primary status=0
+    // minors=5, fallback status=0 minors=8, whole status=0 fallbacks=0), so the fallback never
+    // triggers and the combined solve must equal the primary alone, counter for counter. No MKL
+    // reading count is assumed here.
+    if (primary.status == QpStatus::kOptimal) {
+        ASSERT_EQ(whole.status, primary.status);
+        ASSERT_EQ(whole.counters.one_step_fallbacks, 0) << route(whole);
+#define HVEN_EXPECT_SAME(f, absent) EXPECT_EQ(whole.counters.f, primary.counters.f) << #f;
+        HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_EXPECT_SAME)
+#undef HVEN_EXPECT_SAME
+        EXPECT_EQ(whole.counters.minor_iters, primary.counters.minor_iters);
+        return;
+    }
+#endif
+    // MKL premise (pinned off Apple; on Apple it holds only when the primary is kInexact).
+    ASSERT_EQ(primary.status, QpStatus::kInexact) << "primary " << route(primary) << " | fallback "
+                                                  << route(fallback) << " | whole " << route(whole);
+    ASSERT_GE(primary.counters.terminal_cert_reads, 1) << route(primary);
+    ASSERT_GE(fallback.counters.terminal_cert_reads, 1) << route(fallback);
+    ASSERT_NE(fallback.status, QpStatus::kOptimal) << route(fallback);
+    ASSERT_NE(fallback.status, QpStatus::kInfeasible) << route(fallback);
+    ASSERT_EQ(whole.status, primary.status);
+    ASSERT_EQ(whole.counters.one_step_fallbacks, 1);
+#define HVEN_EXPECT_SUM(f, absent)                                                                 \
+    EXPECT_EQ(whole.counters.f, primary.counters.f + fallback.counters.f) << #f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_EXPECT_SUM)
+#undef HVEN_EXPECT_SUM
+    // The legacy work counters keep summing too.
+    EXPECT_EQ(whole.counters.minor_iters,
+              primary.counters.minor_iters + fallback.counters.minor_iters);
 }
 
 // THE ROUNDING CHECK, exact-step path. Maros-Meszaros QFFFFF80 (corpus B): OPTIMAL, objective

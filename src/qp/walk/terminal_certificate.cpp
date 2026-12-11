@@ -66,6 +66,7 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
 
     // --- The stationarity terms, per column -------------------------------------------------
     const Vec hx = qp.H.selfadjointView<Eigen::Upper>() * x;
+    out.curvature = x.dot(hx);
     Vec atl = Vec::Zero(n);
     // m: the sum of the term magnitudes (|z| added after the re-price); c: the term count.
     const SpMatRM h_abs = qp.H.cwiseAbs();
@@ -95,10 +96,18 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     // finite bound of the effective box (an active bound the working set does not hold; KKT allows
     // it a multiplier of the right sign, and D reads that sign). A free column off its bounds
     // carries none.
+    // A column the working set leaves FREE that sits exactly on a bound is priced only when its
+    // residual is NOT NEGLIGIBLE -- above the sign tolerance's scale tau_D x data scale -- or NaN
+    // (ruling 5 of stage B): a negligible one keeps z = 0 and S reads it, which it passes by
+    // construction (S's tolerance is the same). A priced one of the admissible sign is exported
+    // at its bound by the walk, so the export invariant "no multiplier on a kFree column" holds
+    // on the point certified; a wrong-signed one fails D.
+    const double negligible = tau_s * s_data;
     Vec zr = Vec::Zero(n);
     for (Index i = 0; i < n; ++i) {
+        const bool pinned = bs[static_cast<std::size_t>(i)] != BoundState::kFree;
         const bool on_bound = x(i) == lo_of(i) || x(i) == up_of(i);
-        if (bs[static_cast<std::size_t>(i)] != BoundState::kFree || on_bound) {
+        if (pinned || (on_bound && !(std::abs(r0(i)) <= negligible))) {
             zr(i) = r0(i);
             const double floor_i = c(i) * kUnit * (m(i) + std::abs(z(i)));
             if (!(std::abs(zr(i) - z(i)) <= floor_i)) {
@@ -215,6 +224,38 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         }
     }
     out.sign = wrong / s_data;
+    // THE NLP-UNIT DUAL-SIGN READING (qp-cert-contract review, R2'): the same quantity the SQP's
+    // termination conjunct reads (SqpKkt::dual_sign), on the QP's own rows -- a wrong-signed row
+    // price at its reach into stationarity, |lambda_j^-| max(1, ||a_j||inf), and a wrong-signed
+    // bound price (a unit row) at |z_i^-| -- absolute, so no global data scale dilutes it.
+    double dual_sign = 0.0;
+    for (Index j = 0; j < mi; ++j) {
+        const double l = lambda_i(j);
+        if (std::isnan(l)) {
+            dual_sign = smax(dual_sign, l);
+            continue;
+        }
+        if (l < 0.0) {
+            double row_inf = 0.0;
+            for (SpMatRM::InnerIterator it(qp.Ai, j); it; ++it) {
+                row_inf = smax(row_inf, std::abs(it.value()));
+            }
+            dual_sign = smax(dual_sign, -l * std::max(1.0, row_inf));
+        }
+    }
+    for (Index i = 0; i < n; ++i) {
+        const double lo = lo_of(i);
+        const double up = up_of(i);
+        if (std::isfinite(lo) && std::isfinite(up) && lo == up) {
+            continue; // a fixed column is unsigned
+        }
+        const double dlo = std::isfinite(lo) ? x(i) - lo : std::numeric_limits<double>::infinity();
+        const double dup = std::isfinite(up) ? up - x(i) : std::numeric_limits<double>::infinity();
+        const double zi = zr(i);
+        dual_sign = smax(
+            dual_sign, std::isnan(zi) ? zi : (dlo <= dup ? std::max(0.0, -zi) : std::max(0.0, zi)));
+    }
+    out.dual_sign = dual_sign;
     const double f = qp.g.dot(x) + 0.5 * x.dot(hx);
     out.complementarity = gap / std::max(1.0, std::abs(f));
 
@@ -243,7 +284,32 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
     }
 
     // --- The verdict: the first condition that fails names the reason -----------------------
+    // and EVERY failing condition is recorded (R1): a consumer refusing on a sign must see it
+    // behind a gray row too.
     using R = QpCertificateRefusal;
+    const auto mark = [&out](R r) { out.failed |= 1u << static_cast<unsigned>(r); };
+    if (!(row_worst <= tau_p)) {
+        mark(row_structural ? R::kRowStructural : R::kRowGray);
+    }
+    if (!(bound_worst <= tau_p)) {
+        mark(R::kBound);
+    }
+    if (std::isfinite(row_accuracy_cap) &&
+        !(cap_residual <= std::max(row_accuracy_cap, cap_floor))) {
+        mark(R::kRowAccuracyCap);
+    }
+    if (!(out.sign <= tau_s)) {
+        mark(R::kSign);
+    }
+    if (!(out.stationarity <= tau_s)) {
+        mark(R::kStationarity);
+    }
+    if (!(out.complementarity <= tau_c)) {
+        mark(R::kComplementarity);
+    }
+    if (out.nonconvex && !inertia_trusted) {
+        mark(R::kSecondOrderUnverified);
+    }
     if (!(row_worst <= tau_p) && row_structural) {
         out.reason = R::kRowStructural;
     } else if (!(bound_worst <= tau_p)) {
@@ -265,10 +331,37 @@ TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &
         out.reason = R::kNone;
     }
     out.holds = out.reason == R::kNone;
+    out.data_scale = s_data;
     if (z_repriced != nullptr) {
         *z_repriced = std::move(zr);
     }
     return out;
+}
+
+Index certified_bound_export(const QpProblem &qp, const Vec &x, Vec &z,
+                             std::vector<BoundState> &bound_state) {
+    Index exported = 0;
+    for (Index i = 0; i < qp.n(); ++i) {
+        const auto si = static_cast<std::size_t>(i);
+        if (bound_state[si] != BoundState::kFree || z(i) == 0.0) {
+            continue;
+        }
+        BoundState side = BoundState::kFree;
+        if (x(i) == qp.lower(i) && x(i) == qp.upper(i)) {
+            side = BoundState::kFixed;
+        } else if (x(i) == qp.lower(i) && z(i) > 0.0) {
+            side = BoundState::kAtLower;
+        } else if (x(i) == qp.upper(i) && z(i) < 0.0) {
+            side = BoundState::kAtUpper;
+        }
+        if (side == BoundState::kFree) {
+            z(i) = 0.0;
+        } else {
+            bound_state[si] = side;
+            ++exported;
+        }
+    }
+    return exported;
 }
 
 void count_terminal_certificate(QpCounters &counters, const TerminalCertificate &cert) noexcept {

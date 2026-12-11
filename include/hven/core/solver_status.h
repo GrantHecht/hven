@@ -19,11 +19,20 @@
 namespace hven {
 
 /// @brief The verdict on ONE QP subproblem solve.
+///
+/// kOptimal: the answer passed the walk's terminal certificate (primal and dual feasibility,
+/// stationarity, complementarity, and a trusted second-order verdict on a nonconvex Hessian).
+/// kInexact: the solver stopped at its own answer -- finite, in the box, stationary on its final
+/// face, with that face's multipliers, which are kept -- but the certificate still fails after the
+/// solver's bounded repairs; the failing reason and readings are on QpSolution::certificate (a
+/// detail type for now). A caller decides whether such an answer is good enough for its purpose;
+/// it is never reported as kOptimal. kNumericalError: no usable answer (multipliers cleared).
 enum class QpStatus {
     kOptimal = 0,
     kIterationLimit = 1,
     kInfeasible = 2,
     kNumericalError = 3,
+    kInexact = 4,
 };
 
 /// @brief The verdict on a whole solve, reported by both engines.

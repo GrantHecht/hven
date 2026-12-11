@@ -640,6 +640,8 @@ const char *spec_spelling(QpStatus v) {
         return "\"infeasible\"";
     case QpStatus::kNumericalError:
         return "\"numerical_error\"";
+    case QpStatus::kInexact:
+        return "\"inexact\"";
     }
     return kUnspelled;
 }
@@ -990,7 +992,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     static_assert(static_cast<int>(IpqpTraceEscapeReason::kInfeasibleSuspect) == 5 - 1,
                   "5 escape reasons");
     static_assert(static_cast<int>(QpTraceMode::kSsn) == 3 - 1, "3 QP modes");
-    static_assert(static_cast<int>(QpStatus::kNumericalError) == 4 - 1, "4 QP statuses");
+    static_assert(static_cast<int>(QpStatus::kInexact) == 5 - 1, "5 QP statuses");
     static_assert(static_cast<int>(StepVerdict::kRestore) == 4 - 1, "4 step verdicts");
     static_assert(static_cast<int>(SolveStatus::kInterrupted) == 9 - 1, "9 solve statuses");
     static_assert(static_cast<int>(QpWorkingSetAlgebra::kSchurBorder) == 2 - 1,
@@ -1157,6 +1159,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     qp_status(QpStatus::kIterationLimit);
     qp_status(QpStatus::kInfeasible);
     qp_status(QpStatus::kNumericalError);
+    qp_status(QpStatus::kInexact);
 
     const auto step_verdict = [](StepVerdict v) {
         IterationRecord r = default_sqp_record();
@@ -1776,6 +1779,9 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
 #undef HVEN_TEST_SAME
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.witness.f, b.witness.f) << #f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.terminal_cert.f, b.terminal_cert.f) << #f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
@@ -3236,9 +3242,10 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // QPC's two, the same route, by eight keys.
     // 139 -> 141 at stat-guard, `stationarity_polishes` and `stationarity_polish_adoptions`,
     // appended after the eight `restoration_second_order_*`, the same route, by two keys.
-    // 141 -> 143 at qp-degen D2, `hessian_free_kkt_tests` and `hessian_free_certifications`,
-    // appended after the stat-guard pair, the same route, by two keys.
-    EXPECT_EQ(kSqpCountersFieldCount, 143u);
+    // 141 -> 152 at qp-cert-contract, the eleven `qp_inexact_*`, appended last among the direct
+    // fields, the same route, by eleven keys; 152 -> 154 at qp-degen D2, `hessian_free_kkt_tests`
+    // and `hessian_free_certifications`, appended after them, the same route, by two keys.
+    EXPECT_EQ(kSqpCountersFieldCount, 154u);
     EXPECT_EQ(::hven::detail::kAggregateArity<SsnCounters>, kSsnCountersFieldCount);
     EXPECT_EQ(::hven::detail::kAggregateArity<IpqpCounters>, kIpqpCountersFieldCount);
     EXPECT_EQ(kQpdCountersFieldCount, 17u); // 14 -> 17 at qp-degen D2 (the cycle-proof three)
@@ -3246,9 +3253,12 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     EXPECT_EQ(::hven::detail::kAggregateArity<StationarityWitnessCounters>,
               kWitnessCountersFieldCount);
     EXPECT_EQ(kWitnessCountersFieldCount, 26u);
-    // PLUS FOUR: `ssn`, `ipqp`, `qpd` and (M8 QPC-S) `witness` are nested aggregates, one
-    // initializer each.
-    EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 4);
+    EXPECT_EQ(::hven::detail::kAggregateArity<TerminalCertCounters>,
+              kTerminalCertCountersFieldCount);
+    EXPECT_EQ(kTerminalCertCountersFieldCount, 20u);
+    // PLUS FIVE: `ssn`, `ipqp`, `qpd`, (M8 QPC-S) `witness` and (qp-cert-contract)
+    // `terminal_cert` are nested aggregates, one initializer each.
+    EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 5);
 }
 
 // ===========================================================================
@@ -3310,6 +3320,10 @@ void expect_end_line_counters(const std::string &line, const SqpCounters &c) {
 #define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
     expect_counter_field(line, #f, c.witness.f, absent(c.witness.f));
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
+#undef HVEN_TEST_CHECK_FIELD
+#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+    expect_counter_field(line, #f, c.terminal_cert.f, absent(c.terminal_cert.f));
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
 }
 
@@ -3801,6 +3815,9 @@ SqpCounters distinct_counters() {
 #define HVEN_TEST_FILL(f, absent) assign_distinct(c.witness.f, next);
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
+#define HVEN_TEST_FILL(f, absent) assign_distinct(c.terminal_cert.f, next);
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TEST_FILL)
+#undef HVEN_TEST_FILL
     return c;
 }
 
@@ -3861,178 +3878,207 @@ TEST(JsonLinesTraceSink, GoldenLineSolveBeginSqpBlock) {
 /// The `counters` object of a `solve.end` line for `distinct_counters()`: the
 /// counters table's own bytes, which trace v1 left unchanged.
 std::string distinct_counters_json() {
-    return "{\"major_iters\":1,\"qp_minor_iters\":2,\"factorizations\":3,\"steps_accepted\":4,\"re"
-           "jected_steps\":5,\"soc_steps\":6,\"soc_applied\":7,\"soc_qp_infeasible\":8,\"soc_rejec"
-           "ted\":9,\"elastic_activations\":10,\"elastic_escalations\":11,\"restoration_iters\":12"
-           ",\"elastic_from_ipqp_escape\":13,\"ipqp_suspicion_disproved\":14,\"ipqp_fallback_rung_"
-           "b\":15,\"elastic_rho0_ceiling_hits\":16,\"elastic_floor_retries\":17,\"eqp_refine_step"
-           "s\":18,\"border_refine_steps\":19,\"verdict_refine_steps\":20,\"suspect_escalations\":"
-           "21,\"symbolic_analyses\":22,\"start_level_used\":\"hot\",\"full_step_majors\":24,\"wat"
-           "chdog_restores\":25,\"evals_full\":26,\"evals_values\":27,\"probe_budget_stops\":28,\""
-           "crash_seeded_rows\":29,\"crash_seeded_bounds\":30,\"n_seeded\":31,\"seeded_clamped\":3"
-           "2,\"ip_activity_inferred\":33,\"active_set_delta_total\":34,\"active_set_delta_peak\":"
-           "35,\"weak_active_peak\":36,\"near_active_peak\":37,\"polish_ignored\":38,\"start_point"
-           "_clamps\":39,\"qp_maxiter_exits\":40,\"qp_numerical_exits\":41,\"qp_failures_routed\":"
-           "42,\"qp_failures_in_a_row_peak\":43,\"qp_cap_retries\":44,\"restoration_entries\":45,"
-           "\"restoration_h_in\":46,\"restoration_h_out\":47,\"restoration_f_in\":48,\"restoration"
-           "_f_out\":49,\"restoration_sub_status\":\"work_limit\",\"eqp_refine_iters\":51,\"eqp_re"
-           "sidual_refusals\":52,\"eqp_polish_steps\":53,\"terminal_polish_solves\":54,\"terminal_"
-           "polish_rejected\":55,\"terminal_polish_adopted\":56,\"eqp_row_drift_refusals\":57,\"qp"
-           "_failure_steps_judged\":58,\"qp_failure_steps_accepted\":59,\"nonfinite_subproblems\":"
-           "60,\"nonfinite_box_projections\":61,\"elastic_last_rung_fallbacks\":62,\"restoration_r"
-           "eduction_resumes\":63,\"eval_hess_calls\":64,\"qn_updates\":65,\"qn_damped\":66,\"qn_s"
-           "kipped_nonfinite\":67,\"qn_skipped_zero_step\":68,\"qn_skipped_curvature\":69,\"qn_ski"
-           "pped_conditioning\":70,\"qn_rank_dropped\":71,\"qn_resets_consecutive_skips\":72,\"qn_"
-           "resets_radius_floor\":73,\"qn_resets_restoration_resume\":74,\"qn_pairs_peak\":75,\"qn"
-           "_lift_rank_peak\":76,\"qn_kwrong_seen\":77,\"qn_nonpd_seen\":78,\"qn_dimension\":79,\""
-           "nonfinite_step_rollbacks\":80,\"restoration_feas_out\":81,\"scaled_convergence_refusal"
-           "s\":82,\"restoration_curvature_switches\":83,\"inertia_suspect_verdicts\":84,\"inertia"
-           "_wrong_verdicts\":85,\"dense_platform_retakes\":86,\"dense_flagged_factorizations\":87"
-           ",\"dense_singular_refactors\":88,\"dense_shifted_solve_refusals\":89,\"dense_shifted_k"
-           "0_fallbacks\":90,\"dense_shifted_terminations\":91,\"dense_solve_residual_refusals\":9"
-           "2,\"dense_factorizations\":93,\"optimal_row_gray_exits\":94,\"payload_ignored\":95,\"r"
-           "eject_funnel_ceiling\":96,\"reject_f_armijo\":97,\"reject_h_funnel\":98,\"reject_qp_fa"
-           "iled\":99,\"reject_other\":100,\"accepted_f_type\":101,\"accepted_h_type\":102,\"rejec"
-           "tion_run_histogram\":[103,104,105,106,107],\"sparse_scaled_retakes\":108,\"sparse_matc"
-           "hed_retakes\":109,\"sparse_retake_refusals\":110,\"backend_symbolic_analyses\":111,\"b"
-           "ackend_symbolic_repeats\":112,\"backend_solves_ordinary\":113,\"backend_solves_detecto"
-           "r\":114,\"backend_solves_polish\":115,\"backend_solves_border_refine\":116,\"backend_s"
-           "olve_rhs_ordinary\":117,\"backend_solve_rhs_detector\":118,\"backend_solve_rhs_polish"
-           "\":119,\"backend_solve_rhs_border_refine\":120,\"backend_solve_refine_ordinary\":121,"
-           "\"backend_solve_refine_detector\":122,\"backend_solve_refine_polish\":123,\"backend_so"
-           "lve_refine_border_refine\":124,\"symbolic_analysis_reuses\":125,\"qp_retry_rung_shrink"
-           "\":126,\"qp_retry_rung_cold\":127,\"qp_retry_rung_algebra\":128,\"qp_retry_rung_regula"
-           "rization\":129,\"qp_retry_replays\":130,\"qp_failure_box_projections\":131,\"trust_reg"
-           "ion_floor_exits\":132,\"soc_qp_iteration_limits\":133,\"converged_refinement_arms\":13"
-           "4,\"certificate_gate_refusals\":135,\"restoration_second_order_checks\":136,\"restorat"
-           "ion_second_order_passed\":137,\"restoration_second_order_limited\":138,\"restoration_s"
-           "econd_order_escapes\":139,\"restoration_second_order_refuted_stops\":140,\"restoration"
-           "_second_order_limit_stops\":141,\"restoration_second_order_factorizations\":142,\"rest"
-           "oration_second_order_jacobian_evals\":143,\"stationarity_polishes\":144,\"stationarity"
-           "_polish_adoptions\":145,\"hessian_free_kkt_tests\":146,\"hessian_free_certifications\""
-           ":147,\"ssn\":{\"ssn_iters\":148,\"ssn_bulk_flips\":149,\"ssn_backtracks\":150,\"ssn_pr"
-           "ox_updates\":151,\"ssn_escapes\":152,\"ssn_uncertain_peak\":153,\"ssn_refinements\":15"
-           "4,\"ssn_refine_refused\":155,\"ssn_refine_factorizations\":156,\"ssn_refine_neg_duals"
-           "\":157,\"ssn_sign_swept\":158,\"ssn_sign_sweep_max\":159,\"ssn_escape_budget\":160,\"s"
-           "sn_escape_singular\":161,\"ssn_escape_no_contraction\":162,\"ssn_escape_infeasible_sus"
-           "pect\":163,\"ssn_escape_indefinite\":164,\"ssn_escape_gate_refused\":165},\"ipqp\":{\""
-           "ipqp_iters\":166,\"ipqp_factorizations\":167,\"ipqp_symbolic_analyses\":168,\"ipqp_sol"
-           "ves\":169,\"ipqp_pattern_verifies\":170,\"ipqp_rho_demanded_max\":171,\"ipqp_rho_deman"
-           "ded_last\":172,\"ipqp_inertia_retries\":173,\"ipqp_iters_at_elevated_rho\":174,\"ipqp_"
-           "ladder_reclimbs\":175,\"ipqp_pivot_reroute_primal\":176,\"ipqp_pivot_reroute_dual_fall"
-           "back\":177,\"ipqp_iters_ladder_armed_no_advance\":178,\"ipqp_final_inertia_read\":179,"
-           "\"ipqp_reg_decreases\":180,\"ipqp_reg_increases\":181,\"ipqp_prox_center_updates\":182"
-           ",\"ipqp_restart_repairs\":183,\"ipqp_restart_shift_max\":184,\"ipqp_mu_adopted\":185,"
-           "\"ipqp_warm_restart_abandoned\":186,\"ipqp_declined_pinned\":187,\"ipqp_tier_retired_a"
-           "fter\":188,\"ipqp_face_uncertain\":189,\"ipqp_refine_accepted\":190,\"ipqp_refine_refu"
-           "sed\":191,\"ipqp_to_refine\":192,\"ipqp_to_ssn\":193,\"ipqp_to_walk\":194,\"ipqp_escap"
-           "es\":195,\"ipqp_escape_budget\":196,\"ipqp_escape_stall\":197,\"ipqp_escape_indefinite"
-           "\":198,\"ipqp_escape_numerical\":199,\"ipqp_escape_infeasible_suspect\":200,\"ipqp_alp"
-           "ha_p_min\":201,\"ipqp_alpha_d_min\":202,\"ipqp_read_kept_tight_sides\":203,\"ipqp_read"
-           "_barrier_noise_sides\":204,\"ipqp_mu0_derived\":205,\"ipqp_mu0_fallbacks\":206,\"ipqp_"
-           "mu_floor_binds\":207,\"ipqp_ladder_zero_trial_skips\":208},\"qpd\":{\"repair_order_sna"
-           "ps\":209,\"drop_band_repicks\":210,\"ratio_band_ties\":211,\"ratio_band_repicks\":212,"
-           "\"band_closing_repicks\":213,\"band_pin_shift_admits\":214,\"band_flag_extra_passes\":"
-           "215,\"band_closing_passes\":216,\"band_budget_exhausted\":217,\"exchange_band_repicks"
-           "\":218,\"exchange_leaver_residual_drops\":219,\"perturb_activations\":220,\"perturb_re"
-           "sets\":221,\"perturb_resumes\":222,\"cycle_events\":223,\"cycle_stops\":224,\"point_me"
-           "mory_holds\":225},\"witness\":{\"witness_column_local_passes\":226,\"witness_exact_pas"
-           "ses\":227,\"witness_floor_passes\":228,\"witness_component_only_k4\":229,\"witness_com"
-           "ponent_only_k8\":230,\"witness_component_only_k16\":231,\"witness_component_only_kinf"
-           "\":232,\"witness_rowless_refusals\":233,\"witness_refusals\":234,\"witness_size_skips"
-           "\":235,\"witness_numerical_skips\":236,\"witness_sign_refusals\":237,\"witness_bound_s"
-           "ign_flips\":238,\"witness_data_half_refusals\":239,\"witness_scale_floor_binds\":240,"
-           "\"witness_scale_relative_stationarity_refusals\":241,\"witness_scale_relative_sign_ref"
-           "usals\":242,\"witness_scale_relative_witnessed\":243,\"witness_factorizations\":244,\""
-           "witness_factorization_work\":245,\"witness_reads\":246,\"witness_rounding_excused_pass"
-           "es\":247,\"witness_magnitude_dependent_passes\":248,\"witness_clean_passes\":249,\"wit"
-           "ness_contract_errors\":250,\"witness_exit_data_half_refusals\":251}}";
+    return "{\"major_iters\":1,\"qp_minor_iters\":2,\"factorizations\":3,\"steps_accepted\":4,\""
+           "rejected_steps\":5,\"soc_steps\":6,\"soc_applied\":7,\"soc_qp_infeasible\":8,\"soc_r"
+           "ejected\":9,\"elastic_activations\":10,\"elastic_escalations\":11,\"restoration_iter"
+           "s\":12,\"elastic_from_ipqp_escape\":13,\"ipqp_suspicion_disproved\":14,\"ipqp_fallba"
+           "ck_rung_b\":15,\"elastic_rho0_ceiling_hits\":16,\"elastic_floor_retries\":17,\"eqp_r"
+           "efine_steps\":18,\"border_refine_steps\":19,\"verdict_refine_steps\":20,\"suspect_es"
+           "calations\":21,\"symbolic_analyses\":22,\"start_level_used\":\"hot\",\"full_step_maj"
+           "ors\":24,\"watchdog_restores\":25,\"evals_full\":26,\"evals_values\":27,\"probe_budg"
+           "et_stops\":28,\"crash_seeded_rows\":29,\"crash_seeded_bounds\":30,\"n_seeded\":31,\""
+           "seeded_clamped\":32,\"ip_activity_inferred\":33,\"active_set_delta_total\":34,\"acti"
+           "ve_set_delta_peak\":35,\"weak_active_peak\":36,\"near_active_peak\":37,\"polish_igno"
+           "red\":38,\"start_point_clamps\":39,\"qp_maxiter_exits\":40,\"qp_numerical_exits\":41"
+           ",\"qp_failures_routed\":42,\"qp_failures_in_a_row_peak\":43,\"qp_cap_retries\":44,\""
+           "restoration_entries\":45,\"restoration_h_in\":46,\"restoration_h_out\":47,\"restorat"
+           "ion_f_in\":48,\"restoration_f_out\":49,\"restoration_sub_status\":\"work_limit\",\"e"
+           "qp_refine_iters\":51,\"eqp_residual_refusals\":52,\"eqp_polish_steps\":53,\"terminal"
+           "_polish_solves\":54,\"terminal_polish_rejected\":55,\"terminal_polish_adopted\":56,"
+           "\"eqp_row_drift_refusals\":57,\"qp_failure_steps_judged\":58,\"qp_failure_steps_acce"
+           "pted\":59,\"nonfinite_subproblems\":60,\"nonfinite_box_projections\":61,\"elastic_la"
+           "st_rung_fallbacks\":62,\"restoration_reduction_resumes\":63,\"eval_hess_calls\":64,"
+           "\"qn_updates\":65,\"qn_damped\":66,\"qn_skipped_nonfinite\":67,\"qn_skipped_zero_ste"
+           "p\":68,\"qn_skipped_curvature\":69,\"qn_skipped_conditioning\":70,\"qn_rank_dropped"
+           "\":71,\"qn_resets_consecutive_skips\":72,\"qn_resets_radius_floor\":73,\"qn_resets_r"
+           "estoration_resume\":74,\"qn_pairs_peak\":75,\"qn_lift_rank_peak\":76,\"qn_kwrong_see"
+           "n\":77,\"qn_nonpd_seen\":78,\"qn_dimension\":79,\"nonfinite_step_rollbacks\":80,\"re"
+           "storation_feas_out\":81,\"scaled_convergence_refusals\":82,\"restoration_curvature_s"
+           "witches\":83,\"inertia_suspect_verdicts\":84,\"inertia_wrong_verdicts\":85,\"dense_p"
+           "latform_retakes\":86,\"dense_flagged_factorizations\":87,\"dense_singular_refactors"
+           "\":88,\"dense_shifted_solve_refusals\":89,\"dense_shifted_k0_fallbacks\":90,\"dense_"
+           "shifted_terminations\":91,\"dense_solve_residual_refusals\":92,\"dense_factorization"
+           "s\":93,\"optimal_row_gray_exits\":94,\"payload_ignored\":95,\"reject_funnel_ceiling"
+           "\":96,\"reject_f_armijo\":97,\"reject_h_funnel\":98,\"reject_qp_failed\":99,\"reject"
+           "_other\":100,\"accepted_f_type\":101,\"accepted_h_type\":102,\"rejection_run_histogr"
+           "am\":[103,104,105,106,107],\"sparse_scaled_retakes\":108,\"sparse_matched_retakes\":"
+           "109,\"sparse_retake_refusals\":110,\"backend_symbolic_analyses\":111,\"backend_symbo"
+           "lic_repeats\":112,\"backend_solves_ordinary\":113,\"backend_solves_detector\":114,\""
+           "backend_solves_polish\":115,\"backend_solves_border_refine\":116,\"backend_solve_rhs"
+           "_ordinary\":117,\"backend_solve_rhs_detector\":118,\"backend_solve_rhs_polish\":119,"
+           "\"backend_solve_rhs_border_refine\":120,\"backend_solve_refine_ordinary\":121,\"back"
+           "end_solve_refine_detector\":122,\"backend_solve_refine_polish\":123,\"backend_solve_"
+           "refine_border_refine\":124,\"symbolic_analysis_reuses\":125,\"qp_retry_rung_shrink\""
+           ":126,\"qp_retry_rung_cold\":127,\"qp_retry_rung_algebra\":128,\"qp_retry_rung_regula"
+           "rization\":129,\"qp_retry_replays\":130,\"qp_failure_box_projections\":131,\"trust_r"
+           "egion_floor_exits\":132,\"soc_qp_iteration_limits\":133,\"converged_refinement_arms"
+           "\":134,\"certificate_gate_refusals\":135,\"restoration_second_order_checks\":136,\"r"
+           "estoration_second_order_passed\":137,\"restoration_second_order_limited\":138,\"rest"
+           "oration_second_order_escapes\":139,\"restoration_second_order_refuted_stops\":140,\""
+           "restoration_second_order_limit_stops\":141,\"restoration_second_order_factorizations"
+           "\":142,\"restoration_second_order_jacobian_evals\":143,\"stationarity_polishes\":144"
+           ",\"stationarity_polish_adoptions\":145,\"qp_inexact_accepted_row_gray\":146,\"qp_ine"
+           "xact_accepted_stationarity\":147,\"qp_inexact_accepted_complementarity\":148,\"qp_in"
+           "exact_accepted_second_order\":149,\"qp_inexact_accepted_main\":150,\"qp_inexact_acce"
+           "pted_soc\":151,\"qp_inexact_accepted_elastic\":152,\"qp_inexact_accepted_face\":153,"
+           "\"qp_inexact_refused_sign\":154,\"qp_inexact_refused_reading\":155,\"qp_inexact_refu"
+           "sed_curvature\":156,\"hessian_free_kkt_tests\":157,\"hessian_free_certifications\":1"
+           "58,\"ssn\":{\"ssn_iters\":159,\"ssn_bulk_flips\":160,\"ssn_backtracks\":161,\"ssn_pr"
+           "ox_updates\":162,\"ssn_escapes\":163,\"ssn_uncertain_peak\":164,\"ssn_refinements\":"
+           "165,\"ssn_refine_refused\":166,\"ssn_refine_factorizations\":167,\"ssn_refine_neg_du"
+           "als\":168,\"ssn_sign_swept\":169,\"ssn_sign_sweep_max\":170,\"ssn_escape_budget\":17"
+           "1,\"ssn_escape_singular\":172,\"ssn_escape_no_contraction\":173,\"ssn_escape_infeasi"
+           "ble_suspect\":174,\"ssn_escape_indefinite\":175,\"ssn_escape_gate_refused\":176},\"i"
+           "pqp\":{\"ipqp_iters\":177,\"ipqp_factorizations\":178,\"ipqp_symbolic_analyses\":179"
+           ",\"ipqp_solves\":180,\"ipqp_pattern_verifies\":181,\"ipqp_rho_demanded_max\":182,\"i"
+           "pqp_rho_demanded_last\":183,\"ipqp_inertia_retries\":184,\"ipqp_iters_at_elevated_rh"
+           "o\":185,\"ipqp_ladder_reclimbs\":186,\"ipqp_pivot_reroute_primal\":187,\"ipqp_pivot_"
+           "reroute_dual_fallback\":188,\"ipqp_iters_ladder_armed_no_advance\":189,\"ipqp_final_"
+           "inertia_read\":190,\"ipqp_reg_decreases\":191,\"ipqp_reg_increases\":192,\"ipqp_prox"
+           "_center_updates\":193,\"ipqp_restart_repairs\":194,\"ipqp_restart_shift_max\":195,\""
+           "ipqp_mu_adopted\":196,\"ipqp_warm_restart_abandoned\":197,\"ipqp_declined_pinned\":1"
+           "98,\"ipqp_tier_retired_after\":199,\"ipqp_face_uncertain\":200,\"ipqp_refine_accepte"
+           "d\":201,\"ipqp_refine_refused\":202,\"ipqp_to_refine\":203,\"ipqp_to_ssn\":204,\"ipq"
+           "p_to_walk\":205,\"ipqp_escapes\":206,\"ipqp_escape_budget\":207,\"ipqp_escape_stall"
+           "\":208,\"ipqp_escape_indefinite\":209,\"ipqp_escape_numerical\":210,\"ipqp_escape_in"
+           "feasible_suspect\":211,\"ipqp_alpha_p_min\":212,\"ipqp_alpha_d_min\":213,\"ipqp_read"
+           "_kept_tight_sides\":214,\"ipqp_read_barrier_noise_sides\":215,\"ipqp_mu0_derived\":2"
+           "16,\"ipqp_mu0_fallbacks\":217,\"ipqp_mu_floor_binds\":218,\"ipqp_ladder_zero_trial_s"
+           "kips\":219},\"qpd\":{\"repair_order_snaps\":220,\"drop_band_repicks\":221,\"ratio_ba"
+           "nd_ties\":222,\"ratio_band_repicks\":223,\"band_closing_repicks\":224,\"band_pin_shi"
+           "ft_admits\":225,\"band_flag_extra_passes\":226,\"band_closing_passes\":227,\"band_bu"
+           "dget_exhausted\":228,\"exchange_band_repicks\":229,\"exchange_leaver_residual_drops"
+           "\":230,\"perturb_activations\":231,\"perturb_resets\":232,\"perturb_resumes\":233,\""
+           "cycle_events\":234,\"cycle_stops\":235,\"point_memory_holds\":236},\"witness\":{\"wi"
+           "tness_column_local_passes\":237,\"witness_exact_passes\":238,\"witness_floor_passes"
+           "\":239,\"witness_component_only_k4\":240,\"witness_component_only_k8\":241,\"witness"
+           "_component_only_k16\":242,\"witness_component_only_kinf\":243,\"witness_rowless_refu"
+           "sals\":244,\"witness_refusals\":245,\"witness_size_skips\":246,\"witness_numerical_s"
+           "kips\":247,\"witness_sign_refusals\":248,\"witness_bound_sign_flips\":249,\"witness_"
+           "data_half_refusals\":250,\"witness_scale_floor_binds\":251,\"witness_scale_relative_"
+           "stationarity_refusals\":252,\"witness_scale_relative_sign_refusals\":253,\"witness_s"
+           "cale_relative_witnessed\":254,\"witness_factorizations\":255,\"witness_factorization"
+           "_work\":256,\"witness_reads\":257,\"witness_rounding_excused_passes\":258,\"witness_"
+           "magnitude_dependent_passes\":259,\"witness_clean_passes\":260,\"witness_contract_err"
+           "ors\":261,\"witness_exit_data_half_refusals\":262},\"terminal_cert\":{\"terminal_cer"
+           "t_reads\":263,\"terminal_cert_row_structural\":264,\"terminal_cert_row_gray\":265,\""
+           "terminal_cert_bound\":266,\"terminal_cert_cap\":267,\"terminal_cert_sign\":268,\"ter"
+           "minal_cert_stationarity\":269,\"terminal_cert_complementarity\":270,\"terminal_cert_"
+           "second_order\":271,\"terminal_cert_weakly_active\":272,\"terminal_cert_reprices\":27"
+           "3,\"terminal_cert_resolves\":274,\"terminal_cert_resolve_adoptions\":275,\"terminal_"
+           "cert_gray_returns\":276,\"terminal_cert_releases\":277,\"terminal_cert_inertia_rerea"
+           "ds\":278,\"terminal_cert_inertia_reread_flips\":279,\"terminal_cert_refusals\":280,"
+           "\"terminal_cert_bound_exports\":281,\"terminal_cert_inexact\":282}}";
 }
 
 /// The `counters` object for a default-constructed `SqpCounters`.
 std::string default_counters_json() {
-    return "{\"major_iters\":0,\"qp_minor_iters\":0,\"factorizations\":0,\"steps_accepted\":0,\"re"
-           "jected_steps\":0,\"soc_steps\":0,\"soc_applied\":0,\"soc_qp_infeasible\":0,\"soc_rejec"
-           "ted\":0,\"elastic_activations\":0,\"elastic_escalations\":0,\"restoration_iters\":0,\""
-           "elastic_from_ipqp_escape\":0,\"ipqp_suspicion_disproved\":0,\"ipqp_fallback_rung_b\":0"
-           ",\"elastic_rho0_ceiling_hits\":0,\"elastic_floor_retries\":0,\"eqp_refine_steps\":0,\""
-           "border_refine_steps\":0,\"verdict_refine_steps\":0,\"suspect_escalations\":0,\"symboli"
-           "c_analyses\":0,\"start_level_used\":\"cold\",\"full_step_majors\":0,\"watchdog_restore"
-           "s\":0,\"evals_full\":0,\"evals_values\":0,\"probe_budget_stops\":0,\"crash_seeded_rows"
-           "\":0,\"crash_seeded_bounds\":0,\"n_seeded\":0,\"seeded_clamped\":0,\"ip_activity_infer"
-           "red\":0,\"active_set_delta_total\":0,\"active_set_delta_peak\":0,\"weak_active_peak\":"
-           "0,\"near_active_peak\":0,\"polish_ignored\":0,\"start_point_clamps\":0,\"qp_maxiter_ex"
-           "its\":0,\"qp_numerical_exits\":0,\"qp_failures_routed\":0,\"qp_failures_in_a_row_peak"
-           "\":0,\"qp_cap_retries\":0,\"restoration_entries\":0,\"restoration_h_in\":0,\"restorati"
-           "on_h_out\":0,\"restoration_f_in\":0,\"restoration_f_out\":0,\"restoration_sub_status\""
-           ":\"not_run\",\"eqp_refine_iters\":0,\"eqp_residual_refusals\":0,\"eqp_polish_steps\":0"
-           ",\"terminal_polish_solves\":0,\"terminal_polish_rejected\":0,\"terminal_polish_adopted"
-           "\":0,\"eqp_row_drift_refusals\":0,\"qp_failure_steps_judged\":0,\"qp_failure_steps_acc"
-           "epted\":0,\"nonfinite_subproblems\":0,\"nonfinite_box_projections\":0,\"elastic_last_r"
-           "ung_fallbacks\":0,\"restoration_reduction_resumes\":0,\"eval_hess_calls\":0,\"qn_updat"
-           "es\":0,\"qn_damped\":0,\"qn_skipped_nonfinite\":0,\"qn_skipped_zero_step\":0,\"qn_skip"
-           "ped_curvature\":0,\"qn_skipped_conditioning\":0,\"qn_rank_dropped\":0,\"qn_resets_cons"
-           "ecutive_skips\":0,\"qn_resets_radius_floor\":0,\"qn_resets_restoration_resume\":0,\"qn"
-           "_pairs_peak\":0,\"qn_lift_rank_peak\":0,\"qn_kwrong_seen\":0,\"qn_nonpd_seen\":0,\"qn_"
-           "dimension\":0,\"nonfinite_step_rollbacks\":0,\"restoration_feas_out\":0,\"scaled_conve"
-           "rgence_refusals\":0,\"restoration_curvature_switches\":0,\"inertia_suspect_verdicts\":"
-           "0,\"inertia_wrong_verdicts\":0,\"dense_platform_retakes\":0,\"dense_flagged_factorizat"
-           "ions\":0,\"dense_singular_refactors\":0,\"dense_shifted_solve_refusals\":0,\"dense_shi"
-           "fted_k0_fallbacks\":0,\"dense_shifted_terminations\":0,\"dense_solve_residual_refusals"
-           "\":0,\"dense_factorizations\":0,\"optimal_row_gray_exits\":0,\"payload_ignored\":0,\"r"
-           "eject_funnel_ceiling\":0,\"reject_f_armijo\":0,\"reject_h_funnel\":0,\"reject_qp_faile"
-           "d\":0,\"reject_other\":0,\"accepted_f_type\":0,\"accepted_h_type\":0,\"rejection_run_h"
-           "istogram\":[0,0,0,0,0],\"sparse_scaled_retakes\":0,\"sparse_matched_retakes\":0,\"spar"
-           "se_retake_refusals\":0,\"backend_symbolic_analyses\":0,\"backend_symbolic_repeats\":0,"
-           "\"backend_solves_ordinary\":0,\"backend_solves_detector\":0,\"backend_solves_polish\":"
-           "0,\"backend_solves_border_refine\":0,\"backend_solve_rhs_ordinary\":0,\"backend_solve_"
-           "rhs_detector\":0,\"backend_solve_rhs_polish\":0,\"backend_solve_rhs_border_refine\":0,"
-           "\"backend_solve_refine_ordinary\":0,\"backend_solve_refine_detector\":0,\"backend_solv"
-           "e_refine_polish\":0,\"backend_solve_refine_border_refine\":0,\"symbolic_analysis_reuse"
-           "s\":0,\"qp_retry_rung_shrink\":0,\"qp_retry_rung_cold\":0,\"qp_retry_rung_algebra\":0,"
-           "\"qp_retry_rung_regularization\":0,\"qp_retry_replays\":0,\"qp_failure_box_projections"
-           "\":0,\"trust_region_floor_exits\":0,\"soc_qp_iteration_limits\":0,\"converged_refineme"
-           "nt_arms\":0,\"certificate_gate_refusals\":0,\"restoration_second_order_checks\":0,\"re"
-           "storation_second_order_passed\":0,\"restoration_second_order_limited\":0,\"restoration"
-           "_second_order_escapes\":0,\"restoration_second_order_refuted_stops\":0,\"restoration_s"
-           "econd_order_limit_stops\":0,\"restoration_second_order_factorizations\":0,\"restoratio"
-           "n_second_order_jacobian_evals\":0,\"stationarity_polishes\":0,\"stationarity_polish_ad"
-           "options\":0,\"hessian_free_kkt_tests\":0,\"hessian_free_certifications\":0,\"ssn\":{\""
-           "ssn_iters\":0,\"ssn_bulk_flips\":0,\"ssn_backtracks\":0,\"ssn_prox_updates\":0,\"ssn_e"
-           "scapes\":0,\"ssn_uncertain_peak\":0,\"ssn_refinements\":0,\"ssn_refine_refused\":0,\"s"
-           "sn_refine_factorizations\":0,\"ssn_refine_neg_duals\":0,\"ssn_sign_swept\":0,\"ssn_sig"
-           "n_sweep_max\":0,\"ssn_escape_budget\":0,\"ssn_escape_singular\":0,\"ssn_escape_no_cont"
-           "raction\":0,\"ssn_escape_infeasible_suspect\":0,\"ssn_escape_indefinite\":0,\"ssn_esca"
-           "pe_gate_refused\":0},\"ipqp\":{\"ipqp_iters\":0,\"ipqp_factorizations\":0,\"ipqp_symbo"
-           "lic_analyses\":0,\"ipqp_solves\":0,\"ipqp_pattern_verifies\":0,\"ipqp_rho_demanded_max"
-           "\":0,\"ipqp_rho_demanded_last\":0,\"ipqp_inertia_retries\":0,\"ipqp_iters_at_elevated_"
-           "rho\":0,\"ipqp_ladder_reclimbs\":0,\"ipqp_pivot_reroute_primal\":0,\"ipqp_pivot_rerout"
-           "e_dual_fallback\":0,\"ipqp_iters_ladder_armed_no_advance\":0,\"ipqp_final_inertia_read"
-           "\":0,\"ipqp_reg_decreases\":0,\"ipqp_reg_increases\":0,\"ipqp_prox_center_updates\":0,"
-           "\"ipqp_restart_repairs\":0,\"ipqp_restart_shift_max\":0,\"ipqp_mu_adopted\":0,\"ipqp_w"
-           "arm_restart_abandoned\":0,\"ipqp_declined_pinned\":0,\"ipqp_tier_retired_after\":null,"
-           "\"ipqp_face_uncertain\":0,\"ipqp_refine_accepted\":0,\"ipqp_refine_refused\":0,\"ipqp_"
-           "to_refine\":0,\"ipqp_to_ssn\":0,\"ipqp_to_walk\":0,\"ipqp_escapes\":0,\"ipqp_escape_bu"
-           "dget\":0,\"ipqp_escape_stall\":0,\"ipqp_escape_indefinite\":0,\"ipqp_escape_numerical"
-           "\":0,\"ipqp_escape_infeasible_suspect\":0,\"ipqp_alpha_p_min\":null,\"ipqp_alpha_d_min"
-           "\":null,\"ipqp_read_kept_tight_sides\":0,\"ipqp_read_barrier_noise_sides\":0,\"ipqp_mu"
-           "0_derived\":0,\"ipqp_mu0_fallbacks\":0,\"ipqp_mu_floor_binds\":0,\"ipqp_ladder_zero_tr"
-           "ial_skips\":0},\"qpd\":{\"repair_order_snaps\":0,\"drop_band_repicks\":0,\"ratio_band_"
-           "ties\":0,\"ratio_band_repicks\":0,\"band_closing_repicks\":0,\"band_pin_shift_admits\""
-           ":0,\"band_flag_extra_passes\":0,\"band_closing_passes\":0,\"band_budget_exhausted\":0,"
-           "\"exchange_band_repicks\":0,\"exchange_leaver_residual_drops\":0,\"perturb_activations"
-           "\":0,\"perturb_resets\":0,\"perturb_resumes\":0,\"cycle_events\":0,\"cycle_stops\":0,"
-           "\"point_memory_holds\":0},\"witness\":{\"witness_column_local_passes\":0,\"witness_exa"
-           "ct_passes\":0,\"witness_floor_passes\":0,\"witness_component_only_k4\":0,\"witness_com"
-           "ponent_only_k8\":0,\"witness_component_only_k16\":0,\"witness_component_only_kinf\":0,"
-           "\"witness_rowless_refusals\":0,\"witness_refusals\":0,\"witness_size_skips\":0,\"witne"
-           "ss_numerical_skips\":0,\"witness_sign_refusals\":0,\"witness_bound_sign_flips\":0,\"wi"
-           "tness_data_half_refusals\":0,\"witness_scale_floor_binds\":0,\"witness_scale_relative_"
-           "stationarity_refusals\":0,\"witness_scale_relative_sign_refusals\":0,\"witness_scale_r"
-           "elative_witnessed\":0,\"witness_factorizations\":0,\"witness_factorization_work\":0,\""
-           "witness_reads\":0,\"witness_rounding_excused_passes\":0,\"witness_magnitude_dependent_"
-           "passes\":0,\"witness_clean_passes\":0,\"witness_contract_errors\":0,\"witness_exit_dat"
-           "a_half_refusals\":0}}";
+    return "{\"major_iters\":0,\"qp_minor_iters\":0,\"factorizations\":0,\"steps_accepted\":0,\""
+           "rejected_steps\":0,\"soc_steps\":0,\"soc_applied\":0,\"soc_qp_infeasible\":0,\"soc_r"
+           "ejected\":0,\"elastic_activations\":0,\"elastic_escalations\":0,\"restoration_iters"
+           "\":0,\"elastic_from_ipqp_escape\":0,\"ipqp_suspicion_disproved\":0,\"ipqp_fallback_r"
+           "ung_b\":0,\"elastic_rho0_ceiling_hits\":0,\"elastic_floor_retries\":0,\"eqp_refine_s"
+           "teps\":0,\"border_refine_steps\":0,\"verdict_refine_steps\":0,\"suspect_escalations"
+           "\":0,\"symbolic_analyses\":0,\"start_level_used\":\"cold\",\"full_step_majors\":0,\""
+           "watchdog_restores\":0,\"evals_full\":0,\"evals_values\":0,\"probe_budget_stops\":0,"
+           "\"crash_seeded_rows\":0,\"crash_seeded_bounds\":0,\"n_seeded\":0,\"seeded_clamped\":"
+           "0,\"ip_activity_inferred\":0,\"active_set_delta_total\":0,\"active_set_delta_peak\":"
+           "0,\"weak_active_peak\":0,\"near_active_peak\":0,\"polish_ignored\":0,\"start_point_c"
+           "lamps\":0,\"qp_maxiter_exits\":0,\"qp_numerical_exits\":0,\"qp_failures_routed\":0,"
+           "\"qp_failures_in_a_row_peak\":0,\"qp_cap_retries\":0,\"restoration_entries\":0,\"res"
+           "toration_h_in\":0,\"restoration_h_out\":0,\"restoration_f_in\":0,\"restoration_f_out"
+           "\":0,\"restoration_sub_status\":\"not_run\",\"eqp_refine_iters\":0,\"eqp_residual_re"
+           "fusals\":0,\"eqp_polish_steps\":0,\"terminal_polish_solves\":0,\"terminal_polish_rej"
+           "ected\":0,\"terminal_polish_adopted\":0,\"eqp_row_drift_refusals\":0,\"qp_failure_st"
+           "eps_judged\":0,\"qp_failure_steps_accepted\":0,\"nonfinite_subproblems\":0,\"nonfini"
+           "te_box_projections\":0,\"elastic_last_rung_fallbacks\":0,\"restoration_reduction_res"
+           "umes\":0,\"eval_hess_calls\":0,\"qn_updates\":0,\"qn_damped\":0,\"qn_skipped_nonfini"
+           "te\":0,\"qn_skipped_zero_step\":0,\"qn_skipped_curvature\":0,\"qn_skipped_conditioni"
+           "ng\":0,\"qn_rank_dropped\":0,\"qn_resets_consecutive_skips\":0,\"qn_resets_radius_fl"
+           "oor\":0,\"qn_resets_restoration_resume\":0,\"qn_pairs_peak\":0,\"qn_lift_rank_peak\""
+           ":0,\"qn_kwrong_seen\":0,\"qn_nonpd_seen\":0,\"qn_dimension\":0,\"nonfinite_step_roll"
+           "backs\":0,\"restoration_feas_out\":0,\"scaled_convergence_refusals\":0,\"restoration"
+           "_curvature_switches\":0,\"inertia_suspect_verdicts\":0,\"inertia_wrong_verdicts\":0,"
+           "\"dense_platform_retakes\":0,\"dense_flagged_factorizations\":0,\"dense_singular_ref"
+           "actors\":0,\"dense_shifted_solve_refusals\":0,\"dense_shifted_k0_fallbacks\":0,\"den"
+           "se_shifted_terminations\":0,\"dense_solve_residual_refusals\":0,\"dense_factorizatio"
+           "ns\":0,\"optimal_row_gray_exits\":0,\"payload_ignored\":0,\"reject_funnel_ceiling\":"
+           "0,\"reject_f_armijo\":0,\"reject_h_funnel\":0,\"reject_qp_failed\":0,\"reject_other"
+           "\":0,\"accepted_f_type\":0,\"accepted_h_type\":0,\"rejection_run_histogram\":[0,0,0,"
+           "0,0],\"sparse_scaled_retakes\":0,\"sparse_matched_retakes\":0,\"sparse_retake_refusa"
+           "ls\":0,\"backend_symbolic_analyses\":0,\"backend_symbolic_repeats\":0,\"backend_solv"
+           "es_ordinary\":0,\"backend_solves_detector\":0,\"backend_solves_polish\":0,\"backend_"
+           "solves_border_refine\":0,\"backend_solve_rhs_ordinary\":0,\"backend_solve_rhs_detect"
+           "or\":0,\"backend_solve_rhs_polish\":0,\"backend_solve_rhs_border_refine\":0,\"backen"
+           "d_solve_refine_ordinary\":0,\"backend_solve_refine_detector\":0,\"backend_solve_refi"
+           "ne_polish\":0,\"backend_solve_refine_border_refine\":0,\"symbolic_analysis_reuses\":"
+           "0,\"qp_retry_rung_shrink\":0,\"qp_retry_rung_cold\":0,\"qp_retry_rung_algebra\":0,\""
+           "qp_retry_rung_regularization\":0,\"qp_retry_replays\":0,\"qp_failure_box_projections"
+           "\":0,\"trust_region_floor_exits\":0,\"soc_qp_iteration_limits\":0,\"converged_refine"
+           "ment_arms\":0,\"certificate_gate_refusals\":0,\"restoration_second_order_checks\":0,"
+           "\"restoration_second_order_passed\":0,\"restoration_second_order_limited\":0,\"resto"
+           "ration_second_order_escapes\":0,\"restoration_second_order_refuted_stops\":0,\"resto"
+           "ration_second_order_limit_stops\":0,\"restoration_second_order_factorizations\":0,\""
+           "restoration_second_order_jacobian_evals\":0,\"stationarity_polishes\":0,\"stationari"
+           "ty_polish_adoptions\":0,\"qp_inexact_accepted_row_gray\":0,\"qp_inexact_accepted_sta"
+           "tionarity\":0,\"qp_inexact_accepted_complementarity\":0,\"qp_inexact_accepted_second"
+           "_order\":0,\"qp_inexact_accepted_main\":0,\"qp_inexact_accepted_soc\":0,\"qp_inexact"
+           "_accepted_elastic\":0,\"qp_inexact_accepted_face\":0,\"qp_inexact_refused_sign\":0,"
+           "\"qp_inexact_refused_reading\":0,\"qp_inexact_refused_curvature\":0,\"hessian_free_k"
+           "kt_tests\":0,\"hessian_free_certifications\":0,\"ssn\":{\"ssn_iters\":0,\"ssn_bulk_f"
+           "lips\":0,\"ssn_backtracks\":0,\"ssn_prox_updates\":0,\"ssn_escapes\":0,\"ssn_uncerta"
+           "in_peak\":0,\"ssn_refinements\":0,\"ssn_refine_refused\":0,\"ssn_refine_factorizatio"
+           "ns\":0,\"ssn_refine_neg_duals\":0,\"ssn_sign_swept\":0,\"ssn_sign_sweep_max\":0,\"ss"
+           "n_escape_budget\":0,\"ssn_escape_singular\":0,\"ssn_escape_no_contraction\":0,\"ssn_"
+           "escape_infeasible_suspect\":0,\"ssn_escape_indefinite\":0,\"ssn_escape_gate_refused"
+           "\":0},\"ipqp\":{\"ipqp_iters\":0,\"ipqp_factorizations\":0,\"ipqp_symbolic_analyses"
+           "\":0,\"ipqp_solves\":0,\"ipqp_pattern_verifies\":0,\"ipqp_rho_demanded_max\":0,\"ipq"
+           "p_rho_demanded_last\":0,\"ipqp_inertia_retries\":0,\"ipqp_iters_at_elevated_rho\":0,"
+           "\"ipqp_ladder_reclimbs\":0,\"ipqp_pivot_reroute_primal\":0,\"ipqp_pivot_reroute_dual"
+           "_fallback\":0,\"ipqp_iters_ladder_armed_no_advance\":0,\"ipqp_final_inertia_read\":0"
+           ",\"ipqp_reg_decreases\":0,\"ipqp_reg_increases\":0,\"ipqp_prox_center_updates\":0,\""
+           "ipqp_restart_repairs\":0,\"ipqp_restart_shift_max\":0,\"ipqp_mu_adopted\":0,\"ipqp_w"
+           "arm_restart_abandoned\":0,\"ipqp_declined_pinned\":0,\"ipqp_tier_retired_after\":nul"
+           "l,\"ipqp_face_uncertain\":0,\"ipqp_refine_accepted\":0,\"ipqp_refine_refused\":0,\"i"
+           "pqp_to_refine\":0,\"ipqp_to_ssn\":0,\"ipqp_to_walk\":0,\"ipqp_escapes\":0,\"ipqp_esc"
+           "ape_budget\":0,\"ipqp_escape_stall\":0,\"ipqp_escape_indefinite\":0,\"ipqp_escape_nu"
+           "merical\":0,\"ipqp_escape_infeasible_suspect\":0,\"ipqp_alpha_p_min\":null,\"ipqp_al"
+           "pha_d_min\":null,\"ipqp_read_kept_tight_sides\":0,\"ipqp_read_barrier_noise_sides\":"
+           "0,\"ipqp_mu0_derived\":0,\"ipqp_mu0_fallbacks\":0,\"ipqp_mu_floor_binds\":0,\"ipqp_l"
+           "adder_zero_trial_skips\":0},\"qpd\":{\"repair_order_snaps\":0,\"drop_band_repicks\":"
+           "0,\"ratio_band_ties\":0,\"ratio_band_repicks\":0,\"band_closing_repicks\":0,\"band_p"
+           "in_shift_admits\":0,\"band_flag_extra_passes\":0,\"band_closing_passes\":0,\"band_bu"
+           "dget_exhausted\":0,\"exchange_band_repicks\":0,\"exchange_leaver_residual_drops\":0,"
+           "\"perturb_activations\":0,\"perturb_resets\":0,\"perturb_resumes\":0,\"cycle_events"
+           "\":0,\"cycle_stops\":0,\"point_memory_holds\":0},\"witness\":{\"witness_column_local"
+           "_passes\":0,\"witness_exact_passes\":0,\"witness_floor_passes\":0,\"witness_componen"
+           "t_only_k4\":0,\"witness_component_only_k8\":0,\"witness_component_only_k16\":0,\"wit"
+           "ness_component_only_kinf\":0,\"witness_rowless_refusals\":0,\"witness_refusals\":0,"
+           "\"witness_size_skips\":0,\"witness_numerical_skips\":0,\"witness_sign_refusals\":0,"
+           "\"witness_bound_sign_flips\":0,\"witness_data_half_refusals\":0,\"witness_scale_floo"
+           "r_binds\":0,\"witness_scale_relative_stationarity_refusals\":0,\"witness_scale_relat"
+           "ive_sign_refusals\":0,\"witness_scale_relative_witnessed\":0,\"witness_factorization"
+           "s\":0,\"witness_factorization_work\":0,\"witness_reads\":0,\"witness_rounding_excuse"
+           "d_passes\":0,\"witness_magnitude_dependent_passes\":0,\"witness_clean_passes\":0,\"w"
+           "itness_contract_errors\":0,\"witness_exit_data_half_refusals\":0},\"terminal_cert\":"
+           "{\"terminal_cert_reads\":0,\"terminal_cert_row_structural\":0,\"terminal_cert_row_gr"
+           "ay\":0,\"terminal_cert_bound\":0,\"terminal_cert_cap\":0,\"terminal_cert_sign\":0,\""
+           "terminal_cert_stationarity\":0,\"terminal_cert_complementarity\":0,\"terminal_cert_s"
+           "econd_order\":0,\"terminal_cert_weakly_active\":0,\"terminal_cert_reprices\":0,\"ter"
+           "minal_cert_resolves\":0,\"terminal_cert_resolve_adoptions\":0,\"terminal_cert_gray_r"
+           "eturns\":0,\"terminal_cert_releases\":0,\"terminal_cert_inertia_rereads\":0,\"termin"
+           "al_cert_inertia_reread_flips\":0,\"terminal_cert_refusals\":0,\"terminal_cert_bound_"
+           "exports\":0,\"terminal_cert_inexact\":0}}";
 }
 
 TEST(JsonLinesTraceSink, GoldenLineSolveEndSqpBlockWithEveryCounterDistinct) {
@@ -4131,16 +4177,17 @@ TEST(JsonLinesTraceSink, SqpSolveEndKeysAreExactlyTheTablesAndAllDistinct) {
     JsonLinesTraceSink sink(os);
     sink.on_solve_end(default_sqp_end(c));
     const std::vector<std::string> keys = counters_keys(os.str());
-    // The four nesting keys are the tables' own structure, not fields.
+    // The five nesting keys are the tables' own structure, not fields.
     EXPECT_EQ(keys.size(), kSqpCountersFieldCount + kSsnCountersFieldCount +
                                kIpqpCountersFieldCount + kQpdCountersFieldCount +
-                               kWitnessCountersFieldCount + 4);
+                               kWitnessCountersFieldCount + kTerminalCertCountersFieldCount + 5);
     const std::set<std::string> unique(keys.begin(), keys.end());
     EXPECT_EQ(unique.size(), keys.size()) << "a key is emitted twice";
     EXPECT_EQ(unique.count("ssn"), 1u);
     EXPECT_EQ(unique.count("ipqp"), 1u);
     EXPECT_EQ(unique.count("qpd"), 1u);
     EXPECT_EQ(unique.count("witness"), 1u);
+    EXPECT_EQ(unique.count("terminal_cert"), 1u);
 }
 
 TEST(JsonLinesTraceSink, SqpSolveEndReadsTheReturnedSolutionAndNotAMovedFromLocal) {

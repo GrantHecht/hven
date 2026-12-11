@@ -580,7 +580,13 @@ TEST(QpWa1AscentFootprint, SyntheticRidePassedOverOutOfTheBudgetIsRefused) {
         }
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(w.solution.counters.ascent_footprint_ride_refusals, 1);
-        EXPECT_EQ(static_cast<int>(w.solution.status), static_cast<int>(QpStatus::kOptimal));
+        // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
+        // section 3.4): the walk's final point carries a gray row of 1.92e-8 (1.9x tau_P, the
+        // dual_mu footprint) that the certificate's repairs do not remove -- a usable but inexact
+        // answer. kOptimal before the certificate was enforced, kNumericalError under stage B,
+        // kInexact (row_gray) now; never kOptimal.
+        EXPECT_EQ(static_cast<int>(w.solution.status), static_cast<int>(QpStatus::kInexact));
+        EXPECT_EQ(w.solution.certificate.reason, hven::detail::QpCertificateRefusal::kRowGray);
 #else
         hven::test_support::record_off_reference_route(
             std::string("wa1_synthetic_refused_") + alg_name(alg),

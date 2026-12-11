@@ -1461,6 +1461,17 @@ constexpr Index kRankRepairBudget = 8;
 // degenerate add the ordinary step takes); 2 left it certified gray.
 constexpr Index kGrayReturnBudget = 16;
 
+// THE TERMINAL CERTIFICATE'S REPAIRS (stage B; terminal_certificate.h,
+// docs/notes/2026-12-qp-terminal-certificate.md section 9). Per solve: the unregularized face
+// re-solves a failed certificate may spend (each one factorization, charged to
+// terminal_cert_resolves and not to `factorizations`, as the terminal polish's is), and the
+// returns to the walk a sign or complementarity failure may take (each a release of the member
+// the failing condition names). A gray-row failure returns under kGrayReturnBudget, shared with
+// the row contract's own returns. A second-order failure gets one fresh inertia read of the
+// terminal face per solve and nothing else.
+constexpr Index kCertificateResolveBudget = 2;
+constexpr Index kCertificateReturnBudget = 2;
+
 // THE STAGNATION READING (section 4): the length of the idle full-step run that is read as a KKT
 // point of the working set, the objective decrease, relative to max(1, |f|), that counts as
 // progress within it, and the readings a solve may answer with a drop.
@@ -2316,6 +2327,28 @@ enum class CertificateRefusal {
     kSign,         // a wrong-signed multiplier past the sign tolerance
     kRowGrayDefer, // row contract past 1x and the caller asked to defer
 };
+// THE ENFORCED TERMINAL CERTIFICATE's decision at one would-be kOptimal exit
+// (QpEngine::enforce_terminal_certificate). kCertified: the (possibly repaired) point holds and is
+// exported. kReturnGray: a gray row the repairs did not close; the walk takes the gray return.
+// kRelease: a sign or complementarity failure naming a member; the walk releases it and resumes.
+// kRefuse: kNumericalError, the reason on the certificate.
+// kInexact (qp-cert-contract): the walk's own answer, its certificate still failing after the
+// repairs on a reason whose point is a usable subproblem answer (a gray row, a sign, stationarity,
+// complementarity, an unverified second order) -- exported QpStatus::kInexact with the re-priced
+// multipliers kept. kRefuse: a structural row, a bound or the row-accuracy cap (kNumericalError).
+enum class TerminalCertAction { kCertified, kReturnGray, kRelease, kInexact, kRefuse };
+struct TerminalCertBudget {
+    Index resolves_left = kCertificateResolveBudget;
+    Index releases_left = kCertificateReturnBudget;
+    bool reread_spent = false;
+};
+struct TerminalCertOutcome {
+    TerminalCertAction action = TerminalCertAction::kRefuse;
+    TerminalCertificate cert;     // the reading the decision was made on
+    bool release_is_ineq = false; // kRelease: the member named
+    Index release_idx = -1;
+    double release_violation = 0.0; // kRelease on a sign failure: the wrong-signed magnitude
+};
 struct TerminalGateVerdict {
     bool holds = false; // holds == (kind == kNone)
     CertificateRefusal kind = CertificateRefusal::kNone;
@@ -2478,15 +2511,22 @@ class QpEngine {
     // Cost and state. `out.counters` reports only what this call paid (at most
     // one factorization). Nothing persistent is touched.
     //
-    // Returns true iff the refinement was ACCEPTED. `out` is written either way:
-    // on refusal it is `face` verbatim, with this call's own cost.
+    // THE OUTCOME (qp-cert-contract), the walk's own vocabulary: kOptimal -- the face's answer
+    // passed the terminal certificate; kInexact -- the face solved, its answer is finite, legal and
+    // stationary on the face, but the certificate fails on a gray row, a sign, stationarity or
+    // complementarity (`out` then carries that answer with its re-priced multipliers and the
+    // reading on `out.certificate`; the CALLER decides whether it is a usable step);
+    // kNumericalError
+    // -- no usable answer (a face this function cannot read or solve, an off-box or row-violating
+    // answer, a structural row, a bound or the row-accuracy cap). On kNumericalError `out` is
+    // `face` verbatim, with this call's own cost and reading.
     //
     // Public-API precondition: the trust-region gate assumes its window is
     // centred at `clamp(0, l, u)`, which holds today only because every seeding
     // site zeroes `seed.x` first. This function takes no centre parameter and
     // does NOT validate that assumption.
-    bool refine_on_face(const QpProblem &qp_in, const QpSolution &face,
-                        const QpSolveOverrides &overrides, QpSolution &out) const;
+    QpStatus refine_on_face(const QpProblem &qp_in, const QpSolution &face,
+                            const QpSolveOverrides &overrides, QpSolution &out) const;
 
     /// The SQP driver's stop flag for this engine's minor-loop poll (M8 AP-5 G4;
     /// detail/core/stop_poll.h), or nullptr: no poll. Not owned; the driver clears
@@ -3134,6 +3174,36 @@ class QpEngine {
     // independent_working_set only (the option-off walk is unchanged). Returns
     // true iff the verdict was replaced (dep_inertia_rereads counts the calls
     // that read, dep_inertia_reread_flips the replacements).
+    // THE ENFORCED TERMINAL CERTIFICATE (stage B; terminal_certificate.h). Reads the certificate
+    // on (x, lambda, z) and, on a failure, takes the bounded repairs in this order: (1) a face
+    // re-solve WITHOUT regularization (certificate_face_resolve), adopted iff the certificate's
+    // first-order conditions hold on it, for any first-order failure while
+    // budget.resolves_left > 0; (2) for a second-order failure, one fresh inertia read of the
+    // terminal face per solve (certificate_inertia_reread); (3) a gray row returns to the walk
+    // when `gray_return_allowed`; a sign or complementarity failure releases the member it names
+    // when budget.releases_left > 0 and `release_allowed`; (4) otherwise kRefuse. On kCertified
+    // x/lambda/z are the certified point and z is the re-priced z the certificate read (ruling 4).
+    // `trusted`: the deciding inertia verdict was a trusted kOk (or the convex overrule).
+    detail::TerminalCertOutcome
+    enforce_terminal_certificate(const QpProblem &qp, const WorkingSet &ws, Vec &x, Vec &lambda_e,
+                                 Vec &lambda_i, Vec &z, const QpOptions &opts, double cap,
+                                 Index cap_eq_rows, bool trusted, bool gray_return_allowed,
+                                 bool release_allowed, detail::TerminalCertBudget &budget,
+                                 QpCounters &counters) const;
+    // The face `ws` re-solved at x with dual_mu = 0 in a LOCAL bound-eliminated factor, then up to
+    // kTerminalPolishSteps refinement steps against the UNREGULARIZED face system
+    // (polish_eqp_unregularized: primal delta backed out, strict decrease). The factor keeps the
+    // primal delta for its regularity on a flat face; the answer is the unregularized system's
+    // wherever that system has one. False when no finite answer comes back.
+    bool certificate_face_resolve(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                  EqpResult &out, QpCounters &counters,
+                                  const QpOptions &opts) const;
+    // One fresh bound-eliminated factorization of the terminal face at the pass's own
+    // regularization; its inertia verdict (a BackendError reads kSuspect).
+    detail::InertiaVerdict certificate_inertia_reread(const QpProblem &qp, const WorkingSet &ws,
+                                                      const Vec &x, QpCounters &counters,
+                                                      const QpOptions &opts) const;
+
     bool reread_wrong_inertia(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                               QpCounters &counters, const QpOptions &opts,
                               detail::InertiaVerdict &verdict) const;

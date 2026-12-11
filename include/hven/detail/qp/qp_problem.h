@@ -194,9 +194,17 @@ struct QpSolution {
 
     /// The terminal certificate reading of a would-be kOptimal exit (walk run() and
     /// refine_on_face; detail/qp/walk/terminal_certificate.h): its verdict and the residuals
-    /// certified. `read` is false where no such exit was reached. A READING: the status does not
-    /// depend on it.
+    /// read. `read` is false where no such exit was reached. ENFORCED: kOptimal is returned only
+    /// when it holds; a kInexact answer carries the failing reason and readings here
+    /// (qp-cert-contract), and so does a refusal (kNumericalError on a structural row, a bound
+    /// or the cap).
     TerminalCertificate certificate;
+
+    /// The columns a kOptimal or kInexact walk exit reported AT A BOUND that its working set left
+    /// kFree (ruling 5's export, detail::certified_bound_export), ascending. A caller that refuses
+    /// a kInexact answer (the SQP driver, qp-cert-contract) restores them to kFree, so the refused
+    /// answer's activity is the walk's own, as a kNumericalError exit's is.
+    std::vector<Index> bound_exports;
 };
 
 /// The QP tier's one definition of NO MOTION: a step of inf-norm at most this moves nothing the

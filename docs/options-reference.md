@@ -115,8 +115,8 @@ Documented and stable between break windows; includes the `qp.` block.
 | `caller_step_limit` | `double` | `0` | finite, >= 0 | Caller-unit step limit r: every QP's variable box is narrowed to \|dx_j\| <= r * (1 + \|x_j\|). 0 is off. |
 | `qp.primal_regularization` | `double` | `1e-08` | finite, >= 0 | Primal regularization magnitude on the (1,1) block of the walk's KKT matrix, centred at the iterate. 0 is a real setting (no regularization). |
 | `qp.dual_regularization` | `double` | `1e-08` | finite, >= 0 | Dual regularization magnitude on the (2,2) block, so an over-determined working set stays solvable. 0 is a real setting. |
-| `qp.feasibility_tol` | `double` | `1e-09` | finite, > 0 | The QP's own feasibility tolerance. |
-| `qp.optimality_tol` | `double` | `1e-09` | finite, > 0 | The QP's own optimality tolerance. |
+| `qp.feasibility_tol` | `double` | `1e-09` | finite, > 0 | The QP's own feasibility tolerance. Its terminal certificate reads rows at 10x and complementarity at 100x it; at the defaults each is at most a tenth of the SQP tolerance it serves. Loosening it weakens the QP's certificates (and the SQP's acceptance bound for an inexact answer, max(certificate tolerance, 0.1 x the SQP tolerance)); the NLP's claims stay guarded by the NLP test, its dual-sign conjunct included. Not validated against the SQP tolerances and not derived from them. |
+| `qp.optimality_tol` | `double` | `1e-09` | finite, > 0 | The QP's own optimality tolerance. The certificate reads stationarity and multiplier signs at 10x it; the same note as `qp.feasibility_tol` applies. |
 | `qp.max_iterations` | `optional<Index>` | `unset` | unset, or >= 1 | Minor-iteration cap for one QP solve. Unset derives the cap from the subproblem's size; an engaged value is an absolute cap. |
 | `qp.max_schur_border_dimension` | `Index` | `128` | >= 0 | Largest Schur-complement border the walk admits before it refactorizes. 0 refactorizes on every working-set change. |
 | `qp.schur_condition_max` | `double` | `1000000000` | finite, >= 1 | Ceiling on the Schur border's condition estimate; beyond it the walk refactorizes. |

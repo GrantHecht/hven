@@ -264,6 +264,8 @@ std::string message_text(const MessageTraceEvent &e) {
                 return "infeasible";
             case QpStatus::kNumericalError:
                 return "numerical failure";
+            case QpStatus::kInexact:
+                return "inexact";
             }
             return "unknown";
         };

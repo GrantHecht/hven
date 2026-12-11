@@ -368,6 +368,17 @@ void expect_witness_counters_identical(const StationarityWitnessCounters &a,
 #undef HVEN_EXPECT_WITNESS
 }
 
+// EVERY field of the terminal certificate nested counters (qp-cert-contract), through its own
+// X-macro table.
+void expect_terminal_cert_counters_identical(const hven::TerminalCertCounters &a,
+                                             const hven::TerminalCertCounters &b) {
+    static_assert(sizeof(hven::TerminalCertCounters) == hven::kTerminalCertCountersFieldCount * 8,
+                  "TerminalCertCounters changed size: give the new field a table entry.");
+#define HVEN_EXPECT_TERMINAL_CERT(f, absent) HVEN_EXPECT_SAME(a, b, f);
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_EXPECT_TERMINAL_CERT)
+#undef HVEN_EXPECT_TERMINAL_CERT
+}
+
 // EVERY field of the SSN tier's nested counters -- all 18.
 void expect_ssn_counters_identical(const SsnCounters &a, const SsnCounters &b) {
     static_assert(sizeof(SsnCounters) == 18 * 8,
@@ -487,13 +498,15 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // `symbolic_analysis_reuses`; 133 since M8 RF-1 appended its eight after it; 135 since M8 QPC
 // appended `converged_refinement_arms` and `certificate_gate_refusals`; 143 since ainf-fix
 // appended the eight `restoration_second_order_*`; 145 since stat-guard appended
-// `stationarity_polishes` and `stationarity_polish_adoptions`; 147 since qp-degen D2 appended
-// `hessian_free_kkt_tests` and `hessian_free_certifications`; plus the nested `QpdCounters` since
-// M8 QPD and the nested `StationarityWitnessCounters` since M8 QPC-S.)
+// `stationarity_polishes` and `stationarity_polish_adoptions`; plus the nested `QpdCounters` since
+// M8 QPD, the nested `StationarityWitnessCounters` since M8 QPC-S and the nested
+// `TerminalCertCounters` since qp-cert-contract; 156 since qp-cert-contract appended the eleven
+// `qp_inexact_*` after it; 158 since qp-degen D2 appended `hessian_free_kkt_tests` and
+// `hessian_free_certifications`.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
-    static_assert(sizeof(SqpCounters) == 147 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) +
-                                             sizeof(QpdCounters) +
-                                             sizeof(StationarityWitnessCounters),
+    static_assert(sizeof(SqpCounters) ==
+                      158 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
+                          sizeof(StationarityWitnessCounters) + sizeof(hven::TerminalCertCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     HVEN_EXPECT_SAME(a, b, major_iters);
@@ -637,12 +650,24 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_EXPECT_SAME(a, b, restoration_second_order_jacobian_evals);
     HVEN_EXPECT_SAME(a, b, stationarity_polishes);
     HVEN_EXPECT_SAME(a, b, stationarity_polish_adoptions);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_row_gray);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_stationarity);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_complementarity);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_second_order);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_main);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_soc);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_elastic);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_accepted_face);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_refused_sign);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_refused_reading);
+    HVEN_EXPECT_SAME(a, b, qp_inexact_refused_curvature);
     HVEN_EXPECT_SAME(a, b, hessian_free_kkt_tests);
     HVEN_EXPECT_SAME(a, b, hessian_free_certifications);
     expect_ssn_counters_identical(a.ssn, b.ssn);
     expect_ipqp_counters_identical(a.ipqp, b.ipqp);
     expect_qpd_counters_identical(a.qpd, b.qpd);
     expect_witness_counters_identical(a.witness, b.witness);
+    expect_terminal_cert_counters_identical(a.terminal_cert, b.terminal_cert);
 }
 
 // The deterministic half of the result object itself. The two TIMING fields
@@ -806,7 +831,7 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     const QpSolution face =
         face_of(off, {BoundState::kFree, BoundState::kFree}, std::vector<bool>{true});
     QpSolution refined;
-    ASSERT_TRUE(walk.refine_on_face(qp, face, QpSolveOverrides{}, refined));
+    ASSERT_EQ(walk.refine_on_face(qp, face, QpSolveOverrides{}, refined), QpStatus::kOptimal);
     EXPECT_EQ(refined.counters.factorizations, 1)
         << "PREMISE: the EQP-refine temporary was actually constructed on this path";
     EXPECT_EQ(walk.num_threads(), kAskedFor)

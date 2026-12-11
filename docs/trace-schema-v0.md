@@ -78,7 +78,8 @@ point's two SCALARS, never the point; `ipm.iter` carries none of the callback's
 `XSL` / `RHS`.
 
 **Nesting.** Three events carry a nested object: `ipqp.escape`'s `evidence`,
-`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `qpd` / `witness` sub-objects.
+`sqp.solve.end`'s `counters`, and `counters`' own `ssn` / `ipqp` / `qpd` / `witness` /
+`terminal_cert` sub-objects.
 `evidence` is **not flattenable** — `fired` and `window` appear in both of its
 blocks with different meanings.
 
@@ -207,7 +208,7 @@ variables. The terminal fields on `SqpResult` are the caller's, re-measured.
 | `qp_solved` | bool | |
 | `ipqp_least_infeasible_primal` | double | recorded from the escape evidence |
 | `ipqp_farkas_corroborated` | bool | |
-| `qp_status` | string `optimal\|max_iter\|infeasible\|numerical_error` | |
+| `qp_status` | string `optimal\|max_iter\|infeasible\|numerical_error\|inexact` | `inexact` is in the alphabet for totality: the driver decides every kInexact answer at its solve site (accepted: an ordinary step, `optimal`; refused: `numerical_error`), so a row never carries it |
 | `qp_minor_iters`, `qp_factorizations` | integer | |
 | `tr_binding` | bool | **the reader's separator for the census below** |
 | `verdict` | string `accept_f\|accept_h\|reject\|restore` | |
@@ -658,6 +659,17 @@ elastic and restoration solves included. Every value is an integer with no senti
 fourteen are 0 whenever the `qp.degeneracy_*` options are off (the default), the last three
 whenever the walk does not run its cycle-proof memory.
 
+**THE `terminal_cert` SUB-OBJECT (qp-cert-contract).** After `witness`, `counters` carries
+`"terminal_cert": { 20 fields }`, generated from `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`, a declared
+additive trailing key: no existing key moves. Each key is the `QpCounters` field of the same name
+(`terminal_cert_reads`, the eight failure reasons `terminal_cert_row_structural` ...
+`terminal_cert_second_order`, `terminal_cert_weakly_active`, `terminal_cert_reprices`, and the
+stage-B repair fields `terminal_cert_resolves` ... `terminal_cert_bound_exports`, and
+`terminal_cert_inexact`, the `kInexact` exits; meanings in
+`docs/counters.md`) summed over every terminal certificate reading of the solve's subproblems: the
+walk's at every QP solve the SQP folds and `refine_on_face`'s at its four call sites. Every value is
+an integer with no sentinel.
+
 **THE `witness` SUB-OBJECT (M8 QPC-S).** After `qpd`, `counters` carries
 `"witness": { 26 fields }`, generated from `HVEN_WITNESS_COUNTERS_FIELDS` like the other
 three, a declared additive trailing key: no existing key moves. Every value is an integer
@@ -988,7 +1000,18 @@ group; `SqpOptions::hessian_mode`).
 | `restoration_second_order_jacobian_evals` | integer | `SqpCounters::restoration_second_order_jacobian_evals` | the check's Jacobian-only evaluations (directional differences), attempted |
 | `stationarity_polishes` | integer | `SqpCounters::stationarity_polishes` | least-squares re-estimates of the row prices at a column-scaled point the caller-unit stationarity guard refused (2026-12, stat-guard), entered at or under the `max_factorizations` ceiling; each that reaches its factorization is charged one in `factorizations` |
 | `stationarity_polish_adoptions` | integer | `SqpCounters::stationarity_polish_adoptions` | of those, the ones adopted: the convergence test and the guard both passed at the new prices and the solve ended kOptimal there |
-| `hessian_free_kkt_tests` | integer | `SqpCounters::hessian_free_kkt_tests` | iterates whose subproblem had a non-finite Lagrangian Hessian and nothing else non-finite, at which prices estimated without second derivatives were measured by the convergence test (qp-degen D2); appended after the stat-guard pair |
+| `qp_inexact_accepted_row_gray` | integer | `SqpCounters::qp_inexact_accepted_row_gray` | qp-cert-contract: `kInexact` QP answers the driver accepted as ordinary steps whose failing certificate reason was a gray row (the acceptance rule: every first-order reading within max(its certificate tolerance, 0.1 x the SQP tolerance), never a wrong sign, x'Hx >= 0 when the second order is unverified) |
+| `qp_inexact_accepted_stationarity` | integer | `SqpCounters::qp_inexact_accepted_stationarity` | the same, reason stationarity |
+| `qp_inexact_accepted_complementarity` | integer | `SqpCounters::qp_inexact_accepted_complementarity` | the same, reason complementarity |
+| `qp_inexact_accepted_second_order` | integer | `SqpCounters::qp_inexact_accepted_second_order` | the same, reason an unverified second order (accepted only with x'Hx >= 0 along the answer) |
+| `qp_inexact_accepted_main` | integer | `SqpCounters::qp_inexact_accepted_main` | the accepted answers by site: the major's subproblem (the walk, its retry, the IPQP fallback's cold walk); the four site keys sum to the four reason keys |
+| `qp_inexact_accepted_soc` | integer | `SqpCounters::qp_inexact_accepted_soc` | ... the SOC re-solve |
+| `qp_inexact_accepted_elastic` | integer | `SqpCounters::qp_inexact_accepted_elastic` | ... an elastic-ladder rung |
+| `qp_inexact_accepted_face` | integer | `SqpCounters::qp_inexact_accepted_face` | ... a tier-3 face refinement (`refine_on_face`), which then replaces the tier's answer |
+| `qp_inexact_refused_sign` | integer | `SqpCounters::qp_inexact_refused_sign` | `kInexact` answers refused because the failing reason is a wrong-signed multiplier (never accepted) |
+| `qp_inexact_refused_reading` | integer | `SqpCounters::qp_inexact_refused_reading` | refused because a first-order reading is past its bound (NaN included) |
+| `qp_inexact_refused_curvature` | integer | `SqpCounters::qp_inexact_refused_curvature` | refused because the second order is unverified and x'Hx < 0 along the answer. A refused main, SOC or rung answer is a failed subproblem (`numerical_error`); a refused face answer leaves the tier's answer standing |
+| `hessian_free_kkt_tests` | integer | `SqpCounters::hessian_free_kkt_tests` | iterates whose subproblem had a non-finite Lagrangian Hessian and nothing else non-finite, at which prices estimated without second derivatives were measured by the convergence test (qp-degen D2); appended after the qp-cert-contract keys |
 | `hessian_free_certifications` | integer | `SqpCounters::hessian_free_certifications` | of those, the ones that passed it: the solve ended kOptimal there with those prices |
 
 LAST in the table and last in the struct, after `restoration_reduction_resumes`, so

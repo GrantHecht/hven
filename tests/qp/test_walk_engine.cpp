@@ -1349,7 +1349,7 @@ TEST(QpEngineFaceRefine, AnExactFaceSolveLandsOnTheAnalyticEqpAnswer) {
 
     QpSolution out;
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-    ASSERT_TRUE(engine.refine_on_face(qp, face, QpSolveOverrides{}, out));
+    ASSERT_EQ(engine.refine_on_face(qp, face, QpSolveOverrides{}, out), QpStatus::kOptimal);
 
     EXPECT_NEAR(0.0, out.x(0), 1e-12);
     EXPECT_NEAR(1.0, out.x(1), 1e-12);
@@ -1376,7 +1376,7 @@ TEST(QpEngineFaceRefine, AFaceThatLeavesTheBoxIsRefusedAndTheCallerKeepsItsAnswe
 
     QpSolution out;
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-    EXPECT_FALSE(engine.refine_on_face(qp, face, QpSolveOverrides{}, out));
+    EXPECT_EQ(engine.refine_on_face(qp, face, QpSolveOverrides{}, out), QpStatus::kNumericalError);
 
     EXPECT_EQ(face.x, out.x) << "REFUSED means UNCHANGED -- the caller's certificate stands";
     EXPECT_EQ(1, out.counters.factorizations)
@@ -1396,7 +1396,7 @@ TEST(QpEngineFaceRefine, AnOverDeterminedFaceIsRefusedWithoutFactorizing) {
 
     QpSolution out;
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-    EXPECT_FALSE(engine.refine_on_face(qp, face, QpSolveOverrides{}, out));
+    EXPECT_EQ(engine.refine_on_face(qp, face, QpSolveOverrides{}, out), QpStatus::kNumericalError);
     EXPECT_EQ(0, out.counters.factorizations);
 }
 
@@ -1412,7 +1412,7 @@ TEST(QpEngineFaceRefine, AFullyPinnedFaceIsRefusedAndCostsNothing) {
 
     QpSolution out;
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-    EXPECT_FALSE(engine.refine_on_face(qp, face, QpSolveOverrides{}, out));
+    EXPECT_EQ(engine.refine_on_face(qp, face, QpSolveOverrides{}, out), QpStatus::kNumericalError);
     EXPECT_EQ(0, out.counters.factorizations);
 }
 
@@ -1439,7 +1439,7 @@ TEST(QpEngineFaceRefine, ATrustRegionPinIsHonouredAsPartOfTheFaceAndPricesNothin
 
     QpSolution out;
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-    ASSERT_TRUE(engine.refine_on_face(qp, face, overrides, out));
+    ASSERT_EQ(engine.refine_on_face(qp, face, overrides, out), QpStatus::kOptimal);
     EXPECT_NEAR(0.5, out.x(0), 1e-12);
     EXPECT_NEAR(0.5, out.x(1), 1e-12) << "the TR pin held";
     EXPECT_NEAR(0.5, out.lambda_i(0), 1e-9);
@@ -1449,7 +1449,7 @@ TEST(QpEngineFaceRefine, ATrustRegionPinIsHonouredAsPartOfTheFaceAndPricesNothin
     // which is what makes the assertion above about the RADIUS rather than
     // about arithmetic that would have happened anyway.
     QpSolution wide;
-    ASSERT_TRUE(engine.refine_on_face(qp, face, QpSolveOverrides{}, wide));
+    ASSERT_EQ(engine.refine_on_face(qp, face, QpSolveOverrides{}, wide), QpStatus::kOptimal);
     EXPECT_GT(std::abs(wide.x(1) - 0.5), 0.1);
 }
 
@@ -1487,17 +1487,21 @@ TEST(QpEngineFaceRefine, AFaceThatViolatesARowItLeftOffIsRefused) {
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
 
     QpSolution refused;
-    EXPECT_FALSE(engine.refine_on_face(
-        qp, face_of(at, {BoundState::kFree, BoundState::kFree}, std::vector<bool>{true, false}),
-        QpSolveOverrides{}, refused))
+    EXPECT_EQ(engine.refine_on_face(qp,
+                                    face_of(at, {BoundState::kFree, BoundState::kFree},
+                                            std::vector<bool>{true, false}),
+                                    QpSolveOverrides{}, refused),
+              QpStatus::kNumericalError)
         << "the omitted row is violated by 0.3 at the face's own answer";
     EXPECT_EQ(1, refused.counters.factorizations) << "a gate refusal has already paid";
     EXPECT_EQ(at, refused.x);
 
     QpSolution taken;
-    ASSERT_TRUE(engine.refine_on_face(
-        qp, face_of(at, {BoundState::kFree, BoundState::kFree}, std::vector<bool>{true, true}),
-        QpSolveOverrides{}, taken))
+    ASSERT_EQ(engine.refine_on_face(qp,
+                                    face_of(at, {BoundState::kFree, BoundState::kFree},
+                                            std::vector<bool>{true, true}),
+                                    QpSolveOverrides{}, taken),
+              QpStatus::kOptimal)
         << "the COMPLETE face is accepted, so the refusal above is about the row and not about "
            "this fixture";
     EXPECT_NEAR(0.2, taken.x(0), 1e-12);
@@ -1542,7 +1546,7 @@ TEST(QpEngineFaceRefine, AnIndefiniteFaceIsRefusedByTheInertiaGate) {
 
     QpSolution out;
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
-    EXPECT_FALSE(engine.refine_on_face(qp, face, QpSolveOverrides{}, out))
+    EXPECT_EQ(engine.refine_on_face(qp, face, QpSolveOverrides{}, out), QpStatus::kNumericalError)
         << "expected inertia (2, 0); this face's free block is (1, 1)";
     EXPECT_EQ(1, out.counters.factorizations)
         << "the verdict is READ FROM the factorization, so it cannot be refused before paying";

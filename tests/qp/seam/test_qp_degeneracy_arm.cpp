@@ -1241,8 +1241,22 @@ void expect_certificate_verdict(const QpProblem &qp, const QpOptions &opts, Cert
     ASSERT_EQ(Cert::presentations, 1) << "the certificate never read the presented pair";
     EXPECT_EQ(Cert::eff_dual_mu, opts.dual_regularization);
     EXPECT_EQ(Cert::eff_feas_tol, opts.feasibility_tol);
-    EXPECT_EQ(box_violation(qp, s.x), v) << "the returned x is not the presented one";
-    EXPECT_TRUE(same_bits(s.x, x, "x"));
+    if (want_refused) {
+        EXPECT_EQ(box_violation(qp, s.x), v) << "the returned x is not the presented one";
+        EXPECT_TRUE(same_bits(s.x, x, "x"));
+    } else {
+        // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
+        // section 3.4): the gate still tolerates the presented point, but the terminal certificate
+        // reads a bound violation past tau_P and its unregularized face re-solve REPAIRS it: the
+        // returned x is the presented one with the violated coordinate on its bound (the old pin
+        // held an off-box point as kOptimal, which tau_P forbids).
+        EXPECT_EQ(box_violation(qp, s.x), 0.0) << "the repaired x is on its box";
+        const Index moved = side == CertSide::kLower ? 0 : 1;
+        for (Index i = 0; i < x.size(); ++i) {
+            EXPECT_NEAR(s.x(i), i == moved ? 0.0 : x(i), 1e-12) << "x(" << i << ")";
+        }
+        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
+    }
     if (want_refused) {
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
         EXPECT_EQ(s.counters.certificate_bound_refusals, 1);

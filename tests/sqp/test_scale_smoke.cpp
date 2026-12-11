@@ -862,6 +862,7 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
     constexpr double kDisclosedScale = 3.5e-6;
 
     Index swept_over_the_band = 0;
+    Index refused_sign_over_the_band = 0;
     for (const Index nodes : {Index{590}, Index{600}, Index{610}}) {
         SCOPED_TRACE(fmt::format("N={}", nodes));
         F7CollocationChain model(nodes, 3, 2, kP0, 1.0);
@@ -907,6 +908,9 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
             // reproducing, and the bound is what says the sweep has no
             // threshold hiding under it.
             swept_over_the_band += sol->counters.ssn.ssn_sign_swept;
+            refused_sign_over_the_band += sol->counters.qp_inexact_refused_sign;
+            EXPECT_EQ(sol->counters.ssn.ssn_refine_neg_duals, 0)
+                << "a face answer with a wrong-signed price was adopted (qp-cert-contract)";
             if (sol->counters.ssn.ssn_sign_swept > 0) {
                 EXPECT_GT(sol->counters.ssn.ssn_sign_sweep_max, 0.0)
                     << "a swept row must report a magnitude";
@@ -970,9 +974,23 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
     // condition -- widen the band or move it, but do NOT delete the assertion:
     // without it every check above passes on a solve that never priced
     // anything negative, and the test stops testing the repair.
-    EXPECT_GT(swept_over_the_band, 0)
-        << "no negative face price was produced anywhere in the band, so nothing above was "
+    // RE-PREMISED AT qp-cert-contract (declared;
+    // docs/notes/2026-12-qp-certificate-driver-contract.md, CHANGELOG). The negative face prices
+    // this test was built around are still PRODUCED on this band -- the tier-3 face solve prices a
+    // weakly active row with a wrong sign, certificate sign readings 3e-7..1e-5 of the data scale
+    // (measured) -- but they no longer REACH THE DRIVER: a face answer whose certificate fails on a
+    // sign is never taken (the driver's acceptance rule), the tier's own answer stands, and the
+    // export sweep finds nothing to clamp. What is asserted now, and is true and non-vacuous about
+    // these face prices: (a) the producer fires on the band and every such face is REFUSED
+    // (qp_inexact_refused_sign > 0), (b) no adopted face answer carries a negative price, and (c)
+    // the export invariant above holds. The sweep's own semantics stay pinned on hand-built vectors
+    // (SqpSolverSignSweep.*) and end to end through the best-iterate path
+    // (TheBestIteratesFacePricesAreSignRepaired). If the sweep fires here, its magnitude bound
+    // above still applies.
+    EXPECT_GT(refused_sign_over_the_band, 0)
+        << "no wrong-signed face answer was produced anywhere in the band, so nothing above was "
            "exercised; see this test's banner for how the band was chosen";
+    RecordProperty("swept_over_the_band", static_cast<int>(swept_over_the_band));
 }
 
 // =====================================================================
@@ -1063,6 +1081,7 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFa
 
     const auto t_band0 = std::chrono::steady_clock::now();
     Index swept_over_the_band = 0;
+    Index refused_sign_over_the_band = 0;
     for (const Index nodes : {Index{1000}, Index{1050}}) {
         SCOPED_TRACE(fmt::format("N={}", nodes));
         F7CollocationChain model(nodes, 3, 2, kP0, 1.0);
@@ -1093,6 +1112,9 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFa
                 << "nor in SqpWarmStart::lambda_i, which is the half that reaches the currency";
 
             swept_over_the_band += sol->counters.ssn.ssn_sign_swept;
+            refused_sign_over_the_band += sol->counters.qp_inexact_refused_sign;
+            EXPECT_EQ(sol->counters.ssn.ssn_refine_neg_duals, 0)
+                << "a face answer with a wrong-signed price was adopted (qp-cert-contract)";
             if (sol->counters.ssn.ssn_sign_swept > 0) {
                 EXPECT_GT(sol->counters.ssn.ssn_sign_sweep_max, 0.0)
                     << "a swept row must report a magnitude";
@@ -1116,7 +1138,21 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFa
     // NOT VACUOUS, and this is the assertion the whole test exists for: a
     // build that bypassed kIpqp's export capture or its sweep fails HERE, where
     // the HS-battery pins cannot.
-    EXPECT_GT(swept_over_the_band, 0)
-        << "no negative face price was produced anywhere in the band under kIpm, so the third "
-           "producer's export path was not exercised; see this test's banner for the band";
+    // RE-PREMISED AT qp-cert-contract (declared;
+    // docs/notes/2026-12-qp-certificate-driver-contract.md, CHANGELOG). The negative face prices
+    // this test was built around are still PRODUCED on this band -- the tier-3 face solve prices a
+    // weakly active row with a wrong sign, certificate sign readings 3e-7..1e-5 of the data scale
+    // (measured) -- but they no longer REACH THE DRIVER: a face answer whose certificate fails on a
+    // sign is never taken (the driver's acceptance rule), the tier's own answer stands, and the
+    // export sweep finds nothing to clamp. What is asserted now, and is true and non-vacuous about
+    // these face prices: (a) the producer fires on the band and every such face is REFUSED
+    // (qp_inexact_refused_sign > 0), (b) no adopted face answer carries a negative price, and (c)
+    // the export invariant above holds. The sweep's own semantics stay pinned on hand-built vectors
+    // (SqpSolverSignSweep.*) and end to end through the best-iterate path
+    // (TheBestIteratesFacePricesAreSignRepaired). If the sweep fires here, its magnitude bound
+    // above still applies.
+    EXPECT_GT(refused_sign_over_the_band, 0)
+        << "no wrong-signed face answer was produced anywhere in the band under kIpqp, so the "
+           "third producer was not exercised; see this test's banner for the band";
+    RecordProperty("swept_over_the_band", static_cast<int>(swept_over_the_band));
 }

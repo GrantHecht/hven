@@ -42,6 +42,7 @@
 #include <hven/detail/sqp/globalization/soc.h>
 #include <hven/detail/sqp/globalization/trust_region.h>
 #include <hven/detail/sqp/nlp_eval.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/sqp/quasi_newton/qn_lift_bridge.h>
 #include <hven/detail/sqp/quasi_newton/qn_models.h>
 #include <hven/detail/sqp/sqp_major_row.h>
@@ -129,6 +130,11 @@ struct SqpKkt {
     double feasibility = 0.0;
     /// @brief inf-norm complementarity residual.
     double complementarity = 0.0;
+    /// @brief qp-cert-contract review, R3: the worst wrong-signed inequality price in the
+    ///        stationarity measure's units, max_j max(0, -lambda_i(j)) max(1, ||grad cI_j||inf);
+    ///        0 when every lambda_i >= 0. The convergence test and the acceptable tier read it
+    ///        (dual_sign_within). Bound prices are model-implied and signed inside `stationarity`.
+    double dual_sign = 0.0;
     /// @brief grad f + Je^T lambda_e + Ji^T lambda_i (bound term NOT subtracted).
     Vec grad_lag;
     /// @brief Model-implied bound multipliers: grad_lag at an active bound, else 0.
@@ -669,6 +675,21 @@ bool project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x);
 ///         caller acts on.
 bool sqp_exit_is_labelable(SolveStatus status, StopReason reason);
 
+/// qp-cert-contract review, R3: the NLP termination's dual-sign conjunct is ALWAYS ON in every
+/// shipped build. HVEN_MEASURE_NO_NLP_DUAL_SIGN (a compile definition, set only on the measurement
+/// binary that reports the conjunct's own effect; never an option) turns it off.
+#ifdef HVEN_MEASURE_NO_NLP_DUAL_SIGN
+inline constexpr bool kNlpDualSignConjunct = false;
+#else
+inline constexpr bool kNlpDualSignConjunct = true;
+#endif
+
+/// @brief The dual-sign conjunct: @p kkt.dual_sign <= @p tol (NaN fails), or true when the
+///        measurement switch has it off.
+inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
+    return !kNlpDualSignConjunct || kkt.dual_sign <= tol;
+}
+
 /// @brief Does a returned point pass SqpOptions::termination's acceptable tier (RF-1)?
 /// @param kkt           The convergence test's own measurement at the point (engine space):
 ///                      its stationarity and complementarity are read.
@@ -840,6 +861,25 @@ void accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one);
 void accumulate_witness_counters(StationarityWitnessCounters &total,
                                  const StationarityWitnessCounters &one);
 
+/// @brief Folds one QP solve's terminal certificate counters (qp-cert-contract) into a solve's
+///        running total.
+/// @param total The running total (`SqpCounters::terminal_cert`), updated in place.
+/// @param one   The QP solve's counters; each TerminalCertCounters field sums the QpCounters field
+///              of the same name (generated from `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`, so a new
+///              field cannot be left unfolded). Called at the five walk fold sites and, through
+///              the QP-scale fold below, for every refine_on_face reading.
+void accumulate_terminal_cert_counters(TerminalCertCounters &total, const QpCounters &one);
+
+/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::terminal_cert` is
+///        already the sum over that sub-solve's readings.
+void accumulate_terminal_cert_counters(TerminalCertCounters &total,
+                                       const TerminalCertCounters &one);
+
+/// @brief The QP-scale fold: a refine_on_face call's terminal_cert_* readings added to the
+///        QpCounters of the answer it refined (`dst`), so they travel with that answer into
+///        SqpCounters whether the refinement was adopted or refused.
+void fold_terminal_cert_counters(QpCounters &dst, const QpCounters &one);
+
 /// @brief True iff this tier exit is a step the routing chain may use.
 /// @param res   The tier's result.
 /// @param opts  The QpOptions the tier ran under -- its tolerances.
@@ -967,13 +1007,12 @@ struct ElasticSeedSource {
 /// @param row_accuracy_cap, row_accuracy_eq_rows  THE ROW-ACCURACY CAP every walk rung is solved
 ///               under (QpSolveOverrides' two fields; the defaults are no cap). Not read by the
 ///               tier arm.
-ElasticLadderReport
-run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed,
-                   double window, const SqpOptions &opts, SqpCounters &out,
-                   std::optional<double> rho_0_override = std::nullopt, TraceSink *sink = nullptr,
-                   IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
-                   double row_accuracy_cap = std::numeric_limits<double>::infinity(),
-                   Index row_accuracy_eq_rows = -1);
+ElasticLadderReport run_elastic_ladder(
+    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
+    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override = std::nullopt,
+    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
+    double row_accuracy_cap = std::numeric_limits<double>::infinity(),
+    Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr);
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -1012,7 +1051,8 @@ QpSolution certified_feasibility_fallback(
     const IpqpInfeasibilityEvidence &evidence, const QpSolveOverrides &overrides,
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
-    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr);
+    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
+    const detail::DualSignUnits *dual_sign_units = nullptr);
 
 // --- Adaptive dual regularization -------------------------------------------
 //
@@ -2070,6 +2110,35 @@ class SqpSolverImpl {
     // the kInfeasible arm is kept only to keep the mapping total.
     static SolveStatus map_status(QpStatus qp_status);
 
+    /// qp-cert-contract: this driver's bounds for an inexact QP answer (qp_inexact_acceptance.h),
+    /// from its QP engine's options and its own tolerances.
+    detail::QpInexactBounds inexact_bounds() const noexcept {
+        detail::QpInexactBounds b = detail::qp_inexact_bounds(
+            opts_.qp, opts_.common.feasibility_tol, opts_.common.optimality_tol);
+        if (const detail::DualSignUnits *u = dual_sign_units()) {
+            b.caller_units = true;
+            b.units = *u;
+        }
+        return b;
+    }
+    /// qp-cert-contract scoped re-review: the caller's units for the dual-sign reading on a SCALED
+    /// solve (row layer or column layer on), read off the solve's seam and its current engine
+    /// evaluation; null on an unscaled solve, whose engine units ARE the caller's (that path is
+    /// untouched). The pointers live for the solve (solve_impl_body sets and clears the two
+    /// sources).
+    const detail::DualSignUnits *dual_sign_units() const noexcept {
+        if (dual_sign_seam_ == nullptr || dual_sign_ev_ == nullptr ||
+            (!dual_sign_seam_->scaling().active && column_units_ == nullptr)) {
+            return nullptr;
+        }
+        const detail::ProblemScaling &sc = dual_sign_seam_->scaling();
+        dual_sign_units_.ji = &dual_sign_ev_->Ji;
+        dual_sign_units_.ineq_rows = sc.active ? &sc.ineq_rows : nullptr;
+        dual_sign_units_.obj = sc.active ? sc.obj : 1.0;
+        dual_sign_units_.cols = column_units_;
+        return &dual_sign_units_;
+    }
+
     // The two halves of the shrink rule, kept as one pair so the floor test and
     // the shrink itself can never disagree about what the next radius is. A +inf
     // radius does NOT hit the floor -- its next value is trust_region_max.
@@ -2330,6 +2399,11 @@ class SqpSolverImpl {
     // restoration sub-solve is a different SqpSolver object and sees none of them.
     const Vec *column_units_ = nullptr;
     AssemblyEvalSeam *column_caller_seam_ = nullptr;
+    // qp-cert-contract scoped re-review: the solve's seam and its current engine evaluation (the
+    // SolveState's `ev`), the sources of dual_sign_units(); set for the length of solve_impl_body.
+    const AssemblyEvalSeam *dual_sign_seam_ = nullptr;
+    const NlpEval *dual_sign_ev_ = nullptr;
+    mutable detail::DualSignUnits dual_sign_units_;
     bool force_row_scaling_ = false;
     Index column_probe_evals_ = 0;
     // The column report (M7 W2 SCW): the rule's -- or the carried decision's --
