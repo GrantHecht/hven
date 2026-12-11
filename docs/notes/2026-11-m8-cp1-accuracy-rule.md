@@ -1,71 +1,118 @@
 # CP-1: the accuracy-matching and comparison rule
 
-Date: 2026-11-24. Status: DRAFT for owner review (a rule, not yet a declaration; nothing here has
-been measured). Rule id: `cp1-v2`. Branch `cp1`, from `origin/m8`.
+Date: 2026-12-11. Rule id: `cp1-v3`. Status: the governing rule for milestone M8's published
+comparison (CP-3) and its held-out read (CP-2). Nothing here has been measured. Branch `cp1-v3`,
+from `origin/m8`.
 
-`cp1-v2` replaces `cp1-v1` (commit `ace6fb0e8`, readable in git history; the dry-run artifact of
-hven-bench branch `cp3` was produced under it and says so). The changes are the owner rulings of
-2026-11-24 (settler ledger C528) applied to the decision memo of the same date. Every change is
-listed in section 8 so that no definition moves silently.
+`cp1-v3` replaces `cp1-v2` (commit `4c98c694c` on branch `cp1`, readable in git history; it applied
+the owner rulings of 2026-11-24, settler ledger C528). `cp1-v3` applies the owner decisions of
+2026-12-11 on the comparison readiness note (`docs/notes/2026-12-m8-comparison-readiness.md`, §4,
+decisions D1-D16) and adds the protocol that note drafted. Every change from `cp1-v2` is listed in
+section 14 so that no definition moves silently. Where `cp1-v2` is kept unchanged, this file restates
+it, so that one file governs.
 
 Authority and inputs of record:
 
-- M8 brief, `docs/notes/2026-11-m8-brief.md`: §0 `:17-20` (the rule is defined once in M8 and M8's
-  comparison set is chosen so that M9b's like-for-like set is a subset), §2 CP-1 `:430-434`,
-  CP-3 `:440-451`, §3 exit criterion 11 `:485`, HB-1 `:328-331`, HB-4 `:338-341`, Q2 `:502-512`.
-- Roadmap, `docs/notes/2026-08-26-roadmap-m6-m8-draft.md`: the published-comparison bullet
-  `:259-276` (IPOPT anchors the cross-machine ratio) and the 2026-08-31 amendment, `:363-370`
-  ("natural tolerance is the bar, matched accuracy is context"; the calibration grid's absent cell
-  is filled in M8; M9b's set is a subset of M8's), with M9b at `:375`.
+- M8 brief, `docs/notes/2026-11-m8-brief.md`: §2 CP-1, CP-2, CP-3; §3 exit criteria 10 and 11;
+  HB-1, HB-4, HB-5; Q2 and Q3.
+- Roadmap, `docs/notes/2026-08-26-roadmap-m6-m8-draft.md`: the published-comparison bullet and the
+  2026-08-31 amendment ("natural tolerance is the bar, matched accuracy is context"; scope "second
+  derivatives available"; M9b's set is a subset of M8's).
+- The comparison readiness note (above): the protocol draft (§2), the gap list (§3), the decisions
+  (§4) with the owner's answers recorded in its header.
 - Harness referee, hven-bench `docs/lanes.md` ("the referee: what `kkt_*` means"): the four `kkt_*`
   columns are one quantity, computed by hven's own `compute_declared_diagnostics_from_grad_lag` at
-  each lane's returned point, so a per-cell attained residual is comparable across the four lanes.
-- TU-1 declaration, hven `origin/m8`, `docs/notes/data/2026-11-m8-tu/DECLARATION-TU-1.md`: the
-  family table of section 6 (classes, section 5 below).
+  each lane's returned point, so a per-cell attained residual is comparable across lanes.
+- TU-1 declaration, `docs/notes/data/2026-11-m8-tu/DECLARATION-TU-1.md`: the family table (section 9
+  below).
 
 ## 1. What the rule is, in one paragraph
 
-Every solver runs at its own natural tolerance. A cell is **solved** under two readings, always
-printed together: the lane's own status (the headline) and a referee-checked reading that also
-requires the returned point to pass a declared residual gate. A standing is MET only if it holds
-under both readings. Cross-solver speed is serial wall time around the solve call, identical in every
-lane, with harness-counted evaluations beside it; native iteration counts are never ranked across
-solvers. The reference objective for the objective-gap context is the pool minimum over rows that
-pass the primal gate. Nothing is re-tuned, re-graded or re-defined after a HOLDOUT row is read.
+Every solver runs at its own natural tolerance, at its defaults. A cell is **solved** under two
+readings, always printed together: the lane's own status (the headline) and a referee-checked reading
+that also requires the returned point to pass one declared residual gate. Across solvers, and across
+hven's two engines, the metric is the **isolated run time of the solve call**, taken serially, one
+solve alone on the machine, plus solved counts. Iteration and factorization counts compare two
+configurations of the *same* engine and are never ranked across algorithm classes. Harness-counted
+evaluations are a supporting column. The published artifact shows relative performance (profiles,
+shifted-mean ratios, paired wins and losses, solved counts); it carries no pass/fail band. The
+reference objective for the objective-gap context is the pool minimum over rows that pass the primal
+gate. Nothing is re-tuned, re-graded or re-defined after a HOLDOUT row is read.
 
-## 2. Definitions
+## 2. The comparison set
 
-### 2.1 Success, two readings
+- **Sets** (owner decision D1). All three pinned sets, both splits:
+
+  | set | TRAIN | HOLDOUT | reference optimum | wall ceiling |
+  |---|---|---|---|---|
+  | `hs-27` v2 (+ HS071 bootstrap) | 22 | 6 | `f_star` per problem (R1) | 600 s |
+  | `cutest-nlp-35` v2 | 23 | 12 | pool minimum (R2) | 300 s |
+  | `cutest-small-dense v1` | 97 | 42 | pool minimum (R2) | 300 s (declared here; its pin declares none) |
+  | total | 142 | 60 | | |
+
+  Problem names and the split are those of the set pins and the seeded per-name hash split
+  (hven-bench `schema/split.py`); they are copied from the pins, never typed.
+- **Results are printed per set and per split, never only pooled**: 119 of the 202 problems have
+  n < 100, and a pooled figure would be a small-problem figure.
+- **Inclusion** is the pins' mechanical rules, already frozen. No problem is added or removed after
+  any comparison row is read. A problem is excluded only for a pre-declared, solver-independent
+  reason: it fails to decode, or fails the derivative check or the bridge oracle. Never because a
+  solver failed it, because it is slow, or because of its residual.
+- **Nonsmooth problems are kept and flagged** (D8). BIGBANK is nonsmooth by Gould-Orban-Toint /
+  GMS 2005 §7.2 and is in TRAIN; it stays, is flagged, and every count and profile table is printed
+  once more without it.
+- **Hessian provenance**: `exact` on every problem. The scope is "second derivatives available".
+- **M9b**: its like-for-like set must be a subset of this one.
+
+## 3. Solvers, versions and option policy
+
+- **Lanes.** `hven-ipm` and `hven-sqp` (hven's two engines, each at its shipped default, one lane
+  per engine, named in the store manifest before any row is read); `ipopt` (3.14.19); `snopt`
+  (7.7.7). Versions are stamped in every row.
+- **Competitors at defaults.** A lane sets only what the harness needs: output routing, the
+  iteration ceiling (raised so it cannot bind before the wall ceiling), the wall limit, and IPOPT's
+  `linear_solver = pardisomkl`. Each lane's resolved options are dumped and digested
+  (`options_digest`), and the artifact tabulates the tolerances it read from the dumps.
+- **IPOPT's linear solver** (D14). The local IPOPT build has MKL Pardiso only (no HSL, no MUMPS);
+  IPOPT's default MA27 and the usual MA57 are absent, and **no HSL licence is held, so there is no
+  MA57 arm.** This is a disclosed limitation, printed in the headline beside Mittelmann's footnote
+  that IPOPT "may" do better with other linear algebra. hven and IPOPT share the MKL Pardiso kernel,
+  so their pairing compares algorithms over one kernel.
+- **Knitro** (D3). No Knitro licence is held. Knitro is a **named gap** in the same-machine
+  comparison. The only Knitro figures in M8 are Mittelmann's, in the separately labelled indirect
+  table of section 11, which never enters a same-machine table.
+- **No tuned arm.** TU-2 adopted no default and TU-3 shipped no label, so hven's comparison lanes are
+  its shipped defaults at the freeze pin (section 12).
+- **Tolerance comparability: report, do not convert.** Each solver stops on its own test; reading B
+  (section 4.1) re-checks every claimed success with one referee. Nobody's tolerance is tightened or
+  loosened to "match".
+
+## 4. Definitions
+
+### 4.1 Success, two readings
 
 - **Reading A, own status (the headline).** `outcome == optimal` (hven-bench `schema/columns.py`
   `SUCCESS_OUTCOMES`), which buckets each lane's own success statuses (`kOptimal`/`kAcceptable` for
-  hven, `Solve_Succeeded`/`Solved_To_Acceptable_Level` for IPOPT, `Optimal` for SNOPT). `infeasible`,
-  `dnf_budget`, `dnf_wall` and `error` are failures. No tolerance re-grade; the summaries run with
-  `tol = None`.
-- **Reading B, referee (the mandatory row).** A row is solved under B iff it is solved under A and
-  the referee gate of section 2.2 passes at its returned point (primal gate and the stationarity gate).
-  The objective is not part of B: a different local solution is not a failure (the multi-basin flag
-  of section 2.4 counts those).
-- **A standing is MET only under both readings.** The artifact prints each standing once per
-  reading and the conjunction. A reading that cannot be evaluated (a solved row whose referee scales
-  are absent, section 2.2) is `UNOBSERVED`, the standing is then a NAMED GAP, never MET.
-- **Acceptable-level statuses.** The artifact additionally prints, per lane, the count of A-successes
-  whose verbatim `status` is an acceptable-level status.
+  hven, `Solve_Succeeded`/`Solved_To_Acceptable_Level` for IPOPT, `Optimal` for SNOPT).
+  `infeasible`, `dnf_budget`, `dnf_wall` and `error` are failures. No tolerance re-grade.
+- **Reading B, referee.** A row is solved under B iff it is solved under A and the referee gate of
+  section 4.2 passes at its returned point. The objective is not part of B: a different local
+  solution is not a failure (the multi-basin flag of section 4.4 counts those).
+- **Every count, profile and mean is printed under both readings.** A reading that cannot be
+  evaluated (a solved row whose referee scales are absent) is `UNOBSERVED`, never zero-filled.
+- **Acceptable-level statuses.** The artifact additionally prints, per lane, the count of
+  A-successes whose verbatim `status` is an acceptable-level status.
 - **Natural tolerance is read, not typed.** Each lane's tolerance options are tabulated from the
-  committed options dumps (`sets/options-dumps/`, whose sha256 is the row's `options_digest`); the
-  reader sees they are different quantities (SNOPT's are relative, hven's and the referee's absolute;
-  hven-bench `docs/lanes.md`).
+  committed options dumps; the reader sees they are different quantities (SNOPT's are relative,
+  hven's and the referee's absolute).
 
-### 2.2 The referee gate (replaces the `max(1, |f|)` scaling of `cp1-v1`)
+### 4.2 The referee gate
 
-Dividing a KKT residual by the objective value is not a convention (the objective carries an
-arbitrary constant), and `cp1-v1` adopted it after seeing TRAIN rows fail without it. `cp1-v2`
-drops it. With `eps_ref = 1e-6`, per row:
+With `eps_ref = 1e-6`, per row:
 
 - **x_scale** `= max(1, ||x||_inf)` at the returned point.
-- **mult_scale** `= max(100, (||lambda||_1 + ||z||_1) / (m + n)) / 100` over the row multipliers
-  and bound multipliers at the returned point: the multiplier-based scaling of the IPOPT paper's
-  stationarity test (`s_d`, with `s_max = 100`).
+- **mult_scale** `= max(100, (||lambda||_1 + ||z||_1) / (m + n)) / 100` over the row and bound
+  multipliers at the returned point (the IPOPT paper's `s_d`, `s_max = 100`).
 - **Primal gate:** `max(kkt_primal_eq, kkt_primal_ineq) <= eps_ref * x_scale`.
 - **Stationarity gate:** `kkt_stationarity <= eps_ref * mult_scale` and
   `kkt_complementarity <= eps_ref * mult_scale`.
@@ -73,127 +120,158 @@ drops it. With `eps_ref = 1e-6`, per row:
   passes the stationarity gate.
 
 `x_scale` and `mult_scale` are measured by the harness from the lane's own returned point (columns
-`ref_x_norm_inf` and `ref_mult_scale`, hven-bench schema event of 2026-11-24). A row without them
-(a row taken before the event, a row that returned no point) has no referee reading: `UNOBSERVED`,
-never zero-filled (CLAUDE.md §6).
+`ref_x_norm_inf`, `ref_mult_scale`, hven-bench schema event of 2026-11-24). A row without them has no
+referee reading: `UNOBSERVED`.
 
-### 2.3 Context columns
+### 4.3 Context columns
 
-- `kkt_max = max` of the four referee residuals, `UNOBSERVED-NULL` where null.
-- `feas_rel = max(kkt_primal_eq, kkt_primal_ineq) / x_scale`, `stat_rel = max(kkt_stationarity,
-  kkt_complementarity) / mult_scale`.
-- `gap = (f - f_ref) / max(1, |f_ref|)`, signed. Positive is worse than the reference. The objective
-  scale `max(1, |f_ref|)` is only a presentation scale for the gap; it gates nothing.
+- `kkt_max` = max of the four referee residuals, `UNOBSERVED-NULL` where null.
+- `feas_rel = max(kkt_primal_eq, kkt_primal_ineq) / x_scale`,
+  `stat_rel = max(kkt_stationarity, kkt_complementarity) / mult_scale`.
+- `gap = (f - f_ref) / max(1, |f_ref|)`, signed; positive is worse than the reference.
 - Context columns never move a cell between solved and unsolved and never enter a mean, profile or
   rate.
 
-### 2.4 The reference objective: pool minimum
+### 4.4 The reference objective: pool minimum
 
 Per problem, from the frozen store only. Every cell prints which tier supplied its reference.
 
-- **R1: the pinned published optimum.** If the set pin carries a numeric `f_star` for the problem
-  (hs-27 does), that value.
-- **R2: the pool minimum.** Otherwise the minimum objective over the problem's rows, across all
-  lanes in the store, that are (a) solved under reading A and (b) pass the primal gate of section
-  2.2. A flag `ref_stationarity_certified` says whether the supplying row also passes the stationarity
-  gate (ties on the minimum are broken in favour of a certified row).
-- **R3 is folded into R2** (owner ruling, memo Q3: R3 was used by 0 of 45 TRAIN problems and a minimum
-  needs feasibility, not stationarity). There is one tier.
-- **R4: none.** No row passes: the gap is `UNOBSERVED`; the cell still prints its residual context.
+- **R1: the pinned published optimum** (`f_star` in the set pin; hs-27 has one).
+- **R2: the pool minimum.** Otherwise the minimum objective over the problem's rows, across all lanes
+  in the store, that are solved under reading A and pass the primal gate. A flag
+  `ref_stationarity_certified` says whether the supplying row also passes the stationarity gate (ties
+  broken in favour of a certified row).
+- **R4: none.** No row passes: the gap is `UNOBSERVED`.
 
-Notes that are part of the definition:
+Part of the definition: the reference may be supplied by the lane it grades (it reads "how far from
+the best feasible answer anyone at this pin returned", not "the global optimum"); a pool relative
+spread above `1e-5` sets `multi_basin = 1` (counted, never re-graded); a pool row below an R1 `f_star`
+by more than `eps_ref` relative sets `ref_beaten = 1` and is listed; the reference is a function of the
+store's bytes only. Signed gap bins are split, never folded: `gap < -1e-6`, `|gap| <= 1e-6`,
+`1e-6 < gap <= 1e-3`, `gap > 1e-3`.
 
-- The reference may be supplied by the very lane it grades. The gap then reads "how far from the best
-  feasible answer anyone at this pin returned". It is not a claim that the reference is the global
-  optimum. A median or consensus reference is declined: two of the four voices are hven's.
-- **Multi-basin flag.** If the pool's relative spread (max - min over `max(1, |min|)`) exceeds `1e-5`,
-  `multi_basin = 1`: lanes returned different feasible objectives, so a positive gap may be a different
-  local solution. Counted, never re-graded.
-- **Beaten-reference flag.** A pool row below an R1 `f_star` by more than `eps_ref` relative sets
-  `ref_beaten = 1`; the reference stays R1 and the case is listed for the owner.
-- The reference is a function of the store's bytes and nothing else; a later pin's rows never change it.
-- Signed gap bins are split, never folded: `gap < -1e-6` (beat the reference), `|gap| <= 1e-6`,
-  `1e-6 < gap <= 1e-3`, `gap > 1e-3` (section 6, fix 8).
+### 4.5 Literature-convention sensitivity profile (D6)
 
-### 2.5 The calibration grid and its absent cell
+Alongside the headline profiles, one set of profiles drops the problems that fail Wächter-Biegler's
+eq. (38) test (objectives differ by more than `1e-1` relative among the lanes that succeeded),
+labelled "IPOPT-paper convention". It is context only. Section 7's "no exclusion" stays the headline
+rule.
 
-The accuracy-matching calibration grid is the fixed set of cells on which the four engines' answers
-are read at a natural tolerance and at a matched accuracy: four solvers (the SQP engine, the interior-point
-engine, SNOPT, one further external solver) by {cold, native-warm} by the F7 problem at two sizes
-(`nx = 1e4` and `nx = 1e5`), plus one nonconvex HS row. Each cell carries both readings (natural
-tolerance and matched accuracy) or is a documented absent cell. The absent cell is: an external solver
-on a problem outside the F7 family (no external solver had been run on an HS or other non-F7 problem
-when the grid was defined).
+### 4.6 The calibration grid's absent cell
 
-Status of that cell:
+Carried from `cp1-v2` §2.5 without change of substance: the absent cell (an external solver on a
+problem outside the F7 family) was filled at the M7 H4 external run and is completed by CP-2 and
+CP-3 on the HOLDOUT rows, with the matched-accuracy reading supplied by sections 4.2-4.4. A cell that
+cannot be filled is `UNOBSERVED` with its reason, never borrowed from F7. "Report, do not convert"
+holds.
 
-- It was **filled at the M7 H4 external run** (`runs/2026-09-m7-h4-external`): IPOPT and SNOPT ran on
-  all 45 HS and CUTEst-NLP TRAIN problems. What that run lacked was the matched-accuracy reading on
-  those rows. Non-F7 problems have no manufactured optimum, so the matched-accuracy reading is supplied
-  by sections 2.2-2.4 (referee gate, pool-minimum reference, gap), which need no manufactured optimum.
-- It is **completed by CP-2 and CP-3** on the HOLDOUT rows (all four lanes, the same problems), at which
-  point the filled grid is the comparison artifact's context table itself.
-- A cell that cannot be filled (lane unavailable, no returned point, referee scales absent) is recorded
-  `UNOBSERVED` with the reason, never zero-filled, interpolated or borrowed from F7.
-- The grid licenses reading the context columns of external lanes beside hven's on the referee's
-  definition of residual. It does not turn an external lane's own tolerance into hven's: "report, do
-  not convert".
-- Knitro is a **named gap**: at the HB-4 retrieval (2026-11-13, Mittelmann AMPL-NLP) the overlap with the
-  pinned sets is 0 problems, below the brief's Q2 floor of 10. No Knitro claim is made, and the roadmap's
-  Knitro claim exits as a named gap. Six table problems are exact CUTEst names excluded only by the
-  fixed-dimension rule; they could form an untuned validation set in a later milestone.
+## 5. Metrics: which metric answers which question (D16)
 
-### 2.6 The currency: serial solve-call wall time
+| question | metric | instrument |
+|---|---|---|
+| hven against IPOPT or SNOPT; hven's SQP engine against its IPM engine (different algorithms) | **isolated run time of the solve call** (`solve_wall_s`) plus solved counts | serial, one solve alone on the machine (section 6) |
+| two configurations of the *same* hven engine (default against an option; the frozen pin against an older pin, section 10) | counters: iterations, factorizations, evaluations, QP minors | deterministic columns at one thread; may co-run under CLAUDE.md §7 |
 
-(Owner ruling Q5, 2026-11-24; amends the roadmap's "counters primary" for the cross-solver standing only.
-Counters stay the asserted currency for hven's own regressions.)
+- **Timing is taken only where a comparison's goal needs run time.** Same-engine configuration
+  comparisons do not take timing.
+- **Run time.** `solve_wall_s`: wall time around the one call that solves, measured identically in
+  every lane. Process start, library initialisation, problem load and the referee are outside it.
+  Whole-process `wall_s` stays informational.
+- **Shifted geometric mean** `exp(mean(ln(max(1, t + shift)))) - shift`, headline shift `0.1 s`,
+  sensitivity rows at `1 s` and `10 s` (10 s is Mittelmann's convention) (D5). It is printed per lane
+  and as a ratio to each external lane, on the full set (failures charged the penalty) and on the
+  commonly solved subset of each pair.
+- **Penalty.** One uniform declared absolute penalty: a failed cell (under the reading being
+  printed) is charged **600 s**, on every problem and every lane. Never "the maximum budget over
+  configs".
+- **Performance profiles** (Dolan-Moré), **pairwise only**: one per (hven default lane, external
+  lane), never two hven lanes together, never "best of hven". Drawn on `solve_wall_s`.
+- **Timer floor** (D5). Problems where every lane solved in under 0.05 s go into a separate "fast"
+  bucket of the time profile (Wächter-Biegler). They stay in the counts and in the shifted means.
+- **Paired wins and losses**, per (hven lane, external lane): problems where the hven lane is faster,
+  slower or tied, and solved-by-only-one counts. A difference of two problems or fewer between the
+  win and loss counts is a tie and is never reported as a lead.
+- **Repetitions** (D4). Each *solved* cell's `solve_wall_s` is the **median of 3** serial solves.
+  Statuses and counters must agree byte for byte across the three; a disagreement is reported. If the
+  spread (max - min over the median) exceeds 10 %, the cell is re-run once more, alone, as a fresh
+  set of three (Dolan-Moré). Failed cells run once; their time never enters a mean or a profile.
+- **Supporting columns: evaluation counts** (D7). Harness-counted model calls for every lane (the
+  model-side counters `harness_eval_f`, `harness_eval_g`, `harness_eval_jac`, `harness_eval_hess`,
+  which see every call), never each solver's self-report: IPOPT's own count omits its scaling pass,
+  and SNOPT has one combined user call. `eval_hess` is printed separately so SNOPT's zero is visible
+  and not read as a win. Evaluation counts support the time comparison; they never replace it and are
+  never ranked.
+- **Native iteration counts** are printed per lane as each solver's own count and are never ranked
+  across solvers or across hven's engines. Factorizations and linear solves are exposed only by hven
+  and are hven diagnostics.
+- **Counts per lane, set, split and class:** solved under A, under B, under both; acceptable-level;
+  false-infeasibility (section 7); errors by name.
 
-- **Currency.** `solve_wall_s`: wall time around the solve call, measured identically in every lane (the
-  hven lanes, IPOPT, SNOPT), serial, one box, one solve alone on the machine (CLAUDE.md §7). Process
-  start, library initialisation and problem load are outside it. Whole-process `wall_s` stays in the rows
-  as an informational column and is never the currency.
-- **Companion.** Evaluation counts (`eval_f + eval_g + eval_jac + eval_hess`), shown beside every wall
-  figure. Native iterations are shown per lane as each solver's own count and are never ranked across
-  solvers.
-- **Shift.** `0.1 s`, declared before any row is read; `1 s` is the sensitivity row. Mean = shifted
-  geometric mean `exp(mean(ln(max(1, t + shift)))) - shift` on the solve-time column.
-- **Penalty.** One uniform declared absolute penalty: a failed cell (reading A for the headline, reading B
-  for the referee row) is charged **600 s** (the larger of the two set wall ceilings), on every problem and
-  every lane. It is not "the maximum budget over configs".
-- **Budgets.** The wall ceiling is the only binding budget. Iteration ceilings are not binding in the
-  comparison arms: hven-ipm 1000 per phase, hven-sqp 100 (label default: 300), IPOPT 3000 and SNOPT's
-  problem-shaped limits. In the comparison arms each is set so that it cannot bind before the wall ceiling,
-  and the artifact lists each lane's resolved ceiling beside its options digest; a cell that ends on an
-  iteration ceiling anyway is reported by name.
+## 6. Time limits, hardware and serialization
 
-## 3. What the rule forbids
+- **The wall ceiling is the only binding budget.** HS 600 s, CUTEst-NLP 300 s, small-dense 300 s
+  (D2). Iteration ceilings are raised so they cannot bind first; the artifact lists each lane's
+  resolved ceiling, and a cell that ends on an iteration ceiling anyway is reported by name.
+- **Extension leg** (D2). Every (problem, lane) cell that ends `dnf_wall` in the headline is re-run
+  alone once at 3,600 s and reported as a sensitivity table. It changes no headline figure.
+- **Fully serialized timing** (D15). One box, one solve at a time, alone on the machine
+  (`box-lane --exclusive`), `MKL_NUM_THREADS=1` and `OMP_NUM_THREADS=1` in every child. No co-run row
+  enters the comparison. A co-run may be used for a rehearsal's statuses only.
+- **System-state preflight**, recorded in the provenance block and fail-closed: CPU governor and
+  frequency-boost state, load average, no other solver process on the box (lock ancestry checked),
+  the same kernel and microcode across the campaign.
+- **Threading and linear algebra.** One thread per solve, every solver: hven with `threads = 1` on
+  MKL's sequential layer; IPOPT on MKL's threaded layer pinned to one thread; SNOPT single-threaded by
+  construction (LUSOL). The MKL layer asymmetry between hven and IPOPT is disclosed, and closed if the
+  four-lane build provides IPOPT a sequential-layer link. Single-threaded is a choice, and the
+  artifact says so (Mittelmann runs default threading on a 12-core machine).
+- The box (CPU, cores, kernel) is stamped in every row.
 
-- Re-grading any cell on the context columns; excluding a cell because its residual is loose; using the
-  gap to rank.
-- Shifting a lane's options to "match accuracy" (tightening IPOPT's `tol` toward hven's, or the reverse).
-- Mixing the referee's residual with a lane's self-reported one in one column.
-- Silently dropping a context value that is absent. Absent is printed.
-- Ranking native iteration counts across solvers; any "best of hven" entry in a profile or a table.
-- Re-tuning, re-labelling or re-defaulting on anything a HOLDOUT read shows.
+## 7. Failures, infeasibility, local optima, errors
 
-## 4. The band (owner ruling Q4)
+- Every non-success counts as a failure at the 600 s penalty under both readings.
+- **Infeasibility claims.** A lane's `infeasible` is a failure; no pinned problem is known to be
+  infeasible. hven's non-certified `kInfeasible` (`sqp_infeasibility_certified = 0`) is reported as
+  making no claim about the model. A **false-infeasibility count** is printed per lane.
+- **Unbounded**: none expected; a lane reporting one is listed by name.
+- **Local optima** are not failures under A or B; they are counted through `multi_basin` and the gap
+  bins, and shown in the section 4.5 sensitivity profile.
+- **Errors** (crash, NaN, harness error rows) are failures, listed by name, never dropped. A campaign
+  whose error rows exceed a declared fraction refuses to produce an artifact (fail closed).
+- **Success rows resolved before publishing.** Every row solved under A that fails the referee gate
+  (known cases: YORKNET and DALLASM on the external lanes, HS25 at a non-reference objective) is listed
+  with its residual and gap, and the external multiplier mapping or the row is resolved before the
+  comparison is signed.
 
-The leader for speed is IPOPT only. SNOPT runs without a Hessian and Knitro has zero overlap, so no speed
-claim is made against SNOPT (section 6, fix 6). hven's **default lane** (named in the store manifest
-before any row is read; one lane per engine) satisfies the band iff, under both readings (section 2.1):
+The rule forbids: re-grading any cell on the context columns; excluding a cell because its residual is
+loose; using the gap to rank; shifting a lane's options to "match accuracy"; mixing the referee's
+residual with a lane's self-reported one in one column; silently dropping an absent value; ranking
+native iteration counts across solvers; any "best of hven" entry; re-tuning, re-labelling or
+re-defaulting on anything a HOLDOUT read shows.
 
-1. **Coverage:** its solved count is at least IPOPT's (on the full set; on the commonly solved subset the
-   two counts are equal by construction, so the clause is carried by the full set), and
-2. **Speed:** its shifted-mean solve wall time (section 2.6) is at most `K = 2.0` times IPOPT's,
+## 8. What is reported about hven's own configurations
 
-on each of two sets: **(a) the full set** (failures penalised at the uniform penalty), and **(b) the commonly
-solved subset** (problems solved by both the hven lane and IPOPT under the reading, no penalty needed).
-No accuracy exclusions remove a problem from either set. Coverage is exact (`>=`); the +-2 tie of section 6
-fix 5 applies to the paired win/loss report only, never to a standing.
+- **Headline**: both hven default lanes (IPM; SQP with exact Hessian), each paired against IPOPT and
+  SNOPT. The artifact presents relative performance; it names no lane as hven's representative and
+  states no pass/fail band (D9).
+- **Secondary, labelled context**: `sqp-qn` (damped L-BFGS, no `eval_hess`) beside SNOPT, which also
+  runs without a Hessian. Not a "beat SNOPT" claim (the first-order mode is M9). The QP-mode labels
+  go in an appendix table with counts only.
+- **Engine complementarity** (the union of what the two engines solve) is printed as a count, with
+  the note that no engine switching ships. It never enters a profile.
+- **Classes** (section 9) are printed as a per-class solved-count table for every lane.
 
-## 5. Classes (owner ruling Q4; the TU-1 family table)
+### 8.1 Internal goals (not published)
 
-Classes are the label clusters of the TU-1 declaration, section 6 (CUTE classification code plus size,
+The "within 2x of IPOPT" speed band (coverage at least IPOPT's and a shifted-mean run time at most
+2.0 times IPOPT's, on the full and commonly solved sets, under both readings) and the class-outlier
+test of section 9 are **internal goals only** (D9). The generator may compute them into a separate
+internal file for the owner; they are not part of the published artifact and nothing in the published
+artifact is framed around them.
+
+## 9. Classes
+
+Classes are the label clusters of the TU-1 declaration (CUTE classification code plus size,
 predicates in hven-bench `tu/clusters.py`), applied to every problem of the comparison set:
 
 | class | predicate |
@@ -204,72 +282,188 @@ predicates in hven-bench `tu/clusters.py`), applied to every problem of the comp
 | K4 large | `n >= 500` |
 | K5 sum-of-squares objective | `O = S` |
 
-A problem may belong to several classes; a problem in none belongs to the class `other`. The table is fixed
-here from the TU-1 declaration and is not re-cut after rows are seen. **Outlier failure:** the hven default
-lane's solved count in a class is below every external lane's by **two or more problems** (the classes are
-small, so a one-problem difference is noise). The robustness standing is MET iff its overall solved count is
-at least IPOPT's and no class is an outlier failure, under both readings.
+A problem may belong to several classes; one in none belongs to `other`. The table is fixed here and is
+not re-cut after rows are seen. The internal class-outlier test (section 8.1): the hven lane's solved
+count in a class is below every external lane's by two or more problems.
 
-## 6. Fairness fixes (adopted from the decision memo, 2026-11-24)
+## 10. The HOLDOUT, read exactly once
 
-1. **One uniform declared penalty**: 600 s absolute (section 2.6). Never the largest budget among lanes.
-2. **The wall ceiling is the only binding budget** (section 2.6).
-3. **Success rows resolved before publishing.** Every row that is solved under reading A and fails the
-   referee gate (the YORKNET and DALLASM external rows in the dry run; HS25 at a non-reference objective) is
-   listed in the artifact with its residual and gap, and the external multiplier mapping or the row is
-   resolved before the comparison is signed.
-4. **Held-out instances.** HOLDOUT-only numbers are printed beside the full-set numbers, labelled "held-out
-   instances", with this disclosure: the hash split puts sibling problems on both sides of the split
-   (STEENBRF against STEENBR*, TAXR* against TAX*, ACOP* variants, ZAMB2-n, READING7, DALLASL, NET2), and
-   the HS models are copied from hven's own test battery, so the HS held-out problems are ones hven was
-   developed against. Held-out instances are not independent instances.
-5. **Paired wins and losses, with a tie.** Per pair (hven lane, external lane) the artifact reports problems
-   where the hven lane's solve time is lower by more than the tie, higher by more than the tie, or tied; and
-   solved-only-by-one counts. A difference of two problems or fewer in a count is a tie and is never reported
-   as a lead.
-6. **Handicaps in the headline.** SNOPT gets no Hessian and no linear/nonlinear split (hven-bench
-   `docs/lanes.md` calls every SNOPT reading a lower bound): no speed claim is made against SNOPT. IPOPT runs
-   on the one linear solver its local build has. Both are printed in the headline of the artifact.
-7. **Pairwise profiles; no best-of-hven.** A profile compares exactly two configs. The artifact writes one
-   per (hven lane, external lane) pair and none with two hven lanes in it.
-8. **Signed gap bins** (section 2.4).
-9. **Generator gates are hard in FINAL mode.** A dirty harness, `allow_mixed_pins`, and a CP-2 declaration
-   that is not committed at its stated sha (checked with `git cat-file`, not a text match) each refuse.
-10. **Knitro is a named gap** (section 2.5).
+- **Gate.** A filled CP-2 declaration (template:
+  `docs/notes/2026-11-m8-cp2-holdout-declaration.TEMPLATE.md`), committed, and approved by the owner
+  for that declaration only (G-HOLDOUT, brief Q3). It names the freeze commit, the older-pin commit,
+  the harness commit and the cell list (by sha256 of the list copied from the split pin). The harness
+  admits a HOLDOUT cell only through that committed declaration, once (hven-bench's approved-run
+  path); without one, every runner refuses.
+- **Size** (D1): 60 problems (6 HS + 12 CUTEst-NLP + 42 small-dense).
+- **Order** (D10). TRAIN campaign first, HOLDOUT campaign second, at one pin, box, set of binaries,
+  ceilings and protocol. The TRAIN rows are taken, checked by the generator in dry-run mode (referee
+  resolution, error rows, build sha) and committed before the HOLDOUT campaign starts, so an
+  infrastructure failure in the TRAIN half cannot burn the HOLDOUT. The template's "one campaign" is
+  one campaign for the HOLDOUT cells.
+- **The pre-registered reading is "the M8 solver changes generalize"** (D11). TU-2 adopted nothing, so
+  no tuned default exists; the defaults moved after TU-1 for other reasons, each chosen on TRAIN. The
+  reading compares each hven engine at the freeze pin against the same engine at the TU-1
+  declaration's pin (`0ee37c2c`), with the brief's two conditions unchanged: on HOLDOUT, the frozen
+  pin (1) loses no cell the older pin solves, and (2) does not worsen the HOLDOUT shifted geometric
+  mean of the declared primary counter by more than 10 %. It is a same-engine comparison, so its
+  metric is a counter (section 5), not time.
+- **Consequence.** If the verdict is "does not generalize": the frozen defaults ship, the verdict is
+  printed in the comparison artifact, no generalization claim is made, and nothing is re-tuned. If it
+  is "generalizes", the artifact says so, one verdict per hven engine, for the whole configuration.
+- **Disclosure.** HOLDOUT-only numbers are printed beside the full-set numbers, labelled "held-out
+  instances", with this disclosure: the hash split puts sibling problems on both sides (STEENBRF
+  against STEENBR*, TAXR* against TAX*, ACOP* variants, ZAMB2-n, READING7, DALLASL, NET2, and the
+  small-dense set's siblings as its pin lists them); the HS models are copied from hven's own test
+  battery; M7 and M8 targeted TRAIN cells by name while the competitors run at defaults. Held-out
+  instances are not independent instances.
+- **Spent afterwards.** M9b needs a fresh holdout from a new set version.
 
-## 7. The holdout consequence (owner ruling Q6)
+## 11. The indirect comparison against Mittelmann's AMPL-NLP table
 
-If the CP-2 read says a tuned default does not generalize (the pre-registered reading of the CP-2
-declaration): the **tuned defaults ship anyway, the verdict is printed in the comparison artifact, no
-generalization claim is made, and nothing is re-tuned.** If it says generalizes, the artifact says so
-under the declaration's scope (whole configuration, one verdict per hven lane).
+A separate, clearly labelled leg, approved by the owner on 2026-12-11 (D3). It places hven relative
+to the solvers of Mittelmann's published table, Knitro among them, **indirectly**: through the
+solvers that are both in his table and run locally.
 
-## 8. Changes from `cp1-v1`
+- **Instances: exactly his 47**, as listed in his table of 7 Nov 2026 (transcribed and two-pass
+  verified in hven-bench `published/2026-11-13-mittelmann-nlp/`). Each `.nl` file is generated from
+  his published AMPL source (`plato.asu.edu/ftp/ampl-nlp-source/`) with the AMPL executable under the
+  owner's Community Edition licence. The sha256 of every source and every generated `.nl` is
+  committed, with the AMPL version and the exact command. Approximating his instances by CUTEst names
+  or by hand-restating models is rejected: it would not be the same instance, and the anchor could not
+  calibrate it.
+- **Lanes**: `hven-ipm`, `hven-sqp`, IPOPT and SNOPT, at the freeze pin, built and run exactly as in
+  the same-machine comparison (sections 3, 5, 6), with one difference: the wall ceiling is **7,200 s**,
+  his time limit, so that a failure in his table and a failure in ours mean the same thing.
+- **Anchors**: IPOPT and SNOPT appear in both tables. For each anchor `a` and each column `s` of his
+  table, the indirect ratio is
 
-| item | v1 | v2 |
+  `(our hven lane / our a) x (his a / his s)`,
+
+  computed on shifted geometric means in his convention (shift 10 s, failures charged the 7,200 s
+  limit; his page does not state how he charges failures, which is disclosed). Per-problem ratios are
+  printed only where both of the anchor's times are at least 1 s (his cells are whole seconds). The
+  IPOPT-anchored and the SNOPT-anchored placements are printed side by side; their disagreement is the
+  stated uncertainty of the indirect placement, never averaged away.
+- **Tables**: (M1) his table, transcribed verbatim with his codes (`t`, `m`, `i`, and `f`, which his
+  page does not define); (M2) our four lanes on the same 47 instances: statuses, run times, solved
+  counts under A, reading B where the referee can evaluate the model; (M3) the anchor table: his and
+  our anchor times per problem and the per-anchor ratio; (M4) the indirect placement of each hven lane
+  against each of his columns, per anchor.
+- **Never merged.** No M-table figure enters a same-machine table, profile, count or verdict, and no
+  same-machine figure is printed in an M-table. The leg's heading says "indirect comparison" and every
+  M-table repeats it.
+- **Caveats printed with the leg**: different hardware (his AMD Ryzen 9 5900X, 12 cores; ours as
+  stamped) and threading (his solvers at default threading; ours at one thread); different versions
+  (his IPOPT 3.14.5 and SNOPT 7.7 against our 3.14.19 and 7.7.7); IPOPT's linear solver (his not
+  stated; ours MKL Pardiso, D14); his tolerances and solved criterion are not stated; his `f` code is
+  not defined; his solved row disagrees with his numeric cells for three solvers (transcribed as
+  printed). The anchors absorb machine speed only as far as the anchor solver's speed scales like the
+  others' between the two machines, which is an assumption and is said to be one.
+- **Not held out, not tuned on.** The 47 instances are outside the pinned sets; no hven development
+  may read their results. Before the freeze, only a harness smoke on a declared subset (statuses
+  only, logged) is allowed. The leg's rows are taken once, at the freeze pin, after the TRAIN campaign.
+- **Prerequisites** (none exists today): the `.nl` files (owner, AMPL licence); an `.nl` problem source
+  for the lanes (the AMPL Solver Library, installed externally, never vendored; its licence read when
+  it is adopted); the leg's table generator in hven-bench.
+
+## 12. The solver freeze (TU-4) and what invalidates rows (D12)
+
+**What is in M8 before the freeze, and what moved to M9** (owner decision 2026-12-11):
+
+| pending change | decision | what it moves |
 |---|---|---|
-| success | own status only; acceptable disclosed | two readings; MET only under both |
-| residual scaling | `max(1, abs(f))` | feasibility vs `max(1, ||x||)`; multiplier-scaled stationarity |
-| reference tiers | R1, R2 (certified pool), R3 (feasible pool), R4 | R1, R2 (primal-gate pool, stationarity flag), R4; R3 folded |
-| calibration grid | guessed as lane by problem family | the four-solver grid, restated; absent cell filled at H4, completed by CP-2/CP-3 |
-| speed currency | native iterations | serial solve-call wall time, evaluations companion |
-| penalty | max budget over lanes | uniform declared 600 s |
-| band, classes | undeclared; classes = problem set | 2.0x IPOPT + coverage, full and commonly solved; TU-1 family table |
-| gap bins | signed gaps folded into `<= 1e-6` | split |
-| profiles | all lanes in one profile | pairwise only |
+| QP default flip: `QpOptions::converged_refinement` + `strict_row_certificate` ON | **IN M8, before the freeze** | the SQP walk's trajectory on every SQP label |
+| Working-set independence test, dense and sparse | **IN M8, before the freeze** | walk trajectory, dependent-pin admissions |
+| QP feasibility phase (phase 1 / anti-degeneracy) | **moved to M9** | walk trajectory |
+| SQP QP-linear-algebra cost work (border-path redesign or interim padding rule; adaptive retained-analysis capacity) | **moved to M9** | walk trajectory and wall |
 
-## 9. Inheritance by M9b
+**Freeze rule.** The TU-4 freeze is declared only when all of these hold:
 
-M9b inherits `cp1-v2` by reference: same two readings, same referee gate, same pool-minimum reference (the
-M8 frozen reference, never recomputed from M9b's rows), same currency and penalty. M9b adds columns, never
-redefines one; changing a definition above, `eps_ref`, the shift or the penalty is a declared event with a
-new rule id (`cp1-v3`), and M8's artifact stays readable under `cp1-v2`. M9b needs its own fresh holdout
-(brief Q3).
+1. the two IN-M8 items above have landed on `m8`, each as a declared event with its own evidence, or
+   the owner has ruled one out of M8 in writing; no other trajectory-changing SQP, QP or IPM work is
+   on the M8 list;
+2. the census and replay are green at the pin, and CI is green on all three platform lanes;
+3. a four-lane TRAIN rehearsal has passed at a head no older than the last landed trajectory change;
+4. the referee routine has not changed since that rehearsal.
 
-## 10. What the artifact generator does with it
+The freeze declaration fixes the hven commit, the defaults, the labels (none), each lane's options,
+the harness commit and the set pins. After the freeze, nothing lands on the comparison pin: fixes go to
+`m8` and are not compared. The HOLDOUT is read only after the final TRAIN campaign at that pin is
+committed. Any change landed after the HOLDOUT read cannot be held out again in M8.
 
-hven-bench's CP-3 generator (branch `cp3`) implements the above: it prints the headline with the handicap
-disclosures, both readings, the shifted wall means at 0.1 s and 1 s, the paired tables, the pairwise
-profiles, the class table and outlier test, the held-out section, the context table with split gap bins, and a
-header with `cp1-v2`, `eps_ref`, the shift, the penalty, the multi-basin threshold and the tier counts. Its
-self-tests pin each branch with hand-computed fixtures.
+**Invalidation table.** A change of the left column after rows are taken invalidates the rows on the
+right; they are re-taken at the new pin, or the comparison stays at the old pin.
+
+| change | rows it invalidates |
+|---|---|
+| QP default flip (IN M8) | every `hven-sqp` row, all labels; the census baseline; any `hven-sqp` rehearsal row |
+| Working-set independence test (IN M8) | every `hven-sqp` row |
+| QP feasibility phase (M9) | none in M8; if it lands on the comparison pin anyway, every `hven-sqp` row |
+| SQP QP-linear-algebra cost work (M9) | none in M8; if it lands on the comparison pin anyway, every `hven-sqp` row, or `hven-sqp` run-time columns only if declared numerics-neutral with proof |
+| a warm-start default change driven by the sequenced-workload rows | chain rows; `hven-ipm` rows only if the cold path changes |
+| any change to hven's referee routine (`compute_declared_diagnostics_from_grad_lag`) | reading B on every row of all four lanes |
+| a shared linear-algebra change in hven | run-time columns of both hven lanes; statuses and counters too unless proven neutral |
+| IPOPT, SNOPT, CUTEst or SIFDecode version change | every row of the affected lane(s) |
+| harness lane-source change touching what a lane passes to its solver | every row of that lane |
+| box, kernel, microcode or BIOS power-setting change | every run-time column (statuses and counters stand) |
+
+Inferred, not verified: the IPM lane does not use the QP walk, so the walk changes leave `hven-ipm`
+statuses and counters alone.
+
+## 13. Provenance and publication
+
+- Every CSV carries the provenance block: toolchain, host, CPU, kernel, date, hven sha, harness sha,
+  lane binary sha256, IPOPT/SNOPT/CUTEst/SIFDecode versions, set pins and digests, options digests,
+  the protocol (serial, repetitions, preflight), and the rule id `cp1-v3` with its parameters.
+- **FINAL-mode refusals** in the generator: a dirty harness, mixed pins, untracked inputs, and a CP-2
+  declaration not committed at its stated sha (checked with `git cat-file`, not a text match).
+- **One store manifest** names every input CSV by sha256. The artifact is regenerable from the
+  committed rows.
+- The artifact directory is committed to hven-bench; a copy of the artifact and its store manifest goes
+  into `docs/notes/data/` in hven. SNOPT figures are quoted only from committed harness rows.
+- **Sequenced workloads** (HB-5) are a separate section from the cold comparison: rows taken once at
+  the freeze pin, TRAIN only, not in the HOLDOUT read. If they run long, the cold comparison ships
+  alone with the sequenced claim as a named gap.
+
+## 14. Changes from `cp1-v2`
+
+| item | `cp1-v2` | `cp1-v3` |
+|---|---|---|
+| status | DRAFT | the governing rule |
+| sets | HS and CUTEst-NLP; HOLDOUT 18 | all three pinned sets incl. `cutest-small-dense v1`; HOLDOUT 60 (D1) |
+| small-dense ceiling | — | 300 s (D2) |
+| extension leg | — | `dnf_wall` cells re-run alone at 3,600 s, sensitivity only (D2) |
+| band | published standing (2.0x IPOPT + coverage) | internal goal only; artifact shows relative performance (D9) |
+| class robustness standing | published standing | per-class counts published; outlier test internal (D9) |
+| metric split | wall currency for cross-solver standing | run time across algorithms and solvers; counters for same-engine configurations; no timing where not needed (D16) |
+| timing protocol | serial | fully serialized, preflight, median of 3 on solved cells, 10 % re-run rule (D4, D15) |
+| shifts | 0.1 s, 1 s | 0.1 s, 1 s, 10 s; 0.05 s timer-floor bucket (D5) |
+| eq. (38) | — | labelled sensitivity profile (D6) |
+| evaluations | lanes' own sums | harness-counted per lane, `eval_hess` separate, supporting only (D7) |
+| BIGBANK | — | kept, flagged, tables also printed without it (D8) |
+| HOLDOUT order | one campaign | TRAIN campaign committed first, then HOLDOUT, one pin (D10) |
+| HOLDOUT reading | tuned defaults generalize | the M8 solver changes generalize (older-pin arm), conditions unchanged (D11) |
+| Knitro | named gap | named gap in the same-machine comparison; Mittelmann indirect leg added (D3) |
+| IPOPT linear solver | disclosed | disclosed; no MA57 arm, no HSL licence (D14) |
+| freeze | — | freeze rule and invalidation table (D12) |
+
+`cp1-v2` §2-§6 definitions not listed above are unchanged in substance.
+
+## 15. Inheritance by M9b
+
+M9b inherits `cp1-v3` by reference: the same two readings, referee gate, pool-minimum reference (the
+M8 frozen reference, never recomputed from M9b's rows), metric split and penalty. M9b adds columns,
+never redefines one; changing a definition above, `eps_ref`, a shift or the penalty is a declared event
+with a new rule id (`cp1-v4`), and M8's artifact stays readable under `cp1-v3`. M9b needs its own fresh
+holdout.
+
+## 16. What the artifact generator does with it
+
+hven-bench's CP-3 generator implements the above: the headline with the handicap and limitation
+disclosures, both readings, the shifted means at 0.1, 1 and 10 s, the timer-floor bucket, the paired
+tables, the pairwise profiles, the eq. (38) sensitivity profile, the per-class counts, the BIGBANK
+with/without tables, the false-infeasibility counts, the harness-counted evaluation columns, the
+held-out section with the generalization reading, the context table with split gap bins, the
+extension-leg table, and a header with `cp1-v3` and its parameters. The internal goals of section 8.1
+go to a separate internal file. The Mittelmann leg's tables are produced by a separate generator and
+never by the same-machine one. Its self-tests pin each branch with hand-computed fixtures.

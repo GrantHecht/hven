@@ -1,6 +1,9 @@
 # M8 comparison readiness: inventory, protocol draft, gaps, decisions
 
-Date: 2026-12-11. Status: DRAFT for owner ruling. Read-only analysis: nothing was built, run,
+Date: 2026-12-11. Status: RULED (owner decisions of 2026-12-11, recorded below and against each
+decision in §4); the governing rule is now `cp1-v3`, `docs/notes/2026-11-m8-cp1-accuracy-rule.md`.
+The body below is kept as the record of the analysis; recommendations the owner overrode are marked
+**SUPERSEDED** where they stand, not deleted. Originally: DRAFT for owner ruling. Read-only analysis: nothing was built, run,
 or decoded for this note, and no box lane was used. Base: hven `origin/m8` = `4e4100ac7`;
 hven-bench `origin/main` = `c7f8334` plus the unmerged branch `origin/cp3` (`ec61f70`).
 
@@ -11,6 +14,27 @@ brief calls them CP-3 (the comparison artifact) and CP-2 (the one-time holdout r
 Rules followed while writing this note: no HOLDOUT result was opened. The HOLDOUT problem
 *names* appear below only where hven-bench `docs/sets.md` already lists them. No SNOPT source was
 read; SNOPT facts come from the SIAM Review paper and hven-bench `docs/lanes.md`.
+
+**Owner decisions of 2026-12-11** (they override this note's recommendations where different):
+
+- D1 yes: `cutest-small-dense v1` (97 TRAIN / 42 HOLDOUT) is in the comparison and the HOLDOUT read.
+- D3: no Knitro licence; Knitro is a named gap in the same-machine comparison. **Approved in addition:**
+  an indirect comparison against Mittelmann's AMPL-NLP table as a separate, clearly labelled table
+  (hven's two engines plus local IPOPT and SNOPT on his exact 47 instances on our machine, IPOPT and
+  SNOPT as anchors), never merged into same-machine standings, with caveats stated. Its `.nl` files are
+  generated from his AMPL sources with AMPL Community Edition when the owner renews the licence.
+  Approximating his instances from CUTEst names stays rejected. (`cp1-v3` §11.)
+- D9: the "within 2x of IPOPT" band is an internal goal only; the publication shows relative
+  performance, with no framing around a band or a lane "carrying" it. (`cp1-v3` §8.1.)
+- D11: option (a), the reading relabelled "the M8 solver changes generalize" (older-pin arm against
+  the frozen pin), conditions unchanged.
+- D12: in M8 before the freeze: the QP default flip; the working-set independence test (dense and
+  sparse). Moved to M9: the QP feasibility phase; the SQP QP-linear-algebra cost work. (`cp1-v3` §12.)
+- D14: no HSL licence; IPOPT stays on MKL Pardiso; no MA57 arm (a disclosed limitation).
+- D15: fully serialized timing for M8. D16: isolated run time is the cross-algorithm and
+  cross-solver metric; iteration and factorization counters compare two configurations of the same
+  engine; no timing where run time is not needed for a comparison's goal.
+- D2, D4-D8, D10, D13: this note's recommendations stand.
 
 ---
 
@@ -37,6 +61,7 @@ read; SNOPT facts come from the SIAM Review paper and hven-bench `docs/lanes.md`
    same note (§11 item 4) measures the SQP default at 28.7 s on ACOPP118 against IPOPT's 0.05 s,
    and says the gap is the minor-iteration count, not the linear algebra. The 2x-of-IPOPT speed
    band of `cp1-v2` §4 is therefore out of reach for the SQP lane at any freeze that comes soon.
+   (**SUPERSEDED in framing** by D9: the band is an internal goal, not a published standing.)
 3. **Knitro cannot be compared as things stand.** The Mittelmann AMPL-NLP table (retrieved
    2026-11-13, hven-bench `published/2026-11-13-mittelmann-nlp/`) overlaps our pinned sets in
    **zero** problems. Six of its names are exact CUTEst names, but our fixed-dimension rule
@@ -44,7 +69,8 @@ read; SNOPT facts come from the SIAM Review paper and hven-bench `docs/lanes.md`
    120 `.mod` files and zero `.nl` (`docs/design-external-sets.md` §6). `cp1-v2` §2.5 already
    records Knitro as a named gap. The one route that turns it into a measurement is a locally
    licensed Knitro lane. The 2026-12-03 ruling lets bench tooling interface with any comparator,
-   so this is the owner's call (D3).
+   so this is the owner's call (D3). (**Ruled:** no licence; named gap, plus the indirect
+   Mittelmann leg on his own 47 instances, `cp1-v3` §11.)
 4. **The comparison set is small, and the external lanes have only run on part of it.** IPOPT
    and SNOPT have run only on the 45 TRAIN problems of HS and CUTEst-NLP (M7 run H4, September,
    hven pin `3904a477`). The 139-problem small-dense CUTEst set (97 TRAIN / 42 HOLDOUT) is in
@@ -374,6 +400,7 @@ same-algorithm comparison and may be taken under co-run.
 
 ### 2.9 What is reported about hven's own configurations
 
+- **SUPERSEDED by D9** (the band is internal; the artifact names no carrying lane; `cp1-v3` §8).
 - **Headline**: hven's two default lanes (IPM; SQP with exact Hessian), each paired against IPOPT
   and SNOPT. The band of `cp1-v2` §4 (coverage at least IPOPT's, and a shifted-mean solve time at
   most 2x IPOPT's, on the full set and on the commonly solved subset) is assessed for **the one
@@ -498,7 +525,7 @@ Disclosures in the headline: single-threaded is a choice. Mittelmann runs defaul
 share the MKL Pardiso kernel, which makes their pairing a comparison of algorithms over one
 kernel. SNOPT's LUSOL and Knitro's choice are each solver's own.
 
-**Open fairness point (D14).** IPOPT on `pardisomkl` is not IPOPT as most users run it (MA27/MA57
+**Open fairness point (D14). Ruled: no HSL licence, no MA57 arm; a disclosed limitation.** IPOPT on `pardisomkl` is not IPOPT as most users run it (MA27/MA57
 from HSL). If an HSL licence can be obtained (the 2026-12-03 ruling allows any comparator in bench
 tooling), add an IPOPT+MA57 arm. Keep the `pardisomkl` arm as the headline pairing, because it
 isolates the algorithm, and show the MA57 arm beside it so no reader can say IPOPT was hobbled.
@@ -624,7 +651,7 @@ protocol. Calibration costs about what it saves. Co-run timing pays off for repe
    alone). It finds walling cells early and lets phase 3 be scheduled overnight, even when the
    timing itself is serial.
 
-**Recommendation (D15).** Take M8's published times **fully serialized** (option (i): about
+**Recommendation (D15; ruled: option (i)).** Take M8's published times **fully serialized** (option (i): about
 5-5.5 h exclusive, schedulable as two overnight windows, TRAIN then HOLDOUT). That needs no rule
 change. Run the calibration experiment (1.5 h) beside it as evidence. Bring the amendment to the
 owner separately, so the M8 artifact never rests on a rule adopted to produce it.
@@ -653,11 +680,12 @@ Box time is estimated, not measured.
 | G13 | **Final TRAIN campaign** at the freeze pin: 4 lanes × 142 problems × 3 repetitions, serial, plus the extension leg | S effort; box ~3 h exclusive under option (i) of §2.15, plus the optional extension leg (estimate) | G10, G11 | |
 | G14 | **CP-2 declaration filled and approved**, then the HOLDOUT campaign (4 lanes + the pre-change arm on both hven lanes; 18 or 60 problems) | S effort; box ~2-2.5 h exclusive under option (i) (estimate; TAXR213322 with m = 570,781 dominates); the pre-change arm's counter reading may co-run (same-engine comparison) | G7, G13, owner | read once |
 | G15 | **CP-3 FINAL artifact**, review, publication; hven `docs/notes/data/` copy | S-M | G14 | an independent review of the artifact against `cp1-v2` before it is called published |
-| G16 | **Knitro as a local lane** (only if D3 = yes): licence, TNLP-like callback adapter on the IPOPT pattern, options dump, referee wiring, `notices/` entry. Then Knitro joins the four lanes at the freeze, and the published-table anchor becomes context | M-L | owner (licence) | replaces "Knitro: named gap" with a measurement |
+| G16 | **NOT PURSUED (D3: no licence).** **Knitro as a local lane** (only if D3 = yes): licence, TNLP-like callback adapter on the IPOPT pattern, options dump, referee wiring, `notices/` entry. Then Knitro joins the four lanes at the freeze, and the published-table anchor becomes context | M-L | owner (licence) | replaces "Knitro: named gap" with a measurement |
 | G18 | **Calibration experiment** (§2.15 b): a declaration with the seeded sample and the acceptance thresholds, a co-run driver that mixes co-runners from the sample and interleaves arms, and a drift reader. Only after D15 | M (box ~1.5 h exclusive) | G2, G3, G5 | evidence for the proposed §7 amendment; not on M8's critical path under option (i) |
 | G19 | **Status-sweep tiering change** (§2.15 a, phase 1): let external lanes co-run with the full budget honored and a solo re-run on `dnf_wall`; today they are always solo | S | G3 | declared harness event; optional, it only saves scheduling |
-| G20 | **IPOPT + MA57 arm** (only if D14 = yes): HSL licence, a second IPOPT build, the lane takes the build as a parameter | S-M | owner (licence) | sensitivity beside the `pardisomkl` headline |
+| G20 | **NOT PURSUED (D14: no HSL licence).** **IPOPT + MA57 arm** (only if D14 = yes): HSL licence, a second IPOPT build, the lane takes the build as a parameter | S-M | owner (licence) | sensitivity beside the `pardisomkl` headline |
 | G17 | HB-3 deep-DNF F7 rows (brief exit criterion 7, not CP) | M (solo, deadline-bound) | G11 | listed so it is not forgotten; not on the comparison path |
+| G21 | **[added 2026-12-11, D3] Mittelmann indirect leg** (`cp1-v3` §11): the `.nl` files from his AMPL sources (owner, AMPL Community Edition licence), an `.nl` problem source for the lanes (AMPL Solver Library, external install), the leg's table generator, then one run of the four lanes on the 47 instances at the freeze pin (7,200 s ceiling) | M (box: unknown; up to 47 x 4 cells, large instances, 7,200 s ceiling) | owner (licence), G2, G11 | never merged into same-machine tables |
 
 ### 3.1 What pending solver work invalidates which rows, and the freeze rule
 
@@ -676,7 +704,7 @@ Inferred, not verified: the IPM lane does not use the QP walk, so the walk chang
 `hven-ipm` statuses and counters alone. They would still move the IPM lane's wall columns if a
 shared linear-algebra path changed.
 
-**Freeze rule (recommended).** The TU-4 freeze is declared only when **all** of these hold:
+**Freeze rule (recommended; SUPERSEDED by `cp1-v3` §12, which applies D12's in-M8 / M9 split).** The TU-4 freeze is declared only when **all** of these hold:
 (1) no trajectory-changing SQP or QP work remains on the M8 list. Each item above is landed,
 ruled out of M8, or moved to M9 with its own registration. (2) The census and replay are green at
 the pin, and CI is green on all three lanes. (3) The G10 rehearsal has passed at a head no older
@@ -697,53 +725,69 @@ change landed after the HOLDOUT read cannot be held out again in M8.
   read?** *Recommend yes.* It is pinned and split, and none of its HOLDOUT has been run (the guard
   refuses it). It triples the held-out sample, from 18 to 60. It needs G7's fetch and decode path
   and a CP-2 template amendment.
+  **Owner: yes.**
 - **D2. Wall ceilings.** *Recommend:* keep 600/300 s and the 600 s penalty for the headline (as
   ruled), declare 300 s for small-dense, and add the 3,600 s extension leg for headline `dnf_wall`
   cells as a sensitivity table.
+  **Owner: recommendation stands.**
 - **D3. Knitro.** (a) Named gap, as `cp1-v2` already says. (b) License Knitro and run it as a local
   fifth lane (G16). (c) Build a variable-dimension CUTEst set around the six exact Mittelmann
   names. *Recommend (b) if a licence on acceptable terms is available, otherwise (a).* Reject (c):
   Mittelmann's instances are AMPL ports at sizes we cannot verify without his `.nl` files, so the
   "overlap" would not be the same instance, and the IPOPT anchor (his 3.14.5 with unknown linear
   algebra against our 3.14.19 on `pardisomkl`) could not calibrate it honestly.
+  **Owner: (a), no licence; plus an approved indirect Mittelmann leg on his exact 47 instances (`cp1-v3` §11); (c) stays rejected.**
 - **D4. Repetitions for the wall currency.** *Recommend* median of 3 on successful cells only,
   counters and statuses byte-equal, a 10 % repeat rule (Dolan–Moré), failed cells run once.
+  **Owner: recommendation stands.**
 - **D5. Shift rows and the timer floor.** *Recommend* keeping 0.1 s as headline (ruled), adding
   1 s and 10 s sensitivity rows (10 s is Mittelmann's), and a 0.05 s timer-floor bucket in the
   time profile (Wächter–Biegler).
+  **Owner: recommendation stands.**
 - **D6. The literature's local-optimum exclusion.** *Recommend* printing it as a labelled
   sensitivity profile (eq. 38, 1e-1). It never moves a standing, and `cp1-v2` §3's "no exclusion"
   stays the headline rule.
+  **Owner: recommendation stands.**
 - **D7. Evaluation companion.** *Recommend* harness-counted model calls for every lane, with
   `eval_hess` broken out.
+  **Owner: recommendation stands.**
 - **D8. BIGBANK** (nonsmooth per GMS 2005, in our TRAIN). *Recommend* keeping it, flagging it, and
   printing the standings with and without it.
+  **Owner: recommendation stands.**
 - **D9. Which hven lane carries the band.** *Recommend* naming it in the store manifest after the
   G10 rehearsal and before the final rows. On today's evidence that is the IPM lane (M7 close §3),
   with the SQP lane's speed reported as a named gap (ACOPP118 28.7 s against 0.05 s).
+  **SUPERSEDED. Owner: the band is an internal goal only; no lane carries it in the publication.**
 - **D10. One campaign or two at the freeze.** *Recommend* TRAIN first, committed and checked, then
   the HOLDOUT campaign at the identical pin and box.
+  **Owner: recommendation stands.**
 - **D11. The CP-2 pre-registered reading.** No tuned default exists (TU-2 changed nothing).
   *Recommend* option (a) of §2.11: keep the older-pin arm, re-labelled "M8 solver changes
   generalize", with the brief's two conditions unchanged.
+  **Owner: (a).**
 - **D12. The freeze trigger.** *Recommend* the §3.1 freeze rule, and a dated decision: list the
   SQP walk items that must be in M8 (the flip and phase 1, and qp-indep only if its staged
   criteria pass by then). Everything else moves to M9 explicitly, so the freeze cannot drift.
+  **Owner: IN M8: the QP default flip and the working-set independence test (dense and sparse); M9: the QP feasibility phase and the SQP QP-linear-algebra cost work. The recommended list (flip and phase 1) is SUPERSEDED.**
 - **D13. Status of the brief and `cp1-v2`.** Both headers still say DRAFT. *Recommend* ratifying
   `cp1-v2` with this draft's additions as `cp1-v3` in one ruling, and merging it to `m8` before
   G10, so the rehearsal runs under the rule that will govern the final artifact.
+  **Owner: recommendation stands (ratified as `cp1-v3`).**
 - **D14. IPOPT's linear solver.** The local build has only `pardisomkl`; IPOPT's default MA27 and
   its usual MA57 come from HSL. *Recommend* keeping `pardisomkl` as the headline pairing (one shared
   kernel with hven), and adding an IPOPT+MA57 sensitivity arm if an HSL licence can be had (G20).
+  **Owner: no HSL licence; no MA57 arm (G20 closed as not available).**
 - **D15. Timing protocol for the published times.** (i) Fully serialized, about 5-5.5 h exclusive.
   (ii) A calibrated pinned co-run at width 4, about 3.5 h plus 1.5 h of calibration, and it needs
   the §7 amendment drafted in §2.15. *Recommend (i)* for M8. Run the calibration as evidence, and
   rule on the amendment separately, for M9b and later comparisons.
+  **Owner: (i).**
 - **D16. Metric split** (owner direction, recorded here for ratification). Isolated wall-clock is
   the cross-algorithm and cross-solver metric (performance profiles on time, plus solved counts).
   Evaluation counts are supporting data. Counters under co-run are for same-engine configuration
   comparisons only. *Recommend* recording it in `cp1-v3`, with the roadmap's "counters primary"
   line marked superseded for cross-solver use.
+  **Owner: adopted** (with: no timing where run time is not needed for a comparison's goal).
 
 ---
 
