@@ -10679,7 +10679,21 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // AN EXHAUSTED LADDER INSIDE THE PHASE IS A ROUTED FAILURE FIRST (RF-1 design
             // 4.3): its nested restoration request is always refused, so a rung left at this
             // iterate is tried before it. The curvature switch still reads the refusal.
-            if (is_restoration_sub_driver_ && !stop_phase_on_qp_failure_ && mj.walk_owns_this_qp &&
+            //
+            // THE SAME IN THE MAIN DRIVER WHEN NOTHING ELSE IS LEFT (qp-degen D3): the two exits
+            // below that end the solve at once -- the no-restoration-at-a-feasible-point rule
+            // (G2), and a restoration request the entry rule refuses (no step accepted since the
+            // last resume, or the entry cap spent; or restoration not allowed) -- are taken only
+            // after the rungs left at this iterate. Prior art: at a QP failure at a feasible point,
+            // shrink, then a terminal exit (docs/notes/2026-12-restoration-invariant.md section 4).
+            // A request restoration would service keeps its place (KLV's trigger).
+            const bool ladder_exit_is_terminal =
+                is_restoration_sub_driver_ || !allow_restoration_ ||
+                (subproblem_failure_at_feasible_point(mj) && !mj.fallback_report) ||
+                !detail::restoration_entry_admissible(
+                    st.resto.entries, opts_.advanced.max_restoration_entries,
+                    st.out.counters.steps_accepted, st.resto.accepted_at_resume);
+            if (ladder_exit_is_terminal && !stop_phase_on_qp_failure_ && mj.walk_owns_this_qp &&
                 st.qp_failures_in_a_row < opts_.advanced.max_consecutive_qp_failures &&
                 mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite()) {
                 const RetryRung rung = next_rung();
@@ -12836,9 +12850,9 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
         return measure_kkt(seam, st.ev, st.x, le, li);
     };
     auto cand = detail::hessian_free_multipliers(
-        st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_,
-        objf, d, opts_.common.feasibility_tol, opts_.common.threads,
-        opts_.linear.dense_factorization, measure, &factorizations);
+        st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf,
+        d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_factorization,
+        measure, &factorizations);
     st.out.counters.factorizations += factorizations;
     if (!cand) {
         return false;
@@ -12850,12 +12864,11 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
         !(k.complementarity <= opts_.common.optimality_tol)) {
         return false;
     }
-    if (column_units_ != nullptr &&
-        !detail::caller_stationarity_guard(k, st.ev, cand->first, cand->second, st.x,
-                                           seam.lower(), seam.upper(),
-                                           opts_.common.feasibility_tol, kkt_bound_tol_, objf,
-                                           *column_units_, opts_.common.optimality_tol)
-             .accepted) {
+    if (column_units_ != nullptr && !detail::caller_stationarity_guard(
+                                         k, st.ev, cand->first, cand->second, st.x, seam.lower(),
+                                         seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_,
+                                         objf, *column_units_, opts_.common.optimality_tol)
+                                         .accepted) {
         return false;
     }
     ++st.out.counters.hessian_free_certifications;

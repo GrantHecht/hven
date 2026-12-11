@@ -396,7 +396,10 @@ one of those four therefore cannot silently miss the trace.
   fold from the restoration sub-solve on `qp_cap_retries`' argument. The sum of
   the four rung counters equals the routed failures that changed the QP; a
   routed failure that took no rung (the radius floor, a judged failure step) is
-  in `qp_failures_routed` only.
+  in `qp_failures_routed` only. Since qp-degen D3 a rung is also taken (and counted
+  here) by an exhausted elastic ladder whose next exit would end the solve -- inside
+  the restoration phase (RF-1 design 4.3), and in the main driver where G2 or the
+  restoration entry rule would refuse restoration.
 
   **THE QPC PAIR FOLDS LIKE THE E4 GROUP** (M8 QPC). `converged_refinement_arms`
   (walks that re-admitted a released row and converged every EQP solve's mu-free
