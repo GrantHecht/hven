@@ -226,6 +226,16 @@ void gate_reading(const QpDump &d, const hven::QpOptions &opts, const QpSolution
 void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("minors", static_cast<double>(c.minor_iters));
     o.k.emplace_back("facts", static_cast<double>(c.factorizations));
+    // QP-INDEP SPIKE (cost counters for the S1 measurement).
+    o.k.emplace_back("schur_updates", static_cast<double>(c.schur_updates));
+    o.k.emplace_back("dep_test_solves", static_cast<double>(c.dep_test_solves));
+    o.k.emplace_back("dep_border_retreats", static_cast<double>(c.dep_border_retreats));
+    o.k.emplace_back("border_latches_cap", static_cast<double>(c.border_latches_cap));
+    o.k.emplace_back("border_latches_conditioning",
+                     static_cast<double>(c.border_latches_conditioning));
+    o.k.emplace_back("border_latch_releases", static_cast<double>(c.border_latch_releases));
+    o.k.emplace_back("dense_factorizations", static_cast<double>(c.dense_factorizations));
+    o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));
     o.k.emplace_back("degenerate_steps", static_cast<double>(c.degenerate_steps));
     // walk-degen round 2: the refinement's cost and the new exits' counters.
     o.k.emplace_back("eqp_refine_steps", static_cast<double>(c.eqp_refine_steps));
@@ -319,9 +329,18 @@ ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
     const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever);
+    hven::linear::SolveTally tally; // QP-INDEP SPIKE: backend solves by issuing component
     const QpSolution s =
         d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    {
+        using hven::linear::SolveContext;
+        o.k.emplace_back("solves_ordinary", static_cast<double>(tally.solves(SolveContext::kOrdinary)));
+        o.k.emplace_back("solves_detector", static_cast<double>(tally.solves(SolveContext::kDetector)));
+        o.k.emplace_back("solves_polish", static_cast<double>(tally.solves(SolveContext::kPolish)));
+        o.k.emplace_back("solves_border_refine",
+                         static_cast<double>(tally.solves(SolveContext::kBorderRefine)));
+    }
     o.status = status_name(s.status);
     o.x = s.x;
     o.le = s.lambda_e;

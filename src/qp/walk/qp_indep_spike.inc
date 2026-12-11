@@ -37,6 +37,9 @@ Mode mode() {
         if (std::strcmp(e, "orc") == 0) {
             return Mode::kOrc;
         }
+        if (std::strcmp(e, "bre") == 0) {
+            return Mode::kBre;
+        }
         return Mode::kOff;
     }();
     return m;

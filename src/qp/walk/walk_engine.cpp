@@ -1018,6 +1018,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const spk::Mode spike_mode = spk::mode();
     const bool spike_on = spike_mode == spk::Mode::kOn;
     const bool spike_orc = spike_mode == spk::Mode::kOrc;
+    const bool spike_bre = spike_mode == spk::Mode::kBre;
     const bool spike_shadow = spike_mode == spk::Mode::kShadow;
     if (spike_on || spike_orc || spike_mode == spk::Mode::kElim) {
         eliminated_only = true;
@@ -3376,6 +3377,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // ends kNumericalError at the current iterate -- never a step past it.
         ExchangePick xpick;
         std::unique_ptr<detail::KktFactor> spike_shadow_kkt; // QP-INDEP SPIKE (shadow)
+        std::unique_ptr<detail::KktFactor> spike_elim_kkt;   // QP-INDEP SPIKE (bre / shadow)
+        EliminatedFace spike_elim_face;
+        bool spike_elim_ok = false;
         QpOptions spike_shadow_o0;
         bool spike_shadow_ok = false;
         long long spike_shadow_pert = -2;
@@ -3448,6 +3452,60 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 const bool known_dependent =
                     !moves && (pt_flags(seen, is_ineq, block_idx) & kPtKnownDependent) != 0;
                 bool spike_refuse = false;
+                if ((spike_bre || spike_shadow) && pass_view.schur != nullptr && !known_dependent &&
+                    (spike_shadow || t.verdict != detail::DepVerdict::kDependent)) {
+                    // QP-INDEP SPIKE (bre; logged in shadow): a BORDER-path reading re-read on the
+                    // bound-ELIMINATED factor of the same working set at the pass's own mu (one
+                    // factorization per pass that needs it, lazily; counted in `factorizations`).
+                    if (!spike_elim_kkt) {
+                        spike_elim_kkt = std::make_unique<detail::KktFactor>(threads_, dense_policy_);
+                        detail::InertiaVerdict ve = detail::InertiaVerdict::kWrong;
+                        spike_elim_ok = true;
+                        try {
+                            QpCounters scratch;
+                            (void)eliminated_candidate(qp, ws, x, *spike_elim_kkt, spike_elim_face,
+                                                       spike_bre ? counters : scratch, ve, eff_opts);
+                        } catch (const std::runtime_error &) {
+                            spike_elim_ok = false;
+                        }
+                    }
+                    detail::DepTest te;
+                    bool have_te = false;
+                    if (spike_elim_ok) {
+                        detail::DepFactorView ev;
+                        ev.eliminated = spike_elim_kkt.get();
+                        QpCounters scratch;
+                        te = test_candidate(qp, ws, ev, is_ineq, block_idx,
+                                            spike_bre ? counters : scratch, eff_opts);
+                        have_te = true;
+                    }
+                    const auto vc = [](const detail::DepTest &d) {
+                        return d.verdict == detail::DepVerdict::kDependent     ? 'D'
+                               : d.verdict == detail::DepVerdict::kUndecidable ? 'U'
+                               : d.stall_admit                                 ? 'S'
+                                                                               : 'A';
+                    };
+                    double d_or = std::numeric_limits<double>::quiet_NaN();
+                    if (spk::oracle_enabled()) {
+                        if (!(spike_oracle.built && spike_oracle_bs == ws.bound_state() &&
+                              spike_oracle_rows == ws.active_ineq())) {
+                            spike_oracle = spk::DenseOracle{};
+                            spike_oracle.build(qp, ws);
+                            spike_oracle_bs = ws.bound_state();
+                            spike_oracle_rows = ws.active_ineq();
+                        }
+                        d_or = spike_oracle.distance(qp, is_ineq, block_idx);
+                    }
+                    spk::log("B %lld %c %lld %c %c %c %.3e %.3e %.3e %lld %lld %d",
+                             static_cast<long long>(counters.minor_iters), is_ineq ? 'r' : 'p',
+                             static_cast<long long>(block_idx), vc(t), have_te ? vc(te) : '-',
+                             spk::oracle_class(d_or), t.rho, have_te ? te.rho : -1.0, d_or,
+                             static_cast<long long>(t.solves),
+                             static_cast<long long>(have_te ? te.solves : 0), moves ? 1 : 0);
+                    if (spike_bre && have_te && te.verdict != detail::DepVerdict::kIndependent) {
+                        t = std::move(te); // dependent: the exchange path; undecidable: the retreat
+                    }
+                }
                 if (spike_orc && !known_dependent && t.verdict != detail::DepVerdict::kDependent) {
                     // QP-INDEP SPIKE (orc): the invariant decided METRIC-FREE by the dense reading of
                     // the working rows on the free columns; the pass's own (production) factor solves.

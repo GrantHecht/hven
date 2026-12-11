@@ -23,6 +23,10 @@
 ///   orc     the invariant decided metric-free by the dense oracle (d >= 1e-6 admitted, d <= 1e-9
 ///           exchanged with the pass factor's coefficients, between refused), production solves on the
 ///           eliminated path (mu unchanged). A measurement of the invariant alone, not a design.
+///   bre     S1 prototype: the Schur-border path for solves, but every border-path candidate the
+///           border test does not decide dependent is re-read on the bound-eliminated factor of the
+///           same set at the same mu; that reading decides (dependent -> exchange path, undecidable
+///           -> the existing border retreat, independent -> admitted). shadow also logs it (B lines).
 /// HVEN_QPINDEP_LOG=<path> appends one line per event (see docs/notes/2026-12-qp-phase2-degeneracy.md
 /// section 10); HVEN_QPINDEP_TAU overrides tau_ind (default 1e-10).
 
@@ -37,7 +41,7 @@
 
 namespace hven::detail::indep_spike {
 
-enum class Mode : std::uint8_t { kOff, kShadow, kElim, kOn, kOrc };
+enum class Mode : std::uint8_t { kOff, kShadow, kElim, kOn, kOrc, kBre };
 
 Mode mode();
 bool oracle_enabled();
