@@ -1215,11 +1215,27 @@ SqpKkt detail::evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, con
 
 SqpKkt SqpSolverImpl::measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
                                   const Vec &lambda_e, const Vec &lambda_i) const {
-    if (kkt_bound_tol_.size() == 0) {
-        return evaluate_kkt(seam, ev, x, lambda_e, lambda_i, opts_.common.feasibility_tol);
+    SqpKkt k =
+        kkt_bound_tol_.size() == 0
+            ? evaluate_kkt(seam, ev, x, lambda_e, lambda_i, opts_.common.feasibility_tol)
+            : detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(),
+                                        ev, x, lambda_e, lambda_i, kkt_bound_tol_);
+    // THE DUAL-SIGN CONJUNCT READS THE CALLER'S UNITS (qp-cert-contract scoped re-review). On a
+    // scaled solve the engine's J~ = R J D and lambda~ = obj lambda / r make |lambda~^-| ||J~_j||
+    // differ from the caller's |lambda^-| ||J_j|| by r, obj and the column factors (column
+    // scaling alone: ||J D|| for ||J||, so a price cancelling a shrunk column passes in engine
+    // units and fails in the caller's). The reading is re-taken through those factors; an
+    // unscaled solve's engine units are the caller's and are left alone.
+    if (k.finite && (seam.scaling().active || column_units_ != nullptr)) {
+        const detail::ProblemScaling &sc = seam.scaling();
+        detail::DualSignUnits u;
+        u.ji = &ev.Ji;
+        u.ineq_rows = sc.active ? &sc.ineq_rows : nullptr;
+        u.obj = sc.active ? sc.obj : 1.0;
+        u.cols = column_units_;
+        k.dual_sign = detail::caller_dual_sign(u, lambda_i, Vec(), {});
     }
-    return detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(), ev,
-                                     x, lambda_e, lambda_i, kkt_bound_tol_);
+    return k;
 }
 
 bool detail::qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
@@ -1938,13 +1954,26 @@ double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &x_aug) 
 
 } // namespace
 
-ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
-                                               const ElasticSeedSource &seed, double window,
-                                               const SqpOptions &opts, SqpCounters &out,
-                                               std::optional<double> rho_0_override,
-                                               TraceSink *sink, IpqpEngine *tier,
-                                               detail::QnLiftBridge *qn, double row_accuracy_cap,
-                                               Index row_accuracy_eq_rows) {
+namespace {
+// The acceptance bounds of a subproblem solved inside the two free ladder functions: the
+// driver's, with the caller's dual-sign units on a scaled solve (null on an unscaled one).
+detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
+                                            const detail::DualSignUnits *units) {
+    detail::QpInexactBounds b =
+        detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol, opts.common.optimality_tol);
+    if (units != nullptr) {
+        b.caller_units = true;
+        b.units = *units;
+    }
+    return b;
+}
+} // namespace
+
+ElasticLadderReport detail::run_elastic_ladder(
+    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
+    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override, TraceSink *sink,
+    IpqpEngine *tier, detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
+    const detail::DualSignUnits *dual_sign_units) {
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -2026,9 +2055,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
                                : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
         // qp-cert-contract: a rung's inexact answer is decided by the driver's one rule; refused,
         // it ends the ladder as a non-optimal rung does.
-        detail::resolve_qp_inexact(qs_e,
-                                   detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol,
-                                                             opts.common.optimality_tol),
+        detail::resolve_qp_inexact(qs_e, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kElastic, out);
         out.qp_minor_iters += qs_e.counters.minor_iters;
         out.factorizations += qs_e.counters.factorizations;
@@ -2239,7 +2266,8 @@ QpSolution detail::certified_feasibility_fallback(
     const IpqpInfeasibilityEvidence &evidence, const QpSolveOverrides &overrides,
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
-    TraceSink *sink, IpqpEngine *tier, detail::QnLiftBridge *qn) {
+    TraceSink *sink, IpqpEngine *tier, detail::QnLiftBridge *qn,
+    const detail::DualSignUnits *dual_sign_units) {
     // VALIDATED AT THE BOUNDARY, on the same terms as the ladder's own (CLAUDE.md section 4).
     // P6's "no evidence CONTENT throws" is untouched: this is the window, not the block.
     if (!(window >= 0.0)) {
@@ -2265,9 +2293,7 @@ QpSolution detail::certified_feasibility_fallback(
         }
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
-        detail::resolve_qp_inexact(cold,
-                                   detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol,
-                                                             opts.common.optimality_tol),
+        detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
                           QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
@@ -2282,9 +2308,9 @@ QpSolution detail::certified_feasibility_fallback(
     // the counter is named for activations, so the first attempt is charged here and the retry
     // below charges its own -- `elastic_activations == walk-route + elastic_from_ipqp_escape`.
     ++out.elastic_from_ipqp_escape;
-    ElasticLadderReport report =
-        run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink,
-                           tier, qn, overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows);
+    ElasticLadderReport report = run_elastic_ladder(
+        engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink, tier, qn,
+        overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows, dual_sign_units);
     // THE ENTRY'S CLAMP, kept across the retry below: an OVERRIDE placement reads UNCLAMPED, and
     // a clamp the engine then declined is the most interesting row this telemetry has.
     const bool entry_ceiling_hit = report.rho0_ceiling_hit;
@@ -2303,7 +2329,7 @@ QpSolution detail::certified_feasibility_fallback(
         const Index first_fact = report.total_factorizations;
         report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out,
                                     kElasticRhoInit, sink, tier, qn, overrides.row_accuracy_cap,
-                                    overrides.row_accuracy_eq_rows);
+                                    overrides.row_accuracy_eq_rows, dual_sign_units);
         report.total_minor_iters += first_minor;
         report.total_factorizations += first_fact;
     }
@@ -2326,9 +2352,7 @@ QpSolution detail::certified_feasibility_fallback(
         }
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
-        detail::resolve_qp_inexact(cold,
-                                   detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol,
-                                                             opts.common.optimality_tol),
+        detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
                                    detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
                           QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
@@ -6658,7 +6682,8 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         qs = certified_feasibility_fallback(
             *engine_, qp, ev, have_seed ? &seed : nullptr, ires.infeasibility_evidence, overrides,
             opts_, std::min(delta, opts_.qp.trust_region_radius), out.counters, mj.row,
-            fallback_report, fallback_verdict, ipqp_trace_, elastic_rung_tier(), qn);
+            fallback_report, fallback_verdict, ipqp_trace_, elastic_rung_tier(), qn,
+            dual_sign_units());
         mj.fallback_main_status = ires.status;
         emit_trace_fallback_verdict(fallback_verdict);
         // --- 5b. THE DISPROVED ENTRY'S RECOVERABLE STATE (M7 W0 T4) ---
@@ -10521,7 +10546,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                      st.out.counters, std::nullopt, ipqp_trace_,
                                      elastic_rung_tier(), st.qn_bridge ? &*st.qn_bridge : nullptr,
                                      rung_accuracy.row_accuracy_cap,
-                                     rung_accuracy.row_accuracy_eq_rows);
+                                     rung_accuracy.row_accuracy_eq_rows, dual_sign_units());
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return abandon_stopped_qp(true);
         }
@@ -11434,6 +11459,16 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
     // for the length of this solve; `SolveState` says what is in it and what is
     // deliberately not.
     SolveState st(opts_.advanced.ipqp);
+    // The dual-sign units' sources for this solve (dual_sign_units()), cleared on every exit.
+    dual_sign_seam_ = &seam;
+    dual_sign_ev_ = &st.ev;
+    struct DualSignSourcesReset {
+        SqpSolverImpl &self;
+        ~DualSignSourcesReset() {
+            self.dual_sign_seam_ = nullptr;
+            self.dual_sign_ev_ = nullptr;
+        }
+    } dual_sign_sources_reset{*this};
     st.best_armed =
         opts_.common.return_best != ReturnBest::kNever ||
         (!is_restoration_sub_driver_ && (iteration_callback_ || budget.stop.stop_possible()));

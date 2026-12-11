@@ -389,5 +389,53 @@ TEST(QpInexactAcceptance, AMaskedWrongSignIsReadAndRefusedInEveryScalingMode) {
     }
 }
 
+// THE CALLER'S UNITS AT ACCEPTANCE (qp-cert-contract scoped re-review), the reviewer's
+// counterexample in column-scaled form: the engine row is 128 x~0 (2^14 x0 with d0 = 2^-7) and
+// lambda = -3.90625e-9 reads 5e-7 in engine units, under the bound; in the caller's units
+// (|lambda| ||J~ / d||) it reads 6.4e-5 and the answer is refused.
+TEST(QpInexactAcceptance, AColumnScaledSolveReadsTheDualSignInTheCallersUnits) {
+    SpMatRM ji(1, 2);
+    ji.insert(0, 0) = 128.0;
+    ji.makeCompressed();
+    Vec d(2);
+    d << 0x1p-7, 1.0;
+    const auto answer = [] {
+        QpSolution s;
+        s.status = QpStatus::kInexact;
+        s.x = Vec::Zero(2);
+        s.lambda_e = Vec::Zero(1);
+        s.lambda_i = Vec::Constant(1, -3.90625e-9);
+        s.z = Vec::Zero(2);
+        s.bound_state = {BoundState::kFree, BoundState::kFree};
+        s.certificate = failing(R::kRowGray);
+        s.certificate.row = 5e-8;
+        s.certificate.dual_sign = 3.90625e-9 * 128.0; // the walk's (engine) reading: 5e-7
+        return s;
+    };
+    QpInexactBounds b = default_bounds();
+    SqpCounters c;
+    QpSolution engine_units = answer();
+    EXPECT_TRUE(detail::resolve_qp_inexact(engine_units, b, QpInexactSite::kMain, c))
+        << "premise: in engine units it is under the bound";
+    b.caller_units = true;
+    b.units.ji = &ji;
+    b.units.cols = &d;
+    QpSolution caller = answer();
+    EXPECT_FALSE(detail::resolve_qp_inexact(caller, b, QpInexactSite::kMain, c));
+    EXPECT_DOUBLE_EQ(caller.certificate.dual_sign, 6.4e-5);
+    EXPECT_EQ(c.qp_inexact_refused_sign, 1);
+    // A wrong-signed bound price is read in the caller's units too: z~ / d.
+    QpSolution bound = answer();
+    bound.lambda_i.setZero();
+    bound.bound_state[0] = BoundState::kAtLower;
+    bound.z(0) = -5e-7 * 0x1p-7; // engine price 3.9e-9; caller's 5e-7: accepted
+    EXPECT_TRUE(detail::resolve_qp_inexact(bound, b, QpInexactSite::kMain, c));
+    QpSolution bound2 = answer();
+    bound2.lambda_i.setZero();
+    bound2.bound_state[0] = BoundState::kAtLower;
+    bound2.z(0) = -2e-6 * 0x1p-7; // caller's 2e-6: refused
+    EXPECT_FALSE(detail::resolve_qp_inexact(bound2, b, QpInexactSite::kMain, c));
+}
+
 } // namespace
 } // namespace hven

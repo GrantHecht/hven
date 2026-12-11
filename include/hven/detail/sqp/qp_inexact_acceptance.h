@@ -47,6 +47,8 @@
 // becomes kNumericalError with its multipliers cleared (the failure step, the retry ladder,
 // elastic, restoration), and a refused face refinement leaves the tier's own answer standing.
 
+#include <vector>
+
 #include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
@@ -58,6 +60,30 @@ namespace hven::detail {
 /// The fraction of the SQP's own tolerance an inexact reading may reach: one decade under it.
 inline constexpr double kInexactAcceptanceFraction = 0.1;
 
+/// @brief THE CALLER'S UNITS of a scaled solve, for the dual-sign reading (qp-cert-contract scoped
+///        re-review). The engine solves J~ = R J D with prices lambda~ = obj lambda / r (row
+///        factors r, objective factor obj, column factors d); a sign reading taken on the engine's
+///        J~ and lambda~ is off by those factors (column scaling alone: |lambda| ||J D|| for the
+///        caller's |lambda| ||J||). Every pointer may be null (that factor is 1). `ji` is the
+///        ENGINE inequality Jacobian the subproblem's rows were linearized from.
+struct DualSignUnits {
+    const SpMatRM *ji = nullptr;
+    const Vec *ineq_rows =
+        nullptr;               ///< r (ProblemScaling::ineq_rows); null when the row layer is off
+    double obj = 1.0;          ///< ProblemScaling::obj
+    const Vec *cols = nullptr; ///< d (the column layer's factors); null when it is off
+};
+
+/// @brief The dual-sign reading in the CALLER's units: max over rows of |lambda_j^-| max(1,
+///        ||grad c_j||inf) and over non-fixed columns of the wrong-signed bound price |z_i^-| (a
+///        unit row), with lambda_j = lambda~_j r_j / obj, grad c_j = J~_j / (r_j d), z_i = z~_i /
+///        (obj d_i). @p lambda_i and @p z are engine prices; a bound price's side is read off
+///        @p bound_state (kAtLower wants z >= 0, kAtUpper z <= 0, kFixed unsigned); @p z empty
+///        reads rows only. Rows past the Jacobian's (an elastic rung's slack rows) and columns past
+///        it (its slack columns) are not the caller's and are not read. NaN propagates.
+double caller_dual_sign(const DualSignUnits &u, const Vec &lambda_i, const Vec &z,
+                        const std::vector<BoundState> &bound_state) noexcept;
+
 /// The acceptance bounds, in the certificate's units (each reading is relative already).
 struct QpInexactBounds {
     double row = 0.0;             ///< P: rows and bounds
@@ -68,6 +94,10 @@ struct QpInexactBounds {
     double sign = 0.0;
     /// R2': the SQP's optimality_tol, against TerminalCertificate::dual_sign (absolute).
     double dual_sign = 0.0;
+    /// Set on a SCALED solve: the dual-sign reading is re-taken in the caller's units
+    /// (caller_dual_sign) before the verdict, so it is the quantity the NLP's own conjunct reads.
+    bool caller_units = false;
+    DualSignUnits units;
 };
 
 /// @brief The bounds for a driver whose QP engine is configured with @p qp and whose own

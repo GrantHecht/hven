@@ -4,11 +4,53 @@
 // The SQP driver's acceptance rule for an inexact QP answer; see qp_inexact_acceptance.h.
 
 #include <algorithm>
+#include <cmath>
+#include <limits>
 
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/sqp/qp_inexact_acceptance.h>
 
 namespace hven::detail {
+
+double caller_dual_sign(const DualSignUnits &u, const Vec &lambda_i, const Vec &z,
+                        const std::vector<BoundState> &bound_state) noexcept {
+    const auto smax = [](double a, double b) {
+        return (std::isnan(a) || std::isnan(b)) ? std::numeric_limits<double>::quiet_NaN()
+                                                : std::max(a, b);
+    };
+    double out = 0.0;
+    if (u.ji == nullptr) {
+        return out;
+    }
+    const SpMatRM &J = *u.ji;
+    const auto col = [&u](Index i) { return u.cols != nullptr ? (*u.cols)(i) : 1.0; };
+    // Rows: |lambda_j^-| max(1, ||grad c_j||inf) in the caller's units.
+    const Index rows = std::min<Index>(lambda_i.size(), J.rows());
+    for (Index j = 0; j < rows; ++j) {
+        const double l = lambda_i(j);
+        if (!(l < 0.0) && !std::isnan(l)) {
+            continue;
+        }
+        const double r = u.ineq_rows != nullptr ? (*u.ineq_rows)(j) : 1.0;
+        double row_inf = 0.0;
+        for (SpMatRM::InnerIterator it(J, j); it; ++it) {
+            row_inf = smax(row_inf, std::abs(it.value()) / (r * col(it.col())));
+        }
+        out = smax(out, -l * r / u.obj * std::max(1.0, row_inf));
+    }
+    // Bounds: the wrong-signed price, a unit row, in the caller's units.
+    const Index cols =
+        std::min<Index>({z.size(), J.cols(), static_cast<Index>(bound_state.size())});
+    for (Index i = 0; i < cols; ++i) {
+        const double zi = z(i) / (u.obj * col(i));
+        const BoundState st = bound_state[static_cast<std::size_t>(i)];
+        const double wrong = st == BoundState::kAtLower   ? std::max(0.0, -zi)
+                             : st == BoundState::kAtUpper ? std::max(0.0, zi)
+                                                          : 0.0;
+        out = smax(out, std::isnan(zi) ? zi : wrong);
+    }
+    return out;
+}
 
 QpInexactBounds qp_inexact_bounds(const QpOptions &qp, double sqp_feasibility_tol,
                                   double sqp_optimality_tol) noexcept {
@@ -104,6 +146,9 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
     if (qs.status != QpStatus::kInexact) {
         return false;
     }
+    if (b.caller_units) { // a scaled solve: the reading the NLP's own conjunct will take
+        qs.certificate.dual_sign = caller_dual_sign(b.units, qs.lambda_i, qs.z, qs.bound_state);
+    }
     const QpInexactVerdict v = qp_inexact_verdict(qs.certificate, b);
     count_qp_inexact(total, qs.certificate, v, site);
     if (v == QpInexactVerdict::kAccepted) {
@@ -134,6 +179,10 @@ bool face_refinement_taken(QpStatus outcome, QpSolution &refined, const QpInexac
     }
     if (outcome != QpStatus::kInexact) {
         return false;
+    }
+    if (b.caller_units) { // a scaled solve: the reading the NLP's own conjunct will take
+        refined.certificate.dual_sign =
+            caller_dual_sign(b.units, refined.lambda_i, refined.z, refined.bound_state);
     }
     const QpInexactVerdict v = qp_inexact_verdict(refined.certificate, b);
     count_qp_inexact(total, refined.certificate, v, QpInexactSite::kFace);

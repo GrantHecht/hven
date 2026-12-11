@@ -981,13 +981,12 @@ struct ElasticSeedSource {
 /// @param row_accuracy_cap, row_accuracy_eq_rows  THE ROW-ACCURACY CAP every walk rung is solved
 ///               under (QpSolveOverrides' two fields; the defaults are no cap). Not read by the
 ///               tier arm.
-ElasticLadderReport
-run_elastic_ladder(QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed,
-                   double window, const SqpOptions &opts, SqpCounters &out,
-                   std::optional<double> rho_0_override = std::nullopt, TraceSink *sink = nullptr,
-                   IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
-                   double row_accuracy_cap = std::numeric_limits<double>::infinity(),
-                   Index row_accuracy_eq_rows = -1);
+ElasticLadderReport run_elastic_ladder(
+    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
+    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override = std::nullopt,
+    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
+    double row_accuracy_cap = std::numeric_limits<double>::infinity(),
+    Index row_accuracy_eq_rows = -1, const detail::DualSignUnits *dual_sign_units = nullptr);
 
 /// @brief The escape branch's single entry: a bounded two-rung ladder. Rung A is
 ///        the elastic QP at the evidence's own rho_0; rung B is a cold walk,
@@ -1026,7 +1025,8 @@ QpSolution certified_feasibility_fallback(
     const IpqpInfeasibilityEvidence &evidence, const QpSolveOverrides &overrides,
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
-    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr);
+    TraceSink *sink = nullptr, IpqpEngine *tier = nullptr, detail::QnLiftBridge *qn = nullptr,
+    const detail::DualSignUnits *dual_sign_units = nullptr);
 
 // --- Adaptive dual regularization -------------------------------------------
 //
@@ -2087,8 +2087,30 @@ class SqpSolverImpl {
     /// qp-cert-contract: this driver's bounds for an inexact QP answer (qp_inexact_acceptance.h),
     /// from its QP engine's options and its own tolerances.
     detail::QpInexactBounds inexact_bounds() const noexcept {
-        return detail::qp_inexact_bounds(opts_.qp, opts_.common.feasibility_tol,
-                                         opts_.common.optimality_tol);
+        detail::QpInexactBounds b = detail::qp_inexact_bounds(
+            opts_.qp, opts_.common.feasibility_tol, opts_.common.optimality_tol);
+        if (const detail::DualSignUnits *u = dual_sign_units()) {
+            b.caller_units = true;
+            b.units = *u;
+        }
+        return b;
+    }
+    /// qp-cert-contract scoped re-review: the caller's units for the dual-sign reading on a SCALED
+    /// solve (row layer or column layer on), read off the solve's seam and its current engine
+    /// evaluation; null on an unscaled solve, whose engine units ARE the caller's (that path is
+    /// untouched). The pointers live for the solve (solve_impl_body sets and clears the two
+    /// sources).
+    const detail::DualSignUnits *dual_sign_units() const noexcept {
+        if (dual_sign_seam_ == nullptr || dual_sign_ev_ == nullptr ||
+            (!dual_sign_seam_->scaling().active && column_units_ == nullptr)) {
+            return nullptr;
+        }
+        const detail::ProblemScaling &sc = dual_sign_seam_->scaling();
+        dual_sign_units_.ji = &dual_sign_ev_->Ji;
+        dual_sign_units_.ineq_rows = sc.active ? &sc.ineq_rows : nullptr;
+        dual_sign_units_.obj = sc.active ? sc.obj : 1.0;
+        dual_sign_units_.cols = column_units_;
+        return &dual_sign_units_;
     }
 
     // The two halves of the shrink rule, kept as one pair so the floor test and
@@ -2351,6 +2373,11 @@ class SqpSolverImpl {
     // restoration sub-solve is a different SqpSolver object and sees none of them.
     const Vec *column_units_ = nullptr;
     AssemblyEvalSeam *column_caller_seam_ = nullptr;
+    // qp-cert-contract scoped re-review: the solve's seam and its current engine evaluation (the
+    // SolveState's `ev`), the sources of dual_sign_units(); set for the length of solve_impl_body.
+    const AssemblyEvalSeam *dual_sign_seam_ = nullptr;
+    const NlpEval *dual_sign_ev_ = nullptr;
+    mutable detail::DualSignUnits dual_sign_units_;
     bool force_row_scaling_ = false;
     Index column_probe_evals_ = 0;
     // The column report (M7 W2 SCW): the rule's -- or the carried decision's --
