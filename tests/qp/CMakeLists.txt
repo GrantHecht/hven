@@ -35,6 +35,7 @@ list(APPEND _hven_qp_sources
     test_qp_types.cpp
     test_qp_warm_start.cpp
     test_terminal_certificate_gate.cpp
+    test_qp_dense_independence.cpp
     test_qp_ws_independence.cpp
     test_route_reference.cpp
     test_ssn_engine.cpp
@@ -84,6 +85,7 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qp_convex_certificate.cpp
         seam/test_qp_cycle_proof.cpp
         seam/test_qp_degeneracy_arm.cpp
+        seam/test_qp_dense_independence_oracle.cpp
         seam/test_qp_dense_arm.cpp
         seam/test_qp_flat_face_saddle.cpp
         seam/test_qp_implied_blocker.cpp

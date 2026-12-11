@@ -148,6 +148,10 @@ inline QpDump load_qp_dump(const std::string &path) {
                     d.opts.converged_refinement = true;
                 } else if (tok == "src=1") {
                     d.opts.strict_row_certificate = true;
+                } else if (tok == "mfi=1") { // qp-indep S1 (experimental)
+                    d.opts.metric_free_independence = true;
+                } else if (tok.rfind("mfit=", 0) == 0) {
+                    d.opts.independence_sigma_tol = std::stod(tok.substr(5));
                 }
             }
             continue;

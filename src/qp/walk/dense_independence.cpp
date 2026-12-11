@@ -1,0 +1,638 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// The walk's metric-free working-set independence test, dense path. The contract is in
+// hven/detail/qp/walk/dense_independence.h; the design in
+// docs/notes/2026-12-qp-independence-test-design.md (sections 4, 5.4).
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+#include <utility>
+
+#include <Eigen/Jacobi>
+#include <Eigen/QR>
+#include <fmt/format.h>
+
+#include <hven/detail/linear/dense_spectral.h>
+#include <hven/detail/qp/walk/dense_independence.h>
+#include <hven/detail/qp/walk/dense_independence_seam.h>
+
+namespace hven::detail {
+
+namespace {
+
+constexpr double kEps = std::numeric_limits<double>::epsilon();
+constexpr double kInf = std::numeric_limits<double>::infinity();
+
+std::uint64_t mix64(std::uint64_t z) {
+    z += 0x9e3779b97f4a7c15ULL;
+    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+    return z ^ (z >> 31);
+}
+
+// Removes row `r` and column `c` (either may be -1: none) of a dense matrix.
+Mat remove_row_col(const Mat &a, Index r, Index c) {
+    const Index nr = a.rows() - (r >= 0 ? 1 : 0);
+    const Index nc = a.cols() - (c >= 0 ? 1 : 0);
+    Mat out(nr, nc);
+    Index oi = 0;
+    for (Index i = 0; i < a.rows(); ++i) {
+        if (i == r) {
+            continue;
+        }
+        Index oj = 0;
+        for (Index j = 0; j < a.cols(); ++j) {
+            if (j == c) {
+                continue;
+            }
+            out(oi, oj++) = a(i, j);
+        }
+        ++oi;
+    }
+    return out;
+}
+
+} // namespace
+
+DenseIndependence::DenseIndependence(double tau_sigma) : tau_(tau_sigma) {
+    if (!(tau_sigma > 0.0) || !std::isfinite(tau_sigma)) {
+        throw std::invalid_argument(
+            fmt::format("DenseIndependence: tau_sigma must be finite and > 0, got {}", tau_sigma));
+    }
+}
+
+double DenseIndependence::row_norm(const QpProblem &qp, bool is_eq, Index r) const {
+    const SpMatRM &A = is_eq ? qp.Ae : qp.Ai;
+    double s = 0.0;
+    for (SpMatRM::InnerIterator it(A, r); it; ++it) {
+        s += it.value() * it.value();
+    }
+    s = std::sqrt(s);
+    return s > 0.0 && std::isfinite(s) ? s : 1.0; // an empty row by 1 (rank_repair's convention)
+}
+
+std::uint64_t DenseIndependence::fingerprint() const {
+    std::uint64_t h = mix64(static_cast<std::uint64_t>(m_) * 1000003ULL + nf_);
+    for (const WsMember &c : cols_) {
+        h += mix64((static_cast<std::uint64_t>(c.idx) << 2) |
+                   (c.kind == WsMember::Kind::kEq ? 1 : 2));
+    }
+    for (const Index j : frow_) {
+        h += mix64((static_cast<std::uint64_t>(j) << 2) | 3);
+    }
+    return h;
+}
+
+void DenseIndependence::refactor(QpCounters &counters) {
+    if (nf_ == 0 || m_ == 0) {
+        q_ = Mat::Identity(nf_, nf_);
+        t_ = Mat::Zero(nf_, m_);
+    } else {
+        const Eigen::HouseholderQR<Mat> qr(at_);
+        q_ = qr.householderQ();
+        t_ = qr.matrixQR().triangularView<Eigen::Upper>();
+    }
+    updates_ = 0;
+    ++counters.indep_qr_refreshes;
+}
+
+void DenseIndependence::rebuild(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters) {
+    n_ = qp.n();
+    fpos_.assign(static_cast<std::size_t>(n_), -1);
+    frow_.clear();
+    for (Index i = 0; i < n_; ++i) {
+        if (ws.bound_state()[static_cast<std::size_t>(i)] == BoundState::kFree) {
+            fpos_[static_cast<std::size_t>(i)] = static_cast<Index>(frow_.size());
+            frow_.push_back(i);
+        }
+    }
+    nf_ = static_cast<Index>(frow_.size());
+    cols_.clear();
+    cnorm_.clear();
+    for (Index r = 0; r < qp.me(); ++r) {
+        cols_.push_back({WsMember::Kind::kEq, r});
+        cnorm_.push_back(row_norm(qp, true, r));
+    }
+    for (const Index r : ws.active_ineq()) {
+        cols_.push_back({WsMember::Kind::kRow, r});
+        cnorm_.push_back(row_norm(qp, false, r));
+    }
+    m_ = static_cast<Index>(cols_.size());
+    at_ = Mat::Zero(nf_, m_);
+    for (Index k = 0; k < m_; ++k) {
+        const bool eq = cols_[static_cast<std::size_t>(k)].kind == WsMember::Kind::kEq;
+        const SpMatRM &A = eq ? qp.Ae : qp.Ai;
+        for (SpMatRM::InnerIterator it(A, cols_[static_cast<std::size_t>(k)].idx); it; ++it) {
+            const Index p = fpos_[static_cast<std::size_t>(it.col())];
+            if (p >= 0) {
+                at_(p, k) = it.value() / cnorm_[static_cast<std::size_t>(k)];
+            }
+        }
+    }
+    refactor(counters);
+    built_ = true;
+    unread_ = true;
+    measured_ = false;
+    sigma_lo_ = m_ == 0 ? kInf : 0.0;
+    sigma_hi_ = m_ == 0 ? kInf : 1.0;
+    approved_.clear();
+}
+
+Vec DenseIndependence::candidate(const QpProblem &qp, bool is_ineq, Index idx) const {
+    Vec a = Vec::Zero(nf_);
+    if (is_ineq) {
+        const double nrm = row_norm(qp, false, idx);
+        for (SpMatRM::InnerIterator it(qp.Ai, idx); it; ++it) {
+            const Index p = fpos_[static_cast<std::size_t>(it.col())];
+            if (p >= 0) {
+                a(p) = it.value() / nrm;
+            }
+        }
+    } else {
+        const Index p = fpos_[static_cast<std::size_t>(idx)];
+        if (p >= 0) {
+            a(p) = 1.0;
+        }
+    }
+    return a;
+}
+
+IndepReading DenseIndependence::reading(const Vec &a) const {
+    IndepReading r;
+    Vec g;
+    if (m_ == 0) {
+        r.c = Vec(0);
+        r.rho = a.norm();
+        g = Vec(0);
+    } else if (m_ >= nf_) {
+        // At or past the count (a set this rule never builds, only met as unread growth): the
+        // least-squares coefficients; the grown set is rank-deficient by count, read below.
+        r.c = at_.completeOrthogonalDecomposition().solve(a);
+        const Vec res = a - at_ * r.c;
+        r.rho = res.norm();
+        g = at_.transpose() * res;
+    } else {
+        const auto R = t_.topLeftCorner(m_, m_).triangularView<Eigen::Upper>();
+        Vec c = R.solve(Vec(q_.leftCols(m_).transpose() * a));
+        Vec res = a - at_ * c;
+        Vec gc = at_.transpose() * res;
+        // One correction step on the same factor (design 4.3, DAQP's refine_pivot): kept when it
+        // lowers ||A r||, the orthogonality defect the lower bound pays for.
+        const Vec c2 = c + R.solve(Vec(q_.leftCols(m_).transpose() * res));
+        const Vec res2 = a - at_ * c2;
+        const Vec g2 = at_.transpose() * res2;
+        if (g2.allFinite() && g2.norm() < gc.norm()) {
+            c = c2;
+            res = res2;
+            gc = g2;
+        }
+        if (!c.allFinite()) {
+            // A singular R (a set held unread, below the invariant): least squares instead.
+            c = at_.completeOrthogonalDecomposition().solve(a);
+            res = a - at_ * c;
+            gc = at_.transpose() * res;
+        }
+        r.c = std::move(c);
+        r.rho = res.norm();
+        g = std::move(gc);
+    }
+    r.c_norm = r.c.norm();
+    const double c1 = r.c.lpNorm<1>();
+    r.phi = kDenseFloorKappa * static_cast<double>(nf_ + m_ + 1) * kEps * (1.0 + c1);
+    const double den = std::sqrt(1.0 + r.c_norm * r.c_norm);
+    r.s_hi = (r.rho + r.phi) / den;
+    // The orthogonality defect (design 4.3, 2): d* >= rho - phi - ||A r|| / sigma_lo and
+    // ||c*|| <= ||c|| + ||A r|| / sigma_lo^2; ||A r|| carries its own floor.
+    const double gn = g.size() > 0 ? g.norm() + kDenseFloorKappa * static_cast<double>(nf_) * kEps *
+                                                    std::sqrt(static_cast<double>(m_)) * r.rho
+                                   : 0.0;
+    double d_lo = r.rho - r.phi;
+    double c_hi = r.c_norm;
+    if (gn > 0.0) {
+        if (sigma_lo_ > 0.0) {
+            d_lo -= gn / sigma_lo_;
+            c_hi += gn / (sigma_lo_ * sigma_lo_);
+        } else {
+            d_lo = 0.0;
+        }
+    }
+    r.s_lo = std::max(0.0, d_lo) / std::sqrt(1.0 + c_hi * c_hi);
+    if (m_ >= nf_ && m_ > 0) {
+        r.s_hi = 0.0; // m + 1 > n_F rows: sigma_min of the grown set is 0
+        r.s_lo = 0.0;
+    }
+    return r;
+}
+
+void DenseIndependence::classify(IndepReading &r) const {
+    r.sig_hi = std::min(sigma_hi_, r.s_hi);
+    r.sig_lo = std::min(sigma_lo_, r.s_lo) / std::sqrt(2.0);
+    if (r.rho + r.phi <= kDenseWitnessTol) {
+        r.verdict = IndepVerdict::kDependent;
+    } else if (r.sig_hi < tau_) {
+        r.verdict = IndepVerdict::kNearDependent;
+    } else if (r.sig_lo >= tau_) {
+        r.verdict = IndepVerdict::kIndependent;
+    } else {
+        r.verdict = IndepVerdict::kUndecided;
+    }
+}
+
+void DenseIndependence::remeasure(QpCounters &counters) {
+    ++counters.indep_remeasures;
+    measured_ = true;
+    if (m_ == 0) {
+        sigma_lo_ = kInf;
+        sigma_hi_ = kInf;
+        return;
+    }
+    if (m_ > nf_) {
+        sigma_lo_ = 0.0;
+        sigma_hi_ = 0.0;
+        return;
+    }
+    Vec s;
+    Mat v;
+    if (hven::linear::dense_svd_right(at_, s, v, 1) != 0 || s.size() == 0 || !s.allFinite()) {
+        return; // the bracket stays as it was (never widened by a failed reading)
+    }
+    const double smin = s.minCoeff();
+    const double err = kDenseFloorKappa * static_cast<double>(nf_ + m_) * kEps *
+                       std::sqrt(static_cast<double>(m_));
+    sigma_lo_ = std::max(0.0, smin - err);
+    sigma_hi_ = smin + err;
+}
+
+IndepReading DenseIndependence::test(const QpProblem &qp, bool is_ineq, Index idx,
+                                     QpCounters &counters) {
+    const Vec a = candidate(qp, is_ineq, idx);
+    IndepReading r = reading(a);
+    classify(r);
+    if (r.verdict == IndepVerdict::kUndecided && !measured_ && sigma_lo_ / std::sqrt(2.0) < tau_) {
+        // The current set's lower bound is the binding term: re-measure, not refuse (design 4.3).
+        remeasure(counters);
+        classify(r);
+        r.remeasured = true;
+    }
+    ++counters.indep_tests;
+#ifdef HVEN_TESTING
+    if (testing::QpIndepSeam::on_test) {
+        testing::QpIndepSeam::on_test(at_, a, r);
+    }
+#endif
+    switch (r.verdict) {
+    case IndepVerdict::kIndependent:
+        ++counters.indep_independent;
+        approved_.push_back({is_ineq, idx, r.sig_lo, r.sig_hi, fingerprint()});
+        break;
+    case IndepVerdict::kDependent:
+        ++counters.indep_dependent;
+        break;
+    case IndepVerdict::kNearDependent:
+        ++counters.indep_near_dependent;
+        break;
+    case IndepVerdict::kUndecided:
+        ++counters.indep_undecided;
+        break;
+    }
+    return r;
+}
+
+void DenseIndependence::add_column(const Vec &a, WsMember mem, QpCounters &counters) {
+    Vec w = nf_ > 0 ? Vec(q_.transpose() * a) : Vec(0);
+    for (Index i = nf_ - 1; i > m_; --i) {
+        Eigen::JacobiRotation<double> G;
+        G.makeGivens(w(i - 1), w(i));
+        w.applyOnTheLeft(i - 1, i, G.adjoint());
+        q_.applyOnTheRight(i - 1, i, G);
+        w(i) = 0.0;
+    }
+    t_.conservativeResize(nf_, m_ + 1);
+    t_.col(m_) = w;
+    at_.conservativeResize(nf_, m_ + 1);
+    at_.col(m_) = a;
+    cols_.push_back(mem);
+    ++m_;
+    ++updates_;
+    ++counters.indep_qr_updates;
+}
+
+void DenseIndependence::delete_column(Index k, QpCounters &counters) {
+    t_ = remove_row_col(t_, -1, k);
+    at_ = remove_row_col(at_, -1, k);
+    cols_.erase(cols_.begin() + k);
+    cnorm_.erase(cnorm_.begin() + k);
+    --m_;
+    const Index last = std::min(m_ - 1, nf_ - 2);
+    for (Index j = k; j <= last; ++j) {
+        Eigen::JacobiRotation<double> G;
+        G.makeGivens(t_(j, j), t_(j + 1, j));
+        t_.applyOnTheLeft(j, j + 1, G.adjoint());
+        q_.applyOnTheRight(j, j + 1, G);
+        t_(j + 1, j) = 0.0;
+    }
+    ++updates_;
+    ++counters.indep_qr_updates;
+}
+
+void DenseIndependence::delete_free_row(Index p, QpCounters &counters) {
+    // Zero Q's row p down to its first entry; T turns upper Hessenberg, and with Q's column 0
+    // (= +-e_p) and T's row 0 removed, the rest is the factor of A' without row p.
+    for (Index i = nf_ - 1; i >= 1; --i) {
+        Eigen::JacobiRotation<double> G;
+        G.makeGivens(q_(p, i - 1), q_(p, i));
+        q_.applyOnTheRight(i - 1, i, G);
+        t_.applyOnTheLeft(i - 1, i, G.adjoint());
+        q_(p, i) = 0.0;
+    }
+    q_ = remove_row_col(q_, p, 0);
+    t_ = remove_row_col(t_, 0, -1);
+    // T's subdiagonal entries below row m are rounding: exact zeros by construction.
+    for (Index j = 0; j < std::min(m_, t_.rows()); ++j) {
+        for (Index i = j + 1; i < t_.rows(); ++i) {
+            t_(i, j) = 0.0;
+        }
+    }
+    at_ = remove_row_col(at_, p, -1);
+    const Index col = frow_[static_cast<std::size_t>(p)];
+    frow_.erase(frow_.begin() + p);
+    fpos_[static_cast<std::size_t>(col)] = -1;
+    for (std::size_t q = static_cast<std::size_t>(p); q < frow_.size(); ++q) {
+        fpos_[static_cast<std::size_t>(frow_[q])] = static_cast<Index>(q);
+    }
+    --nf_;
+    ++updates_;
+    ++counters.indep_qr_updates;
+}
+
+void DenseIndependence::add_free_row(const QpProblem &qp, Index j, QpCounters &counters) {
+    Vec b = Vec::Zero(m_);
+    for (Index k = 0; k < m_; ++k) {
+        const WsMember &c = cols_[static_cast<std::size_t>(k)];
+        const SpMatRM &A = c.kind == WsMember::Kind::kEq ? qp.Ae : qp.Ai;
+        const double v = A.coeff(c.idx, j);
+        if (v != 0.0) {
+            b(k) = v / cnorm_[static_cast<std::size_t>(k)];
+        }
+    }
+    Mat q2 = Mat::Zero(nf_ + 1, nf_ + 1);
+    q2.topLeftCorner(nf_, nf_) = q_;
+    q2(nf_, nf_) = 1.0;
+    q_ = std::move(q2);
+    t_.conservativeResize(nf_ + 1, m_);
+    t_.row(nf_) = b.transpose();
+    at_.conservativeResize(nf_ + 1, m_);
+    at_.row(nf_) = b.transpose();
+    for (Index k = 0; k < std::min(m_, nf_); ++k) {
+        Eigen::JacobiRotation<double> G;
+        G.makeGivens(t_(k, k), t_(nf_, k));
+        t_.applyOnTheLeft(k, nf_, G.adjoint());
+        q_.applyOnTheRight(k, nf_, G);
+        t_(nf_, k) = 0.0;
+    }
+    fpos_[static_cast<std::size_t>(j)] = nf_;
+    frow_.push_back(j);
+    ++nf_;
+    ++updates_;
+    ++counters.indep_qr_updates;
+}
+
+void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters) {
+    if (!built_ || ws.n() != n_) {
+        rebuild(qp, ws, counters);
+        return;
+    }
+    const std::vector<Index> &aw = ws.active_ineq();
+    const std::vector<BoundState> &bs = ws.bound_state();
+    bool dropped = false;
+    // Drops: a row leaves, a pin is freed.
+    for (Index k = m_ - 1; k >= 0; --k) {
+        const WsMember &c = cols_[static_cast<std::size_t>(k)];
+        if (c.kind == WsMember::Kind::kRow && !std::binary_search(aw.begin(), aw.end(), c.idx)) {
+            delete_column(k, counters);
+            dropped = true;
+        }
+    }
+    for (Index j = 0; j < n_; ++j) {
+        if (fpos_[static_cast<std::size_t>(j)] < 0 &&
+            bs[static_cast<std::size_t>(j)] == BoundState::kFree) {
+            add_free_row(qp, j, counters);
+            dropped = true;
+        }
+    }
+    if (dropped) {
+        measured_ = false;
+        sigma_hi_ = m_ == 0 ? kInf : 1.0; // sigma_lo survives a drop (interlacing)
+        if (m_ == 0) {
+            sigma_lo_ = kInf;
+        }
+    }
+    // Growth: a pin joins, a row joins.
+    const auto grow = [&](bool is_ineq, Index idx) {
+        const std::uint64_t fp = fingerprint();
+        const auto it = std::find_if(approved_.begin(), approved_.end(), [&](const Approval &a) {
+            return a.is_ineq == is_ineq && a.idx == idx && a.base == fp;
+        });
+        double lo = 0.0;
+        double hi = 0.0;
+        bool certified = false;
+        if (it != approved_.end()) {
+            lo = it->sig_lo;
+            hi = it->sig_hi;
+            certified = true;
+        } else {
+            ++counters.indep_ungated_growth;
+            IndepReading r = reading(candidate(qp, is_ineq, idx));
+            classify(r);
+            if (r.verdict == IndepVerdict::kIndependent) {
+                lo = r.sig_lo;
+                hi = r.sig_hi;
+                certified = true;
+            }
+        }
+        if (is_ineq) {
+            cnorm_.push_back(row_norm(qp, false, idx));
+            add_column(candidate(qp, true, idx), {WsMember::Kind::kRow, idx}, counters);
+        } else {
+            delete_free_row(fpos_[static_cast<std::size_t>(idx)], counters);
+        }
+        measured_ = false;
+        if (certified) {
+            sigma_lo_ = lo;
+            sigma_hi_ = hi;
+        } else {
+            unread_ = true;
+            sigma_lo_ = 0.0;
+            sigma_hi_ = std::min(sigma_hi_, 1.0);
+        }
+    };
+    for (Index j = 0; j < n_; ++j) {
+        if (fpos_[static_cast<std::size_t>(j)] >= 0 &&
+            bs[static_cast<std::size_t>(j)] != BoundState::kFree) {
+            grow(false, j);
+        }
+    }
+    for (const Index r : aw) {
+        const bool held = std::any_of(cols_.begin(), cols_.end(), [&](const WsMember &c) {
+            return c.kind == WsMember::Kind::kRow && c.idx == r;
+        });
+        if (!held) {
+            grow(true, r);
+        }
+    }
+    approved_.clear();
+    if (updates_ >= kDenseIndependenceRefresh) {
+        refactor(counters);
+    }
+}
+
+bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver,
+                                        bool is_ineq, Index idx, QpCounters &counters) {
+    DenseIndependence copy = *this;
+    copy.approved_.clear();
+    if (leaver_is_ineq) {
+        for (Index k = 0; k < copy.m_; ++k) {
+            const WsMember &c = copy.cols_[static_cast<std::size_t>(k)];
+            if (c.kind == WsMember::Kind::kRow && c.idx == leaver) {
+                copy.delete_column(k, counters);
+                break;
+            }
+        }
+    } else if (copy.fpos_[static_cast<std::size_t>(leaver)] < 0) {
+        copy.add_free_row(qp, leaver, counters);
+    }
+    copy.measured_ = false;
+    copy.sigma_hi_ = copy.m_ == 0 ? kInf : 1.0;
+    if (copy.m_ == 0) {
+        copy.sigma_lo_ = kInf;
+    }
+    const IndepReading r = copy.test(qp, is_ineq, idx, counters);
+    if (r.verdict != IndepVerdict::kIndependent) {
+        return false;
+    }
+    approved_.push_back({is_ineq, idx, r.sig_lo, r.sig_hi, copy.fingerprint()});
+    return true;
+}
+
+DepTest DenseIndependence::to_dep_test(const QpProblem &qp, const WorkingSet &ws,
+                                       const IndepReading &r, bool is_ineq, Index idx) const {
+    const Index n = qp.n();
+    const std::vector<Index> &aw = ws.active_ineq();
+    DepTest t;
+    t.v_e = Vec::Zero(qp.me());
+    t.v_w = Vec::Zero(static_cast<Index>(aw.size()));
+    t.v_pin = Vec::Zero(n);
+    t.rho = r.rho;
+    t.verdict =
+        r.verdict == IndepVerdict::kIndependent ? DepVerdict::kIndependent : DepVerdict::kDependent;
+    t.inexact = r.verdict == IndepVerdict::kNearDependent || r.verdict == IndepVerdict::kUndecided;
+    // The candidate in full space and its own scale (a pin: 1).
+    Vec res = Vec::Zero(n);
+    double anorm = 1.0;
+    if (is_ineq) {
+        anorm = row_norm(qp, false, idx);
+        for (SpMatRM::InnerIterator it(qp.Ai, idx); it; ++it) {
+            res(it.col()) = it.value();
+        }
+    } else {
+        res(idx) = 1.0;
+    }
+    const double cut =
+        kDenseCoeffEpsFactor * kEps * (r.c.size() > 0 ? r.c.lpNorm<Eigen::Infinity>() : 0.0);
+    for (Index k = 0; k < r.c.size(); ++k) {
+        const double ck = r.c(k);
+        if (!(std::abs(ck) > cut)) {
+            continue; // eps_den: too small to name a leaver
+        }
+        const WsMember &c = cols_[static_cast<std::size_t>(k)];
+        const double v = ck * anorm / cnorm_[static_cast<std::size_t>(k)];
+        const SpMatRM &A = c.kind == WsMember::Kind::kEq ? qp.Ae : qp.Ai;
+        if (c.kind == WsMember::Kind::kEq) {
+            t.v_e(c.idx) = v;
+        } else {
+            const auto it = std::lower_bound(aw.begin(), aw.end(), c.idx);
+            if (it == aw.end() || *it != c.idx) {
+                throw std::logic_error(fmt::format(
+                    "DenseIndependence::to_dep_test: row {} is not in the working set", c.idx));
+            }
+            t.v_w(static_cast<Index>(it - aw.begin())) = v;
+        }
+        for (SpMatRM::InnerIterator it(A, c.idx); it; ++it) {
+            res(it.col()) -= v * it.value();
+        }
+    }
+    for (Index j = 0; j < n; ++j) {
+        if (ws.bound_state()[static_cast<std::size_t>(j)] != BoundState::kFree) {
+            t.v_pin(j) = res(j); // the pins absorb the pinned columns exactly
+        }
+    }
+    return t;
+}
+
+IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSet &ws,
+                                            const Vec &shift, const QpOptions &opts,
+                                            QpCounters &counters) {
+    rebuild(qp, ws, counters);
+    ++counters.indep_readings;
+    IndepSetReading out;
+    if (m_ == 0) {
+        unread_ = false;
+        measured_ = true;
+        out.sigma_min = kInf;
+        return out;
+    }
+    Vec s;
+    Mat v;
+    if (nf_ == 0) {
+        s = Vec(0);
+        v = Mat::Identity(m_, m_);
+    } else if (hven::linear::dense_svd_right(at_, s, v, 1) != 0 || !s.allFinite()) {
+        out.outcome = IndepSetReading::Outcome::kRefused;
+        return out;
+    }
+    const double smin = m_ > nf_ || s.size() == 0 ? 0.0 : s.minCoeff();
+    const double err = kDenseFloorKappa * static_cast<double>(nf_ + m_) * kEps *
+                       std::sqrt(static_cast<double>(m_));
+    sigma_lo_ = std::max(0.0, smin - err);
+    sigma_hi_ = smin + err;
+    measured_ = true;
+    out.sigma_min = smin;
+    if (sigma_lo_ >= tau_) {
+        unread_ = false;
+        return out;
+    }
+    std::vector<Index> nulls;
+    for (Index k = 0; k < m_; ++k) {
+        if (k >= s.size() || s(k) < tau_ + err) {
+            nulls.push_back(k);
+        }
+    }
+    Eigen::MatrixXd Y(m_, static_cast<Index>(nulls.size()));
+    for (std::size_t q = 0; q < nulls.size(); ++q) {
+        Y.col(static_cast<Index>(q)) = v.col(nulls[q]);
+    }
+    out.release = rank_release_from_null(qp, ws, shift, opts, Y);
+    switch (out.release.outcome) {
+    case RankRepair::Outcome::kRelease:
+        out.outcome = IndepSetReading::Outcome::kRelease;
+        counters.indep_reading_releases += static_cast<Index>(out.release.release.size());
+        break;
+    case RankRepair::Outcome::kStuck:
+        out.outcome = IndepSetReading::Outcome::kStuck;
+        ++counters.indep_reading_stuck;
+        break;
+    case RankRepair::Outcome::kFullRank:
+        out.outcome = IndepSetReading::Outcome::kFixedPart;
+        ++counters.indep_fixed_part_readings;
+        break;
+    case RankRepair::Outcome::kRefused:
+        out.outcome = IndepSetReading::Outcome::kRefused;
+        break;
+    }
+    return out;
+}
+
+} // namespace hven::detail

@@ -163,14 +163,19 @@ class RowSubset {
     SpMatRM sub_;
 };
 
+class DenseIndependence;
+
 /// The factor a pass holds for its CURRENT working set; read-only. Exactly one
-/// of the two paths is set, or neither (no usable factor).
+/// of the two paths is set, or neither (no usable factor). `dense`, when set (the experimental
+/// metric-free test, QpOptions::metric_free_independence), decides every candidate the walk tests
+/// through QpEngine::test_candidate instead of either path; it is the walk's per-solve state.
 struct DepFactorView {
     const KktFactor *eliminated = nullptr;
     const KktAssembly *k0 = nullptr;
     const std::vector<Index> *k0_rows = nullptr;
     const std::vector<BorderLedgerEntry> *ledger = nullptr;
     const SchurComplement *schur = nullptr;
+    DenseIndependence *dense = nullptr;
 
     bool usable() const { return eliminated != nullptr || schur != nullptr; }
 };
@@ -194,6 +199,9 @@ struct DepTest {
     // The refinement stalled and rho >= kDepUndecidable: admitted as independent
     // (the caller counts it, QpCounters::dep_stall_admits).
     bool stall_admit = false;
+    // A metric-free NEAR-DEPENDENT or UNDECIDED reading (dense_independence.h): its coefficients
+    // name a near-dependency, not an exact one, so no Farkas certificate is read from them.
+    bool inexact = false;
     Index solves = 0;
     Vec v_e;   // per equality row
     Vec v_w;   // per ws.active_ineq() entry
@@ -390,5 +398,13 @@ struct RankRepair {
 RankRepair rank_repair(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
                        const QpOptions &opts, int threads, double block_cap = kRankBlockCap,
                        hven::linear::DensePolicy dense = hven::linear::DensePolicy::kNever);
+
+/// THE RELEASE SET of rank_repair (above) from a numerical left null space `Y` read elsewhere
+/// (mr x k, its rows the equality rows then ws.active_ineq() in order, mr = me + |W|): the metric-
+/// free independence reading (dense_independence.h) supplies it. Same outcomes as rank_repair
+/// (kFullRank, kRelease, kStuck; kRefused only on a non-finite row norm); writes nothing.
+/// @throws std::invalid_argument If Y.rows() != mr.
+RankRepair rank_release_from_null(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
+                                  const QpOptions &opts, const Eigen::MatrixXd &Y);
 
 } // namespace hven::detail

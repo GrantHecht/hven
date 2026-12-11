@@ -41,11 +41,12 @@
 
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
+#include <hven/detail/qp/walk/dense_independence.h>
+#include <hven/detail/qp/walk/dense_independence_seam.h>
 #include <hven/detail/qp/walk/exact_sum.h>
 #include <hven/detail/qp/walk/stationarity_witness.h>
 #include <hven/detail/qp/walk/terminal_certificate.h>
 #include <hven/detail/qp/walk/walk_engine.h>
-#include <hven/detail/qp/walk/qp_indep_spike.h> // QP-INDEP SPIKE (throwaway)
 
 using namespace hven::detail;
 
@@ -261,6 +262,15 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     }
     if (opts.strict_row_certificate) {
         fold(9);
+    }
+    // qp-indep S1: the experimental metric-free independence test (tag 10) and its threshold
+    // (tag 11, only when set away from its default), folded only when set.
+    if (opts.metric_free_independence) {
+        fold(10);
+    }
+    if (opts.independence_sigma_tol != QpOptions{}.independence_sigma_tol) {
+        fold(11);
+        fold(std::bit_cast<std::uint64_t>(opts.independence_sigma_tol));
     }
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
@@ -1013,26 +1023,6 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // end the solve on a pass whose factor is the border stack; the rest of
     // the solve runs on the bound-eliminated path (and commits no hot state).
     bool eliminated_only = false;
-    // QP-INDEP SPIKE (D2 stage 1; THROWAWAY, env-gated, see qp_indep_spike.h). Unset: inert.
-    namespace spk = detail::indep_spike;
-    const spk::Mode spike_mode = spk::mode();
-    const bool spike_on = spike_mode == spk::Mode::kOn;
-    const bool spike_orc = spike_mode == spk::Mode::kOrc;
-    const bool spike_bre = spike_mode == spk::Mode::kBre;
-    const bool spike_shadow = spike_mode == spk::Mode::kShadow;
-    if (spike_on || spike_orc || spike_mode == spk::Mode::kElim) {
-        eliminated_only = true;
-    }
-    bool spike_zeroed = false;
-    double spike_base_mu = 0.0;
-    bool spike_pass_cert = false;
-    Index spike_rank_reads_left = 64;
-    if (spike_mode != spk::Mode::kOff) {
-        spk::log("S %lld %lld %lld %d", static_cast<long long>(qp.n()),
-                 static_cast<long long>(qp.me()), static_cast<long long>(qp.mi()),
-                 static_cast<int>(spike_mode));
-        spk::reset_members();
-    }
     // THE STANDSTILL RETREAT's run of qualifying full steps; every pass that does not
     // extend it, by whatever exit, leaves it at zero.
     Index standstill_steps = 0;
@@ -1245,16 +1235,34 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // stage 1 may price it only on a working set equal to this one (polish_terminal_point).
     // Re-assigned per pass into the same storage.
     WorkingSet eqp_ws = ws;
+    // THE METRIC-FREE INDEPENDENCE TEST (QpOptions::metric_free_independence, EXPERIMENTAL;
+    // walk_engine.h). Held across passes; a pass uses it when its free-column count is within
+    // detail::kDenseIndependenceCap and no reading has handed the solve back to the default test.
+    std::optional<detail::DenseIndependence> dense_ind;
+    if (eff_opts.independent_working_set && eff_opts.metric_free_independence) {
+        dense_ind.emplace(eff_opts.independence_sigma_tol);
+    }
+    bool dense_fallback = false;
+    bool dense_was_capped = false;
+    const auto dense_for_pass = [&]() -> detail::DenseIndependence * {
+        if (!dense_ind.has_value() || dense_fallback) {
+            return nullptr;
+        }
+        if (ws.num_free() > detail::kDenseIndependenceCap) {
+            dense_was_capped = true;
+            return nullptr;
+        }
+        return &*dense_ind;
+    };
     for (Index iter = 0; !crossed_bounds && iter < eff_max_iter; ++iter) {
         if (detail::poll_stop(stop, detail::StopPollSite::kWalk)) [[unlikely]] {
             break; // status is still kIterationLimit: the cap's exit
         }
         ++counters.minor_iters;
-        if (spike_zeroed) { // QP-INDEP SPIKE: the pass's mu = 0 is for that pass only
-            eff_opts.dual_regularization = spike_base_mu;
-            spike_zeroed = false;
+        detail::DenseIndependence *dense_pass = dense_for_pass();
+        if (dense_ind.has_value() && !dense_fallback && dense_pass == nullptr) {
+            ++counters.indep_cap_passes;
         }
-        spike_pass_cert = false;
         const Index standstill_steps_in = standstill_steps;
         standstill_steps = 0;
         const Index stagnation_idle_in = stagnation_idle;
@@ -1386,110 +1394,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // records ABSENCE rather than the previous pass's evidence.
         detail::testing::qp_walk_reset_eqp();
 #endif
-        const EqpResult eqp = [&]() -> EqpResult {
-            if (!spike_on) {
-                return eliminated_only
-                           ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts)
-                           : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict,
-                                           eff_opts);
-            }
-            // QP-INDEP SPIKE (on): the pass at mu = 0; refused -> one rank reading, then mu > 0.
-            QpOptions o0 = eff_opts;
-            o0.dual_regularization = 0.0;
-            for (int attempt = 0; attempt < 2; ++attempt) {
-                detail::InertiaVerdict v0 = detail::InertiaVerdict::kWrong;
-                EqpResult r0;
-                bool ok = true;
-                try {
-                    r0 = eliminated_candidate(qp, ws, x, kkt, face, counters, v0, o0);
-                } catch (const std::runtime_error &) {
-                    ok = false;
-                }
-                long long pert = -1;
-                if (ok) {
-                    const hven::linear::InertiaEvidence ev = detail::kkt_inertia(kkt);
-                    pert = ev.perturbed_pivots.has_value()
-                               ? static_cast<long long>(*ev.perturbed_pivots)
-                               : -1;
-                    // Strict (section 5.2 as written): no perturbed pivot. Default: the inertia
-                    // COUNTS match the expectation (a perturbed pivot is Pardiso's static pivoting
-                    // of the zero (2,2) block, not evidence of dependence) and the refined
-                    // mu-free solve passed the EQP-site residual check.
-                    const bool counts_ok =
-                        ev.state == hven::linear::InertiaEvidence::State::kObserved &&
-                        static_cast<Index>(ev.positive) == ws.num_free() &&
-                        static_cast<Index>(ev.negative) ==
-                            qp.me() + static_cast<Index>(ws.active_ineq().size());
-                    const bool solved = !kkt.dense_shifted && !r0.residual_refused &&
-                                        r0.x.allFinite() && r0.lambda_e.allFinite() &&
-                                        r0.lambda_w.allFinite();
-                    if (spk::strict()) {
-                        ok = solved && v0 == detail::InertiaVerdict::kOk && pert <= 0;
-                    } else if (solved && (v0 == detail::InertiaVerdict::kOk || counts_ok)) {
-                        ok = true;
-                    } else if (solved && v0 != detail::InertiaVerdict::kWrong) {
-                        // The mu = 0 factor's inertia is unreadable (perturbed pivots): the
-                        // pass's own mu > 0 factor reads it (one extra factorization, logged V).
-                        detail::KktFactor vk(threads_, dense_policy_);
-                        EliminatedFace vf;
-                        detail::InertiaVerdict vb = detail::InertiaVerdict::kWrong;
-                        try {
-                            (void)eliminated_candidate(qp, ws, x, vk, vf, counters, vb, eff_opts);
-                        } catch (const std::runtime_error &) {
-                            vb = detail::InertiaVerdict::kWrong;
-                        }
-                        spk::log("V %lld %d", static_cast<long long>(counters.minor_iters),
-                                 static_cast<int>(vb));
-                        ok = vb == detail::InertiaVerdict::kOk;
-                    }
-                    if (ok) {
-                        v0 = detail::InertiaVerdict::kOk;
-                    }
-                }
-                spk::log("F %lld %d %lld %d %d", static_cast<long long>(counters.minor_iters),
-                         ok ? 1 : 0, pert, static_cast<int>(v0), attempt);
-                if (ok) {
-                    spike_base_mu = eff_opts.dual_regularization;
-                    eff_opts.dual_regularization = 0.0;
-                    spike_zeroed = true;
-                    spike_pass_cert = true;
-                    verdict = v0;
-                    return r0;
-                }
-                if (attempt == 0 && spike_rank_reads_left > 0) {
-                    --spike_rank_reads_left;
-                    const detail::RankRepair rr = detail::rank_repair(
-                        qp, ws, shift, eff_opts, threads_, detail::kRankBlockCap, dense_policy_);
-                    counters.dense_factorizations += rr.dense_factorizations;
-                    spk::log("R %lld %d %lld %lld", static_cast<long long>(counters.minor_iters),
-                             static_cast<int>(rr.outcome), static_cast<long long>(rr.deficiency),
-                             static_cast<long long>(rr.release.size()));
-                    if (rr.outcome == detail::RankRepair::Outcome::kRelease) {
-                        for (const detail::WsMember &m : rr.release) {
-                            const bool row = m.kind == detail::WsMember::Kind::kRow;
-                            if (row) {
-                                ws.drop_ineq(m.idx);
-                                lambda_i(m.idx) = 0.0;
-                            } else {
-                                ws.bound_state()[static_cast<std::size_t>(m.idx)] =
-                                    BoundState::kFree;
-                                z(m.idx) = 0.0;
-                                ++counters.ws_drops_bound;
-                            }
-                            ++counters.ws_drops;
-                            ++counters.rank_repair_releases;
-                            pt_release(seen, row, m.idx);
-                            if (rr.release_consistent[&m - rr.release.data()] != 0) {
-                                pt_mark(seen, row, m.idx, kPtKnownDependent);
-                            }
-                        }
-                        continue;
-                    }
-                }
-                break;
-            }
-            return eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts);
-        }();
+        const EqpResult eqp =
+            eliminated_only
+                ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts)
+                : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict, eff_opts);
         eqp_ws = ws;
         if (verdict == detail::InertiaVerdict::kSuspect) {
             ++counters.inertia_suspect_verdicts;
@@ -1633,7 +1541,68 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // WORKING-SET INDEPENDENCE: the entry detector, and its re-check after
         // any growth no pass factor could test (shift adds, repair pins) or an
         // over-count me + |W| > n.
-        if (eff_opts.independent_working_set) {
+        if (dense_pass != nullptr) {
+            // THE METRIC-FREE READING (walk_engine.h): the factor is brought to `ws`; a set the
+            // rule has not certified (the entry set, growth no site tested that did not read
+            // independent, a return under the cap) is read in full, and its members on the null
+            // directions below tau_sigma are released by rank_repair's release rule.
+            if (dense_was_capped) {
+                dense_pass->rebuild(qp, ws, counters);
+                dense_was_capped = false;
+            }
+            dense_pass->sync(qp, ws, counters);
+            if (dense_pass->unread()) {
+                const detail::IndepSetReading rd =
+                    dense_pass->read_set(qp, ws, shift, eff_opts, counters);
+                if (rd.outcome == detail::IndepSetReading::Outcome::kRelease) {
+                    for (std::size_t q = 0; q < rd.release.release.size(); ++q) {
+                        const detail::WsMember &m = rd.release.release[q];
+                        const bool row = m.kind == detail::WsMember::Kind::kRow;
+                        if (row) {
+                            ws.drop_ineq(m.idx);
+                            lambda_i(m.idx) = 0.0;
+                        } else {
+                            ws.bound_state()[static_cast<std::size_t>(m.idx)] = BoundState::kFree;
+                            z(m.idx) = 0.0;
+                            ++counters.ws_drops_bound;
+                        }
+                        ++counters.ws_drops; // a release is a drop for the net identity
+                        pt_release(seen, row, m.idx);
+                        if (rd.release.release_consistent[q] != 0) {
+                            pt_mark(seen, row, m.idx, kPtKnownDependent);
+                        }
+                    }
+                    entry_check_pending = false;
+                    recheck_pending = false;
+                    shift_adds_checked = counters.shift_adds;
+                    deferred_member = detail::WsMember{};
+                    farkas = QpFarkasCertificate{};
+                    continue;
+                }
+                if (rd.outcome != detail::IndepSetReading::Outcome::kFullRank) {
+                    // kStuck (an inconsistent dependency no member can release), a deficiency
+                    // the equality rows alone carry (stage S2's), or a refused reading: the
+                    // default test decides the rest of this solve.
+                    dense_fallback = true;
+                    ++counters.indep_reading_fallbacks;
+                    dense_pass = nullptr;
+                }
+            }
+            if (dense_pass != nullptr) {
+#ifdef HVEN_TESTING
+                if (detail::testing::QpIndepSeam::on_pass) {
+                    detail::testing::QpIndepSeam::on_pass(dense_pass->explicit_rows(),
+                                                          counters.minor_iters);
+                }
+#endif
+                // The reading replaces the entry detector and its re-check.
+                entry_check_pending = false;
+                recheck_pending = false;
+                shift_adds_checked = counters.shift_adds;
+                deferred_member = detail::WsMember{};
+            }
+        }
+        if (eff_opts.independent_working_set && dense_pass == nullptr) {
             // THE INTEGER SCREEN, before any solve: me + |W| > n proves the
             // set dependent.
             const Index ws_count =
@@ -1716,7 +1685,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // F7-1 below); read only by the independent-working-set walk.
             const bool view_before_repair = eff_opts.independent_working_set &&
                                             dep_factor_view(ws, kkt, face, *border_).usable();
-            if (repair_temporary_vertex(qp, ws, x, kkt, face, *border_, counters, eff_opts)) {
+            if (repair_temporary_vertex(qp, ws, x, kkt, face, *border_, counters, eff_opts,
+                                        dense_for_pass())) {
 #ifdef HVEN_TESTING
                 walk_obs.record().action = detail::testing::QpWalkAction::kStartRepair;
 #endif
@@ -1904,6 +1874,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         detail::DepFactorView pass_view = eff_opts.independent_working_set
                                               ? dep_factor_view(ws, kkt, face, *border_)
                                               : detail::DepFactorView{};
+        pass_view.dense = dense_pass != nullptr ? dense_for_pass() : nullptr;
 
         const Vec p = eqp.x - x;
 
@@ -1912,44 +1883,6 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // iteration that did not follow a drop.
         const DropRecord dropped = last_drop;
         last_drop = DropRecord{};
-        // QP-INDEP SPIKE: per-pass dense reading (oracle) and the drop guard's reading.
-        spk::DenseOracle spike_oracle;
-        std::vector<BoundState> spike_oracle_bs;
-        std::vector<Index> spike_oracle_rows;
-        if (spike_mode == spk::Mode::kS0) { // QP-INDEP SPIKE (S0): members + oracle rank
-            spk::log_members(ws, static_cast<long long>(counters.minor_iters));
-            if (spk::oracle_enabled()) {
-                spk::log_pass_rank(qp, ws, static_cast<long long>(counters.minor_iters));
-            }
-        }
-        if (spike_mode == spk::Mode::kOn || spike_shadow || spike_orc) {
-            if (spk::oracle_enabled() || spike_orc) {
-                spike_oracle.build(qp, ws);
-                spike_oracle_bs = ws.bound_state();
-                spike_oracle_rows = ws.active_ineq();
-                spk::log("P %lld %d %lld %lld %lld %.3e %.3e %d",
-                         static_cast<long long>(counters.minor_iters), spike_pass_cert ? 1 : 0,
-                         static_cast<long long>(spike_oracle.m),
-                         static_cast<long long>(spike_oracle.nfree),
-                         static_cast<long long>(spike_oracle.rank), spike_oracle.smin_rel,
-                         spike_oracle.snext_rel, spike_oracle.skipped ? 1 : 0);
-            }
-            if (dropped.active) {
-                const Vec gx = Vec(qp.H.selfadjointView<Eigen::Upper>() * x) + qp.g;
-                const double slope = gx.dot(p);
-                const double pinf = p.lpNorm<Eigen::Infinity>();
-                double leave = 0.0;
-                if (dropped.is_ineq) {
-                    leave = -qp.Ai.row(dropped.idx).dot(p);
-                } else {
-                    leave = dropped.from == BoundState::kAtUpper ? -p(dropped.idx) : p(dropped.idx);
-                }
-                spk::log("G %lld %d %.3e %.3e %.3e %.3e %c",
-                         static_cast<long long>(counters.minor_iters), spike_pass_cert ? 1 : 0,
-                         slope, pinf > 0.0 ? leave / pinf : 0.0, pinf, dropped.violation,
-                         dropped.is_ineq ? 'r' : 'p');
-            }
-        }
 
         const double x_inf = x.lpNorm<Eigen::Infinity>();
         const double step_tol = detail::qp_no_motion_tol(eff_opts.feasibility_tol, x_inf);
@@ -2314,8 +2247,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // whose ride declined can also spend the restart --
                     // wider than the narrowest intent, sound either way.
                     if (probe_drop_made && !post_probe_restart_spent &&
-                        repair_temporary_vertex(qp, ws, x, kkt, face, *border_, counters,
-                                                eff_opts)) {
+                        repair_temporary_vertex(qp, ws, x, kkt, face, *border_, counters, eff_opts,
+                                                dense_for_pass())) {
                         post_probe_restart_spent = true;
                         recheck_pending = eff_opts.independent_working_set;
                         cycle_restart();
@@ -3012,10 +2945,6 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         ++counters.ride_sign_vetoes;
                     }
                     if (sign_veto || dropped_directional(qp, dropped, p) >= -leaves_tol) {
-                        if (spike_mode == spk::Mode::kS0) { // QP-INDEP SPIKE (S0)
-                            spk::log_add(static_cast<long long>(counters.minor_iters), 'u',
-                                         dropped.is_ineq, dropped.idx);
-                        }
                         if (dropped.is_ineq) {
                             ws.add_ineq(dropped.idx);
                             mark_ineq_seen(seen, counters, dropped.idx);
@@ -3387,13 +3316,31 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // feas_tol * row_scale (the next blocker goes through this same rule), else (N3) the solve
         // ends kNumericalError at the current iterate -- never a step past it.
         ExchangePick xpick;
-        std::unique_ptr<detail::KktFactor> spike_shadow_kkt; // QP-INDEP SPIKE (shadow)
-        std::unique_ptr<detail::KktFactor> spike_elim_kkt;   // QP-INDEP SPIKE (bre / shadow)
-        EliminatedFace spike_elim_face;
-        bool spike_elim_ok = false;
-        QpOptions spike_shadow_o0;
-        bool spike_shadow_ok = false;
-        long long spike_shadow_pert = -2;
+        // THE METRIC-FREE EXCHANGE GUARDS (design 4.5): the multiplier-jump cap, then the re-test
+        // -- the exchanged set must itself certify sigma_min >= tau_sigma. A refused pick is
+        // not found: the pass-over and the end follow as for no admissible member.
+        const auto dense_exchange_guard = [&](ExchangePick &pick, bool cand_ineq, Index cand) {
+            if (pass_view.dense == nullptr || !pick.found) {
+                return;
+            }
+            double lam_inf = std::max(1.0, z.lpNorm<Eigen::Infinity>());
+            if (lambda_e.size() > 0) {
+                lam_inf = std::max(lam_inf, lambda_e.lpNorm<Eigen::Infinity>());
+            }
+            if (lambda_i.size() > 0) {
+                lam_inf = std::max(lam_inf, lambda_i.lpNorm<Eigen::Infinity>());
+            }
+            if (!(std::abs(pick.sigma) <= detail::kDenseDualJumpCap * lam_inf)) {
+                pick.found = false;
+                ++counters.indep_dual_jump_refusals;
+                return;
+            }
+            if (!pass_view.dense->exchange_retest(qp, pick.j_is_ineq, pick.j, cand_ineq, cand,
+                                                  counters)) {
+                pick.found = false;
+                ++counters.indep_exchange_retest_refusals;
+            }
+        };
         if (eff_opts.independent_working_set) {
             enum class AddExit { kNone, kInfeasible, kToleranced, kRejected, kTerminate };
             AddExit add_exit = AddExit::kNone;
@@ -3452,7 +3399,6 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // whether or not the closing flag holds).
                 const bool moves_lock = moves;
                 // A declined ride's first blocker was tested inside the ride.
-                spk::g_site = 'a'; // QP-INDEP SPIKE (S0)
                 detail::DepTest t = ride_first ? std::move(ride.test)
                                                : test_candidate(qp, ws, pass_view, is_ineq,
                                                                 block_idx, counters, eff_opts);
@@ -3463,204 +3409,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // DECIDED dependent test (an exchange) may bring it back here.
                 const bool known_dependent =
                     !moves && (pt_flags(seen, is_ineq, block_idx) & kPtKnownDependent) != 0;
-                bool spike_refuse = false;
-                if ((spike_bre || spike_shadow) && pass_view.schur != nullptr && !known_dependent &&
-                    (spike_shadow || t.verdict != detail::DepVerdict::kDependent)) {
-                    // QP-INDEP SPIKE (bre; logged in shadow): a BORDER-path reading re-read on the
-                    // bound-ELIMINATED factor of the same working set at the pass's own mu (one
-                    // factorization per pass that needs it, lazily; counted in `factorizations`).
-                    if (!spike_elim_kkt) {
-                        spike_elim_kkt = std::make_unique<detail::KktFactor>(threads_, dense_policy_);
-                        detail::InertiaVerdict ve = detail::InertiaVerdict::kWrong;
-                        spike_elim_ok = true;
-                        try {
-                            QpCounters scratch;
-                            (void)eliminated_candidate(qp, ws, x, *spike_elim_kkt, spike_elim_face,
-                                                       spike_bre ? counters : scratch, ve, eff_opts);
-                        } catch (const std::runtime_error &) {
-                            spike_elim_ok = false;
-                        }
-                    }
-                    detail::DepTest te;
-                    bool have_te = false;
-                    if (spike_elim_ok) {
-                        detail::DepFactorView ev;
-                        ev.eliminated = spike_elim_kkt.get();
-                        QpCounters scratch;
-                        te = test_candidate(qp, ws, ev, is_ineq, block_idx,
-                                            spike_bre ? counters : scratch, eff_opts);
-                        have_te = true;
-                    }
-                    const auto vc = [](const detail::DepTest &d) {
-                        return d.verdict == detail::DepVerdict::kDependent     ? 'D'
-                               : d.verdict == detail::DepVerdict::kUndecidable ? 'U'
-                               : d.stall_admit                                 ? 'S'
-                                                                               : 'A';
-                    };
-                    double d_or = std::numeric_limits<double>::quiet_NaN();
-                    if (spk::oracle_enabled()) {
-                        if (!(spike_oracle.built && spike_oracle_bs == ws.bound_state() &&
-                              spike_oracle_rows == ws.active_ineq())) {
-                            spike_oracle = spk::DenseOracle{};
-                            spike_oracle.build(qp, ws);
-                            spike_oracle_bs = ws.bound_state();
-                            spike_oracle_rows = ws.active_ineq();
-                        }
-                        d_or = spike_oracle.distance(qp, is_ineq, block_idx);
-                    }
-                    spk::log("B %lld %c %lld %c %c %c %.3e %.3e %.3e %lld %lld %d",
-                             static_cast<long long>(counters.minor_iters), is_ineq ? 'r' : 'p',
-                             static_cast<long long>(block_idx), vc(t), have_te ? vc(te) : '-',
-                             spk::oracle_class(d_or), t.rho, have_te ? te.rho : -1.0, d_or,
-                             static_cast<long long>(t.solves),
-                             static_cast<long long>(have_te ? te.solves : 0), moves ? 1 : 0);
-                    if (spike_bre && have_te && te.verdict != detail::DepVerdict::kIndependent) {
-                        t = std::move(te); // dependent: the exchange path; undecidable: the retreat
-                    }
-                }
-                if (spike_orc && !known_dependent && t.verdict != detail::DepVerdict::kDependent) {
-                    // QP-INDEP SPIKE (orc): the invariant decided METRIC-FREE by the dense reading of
-                    // the working rows on the free columns; the pass's own (production) factor solves.
-                    if (!(spike_oracle.built && spike_oracle_bs == ws.bound_state() &&
-                          spike_oracle_rows == ws.active_ineq())) {
-                        spike_oracle = spk::DenseOracle{};
-                        spike_oracle.build(qp, ws);
-                        spike_oracle_bs = ws.bound_state();
-                        spike_oracle_rows = ws.active_ineq();
-                    }
-                    const double d_or = spike_oracle.distance(qp, is_ineq, block_idx);
-                    const char oc = spk::oracle_class(d_or);
-                    const char cur = t.verdict == detail::DepVerdict::kUndecidable ? 'U'
-                                     : t.stall_admit                                 ? 'S'
-                                                                                     : 'A';
-                    char act = 'a';
-                    if (oc == '-') {
-                        act = 'p'; // skipped (size): the production rule
-                        if (!t.dependent()) {
-                            spk::log("O %lld %c %lld %c %c %c %.3e", static_cast<long long>(counters.minor_iters), is_ineq ? 'r' : 'p', static_cast<long long>(block_idx), cur, oc, act, d_or);
-                            break;
-                        }
-                    } else if (oc == 'I') {
-                        spk::log("O %lld %c %lld %c %c %c %.3e", static_cast<long long>(counters.minor_iters), is_ineq ? 'r' : 'p', static_cast<long long>(block_idx), cur, oc, act, d_or);
-                        break; // metric-free independent: admitted
-                    } else if (oc == 'D' && pass_view.usable()) {
-                        Vec a_c = Vec::Zero(n);
-                        if (is_ineq) {
-                            a_c = qp.Ai.row(block_idx).transpose();
-                        } else {
-                            a_c(block_idx) = 1.0;
-                        }
-                        detail::DepTest ct = detail::certificate_coefficients(qp, ws, pass_view, a_c, eff_opts);
-                        counters.dep_test_solves += ct.solves;
-                        ct.verdict = detail::DepVerdict::kDependent;
-                        t = std::move(ct);
-                        act = 'x';
-                    } else {
-                        spike_refuse = true;
-                        act = 'r';
-                    }
-                    spk::log("O %lld %c %lld %c %c %c %.3e", static_cast<long long>(counters.minor_iters), is_ineq ? 'r' : 'p', static_cast<long long>(block_idx), cur, oc, act, d_or);
-                } else if ((spike_on && !known_dependent && t.verdict != detail::DepVerdict::kDependent) ||
-                    (spike_shadow && !known_dependent)) {
-                    // QP-INDEP SPIKE: the exact (mu = 0, refined) classification of this candidate.
-                    const char cur = t.verdict == detail::DepVerdict::kDependent     ? 'D'
-                                     : t.verdict == detail::DepVerdict::kUndecidable ? 'U'
-                                     : t.stall_admit                                 ? 'S'
-                                                                                     : 'A';
-                    Vec a_c = Vec::Zero(n);
-                    if (is_ineq) {
-                        a_c = qp.Ai.row(block_idx).transpose();
-                    } else {
-                        a_c(block_idx) = 1.0;
-                    }
-                    spk::ExactTest ex;
-                    int fstate = 1;
-                    if (spike_on) {
-                        if (spike_pass_cert && pass_view.eliminated != nullptr) {
-                            ex = spk::exact_dependency_test(qp, ws, pass_view, a_c, eff_opts,
-                                                            spk::tau_ind());
-                        } else {
-                            fstate = 0;
-                        }
-                        counters.dep_test_solves += ex.solves;
-                    } else {
-                        if (!spike_shadow_kkt) {
-                            spike_shadow_kkt = std::make_unique<detail::KktFactor>(threads_,
-                                                                                   dense_policy_);
-                            spike_shadow_o0 = eff_opts;
-                            spike_shadow_o0.dual_regularization = 0.0;
-                            EliminatedFace sf;
-                            QpCounters scratch;
-                            detail::InertiaVerdict v0 = detail::InertiaVerdict::kWrong;
-                            spike_shadow_ok = true;
-                            try {
-                                const EqpResult r0 = eliminated_candidate(
-                                    qp, ws, x, *spike_shadow_kkt, sf, scratch, v0, spike_shadow_o0);
-                                const hven::linear::InertiaEvidence ev =
-                                    detail::kkt_inertia(*spike_shadow_kkt);
-                                spike_shadow_pert = ev.perturbed_pivots.has_value()
-                                                        ? static_cast<long long>(*ev.perturbed_pivots)
-                                                        : -1;
-                                const bool counts_ok =
-                                    ev.state == hven::linear::InertiaEvidence::State::kObserved &&
-                                    static_cast<Index>(ev.positive) == ws.num_free() &&
-                                    static_cast<Index>(ev.negative) ==
-                                        qp.me() + static_cast<Index>(ws.active_ineq().size());
-                                spike_shadow_ok =
-                                    (spk::strict() ? (v0 == detail::InertiaVerdict::kOk &&
-                                                      spike_shadow_pert <= 0)
-                                                   : counts_ok) &&
-                                    !spike_shadow_kkt->dense_shifted && !r0.residual_refused &&
-                                    r0.x.allFinite();
-                            } catch (const std::runtime_error &) {
-                                spike_shadow_ok = false;
-                            }
-                        }
-                        if (spike_shadow_ok) {
-                            detail::DepFactorView sv;
-                            sv.eliminated = spike_shadow_kkt.get();
-                            ex = spk::exact_dependency_test(qp, ws, sv, a_c, spike_shadow_o0,
-                                                            spk::tau_ind());
-                        } else {
-                            fstate = 0;
-                        }
-                    }
-                    double d_or = std::numeric_limits<double>::quiet_NaN();
-                    if (spk::oracle_enabled()) {
-                        if (!(spike_oracle.built && spike_oracle_bs == ws.bound_state() &&
-                              spike_oracle_rows == ws.active_ineq())) {
-                            spike_oracle = spk::DenseOracle{};
-                            spike_oracle.build(qp, ws);
-                            spike_oracle_bs = ws.bound_state();
-                            spike_oracle_rows = ws.active_ineq();
-                        }
-                        d_or = spike_oracle.distance(qp, is_ineq, block_idx);
-                    }
-                    spk::log("C %lld %c %lld %c %c %c %.3e %.3e %.3e %.3e %.3e %.3e %d %d %lld %lld",
-                             static_cast<long long>(counters.minor_iters), is_ineq ? 'r' : 'p',
-                             static_cast<long long>(block_idx), cur, ex.verdict,
-                             spk::oracle_class(d_or), t.rho, ex.rho, ex.shat, d_or, ex.floor,
-                             ex.res, moves ? 1 : 0, fstate, static_cast<long long>(ex.solves),
-                             spike_on ? -3LL : spike_shadow_pert);
-                    if (spike_on && fstate == 0) {
-                        // An UNCERTIFIED pass (the mu = 0 factor refused: inertia unreadable or not
-                        // kOk, as on nonconvex or flat faces): the production rule decides, as in m8.
-                        if (!t.dependent()) {
-                            break;
-                        }
-                    } else if (spike_on) {
-                        if (ex.verdict == 'I') {
-                            break; // the certified add
-                        }
-                        if (ex.verdict == 'D') {
-                            t = std::move(ex.test);
-                        } else {
-                            spike_refuse = true;
-                        }
-                    } else if (!t.dependent()) {
-                        break; // the ordinary add (shadow: unchanged)
-                    }
-                } else if (!t.dependent() && !known_dependent) {
+                if (!t.dependent() && !known_dependent) {
                     break; // the ordinary add
                 }
                 bool refused = false;
@@ -3685,7 +3434,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         ++counters.dep_structural_exact;
                     }
                 }
-                if (t.verdict != detail::DepVerdict::kDependent && (known_dependent || spike_refuse)) {
+                if (t.verdict != detail::DepVerdict::kDependent && known_dependent) {
                     // (D3(b)) Never re-admitted undecided at zero motion:
                     // no coefficients, so no exchange and no certificate;
                     // the pass-over (N2), or at the end (N3) the refused-
@@ -3728,6 +3477,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     xpick = select_exchange(qp, ws, shift, seen, t, is_ineq, block_idx, block_state,
                                             lambda_e, lambda_i, z, moves_lock,
                                             /*unlock=*/false, exch_band_ptr);
+                    dense_exchange_guard(xpick, is_ineq, block_idx);
                     // THE IMPLIED BLOCKER (ExchangePick's header), before any
                     // exchange: on an ordinary step a proved dependent blocker
                     // the face satisfies is passed over, its rate the leak.
@@ -3767,7 +3517,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // certificate kept (settler S25, S25').
                         QpFarkasCertificate cert;
                         Index cert_solves = 0;
+                        // A metric-free near-dependency (t.inexact) is no exact dependency:
+                        // no certificate is read from it (design 4.5).
                         const bool verified =
+                            !t.inexact &&
                             verify_farkas(qp, ws, pass_view, t, xpick, is_ineq, block_idx, o.scale,
                                           eff_opts, cert, cert_solves);
                         counters.dep_test_solves += cert_solves;
@@ -3868,6 +3621,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             select_exchange(qp, ws, shift, seen, t, is_ineq, block_idx, block_state,
                                             lambda_e, lambda_i, z, moves_lock,
                                             /*unlock=*/true, exch_band_ptr);
+                        dense_exchange_guard(u, is_ineq, block_idx);
                         if (u.found) {
                             xpick = std::move(u);
                             break; // the exchange
@@ -3880,6 +3634,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     ++counters.dep_implied_passovers;
                 } else {
                     ++counters.dep_passovers;
+                }
+                if (pass_view.dense != nullptr) {
+                    ++(implied ? counters.indep_exit_implied : counters.indep_exit_passover);
                 }
                 kind = k2;
                 block_idx = i2;
@@ -3984,7 +3741,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 ++counters.rank_repair_misses;
             }
             if (add_exit == AddExit::kTerminate && first_refused.has_value() &&
-                pass_view.eliminated != nullptr) {
+                (pass_view.eliminated != nullptr || pass_view.dense != nullptr)) {
                 // THE REFUSED-BLOCKER EXCHANGE (walk_engine.h, Degeneracy): the sequence's first
                 // blocker was refused by D3(b) -- known dependent at this point, its regularized
                 // test undecided, so it carried no coefficients. They are derived mu-free on this
@@ -3998,19 +3755,34 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 } else {
                     a_r(first_refused->idx) = 1.0;
                 }
-                const detail::DepTest ct =
-                    detail::certificate_coefficients(qp, ws, pass_view, a_r, eff_opts);
-                counters.dep_test_solves += ct.solves;
+                // Metric-free (walk_engine.h): the coefficients from the same dense factor, offered
+                // only for a candidate the rule does not admit.
+                detail::DepTest ct;
+                bool ct_decided = false;
+                if (pass_view.dense != nullptr) {
+                    pass_view.dense->sync(qp, ws, counters);
+                    const detail::IndepReading rd =
+                        pass_view.dense->test(qp, fr_ineq, first_refused->idx, counters);
+                    ct = pass_view.dense->to_dep_test(qp, ws, rd, fr_ineq, first_refused->idx);
+                    ct_decided = rd.verdict != detail::IndepVerdict::kIndependent;
+                } else {
+                    ct = detail::certificate_coefficients(qp, ws, pass_view, a_r, eff_opts);
+                    counters.dep_test_solves += ct.solves;
+                    // A coefficient fit is offered only when decided (a NaN rho fails the
+                    // comparison).
+                    ct_decided = ct.rho < detail::kDepUndecidable;
+                }
                 ExchangePick fx;
-                // A coefficient fit is offered only when decided (a NaN rho fails the comparison).
-                if (ct.rho < detail::kDepUndecidable) {
+                if (ct_decided) {
                     fx = select_exchange(qp, ws, shift, seen, ct, fr_ineq, first_refused->idx,
                                          first_refused->state, lambda_e, lambda_i, z,
                                          /*moves=*/false, /*unlock=*/false, exch_band_ptr);
+                    dense_exchange_guard(fx, fr_ineq, first_refused->idx);
                     if (!fx.found) {
                         fx = select_exchange(qp, ws, shift, seen, ct, fr_ineq, first_refused->idx,
                                              first_refused->state, lambda_e, lambda_i, z,
                                              /*moves=*/false, /*unlock=*/true, exch_band_ptr);
+                        dense_exchange_guard(fx, fr_ineq, first_refused->idx);
                     }
                 }
                 if (fx.found) {
@@ -4064,6 +3836,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
             }
             if (add_exit != AddExit::kNone) {
+                if (pass_view.dense != nullptr) {
+                    ++counters.indep_exit_end;
+                }
                 // The iterate the walk stands on: no step past the blocker.
                 if (add_exit == AddExit::kInfeasible) {
                     ++counters.dep_infeasible_certificates;
@@ -4253,6 +4028,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 pt_moved(x); // the iterate moved
             }
             if (xpick.found) {
+                if (pass_view.dense != nullptr) {
+                    ++counters.indep_exit_exchange;
+                }
                 // THE EXCHANGE: remove j, then the blocker joins below; no
                 // ride is armed (the null space is unchanged) unless the step
                 // is a declined ride's, which is re-armed. Multipliers per
@@ -4320,10 +4098,6 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             if (kind != BlockKind::kNone) {
                 (void)pt_admit(seen, counters, kind == BlockKind::kIneq, block_idx);
             }
-        }
-        if (spike_mode == spk::Mode::kS0 && kind != BlockKind::kNone) { // QP-INDEP SPIKE (S0)
-            spk::log_add(static_cast<long long>(counters.minor_iters), xpick.found ? 'x' : 'a',
-                         kind == BlockKind::kIneq, block_idx);
         }
         if (kind == BlockKind::kIneq) {
             ws.add_ineq(block_idx);
@@ -4757,10 +4531,6 @@ void QpEngine::refresh_shifts(const QpProblem &qp, const Vec &x, const Vec &ai_r
                 }
             }
 #endif
-            if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE
-                detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 's',
-                                             true, j);
-            }
             ws.add_ineq(j);
             ++counters.shift_adds; // observation only -- see QpCounters
             mark_ineq_seen(seen, counters, j);
@@ -6105,10 +5875,6 @@ bool QpEngine::probe_zero_multiplier_drops(
             }
         }
 #endif
-        if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE
-            detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 'z',
-                                         c.is_ineq, c.idx);
-        }
         if (c.is_ineq) {
             ws.add_ineq(c.idx);
         } else {
@@ -6611,7 +6377,8 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
 bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec &x,
                                        detail::KktFactor &kkt, EliminatedFace &face,
                                        BorderState &border, QpCounters &counters,
-                                       const QpOptions &opts) const {
+                                       const QpOptions &opts,
+                                       detail::DenseIndependence *dense) const {
     const Index n = qp.n();
     const Vec hdiag = hessian_diagonal(qp);
 
@@ -6669,7 +6436,8 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
             const bool screen = qp.me() + static_cast<Index>(ws.active_ineq().size()) +
                                     (qp.n() - ws.num_free()) + 1 >
                                 qp.n();
-            const detail::DepFactorView view = dep_factor_view(ws, kkt, face, border);
+            detail::DepFactorView view = dep_factor_view(ws, kkt, face, border);
+            view.dense = dense;
             if (screen && counters.mandatory_dependent_entries > 0) {
                 ++counters.dep_screen_under_mandatory_dependence;
             }
@@ -6691,12 +6459,16 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
             // walk then certifies in both algebras. The loop's own bound is the budget
             // above, not this.
             bool certified_dependent = false;
-            if (screen) {
+            if (dense != nullptr) {
+                // THE METRIC-FREE TEST decides the pin, screen or not: only an INDEPENDENT pin
+                // is tried (walk_engine.h).
+                certified_dependent =
+                    test_candidate(qp, ws, view, /*is_ineq=*/false, i, counters, opts).dependent();
+            } else if (screen) {
                 ++counters.dep_repair_screen_pins;
                 certified_dependent = detail::structural_dependency(qp, ws, /*is_ineq=*/false, i)
                                           .found; // exact, no factor, no screen
             } else if (view.usable()) {
-                detail::indep_spike::g_site = 'p'; // QP-INDEP SPIKE (S0)
                 certified_dependent =
                     test_candidate(qp, ws, view, /*is_ineq=*/false, i, counters, opts).dependent();
             }
@@ -6708,10 +6480,6 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
         Vec grad = qp.H.selfadjointView<Eigen::Upper>() * x + qp.g;
         if (!pin_at_best_bound(qp, ws, x, grad, i, hdiag(i))) {
             continue; // unbounded both ways: nothing to pin against
-        }
-        if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE
-            detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 'p', false,
-                                         i);
         }
         pinned.push_back(i);
         verdict = probe_inertia(qp, ws, x, kkt, face, border, counters, opts);
@@ -6805,6 +6573,13 @@ bool QpEngine::border_holds(const WorkingSet &ws, const BorderState &border) {
 detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &ws,
                                          const detail::DepFactorView &view, bool is_ineq, Index idx,
                                          QpCounters &counters, const QpOptions &opts) {
+    if (view.dense != nullptr) {
+        // THE METRIC-FREE TEST (walk_engine.h): the dense rule on the factor brought to `ws`;
+        // the regularized factor is not read, and the grey re-read is retired here.
+        view.dense->sync(qp, ws, counters);
+        const detail::IndepReading r = view.dense->test(qp, is_ineq, idx, counters);
+        return view.dense->to_dep_test(qp, ws, r, is_ineq, idx);
+    }
     Vec a = Vec::Zero(qp.n());
     if (is_ineq) {
         a = qp.Ai.row(idx).transpose();
@@ -6866,14 +6641,6 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
     // decide, so it is not an un-run test.
     if (t.unrun) {
         ++counters.dep_unrun_tests;
-    }
-    if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE (S0)
-        const char pv = t.verdict == detail::DepVerdict::kDependent     ? 'D'
-                        : t.verdict == detail::DepVerdict::kUndecidable ? 'U'
-                        : t.stall_admit                                 ? 'S'
-                                                                        : 'A';
-        detail::indep_spike::log_candidate(qp, ws, static_cast<long long>(counters.minor_iters),
-                                           is_ineq, idx, pv, t.rho);
     }
     return t;
 }
@@ -8702,7 +8469,6 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
     }
 #endif
     if (dep != nullptr) {
-        detail::indep_spike::g_site = 'r'; // QP-INDEP SPIKE (S0)
         detail::DepTest t =
             test_candidate(qp, ws, *dep, kind == BlockKind::kIneq, block_idx, counters, opts);
         if (t.dependent()) {
@@ -8727,10 +8493,6 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
         mark_ineq_seen(seen, counters, block_idx);
     }
     detail::band_commit(seen.band, counters, qp, ws, kind == BlockKind::kIneq, block_idx);
-    if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE (S0)
-        detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 'r',
-                                     kind == BlockKind::kIneq, block_idx);
-    }
     if (kind == BlockKind::kIneq) {
         ws.add_ineq(block_idx);
     } else {

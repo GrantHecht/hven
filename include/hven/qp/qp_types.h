@@ -243,6 +243,23 @@ struct QpOptions {
     /// option, certified without it). False is the one-sided reading and the gray certificate.
     bool strict_row_certificate = false;
 
+    /// EXPERIMENTAL, PROVISIONAL in name and place (it moves to the experimental-options interface
+    /// at the API round): the walk's METRIC-FREE working-set independence test (docs/notes/
+    /// 2026-12-qp-independence-test-design.md, stage S1; walk_engine.h, THE METRIC-FREE
+    /// INDEPENDENCE TEST). Read only with independent_working_set on. On a pass whose free-column
+    /// count is within detail::kDenseIndependenceCap, every growth of the working set (the add
+    /// site, the ride, the repair pins, an exchange, and any other growth at the next pass top) is
+    /// decided on a dense QR of the normalized working rows on the free columns: admitted only when
+    /// the grown set's smallest singular value is certified >= independence_sigma_tol, never
+    /// through the regularized KKT factor. Larger passes keep the default test. Default false: the
+    /// walk is the one it was before the option existed, bit for bit.
+    bool metric_free_independence = false;
+
+    /// EXPERIMENTAL, PROVISIONAL (with metric_free_independence): tau_sigma, the threshold on the
+    /// smallest singular value of the working rows (each over its 2-norm, restricted to the free
+    /// columns). Read only when metric_free_independence is on. Must be > 0 and finite.
+    double independence_sigma_tol = 1e-6;
+
     /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
     /// in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on the
     /// walk reads the exported point once more at every kOptimal exit, writes

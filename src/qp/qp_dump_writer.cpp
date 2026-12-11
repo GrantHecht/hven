@@ -129,6 +129,13 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     if (op.strict_row_certificate) {
         qpd += " src=1";
     }
+    // qp-indep S1 (experimental): the metric-free independence test and a non-default threshold.
+    if (op.metric_free_independence) {
+        qpd += " mfi=1";
+    }
+    if (op.independence_sigma_tol != QpOptions{}.independence_sigma_tol) {
+        qpd += fmt::format(" mfit={:.17g}", op.independence_sigma_tol);
+    }
     // qp-terminal-cert: a FAILED terminal certificate reading, by its reason code (absent: no
     // reading, or one that held).
     if (s.certificate != nullptr && s.certificate->read && !s.certificate->holds) {

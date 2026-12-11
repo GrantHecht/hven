@@ -1,0 +1,264 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// THE METRIC-FREE INDEPENDENCE TEST AGAINST A DENSE-SVD ORACLE (qp-indep S1; docs/notes/
+// 2026-12-qp-independence-test-design.md, section 6 S1 criteria 1-2). Through the
+// dense_independence_seam.h hooks every reading of the walk (QpOptions::metric_free_independence
+// on) is checked against the oracle computed here from the same explicit rows:
+//   - no INDEPENDENT verdict with oracle sigma_min(N) < tau / sqrt(2);
+//   - no DEPENDENT verdict with oracle distance d > 10 tau_D;
+//   - no NEAR-DEPENDENT verdict with oracle sigma_min(N) >= tau;
+// and every pass the dense path holds after its reading is full rank (rank at 1e-9 relative, and
+// sigma_min >= tau / 2). N is the grown set in the rule's own matrix (a pin joins as a row e_j').
+// The QPs: the in-repo degeneracy fixtures; and, when HVEN_QPINDEP_SET names a list file
+// ("<id> <dump path>" lines, relative paths resolved against HVEN_QPINDEP_CORPUS), the S1 21-QP
+// set (a measurement run, skipped otherwise). Statuses are printed, never pinned: they depend on
+// backend floating point (the invariants above hold on every backend).
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <limits>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/linear/dense_spectral.h>
+#include <hven/detail/qp/walk/dense_independence_seam.h>
+#include <hven/detail/qp/walk/walk_engine.h>
+
+#include "qp/support/qp_dump.h"
+
+using namespace hven;
+using namespace hven::detail;
+using hven::test_support::QpDump;
+using Seam = hven::detail::testing::QpIndepSeam;
+
+namespace {
+
+constexpr double kOracleCostCap = 4e9; // n_F * m * min(n_F, m) flops per oracle SVD
+
+struct Tally {
+    long tests = 0;
+    long skipped = 0;
+    long false_independent = 0;
+    long false_dependent = 0;
+    long false_near = 0;
+    long passes = 0;
+    long passes_skipped = 0;
+    long deficient_passes = 0;
+    double worst_pass_sigma = std::numeric_limits<double>::infinity();
+};
+
+bool svd(const Mat &a, Vec &s, Mat &v) {
+    return hven::linear::dense_svd_right(a, s, v, 1) == 0 && s.allFinite();
+}
+
+double cost(const Mat &a) {
+    const auto r = static_cast<double>(a.rows());
+    const auto c = static_cast<double>(a.cols());
+    return r * c * std::min(r, c);
+}
+
+Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
+    Tally t;
+    const double tau = opts.independence_sigma_tol;
+    Seam::on_test = [&](const Mat &at, const Vec &a, const IndepReading &r) {
+        ++t.tests;
+        const Index nf = at.rows();
+        const Index m = at.cols();
+        Mat nt(nf, m + 1);
+        if (m > 0) {
+            nt.leftCols(m) = at;
+        }
+        nt.col(m) = a;
+        if (cost(nt) > kOracleCostCap) {
+            ++t.skipped;
+            return;
+        }
+        double sn = 0.0;
+        Vec s;
+        Mat v;
+        if (nf > 0 && m + 1 <= nf) {
+            if (!svd(nt, s, v)) {
+                ++t.skipped;
+                return;
+            }
+            sn = s.minCoeff();
+        }
+        // The distance of a from the span of the rows (pseudo-inverse, cut 1e-14 sigma_max).
+        double dist = a.norm();
+        if (m > 0 && nf > 0) {
+            if (!svd(at, s, v)) {
+                ++t.skipped;
+                return;
+            }
+            const double cut = 1e-14 * s.maxCoeff();
+            const Vec va = v.transpose() * (at.transpose() * a);
+            Vec c = Vec::Zero(m);
+            for (Index k = 0; k < s.size(); ++k) {
+                if (s(k) > cut) {
+                    c += v.col(k) * (va(k) / (s(k) * s(k)));
+                }
+            }
+            dist = (a - at * c).norm();
+        }
+        if (std::getenv("HVEN_QPINDEP_VERBOSE") != nullptr) { // a measurement aid, test-side
+            std::printf("T %ld v=%d rho=%.3e phi=%.1e c=%.3e s_hi=%.3e s_lo=%.3e sig=[%.3e,%.3e] "
+                        "re=%d nf=%ld m=%ld oracle_sn=%.3e d=%.3e\n",
+                        t.tests, static_cast<int>(r.verdict), r.rho, r.phi, r.c_norm, r.s_hi,
+                        r.s_lo, r.sig_lo, r.sig_hi, r.remeasured ? 1 : 0, static_cast<long>(nf),
+                        static_cast<long>(m), sn, dist);
+        }
+        if (r.verdict == IndepVerdict::kIndependent && sn < tau / std::sqrt(2.0) * (1 - 1e-9)) {
+            ++t.false_independent;
+        }
+        if (r.verdict == IndepVerdict::kDependent && dist > 10.0 * kDenseWitnessTol) {
+            ++t.false_dependent;
+        }
+        if (r.verdict == IndepVerdict::kNearDependent && sn >= tau) {
+            ++t.false_near;
+        }
+    };
+    Seam::on_pass = [&](const Mat &at, Index) {
+        ++t.passes;
+        if (at.cols() == 0) {
+            return;
+        }
+        if (at.cols() > at.rows()) {
+            ++t.deficient_passes;
+            t.worst_pass_sigma = 0.0;
+            return;
+        }
+        if (cost(at) > kOracleCostCap) {
+            ++t.passes_skipped;
+            return;
+        }
+        Vec s;
+        Mat v;
+        if (!svd(at, s, v)) {
+            ++t.passes_skipped;
+            return;
+        }
+        const double smin = s.minCoeff();
+        t.worst_pass_sigma = std::min(t.worst_pass_sigma, smin);
+        Index rank = 0;
+        for (Index k = 0; k < s.size(); ++k) {
+            rank += s(k) > 1e-9 * s.maxCoeff() ? 1 : 0;
+        }
+        if (rank < at.cols() || smin < tau / 2.0) {
+            ++t.deficient_passes;
+        }
+    };
+    opts.metric_free_independence = true;
+    try {
+        out = hven::test_support::solve_qp_dump(d, opts);
+    } catch (...) {
+        Seam::reset();
+        throw;
+    }
+    Seam::reset();
+    return t;
+}
+
+const char *status_name(QpStatus s) {
+    switch (s) {
+    case QpStatus::kOptimal:
+        return "optimal";
+    case QpStatus::kInfeasible:
+        return "infeasible";
+    case QpStatus::kIterationLimit:
+        return "iteration_limit";
+    case QpStatus::kNumericalError:
+        return "numerical_error";
+    default:
+        return "other";
+    }
+}
+
+void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
+    QpOptions o = d.opts;
+    if (on_arm) {
+        o.converged_refinement = true;
+        o.strict_row_certificate = true;
+    }
+    o.independence_sigma_tol = tau;
+    QpSolution s;
+    const Tally t = run_checked(d, o, s);
+    const QpCounters &c = s.counters;
+    std::printf("INDEP %s %s tau=%.0e status=%s minors=%ld facts=%ld tests=%ld skipped=%ld "
+                "falseI=%ld falseD=%ld falseN=%ld passes=%ld pass_skipped=%ld deficient=%ld "
+                "worst_sigma=%.3e I=%ld D=%ld N=%ld U=%ld remeasure=%ld qr_upd=%ld refresh=%ld "
+                "ungated=%ld readings=%ld releases=%ld stuck=%ld fixed=%ld fallbacks=%ld cap=%ld "
+                "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld jump_ref=%ld\n",
+                id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
+                static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests,
+                t.skipped, t.false_independent, t.false_dependent, t.false_near, t.passes,
+                t.passes_skipped, t.deficient_passes, t.worst_pass_sigma,
+                static_cast<long>(c.indep_independent), static_cast<long>(c.indep_dependent),
+                static_cast<long>(c.indep_near_dependent), static_cast<long>(c.indep_undecided),
+                static_cast<long>(c.indep_remeasures), static_cast<long>(c.indep_qr_updates),
+                static_cast<long>(c.indep_qr_refreshes), static_cast<long>(c.indep_ungated_growth),
+                static_cast<long>(c.indep_readings), static_cast<long>(c.indep_reading_releases),
+                static_cast<long>(c.indep_reading_stuck),
+                static_cast<long>(c.indep_fixed_part_readings),
+                static_cast<long>(c.indep_reading_fallbacks), static_cast<long>(c.indep_cap_passes),
+                static_cast<long>(c.indep_exit_implied), static_cast<long>(c.indep_exit_exchange),
+                static_cast<long>(c.indep_exit_passover), static_cast<long>(c.indep_exit_end),
+                static_cast<long>(c.indep_exchange_retest_refusals),
+                static_cast<long>(c.indep_dual_jump_refusals));
+    std::fflush(stdout);
+    EXPECT_EQ(t.false_independent, 0) << id;
+    EXPECT_EQ(t.false_dependent, 0) << id;
+    EXPECT_EQ(t.false_near, 0) << id;
+    EXPECT_EQ(t.deficient_passes, 0) << id;
+    EXPECT_GT(c.indep_readings, 0) << id;
+}
+
+} // namespace
+
+TEST(QpDenseIndependenceOracle, DegeneracyFixtures) {
+    const char *names[] = {"Ad_NET3_m42_main.txt", "Ad_NET3_m11_main.txt", "Ad_NET3_d1_m0_main.txt",
+                           "Ad_ACOPP118_m9_main.txt", "Ad_ACOPP118_m10_main.txt"};
+    for (const char *nm : names) {
+        const QpDump d =
+            hven::test_support::load_qp_dump(std::string(HVEN_QP_DEGEN_FIXTURES) + "/" + nm);
+        for (const bool on_arm : {false, true}) {
+            check(nm, d, on_arm, 1e-6);
+        }
+    }
+}
+
+// The S1 21-QP set (a measurement run): HVEN_QPINDEP_SET=<list>, HVEN_QPINDEP_CORPUS=<root>,
+// optional HVEN_QPINDEP_TAU (default 1e-6). Skipped when the list is not named.
+TEST(QpDenseIndependenceOracle, QpSetFromEnvironment) {
+    const char *list = std::getenv("HVEN_QPINDEP_SET");
+    if (list == nullptr) {
+        GTEST_SKIP() << "HVEN_QPINDEP_SET not set";
+    }
+    const char *root = std::getenv("HVEN_QPINDEP_CORPUS");
+    const char *tau_s = std::getenv("HVEN_QPINDEP_TAU");
+    const double tau = tau_s != nullptr ? std::strtod(tau_s, nullptr) : 1e-6;
+    std::ifstream in(list);
+    ASSERT_TRUE(in.good()) << list;
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream is(line);
+        std::string id;
+        std::string path;
+        if (!(is >> id >> path)) {
+            continue;
+        }
+        if (path[0] != '/' && root != nullptr) {
+            path = std::string(root) + "/" + path;
+        }
+        const QpDump d = hven::test_support::load_qp_dump(path);
+        for (const bool on_arm : {false, true}) {
+            check(id, d, on_arm, tau);
+        }
+    }
+}

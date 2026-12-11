@@ -16,6 +16,8 @@
 //                    exchange_band, perturbation)
 //   on     base with walk-degen's converged_refinement and strict_row_certificate both on;
 //          off both off; cr / src only that one of the two on
+//   bmf omf   base / on with the EXPERIMENTAL metric_free_independence on (qp-indep S1), the
+//          default independence_sigma_tol; bmf7 omf7 / bmf5 omf5 the same at tau_sigma 1e-7 / 1e-5
 //   ipqp   detail::IpqpEngine, default IpqpOptions, the trust region folded into the box
 //   ssn    detail::SsnEngine, default SsnOptions, start x = the dump's seed x (or 0) with zero
 //          multipliers, the dump's overrides
@@ -33,7 +35,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <limits>
@@ -227,16 +228,6 @@ void gate_reading(const QpDump &d, const hven::QpOptions &opts, const QpSolution
 void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("minors", static_cast<double>(c.minor_iters));
     o.k.emplace_back("facts", static_cast<double>(c.factorizations));
-    // QP-INDEP SPIKE (cost counters for the S1 measurement).
-    o.k.emplace_back("schur_updates", static_cast<double>(c.schur_updates));
-    o.k.emplace_back("dep_test_solves", static_cast<double>(c.dep_test_solves));
-    o.k.emplace_back("dep_border_retreats", static_cast<double>(c.dep_border_retreats));
-    o.k.emplace_back("border_latches_cap", static_cast<double>(c.border_latches_cap));
-    o.k.emplace_back("border_latches_conditioning",
-                     static_cast<double>(c.border_latches_conditioning));
-    o.k.emplace_back("border_latch_releases", static_cast<double>(c.border_latch_releases));
-    o.k.emplace_back("dense_factorizations", static_cast<double>(c.dense_factorizations));
-    o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));
     o.k.emplace_back("degenerate_steps", static_cast<double>(c.degenerate_steps));
     // walk-degen round 2: the refinement's cost and the new exits' counters.
     o.k.emplace_back("eqp_refine_steps", static_cast<double>(c.eqp_refine_steps));
@@ -253,6 +244,33 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("ascent_saddle_rides", static_cast<double>(c.ascent_saddle_rides));
     o.k.emplace_back("ascent_refusals", static_cast<double>(c.ascent_refusals));
     o.k.emplace_back("farkas_rounding_refusals", static_cast<double>(c.farkas_rounding_refusals));
+    // qp-indep S1: the cost counters and the metric-free test's own (0 with the option off).
+    o.k.emplace_back("schur_updates", static_cast<double>(c.schur_updates));
+    o.k.emplace_back("dep_test_solves", static_cast<double>(c.dep_test_solves));
+    o.k.emplace_back("dense_factorizations", static_cast<double>(c.dense_factorizations));
+#define HVEN_QPR_INDEP(f) o.k.emplace_back(#f, static_cast<double>(c.f));
+    HVEN_QPR_INDEP(indep_tests)
+    HVEN_QPR_INDEP(indep_independent)
+    HVEN_QPR_INDEP(indep_dependent)
+    HVEN_QPR_INDEP(indep_near_dependent)
+    HVEN_QPR_INDEP(indep_undecided)
+    HVEN_QPR_INDEP(indep_remeasures)
+    HVEN_QPR_INDEP(indep_qr_updates)
+    HVEN_QPR_INDEP(indep_qr_refreshes)
+    HVEN_QPR_INDEP(indep_ungated_growth)
+    HVEN_QPR_INDEP(indep_readings)
+    HVEN_QPR_INDEP(indep_reading_releases)
+    HVEN_QPR_INDEP(indep_reading_stuck)
+    HVEN_QPR_INDEP(indep_fixed_part_readings)
+    HVEN_QPR_INDEP(indep_reading_fallbacks)
+    HVEN_QPR_INDEP(indep_cap_passes)
+    HVEN_QPR_INDEP(indep_exit_implied)
+    HVEN_QPR_INDEP(indep_exit_exchange)
+    HVEN_QPR_INDEP(indep_exit_passover)
+    HVEN_QPR_INDEP(indep_exit_end)
+    HVEN_QPR_INDEP(indep_exchange_retest_refusals)
+    HVEN_QPR_INDEP(indep_dual_jump_refusals)
+#undef HVEN_QPR_INDEP
     o.k.emplace_back("row_accuracy_polish_opens", static_cast<double>(c.row_accuracy_polish_opens));
     o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));
     o.k.emplace_back("terminal_polish_adopted", static_cast<double>(c.terminal_polish_adopted));
@@ -330,18 +348,9 @@ ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
     const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever);
-    hven::linear::SolveTally tally; // QP-INDEP SPIKE: backend solves by issuing component
     const QpSolution s =
         d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
-    {
-        using hven::linear::SolveContext;
-        o.k.emplace_back("solves_ordinary", static_cast<double>(tally.solves(SolveContext::kOrdinary)));
-        o.k.emplace_back("solves_detector", static_cast<double>(tally.solves(SolveContext::kDetector)));
-        o.k.emplace_back("solves_polish", static_cast<double>(tally.solves(SolveContext::kPolish)));
-        o.k.emplace_back("solves_border_refine",
-                         static_cast<double>(tally.solves(SolveContext::kBorderRefine)));
-    }
     o.status = status_name(s.status);
     o.x = s.x;
     o.le = s.lambda_e;
@@ -436,12 +445,6 @@ int main(int argc, char **argv) {
     int rc = 0;
     for (const std::string &arm : arms) {
         ArmOut o;
-        // QP-INDEP SPIKE (S0): one walk log per arm, next to its result file.
-        if (const char *al = std::getenv("HVEN_QPINDEP_AUTOLOG"); al != nullptr && al[0] == '1') {
-            const std::string lp = outdir + "/" + arm + ".indep.log";
-            std::remove(lp.c_str());
-            setenv("HVEN_QPINDEP_LOG", lp.c_str(), 1);
-        }
         try {
             hven::QpOptions opts = base;
             if (arm == "base") {
@@ -469,6 +472,22 @@ int main(int argc, char **argv) {
                 // on both, off neither, cr / src only that one.
                 opts.converged_refinement = arm == "on" || arm == "cr";
                 opts.strict_row_certificate = arm == "on" || arm == "src";
+                o = run_walk(d, opts);
+            } else if (arm == "bmf" || arm == "omf" || arm == "bmf7" || arm == "omf7" ||
+                       arm == "bmf5" || arm == "omf5") {
+                // qp-indep S1: the experimental metric-free independence test on the base or the
+                // on arm, at the default tau_sigma or 1e-7 / 1e-5.
+                const bool on_arm = arm[0] == 'o';
+                opts.converged_refinement = on_arm;
+                opts.strict_row_certificate = on_arm;
+                if (!on_arm) {
+                    opts.converged_refinement = base.converged_refinement;
+                    opts.strict_row_certificate = base.strict_row_certificate;
+                }
+                opts.metric_free_independence = true;
+                if (arm.size() == 4) {
+                    opts.independence_sigma_tol = arm[3] == '7' ? 1e-7 : 1e-5;
+                }
                 o = run_walk(d, opts);
             } else if (arm == "ipqp") {
                 o = run_ipqp(d, opts);

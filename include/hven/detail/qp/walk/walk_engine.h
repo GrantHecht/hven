@@ -3399,7 +3399,8 @@ class QpEngine {
     // is threaded for the same reason probe_inertia takes it.
     bool repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec &x,
                                  detail::KktFactor &kkt, EliminatedFace &face, BorderState &border,
-                                 QpCounters &counters, const QpOptions &opts) const;
+                                 QpCounters &counters, const QpOptions &opts,
+                                 detail::DenseIndependence *dense = nullptr) const;
 
     // Would re-deriving K0 from `ws` reproduce exactly the state we are in?
     // It would iff K0 already spans the current working ROWS (so the rebuild

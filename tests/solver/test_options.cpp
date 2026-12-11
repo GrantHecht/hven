@@ -817,6 +817,10 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
         << "converged_refinement";
     EXPECT_TRUE(moved([](QpOptions &o) { o.strict_row_certificate = true; }))
         << "strict_row_certificate";
+    EXPECT_TRUE(moved([](QpOptions &o) { o.metric_free_independence = true; }))
+        << "metric_free_independence";
+    EXPECT_TRUE(moved([](QpOptions &o) { o.independence_sigma_tol = 1e-5; }))
+        << "independence_sigma_tol";
     EXPECT_TRUE(moved([](QpOptions &o) { o.stationarity_witness_reading = true; }))
         << "stationarity_witness_reading";
 

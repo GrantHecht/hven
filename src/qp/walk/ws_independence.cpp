@@ -6,14 +6,15 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 
 #include <Eigen/Eigenvalues>
 #include <Eigen/QR>
+#include <fmt/format.h>
 
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/qp/walk/bordered_eqp.h>
 #include <hven/detail/qp/walk/ws_independence.h>
-#include <hven/detail/qp/walk/qp_indep_spike.h> // QP-INDEP SPIKE (throwaway)
 #include <hven/linear/symmetric_factor.h>
 
 namespace hven::detail {
@@ -891,6 +892,104 @@ Eigen::MatrixXd thin_q(const Eigen::MatrixXd &X) {
 
 } // namespace
 
+namespace {
+// THE RELEASE SET of rank_repair (its header), from a numerical left null space Y (mr x k, columns
+// over the rows: equality rows, then ws.active_ineq() in order) of the normalized rows M.
+void release_from_null(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
+                       const QpOptions &opts, const SpMatRM &M, const Vec &rhs,
+                       const std::vector<Index> &pins, const Eigen::MatrixXd &Y, RankRepair &out) {
+    const Index me = qp.me();
+    const std::vector<Index> &aw = ws.active_ineq();
+    const std::vector<BoundState> &bs = ws.bound_state();
+    const Index mr = me + static_cast<Index>(aw.size());
+    const Index k0 = Y.cols();
+    out.deficiency = k0;
+    if (k0 == 0) {
+        return;
+    }
+
+    // Z: the null space extended to every member, rows then pins (pin i carries -(M^T y)_i).
+    const auto np = static_cast<Index>(pins.size());
+    const Index nm = mr + np;
+    Eigen::MatrixXd Z(nm, k0);
+    Z.topRows(mr) = Y;
+    const Eigen::MatrixXd MtY = SpMatRM(M.transpose()) * Y; // n x k0
+    Vec rf(nm);
+    Vec orient = Vec::Zero(nm); // 0: mandatory
+    rf.head(mr) = rhs;
+    for (Index k = me; k < mr; ++k) {
+        const Index r = aw[static_cast<std::size_t>(k - me)];
+        orient(k) = shift.size() > r && shift(r) > 0.0 ? 0.0 : 1.0;
+    }
+    for (Index q = 0; q < np; ++q) {
+        const Index i = pins[static_cast<std::size_t>(q)];
+        Z.row(mr + q) = -MtY.row(i);
+        const BoundState st = bs[static_cast<std::size_t>(i)];
+        rf(mr + q) = st == BoundState::kAtUpper ? qp.upper(i) : qp.lower(i);
+        orient(mr + q) = st == BoundState::kAtUpper ? 1.0 : st == BoundState::kAtLower ? -1.0 : 0.0;
+    }
+    std::vector<char> used(static_cast<std::size_t>(nm), 0);
+    std::vector<WsMember> chosen;
+    std::vector<char> chosen_consistent;
+    while (Z.cols() > 0) {
+        const Vec c = Z.transpose() * rf;
+        const double gamma = c.norm();
+        // The consistency tolerance is scaled by the members that PARTICIPATE in the direction
+        // (the unit rows' rhs and the pins' raw bounds alike): sum_i |y*_i| |r_i| >= gamma, so a
+        // large pinned bound elsewhere cannot inflate it.
+        Vec ystar;
+        double rscale = 0.0;
+        if (gamma > 0.0) {
+            ystar = Z * c / gamma;
+            rscale = ystar.cwiseAbs().dot(rf.cwiseAbs());
+        }
+        const double ctol = kRankConsistencyFactor * opts.feasibility_tol * std::max(1.0, rscale);
+        const bool incons = gamma > ctol;
+        Index best = -1;
+        double bv = 0.0;
+        for (Index j = 0; j < nm; ++j) {
+            if (orient(j) == 0.0 || used[static_cast<std::size_t>(j)] != 0) {
+                continue;
+            }
+            const double v = incons ? orient(j) * ystar(j) : Z.row(j).norm();
+            if (v > bv) {
+                bv = v;
+                best = j;
+            }
+        }
+        if (best < 0 || !(bv > kRankReleaseTol)) {
+            if (incons) {
+                out.outcome = RankRepair::Outcome::kStuck;
+                out.release.clear();
+                return;
+            }
+            break; // the mandatory rows' own consistent dependence
+        }
+        if (incons) {
+            ++out.inconsistent_steps;
+        }
+        used[static_cast<std::size_t>(best)] = 1;
+        chosen_consistent.push_back(incons ? 0 : 1);
+        chosen.push_back(
+            best < mr ? WsMember{WsMember::Kind::kRow, aw[static_cast<std::size_t>(best - me)]}
+                      : WsMember{WsMember::Kind::kPin, pins[static_cast<std::size_t>(best - mr)]});
+        // Restrict Z to y_best = 0: the orthogonal complement of its row in coefficient space.
+        if (Z.cols() == 1) {
+            break;
+        }
+        const Vec zr = Z.row(best).transpose();
+        Eigen::HouseholderQR<Eigen::MatrixXd> hq(zr);
+        const Eigen::MatrixXd Q = hq.householderQ();
+        Z = (Z * Q.rightCols(Z.cols() - 1)).eval();
+    }
+    if (!chosen.empty()) {
+        out.outcome = RankRepair::Outcome::kRelease;
+        out.release = std::move(chosen);
+        out.release_consistent = std::move(chosen_consistent);
+    }
+}
+} // namespace
+
 RankRepair rank_repair(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
                        const QpOptions &opts, int threads, double block_cap,
                        hven::linear::DensePolicy dense) {
@@ -1082,219 +1181,57 @@ RankRepair rank_repair(const QpProblem &qp, const WorkingSet &ws, const Vec &shi
             break;
         }
     }
-    const Index k0 = Y.cols();
-    out.deficiency = k0;
-    if (k0 == 0) {
-        return out;
-    }
-
-    // Z: the null space extended to every member, rows then pins (pin i carries -(M^T y)_i).
-    const auto np = static_cast<Index>(pins.size());
-    const Index nm = mr + np;
-    Eigen::MatrixXd Z(nm, k0);
-    Z.topRows(mr) = Y;
-    const Eigen::MatrixXd MtY = SpMatRM(M.transpose()) * Y; // n x k0
-    Vec rf(nm);
-    Vec orient = Vec::Zero(nm); // 0: mandatory
-    rf.head(mr) = rhs;
-    for (Index k = me; k < mr; ++k) {
-        const Index r = aw[static_cast<std::size_t>(k - me)];
-        orient(k) = shift.size() > r && shift(r) > 0.0 ? 0.0 : 1.0;
-    }
-    for (Index q = 0; q < np; ++q) {
-        const Index i = pins[static_cast<std::size_t>(q)];
-        Z.row(mr + q) = -MtY.row(i);
-        const BoundState st = bs[static_cast<std::size_t>(i)];
-        rf(mr + q) = st == BoundState::kAtUpper ? qp.upper(i) : qp.lower(i);
-        orient(mr + q) = st == BoundState::kAtUpper ? 1.0 : st == BoundState::kAtLower ? -1.0 : 0.0;
-    }
-    std::vector<char> used(static_cast<std::size_t>(nm), 0);
-    std::vector<WsMember> chosen;
-    std::vector<char> chosen_consistent;
-    while (Z.cols() > 0) {
-        const Vec c = Z.transpose() * rf;
-        const double gamma = c.norm();
-        // The consistency tolerance is scaled by the members that PARTICIPATE in the direction
-        // (the unit rows' rhs and the pins' raw bounds alike): sum_i |y*_i| |r_i| >= gamma, so a
-        // large pinned bound elsewhere cannot inflate it.
-        Vec ystar;
-        double rscale = 0.0;
-        if (gamma > 0.0) {
-            ystar = Z * c / gamma;
-            rscale = ystar.cwiseAbs().dot(rf.cwiseAbs());
-        }
-        const double ctol = kRankConsistencyFactor * opts.feasibility_tol * std::max(1.0, rscale);
-        const bool incons = gamma > ctol;
-        Index best = -1;
-        double bv = 0.0;
-        for (Index j = 0; j < nm; ++j) {
-            if (orient(j) == 0.0 || used[static_cast<std::size_t>(j)] != 0) {
-                continue;
-            }
-            const double v = incons ? orient(j) * ystar(j) : Z.row(j).norm();
-            if (v > bv) {
-                bv = v;
-                best = j;
-            }
-        }
-        if (best < 0 || !(bv > kRankReleaseTol)) {
-            if (incons) {
-                out.outcome = RankRepair::Outcome::kStuck;
-                out.release.clear();
-                return out;
-            }
-            break; // the mandatory rows' own consistent dependence
-        }
-        if (incons) {
-            ++out.inconsistent_steps;
-        }
-        used[static_cast<std::size_t>(best)] = 1;
-        chosen_consistent.push_back(incons ? 0 : 1);
-        chosen.push_back(
-            best < mr ? WsMember{WsMember::Kind::kRow, aw[static_cast<std::size_t>(best - me)]}
-                      : WsMember{WsMember::Kind::kPin, pins[static_cast<std::size_t>(best - mr)]});
-        // Restrict Z to y_best = 0: the orthogonal complement of its row in coefficient space.
-        if (Z.cols() == 1) {
-            break;
-        }
-        const Vec zr = Z.row(best).transpose();
-        Eigen::HouseholderQR<Eigen::MatrixXd> hq(zr);
-        const Eigen::MatrixXd Q = hq.householderQ();
-        Z = (Z * Q.rightCols(Z.cols() - 1)).eval();
-    }
-    if (!chosen.empty()) {
-        out.outcome = RankRepair::Outcome::kRelease;
-        out.release = std::move(chosen);
-        out.release_consistent = std::move(chosen_consistent);
-    }
+    release_from_null(qp, ws, shift, opts, M, rhs, pins, Y, out);
     return out;
 }
 
-
-// QP-INDEP SPIKE (D2 stage 1): THROWAWAY measurement prototype; see qp_indep_spike.h. NOT FOR MERGE.
-namespace indep_spike {
-
-ExactTest exact_dependency_test(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f,
-                                const Vec &a, const QpOptions &opts, double tau) {
-    ExactTest e;
+RankRepair rank_release_from_null(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
+                                  const QpOptions &opts, const Eigen::MatrixXd &Y) {
+    RankRepair out;
     const Index n = qp.n();
+    const Index me = qp.me();
     const std::vector<Index> &aw = ws.active_ineq();
-    DepTest &t = e.test;
-    t.v_e = Vec::Zero(qp.me());
-    t.v_w = Vec::Zero(static_cast<Index>(aw.size()));
-    t.v_pin = Vec::Zero(n);
-    t.verdict = DepVerdict::kUndecidable;
-    const double a_norm = a.norm();
-    if (ws.num_free() == 0 || !(a_norm > 0.0)) {
-        for (Index i = 0; i < n; ++i) {
-            if (ws.bound_state()[static_cast<std::size_t>(i)] != BoundState::kFree) {
-                t.v_pin(i) = a(i);
-            }
+    const std::vector<BoundState> &bs = ws.bound_state();
+    const Index mr = me + static_cast<Index>(aw.size());
+    if (mr == 0 || Y.rows() != mr) {
+        if (Y.rows() != mr) {
+            throw std::invalid_argument(fmt::format(
+                "rank_release_from_null: Y has {} rows, the working set {}", Y.rows(), mr));
         }
-        t.rho = 0.0;
-        t.verdict = DepVerdict::kDependent;
-        e.verdict = 'D';
-        return e;
+        return out;
     }
-    if (f.eliminated == nullptr) {
-        return e;
-    }
-    const DepSystem sys(qp, ws, f, opts);
-    Vec rhs = Vec::Zero(sys.dim);
+    std::vector<Index> pins;
     for (Index i = 0; i < n; ++i) {
-        const Index p = sys.var_pos[static_cast<std::size_t>(i)];
-        if (p >= 0) {
-            rhs(p) = a(i);
+        if (bs[static_cast<std::size_t>(i)] != BoundState::kFree) {
+            pins.push_back(i);
         }
     }
-    Vec y = sys.solve(rhs);
-    ++e.solves;
-    Vec res = sys.residual(qp, rhs, y, opts);
-    double rn = nan_sticky_inf_norm(res);
-    for (Index s = 0; s < 5 && rn > 0.0; ++s) {
-        const Vec cand = y + sys.solve(res);
-        ++e.solves;
-        Vec cres = sys.residual(qp, rhs, cand, opts);
-        const double cn = nan_sticky_inf_norm(cres);
-        if (!(cn < rn)) {
-            break;
+    std::vector<Eigen::Triplet<double>> tm;
+    Vec rhs(mr);
+    for (Index k = 0; k < mr; ++k) {
+        const SpMatRM *A = k < me ? &qp.Ae : &qp.Ai;
+        const Index r = k < me ? k : aw[static_cast<std::size_t>(k - me)];
+        double s = 0.0;
+        for (SpMatRM::InnerIterator it(*A, r); it; ++it) {
+            s += it.value() * it.value();
         }
-        y = cand;
-        res = std::move(cres);
-        rn = cn;
-    }
-    e.res = rn / a.lpNorm<Eigen::Infinity>();
-    for (std::size_t k = 0; k < sys.comp.size(); ++k) {
-        const WsMember &m = sys.comp[k];
-        const double yk = y(sys.comp_pos[k]);
-        if (m.kind == WsMember::Kind::kEq) {
-            t.v_e(m.idx) = yk;
-        } else if (m.kind == WsMember::Kind::kRow) {
-            const auto it = std::lower_bound(aw.begin(), aw.end(), m.idx);
-            if (it != aw.end() && *it == m.idx) {
-                t.v_w(static_cast<Index>(it - aw.begin())) = yk;
-            }
+        s = std::sqrt(s);
+        if (!std::isfinite(s)) {
+            out.outcome = RankRepair::Outcome::kRefused;
+            return out;
         }
-    }
-    Vec w = a;
-    if (qp.me() > 0) {
-        w -= qp.Ae.transpose() * t.v_e;
-    }
-    if (qp.mi() > 0) {
-        RowSubset(qp.Ai, aw).add_t(w, t.v_w, /*subtract=*/true);
-    }
-    double free_sq = 0.0;
-    double s_piv = 0.0;
-    for (Index i = 0; i < n; ++i) {
-        const Index p = sys.var_pos[static_cast<std::size_t>(i)];
-        if (ws.bound_state()[static_cast<std::size_t>(i)] == BoundState::kFree) {
-            free_sq += w(i) * w(i);
-            if (p >= 0) {
-                s_piv += a(i) * y(p);
-            }
-        } else {
-            t.v_pin(i) = w(i);
+        if (!(s > 0.0)) {
+            s = 1.0;
         }
-    }
-    t.rho = std::sqrt(free_sq) / a_norm;
-    // ||H_FF + delta I||_inf from the stored upper triangle.
-    Vec rs = Vec::Zero(n);
-    for (Index r = 0; r < qp.H.outerSize(); ++r) {
-        if (ws.bound_state()[static_cast<std::size_t>(r)] != BoundState::kFree) {
-            continue;
+        for (SpMatRM::InnerIterator it(*A, r); it; ++it) {
+            tm.emplace_back(k, it.col(), it.value() / s);
         }
-        for (SpMatRM::InnerIterator it(qp.H, r); it; ++it) {
-            const Index c = it.col();
-            if (ws.bound_state()[static_cast<std::size_t>(c)] != BoundState::kFree) {
-                continue;
-            }
-            rs(r) += std::abs(it.value());
-            if (c != r) {
-                rs(c) += std::abs(it.value());
-            }
-        }
+        rhs(k) = (k < me ? qp.be(r) : qp.bi(r)) / s;
     }
-    const double hn = rs.maxCoeff() + opts.primal_regularization;
-    e.shat = s_piv * hn / (a_norm * a_norm);
-    e.floor = dependency_rounding_floor(qp, ws, t, a);
-    t.solves = e.solves;
-    // rho is exact up to the solve's residual: a - A'v = (H + delta I) u + r_top, so |rho - rho*| <=
-    // ||r_top||_2 / ||a|| <= sqrt(dim) * res. Decided only outside that band.
-    const double rband = std::sqrt(static_cast<double>(sys.dim)) * e.res;
-    if (t.rho + e.floor + rband <= kDepTol) {
-        e.verdict = 'D';
-        t.verdict = DepVerdict::kDependent;
-    } else if (e.res <= 1e-6 && e.shat >= tau && t.rho - rband > kDepTol) {
-        e.verdict = 'I';
-        t.verdict = DepVerdict::kIndependent;
-    }
-    e.rho = t.rho;
-    return e;
+    SpMatRM M(mr, n);
+    M.setFromTriplets(tm.begin(), tm.end());
+    release_from_null(qp, ws, shift, opts, M, rhs, pins, Y, out);
+    return out;
 }
 
-} // namespace indep_spike
-
 } // namespace hven::detail
-
-// QP-INDEP SPIKE (throwaway): the spike TU body, included here so no source is added to the target.
-#include "qp_indep_spike.inc"

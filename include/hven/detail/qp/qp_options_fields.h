@@ -79,6 +79,14 @@
       "Experimental: kOptimal's row contract reads a priced working inequality row on both "     \
       "sides, and a contract still past 1x after the gray returns refuses the certificate. "     \
       "False is the one-sided reading and the gray certificate (the production walk).")                                               \
+    X(metric_free_independence, r_any(),                                                           \
+      "Experimental (provisional name): decide every working-set growth by a metric-free dense "  \
+      "QR test on the normalized working rows over the free columns, admitting only when the "   \
+      "grown set's smallest singular value is certified >= independence_sigma_tol (passes with "  \
+      "at most 1500 free columns). False is the production walk's test.")                         \
+    X(independence_sigma_tol, r_gt(0.0),                                                           \
+      "Experimental (provisional name): the threshold on the smallest singular value of the "     \
+      "normalized working rows read by metric_free_independence.")                                \
     X(stationarity_witness_reading, r_any(),                                                       \
       "Read the stationarity witness at the walk's kOptimal exit and count the outcome in "        \
       "the witness counters. Non-enforcing: status, point and every other counter are "            \

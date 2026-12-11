@@ -895,6 +895,44 @@ struct QpCounters {
     // The first NESTED group in QpCounters.
     StationarityWitnessCounters witness;
 
+    // qp-indep S1: THE METRIC-FREE INDEPENDENCE TEST (QpOptions::metric_free_independence,
+    // EXPERIMENTAL; detail/qp/walk/dense_independence.h, walk_engine.h). DIAGNOSTICS, provisional:
+    // they move to an unstable block at the API round. All 0 with the option off.
+    /// Candidates the dense rule read (every growth site), and their verdicts.
+    Index indep_tests = 0;
+    Index indep_independent = 0;
+    Index indep_dependent = 0;
+    Index indep_near_dependent = 0;
+    Index indep_undecided = 0;
+    /// Re-measurements of the current set's sigma_min bracket (one dense SVD of A' each).
+    Index indep_remeasures = 0;
+    /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
+    Index indep_qr_updates = 0;
+    Index indep_qr_refreshes = 0;
+    /// Growth no site tested (a shift add, a restore, ...), read on arrival.
+    Index indep_ungated_growth = 0;
+    /// Full readings of the working set (entry, and a pass top after growth that did not
+    /// certify); members they released; readings with an inconsistent dependency no member could
+    /// release (kStuck); readings whose deficiency the equality rows alone carry.
+    Index indep_readings = 0;
+    Index indep_reading_releases = 0;
+    Index indep_reading_stuck = 0;
+    Index indep_fixed_part_readings = 0;
+    /// Solves the dense rule handed back to the default test after a kStuck, fixed-part or
+    /// refused reading.
+    Index indep_reading_fallbacks = 0;
+    /// Passes over kDenseIndependenceCap free columns (the default test decided there).
+    Index indep_cap_passes = 0;
+    /// The exits of a non-INDEPENDENT add-site candidate (design 4.5): the implied pass-over, the
+    /// exchange (after its re-test), the pass-over, the honest end; exchanges the re-test or the
+    /// dual-jump cap refused.
+    Index indep_exit_implied = 0;
+    Index indep_exit_exchange = 0;
+    Index indep_exit_passover = 0;
+    Index indep_exit_end = 0;
+    Index indep_exchange_retest_refusals = 0;
+    Index indep_dual_jump_refusals = 0;
+
     /// Whole-struct equality (every field, `witness` included): a neutrality check compares two
     /// QpCounters with `.witness` zeroed on both, never a hand-listed field set.
     bool operator==(const QpCounters &) const = default;

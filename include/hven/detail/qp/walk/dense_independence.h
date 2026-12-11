@@ -1,0 +1,188 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+/// @file
+/// @brief The walk's METRIC-FREE working-set independence test, dense path (docs/notes/
+/// 2026-12-qp-independence-test-design.md, sections 4 and 5.4; stage S1).
+//
+// OBJECTS (design 4.1). The members are the equality rows and the working inequality rows, each
+// divided by its 2-norm on the FULL column set, restricted to the free columns F (neither pinned
+// nor fixed); a pin removes its column. A' = A_{W,F}^T is n_F x m. A candidate is a row with the
+// same full-column normalization restricted to F, or a pin e_j on F (pins as rows: certifying
+// [A_F; e_j'] certifies the column-deleted A_{F \ j}). The INVARIANT is sigma_min(A_{W,F}) >=
+// tau_sigma.
+//
+// FACTOR (5.4). A' = Q T with Q n_F x n_F orthogonal (explicit, the qpOASES TQ form) and T = [R; 0]
+// upper trapezoidal, kept by Givens updates: a row joins (a column of A' appended), a row leaves (a
+// column deleted, T re-triangularized), a pin joins (a row of A' deleted: Q's row zeroed down to
+// one entry), a pin leaves (a row of A' appended). A' itself is kept EXPLICITLY: every residual and
+// every singular value is read from it, so the factor's drift from orthogonality only slows c's
+// convergence and never enters a certified bound. Rebuilt from A' (Householder QR) after
+// kDenseIndependenceRefresh updates and at every reading.
+//
+// THE TEST (4.2-4.3). For candidate a: c from R c = Q_1' a, one correction step c += R^-1 Q_1' r,
+// the EXPLICIT residual r = a - A'c, rho = ||r||, g = A r. With phi = 10 (n_F + m) eps (1 +
+// ||c||_1) (the witness floor; unit rows):
+//   s_hi = (rho + phi) / sqrt(1 + ||c||^2)                       -- rigorous (y = (-c, 1))
+//   s_lo = (rho - phi - ||g|| / sigma_lo) / sqrt(1 + (||c|| + ||g|| / sigma_lo^2)^2)
+//   sig_hi = min(sigma_hi, s_hi), sig_lo = min(sigma_lo, s_lo) / sqrt(2)
+// with [sigma_lo, sigma_hi] the current set's certified bracket. Verdicts, in order: DEPENDENT
+// (rho + phi <= kDenseWitnessTol), NEAR-DEPENDENT (sig_hi < tau), INDEPENDENT (sig_lo >= tau),
+// else -- after one re-measurement of the bracket when sigma_lo is the binding term -- UNDECIDED.
+// Only INDEPENDENT may join; the others carry c, the metric-free dependency coefficients.
+//
+// THE BRACKET. A re-measurement reads A''s singular values (LAPACK dgesvd through
+// hven::linear::dense_svd_right), +- 10 (n_F + m) eps sqrt(m) (backward stability; ||A'||_2 <=
+// sqrt(m)). An admission sets it to the reading's [sig_lo, sig_hi]; a drop keeps sigma_lo
+// (interlacing: removing a row or freeing a column never lowers sigma_min) and resets sigma_hi to 1
+// (>= the smallest row norm >= sigma_min). Growth the walk did not test (a shift add, a restore) is
+// read on arrival: independent, it sets the bracket like an admission; otherwise the set is marked
+// UNREAD and the next pass top's reading releases members.
+
+#include <cstdint>
+#include <vector>
+
+#include <hven/core/solver_counters.h>
+#include <hven/core/types.h>
+#include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/qp/walk/ws_independence.h>
+#include <hven/detail/qp/working_set.h>
+#include <hven/qp/qp_types.h>
+
+namespace hven::detail {
+
+/// The dense path's cap on the free-column count n_F (design 5.4: n_F^2 doubles, 18 MB).
+constexpr Index kDenseIndependenceCap = 1500;
+/// The witness threshold tau_D (design 3.3): certified dependent at rho + phi <= tau_D.
+constexpr double kDenseWitnessTol = 1e-10;
+/// The witness floor's safety factor (R-E's kDepRereadKappa).
+constexpr double kDenseFloorKappa = 10.0;
+/// Factor updates between two rebuilds from the explicit A'.
+constexpr Index kDenseIndependenceRefresh = 128;
+/// The exchange guard eps_den (design 4.5): a dependency coefficient below this multiple of eps
+/// times ||c||_inf is zero (it cannot name a leaver).
+constexpr double kDenseCoeffEpsFactor = 1e3;
+/// The exchange guard on the multiplier jump (design 4.5, qpOASES's maxDualJump).
+constexpr double kDenseDualJumpCap = 1e8;
+
+enum class IndepVerdict : std::uint8_t { kIndependent, kDependent, kNearDependent, kUndecided };
+
+struct IndepReading {
+    IndepVerdict verdict = IndepVerdict::kUndecided;
+    double rho = 0.0;    // ||r||, the explicit residual of c
+    double phi = 0.0;    // its rounding floor
+    double c_norm = 0.0; // ||c||_2
+    double s_hi = 0.0;
+    double s_lo = 0.0;
+    double sig_hi = 0.0; // the grown set's certified bracket on sigma_min
+    double sig_lo = 0.0;
+    bool remeasured = false;
+    Vec c; // over the factor's columns (member order: members())
+};
+
+/// The outcome of a full reading of the working set (the entry reading, and any pass top after
+/// growth that did not certify).
+struct IndepSetReading {
+    enum class Outcome : std::uint8_t { kFullRank, kRelease, kStuck, kFixedPart, kRefused };
+    Outcome outcome = Outcome::kFullRank;
+    double sigma_min = 0.0;
+    RankRepair release; // kRelease: the members to release (rank_repair's release set)
+};
+
+class DenseIndependence {
+  public:
+    /// @throws std::invalid_argument If tau_sigma is not finite and > 0.
+    explicit DenseIndependence(double tau_sigma);
+
+    double tau_sigma() const { return tau_; }
+    /// True once a factor of some working set is held.
+    bool built() const { return built_; }
+    /// The factor's working set needs a full reading (unread growth, or never read).
+    bool unread() const { return unread_; }
+    Index free_count() const { return nf_; }
+    Index member_count() const { return m_; }
+    double sigma_lo() const { return sigma_lo_; }
+    double sigma_hi() const { return sigma_hi_; }
+    /// Member k (a kEq or kRow WsMember) of the factor's column k.
+    const std::vector<WsMember> &members() const { return cols_; }
+    /// The explicit A' (n_F x m; rows in free_columns() order, columns in members() order).
+    const Mat &explicit_rows() const { return at_; }
+    /// The free columns, in A''s row order.
+    const std::vector<Index> &free_columns() const { return frow_; }
+
+    /// Rebuilds the factor of `ws` from scratch, members in canonical order (equality rows, then
+    /// ws.active_ineq()); the bracket is left unread.
+    void rebuild(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters);
+
+    /// Brings the factor to `ws`: drops first (a row leaves, a pin is freed), then growth (a pin
+    /// joins, a row joins). Growth approved by a preceding INDEPENDENT reading sets the bracket
+    /// from it; any other growth is tested on arrival (QpCounters::indep_ungated_growth) and marks
+    /// the set unread unless it reads INDEPENDENT. A factor never built is built and marked unread.
+    void sync(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters);
+
+    /// The rule on the CURRENT factor (sync first) for the candidate row `idx` of Ai (`is_ineq`) or
+    /// the pin of column `idx`. Counts the verdict. An INDEPENDENT reading is recorded as approved
+    /// for this candidate (sync then admits it under the reading's bracket).
+    IndepReading test(const QpProblem &qp, bool is_ineq, Index idx, QpCounters &counters);
+
+    /// The design's exchange re-test: on a copy of the factor with the leaver (`leaver_is_ineq`,
+    /// `leaver`) released, the candidate must read INDEPENDENT (approved on this factor when so).
+    bool exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver, bool is_ineq,
+                         Index idx, QpCounters &counters);
+
+    /// The reading in dependency_test's convention for `ws` (the factor's set): v_e, v_w in
+    /// ws.active_ineq() order, v_pin at the pinned columns, rho; verdict kIndependent for an
+    /// INDEPENDENT reading, else kDependent (a NEAR-DEPENDENT or UNDECIDED reading sets
+    /// DepTest::inexact, so no Farkas certificate is read from it).
+    DepTest to_dep_test(const QpProblem &qp, const WorkingSet &ws, const IndepReading &r,
+                        bool is_ineq, Index idx) const;
+
+    /// The full reading of `ws` (rebuilds the factor): the bracket from A''s singular values; below
+    /// tau_sigma, the null directions (right singular vectors below tau_sigma) go to
+    /// rank_release_from_null. kFixedPart: a deficiency carried by the equality rows alone.
+    IndepSetReading read_set(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
+                             const QpOptions &opts, QpCounters &counters);
+
+  private:
+    struct Approval {
+        bool is_ineq = false;
+        Index idx = -1;
+        double sig_lo = 0.0;
+        double sig_hi = 0.0;
+        std::uint64_t base = 0; // fingerprint() of the set the reading was taken on
+    };
+    std::uint64_t fingerprint() const;
+    Vec candidate(const QpProblem &qp, bool is_ineq, Index idx) const;
+    IndepReading reading(const Vec &a) const;
+    void classify(IndepReading &r) const;
+    void remeasure(QpCounters &counters);
+    void add_column(const Vec &a, WsMember mem, QpCounters &counters);
+    void delete_column(Index k, QpCounters &counters);
+    void delete_free_row(Index p, QpCounters &counters);
+    void add_free_row(const QpProblem &qp, Index j, QpCounters &counters);
+    void refactor(QpCounters &counters);
+    double row_norm(const QpProblem &qp, bool is_eq, Index r) const;
+
+    double tau_;
+    bool built_ = false;
+    bool unread_ = true;
+    bool measured_ = false; // the bracket was re-measured on this exact set
+    Index nf_ = 0;
+    Index m_ = 0;
+    Index n_ = 0;
+    Index updates_ = 0;
+    double sigma_lo_ = 0.0;
+    double sigma_hi_ = 1.0;
+    Mat q_;                      // n_F x n_F
+    Mat t_;                      // n_F x m, Q' A' (upper trapezoidal)
+    Mat at_;                     // n_F x m, A' explicit
+    std::vector<Index> frow_;    // A' row -> column of x
+    std::vector<Index> fpos_;    // column of x -> A' row, or -1
+    std::vector<WsMember> cols_; // A' column -> member
+    std::vector<double> cnorm_;  // A' column -> the member row's full-column 2-norm
+    std::vector<Approval> approved_;
+};
+
+} // namespace hven::detail
