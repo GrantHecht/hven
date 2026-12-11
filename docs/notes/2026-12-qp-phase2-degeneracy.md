@@ -780,7 +780,8 @@ per physical core, `MKL_NUM_THREADS=1`, counters and statuses only, except secti
   `row_tolerance`; on its rows when `rho <= kInfeasibilityMarginFactor` = 10, THE EQUALITY DRIFT's
   structural margin) and `f` the objective, with rounding floor
   `phi = 1e-12 max(1, |g'x| + |x'Hx|/2)`. A level progresses over a reference when `rho` halved
-  while off the rows, or `rho` did not rise (on the rows, or no higher than the reference's) and
+  while off the rows (9.5: any fall beyond its rounding floor; and the history reads its levels
+  under the working set they belong to, multiplier-free, at the feasibility floor), or `rho` did not rise (on the rows, or no higher than the reference's) and
   `f` fell by more than `phi`. On the rows this is 5.1's objective test. DEPARTURE 1: off the rows
   5.1 has no measure; the first build used "on the rows or nothing" and missed ACOPP118 m3 and m10,
   whose whole crawl sits 1.2e-5 off the equality rows, past 1x and inside 10x of `row_tolerance`
@@ -1216,3 +1217,136 @@ largest single copy is 4.2 us; per QP the median copy/solve ratio is 1.5e-4 and 
   rungs (the change between the green merged tree and the head is this one rule, and the corpus
   control holds, but the rung counters were not read per cell); and that off-reference builds
   move the same way (not observed).
+
+### 9.5 The review fix round (PR #37 review, 2026-12-11)
+
+An independent review found no blocker and five should-fix items. Scratch:
+`$HVB_DATA/tmp/qp-degen/d4/`.
+
+**Finding 1: the history compared levels that were not the same function.** The level stored for
+a working set was read under the CURRENT working set (the one entered), and a QPD-P activation
+moved the walk's rows and bounds without touching the history. What runs now
+(`detail::CycleHistory`, `walk_engine.h` section 4):
+
+- **Invariant (i): one function per working set.** A working set's leave level and its re-entry
+  level are both L(x, S) = (rho(x, S), f(x)): its working rows count their absolute residual, every
+  other inequality row its violation, each in units of `feasibility_tol x row_scale`. No pass's
+  multipliers enter it. S is recorded as left at the lower of L at the point where the walk first
+  runs on another set (S was left there after an add) and the lowest L(., S) a pass started from
+  while S was current (S was left there by a drop; the step then ran on the smaller set, off S's
+  dropped row, so the leave point alone would hide a drop cycle).
+- **Invariant (ii): one data epoch.** A QPD-P activation clears the history (levels on different
+  data are not comparable); the restore sites already restarted it.
+- **The progress order off the rows.** Any fall of rho beyond `kCycleObjectiveTol` relative is
+  progress there, whatever f does (the halving rule of 8.1 is gone).
+
+**What the trace said about ACOPR118 m1** (default major 1, convex, optimal -2399.0337851; the
+reviewer's evidence, `d4/tap/`). Before the fix, at every leave the level read under the set left
+equalled the level read under the current set bit for bit (the deciding row was a non-working
+violated row, 6e8 row tolerances off), and the perturbation-activation count was the same at leave
+and re-entry for both events. Neither reviewed mechanism caused its stop. The cause was the
+progress order: a feasibility phase whose row level falls by parts in 1e8 per step while f rises
+(636817861.94 -> 636817846.82, f +8e-4) is no progress under the halving rule, and two such
+re-entries stopped the walk at 407 minors. Now it is optimal in 3008 minors (2021 on the option-on
+arm), as on m8, with no event.
+
+**Why the tolerance is the FLOOR, not the cap** (ruling on the first chain's STOP). The first build
+took each row's tolerance at the largest value `row_tolerance` can grant (the footprint at its
+1e-6 cap). The chain lost NET3 (default, sqp-ipm, sqp-ssn) and SAWPATH sqp-qn against m8. A
+bisect (one change reverted at a time, then pairs, on lane binaries alone and on the dumped QPs)
+found the owner: invariant (i)'s two parts together, the leave level under the set left and the
+cap. NET3 default major 42's main QP (dumped on that head, fixture `Ad_NET3_m42_main.txt`) crosses a
+near-feasible stretch, rows about 6e-8 x row scale off, trading objective for rows. At the cap those
+points read as ON the rows, where only f is compared: a working set re-entered with its rows 8%
+lower and f 1.2e-2 higher was a cycle event. QPD-P was armed, the infeasibility certificate was
+reached on perturbed data and dropped, and the walk ended kNumericalError after 98 minors, where
+d3f returns the verified kInfeasible after 94; the SQP then took the failed subproblem's step
+instead of the elastic tier and ended at the 300-major cap (81 main + 219 restoration majors).
+With findings 2-4 kept and the detector reverted, both cells match d3f exactly (61 and 52
+majors, the same objectives), so findings 2-4 are inert there. At the floor, genuine row progress
+off the rows is progress: the major-42 QP returns kInfeasible after 94 minors with no event,
+ACOPR118 m1 stays solved, and the seven ACOPP118 cap-runners still stop early (QP level).
+
+Not taken (recorded): (c) only above a feasibility margin plus a cap on tiny-progress re-entries
+(it would not have touched the major-42 loss, which is on the rows); reverting invariant (i)
+(leaves the reviewed mismatch); storing each entry's multipliers (O(m) memory per entry).
+
+**Termination with the floor.** Each progress strictly lowers (max(rho, 10), f) lexicographically,
+so no progress chain returns to a level it left. Within one data epoch and between restarts a
+working set is re-entered after motion only at a level that progresses over the lowest it was left
+at, and there are finitely many working sets; motion-free runs are bounded by the zero-motion cap;
+cycle events are budgeted between progresses of the best level. A solve has at most 2 + mi + 2n
+epochs: an arming, one per member relaxed (each at most once), and a restore, which disables
+activation for the rest of the solve. The tolerance's value does not enter the argument (any fixed
+positive function of (x, S) gives a strict order); a zero `feasibility_tol` reads a met row as 0.
+
+**Finding 2: the exit re-price.** A kIterationLimit exit whose QPD-P pins were re-seated on the
+exact data (a cycle stop's best iterate, or any exit with a shift in force) moved x after its pass
+priced it. Every pinned column's z is now re-priced at the exported x by the terminal certificate's
+step 0. Row prices are the best pass's own, as on every kIterationLimit exit (the multipliers the
+last pass priced; re-solving them is a factorization). Test on NET3 major 11 (a cycle stop after 2
+activations): before the fix z missed the re-priced value by up to 5e4 x the rounding floor.
+
+**Finding 3.** The one-step fallback sums every QPD counter of the walk not kept (fixtures SPANHYD
+m43, adopted, and CRESC50 m207, kept). **Finding 4.** The rung-first exit after an exhausted ladder
+is counted (`qp_maxiter_exits` / `qp_numerical_exits`) and traced (`subproblem_failure`) like
+every other failed subproblem. **Nit.** `docs/counters.md`: QpdCounters 17 fields, SqpCounters
+2256 bytes (measured).
+
+**Tests made portable** (CI on 636d79f22 failed off this box). ACOPP118 m9/m10 are certified
+optimal on macOS (2 minors) and m10 on the Linux runner (56): the cycle tests accept any honest
+outcome with no false verdict and pin exact counts on the reference build in Release only. The
+fallback-sum test's premise is Release-only (Debug certifies SPANHYD's primary, so no fallback
+runs); the sum invariant holds on every build. `QpE2WorkingSet...SteenbrbRestorationQp3` (green on
+m8's CI) ended kInexact (second_order_unverified) on the Linux runner on this branch: the
+cycle-proof memory's walk reaches the untrusted nonconvex face there (here it ends kOptimal). It
+takes qp5/qp6's treatment: certified kOptimal or kInexact for an unverified second order on every
+backend, kOptimal pinned on the reference route.
+
+**Open (registered, not fixed).** At the major-42 QP the cap variant reached the infeasibility
+certificate on PERTURBED data, restored the exact data, resumed and ended kNumericalError: a
+certificate reached under perturbation is dropped rather than re-verified on the exact data. The
+floor removes that trigger at this QP, but the path remains wherever a cycle event (or the option)
+arms QPD-P before a certificate is reached. Re-verifying the certificate on the exact data at the
+restore is the candidate. Also open: the remaining QP-level losses (BRITGAS m22, MSS1 d1 m8,
+STEENBRD m178, STADAT1/2) are re-entries ON the rows at a higher objective (real ascents; MSS1's
+at f ~ 1e-10 next to an optimum of -3.5e-12, where the 1e-12 objective floor may be too tight).
+
+**Evidence on the final head (889d00869) against m8 adc90f02a (m8a) and the previous head (d3f).**
+`d4/chain2.log`; procedure as 9.4 (box lanes, co-run statuses and counters, losses alone).
+
+- **ctest.** Release 4699 / 4699, Debug 4699 / 4699 (`d4/logs/ct-{Release,Debug}-2.log`).
+- **QP oracle harness** (`d4/runs/qpdegen-*-d4g`, `d4/cmp_harness_d4g.txt`). No FALSE_OPTIMAL and
+  no FALSE_INFEASIBLE on any corpus or arm, on any of the three builds.
+
+| corpus, arm | correct optima m8a / d3f / head | minors m8a -> head |
+|---|---|---|
+| A default, base | 2079 / 2082 / 2081 | 219,079 -> 133,628 (-39%) |
+| A default, on | 2204 / 2203 / 2204 | 240,031 -> 150,019 (-38%) |
+| A sqp-qn, base | 2524 / 2525 / 2525 | 202,673 -> 81,599 (-60%) |
+| A sqp-qn, on | 2597 / 2598 / 2598 | 203,098 -> 98,956 (-51%) |
+| MM, base | 67 / 66 / 66 | 85,418 -> 73,901 (-13%) |
+| MM, on | 76 / 74 / 74 | 127,230 -> 112,854 (-11%) |
+
+  Class changes against m8a: A default base +3 / -1 (BRITGAS m2, BRITGAS m11 rung0 and SPANHYD m17
+  rung0 solved; BRITGAS m27 main lost, kIterationLimit after 386 minors); A default on +2 / -2
+  (BRITGAS m2, SPANHYD m69 solved; BRITGAS m22 and MSS1 d1 m8 lost); A sqp-qn base +1 (YORKNET d1
+  m38); A sqp-qn on +2 / -1 (ACOPR118 m150, YORKNET d1 m38 solved; STEENBRD m178 lost); MM base -1
+  (STADAT1), MM on -2 (STADAT1, STADAT2). Against d3f: ACOPR118 m1 recovered on both A default arms;
+  SPANHYD m69 (on) solved; BRITGAS m27 (base) and SPANHYD m41 (both arms; m8a fails it on both, so it
+  is not a loss against m8) lost; SAWPATH d1 m2 (A sqp-qn, on) goes from a failure to the tolerance-band answer m8a
+  also returns (optimal after 902 minors, objective gap 9.1e-6 relative; the same row on m8a).
+  Every QP lost ends at an honest status (kIterationLimit, kNumericalError or kInexact).
+- **TRAIN 547** (`d4/sweep-d4g`, `d4/cmp_train_m8a_d4g.txt`): 488 cells identical to m8a, 6 status
+  changes, no solved cell lost (`d4/losses_d4g.txt` is empty: nothing to re-run alone). Solved: m8a
+  487, head 489. Gained: sqp-qn ACOPR57 (max_iter -> optimal) and sqp-qn YORKNET (numerical_error ->
+  optimal). Failure to failure: default YORKNET (numerical_error -> max_iter), sqp-qn ACOPR118
+  (stalled -> max_iter), sqp-qn NET3 (numerical_error -> max_iter), sqp-ssn YORKNET (max_iter ->
+  numerical_error). NET3 under default, sqp-ipm and sqp-ssn (61 majors, f = 5859393.70232) and
+  SAWPATH sqp-qn are optimal. Against d3f: 324 identical, 2 status changes (default YORKNET
+  numerical_error -> max_iter, sqp-ipm YORKNET stalled -> numerical_error), both failure to failure.
+- **The first chain** (e117ecbca, the cap tolerance; `d4/chain.log`) lost NET3 x3 and SAWPATH sqp-qn,
+  confirmed alone; the bisect and the floor above closed both.
+- **Verified vs inferred.** Everything above was run. Inferred: what moves `QpE2WorkingSet...Qp3`
+  on the Linux runner (not observable here, where it ends kOptimal); and that off-reference builds
+  move as this one does.

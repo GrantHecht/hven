@@ -40,6 +40,18 @@
   - QP oracle harness on all three corpora and both arms: no false optimum or false infeasibility
     on either build; correct optima +1 net; minors -13% to -61%.
   - Four STEENBRD/STEENBRE cells reach lower local optima.
+- **QP walk: the cycle-proof memory, review fix round.** The working-set history now compares
+  one function of (point, working set): a set's leave and re-entry levels are both read under that
+  set, with multiplier-free row tolerances at the feasibility floor, and a QPD-P activation clears it
+  (a new data epoch). Off the rows any fall of the row level is progress (the halving rule called
+  ACOPR118 m1's slow feasibility phase a cycle: a false stop at 407 minors; now optimal in 3008, as
+  on m8). A kIterationLimit exit whose QPD-P pins were re-seated re-prices their bound multipliers at
+  the exported point; the one-step fallback reports both walks' QPD counters; the main driver's
+  rung-first exit after an exhausted ladder is counted (`qp_maxiter_exits` / `qp_numerical_exits`)
+  and traced (`subproblem_failure`). Against m8 adc90f02a: TRAIN 547 solved 487 -> 489, no cell lost;
+  QP harness, no false optimum or false infeasibility on any corpus or arm, minors -11% to -60%.
+  Cycle tests assert invariants off the reference build (`docs/notes/2026-12-qp-phase2-degeneracy.md`
+  section 9.5).
 - **SQP: a first-order test at a non-finite Hessian.** Where only the Lagrangian Hessian is
   non-finite at an iterate, least-squares prices are estimated without second derivatives and
   measured by the convergence test, which alone certifies (`SqpCounters::hessian_free_kkt_tests`,
