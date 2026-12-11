@@ -328,7 +328,10 @@ therefore gates EVERY growth site and takes exchange coefficients from the SAME 
 - **Rows.** Equality rows, working inequality rows, and the candidate, each divided by its 2-norm on
   the full column set. Pins are e_j.
 - **F.** The free columns (neither pinned nor fixed). A = A_{W,F} (m x n_F). A candidate a is
-  restricted to F, and unit-normalized there (a pin is e_j on F).
+  restricted to F, keeping its FULL-column normalization, the same normalization as the members
+  (a pin is e_j on F). (Ruled 2026-12-11, amending "unit-normalized on F": then s and the bound of
+  4.2 read exactly the matrix the set will hold, and a row whose mass sits on pinned columns reads
+  as dependent, as the pins-as-rows equivalence below requires.)
 - **Equivalence.** dist(a_F, range(A_F')) equals the distance of a from the span of the rows plus
   the pins' e_j (section 2's "pins as rows"). Also, sigma_min(A_{F minus j}) >= sigma_min([A_F; e_j'])
   (Schur complement), so certifying the pins-as-rows matrix certifies the column-deleted one.
@@ -696,6 +699,37 @@ independent") is what S1-S3 provide. The tau_sigma floor of 3.4 is also S4's flo
 - exchange leaver choices and their coefficient source;
 - per refresh: perturbed pivots, inertia, the sigma_A estimate.
 
+## 7a. S0 measurement (2026-12-11): border dimension and refresh rate
+
+The S0 logging prototype (`HVEN_QPINDEP=s0`, commit 8224e8b8b; inert when unset) logged member
+identities per pass and the growth site of every admission. Identity: with the switch unset AND with
+the logging on, the 21-QP set's 42 replay results are identical to m8; the three corpora with the
+logging on are identical to the spike's switch-unset passes (5,930 / 7,120 / 219 result files, 0
+different). Offline replay (`$HVB_DATA/tmp/qp-indep/s1/tools/border.py`) of the snapshot + border
+policy of 5.2: snapshot at the walk's first pass and at each refresh, border = members added plus
+members dropped since the snapshot (a re-entry cancels), refresh when the border would exceed 128.
+"Minors" counts the logged passes from a walk's first to its last (a one-pass walk contributes 0).
+
+| corpus / arm | minors | refreshes per minor | walks with a refresh | interval p10 / p50 / p90 (minors) | border p50 / p90 / p99 (minor-weighted) |
+|---|---|---|---|---|---|
+| A default base | 121,255 | 0.0016 | 2.9% | 113 / 129 / 219 | 58 / 104 / 125 |
+| A default on | 133,798 | 0.0016 | 3.3% | 118 / 129 / 209 | 56 / 105 / 125 |
+| A sqp-qn base | 72,215 | 0.0023 | 2.7% | 129 / 129 / 278 | 36 / 103 / 126 |
+| A sqp-qn on | 87,878 | 0.0023 | 3.4% | 129 / 129 / 211 | 43 / 104 / 125 |
+| MM base | 82,729 | 0.0065 | 53% | 105 / 129 / 135 | 66 / 115 / 127 |
+| MM on | 125,944 | 0.0063 | 57% | 100 / 129 / 143 | 66 / 116 / 127 |
+
+So the argued bound (at most one refresh per 64 minors, <= 1.6% in factorizations) holds MEASURED:
+the border grows by about one member per minor (re-entries cancel rarely; interval p50 = cap + 1),
+and refreshes cost 0.16-0.23% of minors on the A corpora and 0.65% on MM. This settles the
+"border dimension and refresh rate" item of section 8 for S3.
+
+Growth-site attribution on the 21-QP set (m8 trajectory, oracle on, tau_sigma = 1e-6): of the
+admissions after which the dense sigma_min crossed below tau, exchange 111, ordinary add 53, shift
+add 8, ride 3 -- the exchange (H-metric coefficients) leads, as 3.6 inferred. The rule's would-be
+verdicts there (sigma_W read exactly): I 9,819, N 9,679, D 3,145, U 70; zero false verdicts against
+the oracle sigma_min(N).
+
 ## 8. Verified vs inferred
 
 **Measured (scripts and outputs in scratch):** every table in section 3:
@@ -712,7 +746,7 @@ independent") is what S1-S3 provide. The tau_sigma floor of 3.4 is also S4's flo
 **Proved:** the two-sided bound of 4.2, and the drop monotonicity.
 
 **Argued, not measured:**
-- the border dimension and refresh rate (needs S0);
+- the border dimension and refresh rate: MEASURED by S0 (section 7a);
 - Pardiso/Accelerate pivots on K_alpha;
 - the cost of K_alpha's analysis vs reuse;
 - the exits' yield;
