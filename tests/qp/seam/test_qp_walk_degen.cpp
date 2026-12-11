@@ -323,6 +323,22 @@ TEST(QpWalkDegen, TheOneStepFallbackSumsEveryTerminalCertificateCounter) {
         QpEngineTestAccess::walk_alone(engine, d.qp, seed, d.has_seed, d.overrides, true);
     // The premise: the primary is kInexact (the trigger), the fallback read a certificate and
     // returned no verdict (so the primary stands), and one fallback ran.
+#ifdef __APPLE__
+    // Accelerate certifies the primary kOptimal (macOS CI run 48721814406: primary status=0
+    // minors=5, fallback status=0 minors=8, whole status=0 fallbacks=0), so the fallback never
+    // triggers and the combined solve must equal the primary alone, counter for counter. No MKL
+    // reading count is assumed here.
+    if (primary.status == QpStatus::kOptimal) {
+        ASSERT_EQ(whole.status, primary.status);
+        ASSERT_EQ(whole.counters.one_step_fallbacks, 0) << route(whole);
+#define HVEN_EXPECT_SAME(f, absent) EXPECT_EQ(whole.counters.f, primary.counters.f) << #f;
+        HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_EXPECT_SAME)
+#undef HVEN_EXPECT_SAME
+        EXPECT_EQ(whole.counters.minor_iters, primary.counters.minor_iters);
+        return;
+    }
+#endif
+    // MKL premise (pinned off Apple; on Apple it holds only when the primary is kInexact).
     ASSERT_EQ(primary.status, QpStatus::kInexact) << "primary " << route(primary) << " | fallback "
                                                   << route(fallback) << " | whole " << route(whole);
     ASSERT_GE(primary.counters.terminal_cert_reads, 1) << route(primary);
