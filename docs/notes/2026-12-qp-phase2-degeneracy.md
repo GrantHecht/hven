@@ -1581,3 +1581,62 @@ Inferred:
   on it, but the border path's own readings were not traced.
 - that a non-static-pivoting factorization would make the mu = 0 path viable (not tried; `iparm`
   out of scope).
+
+### 10.8 S1 follow-up (ruling of 2026-12-11): the border/eliminated selection, the ACOPP118 trace, the re-read prototype
+
+**What selects the path today.**
+- `QpOptions::working_set_algebra` defaults to `kSchurBorder`. With `kRefactorize`, every pass is
+  bound-eliminated. On the border path, K0 holds only the working ROWS; the pins are borders, and
+  their Schur complement C is updated per add and drop.
+- A pass leaves the border for the eliminated path (`border_solve_or_fall_back`,
+  `latch_still_holds`) in five cases:
+  1. `SchurComplement::needs_refactorization()` holds. That means one of:
+     - K0 has a rebuild pending;
+     - C's evidence is unusable;
+     - C is nearly singular (smallest block |eig| < `kSchurSingularEigFrac` = 1e-12 x max(1, largest));
+     - `dim(C) > max_schur_border_dimension` (128);
+     - `cond_estimate(C) > schur_condition_max` (1e9).
+
+     When a rebuild of K0 cannot help, a latch is taken: a cap latch when pins > 128, else a
+     conditioning latch. It is held while the same rows and culprit pins stay. It is released when
+     a culprit pin frees, when a mild latch's set changes, or after `kLatchChangedEntries` = 16
+     changed entries.
+  2. A K0 rebuild on a K0 whose last factorization had perturbed pivots, an unobserved inertia, or
+     a natively observed zero eigenvalue (`k0_untrusted`), followed by C needing refactorization.
+  3. The bordered EQP's residual refusal, a platform retake, or a refused retake or shifted solve.
+  4. THE BORDER RETREAT (`eliminated_only` for the rest of the solve, once): an undecidable test on
+     the border path, or a would-be end (kTerminate / kRejected / kToleranced) there.
+  5. A latched set whose pin count exceeds the cap.
+- On m8 ACOPP118 m5, 92 of the 183 passes with an add-site reading were on the border path
+  (533 Schur updates, 183 factorizations, 2 conditioning latches, no retreat).
+
+**The trace (ACOPP118 m5, base arm, m8 trajectory, `shadow` with the oracle).** The deficiency first
+rises after minor 13 (0 -> 1 at minor 14, then +1 per minor to 8 by minor 25). At minor 13 the add
+site meets pin 24, on the border path. The three readings of the same candidate on the same working
+set:
+
+| reading | rho | verdict |
+|---|---|---|
+| border (Schur) test, mu = 1e-8 | 0.344, refinement STALLED | stall-admit (S) |
+| bound-eliminated factor of the same set, same mu | 4.58e-3, converged | independent (A; grey band, the R-E re-read does not certify) |
+| mu = 0 exact test (5.2) | 4.41e-3, shat 4.1e-4 | 'I' |
+| dense SVD (metric-free) | d = 9.1e-15 | EXACTLY dependent |
+
+Minors 14 and 15 repeat it: pins 20 and 10, with d = 2.9e-15 and 4.3e-15, border S, eliminated A.
+Over the whole m8 run, 25 border-path admissions are dense-dependent or near-dependent (S/A at the
+border). The eliminated factor reads 21 of them as independent and 4 as dependent.
+
+**So the inferred mechanism is refined.**
+- The border reading IS swamped: rho 0.34 against 4.6e-3 eliminated.
+- But swamping is not why the pin enters. The eliminated factor admits it too, because its rho is
+  the H-metric residual (H + delta I) u. That is >= d, but here it is 1e-12 times larger than d.
+- The cause is the metric, on any factor. This is 10.4 point 1.
+- `elim` solves ACOPP118 because its trajectory never meets these pins (a different path from minor
+  1), not because the eliminated test is sound.
+
+**The re-read prototype (`bre`, E2): border solves, every border admission re-read on the eliminated
+factor.** On the 21-QP set it reproduces m8 everywhere except ACOPP118. There it fixes nothing: 0 of
+7 solved, ITL or NUM. STADAT2 is kept (`elim` loses it). The corpus pass (E2) measures its cost and
+side effects, but on this evidence S1-as-"re-read on the eliminated factor" is refuted. S1 must be
+the metric-free test (S2 of 10.6) or the narrowing of where the border path is used (E1's corpus
+reading decides that).
