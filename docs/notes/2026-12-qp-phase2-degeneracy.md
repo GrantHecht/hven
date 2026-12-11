@@ -1350,3 +1350,234 @@ at f ~ 1e-10 next to an optimum of -3.5e-12, where the 1e-12 objective floor may
 - **Verified vs inferred.** Everything above was run. Inferred: what moves `QpE2WorkingSet...Qp3`
   on the Linux runner (not observable here, where it ends kOptimal); and that off-reference builds
   move as this one does.
+
+## 10. D2 spike (stage 1, 2026-12-11)
+
+Branch `qp-indep` from m8 4e4100ac7. A throwaway, environment-gated prototype
+(`HVEN_QPINDEP`; `qp_indep_spike.h` lists the modes and the log format). Unset, the walk runs the
+production code. Scratch: `$HVB_DATA/tmp/qp-indep/` (`runs/<tag>/<qp>/<arm>/`, `tools/`,
+`qpset.txt`). No TRAIN run and no corpus pass (10.6 says why).
+
+### 10.1 The answer
+
+**D2 as written in 5.2 does not work on this backend, but its diagnosis holds.**
+
+- **The diagnosis holds (Q1).** On the m8 trajectory the add site admits pins that are EXACTLY
+  dependent in the metric-free sense: 456 of 6,651 admissions on the 21 QPs. 421 of them are on
+  ACOPP118, where they are 30-50% of each QP's admissions. Every rise in the working set's dense
+  deficiency follows such an admission, or an exchange that kept the set dependent.
+- **The ACOPP118 cure is the bound-ELIMINATED path, not D2.** The control arm `elim` forces that
+  path and changes nothing else. It solves all seven ACOPP118 cap-runners to the oracle's optimum
+  on both arms (9-102 minors; m8: 7 of 7 fail). On that path the add site never admits a dependent
+  pin: the metric-free gate (`orc`) never fires, and its trajectory is `elim`'s, digit for digit.
+  The dependent admissions are a Schur-border artefact, the swamped-C class of the E2 header.
+- **The mu = 0 machinery 5.2 relies on fails on Pardiso as configured (Q3).**
+  - Pardiso statically perturbs the zero (2,2) block, so the mu = 0 factor reports PERTURBED PIVOTS
+    on essentially every pass. That includes full-rank sets: ACOPP118 m5's seed has rank 236 of 236
+    and 130 perturbed pivots.
+  - So the strict rule ("a perturbed pivot is a non-certificate") falls back on about 100% of
+    passes. Its arm (`strict`) ends every QP of the set kNumericalError within 2-21 minors.
+  - Relaxed (inertia COUNTS plus the EQP residual check, else the mu > 0 factor's verdict), the
+    refined mu = 0 solve often does not converge for a candidate right-hand side (residual
+    1e-4..1e16). The exact test then reads UNDECIDED for candidates the dense oracle calls
+    independent, and those are refused.
+- **The metric problem is real.** The H-metric Schur pivot certified a row with metric-free
+  distance 2.3e-8 (NET3 m42). This agrees with prior art: qpOASES and HiGHS test Z'a on the
+  constraint geometry, not in the H metric.
+
+**Net, on the 16 corpus QPs x 2 arms (oracle-judged; 0 false optima, 0 false infeasible on every
+arm):**
+
+| arm | correct optima |
+|---|---|
+| m8 | 6 |
+| `elim` | 19 |
+| `orc` (metric-free gate on the eliminated path) | 19 |
+| `on` (the 5.2 prototype) | 16 |
+
+`on` turns many m8 successes into honest kNumericalError ends (10.3).
+
+### 10.2 What the prototype does (modes)
+
+- `shadow`: the m8 trajectory, verified identical on 42 of 42 (QP, arm) results. At the add site
+  every candidate is also read by:
+  - the exact test (5.2) on a local mu = 0 factor; and
+  - a DENSE ORACLE: the working rows over their 2-norms, restricted to the free columns, SVD rank at
+    1e-9 relative, and the candidate's distance d from their row space. The classes are D (d <= 1e-9),
+    N (1e-9 < d < 1e-6) and I (d >= 1e-6).
+- `elim`: the eliminated path on every pass; nothing else changes.
+- `on`: the eliminated path. Each pass is factored at mu = 0. When that factor is refused, one rank
+  reading (`rank_repair`) is taken, then the pass falls back to mu > 0.
+  - On a certified pass, a candidate the production test does not decide dependent is admitted only
+    on an exact 'I'. A 'D' goes to the exchange path with the exact coefficients. A 'U' is refused
+    (pass-over, then the refused-blocker exchange, then an honest end).
+  - Uncertified passes keep the production rule.
+  - Exact test: refined (up to 5 steps) solve of `[H_F+dI, A_W'; A_W, 0][u; v] = [a; 0]` on the
+    mu = 0 factor; `shat = a'u ||H_F+dI||_inf / ||a||^2` (scaled as qpOASES scales its test);
+    'D' iff rho + floor + band <= 1e-6; 'I' iff shat >= 1e-10, residual <= 1e-6 and
+    rho - band > 1e-6; the band is sqrt(dim) x the refined residual.
+- `strict`: `on`, with a perturbed pivot refusing the pass (5.2 as written).
+- `orc`: the invariant decided by the dense oracle (metric-free), with production solves on the
+  eliminated path. This measures the invariant itself; it is not a design.
+
+### 10.3 Measurements (QP set: ACOPP118 m3/5/7/8/9/10/11, NET3 m11 / m42 / d1 m0, BRITGAS m22/m27, MSS1 d1 m8 x2, STEENBRD m178, STADAT1/2, SAWPATH d1 m2, YORKNET qp5/qp26, ACOPR118 m1; arms base and on)
+
+**Q1, admissions on the m8 path (`shadow3O`, base arm).**
+
+The table counts the candidates the production test lets in (A admitted, S stall-admitted, U
+deferred). It gives the dense class of each, and the mu = 0 exact test's verdict (Uf: the local
+mu = 0 factor was refused).
+
+| QP | admitted | oracle D | oracle N | exact I / D / Uf / U |
+|---|---|---|---|---|
+| ACOPP118 m3 | 80 | 29 | 0 | 18 / 1 / 61 / 0 |
+| m5 | 125 | 77 | 1 | 12 / 0 / 113 / 0 |
+| m7 | 157 | 89 | 2 | 18 / 1 / 138 / 0 |
+| m8 | 292 | 129 | 4 | 31 / 0 / 261 / 0 |
+| m9 | 102 | 38 | 9 | 31 / 0 / 71 / 0 |
+| m10 | 84 | 27 | 0 | 42 / 1 / 41 / 0 |
+| m11 | 98 | 32 | 2 | 42 / 1 / 55 / 0 |
+| NET3 m11 / m42 / d1 m0 | 5 / 13 / 955 | 0 / 1 / 0 | 5 / 2 / 0 | - |
+| STEENBRD m178 | 31 | 30 | 0 | 0 / 1 / 30 / 0 |
+| SAWPATH d1 m2 | 114 | 1 | 9 | 52 / 0 / 44 / 18 |
+| BRITGAS m27, MSS1 d1 m8a | 90, 47 | 1, 2 | 0 | - |
+| the other 8 | 5,520 | 0 | 0 | - |
+
+- Every deficiency RISE on ACOPP118 (31-131 per QP) follows an admission the oracle calls D, or a
+  dependent verdict whose exchange or pass-over kept the set dependent (`tools/defic_src.py`).
+- The other direction, a production "dependent" verdict on a candidate the oracle calls I, is the
+  larger error on ACOPR118 m1 (1,904 of 2,933) and YORKNET qp5 (293 of 418).
+- On the m8 path the mu = 0 exact test is mostly UNDECIDED, because the working set is already
+  dependent. That is by design: it cannot certify on a dependent set.
+
+**Q2, status / minors / cycle events, base arm (on arm in `tools/summ.py` output).**
+
+| QP | m8 | elim | on | orc |
+|---|---|---|---|---|
+| ACOPP118 x7 | ITL 164-603, 2-4 events | OPT 18-102 | OPT 2-51 | OPT 18-102 |
+| NET3 m11 | ITL 28 | ITL 28 | OPT 2 | NUM 4 |
+| NET3 m42 | INF 94 | INF 94 | NUM 31 | NUM 66 |
+| NET3 d1 m0 | ITL 1506 | ITL 1506 | NUM 399 | **OPT 1493** |
+| BRITGAS m27 | ITL 386 | ITL 386 | NUM 198 | ITL 614 |
+| MSS1 d1 m8a | NUM 345 | NUM 345 | NUM 17 | NUM 200 |
+| STEENBRD m178 | ITL 204 | ITL 204 | ITL 52 | ITL 4740 (8,617 exchanges) |
+| STADAT2 | OPT 2506 | ITL 6413 | NUM 1967 | ITL 6413 |
+| YORKNET qp26 | INX 23 | INX 23 | NUM 14 | INX 11 |
+| ACOPR118 m1 | OPT 3008 | OPT 3008 | NUM 158 | OPT 3008 |
+
+- Ordinary solves under `on`: the seven ACOPP118 QPs (also solved by `elim`) and NET3 m11 base.
+- Worse under `on`: NET3 m42 and d1 m0, BRITGAS m27 (on arm), MSS1 d1 m8a (on arm), SAWPATH (on
+  arm), STADAT2, YORKNET qp26 and ACOPR118 m1. All end kNumericalError. The causes:
+  1. A refused undecided candidate with no admissible exchange: MSS1 d1 m8b (rho 3.9e-6, shat
+     1.6e-11), STADAT, NET3 d1 m0 (21,250 "S U I" readings: the oracle says independent, but the
+     mu = 0 solve did not converge).
+  2. A set the H-metric test certified that is metric-free near-singular (NET3 m42: smin 7.8e-9
+     relative at the end).
+  3. Mandatory-row dependence. ACOPR118 m1 runs with a dependent working set on 2,336 of 2,791
+     passes in EVERY mode, and the rank reading finds no optional member to release (kFullRank or
+     kStuck, 29 readings). This is 5.2's mandatory-row case, and it is real.
+- `elim` loses STADAT2 (OPT -> ITL): the trajectory lottery of 2.6, on the other side.
+
+**Q3, the fallback rate and the cost.**
+
+- Perturbed pivots > 0 on almost every mu = 0 factorization: 5,789 of 5,872 first attempts on the
+  base arm, and 16,516 of 16,783 on both arms. Strict 5.2 therefore refuses essentially every pass.
+- Relaxed certification: ACOPP118 93-100%, NET3 100%, STADAT 62-66%, YORKNET qp5 59%, ACOPR118 82%,
+  BRITGAS 0-6%.
+- The inertia re-read (one extra factorization at mu > 0) ran on 180 of 399 NET3 d1 m0 passes and
+  on about 1,000 of 1,968 STADAT passes.
+- The exact test costs 2.0-5.7 backend solves per candidate. A pass whose mu = 0 factor is refused
+  costs 1-2 extra factorizations (the refused one, the inertia re-read) on top of the fallback.
+- The drop guard (5.2), measured, not enforced: drops followed by a non-descent or non-leaving
+  step occurred on certified passes too (ACOPP118 m5: 5 of 16), so the guard would fire.
+
+**Q4, gray rows.** On this set m8 has 3 gray terminal readings: NET3 m11 base, NET3 m42 both
+arms (`gate_row_gray`), and YORKNET qp26 kInexact. Under `on`, NET3 m11 base becomes a certified
+kOptimal (gray 0); the others become kNumericalError. The 156-of-219 TRAIN hypothesis is not
+testable on this set.
+
+### 10.4 What must change in the design
+
+1. **Decide independence metric-free, on the constraint geometry, not through the KKT factor.**
+   - The candidate test should read Z'a: a rank-revealing factorization of the working rows on the
+     free columns, as qpOASES's TQ and HiGHS's basis factor do.
+   - That factorization is updated per add and drop. The rank repair's Gram reading is the existing
+     non-incremental version.
+   - The KKT solve's H-metric pivot is a conditioning statement, not an independence certificate.
+2. **Use the eliminated path as the default for the independence test, at least.** On ACOPP118 the
+   dependent admissions are a border-path artefact.
+   - Cheapest production candidate: on the border path, re-read an admitted candidate on the
+     eliminated factor when the Schur test is grey. Or retreat earlier (the existing border retreat
+     fires only at a dead end).
+   - The `elim` arm's TRAIN and corpus effect is unmeasured, and its one loss here (STADAT2) shows
+     it is not free.
+3. **Do not equate a perturbed pivot with dependence.** For mu = 0 solves, exactness must come from
+   refinement against a regularized factor, with an iteration cap and a backward-error gate, or from
+   a factorization that does not statically pivot (an `iparm` question; not touched here). "mu = 0
+   on certified sets" stays a goal, but the certificate is the refined residual, not the pivot
+   count.
+4. **Undecided => refused needs an exit.** Prior art agrees that undecided means dependent
+   (qpOASES; HiGHS stops). But the refused-blocker path then ends the solve too often. DAQP's
+   "implied, drop it" test and an exchange guarded by the qpOASES-style epsDen / maxDualJump on the
+   coefficients are the candidates.
+5. **Mandatory-row dependence needs its own once-per-solve treatment** (presolve-style removal of
+   consistent dependent equality rows). ACOPR118 m1 shows it is not hypothetical.
+
+### 10.5 What production would touch
+
+- `ws_independence.{h,cpp}`: a metric-free test on an incremental factor of A_W restricted to F.
+- `walk_engine.cpp`: the add site, the ride add, the exchange (re-test the exchanged set), the entry
+  reading, and the border/eliminated selection for the test.
+- The pass solve, for the mu = 0 refinement.
+- `QpCounters` for the new readings.
+- No `iparm` change.
+
+### 10.6 Staged plan, with acceptance criteria (pre-registered)
+
+**S1. Border-path admissions re-read on the eliminated factor** (smallest change; tests the
+attribution above).
+
+Accept only if all of these hold:
+- the ACOPP118 seven correct on both arms;
+- the harness's three corpora have zero new FALSE_OPTIMAL / FALSE_INFEASIBLE;
+- correct optima are >= m8's on every (corpus, arm), and no class change outside the
+  failure -> optimum direction is unexplained;
+- TRAIN 547 loses no solved cell.
+
+**S2. Metric-free incremental independence (Z'a on the row factor), replacing the H-metric
+gray band.**
+
+Accept on all of these:
+- the dense oracle (kept as a test-only seam) agrees on 100% of decided readings on the 21-QP set;
+- deficiency 0 at every pass where the mandatory rows are independent;
+- the S1 harness and TRAIN criteria.
+
+**S3. Mandatory-row reduction, once per solve.** Accept if ACOPR118 m1 has deficiency 0 and is
+still solved, plus the S1 criteria.
+
+**S4. mu = 0 by refinement on certified sets, with a backward-error gate.**
+
+Accept on all of these:
+- the fallback rate is measured, and is < 10% of passes on the set;
+- no new honest failures on the set against S3;
+- the S1 criteria.
+
+The QP set of 10.3 is the regression list for every stage. The 5.6 checks on dependent drops and
+deficiency stay.
+
+**Q5 not run.** The corpus pass was conditional on Q1-Q4 looking good. Under `on` they do not.
+`orc` is not a production design: it uses a dense SVD per pass.
+
+### 10.7 Verified vs inferred
+
+Run:
+- every table above;
+- the default-identity check: the switch unset reproduces m8 on all 42 (QP, arm) results except
+  `wall_s`;
+- the walk/cycle/QP ctest subset (`-R 'Qp|Walk|Cycle|Degen|Hs'`) on the final prototype.
+
+Inferred:
+- that ACOPP118's dependent admissions come from the Schur test's swamping. `elim` and `orc` agree
+  on it, but the border path's own readings were not traced.
+- that a non-static-pivoting factorization would make the mu = 0 path viable (not tried; `iparm`
+  out of scope).

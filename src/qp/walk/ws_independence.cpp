@@ -13,6 +13,7 @@
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/qp/walk/bordered_eqp.h>
 #include <hven/detail/qp/walk/ws_independence.h>
+#include <hven/detail/qp/walk/qp_indep_spike.h> // QP-INDEP SPIKE (throwaway)
 #include <hven/linear/symmetric_factor.h>
 
 namespace hven::detail {
@@ -1169,4 +1170,131 @@ RankRepair rank_repair(const QpProblem &qp, const WorkingSet &ws, const Vec &shi
     return out;
 }
 
+
+// QP-INDEP SPIKE (D2 stage 1): THROWAWAY measurement prototype; see qp_indep_spike.h. NOT FOR MERGE.
+namespace indep_spike {
+
+ExactTest exact_dependency_test(const QpProblem &qp, const WorkingSet &ws, const DepFactorView &f,
+                                const Vec &a, const QpOptions &opts, double tau) {
+    ExactTest e;
+    const Index n = qp.n();
+    const std::vector<Index> &aw = ws.active_ineq();
+    DepTest &t = e.test;
+    t.v_e = Vec::Zero(qp.me());
+    t.v_w = Vec::Zero(static_cast<Index>(aw.size()));
+    t.v_pin = Vec::Zero(n);
+    t.verdict = DepVerdict::kUndecidable;
+    const double a_norm = a.norm();
+    if (ws.num_free() == 0 || !(a_norm > 0.0)) {
+        for (Index i = 0; i < n; ++i) {
+            if (ws.bound_state()[static_cast<std::size_t>(i)] != BoundState::kFree) {
+                t.v_pin(i) = a(i);
+            }
+        }
+        t.rho = 0.0;
+        t.verdict = DepVerdict::kDependent;
+        e.verdict = 'D';
+        return e;
+    }
+    if (f.eliminated == nullptr) {
+        return e;
+    }
+    const DepSystem sys(qp, ws, f, opts);
+    Vec rhs = Vec::Zero(sys.dim);
+    for (Index i = 0; i < n; ++i) {
+        const Index p = sys.var_pos[static_cast<std::size_t>(i)];
+        if (p >= 0) {
+            rhs(p) = a(i);
+        }
+    }
+    Vec y = sys.solve(rhs);
+    ++e.solves;
+    Vec res = sys.residual(qp, rhs, y, opts);
+    double rn = nan_sticky_inf_norm(res);
+    for (Index s = 0; s < 5 && rn > 0.0; ++s) {
+        const Vec cand = y + sys.solve(res);
+        ++e.solves;
+        Vec cres = sys.residual(qp, rhs, cand, opts);
+        const double cn = nan_sticky_inf_norm(cres);
+        if (!(cn < rn)) {
+            break;
+        }
+        y = cand;
+        res = std::move(cres);
+        rn = cn;
+    }
+    e.res = rn / a.lpNorm<Eigen::Infinity>();
+    for (std::size_t k = 0; k < sys.comp.size(); ++k) {
+        const WsMember &m = sys.comp[k];
+        const double yk = y(sys.comp_pos[k]);
+        if (m.kind == WsMember::Kind::kEq) {
+            t.v_e(m.idx) = yk;
+        } else if (m.kind == WsMember::Kind::kRow) {
+            const auto it = std::lower_bound(aw.begin(), aw.end(), m.idx);
+            if (it != aw.end() && *it == m.idx) {
+                t.v_w(static_cast<Index>(it - aw.begin())) = yk;
+            }
+        }
+    }
+    Vec w = a;
+    if (qp.me() > 0) {
+        w -= qp.Ae.transpose() * t.v_e;
+    }
+    if (qp.mi() > 0) {
+        RowSubset(qp.Ai, aw).add_t(w, t.v_w, /*subtract=*/true);
+    }
+    double free_sq = 0.0;
+    double s_piv = 0.0;
+    for (Index i = 0; i < n; ++i) {
+        const Index p = sys.var_pos[static_cast<std::size_t>(i)];
+        if (ws.bound_state()[static_cast<std::size_t>(i)] == BoundState::kFree) {
+            free_sq += w(i) * w(i);
+            if (p >= 0) {
+                s_piv += a(i) * y(p);
+            }
+        } else {
+            t.v_pin(i) = w(i);
+        }
+    }
+    t.rho = std::sqrt(free_sq) / a_norm;
+    // ||H_FF + delta I||_inf from the stored upper triangle.
+    Vec rs = Vec::Zero(n);
+    for (Index r = 0; r < qp.H.outerSize(); ++r) {
+        if (ws.bound_state()[static_cast<std::size_t>(r)] != BoundState::kFree) {
+            continue;
+        }
+        for (SpMatRM::InnerIterator it(qp.H, r); it; ++it) {
+            const Index c = it.col();
+            if (ws.bound_state()[static_cast<std::size_t>(c)] != BoundState::kFree) {
+                continue;
+            }
+            rs(r) += std::abs(it.value());
+            if (c != r) {
+                rs(c) += std::abs(it.value());
+            }
+        }
+    }
+    const double hn = rs.maxCoeff() + opts.primal_regularization;
+    e.shat = s_piv * hn / (a_norm * a_norm);
+    e.floor = dependency_rounding_floor(qp, ws, t, a);
+    t.solves = e.solves;
+    // rho is exact up to the solve's residual: a - A'v = (H + delta I) u + r_top, so |rho - rho*| <=
+    // ||r_top||_2 / ||a|| <= sqrt(dim) * res. Decided only outside that band.
+    const double rband = std::sqrt(static_cast<double>(sys.dim)) * e.res;
+    if (t.rho + e.floor + rband <= kDepTol) {
+        e.verdict = 'D';
+        t.verdict = DepVerdict::kDependent;
+    } else if (e.res <= 1e-6 && e.shat >= tau && t.rho - rband > kDepTol) {
+        e.verdict = 'I';
+        t.verdict = DepVerdict::kIndependent;
+    }
+    e.rho = t.rho;
+    return e;
+}
+
+} // namespace indep_spike
+
 } // namespace hven::detail
+
+// QP-INDEP SPIKE (throwaway): the spike TU body, included here so no source is added to the target.
+#include "qp_indep_spike.inc"
