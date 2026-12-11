@@ -27,6 +27,11 @@
 ///           border test does not decide dependent is re-read on the bound-eliminated factor of the
 ///           same set at the same mu; that reading decides (dependent -> exchange path, undecidable
 ///           -> the existing border retreat, independent -> admitted). shadow also logs it (B lines).
+///   s0      S0 of docs/notes/2026-12-qp-independence-test-design.md: the production trajectory,
+///           unchanged; logs member identities per pass (E/M lines), the growth site of every
+///           admission (A lines), and with HVEN_QPINDEP_ORACLE=1 per tested candidate the dense
+///           reading of the metric-free rule (Q lines: rho, ||c||, s, the verdict the rule WOULD
+///           give, the oracle sigma_min of the grown set) and per pass the oracle rank (P lines).
 /// HVEN_QPINDEP_LOG=<path> appends one line per event (see docs/notes/2026-12-qp-phase2-degeneracy.md
 /// section 10); HVEN_QPINDEP_TAU overrides tau_ind (default 1e-10).
 
@@ -41,7 +46,7 @@
 
 namespace hven::detail::indep_spike {
 
-enum class Mode : std::uint8_t { kOff, kShadow, kElim, kOn, kOrc, kBre };
+enum class Mode : std::uint8_t { kOff, kShadow, kElim, kOn, kOrc, kBre, kS0 };
 
 Mode mode();
 bool oracle_enabled();
@@ -72,6 +77,22 @@ struct DenseOracle {
 
 /// 'D' d <= 1e-9, 'I' d >= 1e-6, 'N' between, '-' not computed.
 char oracle_class(double d);
+
+// ---- S0 logging (mode s0) -------------------------------------------------------------------
+/// The growth site the next test_candidate call reads for ('a' add site, 'r' ride, 'p' repair pin).
+extern thread_local char g_site;
+/// A new walk (run start): the member snapshot is cleared, the next log_members writes an E line.
+void reset_members();
+/// E line (first pass of a walk: every member) or M line (the change since the previous call).
+void log_members(const WorkingSet &ws, long long minor);
+/// A line: an admission and its site ('a' ordinary add, 'x' exchange's entering blocker, 'r' ride,
+/// 'p' repair pin, 's' shift add, 'u' undo of a vetoed drop, 'z' probe restore, 'e' seed entry).
+void log_add(long long minor, char site, bool is_ineq, Index idx);
+/// P line (oracle enabled): m, nfree, the dense rank (1e-9 relative) and the ABSOLUTE sigma_min.
+void log_pass_rank(const QpProblem &qp, const WorkingSet &ws, long long minor);
+/// Q line (oracle enabled only): the dense reading of the metric-free rule for a candidate on `ws`.
+void log_candidate(const QpProblem &qp, const WorkingSet &ws, long long minor, bool is_ineq,
+                   Index idx, char prod, double prod_rho);
 
 /// The exact (mu = 0, refined) test of section 5.2 on a factor `f` taken at mu = 0 (opts carries
 /// dual_regularization = 0). Verdict 'D' certified dependent (rho + floor <= kDepTol), 'I'

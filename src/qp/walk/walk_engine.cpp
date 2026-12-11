@@ -1031,6 +1031,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         spk::log("S %lld %lld %lld %d", static_cast<long long>(qp.n()),
                  static_cast<long long>(qp.me()), static_cast<long long>(qp.mi()),
                  static_cast<int>(spike_mode));
+        spk::reset_members();
     }
     // THE STANDSTILL RETREAT's run of qualifying full steps; every pass that does not
     // extend it, by whatever exit, leaves it at zero.
@@ -1915,6 +1916,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         spk::DenseOracle spike_oracle;
         std::vector<BoundState> spike_oracle_bs;
         std::vector<Index> spike_oracle_rows;
+        if (spike_mode == spk::Mode::kS0) { // QP-INDEP SPIKE (S0): members + oracle rank
+            spk::log_members(ws, static_cast<long long>(counters.minor_iters));
+            if (spk::oracle_enabled()) {
+                spk::log_pass_rank(qp, ws, static_cast<long long>(counters.minor_iters));
+            }
+        }
         if (spike_mode == spk::Mode::kOn || spike_shadow || spike_orc) {
             if (spk::oracle_enabled() || spike_orc) {
                 spike_oracle.build(qp, ws);
@@ -3005,6 +3012,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         ++counters.ride_sign_vetoes;
                     }
                     if (sign_veto || dropped_directional(qp, dropped, p) >= -leaves_tol) {
+                        if (spike_mode == spk::Mode::kS0) { // QP-INDEP SPIKE (S0)
+                            spk::log_add(static_cast<long long>(counters.minor_iters), 'u',
+                                         dropped.is_ineq, dropped.idx);
+                        }
                         if (dropped.is_ineq) {
                             ws.add_ineq(dropped.idx);
                             mark_ineq_seen(seen, counters, dropped.idx);
@@ -3441,6 +3452,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // whether or not the closing flag holds).
                 const bool moves_lock = moves;
                 // A declined ride's first blocker was tested inside the ride.
+                spk::g_site = 'a'; // QP-INDEP SPIKE (S0)
                 detail::DepTest t = ride_first ? std::move(ride.test)
                                                : test_candidate(qp, ws, pass_view, is_ineq,
                                                                 block_idx, counters, eff_opts);
@@ -4309,6 +4321,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 (void)pt_admit(seen, counters, kind == BlockKind::kIneq, block_idx);
             }
         }
+        if (spike_mode == spk::Mode::kS0 && kind != BlockKind::kNone) { // QP-INDEP SPIKE (S0)
+            spk::log_add(static_cast<long long>(counters.minor_iters), xpick.found ? 'x' : 'a',
+                         kind == BlockKind::kIneq, block_idx);
+        }
         if (kind == BlockKind::kIneq) {
             ws.add_ineq(block_idx);
         } else if (kind == BlockKind::kBound) {
@@ -4741,6 +4757,10 @@ void QpEngine::refresh_shifts(const QpProblem &qp, const Vec &x, const Vec &ai_r
                 }
             }
 #endif
+            if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE
+                detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 's',
+                                             true, j);
+            }
             ws.add_ineq(j);
             ++counters.shift_adds; // observation only -- see QpCounters
             mark_ineq_seen(seen, counters, j);
@@ -6085,6 +6105,10 @@ bool QpEngine::probe_zero_multiplier_drops(
             }
         }
 #endif
+        if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE
+            detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 'z',
+                                         c.is_ineq, c.idx);
+        }
         if (c.is_ineq) {
             ws.add_ineq(c.idx);
         } else {
@@ -6672,6 +6696,7 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
                 certified_dependent = detail::structural_dependency(qp, ws, /*is_ineq=*/false, i)
                                           .found; // exact, no factor, no screen
             } else if (view.usable()) {
+                detail::indep_spike::g_site = 'p'; // QP-INDEP SPIKE (S0)
                 certified_dependent =
                     test_candidate(qp, ws, view, /*is_ineq=*/false, i, counters, opts).dependent();
             }
@@ -6683,6 +6708,10 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
         Vec grad = qp.H.selfadjointView<Eigen::Upper>() * x + qp.g;
         if (!pin_at_best_bound(qp, ws, x, grad, i, hdiag(i))) {
             continue; // unbounded both ways: nothing to pin against
+        }
+        if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE
+            detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 'p', false,
+                                         i);
         }
         pinned.push_back(i);
         verdict = probe_inertia(qp, ws, x, kkt, face, border, counters, opts);
@@ -6837,6 +6866,14 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
     // decide, so it is not an un-run test.
     if (t.unrun) {
         ++counters.dep_unrun_tests;
+    }
+    if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE (S0)
+        const char pv = t.verdict == detail::DepVerdict::kDependent     ? 'D'
+                        : t.verdict == detail::DepVerdict::kUndecidable ? 'U'
+                        : t.stall_admit                                 ? 'S'
+                                                                        : 'A';
+        detail::indep_spike::log_candidate(qp, ws, static_cast<long long>(counters.minor_iters),
+                                           is_ineq, idx, pv, t.rho);
     }
     return t;
 }
@@ -8665,6 +8702,7 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
     }
 #endif
     if (dep != nullptr) {
+        detail::indep_spike::g_site = 'r'; // QP-INDEP SPIKE (S0)
         detail::DepTest t =
             test_candidate(qp, ws, *dep, kind == BlockKind::kIneq, block_idx, counters, opts);
         if (t.dependent()) {
@@ -8689,6 +8727,10 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
         mark_ineq_seen(seen, counters, block_idx);
     }
     detail::band_commit(seen.band, counters, qp, ws, kind == BlockKind::kIneq, block_idx);
+    if (detail::indep_spike::mode() == detail::indep_spike::Mode::kS0) { // QP-INDEP SPIKE (S0)
+        detail::indep_spike::log_add(static_cast<long long>(counters.minor_iters), 'r',
+                                     kind == BlockKind::kIneq, block_idx);
+    }
     if (kind == BlockKind::kIneq) {
         ws.add_ineq(block_idx);
     } else {

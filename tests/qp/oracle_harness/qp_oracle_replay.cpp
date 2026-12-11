@@ -33,6 +33,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <limits>
@@ -435,6 +436,12 @@ int main(int argc, char **argv) {
     int rc = 0;
     for (const std::string &arm : arms) {
         ArmOut o;
+        // QP-INDEP SPIKE (S0): one walk log per arm, next to its result file.
+        if (const char *al = std::getenv("HVEN_QPINDEP_AUTOLOG"); al != nullptr && al[0] == '1') {
+            const std::string lp = outdir + "/" + arm + ".indep.log";
+            std::remove(lp.c_str());
+            setenv("HVEN_QPINDEP_LOG", lp.c_str(), 1);
+        }
         try {
             hven::QpOptions opts = base;
             if (arm == "base") {
