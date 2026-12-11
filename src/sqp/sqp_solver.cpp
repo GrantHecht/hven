@@ -10703,6 +10703,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     ++st.out.counters.qp_failures_routed;
                     st.out.counters.qp_failures_in_a_row_peak = std::max(
                         st.out.counters.qp_failures_in_a_row_peak, st.qp_failures_in_a_row);
+                    // THE FAILED-SUBPROBLEM ACCOUNTING, as at every exit on a failed main
+                    // subproblem: counted by what it was, traced once, a notice (the solve goes
+                    // on).
+                    note_qp_failure(count_qp_failure(), false);
                     ++st.rejections_at_iterate;
                     ++st.counted_run_at_iterate;
                     ++st.out.counters.rejected_steps;

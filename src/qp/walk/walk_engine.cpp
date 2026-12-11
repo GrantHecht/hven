@@ -186,6 +186,12 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
 #define HVEN_TERMINAL_CERT_SUM(f, absent) kept.counters.f += spent.f;
     HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
 #undef HVEN_TERMINAL_CERT_SUM
+    // And EVERY QPD field (qp-degen review): the walk not kept may have taken cycle events, a cycle
+    // stop, point-memory holds and QPD-P activations on this subproblem (QpCounters' own field
+    // list, the one SqpCounters::qpd folds).
+#define HVEN_QPD_SUM(f, absent) kept.counters.f += spent.f;
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
+#undef HVEN_QPD_SUM
     ++kept.counters.one_step_fallbacks;
     if (adopt) {
         ++kept.counters.one_step_fallback_verdicts;
@@ -1078,17 +1084,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
         return level;
     };
-    // PROGRESS of a level (rho, f) over a reference (rho_ref, f_ref): the rows improved -- a
-    // halving while off them -- or they did not get worse (on them, or no higher than the
-    // reference's) and the objective fell by more than its rounding floor phi. On its rows this is
-    // the objective alone. No chain of progress returns to a level it left: off the rows rho never
-    // rises along it, and a step that keeps rho lowers f.
+    // PROGRESS of a level over a reference: walk_engine.h's cycle_level_progress (section 4).
     const auto progress = [](double rho, double f, double phi, double rho_ref, double f_ref) {
-        const double on_rows = detail::kInfeasibilityMarginFactor;
-        if (rho_ref > on_rows && rho < 0.5 * rho_ref) {
-            return true;
-        }
-        return rho <= std::max(on_rows, rho_ref) && f < f_ref - phi;
+        return detail::cycle_level_progress(rho, f, phi, rho_ref, f_ref);
     };
     // A moving step to `xv` (rule 1): the point memory clears only on progress over the level it
     // was last cleared at; otherwise it is kept.
@@ -1118,18 +1116,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             ++counters.point_memory_holds;
         }
     };
-    // Rule 2's state: the working-set history, the previous pass's working set, and the best
-    // iterate met on its rows at a working-set change (its working set and multipliers).
-    struct CycleLeave {
-        std::uint64_t sig2 = 0;
-        double rho = 0.0;
-        double f = 0.0;
-        Index stamp = 0;
-    };
-    std::unordered_map<std::uint64_t, CycleLeave> cycle_history;
-    std::uint64_t cycle_last_sig1 = 0;
-    std::uint64_t cycle_last_sig2 = 0;
-    bool cycle_have_last = false;
+    // Rule 2's state: the working-set history (walk_engine.h's CycleHistory), and the best iterate
+    // any pass started from (its working set and multipliers).
+    detail::CycleHistory cycle_history(qp, ae_row_norm1, ai_row_norm1, eff_opts);
     // Cycle events this solve, and since the best level last progressed: the budget counts the
     // latter (a walk whose best point keeps improving between events is not going round).
     Index cycle_events_seen = 0;
@@ -1142,14 +1131,15 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     Vec cycle_best_lambda_i;
     Vec cycle_best_z;
     bool cycle_best_valid = false;
+    // An exit re-seated QPD-P pins on the exact data (THE EXIT RE-PRICE below the loop).
+    bool exit_pins_reseated = false;
     // A bounded restart (start repair, post-probe restart, gray return, QPD-P restore): the point
     // memory and the history start afresh.
     const auto cycle_restart = [&] {
         pt_clear(seen);
         seen.pt_anchor = std::numeric_limits<double>::infinity();
         seen.pt_anchor_rows = std::numeric_limits<double>::infinity();
-        cycle_history.clear();
-        cycle_have_last = false;
+        cycle_history.restart();
     };
     // THE TERMINAL CERTIFICATE's repair budgets (stage B), per solve.
     detail::TerminalCertBudget cert_budget;
@@ -1678,8 +1668,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 ++counters.eq_drift_violations;
             }
         }
-        // THE CYCLE-PROOF MEMORY's working-set history (rule 2, walk_engine.h section 4), read on
-        // this pass's multipliers at the iterate the pass starts from.
+        // THE CYCLE-PROOF MEMORY's working-set history (rule 2, walk_engine.h section 4), read at
+        // the iterate the pass starts from; the best iterate on this pass's multipliers.
         if (cycle_proof) {
             std::uint64_t sig1 = 0x9e3779b97f4a7c15ULL;
             std::uint64_t sig2 = 0xc2b2ae3d27d4eb4fULL;
@@ -1720,85 +1710,67 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 cycle_best_z = z;
                 cycle_best_valid = true;
             }
-            if (!cycle_have_last || sig1 != cycle_last_sig1 || sig2 != cycle_last_sig2) {
-                if (cycle_have_last) {
-                    // The previous working set was left here: its lowest leave level is kept, a
-                    // leave at the same level refreshes the stamp.
-                    const auto [it, fresh] = cycle_history.try_emplace(
-                        cycle_last_sig1, CycleLeave{cycle_last_sig2, rho, f, seen.pt_moves});
-                    if (!fresh && it->second.sig2 == cycle_last_sig2) {
-                        CycleLeave &e = it->second;
-                        if (progress(rho, f, phi, e.rho, e.f)) {
-                            e = CycleLeave{cycle_last_sig2, rho, f, seen.pt_moves};
-                        } else if (!progress(e.rho, e.f, phi, rho, f)) {
-                            e.stamp = seen.pt_moves;
-                        }
-                    }
-                }
-                const auto it = cycle_history.find(sig1);
-                const bool cycle_event = it != cycle_history.end() && it->second.sig2 == sig2 &&
-                                         it->second.stamp < seen.pt_moves &&
-                                         !progress(rho, f, phi, it->second.rho, it->second.f);
-                if (cycle_event) {
-                    ++counters.cycle_events;
-                    ++cycle_events_seen;
-                    ++cycle_events_since_best;
-                    if (cycle_events_since_best >= detail::kCycleEventBudget) {
-                        // The budget is spent: the walk ends at its best point with the cap's
-                        // status (rule 2), reached early.
-                        if (cycle_best_valid &&
-                            progress(cycle_best_rho, cycle_best_f, phi, rho, f)) {
-                            x = cycle_best_x;
-                            ws = cycle_best_ws;
-                            lambda_e = cycle_best_lambda_e;
-                            lambda_i = cycle_best_lambda_i;
-                            z = cycle_best_z;
-                            // THE SWAPPED-IN BEST MAY CARRY QPD-P SHIFTS a later restore cleared
-                            // (the restore sites at a perturbed KKT point or certificate resume
-                            // with `active` = 0 and do not reset the best): when the perturbation
-                            // was ever armed its pins are re-seated on the exact bounds here, and
-                            // the post-loop restore has nothing left to do. `Aix` and the shifts
-                            // are not refreshed: nothing after the loop reads them.
-                            if (seen.perturb.enabled && seen.perturb.work != nullptr) {
-                                const bool shifted = seen.perturb.active > 0;
-                                detail::perturb_restore(seen.perturb, ws, x);
-                                if (shifted) {
-                                    ++counters.perturb_resets;
-                                }
+            // THE WORKING-SET HISTORY (CycleHistory): the previous working set recorded as left
+            // when this pass runs on another, and the cycle-event test at a re-entry; its levels
+            // are read under the working set they belong to.
+            const bool cycle_event =
+                cycle_history.on_pass(sig1, sig2, ws.active_ineq(), x, f, phi, seen.pt_moves);
+            if (cycle_event) {
+                ++counters.cycle_events;
+                ++cycle_events_seen;
+                ++cycle_events_since_best;
+                if (cycle_events_since_best >= detail::kCycleEventBudget) {
+                    // The budget is spent: the walk ends at its best point with the cap's
+                    // status (rule 2), reached early.
+                    if (cycle_best_valid && progress(cycle_best_rho, cycle_best_f, phi, rho, f)) {
+                        x = cycle_best_x;
+                        ws = cycle_best_ws;
+                        lambda_e = cycle_best_lambda_e;
+                        lambda_i = cycle_best_lambda_i;
+                        z = cycle_best_z;
+                        // THE SWAPPED-IN BEST MAY CARRY QPD-P SHIFTS a later restore cleared
+                        // (the restore sites at a perturbed KKT point or certificate resume
+                        // with `active` = 0 and do not reset the best): when the perturbation
+                        // was ever armed its pins are re-seated on the exact bounds here, and
+                        // the post-loop restore has nothing left to do. `Aix` and the shifts
+                        // are not refreshed: nothing after the loop reads them.
+                        if (seen.perturb.enabled && seen.perturb.work != nullptr) {
+                            const bool shifted = seen.perturb.active > 0;
+                            detail::perturb_restore(seen.perturb, ws, x);
+                            exit_pins_reseated = true;
+                            if (shifted) {
+                                ++counters.perturb_resets;
                             }
                         }
-                        ++counters.cycle_stops;
+                    }
+                    ++counters.cycle_stops;
 #ifdef HVEN_TESTING
-                        walk_obs.record().action = detail::testing::QpWalkAction::kCycleStop;
+                    walk_obs.record().action = detail::testing::QpWalkAction::kCycleStop;
 #endif
-                        break; // status is still kIterationLimit
-                    }
-                    // The solve's first event arms the least-index drop and the QPD-P
-                    // perturbation (unless QPD R1a owns the ratio test) and restarts the history:
-                    // the armed walk is stopped only by a cycle of its own.
-                    if (cycle_events_seen == 1) {
-                        cycle_history.clear();
-                    }
-                    seen.cycle_least_index = true;
-                    if (cycle_events_seen == 1 && !seen.perturb.enabled && perturbation_armable &&
-                        qp_mut != nullptr) {
-                        if (!seen.band.enabled) {
-                            seen.band.enabled = true;
-                            seen.band.budget = detail::band_budget(n, mi);
-                            seen.band.ai_row_norm1 = &ai_row_norm1;
-                            seen.band.ftol = eff_opts.feasibility_tol;
-                            seen.band.pick_ratio = false;
-                        }
-                        if (seen.band.colcap.empty()) {
-                            seen.band.colcap = detail::band_column_caps(qp);
-                        }
-                        detail::perturb_init(seen.perturb, *qp_mut, *qp_mut, x, seen.band.colcap,
-                                             eff_opts.feasibility_tol);
-                    }
+                    break; // status is still kIterationLimit
                 }
-                cycle_have_last = true;
-                cycle_last_sig1 = sig1;
-                cycle_last_sig2 = sig2;
+                // The solve's first event arms the least-index drop and the QPD-P
+                // perturbation (unless QPD R1a owns the ratio test) and restarts the history:
+                // the armed walk is stopped only by a cycle of its own.
+                if (cycle_events_seen == 1) {
+                    cycle_history.clear_history();
+                }
+                seen.cycle_least_index = true;
+                if (cycle_events_seen == 1 && !seen.perturb.enabled && perturbation_armable &&
+                    qp_mut != nullptr) {
+                    if (!seen.band.enabled) {
+                        seen.band.enabled = true;
+                        seen.band.budget = detail::band_budget(n, mi);
+                        seen.band.ai_row_norm1 = &ai_row_norm1;
+                        seen.band.ftol = eff_opts.feasibility_tol;
+                        seen.band.pick_ratio = false;
+                    }
+                    if (seen.band.colcap.empty()) {
+                        seen.band.colcap = detail::band_column_caps(qp);
+                    }
+                    detail::perturb_init(seen.perturb, *qp_mut, *qp_mut, x, seen.band.colcap,
+                                         eff_opts.feasibility_tol);
+                }
             }
         }
         // The factor this pass holds for `ws`; valid until `ws` changes. THE SADDLE
@@ -3224,6 +3196,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 const Index fresh = detail::perturb_activate(seen.perturb, tied);
                 if (fresh > 0) {
                     counters.perturb_activations += fresh;
+                    // A NEW DATA EPOCH: the activation moved rows or bounds of the walk's QP, so
+                    // no level recorded on the previous data is comparable with one read from
+                    // here on (section 4 (2)). The current working set's run starts afresh too.
+                    cycle_history.new_epoch();
                     alpha = ratio_test(qp, ws, x, Aix, p, kind, block_idx, block_state,
                                        /*cap_at_unit=*/true, counters, nullptr);
                     // R1a and QPD-P are mutually exclusive (QpOptions); no note describes the
@@ -4108,6 +4084,22 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     if (seen.perturb.active > 0) {
         detail::perturb_restore(seen.perturb, ws, x);
         ++counters.perturb_resets;
+        exit_pins_reseated = true;
+    }
+    // THE EXIT RE-PRICE (qp-degen D1, review fix): a kIterationLimit exit whose pins were re-seated
+    // on the exact data above (a cycle stop's best iterate, or any exit with a shift in force)
+    // moved x after its pass priced it, so z would describe the abandoned perturbed point. Every
+    // pinned column's z is re-priced AT the exported x by the terminal certificate's step 0
+    // (z_i = (Hx + g + Ae'lambda_e + Ai'lambda_i)_i), so stationarity holds there exactly. The row
+    // prices are the best pass's own, as on every kIterationLimit exit (the multipliers the last
+    // pass priced; re-solving them is a factorization): the re-seat changes rows' data by the
+    // perturbation's eps, never the face.
+    if (exit_pins_reseated && status == QpStatus::kIterationLimit) {
+        Vec zr;
+        (void)detail::terminal_certificate(qp, ws, x, lambda_e, lambda_i, z, eff_opts,
+                                           std::numeric_limits<double>::infinity(), -1,
+                                           /*inertia_trusted=*/false, &zr);
+        z = std::move(zr);
     }
 #ifdef HVEN_TESTING
     detail::testing::QpWalkObserver::end_solve(static_cast<int>(status));
@@ -9315,5 +9307,118 @@ void detail::perturb_restore(PerturbState &st, const WorkingSet &ws, Vec &x) {
     std::fill(st.upper_on.begin(), st.upper_on.end(), 0);
     std::fill(st.lower_on.begin(), st.lower_on.end(), 0);
 }
+
+// ---------------------------------------------------------------------------------------------
+// THE CYCLE-PROOF MEMORY's working-set history (walk_engine.h, section 4, rule 2)
+// ---------------------------------------------------------------------------------------------
+
+bool detail::cycle_level_progress(double rho, double f, double phi, double rho_ref, double f_ref) {
+    const double on_rows = kInfeasibilityMarginFactor;
+    if (rho_ref > on_rows && rho < rho_ref * (1.0 - kCycleObjectiveTol)) {
+        return true;
+    }
+    return rho <= std::max(on_rows, rho_ref) && f < f_ref - phi;
+}
+
+detail::CycleHistory::CycleHistory(const QpProblem &qp, const Vec &ae_row_norm1,
+                                   const Vec &ai_row_norm1, const QpOptions &opts)
+    : qp_(qp), ae_row_norm1_(ae_row_norm1), ai_row_norm1_(ai_row_norm1),
+      // row_tolerance(row_scale, lambda) at its largest over lambda: the footprint term
+      // min(dual_regularization |lambda|, kInfeasibilityAbsorbTol row_scale) at its cap.
+      tol_factor_(std::max(opts.feasibility_tol,
+                           opts.dual_regularization > 0.0 ? kInfeasibilityAbsorbTol : 0.0)),
+      working_mark_(static_cast<std::size_t>(qp.mi()), 0) {}
+
+double detail::CycleHistory::row_level(const Vec &x, const std::vector<Index> &working) const {
+    const Index me = qp_.me();
+    const Index mi = qp_.mi();
+    const double xmag = x.lpNorm<Eigen::Infinity>();
+    double level = 0.0;
+    const auto read = [&](double r, double b, double norm1) {
+        const double row_scale = std::max({1.0, std::abs(b), norm1 * xmag});
+        const double ratio = r / (tol_factor_ * row_scale);
+        level = std::max(level, ratio == ratio ? ratio : std::numeric_limits<double>::infinity());
+    };
+    for (Index j = 0; j < me; ++j) {
+        read(std::abs(qp_.Ae.row(j).dot(x) - qp_.be(j)), qp_.be(j), ae_row_norm1_(j));
+    }
+    if (mi > 0) {
+        for (const Index j : working) {
+            working_mark_[static_cast<std::size_t>(j)] = 1;
+        }
+        const Vec aix = qp_.Ai * x;
+        for (Index j = 0; j < mi; ++j) {
+            const double r = aix(j) - qp_.bi(j);
+            const bool w = working_mark_[static_cast<std::size_t>(j)] != 0;
+            read(w ? std::abs(r) : std::max(0.0, r), qp_.bi(j), ai_row_norm1_(j));
+        }
+        for (const Index j : working) {
+            working_mark_[static_cast<std::size_t>(j)] = 0;
+        }
+    }
+    return level;
+}
+
+bool detail::CycleHistory::on_pass(std::uint64_t sig1, std::uint64_t sig2,
+                                   const std::vector<Index> &working, const Vec &x, double f,
+                                   double phi, Index moves) {
+    const double rho = row_level(x, working);
+    const bool changed = !have_last_ || sig1 != last_sig1_ || sig2 != last_sig2_;
+    if (!changed) {
+        if (!run_valid_ || cycle_level_progress(rho, f, phi, run_rho_, run_f_)) {
+            run_valid_ = true;
+            run_rho_ = rho;
+            run_f_ = f;
+        }
+        return false;
+    }
+    if (have_last_) {
+        // The previous working set was left here: at L(x, S), or lower where a pass on it
+        // started lower (a drop).
+        double leave_rho = row_level(x, last_working_);
+        double leave_f = f;
+        if (run_valid_ && !cycle_level_progress(leave_rho, leave_f, phi, run_rho_, run_f_)) {
+            leave_rho = run_rho_;
+            leave_f = run_f_;
+        }
+        // Per working set the lowest leave level is kept; a leave at the same level refreshes the
+        // stamp. A first-signature collision keeps the entry already there.
+        const auto [it, fresh] =
+            history_.try_emplace(last_sig1_, Leave{last_sig2_, leave_rho, leave_f, moves});
+        if (!fresh && it->second.sig2 == last_sig2_) {
+            Leave &e = it->second;
+            if (cycle_level_progress(leave_rho, leave_f, phi, e.rho, e.f)) {
+                e = Leave{last_sig2_, leave_rho, leave_f, moves};
+            } else if (!cycle_level_progress(e.rho, e.f, phi, leave_rho, leave_f)) {
+                e.stamp = moves;
+            }
+        }
+    }
+    const auto it = history_.find(sig1);
+    const bool event = it != history_.end() && it->second.sig2 == sig2 &&
+                       it->second.stamp < moves &&
+                       !cycle_level_progress(rho, f, phi, it->second.rho, it->second.f);
+    have_last_ = true;
+    last_sig1_ = sig1;
+    last_sig2_ = sig2;
+    last_working_ = working;
+    run_valid_ = true;
+    run_rho_ = rho;
+    run_f_ = f;
+    return event;
+}
+
+void detail::CycleHistory::new_epoch() {
+    history_.clear();
+    run_valid_ = false;
+}
+
+void detail::CycleHistory::restart() {
+    history_.clear();
+    have_last_ = false;
+    run_valid_ = false;
+}
+
+void detail::CycleHistory::clear_history() { history_.clear(); }
 
 } // namespace hven

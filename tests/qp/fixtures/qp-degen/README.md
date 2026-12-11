@@ -13,6 +13,12 @@ line (the in-cell solve) and the harness base arm's replay.
 | `Ad_ACOPP118_m9_main.txt` | `A/default/ACOPP118/qp_p2367010_s1_00009_d0_m9_main.txt` | local optimum 0.2894503089305859 (IPOPT, KKT); nonconvex | kIterationLimit at the 4710-minor cap: a period-46 cycle |
 | `Ad_NET3_d1_m0_main.txt` | `A/default/NET3/qp_p2367081_s1_00002_d1_m0_main.txt` (restoration, major 0) | optimal -302.56103363535465 (Clarabel + HiGHS + IPOPT); convex | kIterationLimit at the 13325-minor cap: a period-4 certification loop at the optimal objective |
 | `Ad_STEENBRB_m5_main.txt` | `A/default/STEENBRB/qp_p2367132_s1_00037_d0_m5_main.txt` | optimal -6048233777.819245 (Clarabel + IPOPT); convex | kNumericalError (zero_motion_exhausted) after 919 minors: a monotone march through tied vertices, no cycle |
+| `Ad_ACOPR118_m1_main.txt` | `A/default/ACOPR118/qp_p2367015_s1_00002_d0_m1_main.txt` | optimal -2399.0337850901583 (Clarabel + HiGHS + IPOPT); convex | kOptimal after 3008 minors; D1 before the review fix: a false cycle stop at 407 (the slow feasibility phase read as no progress) |
+| `Ad_NET3_m11_main.txt` | `A/default/NET3/qp_p2367081_s1_00094_d0_m11_main.txt` | local optimum 0.10988912084079655 (IPOPT, KKT); nonconvex | kNumericalError after 62 minors; D1: a cycle stop after QPD-P activations (the exit re-price) |
+| `Ad_SPANHYD_m43_main.txt` | `A/default/SPANHYD/qp_p2367870_s1_00075_d0_m43_main.txt` | local optimum -29618597.00575372 (IPOPT, KKT); nonconvex | kOptimal after 99 minors; under exact face steps the one-step fallback's verdict is adopted, with point-memory holds on both walks |
+| `Ad_CRESC50_m207_soc.txt` | `A/default/CRESC50/qp_p2367701_s1_00399_d0_m207_soc.txt` (SOC) | local optimum -15.095294760414323 (IPOPT, KKT); nonconvex | kOptimal after 3 minors; under exact face steps the one-step fallback runs and the primary kInexact answer is kept, with point-memory holds on both walks |
 
 sha256: `cc101af2...` (ACOPP118 m10), `ac280449...` (ACOPP118 m9), `82c66cff...` (NET3), `816d04ab...`
-(STEENBRB m5), identical to the corpus files.
+(STEENBRB m5), `1984dfcf...` (ACOPR118 m1), `ce0f1c9a...` (NET3 m11), `1c68397a...` (SPANHYD m43),
+`06795f10...` (CRESC50 m207), identical to the corpus files. The last four were added by the
+review fix round (`docs/notes/2026-12-qp-phase2-degeneracy.md`, section 9.5).

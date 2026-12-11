@@ -102,20 +102,22 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 
 | group | header, line range | fields | produced by |
 |---|---|---|---|
-| `QpCounters` | `core/solver_counters.h:113-802` | 137 (136 `Index` and the `bool k0_reused`; no table), plus the nested `witness` | the walk (active-set) QP tier, `qp/` |
+| `QpCounters` | `core/solver_counters.h:113-901` | 168 (167 `Index` and the `bool k0_reused`; no table; counted from the declarations on the qp-degen head), plus the nested `witness` | the walk (active-set) QP tier, `qp/` |
 | `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
-| `QpdCounters` | `core/solver_counters.h:1597-1614` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
+| `QpdCounters` | `core/solver_counters.h:1697-1719` | 17 | the QPD totals, nested as `SqpCounters::qpd`: the walk's seventeen QPD fields (M8 QPD's fourteen and qp-degen's three cycle-proof counters) summed over every QP solve of an SQP solve |
 | `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
 | `TerminalCertCounters` | `core/solver_counters.h` (after the witness table) | 20 | the terminal certificate totals, nested as `SqpCounters::terminal_cert`: `QpCounters`' `terminal_cert_*` fields summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s (qp-cert-contract) |
-| `SqpCounters` | `core/solver_counters.h:1795-2857` | 152 direct table entries (156 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
+| `SqpCounters` | `core/solver_counters.h:1977-3127` | 154 direct table entries (158 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
 | `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
-`sizeof(SqpCounters)` is 1744 bytes: 143 words of direct fields, plus `SsnCounters` (18 words),
-`IpqpCounters` (43) and `QpdCounters` (14), which it carries whole (pinned in
-`tests/solver/test_threads.cpp`). Counting each field once, with the nested groups inside
-`SqpCounters` and not again beside it, the SQP side is 137 + 139 + 18 + 43 + 14 = 351 fields across
+`sizeof(SqpCounters)` is 2256 bytes: 158 words of direct fields, plus `SsnCounters` (18 words),
+`IpqpCounters` (43), `QpdCounters` (17), `StationarityWitnessCounters` (26) and
+`TerminalCertCounters` (20), which it carries whole (pinned in `tests/solver/test_threads.cpp`;
+measured on the qp-degen head with `sizeof`, 2026-12-11). Counting each field once, with the nested groups inside
+`SqpCounters` and not again beside it, the SQP side is 168 + 154 + 18 + 43 + 17 + 26 + 20 = 446 fields (the qp-degen head; 351 before the
+nested witness and terminal-certificate groups and the later appends) across
 `QpCounters` (per-subproblem) and `SqpCounters` (per-solve). The previous figures in this page (100,
 50 direct, "131 across the four groups") were stale: `SqpCounters` has grown from 50 to 139 table
 entries since the M7 W2 M3a re-derivation recorded below, most recently by the eight

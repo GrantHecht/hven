@@ -2464,14 +2464,22 @@ TEST(SqpLadderSeam, D3AnExhaustedLadderAtAFeasiblePointTakesARungBeforeTheG2Exit
             return j;
         },
         vec2(0.0, 2.0 + 6e-7));
-    const SqpResult sol =
-        SqpSolver(quiet()).solve(hven::detail::problem_ref(model), model.start_point());
+    MessageLog log;
+    const SqpResult sol = solve_logged(model, quiet(), log);
     ASSERT_EQ(Seam::forced, 1);
     ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
     EXPECT_EQ(sol.counters.restoration_entries, 0);
     EXPECT_EQ(sol.counters.qp_retry_rung_shrink + sol.counters.qp_retry_rung_cold +
                   sol.counters.qp_retry_rung_algebra + sol.counters.qp_retry_rung_regularization,
               1);
+    // The rung-first exit is a failed subproblem like any other (review): one status-specific exit
+    // (the E2 termination is a kNumericalError) and one traced `subproblem_failure`.
+    EXPECT_EQ(sol.counters.qp_failures_routed, 1);
+    EXPECT_EQ(sol.counters.qp_numerical_exits, 1);
+    EXPECT_EQ(sol.counters.qp_maxiter_exits, 0);
+    const std::vector<std::string> failures = log.strings_of(MessageKind::kSubproblemFailure);
+    ASSERT_EQ(failures.size(), 1U);
+    EXPECT_EQ(failures.front(), "numerical_error");
     EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
     EXPECT_NEAR(sol.x(0), 0.0, 1e-6);
     EXPECT_NEAR(sol.x(1), 2.0, 1e-6);
