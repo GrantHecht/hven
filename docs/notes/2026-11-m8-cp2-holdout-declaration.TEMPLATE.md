@@ -9,7 +9,9 @@ Authority: brief §2 CP-2, §3 exit criterion 10, §0 TRAIN/HOLDOUT, CP-3 (CP-3 
 second HOLDOUT run). Comparison rule: `docs/notes/2026-11-m8-cp1-accuracy-rule.md` (`cp1-v3`),
 section 10. Revised for `cp1-v3` on 2026-12-11: the 60-problem HOLDOUT (owner decision D1), the
 reading relabelled "the M8 solver changes generalize" (D11), TRAIN first then HOLDOUT (D10), fully
-serialized timing (D15), and the harness's approved-run header fields.
+serialized timing (D15), and the harness's approved-run header fields. Amended the same day for the
+milestone split: the HOLDOUT is read in **M8.5**, against the **M8.5 freeze commit (tag `v0.2.1`)**; the
+reading's label stays "the M8 solver changes generalize".
 
 ## 1. Machine-checked header (the harness's approved-run path and the CP-3 generator read these lines)
 
@@ -33,7 +35,7 @@ approval.date_utc:         <<UNFILLED: YYYY-MM-DD>>
 approval.scope:            this declaration only; not a pre-authorization (brief Q3)
 accuracy_rule:             cp1-v3
 run.count_authorized:      1
-freeze.hven_commit:        <<UNFILLED: 40-hex sha of the TU-4 freeze pin>>
+freeze.hven_commit:        <<UNFILLED: 40-hex sha of the M8.5 freeze commit (tag v0.2.1)>>
 older_pin.hven_commit:     <<UNFILLED: 40-hex sha of the TU-1 declaration's pin (0ee37c2c...)>>
 harness.commit:            <<UNFILLED: 40-hex hven-bench sha the campaign runs from>>
 cells.count:               360
@@ -49,8 +51,8 @@ harness's real-cell guard, every real HOLDOUT cell is refused even with an appro
 
 | field | value |
 |---|---|
-| hven pin (the TU-4 freeze) | <<UNFILLED: sha, from the TU-4 declaration; equals `freeze.hven_commit`>> |
-| TU-4 declaration | <<UNFILLED: path + sha256>> |
+| hven pin (the M8.5 freeze, tag `v0.2.1`) | <<UNFILLED: sha, from the M8.5 freeze declaration; equals `freeze.hven_commit`>> |
+| M8.5 freeze declaration | <<UNFILLED: path + sha256>> |
 | harness commit and pin file | <<UNFILLED: hven-bench sha (equals `harness.commit`); cmake/hven_pin.cmake sha256>> |
 | toolchain / host / date | <<UNFILLED: stamp, CLAUDE.md §7>> |
 | comparison lanes | hven-ipm, hven-sqp, ipopt, snopt (all four, at the freeze pin) |
@@ -86,7 +88,7 @@ TU-2 adopted no default (no tuned default exists), so the reading tests M8's sol
 TU-1 declaration's pin, all chosen on TRAIN (owner decision D11). The conditions are the brief's,
 unchanged. For each hven engine, the M8 solver changes **generalize** if, on HOLDOUT, BOTH hold:
 
-1. the engine at the freeze pin does not lose a cell that the same engine at the older pin solves; and
+1. the engine at the M8.5 freeze commit (tag `v0.2.1`) does not lose a cell that the same engine at the older pin solves; and
 2. it does not worsen the HOLDOUT shifted geometric mean of the primary counter by more than 10 %.
 
 Otherwise they do not generalize. Either way the result is reported and nothing is re-tuned on it.

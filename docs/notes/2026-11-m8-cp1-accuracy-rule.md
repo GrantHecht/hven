@@ -1,7 +1,15 @@
 # CP-1: the accuracy-matching and comparison rule
 
-Date: 2026-12-11. Rule id: `cp1-v3`. Status: the governing rule for milestone M8's published
-comparison (CP-3) and its held-out read (CP-2). Nothing here has been measured. Branch `cp1-v3`,
+Date: 2026-12-11. Rule id: `cp1-v3`. Status: RATIFIED (owner, 2026-12-11) as the governing rule for the
+published comparison (CP-3) and its held-out read (CP-2). Nothing here has been measured.
+
+**Milestone split (owner decision, 2026-12-11, after the D1-D16 rulings).** M8 closes first and tags
+`v0.2.0`. **M8.5** tags `v0.2.1` (no public API change allowed in it) and carries the comparison: the
+working-set independence test, the comparison FREEZE, the TRAIN campaign, the single HOLDOUT read, the
+Mittelmann leg and the tuning-holdout report. The roadmap's "published comparison" exit criterion
+(M8 exit criteria 10 and 11) **moves from M8 to M8.5**. Wherever this rule says "M8" about the
+comparison, the freeze or the HOLDOUT read, read "M8.5"; the reading's label "the M8 solver changes
+generalize" stays as approved. Branch `cp1-v3`,
 from `origin/m8`.
 
 `cp1-v3` replaces `cp1-v2` (commit `4c98c694c` on branch `cp1`, readable in git history; it applied
@@ -302,7 +310,7 @@ count in a class is below every external lane's by two or more problems.
   one campaign for the HOLDOUT cells.
 - **The pre-registered reading is "the M8 solver changes generalize"** (D11). TU-2 adopted nothing, so
   no tuned default exists; the defaults moved after TU-1 for other reasons, each chosen on TRAIN. The
-  reading compares each hven engine at the freeze pin against the same engine at the TU-1
+  reading compares each hven engine at the M8.5 freeze commit (tag `v0.2.1`) against the same engine at the TU-1
   declaration's pin (`0ee37c2c`), with the brief's two conditions unchanged: on HOLDOUT, the frozen
   pin (1) loses no cell the older pin solves, and (2) does not worsen the HOLDOUT shifted geometric
   mean of the declared primary counter by more than 10 %. It is a same-engine comparison, so its
@@ -332,15 +340,17 @@ solvers that are both in his table and run locally.
   or by hand-restating models is rejected: it would not be the same instance, and the anchor could not
   calibrate it.
 - **Lanes**: `hven-ipm`, `hven-sqp`, IPOPT and SNOPT, at the freeze pin, built and run exactly as in
-  the same-machine comparison (sections 3, 5, 6), with one difference: the wall ceiling is **7,200 s**,
-  his time limit, so that a failure in his table and a failure in ours mean the same thing.
+  the same-machine comparison (sections 3, 5, 6), with one difference: the wall ceiling is **1,800 s**
+  per cell (owner ruling 2026-12-11). His limit is 2 h, so the leg is **censored at 1,800 s on both
+  sides**: any of his times above 1,800 s and any of ours that end at the ceiling are reported as
+  censored at 1,800 s in the placement tables, with his original value (time or failure code) shown
+  alongside. The censoring is stated in the leg's heading.
 - **Anchors**: IPOPT and SNOPT appear in both tables. For each anchor `a` and each column `s` of his
   table, the indirect ratio is
 
   `(our hven lane / our a) x (his a / his s)`,
 
-  computed on shifted geometric means in his convention (shift 10 s, failures charged the 7,200 s
-  limit; his page does not state how he charges failures, which is disclosed). Per-problem ratios are
+  computed on shifted geometric means in his convention (shift 10 s, failures and censored cells charged 1,800 s; his page does not state how he charges failures, which is disclosed). Per-problem ratios are
   printed only where both of the anchor's times are at least 1 s (his cells are whole seconds). The
   IPOPT-anchored and the SNOPT-anchored placements are printed side by side; their disagreement is the
   stated uncertainty of the indirect placement, never averaged away.
@@ -366,38 +376,44 @@ solvers that are both in his table and run locally.
   for the lanes (the AMPL Solver Library, installed externally, never vendored; its licence read when
   it is adopted); the leg's table generator in hven-bench.
 
-## 12. The solver freeze (TU-4) and what invalidates rows (D12)
+## 12. The comparison freeze (M8.5, tag `v0.2.1`) and what invalidates rows (D12, as amended)
 
-**What is in M8 before the freeze, and what moved to M9** (owner decision 2026-12-11):
+The comparison is frozen at the **M8.5 freeze** (the commit tagged `v0.2.1`). This is the TU-4 freeze
+of the M8 brief, moved to M8.5 by the milestone split. **Freeze list:** the QP default flip (in M8 if
+its evidence is clean by about 2026-12-18, otherwise in M8.5) and the working-set independence test,
+dense reference and sparse path (M8.5). The flip lands on its own evidence without the QP feasibility
+phase (owner, 2026-12-11; the fallback walk is removed in M8 instead).
+
+**What is before the freeze, and what moved to M9** (owner decisions 2026-12-11):
 
 | pending change | decision | what it moves |
 |---|---|---|
-| QP default flip: `QpOptions::converged_refinement` + `strict_row_certificate` ON | **IN M8, before the freeze** | the SQP walk's trajectory on every SQP label |
-| Working-set independence test, dense and sparse | **IN M8, before the freeze** | walk trajectory, dependent-pin admissions |
-| QP feasibility phase (phase 1 / anti-degeneracy) | **moved to M9** | walk trajectory |
+| QP default flip: `QpOptions::converged_refinement` + `strict_row_certificate` ON | **before the freeze: M8 if clean by ~2026-12-18, else M8.5** | the SQP walk's trajectory on every SQP label |
+| Working-set independence test, dense reference and sparse path | **before the freeze, in M8.5** | walk trajectory, dependent-pin admissions |
+| QP feasibility phase (phase 1 / anti-degeneracy) | **moved to M9** (with the first-order mode) | walk trajectory |
 | SQP QP-linear-algebra cost work (border-path redesign or interim padding rule; adaptive retained-analysis capacity) | **moved to M9** | walk trajectory and wall |
 
-**Freeze rule.** The TU-4 freeze is declared only when all of these hold:
+**Freeze rule.** The M8.5 freeze is declared only when all of these hold:
 
-1. the two IN-M8 items above have landed on `m8`, each as a declared event with its own evidence, or
-   the owner has ruled one out of M8 in writing; no other trajectory-changing SQP, QP or IPM work is
-   on the M8 list;
+1. the two freeze-list items above have landed, each as a declared event with its own evidence, or
+   the owner has ruled one out in writing; no other trajectory-changing SQP, QP or IPM work is on the
+   M8.5 list (M8.5 allows no public API change);
 2. the census and replay are green at the pin, and CI is green on all three platform lanes;
 3. a four-lane TRAIN rehearsal has passed at a head no older than the last landed trajectory change;
 4. the referee routine has not changed since that rehearsal.
 
 The freeze declaration fixes the hven commit, the defaults, the labels (none), each lane's options,
-the harness commit and the set pins. After the freeze, nothing lands on the comparison pin: fixes go to
-`m8` and are not compared. The HOLDOUT is read only after the final TRAIN campaign at that pin is
-committed. Any change landed after the HOLDOUT read cannot be held out again in M8.
+the harness commit and the set pins. The freeze commit is tagged `v0.2.1`. After the freeze, nothing lands on the comparison pin: fixes
+go to the working branch and are not compared. The HOLDOUT is read only after the final TRAIN campaign
+at that pin is committed. Any change landed after the HOLDOUT read cannot be held out again.
 
 **Invalidation table.** A change of the left column after rows are taken invalidates the rows on the
 right; they are re-taken at the new pin, or the comparison stays at the old pin.
 
 | change | rows it invalidates |
 |---|---|
-| QP default flip (IN M8) | every `hven-sqp` row, all labels; the census baseline; any `hven-sqp` rehearsal row |
-| Working-set independence test (IN M8) | every `hven-sqp` row |
+| QP default flip (freeze list) | every `hven-sqp` row, all labels; the census baseline; any `hven-sqp` rehearsal row |
+| Working-set independence test (freeze list) | every `hven-sqp` row |
 | QP feasibility phase (M9) | none in M8; if it lands on the comparison pin anyway, every `hven-sqp` row |
 | SQP QP-linear-algebra cost work (M9) | none in M8; if it lands on the comparison pin anyway, every `hven-sqp` row, or `hven-sqp` run-time columns only if declared numerics-neutral with proof |
 | a warm-start default change driven by the sequenced-workload rows | chain rows; `hven-ipm` rows only if the cold path changes |

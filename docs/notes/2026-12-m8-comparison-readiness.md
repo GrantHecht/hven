@@ -36,6 +36,21 @@ read; SNOPT facts come from the SIAM Review paper and hven-bench `docs/lanes.md`
   engine; no timing where run time is not needed for a comparison's goal.
 - D2, D4-D8, D10, D13: this note's recommendations stand.
 
+**Milestone split (owner decision, 2026-12-11, after the rulings above; supersedes the M8 placement
+of the comparison throughout this note).** M8 closes first and tags `v0.2.0` (landed solver work,
+fallback-walk removal, final API round; the QP default flip only if its evidence is clean by about
+2026-12-18, else M8.5). **M8.5** tags `v0.2.1`, allows no public API change, and contains the
+working-set independence test (dense reference and sparse path), the comparison FREEZE, the TRAIN
+campaign, the single HOLDOUT read, the Mittelmann leg and the tuning-holdout report. M9: the QP
+feasibility phase and the SQP QP-linear-algebra cost work, with the first-order mode. The roadmap's
+"published comparison" exit criterion moves from M8 to M8.5. Further rulings: `cp1-v3` RATIFIED; the
+Mittelmann ceiling is 1,800 s with censoring on both sides stated; the class-robustness verdict stays
+internal; the flip lands on its own evidence (the fallback walk is deleted instead of a feasibility
+phase); the owner opens the real-cell HOLDOUT guard at the freeze. **Stage-2 IPOPT link fix:** option
+(C), rebuild IPOPT 3.14.19 against MKL's sequential layer, with the symbol-binding check
+(`LD_DEBUG=bindings` and `nm -D` on the built IPOPT lane binary, showing which MKL `pardiso` binds to)
+recorded in the build evidence.
+
 ---
 
 ## 0. The four things that decide how far away the comparison is
@@ -685,7 +700,7 @@ Box time is estimated, not measured.
 | G19 | **Status-sweep tiering change** (§2.15 a, phase 1): let external lanes co-run with the full budget honored and a solo re-run on `dnf_wall`; today they are always solo | S | G3 | declared harness event; optional, it only saves scheduling |
 | G20 | **NOT PURSUED (D14: no HSL licence).** **IPOPT + MA57 arm** (only if D14 = yes): HSL licence, a second IPOPT build, the lane takes the build as a parameter | S-M | owner (licence) | sensitivity beside the `pardisomkl` headline |
 | G17 | HB-3 deep-DNF F7 rows (brief exit criterion 7, not CP) | M (solo, deadline-bound) | G11 | listed so it is not forgotten; not on the comparison path |
-| G21 | **[added 2026-12-11, D3] Mittelmann indirect leg** (`cp1-v3` §11): the `.nl` files from his AMPL sources (owner, AMPL Community Edition licence), an `.nl` problem source for the lanes (AMPL Solver Library, external install), the leg's table generator, then one run of the four lanes on the 47 instances at the freeze pin (7,200 s ceiling) | M (box: unknown; up to 47 x 4 cells, large instances, 7,200 s ceiling) | owner (licence), G2, G11 | never merged into same-machine tables |
+| G21 | **[added 2026-12-11, D3] Mittelmann indirect leg** (`cp1-v3` §11): the `.nl` files from his AMPL sources (owner, AMPL Community Edition licence), an `.nl` problem source for the lanes (AMPL Solver Library, external install), the leg's table generator, then one run of the four lanes on the 47 instances at the M8.5 freeze (1,800 s ceiling, censored both sides) | M (box: unknown; up to 47 x 4 cells, large instances, 1,800 s ceiling) | owner (licence), G2, G11 | never merged into same-machine tables |
 
 ### 3.1 What pending solver work invalidates which rows, and the freeze rule
 
@@ -704,7 +719,7 @@ Inferred, not verified: the IPM lane does not use the QP walk, so the walk chang
 `hven-ipm` statuses and counters alone. They would still move the IPM lane's wall columns if a
 shared linear-algebra path changed.
 
-**Freeze rule (recommended; SUPERSEDED by `cp1-v3` §12, which applies D12's in-M8 / M9 split).** The TU-4 freeze is declared only when **all** of these hold:
+**Freeze rule (recommended; SUPERSEDED by `cp1-v3` §12: the freeze is the M8.5 freeze, tag `v0.2.1`).** The TU-4 freeze is declared only when **all** of these hold:
 (1) no trajectory-changing SQP or QP work remains on the M8 list. Each item above is landed,
 ruled out of M8, or moved to M9 with its own registration. (2) The census and replay are green at
 the pin, and CI is green on all three lanes. (3) The G10 rehearsal has passed at a head no older
@@ -768,7 +783,7 @@ change landed after the HOLDOUT read cannot be held out again in M8.
 - **D12. The freeze trigger.** *Recommend* the §3.1 freeze rule, and a dated decision: list the
   SQP walk items that must be in M8 (the flip and phase 1, and qp-indep only if its staged
   criteria pass by then). Everything else moves to M9 explicitly, so the freeze cannot drift.
-  **Owner: IN M8: the QP default flip and the working-set independence test (dense and sparse); M9: the QP feasibility phase and the SQP QP-linear-algebra cost work. The recommended list (flip and phase 1) is SUPERSEDED.**
+  **Owner (as amended by the milestone split): before the M8.5 freeze: the QP default flip (M8 if clean by ~2026-12-18, else M8.5) and the working-set independence test (dense and sparse, M8.5); M9: the QP feasibility phase and the SQP QP-linear-algebra cost work. The recommended list (flip and phase 1) is SUPERSEDED.**
 - **D13. Status of the brief and `cp1-v2`.** Both headers still say DRAFT. *Recommend* ratifying
   `cp1-v2` with this draft's additions as `cp1-v3` in one ruling, and merging it to `m8` before
   G10, so the rehearsal runs under the rule that will govern the final artifact.
