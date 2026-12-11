@@ -26,6 +26,59 @@
   ensemble: default +1 per start, sqp-qn +0, no loss. With the option off, the 19 movers equal m8. See
   `docs/notes/2026-12-restoration-speed.md`.
 
+- **QP walk: the terminal certificate ENFORCED, with a `kInexact` outcome and one SQP acceptance rule**
+  (qp-terminal-cert stage B, `docs/notes/2026-12-qp-terminal-certificate.md` section 9, and the contract
+  of `docs/notes/2026-12-qp-certificate-driver-contract.md`). Every `kOptimal` of the walk and of
+  `refine_on_face` passes the terminal certificate; a failure takes bounded repairs (an unregularized face
+  re-solve, at most 2 per solve; a return to the walk for a gray row, or a release of the member a sign or
+  complementarity failure names, at most 2; one fresh inertia read for an unverified second order). What
+  survives the repairs ends **`QpStatus::kInexact`** (new) when the walk stopped at its own answer -- a gray
+  row, a sign, stationarity, complementarity, an unverified second order: multipliers kept, the reason and
+  readings on `QpSolution::certificate` -- and `kNumericalError` for a structural row, a bound or the
+  row-accuracy cap. `kOptimal` is never returned on a point that fails the certificate; `refine_on_face`
+  returns the same outcome (`QpStatus`) instead of `bool`. The SQP driver decides every `kInexact` answer
+  (main QP, retry, IPQP fallback walk, SOC, elastic rung, face refinement; restoration alike) with one
+  rule (`detail::qp_inexact_verdict`): accepted as an ordinary step iff every first-order reading is within
+  max(its certificate tolerance, 0.1 x the SQP's own tolerance), never on a wrong sign, and with x'Hx >= 0
+  when the second order is unverified; otherwise the failed-subproblem route of before. New counters:
+  `QpCounters::terminal_cert_inexact`, the nested `SqpCounters::terminal_cert` (every certificate reading,
+  `refine_on_face`'s included, which no SQP counter carried before), and the eleven `qp_inexact_*`.
+  **Declared re-pins** (design note section 3.4): eight QP pins that held a valid but uncertifiable point
+  as `kOptimal` now read `kInexact`; two pins that held WRONG answers are corrected --
+  `QpWalkDegen.TheStrictRowCertificateRefusesLewispolsFalseOptimum` (a 58x gray row pinned `kOptimal`, now
+  `kInexact`) and `B1Gate.TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers` (its
+  `kIterationLimit` was the consequence of a QP false optimum; the solve now converges to the unique KKT
+  point); six values a repair made correct are re-derived; the Debug dense-arm premise of
+  `SqpSolverAdaptiveMu` is "no decade drop" on both builds.
+  **Further declared re-premises** (the face answers and rung steps the rule now refuses, traced in
+  the design note section 7): `F7ColdScaleSmoke.TheR6SignSweep*` assert that the wrong-signed face
+  prices are produced and refused (no adopted face carries one) instead of swept;
+  `CorpusTask6bPhaseB.TheShippedKSsnConfigurationIsUnmovedByTheFourLevers` re-derives
+  f7_n1000_path_neutral's compared row in the test (the frozen artifact is untouched);
+  `SqpSolverRestorationSeed.TheSeedsEvaluationIsCountedExactlyOnce*` run at feasibility_tol 1e-5,
+  where the elastic rung's answer is acceptable and the take (and its counts) return; the two
+  seed-offer pins run where every mode takes the seed on the sparse arm (Schur-border algebra; the
+  dense twin, with the independent working set, reads walk 1 / ssn 0 / ipm 1), so a mode-gated offer
+  fails them (mutation checked). **Review round** (design note section 7.1): a wrong-signed
+  multiplier is never accepted -- the acceptance rule refuses whenever the certificate's sign
+  conjunct failed, whichever condition is named first (`TerminalCertificate::failed` records every
+  failing condition), and whenever the answer's own multipliers read past the SQP's
+  `optimality_tol` in the NLP's absolute stationarity units (`TerminalCertificate::dual_sign`,
+  max_j |lambda_j^-| max(1, ||a_j||inf) and the wrong-signed bound prices), so no global data scale
+  can dilute a sign. On a row- or column-scaled solve both readings are taken in the caller's units
+  (`detail::caller_dual_sign`), so a price cancelling a shrunk column cannot pass in engine units. **New NLP termination conjunct, always on:** convergence (and the acceptable
+  tier) require `SqpKkt::dual_sign`, the same reading on the NLP's rows, <= the tolerance -- a
+  wrong-signed inequality price that cancels the gradient at an active row is no longer certified
+  (before: a warm start at such a point returned `kOptimal` in zero majors). The one-step
+  fallback sums every `terminal_cert_*` counter of both walks; `kInexact` appears in both trace status
+  tables; the STEENBRB qp5/qp6 and coupled-scaled pins assert the backend invariant (Accelerate
+  certifies `kOptimal`, MKL reads second-order `kInexact`). The QP <= SQP/10 tolerance invariant holds
+  at the defaults; deriving the QP tolerances from the SQP's is queued as separate work. Evidence:
+  TRAIN 547 vs m8 c28a08271 487 -> 489 solved, 0 lost (+ALLINITC ssn, +WATER ssn), iterations
+  +0.26 %, identical to the pre-review head, and the dual-sign conjunct moves no cell (measured as its
+  own leg); QP harness: zero false optima and zero false infeasible on all three corpora and both
+  arms (review-round re-run in the design note).
+
 - **QP walk: a false `kInfeasible` on QPs with unbounded variables is fixed** (bug fix, not
   option-gated). The Farkas verifier (`farkas_certifies`, shared by the add-site, dead-end and
   terminal certificate sites) skipped any column whose aggregated coefficient `w_j = (A'y)_j` fell

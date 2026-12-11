@@ -107,7 +107,8 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
 | `QpdCounters` | `core/solver_counters.h:1597-1614` | 14 | the QPD totals, nested as `SqpCounters::qpd`: the walk's fourteen QPD fields summed over every QP solve of an SQP solve (M8 QPD) |
 | `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
-| `SqpCounters` | `core/solver_counters.h:1795-2857` | 139 direct table entries (143 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd` and `witness` | the SQP driver, `sqp/` |
+| `TerminalCertCounters` | `core/solver_counters.h` (after the witness table) | 20 | the terminal certificate totals, nested as `SqpCounters::terminal_cert`: `QpCounters`' `terminal_cert_*` fields summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s (qp-cert-contract) |
+| `SqpCounters` | `core/solver_counters.h:1795-2857` | 152 direct table entries (156 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_cert` | the SQP driver, `sqp/` |
 | `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
@@ -184,14 +185,69 @@ the walk and of `refine_on_face`, the complete certificate is read on the point 
 row-accuracy cap over all rows when one is passed; dual signs and stationarity on every column over
 the data scale `max(1, ||g||, ||Hx||)` at 10 `optimality_tol`, after the bound multipliers are
 re-priced at the exported x; the complementarity gap over `max(1, |f|)` at 100 `feasibility_tol`; a
-trusted inertia verdict for a nonconvex H). It is a READING: no status depends on it.
-`terminal_cert_reads` counts readings; `terminal_cert_row_structural`, `_row_gray`, `_bound`, `_cap`,
+trusted inertia verdict for a nonconvex H). ENFORCED since stage B: no `kOptimal` is returned on a
+failed certificate (see the stage-B fields below). `terminal_cert_reads` counts readings (one per exit
+reached, an exit that returns to the walk included; the reason fields read the verdict after the
+repairs); `terminal_cert_row_structural`, `_row_gray`, `_bound`, `_cap`,
 `_sign`, `_stationarity`, `_complementarity` and `_second_order` count readings that FAILED, by the
 first condition that failed (in that order: a row past the walk's structural margin, a failing bound,
 a gray row, then the rest); `terminal_cert_weakly_active` readings with a working member whose
 multiplier is at most 10 `optimality_tol` of the data scale; `terminal_cert_reprices` readings whose
 re-price moved a pinned bound multiplier past rounding. The residuals themselves are on
-`QpSolution::certificate` (`detail::TerminalCertificate`). Not folded into `SqpCounters`.
+`QpSolution::certificate` (`detail::TerminalCertificate`). Folded into `SqpCounters::terminal_cert`
+(below).
+
+qp-terminal-cert stage B appends eight more (`Index`), THE CERTIFICATE ENFORCED. A failed certificate
+at the walk's exit takes bounded repairs (`QpEngine::enforce_terminal_certificate`): an unregularized
+face re-solve (at most 2 per solve), a return to the walk (a gray row: under the row contract's own
+16-return budget; a sign or complementarity failure: the member it names is released, at most 2 per
+solve), one fresh inertia read for an unverified second order (one per solve); else `kNumericalError`
+with the reason on `QpSolution::certificate` (since qp-cert-contract: `kInexact` for a gray row, a
+sign, stationarity, complementarity or an unverified second order, `kNumericalError` for a structural
+row, a bound or the cap; below). `terminal_cert_resolves` counts the face re-solves (one
+factorization each, charged here and NOT to `factorizations`, as `terminal_polish_solves` is) and
+`terminal_cert_resolve_adoptions` those whose candidate the certificate accepted;
+`terminal_cert_gray_returns` and `terminal_cert_releases` the returns; `terminal_cert_inertia_rereads`
+the second-order re-reads (one factorization each, not in `factorizations`) and
+`terminal_cert_inertia_reread_flips` those that read a trusted `kOk`; `terminal_cert_refusals` the
+exits refused (a refusal on a structural row, a bound or a sign also counts
+`certificate_row_refusals`, `certificate_bound_refusals` or `certificate_sign_refusals`, which the SQP
+routes on as before; every other reason, a gray row included, takes the plain `kNumericalError`
+path); `terminal_cert_bound_exports` the columns the working set left free, exactly on a bound with a
+non-negligible multiplier of the admissible sign, that a certified exit reports at that bound
+(`bound_state`, with that multiplier in `z`). `refine_on_face` counts `terminal_cert_refusals` and
+`terminal_cert_bound_exports` the same way (it takes no repair).
+
+qp-cert-contract appends `terminal_cert_inexact` (`Index`): exits returned `QpStatus::kInexact` -- the
+walk's (or `refine_on_face`'s) own answer, kept with its re-priced multipliers and exported as a
+certified answer would be (bound exports included), whose certificate still fails after the repairs on
+a gray row, a sign, stationarity, complementarity or an unverified second order. From then on
+`terminal_cert_refusals` counts only the `kNumericalError` exits (a structural row, a bound, the cap),
+the two are disjoint, and a `kInexact` exit on a sign no longer counts `certificate_sign_refusals`.
+
+**THE DRIVER'S DECISIONS ON `kInexact` ANSWERS** (qp-cert-contract; eleven direct `SqpCounters` fields,
+`detail/sqp/qp_inexact_acceptance.h`). Every consumer of a subproblem answer -- the main QP, its retry
+and the IPQP fallback's cold walk (site `main`), the SOC re-solve (`soc`), each elastic rung
+(`elastic`), each tier-3 `refine_on_face` answer (`face`); the restoration phase runs the same code and
+is folded -- decides a `kInexact` answer with one rule: accepted iff every first-order reading is within
+max(its certificate tolerance, 0.1 x the SQP's own tolerance: `feasibility_tol` for rows and bounds,
+`optimality_tol` for stationarity, signs and complementarity), the failing reason is not a wrong sign,
+and, when the answer's second order is unverified, its curvature x'Hx >= 0. An accepted answer is an
+ordinary step. `qp_inexact_accepted_row_gray`, `_stationarity`, `_complementarity`, `_second_order`
+count acceptances by reason and `qp_inexact_accepted_main`, `_soc`, `_elastic`, `_face` by site (the two
+partitions sum to the same total); `qp_inexact_refused_sign`, `_reading`, `_curvature` count refusals by
+verdict. A refused main, SOC or rung answer becomes a failed subproblem (`kNumericalError`, multipliers
+cleared: the failure step, the retry ladder, elastic, restoration); a refused face answer leaves the
+tier's own answer standing.
+
+qp-cert-contract folds all of them (nineteen, then twenty with `terminal_cert_inexact`) into `SqpCounters::terminal_cert` (`TerminalCertCounters`, the
+same names; `detail::accumulate_terminal_cert_counters`): the walk's readings at the five sites that
+fold `certificate_gate_refusals` (primary, retry, SOC, elastic rungs, restoration sub-solves), and
+`refine_on_face`'s at its four SQP call sites (the SSN tier-3 refinement and its hoisted R5 form, the
+IPQP tier-3 refinement, the SSN warm grade), adopted or refused. Before the fold those readings
+reached no SQP-visible counter: an adopted refinement's `QpCounters` were overwritten by the tier's
+own, a refused one's were dropped; they now travel in the kept answer's `QpCounters`
+(`detail::fold_terminal_cert_counters`) or, on a refused-and-handed-off face, straight into the total.
 
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
 `QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.

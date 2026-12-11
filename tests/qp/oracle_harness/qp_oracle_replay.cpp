@@ -66,6 +66,8 @@ const char *status_name(QpStatus s) {
         return "infeasible";
     case QpStatus::kNumericalError:
         return "numerical_error";
+    case QpStatus::kInexact:
+        return "inexact";
     }
     return "other";
 }
@@ -273,6 +275,15 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
     o.k.emplace_back("cert_trusted", c.inertia_trusted ? 1.0 : 0.0);
     o.k.emplace_back("cert_weak", static_cast<double>(c.weakly_active));
     o.k.emplace_back("cert_repriced", static_cast<double>(c.repriced));
+    o.k.emplace_back("cert_resolve_tried", c.resolve_tried ? 1.0 : 0.0);
+    o.k.emplace_back("cert_resolve_solved", c.resolve_solved ? 1.0 : 0.0);
+    o.k.emplace_back("cert_resolve_reason",
+                     static_cast<double>(static_cast<int>(c.resolve_reason)));
+    o.k.emplace_back("cert_resolve_row", c.resolve_row);
+    o.k.emplace_back("cert_resolve_bound", c.resolve_bound);
+    o.k.emplace_back("cert_resolve_stat", c.resolve_stationarity);
+    o.k.emplace_back("cert_resolve_sign", c.resolve_sign);
+    o.k.emplace_back("cert_resolve_compl", c.resolve_complementarity);
     const hven::QpCounters &k = s.counters;
 #define HVEN_QPH_CERT(f) o.k.emplace_back(#f, static_cast<double>(k.f));
     HVEN_QPH_CERT(terminal_cert_reads)
@@ -286,6 +297,14 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
     HVEN_QPH_CERT(terminal_cert_second_order)
     HVEN_QPH_CERT(terminal_cert_weakly_active)
     HVEN_QPH_CERT(terminal_cert_reprices)
+    HVEN_QPH_CERT(terminal_cert_resolves)
+    HVEN_QPH_CERT(terminal_cert_resolve_adoptions)
+    HVEN_QPH_CERT(terminal_cert_gray_returns)
+    HVEN_QPH_CERT(terminal_cert_releases)
+    HVEN_QPH_CERT(terminal_cert_inertia_rereads)
+    HVEN_QPH_CERT(terminal_cert_inertia_reread_flips)
+    HVEN_QPH_CERT(terminal_cert_refusals)
+    HVEN_QPH_CERT(terminal_cert_bound_exports)
 #undef HVEN_QPH_CERT
 }
 

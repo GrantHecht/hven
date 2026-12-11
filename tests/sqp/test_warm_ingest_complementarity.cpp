@@ -73,11 +73,13 @@
 // The clear restores three of the four KKT conditions at the ingested point --
 // stationarity and feasibility are GATED by the convergence test,
 // complementarity is established BY CONSTRUCTION. **DUAL FEASIBILITY
-// (lambda_i >= 0) IS NEITHER RESTORED NOR GATED ANYWHERE**: evaluate_kkt folds
-// a sign-consistency residual into the reduced stationarity measure for BOUNDS
-// only, and a general inequality row enters grad_lag unconditionally with no
-// sign test. It is an INGEST PRECONDITION -- sqp_warm_state.h's SIGN CONVENTIONS
-// paragraph -- and every test below assumes a SqpWarmState that honours it.
+// (lambda_i >= 0) IS NOT RESTORED** -- and until qp-cert-contract's review (R3) it was not GATED
+// either; it is now the convergence test's fourth conjunct (SqpKkt::dual_sign; pinned by
+// NlpDualSignConjunct at the end of this file). What follows is the pre-R3 account: evaluate_kkt
+// folds a sign-consistency residual into the reduced stationarity measure for BOUNDS only, and a
+// general inequality row enters grad_lag unconditionally with no sign test. It is an INGEST
+// PRECONDITION -- sqp_warm_state.h's SIGN CONVENTIONS paragraph -- and every test below assumes a
+// SqpWarmState that honours it.
 //
 // AND THAT PRECONDITION HAS A LIVE IN-REPO PRODUCER, not only hand-assembly:
 // crossover.h's from_interior_point COPIES THE CALLER'S lambda_i VERBATIM (its
@@ -1451,17 +1453,23 @@ TEST(B1Gate, TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers) 
     // with lambda_i = 1e+06 on a row 8e-07 slack: inside the walk's own row
     // tolerance, and a pinned 1e-07 radius cannot step past it.
     //
-    // WHAT HAPPENS NOW, MEASURED: every major repeats that zero step, the watchdog
-    // restores at major kWarmFullStepWindow + 1 (its subject is back), and the solve
-    // ends kIterationLimit at the cap. That is the honest status for a solve that cannot
-    // move; it is not a certificate.
+    // DECLARED RE-PIN OF A WRONG ANSWER, qp-cert-contract (docs/notes/2026-12-qp-certificate-
+    // driver-contract.md section 3.4; CHANGELOG). The kIterationLimit this fixture pinned after
+    // WX-R1 was the CONSEQUENCE OF A QP FALSE OPTIMUM: major 0's QP certified x = 0 with
+    // lambda_i = 1e6 on a row 8e-7 slack -- complementarity reading 0.80, 8e6x tau_C -- so every
+    // major repeated a zero step. The walk's terminal certificate now refuses that point and
+    // releases the priced slack row (a bounded repair), the walk moves, and the solve converges to
+    // the problem's unique KKT point x* = eps, f* = -S eps + eps^2/2, complementarity ~1e-12.
+    // The PROPERTY this fixture exists for still holds and is still asserted: the watchdog
+    // restores, and the triple the ingest gate refused (x = 0 at the stale price) is never what
+    // the solve certifies -- it certifies a different, correct point.
     const bool restored = std::any_of(sol.history.begin(), sol.history.end(),
                                       [](const IterationRecord &row) { return row.watchdog; });
     EXPECT_TRUE(restored) << "the watchdog must actually restore, or this pins nothing";
-    EXPECT_NE(SolveStatus::kOptimal, sol.status)
-        << "the triple the ingest gate refused must not be certified after the restore";
-    EXPECT_EQ(SolveStatus::kIterationLimit, sol.status);
-    EXPECT_GT(sol.convergence.complementarity, opts.common.optimality_tol);
+    ASSERT_EQ(SolveStatus::kOptimal, sol.status);
+    EXPECT_NEAR(sol.x(0), model.x_star(), 1e-12) << "certified, but not the refused x = 0";
+    EXPECT_NEAR(sol.f, model.f_star(), 1e-9 * std::abs(model.f_star()));
+    EXPECT_LE(sol.convergence.complementarity, opts.common.optimality_tol);
 }
 
 // =====================================================================
@@ -1700,6 +1708,204 @@ TEST(B1Gate, ReviewSphereIsRepairedUnderKSsnToo) {
     EXPECT_LT(r.stationarity, 1e-5);
     EXPECT_LT(r.primal, 1e-6);
     EXPECT_LT(r.complementarity, 1e-5);
+}
+
+// =====================================================================
+// THE NLP DUAL-SIGN CONJUNCT (qp-cert-contract review, R3 / R5). The convergence test
+// gated stationarity, feasibility and complementarity and never the SIGN of an inequality price,
+// so a wrong-signed lambda_i cancelling the objective gradient at an active row passed all three
+// at a point that is not a KKT point -- O-B1-4 of the banner, which this file deliberately left
+// unfixtured, and the last step of the review's blocker: a wrong-signed price the QP rule let
+// through would have been certified by the next major's NLP test. The conjunct closes it, so the
+// fixture now pins it.
+//
+//     min  x0 + S x1   s.t.  cI(x) = x0 <= 0,   x0 in [-1, 1],  x1 in [0, 1]
+//
+// x* = (-1, 0), f* = -1, lambda_i* = 0 (the row is slack there). At x = (0, 0) with lambda_i = -1
+// the row is ACTIVE, grad L = (1 - 1, S) = (0, S) with x1 at its lower bound (z1 = S >= 0), so
+// stationarity, feasibility and complementarity are all exactly zero: before R3 this certified
+// kOptimal in ZERO majors at f = 0 (measured on the R3-off measurement build). S = 1e6 is the
+// large unrelated column (heterogeneous scale), and the arm runs unscaled, row-scaled and
+// column-scaled. The wrong-signed state is fed through kWarm, the hashed level that ingests the
+// duals verbatim (an interior-point crossover can hand one over: banner).
+// =====================================================================
+// A second, slack row `2^-10 x1 <= 1` gives column 1 Jacobian data of another magnitude, so the
+// column layer has unequal data-bearing columns to equilibrate (the column-scaled arm asserts it
+// engaged); it is slack at every point the fixture reaches and carries no price.
+class WrongSignedActiveRow : public NlpModel {
+  public:
+    explicit WrongSignedActiveRow(double big) : s_(big) {}
+    Index n() const override { return 2; }
+    Index me() const override { return 0; }
+    Index mi() const override { return 2; }
+    double eval_f(const Vec &x) const override { return x(0) + s_ * x(1); }
+    Vec eval_grad(const Vec &) const override {
+        Vec g(2);
+        g << 1.0, s_;
+        return g;
+    }
+    Vec eval_ce(const Vec &) const override { return Vec(0); }
+    Vec eval_ci(const Vec &x) const override {
+        Vec c(2);
+        c << x(0), kSlackCoef * x(1) - 1.0;
+        return c;
+    }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.makeCompressed();
+        return h;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &) const override {
+        return Eigen::SparseMatrix<double, Eigen::RowMajor>(0, 2);
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        Eigen::SparseMatrix<double, Eigen::RowMajor> j(2, 2);
+        j.insert(0, 0) = 1.0;
+        j.insert(1, 1) = kSlackCoef;
+        j.makeCompressed();
+        return j;
+    }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Zero(2); }
+
+  private:
+    static constexpr double kSlackCoef = 0x1p-10;
+    double s_;
+    Vec lower_ = (Vec(2) << -1.0, 0.0).finished();
+    Vec upper_ = (Vec(2) << 1.0, 1.0).finished();
+};
+
+TEST(NlpDualSignConjunct, AWrongSignedPriceAtAnActiveRowIsNeverCertified) {
+    struct Mode {
+        const char *name;
+        bool rows;
+        SqpColumnScaling columns;
+    };
+    for (const Mode &m : {Mode{"unscaled", false, SqpColumnScaling::kOff},
+                          Mode{"row-scaled", true, SqpColumnScaling::kOff},
+                          Mode{"column-scaled", false, SqpColumnScaling::kAlways}}) {
+        SCOPED_TRACE(m.name);
+        WrongSignedActiveRow model(1e6);
+        SqpOptions cold_opts = probe_options(StartLevel::kCold);
+        cold_opts.row_scaling = m.rows;
+        cold_opts.column_scaling = m.columns;
+        const SqpResult first =
+            SqpSolver(cold_opts).solve(hven::detail::problem_ref(model), model.start_point());
+        ASSERT_EQ(SolveStatus::kOptimal, first.status) << "premise: the cold solve finds x*";
+        ASSERT_EQ(m.columns != SqpColumnScaling::kOff, first.scaling.columns_active)
+            << "premise: the column layer engages exactly on the column-scaled arm";
+        ASSERT_NEAR(-1.0, first.x(0), 1e-6);
+        // The hashed state of that solve, moved to the non-KKT point with the wrong-signed price.
+        hven::detail::SqpWarmState w = SqpWarmAccess::state(first.sqp_warm_start);
+        ASSERT_NE(0u, w.structure_hash);
+        w.x = Vec::Zero(2);
+        w.lambda_i = Vec::Zero(2);
+        w.lambda_i(0) = -1.0;
+        SqpOptions warm_opts = cold_opts;
+        warm_opts.common.start_level = StartLevel::kWarm;
+        const SqpResult sol = SqpSolver(warm_opts).solve(hven::detail::problem_ref(model), w.x,
+                                                         SqpWarmAccess::wrap(w));
+        ASSERT_EQ(StartLevel::kWarm, sol.counters.start_level_used) << "premise: ingested at kWarm";
+        ASSERT_EQ(m.columns != SqpColumnScaling::kOff, sol.scaling.columns_active);
+        // THE PIN: never kOptimal (nor kAcceptable) at the wrong point in zero majors.
+        EXPECT_GT(sol.counters.major_iters, 0)
+            << "certified the ingested point: the dual-sign conjunct did not fire";
+        if (sol.status == SolveStatus::kOptimal || sol.status == SolveStatus::kAcceptable) {
+            EXPECT_NEAR(-1.0, sol.x(0), 1e-6) << "a solved claim must be the true minimizer";
+            EXPECT_NEAR(-1.0, sol.f, 1e-6);
+            EXPECT_GE(hven::detail::engine_rows(sol).lambda_i(0), 0.0);
+        }
+        // Measured: every mode then solves the problem.
+        EXPECT_EQ(SolveStatus::kOptimal, sol.status);
+    }
+}
+
+// =====================================================================
+// THE DUAL-SIGN CONJUNCT IS READ IN THE CALLER'S UNITS (qp-cert-contract scoped re-review; the
+// reviewer's counterexample, verbatim). min 6.4e-5 x0 s.t. cI = 2^14 x0 <= 0, cE = x1 = 0,
+// x in [-1, 1]^2; x* = (-1, 0). Column scaling (kAlways) gives x0 the factor d0 = 2^-7, so the
+// engine sees f~ = 5e-7 x~0 and cI~ = 128 x~0. At x = 0 with lambda_i = -3.90625e-9 the price
+// cancels the scaled gradient exactly (5e-7 - 128 x 3.90625e-9 = 0) and reads, in ENGINE units,
+// |lambda| ||J D|| = 5e-7 <= 1e-6 -- feasibility, complementarity and the caller-stationarity
+// guard all pass -- while the caller's |lambda| ||J|| = 3.90625e-9 x 2^14 = 6.4e-5. Before the
+// conjunct read the caller's units the solve certified kOptimal at x = 0 (the export sweep then
+// zeroed the price and the caller-unit re-measurement reported stationarity 6.4e-5 beside
+// kOptimal). It must continue to x0 = -1.
+// =====================================================================
+class ShrunkColumnWrongSign : public NlpModel {
+  public:
+    Index n() const override { return 2; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 1; }
+    double eval_f(const Vec &x) const override { return kG * x(0); }
+    Vec eval_grad(const Vec &) const override { return (Vec(2) << kG, 0.0).finished(); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, x(1)); }
+    Vec eval_ci(const Vec &x) const override { return Vec::Constant(1, kA * x(0)); }
+    SpMatRM eval_hess(const Vec &, double, const Vec &, const Vec &) const override {
+        SpMatRM h(2, 2);
+        h.makeCompressed();
+        return h;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_e(const Vec &) const override {
+        Eigen::SparseMatrix<double, Eigen::RowMajor> j(1, 2);
+        j.insert(0, 1) = 1.0;
+        j.makeCompressed();
+        return j;
+    }
+    Eigen::SparseMatrix<double, Eigen::RowMajor> eval_jac_i(const Vec &) const override {
+        Eigen::SparseMatrix<double, Eigen::RowMajor> j(1, 2);
+        j.insert(0, 0) = kA;
+        j.makeCompressed();
+        return j;
+    }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return Vec::Zero(2); }
+
+    static constexpr double kG = 6.4e-5;
+    static constexpr double kA = 0x1p14;
+    static constexpr double kLambda = -3.90625e-9;
+
+  private:
+    Vec lower_ = Vec::Constant(2, -1.0);
+    Vec upper_ = Vec::Constant(2, 1.0);
+};
+
+TEST(NlpDualSignConjunct, AShrunkColumnCannotHideAWrongSignedPriceFromTheCaller) {
+    ShrunkColumnWrongSign model;
+    SqpOptions cold_opts = probe_options(StartLevel::kCold);
+    cold_opts.column_scaling = SqpColumnScaling::kAlways;
+    const SqpResult first =
+        SqpSolver(cold_opts).solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(SolveStatus::kOptimal, first.status);
+    ASSERT_NEAR(-1.0, first.x(0), 1e-6);
+    ASSERT_TRUE(first.scaling.columns_active);
+    hven::detail::SqpWarmState w = SqpWarmAccess::state(first.sqp_warm_start);
+    ASSERT_EQ(w.column_factors.size(), 2);
+    ASSERT_EQ(w.column_factors(0), 0x1p-7) << "premise: the reviewer's column factor";
+    // The premise, in numbers: the price cancels the scaled gradient exactly and reads under the
+    // tolerance in engine units, and 64x over it in the caller's.
+    const double d0 = w.column_factors(0);
+    ASSERT_EQ(ShrunkColumnWrongSign::kG * d0 +
+                  ShrunkColumnWrongSign::kA * d0 * ShrunkColumnWrongSign::kLambda,
+              0.0);
+    ASSERT_LE(-ShrunkColumnWrongSign::kLambda * ShrunkColumnWrongSign::kA * d0, 1e-6);
+    ASSERT_GT(-ShrunkColumnWrongSign::kLambda * ShrunkColumnWrongSign::kA, 1e-6);
+    w.x = Vec::Zero(2);
+    w.lambda_e = Vec::Zero(1);
+    w.lambda_i = Vec::Constant(1, ShrunkColumnWrongSign::kLambda);
+    SqpOptions warm_opts = cold_opts;
+    warm_opts.common.start_level = StartLevel::kWarm;
+    const SqpResult sol =
+        SqpSolver(warm_opts).solve(hven::detail::problem_ref(model), w.x, SqpWarmAccess::wrap(w));
+    ASSERT_EQ(StartLevel::kWarm, sol.counters.start_level_used);
+    ASSERT_TRUE(sol.scaling.columns_active);
+    EXPECT_GT(sol.counters.major_iters, 0) << "certified the ingested point";
+    EXPECT_EQ(SolveStatus::kOptimal, sol.status);
+    EXPECT_NEAR(-1.0, sol.x(0), 1e-6) << "never kOptimal at x0 = 0";
+    EXPECT_NEAR(-6.4e-5, sol.f, 1e-10);
+    EXPECT_LE(sol.stationarity, 1e-6) << "the caller-unit re-measurement agrees with the status";
 }
 
 } // namespace

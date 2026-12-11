@@ -68,8 +68,9 @@ x_final n              then n lines
   `degeneracy_perturbation`, and walk-degen's two experimental switches the same way: `cr`
   `converged_refinement`, `src` `strict_row_certificate`. A dump written before they existed
   carries neither token and replays under neither, as it was solved. `tcr=R` (qp-terminal-cert) is
-  an OUTCOME token, not a switch: present only when the solve reached a would-be `kOptimal` exit
-  whose terminal certificate reading failed, `R` the first failed condition
+  an OUTCOME token, not a switch: present only when the solve's last would-be `kOptimal` exit read a
+  failed terminal certificate (since stage B such a solve ends `kNumericalError`, or returned to the
+  walk and ended otherwise), `R` the first failed condition
   (`detail::QpCertificateRefusal`: 1 row past the structural margin, 2 gray row, 3 bound, 4
   row-accuracy cap, 5 sign, 6 stationarity, 7 complementarity, 8 second order unverified). A dump
   whose solve held its reading, or reached no such exit, carries no `tcr` and is byte-identical to

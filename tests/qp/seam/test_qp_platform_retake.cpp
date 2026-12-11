@@ -120,7 +120,24 @@ TEST(QpPlatformRetake, TheCoupledScaledFixtureIsSolvedAtEveryScale) {
         const QpSolution w = QpEngine(o, 0, DensePolicy::kNever).solve(f.qp);
         Vec yw(5);
         yw << w.x, w.lambda_e;
-        EXPECT_EQ(static_cast<int>(w.status), static_cast<int>(QpStatus::kOptimal));
+        // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
+        // section 3.4): the walk's answer is the exact one (pinned below), but this H is not
+        // structurally convex and the inertia verdict on its face stays untrusted after the
+        // certificate's one re-read, so the answer cannot carry kOptimal. kInexact with reason
+        // second_order_unverified, multipliers kept (kNumericalError under stage B). On Accelerate
+        // (CI run 48686435402) the verdict was trusted and the same point certified kOptimal
+        // (reason none): the invariant on both backends is a certified kOptimal or a
+        // second-order kInexact; the MKL reading stays pinned.
+        if (w.status == QpStatus::kOptimal) {
+            EXPECT_TRUE(w.certificate.holds);
+        } else {
+            EXPECT_EQ(static_cast<int>(w.status), static_cast<int>(QpStatus::kInexact));
+            EXPECT_EQ(w.certificate.reason,
+                      hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+        }
+#ifndef __APPLE__
+        EXPECT_EQ(static_cast<int>(w.status), static_cast<int>(QpStatus::kInexact));
+#endif
         EXPECT_LE(worst_relerr(yw, f.ystar), 1e-14);
         EXPECT_EQ(k.matched_retakes, 0);
         EXPECT_EQ(w.counters.sparse_matched_retakes, 0);
@@ -289,7 +306,11 @@ TEST(QpPlatformRetake, YorknetRestorationQp26EscalatesToTheMatchedRetake) {
                     static_cast<long>(s.counters.sparse_matched_retakes),
                     static_cast<long>(s.counters.sparse_retake_refusals));
 #if HVEN_TEST_ROUTE_REFERENCE
-        ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+        // DECLARED RE-PIN, qp-cert-contract (design note section 3.4): the landing's point is
+        // first-order exact on a nonconvex face whose inertia stays untrusted after the one
+        // re-read: kInexact (second_order_unverified), not kOptimal.
+        ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact));
+        EXPECT_EQ(s.certificate.reason, hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
         EXPECT_EQ(s.counters.minor_iters, 23);
 #if HVEN_TEST_RELEASE_BUILD
         // Release (the build type, not NDEBUG): the measured route. MEASURED under Debug's rounding

@@ -128,7 +128,19 @@ void expect_exchanged_to_kkt(const char *file, const char *premise, QpWorkingSet
     // The premise, live: the refusal and the rank repair's miss both happened in this run.
     EXPECT_GE(s.counters.dep_known_dependent_refusals, 1);
     EXPECT_GE(s.counters.rank_repair_misses, 1);
-    ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+    // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
+    // section 3.4): the exchanged walk's point is first-order exact (the battery below) on a
+    // nonconvex face whose inertia verdict stays untrusted after the certificate's one re-read:
+    // kInexact with reason second_order_unverified (kNumericalError under stage B), never
+    // kOptimal. The face's own minimum curvature is still checked below.
+    // qp25's exchanged walk certifies; qp26's ends on the untrusted face.
+    if (std::string(file).find("qp26") != std::string::npos) {
+        ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInexact));
+        EXPECT_EQ(s.certificate.reason,
+                  hven::detail::QpCertificateRefusal::kSecondOrderUnverified);
+    } else {
+        ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+    }
     EXPECT_GE(s.counters.dep_refused_exchanges, 1);
     EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
     EXPECT_EQ(s.counters.dep_certificate_rejections, 0);

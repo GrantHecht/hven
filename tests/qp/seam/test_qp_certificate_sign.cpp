@@ -162,14 +162,20 @@ TEST(QpCertificateSign, NanMultiplierIsRefused) {
 }
 
 // The tolerance is the KKT-point test's own: opt_tol * scale, scale = 5 here.
+//
+// DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md section
+// 3.4): the property -- a presented sign inside the relative tolerance is certified, not refused --
+// holds. What moved is the EXPORTED z: a certified exit exports the bound multipliers the terminal
+// certificate re-priced at x (ruling 4 of stage B), which at x = (0, 0, 0.5) are the KKT
+// multipliers z = (5, -5), not the presented pair. The old pin held that presentation artifact.
 TEST(QpCertificateSign, WrongSignInsideTheRelativeToleranceIsCertified) {
     SignSeamGuard guard;
     for (const auto alg : kAlgebras) {
         SCOPED_TRACE(static_cast<int>(alg));
         const QpOptions o = sign_opts(alg);
         const double tol = o.optimality_tol * kScale;
-        expect_certified(present(sign_box_qp(), o, -0.5 * tol, -5.0), -0.5 * tol, -5.0);
-        expect_certified(present(sign_box_qp(), o, 5.0, tol), 5.0, tol);
+        expect_certified(present(sign_box_qp(), o, -0.5 * tol, -5.0), 5.0, -5.0);
+        expect_certified(present(sign_box_qp(), o, 5.0, tol), 5.0, -5.0);
         expect_refused(present(sign_box_qp(), o, -2.0 * tol, -5.0));
     }
 }

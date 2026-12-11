@@ -50,6 +50,7 @@
 #include <hven/detail/sqp/equality_basis_testing.h>
 #include <hven/detail/sqp/globalization/second_order_certificate.h>
 #include <hven/detail/sqp/ladder_testing.h>
+#include <hven/detail/sqp/qp_inexact_acceptance.h>
 #include <hven/detail/warmstart/crossover.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
 #include <hven/detail/warmstart/sqp_warm_state.h>
@@ -722,6 +723,7 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
         out.stationarity = nan;
         out.feasibility = nan;
         out.complementarity = nan;
+        out.dual_sign = nan;
         return out;
     }
 
@@ -758,6 +760,17 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
     for (Index j = 0; j < mi; ++j) {
         out.feasibility = std::max(out.feasibility, std::max(0.0, ev.ci(j)));
         out.complementarity = std::max(out.complementarity, std::abs(lambda_i(j) * ev.ci(j)));
+        // THE DUAL-SIGN READING (qp-cert-contract review, R3): a wrong-signed inequality price in
+        // the stationarity measure's own units -- the most it can move grad L, |lambda_j^-| x
+        // ||grad cI_j||inf, never read below the price itself.
+        if (lambda_i(j) < 0.0) {
+            double row_inf = 0.0;
+            for (Eigen::SparseMatrix<double, Eigen::RowMajor>::InnerIterator it(ev.Ji, j); it;
+                 ++it) {
+                row_inf = std::max(row_inf, std::abs(it.value()));
+            }
+            out.dual_sign = std::max(out.dual_sign, -lambda_i(j) * std::max(1.0, row_inf));
+        }
     }
     for (Index i = 0; i < n; ++i) {
         out.feasibility = std::max(out.feasibility, std::max(0.0, lo(i) - x(i)));
@@ -1202,17 +1215,34 @@ SqpKkt detail::evaluate_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, con
 
 SqpKkt SqpSolverImpl::measure_kkt(const AssemblyEvalSeam &seam, const NlpEval &ev, const Vec &x,
                                   const Vec &lambda_e, const Vec &lambda_i) const {
-    if (kkt_bound_tol_.size() == 0) {
-        return evaluate_kkt(seam, ev, x, lambda_e, lambda_i, opts_.common.feasibility_tol);
+    SqpKkt k =
+        kkt_bound_tol_.size() == 0
+            ? evaluate_kkt(seam, ev, x, lambda_e, lambda_i, opts_.common.feasibility_tol)
+            : detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(),
+                                        ev, x, lambda_e, lambda_i, kkt_bound_tol_);
+    // THE DUAL-SIGN CONJUNCT READS THE CALLER'S UNITS (qp-cert-contract scoped re-review). On a
+    // scaled solve the engine's J~ = R J D and lambda~ = obj lambda / r make |lambda~^-| ||J~_j||
+    // differ from the caller's |lambda^-| ||J_j|| by r, obj and the column factors (column
+    // scaling alone: ||J D|| for ||J||, so a price cancelling a shrunk column passes in engine
+    // units and fails in the caller's). The reading is re-taken through those factors; an
+    // unscaled solve's engine units are the caller's and are left alone.
+    if (k.finite && (seam.scaling().active || column_units_ != nullptr)) {
+        const detail::ProblemScaling &sc = seam.scaling();
+        detail::DualSignUnits u;
+        u.ji = &ev.Ji;
+        u.ineq_rows = sc.active ? &sc.ineq_rows : nullptr;
+        u.obj = sc.active ? sc.obj : 1.0;
+        u.cols = column_units_;
+        k.dual_sign = detail::caller_dual_sign(u, lambda_i, Vec(), {});
     }
-    return detail::evaluate_kkt_over(seam.n(), seam.me(), seam.mi(), seam.lower(), seam.upper(), ev,
-                                     x, lambda_e, lambda_i, kkt_bound_tol_);
+    return k;
 }
 
 bool detail::qp_failure_is_retryable(const QpProblem &qp, const QpSolution &qs, double bound_tol) {
     switch (qs.status) {
     case QpStatus::kNumericalError:
     case QpStatus::kIterationLimit:
+    case QpStatus::kInexact: // resolved before any consumer reads it; a failure if not
         break;
     case QpStatus::kOptimal:
     case QpStatus::kInfeasible:
@@ -1312,6 +1342,7 @@ bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, doubl
     // Each comparison in the negation-safe form: a NaN reading fails it.
     return kkt.finite && kkt.stationarity <= t.acceptable_stationarity_tol &&
            kkt.complementarity <= t.acceptable_complementarity_tol &&
+           dual_sign_within(kkt, t.acceptable_stationarity_tol) &&
            feasibility_e <= t.acceptable_equality_tol &&
            feasibility_i <= t.acceptable_inequality_tol;
 }
@@ -1489,6 +1520,8 @@ void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution
     total.dense_factorizations += refined.counters.dense_factorizations;
     total.dense_singular_refactors += refined.counters.dense_singular_refactors;
     total.dense_shifted_solve_refusals += refined.counters.dense_shifted_solve_refusals;
+    // The face's certificate reading (qp-cert-contract), which no answer carries on this path.
+    detail::accumulate_terminal_cert_counters(total.terminal_cert, refined.counters);
     total.ssn.ssn_refine_factorizations += refined.counters.factorizations;
     ++total.ssn.ssn_refine_refused;
     ssn_budget_charge += refined.counters.factorizations;
@@ -1511,6 +1544,25 @@ void detail::accumulate_witness_counters(StationarityWitnessCounters &total,
 #define HVEN_WITNESS_SUM(f, absent) total.f += one.f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_SUM)
 #undef HVEN_WITNESS_SUM
+}
+
+void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total, const QpCounters &one) {
+#define HVEN_TERMINAL_CERT_SUM(f, absent) total.f += one.f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
+#undef HVEN_TERMINAL_CERT_SUM
+}
+
+void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total,
+                                               const TerminalCertCounters &one) {
+#define HVEN_TERMINAL_CERT_SUM(f, absent) total.f += one.f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
+#undef HVEN_TERMINAL_CERT_SUM
+}
+
+void detail::fold_terminal_cert_counters(QpCounters &dst, const QpCounters &one) {
+#define HVEN_TERMINAL_CERT_SUM(f, absent) dst.f += one.f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
+#undef HVEN_TERMINAL_CERT_SUM
 }
 
 void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one) {
@@ -1902,13 +1954,26 @@ double elastic_rung_row_residual_l1(const ElasticQp &elastic, const Vec &x_aug) 
 
 } // namespace
 
-ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem &qp,
-                                               const ElasticSeedSource &seed, double window,
-                                               const SqpOptions &opts, SqpCounters &out,
-                                               std::optional<double> rho_0_override,
-                                               TraceSink *sink, IpqpEngine *tier,
-                                               detail::QnLiftBridge *qn, double row_accuracy_cap,
-                                               Index row_accuracy_eq_rows) {
+namespace {
+// The acceptance bounds of a subproblem solved inside the two free ladder functions: the
+// driver's, with the caller's dual-sign units on a scaled solve (null on an unscaled one).
+detail::QpInexactBounds scaled_solve_bounds(const SqpOptions &opts,
+                                            const detail::DualSignUnits *units) {
+    detail::QpInexactBounds b =
+        detail::qp_inexact_bounds(opts.qp, opts.common.feasibility_tol, opts.common.optimality_tol);
+    if (units != nullptr) {
+        b.caller_units = true;
+        b.units = *units;
+    }
+    return b;
+}
+} // namespace
+
+ElasticLadderReport detail::run_elastic_ladder(
+    QpEngine &engine, const QpProblem &qp, const ElasticSeedSource &seed, double window,
+    const SqpOptions &opts, SqpCounters &out, std::optional<double> rho_0_override, TraceSink *sink,
+    IpqpEngine *tier, detail::QnLiftBridge *qn, double row_accuracy_cap, Index row_accuracy_eq_rows,
+    const detail::DualSignUnits *dual_sign_units) {
     // VALIDATED AT THE BOUNDARY (CLAUDE.md section 4): a negative or NaN window crosses the
     // elastic box silently -- `build_elastic_subproblem` clamps lo/up against it with no check.
     if (!(window >= 0.0)) {
@@ -1988,6 +2053,10 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         qs_e = tier != nullptr ? solve_elastic_rung_on_tier(*tier, elastic, opts, has_prev_rung, qn)
                : qn != nullptr ? qn->solve(engine, elastic.qp, seed_elastic, elastic_overrides)
                                : engine.solve(elastic.qp, seed_elastic, elastic_overrides);
+        // qp-cert-contract: a rung's inexact answer is decided by the driver's one rule; refused,
+        // it ends the ladder as a non-optimal rung does.
+        detail::resolve_qp_inexact(qs_e, scaled_solve_bounds(opts, dual_sign_units),
+                                   detail::QpInexactSite::kElastic, out);
         out.qp_minor_iters += qs_e.counters.minor_iters;
         out.factorizations += qs_e.counters.factorizations;
         ladder_minor_total += qs_e.counters.minor_iters;
@@ -2001,6 +2070,7 @@ ElasticLadderReport detail::run_elastic_ladder(QpEngine &engine, const QpProblem
         out.certificate_gate_refusals += qs_e.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(out.qpd, qs_e.counters);
         detail::accumulate_witness_counters(out.witness, qs_e.counters.witness);
+        detail::accumulate_terminal_cert_counters(out.terminal_cert, qs_e.counters);
         out.optimal_row_gray_exits += qs_e.counters.optimal_row_gray_exits;
         out.sparse_scaled_retakes += qs_e.counters.sparse_scaled_retakes;
         out.sparse_matched_retakes += qs_e.counters.sparse_matched_retakes;
@@ -2196,7 +2266,8 @@ QpSolution detail::certified_feasibility_fallback(
     const IpqpInfeasibilityEvidence &evidence, const QpSolveOverrides &overrides,
     const SqpOptions &opts, double window, SqpCounters &out, SqpMajorRow &row,
     std::optional<ElasticLadderReport> &fallback_report, SqpFallbackVerdictTraceEvent &verdict,
-    TraceSink *sink, IpqpEngine *tier, detail::QnLiftBridge *qn) {
+    TraceSink *sink, IpqpEngine *tier, detail::QnLiftBridge *qn,
+    const detail::DualSignUnits *dual_sign_units) {
     // VALIDATED AT THE BOUNDARY, on the same terms as the ladder's own (CLAUDE.md section 4).
     // P6's "no evidence CONTENT throws" is untouched: this is the window, not the block.
     if (!(window >= 0.0)) {
@@ -2222,6 +2293,8 @@ QpSolution detail::certified_feasibility_fallback(
         }
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
+                                   detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
                           QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
         return cold;
@@ -2235,9 +2308,9 @@ QpSolution detail::certified_feasibility_fallback(
     // the counter is named for activations, so the first attempt is charged here and the retry
     // below charges its own -- `elastic_activations == walk-route + elastic_from_ipqp_escape`.
     ++out.elastic_from_ipqp_escape;
-    ElasticLadderReport report =
-        run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink,
-                           tier, qn, overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows);
+    ElasticLadderReport report = run_elastic_ladder(
+        engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink, tier, qn,
+        overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows, dual_sign_units);
     // THE ENTRY'S CLAMP, kept across the retry below: an OVERRIDE placement reads UNCLAMPED, and
     // a clamp the engine then declined is the most interesting row this telemetry has.
     const bool entry_ceiling_hit = report.rho0_ceiling_hit;
@@ -2256,7 +2329,7 @@ QpSolution detail::certified_feasibility_fallback(
         const Index first_fact = report.total_factorizations;
         report = run_elastic_ladder(engine, qp, elastic_seed_source, window, opts, out,
                                     kElasticRhoInit, sink, tier, qn, overrides.row_accuracy_cap,
-                                    overrides.row_accuracy_eq_rows);
+                                    overrides.row_accuracy_eq_rows, dual_sign_units);
         report.total_minor_iters += first_minor;
         report.total_factorizations += first_fact;
     }
@@ -2279,6 +2352,8 @@ QpSolution detail::certified_feasibility_fallback(
         }
         QpSolution cold =
             qn != nullptr ? qn->solve(engine, qp, overrides) : engine.solve(qp, overrides);
+        detail::resolve_qp_inexact(cold, scaled_solve_bounds(opts, dual_sign_units),
+                                   detail::QpInexactSite::kMain, out);
         emit_qp_mode_line(sink, QpTraceMode::kWalk, trace_outcome_of(cold.status),
                           QpTraceModeSite::kFallbackRungB, cold.counters.minor_iters);
         return cold;
@@ -6039,11 +6114,13 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     if (sres.certification_deferred) {
         if (ssn_exit_is_a_usable_step(sres, sopts.fb_tol)) {
             const QpSolution r5_face = ssn_result_to_qp_solution(sres);
+            // qp-cert-contract: an inexact face answer is taken iff the driver's rule accepts it.
             // trace: qp.mode silent -- the tier-3 face EQP on a face the SSN
             // already produced, not a kernel the dispatch chooses between.
-            r5_took = qn != nullptr
-                          ? qn->refine_on_face(*engine_, qp, r5_face, ssn_overrides, r5_refined)
-                          : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined);
+            r5_took = detail::face_refinement_taken(
+                qn != nullptr ? qn->refine_on_face(*engine_, qp, r5_face, ssn_overrides, r5_refined)
+                              : engine_->refine_on_face(qp, r5_face, ssn_overrides, r5_refined),
+                r5_refined, inexact_bounds(), out.counters);
             r5_have = true;
             if (r5_took) {
                 // GOULD'S LEMMA, SPENT. The face EQP's own KKT
@@ -6144,8 +6221,10 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         } else {
             // trace: qp.mode silent -- the tier-3 face EQP on the certifying
             // SSN exit's face; excluded by kind (QpModeTraceEvent).
-            took = qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                                 : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+            took = detail::face_refinement_taken(
+                qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
+                              : engine_->refine_on_face(qp, qs, ssn_overrides, refined),
+                refined, inexact_bounds(), out.counters);
         }
         const Index refine_facts = refined.counters.factorizations;
         const Index refine_steps = refined.counters.eqp_refine_steps;
@@ -6165,6 +6244,10 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         const Index refine_dense = refined.counters.dense_factorizations;
         const Index refine_refactors = refined.counters.dense_singular_refactors;
         const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+        // The face's certificate reading (qp-cert-contract), carried across the swap below like
+        // the E4 group: it travels with whichever answer this subproblem keeps.
+        QpCounters refine_cert;
+        detail::fold_terminal_cert_counters(refine_cert, refined.counters);
         if (took) {
             // TASK-6 INSTRUMENT (re-review NF-1), and it is counted
             // HERE, before the move, because `refined` is the only
@@ -6205,6 +6288,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         qs.counters.dense_factorizations += refine_dense;
         qs.counters.dense_singular_refactors += refine_refactors;
         qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+        detail::fold_terminal_cert_counters(qs.counters, refine_cert);
         ssn_budget_charge += refine_facts;
     } else {
         // THE HAND-OFF. Every escape, and the driver's own
@@ -6496,9 +6580,10 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         QpSolution refined;
         // trace: qp.mode silent -- the tier-3 face EQP on the IPQP tier's own
         // face; excluded by kind, and it reports no minor count for `iters`.
-        const bool took = qn != nullptr
-                              ? qn->refine_on_face(*engine_, qp, face, ipqp_overrides, refined)
-                              : engine_->refine_on_face(qp, face, ipqp_overrides, refined);
+        const bool took = detail::face_refinement_taken(
+            qn != nullptr ? qn->refine_on_face(*engine_, qp, face, ipqp_overrides, refined)
+                          : engine_->refine_on_face(qp, face, ipqp_overrides, refined),
+            refined, inexact_bounds(), out.counters);
         const Index refine_facts = refined.counters.factorizations;
         const Index refine_steps = refined.counters.eqp_refine_steps;
         // The same read, for the E4 group this call can also have spent
@@ -6517,6 +6602,10 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         const Index refine_dense = refined.counters.dense_factorizations;
         const Index refine_refactors = refined.counters.dense_singular_refactors;
         const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+        // The face's certificate reading (qp-cert-contract), carried across the swap below like
+        // the E4 group: it travels with whichever answer this subproblem keeps.
+        QpCounters refine_cert;
+        detail::fold_terminal_cert_counters(refine_cert, refined.counters);
         if (took) {
             ++out.counters.ipqp.ipqp_refine_accepted;
             ipqp_chain_owns_the_step = true;
@@ -6540,6 +6629,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             qs.counters.dense_factorizations += refine_dense;
             qs.counters.dense_singular_refactors += refine_refactors;
             qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+            detail::fold_terminal_cert_counters(qs.counters, refine_cert);
             ipqp_budget_charge += refine_facts;
             emit_ipqp_route_and_mode(IpqpTraceRouteTarget::kRefine, QpTraceOutcome::kOptimal);
         } else {
@@ -6563,6 +6653,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             out.counters.dense_factorizations += refine_dense;
             out.counters.dense_singular_refactors += refine_refactors;
             out.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+            detail::accumulate_terminal_cert_counters(out.counters.terminal_cert, refine_cert);
             ipqp_budget_charge += refine_facts;
             charge_ipqp_subproblem_cost(out.counters, ires);
             route_to_warm_grade();
@@ -6591,7 +6682,8 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         qs = certified_feasibility_fallback(
             *engine_, qp, ev, have_seed ? &seed : nullptr, ires.infeasibility_evidence, overrides,
             opts_, std::min(delta, opts_.qp.trust_region_radius), out.counters, mj.row,
-            fallback_report, fallback_verdict, ipqp_trace_, elastic_rung_tier(), qn);
+            fallback_report, fallback_verdict, ipqp_trace_, elastic_rung_tier(), qn,
+            dual_sign_units());
         mj.fallback_main_status = ires.status;
         emit_trace_fallback_verdict(fallback_verdict);
         // --- 5b. THE DISPROVED ENTRY'S RECOVERABLE STATE (M7 W0 T4) ---
@@ -6670,6 +6762,10 @@ void SqpSolverImpl::solve_with_walk(SolveState &st, MajorState &mj,
          : have_seed   ? eng.solve(qp, seed, overrides)
          : use_crash   ? eng.solve(qp, crash_seed, overrides)
                        : eng.solve(qp, overrides);
+    // qp-cert-contract: an inexact answer is decided HERE, before any consumer reads the status
+    // (qp_inexact_acceptance.h): accepted, it is the major's ordinary step; refused, it is the
+    // failed subproblem it was before the contract.
+    detail::resolve_qp_inexact(qs, inexact_bounds(), detail::QpInexactSite::kMain, st.out.counters);
     // THE WALK'S OWN LINE, at the invocation and not at the `kWalk`
     // dispatch arm: this is where the kernel has actually run, so the
     // status and the minor count are the ones it produced.
@@ -7314,8 +7410,11 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.eqp_row_drift_refusals += phase.counters.eqp_row_drift_refusals;
         st.out.counters.converged_refinement_arms += phase.counters.converged_refinement_arms;
         st.out.counters.certificate_gate_refusals += phase.counters.certificate_gate_refusals;
+        detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
         detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
         detail::accumulate_witness_counters(st.out.counters.witness, phase.counters.witness);
+        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert,
+                                                  phase.counters.terminal_cert);
         st.out.counters.optimal_row_gray_exits += phase.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += phase.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += phase.counters.sparse_matched_retakes;
@@ -9442,9 +9541,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // both met at a point that is
     // not a KKT point. The tolerance is kkt_tol, absolute, as for stationarity.
     const detail::FeasibilityGates feasibility_gates = mj.feasibility_gates();
+    //
+    // THE FOURTH CONJUNCT, DUAL FEASIBILITY (qp-cert-contract review, R3; always on). Bound prices
+    // are model-implied and their sign is already inside `stationarity`; an INEQUALITY price enters
+    // grad L unsigned, so a wrong-signed lambda_i can cancel the objective gradient at an active
+    // row and pass the three conjuncts above at a point that is not a KKT point. It is read in the
+    // stationarity measure's units (SqpKkt::dual_sign) against the same optimality_tol.
     mj.converged = mj.kkt.stationarity <= opts_.common.optimality_tol &&
                    feasibility_gates.engine_within(opts_.common.feasibility_tol) &&
-                   mj.kkt.complementarity <= opts_.common.optimality_tol;
+                   mj.kkt.complementarity <= opts_.common.optimality_tol &&
+                   detail::dual_sign_within(mj.kkt, opts_.common.optimality_tol);
     // THE CALLER-UNIT FEASIBILITY GUARD (M7 W2 SCL). On a scaled solve the test
     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
     // at |c_j| <= feas_tol / s_j, and a box violation is read in units of d_j. A
@@ -9515,6 +9621,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (k.stationarity <= opts_.common.optimality_tol &&
                     k.feasibility <= opts_.common.feasibility_tol &&
                     k.complementarity <= opts_.common.optimality_tol &&
+                    detail::dual_sign_within(k, opts_.common.optimality_tol) &&
                     guard(k, polished->first, polished->second, opts_.common.optimality_tol)
                         .accepted) {
                     st.lambda_e = polished->first;
@@ -9985,6 +10092,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     st.out.counters.certificate_gate_refusals += mj.qs.counters.certificate_gate_refusals;
     detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs.counters);
     detail::accumulate_witness_counters(st.out.counters.witness, mj.qs.counters.witness);
+    detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert, mj.qs.counters);
     st.out.counters.optimal_row_gray_exits += mj.qs.counters.optimal_row_gray_exits;
     st.out.counters.sparse_scaled_retakes += mj.qs.counters.sparse_scaled_retakes;
     st.out.counters.sparse_matched_retakes += mj.qs.counters.sparse_matched_retakes;
@@ -10074,6 +10182,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         QpSolution retried = st.qn_bridge
                                  ? st.qn_bridge->solve(retry_engine, st.qp, retry_seed, overrides)
                                  : retry_engine.solve(st.qp, retry_seed, overrides);
+        // qp-cert-contract: the retry is the major's subproblem too.
+        detail::resolve_qp_inexact(retried, inexact_bounds(), detail::QpInexactSite::kMain,
+                                   st.out.counters);
         // THE RETRY ANNOUNCES ITSELF, like every other kernel invocation in
         // this driver (M6 W4 T5's contract, held in place by the source scan in
         // tests/sqp/test_qp_mode_sites.cpp). Its own site, on `kSocResolve`'s
@@ -10104,6 +10215,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.certificate_gate_refusals += retried.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, retried.counters);
         detail::accumulate_witness_counters(st.out.counters.witness, retried.counters.witness);
+        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert, retried.counters);
         st.out.counters.optimal_row_gray_exits += retried.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += retried.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += retried.counters.sparse_matched_retakes;
@@ -10382,6 +10494,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             ++st.out.counters.qp_maxiter_exits;
             return "iteration_limit";
         case QpStatus::kNumericalError:
+        case QpStatus::kInexact: // resolved at the solve site; a failure if not
             ++st.out.counters.qp_numerical_exits;
             return "numerical_error";
         case QpStatus::kOptimal:
@@ -10433,7 +10546,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                      st.out.counters, std::nullopt, ipqp_trace_,
                                      elastic_rung_tier(), st.qn_bridge ? &*st.qn_bridge : nullptr,
                                      rung_accuracy.row_accuracy_cap,
-                                     rung_accuracy.row_accuracy_eq_rows);
+                                     rung_accuracy.row_accuracy_eq_rows, dual_sign_units());
         if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
             return abandon_stopped_qp(true);
         }
@@ -10930,10 +11043,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // penalty was high enough -- a finite-penalty elastic step trades objective against
     // violation -- so the trigger reads, from the ladder itself, that the weight is exhausted
     // (ElasticLadderReport::weight_exhausted: the cap kElasticRhoMax reached with the last
-    // increase leaving the bound flat within kElasticWeightGainRel). That is evidence for "this step is
-    // the minimizer", not a proof: the l1 penalty is exact only beyond a threshold the ladder
-    // does not compute, and a step pinned by the radius against a steep objective is flat in the
-    // weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no separate
+    // increase leaving the bound flat within kElasticWeightGainRel). That is evidence for "this
+    // step is the minimizer", not a proof: the l1 penalty is exact only beyond a threshold the
+    // ladder does not compute, and a step pinned by the radius against a steep objective is flat in
+    // the weight too (min 2e8 p s.t. p = 1e8, |p| <= 1e6 picks p = -1e6 at every rung); no separate
     // feasibility solve is made (it would cost a QP per refusal). BECAUSE it is only evidence,
     // the trigger is an accelerator that may never produce an outcome the shrink route would
     // not: it fires only where the restoration ENTRY RULE would admit the request right now
@@ -11019,6 +11132,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                             ? st.qn_bridge->solve(*engine_, soc_qp, seed_soc, soc_overrides)
                             : engine_->solve(soc_qp, seed_soc, soc_overrides);
         }
+        // qp-cert-contract: an accepted inexact correction is an ordinary one.
+        detail::resolve_qp_inexact(mj.qs_soc, inexact_bounds(), detail::QpInexactSite::kSoc,
+                                   st.out.counters);
         release_step_limit_pins(mj.qs_soc, st.step_limit_sides);
         // ONE LINE FOR THE CORRECTION'S OWN WALK (M6 W4 T5), at `site`
         // `soc_resolve`: it runs INSIDE a major whose dispatch line is
@@ -11047,6 +11163,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.certificate_gate_refusals += mj.qs_soc.counters.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs_soc.counters);
         detail::accumulate_witness_counters(st.out.counters.witness, mj.qs_soc.counters.witness);
+        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert,
+                                                  mj.qs_soc.counters);
         st.out.counters.optimal_row_gray_exits += mj.qs_soc.counters.optimal_row_gray_exits;
         st.out.counters.sparse_scaled_retakes += mj.qs_soc.counters.sparse_scaled_retakes;
         st.out.counters.sparse_matched_retakes += mj.qs_soc.counters.sparse_matched_retakes;
@@ -11341,6 +11459,16 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
     // for the length of this solve; `SolveState` says what is in it and what is
     // deliberately not.
     SolveState st(opts_.advanced.ipqp);
+    // The dual-sign units' sources for this solve (dual_sign_units()), cleared on every exit.
+    dual_sign_seam_ = &seam;
+    dual_sign_ev_ = &st.ev;
+    struct DualSignSourcesReset {
+        SqpSolverImpl &self;
+        ~DualSignSourcesReset() {
+            self.dual_sign_seam_ = nullptr;
+            self.dual_sign_ev_ = nullptr;
+        }
+    } dual_sign_sources_reset{*this};
     st.best_armed =
         opts_.common.return_best != ReturnBest::kNever ||
         (!is_restoration_sub_driver_ && (iteration_callback_ || budget.stop.stop_possible()));
@@ -11836,6 +11964,7 @@ SolveStatus SqpSolverImpl::map_status(QpStatus qp_status) {
     case QpStatus::kOptimal:
     case QpStatus::kIterationLimit:
     case QpStatus::kNumericalError:
+    case QpStatus::kInexact:
         break;
     }
     return SolveStatus::kNumericalError;
@@ -12130,8 +12259,10 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     QpSolution refined;
     // trace: qp.mode silent -- the tier-3 face EQP on the warm grade's face; excluded
     // by kind (QpModeTraceEvent), on the same terms as the kSsn arm's own.
-    const bool took = qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
-                                    : engine_->refine_on_face(qp, qs, ssn_overrides, refined);
+    const bool took = detail::face_refinement_taken(
+        qn != nullptr ? qn->refine_on_face(*engine_, qp, qs, ssn_overrides, refined)
+                      : engine_->refine_on_face(qp, qs, ssn_overrides, refined),
+        refined, inexact_bounds(), counters);
     const Index refine_facts = refined.counters.factorizations;
     const Index refine_steps = refined.counters.eqp_refine_steps;
     // The same read, for the E4 group this call can also have spent
@@ -12150,6 +12281,10 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     const Index refine_dense = refined.counters.dense_factorizations;
     const Index refine_refactors = refined.counters.dense_singular_refactors;
     const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+    // The face's certificate reading (qp-cert-contract), carried across the swap below like
+    // the E4 group: it travels with whichever answer this subproblem keeps.
+    QpCounters refine_cert;
+    detail::fold_terminal_cert_counters(refine_cert, refined.counters);
     if (took) {
         for (Index j = 0; j < refined.lambda_i.size(); ++j) {
             if (refined.lambda_i(j) < 0.0) {
@@ -12178,6 +12313,7 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     qs.counters.dense_factorizations += refine_dense;
     qs.counters.dense_singular_refactors += refine_refactors;
     qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
+    detail::fold_terminal_cert_counters(qs.counters, refine_cert);
     ssn_budget_charge += refine_facts;
     return false;
 }

@@ -79,11 +79,11 @@ void drive_all(TraceSink &sink) {
     sink.on_ipm_phase_exit(IpmPhaseExitTraceEvent{report, iterate});
 }
 
-const char *const kEvents[] = {"ipqp_iter",   "ipqp_reg",     "ipqp_restart",    "ipqp_route",
-                               "ipqp_certify", "ipqp_escape",  "qp_mode",         "fallback_verdict",
-                               "solve_begin",  "iter",         "message",         "solve_end",
-                               "solve_abort",  "ipm_phase_begin", "ipm_phase_end", "ipm_kkt_analysis",
-                               "ipm_phase_exit"};
+const char *const kEvents[] = {
+    "ipqp_iter",        "ipqp_reg",      "ipqp_restart",     "ipqp_route",      "ipqp_certify",
+    "ipqp_escape",      "qp_mode",       "fallback_verdict", "solve_begin",     "iter",
+    "message",          "solve_end",     "solve_abort",      "ipm_phase_begin", "ipm_phase_end",
+    "ipm_kkt_analysis", "ipm_phase_exit"};
 
 TEST(FanOutTraceSink, ForwardsEveryEventKindToBothSinksFirstThenSecond) {
     std::vector<std::string> log;
@@ -177,7 +177,8 @@ TEST(ConsoleLadderWords, EveryEntryHasItsOwnPhrase) {
         {ElasticEntry::kIpqpFallback, "entered: IPQP fallback;"},
     };
     for (const auto &[entry, phrase] : entries) {
-        const std::string line = render(ladder_event(entry, QpStatus::kOptimal, QpStatus::kOptimal));
+        const std::string line =
+            render(ladder_event(entry, QpStatus::kOptimal, QpStatus::kOptimal));
         EXPECT_NE(line.find(phrase), std::string::npos) << line;
         EXPECT_NE(line.find("elastic ladder exhausted after 4 rungs"), std::string::npos) << line;
         EXPECT_NE(line.find("closed yes, reduced yes, promises_f yes; slack_l1 2.5e-03"),
@@ -189,10 +190,9 @@ TEST(ConsoleLadderWords, EveryEntryHasItsOwnPhrase) {
 
 TEST(ConsoleLadderWords, EveryQpStatusHasItsOwnPhraseInBothSlots) {
     const std::vector<std::pair<QpStatus, const char *>> statuses = {
-        {QpStatus::kOptimal, "optimal"},
-        {QpStatus::kIterationLimit, "iteration limit"},
-        {QpStatus::kInfeasible, "infeasible"},
-        {QpStatus::kNumericalError, "numerical failure"},
+        {QpStatus::kOptimal, "optimal"},       {QpStatus::kIterationLimit, "iteration limit"},
+        {QpStatus::kInfeasible, "infeasible"}, {QpStatus::kNumericalError, "numerical failure"},
+        {QpStatus::kInexact, "inexact"},
     };
     for (const auto &[status, word] : statuses) {
         const std::string line =
@@ -206,9 +206,8 @@ TEST(ConsoleLadderWords, EveryQpStatusHasItsOwnPhraseInBothSlots) {
 }
 
 TEST(ConsoleLadderWords, AnEnumeratorOutsideTheSetRendersAsUnknownNotACrash) {
-    const std::string line = render(ladder_event(static_cast<ElasticEntry>(77),
-                                                 static_cast<QpStatus>(77),
-                                                 static_cast<QpStatus>(78)));
+    const std::string line = render(ladder_event(
+        static_cast<ElasticEntry>(77), static_cast<QpStatus>(77), static_cast<QpStatus>(78)));
     EXPECT_NE(line.find("entered: unknown;"), std::string::npos) << line;
     EXPECT_NE(line.find("main QP: unknown;"), std::string::npos) << line;
     EXPECT_NE(line.find("last rung: unknown at rho"), std::string::npos) << line;

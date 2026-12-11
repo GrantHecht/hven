@@ -1140,8 +1140,11 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // working inequality row two-sided (slack counted as a violation); the one-sided read restores
     // the earlier config split.
 #if defined(NDEBUG) && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_EQ(28, problem("HS10").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(42, problem("HS10").cell[kArmWarm][kOn][kOn].majors);
+    // qp-cert-contract (declared mover; docs/notes/2026-12-qp-certificate-driver-contract.md section
+    // 3.4): the terminal certificate's face re-solve repairs priced slack rows on main QPs (a
+    // complementarity failure made correct), and this arm needs two majors fewer: 28 / 42 -> 26 / 40.
+    EXPECT_EQ(26, problem("HS10").cell[kArmWarm][kOn][kOn].full_step_majors);
+    EXPECT_EQ(40, problem("HS10").cell[kArmWarm][kOn][kOn].majors);
 #else
     EXPECT_EQ(26, problem("HS10").cell[kArmWarm][kOn][kOn].full_step_majors);
     EXPECT_EQ(40, problem("HS10").cell[kArmWarm][kOn][kOn].majors);
@@ -1174,8 +1177,9 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // ends with the same kNumericalError eleven majors sooner, every objective unchanged. The
     // off-reference and Debug columns move by the same restoration (40 -> 29, 39 -> 28).
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_EQ(22, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
-    EXPECT_EQ(29, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
+    // qp-cert-contract (declared mover, the same repair): 22 / 29 -> 21 / 28.
+    EXPECT_EQ(21, problem("HS15").cell[kArmWarm][kOn][kOn].full_step_majors);
+    EXPECT_EQ(28, problem("HS15").cell[kArmWarm][kOn][kOn].majors);
 #elif defined(NDEBUG) && defined(__linux__) && !defined(USE_ACCELERATE_SPARSE)
     {
         const auto &hs15 = problem("HS15").cell[kArmWarm][kOn][kOn];
@@ -1462,8 +1466,9 @@ void check_soc_costs_what_it_costs() {
     // the restoration of the failing chain at p = 1); Debug 3346 -> 3392.
     // resto-mono G2 (declared mover): that restoration was requested at a feasible iterate and is
     // gone; Release 3406 -> 3355, the total before RF-1; Debug 3392 -> 3341.
+    // qp-cert-contract (declared mover, the repairs above): Release 3355 -> 3343.
 #ifdef NDEBUG
-    EXPECT_EQ(3355, total_minors) << corpus_table();
+    EXPECT_EQ(3343, total_minors) << corpus_table();
 #else
     EXPECT_EQ(3341, total_minors) << corpus_table();
 #endif
@@ -1673,7 +1678,8 @@ TEST(HsSweepCorpus, Hs15WarmKdOffWithTheFailedSubproblemStep) {
     // differs is replaced by this reading. A real cost of the rule, recorded in
     // docs/notes/2026-12-restoration-invariant.md.
 #if defined(NDEBUG) && HVEN_TEST_ROUTE_REFERENCE && !defined(USE_ACCELERATE_SPARSE)
-    EXPECT_EQ(off.majors, 29);
+    // qp-cert-contract (declared mover): one major fewer, 29 -> 28, at the same stop.
+    EXPECT_EQ(off.majors, 28);
 #elif defined(NDEBUG) && defined(__linux__) && !defined(USE_ACCELERATE_SPARSE)
     EXPECT_TRUE(off.majors == 29 || off.majors == 28) << off.majors;
 #else

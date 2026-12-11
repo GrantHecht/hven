@@ -23,8 +23,16 @@
     X(dual_regularization, r_ge(0.0),                                                              \
       "Dual regularization magnitude on the (2,2) block, so an over-determined working set "       \
       "stays solvable. 0 is a real setting.")                                                      \
-    X(feasibility_tol, r_gt(0.0), "The QP's own feasibility tolerance.")                           \
-    X(optimality_tol, r_gt(0.0), "The QP's own optimality tolerance.")                             \
+    X(feasibility_tol, r_gt(0.0),                                                                  \
+      "The QP's own feasibility tolerance. Its terminal certificate reads rows at 10x and "         \
+      "complementarity at 100x it; at the defaults each is at most a tenth of the SQP tolerance "   \
+      "it serves. Loosening it weakens the QP's certificates (and the SQP's acceptance bound "     \
+      "for an inexact answer, max(certificate tolerance, 0.1 x the SQP tolerance)); the NLP's "     \
+      "claims stay guarded by the NLP test, its dual-sign conjunct included. Not validated "       \
+      "against the SQP tolerances and not derived from them.")                                     \
+    X(optimality_tol, r_gt(0.0),                                                                   \
+      "The QP's own optimality tolerance. The certificate reads stationarity and multiplier "      \
+      "signs at 10x it; the same note as `qp.feasibility_tol` applies.")                           \
     X(max_iterations, r_ge(1.0),                                                                   \
       "Minor-iteration cap for one QP solve. Unset derives the cap from the subproblem's size; "   \
       "an engaged value is an absolute cap.")                                                      \

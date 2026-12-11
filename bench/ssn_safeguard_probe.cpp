@@ -193,6 +193,8 @@ const char *status_name(QpStatus s) {
         return "kInfeasible";
     case QpStatus::kNumericalError:
         return "kNumericalError";
+    case QpStatus::kInexact:
+        return "kInexact";
     }
     return "?";
 }

@@ -12,6 +12,7 @@
  * reading without the walk's headers.
  */
 
+#include <cstdint>
 #include <limits>
 
 #include <hven/core/types.h>
@@ -47,6 +48,15 @@ struct TerminalCertificate {
     bool read = false;  ///< a reading was taken (a would-be kOptimal exit was reached)
     bool holds = false; ///< every condition held (reason == kNone)
     QpCertificateRefusal reason = QpCertificateRefusal::kNone;
+    /// EVERY condition that failed, not only the first (qp-cert-contract review, R1): bit
+    /// `1u << static_cast<int>(r)` set iff condition r failed (a failing row sets kRowStructural
+    /// or kRowGray, whichever it is). `reason` is the lowest-order set bit in reading order; a
+    /// consumer that must refuse on a condition whatever came first reads `fails(r)`.
+    std::uint32_t failed = 0;
+    /// True iff condition @p r failed on this reading (see `failed`).
+    constexpr bool fails(QpCertificateRefusal r) const noexcept {
+        return (failed & (1u << static_cast<unsigned>(r))) != 0;
+    }
     /// P: worst row violation beyond its rounding floor over its row scale
     /// max(1, |b_j|, ||a_j||_1 ||x||inf) (equality two-sided, inequality one-sided), every row.
     double row = 0.0;
@@ -64,6 +74,12 @@ struct TerminalCertificate {
     /// D: the worst wrong-signed multiplier (lambda_i < 0; z against the side x sits on; a fixed
     /// column unsigned) over the same data scale.
     double sign = 0.0;
+    /// qp-cert-contract review, R2': the wrong-signed multipliers in the NLP's ABSOLUTE
+    /// stationarity units, the reading SqpKkt::dual_sign takes at termination: max over rows of
+    /// |lambda_j^-| max(1, ||a_j||inf) and over non-fixed columns of the re-priced |z_i^-| against
+    /// the side x sits on. Not a certificate condition; the SQP's acceptance rule refuses an
+    /// inexact answer whose reading exceeds its optimality_tol (detail::qp_inexact_verdict).
+    double dual_sign = 0.0;
     /// C: sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i over max(1, |f(x)|).
     double complementarity = 0.0;
     bool nonconvex = false;      ///< H neither structurally convex nor declared convex
@@ -73,6 +89,26 @@ struct TerminalCertificate {
     Index weakly_active = 0;
     /// Active columns whose bound multiplier the re-price moved past the column's rounding floor.
     Index repriced = 0;
+    /// The data scale max(1, ||g||inf, ||Hx||inf) that S and D are read over (and the negligible
+    /// multiplier threshold tau_D x data_scale of the free-on-bound re-price).
+    double data_scale = 1.0;
+    /// x'Hx at the point read (qp-cert-contract): the curvature of the QP along its own answer,
+    /// which for a step subproblem is the step. Read on every reading (one dot product: Hx is
+    /// already formed for S); the SQP driver's acceptance of an inexact answer whose second order
+    /// is unverified requires it >= 0 (detail::qp_inexact_verdict). NaN reads NaN.
+    double curvature = 0.0;
+    /// Stage B's face re-solve at this exit, when one was taken (QpEngine::
+    /// enforce_terminal_certificate): `resolve_reason` is the candidate's first failed condition
+    /// (kNone: it held and was adopted), with its P/S/D/C readings; `resolve_tried` false when no
+    /// re-solve was taken, `resolve_solved` false when it returned no finite answer.
+    bool resolve_tried = false;
+    bool resolve_solved = false;
+    QpCertificateRefusal resolve_reason = QpCertificateRefusal::kNone;
+    double resolve_row = 0.0;
+    double resolve_bound = 0.0;
+    double resolve_stationarity = 0.0;
+    double resolve_sign = 0.0;
+    double resolve_complementarity = 0.0;
 };
 
 } // namespace hven::detail

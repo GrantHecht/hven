@@ -155,6 +155,8 @@ inline const char *to_json(QpStatus v) {
         return "infeasible";
     case QpStatus::kNumericalError:
         return "numerical_error";
+    case QpStatus::kInexact:
+        return "inexact";
     }
     return "unknown";
 }

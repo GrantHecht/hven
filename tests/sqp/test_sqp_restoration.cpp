@@ -2472,24 +2472,28 @@ TEST(SqpSolverRestorationSeed, TheOfferedCandidateNoLongerMeasuresBetterAndIsNot
 }
 
 // AND THE SEED IS NOT GATED ON THE KERNEL (owner ruling Q-O3). The fixture is
-// the refactorize arm of InfeasibleNlpCertifies, MEASURED to take a trial-site
-// candidate in all three modes in BOTH configs -- so EQ(1) is falsifiable.
+// InfeasibleNlpCertifies on the default (Schur-border) algebra, MEASURED to take
+// the candidate in all three modes on the sparse arm -- so EQ(1) is falsifiable
+// (the test name's "refused" is historical; see the re-premise note inside).
 static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_every_one(
     hven::linear::DensePolicy policy) {
-    // Dense arm (reference build): walk takes the candidate in both configs; ssn and ipm
-    // take it in Debug only.
-    const auto want_seeded = [policy](QpMode mode) -> Index {
-        if (policy != hven::linear::DensePolicy::kAuto) {
-            return 0;
-        }
-        if (mode == QpMode::kWalk) {
-            return 1;
-        }
-#ifdef NDEBUG
-        return 0;
-#else
-        return 1;
-#endif
+    // RE-PREMISED, qp-cert-contract review (SHOULD-FIX 2; declared). On the refactorize arm
+    // this fixture used to run, the candidate is the elastic ladder's step, whose rung answer ends
+    // kInexact on a 4.77e-7 gray row the driver's acceptance rule refuses: no mode takes a
+    // candidate, and the per-mode pin could no longer tell a mode-gated offer from an ungated one.
+    // MEASURED over feasibility_tol {1e-6 .. 1e-4} x elastic_funnel_restoration x working-set
+    // algebra x independent_working_set, both dense policies (note section 7): on the SPARSE arm
+    // (kNever) with the default Schur-border algebra every mode is offered the candidate and TAKES
+    // it, at every tolerance; on the DENSE arm no configuration has all three take (the ssn kernel
+    // never does), and with the independent working set the walk and the IPQP kernel take it.
+    // So EQ per mode is falsifiable again: reintroducing a `qp_mode == kWalk` gate on the offer
+    // fails the ssn and ipm arms of the sparse test and the ipm arm of the dense one (mutation
+    // check, recorded in the note's section 7).
+    const bool dense = policy == hven::linear::DensePolicy::kAuto;
+    // MEASURED on the reference build, Release and Debug alike: the sparse arm takes the seed in
+    // all three modes; the dense arm reads walk 1, ssn 0, ipm 1 (its ssn arm cannot see a gate).
+    const auto want_seeded = [dense](QpMode mode) -> Index {
+        return dense && mode == QpMode::kSsn ? 0 : 1;
     };
     (void)want_seeded; // read on the reference build only
     for (const QpMode mode : kSeedModes) {
@@ -2498,26 +2502,14 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
         SqpOptions opts;
         opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
         opts.linear.dense_factorization = policy;
-        // M7 W2 E2: the entry repair releases a seed pin dependent on the
-        // equalities on this knife-edge model, and the candidate premise below
-        // belongs to the pre-E2 walk's trajectory (answer unchanged either way).
-        opts.qp.independent_working_set = false;
+        opts.qp.independent_working_set = dense;
         opts.common.max_iterations = 200;
-        opts.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
         opts.qp_mode = mode;
         SqpSolver driver(opts);
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-
-        // RE-PREMISED (the family note): 1 -> 0 in all three modes. The mutation
-        // evidence this pin rested on (a `qp_mode == kWalk` gate leaves the OTHER
-        // two kernels at 0, docs/notes/data/2026-09-m6-w2-t4-r4/) is no longer
-        // distinguishable here, because no mode takes a candidate. What IS still
-        // asserted per mode, and is the claim that matters for the ruling behind
-        // it (owner Q-O3), is that the OFFER and the ANSWER are mode-independent:
-        // every mode reaches the same certified point below.
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(want_seeded(mode), seeded_rows(sol))
-            << "a mode took the seed: the margins have moved back";
+            << "the offer or the take moved in this mode";
 #else
         hven::test_support::record_off_reference_route(
             std::string("seed_offer_") + seed_mode_name(mode),
@@ -2538,11 +2530,11 @@ TEST(SqpSolverRestorationSeed, TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEv
 
 // C330-C DENSE-ARM TWIN of
 // SqpSolverRestorationSeed.TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEveryOne. The kNever test
-// above is kept as it was; this one runs the same fixture on the default (kAuto, the dense arm)
-// with that arm's own readings: the walk takes the candidate (1) in both configs, ssn and ipm only
-// in Debug. Exact readings are pinned on the reference build only (Linux/MKL, per Release/Debug);
-// elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded and only status-level
-// contracts are asserted.
+// above is kept as it was; this one runs the fixture on the default (kAuto, the dense arm) with
+// the independent working set on, with that arm's own readings (qp-cert-contract review: the walk
+// and ipm take the candidate, ssn does not). Exact readings are pinned on the reference build only
+// (Linux/MKL, per Release/Debug); elsewhere (macOS/Accelerate: UNOBSERVED) the route is recorded
+// and only status-level contracts are asserted.
 TEST(SqpSolverRestorationSeed, TheSeedOfferIsNotGatedOnTheQpModeAndIsRefusedInEveryOneDenseArm) {
     run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_every_one(
         hven::linear::DensePolicy::kAuto);
@@ -2576,7 +2568,10 @@ TEST(SqpSolverRestorationSeed, TheIndependentWorkingSetReachesTheSameCertifiedAn
 // elastic route's arm and not the radius floor's.
 static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refuses_it(
     hven::linear::DensePolicy policy) {
-    const Index want_seeded = policy == hven::linear::DensePolicy::kAuto ? 1 : 0;
+    // RE-PIN, qp-cert-contract (declared): the dense arm took the ladder's step, a rung answer
+    // with a 4.77e-7 gray row the driver's acceptance rule refuses; both arms now take none.
+    const Index want_seeded = 0;
+    (void)policy;
     (void)want_seeded; // read on the reference build only
     for (const QpMode mode : kSeedModes) {
         SCOPED_TRACE(seed_mode_name(mode));
@@ -2610,8 +2605,7 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         }
         // Dense arm: the seed is taken and no row carries kRestore (the site is not the
         // ladder's exhaustion).
-        EXPECT_EQ(policy != hven::linear::DensePolicy::kAuto, saw_restore)
-            << "the ladder's exhaustion, not the floor";
+        EXPECT_TRUE(saw_restore) << "the ladder's exhaustion, not the floor";
 #else
         {
             Index restore_rows = 0;
@@ -3031,6 +3025,16 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // probe (default kAuto since M7 W2 SCW) is a counted query with none, pinned in
     // test_column_scaling.cpp.
     opts.column_scaling = SqpColumnScaling::kOff;
+    // RE-PREMISED AT qp-cert-contract (declared;
+    // docs/notes/2026-12-qp-certificate-driver-contract.md, CHANGELOG). The seed this fixture takes
+    // is the elastic ladder's step, and at the default feasibility_tol 1e-6 the rung's QP answer
+    // ends kInexact on a gray row of 4.77e-7 relative -- 4.8x the driver's acceptance bound 0.1 x
+    // feasibility_tol -- so the driver refuses it, the ladder ends, and no candidate exists to take
+    // (measured). The subject is the COUNTING of a taken seed's evaluation, not the tolerance: at
+    // feasibility_tol 1e-5 the bound is 1e-6, the same rung answers are accepted as ordinary steps,
+    // the take is back, and the trajectory is the one the counts below were derived on (evals_full
+    // 28, evals_values 36 / 37: unchanged).
+    opts.common.feasibility_tol = 1e-5;
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
@@ -3098,6 +3102,9 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceUnderTheDef
     opts.advanced.equality_basis = false;
     opts.common.max_iterations = 200;
     opts.qp.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
+    // qp-cert-contract: the sibling's tolerance window (see its RE-PREMISED note): the take needs
+    // the elastic rung's answer to be acceptable.
+    opts.common.feasibility_tol = 1e-5;
     SeedCountingModel off_model(2.0, 2.0);
     SqpOptions off = opts;
     off.column_scaling = SqpColumnScaling::kOff;
