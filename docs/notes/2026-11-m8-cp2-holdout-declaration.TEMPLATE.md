@@ -37,6 +37,7 @@ freeze.hven_commit:        <<UNFILLED: 40-hex sha of the TU-4 freeze pin>>
 older_pin.hven_commit:     <<UNFILLED: 40-hex sha of the TU-1 declaration's pin (0ee37c2c...)>>
 harness.commit:            <<UNFILLED: 40-hex hven-bench sha the campaign runs from>>
 cells.count:               360
+cells.list_path:           <<UNFILLED: path of the cell list in the harness repository at harness.commit>>
 cells.list_sha256:         <<UNFILLED: sha256 of the cell list of section 2b, as committed>>
 ```
 
@@ -63,9 +64,9 @@ harness's real-cell guard, every real HOLDOUT cell is refused even with an appro
 ### 2b. The cell list
 
 <<UNFILLED: the path, in the harness repository at `harness.commit`, of the cell list generated from
-the split pin (never typed by hand): 60 problems x 4 comparison lanes = 240 comparison cells, plus
-60 problems x 2 older-pin lanes = 120 older-pin cells; 360 cells. Its sha256 is
-`cells.list_sha256`.>>
+the split pin (never typed by hand), one `<set>/<problem>/<lane>/<label>` cell id per line: 60 problems x
+4 comparison lanes = 240 comparison cells, plus 60 problems x 2 older-pin lanes = 120 older-pin cells; 360
+cells. Its path is `cells.list_path` and its sha256 `cells.list_sha256`.>>
 
 ## 3. One-time terms
 
