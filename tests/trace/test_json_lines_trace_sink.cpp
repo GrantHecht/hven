@@ -992,7 +992,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     static_assert(static_cast<int>(IpqpTraceEscapeReason::kInfeasibleSuspect) == 5 - 1,
                   "5 escape reasons");
     static_assert(static_cast<int>(QpTraceMode::kSsn) == 3 - 1, "3 QP modes");
-    static_assert(static_cast<int>(QpStatus::kNumericalError) == 4 - 1, "4 QP statuses");
+    static_assert(static_cast<int>(QpStatus::kInexact) == 5 - 1, "5 QP statuses");
     static_assert(static_cast<int>(StepVerdict::kRestore) == 4 - 1, "4 step verdicts");
     static_assert(static_cast<int>(SolveStatus::kInterrupted) == 9 - 1, "9 solve statuses");
     static_assert(static_cast<int>(QpWorkingSetAlgebra::kSchurBorder) == 2 - 1,
@@ -1159,6 +1159,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     qp_status(QpStatus::kIterationLimit);
     qp_status(QpStatus::kInfeasible);
     qp_status(QpStatus::kNumericalError);
+    qp_status(QpStatus::kInexact);
 
     const auto step_verdict = [](StepVerdict v) {
         IterationRecord r = default_sqp_record();

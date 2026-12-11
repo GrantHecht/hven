@@ -27,7 +27,9 @@
  *     that mismatch. A column on its bound that the working set leaves free may carry a KKT
  *     bound multiplier of the right sign (D reads it); reading its residual as stationarity
  *     instead would refuse a KKT point. Such a column is priced only when its residual exceeds
- *     tau_D x the data scale (else z = 0 and S reads it); a certified one is exported at its
+ *     tau_D x ITS OWN column scale max(1, |g_i|, |(Hx)_i|) (else z = 0 and S reads it; the
+ *     threshold D applies to that column, so a wrong sign is never zeroed away by the scale of
+ *     another column); a certified one is exported at its
  *     bound (certified_bound_export, ruling 5). The re-priced z is returned
  *     through @p z_repriced when asked for; the input is never modified.
  *  P. Every equality row (two-sided), inequality row (one-sided) and bound, with NO
@@ -41,8 +43,12 @@
  *     equality rows plus the positive parts of EVERY inequality row (working or not) must be at
  *     most max(cap, floor), the floor row_accuracy_reading's rounding level.
  *  D. lambda_i >= 0 on every row; z of the right sign for the side x sits on (the nearer finite
- *     bound; a fixed column unsigned): worst wrong-signed magnitude over the DATA scale
- *     max(1, ||g||inf, ||Hx||inf). Pass iff <= tau_D = kCertificateStationarityFactor * opt_tol.
+ *     bound; a fixed column unsigned), read PER ENTRY in each column's own units
+ *     (qp-cert-contract review, R2): a row's wrong-signed lambda_j at each of its nonzeros as
+ *     |lambda_j^-| max(1, |a_ji|) / max(1, |g_i|, |(Hx)_i|), a bound's wrong-signed z_i as
+ *     |z_i^-| / max(1, |g_i|, |(Hx)_i|); the worst entry is the reading. No unrelated column's
+ *     data enters (the global data scale did: one column at 1e12 read -5e4 as 5e-8). Pass iff
+ *     <= tau_D = kCertificateStationarityFactor * opt_tol.
  *  S. Stationarity on EVERY column, normwise, beyond each component's rounding floor c_i u m_i
  *     (c_i the term count, m_i the sum of the term magnitudes), over the same DATA scale (the
  *     multiplier terms are left out of the scale, so a huge multiplier cannot widen the test).
@@ -55,7 +61,8 @@
  *     The claim is a KKT point whose reduced Hessian is positive semidefinite on the working
  *     face; weakly active working members are counted, never refused.
  *
- * The first condition that fails, in the order P, H, D, S, C, 2, names the reason. Cost: two
+ * The first condition that fails, in the order P, H, D, S, C, 2, names the reason; every failing
+ * condition is recorded too (TerminalCertificate::failed). Cost: two
  * products with H and with each A and their absolute-value twins; no solve.
  */
 

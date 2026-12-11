@@ -843,7 +843,8 @@ struct QpCounters {
     /// reason (rows past the structural margin, gray rows, bounds, the row-accuracy cap, signs,
     /// stationarity, complementarity, an unverified second order); `terminal_cert_weakly_active`
     /// readings with a weakly active working member; `terminal_cert_reprices` readings whose bound
-    /// re-price moved a pinned z past rounding. Not folded into SqpCounters.
+    /// re-price moved a pinned z past rounding. Folded into SqpCounters::terminal_cert (every
+    /// walk, refine_on_face and one-step fallback of the solve, restoration's included).
     Index terminal_cert_reads = 0;
     Index terminal_cert_row_structural = 0;
     Index terminal_cert_row_gray = 0;

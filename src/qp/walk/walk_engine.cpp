@@ -179,6 +179,12 @@ QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *se
     kept.counters.symbolic_analyses += spent.symbolic_analyses;
     kept.counters.eqp_refine_steps += spent.eqp_refine_steps;
     kept.counters.border_refine_steps += spent.border_refine_steps;
+    // EVERY terminal-certificate field of the walk not kept (qp-cert-contract review): its
+    // readings, verdicts and repairs were spent on this subproblem too, so the kept answer reports
+    // the sum of both walks (QpCounters' own field list, the one SqpCounters::terminal_cert folds).
+#define HVEN_TERMINAL_CERT_SUM(f, absent) kept.counters.f += spent.f;
+    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
+#undef HVEN_TERMINAL_CERT_SUM
     ++kept.counters.one_step_fallbacks;
     if (adopt) {
         ++kept.counters.one_step_fallback_verdicts;

@@ -12,6 +12,7 @@
  * reading without the walk's headers.
  */
 
+#include <cstdint>
 #include <limits>
 
 #include <hven/core/types.h>
@@ -47,6 +48,15 @@ struct TerminalCertificate {
     bool read = false;  ///< a reading was taken (a would-be kOptimal exit was reached)
     bool holds = false; ///< every condition held (reason == kNone)
     QpCertificateRefusal reason = QpCertificateRefusal::kNone;
+    /// EVERY condition that failed, not only the first (qp-cert-contract review, R1): bit
+    /// `1u << static_cast<int>(r)` set iff condition r failed (a failing row sets kRowStructural
+    /// or kRowGray, whichever it is). `reason` is the lowest-order set bit in reading order; a
+    /// consumer that must refuse on a condition whatever came first reads `fails(r)`.
+    std::uint32_t failed = 0;
+    /// True iff condition @p r failed on this reading (see `failed`).
+    constexpr bool fails(QpCertificateRefusal r) const noexcept {
+        return (failed & (1u << static_cast<unsigned>(r))) != 0;
+    }
     /// P: worst row violation beyond its rounding floor over its row scale
     /// max(1, |b_j|, ||a_j||_1 ||x||inf) (equality two-sided, inequality one-sided), every row.
     double row = 0.0;
@@ -61,8 +71,11 @@ struct TerminalCertificate {
     /// S: max_i max(0, |r_i| - c_i u m_i) / max(1, ||g||inf, ||Hx||inf) over every column, r
     /// with the re-priced z.
     double stationarity = 0.0;
-    /// D: the worst wrong-signed multiplier (lambda_i < 0; z against the side x sits on; a fixed
-    /// column unsigned) over the same data scale.
+    /// D, PER ENTRY (qp-cert-contract review, R2): the worst wrong-signed multiplier read in its
+    /// own column's units -- for an inequality row j, max over its nonzeros a_ji of
+    /// |lambda_j^-| max(1, |a_ji|) / max(1, |g_i|, |(Hx)_i|); for a bound, |z_i^-| / max(1, |g_i|,
+    /// |(Hx)_i|) (z against the side x sits on; a fixed column unsigned). No other column's data
+    /// enters, so a large unrelated column cannot dilute it.
     double sign = 0.0;
     /// C: sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i over max(1, |f(x)|).
     double complementarity = 0.0;

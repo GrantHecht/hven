@@ -129,6 +129,11 @@ struct SqpKkt {
     double feasibility = 0.0;
     /// @brief inf-norm complementarity residual.
     double complementarity = 0.0;
+    /// @brief qp-cert-contract review, R3: the worst wrong-signed inequality price in the
+    ///        stationarity measure's units, max_j max(0, -lambda_i(j)) max(1, ||grad cI_j||inf);
+    ///        0 when every lambda_i >= 0. The convergence test and the acceptable tier read it
+    ///        (dual_sign_within). Bound prices are model-implied and signed inside `stationarity`.
+    double dual_sign = 0.0;
     /// @brief grad f + Je^T lambda_e + Ji^T lambda_i (bound term NOT subtracted).
     Vec grad_lag;
     /// @brief Model-implied bound multipliers: grad_lag at an active bound, else 0.
@@ -643,6 +648,21 @@ bool project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x);
 ///         pair -- the limits, interrupts, kInfeasible and the non-finite exits name a cause the
 ///         caller acts on.
 bool sqp_exit_is_labelable(SolveStatus status, StopReason reason);
+
+/// qp-cert-contract review, R3: the NLP termination's dual-sign conjunct is ALWAYS ON in every
+/// shipped build. HVEN_MEASURE_NO_NLP_DUAL_SIGN (a compile definition, set only on the measurement
+/// binary that reports the conjunct's own effect; never an option) turns it off.
+#ifdef HVEN_MEASURE_NO_NLP_DUAL_SIGN
+inline constexpr bool kNlpDualSignConjunct = false;
+#else
+inline constexpr bool kNlpDualSignConjunct = true;
+#endif
+
+/// @brief The dual-sign conjunct: @p kkt.dual_sign <= @p tol (NaN fails), or true when the
+///        measurement switch has it off.
+inline bool dual_sign_within(const SqpKkt &kkt, double tol) noexcept {
+    return !kNlpDualSignConjunct || kkt.dual_sign <= tol;
+}
 
 /// @brief Does a returned point pass SqpOptions::termination's acceptable tier (RF-1)?
 /// @param kkt           The convergence test's own measurement at the point (engine space):

@@ -723,6 +723,7 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
         out.stationarity = nan;
         out.feasibility = nan;
         out.complementarity = nan;
+        out.dual_sign = nan;
         return out;
     }
 
@@ -759,6 +760,17 @@ SqpKkt evaluate_kkt_over_impl(Index n, Index me, Index mi, const Vec &lo, const 
     for (Index j = 0; j < mi; ++j) {
         out.feasibility = std::max(out.feasibility, std::max(0.0, ev.ci(j)));
         out.complementarity = std::max(out.complementarity, std::abs(lambda_i(j) * ev.ci(j)));
+        // THE DUAL-SIGN READING (qp-cert-contract review, R3): a wrong-signed inequality price in
+        // the stationarity measure's own units -- the most it can move grad L, |lambda_j^-| x
+        // ||grad cI_j||inf, never read below the price itself.
+        if (lambda_i(j) < 0.0) {
+            double row_inf = 0.0;
+            for (Eigen::SparseMatrix<double, Eigen::RowMajor>::InnerIterator it(ev.Ji, j); it;
+                 ++it) {
+                row_inf = std::max(row_inf, std::abs(it.value()));
+            }
+            out.dual_sign = std::max(out.dual_sign, -lambda_i(j) * std::max(1.0, row_inf));
+        }
     }
     for (Index i = 0; i < n; ++i) {
         out.feasibility = std::max(out.feasibility, std::max(0.0, lo(i) - x(i)));
@@ -1314,6 +1326,7 @@ bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, doubl
     // Each comparison in the negation-safe form: a NaN reading fails it.
     return kkt.finite && kkt.stationarity <= t.acceptable_stationarity_tol &&
            kkt.complementarity <= t.acceptable_complementarity_tol &&
+           dual_sign_within(kkt, t.acceptable_stationarity_tol) &&
            feasibility_e <= t.acceptable_equality_tol &&
            feasibility_i <= t.acceptable_inequality_tol;
 }
@@ -1888,7 +1901,11 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
                       : tier.solve(elastic.qp, seed, opts.advanced.ipqp, elastic_overrides);
 
     QpSolution qs;
-    qs.status = ipqp_exit_is_a_usable_step(ires, opts.qp, opts.advanced.ipqp)
+    qs.status = ipqp_exit_is_a_usable_step(
+                    ires,
+                    detail::effective_qp_tolerances(opts.qp, opts.common.feasibility_tol,
+                                                    opts.common.optimality_tol),
+                    opts.advanced.ipqp)
                     ? QpStatus::kOptimal
                     : QpStatus::kIterationLimit;
     qs.x = ires.x;
@@ -2371,10 +2388,13 @@ void tag_qp_dump(const QpEngine &engine, bool sub_driver, Index major, const cha
     engine.set_dump_tag(std::move(t));
 }
 
-// The QpOptions every engine of a solve is built with: the caller's, with the lifted QP's
-// convexity asserted under kLbfgsDamped (ruling C30 AMEND-6). A copy of `o.qp` under kExact.
+// The QpOptions every engine of a solve is built with: the caller's, with its two tolerances
+// derived from the driver's own (detail::effective_qp_tolerances, qp-cert-contract review R4: no
+// certificate tolerance above a tenth of the SQP tolerance it serves; the defaults pass through
+// unchanged) and the lifted QP's convexity asserted under kLbfgsDamped (ruling C30 AMEND-6).
 QpOptions engine_qp_options(const SqpOptions &o) {
-    QpOptions q = o.qp;
+    QpOptions q =
+        detail::effective_qp_tolerances(o.qp, o.common.feasibility_tol, o.common.optimality_tol);
     if (o.hessian_mode == SqpHessianMode::kLbfgsDamped) {
         q.hessian_known_convex = true;
     }
@@ -6453,7 +6473,11 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         charge_ipqp_subproblem_cost(out.counters, ires);
         return;
     }
-    const bool usable = ipqp_exit_is_a_usable_step(ires, opts_.qp, iopts);
+    const bool usable = ipqp_exit_is_a_usable_step(
+        ires,
+        detail::effective_qp_tolerances(opts_.qp, opts_.common.feasibility_tol,
+                                        opts_.common.optimality_tol),
+        iopts);
     // THE ENGINE INVARIANT, CHECKED WHERE IT IS FIRST RELIED ON: `escape_reason ==
     // kNone` MEANS a converged, FINITE point (plan section 7 note (h)), so a kNone
     // result carrying a non-finite export is an engine regression, not a routing row.
@@ -9503,9 +9527,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // both met at a point that is
     // not a KKT point. The tolerance is kkt_tol, absolute, as for stationarity.
     const detail::FeasibilityGates feasibility_gates = mj.feasibility_gates();
+    //
+    // THE FOURTH CONJUNCT, DUAL FEASIBILITY (qp-cert-contract review, R3; always on). Bound prices
+    // are model-implied and their sign is already inside `stationarity`; an INEQUALITY price enters
+    // grad L unsigned, so a wrong-signed lambda_i can cancel the objective gradient at an active
+    // row and pass the three conjuncts above at a point that is not a KKT point. It is read in the
+    // stationarity measure's units (SqpKkt::dual_sign) against the same optimality_tol.
     mj.converged = mj.kkt.stationarity <= opts_.common.optimality_tol &&
                    feasibility_gates.engine_within(opts_.common.feasibility_tol) &&
-                   mj.kkt.complementarity <= opts_.common.optimality_tol;
+                   mj.kkt.complementarity <= opts_.common.optimality_tol &&
+                   detail::dual_sign_within(mj.kkt, opts_.common.optimality_tol);
     // THE CALLER-UNIT FEASIBILITY GUARD (M7 W2 SCL). On a scaled solve the test
     // above reads the ENGINE's residuals: a row shrunk by its factor s_j < 1 passes
     // at |c_j| <= feas_tol / s_j, and a box violation is read in units of d_j. A
@@ -9576,6 +9607,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (k.stationarity <= opts_.common.optimality_tol &&
                     k.feasibility <= opts_.common.feasibility_tol &&
                     k.complementarity <= opts_.common.optimality_tol &&
+                    detail::dual_sign_within(k, opts_.common.optimality_tol) &&
                     guard(k, polished->first, polished->second, opts_.common.optimality_tol)
                         .accepted) {
                     st.lambda_e = polished->first;

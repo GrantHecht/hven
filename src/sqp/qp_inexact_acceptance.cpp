@@ -10,8 +10,30 @@
 
 namespace hven::detail {
 
-QpInexactBounds qp_inexact_bounds(const QpOptions &qp, double sqp_feasibility_tol,
+QpOptions effective_qp_tolerances(QpOptions qp, double sqp_feasibility_tol,
                                   double sqp_optimality_tol) noexcept {
+    // A tolerance is replaced only when it exceeds its cap by more than rounding (kCapSlack), so a
+    // configuration that meets the invariant -- the defaults, whose complementarity cap
+    // 0.1 x 1e-6 / 100 rounds to one ulp under 1e-9 -- is passed down bit-for-bit.
+    const auto cap = [](double &v, double c) {
+        const double limit = std::max(c, kQpToleranceFloor);
+        if (v > limit * (1.0 + kCapSlack)) {
+            v = limit;
+        }
+    };
+    cap(qp.optimality_tol,
+        kInexactAcceptanceFraction * sqp_optimality_tol / kCertificateStationarityFactor);
+    cap(qp.feasibility_tol,
+        std::min(kInexactAcceptanceFraction * sqp_feasibility_tol / kCertificateRowFactor,
+                 kInexactAcceptanceFraction * sqp_optimality_tol /
+                     kCertificateComplementarityFactor));
+    return qp;
+}
+
+QpInexactBounds qp_inexact_bounds(const QpOptions &qp_configured, double sqp_feasibility_tol,
+                                  double sqp_optimality_tol) noexcept {
+    const QpOptions qp =
+        effective_qp_tolerances(qp_configured, sqp_feasibility_tol, sqp_optimality_tol);
     QpInexactBounds b;
     b.row = std::max(kCertificateRowFactor * qp.feasibility_tol,
                      kInexactAcceptanceFraction * sqp_feasibility_tol);
@@ -19,12 +41,17 @@ QpInexactBounds qp_inexact_bounds(const QpOptions &qp, double sqp_feasibility_to
                               kInexactAcceptanceFraction * sqp_optimality_tol);
     b.complementarity = std::max(kCertificateComplementarityFactor * qp.feasibility_tol,
                                  kInexactAcceptanceFraction * sqp_optimality_tol);
+    b.sign = kCertificateStationarityFactor * qp.optimality_tol;
     return b;
 }
 
 QpInexactVerdict qp_inexact_verdict(const TerminalCertificate &cert,
                                     const QpInexactBounds &b) noexcept {
-    if (cert.reason == QpCertificateRefusal::kSign) {
+    // A WRONG SIGN IS NEVER ACCEPTED, whichever condition the reading names first (R1): the sign
+    // conjunct's own failure bit, or a per-entry sign reading past the certificate's own tau_D
+    // (NaN included) -- never widened toward the SQP tolerance.
+    if (cert.fails(QpCertificateRefusal::kSign) || cert.reason == QpCertificateRefusal::kSign ||
+        !(cert.sign <= b.sign)) {
         return QpInexactVerdict::kRefusedSign;
     }
     if (!certificate_reason_is_inexact(cert.reason)) {
@@ -32,7 +59,7 @@ QpInexactVerdict qp_inexact_verdict(const TerminalCertificate &cert,
     }
     // Every first-order reading, whatever the first failing one was; written so a NaN fails.
     const bool first_order = cert.row <= b.row && cert.bound <= b.row &&
-                             cert.sign <= b.stationarity && cert.stationarity <= b.stationarity &&
+                             cert.stationarity <= b.stationarity &&
                              cert.complementarity <= b.complementarity;
     if (!first_order) {
         return QpInexactVerdict::kRefusedReading;
