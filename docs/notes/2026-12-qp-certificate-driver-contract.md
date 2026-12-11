@@ -229,8 +229,8 @@ base numerical_error; sqp-qn YORKNET in E, SOa, SOc: a base numerical_error).
 | SOc | SO iff x'Hx >= 0 (FO refused) | 481 | 5 (as E) | 2 (as E) | 10,592 -> 10,500 | 1,386 | 27 SO (10 refused) / 205 | 0 / 1,408 |
 | RecQ | Uq + SOc | 482 | 2 (as Uq) | 0 | 10,544 -> 10,631 | 1,203 | 94 / 9 | 545 / 1,479 |
 | RecL | Urel + SOc | 484 | 0 | 0 | -> 10,815 | | | |
-| Rec | Urel + sign never accepted + SOc | **PENDING** (leg running at hand-back) | | | | | | |
-| Final | kappa = 10 + sign never accepted + SOc (the recommended rule, 4.2) | **PENDING** (queued at hand-back) | | | | | | |
+| Rec | Urel + sign never accepted + SOc | 485 (484 optimal) | 0 | WATER ssn | 10,729 -> 10,815 | 1,203 | 94 / 9 | 1,104 / 30 |
+| Final | kappa = 10 + sign never accepted + SOc (the recommended rule, 4.2) | **486** (484 optimal) | **0** | ALLINITC ssn, WATER ssn | 10,729 -> 10,803 | 1,368 | 47 / 176 | 30 / 1,400 |
 
 Measured, and what it means:
 
@@ -423,7 +423,8 @@ a stationary point with a wrong-signed multiplier is not a usable direction unre
   so the rule is a SUBSET of iSQO Test 1 / SMART Test I with kappa = 0.1 (it inherits their global
   convergence argument, with the funnel supplying model reduction).
 - Measured: U10 (this bound without the sign clause, SO refused) solves 486, loses 0; the package with
-  the sign clause and SOc is arm Final, PENDING.
+  the sign clause and SOc is arm Final: 486 solved (484 optimal), loses 0, gains ALLINITC ssn and WATER ssn,
+  iterations 10,729 -> 10,803.
 - The far-field allowance eta Theta_k (Urel) is measured equal to the base (484) but forfeits the two
   refine_on_face gains; the superlinear form (Uq) loses 2 before D2. Both are held for re-measurement
   after D2.
@@ -522,8 +523,10 @@ conjunct, the B.4 mechanisms (confirmed by the logged certificate actions).
 **Inferred:** that D2 removes most gray-row readings (4.5); that the convexification fallback of 4.3
 performs (not measured); the theory's applicability to this driver's funnel (cited, not proved here).
 
-**PENDING at hand-back:** arms Rec and Final (section 3.2); a solo `--exclusive` re-run of any loss
-they show; removal of the scratch test trees `$HVB_DATA/tmp/qp-cert-driver/build-{Release,Debug}`.
+**At hand-back:** arms Rec and Final (section 3.2) are measured and lose nothing, so no solo `--exclusive`
+re-run of a loss was needed (sqp-ipm MSS2 is at the 600 s co-run cap in the use arms; see the MSS2 solo
+result in section 7.1). Removal of the scratch test trees `$HVB_DATA/tmp/qp-cert-driver/build-{Release,Debug}`
+is the one item left.
 
 **Not done:** HOLDOUT; a Mac build; the exact-step (converged_refinement) NLP labels; a harness pass of
 the use modes at QP level (the status split changes only the label, not the walk).
@@ -717,9 +720,10 @@ constructed point and the NLP side through a real solve; nothing is injected.
   column-scaling fix was read by the maintainer before landing.
 
 **Evidence (head a5ab3eff6; e2ee8ea33 adds only the seed test's measured Debug value).**
-- ctest Release 4682/4682 at a5ab3eff6; Debug: PENDING (chain2), the one Debug failure at a5ab3eff6 was the
-  seed test's wrong Debug split (measured: walk takes 1 in Debug too), fixed in e2ee8ea33 and passing
-  there.
+- ctest Release 4682/4682 at a5ab3eff6; Debug 4681/4682, the single failure
+  `OptionsReference.CheckedInFileIsCurrent` (the hand-edited generated options reference), fixed by
+  4ae024a71; Debug is 4684/4684 at 497d08051 (chain3). The earlier Debug failure at a5ab3eff6 on the seed
+  test's wrong Debug split (measured: walk takes 1 in Debug too) was fixed in e2ee8ea33 and passing there.
 - TRAIN 547 (co-run, 4 processes pinned one per physical core of a box lane, SMT siblings idle,
   `MKL_NUM_THREADS=1`, 600 s per cell; statuses and counters only), m8 c28a08271 -> head: solved 487 ->
   **489**, optimal 485 -> 487, **0 lost**; gained sqp-ssn ALLINITC and sqp-ssn WATER; movers identical to
@@ -727,9 +731,12 @@ constructed point and the NLP side through a real solve; nothing is injected.
   MSS2 sqp-ipm numerical_error -> deadline); head vs previous head a44ab7781: **0 movers**; **R3-off vs
   head: 0 movers, iterations 11,124 = 11,124** (the conjunct costs nothing on TRAIN). Declared deadline
   cell: sqp-ipm MSS2 runs past the 600 s co-run deadline in both trees; the preflight accepts exactly that
-  cell as "no CELL_END" and fails on anything else; its solo `--exclusive` re-run: PENDING (chain2).
-- QP oracle harness, three corpora, both arms: PENDING (chain2); expected to match the previous head
-  (correct optima 2079 / 2204, 2524 / 2597, 67 / 73; zero false optima).
+  cell as "no CELL_END" and fails on anything else. Its solo `--exclusive` re-run on the head: sqp-ipm
+  MSS2 numerical_error at iteration 7, objective -40.421252 (m8: numerical_error at iteration 5) --
+  unsolved on both sides, not a loss.
+- QP oracle harness, three corpora, base arm / on arm correct optima, m8 -> head: default (Ad) 2090 / 2221
+  -> 2079 / 2204, sqp-qn (Aq) 2531 / 2601 -> 2524 / 2597, mm 68 / 74 -> 67 / 73. FALSE_OPTIMAL m8 9 / 4
+  (Ad), 13 / 5 (Aq), 0 / 0 (mm) -> 0 everywhere at the head; FALSE_INFEASIBLE 0 everywhere at the head.
 
 Evidence and scripts: `$HVB_DATA/tmp/qp-cert-contract-r2/` (cmp-train-*.txt, cmp-harness.txt, sweep/,
 harness/runs/r2-*, solo/, ctest-*.log, chain*.sh, scan and diagnostic outputs).
