@@ -1,8 +1,11 @@
 # The walk's crawl at feasible points: diagnosis and design (2026-12)
 
 Branch `qp-degen` from m8 5aded0a55 (m8 0fb83b5e9 merged in). STATUS: diagnosis and design ruled; D1 implemented
-and measured (section 8, which replaces the inferred D1 yields of 5.1 and 5.6; serial timings
-partly pending, 8.6); D2 not started.
+and measured (section 8, which replaces the inferred D1 yields of 5.1 and 5.6); the NLP losses D1
+exposed closed in two driver rounds on top of it (section 9; m8 adc90f02a merged); design D2 not
+started. (Section 9's "round 2" and "round 3" are implementation rounds of this branch; code
+comments label them "qp-degen D2" and "qp-degen D3". They are not the designs D2 and D3 of 5.2 and
+5.3.)
 Scratch, traces and scripts: `$HVB_DATA/tmp/qp-degen/` (`scr/`, `traces/`, `dep/`, `defic/`, `xdump/`,
 `runs/crawl10/`). The per-minor tap was built from a scratch copy of the tree (never committed); it is kept as `tap.patch`, against 5aded0a55. The tap
 only adds fields to the test-only trace record. It is inert: the base-arm counters equal the step-0
@@ -958,20 +961,37 @@ are); a single timing per cell.
 | cell | m8 base | D1 | note |
 |---|---|---|---|
 | default ACOPP118 | 28.60 s optimal | 7.04 s optimal | -75% |
-| default ACOPR118 | 49.25 s optimal | PENDING (`timing2.sh`) | |
-| default STEENBRB | PENDING | PENDING | |
-| default NET3 | PENDING | 68.00 s numerical_error | loss, alone |
-| sqp-ipm NET3 | PENDING | 68.00 s numerical_error | loss, alone |
-| sqp-ssn NET3 | PENDING | 68.12 s numerical_error | loss, alone |
-| sqp-qn SAWPATH | PENDING | 95.96 s numerical_error | loss, alone |
+| default ACOPR118 | 49.25 s optimal | 41.70 s optimal | -15% |
+| default STEENBRB | 24.96 s optimal | 25.47 s optimal | +2%, another path to the same optimum (8.5) |
+| default NET3 | 78.06 s optimal | 68.00 s numerical_error | loss, alone |
+| sqp-ipm NET3 | 78.24 s optimal | 68.00 s numerical_error | loss, alone |
+| sqp-ssn NET3 | 78.28 s optimal | 68.12 s numerical_error | loss, alone |
+| sqp-qn SAWPATH | 166.51 s optimal | 95.96 s numerical_error | loss, alone |
+
+The same procedure for the later rounds (section 9; `d2r/timing/results.txt`,
+`d3/timing/results.txt`, 2026-12-10/11; `m8c` = m8 c28a08271, `d2f` = round 2 on it, `m8a` = m8
+adc90f02a, `d3m` = the merge of m8a before round 3, `d3b` = round 3's driver change):
+
+| cell | m8c | d2f | m8a | d3m | d3b |
+|---|---|---|---|---|---|
+| default NET3 | 78.88 s optimal | 68.70 s numerical_error | 115.31 s optimal | 87.75 s numerical_error | 93.58 s optimal |
+| sqp-ipm NET3 | 77.99 s optimal | 68.44 s numerical_error | 114.94 s optimal | 87.68 s numerical_error | (TRAIN: optimal) |
+| sqp-ssn NET3 | 78.15 s optimal | 68.62 s numerical_error | 115.41 s optimal | 88.08 s numerical_error | (TRAIN: optimal) |
+| sqp-qn SAWPATH | 166.06 s optimal | 96.54 s numerical_error | 165.86 s optimal | 95.96 s numerical_error | 116.55 s optimal |
+| sqp-qn ACOPR57 | 9.74 s max_iter | 1.92 s optimal | 9.73 s max_iter | 1.93 s optimal | (TRAIN: optimal) |
+| sqp-qn YORKNET | 113.19 s numerical_error | 168.76 s optimal | 113.25 s numerical_error | 180.77 s optimal | (TRAIN: optimal) |
+
+In the d2f column the ACOPR57 and YORKNET entries are serial holds of `d2m`, round 2's
+measurement build, not of `d2f`. On the final head every loss of the TRAIN comparison was to be re-run alone;
+there were none (9.4).
 
 **The losses re-run alone.** All four D1 loss cells (NET3 default, sqp-ipm, sqp-ssn; SAWPATH sqp-qn)
 were re-run alone under the serial rule and end numerical_error; each alone `.out` equals its
 co-run row in every non-timing key (status, majors, minors, factorizations, objective, residuals),
 as do the alone rows of ACOPP118 (both builds) and ACOPR118 (m8 base). The losses are therefore
 confirmed, not co-run candidates. The m8 side of the four (optimal in the co-run, in section 4's
-base and in `ainf-fix-v3b`) and the rows marked PENDING are the rest of `d1/timing2.sh`, still
-running at the time of writing (log `d1/timing2.log`, rows appended to `d1/timing/results.txt`).
+base and in `ainf-fix-v3b`) were re-run alone by `d1/timing2.sh` and are optimal (the m8 base
+column above).
 
 ### 8.7 Tests
 
@@ -1026,15 +1046,173 @@ formula makes it the only candidate seen; the entry was not read); that D2 remov
   changed here (`sqp_solver.cpp` untouched).
 - The Lean termination model (`proofs/lean/QpdProofs/Termination.lean`) is not updated: D1 adds a
   budgeted stop and a per-level count; the statement "moving steps descend" is still its premise.
-- `cycle_events` is not folded into `SqpCounters`; the NLP-level counts in 8.5 come from a scratch,
-  never-committed lane patch summing the ledger (primary solves only, a lower bound).
-- NET3's loss ends at the optimum's point on a non-finite Lagrangian Hessian (8.4). The SQP turns
-  any non-finite Hessian entry into numerical_error; whether it should guard a model singularity
-  at an iterate (e.g. nudge off FLOW = 0, or fall back to the previous Hessian) is an SQP question,
-  not D1's. Which entry is non-finite is not yet read (a one-cell run with the Hessian dumped at
-  major 14 would settle it).
-- Every walk solve on the default path (independent_working_set without QPD R1a) now copies the
-  caller's QP so QPD-P can be armed mid-solve, whether or not an event occurs. Its cost is not
-  measured separately (the serial timings of 8.6 include it).
-- The m8-side alone rows and the remaining serial timings of 8.6 (`d1/timing2.sh`, running).
+- `cycle_events` was not folded into `SqpCounters` here; round 2 folded the three cycle-proof
+  counters into `SqpCounters::qpd` (section 9.1). The NLP-level counts in 8.5 still come from the
+  scratch lane patch (primary solves only, a lower bound).
+- NET3's loss at a non-finite Lagrangian Hessian (8.4): superseded. Section 9 gives what it turned
+  into after the m8 merge, and the fix.
+- The cost of copying the caller's QP on every default-path walk solve (so QPD-P can be armed
+  mid-solve): measured in round 2, negligible (9.3).
+- The serial timings of 8.6: complete.
 - macOS CI (8.7).
+
+## 9. The NLP losses after D1: rounds 2 and 3 (2026-12-10/11)
+
+D1 lost four solved TRAIN cells against its base (8.4): NET3 under default, sqp-ipm and sqp-ssn,
+and SAWPATH under sqp-qn. It gained ACOPR57 and YORKNET under sqp-qn. Two driver rounds and one
+merge of m8 later, the head loses none (9.4). The procedure is 8.4's, and every timing follows 8.6.
+
+### 9.1 Round 2 (f851694bd, on m8 c28a08271)
+
+- **The first-order test at a non-finite Hessian** (`SqpSolverImpl::hessian_free_certificate`;
+  counters `hessian_free_kkt_tests`, `hessian_free_certifications`). Where only the Lagrangian
+  Hessian is non-finite (a |t|^p term with 1 < p < 2 at t = 0, or an `eval_hess` that throws)
+  and f, c, the gradient and the Jacobian are finite, prices are estimated by least squares
+  without second derivatives. The convergence test measures them, and they end the solve kOptimal
+  only when that test passes. They only propose; the test certifies.
+  - It is correct and it stays. It does not certify NET3: at the restoration exit the objective
+    matches the optimum's, but the least-squares prices leave stationarity at 4.9e-3, so the point
+    is not a KKT point.
+  - In round 2 the solve then died "non-finite Lagrangian Hessian entry at major 14". Four pipe
+    flows sit at exactly 0, where H(FLOW, FLOW) ~ |FLOW|^-0.146 is infinite (`d2r/dbg/NET3.err`).
+- **The cycle stop re-seats a perturbed best.** A best iterate swapped in at a cycle stop can
+  carry QPD-P shifts that a later restore cleared. When the perturbation was ever armed, its pins
+  are re-seated on the exact bounds.
+- **The cycle-proof counters folded** into `SqpCounters::qpd` (`cycle_events`, `cycle_stops`,
+  `point_memory_holds`).
+- **Round 2's TRAIN reading against m8 c28a08271** (`d2r/cmp_train.txt`): the same four losses and
+  two gains. One more different local optimum appeared: sqp-ipm STEENBRB at 9203.80 against
+  9075.86, after 2 cycle stops (11 events) took it onto another QP path. It is gone at the final
+  head (9.4).
+
+### 9.2 The m8 merge (adc90f02a: the restoration-trigger change, the QP terminal-certificate contract)
+
+- **The merge itself.** The conflicts were in `walk_engine.cpp`, the counters, the trace schema,
+  the size and field-count pins, and the trace v1 golden. The golden was regenerated by its
+  documented route; it differs from m8's only by the five keys of D1 and round 2.
+- **How a cycle stop is labelled under the contract.** A cycle stop stays `kIterationLimit` and
+  its certificate is never read. The walk reads its terminal certificate, and can return
+  `kInexact`, only at the kOptimal exit site. The cycle stop leaves the loop before that site with
+  the default `TerminalCertificate{}`. The driver's acceptance rule (`qp_inexact_acceptance.h`)
+  applies to `kInexact` alone. m8 did not change how either the walk or the driver consumes
+  `kIterationLimit`. So the walk's best iterate is never accepted as an inexact answer by
+  accident.
+- **The six movers re-run alone, merged tree (`d3m`) against m8a:** the picture is unchanged.
+  NET3 default, sqp-ipm and sqp-ssn and SAWPATH sqp-qn go from optimal to numerical_error; ACOPR57
+  sqp-qn goes from max_iter to optimal; YORKNET sqp-qn goes from numerical_error to optimal.
+- **NET3's mechanism did change.**
+  - The solve no longer dies at the non-finite Hessian. It meets it three times
+    (`hessian_free_kkt_tests` 3, certifications 0) and rolls each step back
+    (`nonfinite_step_rollbacks` 6, `nonfinite_subproblems` 0).
+  - It goes on to major 54. There the main QP ends numerical_error through an E2 termination at an
+    iterate that is feasible in the max-norm (9.35e-7 <= feas_tol) but not in l1 (2.8e-6).
+  - The elastic ladder's first rung fails numerically too, so the ladder is exhausted with 0 rungs.
+    G2 (no restoration for a solver failure at a feasible point;
+    `2026-12-restoration-invariant.md`) then ends the solve "the QP subproblem failed and its retry
+    budget was spent", with every retry rung unused.
+- **SAWPATH sqp-qn keeps round 2's mechanism.** Restoration resumes at major 15. At major 16 the
+  main QP and the first elastic rung both end kNumericalError, and the ladder is exhausted with 0
+  rungs. A second restoration is refused by the entry rule (`restoration_entry_admissible`: no
+  step has been accepted since the resume).
+
+### 9.3 Round 3 (aafb11fdd): rungs before a terminal exit after an exhausted ladder
+
+**Why the rungs did not run.** It was a scoping choice, not a guard. RF-1 design 4.3 made an
+exhausted ladder a routed failure first (a rung left at the iterate before the refused nested
+request) inside the restoration sub-driver only. In the main driver an exhausted ladder went
+straight to restoration (KLV's trigger) or, since m8, to the G2 exit.
+
+**The change.** The main driver now applies the same rule wherever the exit after an exhausted
+ladder would end the solve:
+- G2 applies, or
+- the restoration entry rule would refuse the request, or
+- restoration is not allowed.
+
+A request restoration would service keeps its place. The other conditions of 4.3 are kept: the QP
+is walk-owned, the solve is not on the curvature-switch run, the failures in a row are below the
+cap, and the iterate is finite. The change is bounded by the four rungs (each used at most once
+per iterate) and by `max_consecutive_qp_failures`. It is counted in `qp_retry_rung_*`
+(`docs/counters.md`).
+
+Prior art, from the restoration-invariant note's survey: at a QP failure at a feasible point,
+shrink, then a terminal "cannot be improved" exit (IPOPT refuses restoration at an almost-feasible
+point; Uno enters restoration only on an infeasible subproblem). G2 kept the terminal exit and
+dropped the shrink after an exhausted ladder; round 3 restores it.
+
+**Results.**
+- Alone: NET3 default ends optimal at f = 5859393.70232 (m8: .70231) in 61 majors, after 3 cold
+  rungs and 1 shrink rung. SAWPATH sqp-qn ends optimal at f = 750.458947, the same as m8.
+- Tests: `SqpLadderSeam.D3AnExhaustedLadderAtAFeasiblePointTakesARungBeforeTheG2Exit` and
+  `SqpLadderSeam.D3AnExhaustedLadderTakesARungOnlyWhereRestorationWouldBeRefused`. The second
+  checks that with a cap of 0 a rung is taken, and that with a cap of 1 restoration is entered and
+  no rung is taken. Both fail first without the main-driver extension (numerical_error, 0 rungs;
+  `d3/logs/failing_first.log`).
+- **Declared re-pins** (`tests/sqp/test_hs_sweeps.cpp`). HS15's warm chain at p = 1 is exactly
+  this exit: an exhausted ladder at a feasible iterate. It now takes the rungs left there first,
+  then ends with the same kNumericalError at the same stop.
+  - `HsSweepCorpus.Corpus`: HS15 warm goes 21 / 28 -> 23 / 30 (full-step majors / majors);
+    corpus minors go 3343 -> 3355 in Release and 3341 -> 3353 in Debug. Both measured.
+  - `HsSweepCorpus.Hs15WarmKdOffWithTheFailedSubproblemStep`: held-off majors go 28 -> 30.
+  - Nothing else in the corpus moves.
+  - Off the reference build the D3 column is unobserved: there the corpus pin asserts only the
+    invariant majors - full-step majors = 7 and records the route, and the HS15 test asserts only
+    that the step arm equals the held-off arm. No macOS or Windows value is claimed.
+
+**Substituted curvature, not built.** The ruling built for round 3 was this: at an iterate where
+the Hessian is the only non-finite block and the Hessian-free test did not certify, build that one
+subproblem with the last finite exact Hessian (or sigma I), with no radius growth on such a step
+and a small cap on consecutive substitutions. Its premise, a solve that dies at the non-finite
+Hessian, no longer holds on the merged tree (9.2), and no TRAIN cell motivates it now. It is
+parked as future work. Prior art (read, not copied): Uno keeps the previous Hessian when an
+evaluation fails; IPOPT aborts (INVALID_NUMBER_DETECTED).
+
+**Copy cost (round 2's measurement, `d2r/copycost/results.txt`).** The default-path walk copies
+the caller's QP so QPD-P can be armed mid-solve. Over 173 corpus QPs (A default, including
+BIGBANK, n = 2230) the copies total 113.6 us against 28.8 s of solving, a ratio of 3.9e-6. The
+largest single copy is 4.2 us; per QP the median copy/solve ratio is 1.5e-4 and the worst
+1.8e-3. It is negligible.
+
+### 9.4 Evidence on the final head (aafb11fdd + test re-pins) against m8 adc90f02a
+
+- **ctest.** Full Release and Debug runs on aafb11fdd: 4690 / 4692 in both. The two failures are
+  the HS15 pins above. After the re-pin, `HsSweepCorpus.*` passes 2 / 2 in Release and in Debug.
+- **QP oracle harness, three corpora, both arms** (`d3/runs/qpdegen-*`). There are no false
+  optima and no false infeasibility verdicts on either build, so none is new.
+
+| corpus, arm | correct optima, m8a -> head | correct infeasible | class transitions | minors |
+|---|---|---|---|---|
+| A default, base | 2079 -> 2082 | 501 = | 4 failures solved, 1 lost (ACOPR118 m1, cycle stop) | 219,079 -> 128,994 (-41%) |
+| A default, on | 2204 -> 2203 | 547 = | 2 solved, 3 lost (ACOPR118 m1, BRITGAS m22, MSS1 d1 m8) | 240,031 -> 148,631 (-38%) |
+| A sqp-qn, base | 2524 -> 2525 | 724 = | 1 solved (YORKNET d1 m38) | 202,673 -> 79,479 (-61%) |
+| A sqp-qn, on | 2597 -> 2598 | 742 = | 2 solved; STEENBRD m178 lost; SAWPATH d1 m2 tolerance_band -> honest failure | 203,098 -> 98,347 (-52%) |
+| MM, base | 67 -> 66 | - | STADAT1 lost | 85,418 -> 73,878 (-14%) |
+| MM, on | 76 -> 74 | - | STADAT1, STADAT2 lost | 127,230 -> 110,479 (-13%) |
+
+  Every QP lost ends at an honest status (`iteration_limit`, or `numerical_error` for BRITGAS m22
+  and STADAT1 on), never at a wrong answer.
+- **TRAIN 547** (co-run, `d3/cmp_train.txt`): 488 cells identical, 6 status changes, 35 with the
+  same status and moved majors. Solved: m8a 487, head 489. By label, default 126 = 126, sqp-qn
+  114 -> 116, sqp-ssn 123 = 123, sqp-ipm 124 = 124.
+  - Gains: sqp-qn ACOPR57 (max_iter -> optimal) and sqp-qn YORKNET (numerical_error -> optimal).
+  - Failure-to-failure movers: sqp-ipm YORKNET (numerical_error -> stalled), sqp-qn ACOPR118
+    (stalled -> max_iter), sqp-qn NET3 (numerical_error -> max_iter), sqp-ssn YORKNET (max_iter ->
+    numerical_error).
+  - Losses: none (`d3/losses.txt` is empty, so there was nothing to re-run alone). NET3 under
+    default, sqp-ipm and sqp-ssn and SAWPATH under sqp-qn are optimal.
+- **Different local optima.** Four cells are optimal on both builds at a different objective, each
+  LOWER on the head. Each had cycle events, and with them the QPD-P perturbation and the
+  least-index rule, but no cycle stop.
+
+| cell | m8a | head | cycle events / stops | perturbation activations |
+|---|---|---|---|---|
+| default STEENBRD | 9074.19427 | 9030.08187 | 5 / 0 | 392 |
+| sqp-ssn STEENBRD | 9074.19427 | 9030.08187 | 5 / 0 | 392 |
+| default STEENBRE | 27464.97096 | 27459.16331 | 2 / 0 | 166 |
+| sqp-ssn STEENBRE | 27464.97099 | 27459.16335 | 2 / 0 | 166 |
+
+  Round 2's worse optimum on sqp-ipm STEENBRB (9.1) is gone: the head reaches 9075.855375534 like
+  m8, with 4 cycle events and no stop.
+- **Verified vs inferred.** Everything above was run. Inferred: that HS15's two extra majors are
+  rungs (the change between the green merged tree and the head is this one rule, and the corpus
+  control holds, but the rung counters were not read per cell); and that off-reference builds
+  move the same way (not observed).

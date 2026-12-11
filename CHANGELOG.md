@@ -22,7 +22,32 @@
   both losses confirmed alone. ACOPP118 default: 14 -> 10 majors, QP minors 33,922 -> 2,108, serial
   wall 28.6 s -> 7.0 s. The dependency detector's removal pass now records a trace action (`kDependencyRemoval`). The
   design's "exemptions persist" was measured to lose correct optima and is not what runs
-  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8).
+  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 8). Those NLP losses are closed by the
+  two SQP entries that follow.
+- **SQP: an exhausted elastic ladder whose next exit would end the solve takes the retry rungs
+  first, in the main driver too.** RF-1's rule (a rung left at the iterate before the always-refused
+  nested restoration request) applied only inside the restoration phase. The main driver now
+  applies it wherever the exit after an exhausted ladder is terminal: the no-restoration-at-a-feasible-
+  point rule (G2), a restoration request the entry rule would refuse, or restoration not allowed. A
+  request restoration would service keeps its place. (Prior art: at a QP failure at a feasible
+  point, shrink, then a terminal exit.) Counted in `qp_retry_rung_*`. NET3 (default, sqp-ipm,
+  sqp-ssn) ended at the G2 exit with every rung unused, and SAWPATH sqp-qn at the entry rule; all
+  four now solve, at m8's optima.
+  - Declared re-pins: HS15's warm continuation chain takes two more majors before the same
+    failure at the same stop (21 / 28 -> 23 / 30; corpus minors +12, Release and Debug).
+  - Against m8 adc90f02a, TRAIN 547 solved goes 487 -> 489: sqp-qn ACOPR57 and YORKNET gained,
+    no loss.
+  - QP oracle harness on all three corpora and both arms: no false optimum or false infeasibility
+    on either build; correct optima +1 net; minors -13% to -61%.
+  - Four STEENBRD/STEENBRE cells reach lower local optima.
+- **SQP: a first-order test at a non-finite Hessian.** Where only the Lagrangian Hessian is
+  non-finite at an iterate, least-squares prices are estimated without second derivatives and
+  measured by the convergence test, which alone certifies (`SqpCounters::hessian_free_kkt_tests`,
+  `hessian_free_certifications`, appended last). The walk's cycle-proof counters are folded into
+  `SqpCounters::qpd`. A cycle stop that swaps in a best iterate carrying cleared QPD-P shifts
+  re-seats them on the exact bounds. A cycle stop stays `kIterationLimit` with its terminal
+  certificate unread, so it is never a `kInexact` answer
+  (`docs/notes/2026-12-qp-phase2-degeneracy.md` section 9).
 - **SQP: an elastic step that cannot pass the funnel requests restoration at once, when it is the
   linearized-violation minimizer.** Before: an elastic-tier step refused by the funnel's h-type
   sufficient decrease shrank the radius, although the least linearized violation attainable inside
