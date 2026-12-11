@@ -500,7 +500,8 @@ Pre-registered for the implementation round (status vocabulary 4.1, rule 4.2 as 
    better and explained; iterations on cells solved in both within +2 % of the base; kInexact steps
    counted per reason and per site. Target from the arms: >= 484 solved, expected 486 (U10).
 3. **The sign conjunct**: zero TRAIN status changes from it alone (measured as its own leg), else
-   each change explained.
+   each change explained. *Measured (review round, section 7.1): zero movers between the head and
+   the R3-off build.*
 4. **Tests**: the dispositions of section 3.4 applied as declared re-pins (no silent pin change); the
    7 second-order and Wa1 QP pins re-pinned to kInexact; LEWISPOL and B1Gate re-pinned as corrected
    wrong answers; the 10 NLP-level pins pass unchanged; the 6 repaired-value pins and AdaptiveMu's
@@ -540,7 +541,8 @@ stationarity, signs and complementarity against `optimality_tol` (the NLP's own 
 tolerance; owner-accepted) -- never on reason sign, and x'Hx >= 0 whenever the second order is
 unverified (any reason; owner-accepted). Accepted = an ordinary step; refused = stage B's failed
 subproblem, the walk's bound exports taken back (owner ruling: the next warm seed is stage B's).
-(3) Stage B's single inertia re-read, no convexification. (4) No NLP sign conjunct. (5) Commit (a)
+(3) Stage B's single inertia re-read, no convexification. (4) No NLP sign conjunct
+(*superseded in the review round, section 7.1: the conjunct is added, always on*). (5) Commit (a)
 first: `SqpCounters::terminal_cert` folds every reading, refine_on_face's included -- trajectory
 neutral, proven on ctest Release: the merge base and (a) fail the same 24 tests (stage B's), and the
 three new fold tests pass. Under the exact-step option (`converged_refinement`, off in the SQP) a
@@ -590,3 +592,99 @@ with sign allowed). Traced to the QP answer that no longer reaches the driver:
 
 Evidence and scripts: `$HVB_DATA/tmp/qp-cert-contract/` (cmp-train.txt, cmp-harness.txt, solo/,
 sweep/{m8,cand}, harness/runs/{m8,cand}-*, ctest logs).
+
+### 7.1 Review round (independent review NOT READY; owner rulings R1-R5, R2', R4')
+
+**Findings and dispositions.**
+- BLOCKER, a wrong sign reaching an NLP kOptimal. (i) The certificate's sign reading is divided by the
+  global data scale `s_data = max(1, ||g||inf, ||Hx||inf)` but compared with an absolute SQP tolerance:
+  a column at 1e12 read a multiplier of -5e4 as 5e-8. (ii) Only `reason == kSign` was refused, and a gray
+  row is named before a sign. (iii) Loose QP tolerances void the "certificate tolerance <= SQP / 10"
+  invariant. Disposition below (R1, R2', R3, R4').
+- SHOULD-FIX 1, the exact-step fallback dropped the `terminal_cert_*` counters of the walk it did not
+  keep: every field of both walks is now summed (the counter field-list macro); fixture
+  `QpWalkDegen.TheOneStepFallbackSumsEveryTerminalCertificateCounter` (LEWISPOL, exact steps on, strict row
+  certificate off -- with it on the fallback reaches no would-be kOptimal exit; primary kInexact with 2
+  readings, fallback kInexact with 1; every field equals the sum, each walk run alone through the seam).
+- SHOULD-FIX 2, the two seed-offer pins read zero takes in every mode and could not see a mode gate.
+  Measured over feasibility_tol 1e-6..1e-4 x elastic_funnel_restoration x working-set algebra x
+  independent working set x both dense policies: the sparse arm (kNever) on the default Schur-border
+  algebra takes the seed in all three modes at every tolerance, Release and Debug; the dense arm (kAuto)
+  never has all three take -- the ssn kernel never does -- and with the independent working set reads
+  walk 1, ssn 0, ipm 1. The fixtures now run there. **Mutation check:** a `qp_mode == kWalk` gate on the
+  offer guard fails the sparse test on ssn and ipm and the dense twin on ipm (reverted). **Limit:** the
+  dense twin's ssn arm cannot see a gate.
+- NIT: kInexact counted as the fifth status and exercised in both trace tables; the stale counters
+  comment fixed.
+- macOS CI on the previous head (run 48686435402): Accelerate read the face's inertia trusted and
+  certified kOptimal (reason none) where MKL reads kInexact (second order unverified) on STEENBRB
+  restoration qp5/qp6 and the coupled scaled fixture. The pins now assert the backend invariant --
+  a certified kOptimal or a second-order kInexact -- with the MKL label pinned off Apple. Only the
+  status and reason observed in that log are used.
+
+**R1.** `TerminalCertificate::failed` records every failing condition (bit per `QpCertificateRefusal`;
+`reason` stays the first in reading order). The acceptance rule refuses whenever the sign conjunct
+failed, whichever condition is named first.
+
+**R2' (as corrected by the owner).** The first implementation read the certificate's sign conjunct per
+entry in each column's own units (`|lambda_j^-| max(1,|a_ji|) / max(1,|g_i|,|(Hx)_i|)`) and priced
+free-on-bound columns at a per-column threshold. Measured, that was over-strict: it moved 17 default-path
+tests and cost the harness 17 correct optima, refusing rounding-level prices -- HS101 restoration major
+15: lambda = -3.5e-12 on a row with ||a||inf = 1.38e5 at a column whose g = 0 and Hx = -1.1e-6, read
+4.8e-7 against tau_D = 1e-8; SPANHYD major 39: 7.2e-2 from a free column on its bound newly priced where
+g = 0 and the residual is the remainder of cancelling constraint terms. Corrected: the certificate's sign
+conjunct and the re-price threshold are the global-scale form the oracle validated (zero false optima),
+and the protection lives in the NLP's units, in ONE reading shared by acceptance and termination:
+**dual_sign = max_j |lambda_j^-| max(1, ||a_j||inf), and for a non-fixed column the wrong-signed bound
+price |z_i^-| (a unit row)** -- absolute, in the stationarity measure's units, so no global scale
+dilutes it. The certificate reports it (`TerminalCertificate::dual_sign`, re-priced z); the acceptance
+rule refuses an inexact answer whose dual_sign exceeds the SQP's `optimality_tol`. An accepted answer
+therefore cannot by itself fail the NLP's dual-sign conjunct. HS101's 4.8e-7 passes; -5e4 cannot.
+
+**R3.** The SQP declares convergence only if `SqpKkt::dual_sign = max_j |lambda_i(j)^-| max(1,
+||grad cI_j||inf) <= optimality_tol` (always on; the acceptable tier reads it against
+`acceptable_stationarity_tol`, so a refused point is not relabelled acceptable). Bound prices are
+model-implied and already signed inside the stationarity measure. It is the backstop for a certified
+kOptimal QP answer whose sign the global scale masks. `HVEN_MEASURE_NO_NLP_DUAL_SIGN` (a compile
+definition on the measurement binary only, never an option) turns it off for the measured leg.
+
+**R4' (as corrected).** The QP <= SQP/10 invariant holds at the defaults (qp 1e-9 against SQP 1e-6). A
+caller who loosens the qp.* tolerances weakens the QP's certificates and the acceptance bound
+max(tau, 0.1 x SQP tolerance); the NLP's claims stay guarded by the NLP test, its dual-sign conjunct
+included. No option validation change. **Queued as separate work (the reviewer's point):** deriving the
+engines' QP tolerances from the SQP's (cap each certificate tolerance at a tenth of the SQP tolerance it
+serves, with a floor near rounding). Built and measured in this round, then removed: it is
+default-neutral but moves every tight-tolerance trajectory (WarmStartBattery.Corpus and
+CrossoverChainOnTheBridgeFamilyBeatsCold at 1e-8, F7ColdScaleSmoke.SchurCapExhaustion at 1e-9, ScaleF7 at
+1e-8 -- each passes with it off), so it needs its own measured round.
+
+**Regression tests for the blocker (R5).** `QpInexactAcceptance.AMaskedWrongSignIsReadAndRefusedInEvery
+ScalingMode`: the step QP of `min x0 + 1e12 x1, x0 <= 0` at d = 0 with lambda_i = -1 and a gray equality
+row inside the driver's row bound, unscaled, row-scaled and column-scaled, through the real certificate:
+the global-scale sign passes (<= 1e-8, the mask), dual_sign >= 1, the gray row is named first, and the
+rule refuses (kNumericalError, lambda cleared, counted refused_sign) -- the old rule accepted it and
+adopted lambda_i = -1. `NlpDualSignConjunct.AWrongSignedPriceAtAnActiveRowIsNeverCertified`: `min x0 + 1e6
+x1, x0 <= 0` warm-started (kWarm, verbatim duals) at x = 0 with lambda_i = -1, in the three scaling
+modes: the NLP never certifies the ingested point and solves to x0 = -1; **with R3 off it certifies
+kOptimal in zero majors at f = 0 in every mode** (mutation build). Units: `AGrayRowFirstWithASignFailure
+BehindItIsRefused`, `TheDualSignReadingIsBoundedByTheSqpOptimalityTolerance`. The walk does not produce a
+masked-sign answer on demand, so the QP side is driven through the real certificate on real data at a
+constructed point and the NLP side through a real solve; nothing is injected.
+
+**Evidence (head a5ab3eff6; e2ee8ea33 adds only the seed test's measured Debug value).**
+- ctest Release 4682/4682 at a5ab3eff6; Debug: PENDING (chain2), the one Debug failure at a5ab3eff6 was the
+  seed test's wrong Debug split (measured: walk takes 1 in Debug too), fixed in e2ee8ea33 and passing
+  there.
+- TRAIN 547 (co-run, 4 processes pinned one per physical core of a box lane, SMT siblings idle,
+  `MKL_NUM_THREADS=1`, 600 s per cell; statuses and counters only), m8 c28a08271 -> head: solved 487 ->
+  **489**, optimal 485 -> 487, **0 lost**; gained sqp-ssn ALLINITC and sqp-ssn WATER; movers identical to
+  the previous head (MSS1 sqp-qn acceptable -> optimal, YORKNET sqp-ssn numerical_error -> max_iter,
+  MSS2 sqp-ipm numerical_error -> deadline); head vs previous head a44ab7781: **0 movers**; **R3-off vs
+  head: 0 movers, iterations 11,124 = 11,124** (the conjunct costs nothing on TRAIN). Declared deadline
+  cell: sqp-ipm MSS2 runs past the 600 s co-run deadline in both trees; the preflight accepts exactly that
+  cell as "no CELL_END" and fails on anything else; its solo `--exclusive` re-run: PENDING (chain2).
+- QP oracle harness, three corpora, both arms: PENDING (chain2); expected to match the previous head
+  (correct optima 2079 / 2204, 2524 / 2597, 67 / 73; zero false optima).
+
+Evidence and scripts: `$HVB_DATA/tmp/qp-cert-contract-r2/` (cmp-train-*.txt, cmp-harness.txt, sweep/,
+harness/runs/r2-*, solo/, ctest-*.log, chain*.sh, scan and diagnostic outputs).
