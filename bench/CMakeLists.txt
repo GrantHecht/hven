@@ -77,6 +77,16 @@ target_link_libraries(hven_sqp_corpus PRIVATE hven::hven)
 target_compile_options(hven_sqp_corpus PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_sqp_corpus PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests")
 
+# hven_sqp_probe_battery — the mac/sqp-probes battery driver (probe branch
+# only): drives the SQP engine over the HS-27 models (cold and warm-poisoned),
+# the nonconvex HS sweep corpus, the restoration/elastic fixtures and the F7
+# corpus cells, with the repo's own model-level KKT gate per row. NOT
+# ctest-registered; a measurement instrument, same standing as hven_sqp_corpus.
+add_executable(hven_sqp_probe_battery sqp_probe_battery.cpp)
+target_link_libraries(hven_sqp_probe_battery PRIVATE hven::hven)
+target_compile_options(hven_sqp_probe_battery PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_sqp_probe_battery PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests")
+
 # Every CSV this runner writes carries a provenance header, and the first line
 # of it is WHICH BINARY produced the rows. Resolved at CONFIGURE time (not
 # build time) because that is when CMake can shell out; a tree with no git

@@ -42,5 +42,8 @@
     X(QpWitnessMagnitudeDependentPasses, 23, "qp.witness_magnitude_dependent_passes") \
     X(QpWitnessCleanPasses, 24, "qp.witness_clean_passes") \
     X(QpWitnessContractErrors, 25, "qp.witness_contract_errors") \
-    X(QpWitnessExitDataHalfRefusals, 26, "qp.witness_exit_data_half_refusals")
+    X(QpWitnessExitDataHalfRefusals, 26, "qp.witness_exit_data_half_refusals") \
+    X(SqpResumesAboveWidth, 27, "sqp.restoration_resumes_above_width") \
+    X(SqpFailureStepsOffRows, 28, "sqp.failure_steps_accepted_off_rows") \
+    X(SqpResumeRewidenings, 29, "sqp.resume_rewidenings")
 // clang-format on

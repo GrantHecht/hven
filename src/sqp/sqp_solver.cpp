@@ -8385,7 +8385,27 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // mirror of that flag is cleared with it: a restoration is
         // definitive evidence against the mode's premise, and the
         // solve comes back out fully globalized.
-        st.strategy->resume_from_restoration(h_r);
+        //
+        // PROBE INSTRUMENTATION (mac/sqp-probes, shared across every arm):
+        // whether this resume adopts a point OUTSIDE the current funnel
+        // (h_r > width before the re-base), and whether the Eq. (13) re-base
+        // WIDENED the funnel (width after > width before) -- audit entry 31's
+        // two events. Read only when the strategy is the FunnelStrategy: the
+        // width is that class's own state.
+        if (auto *funnel_probe = dynamic_cast<FunnelStrategy *>(st.strategy.get())) {
+            const double probe_width_before = funnel_probe->width();
+            if (h_r > probe_width_before) {
+                ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                   detail::kExpSlotSqpResumesAboveWidth);
+            }
+            st.strategy->resume_from_restoration(h_r);
+            if (funnel_probe->width() > probe_width_before) {
+                ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                   detail::kExpSlotSqpResumeRewidenings);
+            }
+        } else {
+            st.strategy->resume_from_restoration(h_r);
+        }
         // THE ENTRY RULE'S MARK (M7 W2 RST): a later request needs a step accepted
         // after this point.
         st.resto.accepted_at_resume = st.out.counters.steps_accepted;
@@ -11041,6 +11061,31 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (verdict == StepVerdict::kAcceptObjectiveStep ||
                     verdict == StepVerdict::kAcceptFeasibilityStep) {
                     ++st.out.counters.diagnostics.qp_failure_steps_accepted;
+                    // PROBE INSTRUMENTATION (mac/sqp-probes, shared across every
+                    // arm): an ACCEPTED failure step that stands OFF its own
+                    // subproblem's linearized rows beyond the walk's own row
+                    // tolerance (opts_.qp.feasibility_tol): inf-norm of the
+                    // equality residual Ae p - be and of the violated part of
+                    // Ai p - bi, over the SOLVED QP's rows (the equality basis's
+                    // retained rows, when it ran). Skipped -- never counted --
+                    // when the solved QP's variable space is not the model's own
+                    // (the QN lift), where p and the rows live in different
+                    // spaces.
+                    if (st.qp.n() == mj.qs.x.size()) {
+                        double probe_lin = 0.0;
+                        if (st.qp.be.size() > 0) {
+                            probe_lin =
+                                (st.qp.Ae * mj.qs.x - st.qp.be).lpNorm<Eigen::Infinity>();
+                        }
+                        if (st.qp.bi.size() > 0) {
+                            const Vec probe_ri = st.qp.Ai * mj.qs.x - st.qp.bi;
+                            probe_lin = std::max(probe_lin, std::max(0.0, probe_ri.maxCoeff()));
+                        }
+                        if (probe_lin > opts_.qp.feasibility_tol) {
+                            ++detail::exp_slot(st.out.counters.diagnostics.experimental,
+                                               detail::kExpSlotSqpFailureStepsOffRows);
+                        }
+                    }
                     mj.row.verdict = verdict;
                     mj.failure_step = true;
                     st.qp_failures_in_a_row = 0;

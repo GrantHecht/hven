@@ -155,7 +155,26 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "\n" \
       "Readings whose EXPORTED point and multipliers fail the certificate's data half\n" \
       "(non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;\n" \
-      "<= witness_reads - witness_contract_errors.")
+      "<= witness_reads - witness_contract_errors.") \
+    X(27u, 26, 0u, ::hven::detail::kCounterLayerSqp, "0.2.1", \
+      "--- SQP restoration-resume / failure-step probes (mac/sqp-probes instrumentation) ---\n" \
+      "\n" \
+      "Restoration resumes that adopted a point whose l1 violation h_r exceeded the funnel's\n" \
+      "CURRENT width at the resume (read before the Eq. (13) re-base). FunnelStrategy solves\n" \
+      "only; a caller-supplied strategy has no width to read. Unowned.") \
+    X(28u, 27, 0u, ::hven::detail::kCounterLayerSqp, "0.2.1", \
+      "--- SQP restoration-resume / failure-step probes (mac/sqp-probes instrumentation) ---\n" \
+      "\n" \
+      "Accepted failed-QP trial steps (SqpOptions::qp_failure_step) whose step stands OFF the\n" \
+      "solved subproblem's own linearized rows by more than qp.feasibility_tol (inf-norm over\n" \
+      "the equality residual and the violated inequality rows). Not counted when the solved\n" \
+      "QP's variable space is not the model's own (the QN lift). Unowned.") \
+    X(29u, 28, 0u, ::hven::detail::kCounterLayerSqp, "0.2.1", \
+      "--- SQP restoration-resume / failure-step probes (mac/sqp-probes instrumentation) ---\n" \
+      "\n" \
+      "Restoration resumes at which the Eq. (13) re-base WIDENED the funnel (width after the\n" \
+      "resume > width before it) -- audit entry 31's reachable-expansion event. FunnelStrategy\n" \
+      "solves only. Unowned.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)
