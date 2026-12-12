@@ -3145,7 +3145,7 @@ TEST(SsnEngineLocal, SafeguardCountersAreLive) {
     }
 }
 
-// SqpOptions::qp_mode and SqpCounters::ssn land in sqp_solver_types.h ahead of the
+// SqpOptions::qp_mode and SqpCounters::diagnostics.ssn land in sqp_solver_types.h ahead of the
 // driver that will read them (Task 5). Until then the default must be the
 // walk and the aggregate must be zero -- this is the guard on the
 // byte-identity invariant the task carries.

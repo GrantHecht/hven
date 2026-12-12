@@ -119,7 +119,7 @@
 //       minor-iteration budget scaled from what the last CONVERGED step cost
 //       (floored by continuation_detail::kProbeBudgetFloor); a solve still
 //       running when the budget is spent is abandoned
-//       (SqpCounters::probe_budget_stops, and
+//       (SqpCounters::diagnostics.probe_budget_stops, and
 //       ContinuationResult::proposals_abandoned here). A COST rule, not a
 //       step-length rule: it never touches the dp arithmetic. What abandonment
 //       cannot do: lose an answer (the convergence test runs before the budget
@@ -242,7 +242,7 @@ struct ContinuationOptions {
     // probe_budget * (minors the last converged step cost). A solve that
     // reaches a major having spent that many minors without converging is
     // ABANDONED -- the driver returns kIterationLimit with
-    // SqpCounters::probe_budget_stops == 1 -- and this loop treats that
+    // SqpCounters::diagnostics.probe_budget_stops == 1 -- and this loop treats that
     // exactly as any other failed proposal: shrink, retry from the last good
     // warm start. It is a FAILED-PROPOSAL DETECTOR rather than a step-length
     // rule -- it touches no part of the dp arithmetic -- though a FALSE
@@ -371,7 +371,7 @@ struct ContinuationResult {
     //   proposals_abandoned   attempts cut short by the probe budget
     //                         (ContinuationOptions::probe_budget), i.e. whose
     //                         solve came back with
-    //                         SqpCounters::probe_budget_stops == 1. The work
+    //                         SqpCounters::diagnostics.probe_budget_stops == 1. The work
     //                         they cost is real and is in their step records
     //                         like any other -- "abandoned" means the sweep
     //                         stopped buying majors for them, not that they

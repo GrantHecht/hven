@@ -310,7 +310,8 @@ struct QpOptions {
     /// reads nothing.
     ///
     /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
-    /// in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on the
+    /// in QpCounters::diagnostics.witness (core/solver_counters.h). A non-enforcing reading: with
+    /// this on the
     /// walk reads the exported point once more at every kOptimal exit, writes
     /// only `counters.witness`, and returns exactly the status, point, multipliers and every other
     /// counter it returns with this off. The default (false) reads nothing and costs nothing. The

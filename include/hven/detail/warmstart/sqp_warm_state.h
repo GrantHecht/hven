@@ -99,7 +99,7 @@
 //
 // AT StartLevel::kSeeded IT IS GATED (sqp_solver.h's THE SEEDED DUAL CLAMP):
 // a negative price within `kSeededDualClampTol` of zero is CLAMPED to zero
-// (counted in `SqpCounters::seeded_clamped`); a larger one DEGRADES THE WHOLE
+// (counted in `SqpCounters::diagnostics.seeded_clamped`); a larger one DEGRADES THE WHOLE
 // OBJECT to kCold. The clamp is deliberately NOT extended to kWarm/kHot --
 // those levels are hash-gated, and every producer that can clear a hash gate
 // is non-negative or negative only within `kDualSignTol * max(1, |lambda|)`

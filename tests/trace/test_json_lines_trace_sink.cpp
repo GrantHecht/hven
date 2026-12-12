@@ -1761,25 +1761,27 @@ TEST(JsonLinesTraceSink, WholeSolveStreamCountsEqualTheCurrencyOnHS11AndHS38AtKI
 /// joins the null-sink claim by construction instead of falling outside it --
 /// which is how the four W4 T3 folds slipped past the hand list this replaced.
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << #f;
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.ssn.f, b.diagnostics.ssn.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.diagnostics.ssn.f, b.diagnostics.ssn.f) << #f;
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.ipqp.f, b.diagnostics.ipqp.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.diagnostics.ipqp.f, b.diagnostics.ipqp.f) << #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << "qpd." #f;
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
+    EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << "qpd." #f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.witness.f, b.diagnostics.witness.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
+    EXPECT_EQ(a.diagnostics.witness.f, b.diagnostics.witness.f) << #f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f) << #f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
@@ -3322,26 +3324,26 @@ void expect_counter_field(const std::string &line, const char *k, hven::Restorat
 /// behind the struct: a field added without a table entry fails the header's
 /// `static_assert`, and one added WITH an entry is compared here automatically.
 void expect_end_line_counters(const std::string &line, const SqpCounters &c) {
-#define HVEN_TEST_CHECK_FIELD(f, absent) expect_counter_field(line, #f, c.f, absent(c.f));
+#define HVEN_TEST_CHECK_FIELD(f, absent, doc) expect_counter_field(line, #f, c.f, absent(c.f));
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
-#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(line, #f, c.diagnostics.f, absent(c.diagnostics.f));
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
-#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(line, #f, c.diagnostics.ssn.f, absent(c.diagnostics.ssn.f));
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
-#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(line, #f, c.diagnostics.ipqp.f, absent(c.diagnostics.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
-#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(line, #f, c.diagnostics.qpd.f, absent(c.diagnostics.qpd.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
-#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(line, #f, c.diagnostics.witness.f, absent(c.diagnostics.witness.f));
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
@@ -3350,7 +3352,7 @@ void expect_end_line_counters(const std::string &line, const SqpCounters &c) {
     const auto tc_at = line.find("\"terminal_certificate\":{");
     ASSERT_NE(tc_at, std::string::npos);
     const std::string tc = line.substr(tc_at);
-#define HVEN_TEST_CHECK_FIELD(f, absent)                                                           \
+#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(tc, #f, c.diagnostics.terminal_certificate.f,                             \
                          absent(c.diagnostics.terminal_certificate.f));
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
@@ -3832,25 +3834,25 @@ void assign_distinct(hven::RestorationSubStatus &field, Index &next) {
 SqpCounters distinct_counters() {
     SqpCounters c;
     Index next = 1;
-#define HVEN_TEST_FILL(f, absent) assign_distinct(c.f, next);
+#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.f, next);
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent) assign_distinct(c.diagnostics.f, next);
+#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.f, next);
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent) assign_distinct(c.diagnostics.ssn.f, next);
+#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.ssn.f, next);
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent) assign_distinct(c.diagnostics.ipqp.f, next);
+#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.ipqp.f, next);
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent) assign_distinct(c.diagnostics.qpd.f, next);
+#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.qpd.f, next);
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent) assign_distinct(c.diagnostics.witness.f, next);
+#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.witness.f, next);
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent) assign_distinct(c.diagnostics.terminal_certificate.f, next);
+#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.terminal_certificate.f, next);
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
     return c;

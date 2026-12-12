@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 # (see LICENSE).
-"""sync_header_docs.py (--write | --check) DOCS_JSON [--repo ROOT] -- the member comments of the
-option structs are generated from the option tables; this writes them, or checks them.
+"""sync_header_docs.py (--write | --check) DOCS_JSON... [--repo ROOT] -- the member comments of the
+option and counter structs are generated from their tables; this writes them, or checks them.
 
-DOCS_JSON is `hven_options_reference --header-docs`'s output:
+Each DOCS_JSON is `hven_options_reference --header-docs`'s or `hven_counters_reference
+--header-docs`'s output (a struct listed by two of them is an error):
   {"<header>": {"<struct>": {"table": "<table macro>", "members": {"<member>": "<doc>"}}}}
 For each listed member, the contiguous `///` block directly above its declaration in its struct
 is replaced by the doc text: one `///` line per doc line (an empty doc line is a bare `///`), a
@@ -163,15 +164,21 @@ def main(argv):
             return 2
         repo = args[k + 1]
         del args[k : k + 2]
-    if len(args) != 2 or args[0] not in ("--write", "--check"):
+    if len(args) < 2 or args[0] not in ("--write", "--check"):
         print(__doc__, file=sys.stderr)
         return 2
-    mode, docs_path = args
+    mode, docs_paths = args[0], args[1:]
     try:
-        with open(docs_path, encoding="utf-8") as f:
-            docs = json.load(f)
-        if not isinstance(docs, dict) or not docs:
-            raise SyncError(f"{docs_path}: no headers listed")
+        docs = {}
+        for docs_path in docs_paths:
+            with open(docs_path, encoding="utf-8") as f:
+                one = json.load(f)
+            if not isinstance(one, dict) or not one:
+                raise SyncError(f"{docs_path}: no headers listed")
+            for header, structs in one.items():
+                if set(structs) & set(docs.get(header, {})):
+                    raise SyncError(f"{docs_path}: a struct of {header} is listed twice")
+                docs.setdefault(header, {}).update(structs)
         drift = []
         for header, structs in docs.items():
             path = os.path.join(repo, header)
@@ -204,8 +211,8 @@ def main(argv):
         print(
             "sync_header_docs: the member comments of "
             + ", ".join(drift)
-            + " differ from the option tables. Edit the table row (detail/*/..._fields.h), "
-            "then regenerate: cmake --build <dir> --target header-docs",
+            + " differ from their tables. Edit the table row (detail/*/..._fields.h for an option, "
+            "include/hven/core/solver_counters.h for a counter), then regenerate: cmake --build <dir> --target header-docs",
             file=sys.stderr,
         )
         return 1

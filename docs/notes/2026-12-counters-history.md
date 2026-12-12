@@ -1,0 +1,478 @@
+# Counters: engineering history
+
+These two sections were part of `docs/counters.md` until the M8 final API round (design section
+8.2), which kept that page to the counter concepts and moved them here verbatim. The per-counter
+contract is `docs/counters-reference.md`, generated from the counter tables.
+
+## Per-component status
+
+- **`core/`** — declares all four groups above, in `solver_counters.h`. It
+  produces none of them itself: the type aliases and `pattern_hash` seeded here
+  carry no counter, and `Ledger` (`core/ledger.h:33`, `:64`) STORES a
+  `QpCounters` and a `SqpCounters` per record rather than incrementing either.
+- **`linear/`** — produces `SymmetricFactor::Counters`, per engine instance.
+  Four of the five count BACKEND CALLS that reached the backend and returned: a
+  call rejected by validation (wrong pattern hash, size mismatch, wrong
+  lifecycle order) throws and increments nothing, and neither does one that
+  fails inside the backend and throws. The fifth, `pattern_verify_count`, counts
+  the guard runs rather than a backend call, including the runs that then
+  REJECTED. Each field's exact increment semantics are at the field.
+  `DenseSymmetricFactor` exposes no counters; one gets added when a consumer
+  reads it.
+- **`model/`** — produces none.
+- **`kkt/`** — produces none of its own. The interior-point engine's KKT factor
+  re-exports the linear layer's group unchanged: `KktFactorization::Counters` is
+  an ALIAS for `SymmetricFactor::Counters`
+  (`detail/kkt/kkt_factorization.h:32`), not a fifth group.
+- **`ipm/`** — produces none of its own.
+- **`qp/`** — produces `QpCounters`, `SsnCounters` and `IpqpCounters`, one tier
+  each. A tier's counters reach a caller through the SQP driver's aggregate:
+  `SqpCounters::ssn` and `SqpCounters::ipqp` carry the latter two whole, and
+  `QpCounters` reaches a `Ledger` record per QP subproblem solve.
+- **`globalization/`** (`detail/ipm/`, `detail/sqp/`) — produces none.
+- **`warmstart/`** — produces none.
+- **`sqp/`** — produces `SqpCounters`, the aggregate for a whole SQP solve,
+  reachable as `SqpResult::counters` (`sqp/sqp_solver_types.h:1056`) and on
+  every `Ledger` driver record.
+
+  **`SqpCounters::start_point_clamps` IS STATED AGAINST THE `x0` ARGUMENT, AND
+  ON A WARM SOLVE THAT IS NOT WHERE THE LOOP BEGINS** (M7 W2 M4 fix1). The
+  counter says how many components of the `x0` handed to `solve()` lay strictly
+  outside the declared box, and `SqpOptions::project_start_point` projects that
+  same vector. But `prepare_solve` starts a solve at `warm.x` whenever a warm
+  object is ingested, and for the MULTIPLIERS-ONLY payload form `warm.x` is a
+  copy of `x0` taken one frame ABOVE the projection -- so on that route a
+  non-zero count at `project_start_point == true` reports an argument that was
+  clamped while the loop began at the unclamped point. **Every COLD solve is
+  free of this**, which is every solve the M4 measurement covers. The reading is
+  therefore exact on a cold solve and is a statement about the ARGUMENT, not
+  about the start point, on a warm one. Widening the projection to the resolved
+  start point is registered, not done: it would have to run above the payload
+  ingest, and the scaling rule already evaluates the model at `x0` below.
+
+  **THE SUBPROBLEM-EXIT GROUP SPLITS INTO A WORK HALF AND A ROUTING HALF, AND
+  THE RESTORATION SUB-SOLVE FOLDS ONLY THE FIRST** (M7 W2 M1).
+  `qp_maxiter_exits`, `qp_numerical_exits` and `qp_cap_retries` count QP SOLVES
+  and fold from the restoration sub-solve on `qp_minor_iters`' own argument.
+  `qp_failures_routed` and `qp_failures_in_a_row_peak` describe what happened to
+  the CALLER's iterate -- how many times the radius shrank under it without it
+  moving -- and do NOT fold, on `rejected_steps`' own argument, which is the
+  counter they are a subset of. A consumer summing "exits" against "routed"
+  across a solve that restored will therefore find more exits than routings, and
+  the difference is the sub-solve's own. A solve that ends `numerical_error` with
+  `qp_maxiter_exits + qp_numerical_exits == 0` ended on the THIRD source,
+  `nonfinite_subproblems` (M7 W2 R2): a subproblem whose data was not finite,
+  refused before any kernel ran.
+
+  **THE RETRY LADDER GROUP FOLDS WHOLE** (M8 RF-1). `qp_retry_rung_shrink`,
+  `qp_retry_rung_cold`, `qp_retry_rung_algebra` and `qp_retry_rung_regularization`
+  count the rungs a routed failure took (each at most once per iterate; the set
+  resets where `qp_failures_in_a_row` resets); `qp_retry_replays` counts routed
+  failures whose outcome equalled the attempt before them and were not charged;
+  `qp_failure_box_projections` counts stagnation-stop iterates projected onto
+  their box before the retryable test; `trust_region_floor_exits` counts the
+  floor exit (`trust_region_floor`); `soc_qp_iteration_limits` counts SOC re-solves that
+  ended at their minor cap (an observation, RF-1 design 4.5). All are events of a driver's own majors and
+  fold from the restoration sub-solve on `qp_cap_retries`' argument. The sum of
+  the four rung counters equals the routed failures that changed the QP; a
+  routed failure that took no rung (the radius floor, a judged failure step) is
+  in `qp_failures_routed` only. Since qp-degen D3 a rung is also taken (and counted
+  here) by an exhausted elastic ladder whose next exit would end the solve -- inside
+  the restoration phase (RF-1 design 4.3), and in the main driver where G2 or the
+  restoration entry rule would refuse restoration.
+
+  **THE QPC PAIR FOLDS LIKE THE E4 GROUP** (M8 QPC). `converged_refinement_arms`
+  (walks that re-admitted a released row and converged every EQP solve's mu-free
+  refinement from then on; 0 or 1 per walk) and `certificate_gate_refusals`
+  (RESERVED: it counted would-be kOptimal walk exits the certificate's data half
+  refused; that half is reverted and nothing writes it) are QpCounters fields summed over every walk subproblem -- main,
+  SOC, elastic rungs, retries and the restoration sub-solve -- at the same five
+  sites as `eqp_row_drift_refusals`. A refine_on_face call (SSN tier 3) runs no
+  walk and contributes 0 to both. QpCounters::`dual_regularization_decreases` is
+  identically 0 since QPC (the rung it counted was replaced). Since 191b6d310 (QPC shipped
+  C1 alone, its data half reverted) nothing writes a walk's `certificate_gate_refusals` (not even the test seam's
+  forced refusal), so it is reserved and reads 0 (observed; the field and its folds are unchanged).
+
+  **THE STATIONARITY-WITNESS GROUP FOLDS WHOLE** (M8 QPC-S).
+  `StationarityWitnessCounters` (26 `witness_*` fields; HVEN_WITNESS_COUNTERS_FIELDS) is
+  nested as `QpCounters::witness` and `SqpCounters::witness` and summed, every field,
+  by `detail::accumulate_witness_counters` at the same five sites as
+  `certificate_gate_refusals`. It records a NON-ENFORCING reading taken at the walk's
+  kOptimal exits when `QpOptions::stationarity_witness_reading` is true (default false):
+  the reading writes only these counters, so status, point, multipliers and every other
+  counter are bit-identical with the option on or off. The tier partition
+  (`witness_column_local_passes`, `_exact_passes`, `_floor_passes`,
+  `_component_only_k4/_k8/_k16/_kinf`, `_rowless_refusals`, `_refusals`, `_size_skips`,
+  `_numerical_skips`) holds exactly one tier per read verdict and sums to the number of
+  kOptimal exits read; a skip is never a pass. `witness_sign_refusals`,
+  `_bound_sign_flips` and `_data_half_refusals` are the witness's own readings (exact
+  and floor tiers only); `witness_scale_floor_binds` and the three
+  `witness_scale_relative_*` fields read the unit scale floor on every certified exit;
+  `witness_factorizations` and `witness_factorization_work` (sum of ceil(N^3/3)) are the
+  search's cost; `witness_reads` (counted at the call site, independent of the tiers),
+  `witness_rounding_excused_passes`, `witness_magnitude_dependent_passes`,
+  `witness_clean_passes` and `witness_contract_errors` are the settler C601 audit fields;
+  `witness_exit_data_half_refusals` (appended last) counts readings whose EXPORTED point fails
+  the certificate's data half, which m8 does not enforce.
+  `QpCounters::witness` is the FIRST nested group in `QpCounters` (`SqpCounters` already
+  nests `ssn` and `ipqp`); both structs have a defaulted `operator==`, so a neutrality
+  check compares whole structs with `.witness` zeroed.
+
+  THE READING (`detail::stationarity_witness_reading`, `detail/qp/walk/stationarity_witness.h`).
+  It runs at EVERY kOptimal exit of the walk (m8 enforces no data half; the walk's single
+  kOptimal site, before the status and before the testing exit seam can force a refusal) when
+  the option is on; with the option off nothing is read, allocated or counted. `witness_reads`
+  is incremented at that call site, so the identity is
+  `column_local + exact + floor + component_only_{k4,k8,k16,kinf} + rowless_refusals + refusals
+  + size_skips + numerical_skips + contract_errors == witness_reads` (one tier per read; a
+  contract error -- `std::invalid_argument` / `std::logic_error` inside the reading, a shape bug
+  or a non-positive/non-finite tolerance, and any exception that is not a backend failure
+  (`std::bad_alloc`, ...) -- is counted ONLY in `witness_contract_errors`, which must be zero in every leg). Every
+  certified exit is read: a seam-forced refusal is read and then exits kNumericalError.
+  THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3): every reading that does not end in a
+  contract error, whatever its tier, also reads the certificate's data half on the EXPORTED
+  point and multipliers and counts a refusal in `witness_exit_data_half_refusals` (non-enforcing;
+  a non-finite exported vector refuses). It is distinct from `witness_data_half_refusals` (the
+  WITNESS's multipliers, exact and floor tiers only), it is not a tier and not a term of
+  `witness_clean_passes`, and `witness_exit_data_half_refusals <= witness_reads -
+  witness_contract_errors`. It is asserted across builds (a verdict). It gives no per-tier split.
+  Pass tiers: column-local (rho at the exported
+  multipliers <= 1; no search), exact (a candidate meets every free column of the component at
+  `tau t*` beyond the evaluation rounding `c u m*` of the witness's OWN multipliers; the tier is
+  NOT floor-free), floor (the same plus the column-local allowance `100 u mA*`).
+  **EXACT vs FLOOR is a rounding-level sub-classification of PASS** (settler ruling on the
+  row-snap L4 result): the two differ only in whether the winning residual sits within `c u m*`
+  or within `c u m* + 100 u mA*`, and on a self-relative column (g = Hx = 0, t = |r|) balanced by
+  large multipliers a few-ulp change in a least-squares update (FMA contraction, LAPACK, summation
+  order) can move a read across. So `witness_exact_passes` and `witness_floor_passes`
+  individually MAY DIFFER between builds and platforms; the asserted quantity is their sum
+  `witness_exact_passes + witness_floor_passes` (with `witness_column_local_passes` and every
+  non-pass tier). A pin, battery or replay asserts the sum, never the split. Measured on
+  Linux/MKL (production flags, and a strict `-fno-fast-math -ffp-contract=off` test build of the
+  reading): the split differed on one corpus case; Apple/Accelerate is UNOBSERVED. For the same
+  reason, by definition, `witness_rounding_excused_passes` and
+  `witness_magnitude_dependent_passes` (each compares a residual that lies inside the rounding
+  allowance against `tau t*`, the second with a tier-dependent allowance) may differ between builds
+  and are not asserted across them; `witness_clean_passes` (a function of the sign, flip and
+  data-half readings on the pass class) is. `component_only`
+  is diagnostic and never a pass: some candidate would pass under a component-wide floor; it is
+  bucketed by the smallest rounding multiple `kappa_req` any candidate needs (A8 literal: the
+  minimum over ALL evaluated candidates, so the bucket is a property of the read, not of the
+  winning candidate; a refusal's bucket is recorded as -1, a component-only read's is 0-3). `rowless_refusals`
+  counts refusals where a failing column of the best candidate touches no working row (no
+  multiplier can help; the forward-error class). The three witness readings and the three
+  allowance readings are taken on exact and floor passes only; `witness_clean_passes` is a pass
+  of those tiers with sign, bound-flip and data-half readings all clean;
+  `witness_rounding_excused_passes` has a component column with `|r*| > tau t*`;
+  `witness_magnitude_dependent_passes` fails with `min(m*, m^)` in the allowance. The sign
+  counter reads the first exact candidate: a continued search could find a different `lambda*`.
+  Candidates (settler C621 amendment): lambda^, snap(lambda^), null, then the stage-1 and stage-2
+  least-squares iterates each READ THROUGH the row snap -- the REMOVABLE rows of the component
+  read as exactly 0.0: a row is removable when, at every column it touches whose remaining scale
+  T_k (data, Hx, and the rows that stay) is positive, its term is at most 100 u T_k; a column with
+  T_k = 0 (every term on it removable) imposes no test, so rows that only balance each other on
+  such columns are removable whatever their size (the rule is in the header). The set is the
+  fixed point of that test, independent of row order but not the largest such set. So a tier
+  never rests on whether a cancellation rounded to 0.0. `witness_bound_sign_flips` reads each
+  side's z without the share the removable rows put there. Neither changes what a pass claims:
+  every candidate is checked from scratch.
+  `witness_scale_*` read the plain relative-only scale `S_rel` (no 1 in it) on every read verdict
+  that reached it. `witness_factorizations` counts dense factorizations (at most 2 per read).
+
+  **THE SECOND-ORDER CERTIFICATE GROUP IS NOT FOLDED** (ainf-fix design v3). The eight
+  `restoration_second_order_*` counters are counted by the parent at the would-be
+  certification event of a restoration entry (a kOptimal sub-solve that claims, past the
+  first-order certificate gate) and only there; the restoration sub-solve never runs the
+  check. `checks` = `passed` + `limited` + `escapes` + `refuted_stops` + `limit_stops`.
+  `passed` occurs under exact second derivatives, and in either mode when the critical cone
+  has dimension 0 (a first-order fact; differenced mode never passes otherwise).
+  `limited` includes a check that met a stop (a stop token or a callback's stop, alike),
+  deadline or exhausted factorization budget already in force at its entry and therefore did
+  no work; `limit_stops` counts limits that
+  arrived inside a check and ended the solve. Under exact second derivatives the check's
+  decision curvatures are model Hessian evaluations (in `eval_hess_calls`) and
+  `jacobian_evals` is 0.
+  `factorizations` is a BREAKDOWN: every LAPACK decomposition and hven::linear
+  factorization the check performs is also in `factorizations` and counts against
+  `max_factorizations`. `jacobian_evals` are its Jacobian-only evaluations (directional
+  differences), counted when attempted. Its other model evaluations are charged to
+  `evals_full` (the evaluation at an escape point), `evals_values` (probes and the escape
+  search) and `eval_hess_calls`. On an `Nlp` problem every one of these calls is also in the
+  public `SolveResult::work` counters (callback boundary). A solve that never reaches the
+  event reads 0 in all eight and is otherwise unchanged.
+
+  **THE FAILED-SUBPROBLEM STEP GROUP FOLDS WHOLE** (M7 W2 R2).
+  `qp_failure_steps_judged`, `qp_failure_steps_accepted` and
+  `nonfinite_subproblems` count work and events of the sub-solve's own majors, on
+  `soc_steps`' argument, so all three fold. An accepted failure step is ALSO a
+  `steps_accepted` (it commits through the ordinary accept arm) and is never a
+  `qp_failures_routed`; a judged, rejected one IS routed but does not move
+  `qp_failures_in_a_row_peak`'s run, because it is not charged to the budget.
+  `nonfinite_subproblems` is at most one per driver, so a solve that restored
+  can fold up to two.
+  `nonfinite_box_projections` (M7 W2 W1) folds with them: a projection is an
+  event of the sub-solve's own major. It counts projections TAKEN -- an iterate
+  outside its box only by rounding, at which the subproblem was non-finite -- so
+  a projection after which the data is still non-finite is counted here AND in
+  `nonfinite_subproblems`.
+  `nonfinite_step_rollbacks` (M7 W2 R2-1, appended last after `qn_dimension`)
+  folds with them too. It counts ACCEPTED steps rejected after the fact: the
+  strategy judges a trial on f and c alone, so the first major after a commit can
+  find the new point's gradient (the iterate measurement) or its H, A or g (the
+  subproblem guard) non-finite -- YORKNET's free pipe flows landing on q = 0
+  exactly, where the |q|^1.852 element's second derivative is infinite. The
+  previous iterate, its evaluation and its prices are restored, the funnel width
+  an h-type acceptance of the step tightened is put back
+  (`FunnelStrategy::retract_last_judgement`), the radius the step was taken
+  under is shrunk, and that major's row describes the abandoned
+  point with no subproblem solved. A rolled-back step stays counted in
+  `steps_accepted` (and in `qp_failure_steps_accepted` when it was one); it is
+  not a `rejected_steps`. Bounded by the radius floor: no rollback is taken where
+  the shrink would cross `trust_region_min`, nor in the full-step mode, nor where the point
+  was not reached by a commit -- those still end through `nonfinite_subproblems`
+  (or the non-finite-iterate exit), which therefore counts only exits.
+
+  **`scaled_convergence_refusals` IS THE CALLER-UNIT FEASIBILITY GUARD** (M7 W2
+  SCL, appended last after `restoration_feas_out`). On a solve that ran scaled --
+  the row/objective layer (`SqpOptions::row_scaling`, or `column_scaling ==
+  kAuto` firing) or the column layer (`SqpOptions::column_scaling`) -- the
+  convergence test's two conjuncts are read in the engine's units, so a row the
+  row layer shrank by `s_j < 1` passes at `|c_j| <= feas_tol / s_j` and a box
+  violation is read in units of the column factor. The guard requires the same
+  `feas_tol` of the CALLER-unit measure (each row residual over its row factor,
+  each box violation times its column factor) and counts each measured iterate at
+  which the scaled test passed and the caller-unit one did not; such an iterate
+  is not converged and the solve continues. 0 on every unscaled solve (the guard
+  is not entered); under the shipped default (kAuto) only a solve whose gate
+  fires can move it. Not folded: the
+  restoration sub-solve runs unscaled. Where the caller-unit rounding floor
+  exceeds `feas_tol`, every iterate is refused and the solve ends `max_iter`: a
+  refusal streak to the cap is the expected spelling of that case. **Since M7 W2
+  SCW it also counts the caller-unit STATIONARITY guard's refusals** on a
+  column-scaled solve: the scaled stationarity reads each component through
+  `obj * d_j`, so a factor read where its column nearly vanishes can certify a
+  point whose caller-unit grad L is O(1); a kOptimal there also needs each
+  caller-unit component r_j within `optimality_tol` or within `optimality_tol`
+  relative to its own terms, |r_j| / (|grad f_j| + sum_i |J_ij lambda_i|)
+  (componentwise since 2026-12; before, the absolute bound <= 1, IPOPT's unscaled
+  `dual_inf_tol`). A point it refuses is first offered a least-squares re-estimate
+  of its prices at the same x: **`stationarity_polishes`** counts those
+  entered (each that reaches its factorization is charged ONE in `factorizations`,
+  the accounting `max_factorizations` reads, and a polish is not entered at or over
+  that ceiling; one that returns before factorizing charges none),
+  **`stationarity_polish_adoptions`**
+  those adopted (both tests pass at the new prices; the solve then ends kOptimal
+  there and the refusal is NOT counted). A window of 10 refused
+  majors that each left x unchanged to rounding level (componentwise
+  |dx_j| <= 10 eps max(1, |x_j|), engine variables) while the guard's measure did
+  not fall by 10% ends the solve kStalled, `stop_reason`
+  `caller_stationarity_stalled` (kAcceptable when every caller-unit component
+  passes at `acceptable_stationarity_tol`); an iterate still moving, or the entry
+  of an elastic/restoration phase, restarts the window. Both counters are declared
+  after the nested `witness` group (2026-12, stat-guard), so `qpd` and `witness`
+  keep their offsets; they stay last among the direct fields in the table and the
+  JSON. Not folded.
+
+  **THE FIRST-ORDER TEST AT A NON-FINITE HESSIAN** (qp-degen D2,
+  `docs/notes/2026-12-qp-phase2-degeneracy.md` section 9). When the subproblem built at an
+  iterate has a non-finite Lagrangian Hessian and nothing else non-finite (f, c, the
+  gradient and the Jacobian are finite there), the main driver first estimates prices
+  WITHOUT second derivatives -- least squares over the equality rows and the inequality rows
+  within `feasibility_tol` of active, rows priced negative dropped and the solve repeated,
+  at most 8 times -- and measures them with the convergence test (and, on a column-scaled
+  solve, the caller-unit stationarity guard). **`hessian_free_kkt_tests`** counts those
+  estimates (one per such major, entered at or under the `max_factorizations` ceiling;
+  each least-squares solve that factorizes is charged one in `factorizations`, and one
+  with no row to price charges none); **`hessian_free_certifications`** those that passed:
+  the solve ends kOptimal at that iterate with those prices, before the non-finite-step
+  rollback or the `non_finite_iterate` / `non_finite_start` exit. Declared last, after the
+  stat-guard pair. Main driver only, so not folded.
+
+  **`restoration_curvature_switches` COUNTS THE PHASE'S CURVATURE RESTARTS** (M7
+  W2 RST, appended last after `scaled_convergence_refusals`). Under
+  `SqpOptions::restoration_curvature == kModelThenRegularized` (the default) and
+  kExact, a restoration sub-solve stops at the first of two triggers: a walk
+  subproblem that fails on the exact model (one rejected major on the sub-solve),
+  or an exhausted elastic tier whose nested restoration request -- never serviced
+  inside a phase -- would end the sub-solve `numerical_error` (that major stays
+  the refusal's `kRestore` row). This counts those stops, at most one per
+  restoration entry, FOLDED from the sub-solve. The phase then continues from the
+  stop point on the regularized model, unless its budget is spent or the model is
+  not finite there, in which case the stopped sub-solve's exit stands and the
+  count still reads 1. The restart pays one
+  `evals_full` (the new wrapper's start), and the regularized wrapper's own reads
+  of h at a point whose rows it did not have in hand are charged to
+  `evals_values`, so the evaluation partition stays whole. 0 under kModel, under
+  kRegularized and under kLbfgsDamped.
+
+  **THE COLUMN RULE'S JACOBIAN PROBE IS AN `evals_values`** (M7 W2 SCL rider).
+  Whenever `SqpOptions::column_scaling != kOff` -- the shipped default is kAuto
+  since M7 W2 SCW -- the rule evaluates the Jacobians once at the start point,
+  unless the warm start carries the decision (the native `SqpWarmStart`'s carried column factors),
+  when no probe runs; that query is charged one `evals_values`,
+  as the warm-resolution probe's is, and when the one-point rule fires, its
+  confirmation read at x + 0.1 max(1, |x|) is charged a second (since 2026-12), so the `evals_full` / `evals_values`
+  partition stays a count of every model query. A solve the column layer scaled
+  also pays one `evals_full` for the caller-unit re-measurement of the returned
+  point. Both are on the counters before the `sqp.solve.end` emission, so the
+  trace, the result and the ledger agree. Under `kOff` neither exists.
+
+  **THE RESTORATION EXCURSION RECORD IS A PER-ENTRY READING, OVERWRITTEN, AND
+  ITS ABSENCE IS READ OFF ITS OWN COUNT** (M7 W2 M2, the A0 signals page's S5).
+  `restoration_entries` counts the restoration phases that RAN and were
+  MEASURED -- the resume arm and the not-feasible-enough arm. The four
+  absolutes beside it, `restoration_h_in`/`_h_out`/`_f_in`/`_f_out`, describe
+  the LAST such entry and are overwritten by each one, on
+  `ipqp_rho_demanded_last`'s precedent: the entry violation of two phases does
+  not add up to anything. Four rules a consumer needs and cannot read off the
+  names:
+
+  * **The absence reading is `restoration_entries == 0`, not a sentinel in the
+    four.** They default to `0.0`, and `0.0` is a legal observed violation and a
+    legal observed objective, so the count is what says whether a reading
+    exists.
+  * **The `in` half is the REQUESTING iterate**, `x_k` -- not the seed the phase
+    may have started from (`SqpIterate::restoration_seed_used`). The excursion
+    being measured is the caller's iterate's.
+  * **They are the ENGINE's units** -- the caller's unless
+    `SqpOptions::row_scaling` is on -- the units the resume test is taken
+    in, and a record with one half in each space would report a scale factor as
+    an excursion.
+  * **The resume reading is `restoration_feas_out`, not `h_out`** (M7 W2 SNR).
+    The resume test reads the convergence test's own feasibility measure --
+    `SqpKkt::feasibility`, the inf-norm over rows and box -- and
+    `restoration_feas_out` (appended last in the struct) records it at the
+    returned point: `restoration_feas_out <= feas_tol` iff the entry RESUMED,
+    except at `SqpOptions::restoration_resume_reduction > 0` (M7 W2 P1E), where
+    an entry counted in `restoration_reduction_resumes` resumed above it. Until
+    SNR the test read the l1 sum `h_out + box` and `h_out <= feas_tol` was the
+    resume reading (registered C1: a point every row of which the convergence
+    test called feasible was refused). `h_out` is still the l1 sum, which
+    bounds the rows' inf-norm from above, so `h_out <= feas_tol` on an in-box
+    point still implies the entry resumed -- one way only.
+  * **The `out` half is the phase candidate's** (resto-mono I1/review S5): `h_out`,
+    `f_out` and `feas_out` describe the point the restoration phase produced, not
+    necessarily the point the solve reports. A failed restoration whose point was worse
+    than the entry in any of the convergence test's feasibility gates is rolled back --
+    the entry point is reported, with its own multipliers -- and the three fields keep
+    the declined candidate's values (`feas_out > feas_tol` with the result's `x` equal to
+    the entry is that case). On every other exit (a resume, a certified infeasible exit, a
+    failed restoration that was no worse) the candidate IS the reported point.
+  * **Absolutes, never ratios.** An objective ratio is undefined at `f_in` near
+    zero and meaningless across a sign change, and the TRAIN cells in
+    restoration's neighbourhood include negative objectives.
+
+  **AT `SqpOptions::restoration_proximity > 0` THE RECORD'S MEANING IS
+  UNCHANGED AND THE SUB-SOLVE'S IS NOT** (M7 W2 M2b). The four absolutes are
+  `h` and `f` of the CALLER's model at the requesting and the returned iterate,
+  which is what they are at every weight. What the weight changes is the
+  feasibility wrapper's own objective -- `h + (zeta/2)||D(x - x_k)||^2` rather
+  than `h` -- so a depth-1 iteration event's `f` is no longer the violation at
+  that iterate, and `restoration_feas_out <= feas_tol` still says the entry
+  RESUMED. The shipped weight is 0, at which none of this applies.
+
+  **THE RECORD'S SIXTH FIELD SAYS ITS OWN ABSENCE** (M7 W2 M3a, corrected in
+  fix1). `restoration_sub_status` is the sub-solve's terminal status at that
+  same last entry, overwritten by each one on the four absolutes' rule -- and,
+  unlike them, it defaults to a value that is not a reading: `kNotRun`, spelled
+  `not_run`. The first bullet above is therefore a statement about the four
+  `double`s and not about the whole record. Two things it does NOT say, and
+  both are read elsewhere: whether the entry RESUMED (the parent takes that
+  decision on `restoration_feas_out <= feas_tol` alone, before it inspects
+  the sub-status at all, so a feasible enough point returned with `max_iter` or
+  `interrupted` resumes exactly as an `optimal` one does; the one exception is
+  the sufficient-reduction resume below, which reads it), and whether the
+  solve holds a CERTIFICATE (that one does require the sub-solve's `kOptimal`,
+  and `SqpResult::infeasibility_certified` is what reports it). The certificate
+  also requires the restoration point's inf-norm violation to exceed
+  `kCertificateViolationMargin * feas_tol` (= 2 * feas_tol,
+  `detail/sqp/globalization/restoration.h`): a `kOptimal` sub-solve at inf-norm
+  <= 2 * feas_tol takes the no-claim exit, or the reduction resume below when
+  `restoration_resume_reduction > 0`.
+
+  **THE SUFFICIENT-REDUCTION RESUME** (M7 W2 P1E,
+  `SqpOptions::restoration_resume_reduction = k`, default 0 = off). At `k > 0`
+  an entry also RESUMES at `h_out <= k * h_in` with its box held, when the
+  sub-solve certified nothing (`numerical_error`, or an `optimal` inside QC-1's
+  no-claim margin); `restoration_reduction_resumes` counts those entries, so
+  with it on the resume reading is `restoration_feas_out <= feas_tol ||
+  restoration_reduction_resumes moved`. A
+  certifying `optimal`, `max_iter` and `interrupted` never take it.
+  `elastic_last_rung_fallbacks` (the same round) counts elastic ladders that
+  handed back their last solved rung (`SqpOptions::elastic_last_optimal_rung`);
+  it folds from the restoration sub-solve like `elastic_escalations`.
+
+  **THE CURVATURE-SOURCE GROUP** (M7 QN stage 3, appended last: `eval_hess_calls`
+  and thirteen `qn_*` fields; `qn_nonpd_seen` appended after them at the QN
+  stages 1-3 review, `qn_dimension` at the QN-quality riders). `eval_hess_calls` counts every Lagrangian-Hessian
+  evaluation the solve made -- each subproblem build and each warm-start structure
+  probe under `SqpOptions::hessian_mode = kExact` -- and is 0 under `kLbfgsDamped`,
+  except under `SqpOptions::restoration_curvature = kRegularized`, whose phase
+  sub-solve runs the exact-Hessian path on the regularized wrapper: those calls
+  are folded here and never reach the caller's model. It does NOT count the assembly bridge's lay-time pattern walk:
+  laying the structures reads the Hessian's pattern through one `eval_hess` per
+  lay, so under `kLbfgsDamped` one call per solve and one per restoration entry
+  still reaches the model, uncounted here. The `qn_*` fields are all 0 under
+  `kExact`: `qn_updates` / `qn_damped` (pairs accepted, of those Powell-damped),
+  `qn_skipped_*` by reason (non-finite, zero step, curvature, conditioning),
+  `qn_rank_dropped`, `qn_resets_*` by reason (consecutive non-zero-step skips, the
+  radius floor, a restoration resume), the two PEAKS `qn_pairs_peak` and
+  `qn_lift_rank_peak` (max-folded), and two BUG FLAGS under a positive-definite B,
+  counted and never acted on: `qn_kwrong_seen` -- lifted subproblem solves whose
+  engine reported a wrong-inertia reading -- and `qn_nonpd_seen` -- lifts built
+  while the model did not read positive definite (rounding can push the eigen
+  form's smallest eigenvalue to or below zero). `qn_dimension` is the number of
+  variables the model carries curvature for (max-folded): the structural count,
+  or the nonlinear variables only under `SqpOptions::qn_nonlinear_only` (default
+  off). Under the shipped default -- carried dimension at most
+  `SqpOptions::qn_full_memory_max` (400) -- the carrier is a full-memory dense
+  BFGS with no window, and `qn_pairs_peak` is the pair count since the last reset;
+  above that cap it is the L-BFGS window's depth. The whole group FOLDS from the
+  restoration sub-solve, which runs its own QN instance on the wrapper's x-block.
+
+  THE THREE REFUSALS AND THE NON-FINITE EXIT WRITE NOTHING. A nested
+  restoration, the entry rule (`SqpOptions::max_restoration_entries` and its
+  progress guard) and a spent budget never enter the phase;
+  the non-finite exit entered it and measured nothing, and the driver's rule
+  there is that nothing unmeasured may be reported as evidence. So does an
+  exception out of the restoration phase (a callback's at a depth-1 event, a
+  model's): the entry's `restoration_entered` is closed in the trace by
+  `restoration_exited{s: interrupted}` with `a` absent, and the sub-solve's work
+  is folded into the interrupted solve's counters (`SqpSolver::last_result()`),
+  but no excursion is recorded and `restoration_entries` does not move. The
+  non-finite exit and the exception exit are therefore paired in the trace and
+  excluded from the completed-excursion count: `restoration_entered` lines ==
+  `restoration_entries` + the `restoration_exited` lines whose `a` is absent
+  (`non_finite`, and `interrupted` from an exception). Nothing folds from the
+  restoration sub-solve's own excursion record: nested restoration is refused, so
+  it is structurally empty.
+
+  THE INTERIOR-POINT ENGINE HAS NO AGGREGATE COUNTER STRUCT. Its countable
+  quantities are loose fields on `IpmResult`. The KKT-analysis count this
+  section used to name as `IpmSolver::kkt_analysis_count()` is among them: that
+  ACCESSOR WAS RETIRED at M6 W5 T8.4 (`ipm/ipm_solver.h:344` records the
+  retirement) and the quantity is now two snapshot fields on the returned
+  result, `IpmResult::kkt_analyses_total` and `IpmResult::counters.symbolic_analyses`
+  (`ipm/ipm_solver_types.h`), beside
+  `IpmResult::kkt_factor_counters`, which is the linear layer's group
+  as of that solve. `kkt_analyses_total` is the LIFETIME count for the producing
+  solver -- it moves once when the structure is first laid and once more at any
+  solve entry that finds the model's structure epoch moved -- and
+  `counters.symbolic_analyses` is how much of that happened in the call being
+  reported. Snapshots rather than accessors, so they describe the solve that
+  produced them and cannot go stale behind a caller's back.
+
+## What the shipped IPM default makes live (M7 W2 D1, 2026-09-18)
+
+`IpmOptions`' defaults moved that day — `acceptance_mode` `classic_merit`
+-> `filter`, `barrier_governor_mode` `classic_adaptive` -> `monitored`, `max_iters`
+500 -> 1000 — as one declared re-derivation event
+(`docs/notes/data/2026-09-m7-w2-d1-ipm-default/`). Nothing in this page's
+contract changes; what changes is which of the interior-point engine's
+diagnostics a STOCK solve populates. `filter_size`, `filter_resets`, `monotone_switches` and `monotone_iterations` of
+the last ran `IpmPhaseReport` (named `IpmResult::last_*` until M8 G6)
+each carry a `-1` sentinel meaning "the selected strategy or governor is not the
+one that reports this", and on a default-configured solve all four used to sit
+at that sentinel. They no longer do. A consumer reading `-1` from one of them is
+now reading a deliberate non-default configuration, and one reading `-1` off a
+run recorded before 2026-09-18 is reading the old default.

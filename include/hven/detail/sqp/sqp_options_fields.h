@@ -217,7 +217,7 @@
       "verification at exactly the shipped cost and on exactly the shipped matrix.\n"              \
       "\n"                                                                                         \
       "The saving is predictable to the unit: total factorizations drop by\n"                      \
-      "`SqpCounters::ssn.ssn_refinements` plus the driver's own trust-region gate\n"               \
+      "`SqpCounters::diagnostics.ssn.ssn_refinements` plus the driver's own trust-region gate\n"               \
       "refusals, and nothing else moves. Inert in both directions at kWalk.\n"                     \
       "CURVATURE SOURCE: the subproblem Hessian -- the exact model Hessian under kExact; "         \
       "under\n"                                                                                    \
@@ -251,7 +251,7 @@
       "\n"                                                                                         \
       "The count is cleared by a `kOptimal` subproblem, so the budget is per run\n"                \
       "of consecutive failures, not per solve; the run reached is\n"                               \
-      "`SqpCounters::qp_failures_in_a_row_peak` and the total routed\n"                            \
+      "`SqpCounters::diagnostics.qp_failures_in_a_row_peak` and the total routed\n"                            \
       "`SqpCounters::qp_failures_routed`. The radius floor still applies to a\n"                   \
       "routed failure as to a rejection: a shrink below `trust_region_min` raises a\n"             \
       "restoration request at any budget. A failed solve that returned an unusable\n"              \
@@ -274,7 +274,7 @@
       "those tiers carry their own budgets. A retry that does not help costs one\n"                \
       "more walk of at most the doubled cap plus its engine's first\n"                             \
       "factorization, folded into `qp_minor_iters` and `factorizations`;\n"                        \
-      "`SqpCounters::qp_cap_retries` and `qp_maxiter_exits` report it. Not a\n"                    \
+      "`SqpCounters::diagnostics.qp_cap_retries` and `qp_maxiter_exits` report it. Not a\n"                    \
       "curvature source (docs/counters.md).")                                                      \
     X(qp_failure_step, r_any(),                                                                    \
       "Judge a failed walk subproblem's usable iterate as a trial step.\n"                         \
@@ -335,7 +335,7 @@
       "\n"                                                                                         \
       "The last optimal rung. True: a ladder rung that fails above a\n"                            \
       "solved rung reports the solved rung (an optimal l1-penalty step at the lower\n"             \
-      "rho) instead of the failure; `SqpCounters::elastic_last_rung_fallbacks`.\n"                 \
+      "rho) instead of the failure; `SqpCounters::diagnostics.elastic_last_rung_fallbacks`.\n"                 \
       "Under the fallback the report's qp_minor_iters / qp_factorizations are the solved\n"        \
       "rung's while the counters also fold the failing rung's cost; the fallback counter\n"        \
       "reconciles them.")                                                                          \
@@ -394,7 +394,7 @@
       "nothing (kNumericalError, kStalled, the phase's own work limit, or a kOptimal inside\n"     \
       "the no-claim margin); the point read is the phase's best-h point.\n"                        \
       "The funnel restoration exit (KLV Sec. 3) rather than feasibility; such an\n"                \
-      "entry is counted in `SqpCounters::restoration_reduction_resumes`. `validate()`\n"           \
+      "entry is counted in `SqpCounters::diagnostics.restoration_reduction_resumes`. `validate()`\n"           \
       "refuses a value outside [0, 1) and a NaN.")                                                 \
     X(restoration_stall_factorizations, r_ge(0.0),                                                 \
       "The restoration phase's stall window: the phase ends when its best violation has not "      \
@@ -458,7 +458,7 @@
       "\n"                                                                                         \
       "kModelThenRegularized (the default) runs the phase on the exact model and\n"                \
       "switches to kRegularized, from the point it stands at, on the first of two\n"               \
-      "triggers inside its sub-solve (`SqpCounters::restoration_curvature_switches`):\n"           \
+      "triggers inside its sub-solve (`SqpCounters::diagnostics.restoration_curvature_switches`):\n"           \
       "  1. a walk subproblem's answer (the elastic tier's, where that tier took\n"                \
       "     the subproblem) is kIterationLimit or kNumericalError;\n"                              \
       "  2. the elastic tier is exhausted and raises the nested restoration\n"                     \
@@ -669,7 +669,7 @@
       "|r_j| / (|grad f_j| + sum_i |J_ij lambda_i|) <= common.optimality_tol (a guard\n"           \
       "against a factor that hides an O(1) gradient; no quantity of another component enters\n"    \
       "component j's test). A point it refuses has its row prices re-estimated at the same x\n"    \
-      "(SqpCounters::stationarity_polishes, adopted only when both tests pass); otherwise the\n"   \
+      "(SqpCounters::diagnostics.stationarity_polishes, adopted only when both tests pass); otherwise the\n"   \
       "refusal is counted in SqpCounters::scaled_convergence_refusals, and a window of\n"          \
       "kRefusalStallWindow (10) refused majors that each left x unchanged to rounding level\n"     \
       "(componentwise |dx_j| <= 10 eps max(1, |x_j|)) while the measure did not fall by 10% "      \
@@ -735,7 +735,7 @@
       "`solve()` checks `x0`'s size and finiteness, never its box. At true, after\n"               \
       "those refusals and before the first evaluation, `x0` is clamped onto the\n"                 \
       "box (`min(max(x, l), u)`, componentwise), and the number of components that\n"              \
-      "lay strictly outside it is reported as `SqpCounters::start_point_clamps`. A\n"              \
+      "lay strictly outside it is reported as `SqpCounters::diagnostics.start_point_clamps`. A\n"              \
       "point already inside its box is untouched. At false an out-of-box `x0` is\n"                \
       "evaluated where it stands, which on a model undefined outside the box\n"                    \
       "returns `kNumericalError` in zero majors.\n"                                                \
@@ -750,7 +750,7 @@
       "\n"                                                                                         \
       "The curvature source; see SqpHessianMode. Under\n"                                          \
       "kLbfgsDamped the model's eval_hess is never called\n"                                       \
-      "(`SqpCounters::eval_hess_calls == 0`), `predicted_decrease` reads B, and every\n"           \
+      "(`SqpCounters::diagnostics.eval_hess_calls == 0`), `predicted_decrease` reads B, and every\n"           \
       "second-order reading an engine takes certifies the model B, not the NLP.\n"                 \
       "`validate()` refuses kLbfgsDamped with\n"                                                   \
       "`restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).")               \

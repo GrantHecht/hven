@@ -1583,40 +1583,41 @@ void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution
 }
 
 void detail::accumulate_qpd_counters(QpdCounters &total, const QpCounters &one) {
-#define HVEN_QPD_SUM(f, absent) total.f += one.diagnostics.f;
+#define HVEN_QPD_SUM(f, absent, doc) total.f += one.diagnostics.f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
 #undef HVEN_QPD_SUM
 }
 
 void detail::accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one) {
-#define HVEN_QPD_SUM(f, absent) total.f += one.f;
+#define HVEN_QPD_SUM(f, absent, doc) total.f += one.f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
 #undef HVEN_QPD_SUM
 }
 
 void detail::accumulate_witness_counters(StationarityWitnessCounters &total,
                                          const StationarityWitnessCounters &one) {
-#define HVEN_WITNESS_SUM(f, absent) total.f += one.f;
+#define HVEN_WITNESS_SUM(f, absent, doc) total.f += one.f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_SUM)
 #undef HVEN_WITNESS_SUM
 }
 
 void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
                                                       const QpCounters &one) {
-#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent) total.f += one.diagnostics.terminal_certificate.f;
+#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent, doc)                                              \
+    total.f += one.diagnostics.terminal_certificate.f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
 #undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
 void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
                                                       const TerminalCertificateCounters &one) {
-#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent) total.f += one.f;
+#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent, doc) total.f += one.f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
 #undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
 void detail::fold_terminal_certificate_counters(QpCounters &dst, const QpCounters &one) {
-#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent)                                                   \
+#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent, doc)                                              \
     dst.diagnostics.terminal_certificate.f += one.diagnostics.terminal_certificate.f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
 #undef HVEN_TERMINAL_CERTIFICATE_SUM
@@ -1937,7 +1938,7 @@ void emit_qp_mode_line(TraceSink *sink, QpTraceMode mode, QpTraceOutcome outcome
 // yields a signature, never a certificate).
 //
 // THE COUNTERS ARE CHARGED WHERE A WALK RUNG'S ARE, and that is what preserves A9. The
-// `IpqpCounters` group (`SqpCounters::ipqp`) is the PRIMARY tier's census -- the escape
+// `IpqpCounters` group (`SqpCounters::diagnostics.ipqp`) is the PRIMARY tier's census -- the escape
 // classification, the retirement tally, the routing partition, and A9's own
 // `analyses + verifies == major_iters`. Folding a second engine's work into it would
 // corrupt every one of those readings. So the rung's cost travels in the returned
@@ -4285,7 +4286,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
                 lo.size(), up.size(), n));
         }
         // THE COUNT IS A PROPERTY OF THE POINT, spelled as its own definition
-        // rather than read off the repair: `SqpCounters::start_point_clamps` is
+        // rather than read off the repair: `SqpCounters::diagnostics.start_point_clamps` is
         // "components STRICTLY OUTSIDE the declared box", so that the IPM's
         // interior push -- which moves in-box coordinates too -- can carry a
         // twin that means the same thing. On THIS engine's clamp the two
@@ -5949,7 +5950,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             }
             have_seed = true;
             // The hint's own size, counted at kSeeded only
-            // (SqpCounters::ip_activity_inferred says why, and why the
+            // (SqpCounters::diagnostics.ip_activity_inferred says why, and why the
             // bound half is not folded in). Write-only: nothing below
             // reads it, so this line cannot move a trajectory.
             if (resolved_level == StartLevel::kSeeded) {
@@ -6409,7 +6410,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             // And it is the ONE census bucket with no SsnEscape
             // value behind it, written at the same site and under
             // the same condition as the total it partitions. See
-            // SqpCounters::ssn's census note (sqp_solver_types.h) for why
+            // SqpCounters::diagnostics.ssn's census note (sqp_solver_types.h) for why
             // the sixth bucket exists.
             ++out.counters.diagnostics.ssn.ssn_escape_gate_refused;
         }
@@ -12364,7 +12365,7 @@ QpEngine &SqpSolverImpl::cap_retry_engine(Index cap) {
         // engine's solve counter, so a second QpEngine writing into the same
         // prefix would interleave a second `<prefix>_qp_N` series with it. The
         // retry's work is published where the rest of this task's evidence is
-        // -- SqpCounters::qp_cap_retries, and the minors and factorizations it
+        // -- SqpCounters::diagnostics.qp_cap_retries, and the minors and factorizations it
         // folds into the aggregates.
     }
     return *cap_retry_engine_;

@@ -248,7 +248,7 @@ enum class QpWalkFootprint : int {
 /// Which block a constraint identity refers to.
 enum class QpWalkBlock : int { kNone = 0, kIneq = 1, kBound = 2 };
 
-/// HOW a constraint left the working set. The distinction `QpCounters::ws_drops`
+/// HOW a constraint left the working set. The distinction `QpCounters::diagnostics.ws_drops`
 /// cannot make — it counts both routes as one number.
 enum class QpWalkDropRoute : int { kNone = 0, kDantzig = 1, kZeroProbe = 2 };
 
@@ -411,7 +411,7 @@ struct QpWalkMinorRecord {
     /// (`feas_tol * max(1, ||x||inf)`) — the tolerance BOTH the KKT-point test
     /// and the degenerate-step classification are made against.
     double step_tol = kAbsent;
-    /// True iff the loop counted this pass into `QpCounters::degenerate_steps`.
+    /// True iff the loop counted this pass into `QpCounters::diagnostics.degenerate_steps`.
     bool degenerate = false;
     /// True iff §4c's ride was taken (a `kRideStepped` action).
     bool ride = false;
@@ -422,7 +422,7 @@ struct QpWalkMinorRecord {
     /// beyond the EQP point is visible as such.
     double raw_ratio = kAbsent;
     /// How many candidates shared that minimum EXACTLY (the quantity behind
-    /// `QpCounters::ratio_ties`, per minor).
+    /// `QpCounters::diagnostics.ratio_ties`, per minor).
     Index ratio_tied = 0;
     /// False when the reading came from a RIDE's uncapped call.
     bool ratio_capped = true;
@@ -436,13 +436,13 @@ struct QpWalkMinorRecord {
     /// The largest violation in the drop rule's candidate set.
     double best_multiplier = kAbsent;
     /// How many candidates the drop rule considered, and how many of them sat
-    /// inside its tie window (the quantity behind `QpCounters::drop_ties`).
+    /// inside its tie window (the quantity behind `QpCounters::diagnostics.drop_ties`).
     Index drop_candidates = 0;
     Index drop_tied = 0;
 
     // ---- the working set, before and after this pass ------------------------
     /// How many rows the HOMOTOPY put into the working set during this pass
-    /// (`QpCounters::shift_adds`, differenced). Recorded because it is the one
+    /// (`QpCounters::diagnostics.shift_adds`, differenced). Recorded because it is the one
     /// other way the set grows: without it the size arithmetic of a pass is
     /// not decidable from the trace, and a row entering because it is being
     /// driven to feasibility would read as an active-set addition.

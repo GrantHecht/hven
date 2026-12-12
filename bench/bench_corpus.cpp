@@ -841,7 +841,7 @@ std::vector<const CorpusCell *> resolve_cells(const std::string &spec) {
 
 // PHASE-7 TASK 6b (docket D6): SIX MORE COLUMNS, APPENDED FOR THE SAME REASON
 // TASK 6's SEVENTEEN WERE. The escape-reason census
-// (SqpCounters::ssn::ssn_escape_*) turns `escapes` from a total into a
+// (SqpCounters::diagnostics.ssn::ssn_escape_*) turns `escapes` from a total into a
 // distribution, which is the only form the two carried G4 watch items can be
 // tested in on a scale corpus.
 //
@@ -1356,7 +1356,7 @@ std::vector<CorpusOutcome> read_outcomes_csv(const std::string &path) {
             // residuals: an artifact whose six buckets do not sum to `escapes`
             // is internally inconsistent and must not be scored. (`escapes`
             // is CorpusRow::escapes, read from column 9 above, which is
-            // SqpCounters::ssn::ssn_escapes verbatim.)
+            // SqpCounters::diagnostics.ssn::ssn_escapes verbatim.)
             const hven::Index census =
                 o.row.ssn.ssn_escape_budget + o.row.ssn.ssn_escape_singular +
                 o.row.ssn.ssn_escape_no_contraction + o.row.ssn.ssn_escape_infeasible_suspect +

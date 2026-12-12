@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // M7 W2 M4: the out-of-box start
-// point, `SqpOptions::project_start_point`, and `SqpCounters::start_point_clamps`.
+// point, `SqpOptions::project_start_point`, and `SqpCounters::diagnostics.start_point_clamps`.
 //
 // WHAT THE FIXTURE REPRODUCES. CUTEst declares three problems (NET3, STEENBRD,
 // STEENBRE) whose own `x0` lies outside their own declared box, and whose
@@ -117,29 +117,29 @@ SqpOptions quiet_options(bool project) {
 /// Every counter, through the tables, so a field added without a thought here
 /// is still compared.
 void expect_same_counters(const SqpCounters &a, const SqpCounters &b, const char *tag) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << tag << " " #f;
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.ssn.f, b.diagnostics.ssn.f) << tag << " ssn." #f;
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.ipqp.f, b.diagnostics.ipqp.f) << tag << " ipqp." #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << tag << " qpd." #f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.witness.f, b.diagnostics.witness.f) << tag << " witness." #f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \
         << tag << " terminal_certificate." #f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)

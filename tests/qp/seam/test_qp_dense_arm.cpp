@@ -5,7 +5,8 @@
 // changes, pinned so they are tested rather than merely argued:
 //
 //   1. A K0 Pardiso perturbs (the walk reads kSuspect) is read kOk by the dense arm, which has
-//      no perturbation mechanism; QpCounters::inertia_suspect_verdicts moves accordingly.
+//      no perturbation mechanism; QpCounters::diagnostics.inertia_suspect_verdicts moves
+//      accordingly.
 //   2. The mu = 0 re-read of a kWrong verdict (QpEngine::reread_wrong_inertia). On Pardiso a
 //      near-singular mu-free face reads kSuspect and R-C' asks for a confirming read at the
 //      pass's mu; the dense arm reads a trusted verdict directly (or, on an exactly singular

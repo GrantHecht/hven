@@ -1436,7 +1436,7 @@ constexpr double kDualRegDecreaseFactor = 1e-2;
 // n = 5, which the floor of 8 clears by 2x (n = 2's one pin by 8x). NOTHING MEASURED IS CUT:
 // the budget exists to bound the pathology the screen used to bound by accident (an unbounded
 // repair can spend n probe factorizations, and n more releasing, on one attempt). A repair
-// that stops on it is counted QpCounters::dep_repair_budget_stops and FAILS, with every
+// that stops on it is counted QpCounters::diagnostics.dep_repair_budget_stops and FAILS, with every
 // consequence a failed start repair has -- on a truly indefinite face the walk has no way
 // off it and ends kNumericalError, which is what the screen produced whenever it aborted a
 // repair. THE COST WHEN IT BINDS is therefore real, and pinned
@@ -2878,11 +2878,11 @@ class QpEngine {
     // `eff_opts`), since dual_mu can vary per solve via QpSolveOverrides.
 
     // OBSERVATION ONLY. Which constraints this solve has EVER admitted, so
-    // QpCounters::distinct_{ineq,bound}_added can report re-discovery
+    // QpCounters::diagnostics.distinct_{ineq,bound}_added can report re-discovery
     // directly. Written once per FIRST admission and read by nothing.
 
     // OBSERVATION ONLY. Which constraints this solve has EVER admitted, so
-    // QpCounters::distinct_{ineq,bound}_added can report re-discovery
+    // QpCounters::diagnostics.distinct_{ineq,bound}_added can report re-discovery
     // directly. Two byte vectors, written once per FIRST admission of each
     // constraint and read by nothing.
     struct WalkSeen {
@@ -3633,8 +3633,8 @@ class QpEngine {
     // rows (pins are exact: 0). An implied blocker is passed over only while its predicted
     // violation at the end of the step, max(0, c^T x - d + alpha c^T p), stays within that
     // allowance -- N2's check with the members' absorbency as the allowance, not an exemption
-    // (QpCounters::dep_implied_passovers counts the pass-overs that survive). Each member's
-    // footprint is min(dual_mu |lambda_k|, kInfeasibilityMarginFactor *
+    // (QpCounters::diagnostics.dep_implied_passovers counts the pass-overs that survive). Each
+    // member's footprint is min(dual_mu |lambda_k|, kInfeasibilityMarginFactor *
     // kInfeasibilityAbsorbTol * scale_k), floored at feas_tol * scale_k: capped at the exit's
     // structural band, a factor above row_tolerance()'s own cap (which keeps a contradiction
     // from funding its own tolerance; g <= tol has already excluded one here). On the border

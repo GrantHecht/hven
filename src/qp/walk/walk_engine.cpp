@@ -58,7 +58,7 @@ void QpEngine::attach_ledger(Ledger *ledger, std::string label_prefix) {
 
 namespace {
 
-// QpCounters::symbolic_analysis_reuses: every retained-analysis hit of one QP
+// QpCounters::diagnostics.symbolic_analysis_reuses: every retained-analysis hit of one QP
 // solve, on any of its factors (detail::AnalysisReuseTally).
 template <class Run> QpSolution tally_reuses(Run &&run_solve) {
     const detail::AnalysisReuseTally reuses;
@@ -848,7 +848,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             detail::kkt_inertia(border_->kkt).state ==
                 hven::linear::InertiaEvidence::State::kObserved;
         // The direct "did the gate pass" signal -- see
-        // QpCounters::k0_reused's own note for why a caller must read THIS
+        // QpCounters::diagnostics.k0_reused's own note for why a caller must read THIS
         // rather than infer reuse from `factorizations == 0`.
         counters.diagnostics.k0_reused = reuse_eligible;
         if (!reuse_eligible) {
@@ -905,7 +905,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     bool probe_drop_made = false;
     bool post_probe_restart_spent = false;
 
-    // Observation only (see QpCounters::degenerate_run_max): the length of
+    // Observation only (see QpCounters::diagnostics.degenerate_run_max): the length of
     // the degenerate-step run in progress. A run is broken by any minor on
     // which THE ITERATE MOVED -- reset in exactly three places, and the
     // omissions are deliberate: an ordinary non-degenerate step, a taken
@@ -2763,7 +2763,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 if (outcome == RideOutcome::kStepped) {
                     // Observation only, and broken by a ride whether or not it
-                    // moved (QpCounters::degenerate_run_max).
+                    // moved (QpCounters::diagnostics.degenerate_run_max).
                     degenerate_run = 0;
                     // A RIDE THAT DID NOT MOVE IS A ZERO-MOTION EVENT (4c,
                     // FINITENESS), on the ordinary add path's own test: the point
@@ -5595,7 +5595,7 @@ bool QpEngine::probe_zero_multiplier_drops(
         if (verdict == detail::InertiaVerdict::kWrong && !unverified) {
 #ifdef HVEN_TESTING
             // The seam's per-minor record of the OTHER drop route -- the one
-            // QpCounters::ws_drops merges with the Dantzig rule's.
+            // QpCounters::diagnostics.ws_drops merges with the Dantzig rule's.
             detail::testing::qp_walk_note([&](detail::testing::QpWalkMinorRecord &r) {
                 r.drop_route = detail::testing::QpWalkDropRoute::kZeroProbe;
                 r.block = c.is_ineq ? detail::testing::QpWalkBlock::kIneq
@@ -7803,7 +7803,7 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
     }
     const double tie_window = best_viol * detail::kEngineDropTieTol;
     const Candidate *pick = nullptr;
-    Index in_window = 0; // observation only -- see QpCounters::drop_ties
+    Index in_window = 0; // observation only -- see QpCounters::diagnostics.drop_ties
     for (const auto &c : cands) {
         if (c.violation < best_viol - tie_window) {
             continue;
@@ -7899,7 +7899,7 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
     // The seam's per-minor record of WHY this constraint left: the Dantzig
     // violation that picked it, the tolerance a candidate had to clear, the
     // best violation in the set, and the candidate/tie counts behind
-    // QpCounters::drop_ties. Read-only -- nothing above or below depends on it.
+    // QpCounters::diagnostics.drop_ties. Read-only -- nothing above or below depends on it.
     detail::testing::qp_walk_note([&](detail::testing::QpWalkMinorRecord &r) {
         r.drop_route = detail::testing::QpWalkDropRoute::kDantzig;
         r.block = pick->is_ineq ? detail::testing::QpWalkBlock::kIneq

@@ -33,7 +33,7 @@
 //       attempts to show a gate would change any outcome.
 //       Phase 3's HS battery saw SOC attempted TWICE in 27 problems; the
 //       Phase-4 parametric corpus never reaches SOC AT ALL, so the outcome
-//       counters Phase-4 Task 1 added (SqpCounters::soc_applied /
+//       counters Phase-4 Task 1 added (SqpCounters::diagnostics.soc_applied /
 //       soc_qp_infeasible / soc_rejected) have had no data to report.
 //
 // Both levers only speak on problems where a trial step can be REJECTED and

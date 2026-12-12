@@ -844,14 +844,15 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
 /// @brief Folds one walk QP solve's QPD counters (M8 QPD) into a solve's running total.
-/// @param total The running total (`SqpCounters::qpd`), updated in place.
+/// @param total The running total (`SqpCounters::diagnostics.qpd`), updated in place.
 /// @param one   The QP solve's counters; each QpdCounters field sums the QpCounters field of the
 ///              same name (generated from `HVEN_QPD_COUNTERS_FIELDS`, so a new field cannot be
 ///              left unfolded). Called at every site that folds a walk QP solve: the primary, the
 ///              retry re-solve, the SOC re-solve, each elastic rung, each restoration sub-solve.
 void accumulate_qpd_counters(QpdCounters &total, const QpCounters &one);
 
-/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::qpd` is already the
+/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::diagnostics.qpd` is
+/// already the
 ///        sum over that sub-solve's QP solves.
 void accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one);
 
@@ -865,7 +866,8 @@ void accumulate_witness_counters(StationarityWitnessCounters &total,
 
 /// @brief Folds one QP solve's terminal certificate counters (qp-cert-contract) into a solve's
 ///        running total.
-/// @param total The running total (`SqpCounters::terminal_certificate`), updated in place.
+/// @param total The running total (`SqpCounters::diagnostics.terminal_certificate`), updated in
+/// place.
 /// @param one   The QP solve's counters; each TerminalCertificateCounters field sums the same field
 ///              of `one.terminal_certificate` (generated from
 ///              `HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS`, so a new field cannot be left
@@ -874,8 +876,8 @@ void accumulate_witness_counters(StationarityWitnessCounters &total,
 void accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
                                               const QpCounters &one);
 
-/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::terminal_certificate`
-/// is
+/// @brief The same fold for a restoration sub-solve, whose own
+/// `SqpCounters::diagnostics.terminal_certificate` is
 ///        already the sum over that sub-solve's readings.
 void accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
                                               const TerminalCertificateCounters &one);
@@ -946,7 +948,7 @@ struct ElasticLadderReport {
     /// @brief True iff this ladder's placement was clamped -- by headroom or by
     ///        dual_mu -- i.e. the evidence priced the violation above the rung the
     ///        placement bound allows. Aggregated over a solve by
-    ///        SqpCounters::elastic_rho0_ceiling_hits. On a certified-fallback
+    ///        SqpCounters::diagnostics.elastic_rho0_ceiling_hits. On a certified-fallback
     ///        report it is the entry's clamp: a retry at the floor carries the
     ///        original attempt's flag.
     bool rho0_ceiling_hit = false;
@@ -2279,8 +2281,8 @@ class SqpSolverImpl {
     /// @param hot               The hot handle to carry, if any.
     ///
     /// CURVATURE SOURCE (M7 QN stage 3): the probe calls eval_hess under kExact (counted in
-    /// `SqpCounters::eval_hess_calls`, folded at `finish`) and NOT under kLbfgsDamped, where it
-    /// hashes the unlifted QN structure (ruling C30 AMEND-5).
+    /// `SqpCounters::diagnostics.eval_hess_calls`, folded at `finish`) and NOT under kLbfgsDamped,
+    /// where it hashes the unlifted QN structure (ruling C30 AMEND-5).
     ///
     /// @return The warm start to attach to `SqpResult::warm_start`.
     /// @see docs/notes/2026-09-header-prose-archive.md §sqp_solver.h

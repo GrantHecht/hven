@@ -340,11 +340,11 @@ struct CorpusRow {
     int neg_ineq_duals = -1;
 
     // The SSN kernel's own counters for this solve, verbatim off
-    // SqpCounters::ssn. All zero under `engine == "walk"` -- structurally, not
+    // SqpCounters::diagnostics.ssn. All zero under `engine == "walk"` -- structurally, not
     // by convention: no SSN subproblem is ever solved there.
     SsnCounters ssn{};
 
-    // The IPQP tier's own counters, verbatim off SqpCounters::ipqp. All at
+    // The IPQP tier's own counters, verbatim off SqpCounters::diagnostics.ipqp. All at
     // their defaults under `walk`/`ssn` -- structurally, no IpqpEngine is
     // constructed there.
     IpqpCounters ipqp{};
@@ -376,10 +376,11 @@ struct CorpusRow {
     double ms_primal = -1.0;
     double ms_dual_scale = -1.0;
     double ms_x_scale = -1.0;
-    // M8 PF-2b: the designated solve's backend-solve tally (SqpCounters::backend_solves_* /
-    // backend_solve_rhs_* / backend_solve_refine_*, in that family order, each over ordinary,
-    // detector, polish, border_refine). NOT a CSV column: the 76-column schema is unchanged; the
-    // internal-run-one child writes it to a `.tally` sidecar when HVEN_BENCH_SOLVE_TALLY is set.
+    // M8 PF-2b: the designated solve's backend-solve tally
+    // (SqpCounters::diagnostics.backend_solves_* / backend_solve_rhs_* / backend_solve_refine_*, in
+    // that family order, each over ordinary, detector, polish, border_refine). NOT a CSV column:
+    // the 76-column schema is unchanged; the internal-run-one child writes it to a `.tally` sidecar
+    // when HVEN_BENCH_SOLVE_TALLY is set.
     std::array<long long, 12> solve_tally{};
 };
 
@@ -1013,7 +1014,7 @@ static_assert(kDnfChargedSubproblems == static_cast<int>(kMajorMaxIter),
 // budget cuts that to (roughly) kMinorBudget + one major's worth, via
 // SqpSolver's own 4-arg solve(model, x0, warm, minor_budget) overload
 // (Phase-6 Task 1's "controller retry economics" lever, checked BETWEEN
-// majors, returns kIterationLimit with SqpCounters::probe_budget_stops == 1 and
+// majors, returns kIterationLimit with SqpCounters::diagnostics.probe_budget_stops == 1 and
 // real counters-so-far). It is NOT, on its own, the wall-clock bound this
 // corpus needs: kCorrupted/kFullWarm pay TWO independent solves (a SETUP
 // hop and the reported TARGET hop), each separately eligible to spend up to

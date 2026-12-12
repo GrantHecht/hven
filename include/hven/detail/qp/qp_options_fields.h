@@ -267,7 +267,7 @@
       "\n"                                                                                         \
       "M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the "         \
       "outcome\n"                                                                                  \
-      "in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on "    \
+      "in QpCounters::diagnostics.witness (core/solver_counters.h). A non-enforcing reading: with this on "    \
       "the\n"                                                                                      \
       "walk reads the exported point once more at every kOptimal exit, writes\n"                   \
       "only `counters.witness`, and returns exactly the status, point, multipliers and every "     \

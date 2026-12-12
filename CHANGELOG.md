@@ -141,6 +141,22 @@
   edited in its row only. Each `experimental` member's doc is printed in its engine's experimental
   section. Behaviour, defaults and the options dump are unchanged; the text is rewritten to
   standalone form in a later step.
+- **The counters reference is the contract for every counter.** Every counter table in
+  `<hven/core/solver_counters.h>` gains a third column, the counter's doc text: the member's
+  complete header comment, verbatim, with every `//` group comment that covered it copied in whole
+  (so `X(f, absent)` becomes `X(f, absent, doc)` for a macro passed to a counter table). The new
+  generated page `docs/counters-reference.md` (`cmake --build <dir> --target counters-reference`,
+  checked by `CountersReference.CheckedInFileIsCurrent`) prints one entry per counter, in table
+  order by tier: its key (the same path in C++, `dump_counters` and the trace), tier, release,
+  where it appears, type, presence, the folding sentence for the groups the SQP sums from QP
+  solves by table (`qpd`, `witness`, `terminal_certificate`), and the doc. The counter structs'
+  member comments are generated from the rows like the options' (`hven_counters_reference
+  --header-docs`, `scripts/sync_header_docs.py` now takes several JSON files, `HeaderDocs.InSync`
+  covers both). Comments that named a moved counter by its old struct path now say
+  `SqpCounters::diagnostics.<name>` / `QpCounters::diagnostics.<name>`. `docs/counters.md` keeps
+  the concepts; its per-component status log and its note on the shipped IPM default moved
+  verbatim to `docs/notes/2026-12-counters-history.md`. Values, the trace and the dump are
+  unchanged; the text is rewritten to standalone form in a later step.
 
 ## Unreleased
 

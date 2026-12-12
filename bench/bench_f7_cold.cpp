@@ -96,14 +96,14 @@
 //              to, re-derived from the family rather than inferred from the
 //              solve. It is the study's independent variable and printing it
 //              here is what makes a row self-describing.
-//     schur=   summed QpCounters::schur_updates over every QP subproblem of
+//     schur=   summed QpCounters::diagnostics.schur_updates over every QP subproblem of
 //              this solve. SqpCounters has NO schur_updates field (see
 //              sqp_solver_types.h), so this is read from a Ledger attached to the
 //              driver -- the same route tests/sqp/test_scale_smoke.cpp uses -- by
 //              summing the QP-level SolveRecords. Identically 0 under
 //              ws_algebra = refactorize, where no border stack exists.
 //     symb=    SqpCounters::symbolic_analyses, the Pardiso phase-11 count.
-//     bref=    SqpCounters::border_refine_steps.
+//     bref=    SqpCounters::diagnostics.border_refine_steps.
 //
 // The Ledger is attached unconditionally; it costs one SolveRecord per QP
 // subproblem and does not touch the solve's trajectory.

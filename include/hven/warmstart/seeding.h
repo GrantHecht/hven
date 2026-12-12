@@ -45,7 +45,7 @@ inline constexpr double kSeededMultiplierMax = 1.0e6;
 /// @brief SQP. The sign band on an INGESTED inequality price at kSeeded.
 ///
 /// A `lambda_i(j)` in [-kSeededDualClampTol, 0) is clamped to 0 and counted
-/// (`SqpCounters::seeded_clamped`); anything more negative DEGRADES the whole
+/// (`SqpCounters::diagnostics.seeded_clamped`); anything more negative DEGRADES the whole
 /// object to kCold rather than being repaired. A tolerance about what a
 /// producer's rounding can plausibly have done to a price that is
 /// mathematically non-negative -- not a magnitude policy, which is why it is

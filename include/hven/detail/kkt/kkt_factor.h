@@ -124,7 +124,7 @@ enum class PlatformRetake : std::uint8_t {
 /// COUNTS. Every session's SymmetricFactor::Counters stay with the KktFactor
 /// across swaps (kkt_counters(); dense_response_tally() reads it), and every hit
 /// is recorded on the open AnalysisReuseTally scopes (QpCounters /
-/// SqpCounters::symbolic_analysis_reuses).
+/// SqpCounters::diagnostics.symbolic_analysis_reuses).
 /// THE CAP, and the one thing it trades (M8 QP-LA). It was 8 through M8's measurement
 /// rounds; it grows up to 32 (adaptively, below) because a bound-eliminated K's pattern is set by
 /// the walk's FREE SET, so one bound pin entering or leaving moves it, and a walk that crawls over
@@ -269,7 +269,7 @@ struct KktFactor {
     bool scaled_analyzed = false;
     /// Cumulative retake FACTORIZATIONS run on each session, taken or not (a
     /// throw before the factorization runs is not one): none of them is in any
-    /// engine's `factorizations`. QpCounters::sparse_scaled_retakes /
+    /// engine's `factorizations`. QpCounters::diagnostics.sparse_scaled_retakes /
     /// sparse_matched_retakes are their deltas.
     Index scaled_retakes = 0;
     Index matched_retakes = 0;
@@ -702,7 +702,7 @@ inline bool unshifted_dense_solve_refused(const SpMatRM &K, const Vec &rhs, cons
 // and at the entry and the exit of every solve (clear_platform_retake_request).
 //
 // COST AND MEMORY. Retake factorizations are counted in their own fields
-// (QpCounters::sparse_scaled_retakes / sparse_matched_retakes), never in
+// (QpCounters::diagnostics.sparse_scaled_retakes / sparse_matched_retakes), never in
 // `factorizations`, whose accounting contract is the active-set search's; their
 // analyses are not in `symbolic_analyses` (KktFactor::scaled_analyzed_pattern
 // says when one is paid). A retake session lives from its first use to the end

@@ -363,7 +363,7 @@ void expect_witness_counters_identical(const StationarityWitnessCounters &a,
                                        const StationarityWitnessCounters &b) {
     static_assert(sizeof(StationarityWitnessCounters) == kWitnessCountersFieldCount * 8,
                   "StationarityWitnessCounters changed size: give the new field a table entry.");
-#define HVEN_EXPECT_WITNESS(f, absent) HVEN_EXPECT_SAME(a, b, f);
+#define HVEN_EXPECT_WITNESS(f, absent, doc) HVEN_EXPECT_SAME(a, b, f);
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_EXPECT_WITNESS)
 #undef HVEN_EXPECT_WITNESS
 }
@@ -375,7 +375,7 @@ void expect_terminal_certificate_counters_identical(const hven::TerminalCertific
     static_assert(sizeof(hven::TerminalCertificateCounters) ==
                       hven::kTerminalCertificateCountersFieldCount * 8,
                   "TerminalCertificateCounters changed size: give the new field a table entry.");
-#define HVEN_EXPECT_TERMINAL_CERT(f, absent) HVEN_EXPECT_SAME(a, b, f);
+#define HVEN_EXPECT_TERMINAL_CERT(f, absent, doc) HVEN_EXPECT_SAME(a, b, f);
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_EXPECT_TERMINAL_CERT)
 #undef HVEN_EXPECT_TERMINAL_CERT
 }
@@ -409,7 +409,7 @@ void expect_ssn_counters_identical(const SsnCounters &a, const SsnCounters &b) {
 void expect_qpd_counters_identical(const QpdCounters &a, const QpdCounters &b) {
     static_assert(sizeof(QpdCounters) == kQpdCountersFieldCount * 8,
                   "QpdCounters changed size: give the new field a table entry.");
-#define HVEN_EXPECT_QPD(f, absent) HVEN_EXPECT_SAME(a, b, f);
+#define HVEN_EXPECT_QPD(f, absent, doc) HVEN_EXPECT_SAME(a, b, f);
     HVEN_QPD_COUNTERS_FIELDS(HVEN_EXPECT_QPD)
 #undef HVEN_EXPECT_QPD
 }

@@ -253,7 +253,7 @@ DepTest dependency_test_to(const QpProblem &qp, const WorkingSet &ws, const DepF
         // positive it PROVES dependence; negative it proves nothing, and the
         // candidate is admitted as the pre-E2 walk admits it (S17). `unrun`
         // says the verdict rests on the screen alone so the caller can count
-        // it (QpCounters::dep_unrun_tests) and so no reader mistakes the NaN
+        // it (QpCounters::diagnostics.dep_unrun_tests) and so no reader mistakes the NaN
         // rho for a measurement. R-A still runs at every growth site: an
         // exact structural dependency needs no factor and overrules this.
         t.verdict = t.screen ? DepVerdict::kDependent : DepVerdict::kIndependent;

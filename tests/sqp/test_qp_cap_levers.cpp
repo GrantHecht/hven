@@ -291,10 +291,10 @@ TEST(QpCapBudget, ARaisedBudgetChangesNothingOnASolveThatNeverFails) {
     EXPECT_EQ(b.status, SolveStatus::kOptimal);
     EXPECT_EQ(a.f, b.f);
     EXPECT_EQ(a.x, b.x);
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.counters.diagnostics.f, b.counters.diagnostics.f) << #f;
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
@@ -424,10 +424,10 @@ TEST(QpCapRetry, OffNeverRetriesAndIsTodaysSolveExactly) {
     const SqpResult b = also_off.solve(hven::detail::problem_ref(model), cold_start());
 
     EXPECT_EQ(a.status, b.status);
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.counters.diagnostics.f, b.counters.diagnostics.f) << #f;
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
@@ -448,10 +448,10 @@ TEST(QpCapRetry, ItChangesNothingOnASolveThatNeverHitsTheCap) {
     EXPECT_EQ(b.status, SolveStatus::kOptimal);
     EXPECT_EQ(a.f, b.f);
     EXPECT_EQ(a.x, b.x);
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.counters.diagnostics.f, b.counters.diagnostics.f) << #f;
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME

@@ -177,7 +177,7 @@
 // solves, each kept only while the row residual strictly falls; and if it still
 // fails, the answer is REFUSED (EqpResult::residual_refused) and the caller
 // routes the pass to a retreat instead of stepping (walk_engine.h section 5,
-// QpCounters::eqp_residual_refusals). A NaN residual REFUSES: every test here is
+// QpCounters::diagnostics.eqp_residual_refusals). A NaN residual REFUSES: every test here is
 // written as !(value <= target) for that reason.
 //
 // ORDER IS LOAD-BEARING: the accuracy loop runs BEFORE the mu-free model step,
@@ -438,7 +438,7 @@ struct EqpResult {
     /// KEPT against the face's own exact KKT system, out of kEqpPolishSteps
     /// offered. 0 means the proximal answer stands -- a flat face, or an answer
     /// already exact -- and is the value on every face whose null space carries no
-    /// curvature. Counted into QpCounters::eqp_polish_steps by the callers.
+    /// curvature. Counted into QpCounters::diagnostics.eqp_polish_steps by the callers.
     Index polish_steps = 0;
 
     /// THE BORDERED ANSWER'S CERTIFICATE failed (bordered_eqp.h,
@@ -455,7 +455,7 @@ struct EqpResult {
     /// its own factorization in place and solves again.
     detail::PlatformRetake platform_retake = detail::PlatformRetake::kNone;
     /// The answer came through retake numerics (kScaled or kMatched) and the
-    /// residual check above refused it (QpCounters::sparse_retake_refusals).
+    /// residual check above refused it (QpCounters::diagnostics.sparse_retake_refusals).
     bool retake_refused = false;
 };
 

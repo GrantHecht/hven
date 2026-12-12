@@ -9,7 +9,7 @@
 //   - THE LIFETIME: the walk's K0 factor and the SSN engine's factor free their retained
 //     sessions at QP-solve exit, so a pattern that left in one solve is analyzed again in
 //     the next;
-//   - THE COUNT: QpCounters::symbolic_analysis_reuses on a measured walk subproblem.
+//   - THE COUNT: QpCounters::diagnostics.symbolic_analysis_reuses on a measured walk subproblem.
 //
 // The injector is built for a session that never factorized; here it fails a session that
 // has (a retained one). It skips the backend call, so the session's previous numerics stay
@@ -198,7 +198,8 @@ TEST(QpRetainedAnalyses, TheSsnEngineFreesItsRetainedSessionsAtSolveExit) {
 
 // THE COUNT on a measured subproblem: a YORKNET restoration QP whose walk returns its working
 // set to faces it already factorized (23 returns on the reference build). Every return is a
-// reuse, counted in QpCounters::symbolic_analysis_reuses and absent from the platform analyses.
+// reuse, counted in QpCounters::diagnostics.symbolic_analysis_reuses and absent from the platform
+// analyses.
 TEST(QpRetainedAnalyses, AWalkSubproblemCountsItsReuses) {
     const test_support::QpDump d =
         test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/YRK_YORKNET_qp25.txt");

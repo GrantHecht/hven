@@ -129,9 +129,10 @@ struct QpCertificateGateSeam {
     static inline thread_local Index gate_reads = 0;
     static inline thread_local Index gate_refusals = 0;
     /// Armed, every certified-exit verdict also adds 1 to every field of the exit's
-    /// QpCounters::witness (qp_certificate_stamp_witness), whether or not the witness reading's
-    /// option is on: the SQP fold fixtures' way to put a known nonzero value into every witness
-    /// counter, so a fold dropped at a driver site shows as a field short of the read count.
+    /// QpCounters::diagnostics.witness (qp_certificate_stamp_witness), whether or not the witness
+    /// reading's option is on: the SQP fold fixtures' way to put a known nonzero value into every
+    /// witness counter, so a fold dropped at a driver site shows as a field short of the read
+    /// count.
     static inline thread_local bool stamp_witness = false;
     /// Witness readings taken on this thread (M8 QPC-S, settler C601 A7): incremented at the
     /// walk's call site, inside the option-on branch and before the verdict, so over a run whose
@@ -172,7 +173,7 @@ inline void qp_certificate_stamp_witness(StationarityWitnessCounters &w) {
     if (!QpCertificateGateSeam::stamp_witness) {
         return;
     }
-#define HVEN_WITNESS_STAMP(f, absent) ++w.f;
+#define HVEN_WITNESS_STAMP(f, absent, doc) ++w.f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_STAMP)
 #undef HVEN_WITNESS_STAMP
 }

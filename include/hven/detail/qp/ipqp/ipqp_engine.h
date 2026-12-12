@@ -699,7 +699,7 @@ class IpqpEscapeLadder {
     bool retired() const;
 
     /// The major retirement fired at, or 0 if it never did -- the value
-    /// `SqpCounters::ipqp.ipqp_tier_retired_after` takes.
+    /// `SqpCounters::diagnostics.ipqp.ipqp_tier_retired_after` takes.
     Index retired_after() const;
 
     /// The current consecutive-escape tally. Exposed for the pins and for the

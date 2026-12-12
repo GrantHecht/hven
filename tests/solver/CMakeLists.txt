@@ -60,31 +60,50 @@ add_custom_target(options-reference
     COMMENT "Regenerating docs/options-reference.md"
     VERBATIM)
 
+# The generated counters reference (docs/counters-reference.md), from the counter tables' rows
+# (include/hven/core/solver_counters.h) the same way. A test-side tool, never installed.
+add_executable(hven_counters_reference tools/counters_reference_main.cpp)
+target_link_libraries(hven_counters_reference PRIVATE hven::hven)
+target_compile_options(hven_counters_reference PRIVATE ${COMPILE_FLAGS})
+add_custom_target(counters-reference
+    COMMAND hven_counters_reference "${HVEN_REPO_ROOT}/docs/counters-reference.md"
+    DEPENDS hven_counters_reference
+    COMMENT "Regenerating docs/counters-reference.md"
+    VERBATIM)
+add_test(NAME CountersReference.CheckedInFileIsCurrent
+    COMMAND hven_counters_reference --check "${HVEN_REPO_ROOT}/docs/counters-reference.md")
+
 ################################################################################
-# The option structs' member comments are generated from the same tables: `hven_options_reference
-# --header-docs <file>` writes every row's doc as JSON, and scripts/sync_header_docs.py writes it
-# as the `///` block above each member (`--write`) or fails on any difference (`--check`).
-# `cmake --build <dir> --target header-docs` regenerates the headers; HeaderDocs.InSync fails when
-# a header comment and its table row disagree (a hand edit of a generated comment included).
-# HeaderDocs.Generate is its fixture setup, so `ctest -R HeaderDocs.InSync` runs both.
+# The option and counter structs' member comments are generated from the same tables:
+# `hven_options_reference --header-docs <file>` and `hven_counters_reference --header-docs <file>`
+# write every row's doc as JSON, and scripts/sync_header_docs.py writes it as the `///` block above
+# each member (`--write`) or fails on any difference (`--check`). `cmake --build <dir> --target
+# header-docs` regenerates the headers; HeaderDocs.InSync fails when a header comment and its table
+# row disagree (a hand edit of a generated comment included). HeaderDocs.Generate and
+# HeaderDocs.GenerateCounters are its fixture setup, so `ctest -R HeaderDocs.InSync` runs all three.
 ################################################################################
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
     set(HVEN_HEADER_DOCS_JSON "${CMAKE_CURRENT_BINARY_DIR}/header_docs.json")
+    set(HVEN_COUNTER_DOCS_JSON "${CMAKE_CURRENT_BINARY_DIR}/counter_header_docs.json")
     add_custom_target(header-docs
         COMMAND hven_options_reference --header-docs "${HVEN_HEADER_DOCS_JSON}"
+        COMMAND hven_counters_reference --header-docs "${HVEN_COUNTER_DOCS_JSON}"
         COMMAND Python3::Interpreter -I "${HVEN_REPO_ROOT}/scripts/sync_header_docs.py" --write
-                "${HVEN_HEADER_DOCS_JSON}" --repo "${HVEN_REPO_ROOT}"
-        DEPENDS hven_options_reference
-        COMMENT "Regenerating the option structs' member comments from the option tables"
+                "${HVEN_HEADER_DOCS_JSON}" "${HVEN_COUNTER_DOCS_JSON}" --repo "${HVEN_REPO_ROOT}"
+        DEPENDS hven_options_reference hven_counters_reference
+        COMMENT "Regenerating the option and counter structs' member comments from their tables"
         VERBATIM)
     add_test(NAME HeaderDocs.Generate
         COMMAND hven_options_reference --header-docs "${HVEN_HEADER_DOCS_JSON}")
     set_tests_properties(HeaderDocs.Generate PROPERTIES FIXTURES_SETUP hven_header_docs)
+    add_test(NAME HeaderDocs.GenerateCounters
+        COMMAND hven_counters_reference --header-docs "${HVEN_COUNTER_DOCS_JSON}")
+    set_tests_properties(HeaderDocs.GenerateCounters PROPERTIES FIXTURES_SETUP hven_header_docs)
     add_test(NAME HeaderDocs.InSync
         COMMAND Python3::Interpreter -I "${HVEN_REPO_ROOT}/scripts/sync_header_docs.py" --check
-                "${HVEN_HEADER_DOCS_JSON}" --repo "${HVEN_REPO_ROOT}")
+                "${HVEN_HEADER_DOCS_JSON}" "${HVEN_COUNTER_DOCS_JSON}" --repo "${HVEN_REPO_ROOT}")
     set_tests_properties(HeaderDocs.InSync PROPERTIES FIXTURES_REQUIRED hven_header_docs)
 else()
     message(STATUS "hven tests: HeaderDocs.* need python3; not registered")

@@ -168,7 +168,7 @@ struct IpqpEscapeTraceEvent {
 ///     capped subproblem under `SqpAdvancedOptions::qp_iteration_limit_retry` and NEVER at that
 ///     toggle's default: it is the same subproblem at the same radius on an
 ///     engine whose `QpOptions::max_iterations` is twice the cap, so its line's
-///     `iters` is the retry's own minor count. `== SqpCounters::qp_cap_retries`.
+///     `iters` is the retry's own minor count. `== SqpCounters::diagnostics.qp_cap_retries`.
 ///
 /// The restoration sub-solve is NOT a site: it is a whole nested SQP solve and
 /// writes its own stream, dispatch lines included, at depth 1.

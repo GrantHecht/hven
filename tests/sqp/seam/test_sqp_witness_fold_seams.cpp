@@ -9,7 +9,7 @@
 //
 // THE INVARIANT. The exit seam numbers every certified-exit verdict of every walk solve on this
 // thread (`gate_reads`), whichever driver site ran the solve, and with `stamp_witness` armed it
-// adds 1 to every field of that walk's QpCounters::witness at each verdict. The option
+// adds 1 to every field of that walk's QpCounters::diagnostics.witness at each verdict. The option
 // `stationarity_witness_reading` is OFF here, so no reading writes a witness counter: every
 // witness field the driver reports is pure stamp. The driver folds each solve's QpCounters into
 // SqpCounters at five sites, so after one SqpSolver::solve
@@ -169,8 +169,8 @@ FoldRun solve_once(const NlpModel &model, const SqpOptions &opts, const Vec &x0,
 /// certificate_gate_refusals; (d) every read is attributed to a site.
 void expect_folded(const FoldRun &r, const std::string &what) {
     const StationarityWitnessCounters &w = r.result.counters.diagnostics.witness;
-#define HVEN_CHECK_WITNESS(f, absent)                                                              \
-    EXPECT_EQ(w.f, r.reads) << what << ": SqpCounters::witness." #f                                \
+#define HVEN_CHECK_WITNESS(f, absent, doc)                                                         \
+    EXPECT_EQ(w.f, r.reads) << what << ": SqpCounters::diagnostics.witness." #f                    \
                             << " is not the walks' exit-seam read count (" << r.tally.str()        \
                             << ")";
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_CHECK_WITNESS)

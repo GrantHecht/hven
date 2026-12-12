@@ -918,7 +918,7 @@ void SsnEngine::solve(const QpProblem &qp, const SsnStart &start, const SsnOptio
         // partitions so the two cannot drift: one `switch` over the same
         // value the line above tested, and NO `default`, so a new
         // SsnEscape value raises -Wswitch rather than going silently
-        // uncounted. SqpCounters::ssn (sqp_solver_types.h) is what the six fields
+        // uncounted. SqpCounters::diagnostics.ssn (sqp_solver_types.h) is what the six fields
         // feed.
         switch (out->escape_reason) {
         case SsnEscape::kBudget:

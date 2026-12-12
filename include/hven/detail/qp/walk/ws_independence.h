@@ -28,7 +28,7 @@
 //     screen is kDependent and a NEGATIVE one is kIndependent -- the pre-E2
 //     admission (settler S17), DepTest::unrun true, rho left at its NaN
 //     default and solves at 0 so nothing reads a measurement that was never
-//     taken. It is counted QpCounters::dep_unrun_tests, and R-A (the exact
+//     taken. It is counted QpCounters::diagnostics.dep_unrun_tests, and R-A (the exact
 //     structural dependency, which needs no factor) still overrules it at
 //     every growth site. Before fix7 this case returned kUndecidable, which
 //     DepTest::dependent() reads as dependent: a blocker was then charged the
@@ -96,7 +96,8 @@ constexpr Index kEntryDetectSolves = 4;
 // POLICY, not the candidate test's dependent/independent boundary (a converged candidate with
 // kDepTol < rho < kDepUndecidable is independent there). With no removable member certified the
 // detector falls back HEURISTICALLY to the uncertified member with the largest scaled coefficient
-// (kept, settler S24: no fallback measured worse), counted QpCounters::dep_uncertified_fallbacks.
+// (kept, settler S24: no fallback measured worse), counted
+// QpCounters::diagnostics.dep_uncertified_fallbacks.
 constexpr double kDepRemovalTol = kDepUndecidable;
 // THE GREY RE-READ'S ROUNDING FLOOR (R-E, E2 fix6; S25''s exact_tol style). The re-read rho' is
 // computed as ||fl(a - A_W^T v)_free|| / ||a||. Standard model, fl(a op b) = (a op b)(1 + d), |d|
@@ -192,7 +193,7 @@ struct DepTest {
     // dep_unrun_tests). `rho` is then the NaN default and `solves` is 0.
     bool unrun = false;
     // The refinement stalled and rho >= kDepUndecidable: admitted as independent
-    // (the caller counts it, QpCounters::dep_stall_admits).
+    // (the caller counts it, QpCounters::diagnostics.dep_stall_admits).
     bool stall_admit = false;
     Index solves = 0;
     Vec v_e;   // per equality row

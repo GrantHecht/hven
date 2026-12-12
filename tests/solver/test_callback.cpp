@@ -3043,17 +3043,17 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
 #undef X
     // The fourth nested group (M8 QPD), compared through the library's own field table so the mask
     // cannot drift from the struct.
-#define X(field, absent)                                                                           \
+#define X(field, absent, doc)                                                                      \
     EXPECT_EQ(a.diagnostics.qpd.field, b.diagnostics.qpd.field) << "qpd." #field;
     HVEN_QPD_COUNTERS_FIELDS(X)
 #undef X
     // The stationarity-witness nested group (M8 QPC-S), declared after `qpd`, likewise.
-#define X(field, absent)                                                                           \
+#define X(field, absent, doc)                                                                      \
     EXPECT_EQ(a.diagnostics.witness.field, b.diagnostics.witness.field) << "witness." #field;
     HVEN_WITNESS_COUNTERS_FIELDS(X)
 #undef X
     // The terminal certificate nested group (qp-cert-contract), declared last, likewise.
-#define X(field, absent)                                                                           \
+#define X(field, absent, doc)                                                                      \
     EXPECT_EQ(a.diagnostics.terminal_certificate.field, b.diagnostics.terminal_certificate.field)  \
         << "terminal_certificate." #field;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(X)

@@ -3545,7 +3545,7 @@ TEST(SqpSolverQpFailure, TheSaddleExitLeavesTheTwinSaddleWithoutAFailure) {
 
 // AGGREGATION OF THE ENGINE'S SUSPECT-STALL LADDER (Task 3b fix round 1).
 //
-// QpCounters::suspect_escalations is the exhaustion diagnostic for the QP
+// QpCounters::diagnostics.suspect_escalations is the exhaustion diagnostic for the QP
 // engine's suspect-stall gate: nonzero means a would-be-kOptimal subproblem
 // exit off a SUSPECT factorization failed the free-block stationarity check
 // and the engine escalated primal_delta rather than certifying a non-KKT
@@ -7417,7 +7417,7 @@ TEST(SqpSolverProbeBudget, ConvergenceBeatsAnExhaustedBudget) {
 // A NOTE ON WHAT THIS GEOMETRY IS. At x0 every row has zero slack, so the
 // unseeded walk's ratio tests all tie at ratio 0 and it admits rows one per
 // minor at zero step length: this fixture's cold arm is DEGENERATE in
-// walk_engine.h's own sense (QpCounters::degenerate_steps is nonzero on it).
+// walk_engine.h's own sense (QpCounters::diagnostics.degenerate_steps is nonzero on it).
 // That is the geometry, not a defect, and it is the honest place to
 // demonstrate a crash basis -- "the start point is on the boundary" is
 // exactly the situation the mechanism is for. It is NOT representative of
@@ -7762,7 +7762,7 @@ TEST(SqpSolverCrashBasis, SeededIngestWithNoActivityHintStillArmsTheCrashBasis) 
 //      Trajectories MAY differ; certificates may not.
 //   2. THE ROUTING. Every SSN escape hands the subproblem to the walk, once,
 //      and the walk finishes it -- including through the elastic tier.
-//   3. THE ACCOUNTING. SSN work is reported in SqpCounters::ssn and in
+//   3. THE ACCOUNTING. SSN work is reported in SqpCounters::diagnostics.ssn and in
 //      `factorizations`; it is NEVER folded into qp_minor_iters, which is the
 //      currency every published figure in this repository is quoted in.
 //
@@ -9012,7 +9012,7 @@ TEST(SqpSolverSsnMode, ACappedWalksWrongSignedPriceOnALowerOnlyVariableStartsThe
 
 // =====================================================================
 // THE COUNTER ACCOUNTING RULE, on a fixture where the SSN certifies EVERY
-// subproblem: SSN work goes to SqpCounters::ssn and to `factorizations`, and
+// subproblem: SSN work goes to SqpCounters::diagnostics.ssn and to `factorizations`, and
 // NEVER to qp_minor_iters. See ssn_result_to_qp_solution's own note for why
 // folding them would corrupt every published figure in this repository.
 // =====================================================================
@@ -10779,45 +10779,45 @@ auto w2_row_identity(const SqpMajorRow &r) {
 /// which is still the declaration's (`solver_counters.h`'s `offsetof` assert).
 void w2_expect_same_ssn_counters(const SsnCounters &a, const SsnCounters &b,
                                  const std::string &tag) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
 void w2_expect_same_ipqp_counters(const IpqpCounters &a, const IpqpCounters &b,
                                   const std::string &tag) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
 void w2_expect_same_qpd_counters(const QpdCounters &a, const QpdCounters &b,
                                  const std::string &tag) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
 void w2_expect_same_witness_counters(const StationarityWitnessCounters &a,
                                      const StationarityWitnessCounters &b, const std::string &tag) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
 void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
                                  const std::string &tag) {
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << tag << " " #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << tag << " " #f;
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
     w2_expect_same_ssn_counters(a.diagnostics.ssn, b.diagnostics.ssn, tag);
     w2_expect_same_ipqp_counters(a.diagnostics.ipqp, b.diagnostics.ipqp, tag);
     w2_expect_same_qpd_counters(a.diagnostics.qpd, b.diagnostics.qpd, tag);
     w2_expect_same_witness_counters(a.diagnostics.witness, b.diagnostics.witness, tag);
-#define HVEN_TEST_SAME(f, absent)                                                                  \
+#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \
         << tag << " " #f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)

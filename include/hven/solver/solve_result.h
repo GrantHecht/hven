@@ -64,7 +64,7 @@ struct SolveBudget {
     /// minors and the SSN and IPQP tiers' work -- checked between majors; a
     /// solve that exhausts it without converging stops with
     /// `SolveStatus::kWorkLimit` at the current point and counts the stop in
-    /// `SqpCounters::probe_budget_stops`. INTERIOR-POINT: ignored; that engine
+    /// `SqpCounters::diagnostics.probe_budget_stops`. INTERIOR-POINT: ignored; that engine
     /// has no minor loop.
     std::optional<Index> max_minor_iterations;
 
@@ -113,10 +113,10 @@ void validate(const SolveBudget &budget);
 /// `SqpCounters::factorizations`.
 ///
 /// `factorizations` equals `SqpCounters::factorizations` by design. `hessian_evals`
-/// does NOT always equal `SqpCounters::eval_hess_calls`: this one counts calls that
+/// does NOT always equal `SqpCounters::diagnostics.eval_hess_calls`: this one counts calls that
 /// reach the caller's model, while `eval_hess_calls` also counts the evaluations the
 /// restoration wrapper and the pattern walk make on the engine's side. When the two
-/// differ, `SqpCounters::eval_hess_calls` (core/solver_counters.h) is the engine's
+/// differ, `SqpCounters::diagnostics.eval_hess_calls` (core/solver_counters.h) is the engine's
 /// own measured count.
 struct WorkCounters {
     Index objective_evals = 0;

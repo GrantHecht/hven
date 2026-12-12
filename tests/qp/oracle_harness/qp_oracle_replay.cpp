@@ -261,17 +261,19 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("zero_motion_cap_hits",
                      static_cast<double>(c.diagnostics.zero_motion_cap_hits));
     o.k.emplace_back("symbolic_analyses", static_cast<double>(c.symbolic_analyses));
-#define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.f));
+#define HVEN_QPH_PUT(f, absent, doc) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPH_PUT)
 #undef HVEN_QPH_PUT
-#define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.witness.f));
+#define HVEN_QPH_PUT(f, absent, doc)                                                               \
+    o.k.emplace_back(#f, static_cast<double>(c.diagnostics.witness.f));
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_QPH_PUT)
 #undef HVEN_QPH_PUT
 }
 
 // qp-terminal-cert: the walk's own terminal certificate reading at its kOptimal exit
 // (QpSolution::certificate; detail/qp/walk/terminal_certificate.h), as the walk took it, and the
-// QpCounters::terminal_certificate counters. cert_read = 0 where no kOptimal exit was reached.
+// QpCounters::diagnostics.terminal_certificate counters. cert_read = 0 where no kOptimal exit was
+// reached.
 void cert_reading(const QpSolution &s, ArmOut &o) {
     const auto &c = s.certificate;
     o.k.emplace_back("cert_read", c.read ? 1.0 : 0.0);

@@ -247,7 +247,7 @@ inline Vec refine_bordered_solve(const SpMatRM &K0, Index var_count,
 // including the mandatory first one, so it is never less than 1, matching
 // the accounting kMaxBorderRefineSteps itself uses. A candidate rejected by
 // the strict-decrease rule is discarded and not counted. This feeds
-// QpCounters::border_refine_steps.
+// QpCounters::diagnostics.border_refine_steps.
 //
 // THE BORDERED ANSWER'S CERTIFICATE (M7 W2 BPS), two readings the loop makes
 // of its own refinement (iterative refinement's a-posteriori quantities;

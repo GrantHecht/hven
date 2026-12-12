@@ -182,7 +182,7 @@ TEST(IpmCounters, TheLedgerRecordCarriesTheResultsCounters) {
     const hven::IpmSolveRecord &rec = ledger.ipm_records()[0];
     const hven::IpmCounters &a = rec.counters;
     const hven::IpmCounters &b = r.counters;
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << #f;
+#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << #f;
     HVEN_IPM_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
     EXPECT_EQ(a.diagnostics.experimental, b.diagnostics.experimental);

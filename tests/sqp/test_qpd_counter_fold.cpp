@@ -1,10 +1,10 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// M8 QPD: the fold of the fourteen QPD counters into `SqpCounters::qpd`.
+// M8 QPD: the fold of the fourteen QPD counters into `SqpCounters::diagnostics.qpd`.
 //
-// `QpCounters` carries the QPD fields flat; `SqpCounters::qpd` is their sum over EVERY QP solve an
-// SQP solve performs (primary, retry, SOC, elastic rungs, restoration). The table
+// `QpCounters` carries the QPD fields flat; `SqpCounters::diagnostics.qpd` is their sum over EVERY
+// QP solve an SQP solve performs (primary, retry, SOC, elastic rungs, restoration). The table
 // HVEN_QPD_COUNTERS_FIELDS names the fields in both structs, so a field added to one without the
 // other fails to compile at the fold; the tests here pin the arithmetic (every field sums, none
 // is dropped or swapped) and the off state (every field 0 with the QPD options off).
@@ -26,14 +26,14 @@ namespace {
 TEST(QpdCounterFold, EveryFieldSumsFromQpCounters) {
     QpCounters one;
     Index next = 1;
-#define HVEN_QPD_STAMP(f, absent) one.diagnostics.f = next++;
+#define HVEN_QPD_STAMP(f, absent, doc) one.diagnostics.f = next++;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_STAMP)
 #undef HVEN_QPD_STAMP
     QpdCounters total;
     detail::accumulate_qpd_counters(total, one);
     detail::accumulate_qpd_counters(total, one);
     Index expect = 1;
-#define HVEN_QPD_CHECK(f, absent)                                                                  \
+#define HVEN_QPD_CHECK(f, absent, doc)                                                             \
     EXPECT_EQ(total.f, 2 * expect) << #f;                                                          \
     ++expect;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_CHECK)
@@ -45,7 +45,7 @@ TEST(QpdCounterFold, NestedFoldSumsEveryField) {
     QpdCounters a;
     QpdCounters b;
     Index next = 1;
-#define HVEN_QPD_STAMP(f, absent)                                                                  \
+#define HVEN_QPD_STAMP(f, absent, doc)                                                             \
     a.f = next;                                                                                    \
     b.f = 10 * next;                                                                               \
     ++next;
@@ -53,7 +53,7 @@ TEST(QpdCounterFold, NestedFoldSumsEveryField) {
 #undef HVEN_QPD_STAMP
     detail::accumulate_qpd_counters(a, b);
     Index k = 1;
-#define HVEN_QPD_CHECK(f, absent)                                                                  \
+#define HVEN_QPD_CHECK(f, absent, doc)                                                             \
     EXPECT_EQ(a.f, 11 * k) << #f;                                                                  \
     ++k;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_CHECK)
@@ -83,7 +83,7 @@ TEST(QpdCounterFold, OffIsZeroAndOnReachesTheTotal) {
         on.qp.degeneracy_exchange_band = true;
         const SqpResult r_on =
             SqpSolver(on).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-#define HVEN_QPD_SUM(f, absent) on_total += r_on.counters.diagnostics.qpd.f;
+#define HVEN_QPD_SUM(f, absent, doc) on_total += r_on.counters.diagnostics.qpd.f;
         HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
 #undef HVEN_QPD_SUM
         // QPD-P is not in this arm: its three counters stay 0.
@@ -114,7 +114,7 @@ TEST(QpdCounterFold, TotalIsAtLeastTheLedgerSumOnTheBattery) {
         for (const SolveRecord &rec : ledger.records()) {
             detail::accumulate_qpd_counters(led, rec.counters);
         }
-#define HVEN_QPD_CMP(f, absent)                                                                    \
+#define HVEN_QPD_CMP(f, absent, doc)                                                               \
     EXPECT_GE(r.counters.diagnostics.qpd.f, led.f) << "HS" << number << " " #f;                    \
     strictly_more += r.counters.diagnostics.qpd.f > led.f ? 1 : 0;
         HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_CMP)

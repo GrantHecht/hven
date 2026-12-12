@@ -5,8 +5,9 @@
 //
 // Two levels. The READING-LEVEL fixtures hand a hand-built exported point to
 // detail::stationarity_witness_reading and read the tier it lands in; the ENGINE-LEVEL fixtures
-// run QpEngine with QpOptions::stationarity_witness_reading on and read QpCounters::witness. The
-// reading is non-enforcing: no fixture here moves a status, and the neutrality ones (F18) pin that.
+// run QpEngine with QpOptions::stationarity_witness_reading on and read
+// QpCounters::diagnostics.witness. The reading is non-enforcing: no fixture here moves a status,
+// and the neutrality ones (F18) pin that.
 //
 // Every expected outcome below was derived by hand from the design (v3 delta section 1, as
 // amended); the derivation sits above the fixture. A fixture marked MUTATION KILLER names the

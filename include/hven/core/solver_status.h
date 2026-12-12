@@ -105,7 +105,7 @@ enum class SolveStatus {
 ///        explicit "never ran" zero.
 ///
 /// SolveStatus's ten values plus kNotRun, which is the DEFAULT and the whole
-/// reason this enum exists. `SqpCounters::restoration_sub_status` is a field on
+/// reason this enum exists. `SqpCounters::diagnostics.restoration_sub_status` is a field on
 /// a record that most solves never write; a bare SolveStatus defaulting to the
 /// enum's zero, `kOptimal`, would PRINT `optimal` on a never-restored solve's
 /// trace -- a legal success value doing duty as an absence, so a reader who

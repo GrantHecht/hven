@@ -146,7 +146,7 @@ struct QpProblem {
 ///     is unbounded on its coordinate and can outweigh any margin, so it is
 ///     NOT a certificate. The walk ends kNumericalError at its current iterate
 ///     (inside the box) and returns it here for the driver and telemetry
-///     (QpCounters::dep_certificate_toleranced).
+///     (QpCounters::diagnostics.dep_certificate_toleranced).
 struct QpFarkasCertificate {
     bool present = false;
     bool blocker_is_ineq = false;

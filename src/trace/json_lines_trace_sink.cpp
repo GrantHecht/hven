@@ -269,7 +269,7 @@ std::string experimental_object(const ExperimentalCounters &e) {
 std::string counters_object(const IpmCounters &c) {
     std::string b;
     bool first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(b, first, #f, c.f, absent(c.f));
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc) key_value(b, first, #f, c.f, absent(c.f));
     HVEN_IPM_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
     return "{" + b +
@@ -282,46 +282,48 @@ std::string counters_object(const IpmCounters &c) {
 std::string counters_object(const SqpCounters &c) {
     std::string b;
     bool first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(b, first, #f, c.f, absent(c.f));
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc) key_value(b, first, #f, c.f, absent(c.f));
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     const SqpDiagnosticCounters &d = c.diagnostics;
     std::string diag;
     bool diag_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(diag, diag_first, #f, d.f, absent(d.f));
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc) key_value(diag, diag_first, #f, d.f, absent(d.f));
     HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string ssn;
     bool ssn_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(ssn, ssn_first, #f, d.ssn.f, absent(d.ssn.f));
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
+    key_value(ssn, ssn_first, #f, d.ssn.f, absent(d.ssn.f));
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string ipqp;
     bool ipqp_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
     key_value(ipqp, ipqp_first, #f, d.ipqp.f, absent(d.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string qpd;
     bool qpd_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(qpd, qpd_first, #f, d.qpd.f, absent(d.qpd.f));
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
+    key_value(qpd, qpd_first, #f, d.qpd.f, absent(d.qpd.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string witness;
     bool witness_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
     key_value(witness, witness_first, #f, d.witness.f, absent(d.witness.f));
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string terminal_certificate;
     bool terminal_certificate_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
+#define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
     key_value(terminal_certificate, terminal_certificate_first, #f, d.terminal_certificate.f,      \
               absent(d.terminal_certificate.f));
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)

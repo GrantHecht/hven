@@ -2104,7 +2104,7 @@ TEST(IpmSolverEntry, TheProbeBarrierOracleSolvesHs071OnItsOwnBarrierSchedule) {
 //
 // THE COUNTER TWIN IS REGISTERED, NOT BUILT. Because the push already handles
 // the case, there is nothing for an IPM toggle to switch, and `IpmResult` gains
-// no field at M4. If one is ever built it takes `SqpCounters::start_point_clamps`'
+// no field at M4. If one is ever built it takes `SqpCounters::diagnostics.start_point_clamps`'
 // own definition -- components STRICTLY OUTSIDE the box at entry -- and NOT
 // "components the push moved", which on this engine is every bounded coordinate
 // that was not already at least `bound_push` inside.

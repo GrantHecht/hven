@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// SqpCounters::backend_symbolic_analyses / backend_symbolic_repeats (PF-4): the
+// SqpCounters::diagnostics.backend_symbolic_analyses / backend_symbolic_repeats (PF-4): the
 // AnalysisTally an SQP solve opens over its body. On the platform session (no
 // dense arm) every analysis `symbolic_analyses` counts is one the tally sees,
 // so the tally is never below it; a repeat is an analysis, so never above it.

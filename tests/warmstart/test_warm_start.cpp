@@ -3390,7 +3390,7 @@ TEST(WarmStart, CrossoverActivityRepairBakeOffRecordsTheRejectedCandidate) {
 // "live" and "noise" using the population's own scale, and a population that
 // is ALL noise has a scale too.
 //
-// It also pins `SqpCounters::ip_activity_inferred` on both sides: 0 here,
+// It also pins `SqpCounters::diagnostics.ip_activity_inferred` on both sides: 0 here,
 // nonzero on the crossover that does infer (the second half below).
 TEST(WarmStart, CrossoverAllZeroDualsInferNothingAndStillResolveSeeded) {
     const auto p = make_hs(14);

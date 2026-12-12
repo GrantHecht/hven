@@ -59,26 +59,26 @@ struct SqpSolveRecord {
     /// observed to happen, never what a caller offered. The column a
     /// cold-vs-warm benchmark groups rows by.
     StartLevel start_level_used = StartLevel::kCold;
-    /// @brief Duplicate of SqpCounters::full_step_majors.
+    /// @brief Duplicate of SqpCounters::diagnostics.full_step_majors.
     Index full_step_majors = 0;
     /// @brief Duplicate of SqpCounters::watchdog_restores.
     Index watchdog_restores = 0;
     /// @brief Duplicate of SqpCounters::soc_steps (which IS the attempts count).
     Index soc_steps = 0;
-    /// Duplicate of SqpCounters::soc_applied (see soc_steps' note in
+    /// Duplicate of SqpCounters::diagnostics.soc_applied (see soc_steps' note in
     /// solver_counters.h for the three-way outcome breakdown this is one
     /// third of).
     Index soc_applied = 0;
-    /// @brief Duplicate of SqpCounters::border_refine_steps.
+    /// @brief Duplicate of SqpCounters::diagnostics.border_refine_steps.
     Index border_refine_steps = 0;
-    /// @brief Duplicate of SqpCounters::eqp_refine_steps.
+    /// @brief Duplicate of SqpCounters::diagnostics.eqp_refine_steps.
     Index eqp_refine_steps = 0;
 
     /// 1 iff this solve's FIRST subproblem actually skipped its own
     /// factorization by reusing an offered hot-start K0, else 0 -- exactly
     /// `(start_level_used == StartLevel::kHot) ? 1 : 0`. That re-derives
     /// nothing new: solver_counters.h states `start_level_used`'s kHot
-    /// reading is set ONLY when QpCounters::k0_reused read true on that
+    /// reading is set ONLY when QpCounters::diagnostics.k0_reused read true on that
     /// first subproblem (the engine's observed-reuse signal, NOT an
     /// inference from `qp_factorizations == 0` -- see that field's note for
     /// why the two are not interchangeable). Unlike the fields above, this

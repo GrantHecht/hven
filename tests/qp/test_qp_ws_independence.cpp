@@ -856,7 +856,7 @@ TEST_P(WsIndependence, DependentShiftAddIsRefused) {
 // DEPENDENCE. A pass whose factor does not hold its working set gives the test
 // nothing to solve with -- no factor, no solve, rho at its NaN default -- and
 // the verdict is then the integer screen's alone. `DepTest::unrun` says so, and
-// `QpCounters::dep_unrun_tests` counts it at every growth site.
+// `QpCounters::diagnostics.dep_unrun_tests` counts it at every growth site.
 //
 // Before this round the screen-negative half returned kUndecidable, which
 // `DepTest::dependent()` reads as dependent, so a blocker was charged the

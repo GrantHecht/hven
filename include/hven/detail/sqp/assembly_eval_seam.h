@@ -294,7 +294,7 @@ class AssemblyEvalSeam {
 
     /// The Lagrangian-Hessian shape: one eval_hess and nothing else.
     /// EXACT-HESSIAN-SPECIFIC (M9 label): reached under SqpHessianMode::kExact only; the
-    /// driver counts it in `SqpCounters::eval_hess_calls`, 0 under kLbfgsDamped.
+    /// driver counts it in `SqpCounters::diagnostics.eval_hess_calls`, 0 under kLbfgsDamped.
     void assemble_hessian(const Vec &x, const Vec &lambda_e, const Vec &lambda_i, double obj_scale);
 
     /// The gradient-and-Jacobians shape: the accepted-trial derivative bill.
