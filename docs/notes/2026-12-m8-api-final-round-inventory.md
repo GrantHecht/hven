@@ -230,7 +230,9 @@ introducer, corrected by hand.
     the type is in `detail` (B20).
   - `docs/counters.md` deliberately delegates per-field meaning to the header, and its inventory table
     counts are current (446 SQP-side fields on the qp-degen head). 79 of the 161 post-freeze counter
-    names never appear in counters.md, which is consistent with that rule.
+    names never appear in counters.md, which is consistent with that rule. (That rule is
+    superseded by the design note's section 8, revision 2: the field tables become the single
+    source, and a generated `docs/counters-reference.md` documents every counter.)
   - `docs/counters.md` §"Per-component status" is a historical log rather than a contract. The round
     should replace it with the stability tier from O3.
   - CHANGELOG is missing entries for: the TU-0 levers (B12), `restoration_stall_factorizations` and
