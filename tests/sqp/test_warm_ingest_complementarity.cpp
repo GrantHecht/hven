@@ -680,8 +680,8 @@ TEST(B1Gate, TransferProducedWarmStartIsSeededAndTheB1ClearCarriesToIt) {
     EXPECT_EQ(StartLevel::kSeeded, sol.counters.start_level_used)
         << "THE PIN, INVERTED BY PHASE-6 TASK 5: a transferred object now REACHES the ingest, at "
            "the level that takes values without provenance";
-    EXPECT_EQ(1, sol.counters.n_seeded);
-    EXPECT_EQ(0, sol.counters.seeded_clamped)
+    EXPECT_EQ(1, sol.counters.diagnostics.n_seeded);
+    EXPECT_EQ(0, sol.counters.diagnostics.seeded_clamped)
         << "a transfer of a driver-produced object carries no negative price";
     EXPECT_EQ(SolveStatus::kOptimal, sol.status);
     // THE B-1 GUARANTEE ON THE NEWLY REACHABLE ROUTE. p relaxed 0.30 -> 1.20,
@@ -990,8 +990,8 @@ TEST(B1Gate, SeededIngestCarriesTheB1Repair) {
         const WarmLink link = seeded_link(model, 1.0, 1.5, probe_options());
         ASSERT_EQ(SolveStatus::kOptimal, link.first.status);
         EXPECT_EQ(StartLevel::kSeeded, link.second.counters.start_level_used);
-        EXPECT_EQ(1, link.second.counters.n_seeded);
-        EXPECT_EQ(0, link.second.counters.seeded_clamped)
+        EXPECT_EQ(1, link.second.counters.diagnostics.n_seeded);
+        EXPECT_EQ(0, link.second.counters.diagnostics.seeded_clamped)
             << "a driver-produced hand-off is non-negative by construction";
         ASSERT_EQ(SolveStatus::kOptimal, link.second.status);
         EXPECT_GT(link.second.counters.major_iters, 0)
@@ -1093,12 +1093,13 @@ TEST(B1Gate, ASeededZeroMajorSolveWithALiveInequalityPriceStillCertifies) {
     const SqpResult second =
         seeded.solve(hven::detail::problem_ref(model), first.x, SqpWarmAccess::wrap(hashless));
     EXPECT_EQ(StartLevel::kSeeded, second.counters.start_level_used);
-    EXPECT_EQ(1, second.counters.n_seeded);
+    EXPECT_EQ(1, second.counters.diagnostics.n_seeded);
     EXPECT_EQ(SolveStatus::kOptimal, second.status);
     EXPECT_EQ(0, second.counters.major_iters)
         << "THE GUARD: neither the B-1 clear, the seeded sign clamp, nor the degradation may "
            "destroy the zero-major hand-off they all sit beside (Phase-5 Task 0's O-1)";
-    EXPECT_EQ(0, second.counters.seeded_clamped) << "a positive price is not a sign violation";
+    EXPECT_EQ(0, second.counters.diagnostics.seeded_clamped)
+        << "a positive price is not a sign violation";
     EXPECT_DOUBLE_EQ(hven::detail::engine_rows(first).lambda_i(0),
                      hven::detail::engine_rows(second).lambda_i(0))
         << "an ACTIVE row's price is carried through untouched, at kSeeded exactly as at kWarm";
@@ -1245,7 +1246,7 @@ TEST(B1Gate, AScaledStalePriceIsRefusedAtIngest) {
 
     ASSERT_EQ(StartLevel::kSeeded, sol.counters.start_level_used)
         << "fixture premise: a hash-less object ingests at kSeeded";
-    EXPECT_EQ(0, sol.counters.seeded_clamped)
+    EXPECT_EQ(0, sol.counters.diagnostics.seeded_clamped)
         << "the price is POSITIVE -- the seeded sign clamp has nothing to say here, which is "
            "precisely why a second gate was needed";
     EXPECT_EQ(SolveStatus::kOptimal, sol.status);
@@ -1567,7 +1568,7 @@ TEST(B1Gate, AScaledStalePriceIsRefusedAtIngestUnderKSsn) {
 
     ASSERT_EQ(StartLevel::kSeeded, sol.counters.start_level_used)
         << "fixture premise: a hash-less object ingests at kSeeded, mode or no mode";
-    EXPECT_EQ(0, sol.counters.seeded_clamped) << "the price is POSITIVE";
+    EXPECT_EQ(0, sol.counters.diagnostics.seeded_clamped) << "the price is POSITIVE";
     EXPECT_GT(sol.counters.major_iters, 0)
         << "THE PIN, under kSsn: pre-W1 this certified f = 0 in ZERO majors at the SEED. The "
            "gate runs on the INGESTED triple, before any kernel is chosen, so it cannot depend "
@@ -1664,14 +1665,14 @@ TEST(B1Gate, KSsnMatchesTheWalksComplementarityOnceTheFaceIsRefined) {
            "arm read 6.311e-01, which is 0.63 of the fb_tol * ||lambda||inf = 1 bound.";
     EXPECT_LT(ssn_r.stationarity, 1e-6);
     EXPECT_LT(ssn_r.primal, 1e-9);
-    EXPECT_EQ(0, ssn.counters.ssn.ssn_escapes)
+    EXPECT_EQ(0, ssn.counters.diagnostics.ssn.ssn_escapes)
         << "AND IT NEVER WAS AN ESCAPE THAT WENT WRONG: the SSN kernel CERTIFIED this "
            "subproblem, which is why the repair had to be at the certifying exit.";
 
     // THE MECHANISM IS ASSERTED, not merely the outcome: the refinement really
     // ran on this solve. A repair that had happened for some other reason would
     // leave this at zero.
-    EXPECT_GT(ssn.counters.ssn.ssn_refinements, 0)
+    EXPECT_GT(ssn.counters.diagnostics.ssn.ssn_refinements, 0)
         << "the tier-3 stable-face refinement is what closed the gap";
 
     // AND THE TWO KERNELS NOW AGREE, stated as a ratio so it cannot be read as

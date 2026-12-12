@@ -509,7 +509,7 @@ TEST(IterationTelemetry, TheSocPointIsReportedOnTheRescuedRowAndOnlyThere) {
     tap.attach(s);
     const SqpResult r = s.solve(p, Vec{{std::cos(kTheta), std::sin(kTheta)}});
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
-    ASSERT_EQ(r.counters.soc_applied, 1) << "premise: the classic Maratos rescue";
+    ASSERT_EQ(r.counters.diagnostics.soc_applied, 1) << "premise: the classic Maratos rescue";
     bool saw = false;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
         const IterationRecord &h = r.history[k];
@@ -651,7 +651,7 @@ TEST(IterationTelemetry, ALadderRowsTotalsDominateItsLastRungAndItsOwnShare) {
             continue;
         }
         ++ladders;
-        const ElasticLadderRow &l = *h.sqp->ladder;
+        const SqpElasticLadderRow &l = *h.sqp->ladder;
         EXPECT_GT(l.rho_0, 0.0);
         EXPECT_GE(l.rho, l.rho_0);
         EXPECT_GE(l.minor_iterations, h.sqp->qp_minor_iterations.value_or(0));

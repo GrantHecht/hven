@@ -26,6 +26,7 @@
 #include <hven/core/errors.h>
 #include <hven/core/pattern_hash.h>
 #include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
@@ -135,7 +136,7 @@ TEST(QpRetainedAnalyses, AFailedRefactorizationOfASwappedInSessionDiscardsIt) {
     EXPECT_EQ(kkt_counters(k).factorize_count, 3);
 
     const AnalysisReuseTally reuses;
-    const hven::linear::AnalysisTally analyses;
+    const hven::linear::detail::AnalysisTally analyses;
     ASSERT_EQ(factorize_checked(k, A2).status, FactorizeOutcome::Status::kOk);
     EXPECT_EQ(reuses.reuses(), 0);
     EXPECT_EQ(analyses.analyses(), 1);
@@ -155,7 +156,7 @@ TEST(QpRetainedAnalyses, AFailedRefactorizationOfASwappedInSessionDiscardsIt) {
 TEST(QpRetainedAnalyses, TheWalkFreesK0sRetainedSessionsAtSolveExit) {
     QpOptions o;
     ASSERT_EQ(o.working_set_algebra, QpWorkingSetAlgebra::kSchurBorder);
-    const QpEngine engine(o, 0, DensePolicy::kNever);
+    const QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const QpProblem a = small_qp(0);
     const QpProblem b = small_qp(1);
     const auto retained_after = [&](const QpProblem &qp) {
@@ -170,7 +171,7 @@ TEST(QpRetainedAnalyses, TheWalkFreesK0sRetainedSessionsAtSolveExit) {
     EXPECT_EQ(retained_after(a), 0u);
     EXPECT_EQ(retained_after(b), 0u);
     const QpSolution third = engine.solve(a);
-    EXPECT_EQ(third.counters.symbolic_analysis_reuses, 0);
+    EXPECT_EQ(third.counters.diagnostics.symbolic_analysis_reuses, 0);
     EXPECT_GE(third.counters.symbolic_analyses, 1);
 }
 
@@ -188,7 +189,7 @@ TEST(QpRetainedAnalyses, TheSsnEngineFreesItsRetainedSessionsAtSolveExit) {
     engine.solve(b, SsnStart{}, so, &r);
     EXPECT_EQ(r.symbolic_analyses, 1);
     EXPECT_EQ(r.symbolic_analysis_reuses, 0);
-    const hven::linear::AnalysisTally analyses;
+    const hven::linear::detail::AnalysisTally analyses;
     engine.solve(a, SsnStart{}, so, &r);
     EXPECT_EQ(r.symbolic_analyses, 1);
     EXPECT_EQ(r.symbolic_analysis_reuses, 0);
@@ -201,7 +202,7 @@ TEST(QpRetainedAnalyses, TheSsnEngineFreesItsRetainedSessionsAtSolveExit) {
 TEST(QpRetainedAnalyses, AWalkSubproblemCountsItsReuses) {
     const test_support::QpDump d =
         test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) + "/YRK_YORKNET_qp25.txt");
-    const hven::linear::AnalysisTally analyses;
+    const hven::linear::detail::AnalysisTally analyses;
     const AnalysisReuseTally reuses;
     const QpSolution s = test_support::solve_qp_dump(d, d.opts);
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -224,11 +225,11 @@ TEST(QpRetainedAnalyses, AWalkSubproblemCountsItsReuses) {
         EXPECT_NE(s.certificate.reason, hven::detail::QpCertificateRefusal::kNone);
     }
 #endif
-    EXPECT_EQ(s.counters.symbolic_analysis_reuses, reuses.reuses());
-    ::testing::Test::RecordProperty("reuses",
-                                    static_cast<int>(s.counters.symbolic_analysis_reuses));
+    EXPECT_EQ(s.counters.diagnostics.symbolic_analysis_reuses, reuses.reuses());
+    ::testing::Test::RecordProperty(
+        "reuses", static_cast<int>(s.counters.diagnostics.symbolic_analysis_reuses));
     ::testing::Test::RecordProperty("analyses", static_cast<int>(analyses.analyses()));
 #ifndef __APPLE__
-    EXPECT_GT(s.counters.symbolic_analysis_reuses, 0);
+    EXPECT_GT(s.counters.diagnostics.symbolic_analysis_reuses, 0);
 #endif
 }

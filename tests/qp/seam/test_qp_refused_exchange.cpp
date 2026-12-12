@@ -61,10 +61,10 @@ QpSolution solve_fixture(const char *file, QpWorkingSetAlgebra alg, QpDump &d) {
                 static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations),
                 hven::test_support::qp_dump_objective(d, s.x),
-                static_cast<long>(s.counters.dep_refused_exchanges),
-                static_cast<long>(s.counters.dep_known_dependent_refusals),
-                static_cast<long>(s.counters.dep_blocker_terminations),
-                static_cast<long>(s.counters.rank_repair_misses));
+                static_cast<long>(s.counters.diagnostics.dep_refused_exchanges),
+                static_cast<long>(s.counters.diagnostics.dep_known_dependent_refusals),
+                static_cast<long>(s.counters.diagnostics.dep_blocker_terminations),
+                static_cast<long>(s.counters.diagnostics.rank_repair_misses));
     return s;
 }
 
@@ -126,8 +126,8 @@ void expect_exchanged_to_kkt(const char *file, const char *premise, QpWorkingSet
     EXPECT_NE(d.result.find(premise), std::string::npos) << d.result;
 #if HVEN_TEST_ROUTE_REFERENCE
     // The premise, live: the refusal and the rank repair's miss both happened in this run.
-    EXPECT_GE(s.counters.dep_known_dependent_refusals, 1);
-    EXPECT_GE(s.counters.rank_repair_misses, 1);
+    EXPECT_GE(s.counters.diagnostics.dep_known_dependent_refusals, 1);
+    EXPECT_GE(s.counters.diagnostics.rank_repair_misses, 1);
     // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
     // section 3.4): the exchanged walk's point is first-order exact (the battery below) on a
     // nonconvex face whose inertia verdict stays untrusted after the certificate's one re-read:
@@ -141,9 +141,9 @@ void expect_exchanged_to_kkt(const char *file, const char *premise, QpWorkingSet
     } else {
         ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
     }
-    EXPECT_GE(s.counters.dep_refused_exchanges, 1);
-    EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
-    EXPECT_EQ(s.counters.dep_certificate_rejections, 0);
+    EXPECT_GE(s.counters.diagnostics.dep_refused_exchanges, 1);
+    EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_certificate_rejections, 0);
 #else
     // That the refusal, the rank repair's miss and the refused exchange happened is a route (WX
     // design section 2.1): recorded off the reference build. The portable contract: the

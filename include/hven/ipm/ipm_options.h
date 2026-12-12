@@ -31,6 +31,7 @@
 #include <hven/ipm/ipm_enums.h>
 #include <hven/linear/dense_policy.h>
 #include <hven/solver/common_options.h>
+#include <hven/solver/experimental_options.h>
 
 /// The interior-point engine's default factorization thread count (`IpmOptions::common.threads`).
 /// The CMake target sets it (8) as a usage requirement; this fallback serves a consumer that
@@ -42,49 +43,69 @@
 namespace hven {
 
 /// @brief The KKT factorization's settings.
+///
+/// Member comments are generated from `HVEN_IPM_LINEAR_OPTIONS_FIELDS`; edit the table.
 struct IpmLinearOptions {
+    /// Fill-reducing ordering of the KKT factorization.
+    ///
     /// Default `kNestedDissection`.
     IpmOrdering ordering = IpmOrdering::kNestedDissection;
+    /// Pivoting strategy. Pardiso only.
+    ///
     /// Default `kTwoByTwo`. Pardiso only.
     IpmPivotStrategy pivot_strategy = IpmPivotStrategy::kTwoByTwo;
+    /// Weighted matching. Pardiso only.
+    ///
     /// Weighted matching. Default true. Pardiso only.
     bool weighted_matching = true;
+    /// Symmetric scaling: helps on some problem classes, degrades convergence on others. Pardiso
+    /// only.
+    ///
     /// Symmetric scaling. Default false: it helps on some problem classes and
     /// degrades convergence on others. Pardiso only.
     bool matrix_scaling = false;
     /// Pivot perturbation exponent: a pivot below 10^-k times the matrix norm is
     /// perturbed. Default 8. Must be >= 0.
     int pivot_perturbation_exponent = 8;
+    /// Iterative refinement steps per solve. Must be 0 on Accelerate, which performs none.
+    ///
     /// Iterative refinement steps per solve. Default 0. Must be >= 0, and 0 on
     /// Accelerate, which performs no refinement.
     int max_refinement_steps = 0;
+    /// Parallelism of the solve phase. Pardiso only.
+    ///
     /// Default `kAdaptivePartitioning`. Pardiso only.
     IpmSolveParallelism solve_parallelism = IpmSolveParallelism::kAdaptivePartitioning;
+    /// Conditional numerical reproducibility: bit-reproducible factorization across thread counts.
+    /// Pardiso only; requires dense_policy = kNever.
+    ///
     /// Conditional numerical reproducibility: pins the backend to
     /// `common.threads` CNR threads, making the factorization bit-reproducible
     /// across thread counts. Read when the factorization is configured. Default
-    /// false. Pardiso only. Requires `dense_factorization = kNever` (the dense
+    /// false. Pardiso only. Requires `dense_policy = kNever` (the dense
     /// arm's LAPACK has no reproducibility mode), so set both.
     bool conditional_reproducibility = false;
     /// Force a fresh symbolic analysis on every solve instead of once per
     /// solver. Numeric refactorizations are unaffected. Default false.
     bool force_analysis = false;
+    /// When the dense factorization arm is used: kAuto takes it for a KKT pattern of order n_kkt <=
+    /// 167, the sparse backend above.
+    ///
     /// When the dense factorization arm is used: `kAuto` (the default):
     /// the dense arm for a KKT pattern of order n_kkt <= 167, the library's
     /// threshold for this engine, the sparse backend above it; `kNever`: the
     /// sparse backend always; or `kAlways`, which allocates 8*n_kkt^2 bytes per
-    /// analyzed KKT pattern (see `SymmetricFactor::Options::dense_factorization`). The dense arm
+    /// analyzed KKT pattern (see `SymmetricFactor::Options::dense_policy`). The dense arm
     /// runs single-threaded on MKL (Accelerate: its default threading). On the dense arm a singular
     /// KKT factorization is answered by the inertia-correction ladder (delta_c, then a larger
     /// delta_w) and refactored on the dense arm, never handed to the sparse backend
     /// (`DenseSingularPolicy::kReport`).
-    hven::linear::DensePolicy dense_factorization = hven::linear::DensePolicy::kAuto;
+    hven::linear::DensePolicy dense_policy = hven::linear::DensePolicy::kAuto;
+    /// Accelerate's zero (drop) tolerance. Ignored on MKL, validated on every backend.
+    ///
     /// Accelerate's zero (drop) tolerance. Default 1e-4 * epsilon. Must be
     /// finite and > 0 on every backend; ignored on MKL.
     double accelerate_zero_tol = 1e-4 * std::numeric_limits<double>::epsilon();
-    /// RESERVED for a caller's `DensePolicy::kAuto` threshold: `validate()`
-    /// accepts only the empty value, which uses the library's (167).
-    std::optional<Index> max_dense_dimension;
 };
 
 /// @brief The termination tests beyond the shared tolerances.
@@ -92,11 +113,17 @@ struct IpmLinearOptions {
 /// The convergence tier reads `common.optimality_tol` (KKT and, unless
 /// `complementarity_tol` is set, barrier) and `common.feasibility_tol` (equality
 /// and inequality). Each tier's tolerances must not exceed the next tier's.
+///
+/// Member comments are generated from `HVEN_IPM_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct IpmTerminationOptions {
+    /// The barrier (complementarity) convergence tolerance. Unset uses common.optimality_tol.
+    ///
     /// The barrier (complementarity) convergence tolerance. Empty (the default)
     /// uses `common.optimality_tol`. An engaged value must be finite and > 0.
     std::optional<double> complementarity_tol;
 
+    /// Consecutive iterates that must sit inside the acceptable tolerances before kAcceptable.
+    ///
     /// Consecutive iterates that must all sit inside the acceptable tolerances
     /// before a solve reports `kAcceptable`. Default 50. Must be >= 1.
     Index acceptable_iterations = 50;
@@ -109,10 +136,21 @@ struct IpmTerminationOptions {
     /// Acceptable-level complementarity tolerance. Default 1e-3.
     double acceptable_complementarity_tol = 1.0e-3;
 
+    /// Divergence threshold on stationarity.
+    ///
     /// Divergence thresholds, one per measure. Default 1e15 each.
     double divergence_stationarity_tol = 1.0e15;
+    /// Divergence threshold on the equality residual.
+    ///
+    /// Divergence thresholds, one per measure. Default 1e15 each.
     double divergence_equality_tol = 1.0e15;
+    /// Divergence threshold on the inequality residual.
+    ///
+    /// Divergence thresholds, one per measure. Default 1e15 each.
     double divergence_inequality_tol = 1.0e15;
+    /// Divergence threshold on complementarity.
+    ///
+    /// Divergence thresholds, one per measure. Default 1e15 each.
     double divergence_complementarity_tol = 1.0e15;
 };
 
@@ -121,25 +159,45 @@ struct IpmTerminationOptions {
 /// THESE FIELDS MAY CHANGE IN ANY MILESTONE, outside the break windows that
 /// govern the rest of the options. Use `ipm_preset()` for the supported
 /// combinations of the first nine.
+///
+/// Member comments are generated from `HVEN_IPM_ADVANCED_OPTIONS_FIELDS`; edit the table.
 struct IpmAdvancedOptions {
+    /// Step-acceptance test. kFunnel and kFilter require the monitored barrier governor unless
+    /// never_monotone is set.
+    ///
     /// Default `kFilter`, which `validate()` requires to run above
     /// `IpmBarrierGovernorMode::kMonitored` unless `never_monotone` is set.
     IpmAcceptanceMode acceptance_mode = IpmAcceptanceMode::kFilter;
+    /// Penalty rule; read only under kMerit.
+    ///
     /// Read only under `IpmAcceptanceMode::kMerit`. Default `kSinglePenalty`.
     IpmMeritPenaltyRule merit_penalty_rule = IpmMeritPenaltyRule::kSinglePenalty;
+    /// Barrier-parameter governor.
+    ///
     /// Default `kMonitored`.
     IpmBarrierGovernorMode barrier_governor_mode = IpmBarrierGovernorMode::kMonitored;
+    /// Accept a funnel or filter test over kClassicAdaptive without the monotone safeguard.
+    /// Contradicts kMonitored.
+    ///
     /// Accept a funnel or filter test over `kClassicAdaptive` without the
     /// monotone safeguard. Contradicts `kMonitored`, which `validate()` refuses.
     /// Default false.
     bool never_monotone = false;
+    /// Restoration strategy.
+    ///
     /// Default `kOff`.
     IpmRestorationMode restoration_mode = IpmRestorationMode::kOff;
+    /// Inertia-correction strategy; kClassic assumes the exact Hessian.
+    ///
     /// Default `kClassic`. Assumes the exact model Hessian.
     IpmInertiaMode inertia_mode = IpmInertiaMode::kClassic;
+    /// Second-order corrections after a first-trial rejection. 0 is off.
+    ///
     /// Second-order corrections after a first-trial rejection. Default 0 (off).
     /// Must be >= 0.
     Index max_second_order_corrections = 0;
+    /// Further backtracking trials once the ladder rejects and SOC is exhausted. 0 is off.
+    ///
     /// Further backtracking trials on the same direction once the classic
     /// ladder rejects and SOC is exhausted. Default 0 (off). Must be >= 0.
     Index max_extended_backtracks = 0;
@@ -147,6 +205,8 @@ struct IpmAdvancedOptions {
     /// Default false.
     bool watchdog = false;
 
+    /// Restoration entries allowed per phase. 0 refuses restoration.
+    ///
     /// Restoration entries allowed per PHASE (each `IpmOptions::phases` entry
     /// counts afresh; the SQP's `max_restoration_entries` counts per solve).
     /// Default 2. Must be >= 0; 0 refuses restoration.
@@ -157,6 +217,8 @@ struct IpmAdvancedOptions {
     /// finite and > 1.
     double backtrack_divisor = 2.0;
 
+    /// What a kSolve phase iterates on.
+    ///
     /// What an `IpmPhase::kSolve` phase iterates on. Default `kSolveEquations`.
     IpmSolvePhaseMode solve_phase_mode = IpmSolvePhaseMode::kSolveEquations;
     /// Barrier update in the optimality phase. Default `kLoqo`.
@@ -167,19 +229,30 @@ struct IpmAdvancedOptions {
     IpmLineSearchMode optimize_line_search_mode = IpmLineSearchMode::kAugmentedLagrangian;
     /// Merit function in the feasibility phase. Default `kNone`.
     IpmLineSearchMode solve_line_search_mode = IpmLineSearchMode::kNone;
+    /// How the step length is shared between primal and multipliers.
+    ///
     /// Default `kEqualityMultipliersPrimal`.
     IpmStepLengthRule step_length_rule = IpmStepLengthRule::kEqualityMultipliersPrimal;
 
     /// The inertia correction's first Hessian shift. Default 1e-5. Must be
     /// finite and > 0.
     double inertia_correction_initial = 1.0e-5;
+    /// The inertia correction's growth factor.
+    ///
     /// Its growth factor. Default 8. Must be finite and > 1.
     double inertia_correction_increase = 8.0;
+    /// The inertia correction's decay factor between iterations.
+    ///
     /// Its decay factor between iterations. Default 0.333333. Must be in (0, 1).
     double inertia_correction_decrease = 0.333333;
+    /// Correction attempts per factorization. 0 disables the ladder.
+    ///
     /// Correction attempts per factorization. Default 15. Must be >= 0; 0
     /// disables the ladder.
     Index max_inertia_correction_attempts = 15;
+    /// Skip the unperturbed factorization attempt while the last four iterations all needed Hessian
+    /// perturbation.
+    ///
     /// Skip the unperturbed factorization attempt, past iteration 6 and on 3 of
     /// every 4 iterations, while the last four iterations all needed Hessian
     /// perturbation. Saves a factorization known to fail on a persistently
@@ -190,11 +263,16 @@ struct IpmAdvancedOptions {
 };
 
 /// @brief Every user-configurable interior-point parameter, as one value.
+///
+/// Member comments are generated from `HVEN_IPM_OPTIONS_FIELDS`; edit the table.
 struct IpmOptions {
     /// The shared options, at this engine's defaults: `max_iterations` 1000 (per
     /// phase) and `threads` HVEN_DEFAULT_IPM_THREADS (must be >= 1).
     CommonOptions common{.max_iterations = 1000, .threads = HVEN_DEFAULT_IPM_THREADS};
 
+    /// The phase sequence, in order. A kSolve after a kOptimize runs only if that phase was not
+    /// kOptimal.
+    ///
     /// The phase sequence, in order. Default `{kOptimize}`.
     ///
     /// Phases run in order; a `kSolve` that follows a `kOptimize` runs only if
@@ -207,27 +285,43 @@ struct IpmOptions {
     /// The acceptable and divergence tiers and the complementarity override.
     IpmTerminationOptions termination;
 
+    /// Initial barrier parameter. Must lie in [barrier_min, barrier_max].
+    ///
     /// Initial barrier parameter. Default 1e-3. Must lie in
     /// [`barrier_min`, `barrier_max`].
     double barrier_initial = 1.0e-3;
+    /// Largest barrier parameter.
+    ///
     /// Default 100. Must be finite and > 0.
     double barrier_max = 100.0;
+    /// Smallest barrier parameter. Must be <= barrier_max.
+    ///
     /// Default 1e-12. Must be finite, > 0 and <= `barrier_max`.
     double barrier_min = 1.0e-12;
 
     /// Fraction-to-boundary factor. Default 0.99. Must be in (0, 1).
     double fraction_to_boundary = 0.99;
+    /// Absolute interior push of a bounded variable at solve entry, bound_push * max(1, |bound|);
+    /// also the floor on an inequality row's initial slack.
+    ///
     /// Absolute interior push of a bounded variable at solve entry:
     /// `bound_push * max(1, |bound|)`; also the floor on an inequality row's
     /// initial slack. Default 1e-3. Must be finite and > 0.
     double bound_push = 1.0e-3;
+    /// Relative push of a two-sided variable, capped at bound_interval_push * (upper - lower).
+    ///
     /// Relative push of a two-sided variable, capped at
     /// `bound_interval_push * (upper - lower)`. Default 1e-2. Must be in
     /// (0, 0.5).
     double bound_interval_push = 1.0e-2;
 
+    /// How a variable with equal bounds is treated.
+    ///
     /// Default `kMakeParameter`. Read once per solve.
     IpmFixedVariableTreatment fixed_variable_treatment = IpmFixedVariableTreatment::kMakeParameter;
+    /// Every finite variable bound moves outward by this factor times max(1, |bound|) before the
+    /// solve. 0 records bounds verbatim; kRelaxBounds requires > 0.
+    ///
     /// Every finite variable bound is moved outward by this factor times
     /// max(1, |bound|) before the solve (Ipopt's bound_relax_factor); 0 records
     /// bounds verbatim. Read once per solve. Default 1e-8. Must be in
@@ -243,6 +337,14 @@ struct IpmOptions {
 
     /// The research tier. May change in any milestone.
     IpmAdvancedOptions advanced;
+
+    /// Experimental keys (experimental.): may be added, changed or removed in any release.
+    ///
+    /// Experimental keys (`experimental.`): options that may be added, changed, given a new
+    /// default or removed in any release. Set through `<hven/experimental/options.h>`'s typed
+    /// keys or by name; only explicitly set keys are stored. A key of the other engine's scope is
+    /// refused by `validate()`. Must stay the last member.
+    ExperimentalOptions experimental;
 };
 
 /// @brief The barrier (complementarity) tolerance @p o's termination test reads:

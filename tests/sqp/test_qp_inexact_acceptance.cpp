@@ -144,8 +144,8 @@ TEST(QpInexactAcceptance, AGrayRowFirstWithASignFailureBehindItIsRefused) {
     EXPECT_FALSE(detail::resolve_qp_inexact(s, b, QpInexactSite::kMain, counters));
     EXPECT_EQ(s.status, QpStatus::kNumericalError);
     EXPECT_EQ(s.lambda_i(0), 0.0); // the wrong-signed multiplier is never adopted
-    EXPECT_EQ(counters.qp_inexact_refused_sign, 1);
-    EXPECT_EQ(counters.qp_inexact_accepted_row_gray, 0);
+    EXPECT_EQ(counters.diagnostics.qp_inexact_refused_sign, 1);
+    EXPECT_EQ(counters.diagnostics.qp_inexact_accepted_row_gray, 0);
 }
 
 // REVIEW R2': the answer's own multipliers in the NLP's absolute stationarity units
@@ -227,8 +227,8 @@ TEST(QpInexactAcceptance, AnAcceptedAnswerIsAnOrdinaryStepAndARefusedOneAFailedS
     EXPECT_EQ(ok.status, QpStatus::kOptimal);
     EXPECT_EQ(ok.lambda_i(0), 3.0);     // multipliers adopted
     EXPECT_FALSE(ok.certificate.holds); // the reading still says what it was
-    EXPECT_EQ(c.qp_inexact_accepted_row_gray, 1);
-    EXPECT_EQ(c.qp_inexact_accepted_elastic, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_row_gray, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_elastic, 1);
 
     QpSolution bad = inexact_answer(R::kRowGray, 5e-7);
     bad.bound_state = {BoundState::kAtLower, BoundState::kAtUpper};
@@ -241,12 +241,12 @@ TEST(QpInexactAcceptance, AnAcceptedAnswerIsAnOrdinaryStepAndARefusedOneAFailedS
     EXPECT_EQ(bad.x(0), 0.5); // the point stays: the failure step may still judge it
     EXPECT_EQ(bad.bound_state[0], BoundState::kAtLower);
     EXPECT_EQ(bad.bound_state[1], BoundState::kFree); // the export is taken back
-    EXPECT_EQ(c.qp_inexact_refused_reading, 1);
-    EXPECT_EQ(c.qp_inexact_accepted_main, 0);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_reading, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_main, 0);
 
     QpSolution sign = inexact_answer(R::kSign, 0.0);
     EXPECT_FALSE(detail::resolve_qp_inexact(sign, b, QpInexactSite::kSoc, c));
-    EXPECT_EQ(c.qp_inexact_refused_sign, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_sign, 1);
 
     // Any other status passes through untouched and uncounted.
     for (const QpStatus st : {QpStatus::kOptimal, QpStatus::kNumericalError,
@@ -257,12 +257,15 @@ TEST(QpInexactAcceptance, AnAcceptedAnswerIsAnOrdinaryStepAndARefusedOneAFailedS
         EXPECT_EQ(s.status, st);
         EXPECT_EQ(s.lambda_i(0), 3.0);
     }
-    EXPECT_EQ(c.qp_inexact_refused_reading, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_reading, 1);
     // The two partitions of the accepted count agree.
-    EXPECT_EQ(c.qp_inexact_accepted_row_gray + c.qp_inexact_accepted_stationarity +
-                  c.qp_inexact_accepted_complementarity + c.qp_inexact_accepted_second_order,
-              c.qp_inexact_accepted_main + c.qp_inexact_accepted_soc +
-                  c.qp_inexact_accepted_elastic + c.qp_inexact_accepted_face);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_row_gray +
+                  c.diagnostics.qp_inexact_accepted_stationarity +
+                  c.diagnostics.qp_inexact_accepted_complementarity +
+                  c.diagnostics.qp_inexact_accepted_second_order,
+              c.diagnostics.qp_inexact_accepted_main + c.diagnostics.qp_inexact_accepted_soc +
+                  c.diagnostics.qp_inexact_accepted_elastic +
+                  c.diagnostics.qp_inexact_accepted_face);
 }
 
 TEST(QpInexactAcceptance, AFaceRefinementIsTakenWhenOptimalOrAcceptedInexact) {
@@ -271,14 +274,14 @@ TEST(QpInexactAcceptance, AFaceRefinementIsTakenWhenOptimalOrAcceptedInexact) {
     QpSolution r = inexact_answer(R::kComplementarity, 0.0);
     EXPECT_TRUE(detail::face_refinement_taken(QpStatus::kOptimal, r, b, c));
     EXPECT_FALSE(detail::face_refinement_taken(QpStatus::kNumericalError, r, b, c));
-    EXPECT_EQ(c.qp_inexact_accepted_face, 0);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_face, 0);
     EXPECT_TRUE(detail::face_refinement_taken(QpStatus::kInexact, r, b, c));
     EXPECT_EQ(r.status, QpStatus::kOptimal);
-    EXPECT_EQ(c.qp_inexact_accepted_face, 1);
-    EXPECT_EQ(c.qp_inexact_accepted_complementarity, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_face, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_complementarity, 1);
     QpSolution far = inexact_answer(R::kRowGray, 3.9e-6); // a far-off face answer: 39x the bound
     EXPECT_FALSE(detail::face_refinement_taken(QpStatus::kInexact, far, b, c));
-    EXPECT_EQ(c.qp_inexact_refused_reading, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_reading, 1);
 }
 
 // =====================================================================
@@ -380,8 +383,8 @@ TEST(QpInexactAcceptance, AMaskedWrongSignIsReadAndRefusedInEveryScalingMode) {
         EXPECT_FALSE(detail::resolve_qp_inexact(s, b, QpInexactSite::kMain, counters));
         EXPECT_EQ(s.status, QpStatus::kNumericalError);
         EXPECT_EQ(s.lambda_i(0), 0.0);
-        EXPECT_EQ(counters.qp_inexact_refused_sign, 1);
-        EXPECT_EQ(counters.qp_inexact_accepted_row_gray, 0);
+        EXPECT_EQ(counters.diagnostics.qp_inexact_refused_sign, 1);
+        EXPECT_EQ(counters.diagnostics.qp_inexact_accepted_row_gray, 0);
         // The certificate fails on the gray row; without it the walk COULD certify this point
         // (the sign is masked at QP level): the NLP's dual-sign conjunct is the backstop there
         // (NlpDualSignConjunct, test_warm_ingest_complementarity.cpp).
@@ -423,7 +426,7 @@ TEST(QpInexactAcceptance, AColumnScaledSolveReadsTheDualSignInTheCallersUnits) {
     QpSolution caller = answer();
     EXPECT_FALSE(detail::resolve_qp_inexact(caller, b, QpInexactSite::kMain, c));
     EXPECT_DOUBLE_EQ(caller.certificate.dual_sign, 6.4e-5);
-    EXPECT_EQ(c.qp_inexact_refused_sign, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_sign, 1);
     // A wrong-signed bound price is read in the caller's units too: z~ / d.
     QpSolution bound = answer();
     bound.lambda_i.setZero();

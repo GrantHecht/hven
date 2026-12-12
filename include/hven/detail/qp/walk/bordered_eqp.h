@@ -78,6 +78,7 @@
 #include <hven/detail/kkt/border_ops.h>
 #include <hven/detail/kkt/kkt_assembly.h>
 #include <hven/detail/kkt/schur_complement.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/working_set.h>
@@ -310,7 +311,8 @@ inline Vec refine_bordered_solve_iterated(
     const Vec &sol, const QpOptions &opts, Index *steps_out = nullptr,
     const BorderedResolution *resolution = nullptr, BorderedRefineOutcome *outcome = nullptr,
     bool shifted_k0 = false, EqpRefinement refinement = EqpRefinement::kModel) {
-    const hven::linear::SolveContextScope solve_context(hven::linear::SolveContext::kBorderRefine);
+    const hven::linear::detail::SolveContextScope solve_context(
+        hven::linear::detail::SolveContext::kBorderRefine);
     const auto residual_of = [&](const Vec &s) {
         return bordered_residual(K0, var_count, border_v, border_d, rhs, s, opts);
     };
@@ -477,7 +479,8 @@ inline Index polish_bordered_unregularized(const SpMatRM &K0, Index var_count,
     if (max_steps <= 0) {
         return 0;
     }
-    const hven::linear::SolveContextScope solve_context(hven::linear::SolveContext::kPolish);
+    const hven::linear::detail::SolveContextScope solve_context(
+        hven::linear::detail::SolveContext::kPolish);
     const Index n0 = K0.rows();
     // The rhs of the face's own exact system: the bordered rhs with the proximal
     // term removed from the variable rows it was added to.

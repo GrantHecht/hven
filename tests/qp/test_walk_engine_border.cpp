@@ -507,8 +507,8 @@ bool is_objective_inflated_case(const std::string &name) {
 
 // Verified Farkas certificates a solve counted, over all three certificate sites.
 Index farkas_certificates(const QpCounters &c) {
-    return c.terminal_farkas_certificates + c.dead_end_farkas_certificates +
-           c.dep_infeasible_certificates;
+    return c.diagnostics.terminal_farkas_certificates + c.diagnostics.dead_end_farkas_certificates +
+           c.diagnostics.dep_infeasible_certificates;
 }
 
 // The two algebras' statuses agree. FARKAS-UNBOUNDED (docs/notes/2026-12-farkas-unbounded.md): on
@@ -567,8 +567,12 @@ void expect_border_matches_refactorize(const std::string &name, const QpProblem 
     QpOptions bor_opts;
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
 
-    const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const auto ref =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const auto bor =
+        QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
 
     ASSERT_TRUE(statuses_agree(name, bor, ref));
     if (ref.status == QpStatus::kInfeasible || ref.status == QpStatus::kNumericalError) {
@@ -760,13 +764,19 @@ TEST(QpEngineBorder, BorderModeMatchesRefactorizeModeWarmStarted) {
     ref_opts.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
 
     const QpProblem qp = random_strictly_convex(5, 3, 3);
-    const auto cold = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const auto cold =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(cold.status, QpStatus::kOptimal);
 
     QpOptions bor_opts;
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const auto ref_warm = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp, cold);
-    const auto bor_warm = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp, cold);
+    const auto ref_warm =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, cold);
+    const auto bor_warm =
+        QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, cold);
 
     ASSERT_EQ(bor_warm.status, ref_warm.status);
     EXPECT_LT((bor_warm.x - ref_warm.x).lpNorm<Eigen::Infinity>(), 1e-8);
@@ -800,8 +810,12 @@ TEST(QpEngineBorder, BorderModeMatchesRefactorizeModeFromOverfullWarmStart) {
         bogus.ineq_active.assign(static_cast<std::size_t>(qp.mi()), true);
         bogus.bound_state.assign(static_cast<std::size_t>(qp.n()), BoundState::kAtLower);
 
-        const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp, bogus);
-        const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp, bogus);
+        const auto ref =
+            QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp, bogus);
+        const auto bor =
+            QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp, bogus);
 
         ASSERT_EQ(bor.status, ref.status);
         ASSERT_EQ(ref.status, QpStatus::kOptimal);
@@ -885,10 +899,12 @@ QpProblem box_with_moving_rows(Index n, Index pairs) {
 TEST(QpEngineBorder, BorderModeCountsUpdates) {
     QpOptions opts;
     opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const auto sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(simple_box_qp());
+    const auto sol =
+        QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(simple_box_qp());
 
     ASSERT_EQ(sol.status, QpStatus::kOptimal);
-    EXPECT_GE(sol.counters.schur_updates, 2);
+    EXPECT_GE(sol.counters.diagnostics.schur_updates, 2);
     EXPECT_EQ(sol.counters.factorizations, 1);
 }
 
@@ -911,8 +927,12 @@ TEST(QpEngineBorder, RebuildUnderTinySchurCapMatchesRefactorize) {
     Index cases_that_rebuilt = 0;
     for (const auto &[name, qp] : equivalence_battery()) {
         SCOPED_TRACE(name);
-        const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
-        const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const auto ref =
+            QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
+        const auto bor =
+            QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
 
         ASSERT_TRUE(statuses_agree(name, bor, ref));
         if (ref.status == QpStatus::kInfeasible || ref.status == QpStatus::kNumericalError) {
@@ -974,15 +994,19 @@ TEST(QpEngineBorder, PinsPastSchurCapDoNotRebuildQuadratically) {
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
     bor_opts.max_schur_border_dimension = 16;
 
-    const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const auto ref =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const auto bor =
+        QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
 
     ASSERT_EQ(ref.status, QpStatus::kOptimal);
     ASSERT_EQ(bor.status, QpStatus::kOptimal);
     EXPECT_LT((bor.x - ref.x).lpNorm<Eigen::Infinity>(), 1e-8);
     EXPECT_EQ(bor.bound_state, ref.bound_state);
 
-    EXPECT_LE(bor.counters.schur_updates, kN);
+    EXPECT_LE(bor.counters.diagnostics.schur_updates, kN);
     // Weak by comparison -- it holds for the quadratic behavior too, since
     // that wasted its effort on borders rather than factorizations -- but it
     // is the invariant that says the fallback never costs MORE factorizations
@@ -1036,8 +1060,12 @@ TEST(QpEngineBorder, LatchedBorderModeDoesNotThrashOnRowChanges) {
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
     bor_opts.max_schur_border_dimension = kCap;
 
-    const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const auto ref =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const auto bor =
+        QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
 
     ASSERT_EQ(ref.status, QpStatus::kOptimal);
     ASSERT_EQ(bor.status, QpStatus::kOptimal);
@@ -1072,7 +1100,7 @@ TEST(QpEngineBorder, LatchedBorderModeDoesNotThrashOnRowChanges) {
     // to the observed 5; the released-on-every-row-change behaviour spends
     // 629 here (the table above) because each release re-adds the whole pin
     // stack.
-    EXPECT_LE(bor.counters.schur_updates, pinned);
+    EXPECT_LE(bor.counters.diagnostics.schur_updates, pinned);
     // And a latched solve must never pay MORE factorizations than refactorize
     // mode would have: every latched iteration IS a refactorize-mode
     // iteration, plus at most the handful of rebuilds before the latch took.
@@ -1081,7 +1109,7 @@ TEST(QpEngineBorder, LatchedBorderModeDoesNotThrashOnRowChanges) {
     RecordProperty("pinned_at_exit", fmt::format("{}", pinned));
     RecordProperty("minors_border_vs_refactorize",
                    fmt::format("{} vs {}", bor.counters.minor_iters, ref.counters.minor_iters));
-    RecordProperty("schur_updates", fmt::format("{}", bor.counters.schur_updates));
+    RecordProperty("schur_updates", fmt::format("{}", bor.counters.diagnostics.schur_updates));
     RecordProperty(
         "factorizations_border_vs_refactorize",
         fmt::format("{} vs {}", bor.counters.factorizations, ref.counters.factorizations));
@@ -1163,11 +1191,14 @@ TEST(QpEngineBorder, SingularBorderTriggersRebuild) {
     QpOptions bor_opts = opts;
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
 
-    const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const auto ref =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(ref.status, QpStatus::kOptimal);
 
     QpSolution bor;
-    EXPECT_NO_THROW(bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever)
+    EXPECT_NO_THROW(bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever,
+                                   hven::detail::QpExperimental{})
                               .solve(qp)); // no throw escapes solve()
 
     ASSERT_EQ(bor.status, ref.status);
@@ -1196,8 +1227,12 @@ TEST(QpEngineBorder, BorderModeWithNonDefaultOptions) {
     QpOptions bor_opts = opts;
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
 
-    const auto ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const auto bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const auto ref =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const auto bor =
+        QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
 
     ASSERT_EQ(ref.status, QpStatus::kOptimal);
     ASSERT_EQ(bor.status, ref.status);

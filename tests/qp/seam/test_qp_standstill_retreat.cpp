@@ -65,12 +65,13 @@ void expect_certified(const char *file, QpWorkingSetAlgebra alg, double f_refere
                 file, alg_name(alg), static_cast<int>(s.status),
                 static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations), f, k.eq, k.stationarity,
-                static_cast<long>(s.counters.standstill_retreats),
-                static_cast<long>(s.counters.dep_border_retreats));
+                static_cast<long>(s.counters.diagnostics.standstill_retreats),
+                static_cast<long>(s.counters.diagnostics.dep_border_retreats));
 
 #if HVEN_TEST_ROUTE_REFERENCE
     // The retreat is a border-path rule, once per solve.
-    EXPECT_EQ(s.counters.standstill_retreats, alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
+    EXPECT_EQ(s.counters.diagnostics.standstill_retreats,
+              alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
 
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
 #else

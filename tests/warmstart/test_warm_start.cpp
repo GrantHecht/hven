@@ -1119,7 +1119,8 @@ TEST(WarmStart, HotReuseIsNeverAnswerObservable) {
     EXPECT_EQ(hot.counters.soc_steps, warm.counters.soc_steps);
     EXPECT_EQ(hot.counters.elastic_activations, warm.counters.elastic_activations);
     EXPECT_EQ(hot.counters.restoration_iters, warm.counters.restoration_iters);
-    EXPECT_EQ(hot.counters.border_refine_steps, warm.counters.border_refine_steps);
+    EXPECT_EQ(hot.counters.diagnostics.border_refine_steps,
+              warm.counters.diagnostics.border_refine_steps);
 }
 
 // THE BRIEF'S TEST, DEGRADATION HALF: changing one H VALUE (same pattern,
@@ -1545,7 +1546,7 @@ TEST(WarmStart, WarmFullStepConvergesInFewMajors) {
     EXPECT_EQ(gated.counters.major_iters, 16);
     EXPECT_EQ(gated.counters.rejected_steps, 14)
         << "the funnel-gated run's cost IS its rejections -- this is what the rule removes";
-    EXPECT_EQ(gated.counters.full_step_majors, 0);
+    EXPECT_EQ(gated.counters.diagnostics.full_step_majors, 0);
     EXPECT_EQ(gated.counters.watchdog_restores, 0);
 
     // --- Task 5's behaviour: the full step is taken, the QP re-prices the
@@ -1558,15 +1559,16 @@ TEST(WarmStart, WarmFullStepConvergesInFewMajors) {
 
     EXPECT_EQ(full.status, SolveStatus::kOptimal);
     EXPECT_EQ(full.counters.start_level_used, StartLevel::kWarm);
-    EXPECT_GE(full.counters.full_step_majors, 1)
+    EXPECT_GE(full.counters.diagnostics.full_step_majors, 1)
         << "the mode must actually have run -- THE PIN this test would otherwise pass vacuously";
-    EXPECT_EQ(full.counters.full_step_majors, 6) << "every major of this run is a full step";
+    EXPECT_EQ(full.counters.diagnostics.full_step_majors, 6)
+        << "every major of this run is a full step";
     EXPECT_EQ(full.counters.major_iters, 6);
     EXPECT_LT(full.counters.major_iters, gated.counters.major_iters);
     EXPECT_EQ(full.counters.rejected_steps, 0);
     EXPECT_EQ(full.counters.watchdog_restores, 0)
         << "a converging full-step run exits through the ordinary KKT test, not the watchdog";
-    EXPECT_EQ(full.counters.suspect_escalations, 0);
+    EXPECT_EQ(full.counters.diagnostics.suspect_escalations, 0);
 
     // THE SAFETY INVARIANT, checked rather than asserted about: the point this
     // solve certified must pass the STANDARD KKT check, re-derived here from
@@ -1622,18 +1624,18 @@ TEST(WarmStart, WatchdogRestoresOnDivergence) {
 
     EXPECT_EQ(wd.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(wd.counters.watchdog_restores, 1) << "THE PIN";
-    EXPECT_EQ(wd.counters.full_step_majors, 4)
+    EXPECT_EQ(wd.counters.diagnostics.full_step_majors, 4)
         << "the mode is cut short after exactly kWarmResidualGrowthMax consecutive growths -- a "
            "TRAJECTORY pin (observed 4 on this machine's MKL Pardiso build, Release and Debug "
            "alike, and independently reproduced by the Task-5 review): unlike the "
            "watchdog_restores/status/f assertions around it, this one reads a nonlinear run's "
            "step-by-step path and is the most likely of these pins to want per-backend treatment "
            "on Accelerate";
-    EXPECT_LT(wd.counters.full_step_majors, wd.counters.major_iters)
+    EXPECT_LT(wd.counters.diagnostics.full_step_majors, wd.counters.major_iters)
         << "and the solve carried on, globalized, after the restore";
     EXPECT_EQ(wd.status, SolveStatus::kOptimal);
     EXPECT_NEAR(wd.f, cold.f, 1e-8);
-    EXPECT_EQ(wd.counters.suspect_escalations, 0);
+    EXPECT_EQ(wd.counters.diagnostics.suspect_escalations, 0);
 
     // THE RESTORED POINT IS THE BEST ONE THE MODE SAW, checked where it is
     // visible: the row the watchdog re-measured (trial 4, the pass the mode
@@ -1723,11 +1725,11 @@ TEST(WarmStart, WatchdogStallExitBreaksAFullStepCycle) {
 
     ASSERT_EQ(sol.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(sol.counters.watchdog_restores, 1) << "THE PIN -- the stall exit fired";
-    EXPECT_EQ(sol.counters.full_step_majors, kWarmFullStepWindow + 1)
+    EXPECT_EQ(sol.counters.diagnostics.full_step_majors, kWarmFullStepWindow + 1)
         << "the window is measured on the FIRST major and closes on the sixth measurement, so "
            "exactly kWarmFullStepWindow + 1 majors run under the mode";
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
-    EXPECT_EQ(sol.counters.suspect_escalations, 0);
+    EXPECT_EQ(sol.counters.diagnostics.suspect_escalations, 0);
 
     // THE CYCLE ITSELF, pinned so the fixture cannot silently stop cycling and
     // leave this test asserting the watchdog on a run that never needed it.
@@ -1838,7 +1840,7 @@ TEST(WarmStart, WatchdogRebaseNeverWidensTheFunnel) {
 
     ASSERT_EQ(sol.counters.start_level_used, StartLevel::kWarm);
     ASSERT_EQ(sol.counters.watchdog_restores, 1) << "the fixture must reach the watchdog";
-    ASSERT_EQ(sol.counters.full_step_majors, 8);
+    ASSERT_EQ(sol.counters.diagnostics.full_step_majors, 8);
     ASSERT_EQ(sol.status, SolveStatus::kIterationLimit)
         << "stopped ON the watchdog pass, by construction";
 
@@ -1919,13 +1921,13 @@ TEST(WarmStart, FullStepModeInheritsElasticAndRestoration) {
 
     // THE INTERPLAY -- each mechanism reached, none of them re-implemented.
     EXPECT_EQ(sol.counters.watchdog_restores, 1) << "the mode ended once, through the watchdog";
-    EXPECT_EQ(sol.counters.full_step_majors, 6);
+    EXPECT_EQ(sol.counters.diagnostics.full_step_majors, 6);
     EXPECT_GE(sol.counters.elastic_activations, 1)
         << "a full-step trajectory reached a linearization the plain QP called infeasible";
     EXPECT_GE(sol.counters.restoration_iters, 1)
         << "and the elastic tier's exhaustion raised a restoration request the driver serviced";
     EXPECT_FALSE(sol.infeasibility_certified) << "HS40 is feasible; the phase RESUMED";
-    EXPECT_EQ(sol.counters.suspect_escalations, 0);
+    EXPECT_EQ(sol.counters.diagnostics.suspect_escalations, 0);
 
     // The restoration happened AFTER the mode had already ended: the mode
     // cannot be armed across a restoration resume (both flags are cleared
@@ -1942,7 +1944,7 @@ TEST(WarmStart, FullStepModeInheritsElasticAndRestoration) {
         }
     }
     ASSERT_LT(restore_row, sol.history.size()) << "the fixture must actually reach a kRestore row";
-    EXPECT_LE(static_cast<std::size_t>(sol.counters.full_step_majors), restore_row);
+    EXPECT_LE(static_cast<std::size_t>(sol.counters.diagnostics.full_step_majors), restore_row);
 
     const SqpKkt certified =
         evaluate_kkt(*p_run.model, sol.x, hven::detail::engine_rows(sol).lambda_e,
@@ -1969,7 +1971,8 @@ TEST(WarmStart, FullStepDisabledMatchesTask3) {
         driver7.solve(hven::detail::problem_ref(*p7.model), (*p7.model).start_point());
     ASSERT_EQ(sol7.status, SolveStatus::kOptimal);
     EXPECT_EQ(sol7.counters.major_iters, 9) << "Task 3's cold pin";
-    EXPECT_EQ(sol7.counters.full_step_majors, 0) << "a cold solve can never engage the mode";
+    EXPECT_EQ(sol7.counters.diagnostics.full_step_majors, 0)
+        << "a cold solve can never engage the mode";
 
     // WarmMatchesColdOnIdenticalProblem's pins.
     const auto p_same = make_hs(7);
@@ -1979,7 +1982,7 @@ TEST(WarmStart, FullStepDisabledMatchesTask3) {
     ASSERT_EQ(same.status, SolveStatus::kOptimal);
     EXPECT_EQ(same.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(same.counters.major_iters, 0);
-    EXPECT_EQ(same.counters.full_step_majors, 0);
+    EXPECT_EQ(same.counters.diagnostics.full_step_majors, 0);
     EXPECT_EQ(same.counters.watchdog_restores, 0);
 
     // PerturbedWarmBeatsCold's pins.
@@ -1996,7 +1999,7 @@ TEST(WarmStart, FullStepDisabledMatchesTask3) {
     ASSERT_EQ(warm.status, SolveStatus::kOptimal);
     EXPECT_EQ(warm.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(warm.counters.major_iters, 1);
-    EXPECT_EQ(warm.counters.full_step_majors, 0);
+    EXPECT_EQ(warm.counters.diagnostics.full_step_majors, 0);
     EXPECT_EQ(warm.counters.watchdog_restores, 0);
 }
 
@@ -2052,7 +2055,7 @@ TEST(WarmStart, BudgetReturnsUsableIterate) {
     EXPECT_TRUE(sol.returned_best_iterate);
     EXPECT_EQ(sol.counters.major_iters, 3);
     ASSERT_EQ(sol.history.size(), 4u);
-    EXPECT_EQ(sol.counters.suspect_escalations, 0)
+    EXPECT_EQ(sol.counters.diagnostics.suspect_escalations, 0)
         << "the Accelerate standing rule: this fixture must not reach the suspect gate";
 
     // Recompute the funnel's own ordering (min h, tie-break min f) over the
@@ -2134,7 +2137,7 @@ TEST(WarmStart, ChainedBudgetSolvesReachOptimal) {
     EXPECT_EQ(s1.counters.major_iters, 6);
     EXPECT_EQ(s1.counters.start_level_used, StartLevel::kCold)
         << "the 2-arg overload is always cold by construction";
-    EXPECT_EQ(s1.counters.suspect_escalations, 0);
+    EXPECT_EQ(s1.counters.diagnostics.suspect_escalations, 0);
     ASSERT_TRUE(SqpWarmAccess::state(s1.sqp_warm_start).valid);
 
     SqpSolver d2(opts);
@@ -2144,7 +2147,7 @@ TEST(WarmStart, ChainedBudgetSolvesReachOptimal) {
     EXPECT_TRUE(s2.returned_best_iterate);
     EXPECT_EQ(s2.counters.major_iters, 6);
     EXPECT_EQ(s2.counters.start_level_used, StartLevel::kWarm);
-    EXPECT_EQ(s2.counters.suspect_escalations, 0);
+    EXPECT_EQ(s2.counters.diagnostics.suspect_escalations, 0);
     ASSERT_TRUE(SqpWarmAccess::state(s2.sqp_warm_start).valid);
 
     SqpSolver d3(opts);
@@ -2153,7 +2156,7 @@ TEST(WarmStart, ChainedBudgetSolvesReachOptimal) {
     ASSERT_EQ(s3.status, SolveStatus::kOptimal) << "THE PIN: the third round finally converges";
     EXPECT_EQ(s3.counters.major_iters, 4);
     EXPECT_EQ(s3.counters.start_level_used, StartLevel::kWarm);
-    EXPECT_EQ(s3.counters.suspect_escalations, 0);
+    EXPECT_EQ(s3.counters.diagnostics.suspect_escalations, 0);
 
     const Index total_majors =
         s1.counters.major_iters + s2.counters.major_iters + s3.counters.major_iters;
@@ -2330,8 +2333,8 @@ TEST(WarmStart, CrossoverRecoversExactSolveHs14) {
     // THE (e) FINDING, INVERTED: hash == 0 no longer forces kCold, it forces
     // kSeeded -- the level that takes values, not provenance.
     EXPECT_EQ(warm_sol.counters.start_level_used, StartLevel::kSeeded);
-    EXPECT_EQ(warm_sol.counters.n_seeded, 1);
-    EXPECT_EQ(warm_sol.counters.seeded_clamped, 0)
+    EXPECT_EQ(warm_sol.counters.diagnostics.n_seeded, 1);
+    EXPECT_EQ(warm_sol.counters.diagnostics.seeded_clamped, 0)
         << "this crossover's own duals are HS14's exact, strictly positive ones";
 
     const auto p_xonly = make_hs(14);
@@ -2572,7 +2575,7 @@ TEST(WarmStart, CrossoverWrongSignDualLeavesRowFree) {
     // why the clamp had to exist. -1e-8 is two orders inside
     // kSeededDualClampTol = 1e-6, so it clamps rather than degrading.
     EXPECT_EQ(sol.counters.start_level_used, StartLevel::kSeeded);
-    EXPECT_EQ(sol.counters.seeded_clamped, 1)
+    EXPECT_EQ(sol.counters.diagnostics.seeded_clamped, 1)
         << "THE CLAMP PIN: the wrong-signed price on a geometrically ACTIVE row is zeroed at "
            "ingest and counted -- the closure of O-B1-4 on the one route that produces it";
 }
@@ -2666,8 +2669,8 @@ TEST(WarmStart, SeededGrossWrongSignPriceDegradesToCold) {
 
     EXPECT_EQ(sol.counters.start_level_used, StartLevel::kCold)
         << "THE PIN: a wrong-signed price at O(1) is not a seed, it is garbage";
-    EXPECT_EQ(sol.counters.n_seeded, 0);
-    EXPECT_EQ(sol.counters.seeded_clamped, 0)
+    EXPECT_EQ(sol.counters.diagnostics.n_seeded, 0);
+    EXPECT_EQ(sol.counters.diagnostics.seeded_clamped, 0)
         << "a degraded object ingested NOTHING, so it clamped nothing either";
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_GT(sol.counters.major_iters, 0) << "pre-closure this certified f = 0 in ZERO majors";
@@ -2709,10 +2712,10 @@ TEST(WarmStart, SeededDualClampBoundaryIsExactOnBothSides) {
 
         if (inside) {
             EXPECT_EQ(sol.counters.start_level_used, StartLevel::kSeeded);
-            EXPECT_EQ(sol.counters.seeded_clamped, 1);
+            EXPECT_EQ(sol.counters.diagnostics.seeded_clamped, 1);
         } else {
             EXPECT_EQ(sol.counters.start_level_used, StartLevel::kCold);
-            EXPECT_EQ(sol.counters.seeded_clamped, 0);
+            EXPECT_EQ(sol.counters.diagnostics.seeded_clamped, 0);
         }
         // Either way the ANSWER is right: the clamp is a seed-quality
         // judgement, never a correctness one.
@@ -2744,7 +2747,7 @@ TEST(WarmStart, SeededB1ClearRunsBeforeTheSignClampAndTheOrderIsObservable) {
         << "THE ORDER PIN: a gross negative price on a STRICTLY SLACK row is cleared, not "
            "degraded -- clamp-before-clear would report kCold here and kill the level on both "
            "its intended producers";
-    EXPECT_EQ(sol.counters.seeded_clamped, 0)
+    EXPECT_EQ(sol.counters.diagnostics.seeded_clamped, 0)
         << "the clear got there first, so the clamp saw a zero and had nothing to do";
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_NEAR(sol.f, -1.0, 1e-7);
@@ -2770,7 +2773,7 @@ TEST(WarmStart, SeededGateRejectsIncompatibleAndNonFiniteObjects) {
                                       p10.model->start_point(), s7.sqp_warm_start);
     EXPECT_EQ(stale.counters.start_level_used, StartLevel::kCold)
         << "kSeeded still requires (n, me, mi) compatibility -- it drops the HASH, not the shape";
-    EXPECT_EQ(stale.counters.n_seeded, 0);
+    EXPECT_EQ(stale.counters.diagnostics.n_seeded, 0);
 
     // (b) NON-FINITE. A dimensionally perfect, hash-less object carrying a NaN
     // in any ingested vector must resolve kCold rather than being seeded onto a
@@ -2861,7 +2864,7 @@ TEST(WarmStart, NonFiniteObjectResolvesColdEvenWithAMatchingHash) {
                                            p.model->start_point(), SqpWarmAccess::wrap(poisoned));
         EXPECT_EQ(sol.counters.start_level_used, StartLevel::kCold)
             << "a matching hash does not buy an ingest of a NaN";
-        EXPECT_EQ(sol.counters.n_seeded, 0);
+        EXPECT_EQ(sol.counters.diagnostics.n_seeded, 0);
         EXPECT_EQ(sol.status, SolveStatus::kOptimal) << "and the cold solve is unharmed";
         EXPECT_TRUE(sol.x.allFinite()) << "the NaN was never ingested";
     }
@@ -2909,9 +2912,9 @@ TEST(WarmStart, SeededRefusesFunnelTrustRegionAndFullStepState) {
 
     // THE KD WINDOW is the one refusal with a dedicated counter, so it is the
     // one asserted directly rather than inferred from a trajectory.
-    EXPECT_GT(warm.counters.full_step_majors, 0)
+    EXPECT_GT(warm.counters.diagnostics.full_step_majors, 0)
         << "the kWarm arm really does arm the full-step mode, or this comparison is vacuous";
-    EXPECT_EQ(seeded.counters.full_step_majors, 0)
+    EXPECT_EQ(seeded.counters.diagnostics.full_step_majors, 0)
         << "THE PIN: a seeded object never arms the Kungurtsev-Diehl full-step window";
 
     // THE TRUST REGION AND THE FUNNEL WIDTH, pinned together as a TOTAL
@@ -3417,8 +3420,8 @@ TEST(WarmStart, CrossoverAllZeroDualsInferNothingAndStillResolveSeeded) {
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_EQ(sol.counters.start_level_used, StartLevel::kSeeded)
         << "an empty hint costs the hint, never the level";
-    EXPECT_EQ(sol.counters.n_seeded, 1);
-    EXPECT_EQ(sol.counters.ip_activity_inferred, 0)
+    EXPECT_EQ(sol.counters.diagnostics.n_seeded, 1);
+    EXPECT_EQ(sol.counters.diagnostics.ip_activity_inferred, 0)
         << "THE PIN: nothing was proposed, and the counter says so rather than staying silent";
 
     // The other side of the counter: the Phase-4 crossover recipe on the same
@@ -3438,7 +3441,7 @@ TEST(WarmStart, CrossoverAllZeroDualsInferNothingAndStillResolveSeeded) {
     const SqpResult live_sol =
         live_driver.solve(hven::detail::problem_ref(*p.model), live.x, SqpWarmAccess::wrap(live));
     EXPECT_EQ(live_sol.counters.start_level_used, StartLevel::kSeeded);
-    EXPECT_EQ(live_sol.counters.ip_activity_inferred, 1)
+    EXPECT_EQ(live_sol.counters.diagnostics.ip_activity_inferred, 1)
         << "THE PIN: HS14's one active row, offered and counted";
 
     // AND THE SCOPING, which is the counter's whole contract: a kWarm ingest
@@ -3452,7 +3455,7 @@ TEST(WarmStart, CrossoverAllZeroDualsInferNothingAndStillResolveSeeded) {
     const SqpResult warm_sol = warm_driver.solve(hven::detail::problem_ref(*p.model),
                                                  p.model->start_point(), seed.sqp_warm_start);
     ASSERT_EQ(warm_sol.counters.start_level_used, StartLevel::kWarm);
-    EXPECT_EQ(warm_sol.counters.ip_activity_inferred, 0)
+    EXPECT_EQ(warm_sol.counters.diagnostics.ip_activity_inferred, 0)
         << "THE PIN: identically 0 above kSeeded, hint or no hint";
 }
 
@@ -3798,13 +3801,14 @@ TEST(WarmStartProxCarry, TheCarryIsHashGatedAndIsNeverEmittedByAWalkSolve) {
         hven::detail::problem_ref(*receiver_problem.model), receiver_problem.model->start_point(),
         SqpWarmAccess::wrap(hashed), SolveBudget{});
 
-    EXPECT_EQ(0, from_hashed.counters.ssn.ssn_prox_updates)
+    EXPECT_EQ(0, from_hashed.counters.diagnostics.ssn.ssn_prox_updates)
         << "kWarm + lever on: the carry is read and the ladder starts armed";
-    EXPECT_EQ(control.counters.ssn.ssn_prox_updates, from_hashless.counters.ssn.ssn_prox_updates)
+    EXPECT_EQ(control.counters.diagnostics.ssn.ssn_prox_updates,
+              from_hashless.counters.diagnostics.ssn.ssn_prox_updates)
         << "THE GATE: a kSeeded object's proximal level is refused even with the lever ON, so "
            "the seeded solve costs exactly what a solve with no carry at all costs";
-    EXPECT_GT(from_hashless.counters.ssn.ssn_prox_updates,
-              from_hashed.counters.ssn.ssn_prox_updates)
+    EXPECT_GT(from_hashless.counters.diagnostics.ssn.ssn_prox_updates,
+              from_hashed.counters.diagnostics.ssn.ssn_prox_updates)
         << "and the two levels are distinguishable, which is what makes the gate observable "
            "rather than merely stated";
 }

@@ -204,7 +204,7 @@ constexpr QpWorkingSetAlgebra kAlgebras[] = {QpWorkingSetAlgebra::kRefactorize,
                                              QpWorkingSetAlgebra::kSchurBorder};
 
 QpSolution solve_with(const QpProblem &qp, const QpOptions &o) {
-    QpEngine engine{o, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     return engine.solve(qp);
 }
 
@@ -796,7 +796,7 @@ TEST(StationarityWitness, F21_ProbeV6_EngineLevel) {
         const QpSolution s = solve_with(probe_v6(1e-10), engine_opts(true, alg));
         ASSERT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_EQ(s.x(0), 0.0); // H's pinned, documented false certificate
-        const StationarityWitnessCounters &w = s.counters.witness;
+        const StationarityWitnessCounters &w = s.counters.diagnostics.witness;
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_rowless_refusals, 1);
         EXPECT_EQ(w.witness_scale_floor_binds, 1);
@@ -817,7 +817,7 @@ TEST(StationarityWitness, F1_ProbeW_EngineLevel) {
         const QpSolution s = solve_with(probe_w(1.0), engine_opts(true, alg));
         ASSERT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_EQ(s.x.lpNorm<Eigen::Infinity>(), 0.0);
-        const StationarityWitnessCounters &w = s.counters.witness;
+        const StationarityWitnessCounters &w = s.counters.diagnostics.witness;
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_column_local_passes + w.witness_exact_passes + w.witness_floor_passes,
                   0);
@@ -842,8 +842,8 @@ TEST(StationarityWitness, EngineLevel_DecoupledProbesReadRowless) {
             SCOPED_TRACE(c);
             const QpSolution s = solve_with(decoupled_ineq_qp(c, big), engine_opts(true, alg));
             ASSERT_EQ(s.status, QpStatus::kOptimal);
-            EXPECT_EQ(s.counters.witness.witness_reads, 1);
-            EXPECT_EQ(s.counters.witness.witness_rowless_refusals, 1);
+            EXPECT_EQ(s.counters.diagnostics.witness.witness_reads, 1);
+            EXPECT_EQ(s.counters.diagnostics.witness.witness_rowless_refusals, 1);
         }
     }
 }
@@ -892,20 +892,21 @@ TEST(StationarityWitness, F18_ReadingIsNeutral) {
             const QpSolution off = solve_with(qp, engine_opts(false, alg));
             const QpSolution onn = solve_with(qp, engine_opts(true, alg));
             EXPECT_TRUE(same_solution(off, onn));
-            EXPECT_EQ(off.counters.witness, StationarityWitnessCounters{});
+            EXPECT_EQ(off.counters.diagnostics.witness, StationarityWitnessCounters{});
             QpCounters a = off.counters, b = onn.counters;
             if (onn.status == QpStatus::kOptimal) {
-                EXPECT_EQ(onn.counters.witness.witness_reads, 1);
+                EXPECT_EQ(onn.counters.diagnostics.witness.witness_reads, 1);
             }
-            EXPECT_EQ(tier_sum(onn.counters.witness) + onn.counters.witness.witness_contract_errors,
-                      onn.counters.witness.witness_reads);
-            EXPECT_EQ(onn.counters.witness.witness_contract_errors, 0);
+            EXPECT_EQ(tier_sum(onn.counters.diagnostics.witness) +
+                          onn.counters.diagnostics.witness.witness_contract_errors,
+                      onn.counters.diagnostics.witness.witness_reads);
+            EXPECT_EQ(onn.counters.diagnostics.witness.witness_contract_errors, 0);
             // The exit identity (AMENDMENT-QPCS-M8 section 3.2).
-            EXPECT_LE(onn.counters.witness.witness_exit_data_half_refusals,
-                      onn.counters.witness.witness_reads -
-                          onn.counters.witness.witness_contract_errors);
-            a.witness = StationarityWitnessCounters{};
-            b.witness = StationarityWitnessCounters{};
+            EXPECT_LE(onn.counters.diagnostics.witness.witness_exit_data_half_refusals,
+                      onn.counters.diagnostics.witness.witness_reads -
+                          onn.counters.diagnostics.witness.witness_contract_errors);
+            a.diagnostics.witness = StationarityWitnessCounters{};
+            b.diagnostics.witness = StationarityWitnessCounters{};
             EXPECT_TRUE(a == b);
         }
     }
@@ -915,7 +916,7 @@ TEST(StationarityWitness, F18_ReadingIsNeutral) {
 TEST(StationarityWitness, OptionIsOffByDefault) {
     EXPECT_FALSE(QpOptions{}.stationarity_witness_reading);
     const QpSolution s = solve_with(decoupled_ineq_qp(1.0, 1e9), QpOptions{});
-    EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{});
+    EXPECT_EQ(s.counters.diagnostics.witness, StationarityWitnessCounters{});
 }
 
 // =============================================================================================

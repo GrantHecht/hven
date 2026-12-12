@@ -404,45 +404,52 @@ template <class Options> void run_rider(std::size_t &compared, std::size_t &unre
     std::map<std::string, std::vector<std::string>> cache;
     const Options defaults;
     hven::detail::for_each_option(defaults, [&](const OptionMeta &m, const auto &field) {
-        const std::string owner(m.owner);
-        const std::string member(m.member);
-        // CommonOptions is shared: read it once, from the SQP engine, whose defaults are the
-        // struct's own.
-        if (owner == "CommonOptions" && std::is_same_v<Options, IpmOptions>) {
+        // The experimental container states no default: its keys' defaults are the registry's.
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(field)>,
+                                     hven::ExperimentalOptions>) {
             return;
-        }
-        const char *header = header_of(owner);
-        ASSERT_NE(header, nullptr) << owner;
-        auto it = cache.find(header);
-        if (it == cache.end()) {
-            std::istringstream in(read_file(std::string(HVEN_SOURCE_DIR) + "/" + header));
-            std::vector<std::string> lines;
-            for (std::string l; std::getline(in, l);) {
-                lines.push_back(l);
-            }
-            it = cache.emplace(header, std::move(lines)).first;
-        }
-        const std::optional<std::string> doc = doc_comment_of(it->second, owner, member);
-        ASSERT_TRUE(doc.has_value()) << owner << "::" << member << " in " << header;
-        const std::string stated = stated_default(*doc);
-        if (stated.empty() || rider_exceptions().count(owner + "." + member) != 0) {
-            return;
-        }
-        const std::string rendered = hven::detail::render_option_value(field);
-        const bool readable = is_number(stated) || stated == "true" || stated == "false" ||
-                              (stated.size() > 1 && stated[0] == 'k' && std::isupper(stated[1]));
-        if (!readable) {
-            ++unread;
-            return;
-        }
-        ++compared;
-        if (is_number(stated) && is_number(rendered)) {
-            EXPECT_EQ(std::stod(stated), std::stod(rendered))
-                << owner << "::" << member << ": header says Default " << stated
-                << ", the rendered default is " << rendered;
         } else {
-            EXPECT_EQ(stated, rendered) << owner << "::" << member << ": header says Default "
-                                        << stated << ", the rendered default is " << rendered;
+            const std::string owner(m.owner);
+            const std::string member(m.member);
+            // CommonOptions is shared: read it once, from the SQP engine, whose defaults are the
+            // struct's own.
+            if (owner == "CommonOptions" && std::is_same_v<Options, IpmOptions>) {
+                return;
+            }
+            const char *header = header_of(owner);
+            ASSERT_NE(header, nullptr) << owner;
+            auto it = cache.find(header);
+            if (it == cache.end()) {
+                std::istringstream in(read_file(std::string(HVEN_SOURCE_DIR) + "/" + header));
+                std::vector<std::string> lines;
+                for (std::string l; std::getline(in, l);) {
+                    lines.push_back(l);
+                }
+                it = cache.emplace(header, std::move(lines)).first;
+            }
+            const std::optional<std::string> doc = doc_comment_of(it->second, owner, member);
+            ASSERT_TRUE(doc.has_value()) << owner << "::" << member << " in " << header;
+            const std::string stated = stated_default(*doc);
+            if (stated.empty() || rider_exceptions().count(owner + "." + member) != 0) {
+                return;
+            }
+            const std::string rendered = hven::detail::render_option_value(field);
+            const bool readable =
+                is_number(stated) || stated == "true" || stated == "false" ||
+                (stated.size() > 1 && stated[0] == 'k' && std::isupper(stated[1]));
+            if (!readable) {
+                ++unread;
+                return;
+            }
+            ++compared;
+            if (is_number(stated) && is_number(rendered)) {
+                EXPECT_EQ(std::stod(stated), std::stod(rendered))
+                    << owner << "::" << member << ": header says Default " << stated
+                    << ", the rendered default is " << rendered;
+            } else {
+                EXPECT_EQ(stated, rendered) << owner << "::" << member << ": header says Default "
+                                            << stated << ", the rendered default is " << rendered;
+            }
         }
     });
 }

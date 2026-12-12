@@ -18,6 +18,7 @@
 # --- core: shared vocabulary ----------------------------------------------------------------
 target_sources(hven PRIVATE
     core/enum_names.cpp         # display strings of the solver enums core/ owns
+    core/experimental_counters.cpp # core/experimental_counters.h (+ the counter registry)
     core/ledger.cpp
     core/pattern_hash.cpp
     core/version.cpp
@@ -116,6 +117,7 @@ target_sources(hven PRIVATE
     solver/callback_rows.cpp
     solver/common_options.cpp
     solver/counters_dump.cpp
+    solver/experimental_options.cpp # solver/experimental_options.h (+ the registry)
     solver/option_enum_names.cpp   # detail/solver/common_option_enum_names.h
     solver/options_reference.cpp   # solver/options_reference.h (the generated reference)
     solver/result_message.cpp
@@ -288,10 +290,13 @@ endif()
 # linear/analysis_tally.cpp, OUT of the PCH: a dozen lines over <unordered_set> and the public
 # factor header, nothing a PCH would save; ainf-fix added sqp/globalization/second_order_certificate.cpp, OUT of
 # the PCH: it runs only at a restoration certificate; ainf-fix v2 added linear/dense_spectral.cpp,
-# OUT of the PCH: two LAPACK calls the certificate's small tier makes). Every source since the 29th has stayed OUT of the PCH on the
+# OUT of the PCH: two LAPACK calls the certificate's small tier makes; the M8 API round step 7 added
+# solver/experimental_options.cpp, OUT of the PCH: the experimental registry, run once per set,
+# validate or construction; step 8 added core/experimental_counters.cpp, OUT of the PCH: the
+# counter store's by-id and by-name lookups, run per read, never on a solve's hot path). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 71)
+set(_hven_expected_source_count 73)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

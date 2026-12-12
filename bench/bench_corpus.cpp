@@ -2220,14 +2220,16 @@ HsRow run_hs_cell(int number, QpMode mode, const EngineLevers &levers, int repea
         row.qp_minors = static_cast<long long>(sol.counters.qp_minor_iters);
         row.factorizations = static_cast<long long>(sol.counters.factorizations);
         row.soc_steps = static_cast<long long>(sol.counters.soc_steps);
-        row.soc_applied = static_cast<long long>(sol.counters.soc_applied);
+        row.soc_applied = static_cast<long long>(sol.counters.diagnostics.soc_applied);
         row.elastic_activations = static_cast<long long>(sol.counters.elastic_activations);
-        row.elastic_escalations = static_cast<long long>(sol.counters.elastic_escalations);
+        row.elastic_escalations =
+            static_cast<long long>(sol.counters.diagnostics.elastic_escalations);
         row.elastic_from_ipqp_escape =
-            static_cast<long long>(sol.counters.elastic_from_ipqp_escape);
-        row.ipqp_fallback_rung_b = static_cast<long long>(sol.counters.ipqp_fallback_rung_b);
+            static_cast<long long>(sol.counters.diagnostics.elastic_from_ipqp_escape);
+        row.ipqp_fallback_rung_b =
+            static_cast<long long>(sol.counters.diagnostics.ipqp_fallback_rung_b);
         row.history_rows = static_cast<long long>(sol.history.size());
-        const auto &ssn = sol.counters.ssn;
+        const auto &ssn = sol.counters.diagnostics.ssn;
         row.ssn_iters = static_cast<long long>(ssn.ssn_iters);
         row.ssn_escapes = static_cast<long long>(ssn.ssn_escapes);
         row.esc_budget = static_cast<long long>(ssn.ssn_escape_budget);

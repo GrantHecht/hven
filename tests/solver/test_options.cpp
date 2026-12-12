@@ -46,6 +46,7 @@
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/ssn/ssn_engine.h>
+#include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/ipm/ipm_solver.h>
@@ -350,7 +351,7 @@ TEST(Options, IpmEveryBackendFieldIsAcceptedAndTakesEffectAtTheNextSolve) {
         o.common.verbosity = hven::Verbosity::kSilent;
         // The fields are the sparse backend's, conditional_reproducibility among them,
         // which requires kNever: the sparse arm on purpose (M8 DN-3 flip).
-        o.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+        o.linear.dense_policy = hven::linear::DensePolicy::kNever;
         solver.set_options(std::move(o));
     }
     hven::IpmResult result = solver.solve(hven::detail::problem_ref(*program), hs071_start());
@@ -770,22 +771,22 @@ TEST(Options, SqpAnOptionReplacementDoesNotRestartTheLedgerLabelSequence) {
 // fields ALONE from a default value and requires the fingerprint to move;
 // add a field to QpOptions and this test is where the omission surfaces.
 TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
-    using hven::options_fingerprint;
     using hven::QpOptions;
     using hven::QpWorkingSetAlgebra;
+    using hven::detail::options_fingerprint;
 
     const QpOptions base;
-    const std::uint64_t h0 = options_fingerprint(base, 0);
+    const std::uint64_t h0 = options_fingerprint(base, hven::detail::QpExperimental{}, 0);
 
     // Stable: the same value hashes the same, every time and from an
     // independently constructed struct.
-    EXPECT_EQ(options_fingerprint(base, 0), h0);
-    EXPECT_EQ(options_fingerprint(QpOptions{}, 0), h0);
+    EXPECT_EQ(options_fingerprint(base, hven::detail::QpExperimental{}, 0), h0);
+    EXPECT_EQ(options_fingerprint(QpOptions{}, hven::detail::QpExperimental{}, 0), h0);
 
     const auto moved = [&](auto edit) {
         QpOptions o = base;
         edit(o);
-        return options_fingerprint(o, 0) != h0;
+        return options_fingerprint(o, hven::detail::QpExperimental{}, 0) != h0;
     };
     EXPECT_TRUE(moved([](QpOptions &o) { o.primal_regularization *= 2.0; })) << "primal_delta";
     EXPECT_TRUE(moved([](QpOptions &o) { o.dual_regularization *= 2.0; })) << "dual_mu";
@@ -823,8 +824,37 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
     // And the thread count, which is not a QpOptions field but IS part of what a
     // factorization was built under. Carried and not applied by the SQP engine
     // until T8.8; hashed from T8.3 so this pin's meaning does not change then.
-    EXPECT_NE(options_fingerprint(base, 1), h0) << "threads";
-    EXPECT_NE(options_fingerprint(base, 2), options_fingerprint(base, 1)) << "threads";
+    EXPECT_NE(options_fingerprint(base, hven::detail::QpExperimental{}, 1), h0) << "threads";
+    EXPECT_NE(options_fingerprint(base, hven::detail::QpExperimental{}, 2),
+              options_fingerprint(base, hven::detail::QpExperimental{}, 1))
+        << "threads";
+
+    // EVERY resolved experimental member (generated from the registry's QP table): each
+    // single-member flip moves the fingerprint away from the default's, and the single-member
+    // flips' fingerprints are pairwise distinct (the fold carries each member's id).
+    std::vector<std::pair<std::string, std::uint64_t>> flips;
+    [[maybe_unused]] const auto flip = [](auto &v) {
+        using V = std::remove_cvref_t<decltype(v)>;
+        if constexpr (std::is_same_v<V, bool>)
+            v = !v;
+        else if constexpr (std::is_enum_v<V>)
+            v = static_cast<V>(static_cast<long long>(v) + 1);
+        else
+            v = v + 1;
+    };
+#define HVEN_TEST_FLIP(i, m, def, ab, r, s, d)                                                     \
+    {                                                                                              \
+        hven::detail::QpExperimental e;                                                            \
+        flip(e.m);                                                                                 \
+        flips.emplace_back(#m, options_fingerprint(base, e, 0));                                   \
+    }
+    HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_TEST_FLIP)
+#undef HVEN_TEST_FLIP
+    for (std::size_t a = 0; a < flips.size(); ++a) {
+        EXPECT_NE(flips[a].second, h0) << flips[a].first;
+        for (std::size_t b = a + 1; b < flips.size(); ++b)
+            EXPECT_NE(flips[a].second, flips[b].second) << flips[a].first << " " << flips[b].first;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -943,32 +973,36 @@ TEST(Options, SqpValidateRefusesTheTuningLeversOutOfRange) {
         expect_sqp_accepted("uncertain", [&](SqpOptions &o) { o.advanced.ssn_uncertain_tol = ok; });
     }
 
-    // ssn_lm_sigma_c: finite and > 0.
+    // ssn_levenberg_marquardt_scale: finite and > 0.
     for (const double bad : {0.0, -1.0, kNanValue, kInfValue}) {
-        expect_sqp_refused("advanced.ssn_lm_sigma_c",
-                           [&](SqpOptions &o) { o.advanced.ssn_lm_sigma_c = bad; });
+        expect_sqp_refused("advanced.ssn_levenberg_marquardt_scale",
+                           [&](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_scale = bad; });
     }
-    expect_sqp_accepted("c tiny", [](SqpOptions &o) { o.advanced.ssn_lm_sigma_c = 1e-300; });
-    expect_sqp_accepted("c huge", [](SqpOptions &o) { o.advanced.ssn_lm_sigma_c = 1e300; });
+    expect_sqp_accepted("c tiny",
+                        [](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_scale = 1e-300; });
+    expect_sqp_accepted("c huge",
+                        [](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_scale = 1e300; });
 
-    // ssn_lm_sigma_exponent: in [1, 2].
+    // ssn_levenberg_marquardt_exponent: in [1, 2].
     for (const double bad : {0.999999, 2.000001, 0.0, kNanValue, kInfValue, -kInfValue}) {
-        expect_sqp_refused("advanced.ssn_lm_sigma_exponent",
-                           [&](SqpOptions &o) { o.advanced.ssn_lm_sigma_exponent = bad; });
+        expect_sqp_refused("advanced.ssn_levenberg_marquardt_exponent", [&](SqpOptions &o) {
+            o.advanced.ssn_levenberg_marquardt_exponent = bad;
+        });
     }
     for (const double ok : {1.0, 1.5, 2.0}) {
-        expect_sqp_accepted("exponent",
-                            [&](SqpOptions &o) { o.advanced.ssn_lm_sigma_exponent = ok; });
+        expect_sqp_accepted(
+            "exponent", [&](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_exponent = ok; });
     }
 
-    // elastic_rho0_headroom_rungs: integer in [1, 6].
+    // elastic_rho_initial_headroom_rungs: integer in [1, 6].
     for (const int bad : {-1, 0, 7}) {
-        expect_sqp_refused("advanced.elastic_rho0_headroom_rungs",
-                           [&](SqpOptions &o) { o.advanced.elastic_rho0_headroom_rungs = bad; });
+        expect_sqp_refused("advanced.elastic_rho_initial_headroom_rungs", [&](SqpOptions &o) {
+            o.advanced.elastic_rho_initial_headroom_rungs = bad;
+        });
     }
     for (const int ok : {1, 6}) {
-        expect_sqp_accepted("headroom",
-                            [&](SqpOptions &o) { o.advanced.elastic_rho0_headroom_rungs = ok; });
+        expect_sqp_accepted(
+            "headroom", [&](SqpOptions &o) { o.advanced.elastic_rho_initial_headroom_rungs = ok; });
     }
 
     // adaptive_dual_regularization_max: finite, in [1e-12, 1].
@@ -994,16 +1028,16 @@ TEST(Options, SqpTheTuningLeversDefaultToTheirOldConstants) {
     EXPECT_EQ(o.advanced.trust_region_growth, hven::SqpTrustRegionGrowth::kRatio);
     EXPECT_EQ(o.advanced.ssn_farkas_residual_tol, hven::detail::kSsnFarkasResidualTol);
     EXPECT_EQ(o.advanced.ssn_uncertain_tol, hven::detail::kSsnUncertainEnter);
-    EXPECT_EQ(o.advanced.ssn_lm_sigma_c, hven::detail::kSsnLmSigmaC);
-    EXPECT_EQ(o.advanced.ssn_lm_sigma_exponent, 2.0);
+    EXPECT_EQ(o.advanced.ssn_levenberg_marquardt_scale, hven::detail::kSsnLmSigmaC);
+    EXPECT_EQ(o.advanced.ssn_levenberg_marquardt_exponent, 2.0);
     EXPECT_TRUE(o.advanced.restoration_elastic_seed);
-    EXPECT_EQ(o.advanced.elastic_rho0_headroom_rungs, 1);
+    EXPECT_EQ(o.advanced.elastic_rho_initial_headroom_rungs, 1);
     EXPECT_EQ(o.advanced.adaptive_dual_regularization_max, kAdaptiveMuMax);
     EXPECT_FALSE(o.row_scaling_power_of_two);
     // The SsnOptions defaults the SQP engine forwards onto agree with the same constants.
     const SsnOptions s;
     EXPECT_EQ(s.farkas_residual_tol, o.advanced.ssn_farkas_residual_tol);
     EXPECT_EQ(s.uncertain_tol, o.advanced.ssn_uncertain_tol);
-    EXPECT_EQ(s.lm_sigma_c, o.advanced.ssn_lm_sigma_c);
-    EXPECT_EQ(s.lm_sigma_exponent, o.advanced.ssn_lm_sigma_exponent);
+    EXPECT_EQ(s.lm_sigma_c, o.advanced.ssn_levenberg_marquardt_scale);
+    EXPECT_EQ(s.lm_sigma_exponent, o.advanced.ssn_levenberg_marquardt_exponent);
 }

@@ -81,10 +81,10 @@ void expect_certified(const char *file, double f_star, QpWorkingSetAlgebra alg,
         "rereads=%ld\n",
         file, alg_name(alg), static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
         static_cast<long>(s.counters.factorizations), f, f_star, k.eq, k.box, k.stationarity,
-        k.complementarity, static_cast<long>(s.counters.convex_certificates),
-        static_cast<long>(s.counters.saddle_exits),
-        static_cast<long>(s.counters.saddle_exit_misses),
-        static_cast<long>(s.counters.dep_inertia_rereads));
+        k.complementarity, static_cast<long>(s.counters.diagnostics.convex_certificates),
+        static_cast<long>(s.counters.diagnostics.saddle_exits),
+        static_cast<long>(s.counters.diagnostics.saddle_exit_misses),
+        static_cast<long>(s.counters.diagnostics.dep_inertia_rereads));
 
     // The certificate is asserted whenever the walk read a kWrong at all (R-C' re-reads every
     // trusted kWrong before the certificate is consulted). MEASURED: under Debug's rounding
@@ -92,12 +92,12 @@ void expect_certified(const char *file, double f_star, QpWorkingSetAlgebra alg,
     // the outcome below is the contract on every build.
 #if HVEN_TEST_ROUTE_REFERENCE
     if (route_certificates >= 0) {
-        EXPECT_EQ(s.counters.convex_certificates, route_certificates);
+        EXPECT_EQ(s.counters.diagnostics.convex_certificates, route_certificates);
         if (route_rereads >= 0) {
-            EXPECT_EQ(s.counters.dep_inertia_rereads, route_rereads);
+            EXPECT_EQ(s.counters.diagnostics.dep_inertia_rereads, route_rereads);
         }
-    } else if (s.counters.dep_inertia_rereads > 0) {
-        EXPECT_GE(s.counters.convex_certificates, 1);
+    } else if (s.counters.diagnostics.dep_inertia_rereads > 0) {
+        EXPECT_GE(s.counters.diagnostics.convex_certificates, 1);
     }
 #else
     // Off the reference build (Windows MKL, Accelerate, ...) the exact route is not pinned (WX
@@ -116,8 +116,9 @@ void expect_certified(const char *file, double f_star, QpWorkingSetAlgebra alg,
     // MKL dispatch read one re-read and took no certificate, BRITGAS qp3): reference-only.
 #endif
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(s.counters.saddle_exits, 0);
-    EXPECT_EQ(s.counters.saddle_exit_misses, 0) << "the certificate precedes the saddle search";
+    EXPECT_EQ(s.counters.diagnostics.saddle_exits, 0);
+    EXPECT_EQ(s.counters.diagnostics.saddle_exit_misses, 0)
+        << "the certificate precedes the saddle search";
 #else
     hven::test_support::record_off_reference_route(
         std::string(file) + "_" + alg_name(alg) + "_saddle",
@@ -185,7 +186,7 @@ TEST(QpNc4ConvexCertificate, TheOptionOffWalkTakesNoCertificate) {
         const QpSolution s = hven::test_support::solve_qp_dump(d, o);
         std::printf("[ nc4 ] option-off %s status=%d minors=%ld\n", alg_name(alg),
                     static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters));
-        EXPECT_EQ(s.counters.convex_certificates, 0);
+        EXPECT_EQ(s.counters.diagnostics.convex_certificates, 0);
     }
 }
 

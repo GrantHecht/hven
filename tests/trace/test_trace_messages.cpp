@@ -341,8 +341,9 @@ TEST(TraceMessagesSqp, SubproblemFailureLinesMatchTheExitCounters) {
         CaptureSink sink;
         solver.attach_trace(&sink);
         const SqpResult r = solver.solve(problem, Vec(hs071_start()));
-        const Index expected = r.counters.qp_maxiter_exits + r.counters.qp_numerical_exits +
-                               r.counters.nonfinite_subproblems;
+        const Index expected = r.counters.diagnostics.qp_maxiter_exits +
+                               r.counters.diagnostics.qp_numerical_exits +
+                               r.counters.diagnostics.nonfinite_subproblems;
         ASSERT_GE(expected, 1) << "premise";
         EXPECT_EQ(count(sink, MessageKind::kSubproblemFailure), expected);
         // The failure that ends the solve is the last one and a warning; routed ones are notices.
@@ -390,9 +391,9 @@ TEST(TraceMessagesSqp, ANonFiniteSubproblemIsOneNonFiniteFailureLine) {
     CaptureSink sink;
     solver.attach_trace(&sink);
     const SqpResult r = solver.solve(problem, Vec(hs071_start()));
-    ASSERT_GE(r.counters.nonfinite_subproblems, 1);
+    ASSERT_GE(r.counters.diagnostics.nonfinite_subproblems, 1);
     EXPECT_EQ(count_s(sink, MessageKind::kSubproblemFailure, "non_finite"),
-              r.counters.nonfinite_subproblems);
+              r.counters.diagnostics.nonfinite_subproblems);
 }
 
 TEST(TraceMessagesSqp, AStartPointOutsideTheBoxIsOneClampLineCarryingTheCounter) {
@@ -402,11 +403,11 @@ TEST(TraceMessagesSqp, AStartPointOutsideTheBoxIsOneClampLineCarryingTheCounter)
         CaptureSink sink;
         solver.attach_trace(&sink);
         const SqpResult r = solver.solve(problem, Vec(Vec::Zero(4)));
-        ASSERT_GE(r.counters.start_point_clamps, 1);
+        ASSERT_GE(r.counters.diagnostics.start_point_clamps, 1);
         ASSERT_EQ(count(sink, MessageKind::kStartPointClamped), 1);
         for (const MessageTraceEvent &m : sink.messages) {
             if (m.kind == MessageKind::kStartPointClamped) {
-                EXPECT_EQ(m.k, r.counters.start_point_clamps);
+                EXPECT_EQ(m.k, r.counters.diagnostics.start_point_clamps);
             }
         }
         EXPECT_FALSE(sink.messages.empty());
@@ -418,7 +419,7 @@ TEST(TraceMessagesSqp, AStartPointOutsideTheBoxIsOneClampLineCarryingTheCounter)
         CaptureSink sink;
         solver.attach_trace(&sink);
         const SqpResult r = solver.solve(problem, Vec(hs071_start()));
-        EXPECT_EQ(r.counters.start_point_clamps, 0);
+        EXPECT_EQ(r.counters.diagnostics.start_point_clamps, 0);
         EXPECT_EQ(count(sink, MessageKind::kStartPointClamped), 0);
     }
 }

@@ -1543,6 +1543,60 @@ stands, never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_sol
 three solves). Cost to production: none; the injector and its reads compile only under
 `HVEN_TESTING`.
 
+## An eleventh seam, in the experimental-options registry: the registry probe (M8 API round step 7)
+
+`detail/core/experimental_registry.h` gains test-only rows under `#if defined(HVEN_TESTING)`
+(`HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS`, `_TEST_OPTIONS`, `_TEST_REMOVED`): a live `test.probe`
+(bool), and rows describing a LATER release than the one built (`test.probe_default` whose
+default is true, `test.probe_retyped` retyped from bool to double with its old id tombstoned,
+`test.probe_removed` tombstoned, `test.probe_integer`). They exist because the production
+registry is empty when the interface lands, so without them only the unknown-name refusal is
+reachable; with them every refusal of `ExperimentalOptions` (removed, retyped, wrong type, out of
+range, wrong engine) has a test that fails when the refusal is deleted
+(`tests/solver/seam/test_experimental_registry_seams.cpp`, in `hven_solver_seam_tests`, which
+takes the whole library from `hven_testing_library`). The same executable proves that an
+ADDITION to the registry moves nothing stable: with the probe rows present the option sizes equal
+the production literals and the default options dumps equal the production fixtures byte for
+byte. This is a test-seam USE in an Apache-2.0 file, not an inside-the-session-file deviation, and
+it costs the production build nothing: without `HVEN_TESTING` the three macros expand to nothing.
+
+A QP-layer probe (`qp.test_probe`, bool, default true, absent false, in the QP table through
+`HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS`, and the tombstone `qp.test_probe_removed`) does the
+same for the QP dump's version-2 `experimental` line (`tests/qp/seam/test_qp_dump_seams.cpp`, in
+`hven_qp_seam_tests`): a recorded key is read by name, a key the dump does not name takes its
+`absent` value and not its default, and a tombstoned, unknown or other-layer name refuses. Every
+`hven_testing_library` executable sees the probe as a member of `detail::QpExperimental`; the
+engines never read it. The `kNoAbsent` rule is reached by handing the reader the library's key
+list with the probe's absent value withdrawn (the reader's key-list parameter), because a live
+`kNoAbsent` QP-layer row would make every checked-in version-1 fixture refuse in those executables.
+
+The same probe rows carry **the old-object simulation** (`tests/compat/seam/`, in
+`hven_compat_seam_tests`, again on `hven_testing_library`): the in-tree proof of the patch rule's
+object half before a second release exists. Two consumer TUs are linked into one program.
+`old_consumer.cpp` declares the key list of an EARLIER release with the production tag macro
+(`test.probe_default`, `test.probe_retyped` as a bool, `test.probe_removed`) and asserts what an
+object built against that header sees from the later library: the library's flipped default (its
+header carries none), a refusal naming "retyped" and "double" for every typed call on the retyped
+key, the removal message for every typed call on the removed one, and an `SqpOptions` it built
+validating, resolving and destroying inside the library TUs. `new_consumer.cpp` declares the
+CURRENT list (the shared key with an identical definition, the retyped key under its new id and tag
+name) and the two TUs hand `SqpOptions` to each other: the mixed old-header / new-header link has
+exactly one definition of every type because the library defines no tag. Experimental counters
+take part the same way: the counter registry (`detail/core/experimental_counter_registry.h`)
+carries test-only rows under the same guard (`HVEN_DETAIL_EXPERIMENTAL_TEST_COUNTER_KEYS`,
+`_TEST_COUNTERS`, `_TEST_REMOVED_COUNTERS`): `test.probe_counter_live` (unowned, on a layer no
+engine activates), `test.probe_counter_owned` (owned by `test.probe`), `qp.test_probe_counter`
+(owned by `qp.test_probe`, on the QP and SQP layers) and the tombstoned
+`test.probe_counter_removed`, in the top slots so no production slot is shadowed. The old TU reads
+the shared live counter's written value through its own tag and is refused, with the removal, on
+every typed read of the removed one; `ExperimentalCountersSeam.*` (in
+`test_experimental_registry_seams.cpp`) covers the activation pass per layer, the folds and the
+removal refusals by id and by name. Like the probe it is a use
+of the convention, not a session-file deviation; the two sanctioned deviations are unchanged.
+The release-time half is outside ctest: `scripts/check_patch_compat.sh` compiles a base tag's
+frozen `tests/compat/consumer.cpp` against the tag's installed headers and links it to a candidate
+`libhven.a`; ctest runs the same consumer against its own build (`PatchCompat.*`).
+
 ## The linear injectors through the public handles (M8 B5 riders)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),

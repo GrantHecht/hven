@@ -234,7 +234,6 @@ TEST_P(EqualityBasisModes, F2InconsistentEqualitiesNeverSubstituteTheBestIterate
         SqpSolver solver(o);
         const SqpResult res = solver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(res.status, SolveStatus::kInfeasible);
-        ASSERT_NE(res.stop_reason, StopReason::kInconsistentEqualities);
         EXPECT_TRUE(res.infeasibility_certified);
         EXPECT_FALSE(res.returned_best_iterate);
     }
@@ -269,7 +268,7 @@ void expect_bit_identical(const SqpResult &a, const SqpResult &b) {
     EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);
-    EXPECT_EQ(a.counters.evals_values, b.counters.evals_values);
+    EXPECT_EQ(a.counters.diagnostics.evals_values, b.counters.diagnostics.evals_values);
     EXPECT_EQ(a.counters.rejected_steps, b.counters.rejected_steps);
     ASSERT_EQ(a.history.size(), b.history.size());
     for (std::size_t k = 0; k < a.history.size(); ++k) {
@@ -686,13 +685,12 @@ TEST(SqpEqualityBasis, F9ZeroStepAtAnInconsistencyHandsOffToTheLadder) {
     // 1e6 returned a false kOptimal at s = 0 (the uncapped footprint excuse) and the driver
     // committed the zero step unjudged 98 times. With the excuse capped both arms end
     // kInfeasible, so the default arm is the test again and kNever stays as the second arm.
-    for (const auto policy :
-         {SqpOptions{}.linear.dense_factorization, hven::linear::DensePolicy::kNever})
+    for (const auto policy : {SqpOptions{}.linear.dense_policy, hven::linear::DensePolicy::kNever})
         for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
             SCOPED_TRACE(static_cast<int>(mode));
             SCOPED_TRACE(static_cast<int>(policy));
             SqpOptions o = opts_for(mode);
-            o.linear.dense_factorization = policy;
+            o.linear.dense_policy = policy;
             SqpSolver solver(o);
             const SqpResult res =
                 solver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -781,7 +779,6 @@ TEST(SqpEqualityBasis, F11ANegligibleRowIsNotEvidenceAndHandsEveryRowBack) {
         EXPECT_EQ(rep.negligible_row, 0);
         EXPECT_EQ(rep.inconsistent_row, -1) << "identical zero values are not evidence of affinity";
         EXPECT_EQ(inconsistent.seen, 0) << "no inconsistency notice on a negligible row";
-        EXPECT_NE(res.stop_reason, StopReason::kInconsistentEqualities);
         EXPECT_GE(res.counters.restoration_entries, 1) << "the restoration certificate decides";
     }
 }
@@ -893,7 +890,7 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_EQ(res.counters.restoration_entries, 1);
     EXPECT_FALSE(res.infeasibility_certified);
     EXPECT_NE(res.status, SolveStatus::kInfeasible);
-    EXPECT_EQ(res.counters.restoration_reduction_resumes, 1);
+    EXPECT_EQ(res.counters.diagnostics.restoration_reduction_resumes, 1);
     EXPECT_EQ(res.status, SolveStatus::kOptimal);
     EXPECT_NEAR(res.x(0), 1.0, 1e-6);
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);

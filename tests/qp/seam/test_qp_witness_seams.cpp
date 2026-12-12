@@ -123,7 +123,7 @@ QpSolution solve_presented(QpWorkingSetAlgebra alg, bool witness_on) {
     QpOptions opts;
     opts.working_set_algebra = alg;
     opts.stationarity_witness_reading = witness_on;
-    QpEngine engine(opts, 0, hven::linear::DensePolicy::kNever);
+    QpEngine engine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
     QpSolution s = engine.solve(line_qp(1.0));
     Cert::armed = false;
     return s;
@@ -137,9 +137,9 @@ TEST(QpWitnessSeam, C2Guard_DataHalfFailingPointCertifiesKOptimal) {
         SeamGuard guard;
         const QpSolution s = solve_presented(alg, /*witness_on=*/false);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.certificate_gate_refusals, 0);
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 0);
-        EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
         EXPECT_GE(Cert::presentations, 1) << "the certificate never read the presented point";
         ASSERT_EQ(s.x.size(), 2);
         // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
@@ -149,8 +149,8 @@ TEST(QpWitnessSeam, C2Guard_DataHalfFailingPointCertifiesKOptimal) {
         // gate certified.
         EXPECT_NEAR(s.x(0), 0.5, 1e-14);
         EXPECT_NEAR(s.x(1), 0.5, 1e-14);
-        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
-        EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{});
+        EXPECT_EQ(s.counters.diagnostics.terminal_certificate.resolve_adoptions, 1);
+        EXPECT_EQ(s.counters.diagnostics.witness, StationarityWitnessCounters{});
     }
 }
 
@@ -163,11 +163,12 @@ TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
         SeamGuard guard;
         Index reads = 0, tiers = 0;
         for (const auto &[c, big] : kDecoupledCases) {
-            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever,
+                            hven::detail::QpExperimental{}};
             const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
             ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-            reads += s.counters.witness.witness_reads;
-            tiers += tier_sum(s.counters.witness);
+            reads += s.counters.diagnostics.witness.witness_reads;
+            tiers += tier_sum(s.counters.diagnostics.witness);
         }
         EXPECT_GT(reads, 0);
         EXPECT_EQ(tiers, reads);
@@ -180,16 +181,16 @@ TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
         ExitSeam::armed = true;
         ExitSeam::refuse_from = 0;
         ExitSeam::refuse_to = 1;
-        QpEngine forced{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine forced{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         const QpSolution s = forced.solve(decoupled_ineq_qp(1.0, 1e8));
         ExitSeam::armed = false;
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
         EXPECT_EQ(ExitSeam::gate_refusals, 1);
-        EXPECT_EQ(s.counters.witness.witness_reads, 1);
-        EXPECT_EQ(tier_sum(s.counters.witness), 1);
+        EXPECT_EQ(s.counters.diagnostics.witness.witness_reads, 1);
+        EXPECT_EQ(tier_sum(s.counters.diagnostics.witness), 1);
         EXPECT_EQ(ExitSeam::witness_reads, 1);
         EXPECT_EQ(ExitSeam::witness_reads, ExitSeam::gate_reads - ExitSeam::gate_refusals + 1);
-        EXPECT_EQ(s.counters.certificate_gate_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
     }
 }
 
@@ -201,12 +202,14 @@ TEST(QpWitnessSeam, OptionOffTakesNoReading) {
         ASSERT_FALSE(opts.stationarity_witness_reading);
         SeamGuard guard;
         for (const auto &[c, big] : kDecoupledCases) {
-            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever,
+                            hven::detail::QpExperimental{}};
             const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
-            EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{}) << c << " " << big;
+            EXPECT_EQ(s.counters.diagnostics.witness, StationarityWitnessCounters{})
+                << c << " " << big;
         }
         const QpSolution p = solve_presented(alg, /*witness_on=*/false);
-        EXPECT_EQ(p.counters.witness, StationarityWitnessCounters{});
+        EXPECT_EQ(p.counters.diagnostics.witness, StationarityWitnessCounters{});
         EXPECT_EQ(ExitSeam::witness_reads, 0);
         EXPECT_GT(ExitSeam::gate_reads, 0);
     }
@@ -224,9 +227,9 @@ TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
         SeamGuard guard;
         const QpSolution s = solve_presented(alg, /*witness_on=*/true);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.certificate_gate_refusals, 0);
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 0);
-        EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
         EXPECT_GE(Cert::presentations, 1) << "the certificate never read the presented point";
         ASSERT_EQ(s.x.size(), 2);
         // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
@@ -236,8 +239,8 @@ TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
         // gate certified.
         EXPECT_NEAR(s.x(0), 0.5, 1e-14);
         EXPECT_NEAR(s.x(1), 0.5, 1e-14);
-        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
-        const StationarityWitnessCounters &w = s.counters.witness;
+        EXPECT_EQ(s.counters.diagnostics.terminal_certificate.resolve_adoptions, 1);
+        const StationarityWitnessCounters &w = s.counters.diagnostics.witness;
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_refusals, 1);
         EXPECT_EQ(w.witness_column_local_passes, 0);

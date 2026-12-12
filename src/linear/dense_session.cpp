@@ -11,6 +11,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/linear/block_decode.h>
 #include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/session_id.h>
@@ -605,15 +606,15 @@ SolveInfo run_dense_solve(const DenseSession &session, ConstVecRef rhs, VecRef x
 }
 
 void validate_dense_options(const SymmetricFactor::Options &opts) {
-    switch (opts.dense_factorization) {
+    switch (opts.dense_policy) {
     case DensePolicy::kNever:
     case DensePolicy::kAlways:
         if (opts.max_dense_dimension.has_value()) {
-            throw std::invalid_argument(fmt::format(
-                "SymmetricFactor: max_dense_dimension ({}) is meaningful only under "
-                "DensePolicy::kAuto, got dense_factorization = {}",
-                *opts.max_dense_dimension,
-                opts.dense_factorization == DensePolicy::kNever ? "kNever" : "kAlways"));
+            throw std::invalid_argument(
+                fmt::format("SymmetricFactor: max_dense_dimension ({}) is meaningful only under "
+                            "DensePolicy::kAuto, got dense_policy = {}",
+                            *opts.max_dense_dimension,
+                            opts.dense_policy == DensePolicy::kNever ? "kNever" : "kAlways"));
         }
         break;
     case DensePolicy::kAuto:
@@ -625,13 +626,13 @@ void validate_dense_options(const SymmetricFactor::Options &opts) {
         break;
     default:
         throw std::invalid_argument(fmt::format("SymmetricFactor: unknown DensePolicy value ({})",
-                                                static_cast<int>(opts.dense_factorization)));
+                                                static_cast<int>(opts.dense_policy)));
     }
     switch (opts.dense_singular_policy) {
     case DenseSingularPolicy::kSparseFallback:
         break;
     case DenseSingularPolicy::kReport:
-        if (opts.dense_factorization == DensePolicy::kNever) {
+        if (opts.dense_policy == DensePolicy::kNever) {
             throw std::invalid_argument(
                 "SymmetricFactor: DenseSingularPolicy::kReport configures the dense arm and is "
                 "refused under DensePolicy::kNever");
@@ -642,8 +643,7 @@ void validate_dense_options(const SymmetricFactor::Options &opts) {
             fmt::format("SymmetricFactor: unknown DenseSingularPolicy value ({})",
                         static_cast<int>(opts.dense_singular_policy)));
     }
-    if (opts.conditional_reproducibility_threads > 0 &&
-        opts.dense_factorization != DensePolicy::kNever) {
+    if (opts.conditional_reproducibility_threads > 0 && opts.dense_policy != DensePolicy::kNever) {
         throw std::invalid_argument(fmt::format(
             "SymmetricFactor: conditional_reproducibility_threads > 0 requires DensePolicy::kNever "
             "-- CNR is a per-session Pardiso guarantee the dense arm's LAPACK cannot keep, got "
@@ -653,7 +653,7 @@ void validate_dense_options(const SymmetricFactor::Options &opts) {
 }
 
 bool dense_selected(const SymmetricFactor::Options &opts, Index n) noexcept {
-    switch (opts.dense_factorization) {
+    switch (opts.dense_policy) {
     case DensePolicy::kAlways:
         return true;
     case DensePolicy::kAuto:

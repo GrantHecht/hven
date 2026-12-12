@@ -16,6 +16,8 @@
 
 #include "qp/support/ssn_fixtures.h"
 
+using hven::detail::QpSolveOverrides;
+
 using namespace hven;
 using hven::Index;
 using hven::Vec;
@@ -70,7 +72,8 @@ std::string partition_string(const SsnResult &res) {
 // kernels share qp_problem.h, the sign convention and the regularizers, and
 // nothing else, so agreement is real evidence rather than a tautology.
 QpSolution walk_solution(const QpProblem &qp) {
-    QpEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
+    QpEngine engine(default_opts(), 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{});
     return engine.solve(qp);
 }
 
@@ -979,7 +982,8 @@ TEST(SsnEngineLocal, TrustRegionPinsAreSeparatedFromRealBounds) {
     // The walk, solving the SAME QP under the SAME override, agrees on every
     // one of those four exports -- which is what makes this the walk's contract
     // rather than a private convention.
-    QpEngine walk_engine(default_opts(), 0, hven::linear::DensePolicy::kNever);
+    QpEngine walk_engine(default_opts(), 0, hven::linear::DensePolicy::kNever,
+                         hven::detail::QpExperimental{});
     const QpSolution walk = walk_engine.solve(qp, ov);
     ASSERT_EQ(walk.status, QpStatus::kOptimal);
     for (Index j = 0; j < 2; ++j) {
@@ -3148,12 +3152,12 @@ TEST(SsnEngineLocal, SafeguardCountersAreLive) {
 TEST(SsnEngineLocal, DriverSurfaceIsDeclaredButInert) {
     EXPECT_EQ(SqpOptions{}.qp_mode, QpMode::kWalk);
     const SqpCounters c;
-    EXPECT_EQ(c.ssn.ssn_iters, 0);
-    EXPECT_EQ(c.ssn.ssn_bulk_flips, 0);
-    EXPECT_EQ(c.ssn.ssn_backtracks, 0);
-    EXPECT_EQ(c.ssn.ssn_prox_updates, 0);
-    EXPECT_EQ(c.ssn.ssn_escapes, 0);
-    EXPECT_EQ(c.ssn.ssn_uncertain_peak, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_iters, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_bulk_flips, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_backtracks, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_prox_updates, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_escapes, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_uncertain_peak, 0);
 }
 
 // =============================================================================
@@ -3608,7 +3612,8 @@ TEST(SsnEngineLocal, TheFarkasGateKeepsTheDiagnosisAndRefusesTheFeasibleTrap) {
     // --- (b) the FEASIBLE cell the shipped rule mislabels ----------------
     {
         const QpProblem qp = false_infeasible_trap_qp();
-        QpEngine walk(default_opts(), 0, hven::linear::DensePolicy::kNever);
+        QpEngine walk(default_opts(), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
         const QpSolution truth = walk.solve(qp);
         ASSERT_EQ(truth.status, QpStatus::kOptimal) << "the premise: this QP is FEASIBLE";
 
@@ -3639,7 +3644,8 @@ TEST(SsnEngineLocal, TheFarkasGateKeepsTheDiagnosisAndRefusesTheFeasibleTrap) {
     // strip's width and the identical construction IS an infeasible pair.
     {
         const QpProblem qp = narrow_strip_feasible_qp();
-        QpEngine walk(default_opts(), 0, hven::linear::DensePolicy::kNever);
+        QpEngine walk(default_opts(), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
         const QpSolution truth = walk.solve(qp);
         ASSERT_EQ(truth.status, QpStatus::kOptimal) << "the premise: the strip is NON-EMPTY";
 

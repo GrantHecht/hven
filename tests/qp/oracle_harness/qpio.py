@@ -1,5 +1,6 @@
-"""QP oracle harness I/O: the D4QP dump reader/writer (docs/qp-dump-format.md) and the replay's
-result-file reader (qp_oracle_replay.cpp). numpy + scipy only.
+"""QP oracle harness I/O: the D4QP dump reader by version (docs/qp-dump-format.md: version 1,
+frozen, and version 2) and writer (version 1), and the replay's result-file reader
+(qp_oracle_replay.cpp). numpy + scipy only. qpio_selftest.py is its test.
 
 The QP:  min g'x + x'Hx/2  s.t.  Ae x = be,  Ai x <= bi,  lo <= x <= up, where (lo, up) is the
 EFFECTIVE box: the real bounds intersected with |x - x0|_inf <= tr about x0 = clamp(seed_x or 0,
@@ -7,8 +8,11 @@ lower, upper) when the effective radius (the override when finite, else the opts
 finite. A bound at or beyond infinite_bound in magnitude is absent (stored as +-inf here)."""
 import math
 
-import numpy as np
-import scipy.sparse as sp
+try:
+    import numpy as np
+    import scipy.sparse as sp
+except ImportError:  # parse_dump (the grammar) needs neither; qpio_selftest.py runs without them
+    np = sp = None
 
 
 def _f(s):
@@ -19,69 +23,298 @@ class Qp:
     pass
 
 
-def load_dump(path):
-    q = Qp()
-    q.path = path
-    q.infinite_bound = 1e20
-    q.result = ''
-    q.opts = None
-    q.tr_override = math.inf
-    vecs, mats, ivecs = {}, {}, {}
+# ---- The dump grammar by version (docs/qp-dump-format.md; the C++ twin is
+# tests/qp/support/qp_dump.h, and the two refuse the same things) ----------------------------------
+
+# THE FROZEN VERSION-1 `result` GRAMMAR, inventoried from the 88 checked-in fixtures plus every token
+# the version-1 writer can emit. Version 1 is never written again once the writer moves to version
+# 2, so this set never grows.
+V1_RESULT_KEYS = frozenset({
+    # the writer's
+    'status', 'minors', 'facts', 'hkc', 'maxiter', 'tcr', 'rk', 'db', 'rb', 'eb', 'pt', 'cr', 'src',
+    # the producer note (src=external) and mm_convert.py's matrix name
+    'mm',
+    # the e2-d4 scratch instrumentation's
+    'blk_term', 'cert', 'cert_rej', 'zmcap', 'zmexh', 'retreats', 'exch', 'deferred', 'undec',
+    'site', 'solve',
+    # the platform-retake scratch dump's (e2-d4/SEQ4_LAKES_qp0.txt)
+    'scaled', 'matched', 'retake_refusals'})
+# The one prose `result` line of the corpus (e2-d4/YRK_YORKNET_qp26_m42.txt), matched exactly.
+V1_PROSE_RESULT = ('result derived from YRK_YORKNET_qp26.txt: warm seed = the walk state at the '
+                   'top of pass 42 under the sparse-equil-v2 matched arm M (trust region baked '
+                   'into the bounds)')
+# Version 2's `result` keys: the switches moved to the `experimental` line.
+V2_RESULT_KEYS = frozenset({'status', 'minors', 'facts', 'hkc', 'maxiter', 'tcr', 'src', 'mm'})
+_SWITCHES = frozenset({'rk', 'db', 'rb', 'eb', 'pt', 'cr'})
+
+# The library's live QP-layer experimental keys (detail::qp_dump_keys()): name -> (type, absent
+# value in dump spelling, or None when no value reproduces the solver from before the key, so a
+# dump that predates it refuses). QpDump.ThePythonReadersKeyTableMirrorsTheRegistry checks it
+# against the library; a key added there is added here in the same commit.
+# BEGIN QP_EXPERIMENTAL_KEYS
+QP_EXPERIMENTAL_KEYS = {
+}
+# END QP_EXPERIMENTAL_KEYS
+# The tombstoned QP-layer names: name -> '<kind> in <release> (<replacement>)'.
+# BEGIN QP_EXPERIMENTAL_REMOVED
+QP_EXPERIMENTAL_REMOVED = {
+}
+# END QP_EXPERIMENTAL_REMOVED
+
+
+class DumpError(ValueError):
+    pass
+
+
+def _int(s):
+    return len(s) > 0 and (s[1:] if s[0] == '-' else s).isdigit()
+
+
+def _spelled(typ, v):
+    if typ == 'bool':
+        return v in ('true', 'false')
+    if typ in ('integer', 'enum'):
+        return _int(v)
+    try:
+        float(v)
+        return True
+    except ValueError:
+        return False
+
+
+def _result_tokens(toks, keys, version, refuse):
+    out = {}
+    for tok in toks:
+        key, eq, value = tok.partition('=')
+        if not eq or not key:
+            refuse(f"result: '{tok}' is not a key=value token")
+        if key not in keys:
+            refuse(f"result: '{key}' is not a version-{version} key")
+        if key in out:
+            refuse(f"result: '{key}' appears twice")
+        if key == 'mm':
+            ok = value != ''
+        elif key == 'src':
+            ok = value == 'external' or (version == 1 and value == '1')
+        elif key in _SWITCHES:
+            ok = value == '1'
+        elif key == 'hkc':
+            ok = value in ('0', '1')
+        else:
+            ok = _int(value)
+        if not ok:
+            refuse(f"result: '{tok}' has a value outside its spelling")
+        out[key] = value
+    return out
+
+
+def _experimental(named, keys, removed, external, refuse):
+    """The effective QP-layer configuration: name -> value in dump spelling."""
+    out = {}
+    for name, value in named:
+        if name in out:
+            refuse(f"experimental: '{name}' appears twice")
+        if name in removed:
+            refuse(f"experimental: experimental option '{name}' was {removed[name]}")
+        if name not in keys:
+            refuse(f"experimental: experimental option '{name}' is not known to this reader")
+        if not _spelled(keys[name][0], value):
+            refuse(f"experimental: '{name}' takes a {keys[name][0]}; got '{value}'")
+        out[name] = value
+    if not external:
+        for name, (_typ, absent) in sorted(keys.items()):
+            if name in out:
+                continue
+            if absent is None:
+                refuse(f"the dump predates experimental option '{name}', which has no value that "
+                       f"reproduces the solver from before it existed")
+            out[name] = absent
+    return out
+
+
+def parse_dump(path, keys=None, removed=None):
+    """Reads one dump's text; the header line selects the version's parser (`D4QP 1`, frozen, or
+    `D4QP 2`). Anything outside the version's grammar raises DumpError: nothing is skipped
+    unread. `keys` / `removed` default to the module's mirror of the library's registry. The data
+    sections are checked (arity, counts, number spelling) and kept as text in `q.sections`:
+    name -> (header tokens, data lines); load_dump builds the arrays."""
+    keys = QP_EXPERIMENTAL_KEYS if keys is None else keys
+    removed = QP_EXPERIMENTAL_REMOVED if removed is None else removed
     with open(path) as f:
         lines = f.read().split('\n')
+    if lines and lines[-1] == '':
+        lines.pop()
     i = 0
-    n = me = mi = 0
-    q.has_seed = False
-    while i < len(lines):
-        line = lines[i]
+
+    def refuse(why, at=None):
+        raise DumpError(f'{path}:{(i if at is None else at)}: {why}')
+
+    if not lines or lines[0] not in ('D4QP 1', 'D4QP 2'):
+        refuse(f"the header {lines[0] if lines else ''!r} is not 'D4QP 1' or 'D4QP 2'", 1)
+    q = Qp()
+    q.path = path
+    q.version = ver = int(lines[0][5])
+    q.infinite_bound = 1e20
+    q.tr_override = math.inf
+    i = 1
+
+    def nxt(key):
+        nonlocal i
+        if i >= len(lines):
+            refuse(f"missing the '{key}' line", i + 1)
+        t = lines[i].split()
+        if not t or t[0] != key:
+            refuse(f"expected the '{key}' line", i + 1)
         i += 1
-        t = line.split()
-        if not t or t[0] == 'D4QP':
-            continue
+        return t
+
+    def num(s):
+        try:
+            return float(s)
+        except ValueError:
+            refuse(f"'{s}' is not a number")
+
+    def integer(s):
+        if not _int(s):
+            refuse(f"'{s}' is not an integer")
+        return int(s)
+
+    t = nxt('dims')
+    if len(t) != 4:
+        refuse('dims takes 3 integers')
+    n, me, mi = integer(t[1]), integer(t[2]), integer(t[3])
+    if ver == 2 or (i < len(lines) and lines[i].startswith('infinite_bound ')):
+        t = nxt('infinite_bound')
+        if len(t) != 2:
+            refuse('infinite_bound takes 1 number')
+        q.infinite_bound = num(t[1])
+    t = nxt('opts')
+    if len(t) != 12:
+        refuse('opts takes 11 values')
+    q.opts = [num(x) for x in t[1:]]
+    t = nxt('overrides')
+    if len(t) not in (4, 6):
+        refuse('overrides takes 3 values, or 5 with the row-accuracy cap')
+    q.overrides = [num(x) for x in t[1:]]
+    q.tr_override = q.overrides[0]
+    t = nxt('warm')
+    if len(t) != 8 or t[2] != 'seed' or t[4] != 'hot' or t[6] != 'k0_reused':
+        refuse("warm reads 'warm W seed S hot H k0_reused K'")
+    for x in t[1::2]:
+        integer(x)
+    q.has_seed = integer(t[3]) != 0
+    t = nxt('result')
+    q.result = lines[i - 1]
+    tokens = {}
+    if ver == 1 and q.result == V1_PROSE_RESULT:
+        pass
+    elif ver == 1 and len(t) == 3 and t[1] == 'entry' and t[2].startswith('solve=') \
+            and _int(t[2][6:]):
+        pass
+    else:
+        tokens = _result_tokens(t[1:], V1_RESULT_KEYS if ver == 1 else V2_RESULT_KEYS, ver, refuse)
+    q.result_tokens = tokens
+    q.external = tokens.get('src') == 'external'
+    named = []
+    if ver == 2:
+        if q.external:
+            if i < len(lines) and lines[i].startswith('experimental'):
+                refuse('an external dump carries no experimental line', i + 1)
+        else:
+            for tok in nxt('experimental')[1:]:
+                name, eq, value = tok.partition('=')
+                if not eq or not name or not value:
+                    refuse(f"experimental: '{tok}' is not a name=value token")
+                named.append((name, value))
+    q.experimental = _experimental(named, keys, removed, q.external, refuse)
+
+    vec_keys = {'g', 'be', 'bi', 'lower', 'upper', 'seed_x', 'x_final'}
+    mat_keys = {'H', 'Ae', 'Ai'}
+    int_keys = {'seed_bound_state', 'seed_ineq_active'}
+    if ver == 1:
+        int_keys |= {'final_bound_state', 'final_active_ineq'}
+    q.sections = {}
+    while i < len(lines):
+        at = i + 1
+        t = lines[i].split()
+        i += 1
+        if not t:
+            refuse('an empty line inside the dump', at)
         k = t[0]
-        if k == 'dims':
-            n, me, mi = int(t[1]), int(t[2]), int(t[3])
-        elif k == 'infinite_bound':
-            q.infinite_bound = _f(t[1])
-        elif k == 'opts':
-            q.opts = [_f(x) for x in t[1:]]
-        elif k == 'overrides':
-            q.tr_override = _f(t[1])
-        elif k == 'warm':
-            q.has_seed = int(t[3]) != 0
-        elif k == 'result':
-            q.result = line
-        elif len(t) == 4:  # matrix: name rows cols nnz
+        if k in q.sections:
+            refuse(f"the section '{k}' appears twice", at)
+        if k in mat_keys:
+            if len(t) != 4:
+                refuse(f'{k} takes rows cols nnz', at)
+            integer(t[1]), integer(t[2])
+            cnt = integer(t[3])
+        elif k in vec_keys or k in int_keys:
+            if len(t) != 2:
+                refuse(f'{k} takes a count', at)
+            cnt = integer(t[1])
+        else:
+            refuse(f"'{k}' is not a version-{ver} section", at)
+        if i + cnt > len(lines):
+            refuse('the section ends early', len(lines) + 1)
+        body = lines[i:i + cnt]
+        for e in body:
+            w = e.split()
+            if k in mat_keys:
+                if len(w) != 3:
+                    refuse(f"{k}: an entry reads 'i j v'")
+                integer(w[0]), integer(w[1]), num(w[2])
+            elif len(w) != 1:
+                refuse(f'{k}: one value per line')
+            elif k in int_keys:
+                integer(w[0])
+            else:
+                num(w[0])
+        q.sections[k] = (t, body)
+        i += cnt
+    for req in ('H', 'g', 'Ae', 'be', 'Ai', 'bi', 'lower', 'upper', 'x_final'):
+        if req not in q.sections:
+            refuse(f"missing the '{req}' section")
+    for s in ('seed_x', 'seed_bound_state', 'seed_ineq_active'):
+        if (s in q.sections) != q.has_seed:
+            refuse(f"the '{s}' section and the warm line's seed flag disagree")
+    for k, cnt in (('g', n), ('be', me), ('bi', mi)):
+        if len(q.sections[k][1]) != cnt:
+            refuse('inconsistent dimensions')
+    q.n, q.me, q.mi = n, me, mi
+    q.incell_status = int(tokens['status']) if 'status' in tokens else None
+    return q
+
+
+def load_dump(path, keys=None, removed=None):
+    """parse_dump, then the arrays (numpy + scipy): the QP, its effective box and the seed."""
+    q = parse_dump(path, keys, removed)
+    n, me, mi = q.n, q.me, q.mi
+    vecs, mats, ivecs = {}, {}, {}
+    for k, (t, body) in q.sections.items():
+        if len(t) == 4:
             r, c, nnz = int(t[1]), int(t[2]), int(t[3])
             if nnz:
-                a = np.array([ln.split() for ln in lines[i:i + nnz]], dtype=float).reshape(nnz, 3)
+                a = np.array([ln.split() for ln in body], dtype=float).reshape(nnz, 3)
                 M = sp.csr_matrix((a[:, 2], (a[:, 0].astype(int), a[:, 1].astype(int))), shape=(r, c))
             else:
                 M = sp.csr_matrix((r, c))
             mats[k] = M
-            i += nnz
-        elif len(t) == 2:
-            cnt = int(t[1])
-            if k in ('seed_bound_state', 'seed_ineq_active') or k.startswith('final_'):
-                ivecs[k] = np.array([int(x) for x in lines[i:i + cnt]], dtype=int)
-            else:
-                vecs[k] = np.array([_f(x) for x in lines[i:i + cnt]], dtype=float)
-            i += cnt
+        elif k in ('seed_bound_state', 'seed_ineq_active') or k.startswith('final_'):
+            ivecs[k] = np.array([int(x) for x in body], dtype=int)
         else:
-            raise ValueError(f'bad line {line!r} in {path}')
-    q.n, q.me, q.mi = n, me, mi
-    Hu = mats.get('H', sp.csr_matrix((n, n)))
+            vecs[k] = np.array([float(x) for x in body], dtype=float)
+    Hu = mats['H']
     q.Hu = Hu
     q.H = (Hu + sp.triu(Hu, 1).T).tocsr()
     q.g = vecs['g']
-    q.Ae = mats.get('Ae', sp.csr_matrix((me, n)))
-    q.Ai = mats.get('Ai', sp.csr_matrix((mi, n)))
+    q.Ae = mats['Ae']
+    q.Ai = mats['Ai']
     if q.Ae.shape != (me, n):
         q.Ae = sp.csr_matrix((me, n))
     if q.Ai.shape != (mi, n):
         q.Ai = sp.csr_matrix((mi, n))
-    q.be = vecs.get('be', np.zeros(me))
-    q.bi = vecs.get('bi', np.zeros(mi))
+    q.be = vecs['be']
+    q.bi = vecs['bi']
     lower = vecs['lower'].copy()
     upper = vecs['upper'].copy()
     ib = q.infinite_bound
@@ -90,7 +323,7 @@ def load_dump(path):
     q.lower, q.upper = lower, upper
     q.seed_x = vecs.get('seed_x') if q.has_seed else None
     q.x_final = vecs.get('x_final')
-    tr_opt = q.opts[8] if q.opts else math.inf
+    tr_opt = q.opts[8]
     tr = q.tr_override if math.isfinite(q.tr_override) else tr_opt
     q.tr = tr
     lo, up = lower.copy(), upper.copy()
@@ -100,9 +333,6 @@ def load_dump(path):
         lo = np.maximum(lo, x0 - tr)
         up = np.minimum(up, x0 + tr)
     q.lo, q.up, q.x0 = lo, up, x0
-    q.external = 'src=external' in q.result
-    m = [tok for tok in q.result.split() if tok.startswith('status=')]
-    q.incell_status = int(m[0].split('=')[1]) if m else None
     return q
 
 

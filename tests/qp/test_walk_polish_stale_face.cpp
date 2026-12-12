@@ -168,8 +168,9 @@ void expect_returns_finite(const QpProblem &qp, const Index (&polish_solves)[2])
     for (const QpWorkingSetAlgebra a :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(a == QpWorkingSetAlgebra::kSchurBorder ? "schur-border" : "refactorize");
-        const QpSolution s =
-            QpEngine(with_algebra(a), 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution s = QpEngine(with_algebra(a), 0, hven::linear::DensePolicy::kNever,
+                                      hven::detail::QpExperimental{})
+                                 .solve(qp);
         ASSERT_EQ(s.x.size(), qp.n());
         EXPECT_TRUE(s.x.allFinite());
         EXPECT_EQ(s.lambda_i.size(), qp.mi());
@@ -177,9 +178,10 @@ void expect_returns_finite(const QpProblem &qp, const Index (&polish_solves)[2])
         EXPECT_EQ(s.z.size(), qp.n());
 #ifndef __APPLE__
         if (polish_solves[slot] >= 0) {
-            EXPECT_EQ(s.counters.terminal_polish_solves, polish_solves[slot]);
-            EXPECT_EQ(s.counters.terminal_polish_adopted + s.counters.terminal_polish_rejected,
-                      s.counters.terminal_polish_solves);
+            EXPECT_EQ(s.counters.diagnostics.terminal_polish_solves, polish_solves[slot]);
+            EXPECT_EQ(s.counters.diagnostics.terminal_polish_adopted +
+                          s.counters.diagnostics.terminal_polish_rejected,
+                      s.counters.diagnostics.terminal_polish_solves);
         }
 #else
         (void)polish_solves;

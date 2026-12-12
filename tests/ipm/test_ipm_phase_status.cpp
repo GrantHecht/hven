@@ -178,14 +178,13 @@ TEST(SolveStatus, TheDisplayNamesArePinnedLiterals) {
     EXPECT_STREQ(to_string(StopReason::kRestorationLocallyInfeasible),
                  "restoration_locally_infeasible");
     EXPECT_STREQ(to_string(StopReason::kSubproblemFailure), "subproblem_failure");
-    EXPECT_STREQ(to_string(StopReason::kInconsistentEqualities), "inconsistent_equalities");
     EXPECT_STREQ(to_string(StopReason::kRestorationRefused), "restoration_refused");
     EXPECT_STREQ(to_string(StopReason::kRestorationNonFinite), "restoration_non_finite");
     EXPECT_STREQ(to_string(StopReason::kRestorationNoClaim), "restoration_no_claim");
     EXPECT_STREQ(to_string(StopReason::kRestorationFailed), "restoration_failed");
     EXPECT_STREQ(to_string(StopReason::kSubproblemIterationLimit), "subproblem_iteration_limit");
     EXPECT_STREQ(to_string(StopReason::kTrustRegionFloor), "trust_region_floor");
-    EXPECT_STREQ(to_string(StopReason::kRestorationWorkLimit), "restoration_work_limit");
+    EXPECT_STREQ(to_string(StopReason::kRestorationStalled), "restoration_stalled");
     // Out-of-range values are refused, not silently mapped: the CSV column and
     // the printed status come from these switches. Every switch in the TU has
     // its boundary here -- both to_string families, severity, and
@@ -256,5 +255,6 @@ TEST(RestorationSubStatus, TheMapIsTotalAndTheSpellingsAreSolveStatusSPlusNotRun
 
     // AND THE DEFAULT IS THE NOT-RUN VALUE where it matters: on the counters
     // aggregate itself. A fresh SqpCounters has run no restoration.
-    EXPECT_EQ(hven::SqpCounters{}.restoration_sub_status, RestorationSubStatus::kNotRun);
+    EXPECT_EQ(hven::SqpCounters{}.diagnostics.restoration_sub_status,
+              RestorationSubStatus::kNotRun);
 }

@@ -62,9 +62,8 @@ inline IpmOptions ipm_all_perturbed() {
     o.linear.solve_parallelism = IpmSolveParallelism::kSequential;
     o.linear.conditional_reproducibility = true;
     o.linear.force_analysis = true;
-    o.linear.dense_factorization = linear::DensePolicy::kNever;
+    o.linear.dense_policy = linear::DensePolicy::kNever;
     o.linear.accelerate_zero_tol = 1e-9;
-    o.linear.max_dense_dimension = 64;
     o.advanced.acceptance_mode = IpmAcceptanceMode::kMerit;
     o.advanced.merit_penalty_rule = IpmMeritPenaltyRule::kFlexible;
     o.advanced.barrier_governor_mode = IpmBarrierGovernorMode::kClassicAdaptive;
@@ -142,8 +141,7 @@ inline SqpOptions sqp_all_perturbed() {
     o.project_start_point = false;
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
     o.lbfgs_memory = 5;
-    o.linear.dense_factorization = linear::DensePolicy::kAlways;
-    o.linear.max_dense_dimension = 32;
+    o.linear.dense_policy = linear::DensePolicy::kAlways;
     SqpAdvancedOptions &a = o.advanced;
     a.second_order_correction = false;
     a.adaptive_dual_regularization = false;
@@ -178,7 +176,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.ipqp.barrier_initial_rule = IpqpBarrierInitialRule::kComplementarity;
     a.ipqp.barrier_residual_floor = true;
     a.ipqp.ladder_skip_after = 4;
-    a.qp_dump_dir = "dump_dir";
+    a.qp_dump_directory = "dump_dir";
     a.qp_dump_policy = QpDumpPolicy::kAll;
     a.ssn_proximal_carry = true;
     a.ssn_certify_from_face = true;
@@ -205,11 +203,21 @@ inline SqpOptions sqp_all_perturbed() {
     a.trust_region_growth = SqpTrustRegionGrowth::kAnyAccepted;
     a.ssn_farkas_residual_tol = 1e-5;
     a.ssn_uncertain_tol = 0.2;
-    a.ssn_lm_sigma_c = 2.0;
-    a.ssn_lm_sigma_exponent = 1.5;
+    a.ssn_levenberg_marquardt_scale = 2.0;
+    a.ssn_levenberg_marquardt_exponent = 1.5;
     a.restoration_elastic_seed = false;
-    a.elastic_rho0_headroom_rungs = 3;
+    a.elastic_rho_initial_headroom_rungs = 3;
     a.adaptive_dual_regularization_max = 1e-6;
+    return o;
+}
+
+// An SqpOptions with EVERY live SQP-scope experimental key set to a value other than its default
+// (by name, in the options dump's spelling), for
+// tests/solver/fixtures/experimental_dump/sqp_experimental_perturbed.txt.
+// OptionsDump.ExperimentalPerturbed names a live key this sets nothing for. No SQP-scope key is
+// live yet, so it sets nothing; each key added to the registry adds its line here.
+inline SqpOptions sqp_experimental_perturbed() {
+    SqpOptions o;
     return o;
 }
 

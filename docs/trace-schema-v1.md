@@ -198,8 +198,11 @@ The declared problem's census, verbatim `ProblemStatistics`, then the options in
 `stationarity`, `complementarity`, `equality`, `inequality`, `feasibility`; SQP: `stationarity`,
 `feasibility`, `complementarity`, `kkt_residual`); `work` = `{objective_evals, gradient_evals,
 constraint_evals, jacobian_evals, hessian_evals, factorizations}`; `counters` (the engine counter tree,
-generated from `HVEN_IPM_COUNTERS_FIELDS` / `HVEN_SQP_COUNTERS_FIELDS`; v0 section 5 describes the SQP
-tree; `recovery_depth_histogram` is a 5-integer array); `wall_s`.
+generated from `HVEN_IPM_COUNTERS_FIELDS` / `HVEN_SQP_COUNTERS_FIELDS`, the stable core, then a
+`diagnostics` object: for the SQP, `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS` then `ssn`, `ipqp`, `qpd`,
+`witness`, `terminal_certificate` and `experimental` (the written experimental counters only, by
+name); for the IPM, `experimental` alone; v0 section 5 describes the SQP tree's fields;
+`recovery_depth_histogram` is a 5-integer array); `wall_s`.
 
 `ipm`: `total_time_s`, `pre_time_s`, `func_time_s`, `kkt_time_s`, `print_time_s`, `solver_init_time_s`,
 `misc_time_s`, `phases_ran`, `kkt_analyses_total`, `factor_memory`, `factor_flops` (`null` when never
@@ -210,8 +213,8 @@ analysed).
 `stop_reason` is `to_string(StopReason)`'s spelling. M8 RF-1 (declared): `subproblem_iteration_limit` is new
 (SQP, beside `status` `stalled`: the last QP stopped at its minor-iteration cap), as is `trust_region_floor`
 (SQP, beside `stalled`: the radius reached its floor at a feasible point whose rejected step promised less than
-the objective's rounding floor), as is `restoration_work_limit` (SQP, beside `stalled`: the restoration phase
-spent its own factorization budget), stat-guard adds `caller_stationarity_stalled` (SQP, beside `stalled` or, at a point whose
+the objective's rounding floor), as is `restoration_stalled` (SQP, beside `stalled`: the restoration phase
+made no progress over its stall window and handed back a point the resume tests refused), stat-guard adds `caller_stationarity_stalled` (SQP, beside `stalled` or, at a point whose
 caller-unit stationarity passes at `acceptable_stationarity_tol`, as the origin of an `acceptable`:
 a column-scaled solve whose caller-unit stationarity guard refused 10 consecutive scaled-converged
 majors without its measure falling by 10%), ainf-fix adds `restoration_second_order_refuted` (SQP, beside `infeasible`,
@@ -240,8 +243,7 @@ object (section 3.1), set on `elastic_exhausted` only.
 | `inertia_exhausted` | warning | `phase`, `iter`, `k` attempts, `p`, `n`, `z`, `expected_p`, `expected_n` |
 | `feasibility_stall` | warning | `phase`, `iter`, `a` = theta now, `b` = theta at the last restoration entry |
 | `phase_diverged` | warning | `phase` |
-| `interrupt_skipping_phases` | notice | `phase` |
-| `stop_requested_skipping_phases` | notice | `phase` |
+| `stop_skipping_phases` | notice | IPM. `phase`; `s` = `callback`/`token`: a callback's stop or the budget's stop token was honoured between phases, and the remaining phases are skipped |
 | `restoration_entered` | notice | both engines. `a` = violation at entry (IPM theta, SQP `h`), `iter` = the requesting row. Lines == `counters.restoration_entries` on the IPM; on the SQP the counter counts completed (measured) excursions, so lines == `restoration_entries` + the `restoration_exited` lines with `a` absent: the `s: non_finite` exit and the `s: interrupted` exit an exception out of the restoration phase writes (follow-up to resto-mono; both are paired and neither is counted) |
 | `restoration_exited` | warning unless `s == resumed` | both engines; one per entered. `s` = `resumed`/`locally_infeasible`/`failed`/`non_finite`/`interrupted`; `a` = violation at exit (absent for `non_finite` on the SQP, and for an `interrupted` written by an exception out of the phase, where no point was measured; the `interrupted` of a consumer's stop carries it), `b` = the threshold judged against (IPM: 100x `feasibility_tol`; SQP: `feasibility_tol`) |
 | `restoration_refused` | warning | SQP. `s` = `nested`/`entry_rule`/`budget`; written at both depths (a refusal inside a restoration sub-solve is `nested`) |
@@ -314,7 +316,7 @@ meaning) is v2.
 | `sqp.major` | `iter` + `sqp`; `trial`, `kkt_residual` dropped; `mu` -> `sqp.regularization_dual`; `qp_minor_iters` -> `sqp.qp_minor_iterations`; `tr_radius` -> `sqp.trust_radius`; `soc_applied` -> `soc`; `watchdog_restored` -> `watchdog`; `elastic_applied` -> `sqp.elastic`; `elastic_rho0_ceiling_hit` -> `sqp.elastic_clamped`; `major` -> `iter`; `step_norm` -> `step` |
 | `ipm.iter` | `iter` + `ipm`; `prim_obj` -> `f`/`f_recovery`; `kkt_inf` -> `stationarity`; `barr_inf` -> `complementarity`; `econ_inf`/`icon_inf` -> `ipm.feasibility_eq`/`_ineq`; `ls_iters` -> `line_search_trials`; `alpha_p`/`alpha_d`/`alpha_t` -> `alpha_primal`/`alpha_dual`/`alpha_scale`; `h_pert` -> `regularization_primal`; `h_pert_cum` -> `regularization_primal_total`; `h_facs` -> `inertia_corrections`; `prox_reg_primal` -> `proximal_primal`; `prox_reg_dual` -> `regularization_dual`; `p_pivots` -> `perturbed_pivots`; `barr_obj` -> `barrier_objective`; `merit_val` -> `merit`; `pen_par1`/`pen_par2` -> `merit_penalty_1`/`_2`; `max_e_mult`/`max_i_mult` -> `max_multiplier_eq`/`_ineq`; `first_rejection_iter` -> `first_rejected_trial`; `theta_at_first_rejection` -> `theta_first_rejected` |
 | `ipm.restoration_exit_row` | removed; `message{kind: restoration_exited, s: locally_infeasible}` |
-| `ipm.message` | `message`; `restoration_locally_infeasible` folds into `restoration_exited`; `interrupt_at_iteration` and `stop_requested_at_iteration` become `stop_at_iteration{s: callback/token}`; `solver_initialized.a` is `null` |
+| `ipm.message` | `message`; `restoration_locally_infeasible` folds into `restoration_exited`; `interrupt_at_iteration` and `stop_requested_at_iteration` become `stop_at_iteration{s: callback/token}`; `interrupt_skipping_phases` and `stop_requested_skipping_phases` become `stop_skipping_phases{s: callback/token}`; `solver_initialized.a` is `null` |
 | `sqp.solve.end`, `ipm.solve.end` | `solve.end`; `majors`/`iters` -> `iterations`; scaling keys -> `sqp` block; timing -> `ipm` block |
 | `ipm.phase.begin`/`.end` | `label` dropped |
 | `ipm.phase.exit` | `kkt_inf` -> `stationarity`, `barr_inf` -> `complementarity` (G7 names; still engine scale) |

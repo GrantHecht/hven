@@ -265,25 +265,25 @@ int memcmp_ignoring_padding(const QpCounters &a, const QpCounters &b) {
 void expect_same_counters(const QpCounters &a, const QpCounters &b) {
     // Named first, so a failure says WHICH quantity moved.
     EXPECT_EQ(a.factorizations, b.factorizations);
-    EXPECT_EQ(a.schur_updates, b.schur_updates);
+    EXPECT_EQ(a.diagnostics.schur_updates, b.diagnostics.schur_updates);
     EXPECT_EQ(a.minor_iters, b.minor_iters);
-    EXPECT_EQ(a.eqp_refine_steps, b.eqp_refine_steps);
-    EXPECT_EQ(a.border_refine_steps, b.border_refine_steps);
-    EXPECT_EQ(a.verdict_refine_steps, b.verdict_refine_steps);
-    EXPECT_EQ(a.suspect_escalations, b.suspect_escalations);
-    EXPECT_EQ(a.k0_reused, b.k0_reused);
+    EXPECT_EQ(a.diagnostics.eqp_refine_steps, b.diagnostics.eqp_refine_steps);
+    EXPECT_EQ(a.diagnostics.border_refine_steps, b.diagnostics.border_refine_steps);
+    EXPECT_EQ(a.diagnostics.verdict_refine_steps, b.diagnostics.verdict_refine_steps);
+    EXPECT_EQ(a.diagnostics.suspect_escalations, b.diagnostics.suspect_escalations);
+    EXPECT_EQ(a.diagnostics.k0_reused, b.diagnostics.k0_reused);
     EXPECT_EQ(a.symbolic_analyses, b.symbolic_analyses);
-    EXPECT_EQ(a.ws_adds, b.ws_adds);
-    EXPECT_EQ(a.ws_drops, b.ws_drops);
-    EXPECT_EQ(a.shift_adds, b.shift_adds);
-    EXPECT_EQ(a.degenerate_steps, b.degenerate_steps);
-    EXPECT_EQ(a.degenerate_run_max, b.degenerate_run_max);
-    EXPECT_EQ(a.ws_adds_bound, b.ws_adds_bound);
-    EXPECT_EQ(a.ws_drops_bound, b.ws_drops_bound);
-    EXPECT_EQ(a.distinct_ineq_added, b.distinct_ineq_added);
-    EXPECT_EQ(a.distinct_bound_added, b.distinct_bound_added);
-    EXPECT_EQ(a.drop_ties, b.drop_ties);
-    EXPECT_EQ(a.ratio_ties, b.ratio_ties);
+    EXPECT_EQ(a.diagnostics.ws_adds, b.diagnostics.ws_adds);
+    EXPECT_EQ(a.diagnostics.ws_drops, b.diagnostics.ws_drops);
+    EXPECT_EQ(a.diagnostics.shift_adds, b.diagnostics.shift_adds);
+    EXPECT_EQ(a.diagnostics.degenerate_steps, b.diagnostics.degenerate_steps);
+    EXPECT_EQ(a.diagnostics.degenerate_run_max, b.diagnostics.degenerate_run_max);
+    EXPECT_EQ(a.diagnostics.ws_adds_bound, b.diagnostics.ws_adds_bound);
+    EXPECT_EQ(a.diagnostics.ws_drops_bound, b.diagnostics.ws_drops_bound);
+    EXPECT_EQ(a.diagnostics.distinct_ineq_added, b.diagnostics.distinct_ineq_added);
+    EXPECT_EQ(a.diagnostics.distinct_bound_added, b.diagnostics.distinct_bound_added);
+    EXPECT_EQ(a.diagnostics.drop_ties, b.diagnostics.drop_ties);
+    EXPECT_EQ(a.diagnostics.ratio_ties, b.diagnostics.ratio_ties);
     // Then the WHOLE object, so a field this list forgets cannot slip through.
     // QpCounters is trivially copyable and both objects are copies of
     // value-initialized locals, so their padding is equal too.
@@ -393,7 +393,8 @@ void run_one_thread(const Case &c, bool arm, ThreadResult &out, StartGate &gate)
     Obs::reset();
     Obs::active = arm;
     const QpProblem qp = c.build();
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     // EVERYTHING EXPENSIVE THAT IS NOT THE SOLVE HAPPENS ABOVE THIS LINE, so
     // what the gate releases into is `QpEngine::run` and not problem assembly.
     gate.arrive_and_wait();
@@ -413,7 +414,8 @@ void run_one_thread(const Case &c, bool arm, ThreadResult &out, StartGate &gate)
 QpSolution baseline_for(const Case &c) {
     Obs::reset();
     const QpProblem qp = c.build();
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     return run_case(c, qp, engine);
 }
 
@@ -449,14 +451,16 @@ TEST(QpWalkSeam, AttachingTheObserverChangesNoCounterAndNoAnswer) {
         const QpProblem qp = c.build();
 
         Obs::reset();
-        QpEngine unobserved{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine unobserved{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                            hven::detail::QpExperimental{}};
         const QpSolution without = run_case(c, qp, unobserved);
         ASSERT_FALSE(Obs::active);
         EXPECT_TRUE(Obs::records.empty()) << "an inactive observer recorded something";
 
         ObserverGuard guard;
         Obs::active = true;
-        QpEngine observed{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine observed{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{}};
         const QpSolution with = run_case(c, qp, observed);
 
         EXPECT_EQ(static_cast<int>(without.status), static_cast<int>(with.status));
@@ -480,13 +484,13 @@ TEST(QpWalkSeam, TheObserverIsNeutralOnAWarmRESOLVETOO) {
     const QpProblem qp = many_minor_qp();
 
     Obs::reset();
-    QpEngine a{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine a{QpOptions{}, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     const QpSolution first_without = a.solve(qp);
     const QpSolution second_without = a.solve(qp, first_without);
 
     ObserverGuard guard;
     Obs::active = true;
-    QpEngine b{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine b{QpOptions{}, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     const QpSolution first_with = b.solve(qp);
     const QpSolution second_with = b.solve(qp, first_with);
 
@@ -658,7 +662,8 @@ TEST(QpWalkSeam, CaptureSolveSelectsOneSolveAndTheRestAreNotRecorded) {
     Obs::active = true;
     Obs::capture_solve = 1; // the SECOND solve only
 
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     const QpSolution first = engine.solve(qp);
     engine.solve(qp, first);
 
@@ -678,7 +683,8 @@ TEST(QpWalkSeam, TheTraceAgreesWithTheCountersItMustNotHaveTouched) {
         const QpProblem qp = cs.build();
         ObserverGuard guard;
         Obs::active = true;
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         const QpSolution sol = run_case(cs, qp, engine);
         const QpCounters &c = sol.counters;
 
@@ -722,14 +728,14 @@ TEST(QpWalkSeam, TheTraceAgreesWithTheCountersItMustNotHaveTouched) {
                 ++drop_ties;
             }
         }
-        EXPECT_EQ(c.degenerate_steps, degenerate);
-        EXPECT_EQ(c.ws_adds, adds);
-        EXPECT_EQ(c.ws_adds_bound, adds_bound);
-        EXPECT_EQ(c.ws_drops, drops);
-        EXPECT_EQ(c.ws_drops_bound, drops_bound);
-        EXPECT_EQ(c.ratio_ties, ratio_ties);
-        EXPECT_EQ(c.drop_ties, drop_ties);
-        EXPECT_EQ(c.suspect_escalations, [] {
+        EXPECT_EQ(c.diagnostics.degenerate_steps, degenerate);
+        EXPECT_EQ(c.diagnostics.ws_adds, adds);
+        EXPECT_EQ(c.diagnostics.ws_adds_bound, adds_bound);
+        EXPECT_EQ(c.diagnostics.ws_drops, drops);
+        EXPECT_EQ(c.diagnostics.ws_drops_bound, drops_bound);
+        EXPECT_EQ(c.diagnostics.ratio_ties, ratio_ties);
+        EXPECT_EQ(c.diagnostics.drop_ties, drop_ties);
+        EXPECT_EQ(c.diagnostics.suspect_escalations, [] {
             Index n = 0;
             for (const Record &r : Obs::records) {
                 if (r.action == Action::kSuspectEscalation) {
@@ -747,7 +753,8 @@ TEST(QpWalkSeam, TheWorkingSetSignatureTracksTheActionsThatChangeIt) {
         const QpProblem qp = c.build();
         ObserverGuard guard;
         Obs::active = true;
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         run_case(c, qp, engine);
         ASSERT_FALSE(Obs::records.empty());
 
@@ -836,9 +843,10 @@ TEST(QpWalkSeam, ADropRecordsItsRouteItsMultiplierAndTheToleranceItWasComparedAg
 
     ObserverGuard guard;
     Obs::active = true;
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     const QpSolution sol = engine.solve(qp, seed);
-    ASSERT_GE(sol.counters.ws_drops, 1) << "the seeded walk dropped nothing";
+    ASSERT_GE(sol.counters.diagnostics.ws_drops, 1) << "the seeded walk dropped nothing";
 
     bool saw_drop = false;
     for (const Record &r : Obs::records) {
@@ -871,7 +879,8 @@ TEST(QpWalkSeam, ADegenerateStepIsAnAdditionThatMovedNoFurtherThanTheStepToleran
         const QpProblem qp = c.build();
         ObserverGuard guard;
         Obs::active = true;
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         run_case(c, qp, engine);
         for (const Record &r : Obs::records) {
             if (!r.degenerate) {
@@ -900,7 +909,8 @@ TEST(QpWalkSeam, EveryPassRecordsTheMainVerdictAndThePathThatProducedIt) {
         ObserverGuard guard;
         Obs::active = true;
         const QpProblem qp = c.build();
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         const QpSolution sol = run_case(c, qp, engine);
         (void)sol;
         ASSERT_FALSE(Obs::records.empty());
@@ -1049,7 +1059,8 @@ TEST(QpWalkSeam, ThePerPassCounterDeltasAreNonNegativeAndBoundedByTheSolvesTotal
         ObserverGuard guard;
         Obs::active = true;
         const QpProblem qp = c.build();
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         const QpSolution sol = run_case(c, qp, engine);
         ASSERT_FALSE(Obs::records.empty());
 
@@ -1075,10 +1086,10 @@ TEST(QpWalkSeam, ThePerPassCounterDeltasAreNonNegativeAndBoundedByTheSolvesTotal
         // Bounded by, not equal to: the seed ingest and the hot-start gate do
         // work OUTSIDE the walk loop, which no pass can claim.
         EXPECT_LE(facts, sol.counters.factorizations);
-        EXPECT_LE(eqp_ref, sol.counters.eqp_refine_steps);
-        EXPECT_LE(bor_ref, sol.counters.border_refine_steps);
-        EXPECT_LE(ver_ref, sol.counters.verdict_refine_steps);
-        EXPECT_LE(schur, sol.counters.schur_updates);
+        EXPECT_LE(eqp_ref, sol.counters.diagnostics.eqp_refine_steps);
+        EXPECT_LE(bor_ref, sol.counters.diagnostics.border_refine_steps);
+        EXPECT_LE(ver_ref, sol.counters.diagnostics.verdict_refine_steps);
+        EXPECT_LE(schur, sol.counters.diagnostics.schur_updates);
         EXPECT_GT(facts, 0) << "no pass recorded a factorization";
     }
 }
@@ -1092,7 +1103,8 @@ TEST(QpWalkSeam, APostDropPassRecordsWhatWasReleasedAndWhyTheRideDidOrDidNotRun)
         ObserverGuard guard;
         Obs::active = true;
         const QpProblem qp = c.build();
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         (void)run_case(c, qp, engine);
         const std::vector<Record> recs = Obs::records;
         ASSERT_FALSE(recs.empty());
@@ -1181,7 +1193,8 @@ TEST(QpWalkSeam, TheDropCandidateSetIsRecordedLargestViolationFirst) {
         ObserverGuard guard;
         Obs::active = true;
         const QpProblem qp = c.build();
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         (void)run_case(c, qp, engine);
         ASSERT_FALSE(Obs::records.empty());
 
@@ -1234,7 +1247,8 @@ TEST(QpWalkSeam, TheRegularizationAndResidualsAreRecordedOnEveryPass) {
         ObserverGuard guard;
         Obs::active = true;
         const QpProblem qp = c.build();
-        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         (void)run_case(c, qp, engine);
         ASSERT_FALSE(Obs::records.empty());
 
@@ -1303,7 +1317,8 @@ TEST(QpWalkSeam, ResetClearsEverythingTheObserverHolds) {
     Obs::active = true;
     Obs::capture_solve = 3;
     Obs::max_records = 7;
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     engine.solve(simple_box_qp());
     Obs::reset();
     EXPECT_FALSE(Obs::active);
@@ -1326,7 +1341,8 @@ TEST(QpWalkSeam, TheRecordCapIsHonouredAndReported) {
     ObserverGuard guard;
     Obs::active = true;
     Obs::max_records = 1;
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     engine.solve(many_minor_qp());
     EXPECT_EQ(1u, Obs::records.size());
     EXPECT_TRUE(Obs::truncated);
@@ -1342,7 +1358,8 @@ TEST(QpWalkSeam, TheNeutralityComparisonWouldCatchAMoveIfThereWereOne) {
     // forgets), and the bit comparison on the returned vectors.
     ObserverGuard guard;
     Obs::active = true;
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     const QpSolution sol = engine.solve(many_minor_qp());
     ASSERT_GT(sol.counters.minor_iters, 0);
 
@@ -1355,7 +1372,7 @@ TEST(QpWalkSeam, TheNeutralityComparisonWouldCatchAMoveIfThereWereOne) {
     // A field the NAMED list does carry, moved by the smallest possible
     // amount, and a field it carries as a bool.
     QpCounters flipped = sol.counters;
-    flipped.k0_reused = !flipped.k0_reused;
+    flipped.diagnostics.k0_reused = !flipped.diagnostics.k0_reused;
     EXPECT_NE(0, memcmp_ignoring_padding(sol.counters, flipped));
 
     // And the PADDING MASK itself is not vacuous: it found padding, and it did

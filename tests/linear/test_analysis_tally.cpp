@@ -1,7 +1,7 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// hven::linear::AnalysisTally (PF-4): the boundary count of platform symbolic
+// hven::linear::detail::AnalysisTally (PF-4): the boundary count of platform symbolic
 // analyses and of the repeats among them, across SymmetricFactor instances.
 // Backend-agnostic: built and run on both platforms.
 
@@ -10,6 +10,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/core/types.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/linear/symmetric_factor.h>
 
 namespace {
@@ -17,9 +18,9 @@ namespace {
 using hven::Index;
 using hven::Mat;
 using hven::SpMatRM;
-using hven::linear::AnalysisTally;
 using hven::linear::DensePolicy;
 using hven::linear::SymmetricFactor;
+using hven::linear::detail::AnalysisTally;
 
 SpMatRM upper_csr(const Mat &values) {
     const Index n = values.rows();
@@ -57,7 +58,7 @@ SpMatRM laplacian(Index n, bool corner) {
 
 SymmetricFactor::Options platform() {
     SymmetricFactor::Options o;
-    o.dense_factorization = DensePolicy::kNever;
+    o.dense_policy = DensePolicy::kNever;
     return o;
 }
 
@@ -112,7 +113,7 @@ TEST(AnalysisTally, AnOptionThatReachesTheSymbolicPhaseIsPartOfTheKey) {
 
 TEST(AnalysisTally, TheDenseArmRunsNoSymbolicPhaseAndIsNotCounted) {
     SymmetricFactor::Options dense;
-    dense.dense_factorization = DensePolicy::kAlways;
+    dense.dense_policy = DensePolicy::kAlways;
     AnalysisTally tally;
     SymmetricFactor f(dense);
     f.analyze(laplacian(4, false));
@@ -149,17 +150,17 @@ TEST(AnalysisTally, NothingIsCountedWithoutAnOpenTally) {
 }
 
 // ---------------------------------------------------------------------------
-// hven::linear::SolveTally / SolveContextScope (PF-2b): the boundary count of
+// hven::linear::detail::SolveTally / SolveContextScope (PF-2b): the boundary count of
 // backend solves, their right-hand-side columns, split by the open context.
 // ---------------------------------------------------------------------------
 
-using hven::linear::SolveContext;
-using hven::linear::SolveContextScope;
-using hven::linear::SolveTally;
+using hven::linear::detail::SolveContext;
+using hven::linear::detail::SolveContextScope;
+using hven::linear::detail::SolveTally;
 
 SymmetricFactor factored(DensePolicy policy) {
     SymmetricFactor::Options o;
-    o.dense_factorization = policy;
+    o.dense_policy = policy;
     SymmetricFactor f(o);
     const SpMatRM a = laplacian(6, false);
     f.analyze(a);

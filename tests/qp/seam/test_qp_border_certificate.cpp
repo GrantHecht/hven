@@ -58,8 +58,8 @@ QpSolution solve_fixture(const char *file, QpWorkingSetAlgebra alg, QpDump &d) {
                 static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations),
                 hven::test_support::qp_dump_objective(d, s.x),
-                static_cast<long>(s.counters.border_uncertified_fallbacks),
-                static_cast<long>(s.counters.border_refine_steps));
+                static_cast<long>(s.counters.diagnostics.border_uncertified_fallbacks),
+                static_cast<long>(s.counters.diagnostics.border_refine_steps));
     return s;
 }
 
@@ -104,7 +104,7 @@ TEST(QpBpsBorderCertificate, Acopr118Qp26Border) {
     // The premise: in-cell, this subproblem ran to its iteration cap.
     EXPECT_NE(d.result.find("status=1"), std::string::npos) << d.result;
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(s.counters.border_uncertified_fallbacks, 1);
+    EXPECT_GE(s.counters.diagnostics.border_uncertified_fallbacks, 1);
 #else
     // That the diverging refinement's pass fell back to the eliminated twin is a route (WX
     // design section 2.1): recorded off the reference build. The certified outcome below -- the
@@ -121,7 +121,7 @@ TEST(QpBpsBorderCertificate, Acopr118Qp26Refactorize) {
     QpDump d;
     const QpSolution s = solve_fixture("BPS_ACOPR118_qp26.txt", kRefactorize, d);
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(s.counters.border_uncertified_fallbacks, 0);
+    EXPECT_EQ(s.counters.diagnostics.border_uncertified_fallbacks, 0);
 #else
     hven::test_support::record_off_reference_route(
         "BPS_ACOPR118_qp26_refactorize",
@@ -139,8 +139,8 @@ TEST(QpBpsBorderCertificate, Acopr118Entry9Border) {
     // minors (ratio 1.66), so the config-stable pin is the inequality, at 3/2 of the minors:
     // with STEP RESOLVED always true the ratio is 1.03.
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(s.counters.border_uncertified_fallbacks, 0);
-    EXPECT_GT(2 * s.counters.border_refine_steps, 3 * s.counters.minor_iters);
+    EXPECT_EQ(s.counters.diagnostics.border_uncertified_fallbacks, 0);
+    EXPECT_GT(2 * s.counters.diagnostics.border_refine_steps, 3 * s.counters.minor_iters);
 #else
     hven::test_support::record_off_reference_route(
         "BPS_ACOPR118_entry9_border",
@@ -161,7 +161,7 @@ TEST(QpBpsBorderCertificate, Acopp57Entry1BorderUntouched) {
     QpDump d;
     const QpSolution s = solve_fixture("BPS_ACOPP57_entry1.txt", kBorder, d);
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(s.counters.border_uncertified_fallbacks, 0);
+    EXPECT_EQ(s.counters.diagnostics.border_uncertified_fallbacks, 0);
 #else
     hven::test_support::record_off_reference_route(
         "BPS_ACOPP57_entry1_border",

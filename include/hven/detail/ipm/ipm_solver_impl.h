@@ -34,6 +34,7 @@
 #include <hven/detail/kkt/kkt_factorization.h>
 #include <hven/detail/model/non_linear_program.h>
 #include <hven/detail/solver/declared_diagnostics.h>
+#include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/ipm/ipm_iterate.h>
 #include <hven/ipm/ipm_options.h>
@@ -905,6 +906,9 @@ class IpmSolverImpl {
     friend class ::RecoveryDispatchGate_MeritPenaltyRuleSelectionReachesTheStrategy_Test;
 
     IpmOptions opts_;
+    // The resolved experimental configuration (resolved at construction and set_options(),
+    // right after validate()).
+    IpmExperimental experimental_;
     // The result under construction for the call in flight; MOVED OUT at the
     // exit seam and returned by value. Not a cross-call accumulator any more:
     // solve() default-constructs it at entry, which is what retired

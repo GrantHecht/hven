@@ -605,7 +605,7 @@ TEST(ColumnScalingConfirmationRead, AFailedProbeReadVetoesTheScalingAndIsCounted
         EXPECT_EQ(1, faulty.faults) << static_cast<int>(fault);
         EXPECT_FALSE(r.scaling.columns_active) << static_cast<int>(fault);
         EXPECT_EQ(off.status, r.status) << static_cast<int>(fault);
-        EXPECT_EQ(off.counters.evals_values + 2, r.counters.evals_values)
+        EXPECT_EQ(off.counters.diagnostics.evals_values + 2, r.counters.diagnostics.evals_values)
             << "the first read and the attempted confirmation read are both charged";
     }
 }
@@ -1273,8 +1273,10 @@ TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
         // Never kOptimal, never the cap: the guard's measure is eps every major (z's residual and
         // its own terms are both eps), so the streak ends after the window.
         ASSERT_TRUE(sol.scaling.columns_active) << eps;
-        EXPECT_EQ(0, sol.counters.stationarity_polish_adoptions) << "no price touches z";
-        EXPECT_EQ(sol.counters.stationarity_polishes, sol.counters.scaled_convergence_refusals);
+        EXPECT_EQ(0, sol.counters.diagnostics.stationarity_polish_adoptions)
+            << "no price touches z";
+        EXPECT_EQ(sol.counters.diagnostics.stationarity_polishes,
+                  sol.counters.scaled_convergence_refusals);
         EXPECT_GE(sol.counters.scaled_convergence_refusals, hven::detail::kRefusalStallWindow);
         EXPECT_LT(sol.counters.major_iters, 50) << "bounded: not the 300-major cap";
         EXPECT_NEAR(eps, sol.convergence.stationarity, 1e-12 * eps) << "the caller-unit residual";
@@ -1398,15 +1400,16 @@ TEST(RefusalWindow, AFallingMeasureRestartsAndResetClearsEverything) {
 TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
     CrushedComponentModel model(100.0, 0.0, 1e12);
     const SqpResult ref = solve_crushed(model, 30);
-    ASSERT_EQ(ref.counters.stationarity_polishes, ref.counters.scaled_convergence_refusals);
+    ASSERT_EQ(ref.counters.diagnostics.stationarity_polishes,
+              ref.counters.scaled_convergence_refusals);
     // The premise: one ordinary factorization per major, and every polish charged one more.
     ASSERT_EQ(ref.counters.major_iters,
-              ref.counters.factorizations - ref.counters.stationarity_polishes);
+              ref.counters.factorizations - ref.counters.diagnostics.stationarity_polishes);
     // Zero cap: no polish runs, nothing is charged, the work limit ends the solve.
     {
         const SqpResult sol = solve_crushed(model, 30, 0);
         EXPECT_EQ(SolveStatus::kWorkLimit, sol.status);
-        EXPECT_EQ(0, sol.counters.stationarity_polishes);
+        EXPECT_EQ(0, sol.counters.diagnostics.stationarity_polishes);
         EXPECT_EQ(0, sol.counters.factorizations);
     }
     // At the cap (the first major's ordinary factorization equals it): the polish is not
@@ -1414,7 +1417,7 @@ TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
     {
         const SqpResult sol = solve_crushed(model, 30, 1);
         EXPECT_EQ(SolveStatus::kWorkLimit, sol.status);
-        EXPECT_EQ(0, sol.counters.stationarity_polishes);
+        EXPECT_EQ(0, sol.counters.diagnostics.stationarity_polishes);
         EXPECT_EQ(1, sol.counters.factorizations);
     }
     // Under the cap each polish is charged: the solve ends with exactly the cap spent, the
@@ -1425,9 +1428,9 @@ TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
         EXPECT_EQ(SolveStatus::kWorkLimit, sol.status) << cap;
         EXPECT_EQ(cap, sol.counters.factorizations) << cap;
         EXPECT_EQ(sol.counters.major_iters,
-                  sol.counters.factorizations - sol.counters.stationarity_polishes)
+                  sol.counters.factorizations - sol.counters.diagnostics.stationarity_polishes)
             << cap;
-        EXPECT_GE(sol.counters.stationarity_polishes, 1) << cap;
+        EXPECT_GE(sol.counters.diagnostics.stationarity_polishes, 1) << cap;
     }
 }
 
@@ -1746,11 +1749,11 @@ void expect_same_solve(const SqpResult &a, const SqpResult &b) {
     EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
     EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
-    EXPECT_EQ(a.counters.evals_values + 1, b.counters.evals_values)
+    EXPECT_EQ(a.counters.diagnostics.evals_values + 1, b.counters.diagnostics.evals_values)
         << "the rule's Jacobian probe is counted as the warm probe is";
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full)
         << "the rule's Jacobian call is not a full evaluation";
-    EXPECT_EQ(a.counters.eval_hess_calls, b.counters.eval_hess_calls);
+    EXPECT_EQ(a.counters.diagnostics.eval_hess_calls, b.counters.diagnostics.eval_hess_calls);
     EXPECT_EQ(a.counters.scaled_convergence_refusals, b.counters.scaled_convergence_refusals);
     EXPECT_FALSE(b.scaling.columns_active);
     EXPECT_FALSE(b.scaling.active);
@@ -1974,9 +1977,10 @@ template <class Model> Equivalence expect_scaled_equivalence(const Model &model,
     EXPECT_EQ(ref.counters.restoration_entries, sol.counters.restoration_entries);
     EXPECT_EQ(ref.counters.qp_minor_iters, sol.counters.qp_minor_iters);
     EXPECT_EQ(ref.counters.factorizations, sol.counters.factorizations);
-    EXPECT_EQ(ref.counters.restoration_h_out, sol.counters.restoration_h_out);
+    EXPECT_EQ(ref.counters.diagnostics.restoration_h_out,
+              sol.counters.diagnostics.restoration_h_out);
     EXPECT_EQ(ref.counters.evals_full + 1, sol.counters.evals_full) << "the re-measurement";
-    EXPECT_EQ(ref.counters.evals_values + 2, sol.counters.evals_values)
+    EXPECT_EQ(ref.counters.diagnostics.evals_values + 2, sol.counters.diagnostics.evals_values)
         << "the rule's read and its confirmation read";
     EXPECT_EQ(ref.history.size(), sol.history.size());
     EXPECT_TRUE(sol.x.isApprox(scaled_model.to_caller(ref.x), 0.0));
@@ -2306,8 +2310,8 @@ void expect_three_consumers_agree(const SqpResult &sol, const EndSink &sink, con
     EXPECT_EQ(sol.scaling.column_spread, sink.columns.back().second);
     EXPECT_EQ(sol.counters.evals_full, t.evals_full);
     EXPECT_EQ(sol.counters.evals_full, l.evals_full);
-    EXPECT_EQ(sol.counters.evals_values, t.evals_values);
-    EXPECT_EQ(sol.counters.evals_values, l.evals_values);
+    EXPECT_EQ(sol.counters.diagnostics.evals_values, t.diagnostics.evals_values);
+    EXPECT_EQ(sol.counters.diagnostics.evals_values, l.diagnostics.evals_values);
     EXPECT_EQ(sol.counters.major_iters, t.major_iters);
     EXPECT_EQ(sol.counters.major_iters, l.major_iters);
     EXPECT_EQ(sol.counters.scaled_convergence_refusals, t.scaled_convergence_refusals);
@@ -2329,8 +2333,8 @@ TEST(ColumnScalingDriver, TheTraceTheResultAndTheLedgerAgreeOnAFiredSolve) {
     ASSERT_TRUE(sol.scaling.columns_active);
     EXPECT_GT(sol.scaling.column_spread, 1.0);
     expect_three_consumers_agree(sol, sink, ledger);
-    EXPECT_GE(sol.counters.evals_values, 1) << "the probe is in it";
-    EXPECT_EQ(ref.counters.evals_values, 0) << "the kOff solve has no probe";
+    EXPECT_GE(sol.counters.diagnostics.evals_values, 1) << "the probe is in it";
+    EXPECT_EQ(ref.counters.diagnostics.evals_values, 0) << "the kOff solve has no probe";
 
     // AND ON A SOLVE THE GATE LEFT ALONE: the probe alone, in all three.
     test_support::Hs14Model hs;
@@ -2721,9 +2725,9 @@ TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefusedThenPol
     ASSERT_TRUE(sol.scaling.columns_active);
     ASSERT_LE(sol.scaling.column_min, std::ldexp(1.0, -26)) << "the premise: x0's column shrunk";
     EXPECT_NE(StartLevel::kCold, sol.counters.start_level_used);
-    EXPECT_EQ(1, sol.counters.stationarity_polishes)
+    EXPECT_EQ(1, sol.counters.diagnostics.stationarity_polishes)
         << "the warm point passes the scaled test with a caller-unit gradient of 20";
-    EXPECT_EQ(1, sol.counters.stationarity_polish_adoptions);
+    EXPECT_EQ(1, sol.counters.diagnostics.stationarity_polish_adoptions);
     EXPECT_EQ(0, sol.counters.scaled_convergence_refusals);
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     EXPECT_EQ(0, sol.counters.major_iters) << "adopted at the warm point itself";
@@ -2753,7 +2757,7 @@ TEST(ColumnScalingDefault, BelowTheGateTheDefaultIsTheOffSolvePlusTheProbe) {
     EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);
-    EXPECT_EQ(a.counters.evals_values + 1, b.counters.evals_values);
+    EXPECT_EQ(a.counters.diagnostics.evals_values + 1, b.counters.diagnostics.evals_values);
     EXPECT_EQ(off_model.values, on_model.values);
     EXPECT_EQ(off_model.grads, on_model.grads);
     EXPECT_EQ(off_model.hess, on_model.hess);
@@ -2852,9 +2856,10 @@ TEST(ScaledConvergenceGuard, TheCeilingDividesByTheObjectiveFactorOnTheDefaultPa
     EXPECT_LT(sol.scaling.objective, 1.0) << "the premise: the row layer shrank the objective";
     // The guard engaged (a polish ran): without obj in its divisor it would have passed the
     // point outright.
-    EXPECT_GE(sol.counters.stationarity_polishes, 1)
+    EXPECT_GE(sol.counters.diagnostics.stationarity_polishes, 1)
         << "scaled stationarity / (obj * d) is 20 in the caller's units";
-    EXPECT_GE(sol.counters.scaled_convergence_refusals + sol.counters.stationarity_polish_adoptions,
+    EXPECT_GE(sol.counters.scaled_convergence_refusals +
+                  sol.counters.diagnostics.stationarity_polish_adoptions,
               1);
 }
 
@@ -2888,7 +2893,8 @@ TEST(ColumnScalingWarmChain, AFiredDecisionIsCarriedWithoutAProbe) {
     ASSERT_TRUE(reread.scaling.columns_active);
     EXPECT_TRUE(SqpWarmAccess::state(carried.sqp_warm_start).column_factors.isApprox(d, 0.0))
         << "the chain keeps d";
-    EXPECT_EQ(reread.counters.evals_values, carried.counters.evals_values + 2)
+    EXPECT_EQ(reread.counters.diagnostics.evals_values,
+              carried.counters.diagnostics.evals_values + 2)
         << "a carried decision costs no probe (a re-read fired one costs two: the rule's read "
            "and its confirmation read)";
     EXPECT_EQ(SolveStatus::kOptimal, carried.status);
@@ -2924,11 +2930,11 @@ TEST(ColumnScalingWarmChain, ADecisionIsNotCarriedAcrossAChangeOfPolicy) {
     // re-read.
     const SqpResult same = warm_solve(auto_opts, cold_auto);
     const SqpResult reread = warm_solve(auto_opts, cold_auto, false);
-    EXPECT_EQ(reread.counters.evals_values, same.counters.evals_values + 2);
+    EXPECT_EQ(reread.counters.diagnostics.evals_values, same.counters.diagnostics.evals_values + 2);
 
     // kAlways' decision into a kAuto solve: a different policy, so the rule runs.
     const SqpResult across = warm_solve(auto_opts, cold_always);
-    EXPECT_EQ(reread.counters.evals_values, across.counters.evals_values);
+    EXPECT_EQ(reread.counters.diagnostics.evals_values, across.counters.diagnostics.evals_values);
 
     // A kAuto decision under a threshold the rule would not fire at: re-read, unscaled.
     SqpOptions high = auto_opts;
@@ -2941,7 +2947,7 @@ TEST(ColumnScalingWarmChain, ADecisionIsNotCarriedAcrossAChangeOfPolicy) {
     SqpOptions wide = auto_opts;
     wide.scaling_factor_max = 4096.0;
     const SqpResult limited = warm_solve(wide, cold_auto);
-    EXPECT_EQ(reread.counters.evals_values, limited.counters.evals_values);
+    EXPECT_EQ(reread.counters.diagnostics.evals_values, limited.counters.diagnostics.evals_values);
 
     // A record with no provenance (a hand-built one) is not taken either.
     hven::detail::SqpWarmState bare = SqpWarmAccess::state(cold_auto.sqp_warm_start);
@@ -2950,7 +2956,7 @@ TEST(ColumnScalingWarmChain, ADecisionIsNotCarriedAcrossAChangeOfPolicy) {
     o.common.start_level = StartLevel::kWarm;
     const SqpResult hand = SqpSolver{o}.solve(hven::detail::problem_ref(model), x0,
                                               SqpWarmAccess::wrap(bare), SolveBudget{});
-    EXPECT_EQ(reread.counters.evals_values, hand.counters.evals_values);
+    EXPECT_EQ(reread.counters.diagnostics.evals_values, hand.counters.diagnostics.evals_values);
 }
 
 TEST(ColumnScalingWarmChain, AnUnscaledDecisionIsNotReReadAtTheWarmPoint) {

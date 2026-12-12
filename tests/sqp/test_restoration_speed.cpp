@@ -358,9 +358,9 @@ TEST(RestorationSlackReset, ShortensThePhaseOnACurvedRow) {
     EXPECT_LT(on.counters.restoration_iters, off.counters.restoration_iters);
     ::testing::Test::RecordProperty(
         "reset", fmt::format("on maj{} ri{} ev{} off maj{} ri{} ev{}", on.counters.major_iters,
-                             on.counters.restoration_iters, on.counters.evals_values,
+                             on.counters.restoration_iters, on.counters.diagnostics.evals_values,
                              off.counters.major_iters, off.counters.restoration_iters,
-                             off.counters.evals_values));
+                             off.counters.diagnostics.evals_values));
 }
 
 // THE F1 COUNTEREXAMPLE FAMILY (review of the first guarded trigger): min slope * x s.t.
@@ -570,7 +570,8 @@ hven::detail::ElasticLadderReport run_ladder(const hven::detail::QpProblem &qp, 
                                              bool early_exit = false) {
     SqpOptions opts;
     opts.advanced.elastic_ladder_early_exit = early_exit;
-    hven::detail::QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever);
+    hven::detail::QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever,
+                                  hven::detail::QpExperimental{});
     SqpCounters counters;
     return hven::detail::run_elastic_ladder(engine, qp, hven::detail::ElasticSeedSource{}, window,
                                             opts, counters);

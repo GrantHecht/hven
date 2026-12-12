@@ -159,7 +159,8 @@ struct IpmResult : SolveResult {
 ///        `dump_options`, generated from the same X-macro table as `solve.end.counters`.
 ///
 /// Lines, in order: the `IpmCounters` fields in declaration order (the same table the trace's
-/// `counters` object is written from), `kkt_analyses_total`, then every field of
+/// `counters` object is written from), `diagnostics.experimental.<name>` for each written
+/// experimental counter, `kkt_analyses_total`, then every field of
 /// `kkt_factor_counters` under that prefix (`kkt_factor_counters.analyze_count`, ...).
 /// `name = value`, `\n`-terminated, no header or footer. An integer prints as such; a double
 /// at its shortest round-trip form; an enum by its `to_string` spelling;

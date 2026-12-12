@@ -188,8 +188,8 @@ TEST(SqpSolverDisprovedEntry, TheVehicleEscapesInfeasibleSuspectOnAConsistentSub
     // THE ESCAPE IS THE SUSPICION, not another class: the routing chain branches
     // on `escape_reason`, and only kInfeasibleSuspect reaches the certified
     // fallback whose rung A can disprove anything.
-    EXPECT_EQ(r.sol.counters.ipqp.ipqp_escapes, 1);
-    EXPECT_EQ(r.sol.counters.ipqp.ipqp_escape_infeasible_suspect, 1);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp.ipqp_escapes, 1);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp.ipqp_escape_infeasible_suspect, 1);
     EXPECT_EQ(r.trace.suspect_escapes, 1);
     EXPECT_EQ(r.trace.other_escapes, 0);
 
@@ -210,12 +210,12 @@ TEST(SqpSolverDisprovedEntry, TheVehicleEscapesInfeasibleSuspectOnAConsistentSub
     // elastic copy CLOSED its slacks, so its answer is the unrelaxed
     // subproblem's. That is what makes the escape a false positive rather than a
     // correct suspicion the ladder then relaxed.
-    EXPECT_EQ(r.sol.counters.ipqp_suspicion_disproved, 1);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp_suspicion_disproved, 1);
     EXPECT_EQ(r.trace.disproved, 1);
     EXPECT_EQ(r.trace.relaxed, 0);
     EXPECT_EQ(r.trace.exhausted, 0);
     EXPECT_EQ(r.trace.rung_b, 0);
-    EXPECT_EQ(r.sol.counters.ipqp_fallback_rung_b, 0);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp_fallback_rung_b, 0);
 
     // AND THE VERDICT IS NOT kInfeasible. A disproval is the one fallback arm
     // that may not synthesize one -- the relaxation shut, so there is nothing to
@@ -240,8 +240,8 @@ TEST(SqpSolverDisprovedEntry, OneDisprovalChargesTheTallyAndAtKEqualsOneRetiresT
     // when the tally reaches K. At K = 1 one charge is the whole threshold, so a
     // non-zero value here says exactly "the disproved entry was charged".
     const CellRun one = run_cell(/*max_iter=*/1, /*retire_after=*/1, /*reseed=*/false);
-    ASSERT_EQ(one.sol.counters.ipqp_suspicion_disproved, 1) << "fixture premise";
-    EXPECT_EQ(one.sol.counters.ipqp.ipqp_tier_retired_after, 1)
+    ASSERT_EQ(one.sol.counters.diagnostics.ipqp_suspicion_disproved, 1) << "fixture premise";
+    EXPECT_EQ(one.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, 1)
         << "Q-S3 (a): THE CHARGE STANDS ON A DISPROVAL. The escape is recorded on "
            "the ladder ABOVE the routing branch (src/sqp/sqp_solver.cpp's "
            "`ipqp_ladder.record`), so the fallback's later success does not "
@@ -252,8 +252,8 @@ TEST(SqpSolverDisprovedEntry, OneDisprovalChargesTheTallyAndAtKEqualsOneRetiresT
     // retiring, which is the other half of the same statement.
     const CellRun three =
         run_cell(/*max_iter=*/1, /*retire_after=*/kShippedRetireAfter, /*reseed=*/false);
-    ASSERT_EQ(three.sol.counters.ipqp_suspicion_disproved, 1) << "fixture premise";
-    EXPECT_EQ(three.sol.counters.ipqp.ipqp_tier_retired_after, 0)
+    ASSERT_EQ(three.sol.counters.diagnostics.ipqp_suspicion_disproved, 1) << "fixture premise";
+    EXPECT_EQ(three.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, 0)
         << "one charge is not three: the tally advanced, retirement did not fire";
 }
 
@@ -268,13 +268,13 @@ TEST(SqpSolverDisprovedEntry, ThreeConsecutiveDisprovalsRetireTheTierAtTheShippe
     const CellRun r = run_cell(/*max_iter=*/kShippedRetireAfter,
                                /*retire_after=*/kShippedRetireAfter, /*reseed=*/false);
     EXPECT_EQ(r.sol.counters.major_iters, kShippedRetireAfter);
-    EXPECT_EQ(r.sol.counters.ipqp.ipqp_escapes, kShippedRetireAfter);
-    EXPECT_EQ(r.sol.counters.ipqp.ipqp_escape_infeasible_suspect, kShippedRetireAfter);
-    EXPECT_EQ(r.sol.counters.ipqp_suspicion_disproved, kShippedRetireAfter);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp.ipqp_escapes, kShippedRetireAfter);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp.ipqp_escape_infeasible_suspect, kShippedRetireAfter);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp_suspicion_disproved, kShippedRetireAfter);
     EXPECT_EQ(r.trace.disproved, kShippedRetireAfter);
     EXPECT_EQ(r.trace.relaxed + r.trace.exhausted + r.trace.rung_b, 0)
         << "every entry disproved -- no other verdict feeds this tally";
-    EXPECT_EQ(r.sol.counters.ipqp.ipqp_tier_retired_after, kShippedRetireAfter);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, kShippedRetireAfter);
     EXPECT_NE(r.sol.status, SolveStatus::kInfeasible);
 
     // AND THE CARRY WAS DROPPED AT EVERY ONE OF THEM: every entry started cold,
@@ -282,7 +282,7 @@ TEST(SqpSolverDisprovedEntry, ThreeConsecutiveDisprovalsRetireTheTierAtTheShippe
     EXPECT_EQ(r.trace.cold, kShippedRetireAfter);
     EXPECT_EQ(r.trace.base, 0);
     EXPECT_EQ(r.trace.full, 0);
-    EXPECT_EQ(r.sol.counters.ipqp.ipqp_restart_repairs, 0);
+    EXPECT_EQ(r.sol.counters.diagnostics.ipqp.ipqp_restart_repairs, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -300,8 +300,8 @@ TEST(SqpSolverDisprovedEntry, TheDefaultIsOffAndOffIsTodaysColdRestart) {
         run_cell(/*max_iter=*/3, /*retire_after=*/kShippedRetireAfter, /*reseed=*/false);
     EXPECT_EQ(off.trace.cold, 3);
     EXPECT_EQ(off.trace.base + off.trace.full, 0);
-    EXPECT_EQ(off.sol.counters.ipqp_suspicion_disproved, 3);
-    EXPECT_EQ(off.sol.counters.ipqp.ipqp_tier_retired_after, 3);
+    EXPECT_EQ(off.sol.counters.diagnostics.ipqp_suspicion_disproved, 3);
+    EXPECT_EQ(off.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, 3);
     // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared mover): kIterationLimit -> kOptimal on
     // the OFF arm. `max_iter = 3` is the fixture's own budget and the point of the cell
     // is the three cold entries and the three disproved suspicions above -- all four of
@@ -323,16 +323,16 @@ TEST(SqpSolverDisprovedEntry, TheReseedMakesTheNextEntryBaseWarmAndTheTierStopsE
     EXPECT_EQ(on.trace.cold, 1);
     EXPECT_EQ(on.trace.base, 1) << "the reseeded entry, through the existing staged-seed slot";
     EXPECT_EQ(on.trace.full, 1) << "and the carry the un-escaped entry 2 left behind";
-    EXPECT_EQ(on.sol.counters.ipqp.ipqp_restart_repairs, 2)
+    EXPECT_EQ(on.sol.counters.diagnostics.ipqp.ipqp_restart_repairs, 2)
         << "both warm entries needed the section 5.2 repair -- the seed carries duals "
            "and a zero primal block by construction";
 
     // AND WHAT IT BUYS ON THIS CELL: the second entry no longer escapes, so the
     // tally never reaches K, the tier is not retired, and the solve converges
     // inside the same three majors the OFF arm spends without converging.
-    EXPECT_EQ(on.sol.counters.ipqp.ipqp_escapes, 1);
-    EXPECT_EQ(on.sol.counters.ipqp_suspicion_disproved, 1);
-    EXPECT_EQ(on.sol.counters.ipqp.ipqp_tier_retired_after, 0);
+    EXPECT_EQ(on.sol.counters.diagnostics.ipqp.ipqp_escapes, 1);
+    EXPECT_EQ(on.sol.counters.diagnostics.ipqp_suspicion_disproved, 1);
+    EXPECT_EQ(on.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, 0);
     EXPECT_EQ(on.sol.status, SolveStatus::kOptimal);
     EXPECT_EQ(on.sol.counters.major_iters, 3);
 
@@ -365,16 +365,17 @@ TEST(SqpSolverDisprovedEntry, TheReseedIsInertWhereNothingIsDisproved) {
             counters[arm] =
                 driver.solve(hven::detail::problem_ref(model), (model).start_point()).counters;
         }
-        EXPECT_EQ(counters[0].ipqp_suspicion_disproved, 0)
+        EXPECT_EQ(counters[0].diagnostics.ipqp_suspicion_disproved, 0)
             << "premise: this cell disproves nothing";
         EXPECT_EQ(counters[0].major_iters, counters[1].major_iters) << "max_iter " << max_iter;
         EXPECT_EQ(counters[0].qp_minor_iters, counters[1].qp_minor_iters)
             << "max_iter " << max_iter;
         EXPECT_EQ(counters[0].factorizations, counters[1].factorizations)
             << "max_iter " << max_iter;
-        EXPECT_EQ(counters[0].ipqp.ipqp_iters, counters[1].ipqp.ipqp_iters)
+        EXPECT_EQ(counters[0].diagnostics.ipqp.ipqp_iters, counters[1].diagnostics.ipqp.ipqp_iters)
             << "max_iter " << max_iter;
-        EXPECT_EQ(counters[0].ipqp.ipqp_escapes, counters[1].ipqp.ipqp_escapes)
+        EXPECT_EQ(counters[0].diagnostics.ipqp.ipqp_escapes,
+                  counters[1].diagnostics.ipqp.ipqp_escapes)
             << "max_iter " << max_iter;
     }
 }
@@ -397,20 +398,23 @@ void measure_state(bool reseed) {
         stdout);
     for (const Index max_iter : {1, 2, 3, 6}) {
         const CellRun r = run_cell(max_iter, /*retire_after=*/kShippedRetireAfter, reseed);
-        ASSERT_GE(r.sol.counters.ipqp_suspicion_disproved, 1)
+        ASSERT_GE(r.sol.counters.diagnostics.ipqp_suspicion_disproved, 1)
             << "the cell must disprove at all, or the row below is about nothing";
         std::fputs(
-            fmt::format(
-                "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.12g}\n",
-                reseed ? "on" : "off", max_iter, 3, to_string(r.sol.status),
-                r.sol.counters.major_iters, r.sol.counters.ipqp.ipqp_escapes,
-                r.sol.counters.ipqp.ipqp_escape_infeasible_suspect,
-                r.sol.counters.ipqp_suspicion_disproved, r.trace.relaxed,
-                r.sol.counters.ipqp_fallback_rung_b, r.sol.counters.ipqp.ipqp_tier_retired_after,
-                r.trace.cold, r.trace.base, r.trace.full, r.sol.counters.ipqp.ipqp_restart_repairs,
-                r.sol.counters.qp_minor_iters, r.sol.counters.factorizations,
-                r.sol.counters.ipqp.ipqp_iters, r.sol.counters.ipqp.ipqp_factorizations,
-                r.sol.counters.elastic_activations, r.sol.counters.elastic_escalations, r.sol.f)
+            fmt::format("{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.12g}\n",
+                        reseed ? "on" : "off", max_iter, 3, to_string(r.sol.status),
+                        r.sol.counters.major_iters, r.sol.counters.diagnostics.ipqp.ipqp_escapes,
+                        r.sol.counters.diagnostics.ipqp.ipqp_escape_infeasible_suspect,
+                        r.sol.counters.diagnostics.ipqp_suspicion_disproved, r.trace.relaxed,
+                        r.sol.counters.diagnostics.ipqp_fallback_rung_b,
+                        r.sol.counters.diagnostics.ipqp.ipqp_tier_retired_after, r.trace.cold,
+                        r.trace.base, r.trace.full,
+                        r.sol.counters.diagnostics.ipqp.ipqp_restart_repairs,
+                        r.sol.counters.qp_minor_iters, r.sol.counters.factorizations,
+                        r.sol.counters.diagnostics.ipqp.ipqp_iters,
+                        r.sol.counters.diagnostics.ipqp.ipqp_factorizations,
+                        r.sol.counters.elastic_activations,
+                        r.sol.counters.diagnostics.elastic_escalations, r.sol.f)
                 .c_str(),
             stdout);
         std::fflush(stdout);

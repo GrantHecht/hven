@@ -218,7 +218,7 @@ struct SqpMajorRow {
     bool elastic_rho0_ceiling_hit = false;
     /// The elastic ladder's outcome beside the main QP's status. Present iff the major ran a
     /// ladder; on an exhausted ladder `qp_status` stays the main QP's.
-    std::optional<ElasticLadderRow> ladder;
+    std::optional<SqpElasticLadderRow> ladder;
     /// True iff THIS row's restoration request started the phase at a CANDIDATE point rather
     /// than at the iterate -- the candidate's MEASURED violation was lower (sqp_solver.h's
     /// RESTORATION PHASE note). False on every other row, INCLUDING a degraded-to-x seed.

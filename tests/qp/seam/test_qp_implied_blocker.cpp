@@ -54,16 +54,16 @@ QpSolution solve_fixture(const char *file, QpWorkingSetAlgebra alg, QpDump &d) {
                 static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations),
                 hven::test_support::qp_dump_objective(d, s.x),
-                static_cast<long>(s.counters.dep_implied_passovers),
-                static_cast<long>(s.counters.dep_blocker_terminations));
+                static_cast<long>(s.counters.diagnostics.dep_implied_passovers),
+                static_cast<long>(s.counters.diagnostics.dep_blocker_terminations));
     return s;
 }
 
 void expect_optimal_at(const QpDump &d, const QpSolution &s, double f_oracle) {
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
-    EXPECT_GE(s.counters.dep_implied_passovers, 1);
+    EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
+    EXPECT_GE(s.counters.diagnostics.dep_implied_passovers, 1);
 #else
     // The implied-blocker pass-over (a rule-fired counter) and the absence of a blocker
     // termination are the reference build's route; these fixtures ended kNumericalError in the

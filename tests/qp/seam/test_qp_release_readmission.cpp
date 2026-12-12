@@ -73,16 +73,16 @@ TEST(QpReleaseReadmission, F7PathCorruptedQp1SolvesAtItsOwnRegularization) {
                     alg == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize",
                     static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
                     static_cast<long>(s.counters.factorizations),
-                    static_cast<long>(s.counters.border_refine_steps),
-                    static_cast<long>(s.counters.eqp_refine_steps),
-                    static_cast<long>(s.counters.dual_regularization_decreases), f);
+                    static_cast<long>(s.counters.diagnostics.border_refine_steps),
+                    static_cast<long>(s.counters.diagnostics.eqp_refine_steps),
+                    static_cast<long>(s.counters.diagnostics.dual_regularization_decreases), f);
 #if HVEN_TEST_ROUTE_REFERENCE
         ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_LE(std::abs(f - kPf1Optimum), 1e-12 * std::abs(kPf1Optimum)) << f;
         // No rung: dual_mu on every pass record is the dump's own.
-        EXPECT_EQ(s.counters.dual_regularization_decreases, 0);
-        EXPECT_EQ(s.counters.converged_refinement_arms, 1);
-        EXPECT_EQ(s.counters.certificate_gate_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.dual_regularization_decreases, 0);
+        EXPECT_EQ(s.counters.diagnostics.converged_refinement_arms, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
 #else
         // The status, the 1e-12 objective and the rung / gate counters are the reference
         // build's route (this fixture ran to its 20000-minor cap in the cell). Portable: a
@@ -122,18 +122,22 @@ TEST(QpReleaseReadmission, TheConvergedRefinementIsPerSolve) {
     o7.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
     ASSERT_EQ(o7.max_iterations, qp7.opts.max_iterations);
     // One engine runs both; its options are PF1's, so qp7 runs under them on both sides.
-    const QpEngine shared(o, pf1.threads, hven::linear::DensePolicy::kNever);
+    const QpEngine shared(o, pf1.threads, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
     const QpSolution first = shared.solve(pf1.qp, pf1.seed, pf1.overrides);
-    ASSERT_EQ(first.counters.converged_refinement_arms, 1);
+    ASSERT_EQ(first.counters.diagnostics.converged_refinement_arms, 1);
     const QpSolution second = qp7.has_seed ? shared.solve(qp7.qp, qp7.seed, qp7.overrides)
                                            : shared.solve(qp7.qp, qp7.overrides);
-    const QpEngine fresh(o, pf1.threads, hven::linear::DensePolicy::kNever);
+    const QpEngine fresh(o, pf1.threads, hven::linear::DensePolicy::kNever,
+                         hven::detail::QpExperimental{});
     const QpSolution alone = qp7.has_seed ? fresh.solve(qp7.qp, qp7.seed, qp7.overrides)
                                           : fresh.solve(qp7.qp, qp7.overrides);
-    EXPECT_EQ(second.counters.converged_refinement_arms, alone.counters.converged_refinement_arms);
+    EXPECT_EQ(second.counters.diagnostics.converged_refinement_arms,
+              alone.counters.diagnostics.converged_refinement_arms);
     EXPECT_EQ(static_cast<int>(second.status), static_cast<int>(alone.status));
     EXPECT_EQ(second.counters.minor_iters, alone.counters.minor_iters);
-    EXPECT_EQ(second.counters.eqp_refine_steps, alone.counters.eqp_refine_steps);
+    EXPECT_EQ(second.counters.diagnostics.eqp_refine_steps,
+              alone.counters.diagnostics.eqp_refine_steps);
     EXPECT_EQ(second.x, alone.x);
     EXPECT_EQ(second.lambda_e, alone.lambda_e);
 }
@@ -147,7 +151,7 @@ TEST(QpReleaseReadmission, TheOptionOffWalkKeepsItsRegularization) {
     const QpSolution s = hven::test_support::solve_qp_dump(d, o);
     std::printf("[ pf1 ] option-off status=%d minors=%ld dual_regularization_decreases=%ld\n",
                 static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
-                static_cast<long>(s.counters.dual_regularization_decreases));
-    EXPECT_EQ(s.counters.dual_regularization_decreases, 0);
-    EXPECT_EQ(s.counters.converged_refinement_arms, 0);
+                static_cast<long>(s.counters.diagnostics.dual_regularization_decreases));
+    EXPECT_EQ(s.counters.diagnostics.dual_regularization_decreases, 0);
+    EXPECT_EQ(s.counters.diagnostics.converged_refinement_arms, 0);
 }

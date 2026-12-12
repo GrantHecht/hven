@@ -74,6 +74,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/solver/common_options_validate.h>
+#include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
 #include <hven/detail/sqp/sqp_options_fields.h>
 #include <hven/qp/qp_types.h>
@@ -98,6 +99,8 @@ template <typename E> void enum_in_range(E v, E last, const char *name) {
 void validate(const SqpOptions &opts) {
     // This engine's floors: no iterations and the backend's own thread default are legal.
     detail::validate_common_options(opts.common, {.max_iterations = 0, .threads = 0});
+    // Every stored experimental entry re-checked (live, type, range) and scoped to this engine.
+    detail::validate_experimental(opts.experimental, detail::OptionEngine::kSqp, "SqpSolver");
     if (opts.qp.max_iterations && *opts.qp.max_iterations < 1) {
         throw std::invalid_argument(fmt::format(
             "SqpSolver: qp.max_iterations ({}) must be empty or >= 1", *opts.qp.max_iterations));
@@ -241,10 +244,11 @@ void validate(const SqpOptions &opts) {
             opts.caller_step_limit));
     }
     enum_in_range(opts.advanced.qp_dump_policy, QpDumpPolicy::kAll, "advanced.qp_dump_policy");
-    if (opts.advanced.qp_dump_policy != QpDumpPolicy::kOff && opts.advanced.qp_dump_dir.empty()) {
-        throw std::invalid_argument(
-            "SqpSolver: advanced.qp_dump_policy is on but advanced.qp_dump_dir is empty; name the "
-            "directory the dump files are written to");
+    if (opts.advanced.qp_dump_policy != QpDumpPolicy::kOff &&
+        opts.advanced.qp_dump_directory.empty()) {
+        throw std::invalid_argument("SqpSolver: advanced.qp_dump_policy is on but "
+                                    "advanced.qp_dump_directory is empty; name the "
+                                    "directory the dump files are written to");
     }
     // `row_scaling_power_of_two` is a BOOL with no refusable value.
     // THE COLUMN LAYER (M7 W2 SCL), validated unconditionally for the same reason.
@@ -403,23 +407,24 @@ void validate(const SqpOptions &opts) {
             fmt::format("SqpSolver: advanced.ssn_uncertain_tol ({}) must be in [0, 1)",
                         opts.advanced.ssn_uncertain_tol));
     }
-    if (!(opts.advanced.ssn_lm_sigma_c > 0.0) || std::isinf(opts.advanced.ssn_lm_sigma_c)) {
-        throw std::invalid_argument(
-            fmt::format("SqpSolver: advanced.ssn_lm_sigma_c ({}) must be finite and > 0",
-                        opts.advanced.ssn_lm_sigma_c));
+    if (!(opts.advanced.ssn_levenberg_marquardt_scale > 0.0) ||
+        std::isinf(opts.advanced.ssn_levenberg_marquardt_scale)) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver: advanced.ssn_levenberg_marquardt_scale ({}) must be finite and > 0",
+            opts.advanced.ssn_levenberg_marquardt_scale));
     }
-    if (!(opts.advanced.ssn_lm_sigma_exponent >= 1.0) ||
-        !(opts.advanced.ssn_lm_sigma_exponent <= 2.0)) {
-        throw std::invalid_argument(
-            fmt::format("SqpSolver: advanced.ssn_lm_sigma_exponent ({}) must be in [1, 2]",
-                        opts.advanced.ssn_lm_sigma_exponent));
+    if (!(opts.advanced.ssn_levenberg_marquardt_exponent >= 1.0) ||
+        !(opts.advanced.ssn_levenberg_marquardt_exponent <= 2.0)) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver: advanced.ssn_levenberg_marquardt_exponent ({}) must be in [1, 2]",
+            opts.advanced.ssn_levenberg_marquardt_exponent));
     }
     // `restoration_elastic_seed` is a BOOL with no refusable value.
-    if (!(opts.advanced.elastic_rho0_headroom_rungs >= 1) ||
-        !(opts.advanced.elastic_rho0_headroom_rungs <= 6)) {
-        throw std::invalid_argument(
-            fmt::format("SqpSolver: advanced.elastic_rho0_headroom_rungs ({}) must be in [1, 6]",
-                        opts.advanced.elastic_rho0_headroom_rungs));
+    if (!(opts.advanced.elastic_rho_initial_headroom_rungs >= 1) ||
+        !(opts.advanced.elastic_rho_initial_headroom_rungs <= 6)) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver: advanced.elastic_rho_initial_headroom_rungs ({}) must be in [1, 6]",
+            opts.advanced.elastic_rho_initial_headroom_rungs));
     }
     if (!(opts.advanced.adaptive_dual_regularization_max >= 1e-12) ||
         !(opts.advanced.adaptive_dual_regularization_max <= 1.0)) {
@@ -432,13 +437,8 @@ void validate(const SqpOptions &opts) {
     // THE DENSE ARM: kNever, kAlways and kAuto (M8 DN-3: the dense arm for each analyzed
     // pattern whose order is at most the library's threshold,
     // detail::kSqpDenseSelectionThreshold). The threshold is not a caller's option yet.
-    enum_in_range(opts.linear.dense_factorization, hven::linear::DensePolicy::kAuto,
-                  "linear.dense_factorization");
-    if (opts.linear.max_dense_dimension) {
-        throw std::invalid_argument(
-            "SqpSolver: linear.max_dense_dimension is reserved: DensePolicy::kAuto uses the "
-            "library's threshold; leave it empty");
-    }
+    enum_in_range(opts.linear.dense_policy, hven::linear::DensePolicy::kAuto,
+                  "linear.dense_policy");
 }
 
 // The SQP engine's named presets. "default" is the only one until M8's labeled
@@ -505,7 +505,11 @@ void emit(std::ostream &os, const std::string &line) {
 
 void dump_options(const SqpOptions &o, std::ostream &os) {
     detail::for_each_option(o, [&os](const detail::OptionMeta &m, const auto &value) {
-        emit(os, m.name() + " = " + detail::render_option_value(value) + "\n");
+        // The experimental row prints one line per explicitly set key, after every stable line.
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, ExperimentalOptions>)
+            emit(os, detail::experimental_dump_lines(value));
+        else
+            emit(os, m.name() + " = " + detail::render_option_value(value) + "\n");
     });
 }
 
@@ -514,11 +518,29 @@ const std::vector<OptionInfo> &sqp_option_info() {
         const SqpOptions defaults;
         std::vector<OptionInfo> out;
         detail::for_each_option(defaults, [&out](const detail::OptionMeta &m, const auto &value) {
-            out.push_back(detail::describe_option(m, value));
+            // The experimental row is not a field row: its keys follow, one row each.
+            if constexpr (!std::is_same_v<std::remove_cvref_t<decltype(value)>,
+                                          ExperimentalOptions>)
+                out.push_back(detail::describe_option(m, value));
         });
+        for (OptionInfo &row : detail::experimental_option_info(detail::OptionEngine::kSqp))
+            out.push_back(std::move(row));
         return out;
     }();
     return rows;
+}
+
+const std::string &detail::sqp_experimental_member_doc() {
+    static const std::string doc = [] {
+        const SqpOptions defaults;
+        std::string out;
+        detail::for_each_option(defaults, [&out](const detail::OptionMeta &m, const auto &value) {
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, ExperimentalOptions>)
+                out = std::string(m.doc);
+        });
+        return out;
+    }();
+    return doc;
 }
 
 } // namespace hven

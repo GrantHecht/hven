@@ -41,8 +41,8 @@ QpSolution solve_at(const QpDump &d, QpWorkingSetAlgebra alg, double feas) {
                 alg == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize", feas,
                 static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations),
-                static_cast<long>(s.counters.eqp_refine_steps),
-                static_cast<long>(s.counters.border_refine_steps),
+                static_cast<long>(s.counters.diagnostics.eqp_refine_steps),
+                static_cast<long>(s.counters.diagnostics.border_refine_steps),
                 hven::test_support::qp_dump_objective(d, s.x));
     return s;
 }
@@ -70,7 +70,8 @@ void check_algebra(QpWorkingSetAlgebra alg) {
         EXPECT_EQ(s.counters.minor_iters, 8);
         EXPECT_EQ(s.counters.factorizations, alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 8);
         if (alg == QpWorkingSetAlgebra::kRefactorize) {
-            EXPECT_GE(s.counters.eqp_refine_steps, 1) << "the eliminated path's accuracy stop";
+            EXPECT_GE(s.counters.diagnostics.eqp_refine_steps, 1)
+                << "the eliminated path's accuracy stop";
         }
 #else
         hven::test_support::record_off_reference_route(

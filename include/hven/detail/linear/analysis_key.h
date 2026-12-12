@@ -3,7 +3,7 @@
 
 #pragma once
 
-// The key AnalysisTally (hven/linear/symmetric_factor.h) remembers an analysis
+// The key AnalysisTally (hven/detail/linear/analysis_tally.h) remembers an analysis
 // by: the pattern hash, the order and stored-entry count, and every Options
 // field that reaches the symbolic phase. Both platform adapters compute it the
 // same way, after a completed platform analysis.

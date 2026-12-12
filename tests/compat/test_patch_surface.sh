@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# PatchSurface.SyntheticRanges: the self-test of scripts/check_patch_surface.sh. One throw-away
+# repository per rule, each with one synthetic commit on top of a minimal base; the script must
+# pass the ranges a patch may contain and fail the ones it may not.
+# Usage: test_patch_surface.sh <path to check_patch_surface.sh>
+set -uo pipefail
+SCRIPT=$1
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+failures=0
+
+base_repo() {
+    local r=$1
+    mkdir -p "$r" && cd "$r" || exit 2
+    git init -q . && git config user.email t@t && git config user.name t
+    mkdir -p include/hven/solver include/hven/experimental include/hven/detail/core src docs \
+        tests/solver/fixtures/options_dump tests/solver/fixtures/experimental_dump tests/compat/manifest
+    printf '#pragma once\n/// The stable struct.\nstruct S {\n    int a = 1; // a\n};\n' > include/hven/solver/s.h
+    printf '#define HVEN_EXPERIMENTAL_OPTION_KEYS(X)\n' > include/hven/experimental/option_list.h
+    printf 'inline int d() { return 1; }\n' > include/hven/detail/core/d.h
+    printf 'int f() { return 1; }\n' > src/f.cpp
+    printf '# Options reference\n' > docs/options-reference.md
+    printf 'a = 1\n' > tests/solver/fixtures/options_dump/sqp_default.txt
+    printf '# README\n' > tests/solver/fixtures/experimental_dump/README.md
+    printf 'static_assert(sizeof(S) == 4);\n' > tests/solver/test_options_dump.cpp
+    printf 'layout sizeof hven::S 4\n' > tests/compat/manifest/v0.2.0.txt
+    git add -A && git commit -qm base
+}
+
+# case <name> <expect: pass|fail> <shell edit run in the repository>
+case_() {
+    local name=$1 expect=$2 edit=$3 r="$WORK/$1"
+    (base_repo "$r") > /dev/null || { echo "SETUP FAILED $name"; failures=$((failures + 1)); return; }
+    (cd "$r" && eval "$edit" && git add -A && git commit -qm "$name") ||
+        { echo "EDIT FAILED $name"; failures=$((failures + 1)); return; }
+    HVEN_PATCH_SURFACE_REPO="$r" "$SCRIPT" HEAD~1 HEAD > "$WORK/$name.out" 2>&1
+    local rc=$?
+    local got=fail
+    [ $rc -eq 0 ] && got=pass
+    if [ $rc -eq 2 ] || [ "$got" != "$expect" ]; then
+        echo "FAIL $name: expected $expect, script exited $rc"
+        sed 's/^/    /' "$WORK/$name.out"
+        failures=$((failures + 1))
+    else
+        echo "ok   $name ($expect)"
+    fi
+}
+
+# What a patch may contain.
+case_ experimental-key-appended pass \
+    "printf '#define HVEN_EXPERIMENTAL_OPTION_KEYS(X) X(K, 7, \"qp.k\", bool)\n' > include/hven/experimental/option_list.h"
+case_ detail-change pass "printf 'inline int d() { return 2; }\n' > include/hven/detail/core/d.h"
+case_ src-change pass "printf 'int f() { return 2; }\n' > src/f.cpp"
+case_ comment-only-stable-header pass \
+    "printf '#pragma once\n/// The stable struct, better explained.\nstruct S {\n    int a = 1; /* the a */\n};\n' > include/hven/solver/s.h"
+case_ regenerated-reference pass "printf '# Options reference\nmore\n' > docs/options-reference.md"
+case_ experimental-dump-fixture pass \
+    "printf 'experimental.qp.k = true\n' > tests/solver/fixtures/experimental_dump/sqp_experimental_perturbed.txt"
+# What it may not.
+case_ stable-header-token-change fail \
+    "printf '#pragma once\n/// The stable struct.\nstruct S {\n    int a = 2; // a\n};\n' > include/hven/solver/s.h"
+case_ stable-header-added fail "printf 'struct T {};\n' > include/hven/solver/t.h"
+case_ options-dump-fixture-change fail "printf 'a = 2\n' > tests/solver/fixtures/options_dump/sqp_default.txt"
+case_ sizeof-pin-change fail "printf 'static_assert(sizeof(S) == 8);\n' > tests/solver/test_options_dump.cpp"
+case_ manifest-change fail "printf 'layout sizeof hven::S 8\n' > tests/compat/manifest/v0.2.0.txt"
+
+case_ options-dump-fixture-moved-away fail \
+    "git mv tests/solver/fixtures/options_dump/sqp_default.txt docs/sqp_default.txt"
+
+# Usage, a missing commit and a stable header the comment stripper cannot lex fail closed (exit 2).
+r="$WORK/usage"
+(base_repo "$r") > /dev/null
+HVEN_PATCH_SURFACE_REPO="$r" "$SCRIPT" HEAD > /dev/null 2>&1
+[ $? -eq 2 ] && echo "ok   usage (exit 2)" || { echo "FAIL usage"; failures=$((failures + 1)); }
+HVEN_PATCH_SURFACE_REPO="$r" "$SCRIPT" HEAD no-such-ref > /dev/null 2>&1
+[ $? -eq 2 ] && echo "ok   unknown ref (exit 2)" || { echo "FAIL unknown ref"; failures=$((failures + 1)); }
+
+r="$WORK/unlexable"
+(base_repo "$r") > /dev/null
+(cd "$r" && printf 'struct S { /* never closed\n' > include/hven/solver/s.h && git commit -qam unlexable)
+HVEN_PATCH_SURFACE_REPO="$r" "$SCRIPT" HEAD~1 HEAD > "$WORK/unlexable.out" 2>&1
+[ $? -eq 2 ] && grep -q 'unterminated' "$WORK/unlexable.out" && echo "ok   unlexable stable header (exit 2)" ||
+    { echo "FAIL unlexable stable header"; sed 's/^/    /' "$WORK/unlexable.out"; failures=$((failures + 1)); }
+
+if [ $failures -ne 0 ]; then
+    echo "PatchSurface.SyntheticRanges: $failures failure(s)"
+    exit 1
+fi
+echo "PatchSurface.SyntheticRanges: all cases as expected"

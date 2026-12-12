@@ -151,7 +151,7 @@ ContinuationResult detail::run_continuation(ParametricNlpModel &model, const Vec
         // budget chain that ran past kBudgetContinuationsMax (which leaves the
         // loop above with a non-kOptimal status and falls through to exactly
         // this return).
-        if (sol.counters.probe_budget_stops > 0) {
+        if (sol.counters.diagnostics.probe_budget_stops > 0) {
             ++out.proposals_abandoned;
         } else {
             ++out.proposals_full_cost;
@@ -352,7 +352,7 @@ ContinuationResult detail::run_continuation(ParametricNlpModel &model, const Vec
         // paid in full -- and the arming of the failure-history term. Both
         // read the solve that just came back: probe_budget_stops is set by,
         // and only by, the driver's own budget exit (sqp_solver.h).
-        if (sol.counters.probe_budget_stops > 0) {
+        if (sol.counters.diagnostics.probe_budget_stops > 0) {
             ++out.proposals_abandoned;
         } else {
             ++out.proposals_full_cost;

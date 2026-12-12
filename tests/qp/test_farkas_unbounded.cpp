@@ -53,7 +53,7 @@ QpProblem feasible_qp() {
 
 bool verifies(const QpProblem &qp, const Vec &y_i) {
     const QpOptions opts;
-    const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever);
+    const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
     return QpEngineTestAccess::farkas_certifies(eng, qp, Vec::Zero(qp.n()), opts, Vec::Zero(0),
                                                 y_i);
 }
@@ -122,13 +122,14 @@ TEST(FarkasUnbounded, TheFeasibleQpIsNeverDeclaredInfeasible) {
     for (const bool cr : {false, true}) {
         QpOptions opts;
         opts.converged_refinement = cr;
-        const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever);
+        const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever,
+                           hven::detail::QpExperimental{});
         const QpSolution s = eng.solve(qp);
         EXPECT_NE(s.status, QpStatus::kInfeasible)
             << "converged_refinement=" << cr
-            << " dead_end_cert=" << s.counters.dead_end_farkas_certificates
-            << " terminal_cert=" << s.counters.terminal_farkas_certificates
-            << " rounding_refusals=" << s.counters.farkas_rounding_refusals;
+            << " dead_end_cert=" << s.counters.diagnostics.dead_end_farkas_certificates
+            << " terminal_certificate=" << s.counters.diagnostics.terminal_farkas_certificates
+            << " rounding_refusals=" << s.counters.diagnostics.farkas_rounding_refusals;
     }
 }
 
@@ -233,7 +234,7 @@ QpProblem one_column_qp(bool equality, double a, double b, double lo, double up)
 
 bool verifies_e(const QpProblem &qp, const Vec &y_e) {
     const QpOptions opts;
-    const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever);
+    const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
     return QpEngineTestAccess::farkas_certifies(eng, qp, Vec::Zero(qp.n()), opts, y_e,
                                                 Vec::Zero(qp.mi()));
 }
@@ -253,11 +254,12 @@ TEST(FarkasUnbounded, AnUnderflowedCoefficientOnAFreeColumnIsNotACertificate) {
 
 TEST(FarkasUnbounded, AnUnderflowedCoefficientIsNotDeclaredInfeasibleEndToEnd) {
     const QpProblem qp = one_column_qp(true, 0x1p-600, -0x1p420, -kInfty, kInfty);
-    const QpEngine eng(QpOptions{}, 0, hven::linear::DensePolicy::kNever);
+    const QpEngine eng(QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                       hven::detail::QpExperimental{});
     const QpSolution s = eng.solve(qp);
     EXPECT_NE(s.status, QpStatus::kInfeasible)
-        << "dead_end_cert=" << s.counters.dead_end_farkas_certificates
-        << " terminal_cert=" << s.counters.terminal_farkas_certificates;
+        << "dead_end_cert=" << s.counters.diagnostics.dead_end_farkas_certificates
+        << " terminal_certificate=" << s.counters.diagnostics.terminal_farkas_certificates;
 }
 
 // Refusal (a product below 2^-960) on a column with ONE unbounded side rejects, on an inequality

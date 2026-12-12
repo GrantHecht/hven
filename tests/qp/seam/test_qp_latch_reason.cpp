@@ -163,8 +163,8 @@ TEST(QpLatchReason, TakeLatchPastTheCapRecordsTheCapReason) {
     EXPECT_TRUE(b.latched);
     EXPECT_EQ(b.latch_reason, LatchReason::kCap);
     EXPECT_TRUE(b.latch_rebuilt);
-    EXPECT_EQ(c.border_latches_cap, 1);
-    EXPECT_EQ(c.border_latches_conditioning, 0);
+    EXPECT_EQ(c.diagnostics.border_latches_cap, 1);
+    EXPECT_EQ(c.diagnostics.border_latches_conditioning, 0);
 }
 
 // At the cap exactly the reason is conditioning: the cap test is `pinned > schur_cap`.
@@ -179,8 +179,8 @@ TEST(QpLatchReason, TakeLatchUnderTheCapRecordsTheMembersAndTheCulprits) {
     detail::take_latch(ws, b, c, opts, /*rebuilt=*/true);
     EXPECT_TRUE(b.latched);
     EXPECT_EQ(b.latch_reason, LatchReason::kConditioning);
-    EXPECT_EQ(c.border_latches_conditioning, 1);
-    EXPECT_EQ(c.border_latches_cap, 0);
+    EXPECT_EQ(c.diagnostics.border_latches_conditioning, 1);
+    EXPECT_EQ(c.diagnostics.border_latches_cap, 0);
     EXPECT_EQ(b.latch_pins, (std::vector<Index>{0, 1, 3}));
     EXPECT_EQ(b.latch_rows, (std::vector<Index>{1}));
     EXPECT_EQ(b.latch_culprits, (std::vector<Index>{0, 1}));
@@ -204,12 +204,12 @@ TEST(QpLatchReason, TakeLatchOnAnUpdatedStackRecordsOnlyTheReason) {
     EXPECT_EQ(b.latch_reason, LatchReason::kConditioning);
     EXPECT_FALSE(b.latch_rebuilt);
     EXPECT_EQ(b.latch_changed_entries, 0);
-    EXPECT_EQ(c.border_latches_conditioning, 1);
+    EXPECT_EQ(c.diagnostics.border_latches_conditioning, 1);
     EXPECT_TRUE(b.latch_pins.empty());
     EXPECT_TRUE(b.latch_culprits.empty());
     QpCounters c2;
     EXPECT_FALSE(detail::latch_still_holds(ws, b, c2, opts.max_schur_border_dimension));
-    EXPECT_EQ(c2.border_latch_holds, 0);
+    EXPECT_EQ(c2.diagnostics.border_latch_holds, 0);
 }
 
 // A C within kLatchMildCondFactor of the limit, not nearly singular, is MILD, definite or not.
@@ -260,7 +260,7 @@ TEST(QpLatchReason, PinsPastTheCapHoldEitherReasonAndCountNothing) {
         const WorkingSet ws = ws_with(kN, kMi, {2, 3, 4, 5, 6, 7, 0}); // 7 > kCap, culprit 1 gone
         QpCounters c;
         EXPECT_TRUE(detail::latch_still_holds(ws, b, c, kCap));
-        EXPECT_EQ(c.border_latch_holds, 0);
+        EXPECT_EQ(c.diagnostics.border_latch_holds, 0);
         EXPECT_EQ(b.latch_changed_entries, 0);
     }
 }
@@ -272,7 +272,7 @@ TEST(QpLatchReason, ACapLatchReleasesUnderTheCap) {
     const WorkingSet ws = ws_with(kN, kMi, {0, 1, 2, 3}, {1}); // the very latch-time set
     QpCounters c;
     EXPECT_FALSE(detail::latch_still_holds(ws, b, c, kCap));
-    EXPECT_EQ(c.border_latch_holds, 0);
+    EXPECT_EQ(c.diagnostics.border_latch_holds, 0);
 }
 
 // A conditioning latch read off a stack the walk had only updated is verified on a rebuilt one:
@@ -287,7 +287,7 @@ TEST(QpLatchReason, ALatchOnAnUpdatedStackIsVerifiedOnARebuiltOne) {
     EXPECT_FALSE(detail::latch_still_holds(same, b, c, kCap));
     const WorkingSet past = ws_with(kN, kMi, {0, 1, 2, 3, 4, 5, 6}, {1});
     EXPECT_TRUE(detail::latch_still_holds(past, b, c, kCap));
-    EXPECT_EQ(c.border_latch_holds, 0);
+    EXPECT_EQ(c.diagnostics.border_latch_holds, 0);
 }
 
 TEST(QpLatchReason, AConditioningLatchReleasesWhenTheRowsMove) {
@@ -324,7 +324,7 @@ TEST(QpLatchReason, ASevereLatchHoldsThroughNonCulpritChanges) {
         hand_conditioning_latch(b, false);
         QpCounters c;
         EXPECT_TRUE(detail::latch_still_holds(*ws, b, c, kCap));
-        EXPECT_EQ(c.border_latch_holds, 1);
+        EXPECT_EQ(c.diagnostics.border_latch_holds, 1);
         EXPECT_EQ(b.latch_changed_entries, 1);
     }
 }
@@ -339,7 +339,7 @@ TEST(QpLatchReason, AMildLatchReleasesOnAnyChange) {
         hand_conditioning_latch(b, true);
         QpCounters c;
         EXPECT_FALSE(detail::latch_still_holds(*ws, b, c, kCap));
-        EXPECT_EQ(c.border_latch_holds, 0);
+        EXPECT_EQ(c.diagnostics.border_latch_holds, 0);
     }
 }
 
@@ -353,7 +353,7 @@ TEST(QpLatchReason, TheLatchTimeSetHoldsWithoutSpendingTheBound) {
         ASSERT_TRUE(detail::latch_still_holds(ws, b, c, kCap)) << k;
     }
     EXPECT_EQ(b.latch_changed_entries, 0);
-    EXPECT_EQ(c.border_latch_holds, 3 * detail::kLatchChangedEntries);
+    EXPECT_EQ(c.diagnostics.border_latch_holds, 3 * detail::kLatchChangedEntries);
 }
 
 // On any other set the latch holds kLatchChangedEntries - 1 entries and releases on the next.
@@ -369,7 +369,7 @@ TEST(QpLatchReason, TheChangedEntryBoundReleases) {
     }
     EXPECT_EQ(b.latch_changed_entries, detail::kLatchChangedEntries - 1);
     EXPECT_FALSE(detail::latch_still_holds(other, b, c, kCap));
-    EXPECT_EQ(c.border_latch_holds, 2 * (detail::kLatchChangedEntries - 1));
+    EXPECT_EQ(c.diagnostics.border_latch_holds, 2 * (detail::kLatchChangedEntries - 1));
 }
 
 // ---- the walk ---------------------------------------------------------------------------------
@@ -413,28 +413,33 @@ TEST(QpLatchReason, TheWalkHoldsASevereConditioningLatchThroughArrivals) {
 
     QpOptions ref_opts = opts;
     ref_opts.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
-    const QpSolution ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution ref =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(ref.status, QpStatus::kOptimal);
 
     QpOptions bor_opts = opts;
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpSolution bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution bor =
+        QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(bor.status, QpStatus::kOptimal);
     EXPECT_LT((bor.x - ref.x).lpNorm<Eigen::Infinity>(), 1e-8);
     EXPECT_EQ(bor.bound_state, ref.bound_state);
 
     const QpCounters &c = bor.counters;
     std::printf("[ rla ] latches cap=%ld cond=%ld releases=%ld holds=%ld facts=%ld minors=%ld\n",
-                static_cast<long>(c.border_latches_cap),
-                static_cast<long>(c.border_latches_conditioning),
-                static_cast<long>(c.border_latch_releases), static_cast<long>(c.border_latch_holds),
+                static_cast<long>(c.diagnostics.border_latches_cap),
+                static_cast<long>(c.diagnostics.border_latches_conditioning),
+                static_cast<long>(c.diagnostics.border_latch_releases),
+                static_cast<long>(c.diagnostics.border_latch_holds),
                 static_cast<long>(c.factorizations), static_cast<long>(c.minor_iters));
-    EXPECT_EQ(c.border_latches_cap, 0);
+    EXPECT_EQ(c.diagnostics.border_latches_cap, 0);
     // The pair latches on the stack the walk had updated; the next entry verifies it on a rebuilt
     // one, which latches again; that latch holds while x3..x6 arrive.
-    EXPECT_EQ(c.border_latch_releases, 1);
-    EXPECT_EQ(c.border_latches_conditioning, 2);
-    EXPECT_GE(c.border_latch_holds, 3);
+    EXPECT_EQ(c.diagnostics.border_latch_releases, 1);
+    EXPECT_EQ(c.diagnostics.border_latches_conditioning, 2);
+    EXPECT_GE(c.diagnostics.border_latch_holds, 3);
 }
 
 // The same walk with a cap below the pin count: the latch is a cap latch, never re-tested on its
@@ -444,11 +449,13 @@ TEST(QpLatchReason, TheWalkRecordsACapLatchAsBefore) {
     QpOptions opts;
     opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
     opts.max_schur_border_dimension = 1;
-    const QpSolution s = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution s =
+        QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_GE(s.counters.border_latches_cap, 1);
-    EXPECT_EQ(s.counters.border_latches_conditioning, 0);
-    EXPECT_EQ(s.counters.border_latch_holds, 0);
+    EXPECT_GE(s.counters.diagnostics.border_latches_cap, 1);
+    EXPECT_EQ(s.counters.diagnostics.border_latches_conditioning, 0);
+    EXPECT_EQ(s.counters.diagnostics.border_latch_holds, 0);
 }
 
 // THE NATURAL CASE. BRITGAS's first `default` subproblem (n = 450, me = 360, no rows; in-cell at
@@ -469,13 +476,14 @@ TEST(QpLatchReason, BritgasMainSubproblemHoldsItsConditioningLatch) {
     o.max_iterations = kMinors;
     const QpSolution s = hven::test_support::solve_qp_dump(d, o);
     const QpCounters &c = s.counters;
-    std::printf(
-        "[ rla ] BRITGAS qp0 first %ld: status=%d minors=%ld facts=%ld cap=%ld cond=%ld "
-        "releases=%ld holds=%ld\n",
-        static_cast<long>(kMinors), static_cast<int>(s.status), static_cast<long>(c.minor_iters),
-        static_cast<long>(c.factorizations), static_cast<long>(c.border_latches_cap),
-        static_cast<long>(c.border_latches_conditioning),
-        static_cast<long>(c.border_latch_releases), static_cast<long>(c.border_latch_holds));
+    std::printf("[ rla ] BRITGAS qp0 first %ld: status=%d minors=%ld facts=%ld cap=%ld cond=%ld "
+                "releases=%ld holds=%ld\n",
+                static_cast<long>(kMinors), static_cast<int>(s.status),
+                static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations),
+                static_cast<long>(c.diagnostics.border_latches_cap),
+                static_cast<long>(c.diagnostics.border_latches_conditioning),
+                static_cast<long>(c.diagnostics.border_latch_releases),
+                static_cast<long>(c.diagnostics.border_latch_holds));
 #if HVEN_TEST_ROUTE_REFERENCE
     // The endpoint at kMinors, identical at 0e3554c6 and with the riders: status and counters
     // exact (Release and Debug agree); the objective of the unconverged iterate to 1e-4 (Release
@@ -484,13 +492,13 @@ TEST(QpLatchReason, BritgasMainSubproblemHoldsItsConditioningLatch) {
     EXPECT_EQ(c.minor_iters, kMinors);
     EXPECT_NEAR(hven::test_support::qp_dump_objective(d, s.x), 0.24292, 1e-4);
     EXPECT_EQ(c.factorizations, 166);
-    EXPECT_EQ(c.border_latches_cap, 0);
-    EXPECT_EQ(c.border_latches_conditioning, 40);
-    EXPECT_EQ(c.border_latch_releases, 39);
-    EXPECT_EQ(c.border_latch_holds, 84);
+    EXPECT_EQ(c.diagnostics.border_latches_cap, 0);
+    EXPECT_EQ(c.diagnostics.border_latches_conditioning, 40);
+    EXPECT_EQ(c.diagnostics.border_latch_releases, 39);
+    EXPECT_EQ(c.diagnostics.border_latch_holds, 84);
     // A latched pass costs its one eliminated factorization and a release one K0 rebuild more;
     // a held pass is one the reason-blind latch paid both on.
-    EXPECT_LE(c.factorizations, c.minor_iters + c.border_latch_releases + kSlack);
+    EXPECT_LE(c.factorizations, c.minor_iters + c.diagnostics.border_latch_releases + kSlack);
 #else
     // Off the reference build the walk's route over its first kMinors minors -- the capped
     // iterate's objective (a route float at a minor cap, not an optimum), the factorization

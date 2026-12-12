@@ -31,6 +31,8 @@
 #include "qp/support/qp_engine_ordinary_access.h"
 #include "qp/support/qpd_scenarios.h"
 
+using hven::detail::QpSolveOverrides;
+
 using namespace hven;
 using hven::Index;
 using hven::Vec;
@@ -163,13 +165,17 @@ TEST(RepairOrder, EngineCountsSnaps) {
     const QpProblem qp = box_qp(H, Vec::Zero(2), -1.0, 1.0);
 
     QpOptions off;
-    const QpSolution s_off = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    EXPECT_EQ(s_off.counters.repair_order_snaps, 0);
+    const QpSolution s_off =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    EXPECT_EQ(s_off.counters.diagnostics.repair_order_snaps, 0);
 
     QpOptions on;
     on.degeneracy_repair_key = true;
-    const QpSolution s_on = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    EXPECT_GE(s_on.counters.repair_order_snaps, 2);
+    const QpSolution s_on =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    EXPECT_GE(s_on.counters.diagnostics.repair_order_snaps, 2);
     EXPECT_EQ(s_on.status, s_off.status);
 }
 
@@ -183,12 +189,16 @@ TEST(RepairOrder, NoNoiseIsNeutral) {
     QpOptions off;
     QpOptions on;
     on.degeneracy_repair_key = true;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(a.status, b.status);
     EXPECT_TRUE((a.x.array() == b.x.array()).all());
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
-    EXPECT_EQ(b.counters.repair_order_snaps, 0);
+    EXPECT_EQ(b.counters.diagnostics.repair_order_snaps, 0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -247,14 +257,18 @@ TEST(DropBand, EngineRepicksOnNearEqualAngles) {
     seed.tr_active.assign(2, false);
 
     QpOptions off;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
-    EXPECT_EQ(a.counters.drop_band_repicks, 0);
-    EXPECT_GE(a.counters.drop_ties, 1);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
+    EXPECT_EQ(a.counters.diagnostics.drop_band_repicks, 0);
+    EXPECT_GE(a.counters.diagnostics.drop_ties, 1);
 
     QpOptions on;
     on.degeneracy_drop_band = true;
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
-    EXPECT_EQ(b.counters.drop_band_repicks, 1);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
+    EXPECT_EQ(b.counters.diagnostics.drop_band_repicks, 1);
     EXPECT_EQ(b.status, a.status);
 }
 
@@ -282,9 +296,13 @@ TEST(DropBand, EqualNormsAreNeutral) {
     QpOptions off;
     QpOptions on;
     on.degeneracy_drop_band = true;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
-    EXPECT_EQ(b.counters.drop_band_repicks, 0);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
+    EXPECT_EQ(b.counters.diagnostics.drop_band_repicks, 0);
     EXPECT_TRUE((a.x.array() == b.x.array()).all());
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
 }
@@ -372,8 +390,8 @@ TEST(RatioBand, LargestPivotWins) {
     EXPECT_EQ(r.kind, 1);
     EXPECT_EQ(r.idx, 1);
     EXPECT_EQ(r.alpha, base.alpha);
-    EXPECT_EQ(c.ratio_band_ties, 1);
-    EXPECT_EQ(c.ratio_band_repicks, 1);
+    EXPECT_EQ(c.diagnostics.ratio_band_ties, 1);
+    EXPECT_EQ(c.diagnostics.ratio_band_repicks, 1);
     ASSERT_EQ(f.st.notes.size(), 1U);
     EXPECT_TRUE(f.st.notes.back().repicked);
     EXPECT_FALSE(f.st.notes.back().rho > f.st.notes.back().phi); // an exact tie: not closing
@@ -390,8 +408,8 @@ TEST(RatioBand, ExactTieLowestKey) {
     const auto r = Access::ratio(f.qp, ws, x, Aix, v2(1.0, 0.0), true, c, &ctx);
     EXPECT_EQ(r.kind, 1);
     EXPECT_EQ(r.idx, 0);
-    EXPECT_EQ(c.ratio_band_ties, 1);
-    EXPECT_EQ(c.ratio_band_repicks, 0); // the lowest key IS the first pass's pick
+    EXPECT_EQ(c.diagnostics.ratio_band_ties, 1);
+    EXPECT_EQ(c.diagnostics.ratio_band_repicks, 0); // the lowest key IS the first pass's pick
 }
 
 // M1a-3 killer (H-min). The band pick's own ratio is 1e-13 above the minimum, so a step taken to
@@ -450,7 +468,7 @@ TEST(RatioBand, ColumnAwareBoundBand) {
         EXPECT_EQ(r.kind, 2);
         EXPECT_EQ(r.idx, 0);
         EXPECT_EQ(r.state, BoundState::kAtUpper);
-        EXPECT_EQ(c.ratio_band_repicks, 1);
+        EXPECT_EQ(c.diagnostics.ratio_band_repicks, 1);
     }
 }
 
@@ -468,7 +486,7 @@ TEST(RatioBand, PassOverUsesBand) {
     const auto a = Access::scan_next(scan, p, true);
     EXPECT_EQ(a.kind, 1);
     EXPECT_EQ(a.idx, 1);
-    EXPECT_EQ(c.ratio_band_repicks, 1);
+    EXPECT_EQ(c.diagnostics.ratio_band_repicks, 1);
     scan.pass(true, 1);
     const auto b = Access::scan_next(scan, p, true);
     EXPECT_EQ(b.kind, 1);
@@ -496,8 +514,8 @@ TEST(RatioBand, BudgetReverts) {
         const detail::BandCtx ctx = f.ctx(x);
         const auto r = Access::ratio(f.qp, ws, x, Aix, p, true, c, &ctx);
         EXPECT_EQ(r.idx, 0) << by_flag;
-        EXPECT_EQ(c.ratio_band_repicks, 0);
-        EXPECT_EQ(c.ratio_band_ties, 0);
+        EXPECT_EQ(c.diagnostics.ratio_band_repicks, 0);
+        EXPECT_EQ(c.diagnostics.ratio_band_ties, 0);
         EXPECT_TRUE(f.st.notes.empty());
     }
 }
@@ -517,7 +535,7 @@ TEST(RatioBand, ReadOnlyNoBudget) {
     EXPECT_TRUE(f.st.notes.empty());
     EXPECT_EQ(f.st.budget, budget);
     EXPECT_FALSE(f.st.active);
-    EXPECT_EQ(c.ratio_band_ties, 0);
+    EXPECT_EQ(c.diagnostics.ratio_band_ties, 0);
 }
 
 // N-1a. Whenever the band keeps the first pass's pick the answer is bitwise production's: the same
@@ -550,7 +568,7 @@ TEST(RatioBand, UnchangedPickIdentical) {
                 EXPECT_EQ(b.state, a.state);
             }
             EXPECT_EQ(b.alpha, a.alpha); // the step is the minimum's whichever blocker joins
-            EXPECT_EQ(c1.ratio_ties, c0.ratio_ties);
+            EXPECT_EQ(c1.diagnostics.ratio_ties, c0.diagnostics.ratio_ties);
         }
     }
 
@@ -578,15 +596,19 @@ TEST(RatioBand, UnchangedPickIdentical) {
         QpOptions off;
         QpOptions on;
         on.degeneracy_ratio_band = true;
-        const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-        const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution a =
+            QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
+        const QpSolution b =
+            QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         EXPECT_EQ(a.status, b.status) << seed;
         EXPECT_TRUE((a.x.array() == b.x.array()).all()) << seed;
-        EXPECT_EQ(b.counters.ratio_band_repicks, 0) << seed;
-        EXPECT_EQ(b.counters.band_closing_repicks, 0) << seed;
+        EXPECT_EQ(b.counters.diagnostics.ratio_band_repicks, 0) << seed;
+        EXPECT_EQ(b.counters.diagnostics.band_closing_repicks, 0) << seed;
         EXPECT_EQ(a.counters.factorizations, b.counters.factorizations) << seed;
-        EXPECT_EQ(a.counters.ws_adds, b.counters.ws_adds) << seed;
-        EXPECT_EQ(a.counters.ws_drops, b.counters.ws_drops) << seed;
+        EXPECT_EQ(a.counters.diagnostics.ws_adds, b.counters.diagnostics.ws_adds) << seed;
+        EXPECT_EQ(a.counters.diagnostics.ws_drops, b.counters.diagnostics.ws_drops) << seed;
     }
 }
 
@@ -595,17 +617,20 @@ TEST(RatioBand, UnchangedPickIdentical) {
 TEST(RatioBand, BoundRepickClosing) {
     const QpProblem qp = qpd_closing_scenario();
     const QpSolution off =
-        QpEngine(qpd_closing_options(false), 0, hven::linear::DensePolicy::kNever).solve(qp);
+        QpEngine(qpd_closing_options(false), 0, hven::linear::DensePolicy::kNever,
+                 hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(off.status, QpStatus::kOptimal);
-    EXPECT_EQ(off.counters.ratio_band_repicks, 0);
-    EXPECT_EQ(off.counters.band_closing_repicks, 0);
+    EXPECT_EQ(off.counters.diagnostics.ratio_band_repicks, 0);
+    EXPECT_EQ(off.counters.diagnostics.band_closing_repicks, 0);
 
-    const QpSolution on =
-        QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever,
+                                   hven::detail::QpExperimental{})
+                              .solve(qp);
     EXPECT_EQ(on.status, QpStatus::kOptimal);
-    EXPECT_EQ(on.counters.ratio_band_repicks, 1);
-    EXPECT_EQ(on.counters.band_pin_shift_admits, 1);
-    EXPECT_EQ(on.counters.band_closing_repicks, 1);
+    EXPECT_EQ(on.counters.diagnostics.ratio_band_repicks, 1);
+    EXPECT_EQ(on.counters.diagnostics.band_pin_shift_admits, 1);
+    EXPECT_EQ(on.counters.diagnostics.band_closing_repicks, 1);
     EXPECT_EQ(on.bound_state[0], BoundState::kAtLower); // the band's pick joined, not row 0
     EXPECT_FALSE(on.ineq_active[0]);
 }
@@ -617,15 +642,18 @@ TEST(RatioBand, BoundRepickClosing) {
 // point-memory clear and clears on the full step is read off the walk's own records in the seam
 // suite (QpdWalkSeam.ClosingFlagLifetime, the killer of M1a-6, M1a-9 and the band_pass_end site).
 TEST(RatioBand, ClosingScenarioAccounting) {
-    const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever)
+    const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever,
+                                   hven::detail::QpExperimental{})
                               .solve(qpd_closing_scenario());
     EXPECT_EQ(on.status, QpStatus::kOptimal);
-    EXPECT_EQ(on.counters.band_closing_repicks, 1);
-    EXPECT_EQ(on.counters.band_flag_extra_passes, 1);
-    EXPECT_EQ(on.counters.band_closing_passes, 2);
+    EXPECT_EQ(on.counters.diagnostics.band_closing_repicks, 1);
+    EXPECT_EQ(on.counters.diagnostics.band_flag_extra_passes, 1);
+    EXPECT_EQ(on.counters.diagnostics.band_closing_passes, 2);
     // Budget consumed = closing units + flagged-pass units = 2 of 2(n + mi) = 8.
-    EXPECT_EQ(on.counters.band_closing_repicks + on.counters.band_flag_extra_passes, 2);
-    EXPECT_EQ(on.counters.band_budget_exhausted, 0);
+    EXPECT_EQ(on.counters.diagnostics.band_closing_repicks +
+                  on.counters.diagnostics.band_flag_extra_passes,
+              2);
+    EXPECT_EQ(on.counters.diagnostics.band_budget_exhausted, 0);
 }
 
 // The closing-flag state machine, driven directly (its unit-level killers). A re-pick that leaves a
@@ -656,7 +684,7 @@ TEST(RatioBand, FlagClearsOnFullStep) {
     f.st.notes.push_back(closing_note(0));
     detail::band_commit(f.st, c, f.qp, ws, true, 0);
     EXPECT_TRUE(f.st.active);
-    EXPECT_EQ(c.band_closing_repicks, 1);
+    EXPECT_EQ(c.diagnostics.band_closing_repicks, 1);
     EXPECT_EQ(f.st.budget, 9);
     ws.add_ineq(0); // the re-picked row joins at the end of its own pass
     // The re-pick pass was not flagged on entry: even with alpha = 1 it does not clear.
@@ -665,7 +693,7 @@ TEST(RatioBand, FlagClearsOnFullStep) {
 
     // A blocked closing pass (alpha < 1): flagged, kept.
     detail::band_pass_top(f.st, c, ws);
-    EXPECT_EQ(c.band_flag_extra_passes, 1);
+    EXPECT_EQ(c.diagnostics.band_flag_extra_passes, 1);
     detail::band_pass_end(f.st, ws, true, /*full_step=*/false);
     EXPECT_TRUE(f.st.active);
 
@@ -675,7 +703,7 @@ TEST(RatioBand, FlagClearsOnFullStep) {
     detail::band_pass_end(f.st, ws, true, /*full_step=*/true);
     EXPECT_FALSE(f.st.active);
     EXPECT_TRUE(f.st.tracked.empty());
-    EXPECT_EQ(c.band_flag_extra_passes, 2);
+    EXPECT_EQ(c.diagnostics.band_flag_extra_passes, 2);
     EXPECT_EQ(f.st.budget, 7);
 
     // The other event: every tracked row has left W.
@@ -685,7 +713,7 @@ TEST(RatioBand, FlagClearsOnFullStep) {
     EXPECT_TRUE(f.st.active);
     detail::band_pass_top(f.st, c, ws);
     EXPECT_FALSE(f.st.active); // cleared at the top, no unit charged for it
-    EXPECT_EQ(c.band_flag_extra_passes, 2);
+    EXPECT_EQ(c.diagnostics.band_flag_extra_passes, 2);
 }
 
 // M1a-11 killer. Every flagged pass after the first spends a lifetime unit; at 0 the flag clears
@@ -707,11 +735,11 @@ TEST(RatioBand, LifetimeCharged) {
     EXPECT_TRUE(f.st.active);
     detail::band_pass_end(f.st, ws, true, false);
     detail::band_pass_top(f.st, c, ws);
-    EXPECT_EQ(c.band_flag_extra_passes, 2);
+    EXPECT_EQ(c.diagnostics.band_flag_extra_passes, 2);
     EXPECT_EQ(f.st.budget, 0);
     EXPECT_FALSE(f.st.active);
     EXPECT_TRUE(f.st.exhausted);
-    EXPECT_EQ(c.band_budget_exhausted, 1);
+    EXPECT_EQ(c.diagnostics.band_budget_exhausted, 1);
 
     // Reversion: the ratio test takes the first pass's pick.
     const Vec x = Vec::Zero(2);
@@ -747,11 +775,11 @@ TEST(RatioBand, NoteSurvivesLaterDecisions) {
     // The restore commits row 1: its note is found by (kind, idx) and the unit is charged.
     detail::band_commit(f.st, c, f.qp, ws, /*is_ineq=*/true, 1);
     EXPECT_TRUE(f.st.active);
-    EXPECT_EQ(c.band_closing_repicks, 1);
+    EXPECT_EQ(c.diagnostics.band_closing_repicks, 1);
     EXPECT_EQ(f.st.budget, detail::band_budget(2, 2) - 1);
     // The note is consumed by the commit: committing the same blocker again charges nothing.
     detail::band_commit(f.st, c, f.qp, ws, true, 1);
-    EXPECT_EQ(c.band_closing_repicks, 1);
+    EXPECT_EQ(c.diagnostics.band_closing_repicks, 1);
 }
 
 // S-1 (C620) site B1, in the engine: a closing commit after THE REFUSED-BLOCKER EXCHANGE. Killer
@@ -760,21 +788,24 @@ TEST(RatioBand, NoteSurvivesLaterDecisions) {
 // second closing commit disappears. The walk and the hand-derived re-pick: qpd_scenarios.h.
 TEST(RatioBand, RefusedRestoreClosingCommit) {
     const QpProblem qp = qpd_refused_closing_scenario();
-    const QpSolution off = QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution off =
+        QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(off.status, QpStatus::kOptimal);
-    EXPECT_EQ(off.counters.ratio_band_repicks, 0);
-    EXPECT_EQ(off.counters.band_closing_repicks, 0);
+    EXPECT_EQ(off.counters.diagnostics.ratio_band_repicks, 0);
+    EXPECT_EQ(off.counters.diagnostics.band_closing_repicks, 0);
     QpOptions o;
     o.degeneracy_ratio_band = true;
-    const QpSolution on = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution on =
+        QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}).solve(qp);
     EXPECT_EQ(on.status, QpStatus::kOptimal);
     // The route to the site (each counter is a precondition the walk must meet on the way).
-    EXPECT_EQ(on.counters.dep_known_dependent_refusals, 3);
-    EXPECT_EQ(on.counters.rank_repair_misses, 1);
-    ASSERT_EQ(on.counters.dep_refused_exchanges, 1);
+    EXPECT_EQ(on.counters.diagnostics.dep_known_dependent_refusals, 3);
+    EXPECT_EQ(on.counters.diagnostics.rank_repair_misses, 1);
+    ASSERT_EQ(on.counters.diagnostics.dep_refused_exchanges, 1);
     // The site: the restored row's commit is the second closing commit.
-    EXPECT_EQ(on.counters.band_closing_repicks, 2);
-    EXPECT_EQ(on.counters.band_budget_exhausted, 0);
+    EXPECT_EQ(on.counters.diagnostics.band_closing_repicks, 2);
+    EXPECT_EQ(on.counters.diagnostics.band_budget_exhausted, 0);
 }
 
 // S-1 (C620): the lifetime budget exhausted in the engine (until now reached once on the corpus,
@@ -786,16 +817,20 @@ TEST(RatioBand, EngineBudgetExhaustion) {
     const QpProblem qp = qpd_exhaustion_scenario();
     QpOptions o;
     o.degeneracy_ratio_band = true;
-    const QpSolution on = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    EXPECT_EQ(on.counters.band_budget_exhausted, 1);
-    EXPECT_EQ(on.counters.band_flag_extra_passes, 14);
-    EXPECT_EQ(on.counters.band_closing_repicks, 9);
-    EXPECT_EQ(on.counters.band_flag_extra_passes + on.counters.band_closing_repicks + 1,
+    const QpSolution on =
+        QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}).solve(qp);
+    EXPECT_EQ(on.counters.diagnostics.band_budget_exhausted, 1);
+    EXPECT_EQ(on.counters.diagnostics.band_flag_extra_passes, 14);
+    EXPECT_EQ(on.counters.diagnostics.band_closing_repicks, 9);
+    EXPECT_EQ(on.counters.diagnostics.band_flag_extra_passes +
+                  on.counters.diagnostics.band_closing_repicks + 1,
               detail::band_budget(qp.n(), qp.mi()));
     EXPECT_EQ(detail::band_budget(qp.n(), qp.mi()), 24);
-    const QpSolution off = QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution off =
+        QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(off.status, on.status); // kNumericalError either way: the fixture is about the budget
-    EXPECT_EQ(off.counters.band_budget_exhausted, 0);
+    EXPECT_EQ(off.counters.diagnostics.band_budget_exhausted, 0);
 }
 
 // M1a-15 killer (B2, amendment to design v3.1 section 2.1). Tracked members that left W are pruned
@@ -824,7 +859,7 @@ TEST(RatioBand, PrunesMembersThatLeftW) {
     EXPECT_EQ(f.st.tracked[0].kind, detail::BandMember::Kind::kIneq);
     EXPECT_EQ(f.st.tracked[0].idx, 1);
     EXPECT_EQ(f.st.tracked[1].kind, detail::BandMember::Kind::kEq);
-    EXPECT_EQ(c.band_flag_extra_passes, 1);
+    EXPECT_EQ(c.diagnostics.band_flag_extra_passes, 1);
     // A blocked pass keeps the flag; the full step clears it (the equality alone never would).
     detail::band_pass_end(f.st, ws, true, /*full_step=*/false);
     EXPECT_TRUE(f.st.active);
@@ -878,7 +913,7 @@ TEST(RatioBand, PassOverScanBudgetGuard) {
     const detail::BandCtx ctx = f.ctx(x);
     Access::Scan scan(f.qp, ws, x, Aix, p, &ctx, &c);
     EXPECT_EQ(Access::scan_next(scan, p, true).idx, 0);
-    EXPECT_EQ(c.ratio_band_repicks, 0);
+    EXPECT_EQ(c.diagnostics.ratio_band_repicks, 0);
     EXPECT_TRUE(f.st.notes.empty());
 }
 
@@ -952,12 +987,12 @@ Index floor_row_commit(double rho, const Vec &p, bool scan, const Vec &x = v3(-1
         EXPECT_EQ(a.idx, 0);
         EXPECT_EQ(a.alpha, up1); // H-min: the bound's ratio, bitwise
     }
-    EXPECT_EQ(c.ratio_band_repicks, 1);
+    EXPECT_EQ(c.diagnostics.ratio_band_repicks, 1);
     const Index budget0 = r.f.st.budget;
     detail::band_commit(r.f.st, c, r.f.qp, ws, true, 0);
-    EXPECT_EQ(budget0 - r.f.st.budget, c.band_closing_repicks); // a unit iff closing
-    EXPECT_EQ(r.f.st.active, c.band_closing_repicks == 1);
-    return c.band_closing_repicks;
+    EXPECT_EQ(budget0 - r.f.st.budget, c.diagnostics.band_closing_repicks); // a unit iff closing
+    EXPECT_EQ(r.f.st.active, c.diagnostics.band_closing_repicks == 1);
+    return c.diagnostics.band_closing_repicks;
 }
 
 // M-A1-1 / M-A1-2 / M-A1-5 killer. rho = 2^-33 and 2^-31 exceed phi but sit under phi + eval: a
@@ -1047,10 +1082,10 @@ Index floor_bound_commit(double rho, bool scan = false) {
         EXPECT_EQ(a.idx, 1);
         EXPECT_EQ(a.alpha, 1.0);
     }
-    EXPECT_EQ(c.ratio_band_repicks, 1);
+    EXPECT_EQ(c.diagnostics.ratio_band_repicks, 1);
     detail::band_commit(f.st, c, f.qp, ws, false, 1);
-    EXPECT_EQ(c.band_pin_shift_admits, c.band_closing_repicks);
-    return c.band_closing_repicks;
+    EXPECT_EQ(c.diagnostics.band_pin_shift_admits, c.diagnostics.band_closing_repicks);
+    return c.diagnostics.band_closing_repicks;
 }
 
 TEST(ClosingFloor, BoundUsesItsMagnitude) {
@@ -1186,10 +1221,10 @@ Index floor_bound_alpha_commit(double rho, bool scan) {
         EXPECT_EQ(a.idx, 1);
         EXPECT_EQ(a.alpha, 30.0 * m); // H-min: x0's ratio, bitwise
     }
-    EXPECT_EQ(c.ratio_band_repicks, 1);
+    EXPECT_EQ(c.diagnostics.ratio_band_repicks, 1);
     detail::band_commit(f.st, c, f.qp, ws, false, 1);
-    EXPECT_EQ(c.band_pin_shift_admits, c.band_closing_repicks);
-    return c.band_closing_repicks;
+    EXPECT_EQ(c.diagnostics.band_pin_shift_admits, c.diagnostics.band_closing_repicks);
+    return c.diagnostics.band_closing_repicks;
 }
 
 TEST(ClosingFloor, BoundFloorUsesTheStepTaken) {
@@ -1283,8 +1318,8 @@ TEST(ExchangeBand, TracksEntering) {
 
     detail::band_exchange_commit(f.st, c, 1e-9, 1e-20, /*entering_is_ineq=*/true, 1);
     EXPECT_TRUE(f.st.active);
-    EXPECT_EQ(c.band_closing_repicks, 1);
-    EXPECT_EQ(c.exchange_leaver_residual_drops, 1);
+    EXPECT_EQ(c.diagnostics.band_closing_repicks, 1);
+    EXPECT_EQ(c.diagnostics.exchange_leaver_residual_drops, 1);
     EXPECT_EQ(f.st.budget, 9);
     // ASSERT, not EXPECT: the tracked index is used below (band_pass_top reads W at it), so a wrong
     // member must end the test here rather than index W out of range (undefined in Release).
@@ -1370,7 +1405,7 @@ TEST(ExchangeBand, CommitTracksTheEnteringBlocker) {
     ASSERT_EQ(st.tracked.size(), 1U);
     EXPECT_EQ(st.tracked[0].kind, detail::BandMember::Kind::kIneq);
     EXPECT_EQ(st.tracked[0].idx, 1);
-    EXPECT_EQ(c.band_closing_repicks, 1);
+    EXPECT_EQ(c.diagnostics.band_closing_repicks, 1);
     // An entering bound pin is tracked as a pin; a pick with no leaver or a disabled state commits
     // nothing.
     detail::BandState st2;
@@ -1411,12 +1446,16 @@ TEST(ExchangeBand, NondegenerateNeutral) {
         QpOptions off;
         QpOptions on;
         on.degeneracy_exchange_band = true;
-        const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-        const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution a =
+            QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
+        const QpSolution b =
+            QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         EXPECT_EQ(a.status, b.status) << seed;
         EXPECT_TRUE((a.x.array() == b.x.array()).all()) << seed;
-        EXPECT_EQ(b.counters.exchange_band_repicks, 0) << seed;
-        EXPECT_EQ(a.counters.ws_exchanges, b.counters.ws_exchanges) << seed;
+        EXPECT_EQ(b.counters.diagnostics.exchange_band_repicks, 0) << seed;
+        EXPECT_EQ(a.counters.diagnostics.ws_exchanges, b.counters.diagnostics.ws_exchanges) << seed;
         EXPECT_EQ(a.counters.factorizations, b.counters.factorizations) << seed;
     }
 }
@@ -1529,14 +1568,19 @@ TEST(Perturb, TerminalRestores) {
     QpOptions off;
     QpOptions on;
     on.degeneracy_perturbation = true;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(a.status, QpStatus::kOptimal);
-    EXPECT_EQ(a.counters.perturb_activations, 0);
+    EXPECT_EQ(a.counters.diagnostics.perturb_activations, 0);
     EXPECT_EQ(b.status, QpStatus::kOptimal);
-    EXPECT_GE(b.counters.perturb_activations, 2);
-    EXPECT_GE(b.counters.perturb_resets, 1);
-    EXPECT_GE(b.counters.perturb_resumes, 1); // restored and resumed BEFORE the status was decided
+    EXPECT_GE(b.counters.diagnostics.perturb_activations, 2);
+    EXPECT_GE(b.counters.diagnostics.perturb_resets, 1);
+    EXPECT_GE(b.counters.diagnostics.perturb_resumes,
+              1); // restored and resumed BEFORE the status was decided
     EXPECT_NEAR(b.x(0), 1.0, 1e-9);
     EXPECT_NEAR(b.x(1), 1.0, 1e-9);
     for (Index i = 0; i < 2; ++i) {

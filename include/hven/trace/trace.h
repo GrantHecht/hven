@@ -323,15 +323,14 @@ struct MessageTraceEvent {
     std::optional<Index> z;            ///< `inertia_exhausted`: observed zero eigenvalues.
     std::optional<Index> expected_p;
     std::optional<Index> expected_n;
-    std::optional<ElasticLadderRow> ladder; ///< `elastic_exhausted`: the row's ladder block.
+    std::optional<SqpElasticLadderRow> ladder; ///< `elastic_exhausted`: the row's ladder block.
 };
 
 /// @brief The severity a kind carries unless its emit site says otherwise.
 constexpr MessageSeverity default_message_severity(MessageKind kind) noexcept {
     switch (kind) {
     case MessageKind::kSolverInitialized:
-    case MessageKind::kInterruptSkippingPhases:
-    case MessageKind::kStopRequestedSkippingPhases:
+    case MessageKind::kStopSkippingPhases:
     case MessageKind::kRestorationEntered:
     case MessageKind::kStartPointClamped:
     case MessageKind::kScaledConvergenceRefused:

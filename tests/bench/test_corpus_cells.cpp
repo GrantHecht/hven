@@ -842,7 +842,8 @@ TEST(CorpusCellsRunner, BudgetedSolveMatchesAnExplicitDriverCallAtTheSameBudget)
     EXPECT_EQ(direct.status, via_helper.status);
     EXPECT_EQ(direct.counters.qp_minor_iters, via_helper.counters.qp_minor_iters);
     EXPECT_EQ(direct.counters.factorizations, via_helper.counters.factorizations);
-    EXPECT_EQ(direct.counters.probe_budget_stops, via_helper.counters.probe_budget_stops);
+    EXPECT_EQ(direct.counters.diagnostics.probe_budget_stops,
+              via_helper.counters.diagnostics.probe_budget_stops);
 }
 
 TEST(CorpusCellsRunner, BudgetedSolveTruncatesIntoADnfRowRatherThanHanging) {
@@ -863,7 +864,7 @@ TEST(CorpusCellsRunner, BudgetedSolveTruncatesIntoADnfRowRatherThanHanging) {
         driver, model, model.start_point(), hven::detail::SqpWarmState{}, /*budget=*/1);
 
     EXPECT_EQ(sol.status, hven::SolveStatus::kWorkLimit);
-    EXPECT_EQ(sol.counters.probe_budget_stops, 1);
+    EXPECT_EQ(sol.counters.diagnostics.probe_budget_stops, 1);
     EXPECT_GE(sol.counters.qp_minor_iters, 1)
         << "the budget was crossed, not skipped -- some real work was still done";
 }

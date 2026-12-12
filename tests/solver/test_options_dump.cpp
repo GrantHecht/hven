@@ -36,12 +36,14 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/experimental_counters.h>
 #include <hven/detail/ipm/ipm_options_fields.h>
 #include <hven/detail/ipm/ipm_solver_presets.h>
 #include <hven/detail/sqp/sqp_options_fields.h>
 #include <hven/ipm/ipm_solver_types.h>
 #include <hven/qp/qp_types.h>
 #include <hven/solver/common_options.h>
+#include <hven/solver/options_reference.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "solver/support/options_perturbed.h"
@@ -62,31 +64,37 @@ using hven::SqpOptions;
 // produces others, which is why the asserts are gated. Apple and Windows values
 // are UNOBSERVED and deliberately not guessed. IpmOptions re-observed at the M8 AP-5 G-RB rider
 // (472, one enum removed); SqpOptions at M8 RF-1 (760, `termination` added); SqpOptions and
-// SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added). All other values
-// re-observed at M8 AP-2 B3, which re-laid every options struct (the history of earlier values is
-// in docs/notes and in git).
+// SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added); IpmOptions,
+// IpmLinearOptions, SqpOptions and SqpLinearOptions at the M8 API round step 5c (456 / 40 / 768 /
+// 4, the reserved `linear.max_dense_dimension` removed); IpmOptions and SqpOptions at the M8 API
+// round step 7 (480 / 792, the `experimental` container added: one std::vector each). All other
+// values re-observed at M8 AP-2 B3, which re-laid every options struct (the history of earlier
+// values is in docs/notes and in git).
 // ---------------------------------------------------------------------------
 #if defined(__linux__) && defined(__x86_64__)
-static_assert(sizeof(IpmOptions) == 472, "IpmOptions' layout moved on Linux x86-64. If a field "
+static_assert(sizeof(IpmOptions) == 480, "IpmOptions' layout moved on Linux x86-64. If a field "
                                          "was added, axis 1 above has already told you so; if "
                                          "only a TYPE changed, this is the only axis that "
                                          "noticed. Check the dump, then re-observe this value.");
-static_assert(sizeof(hven::IpmLinearOptions) == 56,
+static_assert(sizeof(hven::IpmLinearOptions) == 40,
               "IpmLinearOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmTerminationOptions) == 88,
               "IpmTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmAdvancedOptions) == 144,
               "IpmAdvancedOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(SqpOptions) == 784, "SqpOptions' layout moved on Linux x86-64.");
+static_assert(sizeof(SqpOptions) == 792, "SqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpTerminationOptions) == 32,
               "SqpTerminationOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(hven::SqpLinearOptions) == 24,
+static_assert(sizeof(hven::SqpLinearOptions) == 4,
               "SqpLinearOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpAdvancedOptions) == 448,
               "SqpAdvancedOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(IpqpOptions) == 184, "IpqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(QpOptions) == 96, "QpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(CommonOptions) == 88, "CommonOptions' layout moved on Linux x86-64.");
+// The experimental counter store: 128 Index slots plus a 128-bit written bitmap (stable layout).
+static_assert(sizeof(hven::ExperimentalCounters) == 1040,
+              "ExperimentalCounters' layout moved on Linux x86-64.");
 #endif
 
 // ---------------------------------------------------------------------------
@@ -96,7 +104,12 @@ static_assert(sizeof(CommonOptions) == 88, "CommonOptions' layout moved on Linux
 template <class Options> std::size_t table_rows() {
     Options o;
     std::size_t rows = 0;
-    hven::detail::for_each_option(o, [&rows](const auto &, const auto &) { ++rows; });
+    // The `experimental` row is not a stable line: it prints one line per SET key, none by default.
+    hven::detail::for_each_option(o, [&rows](const auto &, const auto &value) {
+        if constexpr (!std::is_same_v<std::remove_cvref_t<decltype(value)>,
+                                      hven::ExperimentalOptions>)
+            ++rows;
+    });
     return rows;
 }
 
@@ -157,8 +170,10 @@ TEST(OptionsDump, SqpDumpsTheTu0LeversAtTheirOldConstants) {
     for (const char *line :
          {"row_scaling_power_of_two = false", "advanced.trust_region_growth = kRatio",
           "advanced.ssn_farkas_residual_tol = 1e-06", "advanced.ssn_uncertain_tol = 0.1",
-          "advanced.ssn_lm_sigma_c = 1", "advanced.ssn_lm_sigma_exponent = 2",
-          "advanced.restoration_elastic_seed = true", "advanced.elastic_rho0_headroom_rungs = 1",
+          "advanced.ssn_levenberg_marquardt_scale = 1",
+          "advanced.ssn_levenberg_marquardt_exponent = 2",
+          "advanced.restoration_elastic_seed = true",
+          "advanced.elastic_rho_initial_headroom_rungs = 1",
           "advanced.adaptive_dual_regularization_max = 1e-08"}) {
         EXPECT_TRUE(has_line(text, line)) << line << "\n" << text;
     }
@@ -196,7 +211,7 @@ TEST(OptionsDump, EnumsPrintEnumeratorNames) {
     EXPECT_TRUE(has_line(ipm, "advanced.optimize_barrier_mode = kLoqo")) << ipm;
     EXPECT_TRUE(has_line(ipm, "advanced.restoration_mode = kOff")) << ipm;
     // M8 DN-3 flip (declared): the default moved from kNever to kAuto.
-    EXPECT_TRUE(has_line(ipm, "linear.dense_factorization = kAuto")) << ipm;
+    EXPECT_TRUE(has_line(ipm, "linear.dense_policy = kAuto")) << ipm;
     EXPECT_TRUE(has_line(ipm, "common.verbosity = kSilent")) << ipm;
     EXPECT_TRUE(has_line(ipm, "phases = [kOptimize]")) << ipm;
 }
@@ -445,6 +460,38 @@ TEST(OptionsDumpFixtures, NoLineOfAPerturbedDumpEqualsTheDefaultsLine) {
     };
     check(dump_to_string(hven::test::ipm_all_perturbed()), dump_to_string(IpmOptions{}));
     check(dump_to_string(hven::test::sqp_all_perturbed()), dump_to_string(SqpOptions{}));
+}
+
+// THE EXPERIMENTAL DUMP (tests/solver/fixtures/experimental_dump/README.md): every live SQP-scope
+// key set to a non-default value prints its line after the stable lines, and the lines match the
+// fixture, which may change in any release (a key added, removed or retyped). A missing fixture
+// reads as empty: no SQP-scope key is live yet.
+TEST(OptionsDump, ExperimentalPerturbed) {
+    const SqpOptions p = hven::test::sqp_experimental_perturbed();
+    std::string lines;
+    for (const std::string &l : split_lines(dump_to_string(p))) {
+        if (l.rfind("experimental.", 0) == 0) {
+            lines += l + "\n";
+        }
+    }
+    const std::string path =
+        std::string(HVEN_EXPERIMENTAL_FIXTURE_DIR) + "/sqp_experimental_perturbed.txt";
+    std::string fixture;
+    if (std::ifstream in(path, std::ios::binary); in.good()) {
+        std::ostringstream buf;
+        buf << in.rdbuf();
+        fixture = buf.str();
+    }
+    EXPECT_EQ(lines, fixture);
+    for (const hven::OptionInfo &r : hven::sqp_option_info()) {
+        if (r.tier != hven::OptionTier::kExperimental) {
+            continue;
+        }
+        const std::string key = r.name.substr(std::string("experimental.").size());
+        EXPECT_TRUE(p.experimental.is_set(key)) << "live key not perturbed: " << key;
+        EXPECT_NE(p.experimental.get(key), r.default_value) << "perturbed to its default: " << key;
+        EXPECT_NE(fixture.find(r.name + " = "), std::string::npos) << "no fixture line: " << key;
+    }
 }
 
 } // namespace

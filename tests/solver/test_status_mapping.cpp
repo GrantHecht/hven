@@ -145,7 +145,7 @@ std::string sqp_msg(SolveStatus s, StopReason r = StopReason::kNone, const std::
     res.status = s;
     res.returned_best_iterate = best;
     res.infeasibility_certified = certified;
-    res.counters.probe_budget_stops = probe_stops;
+    res.counters.diagnostics.probe_budget_stops = probe_stops;
     return hven::detail::sqp_result_message(res, r, detail, o, b);
 }
 
@@ -236,8 +236,6 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kNone, "", SqpOptions{},
                             SolveBudget{}, false, true),
                     "(certified:"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kInconsistentEqualities),
-                    "equality constraints are inconsistent"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kSubproblemFailure),
                     "QP subproblem is infeasible"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible), "no claim is made about the model"));
@@ -245,8 +243,9 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     // kStalled: one wording per cause.
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit),
                     "minor-iteration cap"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kRestorationWorkLimit),
-                    "restoration phase spent its own factorization budget"));
+    EXPECT_EQ(sqp_msg(SolveStatus::kStalled, StopReason::kRestorationStalled),
+              "stalled: the restoration phase made no progress over its stall window and handed "
+              "back a point the resume tests refused");
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kTrustRegionFloor),
                     "trust region reached its floor"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kCallerStationarityStalled),

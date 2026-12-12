@@ -60,7 +60,7 @@ Walk observed(const QpProblem &qp, const QpSolution *seed, const QpOptions &o) {
     Obs::reset();
     Obs::active = true;
     Walk w;
-    const QpEngine engine{o, 0, hven::linear::DensePolicy::kNever};
+    const QpEngine engine{o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     w.solution = seed != nullptr ? engine.solve(qp, *seed) : engine.solve(qp);
     w.records = Obs::records;
     Obs::active = false;
@@ -152,15 +152,15 @@ TEST(QpNc2FlatFace, AWrongSignedDropOnAnLpFaceRidesTheRayToItsBlocker) {
         ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_NEAR(objective(qp, s.x), 0.0, 1e-12);
         EXPECT_NEAR(s.x(2), 1.0, 1e-12);
-        EXPECT_EQ(s.counters.ride_declines_fallthrough_blocked, 0);
-        EXPECT_EQ(s.counters.ride_sign_vetoes, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_declines_fallthrough_blocked, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_sign_vetoes, 0);
         expect_descent_invariant(ride_tally(w.records));
         // The sign came from the MEASURED slope, which resolves here: this vertex IS a stationary
         // point of its working set and the 3x3 regularized system is conditioned well enough that
         // the EQP's own unregularized refinement step drives the residual rho to rounding, so
         // g'p and the predicted slope s AGREE and the predicted-slope branch -- the FLOOR, which
         // only an iterate whose residual dominates its multiplier can reach -- is not taken.
-        EXPECT_EQ(s.counters.ride_predicted_signs, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_predicted_signs, 0);
         // The gate fired on the exact-zero quotient against a FINITE tolerance
         // (hessian_scale floors at 1: 1e-12 on an LP), and the ray was ridden.
         bool rode = false;
@@ -255,11 +255,11 @@ TEST(QpNc2FlatFace, TheNoiseLevelMultiplierIsWithinTheScaledKktTestAndIsNotDropp
                 continue;
             }
 #endif
-            EXPECT_EQ(s.counters.ride_sign_vetoes, 0)
+            EXPECT_EQ(s.counters.diagnostics.ride_sign_vetoes, 0)
                 << "the sign veto fired at z1 = " << z1 << ": the drop is back";
-            EXPECT_EQ(s.counters.ride_declines_fallthrough_blocked, 0);
-            EXPECT_EQ(s.counters.ride_predicted_signs, 0);
-            EXPECT_EQ(s.counters.zero_motion_exhausted, 0);
+            EXPECT_EQ(s.counters.diagnostics.ride_declines_fallthrough_blocked, 0);
+            EXPECT_EQ(s.counters.diagnostics.ride_predicted_signs, 0);
+            EXPECT_EQ(s.counters.diagnostics.zero_motion_exhausted, 0);
             EXPECT_NEAR(s.x(0), 1.0, 1e-12) << "the vertex is kept: nothing moved";
             EXPECT_NEAR(s.x(1), 0.0, 1e-12);
             expect_descent_invariant(ride_tally(w.records));
@@ -334,15 +334,15 @@ void expect_cs(const char *file, QpWorkingSetAlgebra alg, const char *premise, d
                 "predicted_signs=%ld vetoes=%ld undos=%ld zmexh=%ld zmcap=%ld\n",
                 file, alg_name(alg), static_cast<int>(s.status), f,
                 static_cast<long>(s.counters.minor_iters), t.rides, t.zero_length,
-                static_cast<long>(s.counters.ride_predicted_signs),
-                static_cast<long>(s.counters.ride_sign_vetoes),
-                static_cast<long>(s.counters.ride_declines_fallthrough_blocked),
-                static_cast<long>(s.counters.zero_motion_exhausted),
-                static_cast<long>(s.counters.zero_motion_cap_hits));
+                static_cast<long>(s.counters.diagnostics.ride_predicted_signs),
+                static_cast<long>(s.counters.diagnostics.ride_sign_vetoes),
+                static_cast<long>(s.counters.diagnostics.ride_declines_fallthrough_blocked),
+                static_cast<long>(s.counters.diagnostics.zero_motion_exhausted),
+                static_cast<long>(s.counters.diagnostics.zero_motion_cap_hits));
 
     expect_descent_invariant(t);
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(s.counters.zero_motion_exhausted, 0);
+    EXPECT_EQ(s.counters.diagnostics.zero_motion_exhausted, 0);
 
     const QpStatus expected = kDebugBuild ? debug_status : release_status;
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(expected))
@@ -632,6 +632,6 @@ TEST(QpE4ProximalEqp, TheSteenbrbRestorationLpQp1ReachesTheClarabelOptimum) {
         EXPECT_LE(k.eq, 1e-5);
         EXPECT_LE(k.box, 1e-9);
         EXPECT_LE(k.stationarity, 1e-6);
-        EXPECT_EQ(s.counters.zero_motion_exhausted, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_exhausted, 0);
     }
 }

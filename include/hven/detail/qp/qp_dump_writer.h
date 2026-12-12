@@ -3,7 +3,7 @@
 
 #pragma once
 
-// qp_dump_writer.h -- the QP dump writer behind SqpAdvancedOptions::qp_dump_dir.
+// qp_dump_writer.h -- the QP dump writer behind SqpAdvancedOptions::qp_dump_directory.
 //
 // One text file per qualifying walk solve, format and file name in docs/qp-dump-format.md.
 // A file is written to a temporary name and linked into place; an existing file of the final
@@ -15,6 +15,7 @@
 
 #include <hven/core/solver_counters.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/qp/qp_options.h>
 #include <hven/qp/qp_types.h>
 

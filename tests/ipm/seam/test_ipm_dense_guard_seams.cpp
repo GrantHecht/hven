@@ -247,7 +247,7 @@ RecordedSolve record_solve(const hven::IpmOptions &o, std::shared_ptr<hven::Nlp>
 hven::IpmOptions dense_options() {
     hven::IpmOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
-    o.linear.dense_factorization = DensePolicy::kAlways;
+    o.linear.dense_policy = DensePolicy::kAlways;
     return o;
 }
 

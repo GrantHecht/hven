@@ -98,13 +98,12 @@ TEST(SqpEqualityBasisSeam, T6DisabledHandOffRunsF9ToMaxIter) {
     // BOTH ARMS. M8 DN-3 flip: kNever was pinned because under kAuto every mode ended
     // kIterationLimit after the hand-off; M8 WALK CAP (declared mover): a walk defect, fixed
     // (see F9 in test_equality_basis_driver.cpp), so the default arm is the test again.
-    for (const auto policy :
-         {SqpOptions{}.linear.dense_factorization, hven::linear::DensePolicy::kNever})
+    for (const auto policy : {SqpOptions{}.linear.dense_policy, hven::linear::DensePolicy::kNever})
         for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
             SCOPED_TRACE(static_cast<int>(mode));
             SCOPED_TRACE(static_cast<int>(policy));
             SqpOptions o = opts_for(mode);
-            o.linear.dense_factorization = policy;
+            o.linear.dense_policy = policy;
             // The control arm: the seam off reproduces F9.
             Seam::disable_hand_off = false;
             SqpSolver with(o);

@@ -50,7 +50,7 @@ TEST(SqpKktOptions, MatchesTheApprovedKktConfiguration) {
 
     EXPECT_EQ(o.decomposition, hven::linear::Decomposition::kLdlt);
     EXPECT_EQ(o.threads, 0) << "0 is the pre-T8.8 hard-coded value";
-    EXPECT_EQ(o.dense_factorization, hven::linear::DensePolicy::kNever);
+    EXPECT_EQ(o.dense_policy, hven::linear::DensePolicy::kNever);
     EXPECT_FALSE(o.pivot_perturbation_exponent.has_value());
     EXPECT_FALSE(o.max_refinement_steps.has_value());
     EXPECT_EQ(o.ordering, hven::linear::SymmetricFactor::Options::Ordering::kBackendDefault);

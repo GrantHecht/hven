@@ -346,7 +346,7 @@ TEST(SymmetricFactorRefusals, PartialSolvesRefuseShapesAndUnknownPhasesByName) {
 // ---------------------------------------------------------------------------
 
 TEST(SymmetricFactorRefusals, FactorizeEquilibratedAndRetakeNeedADenseSelectedPattern) {
-    Ready r; // dense_factorization defaults to kNever: a sparse-arm factor
+    Ready r; // dense_policy defaults to kNever: a sparse-arm factor
     const std::vector<double> scale(4, 1.0);
     expect_logic([&] { r.factor.factorize_equilibrated(r.A, 2, scale.data(), 0.0); },
                  {"factorize_equilibrated", "dense-selected pattern", "DenseSingularPolicy::kReport"});
@@ -358,7 +358,7 @@ TEST(SymmetricFactorRefusals, FactorizeEquilibratedAndRetakeNeedADenseSelectedPa
 
 TEST(SymmetricFactorRefusals, FactorizeEquilibratedChecksItsScalarsBeforeAnythingElse) {
     Options o;
-    o.dense_factorization = DensePolicy::kAlways;
+    o.dense_policy = DensePolicy::kAlways;
     o.dense_singular_policy = DenseSingularPolicy::kReport;
     SymmetricFactor f(o);
     const SpMatRM A = upper_csr(spd4());
@@ -399,7 +399,7 @@ TEST(SymmetricFactorRefusals, FactorizeEquilibratedChecksItsScalarsBeforeAnythin
 
 TEST(SymmetricFactorRefusals, EquilibratedFactorizationOnTheSparseFallbackPolicyIsRefused) {
     Options o;
-    o.dense_factorization = DensePolicy::kAlways; // default singular policy: kSparseFallback
+    o.dense_policy = DensePolicy::kAlways; // default singular policy: kSparseFallback
     SymmetricFactor f(o);
     const SpMatRM A = upper_csr(spd4());
     f.analyze(A);
@@ -419,7 +419,7 @@ TEST(SymmetricFactorRefusals, EquilibratedFactorizationOnTheSparseFallbackPolicy
 
 TEST(SymmetricFactorRefusals, ADenseFactorHasNoPartialSolvesAndSaysSo) {
     Options o;
-    o.dense_factorization = DensePolicy::kAlways;
+    o.dense_policy = DensePolicy::kAlways;
     SymmetricFactor f(o);
     const SpMatRM A = upper_csr(spd4());
     f.analyze(A);

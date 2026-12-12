@@ -469,8 +469,8 @@ TEST(QpDenseArm, APerturbedK0ReadsSuspectOnPardisoAndOkOnTheDenseArm) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpEngine sparse_engine(opts, 0, DensePolicy::kNever);
-        const QpEngine dense_engine(opts, 0, DensePolicy::kAlways);
+        const QpEngine sparse_engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
+        const QpEngine dense_engine(opts, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
         const QpSolution s = sparse_engine.solve(qp);
         const QpSolution d = dense_engine.solve(qp);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
@@ -478,10 +478,10 @@ TEST(QpDenseArm, APerturbedK0ReadsSuspectOnPardisoAndOkOnTheDenseArm) {
         EXPECT_NEAR(d.x(2), 0.0, 1e-12);
         EXPECT_NEAR(objective(qp, d.x), objective(qp, s.x), 1e-7);
 #ifndef __APPLE__
-        EXPECT_GE(s.counters.inertia_suspect_verdicts, 1);
+        EXPECT_GE(s.counters.diagnostics.inertia_suspect_verdicts, 1);
 #endif
-        EXPECT_EQ(d.counters.inertia_suspect_verdicts, 0);
-        EXPECT_EQ(d.counters.suspect_escalations, 0);
+        EXPECT_EQ(d.counters.diagnostics.inertia_suspect_verdicts, 0);
+        EXPECT_EQ(d.counters.diagnostics.suspect_escalations, 0);
     }
 }
 
@@ -522,13 +522,13 @@ TEST(QpDenseArm, TheMuFreeRereadDoesNotCertifyASaddleOnEitherArm) {
             o.max_iterations = 40;
             o.independent_working_set = true;
             o.working_set_algebra = algebra;
-            const QpEngine engine(o, 0, policy);
+            const QpEngine engine(o, 0, policy, hven::detail::QpExperimental{});
             const QpSolution s = engine.solve(qp);
             EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
             EXPECT_NEAR(objective(qp, s.x), -0.5, 1e-12);
             EXPECT_NEAR(std::abs(s.x(3)), 1.0, 1e-12);
-            EXPECT_EQ(s.counters.dep_inertia_rereads, 1);
-            EXPECT_EQ(s.counters.dep_inertia_reread_flips, 0);
+            EXPECT_EQ(s.counters.diagnostics.dep_inertia_rereads, 1);
+            EXPECT_EQ(s.counters.diagnostics.dep_inertia_reread_flips, 0);
         }
     }
 }
@@ -549,7 +549,7 @@ TEST(QpDenseArm, TheMuFreeRereadCertifiesASingularPsdFaceOnBothArms) {
             SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
             QpOptions o = d.opts;
             o.working_set_algebra = algebra;
-            const QpEngine engine(o, d.threads, policy);
+            const QpEngine engine(o, d.threads, policy, hven::detail::QpExperimental{});
             const QpSolution s = d.has_seed ? engine.solve(d.qp, d.seed, d.overrides)
                                             : engine.solve(d.qp, d.overrides);
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -568,17 +568,18 @@ TEST(QpDenseArm, TheMuFreeRereadCertifiesASingularPsdFaceOnBothArms) {
 #endif
             EXPECT_LE(std::abs(hven::test_support::qp_dump_objective(d, s.x) - 0.243742606211),
                       1e-2 * 0.243742606211);
-            EXPECT_EQ(s.counters.dep_inertia_reread_flips, s.counters.dep_inertia_rereads);
+            EXPECT_EQ(s.counters.diagnostics.dep_inertia_reread_flips,
+                      s.counters.diagnostics.dep_inertia_rereads);
 #if HVEN_TEST_ROUTE_REFERENCE
             // MEASURED (reference build): on Pardiso the border path's K0 reads kWrong twice
             // and both re-reads flip; on the dense arm that K0 reads kOk and nothing is re-read.
             // The refactorize walk reads kOk on both arms.
             if (algebra == QpWorkingSetAlgebra::kSchurBorder && policy == DensePolicy::kNever) {
-                EXPECT_GE(s.counters.dep_inertia_reread_flips, 1);
-                EXPECT_GE(s.counters.inertia_wrong_verdicts, 1);
+                EXPECT_GE(s.counters.diagnostics.dep_inertia_reread_flips, 1);
+                EXPECT_GE(s.counters.diagnostics.inertia_wrong_verdicts, 1);
             } else {
-                EXPECT_EQ(s.counters.dep_inertia_rereads, 0);
-                EXPECT_EQ(s.counters.inertia_wrong_verdicts, 0);
+                EXPECT_EQ(s.counters.diagnostics.dep_inertia_rereads, 0);
+                EXPECT_EQ(s.counters.diagnostics.inertia_wrong_verdicts, 0);
             }
 #endif
         }
@@ -737,7 +738,7 @@ TEST(QpDenseArm, ANearlyInconsistentFaceIsAcceptedWithItsRowsMet) {
 TEST(QpDenseArm, TheMuFreeTerminalRefinementAdoptsAnAcceptedShiftedAnswer) {
     const QpProblem qp = near_inconsistent_qp();
     const QpOptions opts; // the walk's options: refine_terminal_mu_free zeroes mu itself
-    const QpEngine engine(opts, 0, DensePolicy::kAlways);
+    const QpEngine engine(opts, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     const WorkingSet ws(3, 0);
     Vec x = Vec::Zero(3);
     Vec lambda_e = Vec::Zero(2);
@@ -747,8 +748,8 @@ TEST(QpDenseArm, TheMuFreeTerminalRefinementAdoptsAnAcceptedShiftedAnswer) {
     EXPECT_TRUE(QpEngineTestAccess::terminal_mu_free(engine, qp, ws, x, lambda_e, lambda_i, z,
                                                      counters, opts));
     EXPECT_LE((qp.Ae * x - qp.be).lpNorm<Eigen::Infinity>(), 1e-9);
-    EXPECT_EQ(counters.dense_shifted_solve_refusals, 0);
-    EXPECT_EQ(counters.terminal_mu_refine_rescues, 1);
+    EXPECT_EQ(counters.diagnostics.dense_shifted_solve_refusals, 0);
+    EXPECT_EQ(counters.diagnostics.terminal_mu_refine_rescues, 1);
 }
 
 // THE TERMINAL POLISH on the same face: the gate accepts the shifted answer (DN-1d's rho refused
@@ -756,7 +757,7 @@ TEST(QpDenseArm, TheMuFreeTerminalRefinementAdoptsAnAcceptedShiftedAnswer) {
 TEST(QpDenseArm, TheTerminalPolishJudgesAnAcceptedShiftedAnswerByItsOwnTest) {
     const QpProblem qp = near_inconsistent_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kAlways);
+    const QpEngine engine(opts, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     const WorkingSet ws(3, 0);
     Vec x = Vec::Zero(3);
     Vec lambda_e = Vec::Zero(2);
@@ -766,9 +767,9 @@ TEST(QpDenseArm, TheTerminalPolishJudgesAnAcceptedShiftedAnswerByItsOwnTest) {
     EXPECT_FALSE(QpEngineTestAccess::terminal_polish(engine, qp, ws, x, lambda_e, lambda_i, z,
                                                      counters, opts));
     EXPECT_EQ(x, Vec::Zero(3));
-    EXPECT_EQ(counters.dense_shifted_solve_refusals, 0);
-    EXPECT_EQ(counters.terminal_polish_rejected, 1);
-    EXPECT_EQ(counters.terminal_polish_adopted, 0);
+    EXPECT_EQ(counters.diagnostics.dense_shifted_solve_refusals, 0);
+    EXPECT_EQ(counters.diagnostics.terminal_polish_rejected, 1);
+    EXPECT_EQ(counters.diagnostics.terminal_polish_adopted, 0);
 }
 
 // THE BORDER PATH ON THE SAME FACE (the walk's default algebra): K0 is the face's whole KKT
@@ -784,16 +785,16 @@ TEST(QpDenseArm, AShiftedK0BorderAnswerOnANearlyInconsistentFaceIsUsed) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         QpOptions o = mu_free_opts();
         o.working_set_algebra = algebra;
-        const QpEngine sparse_engine(o, 0, DensePolicy::kNever);
-        const QpEngine dense_engine(o, 0, DensePolicy::kAlways);
+        const QpEngine sparse_engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
+        const QpEngine dense_engine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
         const QpSolution s = sparse_engine.solve(qp);
         const QpSolution d = dense_engine.solve(qp);
-        EXPECT_EQ(s.counters.dense_shifted_solve_refusals, 0);
-        EXPECT_EQ(d.counters.dense_platform_retakes, 0);
-        EXPECT_EQ(d.counters.dense_shifted_k0_fallbacks, 0);
-        EXPECT_EQ(d.counters.dense_shifted_solve_refusals, 0);
-        EXPECT_EQ(d.counters.dense_shifted_terminations, 0);
-        EXPECT_GE(d.counters.dense_singular_refactors, 1);
+        EXPECT_EQ(s.counters.diagnostics.dense_shifted_solve_refusals, 0);
+        EXPECT_EQ(d.counters.diagnostics.dense_platform_retakes, 0);
+        EXPECT_EQ(d.counters.diagnostics.dense_shifted_k0_fallbacks, 0);
+        EXPECT_EQ(d.counters.diagnostics.dense_shifted_solve_refusals, 0);
+        EXPECT_EQ(d.counters.diagnostics.dense_shifted_terminations, 0);
+        EXPECT_GE(d.counters.diagnostics.dense_singular_refactors, 1);
         EXPECT_EQ(static_cast<int>(d.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_EQ(static_cast<int>(d.status), static_cast<int>(s.status));
         EXPECT_LE((qp.Ae * d.x - qp.be).lpNorm<Eigen::Infinity>(), 1e-9);
@@ -810,17 +811,17 @@ TEST(QpDenseArm, AShiftedK0BorderAnswerMeetingRhoIsUsed) {
     const QpProblem qp = rows_qp(Ae, Vec::Constant(2, 1.0), 1.0);
     QpOptions o = mu_free_opts();
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpEngine sparse_engine(o, 0, DensePolicy::kNever);
-    const QpEngine dense_engine(o, 0, DensePolicy::kAlways);
+    const QpEngine sparse_engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
+    const QpEngine dense_engine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     const QpSolution s = sparse_engine.solve(qp);
     const QpSolution d = dense_engine.solve(qp);
     EXPECT_EQ(static_cast<int>(d.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_GE(d.counters.dense_singular_refactors, 1);
-    EXPECT_EQ(d.counters.dense_platform_retakes, 0);
-    EXPECT_GE(d.counters.border_refine_steps, 1);
-    EXPECT_EQ(d.counters.dense_shifted_k0_fallbacks, 0);
-    EXPECT_EQ(d.counters.dense_shifted_solve_refusals, 0);
-    EXPECT_EQ(d.counters.eqp_residual_refusals, 0);
+    EXPECT_GE(d.counters.diagnostics.dense_singular_refactors, 1);
+    EXPECT_EQ(d.counters.diagnostics.dense_platform_retakes, 0);
+    EXPECT_GE(d.counters.diagnostics.border_refine_steps, 1);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_k0_fallbacks, 0);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_solve_refusals, 0);
+    EXPECT_EQ(d.counters.diagnostics.eqp_residual_refusals, 0);
     EXPECT_NEAR(d.x(0) + d.x(1), 1.0, 1e-9);
     EXPECT_LE((d.x - s.x).lpNorm<Eigen::Infinity>(), 1e-6);
 }
@@ -966,7 +967,7 @@ struct BorderRun {
 // x2 at its upper bound bordered in (m = 2).
 BorderRun border_with_live_borders(const QpProblem &qp) {
     const QpOptions o = mu_free_opts();
-    const QpEngine engine(o, 0, DensePolicy::kAlways);
+    const QpEngine engine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     BorderState border(0, DensePolicy::kAlways);
     QpCounters counters;
     const WorkingSet k0_ws(3, qp.mi());
@@ -1047,13 +1048,13 @@ TEST(QpDenseArm, AShiftedK0OnTheSameRowsIsFactoredOnce) {
     qp.upper(1) = 0.25;
     QpOptions o = mu_free_opts();
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpEngine engine(o, 0, DensePolicy::kAlways);
+    const QpEngine engine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     const QpSolution d = engine.solve(qp);
     EXPECT_EQ(static_cast<int>(d.status), static_cast<int>(QpStatus::kOptimal));
     EXPECT_GE(d.counters.minor_iters, 2);
-    EXPECT_GE(d.counters.border_refine_steps, 2);
-    EXPECT_EQ(d.counters.dense_shifted_k0_fallbacks, 0);
-    EXPECT_EQ(d.counters.dense_singular_refactors, 1);
+    EXPECT_GE(d.counters.diagnostics.border_refine_steps, 2);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_k0_fallbacks, 0);
+    EXPECT_EQ(d.counters.diagnostics.dense_singular_refactors, 1);
     EXPECT_EQ(d.counters.factorizations, 1);
     EXPECT_NEAR(d.x(1), 0.25, 1e-12);
     EXPECT_NEAR(d.x(0), 0.75, 1e-9);
@@ -1092,7 +1093,7 @@ QpOptions flat_free_variable_opts() {
 TEST(QpDenseArm, TheVerdictRefinementsTakeAShiftedReplayTheGateAccepts) {
     const QpProblem qp = flat_free_variable_qp();
     const QpOptions o = flat_free_variable_opts();
-    const QpEngine engine(mu_free_opts(), 0, DensePolicy::kAlways);
+    const QpEngine engine(mu_free_opts(), 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     const WorkingSet ws(3, 0);
     {
         // THE PREMISE, on the system the eliminated twin re-forms: the replay is refused, leaves
@@ -1119,8 +1120,8 @@ TEST(QpDenseArm, TheVerdictRefinementsTakeAShiftedReplayTheGateAccepts) {
         EXPECT_TRUE(QpEngineTestAccess::eliminated_verdict_refine(engine, qp, ws, x, counters, o));
         EXPECT_LE(std::abs(x(0) + x(1) - 1.0), 1e-12);
         EXPECT_GT(x(2), 0.0); // along the unbounded direction
-        EXPECT_EQ(counters.dense_singular_refactors, 1);
-        EXPECT_EQ(counters.verdict_refine_steps, 1);
+        EXPECT_EQ(counters.diagnostics.dense_singular_refactors, 1);
+        EXPECT_EQ(counters.diagnostics.verdict_refine_steps, 1);
     }
     {
         BorderState border(0, DensePolicy::kAlways);
@@ -1132,7 +1133,7 @@ TEST(QpDenseArm, TheVerdictRefinementsTakeAShiftedReplayTheGateAccepts) {
             QpEngineTestAccess::border_verdict_refine(engine, qp, ws, x, border, counters, o));
         EXPECT_LE(std::abs(x(0) + x(1) - 1.0), 1e-12);
         EXPECT_GT(x(2), 0.0);
-        EXPECT_EQ(counters.verdict_refine_steps, 1);
+        EXPECT_EQ(counters.diagnostics.verdict_refine_steps, 1);
     }
 }
 
@@ -1154,7 +1155,7 @@ TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardEr
     QpOptions o = mu_free_opts();
     o.schur_condition_max = 1e16;
     o.feasibility_tol = 1e-15; // the face rows' target stays tight enough to leave the face open
-    const QpEngine engine(o, 0, DensePolicy::kAlways);
+    const QpEngine engine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     BorderState border(0, DensePolicy::kAlways);
     QpCounters counters;
     const WorkingSet k0_ws(3, qp.mi());
@@ -1182,7 +1183,7 @@ TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardEr
     }
     EXPECT_TRUE(QpEngineTestAccess::border_verdict_refine(engine, qp, ws, x, border, counters, o));
     EXPECT_NEAR(x(2), 0.25, 1e-12);
-    EXPECT_EQ(counters.verdict_refine_steps, 1);
+    EXPECT_EQ(counters.diagnostics.verdict_refine_steps, 1);
 }
 
 // THE TERMINAL POLISH WHERE ITS ADOPTION TEST SUCCEEDS: the incumbent carries multipliers large
@@ -1191,7 +1192,7 @@ TEST(QpDenseArm, TheBorderVerdictGatePassesALiveBorderReplayWithASmallBackwardEr
 TEST(QpDenseArm, TheTerminalPolishAdoptsAnAcceptedShiftedAnswerWhereAdoptionSucceeds) {
     const QpProblem qp = near_inconsistent_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kAlways);
+    const QpEngine engine(opts, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     const WorkingSet ws(3, 0);
     const Vec x0 = Vec::Zero(3);
     const Vec le0 = Vec::Constant(2, 1e3);
@@ -1209,9 +1210,9 @@ TEST(QpDenseArm, TheTerminalPolishAdoptsAnAcceptedShiftedAnswerWhereAdoptionSucc
     EXPECT_TRUE(QpEngineTestAccess::terminal_polish(engine, qp, ws, x, lambda_e, lambda_i, z,
                                                     counters, opts));
     EXPECT_LE((qp.Ae * x - qp.be).lpNorm<Eigen::Infinity>(), 1e-9);
-    EXPECT_EQ(counters.dense_shifted_solve_refusals, 0);
-    EXPECT_EQ(counters.terminal_polish_rejected, 0);
-    EXPECT_EQ(counters.terminal_polish_adopted, 1);
+    EXPECT_EQ(counters.diagnostics.dense_shifted_solve_refusals, 0);
+    EXPECT_EQ(counters.diagnostics.terminal_polish_rejected, 0);
+    EXPECT_EQ(counters.diagnostics.terminal_polish_adopted, 1);
 }
 
 // A NaN AT A NON-FIRST INDEX REFUSES (inf_norm.h): every gate and keep-while-falling monitor
@@ -1348,7 +1349,7 @@ TEST(QpNanGates, TheVerdictFaceMeasureKeepsANaNInALaterRow) {
     const Eigen::MatrixXd Ae = Eigen::MatrixXd::Identity(3, 3);
     const QpProblem qp = rows_qp(Ae, Vec::Ones(3), 1.0);
     const QpOptions o;
-    const QpEngine engine(o, 0, DensePolicy::kNever);
+    const QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws(3, qp.mi());
     ASSERT_EQ(QpEngineTestAccess::face_measure(engine, qp, ws, Vec::Ones(3), o), 0.0);
     for (const Index j : {1, 2}) {
@@ -1424,15 +1425,19 @@ TEST_F(QpDenseArmWound, AWalkRefusalTakesASuspectRungAndRecovers) {
     const QpProblem qp = duplicated_consistent_qp();
     QpOptions o = mu_free_opts();
     o.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
-    const QpSolution s = QpEngine(o, 0, DensePolicy::kNever).solve(qp);
-    const QpSolution base = QpEngine(o, 0, DensePolicy::kAlways).solve(qp);
-    ASSERT_EQ(base.counters.dense_shifted_solve_refusals, 0);
+    const QpSolution s =
+        QpEngine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{}).solve(qp);
+    const QpSolution base =
+        QpEngine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{}).solve(qp);
+    ASSERT_EQ(base.counters.diagnostics.dense_shifted_solve_refusals, 0);
     arm_wound(1);
-    const QpSolution d = QpEngine(o, 0, DensePolicy::kAlways).solve(qp);
+    const QpSolution d =
+        QpEngine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{}).solve(qp);
     EXPECT_EQ(Wound::numerics_wounded, 1);
-    EXPECT_EQ(d.counters.dense_shifted_solve_refusals, 1);
-    EXPECT_EQ(d.counters.suspect_escalations, base.counters.suspect_escalations + 1);
-    EXPECT_EQ(d.counters.dense_shifted_terminations, 0);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_solve_refusals, 1);
+    EXPECT_EQ(d.counters.diagnostics.suspect_escalations,
+              base.counters.diagnostics.suspect_escalations + 1);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_terminations, 0);
     EXPECT_EQ(static_cast<int>(d.status), static_cast<int>(QpStatus::kOptimal));
     EXPECT_LE((d.x - s.x).lpNorm<Eigen::Infinity>(), 1e-6);
 }
@@ -1445,11 +1450,12 @@ TEST_F(QpDenseArmWound, AWalkRefusalAtTheExhaustedLadderIsTerminal) {
     QpOptions o = mu_free_opts();
     o.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
     arm_wound(-1);
-    const QpSolution d = QpEngine(o, 0, DensePolicy::kAlways).solve(qp);
+    const QpSolution d =
+        QpEngine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{}).solve(qp);
     EXPECT_EQ(static_cast<int>(d.status), static_cast<int>(QpStatus::kNumericalError));
-    EXPECT_EQ(d.counters.dense_shifted_terminations, 1);
-    EXPECT_EQ(d.counters.suspect_escalations, kMaxSuspectEscalations);
-    EXPECT_EQ(d.counters.dense_shifted_solve_refusals, kMaxSuspectEscalations + 1);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_terminations, 1);
+    EXPECT_EQ(d.counters.diagnostics.suspect_escalations, kMaxSuspectEscalations);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_solve_refusals, kMaxSuspectEscalations + 1);
     EXPECT_TRUE(d.x.allFinite());
 }
 
@@ -1461,13 +1467,16 @@ TEST_F(QpDenseArmWound, AWoundedShiftedK0FallsBackToTheEliminatedPath) {
     const QpProblem qp = duplicated_consistent_qp();
     QpOptions o = mu_free_opts();
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpSolution s = QpEngine(o, 0, DensePolicy::kNever).solve(qp);
+    const QpSolution s =
+        QpEngine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{}).solve(qp);
     arm_wound(1);
-    const QpSolution d = QpEngine(o, 0, DensePolicy::kAlways).solve(qp);
+    const QpSolution d =
+        QpEngine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{}).solve(qp);
     EXPECT_EQ(Wound::numerics_wounded, 1);
-    EXPECT_GE(d.counters.dense_shifted_k0_fallbacks, 1);
-    EXPECT_EQ(d.counters.dense_shifted_solve_refusals, d.counters.dense_shifted_k0_fallbacks);
-    EXPECT_EQ(d.counters.dense_shifted_terminations, 0);
+    EXPECT_GE(d.counters.diagnostics.dense_shifted_k0_fallbacks, 1);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_solve_refusals,
+              d.counters.diagnostics.dense_shifted_k0_fallbacks);
+    EXPECT_EQ(d.counters.diagnostics.dense_shifted_terminations, 0);
     EXPECT_EQ(static_cast<int>(d.status), static_cast<int>(QpStatus::kOptimal));
     EXPECT_LE((d.x - s.x).lpNorm<Eigen::Infinity>(), 1e-6);
 }
@@ -1499,7 +1508,8 @@ TEST_F(QpDenseArmWound, ANanK0AnswerUnderBordersEndsInAStatusNotAThrow) {
     qp.upper = Vec::Constant(3, 10.0);
     QpOptions o;
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpSolution base = QpEngine(o, 0, DensePolicy::kAlways).solve(qp);
+    const QpSolution base =
+        QpEngine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{}).solve(qp);
     ASSERT_EQ(static_cast<int>(base.status), static_cast<int>(QpStatus::kOptimal));
 
     int wounded_runs = 0;
@@ -1507,7 +1517,9 @@ TEST_F(QpDenseArmWound, ANanK0AnswerUnderBordersEndsInAStatusNotAThrow) {
         arm_wound(1, std::numeric_limits<double>::quiet_NaN());
         Wound::skip = skip;
         QpSolution d;
-        ASSERT_NO_THROW(d = QpEngine(o, 0, DensePolicy::kAlways).solve(qp)) << "skip " << skip;
+        ASSERT_NO_THROW(
+            d = QpEngine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{}).solve(qp))
+            << "skip " << skip;
         if (Wound::solves_wounded > 0) {
             ++wounded_runs;
         }
@@ -1533,7 +1545,7 @@ TEST_F(QpDenseArmWound, TheBorderVerdictGateJudgesTheFirstSchurSolve) {
     QpOptions o = mu_free_opts();
     o.schur_condition_max = 1e16;
     o.feasibility_tol = 1e-15;
-    const QpEngine engine(o, 0, DensePolicy::kAlways);
+    const QpEngine engine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{});
     BorderState border(0, DensePolicy::kAlways);
     QpCounters counters;
     const WorkingSet k0_ws(3, qp.mi());
@@ -1562,7 +1574,7 @@ TEST_F(QpDenseArmWound, TheBorderVerdictGateJudgesTheFirstSchurSolve) {
     ASSERT_EQ(Wound::numerics_wounded, 1);
     EXPECT_FALSE(QpEngineTestAccess::border_verdict_refine(engine, qp, ws, x, border, counters, o));
     EXPECT_EQ(x, Vec::Zero(3));
-    EXPECT_EQ(counters.verdict_refine_steps, 0);
+    EXPECT_EQ(counters.diagnostics.verdict_refine_steps, 0);
 }
 
 namespace {
@@ -1656,7 +1668,8 @@ TEST(QpDenseArm, TheRawFactorsOfAScaleClearedKktAreAccurateInEveryBlock) {
             ye << e.x, e.lambda_e;
             EXPECT_FALSE(e.residual_refused);
             EXPECT_LE(worst_relerr(ye), 1e-14);
-            const QpSolution w = QpEngine(o, 0, DensePolicy::kAlways).solve(f.qp);
+            const QpSolution w =
+                QpEngine(o, 0, DensePolicy::kAlways, hven::detail::QpExperimental{}).solve(f.qp);
             Vec yw(5);
             yw << w.x, w.lambda_e;
             EXPECT_EQ(static_cast<int>(w.status), static_cast<int>(QpStatus::kOptimal));
@@ -1701,7 +1714,7 @@ Vec flat_normal_point(double k, const QpOptions &opts) {
 TEST(QpRowContractPolish, TheEntryTestOpensOnAGrayZoneRowAndOnlyThen) {
     const QpProblem qp = flat_normal_polish_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws(2, 0);
     const Vec le = Vec::Zero(1);
     const Vec li = Vec::Zero(0);
@@ -1725,7 +1738,7 @@ TEST(QpRowContractPolish, TheEntryTestOpensOnAGrayZoneRowAndOnlyThen) {
 TEST(QpRowContractPolish, TheTerminalPolishAdoptsAGrayZoneRowWithoutASolve) {
     const QpProblem qp = flat_normal_polish_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws(2, 0);
     for (const double k : {1.5, 3.0, 6.9, 9.5}) {
         Vec x = flat_normal_point(k, opts);
@@ -1742,8 +1755,8 @@ TEST(QpRowContractPolish, TheTerminalPolishAdoptsAGrayZoneRowWithoutASolve) {
         EXPECT_TRUE(QpEngineTestAccess::terminal_polish_with(engine, qp, ws, answer, true, x, le,
                                                              li, zz, counters, opts))
             << "k=" << k;
-        EXPECT_EQ(counters.terminal_polish_adopted, 1) << "k=" << k;
-        EXPECT_EQ(counters.terminal_polish_solves, 0) << "k=" << k;
+        EXPECT_EQ(counters.diagnostics.terminal_polish_adopted, 1) << "k=" << k;
+        EXPECT_EQ(counters.diagnostics.terminal_polish_solves, 0) << "k=" << k;
         EXPECT_LE(std::abs(qp.Ae.row(0).dot(x) - qp.be(0)), opts.feasibility_tol * 2.0)
             << "k=" << k;
     }
@@ -1756,7 +1769,7 @@ TEST(QpRowContractPolish, TheTerminalPolishAdoptsAGrayZoneRowWithoutASolve) {
 TEST(QpRowContractPolish, ARowTriggeredEntryFloorsTheIncumbentsStationarity) {
     const QpProblem qp = flat_normal_polish_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws(2, 0);
     const Vec x = flat_normal_point(3.0, opts);
     const Vec le = Vec::Zero(1);
@@ -1795,7 +1808,7 @@ QpProblem twin_equality_qp() {
 TEST(QpRowContractPolish, ARepricedCandidateIsNotAdoptedPastOneFloorUnit) {
     const QpProblem qp = twin_equality_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws(2, 0);
     const Vec x = flat_normal_point(6.88, opts);
     Vec le(2);
@@ -1865,7 +1878,7 @@ EqpResult face_optimum(Index face_size) {
 TEST(QpPolishFace, ASameSizeAnswerFromAnotherFaceIsRefused) {
     const QpProblem qp = flat_normal_two_row_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws = face_of({1});
     const WorkingSet other = face_of({0});
     const Vec x = flat_normal_point(3.0, opts);
@@ -1883,7 +1896,7 @@ TEST(QpPolishFace, ASameSizeAnswerFromAnotherFaceIsRefused) {
 TEST(QpPolishFace, AnAnswerUnderOtherBoundStatesIsRefused) {
     const QpProblem qp = flat_normal_two_row_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws = face_of({1});
     WorkingSet pinned = face_of({1});
     pinned.bound_state()[0] = BoundState::kAtUpper;
@@ -1901,7 +1914,7 @@ TEST(QpPolishFace, AnAnswerUnderOtherBoundStatesIsRefused) {
 TEST(QpPolishFace, AnAnswerFromASmallerFaceGoesToStageTwo) {
     const QpProblem qp = flat_normal_two_row_qp();
     const QpOptions opts;
-    const QpEngine engine(opts, 0, DensePolicy::kNever);
+    const QpEngine engine(opts, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const WorkingSet ws = face_of({0});
     const WorkingSet before_shift = face_of({});
     {
@@ -1918,8 +1931,8 @@ TEST(QpPolishFace, AnAnswerFromASmallerFaceGoesToStageTwo) {
         QpCounters counters;
         EXPECT_TRUE(QpEngineTestAccess::terminal_polish_from(
             engine, qp, ws, face_optimum(0), before_shift, true, x, le, li, zz, counters, opts));
-        EXPECT_EQ(counters.terminal_polish_solves, 1);
-        EXPECT_EQ(counters.terminal_polish_adopted, 1);
+        EXPECT_EQ(counters.diagnostics.terminal_polish_solves, 1);
+        EXPECT_EQ(counters.diagnostics.terminal_polish_adopted, 1);
         EXPECT_NEAR(x(0), 1.0, 1e-12);
         EXPECT_NEAR(x(1), -1.0, 1e-12);
     }
@@ -1931,7 +1944,7 @@ TEST(QpPolishFace, AnAnswerFromASmallerFaceGoesToStageTwo) {
         QpCounters counters;
         EXPECT_TRUE(QpEngineTestAccess::terminal_polish_from(engine, qp, ws, face_optimum(1), ws,
                                                              true, x, le, li, zz, counters, opts));
-        EXPECT_EQ(counters.terminal_polish_solves, 0);
-        EXPECT_EQ(counters.terminal_polish_adopted, 1);
+        EXPECT_EQ(counters.diagnostics.terminal_polish_solves, 0);
+        EXPECT_EQ(counters.diagnostics.terminal_polish_adopted, 1);
     }
 }

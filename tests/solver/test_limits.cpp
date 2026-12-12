@@ -138,18 +138,14 @@ template <typename Options> void refuses_the_common_values() {
         expect_refused(o, "common.verbosity");
     }
     {
-        // M8 DN-3: every policy is accepted; a value past kAuto and an engaged threshold are
-        // refused.
+        // M8 DN-3: every policy is accepted; a value past kAuto is refused.
         Options o;
-        o.linear.dense_factorization = hven::linear::DensePolicy::kAlways;
+        o.linear.dense_policy = hven::linear::DensePolicy::kAlways;
         EXPECT_NO_THROW(hven::validate(o));
-        o.linear.dense_factorization = hven::linear::DensePolicy::kAuto;
+        o.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         EXPECT_NO_THROW(hven::validate(o));
-        o.linear.dense_factorization = static_cast<hven::linear::DensePolicy>(3);
-        expect_refused(o, "linear.dense_factorization");
-        Options d;
-        d.linear.max_dense_dimension = 50;
-        expect_refused(d, "linear.max_dense_dimension");
+        o.linear.dense_policy = static_cast<hven::linear::DensePolicy>(3);
+        expect_refused(o, "linear.dense_policy");
     }
 }
 
@@ -327,7 +323,7 @@ TEST(Limits, SqpWorkLimitStopsAtTheBoundaryWithTheCurrentPoint) {
     EXPECT_EQ(capped.status, SolveStatus::kWorkLimit);
     EXPECT_GE(capped.counters.factorizations, 1);
     EXPECT_LT(capped.counters.major_iters, free_run.counters.major_iters);
-    EXPECT_EQ(capped.counters.probe_budget_stops, 0);
+    EXPECT_EQ(capped.counters.diagnostics.probe_budget_stops, 0);
     EXPECT_TRUE(capped.x.allFinite());
 
     o.common.max_factorizations = 0;
@@ -357,7 +353,7 @@ TEST(Limits, ANeverBindingSqpLimitIsTheUnlimitedSolveBitForBit) {
 TEST(Limits, TheSqpMinorBudgetReportsWorkLimit) {
     const SqpResult r = sqp_solve(SqpOptions{}, SolveBudget{.max_minor_iterations = 1});
     EXPECT_EQ(r.status, SolveStatus::kWorkLimit);
-    EXPECT_EQ(r.counters.probe_budget_stops, 1);
+    EXPECT_EQ(r.counters.diagnostics.probe_budget_stops, 1);
 }
 
 // ---------------------------------------------------------------------------

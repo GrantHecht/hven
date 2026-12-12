@@ -168,14 +168,14 @@ FoldRun solve_once(const NlpModel &model, const SqpOptions &opts, const Vec &x0,
 /// THE INVARIANT on one run: (a) every witness field is the total exit-seam read count; (c) no
 /// certificate_gate_refusals; (d) every read is attributed to a site.
 void expect_folded(const FoldRun &r, const std::string &what) {
-    const StationarityWitnessCounters &w = r.result.counters.witness;
+    const StationarityWitnessCounters &w = r.result.counters.diagnostics.witness;
 #define HVEN_CHECK_WITNESS(f, absent)                                                              \
     EXPECT_EQ(w.f, r.reads) << what << ": SqpCounters::witness." #f                                \
                             << " is not the walks' exit-seam read count (" << r.tally.str()        \
                             << ")";
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_CHECK_WITNESS)
 #undef HVEN_CHECK_WITNESS
-    EXPECT_EQ(r.result.counters.certificate_gate_refusals, 0)
+    EXPECT_EQ(r.result.counters.diagnostics.certificate_gate_refusals, 0)
         << what << ": a forced exit-seam refusal wrote certificate_gate_refusals";
     EXPECT_EQ(r.tally.unattributed, 0) << what;
 }
@@ -474,7 +474,8 @@ TEST(SqpWitnessFold, CapRetryReadsAreFolded) {
     o.advanced.qp_iteration_limit_retry = true;
     o.qp.max_iterations = minors - 1;
     const FoldRun healthy = solve_once(model, o, model.start_point(), std::nullopt);
-    ASSERT_GT(healthy.result.counters.qp_cap_retries, 0) << "premise: the retry did not run";
+    ASSERT_GT(healthy.result.counters.diagnostics.qp_cap_retries, 0)
+        << "premise: the retry did not run";
     const SiteTally t = sweep("BoxPullCapped", model, o, model.start_point());
     EXPECT_GE(t.at(QpTraceModeSite::kCapRetry), 1)
         << "premise: no cap retry reached the exit seam (" << t.str() << ")";

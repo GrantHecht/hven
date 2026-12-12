@@ -79,14 +79,15 @@ TEST(QpRowContract, FlatNormalGrayZoneSeedIsRepairedToOneFloorUnit) {
             ASSERT_NEAR(eq_residual(qp, seed), k * opts.feasibility_tol * kRowScale,
                         1e-3 * opts.feasibility_tol);
             const QpSolution s =
-                QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+                QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                    .solve(qp, seed);
             SCOPED_TRACE("k=" + std::to_string(k) +
                          " alg=" + std::to_string(static_cast<int>(alg)));
             ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
             EXPECT_LE(eq_residual(qp, s), opts.feasibility_tol * kRowScale);
             // The walk steps off the gray-zone seed (a second pass) instead of certifying it.
             EXPECT_GE(s.counters.minor_iters, 2);
-            EXPECT_EQ(s.counters.optimal_row_gray_exits, 0);
+            EXPECT_EQ(s.counters.diagnostics.optimal_row_gray_exits, 0);
         }
     }
 }

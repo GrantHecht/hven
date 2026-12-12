@@ -73,8 +73,7 @@ const Counts &ipm_expected() {
         {"kInertiaExhausted", 1},
         {"kFeasibilityStall", 1},
         {"kPhaseDiverged", 1},
-        {"kInterruptSkippingPhases", 1},
-        {"kStopRequestedSkippingPhases", 1},
+        {"kStopSkippingPhases", 1},
         {"kStopAtIteration", 1},
         {"kRestorationEntered", 1},
         // `leave_restoration` (every episode end that is not locally infeasible) and the locally
@@ -140,7 +139,7 @@ std::string sqp_text() { return read(std::filesystem::path(HVEN_SRC_ROOT) / "sqp
 
 TEST(TraceMessageSites, EveryEnumeratorIsAccountedForByAnEngineOrDeclaredUnemitted) {
     const std::vector<std::string> kinds = enumerators();
-    ASSERT_EQ(kinds.size(), 18U) << "the v1 message set (ainf-fix added kRestorationSecondOrder)";
+    ASSERT_EQ(kinds.size(), 17U) << "the v1 message set (skipping-phases pair merged)";
     for (const std::string &k : kinds) {
         const bool ipm = ipm_expected().count(k) != 0;
         const bool sqp = sqp_expected().count(k) != 0;

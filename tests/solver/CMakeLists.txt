@@ -16,6 +16,8 @@ set(_hven_solver_sources
     test_dense_auto.cpp
     test_evaluation_failure.cpp
     test_exit_door_walk.cpp
+    test_experimental_counters.cpp
+    test_experimental_options.cpp
     test_infinite_bound.cpp
     test_iteration_history.cpp
     test_limits.cpp
@@ -38,6 +40,7 @@ hven_add_test_executable(hven_solver_tests
     DEFINITIONS
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src"
         HVEN_OPTIONS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/options_dump"
+        HVEN_EXPERIMENTAL_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/experimental_dump"
         HVEN_SOURCE_DIR="${HVEN_REPO_ROOT}")
 
 ################################################################################
@@ -58,6 +61,36 @@ add_custom_target(options-reference
     VERBATIM)
 
 ################################################################################
+# The option structs' member comments are generated from the same tables: `hven_options_reference
+# --header-docs <file>` writes every row's doc as JSON, and scripts/sync_header_docs.py writes it
+# as the `///` block above each member (`--write`) or fails on any difference (`--check`).
+# `cmake --build <dir> --target header-docs` regenerates the headers; HeaderDocs.InSync fails when
+# a header comment and its table row disagree (a hand edit of a generated comment included).
+# HeaderDocs.Generate is its fixture setup, so `ctest -R HeaderDocs.InSync` runs both.
+################################################################################
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    set(HVEN_HEADER_DOCS_JSON "${CMAKE_CURRENT_BINARY_DIR}/header_docs.json")
+    add_custom_target(header-docs
+        COMMAND hven_options_reference --header-docs "${HVEN_HEADER_DOCS_JSON}"
+        COMMAND Python3::Interpreter -I "${HVEN_REPO_ROOT}/scripts/sync_header_docs.py" --write
+                "${HVEN_HEADER_DOCS_JSON}" --repo "${HVEN_REPO_ROOT}"
+        DEPENDS hven_options_reference
+        COMMENT "Regenerating the option structs' member comments from the option tables"
+        VERBATIM)
+    add_test(NAME HeaderDocs.Generate
+        COMMAND hven_options_reference --header-docs "${HVEN_HEADER_DOCS_JSON}")
+    set_tests_properties(HeaderDocs.Generate PROPERTIES FIXTURES_SETUP hven_header_docs)
+    add_test(NAME HeaderDocs.InSync
+        COMMAND Python3::Interpreter -I "${HVEN_REPO_ROOT}/scripts/sync_header_docs.py" --check
+                "${HVEN_HEADER_DOCS_JSON}" --repo "${HVEN_REPO_ROOT}")
+    set_tests_properties(HeaderDocs.InSync PROPERTIES FIXTURES_REQUIRED hven_header_docs)
+else()
+    message(STATUS "hven tests: HeaderDocs.* need python3; not registered")
+endif()
+
+################################################################################
 # Shared-engine seam tests (docs/testing.md, "Seam tests"). Both sources drive BOTH engines through
 # the public handles, so the executable takes the whole library from hven_testing_library and does
 # not link hven::hven. test_backend_error_seams: the backend-failure half of the exception
@@ -69,4 +102,7 @@ hven_add_seam_executable(hven_solver_seam_tests
     WHOLE_LIBRARY
     SOURCES
         seam/test_backend_error_seams.cpp
-        seam/test_stop_poll_seams.cpp)
+        seam/test_experimental_registry_seams.cpp
+        seam/test_stop_poll_seams.cpp
+    DEFINITIONS
+        HVEN_OPTIONS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/options_dump")

@@ -579,10 +579,13 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
         m.phase = 2;
         add(m, "      ! phase 2 diverged; remaining phases skipped\n");
     }
-    add(message(TraceEngine::kIpm, MessageKind::kInterruptSkippingPhases),
-        "      - callback stop honoured; remaining phases skipped\n");
-    add(message(TraceEngine::kIpm, MessageKind::kStopRequestedSkippingPhases),
-        "      - stop requested; remaining phases skipped\n");
+    {
+        MessageTraceEvent m = message(TraceEngine::kIpm, MessageKind::kStopSkippingPhases);
+        m.s = "callback";
+        add(m, "      - callback stop honoured; remaining phases skipped\n");
+        m.s = "token";
+        add(m, "      - stop requested; remaining phases skipped\n");
+    }
     {
         MessageTraceEvent m = message(TraceEngine::kIpm, MessageKind::kRestorationEntered);
         m.iter = 3;
@@ -628,8 +631,8 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
     {
         MessageTraceEvent m = message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
         m.k = 5;
-        ElasticLadderRow l;
-        l.entry = ElasticEntry::kVerifiedInfeasible;
+        SqpElasticLadderRow l;
+        l.entry = SqpElasticEntry::kVerifiedInfeasible;
         l.main_status = QpStatus::kInfeasible;
         l.rung_status = QpStatus::kNumericalError;
         l.rho = 1e8;
@@ -670,7 +673,7 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
             c.line);
         EXPECT_EQ(std::string(c.line).find("unknown"), std::string::npos);
     }
-    EXPECT_EQ(kinds.size(), 17u) << "every MessageKind has a template";
+    EXPECT_EQ(kinds.size(), 16u) << "every MessageKind has a template";
 }
 
 TEST(ConsoleMessages, TheSolverInitializedNoticeNeedsAMeasurableDuration) {

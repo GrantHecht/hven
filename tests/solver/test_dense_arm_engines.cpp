@@ -140,7 +140,7 @@ template <class Problem> void expect_ipm_arms_agree(const Eigen::VectorXd &x0) {
     for (const DensePolicy policy : {DensePolicy::kNever, DensePolicy::kAlways}) {
         hven::IpmOptions o;
         o.common.verbosity = hven::Verbosity::kSilent;
-        o.linear.dense_factorization = policy;
+        o.linear.dense_policy = policy;
         hven::IpmSolver solver(o);
         hven::Problem problem(std::make_shared<Problem>());
         r[k++] = solver.solve(problem, x0);
@@ -168,7 +168,7 @@ template <class Problem> void expect_sqp_arms_agree(const Eigen::VectorXd &x0) {
     for (const DensePolicy policy : {DensePolicy::kNever, DensePolicy::kAlways}) {
         hven::SqpOptions o;
         o.common.verbosity = hven::Verbosity::kSilent;
-        o.linear.dense_factorization = policy;
+        o.linear.dense_policy = policy;
         hven::SqpSolver solver(o);
         hven::Problem problem(std::make_shared<Problem>());
         r[k++] = solver.solve(problem, x0);
@@ -211,19 +211,12 @@ template <class Options> std::string refusal(const Options &o) {
 template <class Options> void validate_policies() {
     Options o;
     EXPECT_TRUE(refusal(o).empty());
-    o.linear.dense_factorization = DensePolicy::kAlways;
+    o.linear.dense_policy = DensePolicy::kAlways;
     EXPECT_TRUE(refusal(o).empty()) << refusal(o);
-    o.linear.dense_factorization = DensePolicy::kAuto;
+    o.linear.dense_policy = DensePolicy::kAuto;
     EXPECT_TRUE(refusal(o).empty()) << refusal(o);
-    o.linear.dense_factorization = static_cast<DensePolicy>(3);
-    EXPECT_NE(refusal(o).find("linear.dense_factorization"), std::string::npos);
-    Options t;
-    t.linear.max_dense_dimension = 100;
-    EXPECT_NE(refusal(t).find("linear.max_dense_dimension"), std::string::npos);
-    t.linear.dense_factorization = DensePolicy::kAlways;
-    EXPECT_NE(refusal(t).find("linear.max_dense_dimension"), std::string::npos);
-    t.linear.dense_factorization = DensePolicy::kAuto;
-    EXPECT_NE(refusal(t).find("linear.max_dense_dimension"), std::string::npos);
+    o.linear.dense_policy = static_cast<DensePolicy>(3);
+    EXPECT_NE(refusal(o).find("linear.dense_policy"), std::string::npos);
 }
 
 TEST(DenseArmEngines, IpmValidateAcceptsEveryPolicyAndNoThreshold) {
@@ -232,11 +225,11 @@ TEST(DenseArmEngines, IpmValidateAcceptsEveryPolicyAndNoThreshold) {
     cnr.linear.conditional_reproducibility = true;
     // M8 DN-3 flip: the default is kAuto, so CNR alone is refused; with kNever it is accepted.
     EXPECT_NE(refusal(cnr).find("conditional_reproducibility"), std::string::npos);
-    cnr.linear.dense_factorization = DensePolicy::kNever;
+    cnr.linear.dense_policy = DensePolicy::kNever;
     EXPECT_TRUE(refusal(cnr).empty()) << refusal(cnr);
-    cnr.linear.dense_factorization = DensePolicy::kAlways;
+    cnr.linear.dense_policy = DensePolicy::kAlways;
     EXPECT_NE(refusal(cnr).find("conditional_reproducibility"), std::string::npos);
-    cnr.linear.dense_factorization = DensePolicy::kAuto;
+    cnr.linear.dense_policy = DensePolicy::kAuto;
     EXPECT_NE(refusal(cnr).find("conditional_reproducibility"), std::string::npos);
 }
 
@@ -246,15 +239,15 @@ TEST(DenseArmEngines, SqpValidateAcceptsEveryPolicyAndNoThreshold) {
 
 TEST(DenseArmEngines, TheOptionsDumpCarriesThePolicy) {
     hven::IpmOptions i;
-    i.linear.dense_factorization = DensePolicy::kAlways;
+    i.linear.dense_policy = DensePolicy::kAlways;
     hven::SqpOptions q;
-    q.linear.dense_factorization = DensePolicy::kAlways;
+    q.linear.dense_policy = DensePolicy::kAlways;
     std::ostringstream si;
     std::ostringstream sq;
     hven::dump_options(i, si);
     hven::dump_options(q, sq);
-    EXPECT_NE(si.str().find("linear.dense_factorization = kAlways"), std::string::npos) << si.str();
-    EXPECT_NE(sq.str().find("linear.dense_factorization = kAlways"), std::string::npos) << sq.str();
+    EXPECT_NE(si.str().find("linear.dense_policy = kAlways"), std::string::npos) << si.str();
+    EXPECT_NE(sq.str().find("linear.dense_policy = kAlways"), std::string::npos) << sq.str();
 }
 
 } // namespace
@@ -266,7 +259,7 @@ hven::IpmResult solve_ipm(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
                           hven::IpmInertiaMode mode = hven::IpmInertiaMode::kClassic) {
     hven::IpmOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
-    o.linear.dense_factorization = policy;
+    o.linear.dense_policy = policy;
     o.advanced.inertia_mode = mode;
     hven::IpmSolver solver(o);
     hven::Problem problem(std::move(nlp));
@@ -354,7 +347,7 @@ hven::IpmResult solve_ipm_rows(DensePolicy policy, std::shared_ptr<hven::Nlp> nl
                                std::vector<hven::test::IpmRowView> &rows) {
     hven::IpmOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
-    o.linear.dense_factorization = policy;
+    o.linear.dense_policy = policy;
     hven::IpmSolver solver(o);
     RowSink sink(rows);
     solver.attach_trace(&sink);
@@ -540,7 +533,7 @@ hven::SqpResult solve_sqp(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
                           const Eigen::VectorXd &x0) {
     hven::SqpOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
-    o.linear.dense_factorization = policy;
+    o.linear.dense_policy = policy;
     hven::SqpSolver solver(o);
     hven::Problem problem(std::move(nlp));
     return solver.solve(problem, x0);
@@ -561,9 +554,9 @@ TEST(DenseArmEngines, SqpDoesNotFlagAKktSingularOnlyByScale) {
     ASSERT_TRUE(success(sparse.status));
     EXPECT_EQ(dense.status, sparse.status);
     EXPECT_NEAR(dense.f, sparse.f, 1e-8 * std::max(1.0, std::abs(sparse.f)));
-    EXPECT_EQ(dense.counters.dense_platform_retakes, 0);
-    EXPECT_EQ(dense.counters.dense_flagged_factorizations, 0);
-    EXPECT_EQ(dense.counters.dense_singular_refactors, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_platform_retakes, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_flagged_factorizations, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_singular_refactors, 0);
     EXPECT_GT(dense.counters.dense_factorizations, 0);
 }
 
@@ -580,14 +573,15 @@ TEST(DenseArmEngines, SqpShiftsASingularKktOnTheDenseArm) {
     ASSERT_TRUE(success(sparse.status));
     EXPECT_EQ(dense.status, sparse.status);
     EXPECT_NEAR(dense.f, sparse.f, 1e-8 * std::max(1.0, std::abs(sparse.f)));
-    EXPECT_EQ(sparse.counters.dense_platform_retakes, 0);
-    EXPECT_EQ(sparse.counters.dense_flagged_factorizations, 0);
-    EXPECT_EQ(sparse.counters.dense_singular_refactors, 0);
-    EXPECT_EQ(dense.counters.dense_platform_retakes, 0);
-    EXPECT_GT(dense.counters.dense_flagged_factorizations, 0);
-    EXPECT_GT(dense.counters.dense_singular_refactors, 0);
-    EXPECT_EQ(dense.counters.dense_singular_refactors, dense.counters.dense_flagged_factorizations);
-    EXPECT_EQ(sparse.counters.dense_shifted_solve_refusals, 0);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_platform_retakes, 0);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_flagged_factorizations, 0);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_singular_refactors, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_platform_retakes, 0);
+    EXPECT_GT(dense.counters.diagnostics.dense_flagged_factorizations, 0);
+    EXPECT_GT(dense.counters.diagnostics.dense_singular_refactors, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_singular_refactors,
+              dense.counters.diagnostics.dense_flagged_factorizations);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_shifted_solve_refusals, 0);
 }
 
 // THE SSN's NEWTON STEP through shifted numerics is refined against K and gated on its backward
@@ -672,9 +666,9 @@ TEST(DenseArmEngines, TheSsnAcceptsABackwardStableUnshiftedDenseNewtonStep) {
             EXPECT_EQ(res.dense_shifted_solve_refusals, 0);
             EXPECT_EQ(refusals, 0);
             // Carried to the QP solution's counters and the SQP fold as the shifted count is.
-            EXPECT_EQ(
-                hven::detail::ssn_result_to_qp_solution(res).counters.dense_solve_residual_refusals,
-                refusals);
+            EXPECT_EQ(hven::detail::ssn_result_to_qp_solution(res)
+                          .counters.diagnostics.dense_solve_residual_refusals,
+                      refusals);
             hven::SqpCounters total;
             hven::detail::charge_ssn_subproblem_cost(total, res);
             EXPECT_EQ(total.dense_solve_residual_refusals, refusals);

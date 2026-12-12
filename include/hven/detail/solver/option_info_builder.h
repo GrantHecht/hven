@@ -17,6 +17,12 @@ namespace hven::detail {
 /// The range text of a non-enum descriptor; @p integral omits the vacuous `finite,`.
 std::string describe_option_range(const OptionRange &r, bool integral);
 
+/// The doc of each engine's `experimental` row: the container has no info row of its own (its keys
+/// have one each), so the generated reference prints this text in the engine's experimental
+/// section.
+const std::string &ipm_experimental_member_doc();
+const std::string &sqp_experimental_member_doc();
+
 /// @brief One row: name, type, default (the value's dump spelling), range, doc, tier.
 template <class T> OptionInfo describe_option(const OptionMeta &m, const T &value) {
     using V = std::remove_cvref_t<T>;

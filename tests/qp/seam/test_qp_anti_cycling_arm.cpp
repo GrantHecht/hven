@@ -216,7 +216,7 @@ struct Walk {
 Walk observed_walk(const QpProblem &qp, const QpOptions &opts) {
     Obs::reset();
     Obs::active = true;
-    QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     Walk w;
     w.solution = engine.solve(qp);
     w.minors = w.solution.counters.minor_iters;
@@ -242,7 +242,7 @@ Walk observed_walk(const QpProblem &qp, const QpOptions &opts) {
 }
 
 QpSolution plain_solve(const QpProblem &qp, const QpOptions &opts) {
-    QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     return engine.solve(qp);
 }
 
@@ -404,17 +404,17 @@ double brute_force_optimum(const QpProblem &qp) {
 
 void expect_same_counters(const QpCounters &a, const QpCounters &b) {
     EXPECT_EQ(a.minor_iters, b.minor_iters);
-    EXPECT_EQ(a.ws_adds, b.ws_adds);
-    EXPECT_EQ(a.ws_adds_bound, b.ws_adds_bound);
-    EXPECT_EQ(a.ws_drops, b.ws_drops);
-    EXPECT_EQ(a.ws_drops_bound, b.ws_drops_bound);
-    EXPECT_EQ(a.shift_adds, b.shift_adds);
-    EXPECT_EQ(a.ratio_ties, b.ratio_ties);
-    EXPECT_EQ(a.drop_ties, b.drop_ties);
-    EXPECT_EQ(a.degenerate_steps, b.degenerate_steps);
-    EXPECT_EQ(a.degenerate_run_max, b.degenerate_run_max);
+    EXPECT_EQ(a.diagnostics.ws_adds, b.diagnostics.ws_adds);
+    EXPECT_EQ(a.diagnostics.ws_adds_bound, b.diagnostics.ws_adds_bound);
+    EXPECT_EQ(a.diagnostics.ws_drops, b.diagnostics.ws_drops);
+    EXPECT_EQ(a.diagnostics.ws_drops_bound, b.diagnostics.ws_drops_bound);
+    EXPECT_EQ(a.diagnostics.shift_adds, b.diagnostics.shift_adds);
+    EXPECT_EQ(a.diagnostics.ratio_ties, b.diagnostics.ratio_ties);
+    EXPECT_EQ(a.diagnostics.drop_ties, b.diagnostics.drop_ties);
+    EXPECT_EQ(a.diagnostics.degenerate_steps, b.diagnostics.degenerate_steps);
+    EXPECT_EQ(a.diagnostics.degenerate_run_max, b.diagnostics.degenerate_run_max);
     EXPECT_EQ(a.factorizations, b.factorizations);
-    EXPECT_EQ(a.schur_updates, b.schur_updates);
+    EXPECT_EQ(a.diagnostics.schur_updates, b.diagnostics.schur_updates);
     // AND THE WHOLE OBJECT, so a field this list does not name cannot move
     // unnoticed -- MINUS THE BYTES NO FIELD OWNS.
     //
@@ -427,11 +427,15 @@ void expect_same_counters(const QpCounters &a, const QpCounters &b) {
     // end of this file notices every time, with every counter equal. The two
     // ranges are derived from the struct with `offsetof` rather than typed, so
     // a field added later falls inside one of them and is still covered.
-    constexpr std::size_t kOwnedThrough = offsetof(QpCounters, k0_reused) + sizeof(bool);
-    constexpr std::size_t kOwnedFrom = offsetof(QpCounters, symbolic_analyses);
+    // (M8 step 8c: `k0_reused` now lives in the diagnostics block, followed there by `ws_adds`;
+    // the core's four `Index` fields precede the block with no padding.)
+    constexpr std::size_t kDiagnostics = offsetof(QpCounters, diagnostics);
+    constexpr std::size_t kOwnedThrough =
+        kDiagnostics + offsetof(hven::QpDiagnosticCounters, k0_reused) + sizeof(bool);
+    constexpr std::size_t kOwnedFrom = kDiagnostics + offsetof(hven::QpDiagnosticCounters, ws_adds);
     static_assert(kOwnedFrom >= kOwnedThrough,
                   "the two owned ranges must not overlap: k0_reused is followed by "
-                  "symbolic_analyses in QpCounters, and the bytes between them are padding");
+                  "ws_adds in QpDiagnosticCounters, and the bytes between them are padding");
     const auto *pa = reinterpret_cast<const unsigned char *>(&a);
     const auto *pb = reinterpret_cast<const unsigned char *>(&b);
     EXPECT_EQ(std::memcmp(pa, pb, kOwnedThrough), 0)
@@ -753,11 +757,11 @@ TEST(QpAntiCyclingArm, NeitherArmChangesAWalkWithNoTieAndNoZeroRatio) {
     // THE FIXTURE'S OWN NON-DEGENERACY, asserted rather than assumed: with any
     // of these non-zero the bit-identity below would be a claim about a
     // degenerate walk, which is the opposite of what it is for.
-    ASSERT_EQ(off.counters.ratio_ties, 0);
-    ASSERT_EQ(off.counters.drop_ties, 0);
-    ASSERT_EQ(off.counters.degenerate_steps, 0);
+    ASSERT_EQ(off.counters.diagnostics.ratio_ties, 0);
+    ASSERT_EQ(off.counters.diagnostics.drop_ties, 0);
+    ASSERT_EQ(off.counters.diagnostics.degenerate_steps, 0);
     ASSERT_GT(off.counters.minor_iters, 1) << "a one-pass walk would prove nothing";
-    ASSERT_GT(off.counters.ws_adds + off.counters.ws_drops, 0)
+    ASSERT_GT(off.counters.diagnostics.ws_adds + off.counters.diagnostics.ws_drops, 0)
         << "a walk that never touched its working set would prove nothing";
 
     for (Arm arm : {Arm::kExpand, Arm::kLexicographic}) {
@@ -1010,7 +1014,8 @@ TEST(QpAntiCyclingArm, ArmEsFloorStepOnTheNegativeCurvatureRideIsNotRePinned) {
 
     Obs::reset();
     Obs::active = true;
-    QpEngine engine{capped(60), 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{capped(60), 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     const QpSolution sol = engine.solve(qp);
     Index ride_stepped = 0;
     Index ride_bound_adds = 0;
@@ -1077,7 +1082,7 @@ TEST(QpAntiCyclingArm, ArmEsNegligiblePivotParameterDecidesWhichConstraintsCanBl
     Ac::arm = Arm::kExpand;
     const QpSolution at_default = plain_solve(qp, opts);
     Ac::reset();
-    ASSERT_GT(at_default.counters.ws_adds, 0)
+    ASSERT_GT(at_default.counters.diagnostics.ws_adds, 0)
         << "the default-parameter walk adds nothing, so raising the threshold could not "
            "take anything away";
 
@@ -1097,7 +1102,7 @@ TEST(QpAntiCyclingArm, ArmEsNegligiblePivotParameterDecidesWhichConstraintsCanBl
     const Index pivot_switches = Ac::pivot_switches;
     Ac::reset();
 
-    EXPECT_EQ(at_huge.counters.ws_adds, 0)
+    EXPECT_EQ(at_huge.counters.diagnostics.ws_adds, 0)
         << "a constraint blocked although every pivot is below the negligible-pivot threshold: "
            "the arm is not reading its own parameter";
     EXPECT_EQ(min_steps, 0) << "a floor step was taken with no blocking constraint";
@@ -1184,7 +1189,7 @@ TEST(QpAntiCyclingArm, AnArmedSolveDoesNotReachIntoAnUnarmedOneRunningBesideIt) 
         Ac::reset();
         Ac::arm = Arm::kExpand;
         const QpProblem mine = period2_cycle_qp();
-        QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         // EVERYTHING EXPENSIVE THAT IS NOT THE SOLVE IS ABOVE THIS LINE.
         gate.arrive_and_wait();
         armed_out = engine.solve(mine);
@@ -1195,7 +1200,8 @@ TEST(QpAntiCyclingArm, AnArmedSolveDoesNotReachIntoAnUnarmedOneRunningBesideIt) 
         unarmed_saw_an_arm_at_entry = Ac::any_on();
         Ac::reset();
         const QpProblem mine = non_degenerate_qp();
-        QpEngine engine{quiet_opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine engine{quiet_opts, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{}};
         gate.arrive_and_wait();
         unarmed_out = engine.solve(mine);
         unarmed_switches = Ac::min_steps + Ac::pivot_switches + Ac::lex_drop_switches +
@@ -1289,12 +1295,12 @@ void expect_e2_ends(const QpProblem &qp) {
         // The lock's purpose (E2 fix5 R-B leaves it intact): the recurrence ends
         // in a handful of minors, and no locked member is ever unlocked.
         EXPECT_LE(on.minors, 5);
-        EXPECT_EQ(c.dep_unlocks, 0);
+        EXPECT_EQ(c.diagnostics.dep_unlocks, 0);
         EXPECT_LE(on.tail, 8);
-        EXPECT_EQ(c.zero_motion_cap_hits, 0);
-        EXPECT_EQ(c.zero_motion_exhausted, 0);
-        EXPECT_EQ(c.dep_blocker_terminations, 0);
-        EXPECT_EQ(c.dep_certificate_rejections, 0);
+        EXPECT_EQ(c.diagnostics.zero_motion_cap_hits, 0);
+        EXPECT_EQ(c.diagnostics.zero_motion_exhausted, 0);
+        EXPECT_EQ(c.diagnostics.dep_blocker_terminations, 0);
+        EXPECT_EQ(c.diagnostics.dep_certificate_rejections, 0);
         // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared counter move). The border
         // path used to retreat ONCE here, and finding E2-F1 explained why: on these
         // K0s the border pass's Schur complement is swamped, the EQP step leaves its
@@ -1305,7 +1311,7 @@ void expect_e2_ends(const QpProblem &qp) {
         // eliminated path's -- and the retreat is not needed on either shape. 0 on
         // both algebras now, and the retreat's own coverage lives in
         // `TheBorderRetreatsExactlyOnceAndEndsOptimal`, re-premised the same way.
-        EXPECT_EQ(c.dep_border_retreats, 0)
+        EXPECT_EQ(c.diagnostics.dep_border_retreats, 0)
             << "the border retreat is back: the E2-F1 swamping the polish removes has returned";
     }
 }
@@ -1337,9 +1343,9 @@ TEST(QpE2WorkingSet, ADependentBlockerIsExchangedForTheMemberItsCoefficientsName
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_NEAR(s.x(0), 1.0, 1e-9);
         EXPECT_NEAR(s.x(1), 1.0, 1e-9);
-        EXPECT_EQ(s.counters.ws_exchanges, 1);
-        EXPECT_EQ(s.counters.ws_exchanges_bound, 1);
-        EXPECT_EQ(s.counters.ws_exchanges_shifted, 0);
+        EXPECT_EQ(s.counters.diagnostics.ws_exchanges, 1);
+        EXPECT_EQ(s.counters.diagnostics.ws_exchanges_bound, 1);
+        EXPECT_EQ(s.counters.diagnostics.ws_exchanges_shifted, 0);
         EXPECT_EQ(s.bound_state[0], BoundState::kAtUpper);
         EXPECT_EQ(s.bound_state[1], BoundState::kFree);
         EXPECT_TRUE(is_a_kkt_point(boxed, s, 1e-7));
@@ -1356,8 +1362,8 @@ TEST(QpE2WorkingSet, NoAdmissibleMemberOnAnInfeasibleQpReturnsAVerifiedCertifica
         SCOPED_TRACE(e2_name(alg));
         const QpSolution s = plain_solve(qp, e2_opts(alg, 40));
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_EQ(s.counters.dep_infeasible_certificates, 1);
-        EXPECT_EQ(s.counters.dep_certificate_rejections, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_infeasible_certificates, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_certificate_rejections, 0);
         const QpFarkasCertificate &f = s.farkas;
         ASSERT_TRUE(f.present);
         // Re-derived here from the problem data, not read off the engine:
@@ -1408,11 +1414,12 @@ TEST(QpE2WorkingSet, TheDoubledRowIsImpliedByItsFaceAndTheWalkReachesTheOptimum)
         std::printf("[ qc8 ] doubled-row %s status=%d x=(%.15g, %.15g, %.15g) implied=%ld "
                     "minors=%ld\n",
                     e2_name(alg), static_cast<int>(s.status), s.x(0), s.x(1), s.x(2),
-                    static_cast<long>(s.counters.dep_implied_passovers),
+                    static_cast<long>(s.counters.diagnostics.dep_implied_passovers),
                     static_cast<long>(s.counters.minor_iters));
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
-        EXPECT_EQ(s.counters.dep_implied_passovers, 1); // measured, both algebras and configs
+        EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_implied_passovers,
+                  1); // measured, both algebras and configs
         EXPECT_FALSE(s.farkas.present);
         EXPECT_NEAR(s.x(0), 0.75, 1e-9);
         EXPECT_NEAR(s.x(1), 0.0, 1e-9);
@@ -1458,13 +1465,14 @@ TEST(QpE2WorkingSet, NoAdmissibleMemberAndNoPassOverEndsInsideTheBox) {
         SCOPED_TRACE(e2_name(alg));
         const QpSolution s = plain_solve(qp, e2_opts(alg, 40));
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(s.counters.dep_blocker_terminations, 1);
-        EXPECT_EQ(s.counters.dep_infeasible_certificates, 0);
-        EXPECT_EQ(s.counters.dep_certificate_rejections, 0);
-        EXPECT_EQ(s.counters.dep_implied_passovers, 0);
-        EXPECT_EQ(s.counters.dep_passovers, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_infeasible_certificates, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_certificate_rejections, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_implied_passovers, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_passovers, 0);
         EXPECT_FALSE(s.farkas.present);
-        EXPECT_EQ(s.counters.dep_border_retreats, alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_border_retreats,
+                  alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
         // Where it stands: the start, the blocker met with its eta margin, inside the box.
         EXPECT_NEAR(s.x(0), 1.2, 1e-12);
         EXPECT_NEAR(s.x(1), 0.0, 1e-12);
@@ -1476,7 +1484,7 @@ TEST(QpE2WorkingSet, NoAdmissibleMemberAndNoPassOverEndsInsideTheBox) {
         SCOPED_TRACE(e2_name(alg));
         const QpSolution s = plain_solve(qp, e2_opts(alg, 40));
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_EQ(s.counters.dep_infeasible_certificates, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_infeasible_certificates, 1);
         EXPECT_TRUE(s.farkas.present);
     }
 }
@@ -1513,10 +1521,10 @@ TEST(QpE2WorkingSet, TheBorderNoLongerNeedsItsRetreatAndStillEndsOptimal) {
     Obs::active = false;
     Obs::reset();
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_EQ(s.counters.dep_border_retreats, 0)
+    EXPECT_EQ(s.counters.diagnostics.dep_border_retreats, 0)
         << "the border retreat fired: E2-F1's swamping is back on this K0";
     EXPECT_EQ(retreat_records, 0);
-    EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
     EXPECT_NEAR(objective(qp, s.x), brute_force_optimum(qp), 1e-7);
 }
 
@@ -1643,14 +1651,15 @@ TEST(QpE2WorkingSet, ALockedPositiveMemberStillGetsTheVerifiedCertificate) {
     seed.bound_state = {BoundState::kFree, BoundState::kFree, BoundState::kFixed};
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
-        const QpEngine engine{e2_opts(alg, 40), 0, hven::linear::DensePolicy::kNever};
+        const QpEngine engine{e2_opts(alg, 40), 0, hven::linear::DensePolicy::kNever,
+                              hven::detail::QpExperimental{}};
         const QpSolution s = engine.solve(qp, seed);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_EQ(s.counters.dep_infeasible_certificates, 1);
-        EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
-        EXPECT_EQ(s.counters.dep_certificate_rejections, 0);
-        EXPECT_EQ(s.counters.ws_exchanges, 0);
-        EXPECT_EQ(s.counters.dep_border_retreats, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_infeasible_certificates, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_certificate_rejections, 0);
+        EXPECT_EQ(s.counters.diagnostics.ws_exchanges, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_border_retreats, 0);
         EXPECT_EQ(s.counters.minor_iters, 2);
         // No step past the blocker: the walk stands on the seed.
         EXPECT_EQ(s.x(0), -1.0);
@@ -1707,19 +1716,19 @@ TEST(QpE2WorkingSet, TheUndecidableBorderPingPongRetreatsOnceAndEndsOptimal) {
         const QpCounters &c = s.counters;
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_LE(e2_kkt_residual(qp, s), 1e-9);
-        EXPECT_EQ(c.zero_motion_cap_hits, 0);
-        EXPECT_EQ(c.dep_deferred_adds, 0);
-        EXPECT_EQ(c.dep_recheck_removals, 0);
-        EXPECT_EQ(c.dep_known_dependent_refusals, 0);
-        EXPECT_EQ(c.ws_exchanges, 1);
+        EXPECT_EQ(c.diagnostics.zero_motion_cap_hits, 0);
+        EXPECT_EQ(c.diagnostics.dep_deferred_adds, 0);
+        EXPECT_EQ(c.diagnostics.dep_recheck_removals, 0);
+        EXPECT_EQ(c.diagnostics.dep_known_dependent_refusals, 0);
+        EXPECT_EQ(c.diagnostics.ws_exchanges, 1);
         EXPECT_LE(c.minor_iters, 8);
 #if HVEN_TEST_ROUTE_REFERENCE
         if (alg == QpWorkingSetAlgebra::kSchurBorder) {
-            EXPECT_EQ(c.dep_undecidable, 1);
-            EXPECT_EQ(c.dep_border_retreats, 1);
+            EXPECT_EQ(c.diagnostics.dep_undecidable, 1);
+            EXPECT_EQ(c.diagnostics.dep_border_retreats, 1);
         } else {
-            EXPECT_EQ(c.dep_undecidable, 0);
-            EXPECT_EQ(c.dep_border_retreats, 0);
+            EXPECT_EQ(c.diagnostics.dep_undecidable, 0);
+            EXPECT_EQ(c.diagnostics.dep_border_retreats, 0);
         }
 #else
         // Whether the border test stalls undecidable and takes the retreat is the walk's
@@ -1790,25 +1799,25 @@ TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
         const QpSolution s = plain_solve(qp, e2_opts(alg, 40));
         const QpCounters &c = s.counters;
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_EQ(c.dep_infeasible_certificates, 1);
-        EXPECT_EQ(c.dep_blocker_terminations, 0);
-        EXPECT_EQ(c.dep_deferred_adds, 0);
-        EXPECT_EQ(c.dep_border_retreats, 0);
-        EXPECT_EQ(c.zero_motion_cap_hits, 0);
+        EXPECT_EQ(c.diagnostics.dep_infeasible_certificates, 1);
+        EXPECT_EQ(c.diagnostics.dep_blocker_terminations, 0);
+        EXPECT_EQ(c.diagnostics.dep_deferred_adds, 0);
+        EXPECT_EQ(c.diagnostics.dep_border_retreats, 0);
+        EXPECT_EQ(c.diagnostics.zero_motion_cap_hits, 0);
         const QpFarkasCertificate &f = s.farkas;
         expect_certificate_rederives(qp, f);
         EXPECT_FALSE(f.blocker_is_ineq);
         EXPECT_EQ(f.blocker, 2);
-        EXPECT_EQ(c.dep_undecidable, 0);
-        EXPECT_EQ(c.dep_structural_exact, 0);
+        EXPECT_EQ(c.diagnostics.dep_undecidable, 0);
+        EXPECT_EQ(c.diagnostics.dep_structural_exact, 0);
         // NOT dep_unrun_tests: that counter is read AFTER R-A, and R-A decided this
         // candidate EXACTLY off the row, so the admission rests on no uncomputed rho
         // (QpEngine::test_candidate). It is the count of verdicts the screen alone
         // carries, not of passes that held no factor.
-        EXPECT_EQ(c.dep_unrun_tests, 0);
+        EXPECT_EQ(c.diagnostics.dep_unrun_tests, 0);
         if (alg == QpWorkingSetAlgebra::kSchurBorder) {
 #if HVEN_TEST_ROUTE_REFERENCE
-            EXPECT_EQ(c.dep_structural_first, 1);
+            EXPECT_EQ(c.diagnostics.dep_structural_first, 1);
             // RE-DERIVED AGAIN, M7 W2 E2 FIX ROUND 8 (F7-1): 1 -> 2 minors. The first pass's
             // repair pins and undoes itself, and that pass is now SPENT rather than run on
             // the `face`/border state its probes left behind (dep_repair_restarts 1); the
@@ -1816,7 +1825,7 @@ TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
             // kInfeasible, ONE verified certificate, the blocker, y_e, implied, limit -- is
             // unchanged, which is the point: the walk takes one more pass to say the same
             // thing, on a factor it can actually test against.
-            EXPECT_EQ(c.dep_repair_restarts, 1);
+            EXPECT_EQ(c.diagnostics.dep_repair_restarts, 1);
             EXPECT_EQ(c.minor_iters, 2);
 #else
             // Which counter records the exact decision, the repair restart and the minor count
@@ -1836,7 +1845,7 @@ TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
             EXPECT_EQ(f.limit, 0.0);
         } else {
 #if HVEN_TEST_ROUTE_REFERENCE
-            EXPECT_EQ(c.dep_structural_first, 0);
+            EXPECT_EQ(c.diagnostics.dep_structural_first, 0);
 #endif
         }
     }
@@ -1892,16 +1901,18 @@ TEST(QpE2WorkingSet, ATolerancedCertificateOnAnUnboundedCoordinateEndsNumericalE
 
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
-        const QpEngine engine{e2_opts(alg, 40), 0, hven::linear::DensePolicy::kNever};
+        const QpEngine engine{e2_opts(alg, 40), 0, hven::linear::DensePolicy::kNever,
+                              hven::detail::QpExperimental{}};
         const QpSolution s = engine.solve(qp, seed);
         const QpCounters &c = s.counters;
         // (c) the verdict: kNumericalError, inside the box, rows satisfied.
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(c.dep_certificate_toleranced, 1);
-        EXPECT_EQ(c.dep_infeasible_certificates, 0);
-        EXPECT_EQ(c.dep_blocker_terminations, 0);
-        EXPECT_EQ(c.dep_certificate_rejections, 0);
-        EXPECT_EQ(c.dep_border_retreats, alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
+        EXPECT_EQ(c.diagnostics.dep_certificate_toleranced, 1);
+        EXPECT_EQ(c.diagnostics.dep_infeasible_certificates, 0);
+        EXPECT_EQ(c.diagnostics.dep_blocker_terminations, 0);
+        EXPECT_EQ(c.diagnostics.dep_certificate_rejections, 0);
+        EXPECT_EQ(c.diagnostics.dep_border_retreats,
+                  alg == QpWorkingSetAlgebra::kSchurBorder ? 1 : 0);
         for (Index i = 0; i < qp.n(); ++i) {
             EXPECT_GE(s.x(i), qp.lower(i));
             EXPECT_LE(s.x(i), qp.upper(i));
@@ -1958,12 +1969,13 @@ TEST(QpE2WorkingSet, AnExactlyDependentBlockerOnFreeVariablesIsCertifiedInfeasib
 
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
-        const QpEngine engine{e2_opts(alg, 40), 0, hven::linear::DensePolicy::kNever};
+        const QpEngine engine{e2_opts(alg, 40), 0, hven::linear::DensePolicy::kNever,
+                              hven::detail::QpExperimental{}};
         const QpSolution s = engine.solve(qp);
         const QpCounters &c = s.counters;
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_EQ(c.dep_infeasible_certificates, 1);
-        EXPECT_EQ(c.dep_certificate_toleranced, 0);
+        EXPECT_EQ(c.diagnostics.dep_infeasible_certificates, 1);
+        EXPECT_EQ(c.diagnostics.dep_certificate_toleranced, 0);
         const QpFarkasCertificate &f = s.farkas;
         ASSERT_TRUE(f.present);
         EXPECT_TRUE(f.blocker_is_ineq);
@@ -2072,8 +2084,8 @@ TEST(QpE2WorkingSet, AStructuralDependencyDecidesFirstOnTheSteenbrbElasticQp) {
         if (!expect_e2d4_kkt(d, s)) {
             continue; // off the reference build: an honest non-optimal exit, recorded
         }
-        EXPECT_EQ(s.counters.zero_motion_exhausted, 0);
-        EXPECT_EQ(s.counters.zero_motion_cap_hits, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_exhausted, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_cap_hits, 0);
 #if HVEN_TEST_ROUTE_REFERENCE
 #ifdef NDEBUG
         // Release only: Debug's arithmetic never makes that admission on this QP
@@ -2095,7 +2107,7 @@ TEST(QpE2WorkingSet, AStructuralDependencyDecidesFirstOnTheSteenbrbElasticQp) {
         // `dep_structural_first` == 1 fixture above); here the count is recorded.
         ::testing::Test::RecordProperty(
             std::string("structural_first_") + e2_name(alg) + "_since_pf4",
-            "dep_structural_first=" + std::to_string(s.counters.dep_structural_first));
+            "dep_structural_first=" + std::to_string(s.counters.diagnostics.dep_structural_first));
 #endif
 #else
         // Whether the structural dependency decides first (a rule-fired counter) is the walk's
@@ -2183,9 +2195,9 @@ TEST(QpE2WorkingSet, TheLockedVertexUnlocksOnTheAcopr57PrimalQps) {
             const double f = hven::test_support::qp_dump_objective(d, s.x);
             EXPECT_LE(std::abs(f - c.f_star), c.on_rel_tol * std::abs(c.f_star))
                 << "the production arm left the oracle's optimum";
-            EXPECT_GE(s.counters.dep_unlocks, 1);
-            EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
-            EXPECT_EQ(s.counters.zero_motion_cap_hits, 0);
+            EXPECT_GE(s.counters.diagnostics.dep_unlocks, 1);
+            EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
+            EXPECT_EQ(s.counters.diagnostics.zero_motion_cap_hits, 0);
         }
     }
 }
@@ -2210,10 +2222,11 @@ TEST(QpE2WorkingSet, AMuFreeInertiaReReadCertifiesTheSingularPsdFaceOfAcopp57) {
         EXPECT_LE(std::abs(hven::test_support::qp_dump_objective(d, s.x) - 0.243742606211),
                   1e-2 * 0.243742606211);
         EXPECT_LE(s.counters.minor_iters, 12);
-        EXPECT_EQ(s.counters.dep_inertia_reread_flips, s.counters.dep_inertia_rereads);
+        EXPECT_EQ(s.counters.diagnostics.dep_inertia_reread_flips,
+                  s.counters.diagnostics.dep_inertia_rereads);
         if (alg == QpWorkingSetAlgebra::kSchurBorder) {
 #if HVEN_TEST_ROUTE_REFERENCE
-            EXPECT_GE(s.counters.dep_inertia_reread_flips, 1);
+            EXPECT_GE(s.counters.diagnostics.dep_inertia_reread_flips, 1);
 #else
             // A rule-fired counter (the border path's kWrong read flipping on the mu-free
             // re-read) is the route, pinned on the reference build only (WX design section
@@ -2272,8 +2285,8 @@ TEST(QpE2WorkingSet, AMuFreeSuspectReadDoesNotCertifyASaddle) {
             EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
             EXPECT_NEAR(objective(qp, s.x), -0.5, 1e-12);
             EXPECT_NEAR(std::abs(s.x(3)), 1.0, 1e-12);
-            EXPECT_EQ(s.counters.dep_inertia_reread_flips, 0);
-            EXPECT_EQ(s.counters.dep_inertia_rereads, e2 ? 1 : 0);
+            EXPECT_EQ(s.counters.diagnostics.dep_inertia_reread_flips, 0);
+            EXPECT_EQ(s.counters.diagnostics.dep_inertia_rereads, e2 ? 1 : 0);
         }
     }
 }
@@ -2309,14 +2322,14 @@ TEST(QpE2WorkingSet, AGreyReReadSolvesTheAcopr57RestorationQp) {
         }
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_NEAR(hven::test_support::qp_dump_objective(d, s.x), -18.3950535, 1e-6);
-        EXPECT_GE(s.counters.dep_grey_reread_dependent, 1);
+        EXPECT_GE(s.counters.diagnostics.dep_gray_reread_dependent, 1);
 #else
         // The restoration QP is nonconvex: the strict local minimum's value and the grey
         // re-read count are the reference route; a certified answer here is held to the KKT
         // battery above and a finite objective.
         EXPECT_TRUE(std::isfinite(hven::test_support::qp_dump_objective(d, s.x)));
 #endif
-        EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
     }
 }
 
@@ -2337,8 +2350,9 @@ TEST(QpE2WorkingSet, AConvergedGreyPinOnDallasmIsReReadDependent) {
         if (s.status == QpStatus::kOptimal) {
             expect_e2d4_kkt(d, s); // a kOptimal here must be a true one
         }
-        EXPECT_GE(s.counters.dep_grey_rereads, 1);
-        EXPECT_EQ(s.counters.dep_grey_reread_dependent, s.counters.dep_grey_rereads);
+        EXPECT_GE(s.counters.diagnostics.dep_gray_rereads, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_gray_reread_dependent,
+                  s.counters.diagnostics.dep_gray_rereads);
     }
 }
 
@@ -2381,8 +2395,8 @@ TEST(QpE2WorkingSet, AGreyPinOnYorknetThatIsIndependentStaysIndependent) {
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
         const QpSolution s = e2d4_solve(d, alg);
-        EXPECT_EQ(s.counters.dep_grey_rereads, 1);
-        EXPECT_EQ(s.counters.dep_grey_reread_dependent, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_gray_rereads, 1);
+        EXPECT_EQ(s.counters.diagnostics.dep_gray_reread_dependent, 0);
     }
 }
 
@@ -2446,8 +2460,8 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
         EXPECT_EQ(s_off.counters.minor_iters, off_minors);
         EXPECT_LE(std::abs(hven::test_support::qp_dump_objective(d, s_off.x) - f_off),
                   1e-9 * std::abs(f_off));
-        EXPECT_EQ(s_off.counters.dep_ride_blockers, 0);
-        EXPECT_EQ(s_off.counters.ride_declines_fallthrough_blocked, 0);
+        EXPECT_EQ(s_off.counters.diagnostics.dep_ride_blockers, 0);
+        EXPECT_EQ(s_off.counters.diagnostics.ride_declines_fallthrough_blocked, 0);
     }
 #else
     (void)off_minors;
@@ -2515,12 +2529,12 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
                 " ride_exchanges=" + std::to_string(s.counters.ride_exchanges) +
                 " minors=" + std::to_string(s.counters.minor_iters));
 #endif
-        EXPECT_EQ(s.counters.zero_motion_exhausted, 0);
-        EXPECT_EQ(s.counters.zero_motion_cap_hits, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_exhausted, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_cap_hits, 0);
         if (expect_exchange) {
 #if HVEN_TEST_ROUTE_REFERENCE
-            EXPECT_GE(s.counters.dep_ride_blockers, 1);
-            EXPECT_GE(s.counters.ride_exchanges, 1);
+            EXPECT_GE(s.counters.diagnostics.dep_ride_blockers, 1);
+            EXPECT_GE(s.counters.diagnostics.ride_exchanges, 1);
 #else
             // Rule-fired (counter >= 1): the reference build only; the identity every met
             // blocker is exchanged holds on any route and is asserted.
@@ -2536,11 +2550,12 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
             // none is left to decline -- which holds on both algebras and is the
             // statement the mechanism is for. The counts themselves are measured
             // above and recorded here; qp4, qp5 and qp6 still carry the >= 1 premise.
-            EXPECT_EQ(s.counters.ride_exchanges, s.counters.dep_ride_blockers)
+            EXPECT_EQ(s.counters.diagnostics.ride_exchanges,
+                      s.counters.diagnostics.dep_ride_blockers)
                 << "a dependent ride blocker was met and not exchanged";
         }
-        EXPECT_EQ(s.counters.ride_declines_fallthrough_blocked, 0);
-        EXPECT_EQ(s.counters.ride_sign_vetoes, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_declines_fallthrough_blocked, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_sign_vetoes, 0);
     }
 }
 
@@ -2618,7 +2633,7 @@ RideWalk declined_ride_walk(const QpOptions &o) {
     Obs::reset();
     Obs::active = true;
     RideWalk w;
-    const QpEngine engine{o, 0, hven::linear::DensePolicy::kNever};
+    const QpEngine engine{o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     w.solution = engine.solve(declined_ride_qp(), declined_ride_seed());
     w.records = Obs::records;
     Obs::active = false;
@@ -2660,12 +2675,12 @@ TEST(QpE2WorkingSet, TheRideNeedsNoExchangeOnceThePolishRemovesTheRowsFootprint)
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_NEAR(objective(declined_ride_qp(), s.x), -35.0, 1e-7);
         EXPECT_NEAR(s.x(2), -10.0, 1e-12);
-        EXPECT_EQ(s.counters.dep_ride_blockers, 0)
+        EXPECT_EQ(s.counters.diagnostics.dep_ride_blockers, 0)
             << "a dependent ride blocker is back: the rows' dual_mu footprint has returned";
-        EXPECT_EQ(s.counters.ride_exchanges, 0);
-        EXPECT_EQ(s.counters.ride_declines_fallthrough_blocked, 0);
-        EXPECT_EQ(s.counters.ride_sign_vetoes, 0);
-        EXPECT_EQ(s.counters.zero_motion_cap_hits, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_exchanges, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_declines_fallthrough_blocked, 0);
+        EXPECT_EQ(s.counters.diagnostics.ride_sign_vetoes, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_cap_hits, 0);
         // AND THE RELEASED BOUND NEVER RE-ENTERS, which never depended on the
         // exchange: no pass may add back the bound the drop released at zero motion.
         for (const auto &r : w.records) {
@@ -2682,7 +2697,7 @@ TEST(QpE2WorkingSet, TheRideNeedsNoExchangeOnceThePolishRemovesTheRowsFootprint)
     const RideWalk w_off = declined_ride_walk(off);
     EXPECT_EQ(static_cast<int>(w_off.solution.status), static_cast<int>(QpStatus::kOptimal));
     EXPECT_NEAR(objective(declined_ride_qp(), w_off.solution.x), -35.0, 1e-7);
-    EXPECT_EQ(w_off.solution.counters.dep_ride_blockers, 0);
+    EXPECT_EQ(w_off.solution.counters.diagnostics.dep_ride_blockers, 0);
 }
 
 TEST(QpE2WorkingSet, TheNullSpaceVetoIsNotReachedOnceThePolishRemovesTheRowsFootprint) {
@@ -2710,9 +2725,9 @@ TEST(QpE2WorkingSet, TheNullSpaceVetoIsNotReachedOnceThePolishRemovesTheRowsFoot
         QpOptions o = e2_opts(alg, 40);
         o.dual_regularization = 1e-4;
         const RideWalk w = declined_ride_walk(o);
-        EXPECT_EQ(w.solution.counters.ride_declines_fallthrough_blocked, 0)
+        EXPECT_EQ(w.solution.counters.diagnostics.ride_declines_fallthrough_blocked, 0)
             << "the null-space veto fired: the rows' dual_mu footprint has returned";
-        EXPECT_EQ(w.solution.counters.ride_sign_vetoes, 0);
+        EXPECT_EQ(w.solution.counters.diagnostics.ride_sign_vetoes, 0);
         for (const auto &r : w.records) {
             EXPECT_NE(r.ride_outcome, RideRead::kNullspaceVeto);
             EXPECT_FALSE(r.post_drop && r.released_index == 2 &&
@@ -2727,7 +2742,7 @@ TEST(QpE2WorkingSet, TheNullSpaceVetoIsNotReachedOnceThePolishRemovesTheRowsFoot
     const RideWalk w_off = declined_ride_walk(off);
     // The option-off CONTRAST is gone with the veto: there is no vetoed pass for the
     // ordinary step to fall through from, so the contrast reads 0 on both sides now.
-    EXPECT_EQ(w_off.solution.counters.ride_declines_fallthrough_blocked, 0);
+    EXPECT_EQ(w_off.solution.counters.diagnostics.ride_declines_fallthrough_blocked, 0);
     for (const auto &r : w_off.records) {
         EXPECT_NE(r.ride_outcome, RideRead::kNullspaceVeto);
     }
@@ -2790,8 +2805,8 @@ TEST(QpE4ProximalEqp, TheYorknetRestorationQpIsDriftFreeAndOptimal) {
         EXPECT_LE(k.eq, 1e-12) << "the equality drift is back";
         EXPECT_LE(k.box, 1e-9);
         EXPECT_LE(k.stationarity, 1e-6);
-        EXPECT_EQ(s.counters.zero_motion_exhausted, 0);
-        EXPECT_EQ(s.counters.zero_motion_cap_hits, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_exhausted, 0);
+        EXPECT_EQ(s.counters.diagnostics.zero_motion_cap_hits, 0);
     }
 }
 
@@ -2872,7 +2887,7 @@ TEST(QpE4ProximalEqp, TheSteenbrbRestorationQp2ExitsFiniteAndSaysWhy) {
         EXPECT_TRUE(s.x.allFinite()) << "no NaN may reach the caller";
         EXPECT_TRUE(std::isfinite(hven::test_support::qp_dump_objective(d, s.x)));
         EXPECT_LE(k.eq, 1e-12) << "and the rows it does report are met";
-        EXPECT_GE(s.counters.eqp_residual_refusals, 1)
+        EXPECT_GE(s.counters.diagnostics.eqp_residual_refusals, 1)
             << "the refusal is what makes the exit honest; without it this cell was a NaN";
         EXPECT_LT(s.counters.minor_iters, 1000) << "measured 547";
     }

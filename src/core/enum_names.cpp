@@ -146,8 +146,6 @@ const char *to_string(StopReason reason) {
         return "restoration_locally_infeasible";
     case StopReason::kSubproblemFailure:
         return "subproblem_failure";
-    case StopReason::kInconsistentEqualities:
-        return "inconsistent_equalities";
     case StopReason::kRestorationRefused:
         return "restoration_refused";
     case StopReason::kRestorationNonFinite:
@@ -160,8 +158,8 @@ const char *to_string(StopReason reason) {
         return "subproblem_iteration_limit";
     case StopReason::kTrustRegionFloor:
         return "trust_region_floor";
-    case StopReason::kRestorationWorkLimit:
-        return "restoration_work_limit";
+    case StopReason::kRestorationStalled:
+        return "restoration_stalled";
     case StopReason::kRestorationSecondOrderRefuted:
         return "restoration_second_order_refuted";
     case StopReason::kCallerStationarityStalled:
@@ -202,10 +200,8 @@ const char *to_string(MessageKind kind) {
         return "feasibility_stall";
     case MessageKind::kPhaseDiverged:
         return "phase_diverged";
-    case MessageKind::kInterruptSkippingPhases:
-        return "interrupt_skipping_phases";
-    case MessageKind::kStopRequestedSkippingPhases:
-        return "stop_requested_skipping_phases";
+    case MessageKind::kStopSkippingPhases:
+        return "stop_skipping_phases";
     case MessageKind::kRestorationEntered:
         return "restoration_entered";
     case MessageKind::kRestorationExited:

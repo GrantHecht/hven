@@ -14,6 +14,7 @@
 
 #include <fmt/format.h>
 
+#include <hven/core/experimental_counters.h>
 #include <hven/core/solver_counters.h>
 #include <hven/core/solver_status.h>
 #include <hven/core/start_level.h>
@@ -78,6 +79,15 @@ static_assert(sizeof(linear::SymmetricFactor::Counters) ==
               "HVEN_DUMP_LINEAR_COUNTERS in solver/counters_dump.cpp.");
 #undef HVEN_DUMP_COUNT_ONE
 
+// The written experimental counters only (`diagnostics.experimental.<name>`, ascending by id):
+// a counter that was not written does not exist for this solve.
+void put_experimental(std::string &out, const ExperimentalCounters &e) {
+    const std::string prefix = "diagnostics.experimental.";
+    for (const auto &[name, value] : e.written()) {
+        line(out, prefix, name.c_str(), spell(value));
+    }
+}
+
 } // namespace
 
 void dump_counters(const IpmResult &r, std::ostream &os) {
@@ -87,6 +97,7 @@ void dump_counters(const IpmResult &r, std::ostream &os) {
 #define HVEN_DUMP_FIELD(f, absent) put(out, none, #f, c.f, absent(c.f));
     HVEN_IPM_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
+    put_experimental(out, c.diagnostics.experimental);
     put(out, none, "kkt_analyses_total", r.kkt_analyses_total, false);
     const std::string kkt = "kkt_factor_counters.";
 #define HVEN_DUMP_LINEAR(f) put(out, kkt, #f, r.kkt_factor_counters.f, false);
@@ -102,27 +113,33 @@ void dump_counters(const SqpResult &r, std::ostream &os) {
 #define HVEN_DUMP_FIELD(f, absent) put(out, none, #f, c.f, absent(c.f));
     HVEN_SQP_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
-    const std::string ssn = "ssn.";
-#define HVEN_DUMP_FIELD(f, absent) put(out, ssn, #f, c.ssn.f, absent(c.ssn.f));
+    const SqpDiagnosticCounters &d = c.diagnostics;
+    const std::string diag = "diagnostics.";
+#define HVEN_DUMP_FIELD(f, absent) put(out, diag, #f, d.f, absent(d.f));
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
+#undef HVEN_DUMP_FIELD
+    const std::string ssn = "diagnostics.ssn.";
+#define HVEN_DUMP_FIELD(f, absent) put(out, ssn, #f, d.ssn.f, absent(d.ssn.f));
     HVEN_SSN_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
-    const std::string ipqp = "ipqp.";
-#define HVEN_DUMP_FIELD(f, absent) put(out, ipqp, #f, c.ipqp.f, absent(c.ipqp.f));
+    const std::string ipqp = "diagnostics.ipqp.";
+#define HVEN_DUMP_FIELD(f, absent) put(out, ipqp, #f, d.ipqp.f, absent(d.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
-    const std::string qpd = "qpd.";
-#define HVEN_DUMP_FIELD(f, absent) put(out, qpd, #f, c.qpd.f, absent(c.qpd.f));
+    const std::string qpd = "diagnostics.qpd.";
+#define HVEN_DUMP_FIELD(f, absent) put(out, qpd, #f, d.qpd.f, absent(d.qpd.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
-    const std::string witness = "witness.";
-#define HVEN_DUMP_FIELD(f, absent) put(out, witness, #f, c.witness.f, absent(c.witness.f));
+    const std::string witness = "diagnostics.witness.";
+#define HVEN_DUMP_FIELD(f, absent) put(out, witness, #f, d.witness.f, absent(d.witness.f));
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
-    const std::string terminal_cert = "terminal_cert.";
+    const std::string terminal_certificate = "diagnostics.terminal_certificate.";
 #define HVEN_DUMP_FIELD(f, absent)                                                                 \
-    put(out, terminal_cert, #f, c.terminal_cert.f, absent(c.terminal_cert.f));
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
+    put(out, terminal_certificate, #f, d.terminal_certificate.f, absent(d.terminal_certificate.f));
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
+    put_experimental(out, d.experimental);
     os << out;
 }
 

@@ -214,10 +214,9 @@ std::string message_text(const MessageTraceEvent &e) {
                            num(e.a), num(e.b));
     case MessageKind::kPhaseDiverged:
         return fmt::format("phase {} diverged; remaining phases skipped", idx(e.phase));
-    case MessageKind::kInterruptSkippingPhases:
-        return "callback stop honoured; remaining phases skipped";
-    case MessageKind::kStopRequestedSkippingPhases:
-        return "stop requested; remaining phases skipped";
+    case MessageKind::kStopSkippingPhases:
+        return e.s && *e.s == "token" ? "stop requested; remaining phases skipped"
+                                      : "callback stop honoured; remaining phases skipped";
     case MessageKind::kRestorationEntered:
         return fmt::format("restoration entered at iter {}: {} {:.1e}", idx(e.iter), viol,
                            num(e.a));
@@ -240,16 +239,16 @@ std::string message_text(const MessageTraceEvent &e) {
         if (!e.ladder) {
             return t;
         }
-        const ElasticLadderRow &l = *e.ladder;
-        const auto entry_words = [](ElasticEntry v) {
+        const SqpElasticLadderRow &l = *e.ladder;
+        const auto entry_words = [](SqpElasticEntry v) {
             switch (v) {
-            case ElasticEntry::kVerifiedInfeasible:
+            case SqpElasticEntry::kVerifiedInfeasible:
                 return "verified infeasible in trust region";
-            case ElasticEntry::kWorkingSetTermination:
+            case SqpElasticEntry::kWorkingSetTermination:
                 return "working-set numerical termination";
-            case ElasticEntry::kRefusedCertificate:
+            case SqpElasticEntry::kRefusedCertificate:
                 return "refused certificate";
-            case ElasticEntry::kIpqpFallback:
+            case SqpElasticEntry::kIpqpFallback:
                 return "IPQP fallback";
             }
             return "unknown";
@@ -545,8 +544,8 @@ void ConsoleTraceSink::on_solve_end(const SolveEndTraceEvent &event) {
                 fmt::print(out_,
                            "{:<11} soc {} · elastic {} · qp minors {} · start level {} · scaling "
                            "{}\n",
-                           "counters", c.soc_applied, c.elastic_activations, c.qp_minor_iters,
-                           to_json(event.sqp->start_level_used),
+                           "counters", c.diagnostics.soc_applied, c.elastic_activations,
+                           c.qp_minor_iters, to_json(event.sqp->start_level_used),
                            event.sqp->scaling_active ? "on" : "off");
             }
             if (fmt_.timing) {

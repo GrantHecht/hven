@@ -199,16 +199,16 @@ void hven::detail::IpmSolverImpl::set_qp_params() {
     opts.pivot_perturbation_exponent = opts_.linear.pivot_perturbation_exponent;
     opts.max_refinement_steps = opts_.linear.max_refinement_steps;
     opts.ordering = linear_ordering_of(opts_.linear.ordering);
-    opts.dense_factorization = opts_.linear.dense_factorization;
+    opts.dense_policy = opts_.linear.dense_policy;
     // kAuto's threshold is the IPM's (M8 DN-3): the KKT pattern is one per solve, so a solve
     // is all-dense or all-sparse.
     opts.max_dense_dimension = hven::detail::dense_selection_threshold(
-        opts.dense_factorization, hven::detail::kIpmDenseSelectionThreshold);
+        opts.dense_policy, hven::detail::kIpmDenseSelectionThreshold);
     // A singular or flagged dense factorization is reported, never retaken on the platform
     // session: the inertia-correction ladder answers it (a failed factorization reads singular,
     // which engages delta_c and climbs delta_w) and refactors on the dense arm. The dense
     // session's own equilibrated shift is a consumer response the IPM never calls.
-    if (opts.dense_factorization != hven::linear::DensePolicy::kNever)
+    if (opts.dense_policy != hven::linear::DensePolicy::kNever)
         opts.dense_singular_policy = hven::linear::DenseSingularPolicy::kReport;
 #ifdef HVEN_TESTING
     if (hven::detail::testing::IpmDenseSparseFallbackOverride::active)
@@ -860,6 +860,7 @@ void hven::detail::IpmSolverImpl::ensure_solver_initialized() {
 // the caller's explicit word and is taken verbatim, as it always was.
 hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(opts)) {
     hven::validate(this->opts_);
+    experimental_ = resolve_ipm_experimental(opts_.experimental);
     opts_.common.threads = std::min(opts_.common.threads, hven::detail::get_core_count());
 }
 
@@ -916,6 +917,7 @@ void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
     if (transcription_field_moved) {
         this->qp_params_dirty_ = true;
     }
+    experimental_ = resolve_ipm_experimental(o.experimental);
     this->opts_ = std::move(o);
 }
 
@@ -7121,10 +7123,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
             {
                 this->emit_message([&] {
                     MessageTraceEvent msg;
-                    msg.kind = this->stop_requested_latched_
-                                   ? MessageKind::kStopRequestedSkippingPhases
-                                   : MessageKind::kInterruptSkippingPhases;
+                    msg.kind = MessageKind::kStopSkippingPhases;
                     msg.phase = this->trace_phase_;
+                    msg.s = this->stop_requested_latched_ ? "token" : "callback";
                     msg.severity = default_message_severity(msg.kind);
                     return msg;
                 });

@@ -434,12 +434,15 @@ void write_qp_row(std::ostream &os, const std::string &family, Index n, const st
     os << fmt::format(
         "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n", family,
         n, arm, seq, r.label, r.warm ? 1 : 0, qp_status_name(r.status), r.counters.minor_iters,
-        r.counters.factorizations, r.counters.schur_updates, r.counters.symbolic_analyses,
-        r.counters.border_refine_steps, r.counters.eqp_refine_steps, r.counters.suspect_escalations,
-        r.counters.k0_reused ? 1 : 0, r.counters.ws_adds, r.counters.ws_drops,
-        r.counters.shift_adds, r.counters.degenerate_steps, r.counters.degenerate_run_max,
-        r.counters.ws_adds_bound, r.counters.ws_drops_bound, r.counters.distinct_ineq_added,
-        r.counters.distinct_bound_added, r.counters.drop_ties, r.counters.ratio_ties);
+        r.counters.factorizations, r.counters.diagnostics.schur_updates,
+        r.counters.symbolic_analyses, r.counters.diagnostics.border_refine_steps,
+        r.counters.diagnostics.eqp_refine_steps, r.counters.diagnostics.suspect_escalations,
+        r.counters.diagnostics.k0_reused ? 1 : 0, r.counters.diagnostics.ws_adds,
+        r.counters.diagnostics.ws_drops, r.counters.diagnostics.shift_adds,
+        r.counters.diagnostics.degenerate_steps, r.counters.diagnostics.degenerate_run_max,
+        r.counters.diagnostics.ws_adds_bound, r.counters.diagnostics.ws_drops_bound,
+        r.counters.diagnostics.distinct_ineq_added, r.counters.diagnostics.distinct_bound_added,
+        r.counters.diagnostics.drop_ties, r.counters.diagnostics.ratio_ties);
 }
 
 void write_row(std::ostream &os, const Row &r) {

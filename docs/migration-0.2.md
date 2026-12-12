@@ -53,18 +53,16 @@ The integer values, old to new (`IpmStopReason` / `SqpStopReason` to `StopReason
 | `kStageStalled` | 3 | -- | 7 |
 | `kRestorationLocallyInfeasible` | 2 | -- | 8 |
 | `kSubproblemFailure` | -- | 5 | 9 |
-| `kInconsistentEqualities` | -- | 6 | 10 |
-| `kRestorationRefused` | -- | 7 | 11 |
-| `kRestorationNonFinite` | -- | 8 | 12 |
-| `kRestorationNoClaim` | -- | 9 | 13 |
-| `kRestorationFailed` | -- | 10 | 14 |
+| `kInconsistentEqualities` | -- | 6 | removed (no engine produced it) |
+| `kRestorationRefused` | -- | 7 | 10 |
+| `kRestorationNonFinite` | -- | 8 | 11 |
+| `kRestorationNoClaim` | -- | 9 | 12 |
+| `kRestorationFailed` | -- | 10 | 13 |
 | `kIterationLimit`, `kWorkLimit`, `kTimeLimit` (1, 5, 6; IPM) | 1, 5, 6 | -- | folded into `kNone` |
 
-A token stop has its own `ipm.message` kinds, `stop_requested_at_iteration` and
-`stop_requested_skipping_phases` (console: "Solve stopped by a stop request
-(SolveBudget::stop) ..."); the callback's `interrupt_at_iteration` and
-`interrupt_skipping_phases` are unchanged and are not emitted on a token stop.
-A trace reader that switches over the kind exhaustively adds the two.
+A token stop is told from a callback stop by the message's `s` (`token` / `callback`) on the
+two stop kinds, `stop_at_iteration` and `stop_skipping_phases` (console: "stop requested;
+remaining phases skipped" against "callback stop honoured; remaining phases skipped").
 
 ## G2 -- recovery-aware stop
 
@@ -729,7 +727,10 @@ dump, the new metadata and the generated reference are walks over those tables.
 - Internal, not part of the API: `hven::detail::for_each_option(Options &, F)` walks a (const) `IpmOptions` or
   `SqpOptions` and calls `f(meta, value)` with typed access, for the bindings. There is no string-to-field setter.
 - Adding an options field now means adding a row to its table: a field without a row, or a row out of declaration
-  order, does not compile, and the field's range and one-line doc are stated where it is declared in the table.
+  order, does not compile, and the field's range and doc are stated where it is declared in the table.
+- Since the final API round, a row's doc is the field's complete description: the reference prints it in full, and
+  the member comments in the option struct headers are generated from it (`cmake --build <dir> --target
+  header-docs`; `HeaderDocs.InSync` fails on a hand edit). Edit the row, never the header comment.
 
 Rebuild: nothing changes size or layout.
 
@@ -991,7 +992,8 @@ with the same messages. No name, enumerator value or field changed.
 
 Additive; no result moves (`docs/notes/data/2026-11-m8-pf4/`).
 
-- `hven::linear::AnalysisTally` (`hven/linear/symmetric_factor.h`): an RAII scope counting, on the calling thread, every
+- `hven::linear::detail::AnalysisTally` (internal since the M8 API round, `hven/detail/linear/analysis_tally.h`; it
+  was public in `hven/linear/symmetric_factor.h`): an RAII scope counting, on the calling thread, every
   symbolic analysis the platform (sparse) backend completes on any `SymmetricFactor` while it is open, and the repeats
   among them (an earlier analysis in the same tally carried the same key: pattern hash, order, stored entries, the options
   that reach the symbolic phase). Observation only.
@@ -999,7 +1001,7 @@ Additive; no result moves (`docs/notes/data/2026-11-m8-pf4/`).
   `sparse_retake_refusals`): the tally over one SQP solve. `symbolic_analyses` keeps its meaning -- the border/rebuild
   path's analyses and the IPQP's -- and reads far lower on a solve that uses the elimination path, whose short-lived EQP
   factors each pay an analysis the new counter sees.
-- New counters `SqpCounters::backend_solves_*`, `backend_solve_rhs_*`, `backend_solve_refine_*` (each over `ordinary`, `detector`, `polish`, `border_refine`; M8 PF-2b): the backend solves of one SQP solve split by the component that issued them (`hven::linear::SolveTally`, `SolveContextScope`). Measurement only; twelve trace keys after `backend_symbolic_repeats`.
+- New counters `SqpCounters::backend_solves_*`, `backend_solve_rhs_*`, `backend_solve_refine_*` (each over `ordinary`, `detector`, `polish`, `border_refine`; M8 PF-2b): the backend solves of one SQP solve split by the component that issued them (`hven::linear::detail::SolveTally`, `SolveContextScope`). Measurement only; twelve trace keys after `backend_symbolic_repeats`.
 - `detail::SchurComplement`'s batch (`begin_batch`/`end_batch`, the walk's `sync_borders`) lands its borders with ONE
   multi-right-hand-side K0 solve (`detail::solve_mat`) instead of one solve per border.
 

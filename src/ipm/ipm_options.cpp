@@ -36,6 +36,7 @@
 #include <hven/detail/ipm/ipm_solver_presets.h>
 #include <hven/detail/model/fixed_variable_treatment.h>
 #include <hven/detail/solver/common_options_validate.h>
+#include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
 #include <hven/ipm/ipm_options.h>
 
@@ -149,6 +150,8 @@ void hven::validate(const IpmOptions &o) {
 
     // --- The shared options ---
     detail::validate_common_options(o.common, {.max_iterations = 1, .threads = 1});
+    // Every stored experimental entry re-checked (live, type, range) and scoped to this engine.
+    detail::validate_experimental(o.experimental, detail::OptionEngine::kIpm, "IpmSolver");
 
     // --- Termination ---
     // complementarity_tol, when empty, is optimality_tol: that is the value the
@@ -245,16 +248,10 @@ void hven::validate(const IpmOptions &o) {
     // pattern's order is at most the library's threshold, detail::kIpmDenseSelectionThreshold).
     // The threshold is not a caller's option yet. CNR is a per-session Pardiso guarantee the
     // dense arm cannot keep.
-    enum_in_range(lin.dense_factorization, hven::linear::DensePolicy::kAuto,
-                  "linear.dense_factorization");
-    if (lin.max_dense_dimension)
+    enum_in_range(lin.dense_policy, hven::linear::DensePolicy::kAuto, "linear.dense_policy");
+    if (lin.dense_policy != hven::linear::DensePolicy::kNever && lin.conditional_reproducibility)
         throw std::invalid_argument(
-            "linear.max_dense_dimension is reserved: DensePolicy::kAuto uses the library's "
-            "threshold; leave it empty");
-    if (lin.dense_factorization != hven::linear::DensePolicy::kNever &&
-        lin.conditional_reproducibility)
-        throw std::invalid_argument(
-            "linear.conditional_reproducibility requires linear.dense_factorization = kNever: "
+            "linear.conditional_reproducibility requires linear.dense_policy = kNever: "
             "the dense arm's LAPACK has no per-session reproducibility mode");
 
     // --- Advanced: iteration and attempt budgets ---
@@ -428,7 +425,11 @@ void emit(std::ostream &os, const std::string &line) {
 
 void hven::dump_options(const IpmOptions &o, std::ostream &os) {
     detail::for_each_option(o, [&os](const detail::OptionMeta &m, const auto &value) {
-        emit(os, m.name() + " = " + detail::render_option_value(value) + "\n");
+        // The experimental row prints one line per explicitly set key, after every stable line.
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, ExperimentalOptions>)
+            emit(os, detail::experimental_dump_lines(value));
+        else
+            emit(os, m.name() + " = " + detail::render_option_value(value) + "\n");
     });
 }
 
@@ -437,9 +438,27 @@ const std::vector<hven::OptionInfo> &hven::ipm_option_info() {
         const IpmOptions defaults;
         std::vector<OptionInfo> out;
         detail::for_each_option(defaults, [&out](const detail::OptionMeta &m, const auto &value) {
-            out.push_back(detail::describe_option(m, value));
+            // The experimental row is not a field row: its keys follow, one row each.
+            if constexpr (!std::is_same_v<std::remove_cvref_t<decltype(value)>,
+                                          ExperimentalOptions>)
+                out.push_back(detail::describe_option(m, value));
         });
+        for (OptionInfo &row : detail::experimental_option_info(detail::OptionEngine::kIpm))
+            out.push_back(std::move(row));
         return out;
     }();
     return rows;
+}
+
+const std::string &hven::detail::ipm_experimental_member_doc() {
+    static const std::string doc = [] {
+        const IpmOptions defaults;
+        std::string out;
+        detail::for_each_option(defaults, [&out](const detail::OptionMeta &m, const auto &value) {
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, ExperimentalOptions>)
+                out = std::string(m.doc);
+        });
+        return out;
+    }();
+    return doc;
 }

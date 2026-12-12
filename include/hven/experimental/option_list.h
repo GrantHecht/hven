@@ -1,0 +1,19 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+/// @file
+/// @brief The experimental option keys' identities: one X-macro row per live key.
+///
+/// EXPERIMENTAL SURFACE: every key listed here may change or be removed in any release, a patch
+/// included (docs/stability.md). This header defines nothing but the macro, so library code can
+/// expand it without defining a tag type; callers name keys through <hven/experimental/options.h>.
+///
+/// `X(Tag, id, "name", Type)`. Ids are append-only and never reused. A removed key's row is
+/// deleted here and its id moves to the library's tombstone table; a retyped key gets a new row
+/// with a new id AND a new tag name. Tag names are never reused.
+
+// clang-format off
+#define HVEN_EXPERIMENTAL_OPTION_KEYS(X) /* empty at v0.2.0's step 7: keys arrive in step 9 */
+// clang-format on

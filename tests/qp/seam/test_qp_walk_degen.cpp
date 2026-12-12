@@ -67,11 +67,11 @@ std::string route(const QpSolution &s) {
     const QpCounters &c = s.counters;
     return "status=" + std::to_string(static_cast<int>(s.status)) +
            " minors=" + std::to_string(c.minor_iters) +
-           " dead_end_cert=" + std::to_string(c.dead_end_farkas_certificates) +
-           " probe_restores=" + std::to_string(c.probe_unverified_restores) +
-           " ascent_rides=" + std::to_string(c.ascent_saddle_rides) +
-           " ascent_refusals=" + std::to_string(c.ascent_refusals) +
-           " rounding_refusals=" + std::to_string(c.farkas_rounding_refusals);
+           " dead_end_cert=" + std::to_string(c.diagnostics.dead_end_farkas_certificates) +
+           " probe_restores=" + std::to_string(c.diagnostics.probe_unverified_restores) +
+           " ascent_rides=" + std::to_string(c.diagnostics.ascent_saddle_rides) +
+           " ascent_refusals=" + std::to_string(c.diagnostics.ascent_refusals) +
+           " rounding_refusals=" + std::to_string(c.diagnostics.farkas_rounding_refusals);
 }
 
 // A kOptimal answer must be a KKT point of the QP at the harness's tolerance (1e-6), recomputed
@@ -94,18 +94,21 @@ TEST(QpWalkDegen, BothSwitchesAreOffByDefaultAndMoveTheFingerprintOnlyWhenSet) {
     const QpOptions base;
     EXPECT_FALSE(base.converged_refinement);
     EXPECT_FALSE(base.strict_row_certificate);
-    const std::uint64_t h0 = options_fingerprint(base, 0);
+    const std::uint64_t h0 = options_fingerprint(base, hven::detail::QpExperimental{}, 0);
     QpOptions cr = base;
     cr.converged_refinement = true;
     QpOptions src = base;
     src.strict_row_certificate = true;
     QpOptions both = cr;
     both.strict_row_certificate = true;
-    EXPECT_NE(options_fingerprint(cr, 0), h0);
-    EXPECT_NE(options_fingerprint(src, 0), h0);
-    EXPECT_NE(options_fingerprint(cr, 0), options_fingerprint(src, 0));
-    EXPECT_NE(options_fingerprint(both, 0), options_fingerprint(cr, 0));
-    EXPECT_NE(options_fingerprint(both, 0), options_fingerprint(src, 0));
+    EXPECT_NE(options_fingerprint(cr, hven::detail::QpExperimental{}, 0), h0);
+    EXPECT_NE(options_fingerprint(src, hven::detail::QpExperimental{}, 0), h0);
+    EXPECT_NE(options_fingerprint(cr, hven::detail::QpExperimental{}, 0),
+              options_fingerprint(src, hven::detail::QpExperimental{}, 0));
+    EXPECT_NE(options_fingerprint(both, hven::detail::QpExperimental{}, 0),
+              options_fingerprint(cr, hven::detail::QpExperimental{}, 0));
+    EXPECT_NE(options_fingerprint(both, hven::detail::QpExperimental{}, 0),
+              options_fingerprint(src, hven::detail::QpExperimental{}, 0));
 }
 
 TEST(QpWalkDegen, TheTwoSwitchesRoundTripThroughTheQpDumpAndAreAbsentWhenOff) {
@@ -174,11 +177,13 @@ TEST(QpWalkDegen, TheDeadEndRowCertificateProvesFletchersInfeasibility) {
     const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
     EXPECT_NE(on.status, QpStatus::kOptimal) << "the oracle: no feasible point";
     EXPECT_NE(off.status, QpStatus::kOptimal) << "the oracle: no feasible point";
-    EXPECT_EQ(off.counters.dead_end_farkas_certificates, 0) << "inert off the exact-step path";
-    EXPECT_EQ(off.counters.dead_end_uncertified_violations, 0) << "inert off the exact-step path";
+    EXPECT_EQ(off.counters.diagnostics.dead_end_farkas_certificates, 0)
+        << "inert off the exact-step path";
+    EXPECT_EQ(off.counters.diagnostics.dead_end_uncertified_violations, 0)
+        << "inert off the exact-step path";
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(on.status, QpStatus::kInfeasible) << route(on);
-    EXPECT_GE(on.counters.dead_end_farkas_certificates, 1) << route(on);
+    EXPECT_GE(on.counters.diagnostics.dead_end_farkas_certificates, 1) << route(on);
     EXPECT_EQ(off.status, QpStatus::kNumericalError) << route(off);
 #else
     test_support::record_off_reference_route("QpWalkDegen.FLETCHER", route(on));
@@ -209,7 +214,8 @@ TEST(QpWalkDegen, TheVerifiedProbeReachesMeshsLocalOptimum) {
     const QpDump d = fixture("Ad_MESH_m10_main.txt");
     const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
     const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
-    EXPECT_EQ(off.counters.probe_unverified_restores, 0) << "inert off the exact-step path";
+    EXPECT_EQ(off.counters.diagnostics.probe_unverified_restores, 0)
+        << "inert off the exact-step path";
     if (on.status == QpStatus::kOptimal) {
         expect_kkt_point(d, on);
     }
@@ -219,7 +225,7 @@ TEST(QpWalkDegen, TheVerifiedProbeReachesMeshsLocalOptimum) {
 #if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
     ASSERT_EQ(on.status, QpStatus::kOptimal) << route(on);
     EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), -0.012799999981061145, 1e-6 * 0.0128);
-    EXPECT_GE(on.counters.probe_unverified_restores, 1) << route(on);
+    EXPECT_GE(on.counters.diagnostics.probe_unverified_restores, 1) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.MESH", route(on));
 #endif
@@ -234,15 +240,15 @@ TEST(QpWalkDegen, TheAscentSaddleRideBreaksBritgassAscentCycle) {
     const QpDump d = fixture("Ad_BRITGAS_d1_m7_main.txt");
     const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
     const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
-    EXPECT_EQ(off.counters.ascent_saddle_rides, 0) << "inert off the exact-step path";
-    EXPECT_EQ(off.counters.ascent_refusals, 0) << "inert off the exact-step path";
+    EXPECT_EQ(off.counters.diagnostics.ascent_saddle_rides, 0) << "inert off the exact-step path";
+    EXPECT_EQ(off.counters.diagnostics.ascent_refusals, 0) << "inert off the exact-step path";
     if (on.status == QpStatus::kOptimal) {
         expect_kkt_point(d, on);
     }
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(on.status, QpStatus::kOptimal) << route(on);
     EXPECT_LE(test_support::qp_dump_objective(d, on.x), -16.334712674496927 + 1e-6 * 16.33);
-    EXPECT_GE(on.counters.ascent_saddle_rides, 1) << route(on);
+    EXPECT_GE(on.counters.diagnostics.ascent_saddle_rides, 1) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.BRITGAS_m7", route(on));
 #endif
@@ -261,7 +267,7 @@ TEST(QpWalkDegen, TheAscentRefusalEndsBritgasHonestly) {
     }
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(on.status, QpStatus::kNumericalError) << route(on);
-    EXPECT_GE(on.counters.ascent_refusals, 1) << route(on);
+    EXPECT_GE(on.counters.diagnostics.ascent_refusals, 1) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.BRITGAS_m4", route(on));
 #endif
@@ -312,7 +318,7 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesQfffff80sUnsoundCertificate) {
         EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), 873147.4605185632, 1e-6 * 873147.46);
     }
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(on.counters.farkas_rounding_refusals, 1) << route(on);
+    EXPECT_GE(on.counters.diagnostics.farkas_rounding_refusals, 1) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.QFFFFF80", route(on));
 #endif
@@ -355,7 +361,7 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesBritgasM47sUnsoundCertificateOnTheDefau
 #if HVEN_TEST_RELEASE_BUILD
         EXPECT_EQ(s.status, QpStatus::kNumericalError) << route(s); // measured: both dumps
 #endif
-        EXPECT_GE(s.counters.farkas_rounding_refusals, 1) << route(s);
+        EXPECT_GE(s.counters.diagnostics.farkas_rounding_refusals, 1) << route(s);
 #else
         // Off the reference build this default-path walk takes another route (macOS/Accelerate,
         // CI run 47633824020: kOptimal at a point whose stationarity beyond rounding is 1.0e-4; no
@@ -403,7 +409,8 @@ TEST(QpWalkDegen, ACappedSolveWithTheOptionsOnHonoursMaxIterations) {
         for (const Index cap : {Index{5}, std::max<Index>(1, free_run.counters.minor_iters - 1)}) {
             QpOptions o = options_of(d, true, true);
             o.max_iterations = cap;
-            const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever);
+            const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever,
+                                  hven::detail::QpExperimental{});
             const QpSolution s = solve_with(engine, d);
             EXPECT_LE(s.counters.minor_iters, cap) << "cap " << cap << " " << route(s);
         }
@@ -416,7 +423,8 @@ TEST(QpWalkDegen, TheLedgerRecordAndTheQpDumpAreThePublicAnswer) {
     fs::remove_all(root);
     Index k = 0;
     for (const QpDump &d : one_walk_fixtures()) {
-        QpEngine engine(options_of(d, true, true), d.threads, hven::linear::DensePolicy::kNever);
+        QpEngine engine(options_of(d, true, true), d.threads, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
         Ledger ledger;
         engine.attach_ledger(&ledger, "one_record");
         const fs::path dir = root / std::to_string(k++);

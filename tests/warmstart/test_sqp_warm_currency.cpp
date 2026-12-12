@@ -809,13 +809,13 @@ TEST(SqpWarmCurrency, APayloadAppliesToItsOwnCallAndTheOneAfterIsCold) {
                                          core_payload(sol, *bridge));
     EXPECT_EQ(first.status, SolveStatus::kOptimal);
     EXPECT_EQ(first.counters.start_level_used, StartLevel::kSeeded);
-    EXPECT_EQ(first.counters.n_seeded, 1);
+    EXPECT_EQ(first.counters.diagnostics.n_seeded, 1);
 
     const SqpResult second = driver.solve(hven::detail::problem_ref(*bridge), model->start_point());
     EXPECT_EQ(second.counters.start_level_used, StartLevel::kCold)
         << "a payload applies to the call it is an argument to and to no other: the "
            "second solve gets nothing";
-    EXPECT_EQ(second.counters.n_seeded, 0);
+    EXPECT_EQ(second.counters.diagnostics.n_seeded, 0);
 }
 
 // THE TWO-SOURCES REFUSAL IS RETIRED (M6 W5 T8.5) and so is the test that
@@ -1190,17 +1190,17 @@ void expect_same_counters(const SqpCounters &hot, const SqpCounters &cold) {
     EXPECT_EQ(hot.steps_accepted, cold.steps_accepted);
     EXPECT_EQ(hot.rejected_steps, cold.rejected_steps);
     EXPECT_EQ(hot.soc_steps, cold.soc_steps);
-    EXPECT_EQ(hot.soc_applied, cold.soc_applied);
+    EXPECT_EQ(hot.diagnostics.soc_applied, cold.diagnostics.soc_applied);
     EXPECT_EQ(hot.elastic_activations, cold.elastic_activations);
-    EXPECT_EQ(hot.elastic_escalations, cold.elastic_escalations);
+    EXPECT_EQ(hot.diagnostics.elastic_escalations, cold.diagnostics.elastic_escalations);
     EXPECT_EQ(hot.restoration_iters, cold.restoration_iters);
-    EXPECT_EQ(hot.suspect_escalations, cold.suspect_escalations);
+    EXPECT_EQ(hot.diagnostics.suspect_escalations, cold.diagnostics.suspect_escalations);
     EXPECT_EQ(hot.symbolic_analyses, cold.symbolic_analyses);
     EXPECT_EQ(hot.start_level_used, cold.start_level_used);
-    EXPECT_EQ(hot.full_step_majors, cold.full_step_majors);
+    EXPECT_EQ(hot.diagnostics.full_step_majors, cold.diagnostics.full_step_majors);
     EXPECT_EQ(hot.watchdog_restores, cold.watchdog_restores);
-    EXPECT_EQ(hot.border_refine_steps, cold.border_refine_steps);
-    EXPECT_EQ(hot.eqp_refine_steps, cold.eqp_refine_steps);
+    EXPECT_EQ(hot.diagnostics.border_refine_steps, cold.diagnostics.border_refine_steps);
+    EXPECT_EQ(hot.diagnostics.eqp_refine_steps, cold.diagnostics.eqp_refine_steps);
 }
 
 } // namespace
@@ -1443,11 +1443,13 @@ TEST(SqpWarmCurrency, ANonFiniteExtensionMuDegradesTheTierColdAndStagesInEveryMo
     ASSERT_EQ(base.status, SolveStatus::kOptimal);
     ASSERT_EQ(cold_tier.status, SolveStatus::kOptimal);
 
-    EXPECT_GT(full.counters.ipqp.ipqp_mu_adopted, 0) << "the full grade reads the payload mu";
-    EXPECT_GT(full.counters.ipqp.ipqp_restart_repairs, 0);
+    EXPECT_GT(full.counters.diagnostics.ipqp.ipqp_mu_adopted, 0)
+        << "the full grade reads the payload mu";
+    EXPECT_GT(full.counters.diagnostics.ipqp.ipqp_restart_repairs, 0);
 
-    EXPECT_EQ(base.counters.ipqp.ipqp_mu_adopted, 0) << "the base grade has no payload mu";
-    EXPECT_GT(base.counters.ipqp.ipqp_restart_repairs, 0)
+    EXPECT_EQ(base.counters.diagnostics.ipqp.ipqp_mu_adopted, 0)
+        << "the base grade has no payload mu";
+    EXPECT_GT(base.counters.diagnostics.ipqp.ipqp_restart_repairs, 0)
         << "but it is still a WARM restart -- the re-split's exact zeros are repaired";
 
     // T9 HARDENING (T7 registered it): the `> 0` arms above are satisfiable by
@@ -1456,13 +1458,13 @@ TEST(SqpWarmCurrency, ANonFiniteExtensionMuDegradesTheTierColdAndStagesInEveryMo
 #ifdef USE_ACCELERATE_SPARSE
     RecordProperty("three_signature_accelerate", "UNOBSERVED -- the exact counts are MKL-only");
 #else
-    EXPECT_EQ(full.counters.ipqp.ipqp_restart_repairs, 1);
-    EXPECT_EQ(full.counters.ipqp.ipqp_mu_adopted, 1);
-    EXPECT_EQ(base.counters.ipqp.ipqp_restart_repairs, 1);
+    EXPECT_EQ(full.counters.diagnostics.ipqp.ipqp_restart_repairs, 1);
+    EXPECT_EQ(full.counters.diagnostics.ipqp.ipqp_mu_adopted, 1);
+    EXPECT_EQ(base.counters.diagnostics.ipqp.ipqp_restart_repairs, 1);
 #endif
 
-    EXPECT_EQ(cold_tier.counters.ipqp.ipqp_mu_adopted, 0);
-    EXPECT_EQ(cold_tier.counters.ipqp.ipqp_restart_repairs, 0)
+    EXPECT_EQ(cold_tier.counters.diagnostics.ipqp.ipqp_mu_adopted, 0);
+    EXPECT_EQ(cold_tier.counters.diagnostics.ipqp.ipqp_restart_repairs, 0)
         << "a malformed extension degrades the tier COLD, not to the base grade: a cold first "
            "subproblem pays no repair at all";
 
@@ -1496,12 +1498,16 @@ TEST(SqpWarmCurrency, TheSamePayloadStagedTwiceGivesBitIdenticalKIpmSolves) {
     ASSERT_EQ(first.status, SolveStatus::kOptimal);
     expect_same_first_iterate(first, second);
     EXPECT_EQ(first.x, second.x);
-    EXPECT_EQ(first.counters.ipqp.ipqp_iters, second.counters.ipqp.ipqp_iters);
-    EXPECT_EQ(first.counters.ipqp.ipqp_factorizations, second.counters.ipqp.ipqp_factorizations);
-    EXPECT_EQ(first.counters.ipqp.ipqp_restart_repairs, second.counters.ipqp.ipqp_restart_repairs);
-    EXPECT_EQ(first.counters.ipqp.ipqp_restart_shift_max,
-              second.counters.ipqp.ipqp_restart_shift_max);
-    EXPECT_EQ(first.counters.ipqp.ipqp_mu_adopted, second.counters.ipqp.ipqp_mu_adopted);
+    EXPECT_EQ(first.counters.diagnostics.ipqp.ipqp_iters,
+              second.counters.diagnostics.ipqp.ipqp_iters);
+    EXPECT_EQ(first.counters.diagnostics.ipqp.ipqp_factorizations,
+              second.counters.diagnostics.ipqp.ipqp_factorizations);
+    EXPECT_EQ(first.counters.diagnostics.ipqp.ipqp_restart_repairs,
+              second.counters.diagnostics.ipqp.ipqp_restart_repairs);
+    EXPECT_EQ(first.counters.diagnostics.ipqp.ipqp_restart_shift_max,
+              second.counters.diagnostics.ipqp.ipqp_restart_shift_max);
+    EXPECT_EQ(first.counters.diagnostics.ipqp.ipqp_mu_adopted,
+              second.counters.diagnostics.ipqp.ipqp_mu_adopted);
 }
 
 // FIX ROUND 1, F1: the tier seed is cleared on EVERY solve entry, not only the
@@ -1521,7 +1527,7 @@ TEST(SqpWarmCurrency, AStagedTierSeedDoesNotSurviveIntoTheNextSolve) {
     const SqpResult stalled =
         driver.solve(hven::detail::problem_ref(*bridge), WarmStartAccess::primal(data), data);
     ASSERT_EQ(stalled.status, SolveStatus::kOptimal);
-    ASSERT_EQ(stalled.counters.ipqp.ipqp_symbolic_analyses, 0)
+    ASSERT_EQ(stalled.counters.diagnostics.ipqp.ipqp_symbolic_analyses, 0)
         << "the fixture's premise: this solve entered the tier not at all, so the seed it armed "
            "was never spent";
 
@@ -1533,9 +1539,9 @@ TEST(SqpWarmCurrency, AStagedTierSeedDoesNotSurviveIntoTheNextSolve) {
     const SqpResult after =
         driver.solve(hven::detail::problem_ref(*bridge), moved,
                      SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), hven::SolveBudget{});
-    ASSERT_GT(after.counters.ipqp.ipqp_symbolic_analyses, 0)
+    ASSERT_GT(after.counters.diagnostics.ipqp.ipqp_symbolic_analyses, 0)
         << "and this one DID enter the tier, or the assertion below is vacuous";
-    EXPECT_EQ(after.counters.ipqp.ipqp_mu_adopted, 0)
+    EXPECT_EQ(after.counters.diagnostics.ipqp.ipqp_mu_adopted, 0)
         << "a tier seed armed by an earlier call must not reach the next solve's first "
            "subproblem";
 }
@@ -1588,12 +1594,12 @@ TEST(SqpWarmCurrency, ThePayloadPathDeliversThePolishSplitWithoutFlattening) {
 
     // With every present-side movement counted (fix round 1, F4), zero
     // repairs and zero shift prove the full grade ingested the split unmoved.
-    EXPECT_EQ(full.counters.ipqp.ipqp_restart_repairs, 0);
-    EXPECT_DOUBLE_EQ(full.counters.ipqp.ipqp_restart_shift_max, 0.0);
-    EXPECT_GT(base.counters.ipqp.ipqp_restart_repairs, 0);
-    EXPECT_GT(full.counters.ipqp.ipqp_mu_adopted, 0);
-    EXPECT_EQ(base.counters.ipqp.ipqp_mu_adopted, 0);
-    EXPECT_NE(full.counters.ipqp.ipqp_iters, 0);
+    EXPECT_EQ(full.counters.diagnostics.ipqp.ipqp_restart_repairs, 0);
+    EXPECT_DOUBLE_EQ(full.counters.diagnostics.ipqp.ipqp_restart_shift_max, 0.0);
+    EXPECT_GT(base.counters.diagnostics.ipqp.ipqp_restart_repairs, 0);
+    EXPECT_GT(full.counters.diagnostics.ipqp.ipqp_mu_adopted, 0);
+    EXPECT_EQ(base.counters.diagnostics.ipqp.ipqp_mu_adopted, 0);
+    EXPECT_NE(full.counters.diagnostics.ipqp.ipqp_iters, 0);
 }
 
 // FIX ROUND 1, F1(a): SECTION 5.3'S CEILING READ OFF THE ARITHMETIC, not off a fixture's
@@ -1627,11 +1633,11 @@ TEST(SqpWarmCurrency, APolishMuAboveTheShippedCeilingIsClampedOutOfAdoption) {
     ASSERT_EQ(raised.status, SolveStatus::kOptimal);
     // Non-vacuity: both arms reached the tier, so the counter below reads a clamp and not
     // the absence of a subproblem to clamp.
-    ASSERT_GT(shipped.counters.ipqp.ipqp_symbolic_analyses, 0);
-    ASSERT_GT(raised.counters.ipqp.ipqp_symbolic_analyses, 0);
+    ASSERT_GT(shipped.counters.diagnostics.ipqp.ipqp_symbolic_analyses, 0);
+    ASSERT_GT(raised.counters.diagnostics.ipqp.ipqp_symbolic_analyses, 0);
 
-    EXPECT_GT(raised.counters.ipqp.ipqp_mu_adopted, 0);
-    EXPECT_EQ(shipped.counters.ipqp.ipqp_mu_adopted, 0);
+    EXPECT_GT(raised.counters.diagnostics.ipqp.ipqp_mu_adopted, 0);
+    EXPECT_EQ(shipped.counters.diagnostics.ipqp.ipqp_mu_adopted, 0);
 }
 
 // FIX ROUND 1, F1(b): AND THE CEILING IS NOT A BLANKET REFUSAL -- a payload two decades
@@ -1656,6 +1662,7 @@ TEST(SqpWarmCurrency, APolishMuUnderTheShippedCeilingIsStillAdopted) {
     const SqpResult r =
         driver.solve(hven::detail::problem_ref(*bridge), WarmStartAccess::primal(data), data);
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
-    ASSERT_GT(r.counters.ipqp.ipqp_symbolic_analyses, 0) << "or the adoption pin is vacuous";
-    EXPECT_GT(r.counters.ipqp.ipqp_mu_adopted, 0);
+    ASSERT_GT(r.counters.diagnostics.ipqp.ipqp_symbolic_analyses, 0)
+        << "or the adoption pin is vacuous";
+    EXPECT_GT(r.counters.diagnostics.ipqp.ipqp_mu_adopted, 0);
 }

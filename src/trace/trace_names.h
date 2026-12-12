@@ -110,15 +110,15 @@ inline const char *to_json(QpTraceMode v) {
     return "unknown";
 }
 
-inline const char *to_json(ElasticEntry v) {
+inline const char *to_json(SqpElasticEntry v) {
     switch (v) {
-    case ElasticEntry::kVerifiedInfeasible:
+    case SqpElasticEntry::kVerifiedInfeasible:
         return "verified_infeasible";
-    case ElasticEntry::kWorkingSetTermination:
+    case SqpElasticEntry::kWorkingSetTermination:
         return "working_set_termination";
-    case ElasticEntry::kRefusedCertificate:
+    case SqpElasticEntry::kRefusedCertificate:
         return "refused_certificate";
-    case ElasticEntry::kIpqpFallback:
+    case SqpElasticEntry::kIpqpFallback:
         return "ipqp_fallback";
     }
     return "unknown";

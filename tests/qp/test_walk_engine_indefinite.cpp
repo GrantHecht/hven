@@ -35,6 +35,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/kkt/kkt_assembly.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/walk/ws_independence.h>
@@ -495,7 +496,7 @@ TEST(QpEngineIndefinite, IndefiniteStartRepairsToVertex) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         const QpSolution sol = eng.solve(qp);
         const std::string tag =
             algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize";
@@ -594,7 +595,7 @@ TEST(QpEngineIndefinite, InertiaGateRefusesPerturbedFactorization) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         const QpSolution sol = eng.solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
@@ -692,7 +693,7 @@ TEST(QpEngineIndefinite, SuspectStallIsNotCertifiedOptimal) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
         opts.primal_regularization = kDelta;
-        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         const QpSolution sol = eng.solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
@@ -700,8 +701,8 @@ TEST(QpEngineIndefinite, SuspectStallIsNotCertifiedOptimal) {
             << "certified a point whose free-block reduced gradient is "
             << free_block_stationarity_of(qp, sol);
         EXPECT_EQ(sol.status, QpStatus::kNumericalError);
-        EXPECT_GE(sol.counters.suspect_escalations, 1);
-        EXPECT_LE(sol.counters.suspect_escalations, detail::kMaxSuspectEscalations);
+        EXPECT_GE(sol.counters.diagnostics.suspect_escalations, 1);
+        EXPECT_LE(sol.counters.diagnostics.suspect_escalations, detail::kMaxSuspectEscalations);
         // The kNumericalError exit's existing semantics: the iterate is
         // reported as evidence, the multipliers are not.
         EXPECT_EQ(sol.lambda_e.lpNorm<Eigen::Infinity>(), 0.0);
@@ -734,7 +735,7 @@ TEST(QpEngineIndefinite, SuspectLoopStillCertifiesAStationaryPoint) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
         opts.primal_regularization = kDelta;
-        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         const QpSolution sol = eng.solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
@@ -761,7 +762,7 @@ TEST(QpEngineIndefinite, SuspectLoopStillCertifiesAStationaryPoint) {
             << "spent other than the one observed rung; free-block reduced gradient is "
             << free_block_stationarity_of(qp, sol);
 #else
-        EXPECT_EQ(sol.counters.suspect_escalations, 0)
+        EXPECT_EQ(sol.counters.diagnostics.suspect_escalations, 0)
             << "escalated on a point whose free-block reduced gradient is "
             << free_block_stationarity_of(qp, sol);
 #endif
@@ -921,7 +922,7 @@ TEST(QpEngineIndefinite, TrustworthyWrongInertiaRepairsToVertex) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         const QpSolution sol = eng.solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
@@ -975,7 +976,9 @@ TEST(QpEngineIndefinite, UnpinnableNegativeCurvatureIsNotCertifiedOptimal) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kNumericalError);
@@ -995,8 +998,8 @@ TEST(QpEngineIndefinite, UnpinnableNegativeCurvatureIsNotCertifiedOptimal) {
 // repair pins at bounds rather than at arbitrary interior values.
 TEST(QpEngineIndefinite, RepairedVertexWarmStartsWithoutRepeatingTheRepair) {
     const QpProblem qp = saddle_box_qp();
-    QpEngine eng{QpOptions{}, 0,
-                 hven::linear::DensePolicy::kNever}; // border mode (default), same engine instance
+    QpEngine eng{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                 hven::detail::QpExperimental{}}; // border mode (default), same engine instance
     const QpSolution cold = eng.solve(qp);
     ASSERT_EQ(cold.status, QpStatus::kOptimal);
     ASSERT_NEAR(std::abs(cold.x(1)), 1.0, 1e-8);
@@ -1007,7 +1010,7 @@ TEST(QpEngineIndefinite, RepairedVertexWarmStartsWithoutRepeatingTheRepair) {
     EXPECT_NEAR(warm.x(1), cold.x(1), 1e-10);
     EXPECT_EQ(warm.bound_state[1], cold.bound_state[1]);
     EXPECT_EQ(warm.counters.factorizations, 0);
-    EXPECT_EQ(warm.counters.schur_updates, 0);
+    EXPECT_EQ(warm.counters.diagnostics.schur_updates, 0);
     EXPECT_EQ(warm.counters.minor_iters, 1);
 }
 
@@ -1056,7 +1059,9 @@ TEST(QpEngineIndefinite, GateIsANoOpOnAConvexFixture) {
 
     QpOptions border_opts;
     border_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpSolution bor = QpEngine(border_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution bor =
+        QpEngine(border_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(bor.status, QpStatus::kOptimal);
     EXPECT_NEAR(bor.x(0), 0.0, 1e-8);
     EXPECT_NEAR(bor.x(1), 1.0, 1e-8);
@@ -1064,13 +1069,15 @@ TEST(QpEngineIndefinite, GateIsANoOpOnAConvexFixture) {
     EXPECT_EQ(bor.counters.factorizations, 1); // one K0, no repair rebuilds
     // Two borders for the solve itself, plus the one the probe's tentative drop
     // costs -- the whole of what the probe charges in border mode.
-    EXPECT_EQ(bor.counters.schur_updates, 3);
+    EXPECT_EQ(bor.counters.diagnostics.schur_updates, 3);
     EXPECT_EQ(bor.counters.minor_iters, 3);
     EXPECT_EQ(bor.bound_state[0], BoundState::kAtLower); // restored, not left dropped
 
     QpOptions refac_opts;
     refac_opts.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
-    const QpSolution ref = QpEngine(refac_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution ref =
+        QpEngine(refac_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(ref.status, QpStatus::kOptimal);
     EXPECT_NEAR(ref.z(0), 0.0, 1e-12);
     // Three major iterations plus the zero-multiplier probe's single tentative
@@ -1092,7 +1099,9 @@ TEST(QpEngineIndefinite, NegativeCurvatureRideToBound) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1130,7 +1139,9 @@ TEST(QpEngineIndefinite, SaddleWithGeneralConstraint) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1196,7 +1207,9 @@ TEST(QpEngineIndefinite, UnboundedIndefiniteReportsNumericalError) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kNumericalError);
@@ -1225,7 +1238,9 @@ TEST(QpEngineIndefinite, DiagonalIndefiniteBoxReachesTheNegativeCurvatureBound) 
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1276,7 +1291,9 @@ TEST(QpEngineIndefinite, RideIsANoOpOnAConvexDrop) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1323,7 +1340,9 @@ TEST(QpEngineIndefinite, RideWithNoBlockerReportsNumericalError) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kNumericalError);
@@ -1395,7 +1414,9 @@ TEST(QpEngineIndefinite, RideDeclinesADirectionThatLeavesTheWorkingSet) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1478,7 +1499,9 @@ TEST(QpEngineIndefinite, RideDeclinesAFlatDirectionOnAPsdSingularQp) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1526,7 +1549,9 @@ TEST(QpEngineIndefinite, RideOnAZeroHessianLpFindsTheVertex) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1583,7 +1608,9 @@ TEST(QpEngineIndefinite, RideOnAWideBoxLpReachesTheTrueMinimizer) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         EXPECT_EQ(sol.status, QpStatus::kOptimal);
@@ -1929,7 +1956,9 @@ TEST(QpEngineIndefinite, EngineLandsOnALocalMinimizer) {
              {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
             QpOptions opts;
             opts.working_set_algebra = algebra;
-            const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(c.qp);
+            const QpSolution sol =
+                QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                    .solve(c.qp);
             SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
             ASSERT_EQ(sol.status, QpStatus::kOptimal);
@@ -2095,7 +2124,9 @@ TEST(QpEngineIndefinite, RandomizedIndefiniteBatteryLandsOnLocalMinimizers) {
              {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
             QpOptions opts;
             opts.working_set_algebra = algebra;
-            const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+            const QpSolution sol =
+                QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                    .solve(qp);
             SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
             if (sol.status != QpStatus::kOptimal) {
@@ -2221,7 +2252,9 @@ TEST(QpEngineIndefinite, WeaklyActiveBoundIsNotCertifiedOptimal) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         // THE FIX, stated as the property that must hold however the loop gets
@@ -2334,7 +2367,9 @@ TEST(QpEngineIndefinite, ZeroMultiplierProbeIsANoOpOnStrictComplementarity) {
             SCOPED_TRACE(std::string(c.name) + (border ? "/border" : "/refactorize"));
             QpOptions opts;
             opts.working_set_algebra = algebra;
-            const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(c.qp);
+            const QpSolution sol =
+                QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                    .solve(c.qp);
 
             EXPECT_EQ(sol.status, QpStatus::kOptimal);
             EXPECT_LT((sol.x - c.x_star).lpNorm<Eigen::Infinity>(), 1e-8);
@@ -2355,7 +2390,7 @@ TEST(QpEngineIndefinite, ZeroMultiplierProbeIsANoOpOnStrictComplementarity) {
 
             const std::array<Index, 3> &want = border ? c.border : c.refactorize;
             EXPECT_EQ(sol.counters.factorizations, want[0]);
-            EXPECT_EQ(sol.counters.schur_updates, want[1]);
+            EXPECT_EQ(sol.counters.diagnostics.schur_updates, want[1]);
             EXPECT_EQ(sol.counters.minor_iters, want[2]);
         }
     }
@@ -2429,7 +2464,9 @@ TEST(QpEngineIndefinite, WeaklyActiveGeneralRowIsNotCertifiedEither) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
 
         const bool certified_the_saddle =
@@ -2547,9 +2584,11 @@ TEST(QpEngineIndefinite, PostProbeRestartIsOneShotPerSolve) {
         // THE DEFAULT WALK: the one restart repairs one block and the saddle exit
         // leaves the other block's saddle -- both minimizers, certified.
         {
-            const QpSolution on = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+            const QpSolution on =
+                QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                    .solve(qp);
             EXPECT_EQ(on.status, QpStatus::kOptimal);
-            EXPECT_EQ(on.counters.saddle_exits, 1)
+            EXPECT_EQ(on.counters.diagnostics.saddle_exits, 1)
                 << "the second dead end was answered by the saddle exit, not a second restart";
             EXPECT_LT((on.x.segment(0, 3) - minimizer).lpNorm<Eigen::Infinity>(), 1e-8)
                 << "block 0 = " << on.x.segment(0, 3).transpose();
@@ -2561,8 +2600,11 @@ TEST(QpEngineIndefinite, PostProbeRestartIsOneShotPerSolve) {
 
         // THE WALK WITHOUT THE SADDLE EXIT: the budget is directly observable.
         opts.independent_working_set = false;
-        const QpSolution sol = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
-        EXPECT_EQ(sol.counters.saddle_exits + sol.counters.saddle_exit_misses, 0);
+        const QpSolution sol =
+            QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
+        EXPECT_EQ(
+            sol.counters.diagnostics.saddle_exits + sol.counters.diagnostics.saddle_exit_misses, 0);
 
         // The budget: one block repaired, one block not, so no certificate.
         EXPECT_EQ(sol.status, QpStatus::kNumericalError);
@@ -2643,7 +2685,8 @@ TEST(QpEngineIndefinite, T7Fix3ProbeInertiaLeavesTheKeyOnTheProbedSetOrDisarmed)
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         QpOptions opts;
         opts.working_set_algebra = algebra;
-        const QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+        const QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever,
+                           hven::detail::QpExperimental{}};
 
         WorkingSet pre(qp.n(), qp.mi());
         detail::KktFactor kkt(0, hven::linear::DensePolicy::kNever);
@@ -2719,7 +2762,8 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
             QpOptions opts;
             opts.working_set_algebra = algebra;
             opts.independent_working_set = independent;
-            QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+            QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever,
+                         hven::detail::QpExperimental{}};
 
             const QpSolution cold = eng.solve(qp);
             EXPECT_EQ(cold.status, QpStatus::kInfeasible);
@@ -2731,7 +2775,7 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
             EXPECT_EQ(warm.status, QpStatus::kInfeasible);
             EXPECT_NEAR(warm.x(0), 0.5, 1e-9);
             EXPECT_EQ(warm.x(1), 0.0);
-            EXPECT_EQ(warm.counters.verdict_refine_steps, 0);
+            EXPECT_EQ(warm.counters.diagnostics.verdict_refine_steps, 0);
 
             // THE PRICE OF THE MISS (fix 1's rider 4): under kRefactorize the probes
             // move the epoch, so the twin buys its own factorization and analysis
@@ -2741,7 +2785,7 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
             // is this fixture's: x1 is unbounded below in H and x0 is the only
             // pinnable candidate, so the repair probes exactly once.
             if (independent) {
-                EXPECT_GE(warm.counters.dep_pin_skips, 1);
+                EXPECT_GE(warm.counters.diagnostics.dep_pin_skips, 1);
                 // M7 W2 E2 fix3 (declared mover, settler S29): 1 -> 3. The kWrong
                 // start verdict is re-read mu-free and, reading kSuspect, a second
                 // time at dual_mu (R-C'): two local eliminated factorizations.
@@ -2756,11 +2800,11 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
                 // eliminated path. Status and x above are unchanged.
                 const bool border = algebra == QpWorkingSetAlgebra::kSchurBorder;
                 EXPECT_EQ(warm.counters.factorizations, border ? 5 : 4);
-                EXPECT_EQ(warm.counters.standstill_retreats, border ? 1 : 0);
-                EXPECT_EQ(warm.counters.dep_inertia_rereads, 1);
-                EXPECT_EQ(warm.counters.dep_inertia_reread_flips, 0);
-                EXPECT_EQ(warm.counters.terminal_mu_refines, 1);
-                EXPECT_EQ(warm.counters.terminal_mu_refine_rescues, 0);
+                EXPECT_EQ(warm.counters.diagnostics.standstill_retreats, border ? 1 : 0);
+                EXPECT_EQ(warm.counters.diagnostics.dep_inertia_rereads, 1);
+                EXPECT_EQ(warm.counters.diagnostics.dep_inertia_reread_flips, 0);
+                EXPECT_EQ(warm.counters.diagnostics.terminal_mu_refines, 1);
+                EXPECT_EQ(warm.counters.diagnostics.terminal_mu_refine_rescues, 0);
                 EXPECT_EQ(warm.counters.symbolic_analyses, 0);
             } else if (algebra == QpWorkingSetAlgebra::kRefactorize) {
                 EXPECT_EQ(warm.counters.factorizations, 3);
@@ -2800,7 +2844,7 @@ TEST(QpEngineIndefinite, T7Fix2DualMuZeroOnARankDeficientFaceDoesNotEscapeSolve)
         QpOptions opts;
         opts.working_set_algebra = algebra;
         opts.dual_regularization = 0.0;
-        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine eng{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
 
         QpSolution cold;
         ASSERT_NO_THROW(cold = eng.solve(qp));
@@ -2853,7 +2897,7 @@ TEST(QpEngineIndefinite, KnownConvexFlagStandsInForTheStructuralConvexTest) {
         const bool taken = off_diag.gate(o, c, v);
         EXPECT_EQ(taken, flag) << "flag " << flag;
         EXPECT_EQ(v == detail::InertiaVerdict::kSuspect, flag);
-        EXPECT_EQ(c.convex_certificates, flag ? 1 : 0);
+        EXPECT_EQ(c.diagnostics.convex_certificates, flag ? 1 : 0);
     }
     // The flag is not a bypass: the first-order test still gates, the option-off walk is
     // untouched, and a verdict other than kWrong is not rewritten.
@@ -2866,7 +2910,7 @@ TEST(QpEngineIndefinite, KnownConvexFlagStandsInForTheStructuralConvexTest) {
         detail::InertiaVerdict v = detail::InertiaVerdict::kWrong;
         EXPECT_FALSE(moved.gate(o, c, v));
         EXPECT_EQ(v, detail::InertiaVerdict::kWrong);
-        EXPECT_EQ(c.convex_certificates, 0);
+        EXPECT_EQ(c.diagnostics.convex_certificates, 0);
 
         o.independent_working_set = false;
         v = detail::InertiaVerdict::kWrong;
@@ -2885,14 +2929,14 @@ TEST(QpEngineIndefinite, KnownConvexFlagStandsInForTheStructuralConvexTest) {
         QpCounters c;
         detail::InertiaVerdict v = detail::InertiaVerdict::kWrong;
         EXPECT_TRUE(diag.gate(o, c, v));
-        EXPECT_EQ(c.convex_certificates, 1);
+        EXPECT_EQ(c.diagnostics.convex_certificates, 1);
     }
 }
 
 // ===========================================================================
 // PF-2d L1 end to end: QpEngine::test_candidate's grey re-read resumes from the test's own first
 // solve. Working row (1, 0, 0); the candidate row (1, e, 0) has rho = e / sqrt(1 + e^2) and the
-// test converges at its first solve. e = 3e-4 is a grey reading (re-read: dep_grey_rereads 1), and
+// test converges at its first solve. e = 3e-4 is a grey reading (re-read: dep_gray_rereads 1), and
 // the backend detector solves are the logical `dep_test_solves` minus the one reused solve.
 // ===========================================================================
 namespace {
@@ -2930,11 +2974,13 @@ struct GreyBandFixture {
 TEST(QpGreyReread, TheReReadSavesTheTestsFirstBackendSolve) {
     const GreyBandFixture fx(3e-4);
     QpCounters counters;
-    hven::linear::SolveTally tally;
+    hven::linear::detail::SolveTally tally;
     const detail::DepTest t = fx.candidate(counters);
     EXPECT_EQ(t.verdict, detail::DepVerdict::kIndependent);
-    EXPECT_EQ(counters.dep_grey_rereads, 1);
+    EXPECT_EQ(counters.diagnostics.dep_gray_rereads, 1);
     EXPECT_FALSE(t.has_first); // never carried out of test_candidate
     // logical solves = the test's + the re-read's; the re-read's first is not a backend call.
-    EXPECT_EQ(counters.dep_test_solves - tally.solves(hven::linear::SolveContext::kDetector), 1);
+    EXPECT_EQ(counters.diagnostics.dep_test_solves -
+                  tally.solves(hven::linear::detail::SolveContext::kDetector),
+              1);
 }

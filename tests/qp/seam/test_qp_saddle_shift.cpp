@@ -43,15 +43,16 @@ QpSolution solve_fixture(const char *file, QpWorkingSetAlgebra alg, QpDump &d) {
     o.working_set_algebra = alg;
     EXPECT_TRUE(o.independent_working_set) << "the dump is a `default`-label solve";
     const QpSolution s = hven::test_support::solve_qp_dump(d, o);
-    std::printf(
-        "[ sdl ] %s %s status=%d minors=%ld facts=%ld f=%.12g saddle_exits=%ld "
-        "misses=%ld shifted=%ld shifted_dirs=%ld\n",
-        file, alg == kBorder ? "border" : "refactorize", static_cast<int>(s.status),
-        static_cast<long>(s.counters.minor_iters), static_cast<long>(s.counters.factorizations),
-        hven::test_support::qp_dump_objective(d, s.x), static_cast<long>(s.counters.saddle_exits),
-        static_cast<long>(s.counters.saddle_exit_misses),
-        static_cast<long>(s.counters.saddle_shifted_searches),
-        static_cast<long>(s.counters.saddle_shifted_directions));
+    std::printf("[ sdl ] %s %s status=%d minors=%ld facts=%ld f=%.12g saddle_exits=%ld "
+                "misses=%ld shifted=%ld shifted_dirs=%ld\n",
+                file, alg == kBorder ? "border" : "refactorize", static_cast<int>(s.status),
+                static_cast<long>(s.counters.minor_iters),
+                static_cast<long>(s.counters.factorizations),
+                hven::test_support::qp_dump_objective(d, s.x),
+                static_cast<long>(s.counters.diagnostics.saddle_exits),
+                static_cast<long>(s.counters.diagnostics.saddle_exit_misses),
+                static_cast<long>(s.counters.diagnostics.saddle_shifted_searches),
+                static_cast<long>(s.counters.diagnostics.saddle_shifted_directions));
     return s;
 }
 
@@ -113,10 +114,10 @@ void expect_shifted_exit_to_kkt(const char *file, const char *premise, QpWorking
     EXPECT_NE(d.result.find(premise), std::string::npos) << d.result;
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_GE(s.counters.saddle_shifted_directions, 1);
-    EXPECT_GE(s.counters.saddle_exits, 1);
-    EXPECT_EQ(s.counters.saddle_exit_misses, 0);
-    EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+    EXPECT_GE(s.counters.diagnostics.saddle_shifted_directions, 1);
+    EXPECT_GE(s.counters.diagnostics.saddle_exits, 1);
+    EXPECT_EQ(s.counters.diagnostics.saddle_exit_misses, 0);
+    EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
 #else
     // That the shifted saddle exit fired is a route (WX design section 2.1): recorded off the
     // reference build. The portable contract: the feasible fixture is never called infeasible,

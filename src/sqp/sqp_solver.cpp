@@ -35,6 +35,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
 // THE ONE TRANSLATION UNIT THAT COMPLETES THE SINK TYPES (M6 W5 T8.7 fix1, the
@@ -1381,10 +1382,10 @@ bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
                reason == StopReason::kRestorationFailed ||
                reason == StopReason::kRestorationNoClaim;
     }
-    return status == SolveStatus::kStalled && (reason == StopReason::kSubproblemIterationLimit ||
-                                               reason == StopReason::kTrustRegionFloor ||
-                                               reason == StopReason::kRestorationWorkLimit ||
-                                               reason == StopReason::kCallerStationarityStalled);
+    return status == SolveStatus::kStalled &&
+           (reason == StopReason::kSubproblemIterationLimit ||
+            reason == StopReason::kTrustRegionFloor || reason == StopReason::kRestorationStalled ||
+            reason == StopReason::kCallerStationarityStalled);
 }
 
 bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, double feasibility_i,
@@ -1419,13 +1420,13 @@ QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res) {
     qs.tr_active = res.tr_active;
     qs.counters.factorizations = res.factorizations;
     qs.counters.symbolic_analyses = res.symbolic_analyses;
-    qs.counters.symbolic_analysis_reuses = res.symbolic_analysis_reuses;
-    qs.counters.dense_platform_retakes = res.dense_platform_retakes;
-    qs.counters.dense_flagged_factorizations = res.dense_flagged_factorizations;
+    qs.counters.diagnostics.symbolic_analysis_reuses = res.symbolic_analysis_reuses;
+    qs.counters.diagnostics.dense_platform_retakes = res.dense_platform_retakes;
+    qs.counters.diagnostics.dense_flagged_factorizations = res.dense_flagged_factorizations;
     qs.counters.dense_factorizations = res.dense_factorizations;
-    qs.counters.dense_singular_refactors = res.dense_singular_refactors;
-    qs.counters.dense_shifted_solve_refusals = res.dense_shifted_solve_refusals;
-    qs.counters.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
+    qs.counters.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
+    qs.counters.diagnostics.dense_shifted_solve_refusals = res.dense_shifted_solve_refusals;
+    qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
     return qs;
 }
 
@@ -1542,43 +1543,47 @@ double detail::ssn_fb_tol_for(double kkt_tol, double feas_tol) {
 void detail::charge_ssn_subproblem_cost(SqpCounters &total, const SsnResult &res) {
     total.factorizations += res.factorizations;
     total.symbolic_analyses += res.symbolic_analyses;
-    total.dense_platform_retakes += res.dense_platform_retakes;
-    total.dense_flagged_factorizations += res.dense_flagged_factorizations;
+    total.diagnostics.dense_platform_retakes += res.dense_platform_retakes;
+    total.diagnostics.dense_flagged_factorizations += res.dense_flagged_factorizations;
     total.dense_factorizations += res.dense_factorizations;
-    total.dense_singular_refactors += res.dense_singular_refactors;
-    total.dense_shifted_solve_refusals += res.dense_shifted_solve_refusals;
+    total.diagnostics.dense_singular_refactors += res.dense_singular_refactors;
+    total.diagnostics.dense_shifted_solve_refusals += res.dense_shifted_solve_refusals;
     total.dense_solve_residual_refusals += res.dense_solve_residual_refusals;
 }
 
 void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution &refined,
                                             Index &ssn_budget_charge) {
     total.factorizations += refined.counters.factorizations;
-    total.eqp_refine_steps += refined.counters.eqp_refine_steps;
+    total.diagnostics.eqp_refine_steps += refined.counters.diagnostics.eqp_refine_steps;
     // THE E4 GROUP a refine_on_face call can spend (solver_counters.h): the
     // EQP-site residual check's cost and verdict, and the unregularized polish's
     // steps. The terminal-polish fields are structurally 0 here -- no walk runs.
-    total.eqp_refine_iters += refined.counters.eqp_refine_iters;
-    total.eqp_residual_refusals += refined.counters.eqp_residual_refusals;
-    total.eqp_row_drift_refusals += refined.counters.eqp_row_drift_refusals;
-    total.optimal_row_gray_exits += refined.counters.optimal_row_gray_exits;
-    total.sparse_scaled_retakes += refined.counters.sparse_scaled_retakes;
-    total.sparse_matched_retakes += refined.counters.sparse_matched_retakes;
-    total.sparse_retake_refusals += refined.counters.sparse_retake_refusals;
-    total.eqp_polish_steps += refined.counters.eqp_polish_steps;
-    total.dense_platform_retakes += refined.counters.dense_platform_retakes;
-    total.dense_flagged_factorizations += refined.counters.dense_flagged_factorizations;
+    total.diagnostics.eqp_refine_iters += refined.counters.diagnostics.eqp_refine_iters;
+    total.diagnostics.eqp_residual_refusals += refined.counters.diagnostics.eqp_residual_refusals;
+    total.diagnostics.eqp_row_drift_refusals += refined.counters.diagnostics.eqp_row_drift_refusals;
+    total.diagnostics.optimal_row_gray_exits += refined.counters.diagnostics.optimal_row_gray_exits;
+    total.diagnostics.sparse_scaled_retakes += refined.counters.diagnostics.sparse_scaled_retakes;
+    total.diagnostics.sparse_matched_retakes += refined.counters.diagnostics.sparse_matched_retakes;
+    total.diagnostics.sparse_retake_refusals += refined.counters.diagnostics.sparse_retake_refusals;
+    total.diagnostics.eqp_polish_steps += refined.counters.diagnostics.eqp_polish_steps;
+    total.diagnostics.dense_platform_retakes += refined.counters.diagnostics.dense_platform_retakes;
+    total.diagnostics.dense_flagged_factorizations +=
+        refined.counters.diagnostics.dense_flagged_factorizations;
     total.dense_factorizations += refined.counters.dense_factorizations;
-    total.dense_singular_refactors += refined.counters.dense_singular_refactors;
-    total.dense_shifted_solve_refusals += refined.counters.dense_shifted_solve_refusals;
+    total.diagnostics.dense_singular_refactors +=
+        refined.counters.diagnostics.dense_singular_refactors;
+    total.diagnostics.dense_shifted_solve_refusals +=
+        refined.counters.diagnostics.dense_shifted_solve_refusals;
     // The face's certificate reading (qp-cert-contract), which no answer carries on this path.
-    detail::accumulate_terminal_cert_counters(total.terminal_cert, refined.counters);
-    total.ssn.ssn_refine_factorizations += refined.counters.factorizations;
-    ++total.ssn.ssn_refine_refused;
+    detail::accumulate_terminal_certificate_counters(total.diagnostics.terminal_certificate,
+                                                     refined.counters);
+    total.diagnostics.ssn.ssn_refine_factorizations += refined.counters.factorizations;
+    ++total.diagnostics.ssn.ssn_refine_refused;
     ssn_budget_charge += refined.counters.factorizations;
 }
 
 void detail::accumulate_qpd_counters(QpdCounters &total, const QpCounters &one) {
-#define HVEN_QPD_SUM(f, absent) total.f += one.f;
+#define HVEN_QPD_SUM(f, absent) total.f += one.diagnostics.f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
 #undef HVEN_QPD_SUM
 }
@@ -1596,23 +1601,25 @@ void detail::accumulate_witness_counters(StationarityWitnessCounters &total,
 #undef HVEN_WITNESS_SUM
 }
 
-void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total, const QpCounters &one) {
-#define HVEN_TERMINAL_CERT_SUM(f, absent) total.f += one.f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
-#undef HVEN_TERMINAL_CERT_SUM
+void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
+                                                      const QpCounters &one) {
+#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent) total.f += one.diagnostics.terminal_certificate.f;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
+#undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
-void detail::accumulate_terminal_cert_counters(TerminalCertCounters &total,
-                                               const TerminalCertCounters &one) {
-#define HVEN_TERMINAL_CERT_SUM(f, absent) total.f += one.f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
-#undef HVEN_TERMINAL_CERT_SUM
+void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
+                                                      const TerminalCertificateCounters &one) {
+#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent) total.f += one.f;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
+#undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
-void detail::fold_terminal_cert_counters(QpCounters &dst, const QpCounters &one) {
-#define HVEN_TERMINAL_CERT_SUM(f, absent) dst.f += one.f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
-#undef HVEN_TERMINAL_CERT_SUM
+void detail::fold_terminal_certificate_counters(QpCounters &dst, const QpCounters &one) {
+#define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent)                                                   \
+    dst.diagnostics.terminal_certificate.f += one.diagnostics.terminal_certificate.f;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TERMINAL_CERTIFICATE_SUM)
+#undef HVEN_TERMINAL_CERTIFICATE_SUM
 }
 
 void detail::accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one) {
@@ -1755,11 +1762,11 @@ QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res) {
     qs.tr_active = res.tr_active;
     qs.counters.factorizations = res.counters.ipqp_factorizations;
     qs.counters.symbolic_analyses = res.counters.ipqp_symbolic_analyses;
-    qs.counters.dense_platform_retakes = res.dense_platform_retakes;
-    qs.counters.dense_flagged_factorizations = res.dense_flagged_factorizations;
+    qs.counters.diagnostics.dense_platform_retakes = res.dense_platform_retakes;
+    qs.counters.diagnostics.dense_flagged_factorizations = res.dense_flagged_factorizations;
     qs.counters.dense_factorizations = res.dense_factorizations;
-    qs.counters.dense_singular_refactors = res.dense_singular_refactors;
-    qs.counters.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
+    qs.counters.diagnostics.dense_singular_refactors = res.dense_singular_refactors;
+    qs.counters.diagnostics.dense_solve_residual_refusals = res.dense_solve_residual_refusals;
     return qs;
 }
 
@@ -1769,10 +1776,10 @@ QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res) {
 void detail::charge_ipqp_subproblem_cost(SqpCounters &total, const IpqpResult &res) {
     total.factorizations += res.counters.ipqp_factorizations;
     total.symbolic_analyses += res.counters.ipqp_symbolic_analyses;
-    total.dense_platform_retakes += res.dense_platform_retakes;
-    total.dense_flagged_factorizations += res.dense_flagged_factorizations;
+    total.diagnostics.dense_platform_retakes += res.dense_platform_retakes;
+    total.diagnostics.dense_flagged_factorizations += res.dense_flagged_factorizations;
     total.dense_factorizations += res.dense_factorizations;
-    total.dense_singular_refactors += res.dense_singular_refactors;
+    total.diagnostics.dense_singular_refactors += res.dense_singular_refactors;
     total.dense_solve_residual_refusals += res.dense_solve_residual_refusals;
 }
 
@@ -1980,11 +1987,11 @@ QpSolution solve_elastic_rung_on_tier(IpqpEngine &tier, const ElasticQp &elastic
     qs.counters.minor_iters = ires.counters.ipqp_iters;
     qs.counters.factorizations = ires.counters.ipqp_factorizations;
     qs.counters.symbolic_analyses = ires.counters.ipqp_symbolic_analyses;
-    qs.counters.dense_platform_retakes = ires.dense_platform_retakes;
-    qs.counters.dense_flagged_factorizations = ires.dense_flagged_factorizations;
+    qs.counters.diagnostics.dense_platform_retakes = ires.dense_platform_retakes;
+    qs.counters.diagnostics.dense_flagged_factorizations = ires.dense_flagged_factorizations;
     qs.counters.dense_factorizations = ires.dense_factorizations;
-    qs.counters.dense_singular_refactors = ires.dense_singular_refactors;
-    qs.counters.dense_solve_residual_refusals = ires.dense_solve_residual_refusals;
+    qs.counters.diagnostics.dense_singular_refactors = ires.dense_singular_refactors;
+    qs.counters.diagnostics.dense_solve_residual_refusals = ires.dense_solve_residual_refusals;
     return qs;
 }
 
@@ -2046,13 +2053,13 @@ ElasticLadderReport detail::run_elastic_ladder(
     bool rho0_ceiling_hit = false;
     // AN OVERRIDDEN PLACEMENT IS THE CALLER'S OWN, not a reading of the evidence: it is clamped
     // into the ladder's own range and reported as UNCLAMPED, because no cap refused anything.
-    const double rho_0 =
-        rho_0_override.has_value()
-            ? std::min(kElasticRhoMax, std::max(kElasticRhoInit, *rho_0_override))
-            : elastic_initial_rho(seed, opts.qp.dual_regularization,
-                                  opts.advanced.elastic_rho0_headroom_rungs, rho0_ceiling_hit);
+    const double rho_0 = rho_0_override.has_value()
+                             ? std::min(kElasticRhoMax, std::max(kElasticRhoInit, *rho_0_override))
+                             : elastic_initial_rho(seed, opts.qp.dual_regularization,
+                                                   opts.advanced.elastic_rho_initial_headroom_rungs,
+                                                   rho0_ceiling_hit);
     if (rho0_ceiling_hit) {
-        ++out.elastic_rho0_ceiling_hits;
+        ++out.diagnostics.elastic_rho0_ceiling_hits;
     }
     ElasticQp elastic = build_elastic_subproblem(qp, window, rho_0, opts.common.feasibility_tol);
     QpSolution seed_elastic =
@@ -2111,36 +2118,49 @@ ElasticLadderReport detail::run_elastic_ladder(
         out.factorizations += qs_e.counters.factorizations;
         ladder_minor_total += qs_e.counters.minor_iters;
         ladder_fact_total += qs_e.counters.factorizations;
-        out.eqp_refine_steps += qs_e.counters.eqp_refine_steps;
-        out.border_refine_steps += qs_e.counters.border_refine_steps;
-        out.eqp_refine_iters += qs_e.counters.eqp_refine_iters;
-        out.eqp_residual_refusals += qs_e.counters.eqp_residual_refusals;
-        out.eqp_row_drift_refusals += qs_e.counters.eqp_row_drift_refusals;
-        out.converged_refinement_arms += qs_e.counters.converged_refinement_arms;
-        out.certificate_gate_refusals += qs_e.counters.certificate_gate_refusals;
-        detail::accumulate_qpd_counters(out.qpd, qs_e.counters);
-        detail::accumulate_witness_counters(out.witness, qs_e.counters.witness);
-        detail::accumulate_terminal_cert_counters(out.terminal_cert, qs_e.counters);
-        out.optimal_row_gray_exits += qs_e.counters.optimal_row_gray_exits;
-        out.sparse_scaled_retakes += qs_e.counters.sparse_scaled_retakes;
-        out.sparse_matched_retakes += qs_e.counters.sparse_matched_retakes;
-        out.sparse_retake_refusals += qs_e.counters.sparse_retake_refusals;
-        out.eqp_polish_steps += qs_e.counters.eqp_polish_steps;
-        out.dense_platform_retakes += qs_e.counters.dense_platform_retakes;
-        out.dense_flagged_factorizations += qs_e.counters.dense_flagged_factorizations;
+        out.diagnostics.eqp_refine_steps += qs_e.counters.diagnostics.eqp_refine_steps;
+        out.diagnostics.border_refine_steps += qs_e.counters.diagnostics.border_refine_steps;
+        out.diagnostics.eqp_refine_iters += qs_e.counters.diagnostics.eqp_refine_iters;
+        out.diagnostics.eqp_residual_refusals += qs_e.counters.diagnostics.eqp_residual_refusals;
+        out.diagnostics.eqp_row_drift_refusals += qs_e.counters.diagnostics.eqp_row_drift_refusals;
+        out.diagnostics.converged_refinement_arms +=
+            qs_e.counters.diagnostics.converged_refinement_arms;
+        out.diagnostics.certificate_gate_refusals +=
+            qs_e.counters.diagnostics.certificate_gate_refusals;
+        detail::accumulate_qpd_counters(out.diagnostics.qpd, qs_e.counters);
+        detail::accumulate_witness_counters(out.diagnostics.witness,
+                                            qs_e.counters.diagnostics.witness);
+        detail::accumulate_terminal_certificate_counters(out.diagnostics.terminal_certificate,
+                                                         qs_e.counters);
+        out.diagnostics.optimal_row_gray_exits += qs_e.counters.diagnostics.optimal_row_gray_exits;
+        out.diagnostics.sparse_scaled_retakes += qs_e.counters.diagnostics.sparse_scaled_retakes;
+        out.diagnostics.sparse_matched_retakes += qs_e.counters.diagnostics.sparse_matched_retakes;
+        out.diagnostics.sparse_retake_refusals += qs_e.counters.diagnostics.sparse_retake_refusals;
+        out.diagnostics.eqp_polish_steps += qs_e.counters.diagnostics.eqp_polish_steps;
+        out.diagnostics.dense_platform_retakes += qs_e.counters.diagnostics.dense_platform_retakes;
+        out.diagnostics.dense_flagged_factorizations +=
+            qs_e.counters.diagnostics.dense_flagged_factorizations;
         out.dense_factorizations += qs_e.counters.dense_factorizations;
-        out.dense_singular_refactors += qs_e.counters.dense_singular_refactors;
-        out.dense_shifted_solve_refusals += qs_e.counters.dense_shifted_solve_refusals;
-        out.dense_shifted_k0_fallbacks += qs_e.counters.dense_shifted_k0_fallbacks;
-        out.dense_shifted_terminations += qs_e.counters.dense_shifted_terminations;
-        out.dense_solve_residual_refusals += qs_e.counters.dense_solve_residual_refusals;
-        out.terminal_polish_solves += qs_e.counters.terminal_polish_solves;
-        out.terminal_polish_rejected += qs_e.counters.terminal_polish_rejected;
-        out.terminal_polish_adopted += qs_e.counters.terminal_polish_adopted;
-        out.verdict_refine_steps += qs_e.counters.verdict_refine_steps;
-        out.suspect_escalations += qs_e.counters.suspect_escalations;
-        out.inertia_suspect_verdicts += qs_e.counters.inertia_suspect_verdicts;
-        out.inertia_wrong_verdicts += qs_e.counters.inertia_wrong_verdicts;
+        out.diagnostics.dense_singular_refactors +=
+            qs_e.counters.diagnostics.dense_singular_refactors;
+        out.diagnostics.dense_shifted_solve_refusals +=
+            qs_e.counters.diagnostics.dense_shifted_solve_refusals;
+        out.diagnostics.dense_shifted_k0_fallbacks +=
+            qs_e.counters.diagnostics.dense_shifted_k0_fallbacks;
+        out.diagnostics.dense_shifted_terminations +=
+            qs_e.counters.diagnostics.dense_shifted_terminations;
+        out.dense_solve_residual_refusals +=
+            qs_e.counters.diagnostics.dense_solve_residual_refusals;
+        out.diagnostics.terminal_polish_solves += qs_e.counters.diagnostics.terminal_polish_solves;
+        out.diagnostics.terminal_polish_rejected +=
+            qs_e.counters.diagnostics.terminal_polish_rejected;
+        out.diagnostics.terminal_polish_adopted +=
+            qs_e.counters.diagnostics.terminal_polish_adopted;
+        out.diagnostics.verdict_refine_steps += qs_e.counters.diagnostics.verdict_refine_steps;
+        out.diagnostics.suspect_escalations += qs_e.counters.diagnostics.suspect_escalations;
+        out.diagnostics.inertia_suspect_verdicts +=
+            qs_e.counters.diagnostics.inertia_suspect_verdicts;
+        out.diagnostics.inertia_wrong_verdicts += qs_e.counters.diagnostics.inertia_wrong_verdicts;
         out.symbolic_analyses += qs_e.counters.symbolic_analyses;
         // ONE LINE PER RUNG (M6 W4 T5), written where the rung has run and
         // BEFORE the four breaks below, so a climb stopping here still reports.
@@ -2155,7 +2175,7 @@ ElasticLadderReport detail::run_elastic_ladder(
             // the lower rho -- instead of the failure. Its cost is already folded above.
             if (opts.advanced.elastic_last_optimal_rung && has_prev_rung) {
                 qs_e = std::move(qs_e_prev);
-                ++out.elastic_last_rung_fallbacks;
+                ++out.diagnostics.elastic_last_rung_fallbacks;
             }
             break;
         }
@@ -2207,7 +2227,7 @@ ElasticLadderReport detail::run_elastic_ladder(
         }
         rho = std::min(rho * kElasticRhoFactor, kElasticRhoMax);
         set_elastic_penalty(elastic, rho);
-        ++out.elastic_escalations;
+        ++out.diagnostics.elastic_escalations;
         ++rungs_climbed;
         qs_e_prev = qs_e;
         prev_rung_bound = rung_bound;
@@ -2357,7 +2377,7 @@ QpSolution detail::certified_feasibility_fallback(
     // EVERY ACTIVATION THIS ROUTE RAISED, whatever the engine then did with it (fix round 1):
     // the counter is named for activations, so the first attempt is charged here and the retry
     // below charges its own -- `elastic_activations == walk-route + elastic_from_ipqp_escape`.
-    ++out.elastic_from_ipqp_escape;
+    ++out.diagnostics.elastic_from_ipqp_escape;
     ElasticLadderReport report = run_elastic_ladder(
         engine, qp, elastic_seed_source, window, opts, out, std::nullopt, sink, tier, qn,
         overrides.row_accuracy_cap, overrides.row_accuracy_eq_rows, dual_sign_units);
@@ -2372,8 +2392,8 @@ QpSolution detail::certified_feasibility_fallback(
         return QpSolution{};
     }
     if (report.qp_status != QpStatus::kOptimal && report.rho_0 > kElasticRhoInit) {
-        ++out.elastic_floor_retries;
-        ++out.elastic_from_ipqp_escape;
+        ++out.diagnostics.elastic_floor_retries;
+        ++out.diagnostics.elastic_from_ipqp_escape;
         verdict.floor_retry = true;
         const Index first_minor = report.total_minor_iters; // I19-1, report-only
         const Index first_fact = report.total_factorizations;
@@ -2395,7 +2415,7 @@ QpSolution detail::certified_feasibility_fallback(
     // feasible problem, and W1's body is what carries that refusal: the walk's solution goes
     // back UNCHANGED, with no report, so the routing chain behaves exactly as it did (pin P4).
     if (report.qp_status != QpStatus::kOptimal) {
-        ++out.ipqp_fallback_rung_b;
+        ++out.diagnostics.ipqp_fallback_rung_b;
         verdict.verdict = SqpTraceFallbackVerdict::kRungB;
         if (engine.dump_enabled()) [[unlikely]] {
             engine.set_dump_site("fallback");
@@ -2421,7 +2441,7 @@ QpSolution detail::certified_feasibility_fallback(
     } else if (report.closed) {
         // A FALSE SUSPICION, and the counter that grades section 6.3's detector: the relaxation
         // shut, so this answer IS the unrelaxed subproblem's.
-        ++out.ipqp_suspicion_disproved;
+        ++out.diagnostics.ipqp_suspicion_disproved;
         verdict.verdict = SqpTraceFallbackVerdict::kDisproved;
     } else {
         verdict.verdict = SqpTraceFallbackVerdict::kRelaxed;
@@ -2440,7 +2460,7 @@ namespace {
 // (a restoration sub-driver carries its parent's).
 QpDumpConfig qp_dump_config(const SqpOptions &o, std::uint64_t solver_id) {
     QpDumpConfig cfg;
-    cfg.dir = o.advanced.qp_dump_dir;
+    cfg.dir = o.advanced.qp_dump_directory;
     cfg.policy = o.advanced.qp_dump_policy;
     cfg.solver_id = solver_id;
     return cfg;
@@ -2535,24 +2555,24 @@ ProblemStatistics census_from_seam(const AssemblyEvalSeam &seam, Index absent_bo
 void count_rejection(SqpCounters &c, detail::RejectCause cause, Index run_position) {
     switch (cause) {
     case detail::RejectCause::kFunnelCeiling:
-        ++c.reject_funnel_ceiling;
+        ++c.diagnostics.reject_funnel_ceiling;
         break;
     case detail::RejectCause::kArmijo:
-        ++c.reject_f_armijo;
+        ++c.diagnostics.reject_f_armijo;
         break;
     case detail::RejectCause::kFunnelDecrease:
-        ++c.reject_h_funnel;
+        ++c.diagnostics.reject_h_funnel;
         break;
     case detail::RejectCause::kNone: // the QP-failure routes pass kNone
-        ++c.reject_qp_failed;
+        ++c.diagnostics.reject_qp_failed;
         break;
     case detail::RejectCause::kNonFinite:
     case detail::RejectCause::kUnclassified:
-        ++c.reject_other;
+        ++c.diagnostics.reject_other;
         break;
     }
-    const std::size_t last = c.rejection_run_histogram.size() - 1;
-    ++c.rejection_run_histogram[std::min(
+    const std::size_t last = c.diagnostics.rejection_run_histogram.size() - 1;
+    ++c.diagnostics.rejection_run_histogram[std::min(
         static_cast<std::size_t>(std::max<Index>(run_position, 1)) - 1, last)];
 }
 
@@ -3052,9 +3072,11 @@ void SqpSolverImpl::set_options(SqpOptions o) {
 
     // (2) BUILD THE REPLACEMENT INTO A TEMPORARY. A throw here -- QpEngine's
     // constructor allocates a BorderState -- leaves the live engine and the live
-    // options exactly as they were.
+    // options exactly as they were. The experimental configuration is resolved once, here,
+    // right after validate(); nothing reads the container after that.
+    SqpExperimental fresh_experimental = resolve_sqp_experimental(o.experimental);
     auto fresh = std::make_unique<QpEngine>(engine_qp_options(o), o.common.threads,
-                                            o.linear.dense_factorization);
+                                            o.linear.dense_policy, fresh_experimental.qp);
     fresh->set_dump(qp_dump_config(o, dump_solver_id_));
     if (ledger_ != nullptr) {
         fresh->attach_ledger(ledger_, label_prefix_ + "_qp");
@@ -3066,6 +3088,7 @@ void SqpSolverImpl::set_options(SqpOptions o) {
 
     // (3) COMMIT. Nothing below can throw.
     engine_ = std::move(fresh);
+    experimental_ = fresh_experimental; // a plain struct of scalars: cannot throw
     // All FOUR lazy engines below hold their own COPY of the QpOptions taken at
     // first use, so dropping them is both necessary (a stale copy would outlive
     // the replacement) and sufficient (there is no other cached option state on
@@ -3118,16 +3141,16 @@ const SqpOptions &SqpSolverImpl::validated(const SqpOptions &opts) {
 }
 
 SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts)
-    : opts_(validated(opts)),
+    : opts_(validated(opts)), experimental_(resolve_sqp_experimental(opts_.experimental)),
       engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_factorization)) {
+                                         opts.linear.dense_policy, experimental_.qp)) {
     engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
 }
 
 SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
-    : opts_(validated(opts)),
+    : opts_(validated(opts)), experimental_(resolve_sqp_experimental(opts_.experimental)),
       engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_factorization)),
+                                         opts.linear.dense_policy, experimental_.qp)),
       allow_restoration_(false), is_restoration_sub_driver_(true) {
     engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
 }
@@ -3541,12 +3564,12 @@ SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
         // from, here, in the same statement list, so the two can never
         // disagree).
         rec.start_level_used = out.counters.start_level_used;
-        rec.full_step_majors = out.counters.full_step_majors;
+        rec.full_step_majors = out.counters.diagnostics.full_step_majors;
         rec.watchdog_restores = out.counters.watchdog_restores;
         rec.soc_steps = out.counters.soc_steps;
-        rec.soc_applied = out.counters.soc_applied;
-        rec.border_refine_steps = out.counters.border_refine_steps;
-        rec.eqp_refine_steps = out.counters.eqp_refine_steps;
+        rec.soc_applied = out.counters.diagnostics.soc_applied;
+        rec.border_refine_steps = out.counters.diagnostics.border_refine_steps;
+        rec.eqp_refine_steps = out.counters.diagnostics.eqp_refine_steps;
         // FACTORIZATIONS_SAVED -- see ledger.h for the full definition and
         // why it is derived exactly this way rather than from
         // qp_factorizations directly.
@@ -3556,9 +3579,9 @@ SqpResult SqpSolverImpl::record_solve(SqpResult out, double wall_seconds) {
         // SqpSolveRecord for why they duplicate rather than replace
         // `counters.ssn`, which stays the authoritative source and carries
         // all six fields.
-        rec.ssn_iters = out.counters.ssn.ssn_iters;
-        rec.ssn_bulk_flips = out.counters.ssn.ssn_bulk_flips;
-        rec.ssn_escapes = out.counters.ssn.ssn_escapes;
+        rec.ssn_iters = out.counters.diagnostics.ssn.ssn_iters;
+        rec.ssn_bulk_flips = out.counters.diagnostics.ssn.ssn_bulk_flips;
+        rec.ssn_escapes = out.counters.diagnostics.ssn.ssn_escapes;
         rec.wall_seconds = wall_seconds;
         ledger_->record(rec);
         ++solve_counter_;
@@ -4376,32 +4399,33 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // THE ANALYSIS TALLY (PF-4): every platform symbolic analysis the body pays,
     // on any factor, the restoration sub-solve's included (its own tally nests
     // inside this one and both see its analyses; nothing is folded up).
-    hven::linear::AnalysisTally analysis_tally;
-    hven::linear::SolveTally solve_tally; // PF-2b: the backend solves, by issuing component
+    hven::linear::detail::AnalysisTally analysis_tally;
+    hven::linear::detail::SolveTally solve_tally; // PF-2b: the backend solves, by issuing component
     // THE REUSE TALLY (PF-5), over the same scope: the analyses retained sessions
     // replaced, which the analysis tally above therefore no longer sees.
     const detail::AnalysisReuseTally reuse_tally;
     SqpResult out = solve_impl_body(seam, bridge, *x0_used, warm, budget, std::move(strategy));
-    out.counters.backend_symbolic_analyses = analysis_tally.analyses();
-    out.counters.backend_symbolic_repeats = analysis_tally.repeats();
+    out.counters.diagnostics.backend_symbolic_analyses = analysis_tally.analyses();
+    out.counters.diagnostics.backend_symbolic_repeats = analysis_tally.repeats();
     {
-        using hven::linear::SolveContext;
+        using hven::linear::detail::SolveContext;
         const auto &t = solve_tally;
         auto &c = out.counters;
-        c.backend_solves_ordinary = t.solves(SolveContext::kOrdinary);
-        c.backend_solves_detector = t.solves(SolveContext::kDetector);
-        c.backend_solves_polish = t.solves(SolveContext::kPolish);
-        c.backend_solves_border_refine = t.solves(SolveContext::kBorderRefine);
-        c.backend_solve_rhs_ordinary = t.rhs_columns(SolveContext::kOrdinary);
-        c.backend_solve_rhs_detector = t.rhs_columns(SolveContext::kDetector);
-        c.backend_solve_rhs_polish = t.rhs_columns(SolveContext::kPolish);
-        c.backend_solve_rhs_border_refine = t.rhs_columns(SolveContext::kBorderRefine);
-        c.backend_solve_refine_ordinary = t.refinement_steps(SolveContext::kOrdinary);
-        c.backend_solve_refine_detector = t.refinement_steps(SolveContext::kDetector);
-        c.backend_solve_refine_polish = t.refinement_steps(SolveContext::kPolish);
-        c.backend_solve_refine_border_refine = t.refinement_steps(SolveContext::kBorderRefine);
+        c.diagnostics.backend_solves_ordinary = t.solves(SolveContext::kOrdinary);
+        c.diagnostics.backend_solves_detector = t.solves(SolveContext::kDetector);
+        c.diagnostics.backend_solves_polish = t.solves(SolveContext::kPolish);
+        c.diagnostics.backend_solves_border_refine = t.solves(SolveContext::kBorderRefine);
+        c.diagnostics.backend_solve_rhs_ordinary = t.rhs_columns(SolveContext::kOrdinary);
+        c.diagnostics.backend_solve_rhs_detector = t.rhs_columns(SolveContext::kDetector);
+        c.diagnostics.backend_solve_rhs_polish = t.rhs_columns(SolveContext::kPolish);
+        c.diagnostics.backend_solve_rhs_border_refine = t.rhs_columns(SolveContext::kBorderRefine);
+        c.diagnostics.backend_solve_refine_ordinary = t.refinement_steps(SolveContext::kOrdinary);
+        c.diagnostics.backend_solve_refine_detector = t.refinement_steps(SolveContext::kDetector);
+        c.diagnostics.backend_solve_refine_polish = t.refinement_steps(SolveContext::kPolish);
+        c.diagnostics.backend_solve_refine_border_refine =
+            t.refinement_steps(SolveContext::kBorderRefine);
     }
-    out.counters.symbolic_analysis_reuses = reuse_tally.reuses();
+    out.counters.diagnostics.symbolic_analysis_reuses = reuse_tally.reuses();
     // THE POLISH-IGNORED COUNT, BEFORE THE TRACE READS IT (M6 W5 T8.5 fix1).
     //
     // The count is `consume_payload`'s, taken one frame ABOVE this one, so no
@@ -4430,12 +4454,12 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // `record_solve`, one frame above, does not touch this field: unlike
     // `polish_ignored` it has no driver member to read, because the count is
     // made here and consumed here.
-    out.counters.start_point_clamps = start_point_clamps;
+    out.counters.diagnostics.start_point_clamps = start_point_clamps;
     // THE COLUMN LAYER (M7 W2 SCL), above the emission for the same reason: the
     // rule's Jacobian probe (one `evals_values`, 0 unless the rule ran) and, on a
     // solve it scaled, the caller-unit answer with its re-measurement's
     // `evals_full`. Both are made one frame above; the hand-off carries them here.
-    out.counters.evals_values += column_probe_evals_;
+    out.counters.diagnostics.evals_values += column_probe_evals_;
     if (column_report_set_) {
         out.scaling.column_spread = column_report_spread_;
         if (column_units_ != nullptr) {
@@ -4779,15 +4803,15 @@ void fold_qn_delta(const detail::LbfgsDampedCounters &before,
         return after.resets[k] - before.resets[k];
     };
     c.qn_updates += after.updates - before.updates;
-    c.qn_damped += after.damped - before.damped;
-    c.qn_skipped_nonfinite += skip(SkipReason::kNonFinite);
-    c.qn_skipped_zero_step += skip(SkipReason::kZeroStep);
-    c.qn_skipped_curvature += skip(SkipReason::kCurvature);
-    c.qn_skipped_conditioning += skip(SkipReason::kConditioning);
-    c.qn_rank_dropped += after.rank_dropped - before.rank_dropped;
-    c.qn_resets_consecutive_skips += reset(ResetReason::kConsecutiveSkips);
-    c.qn_resets_radius_floor += reset(ResetReason::kRadiusFloor);
-    c.qn_resets_restoration_resume += reset(ResetReason::kRestorationResume);
+    c.diagnostics.qn_damped += after.damped - before.damped;
+    c.diagnostics.qn_skipped_nonfinite += skip(SkipReason::kNonFinite);
+    c.diagnostics.qn_skipped_zero_step += skip(SkipReason::kZeroStep);
+    c.diagnostics.qn_skipped_curvature += skip(SkipReason::kCurvature);
+    c.diagnostics.qn_skipped_conditioning += skip(SkipReason::kConditioning);
+    c.diagnostics.qn_rank_dropped += after.rank_dropped - before.rank_dropped;
+    c.diagnostics.qn_resets_consecutive_skips += reset(ResetReason::kConsecutiveSkips);
+    c.diagnostics.qn_resets_radius_floor += reset(ResetReason::kRadiusFloor);
+    c.diagnostics.qn_resets_restoration_resume += reset(ResetReason::kRestorationResume);
 }
 
 // Clears the window (counted by reason) and drops the cached lifts.
@@ -4820,37 +4844,41 @@ void qn_offer_pair(detail::QnModel &qn, detail::QnLiftBridge &bridge, Index &ski
     (void)detail::offer_pair_with_skip_reset(qn, skip_streak, s, y, x_inf);
     bridge.invalidate();
     fold_qn_delta(before, qn.counters(), c);
-    c.qn_pairs_peak = std::max(c.qn_pairs_peak, static_cast<Index>(qn.pairs()));
+    c.diagnostics.qn_pairs_peak =
+        std::max(c.diagnostics.qn_pairs_peak, static_cast<Index>(qn.pairs()));
 }
 
 // The lifted solves' tally, folded (peak with max).
 void fold_qn_tally(detail::QnLiftBridge &bridge, SqpCounters &c) {
     const detail::QnLiftBridge::Tally t = bridge.take_tally();
-    c.qn_lift_rank_peak = std::max(c.qn_lift_rank_peak, t.lift_rank_peak);
-    c.qn_kwrong_seen += t.kwrong_seen;
-    c.qn_nonpd_seen += t.nonpd_seen;
-    c.qn_dimension = std::max(c.qn_dimension, t.dimension);
+    c.diagnostics.qn_lift_rank_peak = std::max(c.diagnostics.qn_lift_rank_peak, t.lift_rank_peak);
+    c.diagnostics.qn_kwrong_seen += t.kwrong_seen;
+    c.diagnostics.qn_nonpd_seen += t.nonpd_seen;
+    c.diagnostics.qn_dimension = std::max(c.diagnostics.qn_dimension, t.dimension);
 }
 
 // A restoration sub-solve's curvature-source group, folded into its parent's: sums summed,
 // peaks max-folded.
 void fold_restoration_qn_counters(SqpCounters &into, const SqpCounters &from) {
-    into.eval_hess_calls += from.eval_hess_calls;
+    into.diagnostics.eval_hess_calls += from.diagnostics.eval_hess_calls;
     into.qn_updates += from.qn_updates;
-    into.qn_damped += from.qn_damped;
-    into.qn_skipped_nonfinite += from.qn_skipped_nonfinite;
-    into.qn_skipped_zero_step += from.qn_skipped_zero_step;
-    into.qn_skipped_curvature += from.qn_skipped_curvature;
-    into.qn_skipped_conditioning += from.qn_skipped_conditioning;
-    into.qn_rank_dropped += from.qn_rank_dropped;
-    into.qn_resets_consecutive_skips += from.qn_resets_consecutive_skips;
-    into.qn_resets_radius_floor += from.qn_resets_radius_floor;
-    into.qn_resets_restoration_resume += from.qn_resets_restoration_resume;
-    into.qn_pairs_peak = std::max(into.qn_pairs_peak, from.qn_pairs_peak);
-    into.qn_lift_rank_peak = std::max(into.qn_lift_rank_peak, from.qn_lift_rank_peak);
-    into.qn_kwrong_seen += from.qn_kwrong_seen;
-    into.qn_nonpd_seen += from.qn_nonpd_seen;
-    into.qn_dimension = std::max(into.qn_dimension, from.qn_dimension);
+    into.diagnostics.qn_damped += from.diagnostics.qn_damped;
+    into.diagnostics.qn_skipped_nonfinite += from.diagnostics.qn_skipped_nonfinite;
+    into.diagnostics.qn_skipped_zero_step += from.diagnostics.qn_skipped_zero_step;
+    into.diagnostics.qn_skipped_curvature += from.diagnostics.qn_skipped_curvature;
+    into.diagnostics.qn_skipped_conditioning += from.diagnostics.qn_skipped_conditioning;
+    into.diagnostics.qn_rank_dropped += from.diagnostics.qn_rank_dropped;
+    into.diagnostics.qn_resets_consecutive_skips += from.diagnostics.qn_resets_consecutive_skips;
+    into.diagnostics.qn_resets_radius_floor += from.diagnostics.qn_resets_radius_floor;
+    into.diagnostics.qn_resets_restoration_resume += from.diagnostics.qn_resets_restoration_resume;
+    into.diagnostics.qn_pairs_peak =
+        std::max(into.diagnostics.qn_pairs_peak, from.diagnostics.qn_pairs_peak);
+    into.diagnostics.qn_lift_rank_peak =
+        std::max(into.diagnostics.qn_lift_rank_peak, from.diagnostics.qn_lift_rank_peak);
+    into.diagnostics.qn_kwrong_seen += from.diagnostics.qn_kwrong_seen;
+    into.diagnostics.qn_nonpd_seen += from.diagnostics.qn_nonpd_seen;
+    into.diagnostics.qn_dimension =
+        std::max(into.diagnostics.qn_dimension, from.diagnostics.qn_dimension);
 }
 
 } // namespace
@@ -4898,11 +4926,11 @@ struct RetryFingerprint {
         f.status = qs.status;
         f.minor_iters = qs.counters.minor_iters;
         f.factorizations = qs.counters.factorizations;
-        f.dep_blocker_terminations = qs.counters.dep_blocker_terminations;
-        f.zero_motion_cap_hits = qs.counters.zero_motion_cap_hits;
-        f.stagnation_stops = qs.counters.stagnation_stops;
-        f.certificate_bound_refusals = qs.counters.certificate_bound_refusals;
-        f.certificate_row_refusals = qs.counters.certificate_row_refusals;
+        f.dep_blocker_terminations = qs.counters.diagnostics.dep_blocker_terminations;
+        f.zero_motion_cap_hits = qs.counters.diagnostics.zero_motion_cap_hits;
+        f.stagnation_stops = qs.counters.diagnostics.stagnation_stops;
+        f.certificate_bound_refusals = qs.counters.diagnostics.certificate_bound_refusals;
+        f.certificate_row_refusals = qs.counters.diagnostics.certificate_row_refusals;
         f.x = qs.x;
         return f;
     }
@@ -5774,7 +5802,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
         // they become Ae/Ai, and Ae/Ai's PATTERN is exactly what gets
         // hashed, so those two calls pay for the hash, not for values.
         NlpEval probe_ev = seam.eval_nlp_values(x0);
-        ++out.counters.evals_values;
+        ++out.counters.diagnostics.evals_values;
         // The Jacobians-alone moment: the two Jacobian calls this block needs,
         // in one request that names exactly them (see the seam's
         // jacobians_only, which leaves a block the declaration gives no rows
@@ -5789,7 +5817,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
         } else {
             probe = seam.build_subproblem(probe_ev, x0, Vec::Zero(seam.me()), Vec::Zero(seam.mi()),
                                           1.0);
-            ++out.counters.eval_hess_calls;
+            ++out.counters.diagnostics.eval_hess_calls;
         }
         if (opts_.advanced.equality_basis && seam.me() > 0 && probe_ev.all_finite &&
             jacobian_values_finite(probe_ev)) {
@@ -5849,7 +5877,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
         static_cast<int>(resolved_level) >= static_cast<int>(StartLevel::kWarm) &&
         !solve_scaling.active;
     st.warm_state_ingest = warm_state_ingest;
-    out.counters.n_seeded = resolved_level == StartLevel::kSeeded ? 1 : 0;
+    out.counters.diagnostics.n_seeded = resolved_level == StartLevel::kSeeded ? 1 : 0;
 
     x = warm_ingest ? warm.x : x0;
     lambda_e = warm_ingest ? warm.lambda_e : Vec::Zero(seam.me());
@@ -5921,7 +5949,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             // bound half is not folded in). Write-only: nothing below
             // reads it, so this line cannot move a trajectory.
             if (resolved_level == StartLevel::kSeeded) {
-                out.counters.ip_activity_inferred =
+                out.counters.diagnostics.ip_activity_inferred =
                     static_cast<Index>(warm.qp_working_set.active_ineq().size());
             }
         }
@@ -6024,7 +6052,7 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             }
             if (lambda_i(j) >= -kSeededDualClampTol) {
                 lambda_i(j) = 0.0;
-                ++out.counters.seeded_clamped;
+                ++out.counters.diagnostics.seeded_clamped;
             } else {
                 degrade_to_cold = true;
                 break;
@@ -6046,9 +6074,9 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
             // read `warm_state_ingest` rather than `warm_ingest`.
             resolved_level = StartLevel::kCold;
             out.counters.start_level_used = StartLevel::kCold;
-            out.counters.n_seeded = 0;
-            out.counters.seeded_clamped = 0;
-            out.counters.ip_activity_inferred = 0;
+            out.counters.diagnostics.n_seeded = 0;
+            out.counters.diagnostics.seeded_clamped = 0;
+            out.counters.diagnostics.ip_activity_inferred = 0;
             warm_ingest = false;
             x = x0;
             lambda_e = Vec::Zero(seam.me());
@@ -6190,7 +6218,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             ssn_engine().discard_deferred_certification();
         }
     }
-    accumulate_ssn_counters(out.counters.ssn, sres.counters);
+    accumulate_ssn_counters(out.counters.diagnostics.ssn, sres.counters);
     // THE PROBE BUDGET'S SSN CHARGE (see `ssn_budget_charge`'s own
     // declaration note for the rule). Paid whether this subproblem
     // certifies or hands off -- an escape's factorizations were
@@ -6277,27 +6305,28 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
                 refined, inexact_bounds(), out.counters);
         }
         const Index refine_facts = refined.counters.factorizations;
-        const Index refine_steps = refined.counters.eqp_refine_steps;
+        const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
         // The same read, for the E4 group this call can also have spent
         // (solver_counters.h): read BEFORE the swap below overwrites
         // `refined.counters`, charged after it, exactly as the two above.
-        const Index refine_res_iters = refined.counters.eqp_refine_iters;
-        const Index refine_refusals = refined.counters.eqp_residual_refusals;
-        const Index refine_drift_refusals = refined.counters.eqp_row_drift_refusals;
-        const Index refine_gray = refined.counters.optimal_row_gray_exits;
-        const Index refine_scaled = refined.counters.sparse_scaled_retakes;
-        const Index refine_matched = refined.counters.sparse_matched_retakes;
-        const Index refine_retake_refused = refined.counters.sparse_retake_refusals;
-        const Index refine_polish = refined.counters.eqp_polish_steps;
-        const Index refine_cond = refined.counters.dense_platform_retakes;
-        const Index refine_flagged = refined.counters.dense_flagged_factorizations;
+        const Index refine_res_iters = refined.counters.diagnostics.eqp_refine_iters;
+        const Index refine_refusals = refined.counters.diagnostics.eqp_residual_refusals;
+        const Index refine_drift_refusals = refined.counters.diagnostics.eqp_row_drift_refusals;
+        const Index refine_gray = refined.counters.diagnostics.optimal_row_gray_exits;
+        const Index refine_scaled = refined.counters.diagnostics.sparse_scaled_retakes;
+        const Index refine_matched = refined.counters.diagnostics.sparse_matched_retakes;
+        const Index refine_retake_refused = refined.counters.diagnostics.sparse_retake_refusals;
+        const Index refine_polish = refined.counters.diagnostics.eqp_polish_steps;
+        const Index refine_cond = refined.counters.diagnostics.dense_platform_retakes;
+        const Index refine_flagged = refined.counters.diagnostics.dense_flagged_factorizations;
         const Index refine_dense = refined.counters.dense_factorizations;
-        const Index refine_refactors = refined.counters.dense_singular_refactors;
-        const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+        const Index refine_refactors = refined.counters.diagnostics.dense_singular_refactors;
+        const Index refine_shifted_refusals =
+            refined.counters.diagnostics.dense_shifted_solve_refusals;
         // The face's certificate reading (qp-cert-contract), carried across the swap below like
         // the E4 group: it travels with whichever answer this subproblem keeps.
         QpCounters refine_cert;
-        detail::fold_terminal_cert_counters(refine_cert, refined.counters);
+        detail::fold_terminal_certificate_counters(refine_cert, refined.counters);
         if (took) {
             // TASK-6 INSTRUMENT (re-review NF-1), and it is counted
             // HERE, before the move, because `refined` is the only
@@ -6307,14 +6336,14 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
             // sqp_solver_types.h for why no tolerance appears here.
             for (Index j = 0; j < refined.lambda_i.size(); ++j) {
                 if (refined.lambda_i(j) < 0.0) {
-                    ++out.counters.ssn.ssn_refine_neg_duals;
+                    ++out.counters.diagnostics.ssn.ssn_refine_neg_duals;
                 }
             }
             refined.counters = qs.counters;
             qs = std::move(refined);
-            ++out.counters.ssn.ssn_refinements;
+            ++out.counters.diagnostics.ssn.ssn_refinements;
         } else {
-            ++out.counters.ssn.ssn_refine_refused;
+            ++out.counters.diagnostics.ssn.ssn_refine_refused;
         }
         // TASK-6 INSTRUMENT. The refinement's OWN cost, charged
         // alongside the fold into qs.counters.factorizations below
@@ -6322,23 +6351,23 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         // of the "what does tier 3 cost at corpus scale" ratio, and
         // it is read against SqpCounters::factorizations, which the
         // very next line feeds.
-        out.counters.ssn.ssn_refine_factorizations += refine_facts;
+        out.counters.diagnostics.ssn.ssn_refine_factorizations += refine_facts;
         qs.counters.factorizations += refine_facts;
-        qs.counters.eqp_refine_steps += refine_steps;
-        qs.counters.eqp_refine_iters += refine_res_iters;
-        qs.counters.eqp_residual_refusals += refine_refusals;
-        qs.counters.eqp_row_drift_refusals += refine_drift_refusals;
-        qs.counters.optimal_row_gray_exits += refine_gray;
-        qs.counters.sparse_scaled_retakes += refine_scaled;
-        qs.counters.sparse_matched_retakes += refine_matched;
-        qs.counters.sparse_retake_refusals += refine_retake_refused;
-        qs.counters.eqp_polish_steps += refine_polish;
-        qs.counters.dense_platform_retakes += refine_cond;
-        qs.counters.dense_flagged_factorizations += refine_flagged;
+        qs.counters.diagnostics.eqp_refine_steps += refine_steps;
+        qs.counters.diagnostics.eqp_refine_iters += refine_res_iters;
+        qs.counters.diagnostics.eqp_residual_refusals += refine_refusals;
+        qs.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
+        qs.counters.diagnostics.optimal_row_gray_exits += refine_gray;
+        qs.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
+        qs.counters.diagnostics.sparse_matched_retakes += refine_matched;
+        qs.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
+        qs.counters.diagnostics.eqp_polish_steps += refine_polish;
+        qs.counters.diagnostics.dense_platform_retakes += refine_cond;
+        qs.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
         qs.counters.dense_factorizations += refine_dense;
-        qs.counters.dense_singular_refactors += refine_refactors;
-        qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
-        detail::fold_terminal_cert_counters(qs.counters, refine_cert);
+        qs.counters.diagnostics.dense_singular_refactors += refine_refactors;
+        qs.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
+        detail::fold_terminal_certificate_counters(qs.counters, refine_cert);
         ssn_budget_charge += refine_facts;
     } else {
         // THE HAND-OFF. Every escape, and the driver's own
@@ -6372,13 +6401,13 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
         // case it cannot know about -- a certifying exit the
         // trust-region gate refused, where its own count was 0.
         if (sres.escape_reason == SsnEscape::kNone) {
-            ++out.counters.ssn.ssn_escapes;
+            ++out.counters.diagnostics.ssn.ssn_escapes;
             // And it is the ONE census bucket with no SsnEscape
             // value behind it, written at the same site and under
             // the same condition as the total it partitions. See
             // SqpCounters::ssn's census note (sqp_solver_types.h) for why
             // the sixth bucket exists.
-            ++out.counters.ssn.ssn_escape_gate_refused;
+            ++out.counters.diagnostics.ssn.ssn_escape_gate_refused;
         }
         // AND ITS COST IS STILL PAID. `qs` below is the WALK's
         // solution, so the escaped attempt's own factorizations reach
@@ -6474,8 +6503,8 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
     // charged to the K = 3 tally and the walk runs from its ORDINARY seed, not cold.
     const IpqpBox ipqp_box = make_ipqp_box(qp, ipqp_effective_tr_radius(opts_.qp, ipqp_overrides));
     if (!make_ipqp_bounds(ipqp_box).in_domain()) {
-        ++out.counters.ipqp.ipqp_declined_pinned;
-        ++out.counters.ipqp.ipqp_to_walk;
+        ++out.counters.diagnostics.ipqp.ipqp_declined_pinned;
+        ++out.counters.diagnostics.ipqp.ipqp_to_walk;
         walk_owns_this_qp = true;
         return;
     }
@@ -6529,7 +6558,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
                                 : ipqp_engine().solve(qp, ipqp_seed, iopts, ipqp_overrides);
     ipqp_staged_seed_.reset();
     ipqp_analysis_epoch = seam.epoch();
-    accumulate_ipqp_counters(out.counters.ipqp, ires.counters);
+    accumulate_ipqp_counters(out.counters.diagnostics.ipqp, ires.counters);
     // THE PROBE BUDGET'S TIER CHARGE, the `ssn_budget_charge` rule verbatim (spec
     // 3.4). Paid whether this subproblem is adopted or abandoned -- an escape's
     // factorizations were spent either way.
@@ -6560,7 +6589,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
                                              : usable             ? IpqpLadderOutcome::kSuccess
                                                                   : IpqpLadderOutcome::kEscape;
     if (!tr_shrink_retry && ipqp_ladder.record(ladder_outcome, iter + 1)) {
-        out.counters.ipqp.ipqp_tier_retired_after = ipqp_ladder.retired_after();
+        out.counters.diagnostics.ipqp.ipqp_tier_retired_after = ipqp_ladder.retired_after();
     }
     // THE CARRY DROPS ON EVERY GENUINE ESCAPE (fix round 1, R3): a
     // point the tier could not certify does not seed the next major.
@@ -6626,7 +6655,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         assert_ipqp_hand_off_window(ipqp_box, ires);
         // THE REFINEMENT IS A ROUTING DESTINATION, and counting it is what closes the
         // partition -- see `ipqp_to_refine`'s own doc comment.
-        ++out.counters.ipqp.ipqp_to_refine;
+        ++out.counters.diagnostics.ipqp.ipqp_to_refine;
         QpSolution refined;
         // trace: qp.mode silent -- the tier-3 face EQP on the IPQP tier's own
         // face; excluded by kind, and it reports no minor count for `iters`.
@@ -6635,29 +6664,30 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
                           : engine_->refine_on_face(qp, face, ipqp_overrides, refined),
             refined, inexact_bounds(), out.counters);
         const Index refine_facts = refined.counters.factorizations;
-        const Index refine_steps = refined.counters.eqp_refine_steps;
+        const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
         // The same read, for the E4 group this call can also have spent
         // (solver_counters.h): read BEFORE the swap below overwrites
         // `refined.counters`, charged after it, exactly as the two above.
-        const Index refine_res_iters = refined.counters.eqp_refine_iters;
-        const Index refine_refusals = refined.counters.eqp_residual_refusals;
-        const Index refine_drift_refusals = refined.counters.eqp_row_drift_refusals;
-        const Index refine_gray = refined.counters.optimal_row_gray_exits;
-        const Index refine_scaled = refined.counters.sparse_scaled_retakes;
-        const Index refine_matched = refined.counters.sparse_matched_retakes;
-        const Index refine_retake_refused = refined.counters.sparse_retake_refusals;
-        const Index refine_polish = refined.counters.eqp_polish_steps;
-        const Index refine_cond = refined.counters.dense_platform_retakes;
-        const Index refine_flagged = refined.counters.dense_flagged_factorizations;
+        const Index refine_res_iters = refined.counters.diagnostics.eqp_refine_iters;
+        const Index refine_refusals = refined.counters.diagnostics.eqp_residual_refusals;
+        const Index refine_drift_refusals = refined.counters.diagnostics.eqp_row_drift_refusals;
+        const Index refine_gray = refined.counters.diagnostics.optimal_row_gray_exits;
+        const Index refine_scaled = refined.counters.diagnostics.sparse_scaled_retakes;
+        const Index refine_matched = refined.counters.diagnostics.sparse_matched_retakes;
+        const Index refine_retake_refused = refined.counters.diagnostics.sparse_retake_refusals;
+        const Index refine_polish = refined.counters.diagnostics.eqp_polish_steps;
+        const Index refine_cond = refined.counters.diagnostics.dense_platform_retakes;
+        const Index refine_flagged = refined.counters.diagnostics.dense_flagged_factorizations;
         const Index refine_dense = refined.counters.dense_factorizations;
-        const Index refine_refactors = refined.counters.dense_singular_refactors;
-        const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+        const Index refine_refactors = refined.counters.diagnostics.dense_singular_refactors;
+        const Index refine_shifted_refusals =
+            refined.counters.diagnostics.dense_shifted_solve_refusals;
         // The face's certificate reading (qp-cert-contract), carried across the swap below like
         // the E4 group: it travels with whichever answer this subproblem keeps.
         QpCounters refine_cert;
-        detail::fold_terminal_cert_counters(refine_cert, refined.counters);
+        detail::fold_terminal_certificate_counters(refine_cert, refined.counters);
         if (took) {
-            ++out.counters.ipqp.ipqp_refine_accepted;
+            ++out.counters.diagnostics.ipqp.ipqp_refine_accepted;
             ipqp_chain_owns_the_step = true;
             // `face.counters` (the TIER's own cost) is preserved across
             // the swap for the reason the SSN arm preserves it:
@@ -6665,45 +6695,46 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
             refined.counters = face.counters;
             qs = std::move(refined);
             qs.counters.factorizations += refine_facts;
-            qs.counters.eqp_refine_steps += refine_steps;
-            qs.counters.eqp_refine_iters += refine_res_iters;
-            qs.counters.eqp_residual_refusals += refine_refusals;
-            qs.counters.eqp_row_drift_refusals += refine_drift_refusals;
-            qs.counters.optimal_row_gray_exits += refine_gray;
-            qs.counters.sparse_scaled_retakes += refine_scaled;
-            qs.counters.sparse_matched_retakes += refine_matched;
-            qs.counters.sparse_retake_refusals += refine_retake_refused;
-            qs.counters.eqp_polish_steps += refine_polish;
-            qs.counters.dense_platform_retakes += refine_cond;
-            qs.counters.dense_flagged_factorizations += refine_flagged;
+            qs.counters.diagnostics.eqp_refine_steps += refine_steps;
+            qs.counters.diagnostics.eqp_refine_iters += refine_res_iters;
+            qs.counters.diagnostics.eqp_residual_refusals += refine_refusals;
+            qs.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
+            qs.counters.diagnostics.optimal_row_gray_exits += refine_gray;
+            qs.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
+            qs.counters.diagnostics.sparse_matched_retakes += refine_matched;
+            qs.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
+            qs.counters.diagnostics.eqp_polish_steps += refine_polish;
+            qs.counters.diagnostics.dense_platform_retakes += refine_cond;
+            qs.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
             qs.counters.dense_factorizations += refine_dense;
-            qs.counters.dense_singular_refactors += refine_refactors;
-            qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
-            detail::fold_terminal_cert_counters(qs.counters, refine_cert);
+            qs.counters.diagnostics.dense_singular_refactors += refine_refactors;
+            qs.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
+            detail::fold_terminal_certificate_counters(qs.counters, refine_cert);
             ipqp_budget_charge += refine_facts;
             emit_ipqp_route_and_mode(IpqpTraceRouteTarget::kRefine, QpTraceOutcome::kOptimal);
         } else {
             // --- 3. REFUSED -> THE SSN WARM GRADE (item 4) --------
-            ++out.counters.ipqp.ipqp_refine_refused;
+            ++out.counters.diagnostics.ipqp.ipqp_refine_refused;
             // The refusal's own cost, which no other site can see: on
             // the accepted path the same two fields travel across
             // inside `qs`, so this is charged exactly once.
             out.counters.factorizations += refine_facts;
-            out.counters.eqp_refine_steps += refine_steps;
-            out.counters.eqp_refine_iters += refine_res_iters;
-            out.counters.eqp_residual_refusals += refine_refusals;
-            out.counters.eqp_row_drift_refusals += refine_drift_refusals;
-            out.counters.optimal_row_gray_exits += refine_gray;
-            out.counters.sparse_scaled_retakes += refine_scaled;
-            out.counters.sparse_matched_retakes += refine_matched;
-            out.counters.sparse_retake_refusals += refine_retake_refused;
-            out.counters.eqp_polish_steps += refine_polish;
-            out.counters.dense_platform_retakes += refine_cond;
-            out.counters.dense_flagged_factorizations += refine_flagged;
+            out.counters.diagnostics.eqp_refine_steps += refine_steps;
+            out.counters.diagnostics.eqp_refine_iters += refine_res_iters;
+            out.counters.diagnostics.eqp_residual_refusals += refine_refusals;
+            out.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
+            out.counters.diagnostics.optimal_row_gray_exits += refine_gray;
+            out.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
+            out.counters.diagnostics.sparse_matched_retakes += refine_matched;
+            out.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
+            out.counters.diagnostics.eqp_polish_steps += refine_polish;
+            out.counters.diagnostics.dense_platform_retakes += refine_cond;
+            out.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
             out.counters.dense_factorizations += refine_dense;
-            out.counters.dense_singular_refactors += refine_refactors;
-            out.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
-            detail::accumulate_terminal_cert_counters(out.counters.terminal_cert, refine_cert);
+            out.counters.diagnostics.dense_singular_refactors += refine_refactors;
+            out.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
+            detail::accumulate_terminal_certificate_counters(
+                out.counters.diagnostics.terminal_certificate, refine_cert);
             ipqp_budget_charge += refine_facts;
             charge_ipqp_subproblem_cost(out.counters, ires);
             route_to_warm_grade();
@@ -6724,7 +6755,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         // THE WALK RUNS WITH THE CALLER'S OWN LEVERS (`overrides`, carrying the
         // adaptive-mu schedule when the caller left it on): only the subproblems the
         // TIER solves have the schedule suppressed.
-        ++out.counters.ipqp.ipqp_to_walk;
+        ++out.counters.diagnostics.ipqp.ipqp_to_walk;
         charge_ipqp_subproblem_cost(out.counters, ires);
         // The window is the elastic branch's own (see its note below): the radius THIS
         // solve was given, which is what rung A folds into its box.
@@ -7016,12 +7047,12 @@ namespace {
 void record_restoration_excursion(SqpCounters &c, double h_in, double h_out, double f_in,
                                   double f_out, SolveStatus sub_status, double feas_out) {
     ++c.restoration_entries;
-    c.restoration_feas_out = feas_out;
-    c.restoration_h_in = h_in;
-    c.restoration_h_out = h_out;
-    c.restoration_f_in = f_in;
-    c.restoration_f_out = f_out;
-    c.restoration_sub_status = to_restoration_sub_status(sub_status);
+    c.diagnostics.restoration_feas_out = feas_out;
+    c.diagnostics.restoration_h_in = h_in;
+    c.diagnostics.restoration_h_out = h_out;
+    c.diagnostics.restoration_f_in = f_in;
+    c.diagnostics.restoration_f_out = f_out;
+    c.diagnostics.restoration_sub_status = to_restoration_sub_status(sub_status);
 }
 
 // RUNS `f` WHEN THE SCOPE IS LEFT BY AN EXCEPTION, and only then (the count of in-flight exceptions
@@ -7261,7 +7292,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 std::string cand_failure;
                 refresh_derivatives_at(seam, *cand.values_ev, *cand.x, cand_failure);
                 ++st.out.counters.evals_full;
-                --st.out.counters.evals_values;
+                --st.out.counters.diagnostics.evals_values;
                 // Charged even if the finiteness screen below then refuses:
                 // the query really did fetch the derivatives.
                 if (cand.values_ev->all_finite && jacobian_values_finite(*cand.values_ev)) {
@@ -7453,39 +7484,64 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.factorizations += phase.counters.factorizations;
         st.row_work_base_minor += phase.counters.qp_minor_iters; // I19-1: not this row's work
         st.row_work_base_fact += phase.counters.factorizations;
-        st.out.counters.eqp_refine_steps += phase.counters.eqp_refine_steps;
-        st.out.counters.border_refine_steps += phase.counters.border_refine_steps;
-        st.out.counters.eqp_refine_iters += phase.counters.eqp_refine_iters;
-        st.out.counters.eqp_residual_refusals += phase.counters.eqp_residual_refusals;
-        st.out.counters.eqp_row_drift_refusals += phase.counters.eqp_row_drift_refusals;
-        st.out.counters.converged_refinement_arms += phase.counters.converged_refinement_arms;
-        st.out.counters.certificate_gate_refusals += phase.counters.certificate_gate_refusals;
+        st.out.counters.diagnostics.eqp_refine_steps += phase.counters.diagnostics.eqp_refine_steps;
+        st.out.counters.diagnostics.border_refine_steps +=
+            phase.counters.diagnostics.border_refine_steps;
+        st.out.counters.diagnostics.eqp_refine_iters += phase.counters.diagnostics.eqp_refine_iters;
+        st.out.counters.diagnostics.eqp_residual_refusals +=
+            phase.counters.diagnostics.eqp_residual_refusals;
+        st.out.counters.diagnostics.eqp_row_drift_refusals +=
+            phase.counters.diagnostics.eqp_row_drift_refusals;
+        st.out.counters.diagnostics.converged_refinement_arms +=
+            phase.counters.diagnostics.converged_refinement_arms;
+        st.out.counters.diagnostics.certificate_gate_refusals +=
+            phase.counters.diagnostics.certificate_gate_refusals;
         detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
-        detail::accumulate_qpd_counters(st.out.counters.qpd, phase.counters.qpd);
-        detail::accumulate_witness_counters(st.out.counters.witness, phase.counters.witness);
-        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert,
-                                                  phase.counters.terminal_cert);
-        st.out.counters.optimal_row_gray_exits += phase.counters.optimal_row_gray_exits;
-        st.out.counters.sparse_scaled_retakes += phase.counters.sparse_scaled_retakes;
-        st.out.counters.sparse_matched_retakes += phase.counters.sparse_matched_retakes;
-        st.out.counters.sparse_retake_refusals += phase.counters.sparse_retake_refusals;
-        st.out.counters.eqp_polish_steps += phase.counters.eqp_polish_steps;
-        st.out.counters.dense_platform_retakes += phase.counters.dense_platform_retakes;
-        st.out.counters.dense_flagged_factorizations += phase.counters.dense_flagged_factorizations;
+        detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd,
+                                        phase.counters.diagnostics.qpd);
+        detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
+                                            phase.counters.diagnostics.witness);
+        detail::accumulate_terminal_certificate_counters(
+            st.out.counters.diagnostics.terminal_certificate,
+            phase.counters.diagnostics.terminal_certificate);
+        st.out.counters.diagnostics.optimal_row_gray_exits +=
+            phase.counters.diagnostics.optimal_row_gray_exits;
+        st.out.counters.diagnostics.sparse_scaled_retakes +=
+            phase.counters.diagnostics.sparse_scaled_retakes;
+        st.out.counters.diagnostics.sparse_matched_retakes +=
+            phase.counters.diagnostics.sparse_matched_retakes;
+        st.out.counters.diagnostics.sparse_retake_refusals +=
+            phase.counters.diagnostics.sparse_retake_refusals;
+        st.out.counters.diagnostics.eqp_polish_steps += phase.counters.diagnostics.eqp_polish_steps;
+        st.out.counters.diagnostics.dense_platform_retakes +=
+            phase.counters.diagnostics.dense_platform_retakes;
+        st.out.counters.diagnostics.dense_flagged_factorizations +=
+            phase.counters.diagnostics.dense_flagged_factorizations;
         st.out.counters.dense_factorizations += phase.counters.dense_factorizations;
-        st.out.counters.dense_singular_refactors += phase.counters.dense_singular_refactors;
-        st.out.counters.dense_shifted_solve_refusals += phase.counters.dense_shifted_solve_refusals;
-        st.out.counters.dense_shifted_k0_fallbacks += phase.counters.dense_shifted_k0_fallbacks;
-        st.out.counters.dense_shifted_terminations += phase.counters.dense_shifted_terminations;
+        st.out.counters.diagnostics.dense_singular_refactors +=
+            phase.counters.diagnostics.dense_singular_refactors;
+        st.out.counters.diagnostics.dense_shifted_solve_refusals +=
+            phase.counters.diagnostics.dense_shifted_solve_refusals;
+        st.out.counters.diagnostics.dense_shifted_k0_fallbacks +=
+            phase.counters.diagnostics.dense_shifted_k0_fallbacks;
+        st.out.counters.diagnostics.dense_shifted_terminations +=
+            phase.counters.diagnostics.dense_shifted_terminations;
         st.out.counters.dense_solve_residual_refusals +=
             phase.counters.dense_solve_residual_refusals;
-        st.out.counters.terminal_polish_solves += phase.counters.terminal_polish_solves;
-        st.out.counters.terminal_polish_rejected += phase.counters.terminal_polish_rejected;
-        st.out.counters.terminal_polish_adopted += phase.counters.terminal_polish_adopted;
-        st.out.counters.verdict_refine_steps += phase.counters.verdict_refine_steps;
-        st.out.counters.suspect_escalations += phase.counters.suspect_escalations;
-        st.out.counters.inertia_suspect_verdicts += phase.counters.inertia_suspect_verdicts;
-        st.out.counters.inertia_wrong_verdicts += phase.counters.inertia_wrong_verdicts;
+        st.out.counters.diagnostics.terminal_polish_solves +=
+            phase.counters.diagnostics.terminal_polish_solves;
+        st.out.counters.diagnostics.terminal_polish_rejected +=
+            phase.counters.diagnostics.terminal_polish_rejected;
+        st.out.counters.diagnostics.terminal_polish_adopted +=
+            phase.counters.diagnostics.terminal_polish_adopted;
+        st.out.counters.diagnostics.verdict_refine_steps +=
+            phase.counters.diagnostics.verdict_refine_steps;
+        st.out.counters.diagnostics.suspect_escalations +=
+            phase.counters.diagnostics.suspect_escalations;
+        st.out.counters.diagnostics.inertia_suspect_verdicts +=
+            phase.counters.diagnostics.inertia_suspect_verdicts;
+        st.out.counters.diagnostics.inertia_wrong_verdicts +=
+            phase.counters.diagnostics.inertia_wrong_verdicts;
         st.out.counters.symbolic_analyses += phase.counters.symbolic_analyses;
         // THE SUBPROBLEM-EXIT GROUP'S WORK HALF (M7 W2 M1) FOLDS, on the
         // qp_minor_iters argument: all three count QP SOLVES, and the sub-solve's
@@ -7494,42 +7550,62 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // rejected_steps' argument two paragraphs above: those two describe what
         // happened to the CALLER's iterate, and a radius shrunk under the
         // feasibility wrapper's own point is not that.
-        st.out.counters.qp_maxiter_exits += phase.counters.qp_maxiter_exits;
-        st.out.counters.qp_numerical_exits += phase.counters.qp_numerical_exits;
-        st.out.counters.qp_cap_retries += phase.counters.qp_cap_retries;
-        st.out.counters.qp_retry_rung_shrink += phase.counters.qp_retry_rung_shrink;
-        st.out.counters.qp_retry_rung_cold += phase.counters.qp_retry_rung_cold;
-        st.out.counters.qp_retry_rung_algebra += phase.counters.qp_retry_rung_algebra;
-        st.out.counters.qp_retry_rung_regularization += phase.counters.qp_retry_rung_regularization;
-        st.out.counters.qp_retry_replays += phase.counters.qp_retry_replays;
-        st.out.counters.qp_failure_box_projections += phase.counters.qp_failure_box_projections;
-        st.out.counters.trust_region_floor_exits += phase.counters.trust_region_floor_exits;
-        st.out.counters.soc_qp_iteration_limits += phase.counters.soc_qp_iteration_limits;
-        st.out.counters.qp_failure_steps_judged += phase.counters.qp_failure_steps_judged;
-        st.out.counters.qp_failure_steps_accepted += phase.counters.qp_failure_steps_accepted;
-        st.out.counters.nonfinite_subproblems += phase.counters.nonfinite_subproblems;
-        st.out.counters.nonfinite_box_projections += phase.counters.nonfinite_box_projections;
+        st.out.counters.diagnostics.qp_maxiter_exits += phase.counters.diagnostics.qp_maxiter_exits;
+        st.out.counters.diagnostics.qp_numerical_exits +=
+            phase.counters.diagnostics.qp_numerical_exits;
+        st.out.counters.diagnostics.qp_cap_retries += phase.counters.diagnostics.qp_cap_retries;
+        st.out.counters.diagnostics.qp_retry_rung_shrink +=
+            phase.counters.diagnostics.qp_retry_rung_shrink;
+        st.out.counters.diagnostics.qp_retry_rung_cold +=
+            phase.counters.diagnostics.qp_retry_rung_cold;
+        st.out.counters.diagnostics.qp_retry_rung_algebra +=
+            phase.counters.diagnostics.qp_retry_rung_algebra;
+        st.out.counters.diagnostics.qp_retry_rung_regularization +=
+            phase.counters.diagnostics.qp_retry_rung_regularization;
+        st.out.counters.diagnostics.qp_retry_replays += phase.counters.diagnostics.qp_retry_replays;
+        st.out.counters.diagnostics.qp_failure_box_projections +=
+            phase.counters.diagnostics.qp_failure_box_projections;
+        st.out.counters.diagnostics.trust_region_floor_exits +=
+            phase.counters.diagnostics.trust_region_floor_exits;
+        st.out.counters.diagnostics.soc_qp_iteration_limits +=
+            phase.counters.diagnostics.soc_qp_iteration_limits;
+        st.out.counters.diagnostics.qp_failure_steps_judged +=
+            phase.counters.diagnostics.qp_failure_steps_judged;
+        st.out.counters.diagnostics.qp_failure_steps_accepted +=
+            phase.counters.diagnostics.qp_failure_steps_accepted;
+        st.out.counters.diagnostics.nonfinite_subproblems +=
+            phase.counters.diagnostics.nonfinite_subproblems;
+        st.out.counters.diagnostics.nonfinite_box_projections +=
+            phase.counters.diagnostics.nonfinite_box_projections;
         st.out.counters.nonfinite_step_rollbacks += phase.counters.nonfinite_step_rollbacks;
-        st.out.counters.elastic_last_rung_fallbacks += phase.counters.elastic_last_rung_fallbacks;
+        st.out.counters.diagnostics.elastic_last_rung_fallbacks +=
+            phase.counters.diagnostics.elastic_last_rung_fallbacks;
         // THE EXCURSION RECORD DOES NOT FOLD AND CANNOT (M7 W2 M2): this sub-solve
         // runs with `allow_restoration_` false, so its own `restoration_entries` is
         // structurally 0 and its four absolutes are untouched defaults. Folding a
         // guaranteed zero would only suggest it might not be one -- the
         // full-step-mode counters' argument, a few lines below.
         st.out.counters.soc_steps += phase.counters.soc_steps;
-        st.out.counters.soc_applied += phase.counters.soc_applied;
-        st.out.counters.soc_qp_infeasible += phase.counters.soc_qp_infeasible;
-        st.out.counters.soc_rejected += phase.counters.soc_rejected;
+        st.out.counters.diagnostics.soc_applied += phase.counters.diagnostics.soc_applied;
+        st.out.counters.diagnostics.soc_qp_infeasible +=
+            phase.counters.diagnostics.soc_qp_infeasible;
+        st.out.counters.diagnostics.soc_rejected += phase.counters.diagnostics.soc_rejected;
         st.out.counters.elastic_activations += phase.counters.elastic_activations;
-        st.out.counters.elastic_escalations += phase.counters.elastic_escalations;
+        st.out.counters.diagnostics.elastic_escalations +=
+            phase.counters.diagnostics.elastic_escalations;
         // The fallback partition folds exactly as the two above do, so the identities stay
         // stated over a WHOLE solve. Today the five are identically zero here: restoration
         // runs at kWalk (`ropts.qp_mode`), which never reaches the certified fallback.
-        st.out.counters.elastic_from_ipqp_escape += phase.counters.elastic_from_ipqp_escape;
-        st.out.counters.ipqp_suspicion_disproved += phase.counters.ipqp_suspicion_disproved;
-        st.out.counters.ipqp_fallback_rung_b += phase.counters.ipqp_fallback_rung_b;
-        st.out.counters.elastic_rho0_ceiling_hits += phase.counters.elastic_rho0_ceiling_hits;
-        st.out.counters.elastic_floor_retries += phase.counters.elastic_floor_retries;
+        st.out.counters.diagnostics.elastic_from_ipqp_escape +=
+            phase.counters.diagnostics.elastic_from_ipqp_escape;
+        st.out.counters.diagnostics.ipqp_suspicion_disproved +=
+            phase.counters.diagnostics.ipqp_suspicion_disproved;
+        st.out.counters.diagnostics.ipqp_fallback_rung_b +=
+            phase.counters.diagnostics.ipqp_fallback_rung_b;
+        st.out.counters.diagnostics.elastic_rho0_ceiling_hits +=
+            phase.counters.diagnostics.elastic_rho0_ceiling_hits;
+        st.out.counters.diagnostics.elastic_floor_retries +=
+            phase.counters.diagnostics.elastic_floor_retries;
         // The VALUES-only counters ARE folded, exactly like every other
         // WORK counter above (qp_minor_iters, factorizations, ...):
         // the sub-solve's own solve_impl runs through the SAME three
@@ -7539,10 +7615,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // rejected_steps are (see the note just below for that
         // distinction).
         st.out.counters.evals_full += phase.counters.evals_full;
-        st.out.counters.evals_values += phase.counters.evals_values;
+        st.out.counters.diagnostics.evals_values += phase.counters.diagnostics.evals_values;
         // AND THE REGULARIZED CURVATURE'S OWN READS OF h (M7 W2 RST): values-only model
         // queries the wrapper made for mu at a point whose rows it did not have in hand.
-        st.out.counters.evals_values += wrapper.curvature_residual_evals();
+        st.out.counters.diagnostics.evals_values += wrapper.curvature_residual_evals();
         // The crash-basis counters ARE folded, for the same reason
         // the values counters are and NOT for the reason the
         // full-step pair below is omitted. The sub-solve inherits
@@ -7555,8 +7631,10 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // the restoration wrapper's slack columns start AT their own
         // lower bound of 0, so a restoration entered with the lever
         // on seeds every one of them.
-        st.out.counters.crash_seeded_rows += phase.counters.crash_seeded_rows;
-        st.out.counters.crash_seeded_bounds += phase.counters.crash_seeded_bounds;
+        st.out.counters.diagnostics.crash_seeded_rows +=
+            phase.counters.diagnostics.crash_seeded_rows;
+        st.out.counters.diagnostics.crash_seeded_bounds +=
+            phase.counters.diagnostics.crash_seeded_bounds;
         // The SSN counters ARE folded, and for the exact OPPOSITE of the
         // "identically zero, so folding it would only suggest it might not
         // be" argument the next paragraph makes about the warm-start
@@ -7588,7 +7666,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // not independent, and the one that matters -- deleting the
         // reset -- dies on this fixture with or without this line,
         // since the folded FACTORIZATIONS move too (234 -> 247).
-        accumulate_ssn_counters(st.out.counters.ssn, phase.counters.ssn);
+        accumulate_ssn_counters(st.out.counters.diagnostics.ssn, phase.counters.diagnostics.ssn);
         // AND THE IPQP TIER'S, folded for exactly the same reason and
         // subject to exactly the same argument: `ropts.qp_mode` is kWalk,
         // so `phase.counters.ipqp` is all-zero (bar the two min-folded alpha
@@ -7596,7 +7674,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // no observable of the shipped code. What it preserves is the
         // MEASUREMENT: it is only with the fold present that letting the
         // mode leak back in would move the tier's counters.
-        accumulate_ipqp_counters(st.out.counters.ipqp, phase.counters.ipqp);
+        accumulate_ipqp_counters(st.out.counters.diagnostics.ipqp, phase.counters.diagnostics.ipqp);
         // THE CURVATURE-SOURCE GROUP (M7 QN stage 3) folds: eval_hess calls are work this solve
         // caused, and the QN events are the sub-solve's own instance's.
         fold_restoration_qn_counters(st.out.counters, phase.counters);
@@ -7608,8 +7686,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // zero would only suggest it might not be one.
         // THE PHASE'S CURVATURE SWITCHES (M7 W2 RST) fold as work: each is a sub-solve
         // stopped at its first failed walk subproblem to be restarted on the regularized model.
-        st.out.counters.restoration_curvature_switches +=
-            phase.counters.restoration_curvature_switches;
+        st.out.counters.diagnostics.restoration_curvature_switches +=
+            phase.counters.diagnostics.restoration_curvature_switches;
         // THE SUB-SOLVE'S REJECTED EVALUATIONS (M8 B5) are this solve's: the
         // feasibility wrapper evaluated the caller's model at them.
         st.out.evaluation_errors.count += phase.evaluation_errors.count;
@@ -7841,7 +7919,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const RestorationModel *phase_wrapper = &feasibility;
     if (regularize_on_failure && !st.interrupted && rs.status != SolveStatus::kInterrupted &&
         rs.status != SolveStatus::kWorkLimit && rs.status != SolveStatus::kTimeLimit &&
-        rs.counters.restoration_curvature_switches > 0) {
+        rs.counters.diagnostics.restoration_curvature_switches > 0) {
         const Vec x_switch = feasibility.original_x(rs.x);
         const int left = ropts.common.max_iterations - static_cast<int>(rs.counters.major_iters);
         if (x_switch.allFinite() && left > 0) {
@@ -8010,13 +8088,13 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         const detail::SecondOrderCheckResult so = detail::check_restoration_second_order(check);
         st.out.timing.restoration_second_order_seconds +=
             std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start).count();
-        ++c.restoration_second_order_checks;
+        ++c.diagnostics.restoration_second_order_checks;
         c.factorizations += so.factorizations;
-        c.restoration_second_order_factorizations += so.factorizations;
-        c.restoration_second_order_jacobian_evals += so.jacobian_evals;
+        c.diagnostics.restoration_second_order_factorizations += so.factorizations;
+        c.diagnostics.restoration_second_order_jacobian_evals += so.jacobian_evals;
         c.evals_full += so.full_evals;
-        c.evals_values += so.value_evals;
-        c.eval_hess_calls += so.hessian_evals;
+        c.diagnostics.evals_values += so.value_evals;
+        c.diagnostics.eval_hess_calls += so.hessian_evals;
         const int left = static_cast<int>(st.eff_max_iter - (iter + 1 + c.restoration_iters));
         const bool refuted = so.outcome == detail::SecondOrderOutcome::kRefuted;
         const bool can_escape =
@@ -8064,24 +8142,24 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         const char *verdict_s = "passed";
         switch (so.outcome) {
         case detail::SecondOrderOutcome::kPassed:
-            ++c.restoration_second_order_passed;
+            ++c.diagnostics.restoration_second_order_passed;
             second_order_state = SecondOrderCheckState::kPassed;
             break;
         case detail::SecondOrderOutcome::kLimited:
-            ++c.restoration_second_order_limited;
+            ++c.diagnostics.restoration_second_order_limited;
             second_order_state = SecondOrderCheckState::kLimited;
             verdict_s = "limited";
             break;
         case detail::SecondOrderOutcome::kStopped:
-            ++c.restoration_second_order_limit_stops;
+            ++c.diagnostics.restoration_second_order_limit_stops;
             verdict_s = "stopped";
             break;
         case detail::SecondOrderOutcome::kRefuted:
             if (escape_evaluated) {
-                ++c.restoration_second_order_escapes;
+                ++c.diagnostics.restoration_second_order_escapes;
                 verdict_s = "escaped";
             } else {
-                ++c.restoration_second_order_refuted_stops;
+                ++c.diagnostics.restoration_second_order_refuted_stops;
                 second_order_state = SecondOrderCheckState::kRefuted;
                 verdict_s = "refuted";
             }
@@ -8270,7 +8348,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // as usual and the entry point put back before it returns.
     if ((feasible_resume || reduction_resume) && !stopped_in_recovery) {
         if (reduction_resume) {
-            ++st.out.counters.restoration_reduction_resumes;
+            ++st.out.counters.diagnostics.restoration_reduction_resumes;
         }
         note_exit("resumed", h_r);
         // THE EXCURSION RECORD, WRITTEN BEFORE THE MOVE BELOW takes `ev_r`
@@ -8514,7 +8592,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // stalled, and the point it handed back did not pass the resume gates above.
         if (phase_stalled) {
             st.resto.status = SolveStatus::kStalled;
-            st.resto.reason = StopReason::kRestorationWorkLimit;
+            st.resto.reason = StopReason::kRestorationStalled;
             st.resto.detail.clear();
             break;
         }
@@ -9659,11 +9737,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             std::optional<std::pair<Vec, Vec>> polished;
             if (polish_allowed) {
                 Index polish_factorizations = 0;
-                ++st.out.counters.stationarity_polishes;
+                ++st.out.counters.diagnostics.stationarity_polishes;
                 polished = detail::polish_stationarity_multipliers(
                     mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
                     opts_.common.feasibility_tol, kkt_bound_tol_, objf, *column_units_,
-                    opts_.common.threads, opts_.linear.dense_factorization, &polish_factorizations);
+                    opts_.common.threads, opts_.linear.dense_policy, &polish_factorizations);
                 st.out.counters.factorizations += polish_factorizations;
             }
             if (polished) {
@@ -9678,7 +9756,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     st.lambda_i = polished->second;
                     mj.kkt = k;
                     measure_iterate();
-                    ++st.out.counters.stationarity_polish_adoptions;
+                    ++st.out.counters.diagnostics.stationarity_polish_adoptions;
                     adopted = true;
                 }
             }
@@ -9764,7 +9842,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // The one field that tells this exit apart from an
             // ordinary max_iter one. Set BEFORE finish() so it
             // reaches the returned counters and the ledger record.
-            st.out.counters.probe_budget_stops = 1;
+            st.out.counters.diagnostics.probe_budget_stops = 1;
         }
         // THE LIMIT LABEL. A probe-budget or factorization stop is a WORK limit,
         // a deadline stop a TIME limit; precedence converged > interrupted >
@@ -9827,7 +9905,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     const auto abandon_stopped_qp = [&](bool counted) {
         st.out.counters.major_iters = iter;
         if (counted && st.full_step_funnel != nullptr) {
-            --st.out.counters.full_step_majors;
+            --st.out.counters.diagnostics.full_step_majors;
         }
         mj.row = *row_at_xk;
         mj.row_qp_mode = trace_mode_of(opts_.qp_mode);
@@ -9873,7 +9951,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             st.qp = build_qn_subproblem(st, mj.kkt, seam);
         } else {
             st.qp = build_exact_subproblem(st, seam);
-            ++st.out.counters.eval_hess_calls;
+            ++st.out.counters.diagnostics.eval_hess_calls;
         }
         limit_subproblem_step(st);
         if (!st.eqb.basis.reduce(st.qp)) {
@@ -9896,7 +9974,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // measurement and still ends numerical_error.
     if (!subproblem_data_finite(st.qp) &&
         outside_box_by_rounding(st.x, seam.lower(), seam.upper())) {
-        ++st.out.counters.nonfinite_box_projections;
+        ++st.out.counters.diagnostics.nonfinite_box_projections;
         const Vec xc = st.x.cwiseMax(seam.lower()).cwiseMin(seam.upper());
         NlpEval evc = trial_values(seam, xc, st.out.evaluation_errors);
         std::string evc_failure;
@@ -9911,7 +9989,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             st.qp = build_qn_subproblem(st, mj.kkt, seam);
         } else {
             st.qp = build_exact_subproblem(st, seam);
-            ++st.out.counters.eval_hess_calls;
+            ++st.out.counters.diagnostics.eval_hess_calls;
         }
         limit_subproblem_step(st);
         if (!st.eqb.basis.reduce(st.qp)) {
@@ -9961,7 +10039,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             at_start_point(st) ? StopReason::kNonFiniteStart : StopReason::kNonFiniteIterate;
         st.exit_detail = describe_nonfinite_point(st, iter);
         st.derivative_failure.clear();
-        ++st.out.counters.nonfinite_subproblems;
+        ++st.out.counters.diagnostics.nonfinite_subproblems;
         emit_message([&] {
             MessageTraceEvent m = make_sqp_message(MessageKind::kSubproblemFailure, iter);
             m.s = "non_finite";
@@ -10081,8 +10159,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         Index seeded_bounds = 0;
         use_crash = !st.have_seed && crash_basis_seed(st.qp, opts_.common.feasibility_tol,
                                                       st.crash_seed, seeded_rows, seeded_bounds);
-        st.out.counters.crash_seeded_rows += seeded_rows;
-        st.out.counters.crash_seeded_bounds += seeded_bounds;
+        st.out.counters.diagnostics.crash_seeded_rows += seeded_rows;
+        st.out.counters.diagnostics.crash_seeded_bounds += seeded_bounds;
     }
 
     // THE QP KERNEL DISPATCH -- THE SECTION 2.3 ROUTING CHAIN, whose contract is
@@ -10141,7 +10219,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // is precisely what was OBSERVED: no cached factorization was
         // reused, because none was consulted.
         st.out.counters.start_level_used =
-            mj.qs.counters.k0_reused ? StartLevel::kHot : StartLevel::kWarm;
+            mj.qs.counters.diagnostics.k0_reused ? StartLevel::kHot : StartLevel::kWarm;
     }
 
     st.out.counters.major_iters = iter + 1;
@@ -10150,40 +10228,65 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // major_iters holds by construction -- see its own note in
     // sqp_solver_types.h for why a routed failure counts too.
     if (st.full_step_funnel != nullptr) {
-        ++st.out.counters.full_step_majors;
+        ++st.out.counters.diagnostics.full_step_majors;
     }
     st.out.counters.qp_minor_iters += mj.qs.counters.minor_iters;
     st.out.counters.factorizations += mj.qs.counters.factorizations;
-    st.out.counters.eqp_refine_steps += mj.qs.counters.eqp_refine_steps;
-    st.out.counters.border_refine_steps += mj.qs.counters.border_refine_steps;
-    st.out.counters.eqp_refine_iters += mj.qs.counters.eqp_refine_iters;
-    st.out.counters.eqp_residual_refusals += mj.qs.counters.eqp_residual_refusals;
-    st.out.counters.eqp_row_drift_refusals += mj.qs.counters.eqp_row_drift_refusals;
-    st.out.counters.converged_refinement_arms += mj.qs.counters.converged_refinement_arms;
-    st.out.counters.certificate_gate_refusals += mj.qs.counters.certificate_gate_refusals;
-    detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs.counters);
-    detail::accumulate_witness_counters(st.out.counters.witness, mj.qs.counters.witness);
-    detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert, mj.qs.counters);
-    st.out.counters.optimal_row_gray_exits += mj.qs.counters.optimal_row_gray_exits;
-    st.out.counters.sparse_scaled_retakes += mj.qs.counters.sparse_scaled_retakes;
-    st.out.counters.sparse_matched_retakes += mj.qs.counters.sparse_matched_retakes;
-    st.out.counters.sparse_retake_refusals += mj.qs.counters.sparse_retake_refusals;
-    st.out.counters.eqp_polish_steps += mj.qs.counters.eqp_polish_steps;
-    st.out.counters.dense_platform_retakes += mj.qs.counters.dense_platform_retakes;
-    st.out.counters.dense_flagged_factorizations += mj.qs.counters.dense_flagged_factorizations;
+    st.out.counters.diagnostics.eqp_refine_steps += mj.qs.counters.diagnostics.eqp_refine_steps;
+    st.out.counters.diagnostics.border_refine_steps +=
+        mj.qs.counters.diagnostics.border_refine_steps;
+    st.out.counters.diagnostics.eqp_refine_iters += mj.qs.counters.diagnostics.eqp_refine_iters;
+    st.out.counters.diagnostics.eqp_residual_refusals +=
+        mj.qs.counters.diagnostics.eqp_residual_refusals;
+    st.out.counters.diagnostics.eqp_row_drift_refusals +=
+        mj.qs.counters.diagnostics.eqp_row_drift_refusals;
+    st.out.counters.diagnostics.converged_refinement_arms +=
+        mj.qs.counters.diagnostics.converged_refinement_arms;
+    st.out.counters.diagnostics.certificate_gate_refusals +=
+        mj.qs.counters.diagnostics.certificate_gate_refusals;
+    detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs.counters);
+    detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
+                                        mj.qs.counters.diagnostics.witness);
+    detail::accumulate_terminal_certificate_counters(
+        st.out.counters.diagnostics.terminal_certificate, mj.qs.counters);
+    st.out.counters.diagnostics.optimal_row_gray_exits +=
+        mj.qs.counters.diagnostics.optimal_row_gray_exits;
+    st.out.counters.diagnostics.sparse_scaled_retakes +=
+        mj.qs.counters.diagnostics.sparse_scaled_retakes;
+    st.out.counters.diagnostics.sparse_matched_retakes +=
+        mj.qs.counters.diagnostics.sparse_matched_retakes;
+    st.out.counters.diagnostics.sparse_retake_refusals +=
+        mj.qs.counters.diagnostics.sparse_retake_refusals;
+    st.out.counters.diagnostics.eqp_polish_steps += mj.qs.counters.diagnostics.eqp_polish_steps;
+    st.out.counters.diagnostics.dense_platform_retakes +=
+        mj.qs.counters.diagnostics.dense_platform_retakes;
+    st.out.counters.diagnostics.dense_flagged_factorizations +=
+        mj.qs.counters.diagnostics.dense_flagged_factorizations;
     st.out.counters.dense_factorizations += mj.qs.counters.dense_factorizations;
-    st.out.counters.dense_singular_refactors += mj.qs.counters.dense_singular_refactors;
-    st.out.counters.dense_shifted_solve_refusals += mj.qs.counters.dense_shifted_solve_refusals;
-    st.out.counters.dense_shifted_k0_fallbacks += mj.qs.counters.dense_shifted_k0_fallbacks;
-    st.out.counters.dense_shifted_terminations += mj.qs.counters.dense_shifted_terminations;
-    st.out.counters.dense_solve_residual_refusals += mj.qs.counters.dense_solve_residual_refusals;
-    st.out.counters.terminal_polish_solves += mj.qs.counters.terminal_polish_solves;
-    st.out.counters.terminal_polish_rejected += mj.qs.counters.terminal_polish_rejected;
-    st.out.counters.terminal_polish_adopted += mj.qs.counters.terminal_polish_adopted;
-    st.out.counters.verdict_refine_steps += mj.qs.counters.verdict_refine_steps;
-    st.out.counters.suspect_escalations += mj.qs.counters.suspect_escalations;
-    st.out.counters.inertia_suspect_verdicts += mj.qs.counters.inertia_suspect_verdicts;
-    st.out.counters.inertia_wrong_verdicts += mj.qs.counters.inertia_wrong_verdicts;
+    st.out.counters.diagnostics.dense_singular_refactors +=
+        mj.qs.counters.diagnostics.dense_singular_refactors;
+    st.out.counters.diagnostics.dense_shifted_solve_refusals +=
+        mj.qs.counters.diagnostics.dense_shifted_solve_refusals;
+    st.out.counters.diagnostics.dense_shifted_k0_fallbacks +=
+        mj.qs.counters.diagnostics.dense_shifted_k0_fallbacks;
+    st.out.counters.diagnostics.dense_shifted_terminations +=
+        mj.qs.counters.diagnostics.dense_shifted_terminations;
+    st.out.counters.dense_solve_residual_refusals +=
+        mj.qs.counters.diagnostics.dense_solve_residual_refusals;
+    st.out.counters.diagnostics.terminal_polish_solves +=
+        mj.qs.counters.diagnostics.terminal_polish_solves;
+    st.out.counters.diagnostics.terminal_polish_rejected +=
+        mj.qs.counters.diagnostics.terminal_polish_rejected;
+    st.out.counters.diagnostics.terminal_polish_adopted +=
+        mj.qs.counters.diagnostics.terminal_polish_adopted;
+    st.out.counters.diagnostics.verdict_refine_steps +=
+        mj.qs.counters.diagnostics.verdict_refine_steps;
+    st.out.counters.diagnostics.suspect_escalations +=
+        mj.qs.counters.diagnostics.suspect_escalations;
+    st.out.counters.diagnostics.inertia_suspect_verdicts +=
+        mj.qs.counters.diagnostics.inertia_suspect_verdicts;
+    st.out.counters.diagnostics.inertia_wrong_verdicts +=
+        mj.qs.counters.diagnostics.inertia_wrong_verdicts;
     st.out.counters.symbolic_analyses += mj.qs.counters.symbolic_analyses;
     if (detail::stop_flag_set(qp_stop_)) [[unlikely]] {
         return abandon_stopped_qp(true);
@@ -10237,7 +10340,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     if (opts_.advanced.qp_iteration_limit_retry && mj.walk_owns_this_qp &&
         mj.qs.status == QpStatus::kIterationLimit &&
         qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
-        mj.qs.counters.stagnation_stops == 0) {
+        mj.qs.counters.diagnostics.stagnation_stops == 0) {
         // The cap THIS subproblem was solved under, from the engine's own
         // derivation rather than a second copy of it: the sentinel resolves to
         // max(kQpMaxIterFloor, kQpMaxIterCoeff * (n + mi + #bounded)) and a
@@ -10269,7 +10372,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mev.site = QpTraceModeSite::kCapRetry;
             emit_trace_qp_mode(mev);
         }
-        ++st.out.counters.qp_cap_retries;
+        ++st.out.counters.diagnostics.qp_cap_retries;
         // The retry's work folds in exactly like the attempt's above, field for
         // field. `k0_reused` is deliberately NOT re-read: start_level_used
         // describes what the FIRST subproblem of this solve observed on the
@@ -10277,39 +10380,64 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // different engine.
         st.out.counters.qp_minor_iters += retried.counters.minor_iters;
         st.out.counters.factorizations += retried.counters.factorizations;
-        st.out.counters.eqp_refine_steps += retried.counters.eqp_refine_steps;
-        st.out.counters.border_refine_steps += retried.counters.border_refine_steps;
-        st.out.counters.eqp_refine_iters += retried.counters.eqp_refine_iters;
-        st.out.counters.eqp_residual_refusals += retried.counters.eqp_residual_refusals;
-        st.out.counters.eqp_row_drift_refusals += retried.counters.eqp_row_drift_refusals;
-        st.out.counters.converged_refinement_arms += retried.counters.converged_refinement_arms;
-        st.out.counters.certificate_gate_refusals += retried.counters.certificate_gate_refusals;
-        detail::accumulate_qpd_counters(st.out.counters.qpd, retried.counters);
-        detail::accumulate_witness_counters(st.out.counters.witness, retried.counters.witness);
-        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert, retried.counters);
-        st.out.counters.optimal_row_gray_exits += retried.counters.optimal_row_gray_exits;
-        st.out.counters.sparse_scaled_retakes += retried.counters.sparse_scaled_retakes;
-        st.out.counters.sparse_matched_retakes += retried.counters.sparse_matched_retakes;
-        st.out.counters.sparse_retake_refusals += retried.counters.sparse_retake_refusals;
-        st.out.counters.eqp_polish_steps += retried.counters.eqp_polish_steps;
-        st.out.counters.dense_platform_retakes += retried.counters.dense_platform_retakes;
-        st.out.counters.dense_flagged_factorizations +=
-            retried.counters.dense_flagged_factorizations;
+        st.out.counters.diagnostics.eqp_refine_steps +=
+            retried.counters.diagnostics.eqp_refine_steps;
+        st.out.counters.diagnostics.border_refine_steps +=
+            retried.counters.diagnostics.border_refine_steps;
+        st.out.counters.diagnostics.eqp_refine_iters +=
+            retried.counters.diagnostics.eqp_refine_iters;
+        st.out.counters.diagnostics.eqp_residual_refusals +=
+            retried.counters.diagnostics.eqp_residual_refusals;
+        st.out.counters.diagnostics.eqp_row_drift_refusals +=
+            retried.counters.diagnostics.eqp_row_drift_refusals;
+        st.out.counters.diagnostics.converged_refinement_arms +=
+            retried.counters.diagnostics.converged_refinement_arms;
+        st.out.counters.diagnostics.certificate_gate_refusals +=
+            retried.counters.diagnostics.certificate_gate_refusals;
+        detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, retried.counters);
+        detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
+                                            retried.counters.diagnostics.witness);
+        detail::accumulate_terminal_certificate_counters(
+            st.out.counters.diagnostics.terminal_certificate, retried.counters);
+        st.out.counters.diagnostics.optimal_row_gray_exits +=
+            retried.counters.diagnostics.optimal_row_gray_exits;
+        st.out.counters.diagnostics.sparse_scaled_retakes +=
+            retried.counters.diagnostics.sparse_scaled_retakes;
+        st.out.counters.diagnostics.sparse_matched_retakes +=
+            retried.counters.diagnostics.sparse_matched_retakes;
+        st.out.counters.diagnostics.sparse_retake_refusals +=
+            retried.counters.diagnostics.sparse_retake_refusals;
+        st.out.counters.diagnostics.eqp_polish_steps +=
+            retried.counters.diagnostics.eqp_polish_steps;
+        st.out.counters.diagnostics.dense_platform_retakes +=
+            retried.counters.diagnostics.dense_platform_retakes;
+        st.out.counters.diagnostics.dense_flagged_factorizations +=
+            retried.counters.diagnostics.dense_flagged_factorizations;
         st.out.counters.dense_factorizations += retried.counters.dense_factorizations;
-        st.out.counters.dense_singular_refactors += retried.counters.dense_singular_refactors;
-        st.out.counters.dense_shifted_solve_refusals +=
-            retried.counters.dense_shifted_solve_refusals;
-        st.out.counters.dense_shifted_k0_fallbacks += retried.counters.dense_shifted_k0_fallbacks;
-        st.out.counters.dense_shifted_terminations += retried.counters.dense_shifted_terminations;
+        st.out.counters.diagnostics.dense_singular_refactors +=
+            retried.counters.diagnostics.dense_singular_refactors;
+        st.out.counters.diagnostics.dense_shifted_solve_refusals +=
+            retried.counters.diagnostics.dense_shifted_solve_refusals;
+        st.out.counters.diagnostics.dense_shifted_k0_fallbacks +=
+            retried.counters.diagnostics.dense_shifted_k0_fallbacks;
+        st.out.counters.diagnostics.dense_shifted_terminations +=
+            retried.counters.diagnostics.dense_shifted_terminations;
         st.out.counters.dense_solve_residual_refusals +=
-            retried.counters.dense_solve_residual_refusals;
-        st.out.counters.terminal_polish_solves += retried.counters.terminal_polish_solves;
-        st.out.counters.terminal_polish_rejected += retried.counters.terminal_polish_rejected;
-        st.out.counters.terminal_polish_adopted += retried.counters.terminal_polish_adopted;
-        st.out.counters.verdict_refine_steps += retried.counters.verdict_refine_steps;
-        st.out.counters.suspect_escalations += retried.counters.suspect_escalations;
-        st.out.counters.inertia_suspect_verdicts += retried.counters.inertia_suspect_verdicts;
-        st.out.counters.inertia_wrong_verdicts += retried.counters.inertia_wrong_verdicts;
+            retried.counters.diagnostics.dense_solve_residual_refusals;
+        st.out.counters.diagnostics.terminal_polish_solves +=
+            retried.counters.diagnostics.terminal_polish_solves;
+        st.out.counters.diagnostics.terminal_polish_rejected +=
+            retried.counters.diagnostics.terminal_polish_rejected;
+        st.out.counters.diagnostics.terminal_polish_adopted +=
+            retried.counters.diagnostics.terminal_polish_adopted;
+        st.out.counters.diagnostics.verdict_refine_steps +=
+            retried.counters.diagnostics.verdict_refine_steps;
+        st.out.counters.diagnostics.suspect_escalations +=
+            retried.counters.diagnostics.suspect_escalations;
+        st.out.counters.diagnostics.inertia_suspect_verdicts +=
+            retried.counters.diagnostics.inertia_suspect_verdicts;
+        st.out.counters.diagnostics.inertia_wrong_verdicts +=
+            retried.counters.diagnostics.inertia_wrong_verdicts;
         st.out.counters.symbolic_analyses += retried.counters.symbolic_analyses;
         // THE RETRY IS THIS MAJOR'S ANSWER from here down, whatever it says:
         // the row, the census, the routing and map_status all read `mj.qs`.
@@ -10352,16 +10480,16 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.qs.lambda_i.setZero();
             mj.qs.z.setZero();
             if (SqpLadderSeam::as_e2_termination) {
-                mj.qs.counters.dep_blocker_terminations = 1;
+                mj.qs.counters.diagnostics.dep_blocker_terminations = 1;
             }
             if (SqpLadderSeam::as_bound_refusal) {
-                mj.qs.counters.certificate_bound_refusals = 1;
+                mj.qs.counters.diagnostics.certificate_bound_refusals = 1;
             }
             if (SqpLadderSeam::as_row_refusal) {
-                mj.qs.counters.certificate_row_refusals = 1;
+                mj.qs.counters.diagnostics.certificate_row_refusals = 1;
             }
             if (SqpLadderSeam::as_stagnation_stop) {
-                mj.qs.counters.stagnation_stops = 1;
+                mj.qs.counters.diagnostics.stagnation_stops = 1;
             }
             if (SqpLadderSeam::as_replay) {
                 mj.qs.counters.minor_iters = 0;
@@ -10396,7 +10524,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.qs.lambda_i.setZero();
             mj.qs.z.setZero();
             if (SqpLadderSeam::restoration_as_row_refusal) {
-                mj.qs.counters.certificate_row_refusals = 1;
+                mj.qs.counters.diagnostics.certificate_row_refusals = 1;
             }
             // ... or as an infeasible subproblem whose elastic ladder is exhausted.
             if (SqpLadderSeam::exhaust_restoration_elastic > 0) {
@@ -10413,12 +10541,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // subproblem's box, trust-region window included, before any consumer reads it Only this
     // termination kind and only a finite iterate: elsewhere an off-box iterate is evidence of a
     // broken solve, which is what the retryable test exists to refuse.
-    if (mj.walk_owns_this_qp && mj.qs.counters.stagnation_stops > 0 &&
+    if (mj.walk_owns_this_qp && mj.qs.counters.diagnostics.stagnation_stops > 0 &&
         (mj.qs.status == QpStatus::kNumericalError || mj.qs.status == QpStatus::kIterationLimit) &&
         mj.qs.x.size() == st.qp.n() && mj.qs.x.allFinite()) {
         if (project_onto_subproblem_box(st.qp, std::min(st.delta, opts_.qp.trust_region_radius),
                                         mj.qs.x)) {
-            ++st.out.counters.qp_failure_box_projections;
+            ++st.out.counters.diagnostics.qp_failure_box_projections;
         }
     }
 
@@ -10434,8 +10562,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         opts_.common.feasibility_tol;
     const bool e2_termination_to_elastic =
         mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
-        (mj.qs.counters.dep_blocker_terminations > 0 || mj.qs.counters.zero_motion_cap_hits > 0 ||
-         mj.qs.counters.dep_certificate_rejections > 0) &&
+        (mj.qs.counters.diagnostics.dep_blocker_terminations > 0 ||
+         mj.qs.counters.diagnostics.zero_motion_cap_hits > 0 ||
+         mj.qs.counters.diagnostics.dep_certificate_rejections > 0) &&
         linearization_violated;
     // A certificate BOUND-HALF refusal (SDL-4, formerly kInfeasible) is a QP the working set could
     // not finish, routed as an E2 termination -- and at any h when its iterate stands too far off
@@ -10450,12 +10579,12 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // regularized restart (CRESC50: the phase went on, on the exact model, to another resume
     // point, and the solve later certified a local infeasibility of a feasible problem).
     const bool any_h_row_refusal =
-        mj.qs.counters.certificate_row_refusals > 0 && !stop_phase_on_qp_failure_;
+        mj.qs.counters.diagnostics.certificate_row_refusals > 0 && !stop_phase_on_qp_failure_;
     const bool bound_refusal_to_elastic =
         mj.walk_owns_this_qp && mj.qs.status == QpStatus::kNumericalError &&
         (any_h_row_refusal ||
-         ((mj.qs.counters.certificate_bound_refusals > 0 ||
-           mj.qs.counters.certificate_row_refusals > 0) &&
+         ((mj.qs.counters.diagnostics.certificate_bound_refusals > 0 ||
+           mj.qs.counters.diagnostics.certificate_row_refusals > 0) &&
           (linearization_violated ||
            !qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol))));
     // THE RETRY LADDER'S NEXT RUNG (RF-1 design 3.1), read and not taken: each rung is used at
@@ -10470,8 +10599,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         in.shrunk_radius = shrunk_radius(st.delta);
         in.warm_nonempty = st.last_solve_warm_nonempty;
         in.walk_owned = mj.walk_owns_this_qp;
-        in.dependent_or_zero_motion =
-            q.counters.dep_blocker_terminations > 0 || q.counters.zero_motion_cap_hits > 0;
+        in.dependent_or_zero_motion = q.counters.diagnostics.dep_blocker_terminations > 0 ||
+                                      q.counters.diagnostics.zero_motion_cap_hits > 0;
         in.primal_regularization = opts_.qp.primal_regularization;
         return detail::choose_retry_rung(in);
     };
@@ -10482,18 +10611,18 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.retry_rungs_used |= static_cast<std::uint8_t>(rung);
         switch (rung) {
         case RetryRung::kShrink:
-            ++st.out.counters.qp_retry_rung_shrink;
+            ++st.out.counters.diagnostics.qp_retry_rung_shrink;
             st.delta = shrunk_radius(st.delta);
             break;
         case RetryRung::kCold:
-            ++st.out.counters.qp_retry_rung_cold;
+            ++st.out.counters.diagnostics.qp_retry_rung_cold;
             break;
         case RetryRung::kAlgebra:
-            ++st.out.counters.qp_retry_rung_algebra;
+            ++st.out.counters.diagnostics.qp_retry_rung_algebra;
             st.pending_rung = rung;
             break;
         case RetryRung::kRegularization:
-            ++st.out.counters.qp_retry_rung_regularization;
+            ++st.out.counters.diagnostics.qp_retry_rung_regularization;
             st.pending_rung = rung;
             break;
         case RetryRung::kNone:
@@ -10534,9 +10663,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // THE LADDER ROW, beside (never in place of) the main QP's status. On the certified
     // fallback's route the main QP is the interior-point tier's, whose status at the escape is
     // `fallback_main_status`; the kInfeasible the fallback synthesizes on exhaustion is not it.
-    const auto make_ladder_row = [](const ElasticLadderReport &report, ElasticEntry entry,
+    const auto make_ladder_row = [](const ElasticLadderReport &report, SqpElasticEntry entry,
                                     QpStatus main_status, bool usable) {
-        ElasticLadderRow lr;
+        SqpElasticLadderRow lr;
         lr.entry = entry;
         lr.main_status = main_status;
         lr.rung_status = report.qp_status;
@@ -10562,11 +10691,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     const auto count_qp_failure = [&]() -> const char * {
         switch (mj.qs.status) {
         case QpStatus::kIterationLimit:
-            ++st.out.counters.qp_maxiter_exits;
+            ++st.out.counters.diagnostics.qp_maxiter_exits;
             return "iteration_limit";
         case QpStatus::kNumericalError:
         case QpStatus::kInexact: // resolved at the solve site; a failure if not
-            ++st.out.counters.qp_numerical_exits;
+            ++st.out.counters.diagnostics.qp_numerical_exits;
             return "numerical_error";
         case QpStatus::kOptimal:
         case QpStatus::kInfeasible:
@@ -10586,19 +10715,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             return m;
         });
     };
-    std::optional<ElasticLadderRow> ladder_row;
+    std::optional<SqpElasticLadderRow> ladder_row;
     if (mj.fallback_report && mj.qs.status != QpStatus::kInfeasible) {
-        ladder_row = make_ladder_row(*mj.fallback_report, ElasticEntry::kIpqpFallback,
+        ladder_row = make_ladder_row(*mj.fallback_report, SqpElasticEntry::kIpqpFallback,
                                      mj.fallback_main_status, true);
     }
     if (mj.qs.status == QpStatus::kInfeasible || e2_termination_to_elastic ||
         bound_refusal_to_elastic || rungs_exhausted_to_elastic) {
         const QpStatus main_qp_status = mj.fallback_report ? mj.fallback_main_status : mj.qs.status;
-        const ElasticEntry entry =
-            mj.fallback_report                      ? ElasticEntry::kIpqpFallback
-            : mj.qs.status == QpStatus::kInfeasible ? ElasticEntry::kVerifiedInfeasible
-            : bound_refusal_to_elastic              ? ElasticEntry::kRefusedCertificate
-                                                    : ElasticEntry::kWorkingSetTermination;
+        const SqpElasticEntry entry =
+            mj.fallback_report                      ? SqpElasticEntry::kIpqpFallback
+            : mj.qs.status == QpStatus::kInfeasible ? SqpElasticEntry::kVerifiedInfeasible
+            : bound_refusal_to_elastic              ? SqpElasticEntry::kRefusedCertificate
+                                                    : SqpElasticEntry::kWorkingSetTermination;
         // The window the ORIGINAL solve was given, folded into the
         // elastic problem's own box: `delta` is what the driver
         // passed through QpSolveOverrides, and opts_.qp.trust_region_radius is
@@ -10634,7 +10763,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
 #endif
 
-        const ElasticLadderRow lr = make_ladder_row(report, entry, main_qp_status, ladder_usable);
+        const SqpElasticLadderRow lr =
+            make_ladder_row(report, entry, main_qp_status, ladder_usable);
         ladder_row = lr;
 
         if (!ladder_usable) {
@@ -10701,8 +10831,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     !(rung == RetryRung::kShrink && shrink_hits_floor(st.delta))) {
                     ++st.qp_failures_in_a_row;
                     ++st.out.counters.qp_failures_routed;
-                    st.out.counters.qp_failures_in_a_row_peak = std::max(
-                        st.out.counters.qp_failures_in_a_row_peak, st.qp_failures_in_a_row);
+                    st.out.counters.diagnostics.qp_failures_in_a_row_peak =
+                        std::max(st.out.counters.diagnostics.qp_failures_in_a_row_peak,
+                                 st.qp_failures_in_a_row);
                     // THE FAILED-SUBPROBLEM ACCOUNTING, as at every exit on a failed main
                     // subproblem: counted by what it was, traced once, a notice (the solve goes
                     // on).
@@ -10742,7 +10873,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // it: only a ladder that is exhausted reaches here.
             if (elastic_outcome == RestorationOutcome::kRefused && stop_phase_on_qp_failure_ &&
                 !allow_restoration_) {
-                ++st.out.counters.restoration_curvature_switches;
+                ++st.out.counters.diagnostics.restoration_curvature_switches;
             }
             // THE PARENT'S LATCH, READ BEFORE THIS ROW'S OWN EVENT FIRES (M6 W5
             // T8.6 fix1, ruling R4). A stop taken INSIDE the restoration
@@ -10801,13 +10932,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                           mj.row);
     st.prev_ineq_active = mj.qs.ineq_active;
     st.prev_bound_state = mj.qs.bound_state;
-    st.out.counters.active_set_delta_total += mj.row.active_set_delta;
-    st.out.counters.active_set_delta_peak =
-        std::max(st.out.counters.active_set_delta_peak, mj.row.active_set_delta);
-    st.out.counters.weak_active_peak =
-        std::max(st.out.counters.weak_active_peak, mj.row.weak_active_rows);
-    st.out.counters.near_active_peak =
-        std::max(st.out.counters.near_active_peak, mj.row.near_active_rows);
+    st.out.counters.diagnostics.active_set_delta_total += mj.row.active_set_delta;
+    st.out.counters.diagnostics.active_set_delta_peak =
+        std::max(st.out.counters.diagnostics.active_set_delta_peak, mj.row.active_set_delta);
+    st.out.counters.diagnostics.weak_active_peak =
+        std::max(st.out.counters.diagnostics.weak_active_peak, mj.row.weak_active_rows);
+    st.out.counters.diagnostics.near_active_peak =
+        std::max(st.out.counters.diagnostics.near_active_peak, mj.row.near_active_rows);
 
     if (mj.qs.status != QpStatus::kOptimal) {
         // THE EXIT, COUNTED FOR WHAT IT IS (M7 W2 M1, signal S2). `map_status`
@@ -10838,7 +10969,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // has not moved: the parent restarts the phase there on the regularized model, whose
         // subproblems are convex. Nothing is claimed; the row is a rejection.
         if (stop_phase_on_qp_failure_ && mj.walk_owns_this_qp) {
-            ++st.out.counters.restoration_curvature_switches;
+            ++st.out.counters.diagnostics.restoration_curvature_switches;
             ++st.out.counters.rejected_steps;
             count_rejection(st.out.counters, detail::RejectCause::kNone,
                             st.counted_run_at_iterate + 1);
@@ -10875,8 +11006,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // Nothing is certified here: the loop's KKT test is the only certificate.
         bool failure_step_rejected = false;
         if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp &&
-            st.full_step_funnel == nullptr && mj.qs.counters.certificate_bound_refusals == 0 &&
-            mj.qs.counters.certificate_row_refusals == 0 &&
+            st.full_step_funnel == nullptr &&
+            mj.qs.counters.diagnostics.certificate_bound_refusals == 0 &&
+            mj.qs.counters.diagnostics.certificate_row_refusals == 0 &&
             qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
             mj.qs.x.lpNorm<Eigen::Infinity>() > 0.0) {
             const double pred = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, mj.qs.x)
@@ -10895,11 +11027,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.ctx.pred_df = pred;
                 mj.ctx.tr_active = mj.row.region_limited;
                 mj.ctx.rejections_at_iterate = st.rejections_at_iterate;
-                ++st.out.counters.qp_failure_steps_judged;
+                ++st.out.counters.diagnostics.qp_failure_steps_judged;
                 const StepVerdict verdict = st.strategy->judge(mj.ctx);
                 if (verdict == StepVerdict::kAcceptObjectiveStep ||
                     verdict == StepVerdict::kAcceptFeasibilityStep) {
-                    ++st.out.counters.qp_failure_steps_accepted;
+                    ++st.out.counters.diagnostics.qp_failure_steps_accepted;
                     mj.row.verdict = verdict;
                     mj.failure_step = true;
                     st.qp_failures_in_a_row = 0;
@@ -10912,7 +11044,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 }
                 failure_step_rejected = true;
             }
-            ++st.out.counters.evals_values; // the trial was evaluated and not taken
+            ++st.out.counters.diagnostics.evals_values; // the trial was evaluated and not taken
         }
         // SUBPROBLEM FAILURE ROUTING (see this header's note). A
         // failure that still handed back a usable iterate is a
@@ -10942,7 +11074,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             st.retry_fp = std::move(fp);
             st.retry_fp_valid = true;
             if (replay) {
-                ++st.out.counters.qp_retry_replays;
+                ++st.out.counters.diagnostics.qp_retry_replays;
             }
             if (!failure_step_rejected && !replay) {
                 ++st.qp_failures_in_a_row;
@@ -10952,8 +11084,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // active_set_delta_peak, and counts ADMITTED failures only -- the
             // one the gate refuses is the exit, not a run.
             ++st.out.counters.qp_failures_routed;
-            st.out.counters.qp_failures_in_a_row_peak =
-                std::max(st.out.counters.qp_failures_in_a_row_peak, st.qp_failures_in_a_row);
+            st.out.counters.diagnostics.qp_failures_in_a_row_peak = std::max(
+                st.out.counters.diagnostics.qp_failures_in_a_row_peak, st.qp_failures_in_a_row);
             note_failure(false);
             ++st.rejections_at_iterate;
             ++st.counted_run_at_iterate;
@@ -10979,7 +11111,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                                         ? st.qn_bridge->predicted_decrease(st.qp, mj.qs.x)
                                         : predicted_decrease(st.qp, mj.qs.x);
                 if (trust_region_floor_exit(mj, st.ev.f, pred)) {
-                    ++st.out.counters.trust_region_floor_exits;
+                    ++st.out.counters.diagnostics.trust_region_floor_exits;
                     st.exit_reason = StopReason::kTrustRegionFloor;
                     push_history(mj.row);
                     return MajorOutcome::kFinishQpFailure;
@@ -11239,44 +11371,68 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
 
         // RF-1 design 4.5: whether SOC re-solves end at their minor cap, observed.
         if (mj.qs_soc.status == QpStatus::kIterationLimit) {
-            ++st.out.counters.soc_qp_iteration_limits;
+            ++st.out.counters.diagnostics.soc_qp_iteration_limits;
         }
         st.out.counters.qp_minor_iters += mj.qs_soc.counters.minor_iters;
         st.out.counters.factorizations += mj.qs_soc.counters.factorizations;
-        st.out.counters.eqp_refine_steps += mj.qs_soc.counters.eqp_refine_steps;
-        st.out.counters.border_refine_steps += mj.qs_soc.counters.border_refine_steps;
-        st.out.counters.eqp_refine_iters += mj.qs_soc.counters.eqp_refine_iters;
-        st.out.counters.eqp_residual_refusals += mj.qs_soc.counters.eqp_residual_refusals;
-        st.out.counters.eqp_row_drift_refusals += mj.qs_soc.counters.eqp_row_drift_refusals;
-        st.out.counters.converged_refinement_arms += mj.qs_soc.counters.converged_refinement_arms;
-        st.out.counters.certificate_gate_refusals += mj.qs_soc.counters.certificate_gate_refusals;
-        detail::accumulate_qpd_counters(st.out.counters.qpd, mj.qs_soc.counters);
-        detail::accumulate_witness_counters(st.out.counters.witness, mj.qs_soc.counters.witness);
-        detail::accumulate_terminal_cert_counters(st.out.counters.terminal_cert,
-                                                  mj.qs_soc.counters);
-        st.out.counters.optimal_row_gray_exits += mj.qs_soc.counters.optimal_row_gray_exits;
-        st.out.counters.sparse_scaled_retakes += mj.qs_soc.counters.sparse_scaled_retakes;
-        st.out.counters.sparse_matched_retakes += mj.qs_soc.counters.sparse_matched_retakes;
-        st.out.counters.sparse_retake_refusals += mj.qs_soc.counters.sparse_retake_refusals;
-        st.out.counters.eqp_polish_steps += mj.qs_soc.counters.eqp_polish_steps;
-        st.out.counters.dense_platform_retakes += mj.qs_soc.counters.dense_platform_retakes;
-        st.out.counters.dense_flagged_factorizations +=
-            mj.qs_soc.counters.dense_flagged_factorizations;
+        st.out.counters.diagnostics.eqp_refine_steps +=
+            mj.qs_soc.counters.diagnostics.eqp_refine_steps;
+        st.out.counters.diagnostics.border_refine_steps +=
+            mj.qs_soc.counters.diagnostics.border_refine_steps;
+        st.out.counters.diagnostics.eqp_refine_iters +=
+            mj.qs_soc.counters.diagnostics.eqp_refine_iters;
+        st.out.counters.diagnostics.eqp_residual_refusals +=
+            mj.qs_soc.counters.diagnostics.eqp_residual_refusals;
+        st.out.counters.diagnostics.eqp_row_drift_refusals +=
+            mj.qs_soc.counters.diagnostics.eqp_row_drift_refusals;
+        st.out.counters.diagnostics.converged_refinement_arms +=
+            mj.qs_soc.counters.diagnostics.converged_refinement_arms;
+        st.out.counters.diagnostics.certificate_gate_refusals +=
+            mj.qs_soc.counters.diagnostics.certificate_gate_refusals;
+        detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs_soc.counters);
+        detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
+                                            mj.qs_soc.counters.diagnostics.witness);
+        detail::accumulate_terminal_certificate_counters(
+            st.out.counters.diagnostics.terminal_certificate, mj.qs_soc.counters);
+        st.out.counters.diagnostics.optimal_row_gray_exits +=
+            mj.qs_soc.counters.diagnostics.optimal_row_gray_exits;
+        st.out.counters.diagnostics.sparse_scaled_retakes +=
+            mj.qs_soc.counters.diagnostics.sparse_scaled_retakes;
+        st.out.counters.diagnostics.sparse_matched_retakes +=
+            mj.qs_soc.counters.diagnostics.sparse_matched_retakes;
+        st.out.counters.diagnostics.sparse_retake_refusals +=
+            mj.qs_soc.counters.diagnostics.sparse_retake_refusals;
+        st.out.counters.diagnostics.eqp_polish_steps +=
+            mj.qs_soc.counters.diagnostics.eqp_polish_steps;
+        st.out.counters.diagnostics.dense_platform_retakes +=
+            mj.qs_soc.counters.diagnostics.dense_platform_retakes;
+        st.out.counters.diagnostics.dense_flagged_factorizations +=
+            mj.qs_soc.counters.diagnostics.dense_flagged_factorizations;
         st.out.counters.dense_factorizations += mj.qs_soc.counters.dense_factorizations;
-        st.out.counters.dense_singular_refactors += mj.qs_soc.counters.dense_singular_refactors;
-        st.out.counters.dense_shifted_solve_refusals +=
-            mj.qs_soc.counters.dense_shifted_solve_refusals;
-        st.out.counters.dense_shifted_k0_fallbacks += mj.qs_soc.counters.dense_shifted_k0_fallbacks;
-        st.out.counters.dense_shifted_terminations += mj.qs_soc.counters.dense_shifted_terminations;
+        st.out.counters.diagnostics.dense_singular_refactors +=
+            mj.qs_soc.counters.diagnostics.dense_singular_refactors;
+        st.out.counters.diagnostics.dense_shifted_solve_refusals +=
+            mj.qs_soc.counters.diagnostics.dense_shifted_solve_refusals;
+        st.out.counters.diagnostics.dense_shifted_k0_fallbacks +=
+            mj.qs_soc.counters.diagnostics.dense_shifted_k0_fallbacks;
+        st.out.counters.diagnostics.dense_shifted_terminations +=
+            mj.qs_soc.counters.diagnostics.dense_shifted_terminations;
         st.out.counters.dense_solve_residual_refusals +=
-            mj.qs_soc.counters.dense_solve_residual_refusals;
-        st.out.counters.terminal_polish_solves += mj.qs_soc.counters.terminal_polish_solves;
-        st.out.counters.terminal_polish_rejected += mj.qs_soc.counters.terminal_polish_rejected;
-        st.out.counters.terminal_polish_adopted += mj.qs_soc.counters.terminal_polish_adopted;
-        st.out.counters.verdict_refine_steps += mj.qs_soc.counters.verdict_refine_steps;
-        st.out.counters.suspect_escalations += mj.qs_soc.counters.suspect_escalations;
-        st.out.counters.inertia_suspect_verdicts += mj.qs_soc.counters.inertia_suspect_verdicts;
-        st.out.counters.inertia_wrong_verdicts += mj.qs_soc.counters.inertia_wrong_verdicts;
+            mj.qs_soc.counters.diagnostics.dense_solve_residual_refusals;
+        st.out.counters.diagnostics.terminal_polish_solves +=
+            mj.qs_soc.counters.diagnostics.terminal_polish_solves;
+        st.out.counters.diagnostics.terminal_polish_rejected +=
+            mj.qs_soc.counters.diagnostics.terminal_polish_rejected;
+        st.out.counters.diagnostics.terminal_polish_adopted +=
+            mj.qs_soc.counters.diagnostics.terminal_polish_adopted;
+        st.out.counters.diagnostics.verdict_refine_steps +=
+            mj.qs_soc.counters.diagnostics.verdict_refine_steps;
+        st.out.counters.diagnostics.suspect_escalations +=
+            mj.qs_soc.counters.diagnostics.suspect_escalations;
+        st.out.counters.diagnostics.inertia_suspect_verdicts +=
+            mj.qs_soc.counters.diagnostics.inertia_suspect_verdicts;
+        st.out.counters.diagnostics.inertia_wrong_verdicts +=
+            mj.qs_soc.counters.diagnostics.inertia_wrong_verdicts;
         st.out.counters.symbolic_analyses += mj.qs_soc.counters.symbolic_analyses;
 
         if (mj.qs_soc.status == QpStatus::kOptimal) {
@@ -11305,7 +11461,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.soc_applied = true;
                 verdict = soc_verdict;
                 mj.ctx = soc_ctx;
-                ++st.out.counters.soc_applied;
+                ++st.out.counters.diagnostics.soc_applied;
                 // UPGRADE TO FULL: promoted, so `ev_soc` becomes the
                 // next iterate's `ev` below (the `soc_applied`
                 // branch of ACCEPTED), which needs the derivatives
@@ -11321,14 +11477,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 // is discarded values-only -- it never becomes
                 // anyone's `ev`, so it never earns the upgrade
                 // above.
-                ++st.out.counters.soc_rejected;
-                ++st.out.counters.evals_values;
+                ++st.out.counters.diagnostics.soc_rejected;
+                ++st.out.counters.diagnostics.evals_values;
             }
         } else {
             // The SOC re-solve itself failed (qs_soc.status !=
             // kOptimal); fall through with the ORIGINAL verdict
             // below. qs_soc/ev_soc/x_soc are unused.
-            ++st.out.counters.soc_qp_infeasible;
+            ++st.out.counters.diagnostics.soc_qp_infeasible;
         }
     }
 
@@ -11353,7 +11509,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         Vec x_reset = mj.x_trial;
         NlpEval ev_reset = mj.ev_trial;
         reset_restoration_trial(seam, x_reset, ev_reset, st.out.evaluation_errors);
-        ++st.out.counters.evals_values;
+        ++st.out.counters.diagnostics.evals_values;
         if (ev_reset.all_finite) {
             StepContext reset_ctx = mj.ctx;
             reset_ctx.f_new = ev_reset.f;
@@ -11413,7 +11569,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // takes that trial as its seed and upgrades it there (W2 T4).
     if (mj.soc_applied || !(verdict == StepVerdict::kAcceptObjectiveStep ||
                             verdict == StepVerdict::kAcceptFeasibilityStep)) {
-        ++st.out.counters.evals_values;
+        ++st.out.counters.diagnostics.evals_values;
     }
 
     mj.row.verdict = verdict;
@@ -11462,7 +11618,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // THE TRUST-REGION FLOOR EXIT (RF-1 design 3.4), read off the rejected step's own
             // predicted decrease.
             if (trust_region_floor_exit(mj, st.ev.f, mj.ctx.pred_df)) {
-                ++st.out.counters.trust_region_floor_exits;
+                ++st.out.counters.diagnostics.trust_region_floor_exits;
                 st.exit_reason = StopReason::kTrustRegionFloor;
                 push_history(mj.row);
                 return MajorOutcome::kFinishQpFailure;
@@ -11514,7 +11670,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // phase on the regularized model.
         if (zero_elastic_exhaustion && outcome == RestorationOutcome::kRefused &&
             stop_phase_on_qp_failure_ && !allow_restoration_) {
-            ++st.out.counters.restoration_curvature_switches;
+            ++st.out.counters.diagnostics.restoration_curvature_switches;
         }
         // The parent's latch, read before this row's own event fires; see the
         // elastic requester above (ruling R4).
@@ -11686,7 +11842,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         // a major, hit the stall window and ended the solve at major 1. A switch run that ends
         // otherwise (a limit, a stall) is the phase's only run and keeps the hand-back.
         const auto best_applies = [&](SolveStatus status) {
-            if (stop_phase_on_qp_failure_ && st.out.counters.restoration_curvature_switches > 0) {
+            if (stop_phase_on_qp_failure_ &&
+                st.out.counters.diagnostics.restoration_curvature_switches > 0) {
                 return false;
             }
             return st.mb.snap_valid &&
@@ -11722,10 +11879,10 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                     funnel->retract_last_judgement();
                 }
                 if (mj.failure_step) {
-                    --st.out.counters.qp_failure_steps_accepted;
+                    --st.out.counters.diagnostics.qp_failure_steps_accepted;
                 }
                 if (mj.soc_applied) {
-                    --st.out.counters.soc_applied;
+                    --st.out.counters.diagnostics.soc_applied;
                 }
                 publish_stop_at(iter, interrupt_reason(mj), std::string());
                 if (st.interrupted && st.stop_return_best && !mj.token_exit && st.mb.snap_valid) {
@@ -11832,9 +11989,9 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             }
             ++st.out.counters.steps_accepted;
             if (mj.row.verdict == StepVerdict::kAcceptObjectiveStep) {
-                ++st.out.counters.accepted_f_type;
+                ++st.out.counters.diagnostics.accepted_f_type;
             } else {
-                ++st.out.counters.accepted_h_type;
+                ++st.out.counters.diagnostics.accepted_h_type;
             }
             // THE ACCEPTED-ONLY UPDATE (ruling C30 AMEND-4): the step just taken -- the SOC
             // correction when it was promoted -- priced at the committed multipliers.
@@ -12108,7 +12265,7 @@ SsnEngine &SqpSolverImpl::ssn_engine() {
         // set_options() drops both tiers so a changed count is picked up by the
         // next first use.
         ssn_engine_ = std::make_unique<SsnEngine>(engine_qp_options(opts_), opts_.common.threads,
-                                                  opts_.linear.dense_factorization);
+                                                  opts_.linear.dense_policy);
         ssn_engine_->set_stop_flag(qp_stop_);
     }
     return *ssn_engine_;
@@ -12127,8 +12284,8 @@ SsnOptions SqpSolverImpl::ssn_options(double prox_sigma_init) const {
     sopts.infeasibility_rule = opts_.advanced.ssn_infeasibility_rule;
     sopts.farkas_residual_tol = opts_.advanced.ssn_farkas_residual_tol;
     sopts.uncertain_tol = opts_.advanced.ssn_uncertain_tol;
-    sopts.lm_sigma_c = opts_.advanced.ssn_lm_sigma_c;
-    sopts.lm_sigma_exponent = opts_.advanced.ssn_lm_sigma_exponent;
+    sopts.lm_sigma_c = opts_.advanced.ssn_levenberg_marquardt_scale;
+    sopts.lm_sigma_exponent = opts_.advanced.ssn_levenberg_marquardt_exponent;
     return sopts;
 }
 
@@ -12136,7 +12293,7 @@ IpqpEngine &SqpSolverImpl::ipqp_engine() {
     if (ipqp_engine_ == nullptr) {
         // The thread count reaches this tier too; see ssn_engine() above.
         ipqp_engine_ = std::make_unique<IpqpEngine>(engine_qp_options(opts_), opts_.common.threads,
-                                                    opts_.linear.dense_factorization);
+                                                    opts_.linear.dense_policy);
         // task 8: apply the standing trace attachment (a no-op when unset)
         // now that the engine exists -- `attach_trace` cannot reach an engine
         // that has not been constructed yet.
@@ -12163,7 +12320,7 @@ IpqpEngine &SqpSolverImpl::elastic_ipqp_engine() {
         QpOptions elastic_qp = engine_qp_options(opts_);
         elastic_qp.trust_region_radius = std::numeric_limits<double>::infinity();
         elastic_ipqp_engine_ = std::make_unique<IpqpEngine>(elastic_qp, opts_.common.threads,
-                                                            opts_.linear.dense_factorization);
+                                                            opts_.linear.dense_policy);
         elastic_ipqp_engine_->set_stop_flag(qp_stop_);
         // NO TRACE ATTACHMENT, deliberately. The elastic rungs announce themselves through the
         // ladder's own `qp.mode` line (site `elastic_rung`, mode `ipqp` under this toggle);
@@ -12191,7 +12348,7 @@ QpEngine &SqpSolverImpl::cap_retry_engine(Index cap) {
         QpOptions retry_qp = engine_qp_options(opts_);
         retry_qp.max_iterations = cap;
         cap_retry_engine_ = std::make_unique<QpEngine>(retry_qp, opts_.common.threads,
-                                                       opts_.linear.dense_factorization);
+                                                       opts_.linear.dense_policy, experimental_.qp);
         cap_retry_engine_cap_ = cap;
         cap_retry_engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
         // NO LEDGER, deliberately, and on the lazy tiers' own precedent: the
@@ -12214,8 +12371,8 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
             retry_qp.working_set_algebra == QpWorkingSetAlgebra::kSchurBorder
                 ? QpWorkingSetAlgebra::kRefactorize
                 : QpWorkingSetAlgebra::kSchurBorder;
-        algebra_retry_engine_ = std::make_unique<QpEngine>(retry_qp, opts_.common.threads,
-                                                           opts_.linear.dense_factorization);
+        algebra_retry_engine_ = std::make_unique<QpEngine>(
+            retry_qp, opts_.common.threads, opts_.linear.dense_policy, experimental_.qp);
         algebra_retry_engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
         algebra_retry_engine_->set_stop_flag(qp_stop_);
     }
@@ -12289,7 +12446,7 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // THE GRADE'S `qp.mode` line is written below, once its usability verdict is in.
     qn != nullptr ? qn->solve(ssn_engine(), qp, start, sopts, ssn_overrides, &sres)
                   : ssn_engine().solve(qp, start, sopts, ssn_overrides, &sres);
-    accumulate_ssn_counters(counters.ssn, sres.counters);
+    accumulate_ssn_counters(counters.diagnostics.ssn, sres.counters);
     ssn_budget_charge += sres.factorizations;
     // THE EXPORT SIDE OF THE CARRY, over EVERY subproblem including escaped ones, and the
     // CENTRE only from a usable exit. Both rules are the kSsn arm's own, and its notes there
@@ -12301,7 +12458,7 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
         charge_ssn_subproblem_cost(counters, sres);
         return false;
     }
-    ++counters.ipqp.ipqp_to_ssn;
+    ++counters.diagnostics.ipqp.ipqp_to_ssn;
     // HOISTED so the trace line below can read it once (M6 W4 T5): the verdict
     // is what tells the grade's own `qp.mode` outcome apart, and computing it
     // twice would let the two readings drift.
@@ -12324,8 +12481,8 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
         // IPQP routing pair: `ipqp_to_ssn` records where the routing chain SENT this
         // subproblem; what the SSN tier then did is `ssn_escapes`' business, as under kSsn.
         if (sres.escape_reason == SsnEscape::kNone) {
-            ++counters.ssn.ssn_escapes;
-            ++counters.ssn.ssn_escape_gate_refused;
+            ++counters.diagnostics.ssn.ssn_escapes;
+            ++counters.diagnostics.ssn.ssn_escape_gate_refused;
         }
         charge_ssn_subproblem_cost(counters, sres);
         return true;
@@ -12353,56 +12510,56 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
                       : engine_->refine_on_face(qp, qs, ssn_overrides, refined),
         refined, inexact_bounds(), counters);
     const Index refine_facts = refined.counters.factorizations;
-    const Index refine_steps = refined.counters.eqp_refine_steps;
+    const Index refine_steps = refined.counters.diagnostics.eqp_refine_steps;
     // The same read, for the E4 group this call can also have spent
     // (solver_counters.h): read BEFORE the swap below overwrites
     // `refined.counters`, charged after it, exactly as the two above.
-    const Index refine_res_iters = refined.counters.eqp_refine_iters;
-    const Index refine_refusals = refined.counters.eqp_residual_refusals;
-    const Index refine_drift_refusals = refined.counters.eqp_row_drift_refusals;
-    const Index refine_gray = refined.counters.optimal_row_gray_exits;
-    const Index refine_scaled = refined.counters.sparse_scaled_retakes;
-    const Index refine_matched = refined.counters.sparse_matched_retakes;
-    const Index refine_retake_refused = refined.counters.sparse_retake_refusals;
-    const Index refine_polish = refined.counters.eqp_polish_steps;
-    const Index refine_cond = refined.counters.dense_platform_retakes;
-    const Index refine_flagged = refined.counters.dense_flagged_factorizations;
+    const Index refine_res_iters = refined.counters.diagnostics.eqp_refine_iters;
+    const Index refine_refusals = refined.counters.diagnostics.eqp_residual_refusals;
+    const Index refine_drift_refusals = refined.counters.diagnostics.eqp_row_drift_refusals;
+    const Index refine_gray = refined.counters.diagnostics.optimal_row_gray_exits;
+    const Index refine_scaled = refined.counters.diagnostics.sparse_scaled_retakes;
+    const Index refine_matched = refined.counters.diagnostics.sparse_matched_retakes;
+    const Index refine_retake_refused = refined.counters.diagnostics.sparse_retake_refusals;
+    const Index refine_polish = refined.counters.diagnostics.eqp_polish_steps;
+    const Index refine_cond = refined.counters.diagnostics.dense_platform_retakes;
+    const Index refine_flagged = refined.counters.diagnostics.dense_flagged_factorizations;
     const Index refine_dense = refined.counters.dense_factorizations;
-    const Index refine_refactors = refined.counters.dense_singular_refactors;
-    const Index refine_shifted_refusals = refined.counters.dense_shifted_solve_refusals;
+    const Index refine_refactors = refined.counters.diagnostics.dense_singular_refactors;
+    const Index refine_shifted_refusals = refined.counters.diagnostics.dense_shifted_solve_refusals;
     // The face's certificate reading (qp-cert-contract), carried across the swap below like
     // the E4 group: it travels with whichever answer this subproblem keeps.
     QpCounters refine_cert;
-    detail::fold_terminal_cert_counters(refine_cert, refined.counters);
+    detail::fold_terminal_certificate_counters(refine_cert, refined.counters);
     if (took) {
         for (Index j = 0; j < refined.lambda_i.size(); ++j) {
             if (refined.lambda_i(j) < 0.0) {
-                ++counters.ssn.ssn_refine_neg_duals;
+                ++counters.diagnostics.ssn.ssn_refine_neg_duals;
             }
         }
         refined.counters = qs.counters;
         qs = std::move(refined);
-        ++counters.ssn.ssn_refinements;
+        ++counters.diagnostics.ssn.ssn_refinements;
     } else {
-        ++counters.ssn.ssn_refine_refused;
+        ++counters.diagnostics.ssn.ssn_refine_refused;
     }
-    counters.ssn.ssn_refine_factorizations += refine_facts;
+    counters.diagnostics.ssn.ssn_refine_factorizations += refine_facts;
     qs.counters.factorizations += refine_facts;
-    qs.counters.eqp_refine_steps += refine_steps;
-    qs.counters.eqp_refine_iters += refine_res_iters;
-    qs.counters.eqp_residual_refusals += refine_refusals;
-    qs.counters.eqp_row_drift_refusals += refine_drift_refusals;
-    qs.counters.optimal_row_gray_exits += refine_gray;
-    qs.counters.sparse_scaled_retakes += refine_scaled;
-    qs.counters.sparse_matched_retakes += refine_matched;
-    qs.counters.sparse_retake_refusals += refine_retake_refused;
-    qs.counters.eqp_polish_steps += refine_polish;
-    qs.counters.dense_platform_retakes += refine_cond;
-    qs.counters.dense_flagged_factorizations += refine_flagged;
+    qs.counters.diagnostics.eqp_refine_steps += refine_steps;
+    qs.counters.diagnostics.eqp_refine_iters += refine_res_iters;
+    qs.counters.diagnostics.eqp_residual_refusals += refine_refusals;
+    qs.counters.diagnostics.eqp_row_drift_refusals += refine_drift_refusals;
+    qs.counters.diagnostics.optimal_row_gray_exits += refine_gray;
+    qs.counters.diagnostics.sparse_scaled_retakes += refine_scaled;
+    qs.counters.diagnostics.sparse_matched_retakes += refine_matched;
+    qs.counters.diagnostics.sparse_retake_refusals += refine_retake_refused;
+    qs.counters.diagnostics.eqp_polish_steps += refine_polish;
+    qs.counters.diagnostics.dense_platform_retakes += refine_cond;
+    qs.counters.diagnostics.dense_flagged_factorizations += refine_flagged;
     qs.counters.dense_factorizations += refine_dense;
-    qs.counters.dense_singular_refactors += refine_refactors;
-    qs.counters.dense_shifted_solve_refusals += refine_shifted_refusals;
-    detail::fold_terminal_cert_counters(qs.counters, refine_cert);
+    qs.counters.diagnostics.dense_singular_refactors += refine_refactors;
+    qs.counters.diagnostics.dense_shifted_solve_refusals += refine_shifted_refusals;
+    detail::fold_terminal_certificate_counters(qs.counters, refine_cert);
     ssn_budget_charge += refine_facts;
     return false;
 }
@@ -12524,7 +12681,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     if (finish_state_ != nullptr) {
         attach_best_iterate(*finish_state_, status, out);
     }
-    out.counters.eval_hess_calls += exit_probe_hess_calls_;
+    out.counters.diagnostics.eval_hess_calls += exit_probe_hess_calls_;
     exit_probe_hess_calls_ = 0;
     out.x = x;
     detail::engine_rows(out).lambda_e = lambda_e;
@@ -12605,7 +12762,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
     // caller's stash unchanged, because the space the solve ran in IS the
     // caller's.
     DeclaredDiagnosticsStash caller_scale_declared;
-    sweep_negative_face_prices(detail::engine_rows(out).lambda_i, out.counters.ssn);
+    sweep_negative_face_prices(detail::engine_rows(out).lambda_i, out.counters.diagnostics.ssn);
     out.f = sc.active ? f / sc.obj : f;
     // THE REPORT, and the two residuals it reconciles. `kkt` was measured in
     // the space the solve ran in, so on a scaled solve it is the SCALED
@@ -12845,7 +13002,7 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
         st.out.counters.factorizations >= *opts_.common.max_factorizations) {
         return false;
     }
-    ++st.out.counters.hessian_free_kkt_tests;
+    ++st.out.counters.diagnostics.hessian_free_kkt_tests;
     const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
     const Vec ones = column_units_ != nullptr ? Vec() : Vec::Ones(st.n);
     const Vec &d = column_units_ != nullptr ? *column_units_ : ones;
@@ -12855,8 +13012,8 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
     };
     auto cand = detail::hessian_free_multipliers(
         st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf,
-        d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_factorization,
-        measure, &factorizations);
+        d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_policy, measure,
+        &factorizations);
     st.out.counters.factorizations += factorizations;
     if (!cand) {
         return false;
@@ -12875,7 +13032,7 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
                                          .accepted) {
         return false;
     }
-    ++st.out.counters.hessian_free_certifications;
+    ++st.out.counters.diagnostics.hessian_free_certifications;
     lambda_e = std::move(cand->first);
     lambda_i = std::move(cand->second);
     kkt = std::move(k);

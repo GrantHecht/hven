@@ -63,7 +63,7 @@ namespace {
 template <class Run> QpSolution tally_reuses(Run &&run_solve) {
     const detail::AnalysisReuseTally reuses;
     QpSolution s = run_solve();
-    s.counters.symbolic_analysis_reuses = reuses.reuses();
+    s.counters.diagnostics.symbolic_analysis_reuses = reuses.reuses();
     return s;
 }
 
@@ -92,7 +92,8 @@ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
     return tally_reuses([&] { return run(qp, &seed, true, overrides, hot); });
 }
 
-std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
+std::uint64_t detail::options_fingerprint(const QpOptions &opts, const QpExperimental &experimental,
+                                          int threads) {
     // splitmix64's finalizer as the mixer: a FIELD-WISE fold, never a byte hash
     // over the struct, so padding bytes cannot make two equal values disagree.
     const auto mix = [](std::uint64_t x) {
@@ -152,6 +153,34 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     if (opts.strict_row_certificate) {
         fold(9);
     }
+    // EVERY resolved experimental member, in id order, as (id, type code, value bits): folding
+    // the id makes two different members set to the same value hash differently. Unconditional:
+    // the fingerprint is compared only between engines of one process, never across versions.
+    [[maybe_unused]] const auto bits = [](const auto &v) -> std::uint64_t {
+        using V = std::remove_cvref_t<decltype(v)>;
+        if constexpr (std::is_same_v<V, double>)
+            return std::bit_cast<std::uint64_t>(v);
+        else
+            return static_cast<std::uint64_t>(static_cast<std::int64_t>(v));
+    };
+    [[maybe_unused]] const auto type_code = [](const auto &v) -> std::uint64_t {
+        using V = std::remove_cvref_t<decltype(v)>;
+        if constexpr (std::is_same_v<V, bool>)
+            return 0;
+        else if constexpr (std::is_enum_v<V>)
+            return 3;
+        else if constexpr (std::is_same_v<V, double>)
+            return 2;
+        else
+            return 1;
+    };
+#define HVEN_DETAIL_FOLD_EXPERIMENTAL(i, m, def, ab, r, s, d)                                      \
+    fold(static_cast<std::uint64_t>(i));                                                           \
+    fold(type_code(experimental.m));                                                               \
+    fold(bits(experimental.m));
+    HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_FOLD_EXPERIMENTAL)
+#undef HVEN_DETAIL_FOLD_EXPERIMENTAL
+    (void)experimental;
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
     fold(static_cast<std::uint64_t>(static_cast<std::int64_t>(threads)));
@@ -268,25 +297,26 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // reports how many steps that took -- 0 on a flat face, where the proximal
     // answer is the only answer there is.
     const EqpResult eqp = [&] {
-        const detail::DenseTallyScope tally(
-            kkt, out.counters.dense_factorizations, out.counters.dense_flagged_factorizations,
-            out.counters.dense_singular_refactors, out.counters.dense_platform_retakes);
-        const detail::RetakeTallyScope retakes(kkt, out.counters.sparse_scaled_retakes,
-                                               out.counters.sparse_matched_retakes);
+        const detail::DenseTallyScope tally(kkt, out.counters.dense_factorizations,
+                                            out.counters.diagnostics.dense_flagged_factorizations,
+                                            out.counters.diagnostics.dense_singular_refactors,
+                                            out.counters.diagnostics.dense_platform_retakes);
+        const detail::RetakeTallyScope retakes(kkt, out.counters.diagnostics.sparse_scaled_retakes,
+                                               out.counters.diagnostics.sparse_matched_retakes);
         return solve_eqp(qp, ws, face.x, kkt, eff_opts);
     }();
-    out.counters.eqp_refine_steps += eqp.refine_steps; // identically 0; see eqp_solve.h
-    out.counters.eqp_refine_iters += eqp.residual_refine_iters;
-    out.counters.eqp_polish_steps += eqp.polish_steps;
+    out.counters.diagnostics.eqp_refine_steps += eqp.refine_steps; // identically 0; see eqp_solve.h
+    out.counters.diagnostics.eqp_refine_iters += eqp.residual_refine_iters;
+    out.counters.diagnostics.eqp_polish_steps += eqp.polish_steps;
     if (eqp.residual_refused) {
         // THE EQP-SITE RESIDUAL CHECK (E4-4): the face's own solve does not solve
         // its own system, so there is no refined point to offer the caller.
-        ++out.counters.eqp_residual_refusals;
+        ++out.counters.diagnostics.eqp_residual_refusals;
         if (eqp.retake_refused) {
-            ++out.counters.sparse_retake_refusals;
+            ++out.counters.diagnostics.sparse_retake_refusals;
         }
         if (eqp.shifted_refused) {
-            ++out.counters.dense_shifted_solve_refusals;
+            ++out.counters.diagnostics.dense_shifted_solve_refusals;
         }
         return QpStatus::kNumericalError;
     }
@@ -360,10 +390,10 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     QpStatus outcome = QpStatus::kOptimal;
     if (!out.certificate.holds) {
         if (!detail::certificate_reason_is_inexact(out.certificate.reason)) {
-            ++out.counters.terminal_cert_refusals;
+            ++out.counters.diagnostics.terminal_certificate.refusals;
             return QpStatus::kNumericalError;
         }
-        ++out.counters.terminal_cert_inexact;
+        ++out.counters.diagnostics.terminal_certificate.inexact;
         outcome = QpStatus::kInexact;
     }
     // Ruling 4: the exported multipliers are the ones the certificate read. Ruling 5: a column the
@@ -375,7 +405,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         // The local face's states (TR pins fixed) decide which columns are free; the caller's
         // view is updated only where the helper reported a column at its bound.
         std::vector<BoundState> local = ws.bound_state();
-        out.counters.terminal_cert_bound_exports +=
+        out.counters.diagnostics.terminal_certificate.bound_exports +=
             detail::certified_bound_export(qp, eqp.x, z, local);
         for (Index i = 0; i < n; ++i) {
             const auto si = static_cast<std::size_t>(i);
@@ -650,7 +680,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const bool tr_enabled = std::isfinite(eff_opts.trust_region_radius) && !crossed_bounds;
     // THE TERMINAL CERTIFICATE READING (terminal_certificate.h): taken at the kOptimal site below
     // and exported on QpSolution::certificate. A reading: nothing in this function reads it back.
-    detail::TerminalCertificate terminal_cert;
+    detail::TerminalCertificate terminal_certificate;
     if (tr_enabled) {
         // TODO(perf): this deep-copies H/Ae/Ai/g/be/bi every solve purely
         // to get a place to put lo_eff/up_eff, none of which ever differ
@@ -818,7 +848,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // The direct "did the gate pass" signal -- see
         // QpCounters::k0_reused's own note for why a caller must read THIS
         // rather than infer reuse from `factorizations == 0`.
-        counters.k0_reused = reuse_eligible;
+        counters.diagnostics.k0_reused = reuse_eligible;
         if (!reuse_eligible) {
             // DETACH rather than wipe in place: `border_` may be the
             // SAME shared object another engine still holds, and the next
@@ -1002,7 +1032,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             pt_clear(seen);
             seen.pt_events = events;
             seen.pt_repair_rereleases = rereleases;
-            ++counters.point_memory_holds;
+            ++counters.diagnostics.point_memory_holds;
         }
     };
     // Rule 2's state: the working-set history (walk_engine.h's CycleHistory), and the best iterate
@@ -1229,7 +1259,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         if (eff_opts.independent_working_set &&
             seen.pt_events >
                 HVEN_QPD_ZERO_MOTION_CAP_SIZE(2 * (n + mi + seen.pt_repair_rereleases))) {
-            ++counters.zero_motion_cap_hits;
+            ++counters.diagnostics.zero_motion_cap_hits;
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING
             walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
@@ -1255,9 +1285,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict, eff_opts);
         eqp_ws = ws;
         if (verdict == detail::InertiaVerdict::kSuspect) {
-            ++counters.inertia_suspect_verdicts;
+            ++counters.diagnostics.inertia_suspect_verdicts;
         } else if (verdict == detail::InertiaVerdict::kWrong) {
-            ++counters.inertia_wrong_verdicts;
+            ++counters.diagnostics.inertia_wrong_verdicts;
         }
 #ifdef HVEN_TESTING
         // Snapshotted IMMEDIATELY: section 4b's zero-multiplier probe re-enters
@@ -1279,7 +1309,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             footprint_rung_from = 0.0;
             if (verdict == detail::InertiaVerdict::kSuspect) {
                 eff_opts.dual_regularization = restored;
-                ++counters.ascent_footprint_rung_reverts;
+                ++counters.diagnostics.ascent_footprint_rung_reverts;
                 discard_factor_state();
                 resolve_pass_again();
 #ifdef HVEN_TESTING
@@ -1325,10 +1355,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         const bool drift_only = eqp_drifted && !eqp.residual_refused && !eqp_not_finite;
         if (eqp.residual_refused || eqp_not_finite || eqp_drifted) {
             if (drift_only) {
-                ++counters.eqp_row_drift_refusals;
+                ++counters.diagnostics.eqp_row_drift_refusals;
             }
-            if (counters.suspect_escalations < detail::kMaxSuspectEscalations) {
-                ++counters.suspect_escalations;
+            if (counters.diagnostics.suspect_escalations < detail::kMaxSuspectEscalations) {
+                ++counters.diagnostics.suspect_escalations;
 #ifdef HVEN_TESTING
                 walk_obs.record().action = detail::testing::QpWalkAction::kSuspectEscalation;
 #endif
@@ -1376,7 +1406,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // exit, at the same finite iterate.
             if (eqp_not_finite || eqp.shifted_refused) {
                 if (eqp.shifted_refused) {
-                    ++counters.dense_shifted_terminations;
+                    ++counters.diagnostics.dense_shifted_terminations;
                 }
                 status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING
@@ -1403,22 +1433,22 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 me + static_cast<Index>(ws.active_ineq().size()) + (n - ws.num_free());
             const bool over = ws_count > n;
             if (over) {
-                ++counters.ws_count_violations;
+                ++counters.diagnostics.ws_count_violations;
             }
             // The add site exchanges rather than admits a dependent blocker,
             // so an over-count comes only from untested growth, which the
             // detector is asked to find.
-            const bool untested =
-                entry_check_pending || recheck_pending || counters.shift_adds != shift_adds_checked;
+            const bool untested = entry_check_pending || recheck_pending ||
+                                  counters.diagnostics.shift_adds != shift_adds_checked;
             if (untested || over) {
-                shift_adds_checked = counters.shift_adds;
+                shift_adds_checked = counters.diagnostics.shift_adds;
                 recheck_pending = false;
                 const detail::DepFactorView view = dep_factor_view(ws, kkt, face, *border_);
                 const detail::EntryDetection det =
                     detail::detect_dependency(qp, ws, view, eff_opts);
-                counters.dep_test_solves += det.solves;
-                counters.dep_uncertified_trims += det.uncertified_dropped ? 1 : 0;
-                counters.dep_uncertified_fallbacks += det.uncertified_fallback ? 1 : 0;
+                counters.diagnostics.dep_test_solves += det.solves;
+                counters.diagnostics.dep_uncertified_trims += det.uncertified_dropped ? 1 : 0;
+                counters.diagnostics.dep_uncertified_fallbacks += det.uncertified_fallback ? 1 : 0;
                 // A screen-positive set the detector did not resolve is never
                 // "independent": counted, and trimmed by count (R6).
                 // A miss here (the detector stalls on an over-counted set) is a
@@ -1430,7 +1460,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // observation.
                 detail::EntryDetection trim;
                 if (over && !det.found) {
-                    ++counters.dep_untested_growth;
+                    ++counters.diagnostics.dep_untested_growth;
                     trim.found = true;
                     for (Index r = 0; r < me; ++r) {
                         trim.support.push_back({detail::WsMember::Kind::kEq, r});
@@ -1449,8 +1479,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     remove_entry_dependency(ws, shift, det.found ? det : trim,
                                             entry_check_pending ? nullptr : &probe,
                                             seen.shift_refused, &removed)) {
-                    ++(entry_check_pending ? counters.entry_dependency_removals
-                                           : counters.dep_recheck_removals);
+                    ++(entry_check_pending ? counters.diagnostics.entry_dependency_removals
+                                           : counters.diagnostics.dep_recheck_removals);
                     const bool removed_row = removed.kind == detail::WsMember::Kind::kRow;
                     pt_release(seen, removed_row, removed.idx);
                     if (!entry_check_pending && deferred_member.kind == removed.kind &&
@@ -1465,7 +1495,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 deferred_member = detail::WsMember{};
                 if (det.found && entry_check_pending) {
-                    ++counters.mandatory_dependent_entries;
+                    ++counters.diagnostics.mandatory_dependent_entries;
                 }
                 entry_check_pending = false;
             }
@@ -1522,7 +1552,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // `independent-working-set-off` label is the declared CONTROL arm of every E2
             // re-take, and a fix that moves the control is a fix that cannot be read.
             if (view_before_repair && !dep_factor_view(ws, kkt, face, *border_).usable()) {
-                ++counters.dep_repair_restarts;
+                ++counters.diagnostics.dep_repair_restarts;
 #ifdef HVEN_TESTING
                 walk_obs.record().action = detail::testing::QpWalkAction::kStartRepairRefused;
 #endif
@@ -1554,7 +1584,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             if (!eq_structural) {
                 eq_rows_met = true;
             } else if (eq_rows_met) {
-                ++counters.eq_drift_violations;
+                ++counters.diagnostics.eq_drift_violations;
             }
         }
         // THE CYCLE-PROOF MEMORY's working-set history (rule 2, walk_engine.h section 4), read at
@@ -1605,7 +1635,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             const bool cycle_event =
                 cycle_history.on_pass(sig1, sig2, ws.active_ineq(), x, f, phi, seen.pt_moves);
             if (cycle_event) {
-                ++counters.cycle_events;
+                ++counters.diagnostics.cycle_events;
                 ++cycle_events_seen;
                 ++cycle_events_since_best;
                 if (cycle_events_since_best >= detail::kCycleEventBudget) {
@@ -1628,11 +1658,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             detail::perturb_restore(seen.perturb, ws, x);
                             exit_pins_reseated = true;
                             if (shifted) {
-                                ++counters.perturb_resets;
+                                ++counters.diagnostics.perturb_resets;
                             }
                         }
                     }
-                    ++counters.cycle_stops;
+                    ++counters.diagnostics.cycle_stops;
 #ifdef HVEN_TESTING
                     walk_obs.record().action = detail::testing::QpWalkAction::kCycleStop;
 #endif
@@ -1787,7 +1817,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             verdict == detail::InertiaVerdict::kWrong;
         if (zero_motion && standstill_face) {
             eliminated_only = true;
-            ++counters.standstill_retreats;
+            ++counters.diagnostics.standstill_retreats;
             recheck_pending = true;
 #ifdef HVEN_TESTING
             walk_obs.record().action = detail::testing::QpWalkAction::kEliminatedRetreat;
@@ -1833,7 +1863,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 pt_release(seen, last_drop.is_ineq, last_drop.idx);
             }
             if (stagnation_only && dropped_one) {
-                ++counters.stagnation_drops;
+                ++counters.diagnostics.stagnation_drops;
                 --stagnation_drops_left;
             }
             if (stagnation_only && !dropped_one) {
@@ -1865,7 +1895,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     if (drop_worst(qp, shift, lambda_i, z, ws, last_drop, counters, &seen,
                                    &exempt_worst)) {
                         pt_release(seen, last_drop.is_ineq, last_drop.idx);
-                        ++counters.stagnation_drops;
+                        ++counters.diagnostics.stagnation_drops;
                         --stagnation_drops_left;
                         continue;
                     }
@@ -1876,7 +1906,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #endif
                         continue;
                     }
-                    ++counters.stagnation_stops;
+                    ++counters.diagnostics.stagnation_stops;
 #ifdef HVEN_TESTING
                     walk_obs.record().action = detail::testing::QpWalkAction::kStagnationStop;
 #endif
@@ -1901,7 +1931,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         !(passes_to_floor <= static_cast<double>(eff_max_iter - iter));
                 }
                 if (stagnation_stop) {
-                    ++counters.stagnation_stops;
+                    ++counters.diagnostics.stagnation_stops;
 #ifdef HVEN_TESTING
                     walk_obs.record().action = detail::testing::QpWalkAction::kStagnationStop;
 #endif
@@ -1928,8 +1958,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // data and exact pins come back and the walk resumes, activation off.
                 if (seen.perturb.active > 0) {
                     detail::perturb_restore(seen.perturb, ws, x);
-                    ++counters.perturb_resets;
-                    ++counters.perturb_resumes;
+                    ++counters.diagnostics.perturb_resets;
+                    ++counters.diagnostics.perturb_resumes;
                     refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
                                    eff_opts);
                     cycle_restart();
@@ -2011,10 +2041,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     if (verify_terminal_farkas(qp, ws, x, ai_row_norm1, ae_row_norm1,
                                                dep_factor_view(ws, kkt, face, *border_), counters,
                                                eff_opts)) {
-                        ++counters.terminal_farkas_certificates;
+                        ++counters.diagnostics.terminal_farkas_certificates;
                         status = QpStatus::kInfeasible;
                     } else {
-                        ++counters.certificate_row_refusals;
+                        ++counters.diagnostics.certificate_row_refusals;
                         status = QpStatus::kNumericalError;
                     }
                 } else if (is_runaway(qp, x, ws, eff_opts)) {
@@ -2083,11 +2113,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // The would-be-kOptimal branch below classifies the point.
                     } else if (saddle_d.size() == 0) {
                         if (eff_opts.independent_working_set) {
-                            ++counters.saddle_exit_misses;
+                            ++counters.diagnostics.saddle_exit_misses;
                         }
                         status = QpStatus::kNumericalError;
                     } else {
-                        ++counters.saddle_exits;
+                        ++counters.diagnostics.saddle_exits;
 #ifdef HVEN_TESTING
                         {
                             detail::testing::QpWalkMinorRecord &r = walk_obs.record();
@@ -2124,7 +2154,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // the exit's own factor (pass_view).
                             ride_blocked = true;
                             saddle_blocked = true;
-                            ++counters.dep_ride_blockers;
+                            ++counters.diagnostics.dep_ride_blockers;
 #ifdef HVEN_TESTING
                             walk_obs.record().ride_outcome =
                                 detail::testing::QpWalkRideOutcome::kDependentBlocker;
@@ -2162,7 +2192,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         (void)detail::free_block_stationarity(qp, x, ws, lambda_e, lambda_i,
                                                               ex_scale);
                         if (exempt_worst > eff_opts.optimality_tol * ex_scale) {
-                            ++counters.zero_motion_exhausted;
+                            ++counters.diagnostics.zero_motion_exhausted;
                             status = QpStatus::kNumericalError;
                             break;
                         }
@@ -2227,7 +2257,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // free_block_is_stationary for why the two are not
                     // interchangeable when the residual is NaN.
                     if (!detail::free_block_is_stationary(free_stat, stat_scale, eff_opts)) {
-                        if (counters.suspect_escalations < detail::kMaxSuspectEscalations) {
+                        if (counters.diagnostics.suspect_escalations <
+                            detail::kMaxSuspectEscalations) {
                             // Half (i): change the system rather than
                             // re-solve it. Discarding the border state is
                             // what makes the new primal_delta reach K0 --
@@ -2238,7 +2269,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // (counts that do not sum to n, a border stack
                             // past needs_refactorization); without it the
                             // escalated delta would never reach K0 there.
-                            ++counters.suspect_escalations;
+                            ++counters.diagnostics.suspect_escalations;
 #ifdef HVEN_TESTING
                             walk_obs.record().action =
                                 detail::testing::QpWalkAction::kSuspectEscalation;
@@ -2313,7 +2344,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             if (std::isfinite(row_accuracy_cap) &&
                                 detail::row_accuracy_reading(qp, ws, x, row_accuracy_eq_rows)
                                     .exceeds(row_accuracy_cap)) {
-                                ++counters.row_accuracy_polish_opens;
+                                ++counters.diagnostics.row_accuracy_polish_opens;
                                 row_triggered = true;
                                 polish_open = true;
                             }
@@ -2353,9 +2384,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // worst of rows and bounds together): neither says anything about
                             // the QP. Certify the incumbent or nothing.
                             if (gate.kind == detail::CertificateRefusal::kBound) {
-                                ++counters.terminal_polish_bound_reverts;
+                                ++counters.diagnostics.terminal_polish_bound_reverts;
                             } else {
-                                ++counters.terminal_polish_sign_reverts;
+                                ++counters.diagnostics.terminal_polish_sign_reverts;
                             }
                             x = x_inc;
                             lambda_e = lambda_e_inc;
@@ -2364,10 +2395,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             gate = gate_certificate();
                         }
                         if (gate.kind == detail::CertificateRefusal::kBound) {
-                            ++counters.certificate_bound_refusals;
+                            ++counters.diagnostics.certificate_bound_refusals;
                             status = QpStatus::kNumericalError;
                         } else if (gate.kind == detail::CertificateRefusal::kSign) {
-                            ++counters.certificate_sign_refusals;
+                            ++counters.diagnostics.certificate_sign_refusals;
                             status = QpStatus::kNumericalError;
                         } else if (gate.kind == detail::CertificateRefusal::kRowGrayDefer) {
                             // Past 1x, the walk goes back for an ordinary step, a bounded
@@ -2381,7 +2412,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             continue;
                         } else {
                             if (gate.row_gray) {
-                                ++counters.optimal_row_gray_exits;
+                                ++counters.diagnostics.optimal_row_gray_exits;
                             }
                             // THE STRICT ROW CERTIFICATE (walk_engine.h, Degeneracy): the gray
                             // returns are spent and a row is still past 1x of its tolerance -- no
@@ -2400,14 +2431,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // below runs: no reading, no allocation, no witness counter.
                             // witness_reads is counted here, apart from the tiers it audits.
                             if (eff_opts.stationarity_witness_reading) {
-                                ++counters.witness.witness_reads;
+                                ++counters.diagnostics.witness.witness_reads;
 #ifdef HVEN_TESTING
                                 detail::testing::qp_certificate_note_witness_read();
 #endif
                                 const detail::StationarityWitnessReading reading =
                                     detail::stationarity_witness_reading(qp, ws, x, lambda_e,
                                                                          lambda_i, z, eff_opts);
-                                detail::fold_witness_reading(counters.witness, reading);
+                                detail::fold_witness_reading(counters.diagnostics.witness, reading);
                             }
                             // THE TERMINAL CERTIFICATE, ENFORCED (stage B; terminal_certificate.h,
                             // enforce_terminal_certificate): the gate above held, and that alone no
@@ -2426,28 +2457,30 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                     gray_returns_left > 0 && gray_return_progress &&
                                         iter + 1 < eff_max_iter,
                                     iter + 1 < eff_max_iter, cert_budget, counters);
-                            terminal_cert = cert_out.cert;
+                            terminal_certificate = cert_out.cert;
                             if (strict_gray) {
                                 // The strict reading's failure is recorded on the reading; a
                                 // reading that held now names row_gray, one that failed keeps
                                 // its own first reason (and decides the action below).
-                                terminal_cert.failed |= 1u << static_cast<unsigned>(
-                                                            detail::QpCertificateRefusal::kRowGray);
-                                if (terminal_cert.holds) {
-                                    terminal_cert.holds = false;
-                                    terminal_cert.reason = detail::QpCertificateRefusal::kRowGray;
+                                terminal_certificate.failed |=
+                                    1u << static_cast<unsigned>(
+                                        detail::QpCertificateRefusal::kRowGray);
+                                if (terminal_certificate.holds) {
+                                    terminal_certificate.holds = false;
+                                    terminal_certificate.reason =
+                                        detail::QpCertificateRefusal::kRowGray;
                                 }
                             }
-                            detail::count_terminal_certificate(counters, terminal_cert);
+                            detail::count_terminal_certificate(counters, terminal_certificate);
                             if (strict_gray &&
                                 cert_out.action == detail::TerminalCertAction::kCertified) {
-                                ++counters.terminal_cert_inexact;
+                                ++counters.diagnostics.terminal_certificate.inexact;
                                 status = QpStatus::kInexact;
                                 break;
                             }
                             if (cert_out.action == detail::TerminalCertAction::kReturnGray) {
                                 // As the row contract's own gray return (shared budget).
-                                ++counters.terminal_cert_gray_returns;
+                                ++counters.diagnostics.terminal_certificate.gray_returns;
                                 --gray_returns_left;
                                 gray_return_pending = true;
                                 gray_return_progress = false;
@@ -2459,8 +2492,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             if (cert_out.action == detail::TerminalCertAction::kRelease) {
                                 // The member the failing condition names leaves the working set,
                                 // as a drop: the walk resumes from this point without it.
-                                ++counters.terminal_cert_releases;
-                                ++counters.ws_drops;
+                                ++counters.diagnostics.terminal_certificate.releases;
+                                ++counters.diagnostics.ws_drops;
                                 const Index k = cert_out.release_idx;
                                 last_drop = DropRecord{};
                                 if (cert_out.cert.reason == detail::QpCertificateRefusal::kSign) {
@@ -2473,7 +2506,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                     ws.drop_ineq(k);
                                     lambda_i(k) = 0.0;
                                 } else {
-                                    ++counters.ws_drops_bound;
+                                    ++counters.diagnostics.ws_drops_bound;
                                     last_drop.from = ws.bound_state()[static_cast<std::size_t>(k)];
                                     ws.bound_state()[static_cast<std::size_t>(k)] =
                                         BoundState::kFree;
@@ -2489,7 +2522,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             if (cert_out.action == detail::TerminalCertAction::kInexact) {
                                 // The walk's own answer, uncertified (qp-cert-contract): kept with
                                 // its multipliers, the reason on QpSolution::certificate.
-                                ++counters.terminal_cert_inexact;
+                                ++counters.diagnostics.terminal_certificate.inexact;
                                 status = QpStatus::kInexact;
                                 break;
                             }
@@ -2498,16 +2531,16 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                 // a structural row (elastic) and a bound; the cap takes the plain
                                 // kNumericalError path (the retry ladder). Every other reason
                                 // exits kInexact above.
-                                ++counters.terminal_cert_refusals;
-                                switch (terminal_cert.reason) {
+                                ++counters.diagnostics.terminal_certificate.refusals;
+                                switch (terminal_certificate.reason) {
                                 case detail::QpCertificateRefusal::kRowStructural:
-                                    ++counters.certificate_row_refusals;
+                                    ++counters.diagnostics.certificate_row_refusals;
                                     break;
                                 case detail::QpCertificateRefusal::kBound:
-                                    ++counters.certificate_bound_refusals;
+                                    ++counters.diagnostics.certificate_bound_refusals;
                                     break;
                                 case detail::QpCertificateRefusal::kSign:
-                                    ++counters.certificate_sign_refusals;
+                                    ++counters.diagnostics.certificate_sign_refusals;
                                     break;
                                 default:
                                     break;
@@ -2520,7 +2553,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // Exit seam (certificate_seam.h): stamps the witness counters when
                             // armed, counts every certified-exit verdict, and an armed fixture
                             // forces a refusal. The forced refusal writes no counter.
-                            detail::testing::qp_certificate_stamp_witness(counters.witness);
+                            detail::testing::qp_certificate_stamp_witness(
+                                counters.diagnostics.witness);
                             if (!detail::testing::qp_certificate_gate_verdict(true)) {
                                 status = QpStatus::kNumericalError;
                             }
@@ -2744,7 +2778,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 if (outcome == RideOutcome::kDependentBlocker) {
                     ride_blocked = true;
-                    ++counters.dep_ride_blockers;
+                    ++counters.diagnostics.dep_ride_blockers;
                 } else if (outcome == RideOutcome::kVetoed && eff_opts.independent_working_set) {
                     // THE DECLINED RIDE, refusals (i) and (ii): the ordinary
                     // step is taken only for a null-space veto whose p leaves
@@ -2753,7 +2787,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     const double leaves_tol =
                         detail::kEngineDenomTol * dropped_gradient_norm(qp, dropped) * p.norm();
                     if (sign_veto) {
-                        ++counters.ride_sign_vetoes;
+                        ++counters.diagnostics.ride_sign_vetoes;
                     }
                     if (sign_veto || dropped_directional(qp, dropped, p) >= -leaves_tol) {
                         if (dropped.is_ineq) {
@@ -2764,10 +2798,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             x(dropped.idx) = dropped.from == BoundState::kAtUpper
                                                  ? qp.upper(dropped.idx)
                                                  : qp.lower(dropped.idx);
-                            ++counters.ws_adds_bound;
+                            ++counters.diagnostics.ws_adds_bound;
                             mark_bound_seen(seen, counters, dropped.idx);
                         }
-                        ++counters.ws_adds;
+                        ++counters.diagnostics.ws_adds;
                         (void)pt_admit(seen, counters, dropped.is_ineq, dropped.idx);
                         if (sign_veto && ride_drop_is_noise(qp, dropped, p, x)) {
                             // THE FLAT FACE (4c): the drop's own multiplier is
@@ -2775,7 +2809,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // predict, so it does not count as exhausted here.
                             pt_mark(seen, dropped.is_ineq, dropped.idx, kPtNoise);
                         }
-                        ++counters.ride_declines_fallthrough_blocked;
+                        ++counters.diagnostics.ride_declines_fallthrough_blocked;
 #ifdef HVEN_TESTING
                         {
                             detail::testing::QpWalkMinorRecord &r = walk_obs.record();
@@ -2857,7 +2891,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                  .ai_row_norm1 = ai_row_norm1,
                                  .ae_row_norm1 = ae_row_norm1,
                                  .feasibility_tol = eff_opts.feasibility_tol})) {
-                            ++counters.ascent_footprint_rides;
+                            ++counters.diagnostics.ascent_footprint_rides;
                             footprint_ride_dir = std::move(d);
                             guard = true;
 #ifdef HVEN_TESTING
@@ -2870,8 +2904,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             walk_obs.record().ascent_footprint =
                                 detail::testing::QpWalkFootprint::kDegenerate;
 #endif
-                        } else if (counters.ascent_footprint_rungs < detail::kMaxFootprintRungs) {
-                            ++counters.ascent_footprint_rungs;
+                        } else if (counters.diagnostics.ascent_footprint_rungs <
+                                   detail::kMaxFootprintRungs) {
+                            ++counters.diagnostics.ascent_footprint_rungs;
                             footprint_rung_from = eff_opts.dual_regularization;
                             eff_opts.dual_regularization *= detail::kDualRegDecreaseFactor;
                             discard_factor_state();
@@ -2888,7 +2923,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #endif
                             continue;
                         } else {
-                            ++counters.ascent_footprint_declines;
+                            ++counters.diagnostics.ascent_footprint_declines;
 #ifdef HVEN_TESTING
                             walk_obs.record().ascent_footprint =
                                 detail::testing::QpWalkFootprint::kDeclined;
@@ -2918,7 +2953,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                                 probe, seen, step_tol);
                                 }
                                 if (d.size() > 0) {
-                                    ++counters.ascent_saddle_rides;
+                                    ++counters.diagnostics.ascent_saddle_rides;
                                     ascent_saddle_dir = std::move(d);
                                     guard = true;
                                 } else {
@@ -2945,7 +2980,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #endif
                     } else {
                         // kOk, the merit rising along p: nothing to take (section 4c).
-                        ++counters.ascent_footprint_declines;
+                        ++counters.diagnostics.ascent_footprint_declines;
 #ifdef HVEN_TESTING
                         walk_obs.record().ascent_footprint =
                             detail::testing::QpWalkFootprint::kDeclined;
@@ -2954,7 +2989,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
             }
             if (guard) {
-                ++counters.ascent_rides;
+                ++counters.diagnostics.ascent_rides;
 #ifdef HVEN_TESTING
                 walk_obs.record().ascent_ride = true;
 #endif
@@ -3003,7 +3038,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             }
         }
         if (ascent_refused) {
-            ++counters.ascent_refusals;
+            ++counters.diagnostics.ascent_refusals;
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING
             walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
@@ -3103,7 +3138,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             if (tied.size() > 1) {
                 const Index fresh = detail::perturb_activate(seen.perturb, tied);
                 if (fresh > 0) {
-                    counters.perturb_activations += fresh;
+                    counters.diagnostics.perturb_activations += fresh;
                     // A NEW DATA EPOCH: the activation moved rows or bounds of the walk's QP, so
                     // no level recorded on the previous data is comparable with one read from
                     // here on (section 4 (2)). The current working set's run starts afresh too.
@@ -3177,7 +3212,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 Index implied_passovers; // that the exchange puts back
             };
             std::optional<RefusedBlocker> first_refused;
-            const Index dep_passovers_in = counters.dep_passovers;
+            const Index dep_passovers_in = counters.diagnostics.dep_passovers;
             while (kind != BlockKind::kNone) {
                 const bool is_ineq = kind == BlockKind::kIneq;
                 const bool moves = alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol;
@@ -3217,7 +3252,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         detail::structural_dependency(qp, ws, is_ineq, block_idx);
                     if (sd.found) {
                         t = sd.test;
-                        ++counters.dep_structural_exact;
+                        ++counters.diagnostics.dep_structural_exact;
                     }
                 }
                 if (t.verdict != detail::DepVerdict::kDependent && known_dependent) {
@@ -3226,15 +3261,15 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // the pass-over (N2), or at the end (N3) the refused-
                     // blocker exchange below.
                     refused = true;
-                    ++counters.dep_known_dependent_refusals;
+                    ++counters.diagnostics.dep_known_dependent_refusals;
                     xpick = ExchangePick{};
                     if (passed.empty() && !ride_blocked) {
                         first_refused = RefusedBlocker{kind,
                                                        block_idx,
                                                        block_state,
                                                        alpha,
-                                                       counters.dep_passovers,
-                                                       counters.dep_implied_passovers};
+                                                       counters.diagnostics.dep_passovers,
+                                                       counters.diagnostics.dep_implied_passovers};
                     }
                 } else if (t.verdict == detail::DepVerdict::kUndecidable) {
                     // Screen-negative and unresolved -- a refinement that
@@ -3247,7 +3282,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // on its own factor, as for a shift add. Found dependent
                     // there, it is removed under dep_recheck_removals and
                     // marked known-dependent at that point (D3(b)).
-                    ++counters.dep_deferred_adds;
+                    ++counters.diagnostics.dep_deferred_adds;
                     recheck_pending = true;
                     deferred_member = detail::WsMember{is_ineq ? detail::WsMember::Kind::kRow
                                                                : detail::WsMember::Kind::kPin,
@@ -3279,8 +3314,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                  block_state,
                                                  alpha,
                                                  std::move(xpick),
-                                                 counters.dep_passovers,
-                                                 counters.dep_implied_passovers};
+                                                 counters.diagnostics.dep_passovers,
+                                                 counters.diagnostics.dep_implied_passovers};
                         }
                         xpick = ExchangePick{};
                     } else if (xpick.found) {
@@ -3305,7 +3340,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         const bool verified =
                             verify_farkas(qp, ws, pass_view, t, xpick, is_ineq, block_idx, o.scale,
                                           eff_opts, cert, cert_solves);
-                        counters.dep_test_solves += cert_solves;
+                        counters.diagnostics.dep_test_solves += cert_solves;
                         if (verified) {
                             add_exit = cert.residual <= cert.exact_tol ? AddExit::kInfeasible
                                                                        : AddExit::kToleranced;
@@ -3332,7 +3367,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                     !farkas_certifies(qp, x, ai_row_norm1, ae_row_norm1, eff_opts,
                                                       ye_t, yi_t)) {
                                     add_exit = AddExit::kToleranced;
-                                    ++counters.farkas_rounding_refusals;
+                                    ++counters.diagnostics.farkas_rounding_refusals;
                                 }
                             }
                             farkas = std::move(cert);
@@ -3394,8 +3429,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         alpha = set_aside->alpha;
                         xpick = std::move(set_aside->pick);
                         // The pass-overs taken since the set-aside are undone with it.
-                        counters.dep_passovers = set_aside->passovers;
-                        counters.dep_implied_passovers = set_aside->implied_passovers;
+                        counters.diagnostics.dep_passovers = set_aside->passovers;
+                        counters.diagnostics.dep_implied_passovers = set_aside->implied_passovers;
                         break; // the exchange
                     }
                     if (!refused && !moves_lock && pass_view.schur == nullptr) {
@@ -3412,9 +3447,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     break;
                 }
                 if (implied) {
-                    ++counters.dep_implied_passovers;
+                    ++counters.diagnostics.dep_implied_passovers;
                 } else {
-                    ++counters.dep_passovers;
+                    ++counters.diagnostics.dep_passovers;
                 }
                 kind = k2;
                 block_idx = i2;
@@ -3432,10 +3467,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                      .ai_row_norm1 = ai_row_norm1,
                      .ae_row_norm1 = ae_row_norm1,
                      .feasibility_tol = eff_opts.feasibility_tol})) {
-                --counters.ascent_footprint_rides;
-                --counters.ascent_rides;
-                ++counters.ascent_footprint_ride_refusals;
-                counters.dep_passovers = dep_passovers_in;
+                --counters.diagnostics.ascent_footprint_rides;
+                --counters.diagnostics.ascent_rides;
+                ++counters.diagnostics.ascent_footprint_ride_refusals;
+                counters.diagnostics.dep_passovers = dep_passovers_in;
                 footprint_ride_refused = true;
                 if (!last_drop.active) {
                     last_drop = dropped;
@@ -3461,7 +3496,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // on the bound-eliminated path the engine already has, before
                 // the rule may end the solve.
                 eliminated_only = true;
-                ++counters.dep_border_retreats;
+                ++counters.diagnostics.dep_border_retreats;
                 farkas = QpFarkasCertificate{}; // a toleranced one is re-derived there
                 if (ride_blocked && !saddle_blocked) {
                     last_drop = dropped; // the ride is re-taken on the redone pass
@@ -3483,7 +3518,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     qp, ws, shift, eff_opts, threads_, detail::kRankBlockCap, dense_policy_);
                 counters.dense_factorizations += rr.dense_factorizations;
                 if (rr.outcome == detail::RankRepair::Outcome::kRelease) {
-                    ++counters.rank_repairs;
+                    ++counters.diagnostics.rank_repairs;
                     for (const detail::WsMember &m : rr.release) {
                         const bool row = m.kind == detail::WsMember::Kind::kRow;
                         if (row) {
@@ -3492,11 +3527,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         } else {
                             ws.bound_state()[static_cast<std::size_t>(m.idx)] = BoundState::kFree;
                             z(m.idx) = 0.0;
-                            ++counters.ws_drops_bound;
+                            ++counters.diagnostics.ws_drops_bound;
                         }
                         // A release is a drop for the net identity (QpCounters).
-                        ++counters.ws_drops;
-                        ++counters.rank_repair_releases;
+                        ++counters.diagnostics.ws_drops;
+                        ++counters.diagnostics.rank_repair_releases;
                         if ((pt_flags(seen, row, m.idx) & kPtReleased) != 0) {
                             ++seen.pt_repair_rereleases; // THE ZERO-MOTION CAP's repair term
                         }
@@ -3516,7 +3551,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
 #endif
                     continue;
                 }
-                ++counters.rank_repair_misses;
+                ++counters.diagnostics.rank_repair_misses;
             }
             if (add_exit == AddExit::kTerminate && first_refused.has_value() &&
                 pass_view.eliminated != nullptr) {
@@ -3535,7 +3570,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 const detail::DepTest ct =
                     detail::certificate_coefficients(qp, ws, pass_view, a_r, eff_opts);
-                counters.dep_test_solves += ct.solves;
+                counters.diagnostics.dep_test_solves += ct.solves;
                 ExchangePick fx;
                 // A coefficient fit is offered only when decided (a NaN rho fails the comparison).
                 if (ct.rho < detail::kDepUndecidable) {
@@ -3556,19 +3591,19 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // The pass-overs taken since the refusal are undone with it, as SetAside; the
                     // step is the refused blocker's own, at zero motion (D3(b)).
                     assert(first_refused->alpha * sdir.lpNorm<Eigen::Infinity>() <= step_tol);
-                    counters.dep_passovers = first_refused->passovers;
-                    counters.dep_implied_passovers = first_refused->implied_passovers;
+                    counters.diagnostics.dep_passovers = first_refused->passovers;
+                    counters.diagnostics.dep_implied_passovers = first_refused->implied_passovers;
                     xpick = std::move(fx);
                     add_exit = AddExit::kNone;
-                    ++counters.dep_refused_exchanges;
+                    ++counters.diagnostics.dep_refused_exchanges;
                 }
             }
             if (add_exit != AddExit::kNone && seen.perturb.active > 0) {
                 // QPD-P: an infeasibility certificate (or any refusal) reached with a shift active
                 // is not read on perturbed data: restore and resume with activation off.
                 detail::perturb_restore(seen.perturb, ws, x);
-                ++counters.perturb_resets;
-                ++counters.perturb_resumes;
+                ++counters.diagnostics.perturb_resets;
+                ++counters.diagnostics.perturb_resumes;
                 farkas = QpFarkasCertificate{}; // a certificate read on perturbed data is void
                 refresh_shifts(qp, x, ai_row_norm1, lambda_i, ws, Aix, shift, counters, seen,
                                eff_opts);
@@ -3594,27 +3629,28 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     dead_end_certified = verify_terminal_farkas(
                         qp, ws, x, ai_row_norm1, ae_row_norm1, pass_view, counters, eff_opts);
                     if (!dead_end_certified) {
-                        ++counters.dead_end_uncertified_violations;
+                        ++counters.diagnostics.dead_end_uncertified_violations;
                     }
                 }
             }
             if (add_exit != AddExit::kNone) {
                 // The iterate the walk stands on: no step past the blocker.
                 if (add_exit == AddExit::kInfeasible) {
-                    ++counters.dep_infeasible_certificates;
+                    ++counters.diagnostics.dep_infeasible_certificates;
                     status = QpStatus::kInfeasible;
                 } else if (add_exit == AddExit::kToleranced) {
                     // Not a proof for this QP (above): conservative, and the
                     // certificate goes out in QpSolution::farkas.
-                    ++counters.dep_certificate_toleranced;
+                    ++counters.diagnostics.dep_certificate_toleranced;
                     status = QpStatus::kNumericalError;
                 } else {
-                    ++(add_exit == AddExit::kRejected ? counters.dep_certificate_rejections
-                                                      : counters.dep_blocker_terminations);
+                    ++(add_exit == AddExit::kRejected
+                           ? counters.diagnostics.dep_certificate_rejections
+                           : counters.diagnostics.dep_blocker_terminations);
                     status = QpStatus::kNumericalError;
                 }
                 if (dead_end_certified) {
-                    ++counters.dead_end_farkas_certificates;
+                    ++counters.diagnostics.dead_end_farkas_certificates;
                     status = QpStatus::kInfeasible;
                     farkas = QpFarkasCertificate{}; // blocker-shaped; this one is not (as terminal)
                 }
@@ -3635,9 +3671,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
 
         if (kind != BlockKind::kNone && alpha * sdir.lpNorm<Eigen::Infinity>() <= step_tol) {
-            ++counters.degenerate_steps;
+            ++counters.diagnostics.degenerate_steps;
             ++degenerate_run;
-            counters.degenerate_run_max = std::max(counters.degenerate_run_max, degenerate_run);
+            counters.diagnostics.degenerate_run_max =
+                std::max(counters.diagnostics.degenerate_run_max, degenerate_run);
 #ifdef HVEN_TESTING
             walk_obs.record().degenerate = true;
 #endif
@@ -3752,9 +3789,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         }
 #endif
         if (kind != BlockKind::kNone) {
-            ++counters.ws_adds;
+            ++counters.diagnostics.ws_adds;
             if (kind == BlockKind::kBound) {
-                ++counters.ws_adds_bound;
+                ++counters.diagnostics.ws_adds_bound;
                 mark_bound_seen(seen, counters, block_idx);
             } else {
                 mark_ineq_seen(seen, counters, block_idx);
@@ -3783,7 +3820,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // QPD R1a: a flagged pass that moves (it may close a re-pick's residual). Its
                     // lifetime unit is charged at the pass top; the point memory is per point and
                     // clears as on any moving step (design amendment QPD-A2).
-                    ++counters.band_closing_passes;
+                    ++counters.diagnostics.band_closing_passes;
                 }
                 pt_moved(x); // the iterate moved
             }
@@ -3811,7 +3848,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     ws.drop_ineq(xpick.j);
                     lambda_i(xpick.j) = 0.0;
                     if (xpick.j_shifted) {
-                        ++counters.ws_exchanges_shifted;
+                        ++counters.diagnostics.ws_exchanges_shifted;
                         if (!seen.shift_refused.empty()) {
                             seen.shift_refused[static_cast<std::size_t>(xpick.j)] = 1;
                         }
@@ -3825,20 +3862,20 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 } else {
                     z(block_idx) = block_state == BoundState::kAtUpper ? -xpick.sigma : xpick.sigma;
                 }
-                ++counters.ws_exchanges;
+                ++counters.diagnostics.ws_exchanges;
                 if (xpick.band_repicked) {
-                    ++counters.exchange_band_repicks;
+                    ++counters.diagnostics.exchange_band_repicks;
                 }
                 if (xpick.unlocked) {
-                    ++counters.dep_unlocks;
+                    ++counters.diagnostics.dep_unlocks;
                 }
                 if (kind == BlockKind::kBound || !xpick.j_is_ineq) {
-                    ++counters.ws_exchanges_bound;
+                    ++counters.diagnostics.ws_exchanges_bound;
                 }
                 // The release is a drop for the net identity (QpCounters).
-                ++counters.ws_drops;
+                ++counters.diagnostics.ws_drops;
                 if (!xpick.j_is_ineq) {
-                    ++counters.ws_drops_bound;
+                    ++counters.diagnostics.ws_drops_bound;
                 }
                 pt_release(seen, xpick.j_is_ineq, xpick.j);
                 if (ride_blocked && !ascent_blocked) {
@@ -3846,7 +3883,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // null space, so the ride is re-armed and re-taken there
                     // on a fresh factor. THE SADDLE EXIT's is not: the next
                     // dead end, if any, reads its own face.
-                    ++counters.ride_exchanges;
+                    ++counters.diagnostics.ride_exchanges;
                     if (!saddle_blocked) {
                         last_drop = dropped;
                     }
@@ -3935,14 +3972,14 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // at the same dual_mu and on the same factor state; once per solve.
         if (released_row_out && in_working(ws, dropped.idx) &&
             eqp_refinement_ == EqpRefinement::kModel && eff_opts.dual_regularization > 0.0) {
-            ++counters.converged_refinement_arms;
+            ++counters.diagnostics.converged_refinement_arms;
             eqp_refinement_ = EqpRefinement::kConverged;
         }
         if (standstill_face && kind == BlockKind::kNone && !ride_blocked && alpha >= 1.0) {
             standstill_steps = standstill_steps_in + 1;
             if (standstill_steps >= 2) {
                 eliminated_only = true;
-                ++counters.standstill_retreats;
+                ++counters.diagnostics.standstill_retreats;
                 recheck_pending = true;
             }
         }
@@ -3975,7 +4012,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 stagnation_idle = stagnation_idle_in + 1;
                 if (stagnation_idle >= detail::kStagnationSteps) {
                     if (stagnation_drops_left == 0) {
-                        ++counters.stagnation_stops;
+                        ++counters.diagnostics.stagnation_stops;
 #ifdef HVEN_TESTING
                         walk_obs.record().action = detail::testing::QpWalkAction::kStagnationStop;
 #endif
@@ -3991,7 +4028,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // data and exact pins.
     if (seen.perturb.active > 0) {
         detail::perturb_restore(seen.perturb, ws, x);
-        ++counters.perturb_resets;
+        ++counters.diagnostics.perturb_resets;
         exit_pins_reseated = true;
     }
     // THE EXIT RE-PRICE (qp-degen D1, review fix): a kIterationLimit exit whose pins were re-seated
@@ -4080,7 +4117,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     std::vector<BoundState> reported_bound_state = ws.bound_state();
     std::vector<Index> bound_exports;
     if (status == QpStatus::kOptimal || status == QpStatus::kInexact) {
-        counters.terminal_cert_bound_exports +=
+        counters.diagnostics.terminal_certificate.bound_exports +=
             detail::certified_bound_export(qp, x, z, reported_bound_state);
         for (Index i = 0; i < n; ++i) {
             const auto si = static_cast<std::size_t>(i);
@@ -4131,7 +4168,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         out.ineq_active[static_cast<std::size_t>(row)] = true;
     }
     out.counters = counters;
-    out.certificate = terminal_cert;
+    out.certificate = terminal_certificate;
     out.bound_exports = std::move(bound_exports);
     // A kInexact exit carries it as a refusal did (qp-cert-contract): a caller that refuses the
     // answer reads what it read before.
@@ -4236,7 +4273,7 @@ void QpEngine::mark_ineq_seen(WalkSeen &seen, QpCounters &counters, Index j) {
     auto &flag = seen.ineq[static_cast<std::size_t>(j)];
     if (flag == 0) {
         flag = 1;
-        ++counters.distinct_ineq_added;
+        ++counters.diagnostics.distinct_ineq_added;
     }
 }
 
@@ -4244,7 +4281,7 @@ void QpEngine::mark_bound_seen(WalkSeen &seen, QpCounters &counters, Index i) {
     auto &flag = seen.bound[static_cast<std::size_t>(i)];
     if (flag == 0) {
         flag = 1;
-        ++counters.distinct_bound_added;
+        ++counters.diagnostics.distinct_bound_added;
     }
 }
 
@@ -4289,7 +4326,7 @@ void QpEngine::refresh_shifts(const QpProblem &qp, const Vec &x, const Vec &ai_r
             }
 #endif
             ws.add_ineq(j);
-            ++counters.shift_adds; // observation only -- see QpCounters
+            ++counters.diagnostics.shift_adds; // observation only -- see QpCounters
             mark_ineq_seen(seen, counters, j);
             if (!seen.pt_ineq.empty()) {
                 (void)pt_admit(seen, counters, /*is_ineq=*/true, j);
@@ -4477,10 +4514,10 @@ bool QpEngine::certificate_face_resolve(const QpProblem &qp, const WorkingSet &w
     // decrease). A variant that keeps the pass's dual_mu in the factor and refines for ten steps
     // (OSQP's polish, ProxQP's refinement) was measured on the stage-A refusals and recovers a
     // different, not a larger, set (docs/notes/2026-12-qp-terminal-certificate.md section 9).
-    // Charged to terminal_cert_resolves, not `factorizations` (the polish's argument: it
+    // Charged to resolves, not `factorizations` (the polish's argument: it
     // searches nothing and reuses nothing); the EQP-level fields the local solve moves are
     // folded back, as the polish folds them.
-    ++counters.terminal_cert_resolves;
+    ++counters.diagnostics.terminal_certificate.resolves;
     QpOptions o = opts;
     o.dual_regularization = 0.0;
     detail::KktFactor local(threads_, dense_policy_);
@@ -4496,17 +4533,19 @@ bool QpEngine::certificate_face_resolve(const QpProblem &qp, const WorkingSet &w
     } catch (const std::runtime_error &) {
         ok = false;
     }
-    counters.eqp_refine_iters += lc.eqp_refine_iters;
-    counters.eqp_residual_refusals += lc.eqp_residual_refusals;
-    counters.eqp_polish_steps += lc.eqp_polish_steps;
-    counters.dense_platform_retakes += lc.dense_platform_retakes;
-    counters.dense_flagged_factorizations += lc.dense_flagged_factorizations;
+    counters.diagnostics.eqp_refine_iters += lc.diagnostics.eqp_refine_iters;
+    counters.diagnostics.eqp_residual_refusals += lc.diagnostics.eqp_residual_refusals;
+    counters.diagnostics.eqp_polish_steps += lc.diagnostics.eqp_polish_steps;
+    counters.diagnostics.dense_platform_retakes += lc.diagnostics.dense_platform_retakes;
+    counters.diagnostics.dense_flagged_factorizations +=
+        lc.diagnostics.dense_flagged_factorizations;
     counters.dense_factorizations += lc.dense_factorizations;
-    counters.dense_singular_refactors += lc.dense_singular_refactors;
-    counters.sparse_scaled_retakes += lc.sparse_scaled_retakes;
-    counters.sparse_matched_retakes += lc.sparse_matched_retakes;
-    counters.sparse_retake_refusals += lc.sparse_retake_refusals;
-    counters.dense_shifted_solve_refusals += lc.dense_shifted_solve_refusals;
+    counters.diagnostics.dense_singular_refactors += lc.diagnostics.dense_singular_refactors;
+    counters.diagnostics.sparse_scaled_retakes += lc.diagnostics.sparse_scaled_retakes;
+    counters.diagnostics.sparse_matched_retakes += lc.diagnostics.sparse_matched_retakes;
+    counters.diagnostics.sparse_retake_refusals += lc.diagnostics.sparse_retake_refusals;
+    counters.diagnostics.dense_shifted_solve_refusals +=
+        lc.diagnostics.dense_shifted_solve_refusals;
     return ok && out.x.size() == qp.n() && out.x.allFinite() && out.lambda_e.size() == qp.me() &&
            out.lambda_e.allFinite() &&
            out.lambda_w.size() == static_cast<Index>(ws.active_ineq().size()) &&
@@ -4517,7 +4556,7 @@ detail::InertiaVerdict QpEngine::certificate_inertia_reread(const QpProblem &qp,
                                                             const WorkingSet &ws, const Vec &x,
                                                             QpCounters &counters,
                                                             const QpOptions &opts) const {
-    ++counters.terminal_cert_inertia_rereads;
+    ++counters.diagnostics.terminal_certificate.inertia_rereads;
     detail::KktFactor local(threads_, dense_policy_);
     EliminatedFace local_face;
     detail::InertiaVerdict v = detail::InertiaVerdict::kSuspect;
@@ -4528,12 +4567,13 @@ detail::InertiaVerdict QpEngine::certificate_inertia_reread(const QpProblem &qp,
         v = detail::InertiaVerdict::kSuspect; // no read: nothing is verified
     }
     counters.dense_factorizations += lc.dense_factorizations;
-    counters.dense_flagged_factorizations += lc.dense_flagged_factorizations;
-    counters.dense_singular_refactors += lc.dense_singular_refactors;
-    counters.sparse_scaled_retakes += lc.sparse_scaled_retakes;
-    counters.sparse_matched_retakes += lc.sparse_matched_retakes;
+    counters.diagnostics.dense_flagged_factorizations +=
+        lc.diagnostics.dense_flagged_factorizations;
+    counters.diagnostics.dense_singular_refactors += lc.diagnostics.dense_singular_refactors;
+    counters.diagnostics.sparse_scaled_retakes += lc.diagnostics.sparse_scaled_retakes;
+    counters.diagnostics.sparse_matched_retakes += lc.diagnostics.sparse_matched_retakes;
     if (v == detail::InertiaVerdict::kOk) {
-        ++counters.terminal_cert_inertia_reread_flips;
+        ++counters.diagnostics.terminal_certificate.inertia_reread_flips;
     }
     return v;
 }
@@ -4576,7 +4616,7 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
             const detail::TerminalCertificate cc = read(r.x, le, li, zz, trusted, zr_c);
             resolve_cert = cc;
             if (first_order_holds(cc)) {
-                ++counters.terminal_cert_resolve_adoptions;
+                ++counters.diagnostics.terminal_certificate.resolve_adoptions;
                 x = r.x;
                 lambda_e = std::move(le);
                 lambda_i = std::move(li);
@@ -4914,7 +4954,7 @@ bool QpEngine::refine_face_for_verdict(const QpProblem &qp, const WorkingSet &ws
         return false; // strict decrease against the WALK's own point, or nothing
     }
     x = std::move(best_x);
-    counters.verdict_refine_steps += steps;
+    counters.diagnostics.verdict_refine_steps += steps;
     return true;
 }
 
@@ -5002,11 +5042,12 @@ bool QpEngine::refine_eliminated_face_for_verdict(const QpProblem &qp, const Wor
         ++counters.symbolic_analyses;
         // Charged for the ATTEMPT, eliminated_candidate's convention.
         ++counters.factorizations;
-        const detail::DenseTallyScope tally(
-            fresh, counters.dense_factorizations, counters.dense_flagged_factorizations,
-            counters.dense_singular_refactors, counters.dense_platform_retakes);
-        const detail::RetakeTallyScope retakes(fresh, counters.sparse_scaled_retakes,
-                                               counters.sparse_matched_retakes);
+        const detail::DenseTallyScope tally(fresh, counters.dense_factorizations,
+                                            counters.diagnostics.dense_flagged_factorizations,
+                                            counters.diagnostics.dense_singular_refactors,
+                                            counters.diagnostics.dense_platform_retakes);
+        const detail::RetakeTallyScope retakes(fresh, counters.diagnostics.sparse_scaled_retakes,
+                                               counters.diagnostics.sparse_matched_retakes);
         // THROUGH solve_eqp, not a bare factorize_checked(): the incumbent's
         // factor went through solve_eqp, whose platform solve check may have
         // retaken it in place (kkt_factor.h), so `fresh` must hold the numerics
@@ -5061,7 +5102,7 @@ bool QpEngine::refine_eliminated_face_for_verdict(const QpProblem &qp, const Wor
         return false; // strict decrease against the WALK's own point, or nothing
     }
     x = std::move(best_x);
-    counters.verdict_refine_steps += steps;
+    counters.diagnostics.verdict_refine_steps += steps;
     return true;
 }
 
@@ -5132,11 +5173,12 @@ EqpResult QpEngine::eliminated_candidate(const QpProblem &qp, const WorkingSet &
     ++counters.factorizations;
     EqpResult res = [&] {
         // Counted on a throw too (DN-1c review F5).
-        const detail::DenseTallyScope tally(
-            kkt, counters.dense_factorizations, counters.dense_flagged_factorizations,
-            counters.dense_singular_refactors, counters.dense_platform_retakes);
-        const detail::RetakeTallyScope retakes(kkt, counters.sparse_scaled_retakes,
-                                               counters.sparse_matched_retakes);
+        const detail::DenseTallyScope tally(kkt, counters.dense_factorizations,
+                                            counters.diagnostics.dense_flagged_factorizations,
+                                            counters.diagnostics.dense_singular_refactors,
+                                            counters.diagnostics.dense_platform_retakes);
+        const detail::RetakeTallyScope retakes(kkt, counters.diagnostics.sparse_scaled_retakes,
+                                               counters.diagnostics.sparse_matched_retakes);
         return solve_eqp(qp, ws, x_k, kkt, opts, nullptr, eqp_refinement_);
     }();
     // Armed only now: solve_eqp has returned, so `kkt` really does hold this
@@ -5144,21 +5186,21 @@ EqpResult QpEngine::eliminated_candidate(const QpProblem &qp, const WorkingSet &
     face.capture(ws, kkt);
     // EXTRA steps only, i.e. identically 0 (solver_counters.h): the eliminated path
     // takes its one mandatory step and has no iterated loop.
-    counters.eqp_refine_steps += res.refine_steps;
+    counters.diagnostics.eqp_refine_steps += res.refine_steps;
     // THE EQP-SITE RESIDUAL CHECK's cost and verdict (E4-4). A refusal here is
     // terminal for the pass -- the eliminated path IS the retreat the border path
     // falls back to, so there is nothing further to fall back to -- and the walk
     // reads it off the returned result (section 5).
-    counters.eqp_refine_iters += res.residual_refine_iters;
-    counters.eqp_polish_steps += res.polish_steps;
+    counters.diagnostics.eqp_refine_iters += res.residual_refine_iters;
+    counters.diagnostics.eqp_polish_steps += res.polish_steps;
     if (res.residual_refused) {
-        ++counters.eqp_residual_refusals;
+        ++counters.diagnostics.eqp_residual_refusals;
     }
     if (res.retake_refused) {
-        ++counters.sparse_retake_refusals;
+        ++counters.diagnostics.sparse_retake_refusals;
     }
     if (res.shifted_refused) {
-        ++counters.dense_shifted_solve_refusals;
+        ++counters.diagnostics.dense_shifted_solve_refusals;
     }
     // solve_eqp leaves `kkt` holding the factorization of the
     // bound-ELIMINATED K, whose expected inertia is (n_free, me +
@@ -5229,7 +5271,7 @@ EqpResult QpEngine::border_candidate(const QpProblem &qp, const WorkingSet &ws, 
         // arbitrarily far during the latch), so resume with a clean K0 built
         // from the CURRENT working set.
         border.latched = false;
-        ++counters.border_latch_releases;
+        ++counters.diagnostics.border_latch_releases;
         rebuild_k0(qp, ws, border, counters, opts);
         sync_borders(qp, ws, border, counters, opts);
         return border_solve_or_fall_back(qp, ws, x_k, kkt, face, border, counters, verdict,
@@ -5344,9 +5386,9 @@ EqpResult QpEngine::border_solve_or_fall_back(const QpProblem &qp, const Working
             qp, border.k0, border.k0_rows, *border.schur, border.ledger, ws, x_k, opts,
             border.kkt.dense_shifted ? &border.kkt.dense_scale : nullptr, eqp_refinement_);
         // TOTAL steps, mandatory first one included (solver_counters.h).
-        counters.border_refine_steps += res.refine_steps;
-        counters.eqp_refine_iters += res.residual_refine_iters;
-        counters.eqp_polish_steps += res.polish_steps;
+        counters.diagnostics.border_refine_steps += res.refine_steps;
+        counters.diagnostics.eqp_refine_iters += res.residual_refine_iters;
+        counters.diagnostics.eqp_polish_steps += res.polish_steps;
         if (res.residual_refused) {
             // THE EQP-SITE RESIDUAL CHECK REFUSED the bordered answer (E4-4): it
             // does not solve the system the Schur stack was handed. That is the
@@ -5356,13 +5398,13 @@ EqpResult QpEngine::border_solve_or_fall_back(const QpProblem &qp, const Working
             // eliminated twin gets its own residual check on its own factor.
             // A shifted-K0 gate refusal is one of these (shifted_refused implies
             // residual_refused, as on the eliminated path).
-            ++counters.eqp_residual_refusals;
+            ++counters.diagnostics.eqp_residual_refusals;
             if (res.retake_refused) {
-                ++counters.sparse_retake_refusals;
+                ++counters.diagnostics.sparse_retake_refusals;
             }
             if (res.shifted_refused) {
-                ++counters.dense_shifted_solve_refusals;
-                ++counters.dense_shifted_k0_fallbacks;
+                ++counters.diagnostics.dense_shifted_solve_refusals;
+                ++counters.diagnostics.dense_shifted_k0_fallbacks;
             }
             // A refusal of kScaled K0 numerics that escalates (kkt_factor.h) still
             // requests the kMatched retake for K0's next factorization.
@@ -5382,7 +5424,7 @@ EqpResult QpEngine::border_solve_or_fall_back(const QpProblem &qp, const Working
             // refinement stopped above its own target. The same retreat as the refusal
             // above, for the same reason -- an answer this factor cannot vouch for -- for
             // this pass only.
-            ++counters.border_uncertified_fallbacks;
+            ++counters.diagnostics.border_uncertified_fallbacks;
             return eliminated_candidate(qp, ws, x_k, kkt, face, counters, verdict, opts);
         }
 #ifdef HVEN_TESTING
@@ -5546,7 +5588,7 @@ bool QpEngine::probe_zero_multiplier_drops(
         if (verdict == detail::InertiaVerdict::kWrong && verify != nullptr &&
             !(*verify)(ws, probed)) {
             unverified = true;
-            ++counters.probe_unverified_restores;
+            ++counters.diagnostics.probe_unverified_restores;
         }
         if (verdict == detail::InertiaVerdict::kWrong && !unverified) {
 #ifdef HVEN_TESTING
@@ -5576,9 +5618,9 @@ bool QpEngine::probe_zero_multiplier_drops(
             // below -- a probed-and-restored constraint leaves the
             // working set unchanged and counting it would break the
             // net identity QpCounters states.
-            ++counters.ws_drops;
+            ++counters.diagnostics.ws_drops;
             if (!c.is_ineq) {
-                ++counters.ws_drops_bound;
+                ++counters.diagnostics.ws_drops_bound;
             }
             // The exemption is keyed by CONSTRAINT IDENTITY -- an Ai row
             // index, or a VARIABLE index for a bound -- never by which
@@ -5717,7 +5759,7 @@ bool QpEngine::reread_wrong_inertia(const QpProblem &qp, const WorkingSet &ws, c
     if (!opts.independent_working_set || verdict != detail::InertiaVerdict::kWrong) {
         return false;
     }
-    ++counters.dep_inertia_rereads;
+    ++counters.diagnostics.dep_inertia_rereads;
     const auto read = [&](double mu) {
         detail::KktFactor local(threads_, dense_policy_);
         EliminatedFace local_face;
@@ -5744,7 +5786,7 @@ bool QpEngine::reread_wrong_inertia(const QpProblem &qp, const WorkingSet &ws, c
     if (reread == detail::InertiaVerdict::kWrong) {
         return false;
     }
-    ++counters.dep_inertia_reread_flips;
+    ++counters.diagnostics.dep_inertia_reread_flips;
     verdict = reread;
     return true;
 }
@@ -5766,7 +5808,7 @@ bool QpEngine::convex_overrules_wrong_inertia(const QpProblem &qp, const Working
     if (!detail::free_block_is_stationary(stat, scale, opts)) {
         return false;
     }
-    ++counters.convex_certificates;
+    ++counters.diagnostics.convex_certificates;
     verdict = detail::InertiaVerdict::kSuspect;
     return true;
 }
@@ -5794,7 +5836,7 @@ bool QpEngine::mu_footprint_open(const QpProblem &qp, const WorkingSet &ws, cons
 bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws, Vec &x,
                                        Vec &lambda_e, Vec &lambda_i, Vec &z, QpCounters &counters,
                                        const QpOptions &opts) const {
-    ++counters.terminal_mu_refines;
+    ++counters.diagnostics.terminal_mu_refines;
     const Index n = qp.n();
     const Index me = qp.me();
     QpOptions o = opts;
@@ -5863,7 +5905,7 @@ bool QpEngine::refine_terminal_mu_free(const QpProblem &qp, const WorkingSet &ws
     }
     x = r.x;
     price(qp, ws, r, lambda_e, lambda_i, z);
-    ++counters.terminal_mu_refine_rescues;
+    ++counters.diagnostics.terminal_mu_refine_rescues;
     return true;
 }
 
@@ -6019,7 +6061,7 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     // itself.
     if (adopt_polished_candidate(qp, ws, pass_answer, pass_ws, before, opts, row_triggered, x,
                                  lambda_e, lambda_i, z, /*require_clean=*/row_triggered)) {
-        ++counters.terminal_polish_adopted;
+        ++counters.diagnostics.terminal_polish_adopted;
         return true;
     }
     const auto stage1_fallback = [&]() {
@@ -6035,7 +6077,7 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     // right one converges from a factor whose pivots came from the other. That
     // slack is what the NLP-level complementarity check squares (the B-1 term), so
     // it is worth a factorization at a point the walk has certified.
-    ++counters.terminal_polish_solves;
+    ++counters.diagnostics.terminal_polish_solves;
     QpOptions o = opts;
     o.dual_regularization = 0.0;
 
@@ -6071,35 +6113,49 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     try {
         r = eliminated_candidate(qp, ws, x, local, local_face, local_counters, v, o);
     } catch (const std::runtime_error &) {
-        counters.eqp_refine_iters += local_counters.eqp_refine_iters;
-        counters.eqp_residual_refusals += local_counters.eqp_residual_refusals;
-        counters.eqp_polish_steps += local_counters.eqp_polish_steps;
-        counters.dense_platform_retakes += local_counters.dense_platform_retakes;
-        counters.dense_flagged_factorizations += local_counters.dense_flagged_factorizations;
+        counters.diagnostics.eqp_refine_iters += local_counters.diagnostics.eqp_refine_iters;
+        counters.diagnostics.eqp_residual_refusals +=
+            local_counters.diagnostics.eqp_residual_refusals;
+        counters.diagnostics.eqp_polish_steps += local_counters.diagnostics.eqp_polish_steps;
+        counters.diagnostics.dense_platform_retakes +=
+            local_counters.diagnostics.dense_platform_retakes;
+        counters.diagnostics.dense_flagged_factorizations +=
+            local_counters.diagnostics.dense_flagged_factorizations;
         counters.dense_factorizations += local_counters.dense_factorizations;
-        counters.dense_singular_refactors += local_counters.dense_singular_refactors;
-        counters.sparse_scaled_retakes += local_counters.sparse_scaled_retakes;
-        counters.sparse_matched_retakes += local_counters.sparse_matched_retakes;
-        counters.sparse_retake_refusals += local_counters.sparse_retake_refusals;
-        counters.dense_shifted_solve_refusals += local_counters.dense_shifted_solve_refusals;
+        counters.diagnostics.dense_singular_refactors +=
+            local_counters.diagnostics.dense_singular_refactors;
+        counters.diagnostics.sparse_scaled_retakes +=
+            local_counters.diagnostics.sparse_scaled_retakes;
+        counters.diagnostics.sparse_matched_retakes +=
+            local_counters.diagnostics.sparse_matched_retakes;
+        counters.diagnostics.sparse_retake_refusals +=
+            local_counters.diagnostics.sparse_retake_refusals;
+        counters.diagnostics.dense_shifted_solve_refusals +=
+            local_counters.diagnostics.dense_shifted_solve_refusals;
         if (stage1_fallback()) {
-            ++counters.terminal_polish_adopted;
+            ++counters.diagnostics.terminal_polish_adopted;
             return true;
         }
-        ++counters.terminal_polish_rejected;
+        ++counters.diagnostics.terminal_polish_rejected;
         return false; // no mu-free solve: the walk's own point stands
     }
-    counters.eqp_refine_iters += local_counters.eqp_refine_iters;
-    counters.eqp_residual_refusals += local_counters.eqp_residual_refusals;
-    counters.eqp_polish_steps += local_counters.eqp_polish_steps;
-    counters.dense_platform_retakes += local_counters.dense_platform_retakes;
-    counters.dense_flagged_factorizations += local_counters.dense_flagged_factorizations;
+    counters.diagnostics.eqp_refine_iters += local_counters.diagnostics.eqp_refine_iters;
+    counters.diagnostics.eqp_residual_refusals += local_counters.diagnostics.eqp_residual_refusals;
+    counters.diagnostics.eqp_polish_steps += local_counters.diagnostics.eqp_polish_steps;
+    counters.diagnostics.dense_platform_retakes +=
+        local_counters.diagnostics.dense_platform_retakes;
+    counters.diagnostics.dense_flagged_factorizations +=
+        local_counters.diagnostics.dense_flagged_factorizations;
     counters.dense_factorizations += local_counters.dense_factorizations;
-    counters.dense_singular_refactors += local_counters.dense_singular_refactors;
-    counters.sparse_scaled_retakes += local_counters.sparse_scaled_retakes;
-    counters.sparse_matched_retakes += local_counters.sparse_matched_retakes;
-    counters.sparse_retake_refusals += local_counters.sparse_retake_refusals;
-    counters.dense_shifted_solve_refusals += local_counters.dense_shifted_solve_refusals;
+    counters.diagnostics.dense_singular_refactors +=
+        local_counters.diagnostics.dense_singular_refactors;
+    counters.diagnostics.sparse_scaled_retakes += local_counters.diagnostics.sparse_scaled_retakes;
+    counters.diagnostics.sparse_matched_retakes +=
+        local_counters.diagnostics.sparse_matched_retakes;
+    counters.diagnostics.sparse_retake_refusals +=
+        local_counters.diagnostics.sparse_retake_refusals;
+    counters.diagnostics.dense_shifted_solve_refusals +=
+        local_counters.diagnostics.dense_shifted_solve_refusals;
     // AND THE PRIMAL DELTA BACKED OUT OF THE ANSWER, which is consistent exactly
     // here: at a terminal point the step is going to zero, so the proximal
     // penalty's own term delta*(x - x_k) is going to zero with it and the face's
@@ -6111,23 +6167,23 @@ bool QpEngine::polish_terminal_point(const QpProblem &qp, const WorkingSet &ws,
     if (r.x.size() != qp.n() || !r.x.allFinite() || !r.lambda_e.allFinite() ||
         !r.lambda_w.allFinite() || (local.dense_shifted && r.residual_refused)) {
         if (stage1_fallback()) {
-            ++counters.terminal_polish_adopted;
+            ++counters.diagnostics.terminal_polish_adopted;
             return true;
         }
-        ++counters.terminal_polish_rejected;
+        ++counters.diagnostics.terminal_polish_rejected;
         return false;
     }
 
     if (!adopt_polished_candidate(qp, ws, r, /*cand_ws=*/ws, before, opts, row_triggered, x,
                                   lambda_e, lambda_i, z)) {
         if (stage1_fallback()) {
-            ++counters.terminal_polish_adopted;
+            ++counters.diagnostics.terminal_polish_adopted;
             return true;
         }
-        ++counters.terminal_polish_rejected;
+        ++counters.diagnostics.terminal_polish_rejected;
         return false;
     }
-    ++counters.terminal_polish_adopted;
+    ++counters.diagnostics.terminal_polish_adopted;
     return true;
 }
 
@@ -6153,7 +6209,7 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
     {
         Index snapped = 0;
         order = detail::repair_pin_order(qp, hdiag, order, opts.degeneracy_repair_key, &snapped);
-        counters.repair_order_snaps += snapped;
+        counters.diagnostics.repair_order_snaps += snapped;
     }
 
     const std::vector<BoundState> saved_state = ws.bound_state();
@@ -6193,8 +6249,8 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
                                     (qp.n() - ws.num_free()) + 1 >
                                 qp.n();
             const detail::DepFactorView view = dep_factor_view(ws, kkt, face, border);
-            if (screen && counters.mandatory_dependent_entries > 0) {
-                ++counters.dep_screen_under_mandatory_dependence;
+            if (screen && counters.diagnostics.mandatory_dependent_entries > 0) {
+                ++counters.diagnostics.dep_screen_under_mandatory_dependence;
             }
             // E2 FIX8, THE SCREEN MAY NOT SKIP A REPAIR PIN. It proves the FAMILY
             // {A_W, e_i} dependent, not that e_i lies in span(A_W) -- which is what "a
@@ -6215,7 +6271,7 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
             // above, not this.
             bool certified_dependent = false;
             if (screen) {
-                ++counters.dep_repair_screen_pins;
+                ++counters.diagnostics.dep_repair_screen_pins;
                 certified_dependent = detail::structural_dependency(qp, ws, /*is_ineq=*/false, i)
                                           .found; // exact, no factor, no screen
             } else if (view.usable()) {
@@ -6223,7 +6279,7 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
                     test_candidate(qp, ws, view, /*is_ineq=*/false, i, counters, opts).dependent();
             }
             if (certified_dependent) {
-                ++counters.dep_pin_skips;
+                ++counters.diagnostics.dep_pin_skips;
                 continue;
             }
         }
@@ -6238,7 +6294,7 @@ bool QpEngine::repair_temporary_vertex(const QpProblem &qp, WorkingSet &ws, Vec 
         }
     }
     if (budget_stopped) {
-        ++counters.dep_repair_budget_stops;
+        ++counters.diagnostics.dep_repair_budget_stops;
     }
     if (verdict != detail::InertiaVerdict::kOk) {
         // Either we ran out of variables to pin, or the gate stopped being
@@ -6330,7 +6386,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
         a(idx) = 1.0; // the side does not change dependence
     }
     detail::DepTest t = detail::dependency_test(qp, ws, view, a, opts);
-    ++counters.dep_tests;
+    ++counters.diagnostics.dep_tests;
     // R-A (E2 fix3): an exact structural dependency overrules a numerical
     // "independent" at every growth site (walk_engine.h, Degeneracy).
     if (t.verdict == detail::DepVerdict::kIndependent) {
@@ -6339,7 +6395,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
             const Index solves = t.solves;
             t = sd.test;
             t.solves = solves;
-            ++counters.dep_structural_first;
+            ++counters.diagnostics.dep_structural_first;
         }
     }
     // R-E (E2 fix6): a CONVERGED "independent" in the grey band is re-read with
@@ -6347,7 +6403,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
     // dependent with the re-read's coefficients (walk_engine.h, Degeneracy).
     if (t.verdict == detail::DepVerdict::kIndependent && !t.stall_admit &&
         t.rho < detail::kDepUndecidable) {
-        ++counters.dep_grey_rereads;
+        ++counters.diagnostics.dep_gray_rereads;
         detail::DepTest r = detail::certificate_coefficients(qp, ws, view, a, opts, &t);
         const Index solves = t.solves + r.solves;
         const double rho_floor =
@@ -6356,7 +6412,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
             t = std::move(r);
             t.verdict = detail::DepVerdict::kDependent;
             t.stall_admit = false;
-            ++counters.dep_grey_reread_dependent;
+            ++counters.diagnostics.dep_gray_reread_dependent;
         }
         t.solves = solves;
     }
@@ -6365,25 +6421,26 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
     t.first_res = Vec();
     // The screen alone decided, with the mandatory rows dependent: possibly a
     // false dependent (the safe direction), counted.
-    if (t.screen && !(t.rho <= detail::kDepTol) && counters.mandatory_dependent_entries > 0) {
-        ++counters.dep_screen_under_mandatory_dependence;
+    if (t.screen && !(t.rho <= detail::kDepTol) &&
+        counters.diagnostics.mandatory_dependent_entries > 0) {
+        ++counters.diagnostics.dep_screen_under_mandatory_dependence;
     }
-    counters.dep_test_solves += t.solves;
+    counters.diagnostics.dep_test_solves += t.solves;
     if (t.dependent()) {
-        ++counters.dep_dependent;
+        ++counters.diagnostics.dep_dependent;
     }
     if (t.verdict == detail::DepVerdict::kUndecidable) {
-        ++counters.dep_undecidable;
+        ++counters.diagnostics.dep_undecidable;
     }
     if (t.stall_admit) {
-        ++counters.dep_stall_admits;
+        ++counters.diagnostics.dep_stall_admits;
     }
     // E2 fix7: the test did not run (no factor held this pass's set), so the
     // verdict above is the integer screen's alone. Counted after R-A, which
     // may have replaced it by an exact structural dependency -- that one DID
     // decide, so it is not an un-run test.
     if (t.unrun) {
-        ++counters.dep_unrun_tests;
+        ++counters.diagnostics.dep_unrun_tests;
     }
     return t;
 }
@@ -6495,7 +6552,7 @@ bool QpEngine::pt_admit(WalkSeen &seen, QpCounters &counters, bool is_ineq, Inde
     pt_mark(seen, is_ineq, idx, static_cast<std::uint8_t>(kPtEntered | (reentry ? kPtExempt : 0)));
     if (reentry) {
         ++seen.pt_events;
-        ++counters.reentry_exemptions;
+        ++counters.diagnostics.reentry_exemptions;
     }
     return reentry;
 }
@@ -7095,7 +7152,7 @@ bool QpEngine::verify_terminal_farkas(const QpProblem &qp, const WorkingSet &ws,
     }
     if (view.usable()) {
         return detail::terminal_null_direction(qp, ws, view, x, opts, certifies,
-                                               counters.dep_test_solves);
+                                               counters.diagnostics.dep_test_solves);
     }
     // The pass's factor no longer holds for ws: a local eliminated factor of it (the saddle
     // exit's pattern).
@@ -7113,7 +7170,7 @@ bool QpEngine::verify_terminal_farkas(const QpProblem &qp, const WorkingSet &ws,
     detail::DepFactorView own_view;
     own_view.eliminated = &own;
     return detail::terminal_null_direction(qp, ws, own_view, x, opts, certifies,
-                                           counters.dep_test_solves);
+                                           counters.diagnostics.dep_test_solves);
 }
 
 QpEngine::PassOverScan::PassOverScan(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
@@ -7271,7 +7328,7 @@ double QpEngine::PassOverScan::next(const Vec &p, BlockKind &kind, Index &block_
             const std::size_t kk = order[detail::band_pick_ties(keyed, detail::kBandEta)];
             const Candidate &pick = *picked[kk];
             if (ties.size() > 1) {
-                ++band_counters_->ratio_band_ties;
+                ++band_counters_->diagnostics.ratio_band_ties;
             }
             const double rho = std::max(0.0, pick.slack - best * pick.rate);
             detail::BandState::Last note;
@@ -7290,7 +7347,7 @@ double QpEngine::PassOverScan::next(const Vec &p, BlockKind &kind, Index &block_
             }
             st->notes.push_back(note);
             if (&pick != &c) {
-                ++band_counters_->ratio_band_repicks;
+                ++band_counters_->diagnostics.ratio_band_repicks;
                 block_idx = pick.idx;
                 if (pick.bound) {
                     kind = BlockKind::kBound;
@@ -7371,7 +7428,7 @@ bool detail::latch_still_holds(const WorkingSet &ws, BorderState &border, QpCoun
     if (!same_set && ++border.latch_changed_entries >= kLatchChangedEntries) {
         return false;
     }
-    ++counters.border_latch_holds;
+    ++counters.diagnostics.border_latch_holds;
     return true;
 }
 
@@ -7383,11 +7440,11 @@ void detail::take_latch(const WorkingSet &ws, BorderState &border, QpCounters &c
     const Index pinned = ws.n() - ws.num_free();
     if (pinned > opts.max_schur_border_dimension) {
         border.latch_reason = LatchReason::kCap;
-        ++counters.border_latches_cap;
+        ++counters.diagnostics.border_latches_cap;
         return;
     }
     border.latch_reason = LatchReason::kConditioning;
-    ++counters.border_latches_conditioning;
+    ++counters.diagnostics.border_latches_conditioning;
     // A latch on an updated stack is released at the next entry (latch_still_holds), before it
     // reads any of the members below.
     if (!rebuilt) {
@@ -7446,11 +7503,13 @@ void QpEngine::rebuild_k0(const QpProblem &qp, const WorkingSet &ws, BorderState
         ++counters.symbolic_analyses;
     }
     {
-        const detail::DenseTallyScope tally(
-            border.kkt, counters.dense_factorizations, counters.dense_flagged_factorizations,
-            counters.dense_singular_refactors, counters.dense_platform_retakes);
-        const detail::RetakeTallyScope retakes(border.kkt, counters.sparse_scaled_retakes,
-                                               counters.sparse_matched_retakes);
+        const detail::DenseTallyScope tally(border.kkt, counters.dense_factorizations,
+                                            counters.diagnostics.dense_flagged_factorizations,
+                                            counters.diagnostics.dense_singular_refactors,
+                                            counters.diagnostics.dense_platform_retakes);
+        const detail::RetakeTallyScope retakes(border.kkt,
+                                               counters.diagnostics.sparse_scaled_retakes,
+                                               counters.diagnostics.sparse_matched_retakes);
         detail::factorize_checked(
             border.kkt, k0.K, analysis,
             detail::DenseShiftSite{static_cast<Index>(k0.free_of_full.size())});
@@ -7504,7 +7563,7 @@ void QpEngine::sync_borders(const QpProblem &qp, const WorkingSet &ws, BorderSta
         if (!live) {
             border.schur->drop_border(b);
             ledger.erase(ledger.begin() + static_cast<std::ptrdiff_t>(b));
-            ++counters.schur_updates;
+            ++counters.diagnostics.schur_updates;
         }
     }
 
@@ -7524,8 +7583,8 @@ void QpEngine::sync_borders(const QpProblem &qp, const WorkingSet &ws, BorderSta
             schur.end_batch();
         } catch (...) {
             const auto kept = static_cast<std::size_t>(schur.dim());
-            counters.schur_updates -=
-                static_cast<decltype(counters.schur_updates)>(ledger.size() - kept);
+            counters.diagnostics.schur_updates -=
+                static_cast<decltype(counters.diagnostics.schur_updates)>(ledger.size() - kept);
             ledger.erase(ledger.begin() + static_cast<std::ptrdiff_t>(kept), ledger.end());
             throw;
         }
@@ -7548,7 +7607,7 @@ void QpEngine::sync_borders(const QpProblem &qp, const WorkingSet &ws, BorderSta
             ledger.reserve(ledger.size() + 1);
             border.schur->add_border(BorderOps::pin_variable(i, n0), -opts.dual_regularization);
             ledger.push_back({BorderLedgerEntry::Kind::kVarPin, i});
-            ++counters.schur_updates;
+            ++counters.diagnostics.schur_updates;
         }
         for (std::size_t p = 0; p < border.k0_rows.size(); ++p) {
             const Index k = me + static_cast<Index>(p); // K0 constraint-row index
@@ -7559,7 +7618,7 @@ void QpEngine::sync_borders(const QpProblem &qp, const WorkingSet &ws, BorderSta
             ledger.reserve(ledger.size() + 1); // see the pin loop above
             border.schur->add_border(BorderOps::delete_k0_row(k, me, n, n0), 0.0);
             ledger.push_back({BorderLedgerEntry::Kind::kRowDelete, k});
-            ++counters.schur_updates;
+            ++counters.diagnostics.schur_updates;
         }
         for (const Index row : ws.active_ineq()) {
             if (std::binary_search(border.k0_rows.begin(), border.k0_rows.end(), row) ||
@@ -7570,7 +7629,7 @@ void QpEngine::sync_borders(const QpProblem &qp, const WorkingSet &ws, BorderSta
             border.schur->add_border(BorderOps::add_ineq_row(qp, row, n0),
                                      -opts.dual_regularization);
             ledger.push_back({BorderLedgerEntry::Kind::kIneqRow, row});
-            ++counters.schur_updates;
+            ++counters.diagnostics.schur_updates;
         }
     } catch (...) {
         const std::exception_ptr failure = std::current_exception();
@@ -7753,7 +7812,7 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
         }
     }
     if (in_window > 1) {
-        ++counters.drop_ties; // observation only -- see QpCounters
+        ++counters.diagnostics.drop_ties; // observation only -- see QpCounters
     }
     // QPD R1b: the angle band. The window is unchanged; within it the pick is the first candidate
     // in the fixed key order (the order `cands` was built in) whose angle is within kBandEtaD of
@@ -7770,7 +7829,7 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
         }
         const Candidate *banded = win[detail::drop_band_pick(angles, detail::kBandEtaD)];
         if (banded != pick) {
-            ++counters.drop_band_repicks;
+            ++counters.diagnostics.drop_band_repicks;
             pick = banded;
         }
     }
@@ -7895,9 +7954,9 @@ bool QpEngine::drop_worst(const QpProblem &qp, const Vec &shift, const Vec &lamb
     dropped.is_ineq = pick->is_ineq;
     dropped.idx = pick->idx;
     dropped.violation = pick->violation;
-    ++counters.ws_drops; // observation only -- see QpCounters
+    ++counters.diagnostics.ws_drops; // observation only -- see QpCounters
     if (!pick->is_ineq) {
-        ++counters.ws_drops_bound;
+        ++counters.diagnostics.ws_drops_bound;
     }
     if (pick->is_ineq) {
         ws.drop_ineq(pick->idx);
@@ -8041,7 +8100,7 @@ QpEngine::RideOutcome QpEngine::ride_negative_curvature(
         return RideOutcome::kVetoed;
     }
     if (predicted) {
-        ++counters.ride_predicted_signs;
+        ++counters.diagnostics.ride_predicted_signs;
     }
     const Vec dir = (sign < 0) ? Vec(-p) : p;
     return ride_direction(counters, seen, qp, dir, Aix, ws, x, dep, opts, blocked);
@@ -8066,13 +8125,13 @@ Vec QpEngine::saddle_direction(const QpProblem &qp, const WorkingSet &ws, const 
     view.eliminated = &kkt;
     Index solves = 0;
     Vec d = detail::face_negative_curvature(qp, ws, view, o, curvature_tol, solves);
-    counters.saddle_direction_solves += solves;
+    counters.diagnostics.saddle_direction_solves += solves;
     if (d.size() > 0 && ride_stays_in_working_set(qp, ws, d)) {
         return d;
     }
     // THE SHIFTED SEARCH (walk_engine.h, kSaddleShiftFactor): once, on a local factor of the
     // same face with H + sigma I; `view` keeps naming the unshifted factor the add site reads.
-    ++counters.saddle_shifted_searches;
+    ++counters.diagnostics.saddle_shifted_searches;
     QpOptions os = o;
     os.primal_regularization =
         o.primal_regularization + detail::kSaddleShiftFactor * detail::hessian_scale(qp);
@@ -8090,11 +8149,11 @@ Vec QpEngine::saddle_direction(const QpProblem &qp, const WorkingSet &ws, const 
     shifted_view.eliminated = &shifted;
     solves = 0;
     d = detail::face_negative_curvature(qp, ws, shifted_view, os, curvature_tol, solves);
-    counters.saddle_direction_solves += solves;
+    counters.diagnostics.saddle_direction_solves += solves;
     if (d.size() == 0 || !ride_stays_in_working_set(qp, ws, d)) {
         return Vec();
     }
-    ++counters.saddle_shifted_directions;
+    ++counters.diagnostics.saddle_shifted_directions;
     return d;
 }
 
@@ -8228,9 +8287,9 @@ QpEngine::RideOutcome QpEngine::ride_direction(QpCounters &counters, WalkSeen &s
     }
 
     x += alpha * dir;
-    ++counters.ws_adds; // observation only -- see QpCounters
+    ++counters.diagnostics.ws_adds; // observation only -- see QpCounters
     if (kind == BlockKind::kBound) {
-        ++counters.ws_adds_bound;
+        ++counters.diagnostics.ws_adds_bound;
         mark_bound_seen(seen, counters, block_idx);
     } else {
         mark_ineq_seen(seen, counters, block_idx);
@@ -8498,7 +8557,7 @@ double expand_ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec &x
         block_state = pick->state;
     }
     if (tied > 1) {
-        ++counters.ratio_ties; // observation only -- see QpCounters
+        ++counters.diagnostics.ratio_ties; // observation only -- see QpCounters
     }
     if (prod_pick != nullptr &&
         (prod_pick->is_ineq != pick->is_ineq || prod_pick->idx != pick->idx)) {
@@ -8636,7 +8695,7 @@ double QpEngine::ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec
         }
     }
     if (kind != BlockKind::kNone && tied > 1) {
-        ++counters.ratio_ties; // observation only -- see QpCounters
+        ++counters.diagnostics.ratio_ties; // observation only -- see QpCounters
     }
     // QPD R1a, the second pass. The step is the unrelaxed minimum's (H-min); only WHICH near-tied
     // blocker joins is re-decided. Not at the unit-step edge (a capped step past 1 blocks nothing),
@@ -8804,7 +8863,7 @@ bool band_consume(detail::BandState &st, QpCounters &counters) {
     if (--st.budget <= 0) {
         st.budget = 0;
         st.exhausted = true;
-        ++counters.band_budget_exhausted;
+        ++counters.diagnostics.band_budget_exhausted;
         band_clear(st);
         return true;
     }
@@ -8866,7 +8925,7 @@ void detail::band_commit(BandState &st, QpCounters &counters, const QpProblem &q
     if (is_ineq) {
         tracked.push_back({BandMember::Kind::kIneq, idx});
     } else {
-        ++counters.band_pin_shift_admits;
+        ++counters.diagnostics.band_pin_shift_admits;
         for (const Index j : ws.active_ineq()) {
             if (qp.Ai.coeff(j, idx) != 0.0) {
                 tracked.push_back({BandMember::Kind::kIneq, j});
@@ -8884,7 +8943,7 @@ void detail::band_commit(BandState &st, QpCounters &counters, const QpProblem &q
     if (tracked.empty()) {
         return; // a pin with no working row in its column perturbs nothing the EQP closes
     }
-    ++counters.band_closing_repicks;
+    ++counters.diagnostics.band_closing_repicks;
     for (const BandMember &m : tracked) {
         const bool known =
             std::any_of(st.tracked.begin(), st.tracked.end(),
@@ -8910,7 +8969,7 @@ void detail::band_pass_top(BandState &st, QpCounters &counters, const WorkingSet
         return;
     }
     st.entry_count = st.tracked.size();
-    ++counters.band_flag_extra_passes;
+    ++counters.diagnostics.band_flag_extra_passes;
     (void)band_consume(st, counters);
 }
 
@@ -9023,7 +9082,7 @@ void QpEngine::band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec 
         return; // the first pass's pick is not in the candidate set: leave production's answer
     }
     if (ties.size() > 1) {
-        ++counters.ratio_band_ties;
+        ++counters.diagnostics.ratio_band_ties;
     }
     const std::size_t k = detail::band_pick_ties(ties, detail::kBandEta);
     const Info &pick = info[k];
@@ -9054,7 +9113,7 @@ void QpEngine::band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec 
     }
     st.notes.push_back(note);
     if (k != jmin_pos) {
-        ++counters.ratio_band_repicks;
+        ++counters.diagnostics.ratio_band_repicks;
         kind = pick.is_ineq ? BlockKind::kIneq : BlockKind::kBound;
         block_idx = pick.idx;
         if (!pick.is_ineq) {
@@ -9104,11 +9163,11 @@ void detail::band_exchange_commit(BandState &st, QpCounters &counters, double e,
     if (!st.enabled || st.exhausted || !(e > phi)) {
         return;
     }
-    ++counters.exchange_leaver_residual_drops;
+    ++counters.diagnostics.exchange_leaver_residual_drops;
     if (band_consume(st, counters)) {
         return;
     }
-    ++counters.band_closing_repicks;
+    ++counters.diagnostics.band_closing_repicks;
     const BandMember m{entering_is_ineq ? BandMember::Kind::kIneq : BandMember::Kind::kPin,
                        entering_idx};
     const bool known = std::any_of(st.tracked.begin(), st.tracked.end(), [&](const BandMember &t) {

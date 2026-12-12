@@ -389,7 +389,7 @@ void emit_families(std::ostream &os, double mu, const IpqpOptions &iopts) {
         const double wall =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         os << fmt::format("{},hs,hs{},{},{},{}\n", fnum(mu), number, sqp_status_name(sol.status),
-                          fnum(wall), counters_row(sol.counters.ipqp));
+                          fnum(wall), counters_row(sol.counters.diagnostics.ipqp));
         os.flush();
     }
     struct Fixture {
@@ -547,8 +547,8 @@ int run_envelope(std::ostream &os, Index nodes, double p) {
             std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         os << fmt::format("{},{},{},{},{},{},{},{},{},{}\n", engine, nodes, model.n(), fnum(p),
                           sqp_status_name(sol.status), sol.counters.major_iters, fnum(wall),
-                          sol.counters.qp_minor_iters, sol.counters.ipqp.ipqp_iters,
-                          sol.counters.ipqp.ipqp_factorizations);
+                          sol.counters.qp_minor_iters, sol.counters.diagnostics.ipqp.ipqp_iters,
+                          sol.counters.diagnostics.ipqp.ipqp_factorizations);
         os.flush();
         std::fprintf(stderr, "envelope %s: wall=%.3f s\n", engine, wall);
     }

@@ -121,7 +121,12 @@ TEST(IpmCounters, TheTableNamesEveryFieldOfTheGroup) {
     // sizeof; the array counts for five.
     EXPECT_EQ(hven::kIpmCountersFieldCount, 14u);
     static_assert(sizeof(hven::IpmCounters) ==
-                  (hven::kIpmCountersFieldCount + 4) * sizeof(hven::Index));
+                  (hven::kIpmCountersFieldCount + 4) * sizeof(hven::Index) +
+                      sizeof(hven::IpmDiagnosticCounters));
+    // M8 step 8c: the diagnostics block holds only the experimental store (1040 bytes).
+    static_assert(sizeof(hven::IpmDiagnosticCounters) == sizeof(hven::ExperimentalCounters));
+    static_assert(sizeof(hven::IpmCounters) == 1184);
+    EXPECT_EQ(hven::kIpmDiagnosticCountersFieldCount, 0u);
     // Shared names, spelled as the SQP group spells them.
     hven::IpmCounters c;
     hven::SqpCounters s;
@@ -180,6 +185,7 @@ TEST(IpmCounters, TheLedgerRecordCarriesTheResultsCounters) {
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << #f;
     HVEN_IPM_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
+    EXPECT_EQ(a.diagnostics.experimental, b.diagnostics.experimental);
     EXPECT_GT(a.factorizations, 0);
     // The scalar fields are read from the group.
     EXPECT_EQ(rec.factorizations, b.factorizations);

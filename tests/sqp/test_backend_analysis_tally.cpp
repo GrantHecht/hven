@@ -23,30 +23,33 @@ TEST(SqpBackendAnalysisTally, CoversTheCountedAnalysesOnThePlatformSession) {
     for (const int hs : {14, 43, 76}) {
         SCOPED_TRACE(hs);
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
         opts.common.max_iterations = 60;
         const HsProblem p = make_hs(hs);
         SqpSolver driver(opts);
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        EXPECT_GE(sol.counters.backend_symbolic_analyses, 1);
-        EXPECT_GE(sol.counters.backend_symbolic_analyses, sol.counters.symbolic_analyses);
-        EXPECT_LE(sol.counters.backend_symbolic_repeats, sol.counters.backend_symbolic_analyses);
+        EXPECT_GE(sol.counters.diagnostics.backend_symbolic_analyses, 1);
+        EXPECT_GE(sol.counters.diagnostics.backend_symbolic_analyses,
+                  sol.counters.symbolic_analyses);
+        EXPECT_LE(sol.counters.diagnostics.backend_symbolic_repeats,
+                  sol.counters.diagnostics.backend_symbolic_analyses);
     }
 }
 
 TEST(SqpBackendAnalysisTally, TheDenseArmPaysNoPlatformAnalysis) {
     SqpOptions opts;
-    opts.linear.dense_factorization = hven::linear::DensePolicy::kAlways;
+    opts.linear.dense_policy = hven::linear::DensePolicy::kAlways;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(43);
     SqpSolver driver(opts);
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     // Only a platform-session retake could analyze on the platform here.
-    EXPECT_LE(sol.counters.backend_symbolic_analyses, sol.counters.sparse_scaled_retakes +
-                                                          sol.counters.sparse_matched_retakes +
-                                                          sol.counters.dense_platform_retakes);
+    EXPECT_LE(sol.counters.diagnostics.backend_symbolic_analyses,
+              sol.counters.diagnostics.sparse_scaled_retakes +
+                  sol.counters.diagnostics.sparse_matched_retakes +
+                  sol.counters.diagnostics.dense_platform_retakes);
 }
 
 // THE SOLVE TALLY (PF-2b): the twelve backend_solve* counters partition the solve's backend solves
@@ -65,7 +68,7 @@ TEST(SqpBackendSolveTally, PartitionsTheSolvesAndEveryComponentIsReachable) {
         Index refine[4] = {0, 0, 0, 0};
         for (const int hs : {14, 43, 76, 79}) {
             SqpOptions opts;
-            opts.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+            opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
             opts.common.max_iterations = 60;
             opts.qp.working_set_algebra = algebra;
             const HsProblem p = make_hs(hs);
@@ -73,13 +76,17 @@ TEST(SqpBackendSolveTally, PartitionsTheSolvesAndEveryComponentIsReachable) {
             const SqpResult sol =
                 driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
             const SqpCounters &c = sol.counters;
-            const Index s4[4] = {c.backend_solves_ordinary, c.backend_solves_detector,
-                                 c.backend_solves_polish, c.backend_solves_border_refine};
-            const Index r4[4] = {c.backend_solve_rhs_ordinary, c.backend_solve_rhs_detector,
-                                 c.backend_solve_rhs_polish, c.backend_solve_rhs_border_refine};
-            const Index f4[4] = {c.backend_solve_refine_ordinary, c.backend_solve_refine_detector,
-                                 c.backend_solve_refine_polish,
-                                 c.backend_solve_refine_border_refine};
+            const Index s4[4] = {
+                c.diagnostics.backend_solves_ordinary, c.diagnostics.backend_solves_detector,
+                c.diagnostics.backend_solves_polish, c.diagnostics.backend_solves_border_refine};
+            const Index r4[4] = {c.diagnostics.backend_solve_rhs_ordinary,
+                                 c.diagnostics.backend_solve_rhs_detector,
+                                 c.diagnostics.backend_solve_rhs_polish,
+                                 c.diagnostics.backend_solve_rhs_border_refine};
+            const Index f4[4] = {c.diagnostics.backend_solve_refine_ordinary,
+                                 c.diagnostics.backend_solve_refine_detector,
+                                 c.diagnostics.backend_solve_refine_polish,
+                                 c.diagnostics.backend_solve_refine_border_refine};
             EXPECT_GT(s4[0], 0) << hs;
             for (int k = 0; k < 4; ++k) {
                 EXPECT_GE(r4[k], s4[k]) << hs << " bucket " << k;

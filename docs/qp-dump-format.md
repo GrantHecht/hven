@@ -1,6 +1,12 @@
-# QP dump format ("D4QP 1")
+# QP dump format
 
-`SqpAdvancedOptions::qp_dump_dir` with `qp_dump_policy = QpDumpPolicy::kFailed` or `kAll` writes one text
+Two versions exist. The library's writer writes **version 1** (`D4QP 1`). **Version 2**
+(`D4QP 2`) records the solve's complete experimental configuration by name; the readers
+(`tests/qp/support/qp_dump.h`, `tests/qp/oracle_harness/qpio.py`) read both, and the writer moves
+to it once the experimental registry holds the complete QP-layer configuration. A reader selects
+the version's parser by the header line and refuses any other header.
+
+`SqpAdvancedOptions::qp_dump_directory` with `qp_dump_policy = QpDumpPolicy::kFailed` or `kAll` writes one text
 file per qualifying walk solve of an SQP solve: the major's QP, its SOC re-solve, its cap retry, the
 certified fallback's walks and each elastic-ladder rung, the restoration phase's included. `kFailed`
 writes the solves that end in any status but optimal. kSsn and kIpqp solves are not walk solves and
@@ -25,7 +31,7 @@ never sees a partial file. A file of the final name that already exists is never
 solve throws `std::runtime_error`. So does a directory that cannot be created or a file that cannot
 be written.
 
-## Contents
+## Contents (version 1)
 
 Text, one item per line, in this order:
 
@@ -89,3 +95,68 @@ Tokens of the scratch dumps in `tests/qp/fixtures/e2-d4/` that this writer does 
 `undec`, `site` and `solve`, and the `final_bound_state` / `final_active_ineq` integer vectors. The
 hot-start cache a hot solve read is not recorded, so a replay of an `H = 1` solve starts warm, not
 hot. Older dumps have no `infinite_bound` line; a reader then uses the library default (1e20).
+
+## Reading version 1 (frozen)
+
+Version 1 is never written again once the writer moves to version 2, so its grammar is frozen. It
+covers every dump the version-1 writer wrote and the checked-in fixtures under
+`tests/qp/fixtures/` (88 files; their `result` lines inventoried at `2e26c032b`). The reader
+refuses anything outside it, so nothing in a dump is skipped unread:
+
+- The lines up to `result` in the order above, each with exactly its tokens (`overrides` 3 or 5,
+  `warm` exactly `warm W seed S hot H k0_reused K`); `infinite_bound` may be absent.
+- A `result` line is one of:
+  1. `result` followed by `key=value` tokens, no key twice, each key in this closed set: the
+     writer's `status`, `minors`, `facts`, `hkc` (0 or 1), `maxiter`, `tcr` and the switches
+     `rk`, `db`, `rb`, `eb`, `pt`, `cr`, `src` (each `=1`); the producer notes `src=external` and
+     `mm=<name>` (`mm_convert.py`); the e2-d4 scratch keys `blk_term`, `cert`, `cert_rej`,
+     `zmcap`, `zmexh`, `retreats`, `exch`, `deferred`, `undec`, `site`, `solve`; and the
+     platform-retake keys `scaled`, `matched`, `retake_refusals` (`e2-d4/SEQ4_LAKES_qp0.txt`).
+     Every value other than `mm`'s and `src`'s is a decimal integer. 85 fixtures use this form.
+  2. `result entry solve=<integer>` (`e2-d4/BPS_ACOPP57_entry1.txt`, `BPS_ACOPR118_entry9.txt`).
+  3. The one prose line of `e2-d4/YRK_YORKNET_qp26_m42.txt`, matched exactly:
+     `result derived from YRK_YORKNET_qp26.txt: warm seed = the walk state at the top of pass 42 under the sparse-equil-v2 matched arm M (trust region baked into the bounds)`.
+
+  A switch token absent reads as false. The scratch keys are read and not used.
+- The data sections are those listed above plus the scratch `final_bound_state` /
+  `final_active_ineq` integer vectors, each once, each followed by exactly its data lines; the
+  `seed_*` sections are present exactly when `S = 1`.
+- A version-1 dump predates the `experimental` line: every live QP-layer experimental key takes
+  its registry `absent` value (the value that reproduces the solver from before the key existed),
+  and a key without one makes the dump refuse.
+
+## Version 2 (`D4QP 2`)
+
+Version 2 is version 1 with three changes:
+
+1. The header line is `D4QP 2`.
+2. The `result` line carries no switch token (`rk`, `db`, `rb`, `eb`, `pt`, `cr`, `src=1`). Its
+   keys are `status`, `minors`, `facts`, `hkc`, `maxiter`, `tcr` and the producer notes
+   `src=external` and `mm=<name>`; any other token refuses. Forms 2 and 3 above are version 1's
+   only.
+3. A line follows `result`:
+
+   ```
+   experimental qp.converged_refinement=false qp.stationarity_witness_reading=false qp.strict_row_certificate=false
+   ```
+
+   It lists the complete effective configuration of every live QP-layer key (`qp.`, `ipqp.`,
+   `ssn.`), by registry name, sorted by name, each value in the options dump's spelling. A value
+   equal to the default is written like any other, so a later default change does not change what
+   the dump replays.
+
+`infinite_bound` is required, and the scratch sections are not part of version 2.
+
+**Reading the `experimental` line.** Every name must be a live QP-layer key of the reading
+library: a removed key refuses with its tombstone (what replaced it, or the behaviour that remains),
+and an unknown name refuses. No name appears twice, and each value parses as its key's type within
+its range. A live QP-layer key the line does not name (the dump predates the key) takes the key's
+`absent` value, or the dump refuses when the key has none. A recorded solve without the line
+refuses.
+
+**External dumps.** A dump whose `result` line carries `src=external` (written by
+`qpio.write_dump` and `mm_convert.py`) is a problem, not a recorded solve: it replays on the
+library's default `QpOptions` and default experimental configuration, and in version 2 it carries
+no `experimental` line (one present refuses). A new QP-layer key needs no format change: it appears
+on the `experimental` line by name.
+

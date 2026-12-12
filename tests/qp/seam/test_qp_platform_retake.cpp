@@ -117,7 +117,8 @@ TEST(QpPlatformRetake, TheCoupledScaledFixtureIsSolvedAtEveryScale) {
         EXPECT_FALSE(e.residual_refused);
         EXPECT_FALSE(e.retake_refused);
         EXPECT_LE(worst_relerr(ye, f.ystar), 1e-14);
-        const QpSolution w = QpEngine(o, 0, DensePolicy::kNever).solve(f.qp);
+        const QpSolution w =
+            QpEngine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{}).solve(f.qp);
         Vec yw(5);
         yw << w.x, w.lambda_e;
         // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
@@ -140,12 +141,12 @@ TEST(QpPlatformRetake, TheCoupledScaledFixtureIsSolvedAtEveryScale) {
 #endif
         EXPECT_LE(worst_relerr(yw, f.ystar), 1e-14);
         EXPECT_EQ(k.matched_retakes, 0);
-        EXPECT_EQ(w.counters.sparse_matched_retakes, 0);
-        EXPECT_EQ(w.counters.sparse_retake_refusals, 0);
+        EXPECT_EQ(w.counters.diagnostics.sparse_matched_retakes, 0);
+        EXPECT_EQ(w.counters.diagnostics.sparse_retake_refusals, 0);
 #ifndef __APPLE__
         EXPECT_EQ(k.numerics == PlatformRetake::kScaled, s >= 1e8);
         EXPECT_EQ(k.scaled_retakes, s >= 1e8 ? 1 : 0);
-        EXPECT_EQ(w.counters.sparse_scaled_retakes > 0, s >= 1e8);
+        EXPECT_EQ(w.counters.diagnostics.sparse_scaled_retakes > 0, s >= 1e8);
 #else
         EXPECT_EQ(k.numerics, PlatformRetake::kNone);
         EXPECT_EQ(w.counters.sparse_scaled_retakes, 0);
@@ -302,9 +303,9 @@ TEST(QpPlatformRetake, YorknetRestorationQp26EscalatesToTheMatchedRetake) {
         std::printf("[ retake ] qp26 %s status=%d minors=%ld scaled=%ld matched=%ld refusals=%ld\n",
                     border ? "border" : "refactorize", static_cast<int>(s.status),
                     static_cast<long>(s.counters.minor_iters),
-                    static_cast<long>(s.counters.sparse_scaled_retakes),
-                    static_cast<long>(s.counters.sparse_matched_retakes),
-                    static_cast<long>(s.counters.sparse_retake_refusals));
+                    static_cast<long>(s.counters.diagnostics.sparse_scaled_retakes),
+                    static_cast<long>(s.counters.diagnostics.sparse_matched_retakes),
+                    static_cast<long>(s.counters.diagnostics.sparse_retake_refusals));
 #if HVEN_TEST_ROUTE_REFERENCE
         // DECLARED RE-PIN, qp-cert-contract (design note section 3.4): the landing's point is
         // first-order exact on a nonconvex face whose inertia stays untrusted after the one
@@ -316,8 +317,8 @@ TEST(QpPlatformRetake, YorknetRestorationQp26EscalatesToTheMatchedRetake) {
         // Release (the build type, not NDEBUG): the measured route. MEASURED under Debug's rounding
         // the walk reaches the same point in 23 minors on a route whose platform answers all pass
         // (no retake).
-        EXPECT_GE(s.counters.sparse_scaled_retakes, 1);
-        EXPECT_GE(s.counters.sparse_matched_retakes, 1);
+        EXPECT_GE(s.counters.diagnostics.sparse_scaled_retakes, 1);
+        EXPECT_GE(s.counters.diagnostics.sparse_matched_retakes, 1);
         EXPECT_NEAR(hven::test_support::qp_dump_objective(d, s.x), 0.133368173127, 1e-6);
 #endif
 #else
@@ -500,7 +501,7 @@ TEST(QpPlatformRetake, TheBorderedAnswerCarriesTheVerdict) {
     const F3 f = coupled_f3(1e10);
     const QpProblem qp = f3_with_pin(f);
     const QpOptions o = mu_free();
-    const QpEngine engine(o, 0, DensePolicy::kNever);
+    const QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     BorderState border(0, DensePolicy::kNever);
     QpCounters counters;
     const WorkingSet k0_ws(4, 0);
@@ -550,7 +551,7 @@ TEST(QpPlatformRetake, APendingK0RetakeIsNotTheNoOpLatch) {
     qp.upper(2) = 0.5;
     QpOptions o;
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpEngine engine(o, 0, DensePolicy::kNever);
+    const QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     BorderState border(0, DensePolicy::kNever);
     QpCounters counters;
     const WorkingSet k0_ws(3, 0);
@@ -563,7 +564,7 @@ TEST(QpPlatformRetake, APendingK0RetakeIsNotTheNoOpLatch) {
     KktFactor kkt(0, DensePolicy::kNever);
     const EqpResult r =
         QpEngineTestAccess::border_solve(engine, qp, ws, Vec::Zero(3), kkt, border, counters, o);
-    EXPECT_EQ(counters.border_latches_conditioning, 0);
+    EXPECT_EQ(counters.diagnostics.border_latches_conditioning, 0);
     EXPECT_FALSE(border.latched);
     EXPECT_EQ(border.kkt.requested, PlatformRetake::kNone);
     EXPECT_FALSE(border.kkt.rebuild_pending);
@@ -590,7 +591,7 @@ TEST(QpPlatformRetake, ARequestDoesNotSurviveIntoTheNextSolve) {
     qp.upper = Vec::Constant(2, 10.0);
     QpOptions o;
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    QpEngine engine(o, 0, DensePolicy::kNever);
+    QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const QpSolution cold = engine.solve(qp);
     ASSERT_EQ(cold.status, QpStatus::kOptimal);
     const auto hot = engine.hot_state();
@@ -598,9 +599,9 @@ TEST(QpPlatformRetake, ARequestDoesNotSurviveIntoTheNextSolve) {
     request_platform_retake(hot->border->kkt, PlatformRetake::kScaled);
     const QpSolution warm = engine.solve(qp, cold);
     ASSERT_EQ(warm.status, QpStatus::kOptimal);
-    EXPECT_TRUE(warm.counters.k0_reused);
+    EXPECT_TRUE(warm.counters.diagnostics.k0_reused);
     EXPECT_EQ(warm.counters.factorizations, 0);
-    EXPECT_EQ(warm.counters.sparse_scaled_retakes, 0);
+    EXPECT_EQ(warm.counters.diagnostics.sparse_scaled_retakes, 0);
     EXPECT_EQ(hot->border->kkt.requested, PlatformRetake::kNone);
     EXPECT_FALSE(hot->border->kkt.rebuild_pending);
 }
@@ -618,13 +619,13 @@ TEST(QpPlatformRetake, LakesQp0EscalatesOnTheEngineRefusal) {
     const QpSolution s = hven::test_support::solve_qp_dump(d, d.opts);
     std::printf("[ retake ] LAKES qp0 status=%d minors=%ld scaled=%ld matched=%ld refusals=%ld\n",
                 static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
-                static_cast<long>(s.counters.sparse_scaled_retakes),
-                static_cast<long>(s.counters.sparse_matched_retakes),
-                static_cast<long>(s.counters.sparse_retake_refusals));
+                static_cast<long>(s.counters.diagnostics.sparse_scaled_retakes),
+                static_cast<long>(s.counters.diagnostics.sparse_matched_retakes),
+                static_cast<long>(s.counters.diagnostics.sparse_retake_refusals));
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_GE(s.counters.sparse_matched_retakes, 1);
-    EXPECT_EQ(s.counters.sparse_retake_refusals, 0);
+    EXPECT_GE(s.counters.diagnostics.sparse_matched_retakes, 1);
+    EXPECT_EQ(s.counters.diagnostics.sparse_retake_refusals, 0);
 #else
     hven::test_support::record_off_reference_route(
         "SEQ4_LAKES_qp0_retake",

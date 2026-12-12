@@ -128,7 +128,7 @@ and `cap_binding` (a `caller_step_limit` pin did). `tr_binding` and `cap_binding
 `SqpIterationInfo` in the iteration callback. All of these are report-only: no decision reads them.
 Row `t_s` is seconds since the solve began on a monotonic clock, informational.
 
-Failed-QP dump. `advanced.qp_dump_dir` plus `advanced.qp_dump_policy` (`QpDumpPolicy::kOff`
+Failed-QP dump. `advanced.qp_dump_directory` plus `advanced.qp_dump_policy` (`QpDumpPolicy::kOff`
 default, `kFailed`, `kAll`) write each qualifying walk solve (the major's QP, SOC, cap retry, the
 certified fallback's walks, each ladder rung, restoration's included) as a new "D4QP 1" text file,
 `qp_p<pid>_s<solver>_<seq>_d<depth>_m<major>_<site>.txt`, never overwriting an existing one. The
@@ -264,7 +264,7 @@ SNOPT user guide:
 | `kOptimal` | finished successfully (optimality conditions satisfied) |
 | `kAcceptable` | not reported by the SQP engine |
 | `kInfeasible`, `infeasibility_certified == true` | "problem appears to be infeasible" (nonlinear infeasibilities minimized). `SolveResult::infeasibility_second_order` says whether the point also passed hven's second-order check (`kPassed`, exact second derivatives only, to the check's stated tolerance) or the certificate is first-order only (`kLimited`, what SNOPT itself reports; always the case under quasi-Newton second derivatives) |
-| `kInfeasible`, not certified (`kSubproblemFailure`, `kRestorationSecondOrderRefuted`) | infeasible family, weaker: no claim about the model. `kRestorationSecondOrderRefuted` means hven found a lower-violation point it did not escape to (escape or iteration budget spent, or the point could not be evaluated): with exact second derivatives a proof that the point is NOT a local minimizer of the violation, with quasi-Newton ones only that a strictly lower-violation point exists within the local radius; nearest to SNOPT's "cannot satisfy the nonlinear constraints" codes. (`kInconsistentEqualities` is retired: no exit produces it.) |
+| `kInfeasible`, not certified (`kSubproblemFailure`, `kRestorationSecondOrderRefuted`) | infeasible family, weaker: no claim about the model. `kRestorationSecondOrderRefuted` means hven found a lower-violation point it did not escape to (escape or iteration budget spent, or the point could not be evaluated): with exact second derivatives a proof that the point is NOT a local minimizer of the violation, with quasi-Newton ones only that a strictly lower-violation point exists within the local radius; nearest to SNOPT's "cannot satisfy the nonlinear constraints" codes. |
 | `kIterationLimit` | iteration limit reached (major) |
 | `kWorkLimit` | iteration/work limit family (minor-iteration budget or factorization cap) |
 | `kTimeLimit` | no standard SNOPT INFO; the shim must choose (a resource-limit code, or its own) |

@@ -524,7 +524,8 @@ inline SolveRow solve(const Cell &cell, const IpqpOptions &iopts) {
     row.e2e_factorizations = r.counters.ipqp_factorizations;
     row.e2e_usable = ipqp_exit_is_a_usable_step(r, qopts, iopts);
     if (row.e2e_usable) {
-        QpEngine polish(qopts, 0, hven::linear::DensePolicy::kNever);
+        QpEngine polish(qopts, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
         QpSolution refined;
         // A certified face answer only (qp-cert-contract: refine_on_face returns a QpStatus; a
         // kInexact answer is not a polish this probe counts).

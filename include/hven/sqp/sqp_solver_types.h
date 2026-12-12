@@ -198,8 +198,8 @@ struct SqpEqualityBasisReport {
     /// The dropped row found inconsistent on two-iterate evidence, or -1. Evidence, not
     /// a proof: identical Jacobian values at two iterates do not establish that the rows
     /// are linear, so it ENDS NOTHING -- every row is handed back to the QPs and the
-    /// elastic ladder and the restoration certificate decide (SqpSolver no longer exits
-    /// StopReason::kInconsistentEqualities). Never a negligible row (below).
+    /// elastic ladder and the restoration certificate decide (the solve never ends on it).
+    /// Never a negligible row (below).
     Index inconsistent_row = -1;
     /// The dropped row whose two-iterate trigger fired on a NEGLIGIBLE gradient, or -1:
     /// sum_i |dc/dx_i| (|x_i| + |x_i - x'_i|) <= 1e-10 |c(x)| over the row's free columns,
@@ -353,9 +353,11 @@ struct SqpResult : SolveResult {
 /// @brief Writes every counter @p r holds to @p os, one `name = value` line each: the twin of
 ///        `dump_options`, generated from the same X-macro tables as `solve.end.counters`.
 ///
-/// Lines, in order: the direct `SqpCounters` fields in declaration order, then the `ssn` block's
-/// fields under `ssn.` and the `ipqp` block's under `ipqp.`. The text format is the one stated
-/// at `dump_counters(const IpmResult &, std::ostream &)` (ipm/ipm_solver_types.h).
+/// Lines, in order: the core `SqpCounters` fields in table order, the diagnostics block's direct
+/// fields under `diagnostics.`, its nested groups under `diagnostics.ssn.`, `diagnostics.ipqp.`,
+/// `diagnostics.qpd.`, `diagnostics.witness.` and `diagnostics.terminal_certificate.`, then the
+/// written experimental counters under `diagnostics.experimental.`. The text format is the one
+/// stated at `dump_counters(const IpmResult &, std::ostream &)` (ipm/ipm_solver_types.h).
 ///
 /// Counters only: the per-QP sums a harness takes over a `Ledger` are not here.
 void dump_counters(const SqpResult &r, std::ostream &os);

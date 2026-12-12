@@ -37,6 +37,7 @@
 #include <hven/core/pattern_hash.h>
 #include <hven/detail/linear/accelerate_session.h>
 #include <hven/detail/linear/analysis_key.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/linear/symmetric_factor.h>
@@ -352,7 +353,7 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstMatRef RHS, MatRe
     }
 
     session.solve(rhs_buffer.data(), target, static_cast<Index>(X.cols()));
-    SolveTally::record(static_cast<Index>(X.cols()), 0);
+    detail::SolveTally::record(static_cast<Index>(X.cols()), 0);
 
     if (!x_contiguous) {
         X = scratch;
@@ -381,7 +382,7 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstVecRef rhs, VecRe
 
     Vec rhs_buffer = rhs;
     session.solve(rhs_buffer.data(), x.data(), 1);
-    SolveTally::record(1, 0);
+    detail::SolveTally::record(1, 0);
 
     return SolveInfo{};
 }
@@ -628,7 +629,7 @@ void SymmetricFactor::analyze(const SpMatRM &A) {
     numerics_refused_ = false;
     refused_epoch_ = 0;
     ++counters_.analyze_count;
-    AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
+    detail::AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
 }
 
 void SymmetricFactor::check_factorize_input(const SpMatRM &A, PatternCheck check,
@@ -955,7 +956,7 @@ SolveInfo SymmetricFactor::solve_partial(SolvePhase phase, ConstVecRef rhs, VecR
     Vec rhs_buffer = rhs;
     backend_call([&] { session_->solve_partial(backend_phase, rhs_buffer.data(), x.data()); });
     ++counters_.partial_solve_count;
-    SolveTally::record(1, 0);
+    detail::SolveTally::record(1, 0);
 
     return SolveInfo{}; // no refinement count to report on this backend
 }
@@ -986,8 +987,8 @@ std::shared_ptr<const Factorization> SymmetricFactor::share() {
                                                      pattern_hash_, dense_->epoch());
     }
     return std::make_shared<const Factorization>(
-        Factorization::PrivateTag{}, session_, pattern_hash_, session_->epoch(),
-        opts_.dense_factorization, opts_.max_dense_dimension, opts_.dense_singular_policy);
+        Factorization::PrivateTag{}, session_, pattern_hash_, session_->epoch(), opts_.dense_policy,
+        opts_.max_dense_dimension, opts_.dense_singular_policy);
 }
 
 // The session that took the most recent successful factorization (or, before
@@ -1043,7 +1044,7 @@ SymmetricFactor SymmetricFactor::adopt(std::shared_ptr<const Factorization> hand
 
     // Not in the session's configuration: carried on the handle (a
     // dense-selected pattern's fallback session, or a sparse-selected one).
-    opts.dense_factorization = handle->dense_factorization_;
+    opts.dense_policy = handle->dense_factorization_;
     opts.max_dense_dimension = handle->max_dense_dimension_;
     opts.dense_singular_policy = handle->dense_singular_policy_;
 
@@ -1097,11 +1098,10 @@ void SymmetricFactor::require_solvable(const char *what) const {
 
 Factorization::Factorization(PrivateTag, std::shared_ptr<detail::FactorSession> session,
                              std::uint64_t pattern_hash, std::uint64_t epoch,
-                             DensePolicy dense_factorization,
-                             std::optional<Index> max_dense_dimension,
+                             DensePolicy dense_policy, std::optional<Index> max_dense_dimension,
                              DenseSingularPolicy dense_singular_policy)
     : session_(std::move(session)), pattern_hash_(pattern_hash), epoch_(epoch),
-      dense_factorization_(dense_factorization), max_dense_dimension_(max_dense_dimension),
+      dense_factorization_(dense_policy), max_dense_dimension_(max_dense_dimension),
       dense_singular_policy_(dense_singular_policy) {}
 
 Factorization::Factorization(PrivateTag, std::shared_ptr<detail::DenseSession> dense,

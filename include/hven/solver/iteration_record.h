@@ -19,7 +19,7 @@ namespace hven {
 enum class QpTraceMode { kIpqp, kWalk, kSsn };
 
 /// @brief How an elastic ladder was entered.
-enum class ElasticEntry {
+enum class SqpElasticEntry {
     kVerifiedInfeasible,    ///< The main QP was verified infeasible in box and trust region.
     kWorkingSetTermination, ///< The main QP's working set ended numerically at a violated iterate.
     kRefusedCertificate,    ///< The main QP's infeasibility certificate was refused.
@@ -27,8 +27,8 @@ enum class ElasticEntry {
 };
 
 /// @brief One elastic ladder's outcome, beside (never in place of) the main QP's status.
-struct ElasticLadderRow {
-    ElasticEntry entry = ElasticEntry::kVerifiedInfeasible;
+struct SqpElasticLadderRow {
+    SqpElasticEntry entry = SqpElasticEntry::kVerifiedInfeasible;
     /// The main QP's status, before the ladder; under kIpqpFallback the interior-point tier's
     /// status at its escape.
     QpStatus main_status = QpStatus::kOptimal;
@@ -112,7 +112,7 @@ struct SqpIterationRow {
     /// nullopt otherwise, so a judged qp_failure_step row is null.
     std::optional<double> switching_ratio;
     /// The elastic ladder's outcome; present on a row whose major ran one.
-    std::optional<ElasticLadderRow> ladder;
+    std::optional<SqpElasticLadderRow> ladder;
 
     // --- Step telemetry: REPORT-ONLY. No decision reads any of it. ---
 

@@ -29,6 +29,7 @@ list(APPEND _hven_qp_sources
     test_ipqp_options.cpp
     test_ipqp_trace.cpp
     test_ipqp_warm_restart.cpp
+    test_qp_dump.cpp
     test_qp_row_contract.cpp
     test_qp_terminal_certificate.cpp
     test_qp_terminal_enforce.cpp
@@ -50,6 +51,11 @@ hven_add_test_executable(hven_qp_tests
     SOURCES ${_hven_qp_sources}
     INCLUDE_BENCH
     DEFINITIONS
+        HVEN_QP_E2D4_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/e2-d4"
+        HVEN_QP_WALK_DEGEN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/walk-degen"
+        HVEN_QP_ROW_ACCURACY_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/row-accuracy"
+        HVEN_QP_DEGEN_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/qp-degen"
+        HVEN_QPIO_PY="${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio.py"
         HVEN_A4_GATE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/../../docs/notes/data/2026-08-m6-w1-acceptance/a4-gate-shipped-defaults.csv"
         HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/../../docs/notes/data/2026-08-m6-w1-acceptance/a4-gate-mu1e-2.csv")
 
@@ -85,6 +91,7 @@ hven_add_seam_executable(hven_qp_seam_tests
         seam/test_qp_cycle_proof.cpp
         seam/test_qp_degeneracy_arm.cpp
         seam/test_qp_dense_arm.cpp
+        seam/test_qp_dump_seams.cpp
         seam/test_qp_flat_face_saddle.cpp
         seam/test_qp_implied_blocker.cpp
         seam/test_qp_issue18_accuracy_stop.cpp
@@ -153,3 +160,19 @@ if(APPLE)
     target_link_libraries(hven_qp_trace_replay PRIVATE AccelerateSparse::AccelerateSparse)
 endif()
 target_compile_options(hven_qp_trace_replay PRIVATE ${COMPILE_FLAGS})
+
+################################################################################
+# The Python dump reader's self-test (tests/qp/oracle_harness/qpio_selftest.py): qpio.py's grammar
+# by version, the twin of QpDump.* (test_qp_dump.cpp). Run isolated (`-I`) wherever a Python 3
+# interpreter is found; the grammar needs neither numpy nor scipy.
+################################################################################
+
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME QpDump.PythonReader
+        COMMAND Python3::Interpreter -I
+            "${CMAKE_CURRENT_SOURCE_DIR}/oracle_harness/qpio_selftest.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+else()
+    message(STATUS "hven tests: no Python 3 interpreter; QpDump.PythonReader is not registered")
+endif()

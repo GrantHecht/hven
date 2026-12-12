@@ -509,8 +509,8 @@ inline SqpLegRow record_sqp(const SqpResult &sol, double wall_s) {
     row.qp_minor_iters = sol.counters.qp_minor_iters;
     row.factorizations = sol.counters.factorizations;
     row.symbolic_analyses = sol.counters.symbolic_analyses;
-    row.ip_activity_inferred = sol.counters.ip_activity_inferred;
-    row.seeded_clamped = sol.counters.seeded_clamped;
+    row.ip_activity_inferred = sol.counters.diagnostics.ip_activity_inferred;
+    row.seeded_clamped = sol.counters.diagnostics.seeded_clamped;
     row.f = sol.f;
     row.kkt_residual = sol.convergence.kkt_residual;
     // The engine's OWN measurements, renamed in M6 W5 T8.4 when the result

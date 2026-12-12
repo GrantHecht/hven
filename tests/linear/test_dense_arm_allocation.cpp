@@ -117,7 +117,7 @@ TEST(DenseArmAllocation, FactorizeAndSolveAllocateNothingOnAWarmedSession) {
     A.makeCompressed();
 
     SymmetricFactor::Options o;
-    o.dense_factorization = DensePolicy::kAlways;
+    o.dense_policy = DensePolicy::kAlways;
     SymmetricFactor f(o);
     f.analyze(A);
     Vec b = Vec::Ones(n);

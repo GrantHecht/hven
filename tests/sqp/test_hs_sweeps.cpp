@@ -389,13 +389,13 @@ void fold(SweepCell &c, const SqpSolveRecord &r) {
     c.accepted += r.counters.steps_accepted;
     c.rejected += r.counters.rejected_steps;
     c.soc_steps += r.counters.soc_steps;
-    c.soc_applied += r.counters.soc_applied;
-    c.soc_qp_infeasible += r.counters.soc_qp_infeasible;
-    c.soc_rejected += r.counters.soc_rejected;
+    c.soc_applied += r.counters.diagnostics.soc_applied;
+    c.soc_qp_infeasible += r.counters.diagnostics.soc_qp_infeasible;
+    c.soc_rejected += r.counters.diagnostics.soc_rejected;
     c.elastic_activations += r.counters.elastic_activations;
-    c.elastic_escalations += r.counters.elastic_escalations;
+    c.elastic_escalations += r.counters.diagnostics.elastic_escalations;
     c.restoration_iters += r.counters.restoration_iters;
-    c.gray_exits += r.counters.optimal_row_gray_exits;
+    c.gray_exits += r.counters.diagnostics.optimal_row_gray_exits;
     c.full_step_majors += r.full_step_majors;
     c.watchdog += r.watchdog_restores;
     switch (r.start_level_used) {
@@ -1118,7 +1118,7 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // engagement to report -- and HS26/HS40/HS77 are UNCHANGED, which is the
     // control saying the repair did not disturb the equality-only third.
     // RE-DERIVED, M8 DN-3 flip (a DECLARED default event, docs/notes/data/2026-11-m8-dn3/
-    // DECLARATION-r4.md): SqpLinearOptions::dense_factorization moved kNever -> kAuto, so
+    // DECLARATION-r4.md): SqpLinearOptions::dense_policy moved kNever -> kAuto, so
     // every HS factor is now on the dense arm. HS10's warm arm is CONFIG-SPLIT from here:
     // Release reads 28 / 42 (was 26 / 40), Debug holds at 26 / 40.
     // macOS (Accelerate) Release reads the Debug column here: 26 / 40, observed on CI run

@@ -163,8 +163,8 @@ void expect_saddle_passes_descend(const std::vector<Record> &records, const QpCo
             }
         }
     }
-    EXPECT_EQ(exits, c.saddle_exits);
-    EXPECT_EQ(misses, c.saddle_exit_misses);
+    EXPECT_EQ(exits, c.diagnostics.saddle_exits);
+    EXPECT_EQ(misses, c.diagnostics.saddle_exit_misses);
 }
 
 // THE ELASTIC SADDLES. Premise (the dump's own result line): in-cell kNumericalError at the
@@ -192,12 +192,12 @@ void expect_saddle_left(const char *file, QpWorkingSetAlgebra alg) {
                 file, alg_name(alg), static_cast<int>(s.status),
                 static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations), f, f_saddle, rh, k.eq, k.stationarity,
-                static_cast<long>(s.counters.saddle_exits),
-                static_cast<long>(s.counters.saddle_exit_misses),
-                static_cast<long>(s.counters.saddle_direction_solves));
+                static_cast<long>(s.counters.diagnostics.saddle_exits),
+                static_cast<long>(s.counters.diagnostics.saddle_exit_misses),
+                static_cast<long>(s.counters.diagnostics.saddle_direction_solves));
 
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(s.counters.saddle_exits, 1);
+    EXPECT_GE(s.counters.diagnostics.saddle_exits, 1);
 #else
     // That a saddle exit fired -- the walk reaches the saddle at all -- is a route (WX design
     // section 2.1): recorded off the reference build.
@@ -247,10 +247,11 @@ void expect_no_ride(const char *file, QpWorkingSetAlgebra alg) {
     std::printf("[ nc3 ] %s %s status=%d minors=%ld f=%.12g saddle_exits=%ld misses=%ld\n", file,
                 alg_name(alg), static_cast<int>(s.status),
                 static_cast<long>(s.counters.minor_iters), objective(d.qp, s.x),
-                static_cast<long>(s.counters.saddle_exits),
-                static_cast<long>(s.counters.saddle_exit_misses));
-    EXPECT_EQ(s.counters.saddle_exits, 0);
-    EXPECT_GE(s.counters.saddle_exit_misses, 1) << "the search did not run at the dead end";
+                static_cast<long>(s.counters.diagnostics.saddle_exits),
+                static_cast<long>(s.counters.diagnostics.saddle_exit_misses));
+    EXPECT_EQ(s.counters.diagnostics.saddle_exits, 0);
+    EXPECT_GE(s.counters.diagnostics.saddle_exit_misses, 1)
+        << "the search did not run at the dead end";
     EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal))
         << "no rule of this round certifies this point";
     expect_saddle_passes_descend(w.records, s.counters);
@@ -299,10 +300,13 @@ TEST(QpNc3SaddleExit, ASyntheticSaddleReachedWithoutADropIsLeftForALocalMinimize
         // The PREMISE, on the arm this round does not touch: with the option off the exit is
         // not tried, and the walk ends at the saddle.
         o.independent_working_set = false;
-        const QpSolution off = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution off =
+            QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         EXPECT_EQ(static_cast<int>(off.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(off.counters.saddle_exits + off.counters.saddle_exit_misses, 0);
-        EXPECT_EQ(off.counters.ascent_rides, 0);
+        EXPECT_EQ(
+            off.counters.diagnostics.saddle_exits + off.counters.diagnostics.saddle_exit_misses, 0);
+        EXPECT_EQ(off.counters.diagnostics.ascent_rides, 0);
         EXPECT_NEAR(off.x(0), -0.05, 1e-8);
         EXPECT_NEAR(off.x(1), 0.0, 1e-8);
 
@@ -310,22 +314,27 @@ TEST(QpNc3SaddleExit, ASyntheticSaddleReachedWithoutADropIsLeftForALocalMinimize
         // From x = 0: the guard rides -p off the indefinite face, and the saddle is never
         // reached.
         {
-            const QpSolution g = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+            const QpSolution g =
+                QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                    .solve(qp);
             EXPECT_EQ(static_cast<int>(g.status), static_cast<int>(QpStatus::kOptimal));
-            EXPECT_GE(g.counters.ascent_rides, 1);
-            EXPECT_EQ(g.counters.saddle_exits + g.counters.saddle_exit_misses, 0);
+            EXPECT_GE(g.counters.diagnostics.ascent_rides, 1);
+            EXPECT_EQ(
+                g.counters.diagnostics.saddle_exits + g.counters.diagnostics.saddle_exit_misses, 0);
             EXPECT_NEAR(g.x(0), 1.0, 1e-9) << "-p = +e0 * 0.05 descends toward x0 = 1";
             EXPECT_NEAR(objective(qp, g.x), -1.1, 1e-9);
         }
         QpSolution at_saddle;
         at_saddle.x = Vec(2);
         at_saddle.x << -0.05, 0.0;
-        const Walk w = observed(
-            [&] { return QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp, at_saddle); });
+        const Walk w = observed([&] {
+            return QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp, at_saddle);
+        });
         const QpSolution &s = w.solution;
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.saddle_exits, 1);
-        EXPECT_EQ(s.counters.saddle_exit_misses, 0);
+        EXPECT_EQ(s.counters.diagnostics.saddle_exits, 1);
+        EXPECT_EQ(s.counters.diagnostics.saddle_exit_misses, 0);
         EXPECT_NEAR(std::abs(s.x(0)), 1.0, 1e-9);
         EXPECT_NEAR(s.x(1), 0.0, 1e-9);
         const double f = objective(qp, s.x);
@@ -379,10 +388,10 @@ TEST(QpNc3SaddleExit, AZeroCurvatureDeadEndIsNotRiddenSteenbrbRestorationLpQp3) 
         o.working_set_algebra = alg;
         const Walk w = observed([&] { return hven::test_support::solve_qp_dump(d, o); });
         const QpSolution &s = w.solution;
-        EXPECT_EQ(s.counters.saddle_exits, 0);
+        EXPECT_EQ(s.counters.diagnostics.saddle_exits, 0);
 #if HVEN_TEST_ROUTE_REFERENCE
-        EXPECT_EQ(s.counters.saddle_exit_misses, 0);
-        EXPECT_GE(s.counters.convex_certificates, 1);
+        EXPECT_EQ(s.counters.diagnostics.saddle_exit_misses, 0);
+        EXPECT_GE(s.counters.diagnostics.convex_certificates, 1);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_NEAR(objective(d.qp, s.x), -48.0, 1e-8 * 48.0);
 #else
@@ -486,21 +495,23 @@ TEST(QpNc3SaddleExit, ADegenerateSaddleVertexIsNeverCertifiedThroughTwoZeroLengt
         o.max_iterations = 100;
         o.working_set_algebra = alg;
         o.independent_working_set = true;
-        const Walk w = observed(
-            [&] { return QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp, seed); });
+        const Walk w = observed([&] {
+            return QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp, seed);
+        });
         const QpSolution &s = w.solution;
         const bool at_vertex = s.x.norm() < 1e-6;
         std::printf("[ nc3fix1 ] %s status=%d |x|=%.3g f=%.6g saddle_exits=%ld misses=%ld\n",
                     alg_name(alg), static_cast<int>(s.status), s.x.norm(), objective(qp, s.x),
-                    static_cast<long>(s.counters.saddle_exits),
-                    static_cast<long>(s.counters.saddle_exit_misses));
+                    static_cast<long>(s.counters.diagnostics.saddle_exits),
+                    static_cast<long>(s.counters.diagnostics.saddle_exit_misses));
         if (s.status == QpStatus::kOptimal) {
             // Optimal only where the face is second-order: a certificate at the vertex would
             // be a certificate at a saddle.
             EXPECT_FALSE(at_vertex) << "kOptimal AT the saddle vertex";
             EXPECT_GT(reduced_hessian_min(qp, s), 0.0);
         }
-        EXPECT_GE(s.counters.saddle_exit_misses, 1) << "the rule never fired";
+        EXPECT_GE(s.counters.diagnostics.saddle_exit_misses, 1) << "the rule never fired";
         expect_saddle_passes_descend(w.records, s.counters);
     }
 }

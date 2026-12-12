@@ -21,6 +21,8 @@
 #include "qp/support/indefinite_fixtures.h"
 #include "qp/support/ipqp_test_support.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace hven {
 namespace {
 

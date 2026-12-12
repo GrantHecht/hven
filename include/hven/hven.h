@@ -10,9 +10,10 @@
 /// `hven::linear`. Nothing under `hven/detail/` is part of the public surface.
 
 // core
+#include <hven/core/build_config.h>
 #include <hven/core/compiler.h>
 #include <hven/core/errors.h>
-#include <hven/core/build_config.h>
+#include <hven/core/experimental_counters.h>
 #include <hven/core/ledger.h>
 #include <hven/core/pattern_hash.h>
 #include <hven/core/solver_counters.h>
@@ -67,6 +68,7 @@
 #include <hven/ipm/ipm_solver.h>
 #include <hven/ipm/ipm_solver_types.h>
 #include <hven/solver/common_options.h>
+#include <hven/solver/experimental_options.h>
 #include <hven/solver/iteration_record.h>
 #include <hven/solver/options_reference.h>
 #include <hven/solver/solve_result.h>

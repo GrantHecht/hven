@@ -541,8 +541,8 @@ TEST(StopTokenSolve, T2bTheSqpPostPushPollEndsAnAcceptedRowWithoutTakingItsStep)
     EXPECT_TRUE(r.history.back().sqp->qp_solved);
     EXPECT_EQ(r.counters.steps_accepted, kSignalAt)
         << "rows 0..kSignalAt-1 committed; the stopped row's accepted step did not";
-    EXPECT_LE(r.counters.soc_applied, r.counters.steps_accepted);
-    EXPECT_LE(r.counters.qp_failure_steps_accepted, r.counters.steps_accepted);
+    EXPECT_LE(r.counters.diagnostics.soc_applied, r.counters.steps_accepted);
+    EXPECT_LE(r.counters.diagnostics.qp_failure_steps_accepted, r.counters.steps_accepted);
     // The returned point is the last event's, with that row's multipliers, and g
     // is the problem's row values at the returned point.
     EXPECT_TRUE(bit_equal(r.x, s.seen_x.back()));

@@ -352,29 +352,29 @@ TEST(QpTerminalCertificate, CountersFoldOneReading) {
     QpCounters k;
     TerminalCertificate c;
     count_terminal_certificate(k, c); // not read: nothing
-    EXPECT_EQ(k.terminal_cert_reads, 0);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.reads, 0);
     c.read = true;
     c.reason = R::kComplementarity;
     c.weakly_active = 2;
     c.repriced = 1;
     count_terminal_certificate(k, c);
-    EXPECT_EQ(k.terminal_cert_reads, 1);
-    EXPECT_EQ(k.terminal_cert_complementarity, 1);
-    EXPECT_EQ(k.terminal_cert_weakly_active, 1);
-    EXPECT_EQ(k.terminal_cert_reprices, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.reads, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.complementarity, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.weakly_active, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.reprices, 1);
     for (const R r : {R::kRowStructural, R::kRowGray, R::kBound, R::kRowAccuracyCap, R::kSign,
                       R::kStationarity, R::kSecondOrderUnverified}) {
         c.reason = r;
         count_terminal_certificate(k, c);
     }
-    EXPECT_EQ(k.terminal_cert_reads, 8);
-    EXPECT_EQ(k.terminal_cert_row_structural, 1);
-    EXPECT_EQ(k.terminal_cert_row_gray, 1);
-    EXPECT_EQ(k.terminal_cert_bound, 1);
-    EXPECT_EQ(k.terminal_cert_cap, 1);
-    EXPECT_EQ(k.terminal_cert_sign, 1);
-    EXPECT_EQ(k.terminal_cert_stationarity, 1);
-    EXPECT_EQ(k.terminal_cert_second_order, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.reads, 8);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.row_structural, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.row_feasibility, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.bound, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.cap, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.sign, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.stationarity, 1);
+    EXPECT_EQ(k.diagnostics.terminal_certificate.second_order, 1);
 }
 
 // THE WALK: every kOptimal exit is read, the reading is recorded, and nothing else changes.
@@ -383,12 +383,13 @@ TEST(QpTerminalCertificate, WalkReadsEveryKOptimalExit) {
     for (const auto alg : {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = alg;
-        const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever);
+        const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever,
+                              hven::detail::QpExperimental{});
         const QpSolution s = engine.solve(qp);
         ASSERT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_TRUE(s.certificate.read);
         EXPECT_TRUE(s.certificate.holds) << certificate_refusal_name(s.certificate.reason);
-        EXPECT_EQ(s.counters.terminal_cert_reads, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_certificate.reads, 1);
         EXPECT_NEAR(s.x(0), 0.5, 1e-12);
     }
 }
@@ -401,12 +402,13 @@ TEST(QpTerminalCertificate, WalkRecordsAFailedReadingWithoutActingOnIt) {
     H << -1.0, 0.0, 0.0, 1.0;
     const QpProblem qp =
         make_qp(H, v({0.1, 0.0}), none(2), Vec(0), none(2), Vec(0), v({-1.0, -1.0}), v({1.0, 1.0}));
-    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever);
+    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
     const QpSolution s = engine.solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_TRUE(s.certificate.read);
     EXPECT_TRUE(s.certificate.nonconvex);
-    EXPECT_EQ(s.counters.terminal_cert_reads, 1);
+    EXPECT_EQ(s.counters.diagnostics.terminal_certificate.reads, 1);
 
     Eigen::MatrixXd Ae(2, 1);
     Ae << 1.0, 1.0;
@@ -415,15 +417,15 @@ TEST(QpTerminalCertificate, WalkRecordsAFailedReadingWithoutActingOnIt) {
     const QpSolution si = engine.solve(infeasible);
     EXPECT_NE(si.status, QpStatus::kOptimal);
     EXPECT_FALSE(si.certificate.read);
-    EXPECT_EQ(si.counters.terminal_cert_reads, 0);
+    EXPECT_EQ(si.counters.diagnostics.terminal_certificate.reads, 0);
 }
 
 // THE QP DUMP: a FAILED reading adds `tcr=<reason>` to the result line; no reading, or one that
 // held, adds nothing (so such a dump is byte-identical to the format before the token).
 TEST(QpTerminalCertificate, DumpCarriesTheReasonOfAFailedReadingOnly) {
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() /
-                         ("hven_terminal_cert_dump_" + std::to_string(std::random_device{}()));
+    const fs::path dir = fs::temp_directory_path() / ("hven_terminal_certificate_dump_" +
+                                                      std::to_string(std::random_device{}()));
     fs::remove_all(dir);
     const QpProblem qp = convex_qp();
     const QpOptions opts;

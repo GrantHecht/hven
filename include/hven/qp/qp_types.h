@@ -88,7 +88,12 @@ enum class QpWorkingSetAlgebra {
 };
 
 /// @brief QP solver options.
+///
+/// Member comments are generated from `HVEN_QP_OPTIONS_FIELDS`; edit the table.
 struct QpOptions {
+    /// Primal regularization magnitude on the (1,1) block of the walk's KKT matrix, centred at the
+    /// iterate. 0 is a real setting (no regularization).
+    ///
     /// Primal regularization magnitude, baked onto the regularized diagonal of
     /// K0 by assemble_kkt_core: thickens the (1,1) block so the solved system
     /// is formally strictly convex. >= 0 and never NaN; 0 is a REAL SETTING
@@ -114,14 +119,28 @@ struct QpOptions {
     /// kInfeasible on a feasible subproblem.
     double primal_regularization = 1e-8;
 
+    /// Dual regularization magnitude on the (2,2) block, so an over-determined working set stays
+    /// solvable. 0 is a real setting.
+    ///
     /// Dual regularization magnitude, baked onto the regularized (2,2) block so
     /// an over-determined working set stays solvable. Same domain, same
     /// validation, same 0-is-real caveat as primal_regularization; its footprint is
     /// dual_regularization*|lambda| on a row residual (walk_engine.h's row_tolerance).
     double dual_regularization = 1e-8;
+    /// The QP's own feasibility tolerance. Its terminal certificate reads rows at 10x and
+    /// complementarity at 100x it; at the defaults each is at most a tenth of the SQP tolerance it
+    /// serves. Loosening it weakens the QP's certificates (and the SQP's acceptance bound for an
+    /// inexact answer, max(certificate tolerance, 0.1 x the SQP tolerance)); the NLP's claims stay
+    /// guarded by the NLP test, its dual-sign conjunct included. Not validated against the SQP
+    /// tolerances and not derived from them.
     double feasibility_tol = 1e-9;
+    /// The QP's own optimality tolerance. The certificate reads stationarity and multiplier signs
+    /// at 10x it; the same note as `qp.feasibility_tol` applies.
     double optimality_tol = 1e-9;
 
+    /// Minor-iteration cap for one QP solve. Unset derives the cap from the subproblem's size; an
+    /// engaged value is an absolute cap.
+    ///
     /// Minor-iteration cap for ONE QP solve. Empty (the default) derives the cap
     /// from the subproblem's own size,
     ///     max(kQpMaxIterFloor, kQpMaxIterCoeff * (n + mi + #bounded)),
@@ -134,10 +153,17 @@ struct QpOptions {
     /// minor_iters == the effective cap); raising the cap only stops refusing
     /// subproblems that were going to finish.
     std::optional<Index> max_iterations;
+    /// Largest Schur-complement border the walk admits before it refactorizes. 0 refactorizes on
+    /// every working-set change.
     Index max_schur_border_dimension = 128;
+    /// Ceiling on the Schur border's condition estimate; beyond it the walk refactorizes.
     double schur_condition_max = 1e9;
+    /// How the walk updates its factorization when the working set changes.
     QpWorkingSetAlgebra working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
 
+    /// l-infinity trust-region radius about the solve's start point, fixed for the engine's
+    /// lifetime. +inf disables it exactly.
+    ///
     /// l-infinity trust-region radius Delta, applied about the SOLVE'S OWN
     /// start point x0 (there is no separate configurable center — see
     /// walk_engine.h's "Section 6"): effective bounds lo_eff = max(lower, x0 -
@@ -151,7 +177,7 @@ struct QpOptions {
     /// PER-INSTANCE, CONST: fixed for the lifetime of the owning QpEngine and
     /// cannot vary across solve() calls THROUGH THIS FIELD. A caller needing a
     /// different radius per call (a shrink-retry loop) uses
-    /// QpSolveOverrides::trust_region_radius instead, which never touches this field — so
+    /// detail::QpSolveOverrides::trust_region_radius instead, which never touches this field — so
     /// one QpEngine serves a whole retry loop keeping its hot-start K0/border
     /// reuse across it. Unlike primal_regularization/dual_regularization, trust_region_radius never
     /// joins the reuse key: bounds never enter K0.
@@ -162,10 +188,15 @@ struct QpOptions {
     /// meaning only +inf has).
     double trust_region_radius = std::numeric_limits<double>::infinity();
 
+    /// Keep the walk's working set linearly independent. False disables the check.
+    ///
     /// Keep the walk's working set linearly independent (detail/qp/walk/ws_independence.h).
     /// false disables the independence check.
     bool independent_working_set = true;
 
+    /// Caller assertion that H is positive semidefinite, accepted by the walk's convexity
+    /// certificate in place of its structural test. Never verified.
+    ///
     /// CALLER-ASSERTED CONVEXITY. True says "H is positive semidefinite on all
     /// of R^n", asserted by a caller that built H that way (the quasi-Newton mixed lift, whose
     /// Hessian is PD by construction but not diagonal). The walk's convex certificate
@@ -176,18 +207,30 @@ struct QpOptions {
     /// structural test alone, so default-constructed options behave exactly as before.
     bool hessian_known_convex = false;
 
+    /// Order the start repair's candidate pins by a fixed key: snap a Hessian diagonal that is
+    /// rounding noise next to the Hessian's scale to zero, then index. False orders by the raw
+    /// diagonal (QPD R1d).
+    ///
     /// QPD R1d. The temporary-vertex start repair orders its candidate pins by a FIXED key: the
     /// Hessian diagonal with entries within kBandTauD of the Hessian's largest entry snapped to
     /// zero, then the variable index. False keeps the raw most-negative-diagonal order (stable_sort
     /// on the diagonal).
     bool degeneracy_repair_key = false;
 
+    /// Drop rule: among tied-violation candidates take the first in fixed key order whose angle is
+    /// within a small band of the largest angle, instead of the first of the largest angle (QPD
+    /// R1b). False keeps the exact largest-angle rule.
+    ///
     /// QPD R1b. The drop rule's pick among the in-window candidates (violations within
     /// kEngineDropTieTol of the worst) is the first, in the fixed key order (rows before bounds,
     /// ascending), whose angle is within kBandEtaD of the largest angle, instead of the first of
     /// the largest angle.
     bool degeneracy_drop_band = false;
 
+    /// Ratio test: two-pass largest-pivot choice among near-tied blockers, the step still the
+    /// unrelaxed minimum, with an event-cleared closing flag and a lifetime budget (QPD R1a). False
+    /// is production's single-pass ratio test.
+    ///
     /// QPD R1a. The ratio test is two-pass: the first pass is production's scan (the unrelaxed
     /// minimum alpha_min and its blocker); the second re-decides WHICH near-tied blocker joins (the
     /// minimum fixed key among those within kBandEta of the largest pivot, near-ties judged by a
@@ -197,6 +240,10 @@ struct QpOptions {
     /// combination: QPD-P re-runs the production ratio test on perturbed data).
     bool degeneracy_ratio_band = false;
 
+    /// Exchange: keep the minimum-ratio step but choose the leaving member by the fixed key among
+    /// those whose residual multiplier is within a small band, by pivot (QPD R1c). False is
+    /// production's rule (most negative multiplier ties).
+    ///
     /// QPD R1c. The exchange keeps sigma = sigma_min of the production ratio but changes WHICH
     /// member leaves: among the members whose residual multiplier m - sigma_min v stays within
     /// kBandDeltaM * optimality_tol of zero, the first in the fixed key order whose scaled
@@ -204,6 +251,10 @@ struct QpOptions {
     /// residual sets the closing flag, tracking the entering member (budgeted as R1a's).
     bool degeneracy_exchange_band = false;
 
+    /// Experimental: lazily relax near-tied blockers by index-keyed shifts and rerun the production
+    /// ratio test; restore the exact data before any terminal verdict (QPD-P). False is the
+    /// production walk.
+    ///
     /// QPD-P (experimental). Lazy, index-keyed relaxation of the data: when a ratio test has more
     /// than one near-tied blocker, every tied member not yet activated is relaxed outward by a
     /// Weyl-sequence keyed shift (a few thousandths of feasibility_tol times its scale; bounds
@@ -214,6 +265,10 @@ struct QpOptions {
     /// the ratio test QPD-P re-runs), and the engine resets R1a's note after that re-run.
     bool degeneracy_perturbation = false;
 
+    /// Experimental: every walk EQP solve converges its dual-regularization-free refinement, so the
+    /// step meets its working rows to the refinement floor. False takes one refinement step
+    /// (converged only after a release re-admission) and is the production walk.
+    ///
     /// EXPERIMENTAL: exact face steps (walk-degen; walk_engine.h, Degeneracy). Default false: the
     /// walk is then exactly the walk before walk-degen. Every EQP solve of the walk
     /// converges its mu-free refinement (eqp_solve.h, THE CONVERGED REFINEMENT: the proximal
@@ -233,6 +288,11 @@ struct QpOptions {
     /// ~1.5-2x; hence off.
     bool converged_refinement = false;
 
+    /// Experimental: kOptimal's row contract reads a priced working inequality row on both sides,
+    /// and a contract still past 1x after the gray returns is returned kInexact (reason row_gray)
+    /// for the caller's acceptance rule instead of certified. False is the one-sided reading and
+    /// the gray certificate (the production walk).
+    ///
     /// EXPERIMENTAL: the strict row certificate (walk-degen; walk_engine.h, Degeneracy). Default
     /// false (the one-sided reading and the gray certificate, as before walk-degen). kOptimal's row
     /// contract reads a working inequality row on BOTH sides when its multiplier carries
@@ -245,6 +305,10 @@ struct QpOptions {
     /// certified without it). False is the one-sided reading and the gray certificate.
     bool strict_row_certificate = false;
 
+    /// Read the stationarity witness at the walk's kOptimal exit and count the outcome in the
+    /// witness counters. Non-enforcing: status, point and every other counter are unchanged. Off
+    /// reads nothing.
+    ///
     /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
     /// in QpCounters::witness (core/solver_counters.h). A non-enforcing reading: with this on the
     /// walk reads the exported point once more at every kOptimal exit, writes
@@ -252,101 +316,6 @@ struct QpOptions {
     /// counter it returns with this off. The default (false) reads nothing and costs nothing. The
     /// reading is `detail::stationarity_witness_reading` (detail/qp/walk/stationarity_witness.h).
     bool stationarity_witness_reading = false;
-};
-
-/// @brief A field-wise hash of the options a QpEngine was built under, plus the
-///        thread count in force.
-///
-/// WHY IT EXISTS. A hot handle (`SqpWarmStart::hot`, detail/qp/walk/walk_engine.h's
-/// HotState) carries a factorized K0 across engines. The reuse conditions
-/// (a)-(e) fingerprint the PROBLEM (the structural and value hashes, the
-/// effective delta/mu, the working set) and the FACTOR OBJECT (its
-/// (session_id, epoch) pair and its usable inertia) -- and nothing among them
-/// fingerprints the ENGINE OPTIONS the K0 was built under. An engine with a
-/// different `max_schur_border_dimension`, a different `working_set_algebra` or a different pivot
-/// regularization would adopt a matching handle and reuse a factorization built
-/// for other settings. This value closes that gap: `hot_state()` stamps it and
-/// `run()` adopts only a handle whose stamp equals the adopting engine's own.
-///
-/// EVERY FIELD OF QpOptions IS COVERED -- all twelve (primal_regularization,
-/// dual_regularization, feasibility_tol, optimality_tol, max_iterations,
-/// max_schur_border_dimension, schur_condition_max, working_set_algebra,
-/// trust_region_radius, independent_working_set, hessian_known_convex,
-/// stationarity_witness_reading; the last two are folded only when set, so a default
-/// value hashes as it did before either field existed), and every later field the same way
-/// (the QPD degeneracy switches and walk-degen's converged_refinement and
-/// strict_row_certificate, each when set)
-/// -- because a field left out is a hole of exactly the kind above.
-/// Add a field to QpOptions and you add it here; the field-coverage test in
-/// tests/solver/test_options.cpp flips each one alone and requires the hash to
-/// move.
-///
-/// PADDING-SAFE: a field-wise mix, never a byte hash over the struct, so
-/// padding bytes cannot make two equal values hash differently.
-///
-/// DOUBLES ARE HASHED BY THEIR BIT PATTERN, so +0.0 and -0.0 hash differently
-/// and a NaN hashes as whatever NaN it is. That is the conservative direction
-/// for a REUSE gate: a spurious mismatch costs a factorization, a spurious match
-/// would reuse the wrong one.
-///
-/// @param opts    The engine's stored options.
-/// @param threads The thread count in force for the engine's factor paths.
-///                Folded into the hash, so a handle built under one thread
-///                count is not adopted under another.
-/// @return The fingerprint. Never meaningful across processes: it is compared
-///         only between engines in one process, exactly like HotState itself.
-std::uint64_t options_fingerprint(const QpOptions &opts, int threads);
-
-/// @brief Per-solve overrides for the three QpOptions fields a driver needs to
-/// vary call-to-call on ONE QpEngine instance: the trust-region radius
-/// (shrink-retry loops) and the primal/dual regularization (adaptive
-/// regularization). Passed to QpEngine::solve()'s override-taking overloads;
-/// the plain overloads forward a default-constructed QpSolveOverrides, which
-/// resolves to every field's opts_ value — byte-identical to solving with no
-/// override support at all.
-///
-/// SENTINEL CONVENTION: a field at its default means "no override — use the
-/// owning QpEngine's opts_ value". trust_region_radius's sentinel is +inf;
-/// primal_regularization/dual_regularization's sentinel is any negative value.
-/// Consequence: a caller needing the radius genuinely disabled on an engine
-/// whose opts_ carries a finite radius must construct those opts_ with
-/// trust_region_radius = +inf —
-/// there is no way to request "+inf, overriding finite opts_" through the
-/// override, the same single-sentinel tradeoff QpOptions::trust_region_radius itself
-/// makes.
-///
-/// REUSE-KEY CONSEQUENCE (see walk_engine.h's HOT-START REUSE note): the
-/// EFFECTIVE (primal_regularization, dual_regularization) pair enters K0's values
-/// (assemble_kkt_core bakes both onto the regularized diagonal), so it joins the hot-start reuse
-/// key — a warm re-solve whose effective pair differs forces a K0 rebuild. The
-/// effective trust_region_radius does NOT join that key: it only tightens bounds into
-/// lo_eff/up_eff, and bounds never enter K0.
-///
-/// Validated at solve start (QpEngine::solve throws std::invalid_argument
-/// otherwise, before anything else runs): trust_region_radius must be the +inf sentinel
-/// or >= 0 — never a negative non-sentinel Delta, never NaN. A negative Delta
-/// would silently cross lo_eff/up_eff behind a Release-compiled-out assert,
-/// and this is checked explicitly because the radius is per-solve DRIVER INPUT.
-/// primal_regularization/dual_regularization keep the negative-means-sentinel convention; NaN is
-/// rejected for both.
-struct QpSolveOverrides {
-    double trust_region_radius =
-        std::numeric_limits<double>::infinity(); ///< +inf = use opts_.trust_region_radius.
-    double primal_regularization = -1.0;         ///< <0 = use opts_.primal_regularization.
-    double dual_regularization = -1.0;           ///< <0 = use opts_.dual_regularization.
-    /// THE ROW-ACCURACY CAP (row-accuracy; walk_engine.h, THE ROW-ACCURACY CAP): a ceiling on
-    /// the l1 residual of the mandatory rows at the walk's terminal point -- the equality rows
-    /// (the leading `row_accuracy_eq_rows` of them) plus the working inequality rows' positive
-    /// parts -- in the QP's own units. A terminal point past it opens the walk's unregularized
-    /// terminal polish. The SQP driver sets it to kappa * h_k on its main-iteration solves (the
-    /// inexact-SQP condition ||c + J p||_1 <= kappa ||c||_1). +inf (the default) is no cap; must be
-    /// >= 0 or +inf, never NaN. Read only under QpOptions::converged_refinement; inert otherwise.
-    double row_accuracy_cap = std::numeric_limits<double>::infinity();
-    /// How many LEADING equality rows the row-accuracy cap reads; -1 (the default) reads every
-    /// equality row. A caller that appends rows of its own after the model's (the quasi-Newton
-    /// mixed lift) names the model's count here so the cap reads the linearized constraints and
-    /// not the appended model rows. Must be -1 or 0..me. Unread while row_accuracy_cap is +inf.
-    Index row_accuracy_eq_rows = -1;
 };
 
 } // namespace hven

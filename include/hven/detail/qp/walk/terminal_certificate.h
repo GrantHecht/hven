@@ -15,7 +15,7 @@
  * the returns to the walk, one inertia re-read for second order) and otherwise ends kInexact (the
  * walk's own answer, multipliers kept: certificate_reason_is_inexact) or kNumericalError (a
  * structural row, a bound, the cap); refine_on_face returns the same outcome (qp-cert-contract).
- * The verdict and readings are recorded (QpSolution::certificate, the QpCounters terminal_cert_*
+ * The verdict and readings are recorded (QpSolution::certificate, QpCounters::terminal_certificate
  * fields, the QP dump's `tcr` token).
  *
  * WHAT IT READS, on the EFFECTIVE QP (trust region folded into the box), in the QP's own units:
@@ -116,7 +116,7 @@ constexpr bool certificate_reason_is_inexact(QpCertificateRefusal r) noexcept {
            r == QpCertificateRefusal::kSecondOrderUnverified;
 }
 
-/// @brief Folds one reading into the terminal_cert_* counters.
+/// @brief Folds one reading into QpCounters::terminal_certificate.
 void count_terminal_certificate(QpCounters &counters, const TerminalCertificate &cert) noexcept;
 
 } // namespace hven::detail

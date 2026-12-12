@@ -189,8 +189,8 @@ Outcome run_one(const Row &r, const Cell &c, const Regime &g) {
     o.majors = sol.counters.major_iters;
     o.minors = sol.counters.qp_minor_iters;
     o.factorizations = sol.counters.factorizations;
-    o.eqp_refine_steps = sol.counters.eqp_refine_steps;
-    o.border_refine_steps = sol.counters.border_refine_steps;
+    o.eqp_refine_steps = sol.counters.diagnostics.eqp_refine_steps;
+    o.border_refine_steps = sol.counters.diagnostics.border_refine_steps;
     return o;
 }
 
@@ -477,8 +477,8 @@ void f7_ceiling_sweep(Index nodes, double p, double scale, double tol) {
         const double err = (sol.x - x_star).norm() / x_star.norm();
         fmt::print("{:<44} {:>14} {:>12.4e} {:>5} {:>6} {:>8} {:>8}\n", c.name(),
                    status_name(sol.status), err, sol.counters.major_iters,
-                   sol.counters.qp_minor_iters, sol.counters.eqp_refine_steps,
-                   sol.counters.border_refine_steps);
+                   sol.counters.qp_minor_iters, sol.counters.diagnostics.eqp_refine_steps,
+                   sol.counters.diagnostics.border_refine_steps);
     }
 }
 
@@ -509,8 +509,8 @@ void scaled_row_sweep(double a, double lo, double tol) {
         const double err = (sol.x - x_star).norm() / x_star.norm();
         fmt::print("{:<44} {:>14} {:>12.4e} {:>5} {:>6} {:>8} {:>8}\n", c.name(),
                    status_name(sol.status), err, sol.counters.major_iters,
-                   sol.counters.qp_minor_iters, sol.counters.eqp_refine_steps,
-                   sol.counters.border_refine_steps);
+                   sol.counters.qp_minor_iters, sol.counters.diagnostics.eqp_refine_steps,
+                   sol.counters.diagnostics.border_refine_steps);
     }
 }
 
@@ -749,7 +749,7 @@ TEST(EqpRefinementAb, SecondCeilingFixtureReproducesTheAdaptiveMuRuling) {
         const Vec x_star = model.x_star();
         const double err = (sol.x - x_star).norm() / x_star.norm();
 
-        EXPECT_EQ(sol.counters.eqp_refine_steps, 0)
+        EXPECT_EQ(sol.counters.diagnostics.eqp_refine_steps, 0)
             << "solve_eqp must still take exactly its one mandatory step";
         if (c.adaptive_mu) {
             EXPECT_EQ(sol.status, SolveStatus::kOptimal);

@@ -27,6 +27,8 @@
 #include "model/support/hs_problems.h"
 #include "qp/support/ipqp_test_support.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace {
 using hven::detail::SqpWarmAccess;
 } // namespace
@@ -179,7 +181,7 @@ TEST(IpqpDispatch, EveryIpqpCounterIsStructurallyZeroAtKWalkAndKSsn) {
         SqpSolver walk_driver(walk_options());
         const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_p.model),
                                                  (*walk_p.model).start_point());
-        EXPECT_TRUE(every_ipqp_counter_is_at_its_default(walk.counters.ipqp))
+        EXPECT_TRUE(every_ipqp_counter_is_at_its_default(walk.counters.diagnostics.ipqp))
             << "at kWalk the dispatch's kWalk arm is the only one entered: no IpqpEngine is "
                "constructed, so nothing can write these";
 
@@ -189,7 +191,7 @@ TEST(IpqpDispatch, EveryIpqpCounterIsStructurallyZeroAtKWalkAndKSsn) {
         SqpSolver ssn_driver(ssn_opts);
         const SqpResult ssn =
             ssn_driver.solve(hven::detail::problem_ref(*ssn_p.model), (*ssn_p.model).start_point());
-        EXPECT_TRUE(every_ipqp_counter_is_at_its_default(ssn.counters.ipqp))
+        EXPECT_TRUE(every_ipqp_counter_is_at_its_default(ssn.counters.diagnostics.ipqp))
             << "and kSsn is just as inert: the tier is not the SSN arm's fallback, the walk is";
     }
 
@@ -199,10 +201,10 @@ TEST(IpqpDispatch, EveryIpqpCounterIsStructurallyZeroAtKWalkAndKSsn) {
     SqpSolver ipm_driver(ipm_options());
     const SqpResult ipm =
         ipm_driver.solve(hven::detail::problem_ref(*ipm_p.model), (*ipm_p.model).start_point());
-    EXPECT_FALSE(every_ipqp_counter_is_at_its_default(ipm.counters.ipqp))
+    EXPECT_FALSE(every_ipqp_counter_is_at_its_default(ipm.counters.diagnostics.ipqp))
         << "the same model at kIpm must move the counters, or the assertions above are about a "
            "tier that never runs in any mode";
-    EXPECT_GT(ipm.counters.ipqp.ipqp_iters, 0);
+    EXPECT_GT(ipm.counters.diagnostics.ipqp.ipqp_iters, 0);
 }
 
 // ===========================================================================
@@ -220,7 +222,8 @@ TEST(IpqpDispatch, KIpmValidatesAndSolves) {
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     EXPECT_EQ(s.status, SolveStatus::kOptimal);
     EXPECT_NEAR(s.f, p.f_star, 1e-6);
-    EXPECT_GT(s.counters.ipqp.ipqp_iters, 0) << "and the tier really solved the subproblems";
+    EXPECT_GT(s.counters.diagnostics.ipqp.ipqp_iters, 0)
+        << "and the tier really solved the subproblems";
 
     // The default is untouched by any of it.
     SqpOptions defaulted;
@@ -238,7 +241,7 @@ TEST(IpqpDispatch, AZeroWidthEffectivePairDeclinesToTheWalkAndChargesNothing) {
     PinnedVariableModel pinned(true);
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(pinned), (pinned).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_EQ(s.status, SolveStatus::kOptimal) << "the walk answers a pinned variable exactly";
     EXPECT_GT(c.ipqp_declined_pinned, 0) << "variable 0's declared bounds are equal";
@@ -261,9 +264,9 @@ TEST(IpqpDispatch, AZeroWidthEffectivePairDeclinesToTheWalkAndChargesNothing) {
     SqpSolver free_driver(ipm_options());
     const SqpResult t =
         free_driver.solve(hven::detail::problem_ref(unpinned), (unpinned).start_point());
-    EXPECT_EQ(t.counters.ipqp.ipqp_declined_pinned, 0)
+    EXPECT_EQ(t.counters.diagnostics.ipqp.ipqp_declined_pinned, 0)
         << "the decline is the zero-width pair's doing, not this model's";
-    EXPECT_GT(t.counters.ipqp.ipqp_iters, 0);
+    EXPECT_GT(t.counters.diagnostics.ipqp.ipqp_iters, 0);
 }
 
 // ROWS 2-5 -- MEASURED COVERAGE OF THE WHOLE TABLE ACROSS THE HS BATTERY. Every
@@ -283,7 +286,7 @@ TEST(IpqpDispatch, TheRoutingTableIsExercisedAndItsIdentitiesHoldOnEverySolve) {
         SqpSolver driver(ipm_options());
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        const IpqpCounters &c = s.counters.ipqp;
+        const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
         EXPECT_EQ(s.status, SolveStatus::kOptimal)
             << "the routing chain's whole point: a subproblem the tier cannot finish is handed on, "
@@ -318,7 +321,7 @@ TEST(IpqpDispatch, AnInfeasibleSuspectExitsEvidenceReachesTheW2Hook) {
     auto p = make_hs(10);
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_GT(c.ipqp_escape_infeasible_suspect, 0)
         << "the fixture must produce a section 6.3 escape, or nothing is tested";
@@ -351,7 +354,7 @@ TEST(IpqpDispatch, AnEscapedSubproblemIsAnsweredByTheWalkAndItsCostIsStillCharge
     auto p = make_hs(10);
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_GT(c.ipqp_escapes, 0) << "the fixture must escape, or nothing is tested";
     ASSERT_EQ(c.ipqp_refine_accepted, 0) << "and it must escape on every major, or the arithmetic "
@@ -377,7 +380,7 @@ TEST(IpqpDispatch, RetirementStopsEveryLaterMajorFromConsultingTheTier) {
     SqpOptions o = ipm_options();
     SqpSolver driver(o);
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_GT(c.ipqp_tier_retired_after, 0) << "the fixture must retire, or nothing is tested";
     EXPECT_EQ(c.ipqp_escapes, o.advanced.ipqp.max_consecutive_escapes)
@@ -399,7 +402,7 @@ TEST(IpqpDispatch, ASuccessfulSubproblemResetsTheConsecutiveEscapeTally) {
     o.advanced.ipqp.max_consecutive_escapes = 2;
     SqpSolver driver(o);
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     // RE-PREMISED AT M7 W2 E4 FIX ROUND 2 (ruling E4-19's class): HS15 escapes ONCE
     // now, not twice, because E4's QP answers solve the subproblem that used to produce
@@ -428,7 +431,7 @@ TEST(IpqpDispatch, OneAnalysisPerSolveAndOneVerifyPerLaterTierEntry) {
     auto p = make_hs(26);
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_GT(s.counters.major_iters, 1) << "one major cannot show a hoist";
     ASSERT_EQ(c.ipqp_declined_pinned, 0);
@@ -449,11 +452,11 @@ TEST(IpqpDispatch, OneAnalysisPerSolveAndOneVerifyPerLaterTierEntry) {
     SqpSolver off_driver(off);
     const SqpResult t =
         off_driver.solve(hven::detail::problem_ref(*q.model), (*q.model).start_point());
-    EXPECT_EQ(t.counters.ipqp.ipqp_symbolic_analyses, t.counters.major_iters)
+    EXPECT_EQ(t.counters.diagnostics.ipqp.ipqp_symbolic_analyses, t.counters.major_iters)
         << "ipqp_hoist_symbolic = false forces a fresh symbolic pass every entry";
-    EXPECT_EQ(t.counters.ipqp.ipqp_pattern_verifies, 0)
+    EXPECT_EQ(t.counters.diagnostics.ipqp.ipqp_pattern_verifies, 0)
         << "and an entry that ANALYSED does not also verify -- compute() does not verify";
-    EXPECT_GT(t.counters.ipqp.ipqp_symbolic_analyses, c.ipqp_symbolic_analyses)
+    EXPECT_GT(t.counters.diagnostics.ipqp.ipqp_symbolic_analyses, c.ipqp_symbolic_analyses)
         << "the hoist is doing real work, not describing a build where every entry analysed anyway";
 }
 
@@ -465,11 +468,11 @@ TEST(IpqpDispatch, EverySqpSolveAnalysesOnceOnItsOwnAccount) {
     SqpSolver driver(ipm_options());
     const SqpResult first =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    ASSERT_EQ(first.counters.ipqp.ipqp_symbolic_analyses, 1);
+    ASSERT_EQ(first.counters.diagnostics.ipqp.ipqp_symbolic_analyses, 1);
 
     const SqpResult second =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const IpqpCounters &c = second.counters.ipqp;
+    const IpqpCounters &c = second.counters.diagnostics.ipqp;
     ASSERT_GT(second.counters.major_iters, 0);
     EXPECT_EQ(c.ipqp_symbolic_analyses, 1)
         << "the key is a per-solve local, so this solve's FIRST tier entry analyses on its own "
@@ -506,8 +509,8 @@ TEST(IpqpDispatch, NoNegativeFacePriceEscapesUnderKIpmEither) {
         // NOTHING ON THIS BATTERY PRICES NEGATIVE under any kernel (the same claim
         // test_sqp_solver.cpp's clean-solve pin makes for the other two), so the sweep
         // must be idle here.
-        EXPECT_EQ(s.counters.ssn.ssn_sign_swept, 0);
-        EXPECT_DOUBLE_EQ(s.counters.ssn.ssn_sign_sweep_max, 0.0);
+        EXPECT_EQ(s.counters.diagnostics.ssn.ssn_sign_swept, 0);
+        EXPECT_DOUBLE_EQ(s.counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0);
     }
 }
 
@@ -519,10 +522,10 @@ TEST(IpqpDispatch, TheSsnWarmGradeRouteIsReachableAndPricesOnlyRealBounds) {
     auto p = make_hs(3);
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    ASSERT_GT(s.counters.ipqp.ipqp_to_ssn, 0)
+    ASSERT_GT(s.counters.diagnostics.ipqp.ipqp_to_ssn, 0)
         << "the fixture must reach the SSN warm grade, or nothing is tested";
     EXPECT_EQ(s.status, SolveStatus::kOptimal);
-    EXPECT_GT(s.counters.ssn.ssn_iters, 0)
+    EXPECT_GT(s.counters.diagnostics.ssn.ssn_iters, 0)
         << "and the SSN tier really ran -- ipqp_to_ssn is a routing count, this is the work";
     EXPECT_NEAR(s.f, p.f_star, 1e-6);
 }
@@ -583,7 +586,7 @@ TEST(IpqpDispatch, ASaddleSuspectExitRoutesToTheSsnWarmGradeAndNotToTheWalk) {
     o.advanced.ipqp.dual_regularization_initial = 1.0e-4;
     SqpSolver driver(o);
     const SqpResult s = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_GT(c.ipqp_escape_indefinite, 0)
         << "the fixture must produce a saddle-suspect exit, or nothing is tested";
@@ -612,7 +615,7 @@ TEST(IpqpDispatch, TheTierCarriesItsStateAcrossTheMajorsOfOneSolve) {
     SqpSolver warm_driver(ipm_options());
     const SqpResult warm =
         warm_driver.solve(hven::detail::problem_ref(*warm_p.model), (*warm_p.model).start_point());
-    const IpqpCounters &wc = warm.counters.ipqp;
+    const IpqpCounters &wc = warm.counters.diagnostics.ipqp;
 
     auto cold_p = make_hs(77);
     SqpOptions cold_opts = ipm_options();
@@ -620,7 +623,7 @@ TEST(IpqpDispatch, TheTierCarriesItsStateAcrossTheMajorsOfOneSolve) {
     SqpSolver cold_driver(cold_opts);
     const SqpResult cold =
         cold_driver.solve(hven::detail::problem_ref(*cold_p.model), (*cold_p.model).start_point());
-    const IpqpCounters &cc = cold.counters.ipqp;
+    const IpqpCounters &cc = cold.counters.diagnostics.ipqp;
 
     ASSERT_EQ(warm.status, SolveStatus::kOptimal);
     ASSERT_EQ(cold.status, SolveStatus::kOptimal);
@@ -652,7 +655,7 @@ TEST(IpqpDispatch, AnIndefiniteEscapeDropsTheCarry) {
     o.advanced.ipqp.max_warm_iterations = 0;
     SqpSolver driver(o);
     const SqpResult s = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_GT(c.ipqp_escape_indefinite, 0) << "the fixture must produce saddle-suspect exits";
     ASSERT_EQ(c.ipqp_escapes, c.ipqp_escape_indefinite) << "and only that kind";
@@ -668,8 +671,8 @@ TEST(IpqpDispatch, AnIndefiniteEscapeDropsTheCarry) {
     k.advanced.ipqp.max_warm_iterations = 0;
     SqpSolver hs(k);
     const SqpResult t = hs.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    ASSERT_EQ(t.counters.ipqp.ipqp_escapes, 0);
-    EXPECT_GT(t.counters.ipqp.ipqp_warm_restart_abandoned, 0);
+    ASSERT_EQ(t.counters.diagnostics.ipqp.ipqp_escapes, 0);
+    EXPECT_GT(t.counters.diagnostics.ipqp.ipqp_warm_restart_abandoned, 0);
 }
 
 // ... AND IT IS SCOPED TO ONE SQP SOLVE. The engine outlives the solve, so a
@@ -685,9 +688,12 @@ TEST(IpqpDispatch, TheCarryDoesNotLeakBetweenSolvesOnOneDriver) {
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     ASSERT_EQ(first.status, SolveStatus::kOptimal);
     ASSERT_EQ(second.status, SolveStatus::kOptimal);
-    EXPECT_EQ(second.counters.ipqp.ipqp_iters, first.counters.ipqp.ipqp_iters);
-    EXPECT_EQ(second.counters.ipqp.ipqp_factorizations, first.counters.ipqp.ipqp_factorizations);
-    EXPECT_EQ(second.counters.ipqp.ipqp_restart_repairs, first.counters.ipqp.ipqp_restart_repairs);
+    EXPECT_EQ(second.counters.diagnostics.ipqp.ipqp_iters,
+              first.counters.diagnostics.ipqp.ipqp_iters);
+    EXPECT_EQ(second.counters.diagnostics.ipqp.ipqp_factorizations,
+              first.counters.diagnostics.ipqp.ipqp_factorizations);
+    EXPECT_EQ(second.counters.diagnostics.ipqp.ipqp_restart_repairs,
+              first.counters.diagnostics.ipqp.ipqp_restart_repairs);
 }
 
 // RULING 1 (decision 2, REVERSED IN PART): a converged `kBudget` exit whose
@@ -706,7 +712,7 @@ TEST(IpqpDispatch, ThreeConsecutiveConvergedBudgetExitsDoNotRetireTheTier) {
     o.advanced.ipqp.max_warm_iterations = 0;
     SqpSolver driver(o);
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const IpqpCounters &c = s.counters.ipqp;
+    const IpqpCounters &c = s.counters.diagnostics.ipqp;
 
     ASSERT_EQ(s.counters.major_iters, 3) << "three majors, so 'all' and 'consecutive' coincide";
     ASSERT_EQ(c.ipqp_escapes, 3);
@@ -734,9 +740,9 @@ TEST(IpqpDispatch, ThreeConsecutiveConvergedBudgetExitsDoNotRetireTheTier) {
     SqpSolver k1_driver(k1);
     const SqpResult t =
         k1_driver.solve(hven::detail::problem_ref(*q.model), (*q.model).start_point());
-    ASSERT_EQ(t.counters.ipqp.ipqp_escape_budget, 3) << "the same three exits";
-    ASSERT_EQ(t.counters.ipqp.ipqp_to_refine, 3);
-    EXPECT_EQ(t.counters.ipqp.ipqp_tier_retired_after, 0)
+    ASSERT_EQ(t.counters.diagnostics.ipqp.ipqp_escape_budget, 3) << "the same three exits";
+    ASSERT_EQ(t.counters.diagnostics.ipqp.ipqp_to_refine, 3);
+    EXPECT_EQ(t.counters.diagnostics.ipqp.ipqp_tier_retired_after, 0)
         << "at ipqp_retire_after = 1 a single CHARGED escape retires the tier at the major it "
            "happened on; the tier is still live after three, which is only possible if none of "
            "them was charged";
@@ -751,7 +757,7 @@ TEST(IpqpDispatch, ThreeConsecutiveConvergedBudgetExitsDoNotRetireTheTier) {
     SqpSolver genuine_driver(genuine);
     const SqpResult g =
         genuine_driver.solve(hven::detail::problem_ref(*r.model), (*r.model).start_point());
-    const IpqpCounters &gc = g.counters.ipqp;
+    const IpqpCounters &gc = g.counters.diagnostics.ipqp;
     ASSERT_EQ(gc.ipqp_escape_budget, 3) << "three budget escapes here too";
     EXPECT_EQ(gc.ipqp_to_refine, 0) << "but NOT converged, so none reaches the refinement";
     EXPECT_EQ(gc.ipqp_to_walk, 3) << "each takes the cold walk instead";
@@ -770,11 +776,11 @@ TEST(IpqpDispatch, AUsableSsnWarmGradeExitIsRefinedOnItsOwnFace) {
     auto p = make_hs(3);
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    const SsnCounters &ssn = s.counters.ssn;
+    const SsnCounters &ssn = s.counters.diagnostics.ssn;
 
-    ASSERT_GT(s.counters.ipqp.ipqp_to_ssn, 0)
+    ASSERT_GT(s.counters.diagnostics.ipqp.ipqp_to_ssn, 0)
         << "the fixture must reach the SSN warm grade, or nothing is tested";
-    EXPECT_EQ(ssn.ssn_refinements + ssn.ssn_refine_refused, s.counters.ipqp.ipqp_to_ssn)
+    EXPECT_EQ(ssn.ssn_refinements + ssn.ssn_refine_refused, s.counters.diagnostics.ipqp.ipqp_to_ssn)
         << "EVERY usable SSN exit on this route is handed to tier 3 and reports exactly one of "
            "accepted/refused -- the kSsn arm's own discipline, applied to the same kernel reached "
            "through the kIpm chain (settler ruling, fix round 1)";
@@ -808,8 +814,9 @@ TEST(IpqpDispatch, ASolveTheTierNeverRunsIsTheWalkWithTheCallersOwnLevers) {
     const SqpResult ipm =
         ipm_driver.solve(hven::detail::problem_ref(ipm_model), (ipm_model).start_point());
 
-    ASSERT_GT(ipm.counters.ipqp.ipqp_declined_pinned, 0) << "every major declines, by construction";
-    EXPECT_EQ(ipm.counters.ipqp.ipqp_declined_pinned, ipm.counters.major_iters);
+    ASSERT_GT(ipm.counters.diagnostics.ipqp.ipqp_declined_pinned, 0)
+        << "every major declines, by construction";
+    EXPECT_EQ(ipm.counters.diagnostics.ipqp.ipqp_declined_pinned, ipm.counters.major_iters);
     EXPECT_EQ(ipm.status, walk.status);
     EXPECT_EQ(ipm.counters.major_iters, walk.counters.major_iters)
         << "the same walk, run the same number of times";
@@ -842,9 +849,9 @@ TEST(IpqpDispatch, TheSsnWarmGradeExportsTheProximalCarry) {
     SqpSolver driver(ipm_options());
     const SqpResult s = driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
-    ASSERT_GT(s.counters.ipqp.ipqp_to_ssn, 0)
+    ASSERT_GT(s.counters.diagnostics.ipqp.ipqp_to_ssn, 0)
         << "the fixture must reach the SSN warm grade, or nothing is tested";
-    ASSERT_GT(s.counters.ssn.ssn_prox_updates, 0)
+    ASSERT_GT(s.counters.diagnostics.ssn.ssn_prox_updates, 0)
         << "and that subproblem's proximal ladder must have moved, or there is no level to carry";
     EXPECT_GT(SqpWarmAccess::state(s.sqp_warm_start).prox_sigma, 0.0)
         << "the level reaches the exported currency. Before the fix-round-1 ruling this path was "
@@ -906,7 +913,7 @@ TEST(IpqpDispatch, TheFeasibilityHookTakesTheEvidenceAndRunsItsTwoRungLadder) {
     qp.upper = Vec::Constant(1, 10.0);
 
     QpOptions qopts;
-    QpEngine engine(qopts, 0, hven::linear::DensePolicy::kNever);
+    QpEngine engine(qopts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
     QpSolveOverrides overrides;
 
     // A POPULATED evidence block: the least-infeasible point and its

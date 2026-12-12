@@ -30,10 +30,12 @@
 #include <hven/detail/model/nlp_model_assembly.h>
 #include <hven/detail/qp/ipqp/ipqp_engine.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/detail/qp/ssn/ssn_engine.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/working_set.h>
 #include <hven/detail/solver/declared_diagnostics.h>
+#include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
@@ -670,7 +672,7 @@ bool project_onto_subproblem_box(const QpProblem &qp, double window, Vec &x);
 /// @return True for the failure exits the label is defined over: kNumericalError beside
 ///         kSubproblemFailure, kRestorationRefused, kRestorationFailed or kRestorationNoClaim, and
 ///         kStalled beside kSubproblemIterationLimit, kTrustRegionFloor or
-///         kRestorationWorkLimit. False for every other
+///         kRestorationStalled. False for every other
 ///         pair -- the limits, interrupts, kInfeasible and the non-finite exits name a cause the
 ///         caller acts on.
 bool sqp_exit_is_labelable(SolveStatus status, StopReason reason);
@@ -863,22 +865,25 @@ void accumulate_witness_counters(StationarityWitnessCounters &total,
 
 /// @brief Folds one QP solve's terminal certificate counters (qp-cert-contract) into a solve's
 ///        running total.
-/// @param total The running total (`SqpCounters::terminal_cert`), updated in place.
-/// @param one   The QP solve's counters; each TerminalCertCounters field sums the QpCounters field
-///              of the same name (generated from `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`, so a new
-///              field cannot be left unfolded). Called at the five walk fold sites and, through
-///              the QP-scale fold below, for every refine_on_face reading.
-void accumulate_terminal_cert_counters(TerminalCertCounters &total, const QpCounters &one);
+/// @param total The running total (`SqpCounters::terminal_certificate`), updated in place.
+/// @param one   The QP solve's counters; each TerminalCertificateCounters field sums the same field
+///              of `one.terminal_certificate` (generated from
+///              `HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS`, so a new field cannot be left
+///              unfolded). Called at the five walk fold sites and, through the QP-scale fold below,
+///              for every refine_on_face reading.
+void accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
+                                              const QpCounters &one);
 
-/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::terminal_cert` is
+/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::terminal_certificate`
+/// is
 ///        already the sum over that sub-solve's readings.
-void accumulate_terminal_cert_counters(TerminalCertCounters &total,
-                                       const TerminalCertCounters &one);
+void accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
+                                              const TerminalCertificateCounters &one);
 
-/// @brief The QP-scale fold: a refine_on_face call's terminal_cert_* readings added to the
+/// @brief The QP-scale fold: a refine_on_face call's terminal-certificate readings added to the
 ///        QpCounters of the answer it refined (`dst`), so they travel with that answer into
 ///        SqpCounters whether the refinement was adopted or refused.
-void fold_terminal_cert_counters(QpCounters &dst, const QpCounters &one);
+void fold_terminal_certificate_counters(QpCounters &dst, const QpCounters &one);
 
 /// @brief True iff this tier exit is a step the routing chain may use.
 /// @param res   The tier's result.
@@ -2386,6 +2391,9 @@ class SqpSolverImpl {
     void map_column_scaled_answer(SqpResult &out);
 
     SqpOptions opts_;
+    // The resolved experimental configuration (resolved at construction and set_options(),
+    // right after validate(); declared after opts_ and before engine_, which reads it).
+    SqpExperimental experimental_;
     // THE COLUMN LAYER'S HAND-OFF TO THE INNER solve_impl (M7 W2 SCL), set by
     // solve_column_scaled for exactly the length of that call (a throw included) and
     // null/false/0 otherwise. `column_units_` is d: the convergence test's
