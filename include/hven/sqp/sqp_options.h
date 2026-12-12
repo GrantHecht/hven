@@ -361,9 +361,7 @@ struct SqpAdvancedOptions {
     /// full-step mode. False routes every failure without taking its step.
     /// Default true.
     /// @see docs/counters.md (the failed-subproblem step group)
-    // ARM S2-off (mac/sqp-probes, probe branch only): shipped default true;
-    // this arm routes every failed QP per the existing non-failure path.
-    bool qp_failure_step = false;
+    bool qp_failure_step = true;
 
     /// Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. Experimental.
     /// Refused with kLbfgsDamped when > 0.

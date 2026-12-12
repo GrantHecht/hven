@@ -11034,12 +11034,35 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // (certificate_row_refusals > 0) is not a point of the subproblem's feasible set.
         // Nothing is certified here: the loop's KKT test is the only certificate.
         bool failure_step_rejected = false;
+        // ARM S2a (mac/sqp-probes): the RELATIVE linearized-row gate on the
+        // failure-step offer -- the step must satisfy the solved subproblem's
+        // own linearized rows to within the walk's qp.feasibility_tol scaled
+        // by the step size: inf-norm row residual <= tol * max(1, ||p||inf).
+        // A step that fails the gate is not offered to the strategy and takes
+        // the routing below, exactly as an un-offered failure does today. The
+        // QN-lift case (the solved QP's variable space is not the model's own)
+        // has no row reading in the step's space and is refused.
+        const auto arm_s2a_rows_ok = [&]() -> bool {
+            if (st.qp.n() != mj.qs.x.size()) {
+                return false;
+            }
+            double lin = 0.0;
+            if (st.qp.be.size() > 0) {
+                lin = (st.qp.Ae * mj.qs.x - st.qp.be).lpNorm<Eigen::Infinity>();
+            }
+            if (st.qp.bi.size() > 0) {
+                const Vec ri = st.qp.Ai * mj.qs.x - st.qp.bi;
+                lin = std::max(lin, std::max(0.0, ri.maxCoeff()));
+            }
+            return lin <=
+                   opts_.qp.feasibility_tol * std::max(1.0, mj.qs.x.lpNorm<Eigen::Infinity>());
+        };
         if (opts_.advanced.qp_failure_step && mj.walk_owns_this_qp &&
             st.full_step_funnel == nullptr &&
             mj.qs.counters.diagnostics.certificate_bound_refusals == 0 &&
             mj.qs.counters.diagnostics.certificate_row_refusals == 0 &&
             qp_failure_is_retryable(st.qp, mj.qs, opts_.common.feasibility_tol) &&
-            mj.qs.x.lpNorm<Eigen::Infinity>() > 0.0) {
+            mj.qs.x.lpNorm<Eigen::Infinity>() > 0.0 && arm_s2a_rows_ok()) {
             const double pred = st.qn_bridge ? st.qn_bridge->predicted_decrease(st.qp, mj.qs.x)
                                              : predicted_decrease(st.qp, mj.qs.x);
             mj.x_trial = st.x + mj.qs.x;
