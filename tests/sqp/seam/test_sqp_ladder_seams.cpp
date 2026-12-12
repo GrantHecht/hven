@@ -1300,7 +1300,7 @@ TEST(SqpLadderSeam, WalkCapARungOffItsRowsIsNotClosed) {
             Seam::off_rows_rungs = 1;
             Seam::report_reads_slacks_only = slacks_only;
             const SqpOptions o = quiet();
-            QpEngine engine(o.qp, 0, policy);
+            QpEngine engine(o.qp, 0, policy, hven::detail::QpExperimental{});
             SqpCounters counters;
             const ElasticLadderReport report =
                 run_elastic_ladder(engine, qp, ElasticSeedSource{},
@@ -1376,7 +1376,7 @@ TEST(SqpLadderSeam, WalkCapARungOffItsRowsDoesNotStopTheEscalation) {
         const SeamReset guard;
         Seam::off_rows_inloop_rungs = forced;
         const SqpOptions o = quiet();
-        QpEngine engine(o.qp, 0, SqpOptions{}.linear.dense_policy);
+        QpEngine engine(o.qp, 0, SqpOptions{}.linear.dense_policy, hven::detail::QpExperimental{});
         SqpCounters counters;
         const ElasticLadderReport report = run_elastic_ladder(
             engine, qp, ElasticSeedSource{}, std::numeric_limits<double>::infinity(), o, counters);

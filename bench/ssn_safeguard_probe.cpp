@@ -173,7 +173,8 @@ namespace {
 constexpr std::uint64_t kDefaultSeed = 20260807ULL;
 
 QpSolution walk_answer(const QpProblem &qp) {
-    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     return engine.solve(qp);
 }
 

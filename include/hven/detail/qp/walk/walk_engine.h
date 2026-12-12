@@ -1028,6 +1028,7 @@
 #include <hven/detail/kkt/kkt_factor.h>
 #include <hven/detail/kkt/schur_complement.h>
 #include <hven/detail/qp/qp_dump_writer.h>
+#include <hven/detail/qp/qp_experimental.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/detail/qp/walk/bordered_eqp.h>
@@ -2444,6 +2445,53 @@ struct TerminalGateVerdict {
     bool row_gray = false;    // the row contract read past 1x (not deferred)
 };
 
+/// @brief A field-wise hash of the options a QpEngine was built under, plus the
+///        thread count in force.
+///
+/// WHY IT EXISTS. A hot handle (`SqpWarmStart::hot`, detail/qp/walk/walk_engine.h's
+/// HotState) carries a factorized K0 across engines. The reuse conditions
+/// (a)-(e) fingerprint the PROBLEM (the structural and value hashes, the
+/// effective delta/mu, the working set) and the FACTOR OBJECT (its
+/// (session_id, epoch) pair and its usable inertia) -- and nothing among them
+/// fingerprints the ENGINE OPTIONS the K0 was built under. An engine with a
+/// different `max_schur_border_dimension`, a different `working_set_algebra` or a different pivot
+/// regularization would adopt a matching handle and reuse a factorization built
+/// for other settings. This value closes that gap: `hot_state()` stamps it and
+/// `run()` adopts only a handle whose stamp equals the adopting engine's own.
+///
+/// EVERY FIELD OF QpOptions IS COVERED -- all twelve (primal_regularization,
+/// dual_regularization, feasibility_tol, optimality_tol, max_iterations,
+/// max_schur_border_dimension, schur_condition_max, working_set_algebra,
+/// trust_region_radius, independent_working_set, hessian_known_convex,
+/// stationarity_witness_reading; the last two are folded only when set, so a default
+/// value hashes as it did before either field existed), and every later field the same way
+/// (the QPD degeneracy switches and walk-degen's converged_refinement and
+/// strict_row_certificate, each when set)
+/// -- because a field left out is a hole of exactly the kind above.
+/// Add a field to QpOptions and you add it here; the field-coverage test in
+/// tests/solver/test_options.cpp flips each one alone and requires the hash to
+/// move.
+///
+/// PADDING-SAFE: a field-wise mix, never a byte hash over the struct, so
+/// padding bytes cannot make two equal values hash differently.
+///
+/// DOUBLES ARE HASHED BY THEIR BIT PATTERN, so +0.0 and -0.0 hash differently
+/// and a NaN hashes as whatever NaN it is. That is the conservative direction
+/// for a REUSE gate: a spurious mismatch costs a factorization, a spurious match
+/// would reuse the wrong one.
+///
+/// @param opts    The engine's stored options.
+/// @param experimental The engine's resolved experimental options: every member is folded, in
+///                id order, as the triple (id, type code, value bits), so two different members
+///                set to the same value hash differently.
+/// @param threads The thread count in force for the engine's factor paths.
+///                Folded into the hash, so a handle built under one thread
+///                count is not adopted under another.
+/// @return The fingerprint. Never meaningful across processes: it is compared
+///         only between engines in one process, exactly like HotState itself.
+std::uint64_t options_fingerprint(const QpOptions &opts, const QpExperimental &experimental,
+                                  int threads);
+
 class QpEngine {
   public:
     // `threads` is the thread count in force for this engine's factor paths --
@@ -2461,10 +2509,19 @@ class QpEngine {
     // arms for one pattern never share a K0; kNever leaves the key as
     // options_fingerprint(opts, threads) has always made it. Neither `threads`
     // nor `dense` has a default (M8 DN-3): every construction states both.
-    explicit QpEngine(const QpOptions &opts, int threads, hven::linear::DensePolicy dense)
-        : opts_(opts), threads_(threads), dense_policy_(dense),
-          options_hash_(engine_fingerprint(opts, threads, dense)),
+    //
+    // `experimental` is the engine's resolved experimental configuration (the QP-layer keys of
+    // `SqpOptions::experimental`, resolved once by the driver). It has no default argument, so
+    // every construction site states it; a QP-level test builds one directly
+    // (`QpExperimental{...}`). It is folded into the hot-handle key.
+    explicit QpEngine(const QpOptions &opts, int threads, hven::linear::DensePolicy dense,
+                      const QpExperimental &experimental)
+        : opts_(opts), experimental_(experimental), threads_(threads), dense_policy_(dense),
+          options_hash_(engine_fingerprint(opts, experimental, threads, dense)),
           border_(std::make_shared<BorderState>(threads, dense)) {}
+
+    // The resolved experimental configuration this engine was built with.
+    const QpExperimental &experimental() const noexcept { return experimental_; }
 
     // THE LIVE K0 FACTOR'S OWN COUNT, read through to the backend session --
     // NOT the carried `threads_` this engine was built with (M6 W5 T8.8). The
@@ -2486,9 +2543,10 @@ class QpEngine {
     // options_fingerprint(opts, threads), with a policy other than kNever mixed in,
     // and under kAuto the threshold the factors select by (sqp_kkt_options'), so
     // the key names the arm every pattern takes.
-    static std::uint64_t engine_fingerprint(const QpOptions &opts, int threads,
+    static std::uint64_t engine_fingerprint(const QpOptions &opts,
+                                            const QpExperimental &experimental, int threads,
                                             hven::linear::DensePolicy dense) {
-        const std::uint64_t h = options_fingerprint(opts, threads);
+        const std::uint64_t h = options_fingerprint(opts, experimental, threads);
         if (dense == hven::linear::DensePolicy::kNever) {
             return h;
         }
@@ -3854,6 +3912,7 @@ class QpEngine {
     // solve()'s own QpSolveOverrides at the top of run() (`eff_opts`) rather
     // than read directly by most of the engine.
     const QpOptions opts_;
+    const QpExperimental experimental_;
     Ledger *ledger_ = nullptr;
     QpDumpConfig dump_;
     mutable QpDumpTag dump_tag_;

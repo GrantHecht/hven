@@ -570,7 +570,8 @@ hven::detail::ElasticLadderReport run_ladder(const hven::detail::QpProblem &qp, 
                                              bool early_exit = false) {
     SqpOptions opts;
     opts.advanced.elastic_ladder_early_exit = early_exit;
-    hven::detail::QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever);
+    hven::detail::QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever,
+                                  hven::detail::QpExperimental{});
     SqpCounters counters;
     return hven::detail::run_elastic_ladder(engine, qp, hven::detail::ElasticSeedSource{}, window,
                                             opts, counters);

@@ -31,6 +31,7 @@
 #include <hven/ipm/ipm_enums.h>
 #include <hven/linear/dense_policy.h>
 #include <hven/solver/common_options.h>
+#include <hven/solver/experimental_options.h>
 
 /// The interior-point engine's default factorization thread count (`IpmOptions::common.threads`).
 /// The CMake target sets it (8) as a usage requirement; this fallback serves a consumer that
@@ -240,6 +241,12 @@ struct IpmOptions {
 
     /// The research tier. May change in any milestone.
     IpmAdvancedOptions advanced;
+
+    /// Experimental keys (`experimental.`): options that may be added, changed, given a new
+    /// default or removed in any release. Set through `<hven/experimental/options.h>`'s typed
+    /// keys or by name; only explicitly set keys are stored. A key of the other engine's scope is
+    /// refused by `validate()`. Must stay the last member.
+    ExperimentalOptions experimental;
 };
 
 /// @brief The barrier (complementarity) tolerance @p o's termination test reads:

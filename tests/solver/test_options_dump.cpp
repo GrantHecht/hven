@@ -64,12 +64,13 @@ using hven::SqpOptions;
 // (472, one enum removed); SqpOptions at M8 RF-1 (760, `termination` added); SqpOptions and
 // SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added); IpmOptions,
 // IpmLinearOptions, SqpOptions and SqpLinearOptions at the M8 API round step 5c (456 / 40 / 768 /
-// 4, the reserved `linear.max_dense_dimension` removed). All other values re-observed at M8 AP-2
-// B3, which re-laid every options struct (the history of earlier values is in docs/notes and in
-// git).
+// 4, the reserved `linear.max_dense_dimension` removed); IpmOptions and SqpOptions at the M8 API
+// round step 7 (480 / 792, the `experimental` container added: one std::vector each). All other
+// values re-observed at M8 AP-2 B3, which re-laid every options struct (the history of earlier
+// values is in docs/notes and in git).
 // ---------------------------------------------------------------------------
 #if defined(__linux__) && defined(__x86_64__)
-static_assert(sizeof(IpmOptions) == 456, "IpmOptions' layout moved on Linux x86-64. If a field "
+static_assert(sizeof(IpmOptions) == 480, "IpmOptions' layout moved on Linux x86-64. If a field "
                                          "was added, axis 1 above has already told you so; if "
                                          "only a TYPE changed, this is the only axis that "
                                          "noticed. Check the dump, then re-observe this value.");
@@ -79,7 +80,7 @@ static_assert(sizeof(hven::IpmTerminationOptions) == 88,
               "IpmTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmAdvancedOptions) == 144,
               "IpmAdvancedOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(SqpOptions) == 768, "SqpOptions' layout moved on Linux x86-64.");
+static_assert(sizeof(SqpOptions) == 792, "SqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpTerminationOptions) == 32,
               "SqpTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpLinearOptions) == 4,
@@ -98,7 +99,12 @@ static_assert(sizeof(CommonOptions) == 88, "CommonOptions' layout moved on Linux
 template <class Options> std::size_t table_rows() {
     Options o;
     std::size_t rows = 0;
-    hven::detail::for_each_option(o, [&rows](const auto &, const auto &) { ++rows; });
+    // The `experimental` row is not a stable line: it prints one line per SET key, none by default.
+    hven::detail::for_each_option(o, [&rows](const auto &, const auto &value) {
+        if constexpr (!std::is_same_v<std::remove_cvref_t<decltype(value)>,
+                                      hven::ExperimentalOptions>)
+            ++rows;
+    });
     return rows;
 }
 

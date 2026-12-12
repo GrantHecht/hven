@@ -156,7 +156,7 @@ TEST(QpRetainedAnalyses, AFailedRefactorizationOfASwappedInSessionDiscardsIt) {
 TEST(QpRetainedAnalyses, TheWalkFreesK0sRetainedSessionsAtSolveExit) {
     QpOptions o;
     ASSERT_EQ(o.working_set_algebra, QpWorkingSetAlgebra::kSchurBorder);
-    const QpEngine engine(o, 0, DensePolicy::kNever);
+    const QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const QpProblem a = small_qp(0);
     const QpProblem b = small_qp(1);
     const auto retained_after = [&](const QpProblem &qp) {

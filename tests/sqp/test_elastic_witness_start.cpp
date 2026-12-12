@@ -120,7 +120,8 @@ void expect_rung_before_after(const char *cell, double f_star, double rel,
     if (::testing::Test::HasFatalFailure()) {
         return;
     }
-    const QpEngine engine(p.d1.opts, p.d1.threads, hven::linear::DensePolicy::kNever);
+    const QpEngine engine(p.d1.opts, p.d1.threads, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
 
     const QpSolution before = engine.solve(p.d1.qp, p.d1.seed, p.d1.overrides);
     const double before_off = worst_violation(p.d1.qp, before.x);
@@ -270,7 +271,8 @@ LadderArms run_ladder_arms(const char *cell) {
     EXPECT_NE(p.d0.result.find("status=2"), std::string::npos) << p.d0.result;
     SqpOptions opts;
     opts.qp = p.d0.opts;
-    QpEngine engine0(p.d0.opts, p.d0.threads, hven::linear::DensePolicy::kNever);
+    QpEngine engine0(p.d0.opts, p.d0.threads, hven::linear::DensePolicy::kNever,
+                     hven::detail::QpExperimental{});
     const QpSolution failed = engine0.solve(p.d0.qp, p.d0.overrides);
     // qp0 is INFEASIBLE (both LPs, HiGHS and Clarabel; the walk-degen landing's oracle run on this
     // dump). Re-premised (declared default-path move, walk-degen THE ROUNDING CHECK,
@@ -291,7 +293,8 @@ LadderArms run_ladder_arms(const char *cell) {
     for (int arm = 0; arm < 3; ++arm) {
         opts.advanced.elastic_witness_start = arm >= 1;
         opts.advanced.elastic_last_optimal_rung = arm == 2;
-        QpEngine engine(p.d0.opts, p.d0.threads, hven::linear::DensePolicy::kNever);
+        QpEngine engine(p.d0.opts, p.d0.threads, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
         a.rep[arm] = run_elastic_ladder(engine, p.d0.qp, ElasticSeedSource{&failed, nullptr},
                                         p.d0.overrides.trust_region_radius, opts, a.out[arm]);
         std::printf("[ p1e ] %s ladder arm=%d (witness %d, last %d): usable=%d closed=%d "

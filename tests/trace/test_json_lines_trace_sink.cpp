@@ -2280,7 +2280,8 @@ TEST(JsonLinesTraceSink, TheVerdictStreamReproducesTheWHOLEPartitionOnAFiveClass
     for (const Entry &e : entries) {
         SqpOptions opts;
         opts.qp.trust_region_radius = e.engine_tr;
-        QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever);
+        QpEngine engine(opts.qp, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
         SqpMajorRow row;
         std::optional<ElasticLadderReport> report;
         SqpFallbackVerdictTraceEvent verdict;

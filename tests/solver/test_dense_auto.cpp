@@ -219,10 +219,13 @@ TEST(DenseAuto, AKktFactorSelectsEachPatternByItsOwnOrder) {
 TEST(DenseAuto, TheWalkKeySeparatesThePolicies) {
     using hven::detail::QpEngine;
     const hven::QpOptions o;
-    const std::uint64_t never = QpEngine::engine_fingerprint(o, 0, DensePolicy::kNever);
-    const std::uint64_t always = QpEngine::engine_fingerprint(o, 0, DensePolicy::kAlways);
-    const std::uint64_t automatic = QpEngine::engine_fingerprint(o, 0, DensePolicy::kAuto);
-    EXPECT_EQ(never, hven::options_fingerprint(o, 0));
+    const std::uint64_t never =
+        QpEngine::engine_fingerprint(o, hven::detail::QpExperimental{}, 0, DensePolicy::kNever);
+    const std::uint64_t always =
+        QpEngine::engine_fingerprint(o, hven::detail::QpExperimental{}, 0, DensePolicy::kAlways);
+    const std::uint64_t automatic =
+        QpEngine::engine_fingerprint(o, hven::detail::QpExperimental{}, 0, DensePolicy::kAuto);
+    EXPECT_EQ(never, hven::detail::options_fingerprint(o, hven::detail::QpExperimental{}, 0));
     EXPECT_EQ(always, never ^ (0x9E3779B97F4A7C15ULL * 2ULL));
     EXPECT_NE(automatic, never);
     EXPECT_NE(automatic, always);
@@ -358,11 +361,13 @@ TEST(DenseAuto, TheWalkSelectsByTheSqpThreshold) {
     for (const Index n : {Index{20}, Index{110}}) {
         SCOPED_TRACE(n);
         const hven::detail::QpProblem qp = block_qp(n, 5);
-        const hven::detail::QpEngine automatic(tier_opts(), 0, DensePolicy::kAuto);
+        const hven::detail::QpEngine automatic(tier_opts(), 0, DensePolicy::kAuto,
+                                               hven::detail::QpExperimental{});
         const hven::detail::QpEngine twin(tier_opts(), 0,
                                           n + 5 <= hven::detail::kSqpDenseSelectionThreshold
                                               ? DensePolicy::kAlways
-                                              : DensePolicy::kNever);
+                                              : DensePolicy::kNever,
+                                          hven::detail::QpExperimental{});
         const hven::detail::QpSolution a = automatic.solve(qp);
         const hven::detail::QpSolution t = twin.solve(qp);
         EXPECT_EQ(a.status, t.status);

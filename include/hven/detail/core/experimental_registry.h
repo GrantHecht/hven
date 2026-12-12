@@ -1,0 +1,91 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+/// @file
+/// @brief The experimental options' registry (library-internal): one metadata table per layer,
+///        keyed by id, plus the tombstones of removed, graduated and retyped keys.
+///
+/// Identity (id, name, type) lives in <hven/experimental/option_list.h> and nowhere else;
+/// everything else about a key lives here and nowhere else. The library expands both into
+/// constexpr arrays in src/solver/experimental_options.cpp, which also holds the consistency
+/// checks. No file under src/ or include/hven/ outside include/hven/experimental/ includes the
+/// tag-generating <hven/experimental/options.h>: the library defines no tag type.
+///
+/// Metadata row: `X(id, member, default, absent, range, "since", "doc")`
+///   - default: the value an unset key takes in THIS library (may change in any release);
+///   - absent: the value that reproduces the solver's behaviour from before the key existed
+///     (immutable; read only by a QP dump that predates the key), or `kNoAbsent` when no value
+///     does, and such a dump then refuses;
+///   - doc: the complete user contract; the reference and nothing else prints it.
+/// Scope follows from the table: QP, IPQP, SSN and SQP keys apply to `SqpOptions`, IPM keys to
+/// `IpmOptions`. The QP-layer keys (`qp.`, `ipqp.`, `ssn.`) are the ones the QP dump records.
+///
+/// Tombstone row: `X(id, Tag, "name", kind, "in", "replacement or remaining behaviour")`, kind one
+/// of kRemoved, kGraduated, kRetyped; Tag is the retired C++ tag name. Never deleted before 1.0.
+
+#include <cstdint>
+
+#include <hven/core/types.h>
+#include <hven/detail/core/options_registry.h>
+#include <hven/experimental/option_list.h>
+
+// clang-format off
+#define HVEN_EXPERIMENTAL_QP_OPTIONS(X)  /* empty at v0.2.0's step 7 */
+#define HVEN_EXPERIMENTAL_SQP_OPTIONS(X) /* empty at v0.2.0's step 7 */
+#define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
+#define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
+
+#if defined(HVEN_TESTING)
+// TEST-ONLY ROWS (docs/testing.md, "the registry probe"): compiled only into the HVEN_TESTING
+// recompile of the library, never into a production object. `test.probe` proves an addition
+// moves nothing stable; the other rows describe a LATER release (a flipped default, a retype, a
+// removal) so the refusal paths and the old-object rule are reachable before any key exists.
+#define HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS(X)                                                      \
+    X(TestProbe,      4294967295u, "test.probe",          bool)                                  \
+    X(ProbeDefault,   4294967280u, "test.probe_default",  bool)                                  \
+    X(ProbeRetypedV2, 4294967282u, "test.probe_retyped",  double)                                \
+    X(ProbeInteger,   4294967284u, "test.probe_integer",  Index)
+#define HVEN_DETAIL_EXPERIMENTAL_TEST_OPTIONS(X)                                                   \
+    X(4294967295u, probe, false, false, r_any(), "0.2.0", "The registry probe (tests only).")    \
+    X(4294967280u, probe_default, true, false, r_any(), "0.2.1",                                 \
+      "A key whose default a later release flipped to true (tests only).")                       \
+    X(4294967282u, probe_retyped, 0.0, kNoAbsent, r_ge(0.0), "0.2.1",                            \
+      "The double successor of a retyped bool key (tests only).")                                \
+    X(4294967284u, probe_integer, 1, 1, r_ge(1.0), "0.2.1", "An integer key (tests only).")
+#define HVEN_DETAIL_EXPERIMENTAL_TEST_REMOVED(X)                                                   \
+    X(4294967281u, ProbeRetyped, "test.probe_retyped", kRetyped, "0.2.1", "double (id 4294967282)") \
+    X(4294967283u, ProbeRemoved, "test.probe_removed", kRemoved, "0.2.1",                        \
+      "removed; the solver always does this")
+#else
+#define HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS(X)
+#define HVEN_DETAIL_EXPERIMENTAL_TEST_OPTIONS(X)
+#define HVEN_DETAIL_EXPERIMENTAL_TEST_REMOVED(X)
+#endif
+// clang-format on
+
+namespace hven::detail {
+
+/// The `absent` column's "no value reproduces the old behaviour" token.
+struct NoAbsent {};
+inline constexpr NoAbsent kNoAbsent{};
+
+/// A tombstone's kind.
+enum class ExperimentalTombstoneKind : std::uint8_t { kRemoved, kGraduated, kRetyped };
+
+/// The C++ value type of the live key with id `Id`, read off the key list.
+template <std::uint32_t Id> struct ExperimentalKeyValueType;
+#define HVEN_DETAIL_EXPERIMENTAL_VALUE_TYPE(T, i, n, Ty)                                           \
+    template <> struct ExperimentalKeyValueType<i> {                                               \
+        using type = Ty;                                                                           \
+    };
+HVEN_EXPERIMENTAL_OPTION_KEYS(HVEN_DETAIL_EXPERIMENTAL_VALUE_TYPE)
+HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS(HVEN_DETAIL_EXPERIMENTAL_VALUE_TYPE)
+#undef HVEN_DETAIL_EXPERIMENTAL_VALUE_TYPE
+
+/// One resolved member per metadata row, default-initialized to the row's default.
+#define HVEN_DETAIL_EXPERIMENTAL_MEMBER(i, m, def, absent, range, since, doc)                      \
+    typename ExperimentalKeyValueType<i>::type m = def;
+
+} // namespace hven::detail

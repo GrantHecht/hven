@@ -116,7 +116,9 @@
       "the solve. 0 records bounds verbatim; kRelaxBounds requires > 0.")                          \
     X(objective_scale, r_gt(0.0), "Objective scale factor applied at evaluation.")                 \
     G(linear, ipm_linear, false)                                                                   \
-    G(advanced, ipm_advanced, true)
+    G(advanced, ipm_advanced, true)                                                                \
+    X(experimental, r_any(),                                                                       \
+      "Experimental keys (experimental.): may be added, changed or removed in any release.")
 // clang-format on
 
 namespace hven::detail {

@@ -116,6 +116,7 @@ target_sources(hven PRIVATE
     solver/callback_rows.cpp
     solver/common_options.cpp
     solver/counters_dump.cpp
+    solver/experimental_options.cpp # solver/experimental_options.h (+ the registry)
     solver/option_enum_names.cpp   # detail/solver/common_option_enum_names.h
     solver/options_reference.cpp   # solver/options_reference.h (the generated reference)
     solver/result_message.cpp
@@ -288,10 +289,12 @@ endif()
 # linear/analysis_tally.cpp, OUT of the PCH: a dozen lines over <unordered_set> and the public
 # factor header, nothing a PCH would save; ainf-fix added sqp/globalization/second_order_certificate.cpp, OUT of
 # the PCH: it runs only at a restoration certificate; ainf-fix v2 added linear/dense_spectral.cpp,
-# OUT of the PCH: two LAPACK calls the certificate's small tier makes). Every source since the 29th has stayed OUT of the PCH on the
+# OUT of the PCH: two LAPACK calls the certificate's small tier makes; the M8 API round step 7 added
+# solver/experimental_options.cpp, OUT of the PCH: the experimental registry, run once per set,
+# validate or construction). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 71)
+set(_hven_expected_source_count 72)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

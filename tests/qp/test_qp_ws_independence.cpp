@@ -69,7 +69,8 @@ TEST_P(WsIndependence, EntryDetectorRemovesDuplicatedSeedRow) {
     seed.bound_state.assign(2, BoundState::kFree);
     seed.ineq_active = {true, true};
 
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_EQ(s.counters.entry_dependency_removals, 1);
@@ -84,7 +85,8 @@ TEST_P(WsIndependence, EntryDetectorRemovesDuplicatedSeedRow) {
         EXPECT_GE(s.counters.dep_dependent, 1);
     }
 
-    const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever,
+                       hven::detail::QpExperimental{});
     const QpSolution s0 = off.solve(qp, seed);
     EXPECT_EQ(s0.counters.dep_test_solves, 0);
     EXPECT_EQ(s0.counters.entry_dependency_removals, 0);
@@ -107,11 +109,13 @@ TEST_P(WsIndependence, EntryDetectorClearsOverCount) {
     seed.bound_state.assign(2, BoundState::kFree);
     seed.ineq_active = {true, true, true};
 
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_EQ(s.counters.entry_dependency_removals, 1);
-    const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever,
+                       hven::detail::QpExperimental{});
     const QpSolution s0 = off.solve(qp, seed);
     ASSERT_EQ(s0.status, QpStatus::kOptimal);
     EXPECT_NEAR((s.x - s0.x).lpNorm<Eigen::Infinity>(), 0.0, 1e-7);
@@ -125,7 +129,8 @@ TEST_P(WsIndependence, MandatoryDependencyIsCountedNotRemoved) {
     be << 1, 2;
     const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(3, 3), Vec::Zero(3), Ae, be,
                                  Eigen::MatrixXd(0, 3), Vec(0), -10.0, 10.0);
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_EQ(s.counters.mandatory_dependent_entries, 1);
@@ -145,8 +150,10 @@ TEST_P(WsIndependence, CleanStartIsUntouched) {
     bi << 1;
     const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(2, 2), g, Eigen::MatrixXd(0, 2), Vec(0),
                                  Ai, bi, 0.0, 10.0);
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
-    const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
+    const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever,
+                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp);
     const QpSolution s0 = off.solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
@@ -184,7 +191,8 @@ TEST_P(WsIndependence, AnOptionalPinInADependentEqualityChainIsRemoved) {
     seed.x = Vec::Zero(4);
     seed.bound_state = {BoundState::kFixed, BoundState::kFree, BoundState::kAtLower,
                         BoundState::kFree};
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_EQ(s.counters.entry_dependency_removals, 1);
@@ -314,7 +322,8 @@ TEST_P(WsIndependence, AnUncertifiedPinIsKeptAndACertifiedRowRemoved) {
     QpSolution seed;
     seed.x = Vec::Zero(3);
     seed.bound_state = {BoundState::kFree, BoundState::kFree, BoundState::kAtLower};
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_EQ(s.counters.shift_adds, 2);
@@ -609,7 +618,8 @@ TEST_P(WsIndependence, AStalledTestAboveTheUndecidableBandIsAdmittedAndCounted) 
     seed.x = Vec::Zero(3);
     seed.bound_state.assign(3, BoundState::kFree);
     seed.ineq_active = {true, true, false};
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_GE(s.counters.dep_stall_admits, 1);
@@ -765,7 +775,8 @@ TEST_P(WsIndependence, TheUncertifiedFallbackStillEndsAtAFirstOrderPoint) {
     QpSolution seed;
     seed.x = Vec::Zero(3);
     seed.bound_state = {BoundState::kFree, BoundState::kFree, BoundState::kAtLower};
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     EXPECT_GE(s.counters.dep_uncertified_fallbacks, 1);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
@@ -828,7 +839,8 @@ TEST_P(WsIndependence, DependentShiftAddIsRefused) {
     seed.x = Vec::Constant(2, 1.0);
     seed.bound_state.assign(2, BoundState::kFree);
     seed.ineq_active = {true, false};
-    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever);
+    const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
+                      hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_GE(s.counters.shift_adds, 1);

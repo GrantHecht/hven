@@ -383,7 +383,8 @@ TEST(QpTerminalCertificate, WalkReadsEveryKOptimalExit) {
     for (const auto alg : {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         QpOptions opts;
         opts.working_set_algebra = alg;
-        const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever);
+        const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever,
+                              hven::detail::QpExperimental{});
         const QpSolution s = engine.solve(qp);
         ASSERT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_TRUE(s.certificate.read);
@@ -401,7 +402,8 @@ TEST(QpTerminalCertificate, WalkRecordsAFailedReadingWithoutActingOnIt) {
     H << -1.0, 0.0, 0.0, 1.0;
     const QpProblem qp =
         make_qp(H, v({0.1, 0.0}), none(2), Vec(0), none(2), Vec(0), v({-1.0, -1.0}), v({1.0, 1.0}));
-    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever);
+    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
     const QpSolution s = engine.solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_TRUE(s.certificate.read);

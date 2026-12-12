@@ -722,7 +722,8 @@ TEST(Threads, ZeroLeavesEveryFactorAtTheBackendDefault) {
     // default 0 reaches each engine's own factor. The driver-level reads are
     // inside the solve loop below.
     const QpOptions qopts;
-    const QpEngine walk(qopts, 0, hven::linear::DensePolicy::kNever);
+    const QpEngine walk(qopts, 0, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
     const SsnEngine ssn(qopts, 0, hven::linear::DensePolicy::kNever);
     const IpqpEngine ipqp(qopts);
     EXPECT_EQ(walk.num_threads(), 0) << "the walk tier's K0 factor";
@@ -809,7 +810,8 @@ TEST(Threads, NonZeroReachesEveryFactorTier) {
     // Three engines built HERE, not by a driver (the lane's M4): what these
     // lines pin is the constructor plumbing. The driver-level readings that
     // pin the HAND-OFF follow further down.
-    const QpEngine walk(qopts, kAskedFor, hven::linear::DensePolicy::kNever);
+    const QpEngine walk(qopts, kAskedFor, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
     const SsnEngine ssn(qopts, kAskedFor, hven::linear::DensePolicy::kNever);
     const IpqpEngine ipqp(qopts, kAskedFor);
     EXPECT_EQ(walk.num_threads(), kAskedFor) << "the LIVE K0 factor, not the carried int";

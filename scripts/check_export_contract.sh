@@ -162,7 +162,7 @@ echo "-- no public header includes a detail/ header"
 #     include/hven/detail, is a known component. A new component is added to the two lists below
 #     in the same commit that creates it (and to tests/core/test_layering.cpp's classify()), so
 #     the set of places a header can live is a decision, never a side effect.
-KNOWN_PUBLIC_DIRS="core detail ipm linear model qp solver sqp trace warmstart"
+KNOWN_PUBLIC_DIRS="core detail experimental ipm linear model qp solver sqp trace warmstart"
 KNOWN_DETAIL_DIRS="barrier core ipm kkt linear model qp solver sqp util warmstart"
 
 ROOT_STRAYS="$(
@@ -198,12 +198,14 @@ DETAIL_STRAYS="$(cd "${INCLUDE_ROOT}/detail" && find . -mindepth 1 -maxdepth 1 -
 ${DETAIL_STRAYS}"
 echo "-- every include/hven and include/hven/detail directory is a known component"
 
-# The umbrella <hven/hven.h> includes every public header (M8 B8): a public header it
-# does not name is a header no "#include <hven/hven.h>" consumer can see.
+# The umbrella <hven/hven.h> includes every public header outside experimental/ (M8 B8; the M8 API
+# round step 7): a public header it does not name is a header no "#include <hven/hven.h>" consumer
+# can see. experimental/ is the explicit opt-in to unstable keys, so the umbrella names none of it.
 [ -f "${INCLUDE_ROOT}/hven.h" ] || fail "no umbrella header at ${INCLUDE_ROOT}/hven.h"
 MISSING_FROM_UMBRELLA="$(
     cd "${INCLUDE_ROOT}" &&
-        find . -name '*.h' -not -path '*/detail/*' -not -path './hven.h' | sed 's|^\./||' |
+        find . -name '*.h' -not -path '*/detail/*' -not -path './experimental/*' -not -path './hven.h' |
+        sed 's|^\./||' |
         LC_ALL=C sort | while IFS= read -r header; do
             grep -qE "^#include <hven/${header}>\$" hven.h || echo "${header}"
         done
@@ -211,6 +213,28 @@ MISSING_FROM_UMBRELLA="$(
 [ -z "${MISSING_FROM_UMBRELLA}" ] \
     || fail "public header(s) the umbrella hven.h does not include:
 ${MISSING_FROM_UMBRELLA}"
-echo "-- the umbrella hven.h includes every public header"
+echo "-- the umbrella hven.h includes every public header outside experimental/"
+
+UMBRELLA_EXPERIMENTAL="$(grep -nE '^#include <hven/experimental/' "${INCLUDE_ROOT}/hven.h" || true)"
+[ -z "${UMBRELLA_EXPERIMENTAL}" ] \
+    || fail "the umbrella hven.h includes an experimental/ header (they are the explicit opt-in):
+${UMBRELLA_EXPERIMENTAL}"
+echo "-- the umbrella hven.h includes no experimental/ header"
+
+# THE TAG-FREE RULE (the experimental-options design, section 2.4): the library defines no
+# experimental tag type. No file under src/ or include/hven/ other than the two tag headers
+# themselves includes <hven/experimental/options.h> or <hven/experimental/counters.h>; library code
+# expands only the *_list.h macro headers with its own row macros.
+REPO_ROOT_TAGS="$(cd "${SCRIPT_DIR}/.." && pwd)"
+TAG_INCLUDERS="$(
+    cd "${REPO_ROOT_TAGS}" &&
+        grep -rlE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]hven/experimental/(options|counters)\.h[>"]' \
+            src include/hven 2>/dev/null |
+        grep -vxE 'include/hven/experimental/(options|counters)\.h' || true
+)"
+[ -z "${TAG_INCLUDERS}" ] \
+    || fail "library file(s) include an experimental tag header (the library must stay tag-free):
+${TAG_INCLUDERS}"
+echo "-- no library file includes an experimental tag header"
 
 echo "== export contract OK for platform=${PLATFORM}, align=${ALIGN_VALUE}"

@@ -3053,9 +3053,11 @@ void SqpSolverImpl::set_options(SqpOptions o) {
 
     // (2) BUILD THE REPLACEMENT INTO A TEMPORARY. A throw here -- QpEngine's
     // constructor allocates a BorderState -- leaves the live engine and the live
-    // options exactly as they were.
-    auto fresh =
-        std::make_unique<QpEngine>(engine_qp_options(o), o.common.threads, o.linear.dense_policy);
+    // options exactly as they were. The experimental configuration is resolved once, here,
+    // right after validate(); nothing reads the container after that.
+    SqpExperimental fresh_experimental = resolve_sqp_experimental(o.experimental);
+    auto fresh = std::make_unique<QpEngine>(engine_qp_options(o), o.common.threads,
+                                            o.linear.dense_policy, fresh_experimental.qp);
     fresh->set_dump(qp_dump_config(o, dump_solver_id_));
     if (ledger_ != nullptr) {
         fresh->attach_ledger(ledger_, label_prefix_ + "_qp");
@@ -3067,6 +3069,7 @@ void SqpSolverImpl::set_options(SqpOptions o) {
 
     // (3) COMMIT. Nothing below can throw.
     engine_ = std::move(fresh);
+    experimental_ = fresh_experimental; // a plain struct of scalars: cannot throw
     // All FOUR lazy engines below hold their own COPY of the QpOptions taken at
     // first use, so dropping them is both necessary (a stale copy would outlive
     // the replacement) and sufficient (there is no other cached option state on
@@ -3119,16 +3122,16 @@ const SqpOptions &SqpSolverImpl::validated(const SqpOptions &opts) {
 }
 
 SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts)
-    : opts_(validated(opts)),
+    : opts_(validated(opts)), experimental_(resolve_sqp_experimental(opts_.experimental)),
       engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_policy)) {
+                                         opts.linear.dense_policy, experimental_.qp)) {
     engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
 }
 
 SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
-    : opts_(validated(opts)),
+    : opts_(validated(opts)), experimental_(resolve_sqp_experimental(opts_.experimental)),
       engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_policy)),
+                                         opts.linear.dense_policy, experimental_.qp)),
       allow_restoration_(false), is_restoration_sub_driver_(true) {
     engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
 }
@@ -12192,8 +12195,8 @@ QpEngine &SqpSolverImpl::cap_retry_engine(Index cap) {
         // outright over the size-derived default.
         QpOptions retry_qp = engine_qp_options(opts_);
         retry_qp.max_iterations = cap;
-        cap_retry_engine_ =
-            std::make_unique<QpEngine>(retry_qp, opts_.common.threads, opts_.linear.dense_policy);
+        cap_retry_engine_ = std::make_unique<QpEngine>(retry_qp, opts_.common.threads,
+                                                       opts_.linear.dense_policy, experimental_.qp);
         cap_retry_engine_cap_ = cap;
         cap_retry_engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
         // NO LEDGER, deliberately, and on the lazy tiers' own precedent: the
@@ -12216,8 +12219,8 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
             retry_qp.working_set_algebra == QpWorkingSetAlgebra::kSchurBorder
                 ? QpWorkingSetAlgebra::kRefactorize
                 : QpWorkingSetAlgebra::kSchurBorder;
-        algebra_retry_engine_ =
-            std::make_unique<QpEngine>(retry_qp, opts_.common.threads, opts_.linear.dense_policy);
+        algebra_retry_engine_ = std::make_unique<QpEngine>(
+            retry_qp, opts_.common.threads, opts_.linear.dense_policy, experimental_.qp);
         algebra_retry_engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
         algebra_retry_engine_->set_stop_flag(qp_stop_);
     }

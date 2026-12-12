@@ -122,12 +122,14 @@ TEST(QpReleaseReadmission, TheConvergedRefinementIsPerSolve) {
     o7.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
     ASSERT_EQ(o7.max_iterations, qp7.opts.max_iterations);
     // One engine runs both; its options are PF1's, so qp7 runs under them on both sides.
-    const QpEngine shared(o, pf1.threads, hven::linear::DensePolicy::kNever);
+    const QpEngine shared(o, pf1.threads, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
     const QpSolution first = shared.solve(pf1.qp, pf1.seed, pf1.overrides);
     ASSERT_EQ(first.counters.converged_refinement_arms, 1);
     const QpSolution second = qp7.has_seed ? shared.solve(qp7.qp, qp7.seed, qp7.overrides)
                                            : shared.solve(qp7.qp, qp7.overrides);
-    const QpEngine fresh(o, pf1.threads, hven::linear::DensePolicy::kNever);
+    const QpEngine fresh(o, pf1.threads, hven::linear::DensePolicy::kNever,
+                         hven::detail::QpExperimental{});
     const QpSolution alone = qp7.has_seed ? fresh.solve(qp7.qp, qp7.seed, qp7.overrides)
                                           : fresh.solve(qp7.qp, qp7.overrides);
     EXPECT_EQ(second.counters.converged_refinement_arms, alone.counters.converged_refinement_arms);

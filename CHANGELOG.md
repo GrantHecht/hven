@@ -45,6 +45,27 @@
   thread-local instrumentation scopes opened only by library internals; the `SqpCounters`
   `backend_symbolic_*`, `backend_solves_*`, `backend_solve_rhs_*` and `backend_solve_refine_*` fields
   they feed are unchanged.
+- **The experimental-options interface** (`hven::ExperimentalOptions`, `<hven/solver/experimental_options.h>`;
+  keys in `<hven/experimental/options.h>`, which the umbrella does not include: including it is the
+  opt-in). `IpmOptions::experimental` and `SqpOptions::experimental` (the last member of each) hold
+  the explicitly set experimental keys; keys are typed tags (`set<Key>(v)`, `get<Key>()`) or names
+  (`set("qp.x", "true")`, `set("qp.x", ExperimentalValue{true})`), validated by the library at
+  every call: an unknown, removed or retyped key, a value of the wrong type and a value outside the
+  key's range each throw `std::invalid_argument` naming the key, and `validate()` refuses a key of
+  the other engine. `dump_options` prints one `experimental.<key> = <value>` line per set key after
+  the stable lines (none by default, so every default dump is unchanged); `ipm_option_info()` /
+  `sqp_option_info()` append one row per live key (`OptionTier::kExperimental`, new
+  `OptionInfo::since`); `removed_experimental_options()` / `removed_experimental_counters()` list
+  the tombstones; `experimental_key_state(name)` says live / removed / unknown without throwing.
+  The registry is empty in this commit: the keys arrive with the moves of later steps. Every
+  `QpEngine` construction states the engine's resolved experimental configuration (no default
+  argument).
+  `sizeof(IpmOptions)` 456 -> 480, `sizeof(SqpOptions)` 768 -> 792 (Linux x86-64).
+- **`options_fingerprint` moved to `hven::detail`** (out of `<hven/qp/qp_types.h>`, into
+  `<hven/detail/qp/walk/walk_engine.h>`) as `detail::options_fingerprint(const QpOptions &,
+  const detail::QpExperimental &, int threads)`: the hot-handle reuse key now folds the engine's
+  resolved experimental configuration too. It is compared only between engines of one process, so
+  no caller's results change.
 
 ## Unreleased
 

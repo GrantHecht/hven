@@ -254,47 +254,4 @@ struct QpOptions {
     bool stationarity_witness_reading = false;
 };
 
-/// @brief A field-wise hash of the options a QpEngine was built under, plus the
-///        thread count in force.
-///
-/// WHY IT EXISTS. A hot handle (`SqpWarmStart::hot`, detail/qp/walk/walk_engine.h's
-/// HotState) carries a factorized K0 across engines. The reuse conditions
-/// (a)-(e) fingerprint the PROBLEM (the structural and value hashes, the
-/// effective delta/mu, the working set) and the FACTOR OBJECT (its
-/// (session_id, epoch) pair and its usable inertia) -- and nothing among them
-/// fingerprints the ENGINE OPTIONS the K0 was built under. An engine with a
-/// different `max_schur_border_dimension`, a different `working_set_algebra` or a different pivot
-/// regularization would adopt a matching handle and reuse a factorization built
-/// for other settings. This value closes that gap: `hot_state()` stamps it and
-/// `run()` adopts only a handle whose stamp equals the adopting engine's own.
-///
-/// EVERY FIELD OF QpOptions IS COVERED -- all twelve (primal_regularization,
-/// dual_regularization, feasibility_tol, optimality_tol, max_iterations,
-/// max_schur_border_dimension, schur_condition_max, working_set_algebra,
-/// trust_region_radius, independent_working_set, hessian_known_convex,
-/// stationarity_witness_reading; the last two are folded only when set, so a default
-/// value hashes as it did before either field existed), and every later field the same way
-/// (the QPD degeneracy switches and walk-degen's converged_refinement and
-/// strict_row_certificate, each when set)
-/// -- because a field left out is a hole of exactly the kind above.
-/// Add a field to QpOptions and you add it here; the field-coverage test in
-/// tests/solver/test_options.cpp flips each one alone and requires the hash to
-/// move.
-///
-/// PADDING-SAFE: a field-wise mix, never a byte hash over the struct, so
-/// padding bytes cannot make two equal values hash differently.
-///
-/// DOUBLES ARE HASHED BY THEIR BIT PATTERN, so +0.0 and -0.0 hash differently
-/// and a NaN hashes as whatever NaN it is. That is the conservative direction
-/// for a REUSE gate: a spurious mismatch costs a factorization, a spurious match
-/// would reuse the wrong one.
-///
-/// @param opts    The engine's stored options.
-/// @param threads The thread count in force for the engine's factor paths.
-///                Folded into the hash, so a handle built under one thread
-///                count is not adopted under another.
-/// @return The fingerprint. Never meaningful across processes: it is compared
-///         only between engines in one process, exactly like HotState itself.
-std::uint64_t options_fingerprint(const QpOptions &opts, int threads);
-
 } // namespace hven

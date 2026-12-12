@@ -46,6 +46,7 @@
 #include <hven/detail/model/nlp_adapter.h>
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/ssn/ssn_engine.h>
+#include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/globalization/funnel.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/ipm/ipm_solver.h>
@@ -770,22 +771,22 @@ TEST(Options, SqpAnOptionReplacementDoesNotRestartTheLedgerLabelSequence) {
 // fields ALONE from a default value and requires the fingerprint to move;
 // add a field to QpOptions and this test is where the omission surfaces.
 TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
-    using hven::options_fingerprint;
     using hven::QpOptions;
     using hven::QpWorkingSetAlgebra;
+    using hven::detail::options_fingerprint;
 
     const QpOptions base;
-    const std::uint64_t h0 = options_fingerprint(base, 0);
+    const std::uint64_t h0 = options_fingerprint(base, hven::detail::QpExperimental{}, 0);
 
     // Stable: the same value hashes the same, every time and from an
     // independently constructed struct.
-    EXPECT_EQ(options_fingerprint(base, 0), h0);
-    EXPECT_EQ(options_fingerprint(QpOptions{}, 0), h0);
+    EXPECT_EQ(options_fingerprint(base, hven::detail::QpExperimental{}, 0), h0);
+    EXPECT_EQ(options_fingerprint(QpOptions{}, hven::detail::QpExperimental{}, 0), h0);
 
     const auto moved = [&](auto edit) {
         QpOptions o = base;
         edit(o);
-        return options_fingerprint(o, 0) != h0;
+        return options_fingerprint(o, hven::detail::QpExperimental{}, 0) != h0;
     };
     EXPECT_TRUE(moved([](QpOptions &o) { o.primal_regularization *= 2.0; })) << "primal_delta";
     EXPECT_TRUE(moved([](QpOptions &o) { o.dual_regularization *= 2.0; })) << "dual_mu";
@@ -823,8 +824,37 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
     // And the thread count, which is not a QpOptions field but IS part of what a
     // factorization was built under. Carried and not applied by the SQP engine
     // until T8.8; hashed from T8.3 so this pin's meaning does not change then.
-    EXPECT_NE(options_fingerprint(base, 1), h0) << "threads";
-    EXPECT_NE(options_fingerprint(base, 2), options_fingerprint(base, 1)) << "threads";
+    EXPECT_NE(options_fingerprint(base, hven::detail::QpExperimental{}, 1), h0) << "threads";
+    EXPECT_NE(options_fingerprint(base, hven::detail::QpExperimental{}, 2),
+              options_fingerprint(base, hven::detail::QpExperimental{}, 1))
+        << "threads";
+
+    // EVERY resolved experimental member (generated from the registry's QP table): each
+    // single-member flip moves the fingerprint away from the default's, and the single-member
+    // flips' fingerprints are pairwise distinct (the fold carries each member's id).
+    std::vector<std::pair<std::string, std::uint64_t>> flips;
+    [[maybe_unused]] const auto flip = [](auto &v) {
+        using V = std::remove_cvref_t<decltype(v)>;
+        if constexpr (std::is_same_v<V, bool>)
+            v = !v;
+        else if constexpr (std::is_enum_v<V>)
+            v = static_cast<V>(static_cast<long long>(v) + 1);
+        else
+            v = v + 1;
+    };
+#define HVEN_TEST_FLIP(i, m, def, ab, r, s, d)                                                     \
+    {                                                                                              \
+        hven::detail::QpExperimental e;                                                            \
+        flip(e.m);                                                                                 \
+        flips.emplace_back(#m, options_fingerprint(base, e, 0));                                   \
+    }
+    HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_TEST_FLIP)
+#undef HVEN_TEST_FLIP
+    for (std::size_t a = 0; a < flips.size(); ++a) {
+        EXPECT_NE(flips[a].second, h0) << flips[a].first;
+        for (std::size_t b = a + 1; b < flips.size(); ++b)
+            EXPECT_NE(flips[a].second, flips[b].second) << flips[a].first << " " << flips[b].first;
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -401,8 +401,10 @@ Walk walk_seeded(const QpProblem &qp, QpWorkingSetAlgebra alg, double mu = 1e-8,
     seed.x(0) = x0;
     seed.ineq_active.assign(static_cast<std::size_t>(qp.mi()), false);
     seed.ineq_active[0] = true;
-    return observed(
-        [&] { return QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp, seed); });
+    return observed([&] {
+        return QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
+    });
 }
 
 void print_walk(const std::string &tag, const QpProblem &qp, const Walk &w) {

@@ -92,7 +92,8 @@ QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
     return tally_reuses([&] { return run(qp, &seed, true, overrides, hot); });
 }
 
-std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
+std::uint64_t detail::options_fingerprint(const QpOptions &opts, const QpExperimental &experimental,
+                                          int threads) {
     // splitmix64's finalizer as the mixer: a FIELD-WISE fold, never a byte hash
     // over the struct, so padding bytes cannot make two equal values disagree.
     const auto mix = [](std::uint64_t x) {
@@ -152,6 +153,34 @@ std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
     if (opts.strict_row_certificate) {
         fold(9);
     }
+    // EVERY resolved experimental member, in id order, as (id, type code, value bits): folding
+    // the id makes two different members set to the same value hash differently. Unconditional:
+    // the fingerprint is compared only between engines of one process, never across versions.
+    [[maybe_unused]] const auto bits = [](const auto &v) -> std::uint64_t {
+        using V = std::remove_cvref_t<decltype(v)>;
+        if constexpr (std::is_same_v<V, double>)
+            return std::bit_cast<std::uint64_t>(v);
+        else
+            return static_cast<std::uint64_t>(static_cast<std::int64_t>(v));
+    };
+    [[maybe_unused]] const auto type_code = [](const auto &v) -> std::uint64_t {
+        using V = std::remove_cvref_t<decltype(v)>;
+        if constexpr (std::is_same_v<V, bool>)
+            return 0;
+        else if constexpr (std::is_enum_v<V>)
+            return 3;
+        else if constexpr (std::is_same_v<V, double>)
+            return 2;
+        else
+            return 1;
+    };
+#define HVEN_DETAIL_FOLD_EXPERIMENTAL(i, m, def, ab, r, s, d)                                      \
+    fold(static_cast<std::uint64_t>(i));                                                           \
+    fold(type_code(experimental.m));                                                               \
+    fold(bits(experimental.m));
+    HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_FOLD_EXPERIMENTAL)
+#undef HVEN_DETAIL_FOLD_EXPERIMENTAL
+    (void)experimental;
     // And the thread count in force, which is not a QpOptions field but IS part
     // of what a factorization was built under.
     fold(static_cast<std::uint64_t>(static_cast<std::int64_t>(threads)));

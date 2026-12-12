@@ -41,7 +41,9 @@ Walk observed(const QpOptions &o, const detail::QpProblem &qp = qpd_closing_scen
     Obs::reset();
     Obs::active = true;
     Walk w;
-    w.solution = detail::QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    w.solution =
+        detail::QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     w.records = Obs::records;
     Obs::active = false;
     Obs::reset();

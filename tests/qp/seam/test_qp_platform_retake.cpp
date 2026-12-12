@@ -117,7 +117,8 @@ TEST(QpPlatformRetake, TheCoupledScaledFixtureIsSolvedAtEveryScale) {
         EXPECT_FALSE(e.residual_refused);
         EXPECT_FALSE(e.retake_refused);
         EXPECT_LE(worst_relerr(ye, f.ystar), 1e-14);
-        const QpSolution w = QpEngine(o, 0, DensePolicy::kNever).solve(f.qp);
+        const QpSolution w =
+            QpEngine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{}).solve(f.qp);
         Vec yw(5);
         yw << w.x, w.lambda_e;
         // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
@@ -500,7 +501,7 @@ TEST(QpPlatformRetake, TheBorderedAnswerCarriesTheVerdict) {
     const F3 f = coupled_f3(1e10);
     const QpProblem qp = f3_with_pin(f);
     const QpOptions o = mu_free();
-    const QpEngine engine(o, 0, DensePolicy::kNever);
+    const QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     BorderState border(0, DensePolicy::kNever);
     QpCounters counters;
     const WorkingSet k0_ws(4, 0);
@@ -550,7 +551,7 @@ TEST(QpPlatformRetake, APendingK0RetakeIsNotTheNoOpLatch) {
     qp.upper(2) = 0.5;
     QpOptions o;
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpEngine engine(o, 0, DensePolicy::kNever);
+    const QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     BorderState border(0, DensePolicy::kNever);
     QpCounters counters;
     const WorkingSet k0_ws(3, 0);
@@ -590,7 +591,7 @@ TEST(QpPlatformRetake, ARequestDoesNotSurviveIntoTheNextSolve) {
     qp.upper = Vec::Constant(2, 10.0);
     QpOptions o;
     o.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    QpEngine engine(o, 0, DensePolicy::kNever);
+    QpEngine engine(o, 0, DensePolicy::kNever, hven::detail::QpExperimental{});
     const QpSolution cold = engine.solve(qp);
     ASSERT_EQ(cold.status, QpStatus::kOptimal);
     const auto hot = engine.hot_state();

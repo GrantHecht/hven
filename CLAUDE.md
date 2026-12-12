@@ -73,7 +73,9 @@ surface, trace).
 
 ```
 include/hven/
-  hven.h           the umbrella: includes every public header
+  hven.h           the umbrella: includes every public header outside
+                    experimental/, whose headers are the explicit opt-in to
+                    unstable keys
   core/            shared vocabulary: types, errors, statuses, the counters
                     contract, stop token, ledger, pattern hash, version
   linear/          sparse and dense symmetric factorizations (MKL Pardiso /
@@ -88,6 +90,9 @@ include/hven/
   ipm/             the interior-point solver (IpmSolver, IpmOptions, results)
   sqp/             the SQP solver (SqpSolver, SqpOptions, results)
   trace/           the trace-sink interface and the console / JSON-lines sinks
+  experimental/    the experimental keys (option_list.h: the key list, core
+                    level; options.h: the key tags, solver level); never in
+                    the umbrella, may change in any release
   detail/          internals: installed, no compatibility promise
     core/ util/    internal vocabulary; generic utilities
     barrier/       barrier-function kernels and bound sets (IPM + IPQP);

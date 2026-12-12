@@ -161,6 +161,13 @@ std::string violation_reason(std::string path) {
         if (tier == "detail" && rest.compare(0, 12, "detail/core/") == 0) {
             return {};
         }
+        // The experimental key LISTS (`hven/experimental/*_list.h`, M8 API round step 7) are
+        // core-level: one X-macro each, no include at all, expanded by the core registry. The
+        // tag headers beside them (`options.h`, `counters.h`) are not: they include solver/.
+        if (tier == "experimental" && rest.size() > 7 &&
+            rest.compare(rest.size() - 7, 7, "_list.h") == 0) {
+            return {};
+        }
         if (tier != "core") {
             return tier.empty()
                        ? "reaches outside core/ (a loose header directly under include/hven/)"
@@ -246,12 +253,15 @@ TEST(CoreLayering, TheScanActuallyReadsTheCoreHeaders) {
     // rendering and the table-check macros -- which every layer's options table includes, so it
     // sits at the bottom), so a new core file has to be acknowledged here, in the same commit,
     // with the reason for it. It is asserted inside this
-    // test, not as a test of its own, so the gtest list stays what it was.
+    // test, not as a test of its own, so the gtest list stays what it was. The eighth internal one
+    // (M8 API round step 7): detail/core/experimental_registry.h, the experimental options'
+    // metadata tables, which the QP layer's resolved struct (detail/qp/qp_experimental.h) expands,
+    // so it sits at the bottom with the options registry it extends.
     EXPECT_EQ(headers_under(core_dir()).size(), 11U)
         << "include/hven/core/ gained or lost a header: acknowledge it here";
-    EXPECT_EQ(headers_under(core_detail_dir()).size(), 7U)
+    EXPECT_EQ(headers_under(core_detail_dir()).size(), 8U)
         << "include/hven/detail/core/ gained or lost a header: acknowledge it here";
-    EXPECT_EQ(headers.size(), 18U);
+    EXPECT_EQ(headers.size(), 19U);
 
     std::vector<std::string> names;
     names.reserve(headers.size());
@@ -428,6 +438,13 @@ std::optional<Placed> classify(const std::string &rel) {
     (void)sub;
     if (comp == "core") {
         return Placed{Layer::kCore, {}};
+    }
+    // include/hven/experimental/: the `*_list.h` key lists are core-level (the library's core
+    // registry expands them); the tag headers (`options.h`, `counters.h`) include the stable
+    // containers in solver/, so they sit at the solver level. No library file includes them.
+    if (comp == "experimental") {
+        const bool tags = rel.ends_with("/options.h") || rel.ends_with("/counters.h");
+        return Placed{tags ? Layer::kSolver : Layer::kCore, {}};
     }
     if (comp == "util") {
         return Placed{Layer::kUtil, {}};

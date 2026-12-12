@@ -165,12 +165,16 @@ TEST(RepairOrder, EngineCountsSnaps) {
     const QpProblem qp = box_qp(H, Vec::Zero(2), -1.0, 1.0);
 
     QpOptions off;
-    const QpSolution s_off = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution s_off =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(s_off.counters.repair_order_snaps, 0);
 
     QpOptions on;
     on.degeneracy_repair_key = true;
-    const QpSolution s_on = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution s_on =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_GE(s_on.counters.repair_order_snaps, 2);
     EXPECT_EQ(s_on.status, s_off.status);
 }
@@ -185,8 +189,12 @@ TEST(RepairOrder, NoNoiseIsNeutral) {
     QpOptions off;
     QpOptions on;
     on.degeneracy_repair_key = true;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(a.status, b.status);
     EXPECT_TRUE((a.x.array() == b.x.array()).all());
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
@@ -249,13 +257,17 @@ TEST(DropBand, EngineRepicksOnNearEqualAngles) {
     seed.tr_active.assign(2, false);
 
     QpOptions off;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
     EXPECT_EQ(a.counters.drop_band_repicks, 0);
     EXPECT_GE(a.counters.drop_ties, 1);
 
     QpOptions on;
     on.degeneracy_drop_band = true;
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
     EXPECT_EQ(b.counters.drop_band_repicks, 1);
     EXPECT_EQ(b.status, a.status);
 }
@@ -284,8 +296,12 @@ TEST(DropBand, EqualNormsAreNeutral) {
     QpOptions off;
     QpOptions on;
     on.degeneracy_drop_band = true;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp, seed);
     EXPECT_EQ(b.counters.drop_band_repicks, 0);
     EXPECT_TRUE((a.x.array() == b.x.array()).all());
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
@@ -580,8 +596,12 @@ TEST(RatioBand, UnchangedPickIdentical) {
         QpOptions off;
         QpOptions on;
         on.degeneracy_ratio_band = true;
-        const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-        const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution a =
+            QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
+        const QpSolution b =
+            QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         EXPECT_EQ(a.status, b.status) << seed;
         EXPECT_TRUE((a.x.array() == b.x.array()).all()) << seed;
         EXPECT_EQ(b.counters.ratio_band_repicks, 0) << seed;
@@ -597,13 +617,16 @@ TEST(RatioBand, UnchangedPickIdentical) {
 TEST(RatioBand, BoundRepickClosing) {
     const QpProblem qp = qpd_closing_scenario();
     const QpSolution off =
-        QpEngine(qpd_closing_options(false), 0, hven::linear::DensePolicy::kNever).solve(qp);
+        QpEngine(qpd_closing_options(false), 0, hven::linear::DensePolicy::kNever,
+                 hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(off.status, QpStatus::kOptimal);
     EXPECT_EQ(off.counters.ratio_band_repicks, 0);
     EXPECT_EQ(off.counters.band_closing_repicks, 0);
 
-    const QpSolution on =
-        QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever,
+                                   hven::detail::QpExperimental{})
+                              .solve(qp);
     EXPECT_EQ(on.status, QpStatus::kOptimal);
     EXPECT_EQ(on.counters.ratio_band_repicks, 1);
     EXPECT_EQ(on.counters.band_pin_shift_admits, 1);
@@ -619,7 +642,8 @@ TEST(RatioBand, BoundRepickClosing) {
 // point-memory clear and clears on the full step is read off the walk's own records in the seam
 // suite (QpdWalkSeam.ClosingFlagLifetime, the killer of M1a-6, M1a-9 and the band_pass_end site).
 TEST(RatioBand, ClosingScenarioAccounting) {
-    const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever)
+    const QpSolution on = QpEngine(qpd_closing_options(true), 0, hven::linear::DensePolicy::kNever,
+                                   hven::detail::QpExperimental{})
                               .solve(qpd_closing_scenario());
     EXPECT_EQ(on.status, QpStatus::kOptimal);
     EXPECT_EQ(on.counters.band_closing_repicks, 1);
@@ -762,13 +786,16 @@ TEST(RatioBand, NoteSurvivesLaterDecisions) {
 // second closing commit disappears. The walk and the hand-derived re-pick: qpd_scenarios.h.
 TEST(RatioBand, RefusedRestoreClosingCommit) {
     const QpProblem qp = qpd_refused_closing_scenario();
-    const QpSolution off = QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution off =
+        QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(off.status, QpStatus::kOptimal);
     EXPECT_EQ(off.counters.ratio_band_repicks, 0);
     EXPECT_EQ(off.counters.band_closing_repicks, 0);
     QpOptions o;
     o.degeneracy_ratio_band = true;
-    const QpSolution on = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution on =
+        QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}).solve(qp);
     EXPECT_EQ(on.status, QpStatus::kOptimal);
     // The route to the site (each counter is a precondition the walk must meet on the way).
     EXPECT_EQ(on.counters.dep_known_dependent_refusals, 3);
@@ -788,14 +815,17 @@ TEST(RatioBand, EngineBudgetExhaustion) {
     const QpProblem qp = qpd_exhaustion_scenario();
     QpOptions o;
     o.degeneracy_ratio_band = true;
-    const QpSolution on = QpEngine(o, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution on =
+        QpEngine(o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}).solve(qp);
     EXPECT_EQ(on.counters.band_budget_exhausted, 1);
     EXPECT_EQ(on.counters.band_flag_extra_passes, 14);
     EXPECT_EQ(on.counters.band_closing_repicks, 9);
     EXPECT_EQ(on.counters.band_flag_extra_passes + on.counters.band_closing_repicks + 1,
               detail::band_budget(qp.n(), qp.mi()));
     EXPECT_EQ(detail::band_budget(qp.n(), qp.mi()), 24);
-    const QpSolution off = QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution off =
+        QpEngine(QpOptions{}, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(off.status, on.status); // kNumericalError either way: the fixture is about the budget
     EXPECT_EQ(off.counters.band_budget_exhausted, 0);
 }
@@ -1413,8 +1443,12 @@ TEST(ExchangeBand, NondegenerateNeutral) {
         QpOptions off;
         QpOptions on;
         on.degeneracy_exchange_band = true;
-        const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-        const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution a =
+            QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
+        const QpSolution b =
+            QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                .solve(qp);
         EXPECT_EQ(a.status, b.status) << seed;
         EXPECT_TRUE((a.x.array() == b.x.array()).all()) << seed;
         EXPECT_EQ(b.counters.exchange_band_repicks, 0) << seed;
@@ -1531,8 +1565,12 @@ TEST(Perturb, TerminalRestores) {
     QpOptions off;
     QpOptions on;
     on.degeneracy_perturbation = true;
-    const QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    const QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    const QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     EXPECT_EQ(a.status, QpStatus::kOptimal);
     EXPECT_EQ(a.counters.perturb_activations, 0);
     EXPECT_EQ(b.status, QpStatus::kOptimal);

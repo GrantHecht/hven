@@ -168,8 +168,9 @@ void expect_returns_finite(const QpProblem &qp, const Index (&polish_solves)[2])
     for (const QpWorkingSetAlgebra a :
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         SCOPED_TRACE(a == QpWorkingSetAlgebra::kSchurBorder ? "schur-border" : "refactorize");
-        const QpSolution s =
-            QpEngine(with_algebra(a), 0, hven::linear::DensePolicy::kNever).solve(qp);
+        const QpSolution s = QpEngine(with_algebra(a), 0, hven::linear::DensePolicy::kNever,
+                                      hven::detail::QpExperimental{})
+                                 .solve(qp);
         ASSERT_EQ(s.x.size(), qp.n());
         EXPECT_TRUE(s.x.allFinite());
         EXPECT_EQ(s.lambda_i.size(), qp.mi());

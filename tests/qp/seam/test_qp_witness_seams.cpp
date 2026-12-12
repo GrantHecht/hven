@@ -123,7 +123,7 @@ QpSolution solve_presented(QpWorkingSetAlgebra alg, bool witness_on) {
     QpOptions opts;
     opts.working_set_algebra = alg;
     opts.stationarity_witness_reading = witness_on;
-    QpEngine engine(opts, 0, hven::linear::DensePolicy::kNever);
+    QpEngine engine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
     QpSolution s = engine.solve(line_qp(1.0));
     Cert::armed = false;
     return s;
@@ -163,7 +163,8 @@ TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
         SeamGuard guard;
         Index reads = 0, tiers = 0;
         for (const auto &[c, big] : kDecoupledCases) {
-            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever,
+                            hven::detail::QpExperimental{}};
             const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
             ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
             reads += s.counters.witness.witness_reads;
@@ -180,7 +181,7 @@ TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
         ExitSeam::armed = true;
         ExitSeam::refuse_from = 0;
         ExitSeam::refuse_to = 1;
-        QpEngine forced{opts, 0, hven::linear::DensePolicy::kNever};
+        QpEngine forced{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
         const QpSolution s = forced.solve(decoupled_ineq_qp(1.0, 1e8));
         ExitSeam::armed = false;
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
@@ -201,7 +202,8 @@ TEST(QpWitnessSeam, OptionOffTakesNoReading) {
         ASSERT_FALSE(opts.stationarity_witness_reading);
         SeamGuard guard;
         for (const auto &[c, big] : kDecoupledCases) {
-            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever};
+            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever,
+                            hven::detail::QpExperimental{}};
             const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
             EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{}) << c << " " << big;
         }

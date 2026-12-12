@@ -16,6 +16,7 @@ set(_hven_solver_sources
     test_dense_auto.cpp
     test_evaluation_failure.cpp
     test_exit_door_walk.cpp
+    test_experimental_options.cpp
     test_infinite_bound.cpp
     test_iteration_history.cpp
     test_limits.cpp
@@ -69,4 +70,7 @@ hven_add_seam_executable(hven_solver_seam_tests
     WHOLE_LIBRARY
     SOURCES
         seam/test_backend_error_seams.cpp
-        seam/test_stop_poll_seams.cpp)
+        seam/test_experimental_registry_seams.cpp
+        seam/test_stop_poll_seams.cpp
+    DEFINITIONS
+        HVEN_OPTIONS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/options_dump")

@@ -860,6 +860,7 @@ void hven::detail::IpmSolverImpl::ensure_solver_initialized() {
 // the caller's explicit word and is taken verbatim, as it always was.
 hven::detail::IpmSolverImpl::IpmSolverImpl(IpmOptions opts) : opts_(std::move(opts)) {
     hven::validate(this->opts_);
+    experimental_ = resolve_ipm_experimental(opts_.experimental);
     opts_.common.threads = std::min(opts_.common.threads, hven::detail::get_core_count());
 }
 
@@ -916,6 +917,7 @@ void hven::detail::IpmSolverImpl::set_options(IpmOptions o) {
     if (transcription_field_moved) {
         this->qp_params_dirty_ = true;
     }
+    experimental_ = resolve_ipm_experimental(o.experimental);
     this->opts_ = std::move(o);
 }
 

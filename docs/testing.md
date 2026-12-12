@@ -1543,6 +1543,23 @@ stands, never an exception out of the solve (`tests/sqp/seam/test_sqp_polish_sol
 three solves). Cost to production: none; the injector and its reads compile only under
 `HVEN_TESTING`.
 
+## An eleventh seam, in the experimental-options registry: the registry probe (M8 API round step 7)
+
+`detail/core/experimental_registry.h` gains test-only rows under `#if defined(HVEN_TESTING)`
+(`HVEN_DETAIL_EXPERIMENTAL_TEST_KEYS`, `_TEST_OPTIONS`, `_TEST_REMOVED`): a live `test.probe`
+(bool), and rows describing a LATER release than the one built (`test.probe_default` whose
+default is true, `test.probe_retyped` retyped from bool to double with its old id tombstoned,
+`test.probe_removed` tombstoned, `test.probe_integer`). They exist because the production
+registry is empty when the interface lands, so without them only the unknown-name refusal is
+reachable; with them every refusal of `ExperimentalOptions` (removed, retyped, wrong type, out of
+range, wrong engine) has a test that fails when the refusal is deleted
+(`tests/solver/seam/test_experimental_registry_seams.cpp`, in `hven_solver_seam_tests`, which
+takes the whole library from `hven_testing_library`). The same executable proves that an
+ADDITION to the registry moves nothing stable: with the probe rows present the option sizes equal
+the production literals and the default options dumps equal the production fixtures byte for
+byte. This is a test-seam USE in an Apache-2.0 file, not an inside-the-session-file deviation, and
+it costs the production build nothing: without `HVEN_TESTING` the three macros expand to nothing.
+
 ## The linear injectors through the public handles (M8 B5 riders)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),

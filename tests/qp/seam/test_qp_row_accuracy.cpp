@@ -49,7 +49,8 @@ QpOptions on_options(const QpDump &d) {
 }
 
 QpSolution solve(const QpDump &d, const QpOptions &o, const QpSolveOverrides &ov) {
-    const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever);
+    const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
     return d.has_seed ? engine.solve(d.qp, d.seed, ov) : engine.solve(d.qp, ov);
 }
 

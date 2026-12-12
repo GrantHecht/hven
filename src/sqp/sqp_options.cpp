@@ -74,6 +74,7 @@
 #include <fmt/format.h>
 
 #include <hven/detail/solver/common_options_validate.h>
+#include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
 #include <hven/detail/sqp/sqp_options_fields.h>
 #include <hven/qp/qp_types.h>
@@ -98,6 +99,8 @@ template <typename E> void enum_in_range(E v, E last, const char *name) {
 void validate(const SqpOptions &opts) {
     // This engine's floors: no iterations and the backend's own thread default are legal.
     detail::validate_common_options(opts.common, {.max_iterations = 0, .threads = 0});
+    // Every stored experimental entry re-checked (live, type, range) and scoped to this engine.
+    detail::validate_experimental(opts.experimental, detail::OptionEngine::kSqp, "SqpSolver");
     if (opts.qp.max_iterations && *opts.qp.max_iterations < 1) {
         throw std::invalid_argument(fmt::format(
             "SqpSolver: qp.max_iterations ({}) must be empty or >= 1", *opts.qp.max_iterations));
@@ -502,7 +505,11 @@ void emit(std::ostream &os, const std::string &line) {
 
 void dump_options(const SqpOptions &o, std::ostream &os) {
     detail::for_each_option(o, [&os](const detail::OptionMeta &m, const auto &value) {
-        emit(os, m.name() + " = " + detail::render_option_value(value) + "\n");
+        // The experimental row prints one line per explicitly set key, after every stable line.
+        if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, ExperimentalOptions>)
+            emit(os, detail::experimental_dump_lines(value));
+        else
+            emit(os, m.name() + " = " + detail::render_option_value(value) + "\n");
     });
 }
 
@@ -511,8 +518,13 @@ const std::vector<OptionInfo> &sqp_option_info() {
         const SqpOptions defaults;
         std::vector<OptionInfo> out;
         detail::for_each_option(defaults, [&out](const detail::OptionMeta &m, const auto &value) {
-            out.push_back(detail::describe_option(m, value));
+            // The experimental row is not a field row: its keys follow, one row each.
+            if constexpr (!std::is_same_v<std::remove_cvref_t<decltype(value)>,
+                                          ExperimentalOptions>)
+                out.push_back(detail::describe_option(m, value));
         });
+        for (OptionInfo &row : detail::experimental_option_info(detail::OptionEngine::kSqp))
+            out.push_back(std::move(row));
         return out;
     }();
     return rows;

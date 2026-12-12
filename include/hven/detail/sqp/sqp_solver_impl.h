@@ -35,6 +35,7 @@
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/working_set.h>
 #include <hven/detail/solver/declared_diagnostics.h>
+#include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/result_access.h>
 #include <hven/detail/sqp/assembly_eval_seam.h>
 #include <hven/detail/sqp/globalization/elastic.h>
@@ -2387,6 +2388,9 @@ class SqpSolverImpl {
     void map_column_scaled_answer(SqpResult &out);
 
     SqpOptions opts_;
+    // The resolved experimental configuration (resolved at construction and set_options(),
+    // right after validate(); declared after opts_ and before engine_, which reads it).
+    SqpExperimental experimental_;
     // THE COLUMN LAYER'S HAND-OFF TO THE INNER solve_impl (M7 W2 SCL), set by
     // solve_column_scaled for exactly the length of that call (a throw included) and
     // null/false/0 otherwise. `column_units_` is d: the convergence test's

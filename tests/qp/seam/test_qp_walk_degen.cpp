@@ -94,18 +94,21 @@ TEST(QpWalkDegen, BothSwitchesAreOffByDefaultAndMoveTheFingerprintOnlyWhenSet) {
     const QpOptions base;
     EXPECT_FALSE(base.converged_refinement);
     EXPECT_FALSE(base.strict_row_certificate);
-    const std::uint64_t h0 = options_fingerprint(base, 0);
+    const std::uint64_t h0 = options_fingerprint(base, hven::detail::QpExperimental{}, 0);
     QpOptions cr = base;
     cr.converged_refinement = true;
     QpOptions src = base;
     src.strict_row_certificate = true;
     QpOptions both = cr;
     both.strict_row_certificate = true;
-    EXPECT_NE(options_fingerprint(cr, 0), h0);
-    EXPECT_NE(options_fingerprint(src, 0), h0);
-    EXPECT_NE(options_fingerprint(cr, 0), options_fingerprint(src, 0));
-    EXPECT_NE(options_fingerprint(both, 0), options_fingerprint(cr, 0));
-    EXPECT_NE(options_fingerprint(both, 0), options_fingerprint(src, 0));
+    EXPECT_NE(options_fingerprint(cr, hven::detail::QpExperimental{}, 0), h0);
+    EXPECT_NE(options_fingerprint(src, hven::detail::QpExperimental{}, 0), h0);
+    EXPECT_NE(options_fingerprint(cr, hven::detail::QpExperimental{}, 0),
+              options_fingerprint(src, hven::detail::QpExperimental{}, 0));
+    EXPECT_NE(options_fingerprint(both, hven::detail::QpExperimental{}, 0),
+              options_fingerprint(cr, hven::detail::QpExperimental{}, 0));
+    EXPECT_NE(options_fingerprint(both, hven::detail::QpExperimental{}, 0),
+              options_fingerprint(src, hven::detail::QpExperimental{}, 0));
 }
 
 TEST(QpWalkDegen, TheTwoSwitchesRoundTripThroughTheQpDumpAndAreAbsentWhenOff) {
@@ -403,7 +406,8 @@ TEST(QpWalkDegen, ACappedSolveWithTheOptionsOnHonoursMaxIterations) {
         for (const Index cap : {Index{5}, std::max<Index>(1, free_run.counters.minor_iters - 1)}) {
             QpOptions o = options_of(d, true, true);
             o.max_iterations = cap;
-            const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever);
+            const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever,
+                                  hven::detail::QpExperimental{});
             const QpSolution s = solve_with(engine, d);
             EXPECT_LE(s.counters.minor_iters, cap) << "cap " << cap << " " << route(s);
         }
@@ -416,7 +420,8 @@ TEST(QpWalkDegen, TheLedgerRecordAndTheQpDumpAreThePublicAnswer) {
     fs::remove_all(root);
     Index k = 0;
     for (const QpDump &d : one_walk_fixtures()) {
-        QpEngine engine(options_of(d, true, true), d.threads, hven::linear::DensePolicy::kNever);
+        QpEngine engine(options_of(d, true, true), d.threads, hven::linear::DensePolicy::kNever,
+                        hven::detail::QpExperimental{});
         Ledger ledger;
         engine.attach_ledger(&ledger, "one_record");
         const fs::path dir = root / std::to_string(k++);

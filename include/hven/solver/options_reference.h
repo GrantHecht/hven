@@ -10,6 +10,7 @@
 /// cannot be in one and missing from the other. `docs/options-reference.md` is
 /// `write_options_reference()`'s output, checked in; a test fails when the two differ.
 
+#include <cstdint>
 #include <iosfwd>
 #include <string>
 #include <vector>
@@ -23,6 +24,9 @@ enum class OptionTier {
     /// The research tier (`advanced.`, `advanced.ipqp.`): may change in any milestone, without a
     /// break window.
     kAdvanced,
+    /// An experimental key (`experimental.`): may be added, changed, given a new default or
+    /// removed in any release, a patch included (docs/stability.md).
+    kExperimental,
 };
 
 /// @brief One options field.
@@ -40,15 +44,44 @@ struct OptionInfo {
     /// A one-line description.
     std::string doc;
     OptionTier tier;
+    /// The release that added an experimental key (`0.2.0`); empty on stable rows.
+    std::string since;
+};
+
+/// @brief One removed, graduated or retyped experimental key (a tombstone). The library keeps
+///        every tombstone until 1.0 and refuses the key by name with `replacement`.
+struct RemovedExperimentalOption {
+    /// The key's immutable id.
+    std::uint32_t id;
+    /// The retired C++ tag name in `hven::experimental`.
+    std::string tag;
+    /// The dump name (`qp.x`).
+    std::string name;
+    /// `removed`, `graduated` or `retyped`.
+    std::string kind;
+    /// The release that removed it.
+    std::string removed_in;
+    /// What replaced it, or the behaviour that remains.
+    std::string replacement;
 };
 
 /// @brief Every field of `IpmOptions`, in declaration order, nested structs flattened under their
-///        member names. Defaults are `IpmOptions{}`'s.
+///        member names, then one row per live interior-point experimental key
+///        (`experimental.<key>`, tier kExperimental). Defaults are `IpmOptions{}`'s.
 const std::vector<OptionInfo> &ipm_option_info();
 
 /// @brief Every field of `SqpOptions`, in declaration order, nested structs flattened under their
-///        member names. Defaults are `SqpOptions{}`'s.
+///        member names, then one row per live SQP-scope experimental key (`experimental.<key>`,
+///        tier kExperimental). Defaults are `SqpOptions{}`'s.
 const std::vector<OptionInfo> &sqp_option_info();
+
+/// @brief Every experimental option this library has removed, graduated or retyped, ascending by
+///        id.
+const std::vector<RemovedExperimentalOption> &removed_experimental_options();
+
+/// @brief Every experimental counter this library has removed, graduated or retyped, ascending by
+///        id.
+const std::vector<RemovedExperimentalOption> &removed_experimental_counters();
 
 /// @brief Writes the options reference (Markdown): the shared `common.` options with each engine's
 ///        default, each engine's user and advanced options, and the enumerator legend.

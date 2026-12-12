@@ -254,7 +254,7 @@ TEST(QpCycleProof, ADegenerateVertexIsCertifiedWithNoCycleEvent) {
     qp.upper = Vec::Constant(n, 2.0);
     const QpOptions o;
     ASSERT_TRUE(o.independent_working_set);
-    const QpEngine engine(o, 1, hven::linear::DensePolicy::kNever);
+    const QpEngine engine(o, 1, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
     const QpSolution s = engine.solve(qp);
     EXPECT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_NEAR(s.x(0), 1.0, 1e-9);

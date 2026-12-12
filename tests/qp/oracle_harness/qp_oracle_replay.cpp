@@ -210,7 +210,8 @@ void gate_reading(const QpDump &d, const hven::QpOptions &opts, const QpSolution
         eff.primal_regularization = d.overrides.primal_regularization;
     }
     try {
-        const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever);
+        const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
+                                            hven::detail::QpExperimental{});
         const auto v = engine.terminal_certificate_gate(q, ws, s.x, s.lambda_e, s.lambda_i, z, ai1,
                                                         ae1, false, eff);
         o.k.emplace_back("gate_holds", v.holds ? 1.0 : 0.0);
@@ -315,7 +316,8 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
 ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
-    const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever);
+    const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
+                                        hven::detail::QpExperimental{});
     const QpSolution s =
         d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();

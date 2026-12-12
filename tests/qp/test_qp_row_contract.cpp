@@ -79,7 +79,8 @@ TEST(QpRowContract, FlatNormalGrayZoneSeedIsRepairedToOneFloorUnit) {
             ASSERT_NEAR(eq_residual(qp, seed), k * opts.feasibility_tol * kRowScale,
                         1e-3 * opts.feasibility_tol);
             const QpSolution s =
-                QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp, seed);
+                QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+                    .solve(qp, seed);
             SCOPED_TRACE("k=" + std::to_string(k) +
                          " alg=" + std::to_string(static_cast<int>(alg)));
             ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));

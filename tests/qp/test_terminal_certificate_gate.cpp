@@ -67,7 +67,8 @@ class Gate : public ::testing::Test {
     }
 
     TerminalGateVerdict gate(const Point &p, bool defer) const {
-        const QpEngine engine(opts_, 0, hven::linear::DensePolicy::kNever);
+        const QpEngine engine(opts_, 0, hven::linear::DensePolicy::kNever,
+                              hven::detail::QpExperimental{});
         return engine.terminal_certificate_gate(qp_, ws_, p.x, p.lambda_e, p.lambda_i, p.z,
                                                 ai_norm1_, ae_norm1_, defer, opts_);
     }
@@ -172,8 +173,12 @@ TEST(Witness, ScaffoldingIsNeutral) {
     QpOptions off;
     QpOptions on;
     on.stationarity_witness_reading = true;
-    QpSolution a = QpEngine(off, 0, hven::linear::DensePolicy::kNever).solve(qp);
-    QpSolution b = QpEngine(on, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    QpSolution a =
+        QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
+    QpSolution b =
+        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(a.status, QpStatus::kOptimal);
     EXPECT_EQ(a.status, b.status);
     EXPECT_EQ(a.counters.witness, StationarityWitnessCounters{});

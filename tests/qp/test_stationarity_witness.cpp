@@ -204,7 +204,7 @@ constexpr QpWorkingSetAlgebra kAlgebras[] = {QpWorkingSetAlgebra::kRefactorize,
                                              QpWorkingSetAlgebra::kSchurBorder};
 
 QpSolution solve_with(const QpProblem &qp, const QpOptions &o) {
-    QpEngine engine{o, 0, hven::linear::DensePolicy::kNever};
+    QpEngine engine{o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     return engine.solve(qp);
 }
 

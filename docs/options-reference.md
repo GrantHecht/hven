@@ -216,6 +216,24 @@ The research tier (`advanced.`, including `advanced.ipqp.`): these fields may ch
 | `advanced.elastic_rho_initial_headroom_rungs` | `Index` | `1` | [1, 6] | Rungs of the penalty ladder the evidence-placed first rung leaves below the ceiling. |
 | `advanced.adaptive_dual_regularization_max` | `double` | `1e-08` | [1e-12, 1] | Ceiling of the adaptive dual-regularization schedule. |
 
+## Interior-point engine: experimental options (`experimental.`)
+
+Experimental keys (`experimental.`) may be added, changed, given a new default, or removed in **any** release, a patch included. They are not subject to deprecation. Each change has a CHANGELOG line. A removed key is refused with the name of its replacement, never ignored. Set them through the typed keys of `<hven/experimental/options.h>` (a header the umbrella does not include: including it is the opt-in) or by name (`options.experimental.set("<key>", "<value>")`, the options dump's spelling). Only explicitly set keys are stored and printed by `dump_options`.
+
+None in this release.
+
+## SQP engine: experimental options (`experimental.`)
+
+Experimental keys (`experimental.`) may be added, changed, given a new default, or removed in **any** release, a patch included. They are not subject to deprecation. Each change has a CHANGELOG line. A removed key is refused with the name of its replacement, never ignored. Set them through the typed keys of `<hven/experimental/options.h>` (a header the umbrella does not include: including it is the opt-in) or by name (`options.experimental.set("<key>", "<value>")`, the options dump's spelling). Only explicitly set keys are stored and printed by `dump_options`.
+
+None in this release.
+
+## Removed experimental options
+
+Every experimental key a release removed, graduated or retyped. Naming one is refused with the replacement below.
+
+None.
+
 ## Enumerators
 
 | Type | Enumerators |

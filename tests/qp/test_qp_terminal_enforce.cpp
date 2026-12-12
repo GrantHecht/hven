@@ -83,7 +83,8 @@ QpProblem one_row_qp(double s) {
 }
 
 struct Fixture {
-    QpEngine engine{QpOptions{}, 1, hven::linear::DensePolicy::kNever};
+    QpEngine engine{QpOptions{}, 1, hven::linear::DensePolicy::kNever,
+                    hven::detail::QpExperimental{}};
     QpOptions opts{};
     TerminalCertBudget budget{};
     QpCounters counters{};
@@ -390,7 +391,8 @@ TEST(QpTerminalEnforce, WalkKOptimalAlwaysHoldsTheCertificate) {
              {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
             QpOptions opts;
             opts.working_set_algebra = alg;
-            const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever);
+            const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever,
+                                  hven::detail::QpExperimental{});
             const QpSolution s = engine.solve(qp);
             ASSERT_EQ(s.status, QpStatus::kOptimal);
             EXPECT_TRUE(s.certificate.holds) << certificate_refusal_name(s.certificate.reason);
@@ -409,7 +411,8 @@ TEST(QpTerminalEnforce, WalkKOptimalAlwaysHoldsTheCertificate) {
 // multipliers and the reading attached, counted terminal_cert_inexact, not a refusal. A correct
 // face is returned kOptimal with the certificate's z.
 TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
-    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever);
+    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever,
+                          hven::detail::QpExperimental{});
     QpSolution face;
     face.status = QpStatus::kOptimal;
     face.x = v({0.5});

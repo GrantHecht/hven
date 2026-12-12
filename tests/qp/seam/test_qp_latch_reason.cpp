@@ -413,12 +413,16 @@ TEST(QpLatchReason, TheWalkHoldsASevereConditioningLatchThroughArrivals) {
 
     QpOptions ref_opts = opts;
     ref_opts.working_set_algebra = QpWorkingSetAlgebra::kRefactorize;
-    const QpSolution ref = QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution ref =
+        QpEngine(ref_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(ref.status, QpStatus::kOptimal);
 
     QpOptions bor_opts = opts;
     bor_opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
-    const QpSolution bor = QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution bor =
+        QpEngine(bor_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(bor.status, QpStatus::kOptimal);
     EXPECT_LT((bor.x - ref.x).lpNorm<Eigen::Infinity>(), 1e-8);
     EXPECT_EQ(bor.bound_state, ref.bound_state);
@@ -444,7 +448,9 @@ TEST(QpLatchReason, TheWalkRecordsACapLatchAsBefore) {
     QpOptions opts;
     opts.working_set_algebra = QpWorkingSetAlgebra::kSchurBorder;
     opts.max_schur_border_dimension = 1;
-    const QpSolution s = QpEngine(opts, 0, hven::linear::DensePolicy::kNever).solve(qp);
+    const QpSolution s =
+        QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
+            .solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_GE(s.counters.border_latches_cap, 1);
     EXPECT_EQ(s.counters.border_latches_conditioning, 0);

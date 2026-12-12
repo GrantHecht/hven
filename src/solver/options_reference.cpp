@@ -87,6 +87,31 @@ void section(std::ostream &os, const std::vector<OptionInfo> &rows, OptionTier t
     emit(os, "\n");
 }
 
+constexpr std::string_view kExperimentalPromise =
+    "Experimental keys (`experimental.`) may be added, changed, given a new default, or removed in "
+    "**any** release, a patch included. They are not subject to deprecation. Each change has a "
+    "CHANGELOG line. A removed key is refused with the name of its replacement, never ignored. Set "
+    "them through the typed keys of `<hven/experimental/options.h>` (a header the umbrella does "
+    "not include: including it is the opt-in) or by name "
+    "(`options.experimental.set(\"<key>\", \"<value>\")`, the options dump's spelling). Only "
+    "explicitly set keys are stored and printed by `dump_options`.\n\n";
+
+void experimental_section(std::ostream &os, const std::vector<OptionInfo> &rows) {
+    emit(os, std::string(kExperimentalPromise));
+    bool any = false;
+    for (const OptionInfo &o : rows) {
+        if (o.tier != OptionTier::kExperimental)
+            continue;
+        if (!any)
+            emit(os, "| Option | Type | Default | Range | Since | Description |\n"
+                     "|---|---|---|---|---|---|\n");
+        any = true;
+        emit(os, fmt::format("| {} | {} | {} | {} | {} | {} |\n", code(o.name), code(o.type),
+                             code(o.default_value), cell(o.range), cell(o.since), cell(o.doc)));
+    }
+    emit(os, any ? "\n" : "None in this release.\n\n");
+}
+
 } // namespace
 
 void write_options_reference(std::ostream &os) {
@@ -180,6 +205,23 @@ void write_options_reference(std::ostream &os) {
              "The research tier (`advanced.`, including `advanced.ipqp.`): these fields may "
              "change in any milestone, without a break window.\n\n");
     section(os, sqp, OptionTier::kAdvanced);
+    emit(os, "## Interior-point engine: experimental options (`experimental.`)\n\n");
+    experimental_section(os, ipm);
+    emit(os, "## SQP engine: experimental options (`experimental.`)\n\n");
+    experimental_section(os, sqp);
+    emit(os, "## Removed experimental options\n\n"
+             "Every experimental key a release removed, graduated or retyped. Naming one is "
+             "refused with the replacement below.\n\n");
+    const std::vector<RemovedExperimentalOption> &removed = removed_experimental_options();
+    if (removed.empty()) {
+        emit(os, "None.\n\n");
+    } else {
+        emit(os, "| Option | Kind | In | Replacement |\n|---|---|---|---|\n");
+        for (const RemovedExperimentalOption &r : removed)
+            emit(os, fmt::format("| {} | {} | {} | {} |\n", code(r.name), r.kind,
+                                 cell(r.removed_in), cell(r.replacement)));
+        emit(os, "\n");
+    }
 
     // ---- enumerator legend: every enum type that appears, once, in first-seen order ----
     emit(os, "## Enumerators\n\n| Type | Enumerators |\n|---|---|\n");

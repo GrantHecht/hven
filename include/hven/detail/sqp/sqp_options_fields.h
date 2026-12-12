@@ -162,7 +162,9 @@
     X(hessian_mode, r_any(), "The curvature source of the subproblems.")                           \
     X(lbfgs_memory, r_ge(1.0), "The L-BFGS window length m under kLbfgsDamped.")                   \
     G(linear, sqp_linear, false)                                                                   \
-    G(advanced, sqp_advanced, true)
+    G(advanced, sqp_advanced, true)                                                                \
+    X(experimental, r_any(),                                                                       \
+      "Experimental keys (experimental.): may be added, changed or removed in any release.")
 // clang-format on
 
 namespace hven::detail {

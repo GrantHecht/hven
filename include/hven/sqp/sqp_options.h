@@ -31,6 +31,7 @@
 #include <hven/qp/qp_options.h>
 #include <hven/qp/qp_types.h>
 #include <hven/solver/common_options.h>
+#include <hven/solver/experimental_options.h>
 
 namespace hven {
 
@@ -789,6 +790,12 @@ struct SqpOptions {
 
     /// The research tier. May change in any milestone.
     SqpAdvancedOptions advanced;
+
+    /// Experimental keys (`experimental.`): options that may be added, changed, given a new
+    /// default or removed in any release. Set through `<hven/experimental/options.h>`'s typed
+    /// keys or by name; only explicitly set keys are stored. A key of the other engine's scope is
+    /// refused by `validate()`. Must stay the last member.
+    ExperimentalOptions experimental;
 };
 
 /// @brief The boundary validation SqpSolver's constructor runs over a whole
