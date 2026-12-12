@@ -497,7 +497,7 @@ endfunction()
 # Run once, after every tests/ subdirectory has been added.
 function(hven_check_test_source_membership)
     set(_globbed "")
-    foreach(_d IN ITEMS core linear model kkt qp warmstart solver trace ipm sqp bench)
+    foreach(_d IN ITEMS core linear model kkt qp warmstart solver trace ipm sqp bench compat)
         file(GLOB _g RELATIVE "${HVEN_TESTS_ROOT}" CONFIGURE_DEPENDS
             "${HVEN_TESTS_ROOT}/${_d}/*.cpp" "${HVEN_TESTS_ROOT}/${_d}/support/*.cpp"
             "${HVEN_TESTS_ROOT}/${_d}/seam/*.cpp")
@@ -672,6 +672,7 @@ add_subdirectory(trace)
 add_subdirectory(ipm)
 add_subdirectory(sqp)
 add_subdirectory(bench)
+add_subdirectory(compat)
 
 hven_check_test_source_membership()
 hven_check_seam_targets()

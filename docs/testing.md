@@ -1570,6 +1570,24 @@ engines never read it. The `kNoAbsent` rule is reached by handing the reader the
 list with the probe's absent value withdrawn (the reader's key-list parameter), because a live
 `kNoAbsent` QP-layer row would make every checked-in version-1 fixture refuse in those executables.
 
+The same probe rows carry **the old-object simulation** (`tests/compat/seam/`, in
+`hven_compat_seam_tests`, again on `hven_testing_library`): the in-tree proof of the patch rule's
+object half before a second release exists. Two consumer TUs are linked into one program.
+`old_consumer.cpp` declares the key list of an EARLIER release with the production tag macro
+(`test.probe_default`, `test.probe_retyped` as a bool, `test.probe_removed`) and asserts what an
+object built against that header sees from the later library: the library's flipped default (its
+header carries none), a refusal naming "retyped" and "double" for every typed call on the retyped
+key, the removal message for every typed call on the removed one, and an `SqpOptions` it built
+validating, resolving and destroying inside the library TUs. `new_consumer.cpp` declares the
+CURRENT list (the shared key with an identical definition, the retyped key under its new id and tag
+name) and the two TUs hand `SqpOptions` to each other: the mixed old-header / new-header link has
+exactly one definition of every type because the library defines no tag. Experimental counters
+join this simulation with `ExperimentalCounters` (step 8 of the round). Like the probe it is a use
+of the convention, not a session-file deviation; the two sanctioned deviations are unchanged.
+The release-time half is outside ctest: `scripts/check_patch_compat.sh` compiles a base tag's
+frozen `tests/compat/consumer.cpp` against the tag's installed headers and links it to a candidate
+`libhven.a`; ctest runs the same consumer against its own build (`PatchCompat.*`).
+
 ## The linear injectors through the public handles (M8 B5 riders)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),

@@ -74,6 +74,18 @@
   and drops the switch tokens from `result`. A key a dump does not record takes its registry
   `absent` value. `docs/qp-dump-format.md` documents both. `qpio.load_dump` raises `DumpError` on
   a malformed dump; its grammar half, `parse_dump`, needs neither numpy nor scipy.
+- **Patch-compatibility tooling** (release tooling and tests; the library is unchanged). A patch
+  release must be source compatible and keep an object compiled against the earlier release's
+  headers working when linked with the new `libhven.a`. `scripts/check_patch_surface.sh BASE HEAD`
+  fails a range that changes a stable header's tokens (comments may change; its comment stripper is
+  `scripts/strip_cxx_comments.py`), a stable options-dump fixture, a `sizeof` pin or a released ABI
+  manifest. `scripts/abi_manifest.sh BUILD_DIR` writes the ABI manifest of a Release build (the
+  pinned compiler and consumer flags, the stable types' sizes and alignments, every option's
+  offset, the stable exported symbols). `scripts/check_patch_compat.sh BASE BUILD_DIR` builds and
+  installs the base, compiles the base's frozen `tests/compat/consumer.cpp` against its headers,
+  links it to the candidate archive and runs it, then diffs the two manifests. In-tree:
+  `PatchSurface.SyntheticRanges`, `PatchSurface.CommentLexer`, `PatchCompat.*` and the
+  old-object simulation (`OldConsumer.*`, `NewConsumer.*`, `MixedLink.*`).
 
 ## Unreleased
 
