@@ -2130,6 +2130,7 @@ ElasticLadderReport detail::run_elastic_ladder(
         detail::accumulate_qpd_counters(out.diagnostics.qpd, qs_e.counters);
         detail::accumulate_witness_counters(out.diagnostics.witness,
                                             qs_e.counters.diagnostics.witness);
+        out.diagnostics.experimental += qs_e.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(out.diagnostics.terminal_certificate,
                                                          qs_e.counters);
         out.diagnostics.optimal_row_gray_exits += qs_e.counters.diagnostics.optimal_row_gray_exits;
@@ -5575,6 +5576,9 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // The names this function knows the state by. ALIASES, not copies -- there
     // is one instance and it is `st`.
     SqpResult &out = st.out;
+    // The experimental counters this solve's configuration owns (restoration's sub-driver solves
+    // through the same body, so its store is activated by its own configuration).
+    detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     StartLevel &resolved_level = st.resolved_level;
     Vec &x = st.x;
@@ -7501,6 +7505,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                                         phase.counters.diagnostics.qpd);
         detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
                                             phase.counters.diagnostics.witness);
+        st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate,
             phase.counters.diagnostics.terminal_certificate);
@@ -10247,6 +10252,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs.counters);
     detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
                                         mj.qs.counters.diagnostics.witness);
+    st.out.counters.diagnostics.experimental += mj.qs.counters.diagnostics.experimental;
     detail::accumulate_terminal_certificate_counters(
         st.out.counters.diagnostics.terminal_certificate, mj.qs.counters);
     st.out.counters.diagnostics.optimal_row_gray_exits +=
@@ -10397,6 +10403,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, retried.counters);
         detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
                                             retried.counters.diagnostics.witness);
+        st.out.counters.diagnostics.experimental += retried.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate, retried.counters);
         st.out.counters.diagnostics.optimal_row_gray_exits +=
@@ -11392,6 +11399,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs_soc.counters);
         detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
                                             mj.qs_soc.counters.diagnostics.witness);
+        st.out.counters.diagnostics.experimental += mj.qs_soc.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate, mj.qs_soc.counters);
         st.out.counters.diagnostics.optimal_row_gray_exits +=

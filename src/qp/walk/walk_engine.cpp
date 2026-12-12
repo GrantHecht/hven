@@ -201,6 +201,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
                                   const QpSolveOverrides &overrides, QpSolution &out) const {
     out = face;
     out.counters = QpCounters{};
+    detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
     out.certificate = detail::TerminalCertificate{};
 
     qp_in.validate();
@@ -766,6 +767,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     // The face `kkt` holds, for the verdict-site refinement's reuse guard.
     EliminatedFace face;
     QpCounters counters;
+    detail::activate_experimental_counters(counters.diagnostics.experimental, experimental_);
     WalkSeen seen{std::vector<std::uint8_t>(static_cast<std::size_t>(mi), 0),
                   std::vector<std::uint8_t>(static_cast<std::size_t>(n), 0),
                   std::vector<std::uint8_t>(

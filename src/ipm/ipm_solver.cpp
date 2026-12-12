@@ -6316,6 +6316,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // a value that starts empty cannot leak a previous call's block into this
     // one.
     this->result_ = IpmResult{};
+    // The experimental counters this call's configuration owns.
+    detail::activate_experimental_counters(this->result_.counters.diagnostics.experimental,
+                                           this->experimental_);
     this->exit_grad_lag_.resize(0);
     this->exit_eval_prov_ = ExitEvalProvenance{};
     this->cur_eval_prov_ = ExitEvalProvenance{};

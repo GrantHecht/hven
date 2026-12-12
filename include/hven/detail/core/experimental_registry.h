@@ -47,12 +47,17 @@
     X(ProbeDefault,   4294967280u, "test.probe_default",  bool)                                    \
     X(ProbeRetypedV2, 4294967282u, "test.probe_retyped",  double)                                  \
     X(ProbeInteger,   4294967284u, "test.probe_integer",  Index)                                   \
-    X(QpProbe,        4294967286u, "qp.test_probe",       bool)
+    X(QpProbe,        4294967286u, "qp.test_probe",       bool)                                    \
+    X(QpProbeCounting, 4294967288u, "qp.test_probe_counting", bool)
 // The QP-layer probe: a QP-dump-recorded key whose default (true) differs from its absent value
 // (false), so a dump that predates it is seen to read `absent`, not the default.
+// `qp.test_probe_counting` (default false) owns the QP-layer probe counter, so no default solve
+// of the testing build writes a test-only counter row.
 #define HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS(X)                                                \
     X(4294967286u, test_probe, true, false, r_any(), "0.2.1",                                      \
-      "A QP-layer key whose default a later release flipped to true (tests only).")
+      "A QP-layer key whose default a later release flipped to true (tests only).")                \
+    X(4294967288u, test_probe_counting, false, false, r_any(), "0.2.1",                            \
+      "A QP-layer key that switches the QP probe counter on (tests only).")
 #define HVEN_DETAIL_EXPERIMENTAL_TEST_OPTIONS(X)                                                   \
     X(4294967295u, probe, false, false, r_any(), "0.2.0", "The registry probe (tests only).")      \
     X(4294967280u, probe_default, true, false, r_any(), "0.2.1",                                   \

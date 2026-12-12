@@ -1561,7 +1561,8 @@ byte. This is a test-seam USE in an Apache-2.0 file, not an inside-the-session-f
 it costs the production build nothing: without `HVEN_TESTING` the three macros expand to nothing.
 
 A QP-layer probe (`qp.test_probe`, bool, default true, absent false, in the QP table through
-`HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS`, and the tombstone `qp.test_probe_removed`) does the
+`HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS`, beside `qp.test_probe_counting`, bool, default false,
+the owner of the QP probe counter, and the tombstone `qp.test_probe_removed`) does the
 same for the QP dump's version-2 `experimental` line (`tests/qp/seam/test_qp_dump_seams.cpp`, in
 `hven_qp_seam_tests`): a recorded key is read by name, a key the dump does not name takes its
 `absent` value and not its default, and a tombstoned, unknown or other-layer name refuses. Every
@@ -1586,7 +1587,8 @@ take part the same way: the counter registry (`detail/core/experimental_counter_
 carries test-only rows under the same guard (`HVEN_DETAIL_EXPERIMENTAL_TEST_COUNTER_KEYS`,
 `_TEST_COUNTERS`, `_TEST_REMOVED_COUNTERS`): `test.probe_counter_live` (unowned, on a layer no
 engine activates), `test.probe_counter_owned` (owned by `test.probe`), `qp.test_probe_counter`
-(owned by `qp.test_probe`, on the QP and SQP layers) and the tombstoned
+(owned by `qp.test_probe_counting`, a QP-layer test key whose default is false, so no default solve
+of the testing build writes a test-only counter; on the QP and SQP layers) and the tombstoned
 `test.probe_counter_removed`, in the top slots so no production slot is shadowed. The old TU reads
 the shared live counter's written value through its own tag and is refused, with the removal, on
 every typed read of the removed one; `ExperimentalCountersSeam.*` (in

@@ -3,7 +3,8 @@
 
 // QpDumpSeam.*: the version-2 `experimental` line read against the HVEN_TESTING registry's
 // QP-layer probe rows (detail/core/experimental_registry.h): `qp.test_probe` (bool, default true,
-// absent false) and the tombstone `qp.test_probe_removed`. Production has no live QP-layer key yet,
+// absent false), `qp.test_probe_counting` (bool, default false: the QP probe counter's owner) and
+// the tombstone `qp.test_probe_removed`. Production has no live QP-layer key yet,
 // so these cases need the probe. The `kNoAbsent` rule is reached by handing the reader the
 // library's key list with the probe's absent value withdrawn (the reader's key-list parameter).
 
@@ -63,11 +64,16 @@ bool has(const std::string &text, const std::string &part) {
 
 TEST(QpDumpSeam, TheProbeIsALiveQpLayerKeyWithAnAbsentValue) {
     const auto keys = hven::detail::qp_dump_keys();
-    ASSERT_EQ(keys.size(), 1U);
+    ASSERT_EQ(keys.size(), 2U);
     EXPECT_EQ(keys[0].name, "qp.test_probe");
     EXPECT_TRUE(keys[0].has_absent);
     EXPECT_EQ(keys[0].absent, "false");
     EXPECT_TRUE(hven::detail::QpExperimental{}.test_probe); // the default differs from absent
+    // The probe counter's owner: default false, absent false.
+    EXPECT_EQ(keys[1].name, "qp.test_probe_counting");
+    EXPECT_TRUE(keys[1].has_absent);
+    EXPECT_EQ(keys[1].absent, "false");
+    EXPECT_FALSE(hven::detail::QpExperimental{}.test_probe_counting);
 }
 
 TEST(QpDumpSeam, VersionTwoReadsALiveKeyByName) {
@@ -104,7 +110,7 @@ TEST(QpDumpSeam, ATombstonedOrUnknownOrForeignNameRefuses) {
 
 TEST(QpDumpSeam, AKeyWithoutAnAbsentValueRefusesADumpThatPredatesIt) {
     std::vector<hven::detail::QpDumpKey> keys = hven::detail::qp_dump_keys();
-    ASSERT_EQ(keys.size(), 1U);
+    ASSERT_EQ(keys.size(), 2U);
     keys[0].has_absent = false; // the key as `kNoAbsent`
     const std::string why = "the dump predates experimental option 'qp.test_probe'";
     EXPECT_TRUE(has(refusal(dump_text(2, kResult, "experimental\n"), keys), why));

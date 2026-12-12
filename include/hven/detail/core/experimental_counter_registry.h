@@ -56,7 +56,7 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
 // recompile of the library, never into a production object. They take the TOP slots, so no
 // production slot is ever shadowed. `test.probe_counter_live` is written only by a test's
 // explicit activation; `test.probe_counter_owned` is owned by `test.probe` (default false);
-// `qp.test_probe_counter` by `qp.test_probe` (default true), on the QP and SQP layers.
+// `qp.test_probe_counter` by `qp.test_probe_counting` (default false), on the QP and SQP layers.
 #define HVEN_DETAIL_EXPERIMENTAL_TEST_COUNTER_KEYS(X)                                              \
     X(ProbeCounterLive,  4294967270u, "test.probe_counter_live")                                   \
     X(ProbeCounterOwned, 4294967271u, "test.probe_counter_owned")                                  \
@@ -66,9 +66,9 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "An unowned counter no engine writes (tests only).")                                         \
     X(4294967271u, 126, 4294967295u, ::hven::detail::kCounterLayerSqp, "0.2.0",                    \
       "A counter owned by test.probe (tests only).")                                               \
-    X(4294967272u, 125, 4294967286u,                                                               \
+    X(4294967272u, 125, 4294967288u,                                                               \
       ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.1",                 \
-      "A QP-layer counter owned by qp.test_probe (tests only).")
+      "A QP-layer counter owned by qp.test_probe_counting (tests only).")
 #define HVEN_DETAIL_EXPERIMENTAL_TEST_REMOVED_COUNTERS(X)                                          \
     X(4294967273u, ProbeCounterRemoved, "test.probe_counter_removed", kRemoved, "0.2.1",           \
       "removed; nothing counts it")

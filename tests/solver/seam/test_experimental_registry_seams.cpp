@@ -21,13 +21,18 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/Core>
+#include <Eigen/SparseCore>
 #include <gtest/gtest.h>
 
 #include <hven/detail/core/experimental_counter_registry.h>
+#include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/experimental/counters.h>
 #include <hven/experimental/options.h>
 #include <hven/hven.h>
+
+#include "model/support/hs071_problem.h"
 
 #ifndef HVEN_TESTING
 #error "the registry probe needs the HVEN_TESTING recompile of the library"
@@ -39,6 +44,7 @@ HVEN_DETAIL_EXPERIMENTAL_TAG(TestProbe, 4294967295u, "test.probe", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeDefault, 4294967280u, "test.probe_default", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetypedV2, 4294967282u, "test.probe_retyped", double)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeInteger, 4294967284u, "test.probe_integer", hven::Index)
+HVEN_DETAIL_EXPERIMENTAL_TAG(QpProbeCounting, 4294967288u, "qp.test_probe_counting", bool)
 // The "old header": keys the library has since retyped or removed.
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetyped, 4294967281u, "test.probe_retyped", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRemoved, 4294967283u, "test.probe_removed", bool)
@@ -319,26 +325,34 @@ std::vector<std::string> written_names(const hven::ExperimentalCounters &c) {
 
 TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwnedBitsPerLayer) {
     using V = std::vector<std::string>;
-    { // SQP layer, defaults: qp.test_probe (default true) owns the QP counter; test.probe
-        // (default false) owns ProbeCounterOwned; ProbeCounterLive is on the test layer only.
+    { // SQP layer, defaults: qp.test_probe_counting (default false) owns the QP counter;
+        // test.probe (default false) owns ProbeCounterOwned; ProbeCounterLive is on the test
+        // layer only. A default solve of the testing build writes no counter.
         hven::ExperimentalCounters c;
         hven::detail::activate_experimental_counters(c, hven::detail::SqpExperimental{});
-        EXPECT_EQ(written_names(c), V{"qp.test_probe_counter"});
+        EXPECT_TRUE(c.written().empty());
     }
-    { // SQP layer, test.probe on and qp.test_probe off.
+    { // SQP layer, both owners on.
         hven::detail::SqpExperimental r;
         r.probe = true;
-        r.qp.test_probe = false;
+        r.qp.test_probe_counting = true;
+        hven::ExperimentalCounters c;
+        hven::detail::activate_experimental_counters(c, r);
+        EXPECT_EQ(written_names(c), (V{"test.probe_counter_owned", "qp.test_probe_counter"}));
+    }
+    { // SQP layer, test.probe on and qp.test_probe_counting off.
+        hven::detail::SqpExperimental r;
+        r.probe = true;
         hven::ExperimentalCounters c;
         hven::detail::activate_experimental_counters(c, r);
         EXPECT_EQ(written_names(c), V{"test.probe_counter_owned"});
     }
     { // QP layer: only the QP counter, and only while its owner is effectively true.
-        hven::ExperimentalCounters on, off;
-        hven::detail::activate_experimental_counters(on, hven::detail::QpExperimental{});
         hven::detail::QpExperimental r;
-        r.test_probe = false;
-        hven::detail::activate_experimental_counters(off, r);
+        r.test_probe_counting = true;
+        hven::ExperimentalCounters on, off;
+        hven::detail::activate_experimental_counters(on, r);
+        hven::detail::activate_experimental_counters(off, hven::detail::QpExperimental{});
         EXPECT_EQ(written_names(on), V{"qp.test_probe_counter"});
         EXPECT_TRUE(off.written().empty());
     }
@@ -374,7 +388,9 @@ TEST(ExperimentalCountersSeam, AWrittenCounterReadsItsValueAnUnwrittenOneReadsZe
 
 TEST(ExperimentalCountersSeam, TheFoldSumsValuesAndOrsWrittenBits) {
     hven::ExperimentalCounters qp1, qp2, sqp;
-    hven::detail::activate_experimental_counters(qp1, hven::detail::QpExperimental{});
+    hven::detail::QpExperimental counting;
+    counting.test_probe_counting = true;
+    hven::detail::activate_experimental_counters(qp1, counting);
     constexpr std::size_t kQp = hven::detail::experimental_counter_slot(4294967272u);
     hven::detail::exp_slot(qp1, kQp) = 2;
     hven::detail::exp_slot(qp2, kQp) = 0; // a solve that had the counter off: bit clear, slot 0
@@ -412,6 +428,109 @@ TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
 #if defined(__linux__) && defined(__x86_64__)
     static_assert(sizeof(hven::ExperimentalCounters) == 1040, "an addition moves no layout");
 #endif
+}
+
+} // namespace
+
+// ---- Activation by the engines (step 8c-2) ----------------------------------------------------
+// The engines activate their stores from the solve's resolved configuration: the walk at each run
+// and at refine_on_face, the SQP driver at its solve body (restoration's sub-driver included) and
+// the IPM at each phase sequence. The QP probe counter's owner `qp.test_probe_counting` defaults
+// to false, so a default solve of this testing build writes no experimental counter and its seam
+// output is the production output; with the owner on, the store, `dump_counters` and the trace
+// all list the counter (value 0: nothing increments a probe).
+namespace {
+
+hven::detail::QpProblem probe_qp() { // min 1/2||x||^2 - 10 (x1 + x2), unconstrained
+    hven::detail::QpProblem qp;
+    qp.H = Eigen::MatrixXd::Identity(2, 2).sparseView();
+    qp.g = hven::Vec::Constant(2, -10.0);
+    qp.Ae.resize(0, 2);
+    qp.be = hven::Vec(0);
+    qp.Ai.resize(0, 2);
+    qp.bi = hven::Vec(0);
+    qp.lower = hven::Vec::Constant(2, -1e20);
+    qp.upper = hven::Vec::Constant(2, 1e20);
+    return qp;
+}
+
+struct ProbeQpRun {
+    std::vector<std::string> run;    // the walk's run
+    std::vector<std::string> refine; // refine_on_face on the run's answer
+};
+
+ProbeQpRun probe_qp_solve(const hven::detail::QpExperimental &experimental) {
+    using hven::detail::QpEngine;
+    const hven::detail::QpProblem qp = probe_qp();
+    QpEngine engine{hven::QpOptions{}, 0, hven::linear::DensePolicy::kNever, experimental};
+    const hven::detail::QpSolution sol = engine.solve(qp);
+    EXPECT_EQ(sol.status, hven::QpStatus::kOptimal);
+    hven::detail::QpSolution refined;
+    (void)engine.refine_on_face(qp, sol, hven::detail::QpSolveOverrides{}, refined);
+    return {written_names(sol.counters.diagnostics.experimental),
+            written_names(refined.counters.diagnostics.experimental)};
+}
+
+struct ProbeSqpRun {
+    hven::SqpResult result;
+    std::string dump;
+    std::string trace;
+};
+
+ProbeSqpRun probe_sqp_solve(bool counting) {
+    hven::SqpOptions o;
+    o.common.verbosity = hven::Verbosity::kSilent;
+    if (counting)
+        o.experimental.set<probe::QpProbeCounting>(true);
+    hven::SqpSolver solver(o);
+    std::ostringstream trace;
+    hven::JsonLinesTraceSink sink(trace);
+    solver.attach_trace(&sink);
+    hven::Problem problem(std::make_shared<hven_model_tests::Hs071Problem>());
+    hven::Vec x0(4);
+    x0 << 1.0, 5.0, 5.0, 1.0;
+    ProbeSqpRun run;
+    run.result = solver.solve(problem, x0);
+    std::ostringstream dump;
+    hven::dump_counters(run.result, dump);
+    run.dump = dump.str();
+    run.trace = trace.str();
+    return run;
+}
+
+TEST(ExperimentalCountersSeam, ADefaultQpSolveWritesNoExperimentalCounter) {
+    const ProbeQpRun run = probe_qp_solve(hven::detail::QpExperimental{});
+    EXPECT_TRUE(run.run.empty());
+    EXPECT_TRUE(run.refine.empty());
+}
+
+TEST(ExperimentalCountersSeam, TheOwnerOnMakesTheWalkWriteTheProbeCounter) {
+    hven::detail::QpExperimental counting;
+    counting.test_probe_counting = true;
+    const ProbeQpRun run = probe_qp_solve(counting);
+    EXPECT_EQ(run.run, std::vector<std::string>{"qp.test_probe_counter"}) << "QpEngine::run";
+    EXPECT_EQ(run.refine, std::vector<std::string>{"qp.test_probe_counter"})
+        << "QpEngine::refine_on_face";
+}
+
+TEST(ExperimentalCountersSeam, ADefaultSqpSolveWritesNoExperimentalCounter) {
+    const ProbeSqpRun run = probe_sqp_solve(false);
+    EXPECT_EQ(run.result.status, hven::SolveStatus::kOptimal);
+    EXPECT_TRUE(run.result.counters.diagnostics.experimental.written().empty());
+    EXPECT_EQ(run.dump.find("diagnostics.experimental."), std::string::npos) << run.dump;
+    EXPECT_EQ(run.trace.find("qp.test_probe_counter"), std::string::npos);
+    EXPECT_NE(run.trace.find("\"experimental\":{}"), std::string::npos);
+}
+
+TEST(ExperimentalCountersSeam, TheOwnerOnMakesTheSqpSolveWriteTheProbeCounter) {
+    const ProbeSqpRun run = probe_sqp_solve(true);
+    EXPECT_EQ(run.result.status, hven::SolveStatus::kOptimal);
+    const hven::ExperimentalCounters &c = run.result.counters.diagnostics.experimental;
+    ASSERT_EQ(c.written().size(), 1U);
+    EXPECT_EQ(c.written()[0], (std::pair<std::string, hven::Index>{"qp.test_probe_counter", 0}));
+    EXPECT_NE(run.dump.find("diagnostics.experimental.qp.test_probe_counter"), std::string::npos)
+        << run.dump;
+    EXPECT_NE(run.trace.find("\"experimental\":{\"qp.test_probe_counter\":0}"), std::string::npos);
 }
 
 } // namespace

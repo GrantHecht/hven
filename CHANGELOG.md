@@ -113,6 +113,11 @@
   ... and `diagnostics.experimental.<name>` for written experimental counters only. Values are
   unchanged; `sizeof` grows by the 1040-byte store only (`SqpCounters` 2256 -> 3296, `QpCounters`
   1544 -> 2584, `IpmCounters` 144 -> 1184). `SqpSolveRecord`'s flat duplicates keep their names.
+- **Experimental counters are activated by the engines.** Each solve marks the experimental
+  counters its configuration owns as written: the QP walk at every run and face refinement, the SQP
+  driver at every solve (restoration's sub-solve included), the IPM at every call. QP stores fold
+  into the SQP store with the other QP diagnostics, and restoration's into the caller's. The
+  registry is still empty, so no solve writes an experimental counter and every output is unchanged.
 - **Patch-compatibility tooling** (release tooling and tests; the library is unchanged). A patch
   release must be source compatible and keep an object compiled against the earlier release's
   headers working when linked with the new `libhven.a`. `scripts/check_patch_surface.sh BASE HEAD`
