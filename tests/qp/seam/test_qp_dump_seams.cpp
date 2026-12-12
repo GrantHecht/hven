@@ -158,16 +158,19 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     s.counters = &counters;
     s.x_final = &x;
     const std::string path = hven::detail::write_qp_dump(cfg, hven::detail::QpDumpTag{}, s);
-    std::ifstream f(path);
     std::ostringstream v2;
-    for (std::string line; std::getline(f, line);) {
-        if (line == "D4QP 1") {
-            line = "D4QP 2";
-        } else if (line.rfind("result ", 0) == 0) {
-            line.erase(line.find(" cr=1"), 5);           // change 1: no switch tokens
-            line += "\nexperimental qp.test_probe=true"; // change 2: the configuration by name
+    {
+        // Scoped: the stream is closed before remove_all (Windows refuses to delete an open file).
+        std::ifstream f(path);
+        for (std::string line; std::getline(f, line);) {
+            if (line == "D4QP 1") {
+                line = "D4QP 2";
+            } else if (line.rfind("result ", 0) == 0) {
+                line.erase(line.find(" cr=1"), 5);           // change 1: no switch tokens
+                line += "\nexperimental qp.test_probe=true"; // change 2: the configuration by name
+            }
+            v2 << line << "\n";
         }
-        v2 << line << "\n";
     }
     const QpDump one = hven::test_support::load_qp_dump(path);
     const QpDump two = parse(v2.str());
