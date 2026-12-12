@@ -322,7 +322,8 @@ are to origin/m8.
    the **current** iterate (`Filter::augment`), and nothing else ever adds entries.
 3. The filter only grows within a fixed-μ phase. The code departs from this, outside the model:
    `kFilterResetTrigger` / `kFilterMaxResets` (≤ 5 clears), `restore_acceptance_state` (retraction)
-   and `reset_bounds` on μ changes. T1 (ii) and `filter_no_cycle` assume none of them fire.
+   and `reset_bounds` on μ changes. T1 (ii) and `filter_no_cycle` assume none of them fire;
+   `FilterEvents` states what each event preserves and breaks.
 4. Trials are `α_j = 2^{-j}` for `j < max_line_search_backtracks` (default 2), and the first
    acceptance is taken. On exhaustion the loop returns `α = 2^{-N}`, `NoopRecovery` answers
    `kAcceptAsIs`, and `XSL += alpha * DXSL` commits (`src/ipm/ipm_solver.cpp:5121`) with no filter
