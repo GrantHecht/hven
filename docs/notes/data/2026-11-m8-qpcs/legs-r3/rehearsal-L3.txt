@@ -1,0 +1,114 @@
+# rehearsal evidence L3 -- DECLARATION-QPCS-legs-r3 r3-8 (r4: base B' = f02e11035), corpus-side instruments
+# provenance: python 3.13.12, git 2.56.1, host fedora, utc 2026-12-01T00:44:27Z, instrument commit 3eca43abc0be9d3f7f8fc406668787626fa6d881
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/sensq_compare_r3.py blob=a4027ef15a0893e5244d60bce3f1748178db45a0
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/qpcs_l3_reader.py blob=654a63cdce2bb05d30c8140cb3ccc74306d9e4c9
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/r3core.py blob=fcd96dedd63223697e2ccde71556bee456e1c0e2
+# inputs: SYNTHETIC health set (legs-r3/rehearsal/gen_synth_r3.py + synth_seed.json), regenerated fresh; health-check rows only, never leg rows
+CASE 20 B.L3 20a-pristine expected=0/PASS observed=0/PASS tokens=- verdict=PASS
+CASE 1 B.L3 1a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 2 B.L3 2a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 3 B.L3 3a-strayB expected=2/R-NAMES observed=2/R-NAMES tokens=R-NAMES verdict=PASS
+CASE 3 B.L3 3b-strayRDON expected=2/R-NAMES observed=2/R-NAMES tokens=R-NAMES verdict=PASS
+CASE 3 B.L3 3c-argRDA expected=2/R-NAMES observed=2/R-NAMES tokens=R-NAMES verdict=PASS
+CASE 4 B.L3 4a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 B.L3 5a-line-deleted expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 B.L3 5b-debug expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 4 B.L3 4c-compiler expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 B.L3 5c-X8-census-blob-differs expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 B.L3 5d-X8-D-entries-differ expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 B.L3 5e-B8-not-the-r4-base expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 6 B.L3 6c-host-name expected=2/R-PROV observed=2/R-PROV tokens=R-PROV verdict=PASS
+CASE 6 B.L3 6a-utc-early expected=2/R-PROV observed=2/R-PROV tokens=R-PROV verdict=PASS
+CASE 6 B.L3 6b-no-host.cpu expected=2/R-PROV observed=2/R-PROV tokens=R-PROV verdict=PASS
+CASE 8 B.L3 8a-symlink expected=2/R-ROOT observed=2/R-ROOT tokens=R-ROOT verdict=PASS
+NA 10 B.L3 10a-drop-witness variant mutates RD8, which this invocation does not read
+CASE 10 B.L3 10a-drop-witness expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+NA 10 B.L3 10b-rename-witness variant mutates RD8, which this invocation does not read
+CASE 10 B.L3 10b-rename-witness expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+CASE 10 B.L3 10c-extra-column expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+CASE 10 B.L3 10d-witness-in-B8 expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+CASE 12 B.L3 12a-mode-wrong expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+NA 12 B.L3 12a-mode-wrong variant mutates RD8, which this invocation does not read
+NA 12 B.L3 12a-mode-wrong variant mutates X8, which this invocation does not read
+CASE 12 B.L3 12b-pin-sha expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 12 B.L3 12c-no-prov expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 13 B.L3 13a-dup-row expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 13 B.L3 13b-short-row expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 13 B.L3 13c-nonint-counter expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 13 B.L3 13d-133-rows expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 14 B.L3 14a-planted expected=1/DIFF observed=1/DIFF tokens=DIFF verdict=PASS
+CASE 17 B.L3 17a-missing-arm expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 17 B.L3 17b-empty-arm expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+NA 19 B.L3 19a-witness-nonzero variant mutates RD8, which this invocation does not read
+CASE 25 B.L3 25a-partition expected=1/L3-ID observed=1/L3-ID tokens=L3-ID verdict=PASS
+CASE 25 B.L3 25b-contract-error expected=1/L3-ID observed=1/L3-ID tokens=L3-ID verdict=PASS
+CASE 25 B.L3 25c-exit-bound expected=1/L3-ID observed=1/L3-ID tokens=L3-ID verdict=PASS
+CASE 26 B.L3 26a-control-zero expected=3/NONVAC observed=3/NONVAC tokens=NONVAC verdict=PASS
+CASE 26 B.L3 26b-control-deleted expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 35 B.L3 35-own-blob-altered expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 B.L3 35-core-blob-altered expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 B.L3 35x-instruments-missing expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 20 C.L3 20a-pristine expected=0/PASS observed=0/PASS tokens=- verdict=PASS
+CASE 1 C.L3 1a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 2 C.L3 2a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 3 C.L3 3a-strayB expected=2/R-NAMES observed=2/R-NAMES tokens=R-NAMES verdict=PASS
+CASE 3 C.L3 3b-strayRDON expected=2/R-NAMES observed=2/R-NAMES tokens=R-NAMES verdict=PASS
+CASE 3 C.L3 3c-argRDA expected=2/R-NAMES observed=2/R-NAMES tokens=R-NAMES verdict=PASS
+CASE 4 C.L3 4a expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 C.L3 5a-line-deleted expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 C.L3 5b-debug expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 4 C.L3 4b-harness-sha expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 4 C.L3 4c-compiler expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 C.L3 5c-X8-census-blob-differs expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 C.L3 5d-X8-D-entries-differ expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 5 C.L3 5e-B8-not-the-r4-base expected=2/R-PIN observed=2/R-PIN tokens=R-PIN verdict=PASS
+CASE 6 C.L3 6c-host-name expected=2/R-PROV observed=2/R-PROV tokens=R-PROV verdict=PASS
+CASE 6 C.L3 6a-utc-early expected=2/R-PROV observed=2/R-PROV tokens=R-PROV verdict=PASS
+CASE 6 C.L3 6b-no-host.cpu expected=2/R-PROV observed=2/R-PROV tokens=R-PROV verdict=PASS
+CASE 7 C.L3 7a-mkl2 expected=2/R-PROTO observed=2/R-PROTO tokens=R-PROTO verdict=PASS
+CASE 7 C.L3 7b-width5 expected=2/R-PROTO observed=2/R-PROTO tokens=R-PROTO verdict=PASS
+CASE 7 C.L3 7c-smt-siblings expected=2/R-PROTO observed=2/R-PROTO tokens=R-PROTO verdict=PASS
+CASE 8 C.L3 8a-symlink expected=2/R-ROOT observed=2/R-ROOT tokens=R-ROOT,R-COUNT verdict=PASS
+CASE 9 C.L3 9a-one-B8-file expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+CASE 9 C.L3 9b-every-arm expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+NA 10 C.L3 10a-drop-witness variant mutates RD8, which this invocation does not read
+CASE 10 C.L3 10a-drop-witness expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+NA 10 C.L3 10b-rename-witness variant mutates RD8, which this invocation does not read
+CASE 10 C.L3 10b-rename-witness expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+CASE 10 C.L3 10c-extra-column expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+CASE 10 C.L3 10d-witness-in-B8 expected=2/R-SCHEMA observed=2/R-SCHEMA tokens=R-SCHEMA verdict=PASS
+CASE 11 C.L3 11a-RD8ON-dump-false expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 11 C.L3 11b-RD8ON-label-no-suffix expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+NA 11 C.L3 11c-RD8-dump-true variant mutates RD8, which this invocation does not read
+CASE 11 C.L3 11d-B8-dump-has-key expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 11 C.L3 11e-digest-unknown expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 11 C.L3 11f-digest-of-another-set-version expected=2/R-MODE observed=2/R-MODE tokens=R-MODE verdict=PASS
+CASE 14 C.L3 14a-planted expected=1/DIFF observed=1/DIFF tokens=DIFF verdict=PASS
+CASE 15 C.L3 15a-one-arm-wall expected=1/DIFF observed=1/DIFF tokens=DIFF cell-named=True verdict=PASS
+CASE 16 C.L3 16a-counters-one-side expected=1/DIFF observed=1/DIFF tokens=DIFF verdict=PASS
+CASE 17 C.L3 17a-missing-arm expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 17 C.L3 17b-empty-arm expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 18 C.L3 18a-cell-missing expected=2/R-COUNT observed=2/R-COUNT tokens=R-COUNT verdict=PASS
+CASE 21 C.L3 21a-exception expected=1/R-ERR observed=1/R-ERR tokens=R-ERR verdict=PASS
+CASE 22 C.L3 22a-some-void expected=1/R-ERR observed=1/R-ERR tokens=R-ERR,DIFF verdict=PASS
+CASE 22 C.L3 22b-all-void expected=2/R-ERR observed=2/R-ERR tokens=R-ERR verdict=PASS
+CASE 23 C.L3 23a-all-error-with-solve expected=2/R-ERR observed=2/R-ERR tokens=R-ERR verdict=PASS
+CASE 24 C.L3 24a-null-status expected=2/R-ERR observed=2/R-ERR tokens=R-ERR verdict=PASS
+CASE 24 C.L3 24b-crashed expected=2/R-ERR observed=2/R-ERR tokens=R-ERR verdict=PASS
+CASE 25 C.L3 25a-partition expected=1/L3-ID observed=1/L3-ID tokens=L3-ID verdict=PASS
+CASE 25 C.L3 25b-contract-error expected=1/L3-ID observed=1/L3-ID tokens=L3-ID verdict=PASS
+CASE 25 C.L3 25c-exit-bound expected=1/L3-ID observed=1/L3-ID tokens=L3-ID verdict=PASS
+CASE 26 C.L3 26c-all-reads-zero expected=3/NONVAC observed=3/NONVAC tokens=NONVAC verdict=PASS
+CASE 35 C.L3 35-own-blob-altered expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 C.L3 35-core-blob-altered expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 C.L3 35x-instruments-missing expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 M.preflight 35a-own-blob-altered expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 M.preflight 35b-instrument-line-missing expected=1/INSTR-MISSING observed=1/INSTR-MISSING tokens=OK,INSTR-MISSING,EVIDENCE verdict=PASS
+CASE 35 M.preflight 35c-other-blob-altered expected=1/INSTR-BLOB observed=1/INSTR-BLOB tokens=OK,INSTR-BLOB,EVIDENCE verdict=PASS
+CASE 35 M.preflight 35d-unknown-leg expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 M.preflight 35e-instruments-missing expected=2/R-SELF observed=2/R-SELF tokens=R-SELF verdict=PASS
+CASE 35 M.preflight 35p-positive-control expected=0/OK observed=0/OK tokens=OK verdict=PASS
+CASE 35 M.preflight 35f-evidence-holds-FAIL expected=1/EVIDENCE observed=1/EVIDENCE tokens=OK,EVIDENCE verdict=PASS
+CASE 35 M.preflight 35g-evidence-missing expected=1/EVIDENCE observed=1/EVIDENCE tokens=OK,EVIDENCE verdict=PASS
+SUMMARY L3 cases=98 fail=0 na=8

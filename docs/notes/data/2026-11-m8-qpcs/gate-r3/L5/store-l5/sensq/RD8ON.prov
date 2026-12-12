@@ -1,0 +1,8 @@
+hven.pin.sha: 5466e5367680fdc6b39f3a1d4291b0ba7a52ef07
+grid.binary.sha256: 9c070c4f835965ed568e5442975163e06bcb133c325c3b69398c0b9e45ef21af
+hven.pin.compiler: clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+host.name: fedora
+host.cpu: AMD Ryzen 7 5800X3D 8-Core Processor
+generated.utc: 2026-12-03T21:29:02Z
+mkl.num_threads: 1
+omp.num_threads: 1

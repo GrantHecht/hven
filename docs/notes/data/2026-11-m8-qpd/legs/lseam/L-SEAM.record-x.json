@@ -1,0 +1,26 @@
+{
+ "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+ "counts": {
+  "archive_members": 130,
+  "executables": 0,
+  "install_files": 0,
+  "objects_compared": 132
+ },
+ "format": "hvb-precondition/1",
+ "kind": "object-identity",
+ "kit": {
+  "tree": "d9b0267372d66188afd34e3b02fda32a05268474",
+  "version": "1.0.0"
+ },
+ "passed": true,
+ "precondition": "L-SEAM",
+ "rc": 0,
+ "round_id": "2026-12-qpd-x",
+ "source": {
+  "format": "hvcheck-result/1",
+  "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-SEAM.source.json",
+  "sha256": "8d72cbe1cd8537d76c66951c318d1e2067100efb20800d2b2d5de54c45b66f0b"
+ },
+ "utc": "2026-12-03T22:42:59Z",
+ "values": {}
+}

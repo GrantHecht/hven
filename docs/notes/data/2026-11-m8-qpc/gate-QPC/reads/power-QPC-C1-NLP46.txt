@@ -1,0 +1,4 @@
+POWER NLP-46       stable_solved=   6 C1_exercised=   0 C2_exercised=   0
+POWER nlp-q        stable_solved=   2 C1_exercised=   0 C2_exercised=   0
+POWER nlp-x        stable_solved=   4 C1_exercised=   0 C2_exercised=   0
+POWER pooled       stable_solved=   6 C1_exercised=   0 C2_exercised=   0

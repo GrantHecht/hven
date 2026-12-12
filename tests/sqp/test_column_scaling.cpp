@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // test_column_scaling.cpp — the M7 W2 SCL column (variable) layer of problem
-// scaling (detail/drivers/column_scaling.h, SqpOptions::column_scaling) and the
+// scaling (detail/sqp/column_scaling.h, SqpOptions::column_scaling) and the
 // caller-unit feasibility guard it brought into the convergence test.
 //
 //   (a) THE RULE: Ruiz's column half, power-of-two factors, the clamp, the gate,
@@ -26,6 +26,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -33,15 +34,29 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/errors.h>
 #include <hven/core/ledger.h>
-#include <hven/detail/drivers/column_scaling.h>
-#include <hven/detail/drivers/problem_scaling.h>
-#include <hven/drivers/sqp_solver.h>
-#include <hven/drivers/trace.h>
+#include <hven/detail/model/problem_access.h>
+#include <hven/detail/solver/declared_diagnostics.h>
+#include <hven/detail/solver/result_access.h>
+#include <hven/detail/sqp/column_scaling.h>
+#include <hven/detail/sqp/problem_scaling.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/detail/warmstart/sqp_warm_access.h>
+#include <hven/detail/warmstart/warm_start_access.h>
+#include <hven/trace/trace.h>
 
-#include "support/hs_problems.h"
+#include "model/support/hs_problems.h"
 
-namespace hven::solvers {
+namespace {
+using hven::detail::SqpWarmAccess;
+} // namespace
+
+namespace {
+using hven::detail::WarmStartAccess;
+} // namespace
+
+namespace hven {
 namespace {
 
 using detail::ColumnScaledModel;
@@ -332,7 +347,9 @@ TEST(ColumnScalingRule, TheBothBlocksAreRead) {
 }
 
 TEST(ColumnScalingRule, TheClampKeepsAPowerOfTwoInsideTheLimit) {
-    const SpMatRM J = dense_to_sparse(1, 2, {1.0, 1e-30});
+    // 1e-6 of its row: data (above the 2^-40 floor), and its Ruiz factor (~1e6) is past
+    // the 1e3 clamp. Before the no-data floor this test used 1e-30, which is now no data.
+    const SpMatRM J = dense_to_sparse(1, 2, {1.0, 1e-6});
     ColumnScalingRule rule;
     rule.threshold = 1.0;
     rule.factor_limit = 1e3; // floor(log2 1e3) = 9
@@ -340,6 +357,1103 @@ TEST(ColumnScalingRule, TheClampKeepsAPowerOfTwoInsideTheLimit) {
     ASSERT_TRUE(cs.active);
     EXPECT_DOUBLE_EQ(512.0, cs.cols(1)) << "2^9, the largest power of two <= 1e3";
     EXPECT_TRUE(is_power_of_two(cs.cols(0)));
+}
+
+// ---------------------------------------------------------------------------
+// THE NO-DATA FLOOR (2026-12, docs/notes/2026-12-scaling-degenerate-column.md): an
+// entry at or under kColumnNoDataFloor of its row's largest entry is no data, exactly
+// as a stored zero is, so the rule is continuous as an entry goes to zero.
+// ---------------------------------------------------------------------------
+
+// HS33's Jacobian at x0 = (a, a, 3): rows (2a, 2a, -6) and (-2a, -2a, -6), the
+// structure of the hs033 false-optimal start (a = 2^-48 there).
+ColumnScaling hs33_like_rule(double a, double floor = detail::kColumnNoDataFloor) {
+    const SpMatRM Ji = dense_to_sparse(2, 3, {2 * a, 2 * a, -6.0, -2 * a, -2 * a, -6.0});
+    ColumnScalingRule rule;
+    rule.factor_limit = 1e12;
+    rule.threshold = 67108864.0; // kAuto's default gate, 2^26
+    rule.no_data_floor = floor;
+    return compute_column_scaling(3, SpMatRM(0, 3), Ji, rule);
+}
+
+TEST(ColumnScalingNoDataFloor, ARoundingLevelColumnIsNoDataLikeAnExactZero) {
+    // 0, 1e-300 and 2^-48 (the TRAIN ensemble's rounding-level member) give one answer:
+    // columns 0 and 1 carry no data, only column 2 does, spread 1, nothing installed.
+    const ColumnScaling zero = hs33_like_rule(0.0);
+    for (const double a : {1e-300, std::ldexp(1.0, -48), 1e-14}) {
+        const ColumnScaling cs = hs33_like_rule(a);
+        EXPECT_FALSE(cs.active) << a;
+        EXPECT_EQ(zero.active, cs.active) << a;
+        EXPECT_DOUBLE_EQ(zero.spread, cs.spread) << a;
+        EXPECT_DOUBLE_EQ(zero.col_min, cs.col_min) << a;
+        EXPECT_DOUBLE_EQ(zero.col_max, cs.col_max) << a;
+        EXPECT_DOUBLE_EQ(1.0, cs.spread) << a;
+    }
+}
+
+TEST(ColumnScalingNoDataFloor, TheExactZeroRuleAmplifiedTheRoundingLevelColumn) {
+    // The pre-floor rule (floor 0) is discontinuous at zero: 2^-48 is data, its Ruiz
+    // factor hits the 1e12 clamp (2^39 after rounding to a power of two, the clamp
+    // floor(log2 1e12)) and the gate fires. This is the hs033 false-optimal premise.
+    const ColumnScaling cs = hs33_like_rule(std::ldexp(1.0, -48), 0.0);
+    ASSERT_TRUE(cs.active);
+    EXPECT_GE(cs.cols(0), std::ldexp(1.0, 38));
+    EXPECT_GE(cs.spread, 67108864.0);
+    EXPECT_FALSE(hs33_like_rule(0.0, 0.0).active) << "exact zero: no data under either rule";
+}
+
+TEST(ColumnScalingNoDataFloor, AnEntryAboveTheFloorIsStillData) {
+    // 1e-6 of its row is a genuine (if badly scaled) unit: amplified (its spread, ~1e6, is
+    // under kAuto's 2^26 gate, so the rule is read at threshold 1 here), a power of two.
+    // So is an entry just above the floor; one at the floor is not.
+    const SpMatRM Ji6 = dense_to_sparse(2, 3, {6e-6, 6e-6, -6.0, -6e-6, -6e-6, -6.0});
+    ColumnScalingRule r1;
+    r1.threshold = 1.0;
+    r1.factor_limit = 1e12;
+    const ColumnScaling cs = compute_column_scaling(3, SpMatRM(0, 3), Ji6, r1);
+    ASSERT_TRUE(cs.active);
+    EXPECT_GT(cs.cols(0), 1e5);
+    EXPECT_TRUE(is_power_of_two(cs.cols(0)));
+    EXPECT_DOUBLE_EQ(cs.cols(0), cs.cols(1));
+
+    const SpMatRM above = dense_to_sparse(1, 2, {1.0, 2.0 * detail::kColumnNoDataFloor});
+    const SpMatRM at = dense_to_sparse(1, 2, {1.0, detail::kColumnNoDataFloor});
+    ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    rule.factor_limit = 1e12;
+    const ColumnScaling a = compute_column_scaling(2, above, SpMatRM(0, 2), rule);
+    const ColumnScaling b = compute_column_scaling(2, at, SpMatRM(0, 2), rule);
+    ASSERT_TRUE(a.active);
+    EXPECT_GT(a.cols(1), 1.0) << "above the floor: a unit, amplified";
+    EXPECT_FALSE(b.active) << "at the floor: no data, so one data column and nothing moves";
+}
+
+TEST(ColumnScalingNoDataFloor, TheFloorIsRelativeToTheRowNotAbsolute) {
+    // A row in tiny units: (1e-20, 1e-26). The second entry is 1e-6 of ITS row, so it
+    // is data even though 1e-26 is far under the floor in absolute terms; and a row
+    // in huge units does not make a 1e-6-relative entry no data either.
+    ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    rule.factor_limit = 1e30; // keep the clamp out of it: the row factor alone is ~1e10
+    const ColumnScaling tiny =
+        compute_column_scaling(2, dense_to_sparse(1, 2, {1e-20, 1e-26}), SpMatRM(0, 2), rule);
+    const ColumnScaling huge =
+        compute_column_scaling(2, dense_to_sparse(1, 2, {1e20, 1e14}), SpMatRM(0, 2), rule);
+    ASSERT_TRUE(tiny.active);
+    ASSERT_TRUE(huge.active);
+    EXPECT_GT(tiny.cols(1), tiny.cols(0)) << "1e-26 is a unit in a row of 1e-20";
+    EXPECT_GT(huge.cols(1), huge.cols(0));
+    EXPECT_GE(tiny.spread, 1e5);
+    EXPECT_GE(huge.spread, 1e5);
+    EXPECT_DOUBLE_EQ(tiny.spread, huge.spread) << "power-of-two ratios within one row";
+}
+
+TEST(ColumnScalingNoDataFloor, TheFloorOfOneRowDoesNotSilenceTheColumnInAnother) {
+    // Column 1 is under the floor in row 0 but carries the whole of row 1: it has data,
+    // and the answer is the one with row 0's entry a structural zero.
+    const SpMatRM J = dense_to_sparse(2, 2, {1.0, 1e-20, 0.0, 1e-3});
+    const SpMatRM J0 = dense_to_sparse(2, 2, {1.0, 0.0, 0.0, 1e-3});
+    ColumnScalingRule rule;
+    rule.threshold = 1.0;
+    const ColumnScaling cs = compute_column_scaling(2, J, SpMatRM(0, 2), rule);
+    const ColumnScaling cs0 = compute_column_scaling(2, J0, SpMatRM(0, 2), rule);
+    ASSERT_TRUE(cs.active) << "column 1 is data through row 1";
+    ASSERT_TRUE(cs0.active);
+    EXPECT_TRUE(cs.cols.isApprox(cs0.cols, 0.0));
+    EXPECT_GT(cs.cols(1), 1.0);
+}
+
+TEST(ColumnScalingNoDataFloor, AFloorOutsideZeroToOneIsRefused) {
+    const SpMatRM J = dense_to_sparse(1, 2, {1.0, 2.0});
+    ColumnScalingRule rule;
+    for (const double f : {-1e-3, 1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        rule.no_data_floor = f;
+        EXPECT_THROW(compute_column_scaling(2, J, SpMatRM(0, 2), rule), std::invalid_argument) << f;
+    }
+}
+
+TEST(ColumnScalingNoDataFloor, TheObjectiveFactorIsNotDrivenToZeroByARoundingLevelColumn) {
+    // The mechanism of the hs033 false optimal: the one-sided objective factor is read
+    // off the COLUMN-SCALED gradient D grad f, and grad f = (11, 0, 1) at x0. Under the
+    // exact-zero rule column 0's 2^39 factor makes ||D grad f|| ~ 6e12 and the factor
+    // ~1.7e-11, so every scaled stationarity is ~1e-11. Under the floor d = 1 and the
+    // factor is min(1, 100 / 11) = 1.
+    const double a = std::ldexp(1.0, -48);
+    const Vec grad = (Vec(3) << 11.0, 0.0, 1.0).finished();
+    detail::ScalingRule rule;
+    rule.amplify_objective = false; // kAuto's engagement
+    const SpMatRM none(0, 3);
+    const ColumnScaling old_rule = hs33_like_rule(a, 0.0);
+    ASSERT_TRUE(old_rule.active);
+    const double obj_old =
+        detail::compute_problem_scaling(old_rule.cols.cwiseProduct(grad), none, none, rule).obj;
+    EXPECT_LT(obj_old, 1e-10);
+    const ColumnScaling floored = hs33_like_rule(a);
+    ASSERT_FALSE(floored.active);
+    EXPECT_DOUBLE_EQ(1.0, detail::compute_problem_scaling(grad, none, none, rule).obj);
+}
+
+// THE SOLVE-LEVEL REGRESSION: HS33 from x0 = (2^-48, 2^-48, 3), the TRAIN ensemble's
+// rounding-level member. Before the floor the gate fired (spread 2^40) and the solve
+// returned kOptimal at major 0 with caller-unit stationarity 1 (d/dx3 f = 1, nothing
+// active). Now it is the unperturbed solve's problem: unscaled, several majors, a
+// stationary point with a small caller-unit residual.
+TEST(ColumnScalingNoDataFloor, Hs33FromARoundingLevelPerturbedStartIsSolvedHonestly) {
+    test_support::Hs33Model model;
+    const double a = std::ldexp(1.0, -48);
+    const Vec x0 = (Vec(3) << a, a, 3.0).finished();
+    const SqpResult sol = SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), x0);
+    EXPECT_FALSE(sol.scaling.columns_active);
+    EXPECT_FALSE(sol.scaling.active);
+    EXPECT_LT(sol.scaling.column_spread, 67108864.0);
+    ASSERT_EQ(SolveStatus::kOptimal, sol.status);
+    EXPECT_GE(sol.counters.major_iters, 1) << "x0 is not stationary: d/dx3 f = 1";
+    EXPECT_LE(sol.convergence.stationarity, SqpOptions{}.common.optimality_tol);
+    EXPECT_LE(sol.stationarity, SqpOptions{}.common.optimality_tol);
+    EXPECT_LT(sol.f, -3.5) << "moved off f(x0) = -3";
+    const SqpResult ref =
+        SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(SolveStatus::kOptimal, ref.status);
+    EXPECT_NEAR(ref.f, sol.f, 1e-8) << "the same stationary point as the unperturbed start";
+}
+
+// ---------------------------------------------------------------------------
+// THE CONFIRMATION READ AND THE CALLER-UNIT STATIONARITY GUARD (2026-12,
+// docs/notes/2026-12-caller-stationarity-guard.md).
+// ---------------------------------------------------------------------------
+
+TEST(ColumnScalingConfirmationRead, TheProbePointStepsInsideTheBox) {
+    const Vec x = (Vec(4) << 0.0, 50.0, 1.0, 2.0).finished();
+    const Vec lo = (Vec(4) << 0.0, -1e20, 0.0, 2.0).finished();
+    const Vec up = (Vec(4) << 1e20, 1e20, 1.05, 2.0).finished();
+    const Vec p = *detail::column_probe_point(x, lo, up);
+    EXPECT_DOUBLE_EQ(0.1, p(0)) << "+0.1 * max(1, |x|)";
+    EXPECT_DOUBLE_EQ(55.0, p(1)) << "relative to |x| above 1";
+    EXPECT_DOUBLE_EQ(0.9, p(2)) << "the upper bound is closer: step down";
+    EXPECT_DOUBLE_EQ(2.0, p(3)) << "a fixed variable stays put";
+    // An unprojected start outside its box is probed where it is, not pulled in.
+    const Vec out = (Vec(2) << 200.0, 0.01).finished();
+    const Vec q = *detail::column_probe_point(out, (Vec(2) << 1e-3, 0.5).finished(),
+                                              (Vec(2) << 1.0, 1e3).finished());
+    EXPECT_DOUBLE_EQ(180.0, q(0)) << "above its upper bound: steps down, stays outside";
+    EXPECT_DOUBLE_EQ(0.11, q(1)) << "below its lower bound: steps up, stays outside";
+    EXPECT_THROW(detail::column_probe_point(x, lo.head(3), up), std::invalid_argument);
+    Vec bad = x;
+    bad(1) = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_THROW(detail::column_probe_point(bad, lo, up), std::invalid_argument);
+}
+
+// A model that damages the Jacobian read at ONE exact point -- the confirmation read's
+// probe -- and is the forwarded model everywhere else.
+class ProbeFaultModel final : public NlpModel {
+  public:
+    enum class Fault { kThrow, kNaN };
+    ProbeFaultModel(const NlpModel &m, Vec at, Fault f) : m_(m), at_(std::move(at)), fault_(f) {}
+    mutable long faults = 0;
+    Index n() const override { return m_.n(); }
+    Index me() const override { return m_.me(); }
+    Index mi() const override { return m_.mi(); }
+    double eval_f(const Vec &x) const override { return m_.eval_f(x); }
+    HVEN_SUPPRESS_DEPRECATED_BEGIN
+    Vec eval_grad(const Vec &x) const override { return m_.eval_grad(x); }
+    Vec eval_ce(const Vec &x) const override { return m_.eval_ce(x); }
+    Vec eval_ci(const Vec &x) const override { return m_.eval_ci(x); }
+    SpMatRM eval_hess(const Vec &x, double w, const Vec &a, const Vec &b) const override {
+        return m_.eval_hess(x, w, a, b);
+    }
+    SpMatRM eval_jac_e(const Vec &x) const override {
+        SpMatRM j = m_.eval_jac_e(x);
+        if (me() > 0 && x.size() == at_.size() && (x - at_).cwiseAbs().maxCoeff() == 0.0) {
+            ++faults;
+            if (fault_ == Fault::kThrow) {
+                throw EvaluationError("ProbeFaultModel: cannot evaluate at the probe");
+            }
+            j.coeffRef(0, 1) = std::numeric_limits<double>::quiet_NaN();
+        }
+        return j;
+    }
+    SpMatRM eval_jac_i(const Vec &x) const override { return m_.eval_jac_i(x); }
+    HVEN_SUPPRESS_DEPRECATED_END
+    const Vec &lower() const override { return m_.lower(); }
+    const Vec &upper() const override { return m_.upper(); }
+    Vec start_point() const override { return m_.start_point(); }
+
+  private:
+    const NlpModel &m_;
+    Vec at_;
+    Fault fault_;
+};
+
+// THE CONFIRMATION READ MAY FAIL, AND THEN NOTHING IS INSTALLED: a probe read that throws
+// EvaluationError, or returns a non-finite entry, leaves no usable confirmation, so the
+// solve runs as the unscaled one does, the attempted read counted.
+TEST(ColumnScalingConfirmationRead, AFailedProbeReadVetoesTheScalingAndIsCounted) {
+    PolyFitModel model;
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    const Vec x0 = model.start_point();
+    const SqpResult clean = SqpSolver{opts}.solve(hven::detail::problem_ref(model), x0);
+    ASSERT_TRUE(clean.scaling.columns_active) << "the premise: the rule fires and is confirmed";
+    const SqpResult off = SqpSolver{off_options()}.solve(hven::detail::problem_ref(model), x0);
+    const Vec probe = *detail::column_probe_point(x0, model.lower(), model.upper());
+    for (const auto fault : {ProbeFaultModel::Fault::kThrow, ProbeFaultModel::Fault::kNaN}) {
+        ProbeFaultModel faulty(model, probe, fault);
+        SqpResult r;
+        ASSERT_NO_THROW(r = SqpSolver{opts}.solve(hven::detail::problem_ref(faulty), x0))
+            << static_cast<int>(fault);
+        EXPECT_EQ(1, faulty.faults) << static_cast<int>(fault);
+        EXPECT_FALSE(r.scaling.columns_active) << static_cast<int>(fault);
+        EXPECT_EQ(off.status, r.status) << static_cast<int>(fault);
+        EXPECT_EQ(off.counters.evals_values + 2, r.counters.evals_values)
+            << "the first read and the attempted confirmation read are both charged";
+    }
+}
+
+TEST(ColumnScalingConfirmationRead, TheProbePointIsOverflowSafeOrAbsent) {
+    const double big = std::numeric_limits<double>::max();
+    const double inf = std::numeric_limits<double>::infinity();
+    // x + 0.1 |x| overflows with no upper bound: the probe steps down instead.
+    const Vec x = (Vec(2) << big, -big).finished();
+    const auto p = detail::column_probe_point(x, Vec::Constant(2, -inf), Vec::Constant(2, inf));
+    ASSERT_TRUE(p.has_value());
+    EXPECT_TRUE(p->allFinite());
+    EXPECT_LT((*p)(0), big);
+    EXPECT_GT((*p)(1), -big);
+    // Neither direction is finite and inside the box: no probe, so no confirmation.
+    EXPECT_FALSE(detail::column_probe_point(Vec::Constant(1, -big), Vec::Constant(1, -inf),
+                                            Vec::Constant(1, -0.95 * big))
+                     .has_value());
+}
+
+TEST(ColumnScalingConfirmationRead, TheMergeIsTheEntrywiseMaxOverTheUnionPattern) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const SpMatRM a = dense_to_sparse(2, 3, {-2.0, 0.0, nan, 0.0, 1e-10, 0.0});
+    const SpMatRM b = dense_to_sparse(2, 3, {1.0, -3.0, 4.0, 0.0, -0.2, 0.0});
+    const SpMatRM m = detail::abs_max_merge(a, b);
+    EXPECT_DOUBLE_EQ(2.0, m.coeff(0, 0));
+    EXPECT_DOUBLE_EQ(3.0, m.coeff(0, 1)) << "a pattern entry of b alone";
+    EXPECT_DOUBLE_EQ(4.0, m.coeff(0, 2)) << "a non-finite side gives way to the finite one";
+    EXPECT_DOUBLE_EQ(0.2, m.coeff(1, 1));
+    EXPECT_THROW(detail::abs_max_merge(a, SpMatRM(3, 3)), std::invalid_argument);
+}
+
+TEST(ColumnScalingConfirmationRead, ANearZeroOfTheDerivativeIsNotAUnit) {
+    // HS33's rows at x0 = (a, a, 3), a = 1e-10: the columns 2a sit ~3e-11 of their
+    // rows, above the no-data floor, so the one-point rule fires (the residual false-opt
+    // class). At the probe point (a + 0.1, a + 0.1, 3.3) they are 0.2: the merged read
+    // does not fire.
+    const double a = 1e-10;
+    const ColumnScaling one = hs33_like_rule(a);
+    ASSERT_TRUE(one.active) << "the premise: the one-point rule fires";
+    const SpMatRM Ji0 = dense_to_sparse(2, 3, {2 * a, 2 * a, -6.0, -2 * a, -2 * a, -6.0});
+    const double b = a + 0.1;
+    const SpMatRM Ji1 = dense_to_sparse(2, 3, {2 * b, 2 * b, -6.6, -2 * b, -2 * b, -6.6});
+    ColumnScalingRule rule;
+    rule.factor_limit = 1e12;
+    rule.threshold = 67108864.0;
+    const ColumnScaling merged =
+        compute_column_scaling(3, SpMatRM(0, 3), detail::abs_max_merge(Ji0, Ji1), rule);
+    EXPECT_FALSE(merged.active);
+    EXPECT_LT(merged.spread, 1e3);
+    // A genuinely small unit (a constant coefficient) survives the second read.
+    const SpMatRM L = dense_to_sparse(1, 2, {1.0, 1e-11});
+    const ColumnScaling lin =
+        compute_column_scaling(2, detail::abs_max_merge(L, L), SpMatRM(0, 2), rule);
+    EXPECT_TRUE(lin.active);
+}
+
+// The guard's arithmetic on hand-built points: one variable, objective factor `obj`,
+// column factor `d`, an optional inequality row.
+detail::CallerStationarityVerdict guard_at(double g, double jac, double lam, double obj, double d,
+                                           double tol = 1e-6, double x = 0.0, double lo = -1e20,
+                                           double up = 1e20) {
+    detail::NlpEval ev;
+    ev.grad = Vec::Constant(1, g);
+    ev.ce = Vec(0);
+    ev.ci = Vec::Zero(1);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = dense_to_sparse(1, 1, {jac});
+    const Vec lam_i = Vec::Constant(1, lam);
+    const Vec xv = Vec::Constant(1, x), lov = Vec::Constant(1, lo), upv = Vec::Constant(1, up);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(1, 0, 1, lov, upv, ev, xv, Vec(0), lam_i, 1e-9);
+    return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, xv, lov, upv, 1e-9, Vec(), obj,
+                                             Vec::Constant(1, d), tol);
+}
+
+TEST(CallerStationarityGuard, AllSummandsZeroPasses) {
+    const auto v = guard_at(0.0, 0.0, 0.0, 1e-11, 1.0);
+    EXPECT_TRUE(v.accepted);
+    EXPECT_EQ(0.0, v.measure);
+    EXPECT_TRUE(guard_at(0.0, 3.0, 0.0, 1.0, 1.0).accepted) << "lambda = 0, grad 0";
+}
+
+TEST(CallerStationarityGuard, TheCrushedComponentOfTheHs033FalsePointIsRefused) {
+    // d/dx3 f = 1, lambda = 0, the engine reads it through obj * d = 6.6e-11: the scaled
+    // residual passes optimality_tol, the caller's is 1 and its own summand is 1.
+    const auto v = guard_at(6.6e-11, 0.0, 0.0, 6.6e-11, 1.0);
+    EXPECT_FALSE(v.accepted);
+    EXPECT_DOUBLE_EQ(1.0, v.measure);
+}
+
+TEST(CallerStationarityGuard, WithLambdaZeroTheAbsoluteArmDecides) {
+    // No special case: S = |g| = s, so the relative arm reads 1, and the normwise arm with
+    // lambda = 0 is the caller-unit absolute test (s / (obj d) <= tol).
+    EXPECT_TRUE(guard_at(5e-7, 0.0, 0.0, 1.0, 1.0).accepted);
+    EXPECT_FALSE(guard_at(5e-6, 0.0, 0.0, 1.0, 1.0).accepted);
+    EXPECT_TRUE(guard_at(5e-6, 0.0, 0.0, 1.0, 1e2).accepted) << "caller residual 5e-8";
+    EXPECT_FALSE(guard_at(5e-6, 0.0, 0.0, 1e-3, 1.0).accepted) << "caller residual 5e-3";
+}
+
+TEST(CallerStationarityGuard, ARoundingLevelResidualOfLargeSummandsPasses) {
+    // SAWPATH's shape: summands ~7e12 balancing to a caller-unit residual of ~1 (above
+    // the absolute arm and above the retired ceiling), relative 1.4e-13.
+    const double g = 7.2e12, r = 0.987;
+    const auto v = guard_at(g + r, -1.0, g, 1.0, 1.0);
+    EXPECT_TRUE(v.accepted);
+    EXPECT_LT(v.measure, 1e-12);
+    // The same summands off by 1e-5 relative are not stationary to 1e-6.
+    EXPECT_FALSE(guard_at(g * (1 + 1e-5), -1.0, g, 1.0, 1.0).accepted);
+}
+
+TEST(CallerStationarityGuard, TheVerdictIsInvariantUnderDiagonalScaling) {
+    // Engine values for caller (g, J, lambda) = (3 + 1e-9 rel, 2, -1.5): scale the
+    // variable by d, the row by s and the objective by w. The relative measure is
+    // the same in every frame; the absolute arm reads s_j / (w d).
+    const double g = 3.0 * (1 + 3e-7), J = 2.0, lam = -1.5;
+    const auto base = guard_at(g, J, lam, 1.0, 1.0, 1e-9);
+    for (const double d : {1e-6, 1.0, 1024.0}) {
+        for (const double sr : {1e-3, 8.0}) {
+            for (const double w : {1e-8, 0.5}) {
+                // engine: grad = w d g, J~ = s J d, lambda~ = w lambda / s.
+                const auto v = guard_at(w * d * g, sr * J * d, w * lam / sr, w, d, 1e-9);
+                EXPECT_EQ(base.accepted, v.accepted) << d << " " << sr << " " << w;
+                EXPECT_NEAR(base.measure, v.measure, 1e-6 * base.measure)
+                    << d << " " << sr << " " << w;
+            }
+        }
+    }
+}
+
+// The guard on a general point: grad f, the equality Jacobian (dense rows), the prices, the box,
+// one objective factor and the column factors. Engine units throughout.
+detail::CallerStationarityVerdict guard_general(const Vec &g,
+                                                const std::vector<std::vector<double>> &je,
+                                                const Vec &lam_e, const Vec &x, const Vec &lo,
+                                                const Vec &up, double obj, const Vec &d,
+                                                double tol = 1e-6) {
+    const Index n = g.size();
+    const Index me = static_cast<Index>(je.size());
+    std::vector<double> flat;
+    for (const auto &row : je) {
+        flat.insert(flat.end(), row.begin(), row.end());
+    }
+    detail::NlpEval ev;
+    ev.grad = g;
+    ev.ce = Vec::Zero(me);
+    ev.ci = Vec(0);
+    ev.Je = me > 0 ? dense_to_sparse(me, n, flat) : SpMatRM(0, n);
+    ev.Ji = SpMatRM(0, n);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(n, me, 0, lo, up, ev, x, lam_e, Vec(0), 1e-9);
+    return detail::caller_stationarity_guard(kkt, ev, lam_e, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
+                                             tol);
+}
+
+// B2 (stat-guard review): THE RETIRED NORMWISE ARM accepted a component against the largest
+// price ANYWHERE, tol (1 + ||lambda||inf). Component 0 below is free, its residual is 1 and its
+// only summand is 1 (grad f_0 = 1, no row touches it): not stationary to any tolerance under
+// 1. A price of 1e6 on a row that does not touch it made that arm's threshold 1 and passed it.
+// Each test now reads only component 0's own quantities.
+TEST(CallerStationarityGuard, AFarPriceDoesNotMoveAComponentsThreshold) {
+    const Vec lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    const Vec x = Vec::Zero(2), d = Vec::Ones(2);
+    // Row 0 touches column 1 only (J = 1, price 1e6), balanced there: grad f_1 = -1e6.
+    const Vec g = (Vec(2) << 1.0, -1e6).finished();
+    const auto v = guard_general(g, {{0.0, 1.0}}, Vec::Constant(1, 1e6), x, lo, up, 1.0, d);
+    EXPECT_FALSE(v.accepted) << "a residual of 1 in a free component with summand 1";
+    EXPECT_EQ(0, v.worst);
+    EXPECT_DOUBLE_EQ(1.0, v.measure);
+    // A ZERO Jacobian row priced at 1e6 (structurally present, every entry 0): no summand of
+    // any component, and no threshold either.
+    const auto z =
+        guard_general(Vec::Constant(1, 1.0), {{0.0}}, Vec::Constant(1, 1e6), Vec::Zero(1),
+                      Vec::Constant(1, -1e20), Vec::Constant(1, 1e20), 1.0, Vec::Ones(1));
+    EXPECT_FALSE(z.accepted) << "a zero row's price is no evidence about any component";
+    EXPECT_DOUBLE_EQ(1.0, z.measure);
+    {
+        // The same row with an explicitly STORED zero in column 0.
+        detail::NlpEval ev;
+        ev.grad = Vec::Constant(1, 1.0);
+        ev.ce = Vec::Zero(1);
+        ev.ci = Vec(0);
+        ev.Je = SpMatRM(1, 1);
+        ev.Je.insert(0, 0) = 0.0;
+        ev.Je.makeCompressed();
+        ev.Ji = SpMatRM(0, 1);
+        const Vec lam = Vec::Constant(1, 1e6), x1 = Vec::Zero(1);
+        const Vec lo1 = Vec::Constant(1, -1e20), up1 = Vec::Constant(1, 1e20);
+        const detail::SqpKkt kkt =
+            detail::evaluate_kkt_over(1, 1, 0, lo1, up1, ev, x1, lam, Vec(0), 1e-9);
+        const auto v0 = detail::caller_stationarity_guard(kkt, ev, lam, Vec(0), x1, lo1, up1, 1e-9,
+                                                          Vec(), 1.0, Vec::Ones(1), 1e-6);
+        EXPECT_FALSE(v0.accepted) << "a stored zero adds a zero summand";
+        EXPECT_DOUBLE_EQ(1.0, v0.measure);
+    }
+    // The same under the column layer's units: engine values for obj = 1e-3, d = (8, 1/8).
+    const double obj = 1e-3;
+    const Vec dd = (Vec(2) << 8.0, 0.125).finished();
+    const Vec ge = (Vec(2) << obj * 8.0 * 1.0, obj * 0.125 * -1e6).finished();
+    // J~ = J d (no row layer here), lambda~ = obj lambda.
+    const auto s =
+        guard_general(ge, {{0.0, 0.125}}, Vec::Constant(1, obj * 1e6), x, lo, up, obj, dd);
+    EXPECT_FALSE(s.accepted);
+    EXPECT_NEAR(1.0, s.measure, 1e-15);
+}
+
+// B2's sided case: a component AT its lower bound whose grad L is negative (a bound price of the
+// wrong sign) is a residual in full, whatever any other row is priced at.
+TEST(CallerStationarityGuard, AWrongSignResidualAtAnActiveBoundIsRefusedBesideAHugePrice) {
+    const Vec lo = (Vec(2) << 0.0, -1e20).finished(), up = Vec::Constant(2, 1e20);
+    const Vec x = Vec::Zero(2), d = Vec::Ones(2);
+    const Vec g = (Vec(2) << -1.0, -1e6).finished();
+    const auto v = guard_general(g, {{0.0, 1.0}}, Vec::Constant(1, 1e6), x, lo, up, 1.0, d);
+    EXPECT_FALSE(v.accepted);
+    EXPECT_EQ(0, v.worst);
+    // The sign-feasible price is accepted (s = 0) beside the same row.
+    const Vec gp = (Vec(2) << 1.0, -1e6).finished();
+    EXPECT_TRUE(guard_general(gp, {{0.0, 1.0}}, Vec::Constant(1, 1e6), x, lo, up, 1.0, d).accepted);
+}
+
+// SAWPATH under sqp-qn, the component that used to need the normwise arm (terms ~5e-3, one row
+// priced 2.7e-3, residual 2.4e-6): refused by both arms, as it must be -- the price is off by
+// 9e-4 of itself. Its resolution is the polish's (below), never a looser test.
+TEST(CallerStationarityGuard, AnInaccuratePriceOnASmallComponentIsRefused) {
+    const double lam = 2.7e-3, r = 2.4e-6;
+    EXPECT_FALSE(guard_at(lam + r, -1.0, lam, 1.0, 1.0).accepted);
+    EXPECT_FALSE(guard_at(lam + r, -1.0, lam, 1e-4, 1.0).accepted)
+        << "the same in engine units under obj d = 1e-4";
+}
+
+// THE MULTIPLIER POLISH (S3). SAWPATH's shape in two columns: a coefficient column `a` with a
+// large entry K in the row that pins a point value `p` (entry -1), grad f = (-K lambda*,
+// lambda*). The point is the optimum; the price is off by 2.4e-6 (9e-4 of itself), which the
+// guard refuses. The polish re-estimates it at the same x.
+struct PolishFixture {
+    detail::NlpEval ev;
+    Vec x = Vec::Zero(2), lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    Vec lam;
+    detail::SqpKkt kkt;
+    // Engine values for objective factor `obj` and column factors `d` (no row layer):
+    // grad~ = obj d grad, J~ = J d, lambda~ = obj lambda.
+    PolishFixture(double obj, const Vec &d, double lam_star = 2.7e-3, double err = 2.4e-6,
+                  double K = 6e10) {
+        ev.grad = (Vec(2) << obj * d(0) * (-K * lam_star), obj * d(1) * lam_star).finished();
+        ev.ce = Vec::Zero(1);
+        ev.ci = Vec(0);
+        ev.Je = dense_to_sparse(1, 2, {K * d(0), -d(1)});
+        ev.Ji = SpMatRM(0, 2);
+        lam = Vec::Constant(1, obj * (lam_star + err));
+        kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    }
+    detail::CallerStationarityVerdict guard(const Vec &le, double obj, const Vec &d) const {
+        const detail::SqpKkt k =
+            detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, le, Vec(0), 1e-9);
+        return detail::caller_stationarity_guard(k, ev, le, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
+                                                 1e-6);
+    }
+};
+
+TEST(StationarityPolish, AnInaccuratePriceIsReEstimatedAtTheSameX) {
+    for (const double obj : {1.0, 5.1e-5}) {
+        for (const Vec &d : {Vec(Vec::Ones(2)), Vec((Vec(2) << 0x1p-30, 2.0).finished())}) {
+            const PolishFixture f(obj, d);
+            ASSERT_FALSE(f.guard(f.lam, obj, d).accepted) << "the premise: the guard refuses";
+            const auto polished = detail::polish_stationarity_multipliers(
+                f.kkt, f.ev, f.lam, Vec(0), f.x, f.lo, f.up, 1e-9, Vec(), obj, d, 1,
+                hven::linear::DensePolicy::kNever);
+            ASSERT_TRUE(polished.has_value()) << obj;
+            const auto v = f.guard(polished->first, obj, d);
+            EXPECT_TRUE(v.accepted) << obj;
+            EXPECT_LT(v.measure, 1e-12) << obj;
+            EXPECT_NEAR(obj * 2.7e-3, polished->first(0), 1e-12 * obj * 2.7e-3) << obj;
+            EXPECT_EQ(0, polished->second.size());
+        }
+    }
+}
+
+// One row through two free columns whose engine terms differ by five decades (objective
+// factor 1e-10, column factors (1, 1e5)); caller units: grad f = (100, -100 (1 + eta)), J = (-1,
+// 1), so column 0 wants lambda = 100 and column 1 wants 100 (1 + eta). With eta = 3e-6 no price
+// meets both columns at optimality_tol relative unless the misfit is SHARED by relative size: the
+// guard's weights split it (7.5e-7 each), unweighted engine least squares puts all of it on the
+// small column (1.5e-6, refused).
+TEST(StationarityPolish, TheWeightsShareAMisfitByEachComponentsOwnScale) {
+    const double obj = 1e-10, eta = 3e-6;
+    const Vec d = (Vec(2) << 1.0, 1e5).finished();
+    detail::NlpEval ev;
+    ev.grad = (Vec(2) << obj * d(0) * 100.0, obj * d(1) * (-100.0 * (1.0 + eta))).finished();
+    ev.ce = Vec::Zero(1);
+    ev.ci = Vec(0);
+    ev.Je = dense_to_sparse(1, 2, {-d(0), d(1)});
+    ev.Ji = SpMatRM(0, 2);
+    const Vec x = Vec::Zero(2), lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    const Vec lam = Vec::Constant(1, obj * 100.0);
+    const auto guard = [&](const Vec &le) {
+        const detail::SqpKkt k =
+            detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, le, Vec(0), 1e-9);
+        return detail::caller_stationarity_guard(k, ev, le, Vec(0), x, lo, up, 1e-9, Vec(), obj, d,
+                                                 1e-6);
+    };
+    ASSERT_FALSE(guard(lam).accepted) << "the premise: column 1 is off by 1.5e-6 relative";
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    const auto p = detail::polish_stationarity_multipliers(
+        kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), obj, d, 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    const auto v = guard(p->first);
+    EXPECT_TRUE(v.accepted) << v.measure;
+    EXPECT_NEAR(0.75e-6, v.measure, 1e-8);
+}
+
+// A bound-active column's residual is its bound price, not an error: the least squares must not
+// try to zero it. Column 1 sits at its lower bound with grad L = 5 (a sign-feasible price) on the
+// same row as the free column 0, whose price is off by 1e-3.
+TEST(StationarityPolish, ABoundActiveColumnIsNotFitted) {
+    detail::NlpEval ev;
+    ev.grad = (Vec(2) << 1.0, 4.0).finished(); // lambda* = 1: grad L = (1 - lambda, 4 + lambda)
+    ev.ce = Vec::Zero(1);
+    ev.ci = Vec(0);
+    ev.Je = dense_to_sparse(1, 2, {-1.0, 1.0});
+    ev.Ji = SpMatRM(0, 2);
+    const Vec x = Vec::Zero(2), lo = (Vec(2) << -1e20, 0.0).finished(), up = Vec::Constant(2, 1e20);
+    const Vec lam = Vec::Constant(1, 1.001);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    const auto p =
+        detail::polish_stationarity_multipliers(kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), 1.0,
+                                                Vec::Ones(2), 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(1.0, p->first(0), 1e-12);
+    const detail::SqpKkt k =
+        detail::evaluate_kkt_over(2, 1, 0, lo, up, ev, x, p->first, Vec(0), 1e-9);
+    EXPECT_TRUE(detail::caller_stationarity_guard(k, ev, p->first, Vec(0), x, lo, up, 1e-9, Vec(),
+                                                  1.0, Vec::Ones(2), 1e-6)
+                    .accepted);
+}
+
+// Two nearly parallel rows (1, 1) and (1, 1.01): the price vector lambda* = 1e3 (1, -1) lies along
+// the weak direction (singular value ~3.5e-3 on unit columns), where the quasi-definite
+// regularization (delta^2 = 1e-8) leaves ~1e-3 of the fit on the first solve; the refinement steps
+// take it to the unregularized least squares. The engine's own test (|grad L|inf <= 1e-6, against
+// a starting residual of 10) is what that buys.
+TEST(StationarityPolish, RefinementReachesTheUnregularizedLeastSquares) {
+    const double eps = 1e-2;
+    const Vec lam_star = (Vec(2) << 1e3, -1e3).finished();
+    detail::NlpEval ev;
+    ev.Je = dense_to_sparse(2, 2, {1.0, 1.0, 1.0, 1.0 + eps});
+    ev.grad = -(Mat(ev.Je).transpose() * lam_star);
+    ev.ce = Vec::Zero(2);
+    ev.ci = Vec(0);
+    ev.Ji = SpMatRM(0, 2);
+    const Vec x = Vec::Zero(2), lo = Vec::Constant(2, -1e20), up = Vec::Constant(2, 1e20);
+    const Vec lam = Vec::Zero(2);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(2, 2, 0, lo, up, ev, x, lam, Vec(0), 1e-9);
+    const auto p =
+        detail::polish_stationarity_multipliers(kkt, ev, lam, Vec(0), x, lo, up, 1e-9, Vec(), 1.0,
+                                                Vec::Ones(2), 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    const detail::SqpKkt k =
+        detail::evaluate_kkt_over(2, 2, 0, lo, up, ev, x, p->first, Vec(0), 1e-9);
+    EXPECT_LE(k.stationarity, 1e-6) << k.stationarity;
+}
+
+TEST(StationarityPolish, NothingIsProposedWithoutARowToMove) {
+    // hs033's crushed component: grad f_j = 1, no row, lambda = 0. No price can fix it.
+    detail::NlpEval ev;
+    ev.grad = Vec::Constant(1, 1.0);
+    ev.ce = Vec(0);
+    ev.ci = Vec(0);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(0, 1);
+    const Vec x = Vec::Zero(1), lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(1, 0, 0, lo, up, ev, x, Vec(0), Vec(0), 1e-9);
+    EXPECT_FALSE(detail::polish_stationarity_multipliers(kkt, ev, Vec(0), Vec(0), x, lo, up, 1e-9,
+                                                         Vec(), 1.0, Vec::Ones(1), 1,
+                                                         hven::linear::DensePolicy::kNever)
+                     .has_value());
+}
+
+TEST(StationarityPolish, ASignInfeasibleInequalityPriceIsNoCandidate) {
+    // One inequality row on column 0 with price 0.5; stationarity 1 + lambda = 0 wants -1.
+    detail::NlpEval ev;
+    ev.grad = Vec::Constant(1, 1.0);
+    ev.ce = Vec(0);
+    ev.ci = Vec::Zero(1);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = dense_to_sparse(1, 1, {1.0});
+    const Vec x = Vec::Zero(1), lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20);
+    const Vec li = Vec::Constant(1, 0.5);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(1, 0, 1, lo, up, ev, x, Vec(0), li, 1e-9);
+    EXPECT_FALSE(detail::polish_stationarity_multipliers(kkt, ev, Vec(0), li, x, lo, up, 1e-9,
+                                                         Vec(), 1.0, Vec::Ones(1), 1,
+                                                         hven::linear::DensePolicy::kNever)
+                     .has_value());
+    // A sign-feasible target is proposed (stationarity -1 + lambda = 0 wants 1).
+    detail::NlpEval ev2 = ev;
+    ev2.grad = Vec::Constant(1, -1.0);
+    const detail::SqpKkt k2 = detail::evaluate_kkt_over(1, 0, 1, lo, up, ev2, x, Vec(0), li, 1e-9);
+    const auto p =
+        detail::polish_stationarity_multipliers(k2, ev2, Vec(0), li, x, lo, up, 1e-9, Vec(), 1.0,
+                                                Vec::Ones(1), 1, hven::linear::DensePolicy::kNever);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(1.0, p->second(0), 1e-12);
+}
+
+TEST(StationarityPolish, AnInvalidInputProposesNothing) {
+    const PolishFixture f(1.0, Vec::Ones(2));
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto run = [&](const Vec &lam, double obj, const Vec &d) {
+        return detail::polish_stationarity_multipliers(f.kkt, f.ev, lam, Vec(0), f.x, f.lo, f.up,
+                                                       1e-9, Vec(), obj, d, 1,
+                                                       hven::linear::DensePolicy::kNever)
+            .has_value();
+    };
+    ASSERT_TRUE(run(f.lam, 1.0, Vec::Ones(2)));
+    EXPECT_FALSE(run(Vec::Constant(1, nan), 1.0, Vec::Ones(2)));
+    EXPECT_FALSE(run(f.lam, 0.0, Vec::Ones(2)));
+    EXPECT_FALSE(run(f.lam, 1.0, Vec::Ones(3)));
+    EXPECT_FALSE(run(f.lam, 1.0, Vec::Constant(2, -1.0)));
+    EXPECT_FALSE(run(Vec::Zero(2), 1.0, Vec::Ones(2))) << "prices of the wrong size";
+}
+
+TEST(CallerStationarityGuard, TheBoundArmsAreTheMeasurementsOwn) {
+    // At the lower bound a positive grad L is a sign-feasible price: s = 0.
+    EXPECT_TRUE(guard_at(1.0, 0.0, 0.0, 1e-11, 1.0, 1e-6, 0.0, 0.0).accepted);
+    // A negative one is a residual in full, and its summand is itself.
+    EXPECT_FALSE(guard_at(-1e-11, 0.0, 0.0, 1e-11, 1.0, 1e-6, 0.0, 0.0).accepted);
+    // Fixed: no direction to certify.
+    EXPECT_TRUE(guard_at(-1.0, 0.0, 0.0, 1e-11, 1.0, 1e-6, 0.0, 0.0, 0.0).accepted);
+}
+
+TEST(CallerStationarityGuard, BoundActivityIsReadInTheCallersUnits) {
+    // d = 2^30. The engine variable x~ = x / d sits 2^-30 (9.3e-10, under the engine-unit
+    // tolerance 1e-9) above its lower bound, which is ONE caller unit inside it: nowhere near
+    // active in the caller's units (1e-9). Its positive grad L is then a full residual, not a
+    // sign-feasible bound price.
+    const double d = 0x1p30;
+    const auto inside = guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 0x1p-30, 0.0);
+    EXPECT_FALSE(inside.accepted) << "a point one caller unit inside its bound is not active";
+    EXPECT_DOUBLE_EQ(1.0, inside.measure);
+    // At the bound, or within tol / d_j of it (caller units), it is active.
+    EXPECT_TRUE(guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 0.0, 0.0).accepted);
+    EXPECT_TRUE(guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 0.5e-9 / d, 0.0).accepted);
+    EXPECT_FALSE(guard_at(d, 0.0, 0.0, 1.0, d, 1e-6, 2e-9 / d, 0.0).accepted);
+    // The upper side reads the same way.
+    EXPECT_FALSE(guard_at(-d, 0.0, 0.0, 1.0, d, 1e-6, -0x1p-30, 0.0, 0.0).accepted);
+    EXPECT_TRUE(guard_at(-d, 0.0, 0.0, 1.0, d, 1e-6, -0.5e-9 / d, 0.0, 0.0).accepted);
+    // A factor below 1 widens the engine-unit window, the same rule: d = 2^-30 makes 1e-9
+    // caller units 1e-9 * 2^30 ~ 1.07 engine units.
+    EXPECT_TRUE(guard_at(1.0, 0.0, 0.0, 1.0, 0x1p-30, 1e-6, 0.5, 0.0).accepted);
+}
+
+TEST(CallerStationarityGuard, TheHistoryRowsMeasureReadsActivityTheSameWay) {
+    // detail::caller_unit_stationarity applies the guard's activity rule: at d = 2^30 a
+    // variable 2^-30 above its lower bound is interior, its positive grad L a residual of
+    // grad_lag / (obj d) = 1 in caller units.
+    const double d = 0x1p30;
+    detail::SqpKkt k;
+    k.finite = true;
+    k.grad_lag = Vec::Constant(1, d);
+    const Vec dv = Vec::Constant(1, d);
+    const Vec lo = Vec::Zero(1), up = Vec::Constant(1, 1e20);
+    EXPECT_DOUBLE_EQ(1.0, detail::caller_unit_stationarity(k, Vec::Constant(1, 0x1p-30), lo, up,
+                                                           1e-9, Vec(), 1.0, dv));
+    EXPECT_DOUBLE_EQ(
+        0.0, detail::caller_unit_stationarity(k, Vec::Zero(1), lo, up, 1e-9, Vec(), 1.0, dv));
+    EXPECT_DOUBLE_EQ(0.0, detail::caller_unit_stationarity(k, Vec::Constant(1, 0.5e-9 / d), lo, up,
+                                                           1e-9, Vec(), 1.0, dv));
+    // Per-variable tolerances (caller units) go through the same division.
+    EXPECT_DOUBLE_EQ(1.0, detail::caller_unit_stationarity(k, Vec::Constant(1, 0x1p-30), lo, up,
+                                                           1e-9, Vec::Constant(1, 1e-9), 1.0, dv));
+}
+
+// THE GUARD'S INPUT CONTRACT: anything non-finite or mis-sized fails closed.
+TEST(CallerStationarityGuard, AnInvalidInputFailsClosed) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    detail::NlpEval ev;
+    ev.grad = Vec::Zero(1);
+    ev.ce = Vec(0);
+    ev.ci = Vec::Zero(1);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(1, 1); // one structurally empty row
+    const Vec lo = Vec::Constant(1, -1e20), up = Vec::Constant(1, 1e20), x = Vec::Zero(1);
+    const detail::SqpKkt kkt =
+        detail::evaluate_kkt_over(1, 0, 1, lo, up, ev, x, Vec(0), Vec::Zero(1), 1e-9);
+    ASSERT_TRUE(kkt.finite);
+    const auto run = [&](double tol, double bound_tol, const Vec &per_var, const Vec &d,
+                         const Vec &lam_i, const Vec &lo_, const Vec &up_, const Vec &x_) {
+        return detail::caller_stationarity_guard(kkt, ev, Vec(0), lam_i, x_, lo_, up_, bound_tol,
+                                                 per_var, 1.0, d, tol)
+            .accepted;
+    };
+    const Vec one = Vec::Ones(1), zero = Vec::Zero(1);
+    ASSERT_TRUE(run(1e-6, 1e-9, Vec(), one, zero, lo, up, x)) << "the control passes";
+    EXPECT_TRUE(run(1e-6, 1e-9, Vec::Constant(1, 1e-9), one, zero, lo, up, x));
+    for (const double bad : {nan, inf, 0.0, -1e-6}) {
+        EXPECT_FALSE(run(bad, 1e-9, Vec(), one, zero, lo, up, x)) << "tol " << bad;
+        EXPECT_FALSE(run(1e-6, bad, Vec(), one, zero, lo, up, x)) << "bound_tol " << bad;
+        EXPECT_FALSE(run(1e-6, 1e-9, Vec::Constant(1, bad), one, zero, lo, up, x))
+            << "per_var_tol " << bad;
+        EXPECT_FALSE(run(1e-6, 1e-9, Vec(), Vec::Constant(1, bad), zero, lo, up, x)) << "d " << bad;
+    }
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec::Ones(2), one, zero, lo, up, x)) << "per_var_tol of size 2";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, Vec::Constant(1, nan), lo, up, x))
+        << "a NaN price on a structurally empty row";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, Vec::Constant(1, inf), lo, up, x));
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, Vec::Zero(2), lo, up, x)) << "lambda_i of size 2";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, Vec::Constant(1, nan), up, x)) << "NaN lower";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, lo, Vec::Constant(1, nan), x)) << "NaN upper";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, lo, up, Vec::Constant(1, nan))) << "NaN x";
+    EXPECT_FALSE(run(1e-6, 1e-9, Vec(), one, zero, lo, up, Vec::Constant(1, inf))) << "inf x";
+    // A infinite bound is the absence of one, and stays legal.
+    EXPECT_TRUE(
+        run(1e-6, 1e-9, Vec(), one, zero, Vec::Constant(1, -inf), Vec::Constant(1, inf), x));
+}
+
+TEST(CallerStationarityGuard, ATolBelowTheRoundingAllowanceIsReadAtIt) {
+    const double g = 7.2e12;
+    // Residual 1e-13 relative: above tol = 1e-15 but under 2^-40 ~ 9.1e-13.
+    EXPECT_TRUE(guard_at(g * (1 + 1e-13), -1.0, g, 1.0, 1.0, 1e-15).accepted);
+    EXPECT_FALSE(guard_at(g * (1 + 1e-11), -1.0, g, 1.0, 1.0, 1e-15).accepted);
+}
+
+TEST(CallerStationarityGuard, ANonFiniteOrMisSizedMeasurementIsRefused) {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto v = guard_at(nan, 0.0, 0.0, 1.0, 1.0);
+    EXPECT_FALSE(v.accepted);
+    EXPECT_TRUE(std::isnan(v.measure));
+    detail::NlpEval ev;
+    ev.grad = Vec::Zero(1);
+    ev.ce = Vec(0);
+    ev.ci = Vec(0);
+    ev.Je = SpMatRM(0, 1);
+    ev.Ji = SpMatRM(0, 1);
+    const Vec z1 = Vec::Zero(1);
+    const detail::SqpKkt kkt = detail::evaluate_kkt_over(
+        1, 0, 0, Vec::Constant(1, -1e20), Vec::Constant(1, 1e20), ev, z1, Vec(0), Vec(0), 1e-9);
+    EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
+                                                   Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
+                                                   1e-9, Vec(), 1.0, Vec::Ones(2), 1e-6)
+                     .accepted)
+        << "d of the wrong size";
+    EXPECT_FALSE(detail::caller_stationarity_guard(kkt, ev, Vec(0), Vec(0), z1,
+                                                   Vec::Constant(1, -1e20), Vec::Constant(1, 1e20),
+                                                   1e-9, Vec(), 0.0, Vec::Ones(1), 1e-6)
+                     .accepted)
+        << "a zero objective factor";
+}
+
+// THE SOLVE-LEVEL REGRESSION OF THE RESIDUAL CLASS: HS33 from x0 = (a, a, 3) with a in
+// the 1e-10..1e-8 band, above the no-data floor. The one-point rule fires there and
+// crushed the objective factor to ~1e-10, and the old ceiling (<= 1) passed the start
+// at major 0. The confirmation read un-fires it: the solve is the unperturbed one.
+TEST(ColumnScalingConfirmationRead, Hs33FromTheLargePerturbationBandIsSolvedHonestly) {
+    test_support::Hs33Model model;
+    const SqpResult ref =
+        SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_EQ(SolveStatus::kOptimal, ref.status);
+    for (const double a : {1e-10, 3e-9, 1e-8}) {
+        const Vec x0 = (Vec(3) << a, 0.7 * a, 3.0).finished();
+        const SqpResult sol = SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(model), x0);
+        EXPECT_FALSE(sol.scaling.columns_active) << a;
+        ASSERT_EQ(SolveStatus::kOptimal, sol.status) << a;
+        EXPECT_GE(sol.counters.major_iters, 1) << a;
+        EXPECT_LE(sol.convergence.stationarity, SqpOptions{}.common.optimality_tol) << a;
+        // HS33's two KKT points reachable from here: (0, 0, 2), f = -4, the unperturbed
+        // start's answer, and the global (0, sqrt2, sqrt2), f = -6 + sqrt2 = -4.5858.
+        EXPECT_TRUE(std::abs(sol.f - ref.f) <= 1e-7 || std::abs(sol.f + 4.585786437626905) <= 1e-7)
+            << a << " " << sol.f;
+    }
+}
+
+// The guard on its own: kAlways keeps the one-point premise out of the confirmation
+// read's reach (it re-reads, but the caller asked for the factors), so a column-scaled
+// solve from the band is judged by the guard alone. Whatever the solve's outcome, it is
+// never kOptimal with an O(1) caller-unit residual.
+TEST(CallerStationarityGuard, NoKOptimalWithAnOrderOneCallerResidual) {
+    test_support::Hs33Model model;
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAlways;
+    opts.column_scaling_factor_max = 1e12;
+    for (const double a : {1e-10, 1e-8}) {
+        const Vec x0 = (Vec(3) << a, 0.7 * a, 3.0).finished();
+        const SqpResult sol = SqpSolver{opts}.solve(hven::detail::problem_ref(model), x0);
+        if (sol.status == SolveStatus::kOptimal) {
+            EXPECT_LE(sol.convergence.stationarity, 1e-3) << a;
+        }
+    }
+}
+
+// ===========================================================================
+// THE CRUSHED, UNPRICED COMPONENT: the bounded honest exit (S3). Variables (a, b, y, z);
+// one equality K a + b = 1 (K = 1e6: the gate fires, the confirmation read agrees, the
+// Jacobian is constant); f = G y + 0.5 b^2 - eps z with y >= 0 (active, priced G) and
+// z <= 1e6. The row layer's objective factor is ~100 / G, so z's engine gradient is
+// ~1e-8 eps: under the scaled test, while its caller-unit residual is eps, its own
+// terms are eps, and no row touches z, so no price can fix it. The scaled iteration converges
+// everywhere else and inches z along at the regularization's pace; every major is refused
+// with the same measure.
+// ===========================================================================
+class CrushedComponentModel : public NlpModel {
+  public:
+    // eps: the crushed component's caller-unit residual at z = z0. z0: the start of z.
+    // zub: z's upper bound. zs > 0 makes the residual FALL as z advances, eps (1 - z / zs), so the
+    // iterate inches toward its optimum z = zs: a SLOW-PROGRESS solve (the model reports no
+    // z-curvature, as the base fixture's, so the step stays at the regularization's pace).
+    explicit CrushedComponentModel(double eps, double z0 = 0.0, double zub = 1e6, double zs = 0.0)
+        : eps_(eps), z0_(z0), zs_(zs) {
+        lower_(2) = 0.0;
+        upper_(3) = zub;
+    }
+    Index n() const override { return 4; }
+    Index me() const override { return 1; }
+    Index mi() const override { return 0; }
+    double eval_f(const Vec &x) const override {
+        return kG * x(2) + 0.5 * x(1) * x(1) -
+               eps_ * (x(3) - (zs_ > 0.0 ? 0.5 * x(3) * x(3) / zs_ : 0.0));
+    }
+    Vec eval_grad(const Vec &x) const override {
+        return (Vec(4) << 0.0, x(1), kG, -eps_ * (zs_ > 0.0 ? 1.0 - x(3) / zs_ : 1.0)).finished();
+    }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, kK * x(0) + x(1) - 1.0); }
+    Vec eval_ci(const Vec &) const override { return Vec(0); }
+    SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &, const Vec &) const override {
+        SpMatRM h(4, 4);
+        h.insert(1, 1) = obj_scale;
+        h.makeCompressed();
+        return h;
+    }
+    SpMatRM eval_jac_e(const Vec &) const override {
+        return dense_to_sparse(1, 4, {kK, 1.0, 0, 0});
+    }
+    SpMatRM eval_jac_i(const Vec &) const override { return SpMatRM(0, 4); }
+    const Vec &lower() const override { return lower_; }
+    const Vec &upper() const override { return upper_; }
+    Vec start_point() const override { return (Vec(4) << 0.0, 1.0, 0.0, z0_).finished(); }
+
+  private:
+    static constexpr double kK = 1e6;
+    static constexpr double kG = 1e10;
+    double eps_;
+    double z0_;
+    double zs_;
+    Vec lower_ = Vec::Constant(4, -1e20);
+    Vec upper_ = Vec::Constant(4, 1e20);
+};
+
+// TRUE STASIS: x has stopped, and the refusal window ends the solve. Two ways x is stopped:
+// eps = 1e-3 -- the iterate takes one step and then does not move at all; and eps = 0.1 with z
+// at 1e14, where the 0.1 it advances per major is 1e-15 of z, under 10 eps_machine max(1, |z|).
+// (The base fixture, z advancing 0.1 per major from 0, is moving: SlowProgressDoesNotStall.)
+TEST(CallerStationarityGuard, AnUnresolvableRefusalEndsStalledNotAtTheCap) {
+    struct Case {
+        double eps, z0, zub;
+    };
+    for (const Case c : {Case{1e-3, 0.0, 1e6}, Case{0.1, 1e14, 1e30}}) {
+        const double eps = c.eps;
+        CrushedComponentModel model(eps, c.z0, c.zub);
+        SqpOptions opts;
+        opts.column_scaling = SqpColumnScaling::kAuto;
+        opts.column_scaling_threshold = kFixtureGate;
+        opts.common.max_iterations = 300;
+        const SqpResult sol =
+            SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+        // Never kOptimal, never the cap: the guard's measure is eps every major (z's residual and
+        // its own terms are both eps), so the streak ends after the window.
+        ASSERT_TRUE(sol.scaling.columns_active) << eps;
+        EXPECT_EQ(0, sol.counters.stationarity_polish_adoptions) << "no price touches z";
+        EXPECT_EQ(sol.counters.stationarity_polishes, sol.counters.scaled_convergence_refusals);
+        EXPECT_GE(sol.counters.scaled_convergence_refusals, hven::detail::kRefusalStallWindow);
+        EXPECT_LT(sol.counters.major_iters, 50) << "bounded: not the 300-major cap";
+        EXPECT_NEAR(eps, sol.convergence.stationarity, 1e-12 * eps) << "the caller-unit residual";
+        if (eps > SqpOptions{}.termination.acceptable_stationarity_tol) {
+            EXPECT_EQ(SolveStatus::kStalled, sol.status) << eps;
+            EXPECT_EQ(StopReason::kCallerStationarityStalled, sol.stop_reason) << eps;
+        } else {
+            // Within the acceptable tier in the caller's units: the weaker status, the exit named.
+            EXPECT_EQ(SolveStatus::kAcceptable, sol.status) << eps;
+            EXPECT_EQ(StopReason::kNone, sol.stop_reason) << eps;
+            EXPECT_NE(std::string::npos, sol.message.find("caller_stationarity_stalled"));
+        }
+    }
+}
+
+// THE STASIS RULE (the 2026-12 re-review): the refusal window ends the solve only when x has
+// stopped. Each case runs the crushed-component fixture under the column gate.
+SqpResult solve_crushed(const CrushedComponentModel &model, Index max_iterations = 300,
+                        std::optional<Index> max_factorizations = std::nullopt) {
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    opts.common.max_iterations = max_iterations;
+    opts.common.max_factorizations = max_factorizations;
+    return SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+}
+
+// A SLOW-PROGRESS SOLVE: eps = 100 puts the crushed component's engine gradient well above the
+// QP's tolerance, where the iterate's behaviour is the same in every build (at small eps its
+// step sits on a tolerance and flips between builds). z advances every major -- by far more than
+// rounding -- with the guard's measure constant (zs = 0) or falling slowly (zs = 1e7: 100 -> 24
+// over the 300 majors, well under 10% per window), and every major is refused. The window
+// never completes, so no stalled exit is taken: the solve ends at the cap, its own honest end.
+// (On the pre-fix rule both stalled after 11 majors.)
+TEST(CallerStationarityGuard, SlowProgressDoesNotStall) {
+    for (const double zs : {0.0, 1e7}) {
+        CrushedComponentModel model(100.0, 0.0, 1e12, zs);
+        const SqpResult sol = solve_crushed(model);
+        ASSERT_TRUE(sol.scaling.columns_active) << zs;
+        EXPECT_NE(SolveStatus::kStalled, sol.status) << zs;
+        EXPECT_NE(StopReason::kCallerStationarityStalled, sol.stop_reason) << zs;
+        EXPECT_EQ(std::string::npos, sol.message.find("caller_stationarity_stalled")) << zs;
+        EXPECT_GT(sol.counters.scaled_convergence_refusals, 5 * hven::detail::kRefusalStallWindow)
+            << zs << ": the premise, many refusals while moving";
+        EXPECT_EQ(SolveStatus::kIterationLimit, sol.status) << zs;
+        EXPECT_GT(sol.x(3), 1e6) << zs << ": z advanced";
+    }
+}
+
+// The window's stasis rule on its own (detail::RefusalWindow).
+TEST(RefusalWindow, FiresOnlyOnAWindowOfUnmovedRefusals) {
+    const Vec x = (Vec(2) << 1.0, 1e3).finished();
+    detail::RefusalWindow w;
+    // The first refusal sets the best and has no predecessor; then kRefusalStallWindow unmoved
+    // refusals at a constant measure complete the window, on the last and not before.
+    EXPECT_FALSE(w.refuse(0.5, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.5, x)) << k;
+    }
+    EXPECT_TRUE(w.refuse(0.5, x));
+}
+
+TEST(RefusalWindow, MovementBeyondRoundingRestartsTheWindow) {
+    Vec x = (Vec(2) << 1.0, 1e3).finished();
+    detail::RefusalWindow w;
+    EXPECT_FALSE(w.refuse(0.5, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.5, x));
+    }
+    // One component moves by 1e-9 (>> 10 eps max(1, |x_j|) = 2.2e-15 on x_0): not stationary.
+    x(0) += 1e-9;
+    EXPECT_FALSE(w.refuse(0.5, x));
+    EXPECT_EQ(0, w.since_best());
+    // The window restarts at that refusal: a full window of unmoved refusals is needed again.
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.5, x)) << k;
+    }
+    EXPECT_TRUE(w.refuse(0.5, x));
+}
+
+TEST(RefusalWindow, RoundingLevelMovementIsStasis) {
+    Vec x = (Vec(2) << 1.0, 1e14).finished();
+    detail::RefusalWindow w;
+    bool fired = false;
+    for (Index k = 0; k <= detail::kRefusalStallWindow; ++k) {
+        // x_1 moves by 0.1 per refusal: 1e-15 of its size, under 10 eps max(1, |x_1|) = 0.22.
+        x(1) += 0.1;
+        fired = w.refuse(0.5, x);
+    }
+    EXPECT_TRUE(fired);
+}
+
+TEST(RefusalWindow, AFallingMeasureRestartsAndResetClearsEverything) {
+    const Vec x = Vec::Ones(2);
+    detail::RefusalWindow w;
+    EXPECT_FALSE(w.refuse(1.0, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(1.0, x));
+    }
+    // A fall of more than 10% (the measure 0.85) restarts the window rather than ending it.
+    EXPECT_FALSE(w.refuse(0.85, x));
+    EXPECT_EQ(0, w.since_best());
+    // THE PHASE-ENTRY RESET (enter_restoration calls reset()): a window nine refusals deep
+    // is gone, including the previous x, so the next refusal is a first one again.
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.85, x));
+    }
+    w.reset();
+    EXPECT_EQ(0, w.since_best());
+    EXPECT_FALSE(w.refuse(0.85, x));
+    for (Index k = 1; k < detail::kRefusalStallWindow; ++k) {
+        EXPECT_FALSE(w.refuse(0.85, x)) << k;
+    }
+    EXPECT_TRUE(w.refuse(0.85, x));
+}
+
+// THE WORK CEILING AND THE POLISH (the 2026-12 re-review): the polish factorizes, so it is
+// polled against CommonOptions::max_factorizations before it runs and charged to
+// `factorizations` after. The fixture refuses every major (z keeps moving), so the polish is
+// entered at each.
+TEST(CallerStationarityGuard, ThePolishRespectsTheFactorizationCeiling) {
+    CrushedComponentModel model(100.0, 0.0, 1e12);
+    const SqpResult ref = solve_crushed(model, 30);
+    ASSERT_EQ(ref.counters.stationarity_polishes, ref.counters.scaled_convergence_refusals);
+    // The premise: one ordinary factorization per major, and every polish charged one more.
+    ASSERT_EQ(ref.counters.major_iters,
+              ref.counters.factorizations - ref.counters.stationarity_polishes);
+    // Zero cap: no polish runs, nothing is charged, the work limit ends the solve.
+    {
+        const SqpResult sol = solve_crushed(model, 30, 0);
+        EXPECT_EQ(SolveStatus::kWorkLimit, sol.status);
+        EXPECT_EQ(0, sol.counters.stationarity_polishes);
+        EXPECT_EQ(0, sol.counters.factorizations);
+    }
+    // At the cap (the first major's ordinary factorization equals it): the polish is not
+    // entered; the refusal stands and the limit ends the solve.
+    {
+        const SqpResult sol = solve_crushed(model, 30, 1);
+        EXPECT_EQ(SolveStatus::kWorkLimit, sol.status);
+        EXPECT_EQ(0, sol.counters.stationarity_polishes);
+        EXPECT_EQ(1, sol.counters.factorizations);
+    }
+    // Under the cap each polish is charged: the solve ends with exactly the cap spent, the
+    // factorizations being the majors' ordinary one each plus one per polish (a polish at
+    // or over the cap is never entered, so the count never passes it).
+    for (Index cap = 2; cap <= 20; ++cap) {
+        const SqpResult sol = solve_crushed(model, 60, cap);
+        EXPECT_EQ(SolveStatus::kWorkLimit, sol.status) << cap;
+        EXPECT_EQ(cap, sol.counters.factorizations) << cap;
+        EXPECT_EQ(sol.counters.major_iters,
+                  sol.counters.factorizations - sol.counters.stationarity_polishes)
+            << cap;
+        EXPECT_GE(sol.counters.stationarity_polishes, 1) << cap;
+    }
+}
+
+// THE HISTORY ROW'S CALLER-UNIT STATIONARITY (`stationarity_caller`) ON A COLUMN-SCALED
+// SOLVE divides each variable's residual by its own obj * d_j (2026-12, false-opt (c)).
+// At the returned point it therefore agrees with the caller-unit re-measurement the
+// result carries; before, it was the engine maximum over obj alone, a column factor still
+// in it.
+TEST(ColumnScalingDriver, TheHistoryRowsCallerStationarityRemovesTheColumnFactors) {
+    PolyFitModel model;
+    SqpOptions opts;
+    opts.column_scaling = SqpColumnScaling::kAuto;
+    opts.column_scaling_threshold = kFixtureGate;
+    const SqpResult sol =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(sol.scaling.columns_active);
+    ASSERT_FALSE(sol.history.empty());
+    const auto &first = sol.history.front();
+    const auto &last = sol.history.back();
+    EXPECT_NEAR(sol.convergence.stationarity, last.stationarity,
+                1e-9 * std::max(1.0, sol.convergence.stationarity));
+    // The start row: the caller-unit residual is the engine one with the factors taken
+    // out, so the two differ by more than the objective factor whenever d is not 1.
+    const double engine_over_obj = first.tested_stationarity / sol.scaling.objective;
+    EXPECT_NE(engine_over_obj, first.stationarity);
+    EXPECT_TRUE(std::isfinite(first.stationarity));
 }
 
 TEST(ColumnScalingRule, AJacobianOfTheWrongWidthIsRefused) {
@@ -404,8 +1518,14 @@ TEST(ColumnScaledModel, EveryEvaluationIsTheCallersReparametrized) {
     EXPECT_EQ(base.eval_f(x), f);
     EXPECT_TRUE(vce.isApprox(ce, 0.0));
 
-    EXPECT_TRUE(m.lower().isApprox(Vec(base.lower().cwiseQuotient(d)), 0.0));
-    EXPECT_TRUE(m.upper().isApprox(Vec(base.upper().cwiseQuotient(d)), 0.0));
+    // The box as the absent-bound rule reads it at the default threshold (M8 B7),
+    // divided by d: an absent side is an infinity and stays one.
+    Vec lower_read = base.lower();
+    Vec upper_read = base.upper();
+    hven::detail::normalize_bounds(lower_read, hven::detail::kDefaultInfiniteBound);
+    hven::detail::normalize_bounds(upper_read, hven::detail::kDefaultInfiniteBound);
+    EXPECT_TRUE(m.lower().cwiseEqual(Vec(lower_read.cwiseQuotient(d))).all());
+    EXPECT_TRUE(m.upper().cwiseEqual(Vec(upper_read.cwiseQuotient(d))).all());
     EXPECT_TRUE(m.start_point().isApprox(xs, 0.0));
     HVEN_SUPPRESS_DEPRECATED_BEGIN
     EXPECT_TRUE(m.eval_grad(xs).isApprox(gs, 0.0));
@@ -471,7 +1591,7 @@ TEST(ColumnScaledModel, BadFactorsAreRefused) {
 TEST(ColumnScalingOption, TheShippedDefaultIsAutoAtTheHalfPrecisionGate) {
     const SqpOptions o;
     EXPECT_EQ(SqpColumnScaling::kAuto, o.column_scaling);
-    EXPECT_FALSE(o.enable_scaling) << "the row layer stays opt-in";
+    EXPECT_FALSE(o.row_scaling) << "the row layer stays opt-in";
     EXPECT_DOUBLE_EQ(std::ldexp(1.0, 26), o.column_scaling_threshold);
     EXPECT_DOUBLE_EQ(1.0 / std::sqrt(std::numeric_limits<double>::epsilon()),
                      o.column_scaling_threshold);
@@ -479,7 +1599,7 @@ TEST(ColumnScalingOption, TheShippedDefaultIsAutoAtTheHalfPrecisionGate) {
 
 TEST(ColumnScalingOption, ValidationRefusesTheSentinelAndABadThreshold) {
     SqpOptions o;
-    o.column_scaling = SqpColumnScaling::kSqpColumnScalingCount;
+    o.column_scaling = static_cast<SqpColumnScaling>(3);
     EXPECT_THROW(SqpSolver{o}, std::invalid_argument);
     for (const double t : {0.5, 0.0, -1.0, std::numeric_limits<double>::quiet_NaN(),
                            std::numeric_limits<double>::infinity()}) {
@@ -519,16 +1639,19 @@ TEST(ColumnScalingOption, TheDumpCarriesBothFields) {
 void expect_caller_certified(const NlpModel &model, const SqpResult &sol) {
     // AN INDEPENDENT MEASUREMENT of the caller's own problem at the returned point
     // and prices: the model-taking evaluate_kkt knows nothing about any factor.
-    const SqpKkt k = evaluate_kkt(model, sol.x, sol.lambda_e, sol.lambda_i, SqpOptions{}.feas_tol);
-    EXPECT_DOUBLE_EQ(k.stationarity, sol.sqp_stationarity);
-    EXPECT_DOUBLE_EQ(k.feasibility, sol.sqp_feasibility);
-    EXPECT_DOUBLE_EQ(k.complementarity, sol.sqp_complementarity);
-    EXPECT_DOUBLE_EQ(k.residual(), sol.kkt_residual);
+    const SqpKkt k =
+        evaluate_kkt(model, sol.x, hven::detail::engine_rows(sol).lambda_e,
+                     hven::detail::engine_rows(sol).lambda_i, SqpOptions{}.common.feasibility_tol);
+    EXPECT_DOUBLE_EQ(k.stationarity, sol.convergence.stationarity);
+    EXPECT_DOUBLE_EQ(k.feasibility, sol.convergence.feasibility);
+    EXPECT_DOUBLE_EQ(k.complementarity, sol.convergence.complementarity);
+    EXPECT_DOUBLE_EQ(k.residual(), sol.convergence.kkt_residual);
     ASSERT_EQ(k.z.size(), sol.z.size());
     for (Index i = 0; i < sol.z.size(); ++i) {
         EXPECT_DOUBLE_EQ(k.z(i), sol.z(i)) << "bound price " << i;
     }
-    EXPECT_LE(k.feasibility, SqpOptions{}.feas_tol) << "feasible in the caller's units";
+    EXPECT_LE(k.feasibility, SqpOptions{}.common.feasibility_tol)
+        << "feasible in the caller's units";
     EXPECT_DOUBLE_EQ(model.eval_f(sol.x), sol.f);
     // THE SHARED FOUR, by their one definition, on the caller's own evaluations.
     Vec g, ce, ci;
@@ -538,12 +1661,12 @@ void expect_caller_certified(const NlpModel &model, const SqpResult &sol) {
     model.eval_ci_in_place(sol.x, ci);
     model.eval_jac_e_in_place(sol.x, je);
     model.eval_jac_i_in_place(sol.x, ji);
-    const DeclaredDiagnostics dd =
-        compute_declared_diagnostics(sol.x, sol.lambda_e, sol.lambda_i, sol.z, g, je, ji, ce, ci,
-                                     model.lower(), model.upper(), {});
+    const hven::detail::DeclaredDiagnostics dd = hven::detail::compute_declared_diagnostics(
+        sol.x, hven::detail::engine_rows(sol).lambda_e, hven::detail::engine_rows(sol).lambda_i,
+        sol.z, g, je, ji, ce, ci, model.lower(), model.upper(), {});
     EXPECT_DOUBLE_EQ(dd.stationarity, sol.stationarity);
-    EXPECT_DOUBLE_EQ(dd.feasibility_e, sol.feasibility_e);
-    EXPECT_DOUBLE_EQ(dd.feasibility_i, sol.feasibility_i);
+    EXPECT_DOUBLE_EQ(dd.feasibility_e, hven::detail::engine_rows(sol).feasibility_e);
+    EXPECT_DOUBLE_EQ(dd.feasibility_i, hven::detail::engine_rows(sol).feasibility_i);
     EXPECT_DOUBLE_EQ(dd.complementarity, sol.complementarity);
 }
 
@@ -553,13 +1676,13 @@ TEST(ColumnScalingDriver, AutoSolvesTheBadlyScaledFitInTheCallersUnits) {
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     SqpSolver driver{opts};
-    const SqpResult sol = driver.solve(model, model.start_point());
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     EXPECT_TRUE(sol.scaling.columns_active);
     EXPECT_TRUE(sol.scaling.active) << "kAuto engages the row/objective layer when it fires";
-    EXPECT_DOUBLE_EQ(65536.0, sol.scaling.col_spread);
-    EXPECT_DOUBLE_EQ(1.0 / 256.0, sol.scaling.col_min);
-    EXPECT_DOUBLE_EQ(256.0, sol.scaling.col_max);
+    EXPECT_DOUBLE_EQ(65536.0, sol.scaling.column_spread);
+    EXPECT_DOUBLE_EQ(1.0 / 256.0, sol.scaling.column_min);
+    EXPECT_DOUBLE_EQ(256.0, sol.scaling.column_max);
     const Vec xs = model.x_star();
     for (Index i = 0; i < 6; ++i) {
         EXPECT_NEAR(xs(i), sol.x(i), 1e-6 * std::max(1e-4, std::abs(xs(i)))) << i;
@@ -567,13 +1690,13 @@ TEST(ColumnScalingDriver, AutoSolvesTheBadlyScaledFitInTheCallersUnits) {
     expect_caller_certified(model, sol);
     // The warm start carries the caller's point and prices, and none of the
     // scaled-space state.
-    ASSERT_TRUE(sol.warm_start.valid);
-    EXPECT_TRUE(sol.warm_start.x.isApprox(sol.x, 0.0));
-    EXPECT_TRUE(sol.warm_start.z.isApprox(sol.z, 0.0));
-    EXPECT_DOUBLE_EQ(-1.0, sol.warm_start.tr_radius);
-    EXPECT_DOUBLE_EQ(-1.0, sol.warm_start.funnel_width);
-    EXPECT_EQ(nullptr, sol.warm_start.hot);
-    EXPECT_FALSE(sol.warm_start.has_prox_center);
+    ASSERT_TRUE(SqpWarmAccess::state(sol.sqp_warm_start).valid);
+    EXPECT_TRUE(SqpWarmAccess::state(sol.sqp_warm_start).x.isApprox(sol.x, 0.0));
+    EXPECT_TRUE(SqpWarmAccess::state(sol.sqp_warm_start).z.isApprox(sol.z, 0.0));
+    EXPECT_DOUBLE_EQ(-1.0, SqpWarmAccess::state(sol.sqp_warm_start).tr_radius);
+    EXPECT_DOUBLE_EQ(-1.0, SqpWarmAccess::state(sol.sqp_warm_start).funnel_width);
+    EXPECT_EQ(nullptr, SqpWarmAccess::state(sol.sqp_warm_start).hot);
+    EXPECT_FALSE(SqpWarmAccess::state(sol.sqp_warm_start).has_prox_center);
 }
 
 TEST(ColumnScalingDriver, AnActiveBoundsPriceIsReMeasuredInTheCallersUnits) {
@@ -586,7 +1709,7 @@ TEST(ColumnScalingDriver, AnActiveBoundsPriceIsReMeasuredInTheCallersUnits) {
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     SqpSolver driver{opts};
-    const SqpResult sol = driver.solve(model, model.start_point());
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     ASSERT_TRUE(sol.scaling.columns_active);
     const double xs[6] = {1.0, 0.0125, -7.5e-5, 1.0, 1.5, 0.5};
@@ -602,7 +1725,7 @@ TEST(ColumnScalingDriver, AlwaysScalesTheColumnsAloneWhenTheRowLayerIsOff) {
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAlways;
     SqpSolver driver{opts};
-    const SqpResult sol = driver.solve(model, model.start_point());
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     EXPECT_TRUE(sol.scaling.columns_active);
     EXPECT_FALSE(sol.scaling.active) << "kAlways leaves the row layer to enable_scaling";
@@ -612,11 +1735,13 @@ TEST(ColumnScalingDriver, AlwaysScalesTheColumnsAloneWhenTheRowLayerIsOff) {
 void expect_same_solve(const SqpResult &a, const SqpResult &b) {
     EXPECT_EQ(a.status, b.status);
     EXPECT_TRUE(a.x.isApprox(b.x, 0.0));
-    EXPECT_TRUE(a.lambda_e.isApprox(b.lambda_e, 0.0));
-    EXPECT_TRUE(a.lambda_i.isApprox(b.lambda_i, 0.0));
+    EXPECT_TRUE(
+        hven::detail::engine_rows(a).lambda_e.isApprox(hven::detail::engine_rows(b).lambda_e, 0.0));
+    EXPECT_TRUE(
+        hven::detail::engine_rows(a).lambda_i.isApprox(hven::detail::engine_rows(b).lambda_i, 0.0));
     EXPECT_TRUE(a.z.isApprox(b.z, 0.0));
     EXPECT_EQ(a.f, b.f);
-    EXPECT_EQ(a.kkt_residual, b.kkt_residual);
+    EXPECT_EQ(a.convergence.kkt_residual, b.convergence.kkt_residual);
     EXPECT_EQ(a.history.size(), b.history.size());
     EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
     EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
@@ -675,12 +1800,12 @@ TEST(ColumnScalingDriver, TheRuleCostsOneJacobianCallAndNothingElse) {
     test_support::Hs14Model base;
     CountingModel off_model(base), on_model(base);
     SqpSolver off{off_options()};
-    const SqpResult a = off.solve(off_model, base.start_point());
+    const SqpResult a = off.solve(hven::detail::problem_ref(off_model), base.start_point());
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     SqpSolver on{opts};
-    const SqpResult b = on.solve(on_model, base.start_point());
+    const SqpResult b = on.solve(hven::detail::problem_ref(on_model), base.start_point());
     ASSERT_FALSE(b.scaling.columns_active);
     EXPECT_EQ(off_model.values, on_model.values);
     EXPECT_EQ(off_model.grads, on_model.grads);
@@ -691,15 +1816,15 @@ TEST(ColumnScalingDriver, TheRuleCostsOneJacobianCallAndNothingElse) {
 TEST(ColumnScalingDriver, BelowTheGateAutoIsTheOffSolve) {
     test_support::Hs14Model model;
     SqpSolver off{off_options()};
-    const SqpResult a = off.solve(model, model.start_point());
+    const SqpResult a = off.solve(hven::detail::problem_ref(model), model.start_point());
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     SqpSolver on{opts};
-    const SqpResult b = on.solve(model, model.start_point());
+    const SqpResult b = on.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, a.status);
-    EXPECT_LT(b.scaling.col_spread, opts.column_scaling_threshold);
-    EXPECT_GE(b.scaling.col_spread, 1.0);
+    EXPECT_LT(b.scaling.column_spread, opts.column_scaling_threshold);
+    EXPECT_GE(b.scaling.column_spread, 1.0);
     expect_same_solve(a, b);
 }
 
@@ -715,7 +1840,7 @@ TEST(ColumnScalingDriver, TheIterationEventCarriesTheCallersPointAndPrices) {
         last_z = ev.z;
         return CallbackAction::kContinue;
     });
-    const SqpResult sol = driver.solve(model, model.start_point());
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     ASSERT_EQ(6, last_x.size());
     // The terminal row's event describes the returned point, in the caller's units:
@@ -729,30 +1854,32 @@ TEST(ColumnScalingDriver, TheIterationEventCarriesTheCallersPointAndPrices) {
 
 // THE WARM START'S SCALED-SPACE STATE IS NOT CARRIED IN. A radius is an l-infinity
 // box in the variables the solve ran in; a caller-space radius read as a scaled one
-// would be wrong by the factors, so the column-scaled solve starts at tr_init.
+// would be wrong by the factors, so the column-scaled solve starts at trust_region_initial.
 TEST(ColumnScalingDriver, ACallerSpaceRadiusIsNotCarriedIntoAScaledSolve) {
     PolyFitModel model;
     SqpSolver plain{off_options()};
-    SqpResult cold = plain.solve(model, model.start_point());
+    SqpResult cold = plain.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
-    SqpWarmStart warm = cold.warm_start;
-    warm.tr_radius = 0.125; // a carried radius distinct from tr_init
+    hven::detail::SqpWarmState warm = SqpWarmAccess::state(cold.sqp_warm_start);
+    warm.tr_radius = 0.125; // a carried radius distinct from trust_region_initial
     warm.x = model.start_point();
     // the control: an unscaled warm solve takes the radius
     SqpOptions off_warm = off_options();
     off_warm.common.start_level = StartLevel::kWarm;
     SqpSolver control{off_warm};
-    const SqpResult c = control.solve(model, model.start_point(), warm, SolveBudget{});
+    const SqpResult c = control.solve(hven::detail::problem_ref(model), model.start_point(),
+                                      SqpWarmAccess::wrap(warm), SolveBudget{});
     ASSERT_FALSE(c.history.empty());
-    ASSERT_DOUBLE_EQ(0.125, c.history.front().tr_radius) << "the premise: kWarm carries it";
+    ASSERT_DOUBLE_EQ(0.125, c.history.front().sqp->trust_radius) << "the premise: kWarm carries it";
     SqpOptions opts = off_warm;
     opts.column_scaling =
         SqpColumnScaling::kAlways; // the row layer off: its own ingest refusal would hide this one
     SqpSolver scaled{opts};
-    const SqpResult s = scaled.solve(model, model.start_point(), warm, SolveBudget{});
+    const SqpResult s = scaled.solve(hven::detail::problem_ref(model), model.start_point(),
+                                     SqpWarmAccess::wrap(warm), SolveBudget{});
     ASSERT_TRUE(s.scaling.columns_active);
     ASSERT_FALSE(s.history.empty());
-    EXPECT_DOUBLE_EQ(opts.tr_init, s.history.front().tr_radius);
+    EXPECT_DOUBLE_EQ(opts.trust_region_initial, s.history.front().sqp->trust_radius);
     EXPECT_EQ(SolveStatus::kOptimal, s.status);
 }
 
@@ -820,20 +1947,21 @@ template <class Model> Equivalence expect_scaled_equivalence(const Model &model,
     model.eval_jac_e_in_place(x0.cwiseMax(model.lower()).cwiseMin(model.upper()), je);
     ColumnScalingRule rule;
     rule.threshold = 1.0;
+    rule.factor_limit = SqpOptions{}.column_scaling_factor_max; // the driver\'s kAlways clamp
     const ColumnScaling cs = compute_column_scaling(model.n(), je, SpMatRM(0, model.n()), rule);
     EXPECT_TRUE(cs.active);
     Equivalence e;
     e.d = cs.active ? cs.cols : Vec::Ones(model.n());
 
     SqpOptions opts = off_options();
-    opts.max_iter = max_iter;
+    opts.common.max_iterations = max_iter;
     SqpSolver plain{opts};
     const ColumnScaledModel scaled_model(model, e.d);
-    e.ref = plain.solve(scaled_model, scaled_model.to_scaled(x0));
+    e.ref = plain.solve(hven::detail::problem_ref(scaled_model), scaled_model.to_scaled(x0));
 
     opts.column_scaling = SqpColumnScaling::kAlways;
     SqpSolver driver{opts};
-    e.sol = driver.solve(model, x0);
+    e.sol = driver.solve(hven::detail::problem_ref(model), x0);
     const SqpResult &ref = e.ref;
     const SqpResult &sol = e.sol;
     EXPECT_TRUE(sol.scaling.columns_active);
@@ -848,17 +1976,20 @@ template <class Model> Equivalence expect_scaled_equivalence(const Model &model,
     EXPECT_EQ(ref.counters.factorizations, sol.counters.factorizations);
     EXPECT_EQ(ref.counters.restoration_h_out, sol.counters.restoration_h_out);
     EXPECT_EQ(ref.counters.evals_full + 1, sol.counters.evals_full) << "the re-measurement";
-    EXPECT_EQ(ref.counters.evals_values + 1, sol.counters.evals_values) << "the rule's probe";
+    EXPECT_EQ(ref.counters.evals_values + 2, sol.counters.evals_values)
+        << "the rule's read and its confirmation read";
     EXPECT_EQ(ref.history.size(), sol.history.size());
     EXPECT_TRUE(sol.x.isApprox(scaled_model.to_caller(ref.x), 0.0));
-    EXPECT_TRUE(sol.lambda_e.isApprox(ref.lambda_e, 0.0));
-    EXPECT_TRUE(sol.lambda_i.isApprox(ref.lambda_i, 0.0));
+    EXPECT_TRUE(hven::detail::engine_rows(sol).lambda_e.isApprox(
+        hven::detail::engine_rows(ref).lambda_e, 0.0));
+    EXPECT_TRUE(hven::detail::engine_rows(sol).lambda_i.isApprox(
+        hven::detail::engine_rows(ref).lambda_i, 0.0));
     EXPECT_EQ(ref.z.size(), sol.z.size());
     if (ref.z.size() == sol.z.size()) {
         EXPECT_TRUE(sol.z.isApprox(Vec(ref.z.cwiseQuotient(e.d)), 0.0))
             << sol.z.transpose() << " vs " << ref.z.transpose() << " / d";
     }
-    EXPECT_EQ(ref.kkt_residual, sol.scaling.scaled_kkt_residual)
+    EXPECT_EQ(ref.convergence.kkt_residual, sol.scaling.scaled_kkt_residual)
         << "the inner residual, under the column layer alone";
     return e;
 }
@@ -914,6 +2045,13 @@ class ScaledBoxBlockedModel : public NlpModel {
     Vec upper_ = (Vec(2) << 1e4, 1.0).finished();
 };
 
+// THE MIRROR, on the floor: 1e-4 x0 = -5 with 0 <= x0 <= 1e4 is out of reach the other
+// way, so restoration ends on x0's LOWER bound and the price sits in z_lower.
+class ScaledFloorBlockedModel final : public ScaledBoxBlockedModel {
+  public:
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, 1e-4 * x(0) + 5.0); }
+};
+
 TEST(ColumnScalingDriver, ACertifiedExitMapsTheFeasibilityPrice) {
     // Restoration ends on x0's cap: the certificate's price there is not grad L's,
     // which a re-measurement would have exported instead.
@@ -921,7 +2059,8 @@ TEST(ColumnScalingDriver, ACertifiedExitMapsTheFeasibilityPrice) {
     const Equivalence e = expect_scaled_equivalence(model, 60);
     ASSERT_EQ(SolveStatus::kInfeasible, e.sol.status);
     ASSERT_TRUE(e.sol.infeasibility_certified);
-    const SqpKkt k = evaluate_kkt(model, e.sol.x, e.sol.lambda_e, e.sol.lambda_i, 1e-6);
+    const SqpKkt k = evaluate_kkt(model, e.sol.x, hven::detail::engine_rows(e.sol).lambda_e,
+                                  hven::detail::engine_rows(e.sol).lambda_i, 1e-6);
     ASSERT_LT(e.sol.z(0), 0.0) << "the premise: the cap carries the certificate's price";
     EXPECT_NE(k.z(0), e.sol.z(0)) << "the premise: grad L's price differs";
 }
@@ -929,15 +2068,16 @@ TEST(ColumnScalingDriver, ACertifiedExitMapsTheFeasibilityPrice) {
 TEST(ColumnScalingDriver, ARestorationExitAtTheCapMapsTheFeasibilityPriceToo) {
     // THE SAME EXPORT ON EVERY STATUS: restoration adopts its own prices on every
     // exit that moved x, so a solve the iteration cap stops inside restoration
-    // (kMaxIter) exports the feasibility problem's price as the certified exit does.
+    // (kIterationLimit) exports the feasibility problem's price as the certified exit does.
     // Swept over the caps that end before, inside and after the phase.
     ScaledInfeasibleModel model;
     bool saw_discriminating_max_iter = false;
     for (int cap = 1; cap <= 8; ++cap) {
         SCOPED_TRACE(cap);
         const Equivalence c = expect_scaled_equivalence(model, cap);
-        const SqpKkt k = evaluate_kkt(model, c.sol.x, c.sol.lambda_e, c.sol.lambda_i, 1e-6);
-        if (c.sol.status == SolveStatus::kMaxIter && c.sol.counters.restoration_iters > 0 &&
+        const SqpKkt k = evaluate_kkt(model, c.sol.x, hven::detail::engine_rows(c.sol).lambda_e,
+                                      hven::detail::engine_rows(c.sol).lambda_i, 1e-6);
+        if (c.sol.status == SolveStatus::kIterationLimit && c.sol.counters.restoration_iters > 0 &&
             k.z.size() == c.sol.z.size() && !k.z.isApprox(c.sol.z, 1e-6)) {
             saw_discriminating_max_iter = true;
         }
@@ -952,7 +2092,7 @@ TEST(ColumnScalingDriver, TheWarmStartCrossesBothWays) {
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     SqpSolver first{opts};
-    const SqpResult cold = first.solve(model, model.start_point());
+    const SqpResult cold = first.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
 
     // INTO A COLUMN-SCALED SOLVE: x / d, z * d on the way in.
@@ -966,12 +2106,12 @@ TEST(ColumnScalingDriver, TheWarmStartCrossesBothWays) {
         }
         return CallbackAction::kContinue;
     });
-    const SqpResult again =
-        second.solve(model, model.start_point(), cold.warm_start, SolveBudget{});
+    const SqpResult again = second.solve(hven::detail::problem_ref(model), model.start_point(),
+                                         cold.sqp_warm_start, SolveBudget{});
     // The first major stands on the warm point: x~ = x / d in, x = d x~ out, the same
     // doubles (power-of-two d).
-    EXPECT_TRUE(first_x.isApprox(cold.warm_start.x, 0.0))
-        << first_x.transpose() << " vs " << cold.warm_start.x.transpose();
+    EXPECT_TRUE(first_x.isApprox(SqpWarmAccess::state(cold.sqp_warm_start).x, 0.0))
+        << first_x.transpose() << " vs " << SqpWarmAccess::state(cold.sqp_warm_start).x.transpose();
     EXPECT_NE(StartLevel::kCold, again.counters.start_level_used);
     ASSERT_EQ(SolveStatus::kOptimal, again.status);
     EXPECT_TRUE(again.scaling.columns_active);
@@ -987,8 +2127,8 @@ TEST(ColumnScalingDriver, TheWarmStartCrossesBothWays) {
     SqpOptions plain = off_options();
     plain.common.start_level = StartLevel::kWarm;
     SqpSolver third{plain};
-    const SqpResult crossed =
-        third.solve(model, model.start_point(), cold.warm_start, SolveBudget{});
+    const SqpResult crossed = third.solve(hven::detail::problem_ref(model), model.start_point(),
+                                          cold.sqp_warm_start, SolveBudget{});
     EXPECT_NE(StartLevel::kCold, crossed.counters.start_level_used);
     ASSERT_EQ(SolveStatus::kOptimal, crossed.status);
     EXPECT_FALSE(crossed.scaling.columns_active);
@@ -1061,9 +2201,9 @@ TEST(ColumnScalingDriver, TheRuleReadsTheWarmPointWhenTheIngestWouldTakeIt) {
     // A valid warm object (dimensions and working set from a real solve), moved to
     // the far point.
     SqpSolver plain{off_options()};
-    const SqpResult seed = plain.solve(model, model.start_point());
-    ASSERT_TRUE(seed.warm_start.valid);
-    SqpWarmStart warm = seed.warm_start;
+    const SqpResult seed = plain.solve(hven::detail::problem_ref(model), model.start_point());
+    ASSERT_TRUE(SqpWarmAccess::state(seed.sqp_warm_start).valid);
+    hven::detail::SqpWarmState warm = SqpWarmAccess::state(seed.sqp_warm_start);
     warm.x = far;
 
     SqpOptions opts;
@@ -1071,26 +2211,29 @@ TEST(ColumnScalingDriver, TheRuleReadsTheWarmPointWhenTheIngestWouldTakeIt) {
     opts.column_scaling_threshold = kFixtureGate;
     opts.common.start_level = StartLevel::kWarm;
     SqpSolver warm_driver{opts};
-    const SqpResult w = warm_driver.solve(model, model.start_point(), warm, SolveBudget{});
+    const SqpResult w = warm_driver.solve(hven::detail::problem_ref(model), model.start_point(),
+                                          SqpWarmAccess::wrap(warm), SolveBudget{});
     EXPECT_NE(StartLevel::kCold, w.counters.start_level_used);
     EXPECT_TRUE(w.scaling.columns_active) << "the rule read warm.x";
-    EXPECT_DOUBLE_EQ(spread_warm, w.scaling.col_spread);
+    EXPECT_DOUBLE_EQ(spread_warm, w.scaling.column_spread);
 
     // AT A kCold CEILING the ingest never takes warm.x, so neither does the rule.
     opts.common.start_level = StartLevel::kCold;
     SqpSolver cold_driver{opts};
-    const SqpResult c = cold_driver.solve(model, model.start_point(), warm, SolveBudget{});
+    const SqpResult c = cold_driver.solve(hven::detail::problem_ref(model), model.start_point(),
+                                          SqpWarmAccess::wrap(warm), SolveBudget{});
     EXPECT_EQ(StartLevel::kCold, c.counters.start_level_used);
     EXPECT_FALSE(c.scaling.columns_active) << "the rule read x0";
-    EXPECT_DOUBLE_EQ(spread_x0, c.scaling.col_spread);
+    EXPECT_DOUBLE_EQ(spread_x0, c.scaling.column_spread);
 
     // AN INVALID warm object: x0 is read.
     opts.common.start_level = StartLevel::kWarm;
     SqpSolver invalid_driver{opts};
     const SqpResult i =
-        invalid_driver.solve(model, model.start_point(), SqpWarmStart{}, SolveBudget{});
+        invalid_driver.solve(hven::detail::problem_ref(model), model.start_point(),
+                             SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), SolveBudget{});
     EXPECT_FALSE(i.scaling.columns_active);
-    EXPECT_DOUBLE_EQ(spread_x0, i.scaling.col_spread);
+    EXPECT_DOUBLE_EQ(spread_x0, i.scaling.column_spread);
 }
 
 TEST(ColumnScalingDriver, TheRuleReadsTheStartAsTheSolveDoes) {
@@ -1104,16 +2247,16 @@ TEST(ColumnScalingDriver, TheRuleReadsTheStartAsTheSolveDoes) {
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
-    opts.max_iter = 5;
+    opts.common.max_iterations = 5;
     SqpSolver projecting{opts};
-    const SqpResult p = projecting.solve(model, x0);
+    const SqpResult p = projecting.solve(hven::detail::problem_ref(model), x0);
     EXPECT_FALSE(p.scaling.columns_active);
-    EXPECT_DOUBLE_EQ(rule_spread_at(model, projected), p.scaling.col_spread);
+    EXPECT_DOUBLE_EQ(rule_spread_at(model, projected), p.scaling.column_spread);
     opts.project_start_point = false;
     SqpSolver verbatim{opts};
-    const SqpResult v = verbatim.solve(model, x0);
+    const SqpResult v = verbatim.solve(hven::detail::problem_ref(model), x0);
     EXPECT_TRUE(v.scaling.columns_active);
-    EXPECT_DOUBLE_EQ(rule_spread_at(model, x0), v.scaling.col_spread);
+    EXPECT_DOUBLE_EQ(rule_spread_at(model, x0), v.scaling.column_spread);
 }
 
 TEST(ColumnScalingDriver, TheArgumentRefusalsAreSolveImplsOwn) {
@@ -1122,10 +2265,11 @@ TEST(ColumnScalingDriver, TheArgumentRefusalsAreSolveImplsOwn) {
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
     SqpSolver driver{opts};
-    EXPECT_THROW(driver.solve(model, Vec::Zero(5)), std::invalid_argument);
+    EXPECT_THROW(driver.solve(hven::detail::problem_ref(model), Vec::Zero(5)),
+                 std::invalid_argument);
     Vec bad = Vec::Zero(6);
     bad(1) = std::numeric_limits<double>::quiet_NaN();
-    EXPECT_THROW(driver.solve(model, bad), std::invalid_argument);
+    EXPECT_THROW(driver.solve(hven::detail::problem_ref(model), bad), std::invalid_argument);
 }
 
 // ===========================================================================
@@ -1138,17 +2282,17 @@ class EndSink final : public TraceSink {
   public:
     std::vector<SqpCounters> ends;
     std::vector<std::pair<bool, double>> columns; // (columns_active, col_spread) per end
-    void on_ipqp_iter(const IpqpTraceIterEvent &) override {}
-    void on_ipqp_reg(const IpqpTraceRegEvent &) override {}
-    void on_ipqp_restart(const IpqpTraceRestartEvent &) override {}
-    void on_ipqp_route(const IpqpTraceRouteEvent &) override {}
-    void on_ipqp_certify(const IpqpTraceCertifyEvent &) override {}
-    void on_ipqp_escape(const IpqpTraceEscapeEvent &) override {}
+    void on_ipqp_iter(const IpqpIterTraceEvent &) override {}
+    void on_ipqp_reg(const IpqpRegTraceEvent &) override {}
+    void on_ipqp_restart(const IpqpRestartTraceEvent &) override {}
+    void on_ipqp_route(const IpqpRouteTraceEvent &) override {}
+    void on_ipqp_certify(const IpqpCertifyTraceEvent &) override {}
+    void on_ipqp_escape(const IpqpEscapeTraceEvent &) override {}
     void on_qp_mode(const QpModeTraceEvent &) override {}
     void on_fallback_verdict(const SqpFallbackVerdictTraceEvent &) override {}
-    void on_sqp_solve_end(const SqpSolveEndTraceEvent &e) override {
-        ends.push_back(e.counters);
-        columns.emplace_back(e.columns_active, e.col_spread);
+    void on_solve_end(const SolveEndTraceEvent &e) override {
+        ends.push_back(*e.sqp->counters);
+        columns.emplace_back(e.sqp->columns_active, e.sqp->col_spread);
     }
 };
 
@@ -1159,7 +2303,7 @@ void expect_three_consumers_agree(const SqpResult &sol, const EndSink &sink, con
     const SqpCounters &l = ledger.sqp_records()[0].counters;
     // The column pair rides the end line (M7 W2 SCW): fired or not, and the spread.
     EXPECT_EQ(sol.scaling.columns_active, sink.columns.back().first);
-    EXPECT_EQ(sol.scaling.col_spread, sink.columns.back().second);
+    EXPECT_EQ(sol.scaling.column_spread, sink.columns.back().second);
     EXPECT_EQ(sol.counters.evals_full, t.evals_full);
     EXPECT_EQ(sol.counters.evals_full, l.evals_full);
     EXPECT_EQ(sol.counters.evals_values, t.evals_values);
@@ -1173,7 +2317,7 @@ void expect_three_consumers_agree(const SqpResult &sol, const EndSink &sink, con
 TEST(ColumnScalingDriver, TheTraceTheResultAndTheLedgerAgreeOnAFiredSolve) {
     PolyFitModel model;
     SqpSolver plain{off_options()};
-    const SqpResult ref = plain.solve(model, model.start_point());
+    const SqpResult ref = plain.solve(hven::detail::problem_ref(model), model.start_point());
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAlways;
     SqpSolver driver{opts};
@@ -1181,9 +2325,9 @@ TEST(ColumnScalingDriver, TheTraceTheResultAndTheLedgerAgreeOnAFiredSolve) {
     Ledger ledger;
     driver.attach_trace(&sink);
     driver.attach_ledger(&ledger, "scl");
-    const SqpResult sol = driver.solve(model, model.start_point());
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_TRUE(sol.scaling.columns_active);
-    EXPECT_GT(sol.scaling.col_spread, 1.0);
+    EXPECT_GT(sol.scaling.column_spread, 1.0);
     expect_three_consumers_agree(sol, sink, ledger);
     EXPECT_GE(sol.counters.evals_values, 1) << "the probe is in it";
     EXPECT_EQ(ref.counters.evals_values, 0) << "the kOff solve has no probe";
@@ -1198,9 +2342,9 @@ TEST(ColumnScalingDriver, TheTraceTheResultAndTheLedgerAgreeOnAFiredSolve) {
     Ledger ledger2;
     quiet.attach_trace(&sink2);
     quiet.attach_ledger(&ledger2, "scl");
-    const SqpResult q = quiet.solve(hs, hs.start_point());
+    const SqpResult q = quiet.solve(hven::detail::problem_ref(hs), hs.start_point());
     ASSERT_FALSE(q.scaling.columns_active);
-    EXPECT_GE(q.scaling.col_spread, 1.0) << "the rule ran and its spread is reported";
+    EXPECT_GE(q.scaling.column_spread, 1.0) << "the rule ran and its spread is reported";
     expect_three_consumers_agree(q, sink2, ledger2);
 }
 
@@ -1208,38 +2352,44 @@ TEST(ColumnScalingDriver, TheTraceTheResultAndTheLedgerAgreeOnAFiredSolve) {
 // is the reference's (the kOff solve of the scaled model) with its first n entries
 // of x multiplied by d and of z divided by d, and nothing else moved.
 template <class Model>
-void expect_mapped_events(const Model &model, int max_iter, bool scaled_bound_price) {
+void expect_mapped_events(const Model &model, int max_iter, bool scaled_bound_price,
+                          bool lower_side_price = false) {
     const Vec x0 = model.start_point();
     SpMatRM je;
     model.eval_jac_e_in_place(x0.cwiseMax(model.lower()).cwiseMin(model.upper()), je);
     ColumnScalingRule rule;
     rule.threshold = 1.0;
+    rule.factor_limit = SqpOptions{}.column_scaling_factor_max; // the driver\'s kAlways clamp
     const ColumnScaling cs = compute_column_scaling(2, je, SpMatRM(0, 2), rule);
     ASSERT_TRUE(cs.active);
     struct Seen {
         Index depth;
-        Vec x, z, lambda_e;
+        Vec x, z, lambda_e, z_lower, z_upper;
     };
     auto record = [](std::vector<Seen> &into) {
         return [&into](const IterationEvent &ev) {
-            into.push_back(Seen{ev.depth.value_or(-1), ev.x, ev.z, ev.lambda_e});
+            into.push_back(Seen{(ev.sqp ? ev.sqp->depth : Index{-1}), ev.x, ev.z, ev.lambda,
+                                ev.z_lower, ev.z_upper});
             return CallbackAction::kContinue;
         };
     };
     SqpOptions opts = off_options();
-    opts.max_iter = max_iter;
+    opts.common.max_iterations = max_iter;
     std::vector<Seen> ref_events, events;
     SqpSolver plain{opts};
-    plain.set_iteration_callback(record(ref_events));
+    plain.set_iteration_callback(record(ref_events), IterationPayload::kAll,
+                                 CallbackScope::kIncludeRestoration);
     const ColumnScaledModel scaled_model(model, cs.cols);
-    (void)plain.solve(scaled_model, scaled_model.to_scaled(x0));
+    (void)plain.solve(hven::detail::problem_ref(scaled_model), scaled_model.to_scaled(x0));
     opts.column_scaling = SqpColumnScaling::kAlways;
     SqpSolver driver{opts};
-    driver.set_iteration_callback(record(events));
-    (void)driver.solve(model, x0);
+    driver.set_iteration_callback(record(events), IterationPayload::kAll,
+                                  CallbackScope::kIncludeRestoration);
+    (void)driver.solve(hven::detail::problem_ref(model), x0);
     ASSERT_EQ(ref_events.size(), events.size());
     Index depth1 = 0;
     bool depth1_bound_price = false;
+    bool depth1_lower_price = false;
     for (std::size_t k = 0; k < events.size(); ++k) {
         SCOPED_TRACE(k);
         const Seen &r = ref_events[k];
@@ -1257,10 +2407,25 @@ void expect_mapped_events(const Model &model, int max_iter, bool scaled_bound_pr
         EXPECT_TRUE(e.z.isApprox(z_expect, 0.0))
             << e.z.transpose() << " vs " << z_expect.transpose();
         EXPECT_TRUE(e.lambda_e.isApprox(r.lambda_e, 0.0));
+        // THE PER-SIDE PRICES (kBoundMultipliers) take the same column map as z, at
+        // every depth: z_lower and z_upper of the scaled solve, divided by d.
+        ASSERT_EQ(r.z_lower.size(), e.z_lower.size());
+        ASSERT_EQ(r.z_upper.size(), e.z_upper.size());
+        ASSERT_EQ(e.z_lower.size(), e.z.size());
+        Vec zl_expect = r.z_lower;
+        Vec zu_expect = r.z_upper;
+        zl_expect.head(2).array() /= cs.cols.array();
+        zu_expect.head(2).array() /= cs.cols.array();
+        EXPECT_TRUE(e.z_lower.isApprox(zl_expect, 0.0))
+            << e.z_lower.transpose() << " vs " << zl_expect.transpose();
+        EXPECT_TRUE(e.z_upper.isApprox(zu_expect, 0.0))
+            << e.z_upper.transpose() << " vs " << zu_expect.transpose();
         if (e.depth == 1) {
             ++depth1;
             for (Index j = 0; j < 2; ++j) {
                 depth1_bound_price = depth1_bound_price || (cs.cols(j) != 1.0 && r.z(j) != 0.0);
+                depth1_lower_price =
+                    depth1_lower_price || (cs.cols(j) != 1.0 && r.z_lower(j) != 0.0);
             }
             EXPECT_GT(e.x.size(), 2) << "the feasibility problem carries slacks beyond x";
         }
@@ -1268,6 +2433,10 @@ void expect_mapped_events(const Model &model, int max_iter, bool scaled_bound_pr
     EXPECT_GE(depth1, 1) << "the premise: restoration rows were seen";
     if (scaled_bound_price) {
         EXPECT_TRUE(depth1_bound_price) << "the premise: a depth-1 bound price on a scaled column";
+    }
+    if (lower_side_price) {
+        EXPECT_TRUE(depth1_lower_price)
+            << "the premise: a depth-1 LOWER-side price on a scaled column (z_lower's map)";
     }
 }
 
@@ -1280,6 +2449,10 @@ TEST(ColumnScalingDriver, RestorationEventsCarryTheCallersUnitsInTheCallersVaria
         SCOPED_TRACE("box-blocked equality"); // restoration ends on x0's scaled cap
         expect_mapped_events(ScaledBoxBlockedModel{}, 60, true);
     }
+    {
+        SCOPED_TRACE("box-blocked equality, floor"); // restoration ends on x0's lower bound
+        expect_mapped_events(ScaledFloorBlockedModel{}, 60, true, true);
+    }
 }
 
 // A HOT FACTORIZATION IS A FACTORIZATION OF A DIFFERENT KKT MATRIX in the scaled
@@ -1290,22 +2463,25 @@ TEST(ColumnScalingDriver, AnUnscaledHotFactorizationDoesNotResolveHotInAScaledSo
     SqpOptions hot_opts = off_options();
     hot_opts.common.start_level = StartLevel::kHot;
     SqpSolver first{hot_opts};
-    const SqpResult cold = first.solve(model, model.start_point());
+    const SqpResult cold = first.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
-    ASSERT_NE(nullptr, cold.warm_start.hot) << "the premise: a hot handle was exported";
+    ASSERT_NE(nullptr, SqpWarmAccess::state(cold.sqp_warm_start).hot)
+        << "the premise: a hot handle was exported";
     // The control: the unscaled solve takes it.
     SqpSolver control{hot_opts};
-    const SqpResult c = control.solve(model, model.start_point(), cold.warm_start, SolveBudget{});
+    const SqpResult c = control.solve(hven::detail::problem_ref(model), model.start_point(),
+                                      cold.sqp_warm_start, SolveBudget{});
     ASSERT_EQ(StartLevel::kHot, c.counters.start_level_used) << "the premise: kHot resolves";
 
     SqpOptions opts = hot_opts;
     opts.column_scaling = SqpColumnScaling::kAlways;
     SqpSolver scaled{opts};
-    const SqpResult s = scaled.solve(model, model.start_point(), cold.warm_start, SolveBudget{});
+    const SqpResult s = scaled.solve(hven::detail::problem_ref(model), model.start_point(),
+                                     cold.sqp_warm_start, SolveBudget{});
     ASSERT_TRUE(s.scaling.columns_active);
     EXPECT_NE(StartLevel::kHot, s.counters.start_level_used);
     EXPECT_NE(StartLevel::kCold, s.counters.start_level_used) << "the values still cross";
-    EXPECT_EQ(nullptr, s.warm_start.hot);
+    EXPECT_EQ(nullptr, SqpWarmAccess::state(s.sqp_warm_start).hot);
     EXPECT_EQ(SolveStatus::kOptimal, s.status);
     expect_caller_certified(model, s);
 }
@@ -1317,20 +2493,21 @@ TEST(ColumnScalingDriver, TheSsnProxBlockIsNotExportedFromAScaledSolve) {
     auto problem = test_support::make_hs(27);
     const NlpModel &model = *problem.model;
     SqpOptions opts = off_options();
-    opts.max_iter = 60;
+    opts.common.max_iterations = 60;
     opts.qp_mode = QpMode::kSsn;
     SqpSolver plain{opts};
-    const SqpResult ref = plain.solve(model, model.start_point());
+    const SqpResult ref = plain.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, ref.status);
-    ASSERT_GT(ref.warm_start.prox_sigma, 0.0) << "the premise: the unscaled solve exports one";
+    ASSERT_GT(SqpWarmAccess::state(ref.sqp_warm_start).prox_sigma, 0.0)
+        << "the premise: the unscaled solve exports one";
     opts.column_scaling = SqpColumnScaling::kAlways;
     SqpSolver scaled{opts};
-    const SqpResult sol = scaled.solve(model, model.start_point());
+    const SqpResult sol = scaled.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     ASSERT_TRUE(sol.scaling.columns_active);
-    EXPECT_EQ(0.0, sol.warm_start.prox_sigma);
-    EXPECT_FALSE(sol.warm_start.has_prox_center);
-    EXPECT_EQ(0, sol.warm_start.prox_center_x.size());
+    EXPECT_EQ(0.0, SqpWarmAccess::state(sol.sqp_warm_start).prox_sigma);
+    EXPECT_FALSE(SqpWarmAccess::state(sol.sqp_warm_start).has_prox_center);
+    EXPECT_EQ(0, SqpWarmAccess::state(sol.sqp_warm_start).prox_center_x.size());
 }
 
 // THE FIT WITH AN INEQUALITY ROW: 100 a1 + 1e4 a2 <= 1/2 (the slope-like row) cuts
@@ -1353,7 +2530,7 @@ class PolyFitIneqModel final : public PolyFitModel {
 TEST(ColumnScalingDriver, AnInequalityRowSolvesInTheCallersUnits) {
     PolyFitIneqModel model;
     SqpSolver plain{off_options()};
-    const SqpResult ref = plain.solve(model, model.start_point());
+    const SqpResult ref = plain.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, ref.status);
     for (const auto mode : {SqpColumnScaling::kAlways, SqpColumnScaling::kAuto}) {
         SCOPED_TRACE(mode == SqpColumnScaling::kAlways ? "kAlways" : "kAuto");
@@ -1361,16 +2538,18 @@ TEST(ColumnScalingDriver, AnInequalityRowSolvesInTheCallersUnits) {
         opts.column_scaling = mode;
         opts.column_scaling_threshold = kFixtureGate;
         SqpSolver driver{opts};
-        const SqpResult sol = driver.solve(model, model.start_point());
+        const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
         ASSERT_EQ(SolveStatus::kOptimal, sol.status);
         ASSERT_TRUE(sol.scaling.columns_active);
-        ASSERT_EQ(1, sol.lambda_i.size());
-        EXPECT_GT(sol.lambda_i(0), 1e-3) << "the row binds";
-        EXPECT_NEAR(ref.lambda_i(0), sol.lambda_i(0), 1e-6 * std::abs(ref.lambda_i(0)));
+        ASSERT_EQ(1, hven::detail::engine_rows(sol).lambda_i.size());
+        EXPECT_GT(hven::detail::engine_rows(sol).lambda_i(0), 1e-3) << "the row binds";
+        EXPECT_NEAR(hven::detail::engine_rows(ref).lambda_i(0),
+                    hven::detail::engine_rows(sol).lambda_i(0),
+                    1e-6 * std::abs(hven::detail::engine_rows(ref).lambda_i(0)));
         for (Index i = 0; i < 6; ++i) {
             EXPECT_NEAR(ref.x(i), sol.x(i), 1e-6 * std::max(1e-4, std::abs(ref.x(i)))) << i;
         }
-        EXPECT_LE(model.eval_ci(sol.x)(0), opts.feas_tol);
+        EXPECT_LE(model.eval_ci(sol.x)(0), opts.common.feasibility_tol);
         expect_caller_certified(model, sol);
     }
 }
@@ -1383,15 +2562,17 @@ TEST(ColumnScalingDriver, ThePayloadRouteCrossesAColumnScaledSolve) {
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAlways;
     SqpSolver first{opts};
-    const SqpResult cold = first.solve(model, model.start_point());
+    const SqpResult cold = first.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
-    const WarmStartData data = first.export_warm_start();
-    ASSERT_EQ(6, data.primal_.size());
-    EXPECT_TRUE(data.primal_.isApprox(cold.x, 0.0)) << "exported in the caller's units";
-    EXPECT_TRUE(data.bound_lmults_.isApprox(cold.z, 0.0));
+    const WarmStart &data = cold.warm_start;
+    ASSERT_EQ(6, WarmStartAccess::primal(data).size());
+    EXPECT_TRUE(WarmStartAccess::primal(data).isApprox(cold.x, 0.0))
+        << "exported in the caller's units";
+    EXPECT_TRUE(WarmStartAccess::bound(data).isApprox(cold.z, 0.0));
 
     SqpSolver second{opts};
-    const SqpResult again = second.solve(model, model.start_point(), data, SolveBudget{});
+    const SqpResult again =
+        second.solve(hven::detail::problem_ref(model), model.start_point(), data, SolveBudget{});
     EXPECT_NE(StartLevel::kCold, again.counters.start_level_used);
     ASSERT_EQ(SolveStatus::kOptimal, again.status);
     EXPECT_TRUE(again.scaling.columns_active);
@@ -1403,7 +2584,8 @@ TEST(ColumnScalingDriver, ThePayloadRouteCrossesAColumnScaledSolve) {
 
     // And into an unscaled solve.
     SqpSolver third{off_options()};
-    const SqpResult crossed = third.solve(model, model.start_point(), data, SolveBudget{});
+    const SqpResult crossed =
+        third.solve(hven::detail::problem_ref(model), model.start_point(), data, SolveBudget{});
     EXPECT_NE(StartLevel::kCold, crossed.counters.start_level_used);
     ASSERT_EQ(SolveStatus::kOptimal, crossed.status);
     EXPECT_LE(crossed.counters.major_iters, 1);
@@ -1413,6 +2595,14 @@ TEST(ColumnScalingDriver, ThePayloadRouteCrossesAColumnScaledSolve) {
 // (e) THE GUARD
 // ===========================================================================
 
+/// Counts the `message` records of one kind (TR-B).
+struct KindCountingSink final : hven::TraceSink {
+    hven::MessageKind kind;
+    int seen = 0;
+    explicit KindCountingSink(hven::MessageKind k) : kind(k) {}
+    void on_message(const hven::MessageTraceEvent &e) override { seen += e.kind == kind ? 1 : 0; }
+};
+
 TEST(ScaledConvergenceGuard, AShrunkRowIsNotConvergedUntilTheCallersResidualIs) {
     // At feas_tol = 1e-3 the scaled test accepts |x^2 - 1| <= 6e-5 and the caller's
     // only |x^2 - 1| <= 1e-11. Newton squares the error, so the first iterate inside
@@ -1420,24 +2610,28 @@ TEST(ScaledConvergenceGuard, AShrunkRowIsNotConvergedUntilTheCallersResidualIs) 
     // the caller's tolerance whatever path the radius makes it take.
     SteepRowModel model;
     SqpOptions opts = off_options(); // the row layer alone
-    opts.enable_scaling = true;
-    opts.feas_tol = 1e-3;
+    opts.row_scaling = true;
+    opts.common.feasibility_tol = 1e-3;
     SqpSolver driver{opts};
-    const SqpResult sol = driver.solve(model, model.start_point());
+    KindCountingSink refusals(hven::MessageKind::kScaledConvergenceRefused);
+    driver.attach_trace(&refusals);
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     ASSERT_TRUE(sol.scaling.active);
+    EXPECT_EQ(refusals.seen, sol.counters.scaled_convergence_refusals) << "TR-B: one line each";
     EXPECT_LT(sol.scaling.row_min, 1e-6) << "the row was shrunk";
     EXPECT_GE(sol.counters.scaled_convergence_refusals, 1)
         << "a scaled-feasible, caller-infeasible iterate was met and refused";
     const double c = model.eval_ce(sol.x)(0);
-    EXPECT_LE(std::abs(c), opts.feas_tol) << "the caller's own residual at the returned point";
-    EXPECT_LE(sol.sqp_feasibility, opts.feas_tol);
+    EXPECT_LE(std::abs(c), opts.common.feasibility_tol)
+        << "the caller's own residual at the returned point";
+    EXPECT_LE(sol.convergence.feasibility, opts.common.feasibility_tol);
 
     // UNSCALED, the guard is never entered.
     SqpOptions plain_opts = off_options();
-    plain_opts.feas_tol = opts.feas_tol;
+    plain_opts.common.feasibility_tol = opts.common.feasibility_tol;
     SqpSolver plain{plain_opts};
-    const SqpResult ref = plain.solve(model, model.start_point());
+    const SqpResult ref = plain.solve(hven::detail::problem_ref(model), model.start_point());
     EXPECT_EQ(0, ref.counters.scaled_convergence_refusals);
 }
 
@@ -1448,14 +2642,15 @@ TEST(ScaledConvergenceGuard, ABoxViolationAColumnFactorHidIsRefused) {
     opts.column_scaling_threshold = kFixtureGate;
     opts.project_start_point = false;
     SqpSolver driver{opts};
-    const SqpResult sol = driver.solve(model, model.start_point());
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_TRUE(sol.scaling.columns_active);
-    EXPECT_GE(sol.scaling.col_max, 4096.0) << "x1's 1e-4 column, scaled up";
+    EXPECT_GE(sol.scaling.column_max, 4096.0) << "x1's 1e-4 column, scaled up";
     EXPECT_GE(sol.counters.scaled_convergence_refusals, 1)
         << "the start passes the scaled test and is infeasible in the caller's units";
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
-    EXPECT_LE(sol.x(1), model.upper()(1) + opts.feas_tol) << "the returned point is in the box";
-    EXPECT_LE(sol.sqp_feasibility, opts.feas_tol);
+    EXPECT_LE(sol.x(1), model.upper()(1) + opts.common.feasibility_tol)
+        << "the returned point is in the box";
+    EXPECT_LE(sol.convergence.feasibility, opts.common.feasibility_tol);
 }
 
 // ===========================================================================
@@ -1466,12 +2661,17 @@ TEST(ScaledConvergenceGuard, ABoxViolationAColumnFactorHidIsRefused) {
 // ===========================================================================
 class HiddenGradientModel : public NlpModel {
   public:
+    // k is x0's row coefficient. The default 1e16 puts x1's entry (1) at 1e-16 of its
+    // row: under the column rule's no-data floor (2^-40) x1 then carries no data and
+    // only x0 is scaled. A fixture that needs BOTH columns read passes a k whose ratio
+    // sits above the floor (1e8).
+    explicit HiddenGradientModel(double k = 1e16) : k_(k) {}
     Index n() const override { return 2; }
     Index me() const override { return 1; }
     Index mi() const override { return 0; }
     double eval_f(const Vec &x) const override { return 3.0 * x(0) + 0.5 * x(1) * x(1); }
     Vec eval_grad(const Vec &x) const override { return (Vec(2) << 3.0, x(1)).finished(); }
-    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, 1e16 * x(0) + x(1) - 1.0); }
+    Vec eval_ce(const Vec &x) const override { return Vec::Constant(1, k_ * x(0) + x(1) - 1.0); }
     Vec eval_ci(const Vec &) const override { return Vec(0); }
     SpMatRM eval_hess(const Vec &, double obj_scale, const Vec &, const Vec &) const override {
         SpMatRM h(2, 2);
@@ -1481,7 +2681,7 @@ class HiddenGradientModel : public NlpModel {
     }
     SpMatRM eval_jac_e(const Vec &) const override {
         SpMatRM j(1, 2);
-        j.insert(0, 0) = 1e16;
+        j.insert(0, 0) = k_;
         j.insert(0, 1) = 1.0;
         j.makeCompressed();
         return j;
@@ -1492,33 +2692,45 @@ class HiddenGradientModel : public NlpModel {
     Vec start_point() const override { return Vec::Zero(2); }
 
   private:
+    double k_;
     Vec lower_ = Vec::Constant(2, -1e20);
     Vec upper_ = Vec::Constant(2, 1e20);
 };
 
-TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefused) {
+// The guard refuses the warm prices; the polish re-estimates them at the same x (S3) and the
+// solve ends kOptimal there, with the prices the certificate was read at.
+TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefusedThenPolished) {
     HiddenGradientModel model;
     SqpSolver plain{off_options()};
-    const SqpResult cold = plain.solve(model, model.start_point());
+    const SqpResult cold = plain.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
-    ASSERT_TRUE(cold.warm_start.valid);
-    ASSERT_EQ(0, cold.warm_start.column_factors.size()) << "kOff records no decision";
-    SqpWarmStart warm = cold.warm_start;
+    ASSERT_TRUE(SqpWarmAccess::state(cold.sqp_warm_start).valid);
+    ASSERT_EQ(0, SqpWarmAccess::state(cold.sqp_warm_start).column_factors.size())
+        << "kOff records no decision";
+    hven::detail::SqpWarmState warm = SqpWarmAccess::state(cold.sqp_warm_start);
     warm.lambda_e(0) += 2e-15; // caller-unit grad L in x0: 1e16 * 2e-15 = 20
 
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAlways;
+    opts.column_scaling_factor_max =
+        1e12; // the premise needs a factor of 2^-26; the default clamp is 2^10 (M8 I17)
     opts.common.start_level = StartLevel::kWarm;
     SqpSolver driver{opts};
-    const SqpResult sol = driver.solve(model, model.start_point(), warm, SolveBudget{});
+    const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point(),
+                                       SqpWarmAccess::wrap(warm), SolveBudget{});
     ASSERT_TRUE(sol.scaling.columns_active);
-    ASSERT_LE(sol.scaling.col_min, std::ldexp(1.0, -26)) << "the premise: x0's column shrunk";
+    ASSERT_LE(sol.scaling.column_min, std::ldexp(1.0, -26)) << "the premise: x0's column shrunk";
     EXPECT_NE(StartLevel::kCold, sol.counters.start_level_used);
-    EXPECT_GE(sol.counters.scaled_convergence_refusals, 1)
+    EXPECT_EQ(1, sol.counters.stationarity_polishes)
         << "the warm point passes the scaled test with a caller-unit gradient of 20";
+    EXPECT_EQ(1, sol.counters.stationarity_polish_adoptions);
+    EXPECT_EQ(0, sol.counters.scaled_convergence_refusals);
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
-    EXPECT_GE(sol.counters.major_iters, 1);
-    EXPECT_LE(sol.sqp_stationarity, 1.0) << "the caller-unit ceiling holds at the answer";
+    EXPECT_EQ(0, sol.counters.major_iters) << "adopted at the warm point itself";
+    // Re-measured in the caller's units at the returned point and prices: x0's component is
+    // 3 + 1e16 lambda, its own terms 6; the polish resolves it, the warm price did not.
+    EXPECT_LE(sol.convergence.stationarity, 1e-6 * 6.0) << sol.convergence.stationarity;
+    EXPECT_NEAR(-3e-16, hven::detail::engine_rows(sol).lambda_e(0), 1e-12 * 3e-16);
 }
 
 // ===========================================================================
@@ -1528,13 +2740,16 @@ TEST(ScaledConvergenceGuard, ACallerUnitGradientAColumnFactorHidIsRefused) {
 TEST(ColumnScalingDefault, BelowTheGateTheDefaultIsTheOffSolvePlusTheProbe) {
     test_support::Hs14Model base;
     CountingModel off_model(base), on_model(base);
-    const SqpResult a = SqpSolver{off_options()}.solve(off_model, base.start_point());
-    const SqpResult b = SqpSolver{SqpOptions{}}.solve(on_model, base.start_point());
+    const SqpResult a =
+        SqpSolver{off_options()}.solve(hven::detail::problem_ref(off_model), base.start_point());
+    const SqpResult b =
+        SqpSolver{SqpOptions{}}.solve(hven::detail::problem_ref(on_model), base.start_point());
     ASSERT_FALSE(b.scaling.columns_active);
     EXPECT_FALSE(b.scaling.active);
     EXPECT_EQ(a.status, b.status);
     EXPECT_TRUE(a.x.isApprox(b.x, 0.0));
-    EXPECT_TRUE(a.lambda_i.isApprox(b.lambda_i, 0.0));
+    EXPECT_TRUE(
+        hven::detail::engine_rows(a).lambda_i.isApprox(hven::detail::engine_rows(b).lambda_i, 0.0));
     EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);
@@ -1543,9 +2758,10 @@ TEST(ColumnScalingDefault, BelowTheGateTheDefaultIsTheOffSolvePlusTheProbe) {
     EXPECT_EQ(off_model.grads, on_model.grads);
     EXPECT_EQ(off_model.hess, on_model.hess);
     EXPECT_EQ(off_model.jacs + 2, on_model.jacs);
-    EXPECT_EQ(a.warm_start.column_factors.size(), 0);
-    ASSERT_EQ(b.warm_start.column_factors.size(), base.n());
-    EXPECT_TRUE((b.warm_start.column_factors.array() == 1.0).all()) << "decided: unscaled";
+    EXPECT_EQ(SqpWarmAccess::state(a.sqp_warm_start).column_factors.size(), 0);
+    ASSERT_EQ(SqpWarmAccess::state(b.sqp_warm_start).column_factors.size(), base.n());
+    EXPECT_TRUE((SqpWarmAccess::state(b.sqp_warm_start).column_factors.array() == 1.0).all())
+        << "decided: unscaled";
 }
 
 // ===========================================================================
@@ -1598,26 +2814,30 @@ TEST(ColumnScalingDriver, TheEngagedRowLayerNeverAmplifiesTheObjective) {
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
-    const SqpResult engaged = SqpSolver{opts}.solve(model, model.start_point());
+    const SqpResult engaged =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_TRUE(engaged.scaling.columns_active);
     ASSERT_TRUE(engaged.scaling.active);
-    EXPECT_DOUBLE_EQ(1.0, engaged.scaling.obj) << "not amplified";
-    opts.enable_scaling = true;
-    const SqpResult asked = SqpSolver{opts}.solve(model, model.start_point());
+    EXPECT_DOUBLE_EQ(1.0, engaged.scaling.objective) << "not amplified";
+    opts.row_scaling = true;
+    const SqpResult asked =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_TRUE(asked.scaling.active);
-    EXPECT_GT(asked.scaling.obj, 1.0) << "the caller's own toggle keeps the two-sided rule";
+    EXPECT_GT(asked.scaling.objective, 1.0) << "the caller's own toggle keeps the two-sided rule";
 }
 
 // The ceiling's divisor carries the objective factor: a hidden caller-unit gradient is
 // measured against obj * d(i), so dropping obj from it would pass this solve.
 TEST(ScaledConvergenceGuard, TheCeilingDividesByTheObjectiveFactorOnTheDefaultPath) {
-    HiddenGradientModel base;
+    // k = 1e8 (re-derived 2026-12 from 1e16): kAuto must read BOTH columns for its gate
+    // to fire, and at 1e16 the no-data floor makes x1's entry no data.
+    HiddenGradientModel base(1e8);
     const WeightedObjective model(base, 1e4);
     SqpSolver plain{off_options()};
-    const SqpResult cold = plain.solve(model, model.start_point());
+    const SqpResult cold = plain.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(SolveStatus::kOptimal, cold.status);
-    SqpWarmStart warm = cold.warm_start;
-    warm.lambda_e(0) += 2e-15; // caller-unit grad L in x0: 1e16 * 2e-15 = 20
+    hven::detail::SqpWarmState warm = SqpWarmAccess::state(cold.sqp_warm_start);
+    warm.lambda_e(0) += 2e-7; // caller-unit grad L in x0: 1e8 * 2e-7 = 20
 
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
@@ -1625,25 +2845,31 @@ TEST(ScaledConvergenceGuard, TheCeilingDividesByTheObjectiveFactorOnTheDefaultPa
     opts.common.start_level = StartLevel::kWarm;
     // The row layer reads its gradient at x0: x1 = 1 puts it at 1e4, above max_gradient.
     const Vec x_start = (Vec(2) << 0.0, 1.0).finished();
-    const SqpResult sol = SqpSolver{opts}.solve(model, x_start, warm, SolveBudget{});
+    const SqpResult sol = SqpSolver{opts}.solve(hven::detail::problem_ref(model), x_start,
+                                                SqpWarmAccess::wrap(warm), SolveBudget{});
     ASSERT_TRUE(sol.scaling.columns_active);
     ASSERT_TRUE(sol.scaling.active);
-    EXPECT_LT(sol.scaling.obj, 1.0) << "the premise: the row layer shrank the objective";
-    EXPECT_GE(sol.counters.scaled_convergence_refusals, 1)
+    EXPECT_LT(sol.scaling.objective, 1.0) << "the premise: the row layer shrank the objective";
+    // The guard engaged (a polish ran): without obj in its divisor it would have passed the
+    // point outright.
+    EXPECT_GE(sol.counters.stationarity_polishes, 1)
         << "scaled stationarity / (obj * d) is 20 in the caller's units";
+    EXPECT_GE(sol.counters.scaled_convergence_refusals + sol.counters.stationarity_polish_adoptions,
+              1);
 }
 
 // ===========================================================================
-// THE DECISION TRAVELS WITH THE WARM START (M7 W2 SCW, SqpWarmStart::column_factors).
+// THE DECISION TRAVELS WITH THE WARM START (M7 W2 SCW, SqpWarmState::column_factors).
 // ===========================================================================
 TEST(ColumnScalingWarmChain, AFiredDecisionIsCarriedWithoutAProbe) {
     PolyFitModel model;
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
-    const SqpResult cold = SqpSolver{opts}.solve(model, model.start_point());
+    const SqpResult cold =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_TRUE(cold.scaling.columns_active);
-    const Vec &d = cold.warm_start.column_factors;
+    const Vec &d = SqpWarmAccess::state(cold.sqp_warm_start).column_factors;
     ASSERT_EQ(model.n(), d.size());
     EXPECT_FALSE((d.array() == 1.0).all());
     for (Index j = 0; j < d.size(); ++j) {
@@ -1651,18 +2877,80 @@ TEST(ColumnScalingWarmChain, AFiredDecisionIsCarriedWithoutAProbe) {
     }
 
     opts.common.start_level = StartLevel::kWarm;
-    const SqpResult carried =
-        SqpSolver{opts}.solve(model, model.start_point(), cold.warm_start, SolveBudget{});
-    SqpWarmStart cleared = cold.warm_start;
+    const SqpResult carried = SqpSolver{opts}.solve(
+        hven::detail::problem_ref(model), model.start_point(), cold.sqp_warm_start, SolveBudget{});
+    hven::detail::SqpWarmState cleared = SqpWarmAccess::state(cold.sqp_warm_start);
     cleared.column_factors = Vec();
     const SqpResult reread =
-        SqpSolver{opts}.solve(model, model.start_point(), cleared, SolveBudget{});
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point(),
+                              SqpWarmAccess::wrap(cleared), SolveBudget{});
     ASSERT_TRUE(carried.scaling.columns_active);
     ASSERT_TRUE(reread.scaling.columns_active);
-    EXPECT_TRUE(carried.warm_start.column_factors.isApprox(d, 0.0)) << "the chain keeps d";
-    EXPECT_EQ(reread.counters.evals_values, carried.counters.evals_values + 1)
-        << "a carried decision costs no probe";
+    EXPECT_TRUE(SqpWarmAccess::state(carried.sqp_warm_start).column_factors.isApprox(d, 0.0))
+        << "the chain keeps d";
+    EXPECT_EQ(reread.counters.evals_values, carried.counters.evals_values + 2)
+        << "a carried decision costs no probe (a re-read fired one costs two: the rule's read "
+           "and its confirmation read)";
     EXPECT_EQ(SolveStatus::kOptimal, carried.status);
+}
+
+// A CARRIED DECISION IS TAKEN ONLY UNDER THE POLICY THAT PRODUCED IT (the record's
+// provenance: mode, effective threshold, effective factor limit). Anything else re-reads
+// the rule, both reads, at the warm point.
+TEST(ColumnScalingWarmChain, ADecisionIsNotCarriedAcrossAChangeOfPolicy) {
+    PolyFitModel model;
+    const Vec x0 = model.start_point();
+    SqpOptions auto_opts;
+    auto_opts.column_scaling = SqpColumnScaling::kAuto;
+    auto_opts.column_scaling_threshold = kFixtureGate;
+    SqpOptions always_opts;
+    always_opts.column_scaling = SqpColumnScaling::kAlways;
+    const SqpResult cold_auto = SqpSolver{auto_opts}.solve(hven::detail::problem_ref(model), x0);
+    const SqpResult cold_always =
+        SqpSolver{always_opts}.solve(hven::detail::problem_ref(model), x0);
+    ASSERT_TRUE(cold_auto.scaling.columns_active);
+    ASSERT_TRUE(cold_always.scaling.columns_active);
+
+    const auto warm_solve = [&](SqpOptions o, const SqpResult &from, bool keep_factors = true) {
+        o.common.start_level = StartLevel::kWarm;
+        hven::detail::SqpWarmState w = SqpWarmAccess::state(from.sqp_warm_start);
+        if (!keep_factors) {
+            w.column_factors = Vec();
+        }
+        return SqpSolver{o}.solve(hven::detail::problem_ref(model), x0, SqpWarmAccess::wrap(w),
+                                  SolveBudget{});
+    };
+    // The control: the same policy carries (no probe), and costs 2 evals_values less than a
+    // re-read.
+    const SqpResult same = warm_solve(auto_opts, cold_auto);
+    const SqpResult reread = warm_solve(auto_opts, cold_auto, false);
+    EXPECT_EQ(reread.counters.evals_values, same.counters.evals_values + 2);
+
+    // kAlways' decision into a kAuto solve: a different policy, so the rule runs.
+    const SqpResult across = warm_solve(auto_opts, cold_always);
+    EXPECT_EQ(reread.counters.evals_values, across.counters.evals_values);
+
+    // A kAuto decision under a threshold the rule would not fire at: re-read, unscaled.
+    SqpOptions high = auto_opts;
+    high.column_scaling_threshold = 1e12;
+    const SqpResult gated = warm_solve(high, cold_auto);
+    EXPECT_FALSE(gated.scaling.columns_active) << "the new gate is not bypassed by the record";
+
+    // A different factor limit is a different policy too (the factors are the same either way
+    // here, so the re-read's cost is the whole difference).
+    SqpOptions wide = auto_opts;
+    wide.scaling_factor_max = 4096.0;
+    const SqpResult limited = warm_solve(wide, cold_auto);
+    EXPECT_EQ(reread.counters.evals_values, limited.counters.evals_values);
+
+    // A record with no provenance (a hand-built one) is not taken either.
+    hven::detail::SqpWarmState bare = SqpWarmAccess::state(cold_auto.sqp_warm_start);
+    bare.column_policy = hven::detail::ColumnDecisionPolicy{};
+    SqpOptions o = auto_opts;
+    o.common.start_level = StartLevel::kWarm;
+    const SqpResult hand = SqpSolver{o}.solve(hven::detail::problem_ref(model), x0,
+                                              SqpWarmAccess::wrap(bare), SolveBudget{});
+    EXPECT_EQ(reread.counters.evals_values, hand.counters.evals_values);
 }
 
 TEST(ColumnScalingWarmChain, AnUnscaledDecisionIsNotReReadAtTheWarmPoint) {
@@ -1672,17 +2960,19 @@ TEST(ColumnScalingWarmChain, AnUnscaledDecisionIsNotReReadAtTheWarmPoint) {
     SqpOptions opts;
     opts.column_scaling = SqpColumnScaling::kAuto;
     opts.column_scaling_threshold = kFixtureGate;
-    const SqpResult cold = SqpSolver{opts}.solve(model, model.start_point());
+    const SqpResult cold =
+        SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_FALSE(cold.scaling.columns_active);
-    ASSERT_EQ(2, cold.warm_start.column_factors.size());
-    SqpWarmStart warm = cold.warm_start;
+    ASSERT_EQ(2, SqpWarmAccess::state(cold.sqp_warm_start).column_factors.size());
+    hven::detail::SqpWarmState warm = SqpWarmAccess::state(cold.sqp_warm_start);
     warm.x = far;
 
     opts.common.start_level = StartLevel::kWarm;
-    const SqpResult w = SqpSolver{opts}.solve(model, model.start_point(), warm, SolveBudget{});
+    const SqpResult w = SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point(),
+                                              SqpWarmAccess::wrap(warm), SolveBudget{});
     EXPECT_NE(StartLevel::kCold, w.counters.start_level_used);
     EXPECT_FALSE(w.scaling.columns_active) << "the chain's decision, not the far point's";
-    EXPECT_DOUBLE_EQ(1.0, w.scaling.col_spread);
+    EXPECT_DOUBLE_EQ(1.0, w.scaling.column_spread);
 
     // A record this problem cannot use is ignored: the rule runs at warm.x, here the
     // cold answer, where it does not fire -- so a bad record taken would show. The
@@ -1692,29 +2982,34 @@ TEST(ColumnScalingWarmChain, AnUnscaledDecisionIsNotReReadAtTheWarmPoint) {
                            Vec((Vec(2) << 0.5, -2.0).finished()),
                            Vec((Vec(2) << 1.0, std::ldexp(1.0, -1074)).finished()),
                            Vec((Vec(2) << std::ldexp(1.0, 1000), 1.0).finished())}) {
-        SqpWarmStart b = cold.warm_start;
+        hven::detail::SqpWarmState b = SqpWarmAccess::state(cold.sqp_warm_start);
         b.column_factors = bad;
-        const SqpResult r = SqpSolver{opts}.solve(model, model.start_point(), b, SolveBudget{});
+        const SqpResult r =
+            SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point(),
+                                  SqpWarmAccess::wrap(b), SolveBudget{});
         EXPECT_FALSE(r.scaling.columns_active) << bad.transpose();
-        EXPECT_DOUBLE_EQ(rule_spread_at(model, cold.warm_start.x), r.scaling.col_spread)
+        EXPECT_DOUBLE_EQ(rule_spread_at(model, SqpWarmAccess::state(cold.sqp_warm_start).x),
+                         r.scaling.column_spread)
             << bad.transpose();
     }
 
     // At a kCold ceiling the ingest takes nothing, the record included: the rule reads x0.
     opts.common.start_level = StartLevel::kCold;
-    SqpWarmStart fired = warm;
+    hven::detail::SqpWarmState fired = warm;
     fired.column_factors = (Vec(2) << 1.0, 1.0 / 128.0).finished();
-    const SqpResult c = SqpSolver{opts}.solve(model, model.start_point(), fired, SolveBudget{});
+    const SqpResult c = SqpSolver{opts}.solve(hven::detail::problem_ref(model), model.start_point(),
+                                              SqpWarmAccess::wrap(fired), SolveBudget{});
     EXPECT_FALSE(c.scaling.columns_active);
-    EXPECT_DOUBLE_EQ(rule_spread_at(model, model.start_point()), c.scaling.col_spread);
+    EXPECT_DOUBLE_EQ(rule_spread_at(model, model.start_point()), c.scaling.column_spread);
 
     // kOff never reads it, and records nothing.
     SqpOptions off = off_options();
     off.common.start_level = StartLevel::kWarm;
-    const SqpResult o = SqpSolver{off}.solve(model, model.start_point(), fired, SolveBudget{});
+    const SqpResult o = SqpSolver{off}.solve(hven::detail::problem_ref(model), model.start_point(),
+                                             SqpWarmAccess::wrap(fired), SolveBudget{});
     EXPECT_FALSE(o.scaling.columns_active);
-    EXPECT_EQ(0, o.warm_start.column_factors.size());
+    EXPECT_EQ(0, SqpWarmAccess::state(o.sqp_warm_start).column_factors.size());
 }
 
 } // namespace
-} // namespace hven::solvers
+} // namespace hven

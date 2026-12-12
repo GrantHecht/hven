@@ -1,0 +1,2 @@
+run_serial: cutest/YORKNET/hven-sqp/sqp-qn
+run_serial: 1 cells -> /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/n2r3-diag/QPC/results.csv

@@ -1,0 +1,6 @@
+INSTRUMENT docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 leg=L4
+STAMP toolchain=bash5.3.9(1)-release;git version 2.56.1 host=fedora utc=2026-12-03T19:54:22Z qpcs-m8=63b840325bfdf25be16e3988e6e919a68e19d53b
+OK docs/notes/data/2026-11-m8-qpcs/legs-r3/l4_identity.sh blob=2db850491968ce46043bbcc07ed5e760ae5175ab evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L4.txt commit=0300e2548dc64d4388c065d3eb14b0b994b138b8
+OK tests/qp/witness_replay/compare_l4.py blob=c4fd93f030cb273486d72cc6ce34145d3bce78c4 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L4.txt commit=0300e2548dc64d4388c065d3eb14b0b994b138b8
+OK docs/notes/data/2026-11-m8-qpcs/legs-r3/preflight_leg.sh blob=69f4bc5e81c816a26855625169c2805b38cf29b2 evidence=docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L1.txt commit=b796af75402d4ac19083b26fd8014f68512a3839
+RESULT preflight_leg L4 rc=0

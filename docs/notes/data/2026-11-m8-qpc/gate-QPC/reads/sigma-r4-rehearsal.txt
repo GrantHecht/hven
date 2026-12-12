@@ -1,0 +1,18 @@
+REHEARSAL control-good-store-QPC: rc=0, table printed (positive control ok)
+REHEARSAL listed-name-not-in-store: rc=2, no table -> FAILS CLOSED (ok)
+    STOP: listed NOT-REACHED name 'NLP-46 cutest/NOSUCHPROB/hven-sqp/default' matches 0 cells of the store (want exactly 1)
+REHEARSAL list-incomplete-(derived NOT-REACHED cell unlisted): rc=2, no table -> FAILS CLOSED (ok)
+    STOP: cell NLP-46|nlp|BIGBANK|sqp-qn is not-ended in every member of both H0 and QPC but is not in the NOT-REACHED list
+REHEARSAL listed-cell-was-reached: rc=2, no table -> FAILS CLOSED (ok)
+    STOP: listed cell NLP-46|nlp|ACOPP118|default is not not-ended in every member of both H0 and QPC
+REHEARSAL empty-list: rc=2, no table -> FAILS CLOSED (ok)
+    STOP: empty NOT-REACHED list /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/sigma-rehearsal/lists/empty.txt
+REHEARSAL malformed-list: rc=2, no table -> FAILS CLOSED (ok)
+    STOP: malformed NOT-REACHED line 'garbage line' (want 'CORPUS set/PROBLEM/hven-sqp/BASE')
+REHEARSAL store-missing-an-arm-(QPC-C1): rc=1, no table -> FAILS CLOSED (ok)
+    STOP: ensemble member QPC-C1 has no rows in /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/sigma-rehearsal/store
+REHEARSAL store-missing-an-arm-member-(QPC@x2): rc=1, no table -> FAILS CLOSED (ok)
+    STOP: ensemble member QPC@x2 has no rows in /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/sigma-rehearsal/store
+REHEARSAL store-missing-a-baseline-member-(H0@x2): rc=1, no table -> FAILS CLOSED (ok)
+    STOP: ensemble member H0@x2 has no rows in /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/sigma-rehearsal/store
+REHEARSAL ALL FAIL-CLOSED CASES PASS

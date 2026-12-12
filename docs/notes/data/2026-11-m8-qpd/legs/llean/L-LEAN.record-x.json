@@ -1,0 +1,35 @@
+{
+ "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+ "counts": {
+  "lean_files": 2,
+  "sorry": 0,
+  "theorems": 15
+ },
+ "format": "hvb-precondition/1",
+ "kind": "lean",
+ "kit": {
+  "tree": "d9b0267372d66188afd34e3b02fda32a05268474",
+  "version": "1.0.0"
+ },
+ "passed": true,
+ "precondition": "L-LEAN",
+ "rc": 0,
+ "round_id": "2026-12-qpd-x",
+ "source": {
+  "format": "hvb-external/1",
+  "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-LEAN.source.json",
+  "sha256": "f06266039d2976a800e520fa1e499e48aba78f487520696f4345f6e0dd839279"
+ },
+ "utc": "2026-12-03T22:42:59Z",
+ "values": {
+  "axioms_equal": true,
+  "build_rc": 0,
+  "hven_sha": "6399124ff35fb456c0e72d5f6e9cc7177d100bab",
+  "instrument": "legs/lean_check.sh",
+  "instrument_blob": "653e027fb7f0c067c8baeda3429f5702fd88ff14",
+  "lean_rc": 0,
+  "tokens": "",
+  "toolchain": "Lake version 5.0.0-src+611c117 (Lean version 4.36.0)",
+  "utc": "2026-12-03T13:02:32Z"
+ }
+}

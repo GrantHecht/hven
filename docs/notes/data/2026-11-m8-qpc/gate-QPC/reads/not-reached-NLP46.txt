@@ -1,0 +1,10 @@
+NLP-46 cutest/BIGBANK/hven-sqp/sqp-qn
+NLP-46 cutest/MSS2/hven-sqp/default
+NLP-46 cutest/MSS3/hven-sqp/default
+NLP-46 cutest/MSS3/hven-sqp/sqp-qn
+NLP-46 cutest/READING8/hven-sqp/default
+NLP-46 cutest/READING8/hven-sqp/sqp-qn
+NLP-46 cutest/TAX213322/hven-sqp/default
+NLP-46 cutest/TAX213322/hven-sqp/sqp-qn
+NLP-46 cutest/TAX53322/hven-sqp/default
+NLP-46 cutest/TAX53322/hven-sqp/sqp-qn

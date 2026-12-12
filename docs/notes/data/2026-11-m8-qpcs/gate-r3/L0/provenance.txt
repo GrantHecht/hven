@@ -1,0 +1,5 @@
+RDA' = 5466e5367680fdc6b39f3a1d4291b0ba7a52ef07
+B' = f02e11035d117c17a76fcf4528cff4e2acaa4e6a
+worktree HEAD = e24ae4cc943684ff332c2bcfca3f81d506ba7906
+worktree src/include/CMake/dep identical to RDA'; tests/ differ only in tests/qp/witness_{mutations,replay}/ (L4/L6 tooling, no ctest name)
+utc 2026-12-02T14:05:17Z

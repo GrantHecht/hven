@@ -1,0 +1,63 @@
+--- src/sqp/sqp_solver.cpp	2026-12-05 04:25:35.459083267 -0500
++++ src/sqp/sqp_solver.cpp	2026-12-05 03:56:55.504824250 -0500
+@@ -25,6 +25,9 @@
+ #include <cmath>
+ #include <cstddef>
+ #include <cstring>
++#include <cstdio>
++#include <cstdlib>
++#include <vector>
+ #include <exception>
+ #include <limits>
+ #include <optional>
+@@ -9013,6 +9016,50 @@
+     // optimality_tol (Oettli-Prager; detail::caller_stationarity_guard). It replaces the
+     // absolute ceiling (<= 1, IPOPT's `dual_inf_tol`), which passed the hs033 false point
+     // (exactly 1) and has no unit-free meaning. Unscaled solves never enter.
++    if (mj.converged && column_units_ != nullptr) {
++        if (const char *dp = std::getenv("HVEN_SCRATCH_DUMP")) {
++            if (FILE *fp = std::fopen(dp, "a")) {
++                const double objf = st.solve_scaling.active ? st.solve_scaling.obj : 1.0;
++                const Vec &dd = *column_units_;
++                const auto v = detail::caller_stationarity_guard(
++                    mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
++                    opts_.common.feasibility_tol, kkt_bound_tol_, objf, dd,
++                    caller_multiplier_inf_norm(st.lambda_e, st.lambda_i, st.solve_scaling), opts_.common.optimality_tol);
++                Vec S = st.ev.grad.cwiseAbs();
++                for (Index i = 0; i < st.ev.Je.outerSize(); ++i)
++                    for (SpMatRM::InnerIterator it(st.ev.Je, i); it; ++it)
++                        S(it.col()) += std::abs(it.value() * st.lambda_e(i));
++                for (Index i = 0; i < st.ev.Ji.outerSize(); ++i)
++                    for (SpMatRM::InnerIterator it(st.ev.Ji, i); it; ++it)
++                        S(it.col()) += std::abs(it.value() * st.lambda_i(i));
++                int nfail = 0;
++                std::vector<std::pair<double, Index>> w;
++                for (Index j = 0; j < st.x.size(); ++j) {
++                    const double act = kkt_bound_tol_.size() == st.x.size() ? kkt_bound_tol_(j) : opts_.common.feasibility_tol;
++                    const bool al = (st.x(j) - seam.lower()(j)) <= act, au = (seam.upper()(j) - st.x(j)) <= act;
++                    const double g = mj.kkt.grad_lag(j);
++                    const double sj = (al && au) ? 0.0 : al ? std::max(0.0, -g) : au ? std::max(0.0, g) : std::abs(g);
++                    const double u = objf * dd(j) * (1.0 + caller_multiplier_inf_norm(st.lambda_e, st.lambda_i, st.solve_scaling));
++                    if (sj > std::max(opts_.common.optimality_tol * u, std::max(opts_.common.optimality_tol, 0x1p-40) * S(j))) ++nfail;
++                    w.push_back({sj / std::max(u, S(j)), j});
++                }
++                std::sort(w.rbegin(), w.rend());
++                std::fprintf(fp, "{\"ev\":\"guard\",\"iter\":%ld,\"acc\":%d,\"measure\":%.6g,\"nfail\":%d,\"obj\":%.6g,\"tested\":%.6g,\"laminf\":%.6g,\"worst\":[", (long)iter, (int)v.accepted, v.measure, nfail, objf, mj.kkt.stationarity, caller_multiplier_inf_norm(st.lambda_e, st.lambda_i, st.solve_scaling));
++                for (std::size_t k = 0; k < w.size() && k < 6; ++k) {
++                    const Index j = w[k].second;
++                    const double u = objf * dd(j);
++                    const double g = mj.kkt.grad_lag(j);
++                    std::fprintf(fp, "%s[%ld,%.4g,%.4g,%.4g,%.4g,%.4g,%.4g]", k ? "," : "", (long)j, w[k].first, std::abs(g) / u, S(j) / u, std::abs(st.ev.grad(j)) / u, st.x(j) * dd(j), dd(j));
++                }
++                std::fprintf(fp, "],\"x\":[");
++                if (v.accepted) {
++                    for (Index j = 0; j < st.x.size(); ++j) std::fprintf(fp, "%s%.17g", j ? "," : "", st.x(j) * dd(j));
++                }
++                std::fprintf(fp, "]}\n");
++                std::fclose(fp);
++            }
++        }
++    }
+     if (mj.converged && column_units_ != nullptr &&
+         !detail::caller_stationarity_guard(
+              mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),

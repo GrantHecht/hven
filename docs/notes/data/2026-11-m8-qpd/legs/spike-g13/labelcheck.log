@@ -1,0 +1,6 @@
+box-lane: lane 0 acquired 2026-12-03T16:29:41-05:00
+== /home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell
+rc=2
+hven_bench_cell: unknown options label default+ens_member=x101+x0_perturb_rel=3.552713678800501e-15+x0_perturb_seed=101 ('ens_member' is not an overridable hven-sqp key)
+== /home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell
+rc=0

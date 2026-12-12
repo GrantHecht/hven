@@ -1,0 +1,18 @@
+PROJECTION hold leg=EAN slice=s0002 start=2026-12-04T14:34:35Z end=2026-12-04T15:43:36Z end_reason=budget (wall-clock informational, never quoted; CLAUDE.md section 7)
+PROJECTION exclusive cells attempted=20 completed=20 walled=11
+PROJECTION problem=ACOPR118 attempts=2 elapsed_s=328.8 mean_s=164.4 walled=0
+PROJECTION problem=BIGBANK attempts=2 elapsed_s=323.2 mean_s=161.6 walled=1
+PROJECTION problem=BRITGAS attempts=2 elapsed_s=201.9 mean_s=101.0 walled=0
+PROJECTION problem=MSS2 attempts=2 elapsed_s=430.9 mean_s=215.4 walled=1
+PROJECTION problem=MSS3 attempts=2 elapsed_s=600.5 mean_s=300.3 walled=2
+PROJECTION problem=READING8 attempts=2 elapsed_s=600.3 mean_s=300.1 walled=2
+PROJECTION problem=SAWPATH attempts=2 elapsed_s=114.0 mean_s=57.0 walled=0
+PROJECTION problem=TAX213322 attempts=2 elapsed_s=600.4 mean_s=300.2 walled=2
+PROJECTION problem=TAX53322 attempts=2 elapsed_s=600.1 mean_s=300.1 walled=2
+PROJECTION problem=YORKNET attempts=2 elapsed_s=337.4 mean_s=168.7 walled=1
+PROJECTION remaining leg=EA planned=8568 final=8568 pending_exclusive=0 pending_corun=0 (at the wall cap: 0.00 exclusive h)
+PROJECTION remaining leg=EAN planned=276 final=176 pending_exclusive=100 pending_corun=0 (at the wall cap: 8.33 exclusive h)
+PROJECTION remaining leg=CERT-QB not started
+PROJECTION remaining leg=CERT not started
+PROJECTION certificate legs are planned at run time from EA and EAN (not counted before they start)
+PROJECTION-END

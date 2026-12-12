@@ -1,0 +1,2 @@
+# rehearsal INSTRUMENTS file (blob-altered); fields: leg path git-blob-sha rehearsal-evidence stage-2-commit
+L7 docs/notes/data/2026-11-m8-qpcs/legs-r3/l7_check.py 0000000000000000000000000000000000000000 docs/notes/data/2026-11-m8-qpcs/legs-r3/rehearsal-L7.txt f06f80c6300fc985671d383cccfda233b0abda8a

@@ -1,0 +1,9 @@
+cells 24; bit-identical 21; status/iteration movers 0; other-column changes 3; missing 0
+optimal/acceptable rows with NaN shared stationarity or complementarity: base 0 of 21, branch 0 of 21
+
+## movers: cell problem | status | iterations | objective | kkt_stationarity (shared, caller units) | side.sqp_stationarity (engine record, caller units) | kkt_complementarity | scaled_convergence_refusals
+
+## other-column changes (status and iterations equal): cell problem keys
+sqp-qn SAWPATH ['kkt_stationarity', 'kkt_complementarity', 'side.backend_symbolic_analyses', 'side.backend_solves_ordinary', 'side.backend_solve_rhs_ordinary', 'side.backend_solve_refine_ordinary', 'side.sqp_stationarity', 'side.sqp_complementarity', 'side.sqp_kkt_residual'] 
+sqp-qn_ens_member_x2_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_2 SAWPATH ['kkt_stationarity', 'kkt_complementarity', 'side.backend_symbolic_analyses', 'side.backend_solves_ordinary', 'side.backend_solve_rhs_ordinary', 'side.backend_solve_refine_ordinary', 'side.sqp_stationarity', 'side.sqp_complementarity', 'side.sqp_kkt_residual'] 
+sqp-qn_ens_member_x3_x0_perturb_rel_3.552713678800501e-15_x0_perturb_seed_3 SAWPATH ['kkt_stationarity', 'kkt_complementarity', 'side.backend_symbolic_analyses', 'side.backend_solves_ordinary', 'side.backend_solve_rhs_ordinary', 'side.backend_solve_refine_ordinary', 'side.sqp_stationarity', 'side.sqp_complementarity', 'side.sqp_kkt_residual'] 

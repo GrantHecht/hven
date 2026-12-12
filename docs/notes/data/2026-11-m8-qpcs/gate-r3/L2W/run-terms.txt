@@ -1,0 +1,2 @@
+default	cutest-nlp-35 v2	cutest	MSS2,MSS3,READING8,TAX213322,TAX53322
+sqp-qn	cutest-nlp-35 v2	cutest	BIGBANK,MSS3,READING8,TAX213322,TAX53322

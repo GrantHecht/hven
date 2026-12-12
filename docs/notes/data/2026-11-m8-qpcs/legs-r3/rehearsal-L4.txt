@@ -1,0 +1,28 @@
+# rehearsal evidence, leg L4 -- DECLARATION-QPCS-legs-r3 r3-8 as read under DECLARATION-QPCS-legs-r4 (base f02e11035)
+# instrument commit: 81f7d74d926d0619ecdb9e23fdc98563c2d56a8c
+# instrument: docs/notes/data/2026-11-m8-qpcs/legs-r3/l4_identity.sh blob 2db850491968ce46043bbcc07ed5e760ae5175ab
+# provenance: toolchain=Python 3.13.12,git version 2.56.1,bash-5.3.9; clang=clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+# provenance: host=fedora cpu=AMD Ryzen 7 5800X3D 8-Core Processor kernel=7.2.12-200.fc44.x86_64
+# provenance: utc=2026-11-30T17:21:21Z qpcs-m8 HEAD=a87eaa4e3f9efa3f0898212bcd53a7729a6a0283
+# rows are health checks only (no leg rows); observed rc and token sit beside the matrix's expected value
+
+# instrument commit of the L4 tooling: 963bd1976f05f148a306ce76681cd71aebc288e6
+# instrument: tests/qp/witness_replay/compare_l4.py blob c4fd93f030cb273486d72cc6ce34145d3bce78c4
+# instrument: tests/qp/witness_replay/witness_eval_aligned.py blob 10f0b3b76f4bced38fc9fcce6335d5cded2600cf
+# instrument: tests/qp/witness_replay/witness_replay.cpp blob 2d48cfd1fed9f98389cc58d399185153095e1c11
+
+L4 rehearsal: l4_identity.sh blob 2db850491968ce46043bbcc07ed5e760ae5175ab; compare_l4.py blob c4fd93f030cb273486d72cc6ce34145d3bce78c4
+| case | instrument | input | input blob | scratch SHA | expected | observed | match |
+|---|---|---|---|---|---|---|---|
+| 31a | l4_identity.sh | l4-mutants/31a-byte.patch on 7121e69a4 | 989c0bf4b485 | d9c57d9e5c7e | rc 1 CHANGED | rc 1 CHANGED | PASS |
+| 31b | l4_identity.sh | l4-mutants/31b.argv | 7b6b962d3f76 | - | rc 2 UNRESOLVED | rc 2 UNRESOLVED | PASS |
+| 31-control | l4_identity.sh | 7121e69a4 against itself | - | - | rc 0 IDENTICAL | rc 0 IDENTICAL | PASS |
+| 32 | compare_l4.py | replay-p7.tsv with row 501's exit_data_half_refusal flipped | 3e865a31c8ff | - | rc 1 DISAGREE STOP | rc 1 DISAGREE STOP | PASS |
+| 32-count | compare_l4.py | replay with 1115 rows | - | - | rc 2 COUNT | rc 2 COUNT | PASS |
+| 32-field | compare_l4.py | replay without the exit column | - | - | rc 2 FIELD | rc 2 FIELD | PASS |
+| 32-control | compare_l4.py | the unmodified pair (reported, not a matrix cell) | - | - | rc 0 PASS | rc 0 PASS; exit data-half (exit_data_half_refusal, asserted, no band): 1116 of 1116 agree, 0 DISAGREE | PASS |
+| 35 (altered blob) | l4_identity.sh | INSTRUMENTS.txt line | - | - | rc 2 R-SELF | rc 2 R-SELF | PASS |
+| 35 (altered blob) | compare_l4.py | INSTRUMENTS.txt line | - | - | rc 2 R-SELF | rc 2 R-SELF | PASS |
+| 35 (correct blob) | l4_identity.sh | INSTRUMENTS.txt line | - | - | R-SELF PASS | rc 0 IDENTICAL | PASS |
+| 35 (correct blob) | compare_l4.py | INSTRUMENTS.txt line | - | - | R-SELF PASS | rc 0 PASS | PASS |
+L4 rehearsal: ALL PASS

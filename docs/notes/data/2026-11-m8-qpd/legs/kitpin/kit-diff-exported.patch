@@ -1,0 +1,202 @@
+diff --git a/hvb/config/check.py b/hvb/config/check.py
+index 1cf04d0..0c3bd0f 100644
+--- a/hvb/config/check.py
++++ b/hvb/config/check.py
+@@ -194,6 +194,25 @@ def check(lr: LoadedRound, *, kit: KitIdentity, binaries: Mapping[str, BuildReco
+             plans[leg.id] = plan_leg(lr, leg.id, bindings=costing, wall_source=wallrule.SHAPE_ONLY)
+         except HvbError as exc:
+             f.add(exc.token, exc.rc, f"leg {leg.id}: {exc.message}", STEP)
++    # every planned leg through `hvb run`'s row-free preflight (kit-p6): `hvb mode` and `hvb rehearse` never reach it.  A
++    # certificate leg is planned from its source rows at run time; here from every cell of its arms its source legs plan.
++    from hvb.run import leg as run_leg
++    from hvb.run.plan import plan_cert_leg_row_free
++    preflights = [(lid, plan, False) for lid, plan in plans.items()]
++    for leg in rnd.leg:
++        if leg.kind == "certificates" and all(src in plans for src in leg.of_legs):
++            try:
++                preflights.append((leg.id, plan_cert_leg_row_free(lr, leg.id, plans), True))
++            except HvbError as exc:
++                f.add(exc.token, exc.rc, f"leg {leg.id}: {exc.message}", STEP)
++    for lid, plan, cert in preflights:
++        try:
++            run_leg.preflight_row_free(plan, cert=cert)
++        except HvbError as exc:
++            f.add(exc.token, exc.rc, f"leg {lid}: run preflight: {exc.message}", STEP)
++        except Exception as exc:                   # noqa: BLE001  (a kit bug in `hvb run`'s setup: named here, fail closed)
++            f.add("RUN-PREFLIGHT", 4, f"leg {lid}: `hvb run`'s row-free preflight raised {type(exc).__name__}({exc}): every "
++                                      "slice of this leg would end KIT-BUG before its first cell", STEP)
+     if rnd.exclude is not None:
+         planned_pairs = {c.pair_key.rsplit("/", 1)[0] for p in plans.values() for c in p.cells}
+         for cell in rnd.exclude.cells:
+diff --git a/hvb/config/model.py b/hvb/config/model.py
+index 212d54d..4814d8d 100644
+--- a/hvb/config/model.py
++++ b/hvb/config/model.py
+@@ -304,7 +304,7 @@ class CorpusSet(Strict):
+     id: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]{0,15}$")]
+     problem_set: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{0,31}$")]
+     set_version: Annotated[str, StringConstraints(min_length=1)]
+-    budget_facts: int | None = None                    # omitted = no ceiling (null)
++    budget_facts: Annotated[int, Field(ge=0)] | None = None   # omitted = no ceiling (null); a ceiling is a count, never < 0
+     problems: non_empty_unique(str)                    # explicit, in roster order
+     set_version_overrides: dict[str, str] = {}         # problem -> set_version, for the odd member (hs071)
+     set_pin_alias: dict[str, str] = {}                 # override set_version -> the set pin it runs under ("h1-bootstrap" -> "hs-27")
+diff --git a/hvb/guard/mode.py b/hvb/guard/mode.py
+index e73704f..bb24fdc 100644
+--- a/hvb/guard/mode.py
++++ b/hvb/guard/mode.py
+@@ -62,6 +62,19 @@ def kid_of(arm: str, lane: str, label: str, budget_facts: int | None) -> str:
+     return sha256_hex(f"{arm}|{lane}|{label}|{budget_facts}".encode("utf-8"))
+ 
+ 
++def mode_key_order(key: tuple[str, str, str, int | None]) -> tuple:
++    """The one sort key for a mode key `(arm, lane, label, budget_facts)`, used by `hvb mode` (the table's entry order, hence
++    MODE.json's sha256) and by `hvb run`'s preflight.  Total over int | None: None (no ceiling) before every int, ints
++    ascending, so two distinct keys never tie and the order never depends on set iteration (PYTHONHASHSEED)."""
++    arm, lane, label, facts = key
++    return (arm, lane, label, facts is not None, 0 if facts is None else facts)
++
++
++def ordered_mode_keys(cells) -> list[tuple[str, str, str, int | None]]:
++    """The distinct mode keys of `cells`, in `mode_key_order`."""
++    return sorted({(c.arm, c.lane, c.label, c.budget_facts) for c in cells}, key=mode_key_order)
++
++
+ def expected(table: ModeTable, arm: str, lane: str, label: str, budget_facts: int | None) -> ModeEntry:
+     for e in table.entries:
+         if (e.arm, e.lane, e.label, e.budget_facts) == (arm, lane, label, budget_facts):
+@@ -132,8 +145,7 @@ def build_mode_table_with_texts(round: "Round", plans: "Sequence[LegPlan]", buil
+     """build_mode_table, plus the dump texts keyed by their `text_path` (the caller writes them with `write_mode_table`)."""
+     arms = {a.name: a for a in round.arm}
+     base_name = round.baseline.arm
+-    keys = sorted({(c.arm, c.lane, c.label, c.budget_facts) for p in plans for c in p.cells},
+-                  key=lambda k: (k[0], k[1], k[2], -1 if k[3] is None else k[3]))
++    keys = ordered_mode_keys([c for p in plans for c in p.cells])
+     entries, texts = [], {}
+     for arm, lane, label, facts in keys:
+         cfg = arms[arm]
+diff --git a/hvb/run/leg.py b/hvb/run/leg.py
+index 73d5bee..9a0d69a 100644
+--- a/hvb/run/leg.py
++++ b/hvb/run/leg.py
+@@ -44,6 +44,45 @@ def utc_str(dt: datetime) -> str:
+     return dt.astimezone(timezone.utc).strftime(UTC_FMT)
+ 
+ 
++def expect_mode_keys(mode, cells) -> None:
++    """Preflight step: every (arm, lane, label, budget_facts) the leg plans has its mode-table entry (MODE-KEY otherwise),
++    visited in `hvb mode`'s order (`guard.mode.ordered_mode_keys`)."""
++    from hvb.guard import mode as guard_mode
++    for key in guard_mode.ordered_mode_keys(cells):
++        guard_mode.expected(mode, *key)
++
++
++def queue_order(plan: LegPlan, *, cert: bool, schedule: bool, history: Callable) -> tuple[list[str], dict[str, float]]:
++    """The order a slice takes the plan's cells in, and their wall estimates: plan order, or with `schedule` (never for a
++    certificate leg) the scheduler's over `history()`, where a cell is known iff the history holds its terms."""
++    if not schedule or cert:
++        return [c.uid for c in plan.cells], {}
++    from hvb.run import schedule as sched
++    from hvb.throughput.cost import cell_terms
++    hist = history()
++    by_uid = plan.by_uid()
++    est = sched.estimates(plan.cells, hist)
++    return sched.order(plan.cells, est, known=lambda u: cell_terms(by_uid[u]) in hist.obs), est
++
++
++def preflight_row_free(plan: LegPlan, *, cert: bool = False) -> None:
++    """The row-free part of a fresh leg's run setup, for `hvb check` (no store, binaries, decoded tree, lane or rows), through
++    the helpers the real slice calls: the plan.jsonl bytes `_create_leg` writes, `expect_mode_keys` against a table holding
++    exactly the plan's own keys (what `hvb mode` dumps for it), and `queue_order` with the scheduler on, over an empty history
++    (a first run: no cell known) and over one holding every cell (a rerun: every cell known).  Raises whatever those raise:
++    a raise here is a slice of this leg ending before its first cell."""
++    from types import SimpleNamespace
++    from hvb.guard import mode as guard_mode
++    from hvb.throughput.cost import History, cell_terms
++    plan.jsonl()
++    table = SimpleNamespace(entries=tuple(SimpleNamespace(arm=a, lane=ln, label=lb, budget_facts=bf)
++                                          for a, ln, lb, bf in guard_mode.ordered_mode_keys(plan.cells)))
++    expect_mode_keys(table, plan.cells)
++    queue_order(plan, cert=cert, schedule=True, history=History)
++    queue_order(plan, cert=cert, schedule=True,
++                history=lambda: History({cell_terms(c): [(float(c.budget_wall_s), False, True)] for c in plan.cells}))
++
++
+ def _canonical_line(obj) -> bytes:
+     return (json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
+ 
+@@ -437,8 +476,7 @@ class _Slice:
+         stale = guard_mode.stale_reasons(self.ctx.mode, lr.config_sha256, lr.raw_sha256, arm_cfgs)
+         if stale:
+             raise Refusal("MODE-STALE", "the mode table is stale: " + "; ".join(stale))
+-        for key in sorted({(c.arm, c.lane, c.label, c.budget_facts) for c in cells}):
+-            guard_mode.expected(self.ctx.mode, *key)
++        expect_mode_keys(self.ctx.mode, cells)
+         if lr.freeze is not None and self.governed:
+             if not parse_utc(utc_str(self.utc_now())) > parse_utc(lr.freeze.commit_utc):
+                 raise Refusal("FREEZE-STALE", f"now is not later than the freeze commit {lr.freeze.commit_utc}")
+@@ -618,15 +656,12 @@ class _Slice:
+ 
+         rs, rnd = self.run_state, self.lr.round
+         by_uid = self.plan.by_uid()
+-        order = [c.uid for c in self.plan.cells]
+-        est: dict[str, float] = {}
+-        if self.schedule and not self.cert:                # Phase 4 scheduler defaults (hvb/run/schedule.py): order only
+-            from hvb.run import schedule as sched
++
++        def history():                                     # Phase 4 scheduler defaults (hvb/run/schedule.py): order only
+             from hvb.store.cache import RowCache
+-            from hvb.throughput.cost import History, cell_terms
+-            hist = History.from_cache(RowCache().entries())
+-            est = sched.estimates(self.plan.cells, hist)
+-            order = sched.order(self.plan.cells, est, known=lambda u: cell_terms(by_uid[u]) in hist.obs)
++            from hvb.throughput.cost import History
++            return History.from_cache(RowCache().entries())
++        order, est = queue_order(self.plan, cert=self.cert, schedule=self.schedule, history=history)
+         started = [0]
+         state = dict(replay.state)
+         nrec = {u: len(r) for u, r in replay.records.items()}
+diff --git a/hvb/run/plan.py b/hvb/run/plan.py
+index 5bf7fb0..2647b21 100644
+--- a/hvb/run/plan.py
++++ b/hvb/run/plan.py
+@@ -342,6 +342,37 @@ def plan_cert_leg(lr: "LoadedRound", leg_id: str, sources: "Mapping[str, Loaded]
+                 if getattr(row, "counters", None) is None:       # a WalledRow has no accessor: never a candidate
+                     continue
+                 if cert_candidate(row):
+-                    tier = "corun" if row.planned.tier == "corun-nr" else row.planned.tier   # corun-nr differs only on walls
+-                    cells.append(row.planned.model_copy(update={"leg_id": leg_id, "tier": tier}))
++                    cells.append(cert_task_cell(row.planned, leg_id))
++    return finish_plan(leg_id, "certificates", cells, holdout, empty_ok=True)
++
++
++def cert_task_cell(planned: PlannedCell, leg_id: str) -> PlannedCell:
++    """The certificate task of certificate leg `leg_id` for a source leg's planned cell."""
++    tier = "corun" if planned.tier == "corun-nr" else planned.tier   # corun-nr differs only on walls
++    return planned.model_copy(update={"leg_id": leg_id, "tier": tier})
++
++
++def plan_cert_leg_row_free(lr: "LoadedRound", leg_id: str, source_plans: "Mapping[str, LegPlan]") -> LegPlan:
++    """For `hvb check` (no source rows): every task the certificate leg could plan, i.e. its source legs' planned cells of
++    its arms as `cert_task_cell`s; `plan_cert_leg` plans the subset whose rows are infeasible and certified."""
++    from hvb.guard import holdout
++
++    leg = find_leg(lr, leg_id)
++    if leg.kind != "certificates":
++        raise Refusal("CONFIG-LEG", f"leg {leg_id} is not a certificate leg")
++    arms = set(leg.arms)
++    cells: list[PlannedCell] = []
++    first: dict[str, PlannedCell] = {}
++    for src_id in sorted(leg.of_legs):
++        for c in source_plans[src_id].cells:
++            if c.arm not in arms:
++                continue
++            task = cert_task_cell(c, leg_id)
++            # Two source legs may plan the same cell, and a real run certifies at most one row per uid: the row-free superset
++            # holds one task per uid when the copies are identical.  Copies that differ are a real conflict: both are kept
++            # and `finish_plan`'s duplicate-uid refusal fires.
++            if first.get(task.uid) == task:
++                continue
++            first.setdefault(task.uid, task)
++            cells.append(task)
+     return finish_plan(leg_id, "certificates", cells, holdout, empty_ok=True)

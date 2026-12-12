@@ -1,0 +1,20 @@
+# rehearsal evidence, leg L6 -- DECLARATION-QPCS-legs-r3 r3-8 as read under DECLARATION-QPCS-legs-r4 (base f02e11035)
+# instrument commit: e1f386dec2db71ca61fe6803e78a0cabb76852aa
+# instrument: tests/qp/witness_mutations/run_mutations.py blob 4a4fe8de6168836293ffffb7a62e23318e7c9549
+# provenance: toolchain=Python 3.13.12,git version 2.56.1,bash-5.3.9; clang=clang version 22.1.8 (Fedora 22.1.8-4.fc44)
+# provenance: host=fedora cpu=AMD Ryzen 7 5800X3D 8-Core Processor kernel=7.2.12-200.fc44.x86_64
+# provenance: utc=2026-11-30T17:20:51Z qpcs-m8 HEAD=a87eaa4e3f9efa3f0898212bcd53a7729a6a0283
+# rows are health checks only (no leg rows); observed rc and token sit beside the matrix's expected value
+
+# build dir: /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-rel (CMAKE_BUILD_TYPE=Release, source /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8 at a87eaa4e3f9efa3f0898212bcd53a7729a6a0283)
+
+L6 rehearsal: run_mutations.py blob 4a4fe8de6168836293ffffb7a62e23318e7c9549; extra mutants blob 581edf4d3f4c; build /home/ghecht/Projects/hven/.claude/worktrees/qpcs-m8/.scratch/b-rel
+| case | input | expected | observed | match |
+|---|---|---|---|---|
+| 33a | R33A (anchor matches nothing) | rc 2 INVALID R33A | rc 2 INVALID R33A | PASS |
+| 33b | R33B (parity table names F1_ProbeW_NoPassTier, which does not kill it) | rc 1 PARITY | rc 1 PARITY | PASS |
+| 33-control | R33C (true killer only, parity) | rc 0 PASS | rc 0 PASS | PASS |
+| 33-survivor | R33D (non-parity, killer does not fail) | rc 1 SURVIVED | rc 1 SURVIVED | PASS |
+| 35 (altered blob) | INSTRUMENTS.txt line (--anchors-only) | rc 2 R-SELF | rc 2 R-SELF | PASS |
+| 35 (correct blob) | INSTRUMENTS.txt line (--anchors-only) | rc 0 ANCHORS | rc 0 ANCHORS | PASS |
+L6 rehearsal: ALL PASS

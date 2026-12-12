@@ -1,0 +1,4 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T22:27:19Z argv=precondition record /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/round.toml READY --from /home/ghecht/hvb-data/rows/2026-12-qpd-l0/READY.source.json
+PRECONDITION READY kind=external rc=0 passed=1 counts=a1_legs_checked=4,legs_complete=4,rehearsals_checked=7 file=/home/ghecht/hvb-data/stores/2026-12-qpd-l0/preconditions/READY.json written
+RESULT precondition rc=0

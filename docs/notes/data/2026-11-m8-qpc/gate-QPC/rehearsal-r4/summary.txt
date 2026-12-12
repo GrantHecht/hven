@@ -1,0 +1,13 @@
+(a) rc=3 elapsed=6898s
+(a) stop text: STOP 2026-11-29T08:45:01-05:00 CERT-NOT-READ harness-crash rc=1, subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/B/QPC/lane/lanes/hven/hven_bench_cell', '--lane', 'hven-sqp', '--problem',
+(a) harness: subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun
+(b) rc=0
+(b) false_certificates(QPC@t1) = [('cutest', 'BURKEHAN', 'hven-sqp')] -> V2_no_false_certificates = False arm pass = False
+(c) rc=3
+(c) stop text: STOP 2026-11-29T10:34:20-05:00 CERT-NOT-READ harness-crash rc=1, FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/store-c/points/TRAIN-238__QPC@t1__cutest_BURKEHAN_hven-sqp_d
+(c) harness: FileNotFoundError: [Errno 2] No such file or directory: '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/store
+(d) dummies hold: 1100594  at 2026-11-29T12:17:19-05:00
+(d) rc=0 elapsed=1181s
+(d) CERT lines: 7
+(d) harness tail: CERT QPC@t1 cutest/LOOTSMA/hven-sqp/sqp-qn+ens_member=t1+trust_region_initial=1.0000000000000002 -> STATIONARY (v0 4)
+REHEARSAL DONE 2026-11-29T12:37:00-05:00

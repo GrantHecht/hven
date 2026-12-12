@@ -1,0 +1,122 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+#pragma once
+
+/**
+ * @file terminal_certificate.h
+ * @brief THE TERMINAL CERTIFICATE (docs/notes/2026-12-qp-terminal-certificate.md, sections 4.1,
+ *        4.2 and 4.4, as ruled): one pure function of the point and multipliers a would-be
+ *        kOptimal exit is about to export.
+ *
+ * Read at every would-be kOptimal exit of QpEngine::run() and of QpEngine::refine_on_face(), and
+ * ENFORCED (stage B): no kOptimal is returned on a failed certificate. In run() a failure takes
+ * the bounded repairs of QpEngine::enforce_terminal_certificate (an unregularized face re-solve,
+ * the returns to the walk, one inertia re-read for second order) and otherwise ends kInexact (the
+ * walk's own answer, multipliers kept: certificate_reason_is_inexact) or kNumericalError (a
+ * structural row, a bound, the cap); refine_on_face returns the same outcome (qp-cert-contract).
+ * The verdict and readings are recorded (QpSolution::certificate, the QpCounters terminal_cert_*
+ * fields, the QP dump's `tcr` token).
+ *
+ * WHAT IT READS, on the EFFECTIVE QP (trust region folded into the box), in the QP's own units:
+ *
+ *  0. THE BOUND RE-PRICE. On every ACTIVE column -- pinned (bound_state != kFree), or sitting
+ *     exactly on a finite bound of the effective box -- z_i is recomputed AT x:
+ *     z_i = (Hx + g + Ae'lambda_e + Ai'lambda_i)_i; z on any other column reads 0. The walk prices
+ *     z at its pass's EQP answer, which the stationary disjunct does not export; this removes
+ *     that mismatch. A column on its bound that the working set leaves free may carry a KKT
+ *     bound multiplier of the right sign (D reads it); reading its residual as stationarity
+ *     instead would refuse a KKT point. Such a column is priced only when its residual exceeds
+ *     tau_D x the data scale (else z = 0 and S reads it); a certified one is exported at its
+ *     bound (certified_bound_export, ruling 5). The re-priced z is returned
+ *     through @p z_repriced when asked for; the input is never modified.
+ *  P. Every equality row (two-sided), inequality row (one-sided) and bound, with NO
+ *     regularization allowance: a row's violation beyond its rounding floor
+ *     (nnz_j + 1) u (|a_j||x| + |b_j|) over max(1, |b_j|, ||a_j||_1 ||x||inf); a bound's over
+ *     max(1, |bound|, ||x||inf). Pass iff <= tau_P = kCertificateRowFactor * feasibility_tol.
+ *     A failing row past the walk's structural margin (kInfeasibilityMarginFactor x
+ *     row_tolerance, the footprint allowance included) names kRowStructural; else a failing bound
+ *     names kBound; else kRowGray.
+ *  H. When @p row_accuracy_cap is finite: the l1 residual of the leading @p row_accuracy_eq_rows
+ *     equality rows plus the positive parts of EVERY inequality row (working or not) must be at
+ *     most max(cap, floor), the floor row_accuracy_reading's rounding level.
+ *  D. lambda_i >= 0 on every row; z of the right sign for the side x sits on (the nearer finite
+ *     bound; a fixed column unsigned): worst wrong-signed magnitude over the DATA scale
+ *     max(1, ||g||inf, ||Hx||inf). Pass iff <= tau_D = kCertificateStationarityFactor * opt_tol.
+ *  S. Stationarity on EVERY column, normwise, beyond each component's rounding floor c_i u m_i
+ *     (c_i the term count, m_i the sum of the term magnitudes), over the same DATA scale (the
+ *     multiplier terms are left out of the scale, so a huge multiplier cannot widen the test).
+ *     Pass iff <= tau_S = tau_D.
+ *  C. sum_j max(lambda_j, 0) max(0, b_j - a_j x) + sum_i |z_i| dist_i (dist_i: x_i's distance to
+ *     the bound on its side) over max(1, |f(x)|). Pass iff <= tau_C =
+ *     kCertificateComplementarityFactor * feasibility_tol.
+ *  2. For a nonconvex H (not hessian_is_nonneg_diagonal, not hessian_known_convex): the deciding
+ *     inertia verdict must be trusted (@p inertia_trusted); otherwise kSecondOrderUnverified.
+ *     The claim is a KKT point whose reduced Hessian is positive semidefinite on the working
+ *     face; weakly active working members are counted, never refused.
+ *
+ * The first condition that fails, in the order P, H, D, S, C, 2, names the reason; every failing
+ * condition is recorded too (TerminalCertificate::failed). Beside D, the reading also carries
+ * `dual_sign`, the wrong-signed multipliers in the NLP's absolute stationarity units (the SQP's
+ * acceptance rule reads it against its own optimality_tol; it is not a condition here). Cost: two
+ * products with H and with each A and their absolute-value twins; no solve.
+ */
+
+#include <vector>
+
+#include <hven/core/types.h>
+#include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/qp/terminal_certificate_types.h>
+#include <hven/detail/qp/working_set.h>
+#include <hven/qp/qp_types.h>
+
+namespace hven::detail {
+
+/// tau_P = kCertificateRowFactor * feasibility_tol (the classifier's structural margin factor).
+inline constexpr double kCertificateRowFactor = 10.0;
+/// tau_S = tau_D = kCertificateStationarityFactor * optimality_tol.
+inline constexpr double kCertificateStationarityFactor = 10.0;
+/// tau_C = kCertificateComplementarityFactor * feasibility_tol (the polish's complementarity
+/// factor).
+inline constexpr double kCertificateComplementarityFactor = 100.0;
+
+/// @brief The terminal certificate reading of an about-to-be-exported point (see the file
+///        banner). Pure: reads its arguments only.
+/// @param qp       the EFFECTIVE QP (trust region folded into the box).
+/// @param ws       the working set; read only for which columns are pinned and which inequality
+///                 rows are working (the weakly-active count).
+/// @param z        bound multipliers as priced, BEFORE the trust-region clearing.
+/// @param opts     the effective options: feasibility_tol, optimality_tol, dual_regularization
+///                 (the structural margin), hessian_known_convex.
+/// @param z_repriced  if non-null, receives the re-priced z.
+TerminalCertificate terminal_certificate(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                         const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                         const QpOptions &opts, double row_accuracy_cap,
+                                         Index row_accuracy_eq_rows, bool inertia_trusted,
+                                         Vec *z_repriced = nullptr);
+
+/// @brief RULING 5's EXPORT (stage B), on a CERTIFIED point whose z is the re-priced z the
+///        certificate read: a column @p bound_state leaves kFree that carries a non-zero z sits
+///        exactly on a bound with a non-negligible multiplier (step 0); it is reported at that
+///        bound (kFixed when both bounds equal x, kAtLower with z > 0, kAtUpper with z < 0), and
+///        any other kFree column's z is zeroed, so no kFree column carries a multiplier.
+/// @return the number of columns reported at a bound.
+Index certified_bound_export(const QpProblem &qp, const Vec &x, Vec &z,
+                             std::vector<BoundState> &bound_state);
+
+/// @brief qp-cert-contract: true iff a certificate that failed on @p r leaves a usable answer of
+///        the subproblem -- QpStatus::kInexact, multipliers kept: a gray row, a wrong sign,
+///        stationarity, complementarity, an unverified second order. A structural row, a bound
+///        and the row-accuracy cap are not (kNumericalError): their point is not an answer of the
+///        subproblem the caller posed.
+constexpr bool certificate_reason_is_inexact(QpCertificateRefusal r) noexcept {
+    return r == QpCertificateRefusal::kRowGray || r == QpCertificateRefusal::kSign ||
+           r == QpCertificateRefusal::kStationarity ||
+           r == QpCertificateRefusal::kComplementarity ||
+           r == QpCertificateRefusal::kSecondOrderUnverified;
+}
+
+/// @brief Folds one reading into the terminal_cert_* counters.
+void count_terminal_certificate(QpCounters &counters, const TerminalCertificate &cert) noexcept;
+
+} // namespace hven::detail

@@ -1,0 +1,34 @@
+# G1 reading -- calibration re-run at QPC's head (PREFREEZE-GATES.md @ c33617bd1, G1)
+Produced 2026-11-26. D binary pin sha 4e837163baadf2d15a45dbc30a79bc17d0a347a9 (docs-only over fd8fb73f7), i19 lane
+build-i19-D; R lane build-i19-R. Runs: r6 (104 rows, all diag lines), r6R (52 rows H0/P, R lane, no diag env), r6S (52 rows
+X1/X2, D lane, seed only). Readers: tools/band.py r6, tools/calib_extra.py r6 (committed versions, unchanged since c33617bd1).
+Marking: PATH-DEPENDENT.
+
+## Reproduction control (G1.2): LITERAL RULE FAILS -> calibration reading VOID by the frozen text
+tools/g1_control.py (committed with this reading; compares every key=value line except hven_pin_sha as strings):
+  rows compared 104; exactly equal 8; differing 96.
+Every difference, in every one of the 96 rows, is confined to three counter keys and to no other key:
+  side.backend_solves_detector (96 rows), side.backend_solve_rhs_detector (96), side.backend_solve_refine_detector (52).
+All other fields -- status, outcome, iterations, factorizations, eval_*, every residual/objective field, all other
+side.* counters -- are string-identical on all 104 rows. The three keys are the independent-working-set detector's backend
+solve counters (include/hven/core/solver_counters.h); the diagnostic lines run extra detector solves (D with diag on has
+MORE of them than R without; r6 > r6R and r6 > r6S in every differing row). So the diag lines observe via the detector
+surface and inflate those three accounting counters without altering the solve path. This is reported as found; the
+frozen rule is literal ("exact, else VOID"), so the reading is VOID as written, and whether to rule the three
+instrumentation-cost counters out of the comparison (a r2-style clarification) is the settler's. No frozen constant was changed.
+
+## Informational reading (non-binding because of the VOID above)
+band.py (full output .scratch/qpd/band.txt, not committed; headline lines):
+  files 26; decision ratio tests 137409; R lines 192161; X 67290; W(drops) 72851
+  RULE PICK kappa_H = 0.000316  (provisional 3.16e-4: pick == provisional; stands)
+  RULE PICK eta = 1.78e-06       (at kappa_H = 3.16e-4 == standing kappa_H; provisional 1.78e-6: stands)
+  RULE PICK delta_m = 0.000316 * opt_tol (provisional 3.16e-4*otol: stands)
+  edge masses: kappa_H runner-up 396 (grid min, at the pick); eta mass 981 (grid min at 1.78e-6; neighbours 1034/1130);
+  delta_m mass 4 (grid min at 3.16e-4).
+  R1b: PRIMARY near-tie count 1801 = 2.472% of drops (>= 0.5%) -> R1b IN.
+calib_extra.py: RULE PICK eta_d = 1.78e-06 (mass at provisional 0); RULE PICK tau_d = 1e-20 (mass at provisional 1967).
+  (eta_d and tau_d are derived values, no stand rule, G1.6.)
+Statuses of the 104 r6 rows: optimal 76, max_iter 10, numerical_error 13, stalled 4, acceptable 1. No timeout/dnf rows.
+
+## Does G1 move delta_m and eta?  NO (under the informational reading; and G1 is VOID as written, in which case G2 takes
+the provisional values anyway). Either way delta_m = 3.16e-4*otol, eta = 1.78e-6 for G3/G4. kappa_H stands at 3.16e-4.

@@ -1,0 +1,10 @@
+diff --git a/src/qp/walk/benign_added.cpp b/src/qp/walk/benign_added.cpp
+new file mode 100644
+index 000000000..1a23d5a72
+--- /dev/null
++++ b/src/qp/walk/benign_added.cpp
+@@ -0,0 +1,4 @@
++// A benign added file: no status assignment, counter write or checked token.
++namespace hven::detail {
++int benign_added_for_guard_rehearsal() { return 1; }
++} // namespace hven::detail

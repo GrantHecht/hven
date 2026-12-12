@@ -1,0 +1,248 @@
+# legs/rehearsal/rself/RSELF-run2.txt -- SECOND run of the leg-scoped R-SELF rehearsal (SUPERSEDED by RSELF.txt; kept as the record).
+# base 6fdb9de08 (qpdcore.py ad415c63, holdout_check.py 0d023786, runcells_qpd.sh 2ccf3a1d, wall_rerun.sh 2424b87c, preflight_leg.sh 324d4faa); driver run_rself.sh 245c6f556436cc91426565d32033e35d1cfa9f2b.
+# Provenance: host fedora, AMD Ryzen 7 5800X3D 8-Core Processor, interpreter $HVB_DATA/venvs/kit-p5 (freeze 794c07d8...), kit export kit-p5-qpd-f5a8437; box-lane lane hold (no cells run); TMPDIR=$HVB_DATA/tmp/REHEARSAL-RSELF.
+# Outcome: 42 cases, 42 PASS, 0 FAIL, 38 preconditions -- but the driver's run-1 fix put a comment before '; pfpre "$P1" pfdup', so the pfdup worktree's two
+#   re-scope preconditions did not run (the case output's 'R-SELF ... ok for leg G1-B' line shows the re-scope applied, but the declared check is missing) -> driver fixed, run 3.
+box-lane: lane 0 acquired 2026-12-03T15:48:47-05:00
+REHEARSAL R-SELF (leg-scoped) base 6fdb9de08 utc 2026-12-03T20:48:47Z host fedora box_lane=0 TMPDIR=/home/ghecht/hvb-data/tmp/REHEARSAL-RSELF
+INSTRUMENT legs/qpdcore.py blob ad415c635a2ce121f016667416c39e51d72ee0fc
+INSTRUMENT legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+INSTRUMENT legs/runcells_qpd.sh blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798
+INSTRUMENT legs/wall_rerun.sh blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360
+INSTRUMENT legs/preflight_leg.sh blob 324d4faafd75f0827b6e1b1da51d6f81969c2803
+  PRECONDITION ok base-qpdcore.py-newline
+  PRECONDITION ok base-qpdcore.py-g1bline-other-blob
+  PRECONDITION ok base-qpdcore.py-no-G6-line
+  PRECONDITION ok base-holdout_check.py-newline
+  PRECONDITION ok base-holdout_check.py-g1bline-other-blob
+  PRECONDITION ok base-holdout_check.py-no-G6-line
+  PRECONDITION ok base-runcells_qpd.sh-newline
+  PRECONDITION ok base-runcells_qpd.sh-g1bline-other-blob
+  PRECONDITION ok base-runcells_qpd.sh-no-G6-line
+  PRECONDITION ok base-wall_rerun.sh-newline
+  PRECONDITION ok base-wall_rerun.sh-g1bline-other-blob
+  PRECONDITION ok base-wall_rerun.sh-no-G6-line
+  PRECONDITION ok base-preflight_leg.sh-newline
+  PRECONDITION ok base-preflight_leg.sh-g1bline-other-blob
+  PRECONDITION ok base-preflight_leg.sh-no-G6-line
+----- case pos-qpdcore (legs/qpdcore.py, leg REHEARSAL-RSELF)
+    R-SELF legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-RSELF; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-RSELF
+    RESULT qpdcore rc=0
+CASE pos-qpdcore PASS rc=0
+----- case pos-holdout (legs/holdout_check.py, leg REHEARSAL-RSELF)
+    R-SELF legs/holdout_check.py 0d0237868c4454a190e33f773e61e8fe0a56fe8a ok for leg REHEARSAL-RSELF; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-RSELF
+    TRAIN 3 name(s): cutest/BRITGAS cutest/BT7 hs/hs003
+    RESULT holdout_check rc=0 names=3
+CASE pos-holdout PASS rc=0
+----- case pos-runcells (legs/runcells_qpd.sh, leg REHEARSAL-RSELF)
+    R-SELF legs/runcells_qpd.sh 2ccf3a1d2f91a5b9db8615a480ae37e82085c798 ok for leg REHEARSAL-RSELF; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-RSELF
+    ARGS unknown leg REHEARSAL-RSELF (this blob serves G1-B, PREFLIGHT, P18, REHEARSAL)
+    RESULT runcells_qpd rc=2 ARGS
+CASE pos-runcells PASS rc=2
+----- case pos-wallrerun (legs/wall_rerun.sh, leg REHEARSAL-RSELF)
+    R-SELF legs/wall_rerun.sh 2424b87ce62ea3beb03c5aa7662c85fd8530d360 ok for leg REHEARSAL-RSELF; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-RSELF
+    ARGS need --leg --corun SUBRUN(with RUN.prov) --diffs FILE --rerun-root --box-lane-log
+    RESULT wall_rerun rc=2 ARGS
+CASE pos-wallrerun PASS rc=2
+----- case pos-preflight (legs/preflight_leg.sh, leg REHEARSAL-RSELF)
+    R-SELF legs/preflight_leg.sh 324d4faafd75f0827b6e1b1da51d6f81969c2803 ok for leg REHEARSAL-RSELF; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg REHEARSAL-RSELF
+    TABLE leg REHEARSAL-RSELF has no check table at this blob (its instruments are not committed for it); not cleared
+    RESULT preflight rc=1 TABLE
+CASE pos-preflight PASS rc=1
+----- case wrongleg-qpdcore (legs/qpdcore.py, leg G1-B)
+    R-SELF legs/qpdcore.py blob ad415c635a2ce121f016667416c39e51d72ee0fc != a85ebd94d8611ea3db6378c24513f35551c4fd5b, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    RESULT qpdcore rc=2 R-SELF
+CASE wrongleg-qpdcore PASS rc=2
+----- case noline-qpdcore (legs/qpdcore.py, leg G6)
+    R-SELF no INSTRUMENTS.txt line for legs/qpdcore.py covers leg G6 (lines: a85ebd94d861 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; ad415c635a2c legs={REHEARSAL-RSELF})
+    RESULT qpdcore rc=2 R-SELF
+CASE noline-qpdcore PASS rc=2
+----- case noleg-qpdcore (legs/qpdcore.py, leg -)
+    R-SELF no valid leg given for the leg-scoped R-SELF of legs/qpdcore.py ('')
+    RESULT qpdcore rc=2 R-SELF
+CASE noleg-qpdcore PASS rc=2
+----- case wrongleg-holdout_check (legs/holdout_check.py, leg G1-B)
+    R-SELF legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a != b2e935598f031b4347557fa5307cdeaf0cd0fa41, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE wrongleg-holdout_check PASS rc=2
+----- case noline-holdout_check (legs/holdout_check.py, leg G6)
+    R-SELF no INSTRUMENTS.txt line for legs/holdout_check.py covers leg G6 (lines: b2e935598f03 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; 0d0237868c44 legs={REHEARSAL-RSELF})
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE noline-holdout_check PASS rc=2
+----- case noleg-holdout_check (legs/holdout_check.py, leg -)
+    R-SELF no valid leg given for the leg-scoped R-SELF of legs/holdout_check.py (None)
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE noleg-holdout_check PASS rc=2
+----- case wrongleg-runcells_qpd (legs/runcells_qpd.sh, leg G1-B)
+    R-SELF legs/runcells_qpd.sh blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798 != dee8685fcdb545d2bf36a68421a355a494883df9, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL}) (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE wrongleg-runcells_qpd PASS rc=2
+----- case noline-runcells_qpd (legs/runcells_qpd.sh, leg G6)
+    R-SELF no INSTRUMENTS.txt line for legs/runcells_qpd.sh covers leg G6 (lines: dee8685fcdb5 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; 2ccf3a1d2f91 legs={REHEARSAL-RSELF}) (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE noline-runcells_qpd PASS rc=2
+----- case noleg-runcells_qpd (legs/runcells_qpd.sh, leg -)
+    R-SELF no valid leg given for the leg-scoped R-SELF of legs/runcells_qpd.sh ('') (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE noleg-runcells_qpd PASS rc=2
+----- case wrongleg-wall_rerun (legs/wall_rerun.sh, leg G1-B)
+    R-SELF legs/wall_rerun.sh blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360 != 004a8ed42202c43de012fe66b58d9a5d4dc00098, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL}) (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE wrongleg-wall_rerun PASS rc=2
+----- case noline-wall_rerun (legs/wall_rerun.sh, leg G6)
+    R-SELF no INSTRUMENTS.txt line for legs/wall_rerun.sh covers leg G6 (lines: 004a8ed42202 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; 2424b87ce62e legs={REHEARSAL-RSELF}) (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE noline-wall_rerun PASS rc=2
+----- case noleg-wall_rerun (legs/wall_rerun.sh, leg -)
+    R-SELF no valid leg given for the leg-scoped R-SELF of legs/wall_rerun.sh ('') (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE noleg-wall_rerun PASS rc=2
+----- case wrongleg-preflight_leg (legs/preflight_leg.sh, leg G1-B)
+    R-SELF legs/preflight_leg.sh blob 324d4faafd75f0827b6e1b1da51d6f81969c2803 != 51892682b4c0d75069895ba158d3f40418ef687d, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL}) (qpdcore rself rc 2)
+    RESULT preflight rc=2 R-SELF
+CASE wrongleg-preflight_leg PASS rc=2
+----- case noline-preflight_leg (legs/preflight_leg.sh, leg G6)
+    R-SELF no INSTRUMENTS.txt line for legs/preflight_leg.sh covers leg G6 (lines: 51892682b4c0 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; 324d4faafd75 legs={REHEARSAL-RSELF}) (qpdcore rself rc 2)
+    RESULT preflight rc=2 R-SELF
+CASE noline-preflight_leg PASS rc=2
+----- case pf-unknown (legs/preflight_leg.sh, leg QPD-X)
+    LEG unknown leg 'QPD-X' (D-7)
+    RESULT preflight rc=2 LEG
+CASE pf-unknown PASS rc=2
+  committed d136ffe2a in wt-dup
+  PRECONDITION ok dup-qpdcore.py
+  PRECONDITION ok dup-holdout_check.py
+  PRECONDITION ok dup-runcells_qpd.sh
+  PRECONDITION ok dup-wall_rerun.sh
+  PRECONDITION ok dup-preflight_leg.sh
+----- case dup-qpdcore (legs/qpdcore.py, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/qpdcore.py cover leg REHEARSAL-RSELF (blobs ad415c635a2c, ad415c635a2c): ambiguous
+    RESULT qpdcore rc=2 R-SELF
+CASE dup-qpdcore PASS rc=2
+----- case dup-holdout_check (legs/holdout_check.py, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/holdout_check.py cover leg REHEARSAL-RSELF (blobs 0d0237868c44, 0d0237868c44): ambiguous
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE dup-holdout_check PASS rc=2
+----- case dup-runcells_qpd (legs/runcells_qpd.sh, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/runcells_qpd.sh cover leg REHEARSAL-RSELF (blobs 2ccf3a1d2f91, 2ccf3a1d2f91): ambiguous (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE dup-runcells_qpd PASS rc=2
+----- case dup-wall_rerun (legs/wall_rerun.sh, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/wall_rerun.sh cover leg REHEARSAL-RSELF (blobs 2424b87ce62e, 2424b87ce62e): ambiguous (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE dup-wall_rerun PASS rc=2
+----- case dup-preflight_leg (legs/preflight_leg.sh, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/preflight_leg.sh cover leg REHEARSAL-RSELF (blobs 324d4faafd75, 324d4faafd75): ambiguous (qpdcore rself rc 2)
+    RESULT preflight rc=2 R-SELF
+CASE dup-preflight_leg PASS rc=2
+  committed b24c7af1f in wt-twoblob
+  PRECONDITION ok twoblob-qpdcore.py
+  PRECONDITION ok twoblob-holdout_check.py
+  PRECONDITION ok twoblob-runcells_qpd.sh
+  PRECONDITION ok twoblob-wall_rerun.sh
+  PRECONDITION ok twoblob-preflight_leg.sh
+----- case twoblob-qpdcore (legs/qpdcore.py, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/qpdcore.py cover leg REHEARSAL-RSELF (blobs a85ebd94d861, ad415c635a2c): ambiguous
+    RESULT qpdcore rc=2 R-SELF
+CASE twoblob-qpdcore PASS rc=2
+----- case twoblob-holdout_check (legs/holdout_check.py, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/holdout_check.py cover leg REHEARSAL-RSELF (blobs b2e935598f03, 0d0237868c44): ambiguous
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE twoblob-holdout_check PASS rc=2
+----- case twoblob-runcells_qpd (legs/runcells_qpd.sh, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/runcells_qpd.sh cover leg REHEARSAL-RSELF (blobs dee8685fcdb5, 2ccf3a1d2f91): ambiguous (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE twoblob-runcells_qpd PASS rc=2
+----- case twoblob-wall_rerun (legs/wall_rerun.sh, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/wall_rerun.sh cover leg REHEARSAL-RSELF (blobs 004a8ed42202, 2424b87ce62e): ambiguous (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE twoblob-wall_rerun PASS rc=2
+----- case twoblob-preflight_leg (legs/preflight_leg.sh, leg REHEARSAL-RSELF)
+    R-SELF 2 INSTRUMENTS.txt lines for legs/preflight_leg.sh cover leg REHEARSAL-RSELF (blobs 51892682b4c0, 324d4faafd75): ambiguous (qpdcore rself rc 2)
+    RESULT preflight rc=2 R-SELF
+CASE twoblob-preflight_leg PASS rc=2
+  committed 64c9ac368 in wt-unscoped
+  PRECONDITION ok unscoped-qpdcore.py
+  PRECONDITION ok unscoped-holdout_check.py
+  PRECONDITION ok unscoped-runcells_qpd.sh
+  PRECONDITION ok unscoped-wall_rerun.sh
+  PRECONDITION ok unscoped-preflight_leg.sh
+----- case unscoped-qpdcore (legs/qpdcore.py, leg REHEARSAL-RSELF)
+    R-SELF an INSTRUMENTS.txt line for legs/qpdcore.py (blob ad415c635a2ce121f016667416c39e51d72ee0fc) carries 0 legs={...} tokens (need exactly 1: an unscoped line is refused)
+    RESULT qpdcore rc=2 R-SELF
+CASE unscoped-qpdcore PASS rc=2
+----- case unscoped-holdout_check (legs/holdout_check.py, leg REHEARSAL-RSELF)
+    R-SELF an INSTRUMENTS.txt line for legs/holdout_check.py (blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a) carries 0 legs={...} tokens (need exactly 1: an unscoped line is refused)
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE unscoped-holdout_check PASS rc=2
+----- case unscoped-runcells_qpd (legs/runcells_qpd.sh, leg REHEARSAL-RSELF)
+    R-SELF an INSTRUMENTS.txt line for legs/runcells_qpd.sh (blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798) carries 0 legs={...} tokens (need exactly 1: an unscoped line is refused) (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE unscoped-runcells_qpd PASS rc=2
+----- case unscoped-wall_rerun (legs/wall_rerun.sh, leg REHEARSAL-RSELF)
+    R-SELF an INSTRUMENTS.txt line for legs/wall_rerun.sh (blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360) carries 0 legs={...} tokens (need exactly 1: an unscoped line is refused) (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE unscoped-wall_rerun PASS rc=2
+----- case unscoped-preflight_leg (legs/preflight_leg.sh, leg REHEARSAL-RSELF)
+    R-SELF an INSTRUMENTS.txt line for legs/preflight_leg.sh (blob 324d4faafd75f0827b6e1b1da51d6f81969c2803) carries 0 legs={...} tokens (need exactly 1: an unscoped line is refused) (qpdcore rself rc 2)
+    RESULT preflight rc=2 R-SELF
+CASE unscoped-preflight_leg PASS rc=2
+  committed 8c472c5bd in wt-core
+  PRECONDITION ok core-rescoped
+----- case core-holdout_check (legs/holdout_check.py, leg REHEARSAL-RSELF)
+    R-SELF no INSTRUMENTS.txt line for legs/qpdcore.py covers leg REHEARSAL-RSELF (lines: a85ebd94d861 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; ad415c635a2c legs={REHEARSAL-OTHER})
+    RESULT holdout_check rc=2 R-SELF names=0
+CASE core-holdout_check PASS rc=2
+----- case core-runcells_qpd (legs/runcells_qpd.sh, leg REHEARSAL-RSELF)
+    R-SELF no INSTRUMENTS.txt line for legs/qpdcore.py covers leg REHEARSAL-RSELF (lines: a85ebd94d861 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; ad415c635a2c legs={REHEARSAL-OTHER}) (qpdcore rself rc 2)
+    RESULT runcells_qpd rc=2 R-SELF
+CASE core-runcells_qpd PASS rc=2
+----- case core-wall_rerun (legs/wall_rerun.sh, leg REHEARSAL-RSELF)
+    R-SELF no INSTRUMENTS.txt line for legs/qpdcore.py covers leg REHEARSAL-RSELF (lines: a85ebd94d861 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; ad415c635a2c legs={REHEARSAL-OTHER}) (qpdcore rself rc 2)
+    RESULT wall_rerun rc=2 R-SELF
+CASE core-wall_rerun PASS rc=2
+----- case core-preflight_leg (legs/preflight_leg.sh, leg REHEARSAL-RSELF)
+    R-SELF no INSTRUMENTS.txt line for legs/qpdcore.py covers leg REHEARSAL-RSELF (lines: a85ebd94d861 legs={G1-B,P18,PREFLIGHT,REHEARSAL}; ad415c635a2c legs={REHEARSAL-OTHER}) (qpdcore rself rc 2)
+    RESULT preflight rc=2 R-SELF
+CASE core-preflight_leg PASS rc=2
+  committed f4b347e2d in wt-pfctl
+  PRECONDITION ok pfctl-preflight_leg.sh-g1b-on-new
+  PRECONDITION ok pfctl-qpdcore.py-g1b-on-new
+  PRECONDITION ok pfctl-one-declare
+----- case pfctl (legs/preflight_leg.sh, leg G1-B)
+    R-SELF legs/preflight_leg.sh 324d4faafd75f0827b6e1b1da51d6f81969c2803 ok for leg G1-B; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G1-B
+    FAIL INSTRUMENT legs/wall_rerun.sh: legs/wall_rerun.sh blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360 != 004a8ed42202c43de012fe66b58d9a5d4dc00098, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/runcells_qpd.sh: legs/runcells_qpd.sh blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798 != dee8685fcdb545d2bf36a68421a355a494883df9, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/holdout_check.py: legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a != b2e935598f031b4347557fa5307cdeaf0cd0fa41, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL REHEARSAL legs/qpdcore.py: no REHEARSED line at its current blob ad415c635a2ce121f016667416c39e51d72ee0fc
+    FAIL REHEARSAL legs/wall_rerun.sh: no REHEARSED line at its current blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360
+    FAIL REHEARSAL legs/runcells_qpd.sh: no REHEARSED line at its current blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798
+    FAIL REHEARSAL legs/holdout_check.py: no REHEARSED line at its current blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a
+CASE pfctl PASS rc=1
+  committed cacb5fc90 in wt-pfdup
+  PRECONDITION ok pfdup-two-declare
+----- case pfdup (legs/preflight_leg.sh, leg G1-B)
+    R-SELF legs/preflight_leg.sh 324d4faafd75f0827b6e1b1da51d6f81969c2803 ok for leg G1-B; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G1-B
+    FAIL INSTRUMENT legs/wall_rerun.sh: legs/wall_rerun.sh blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360 != 004a8ed42202c43de012fe66b58d9a5d4dc00098, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/runcells_qpd.sh: legs/runcells_qpd.sh blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798 != dee8685fcdb545d2bf36a68421a355a494883df9, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/holdout_check.py: legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a != b2e935598f031b4347557fa5307cdeaf0cd0fa41, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/lbuild/BINARIES-extra.txt: legs/lbuild/BINARIES-extra.txt blob 2228a1129b3e1eb3bf6bfbe68346aec0685b6f73 != d0b5f2e4d812130e63fd0560b6e1ebf9d871e901, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL REHEARSAL legs/qpdcore.py: no REHEARSED line at its current blob ad415c635a2ce121f016667416c39e51d72ee0fc
+    FAIL REHEARSAL legs/wall_rerun.sh: no REHEARSED line at its current blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360
+    FAIL REHEARSAL legs/runcells_qpd.sh: no REHEARSED line at its current blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798
+CASE pfdup PASS rc=2
+  committed 766be268b in wt-pfdel
+  PRECONDITION ok pfdel-preflight_leg.sh-g1b-on-new
+  PRECONDITION ok pfdel-qpdcore.py-g1b-on-new
+  PRECONDITION ok pfdel-no-declare
+----- case pfdel (legs/preflight_leg.sh, leg G1-B)
+    R-SELF legs/preflight_leg.sh 324d4faafd75f0827b6e1b1da51d6f81969c2803 ok for leg G1-B; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G1-B
+    FAIL INSTRUMENT legs/wall_rerun.sh: legs/wall_rerun.sh blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360 != 004a8ed42202c43de012fe66b58d9a5d4dc00098, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/runcells_qpd.sh: legs/runcells_qpd.sh blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798 != dee8685fcdb545d2bf36a68421a355a494883df9, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/holdout_check.py: legs/holdout_check.py blob 0d0237868c4454a190e33f773e61e8fe0a56fe8a != b2e935598f031b4347557fa5307cdeaf0cd0fa41, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL INSTRUMENT legs/lbuild/BINARIES-extra.txt: legs/lbuild/BINARIES-extra.txt blob 30b31cf43cde7006c086333a603901f0c196d475 != d0b5f2e4d812130e63fd0560b6e1ebf9d871e901, the INSTRUMENTS.txt line for leg G1-B (legs={G1-B,P18,PREFLIGHT,REHEARSAL})
+    FAIL REHEARSAL legs/qpdcore.py: no REHEARSED line at its current blob ad415c635a2ce121f016667416c39e51d72ee0fc
+    FAIL REHEARSAL legs/wall_rerun.sh: no REHEARSED line at its current blob 2424b87ce62ea3beb03c5aa7662c85fd8530d360
+    FAIL REHEARSAL legs/runcells_qpd.sh: no REHEARSED line at its current blob 2ccf3a1d2f91a5b9db8615a480ae37e82085c798
+CASE pfdel PASS rc=2
+REHEARSAL R-SELF cases=42 fails=0 preconditions=38 rc=0

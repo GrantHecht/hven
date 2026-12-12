@@ -1,0 +1,12 @@
+POWER CAP-238-01   stable_solved= 176 C1_exercised=   0 C2_exercised=   8
+POWER CAP-238-1    stable_solved= 165 C1_exercised=   0 C2_exercised=   2
+POWER TRAIN-238    stable_solved= 167 C1_exercised=   0 C2_exercised=   2
+POWER cap01-q      stable_solved=  89 C1_exercised=   0 C2_exercised=   3
+POWER cap01-x      stable_solved=  87 C1_exercised=   0 C2_exercised=   5
+POWER cap1-q       stable_solved=  87 C1_exercised=   0 C2_exercised=   1
+POWER cap1-x       stable_solved=  78 C1_exercised=   0 C2_exercised=   1
+POWER hs-q         stable_solved=  20 C1_exercised=   0 C2_exercised=   0
+POWER hs-x         stable_solved=  19 C1_exercised=   0 C2_exercised=   0
+POWER pooled       stable_solved= 508 C1_exercised=   0 C2_exercised=  12
+POWER sd-q         stable_solved=  67 C1_exercised=   0 C2_exercised=   1
+POWER sd-x         stable_solved=  61 C1_exercised=   0 C2_exercised=   1

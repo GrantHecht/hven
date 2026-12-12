@@ -1,0 +1,15 @@
+1a1a0c1a93ec57d5a2fed7f5a782cc43cd5f291b runs(kit-p6b): MODE-seeds log re-run with the exit-status-enforcing script (seeds 0, 1, 2, 31337: MODE.json 041733da...0fe5e, MANIFEST 99dfbcd0...c037, script rc 0); transcripts carry path placeholders instead of machine-local paths
+1f04c22d5b0516082c7fc4141534135036315490 hvb check: de-duplicate identical same-uid candidates in the row-free certificate plan; run_mode_seeds.sh exits non-zero on any seed failure or MANIFEST mismatch
+ede5dd2f03d9083330ca4d7e6e65c6ab48c845ed runs(kit-p6b): the frozen QPD round's MODE table regenerated at PYTHONHASHSEED 0, 1, 2, 31337 into scratch stores: MODE.json sha256 041733da...0fe5e (and MANIFEST.json) identical to the reference every time
+5af3117fa43d04c9466fd22ab79975a946f52b7e runs(kit-p6b): smoke through hvb decide on real rows; evidence hygiene of the kit-p6 smoke
+df996374b00dff6529daea29a4163fede21379f9 runs(kit-p6b): clean-tree frozen-round check script (config sha, check as shipped, sort key reverted in process)
+5bf106548b80bd2d060598173ae0e891d689f386 runs(kit-p6b): end-to-end smoke round (mixed hs+cutest leg, two arms, one condition, a two-row decision) and its driver through hvb decide
+71f0737f206d8e792b0a5013e9d7e56ad918ec8f runs(kit-p6b): MODE-table regeneration driver (scratch store, reference builds and stamp) and its per-seed box-lane loop
+01e8b17f2fa2422364dfa7e1149b1aa8d4060221 kit(p6b): hvb check drives certificate legs through the row-free run preflight
+35a3647b764b937c89d20152454d69ef60b7e547 kit(p6b): hvb check's row-free preflight runs the real slice's helpers (one code path), on a first run's scheduler branch
+de78cf6e299606e8afc31898c4f2688844c47396 kit(p6b): one total mode-key order shared by hvb mode and hvb run's preflight; budget_facts >= 0
+2e7d4666f381e74053d36b035703cacce36c3b67 Merge pull request #2 from GrantHecht/kit-p6
+1120725a88ae0bbf7a9be0098d2fa29018bf0524 runs(kit-p6): evidence -- mixed-leg end-to-end smoke on real rows, hvb check of the frozen QPD round before/after, sibling sort audit
+1cb2151a8cfd1f8069fcb88e1ea1a8ff0f90cc88 kit(p6): run preflight orders mode keys totally (a leg mixing hs and cutest sets crashed KIT-BUG); hvb check drives every leg through the row-free run preflight
+c7f8334f893e54a6a15f00a6367b29242265ca8c Merge pull request #1 from GrantHecht/kit-v1-pr
+e4f8df4b45de3681edcf70df9f5308ff774835f8 i19_run.member_stores: consider only directory entries as arm stores (a point-dump file with '@' under points/ crashed the certificate leg in ens_members.split_arm); regression test

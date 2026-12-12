@@ -1,0 +1,3 @@
+# P-GATED: cells gated in (R and QPC member-0 grid readings, leg N0); columns: dump, algebra, reasons
+PF1_f7_n1000_path_corrupted_qp1.txt	border	R:dual_regularization_decreases
+PF1_f7_n1000_path_corrupted_qp1.txt	refactorize	R:dual_regularization_decreases

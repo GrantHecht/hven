@@ -1,0 +1,10 @@
+diff --git a/docs/counters.md b/docs/counters.md
+index a065ebbf4..b154c6e45 100644
+--- a/docs/counters.md
++++ b/docs/counters.md
+@@ -468,3 +468,5 @@ one that reports this", and on a default-configured solve all four used to sit
+ at that sentinel. They no longer do. A consumer reading `-1` from one of them is
+ now reading a deliberate non-default configuration, and one reading `-1` off a
+ run recorded before 2026-09-18 is reading the old default.
++
++Guard rehearsal 40b: a docs-only change.

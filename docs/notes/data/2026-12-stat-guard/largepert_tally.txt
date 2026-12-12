@@ -1,0 +1,53 @@
+== base
+   6 default_1e-10 false-optimal@0
+   4 default_1e-10 optimal
+  10 default_1e-12 optimal
+  10 default_1e-6 optimal
+   6 default_1e-8 false-optimal@0
+   4 default_1e-8 optimal
+   6 sqp-qn_1e-10 false-optimal@0
+   4 sqp-qn_1e-10 optimal
+  10 sqp-qn_1e-12 optimal
+  10 sqp-qn_1e-6 optimal
+   6 sqp-qn_1e-8 false-optimal@0
+   4 sqp-qn_1e-8 optimal
+== g1
+   6 default_1e-10 max_iter
+   4 default_1e-10 optimal
+  10 default_1e-12 optimal
+  10 default_1e-6 optimal
+   6 default_1e-8 max_iter
+   4 default_1e-8 optimal
+   6 sqp-qn_1e-10 max_iter
+   4 sqp-qn_1e-10 optimal
+  10 sqp-qn_1e-12 optimal
+  10 sqp-qn_1e-6 optimal
+   6 sqp-qn_1e-8 max_iter
+   4 sqp-qn_1e-8 optimal
+== p1
+  10 default_1e-10 optimal
+  10 default_1e-12 optimal
+  10 default_1e-6 optimal
+  10 default_1e-8 optimal
+  10 sqp-qn_1e-10 optimal
+  10 sqp-qn_1e-12 optimal
+  10 sqp-qn_1e-6 optimal
+  10 sqp-qn_1e-8 optimal
+== g2
+  10 default_1e-10 optimal
+  10 default_1e-12 optimal
+  10 default_1e-6 optimal
+  10 default_1e-8 optimal
+  10 sqp-qn_1e-10 optimal
+  10 sqp-qn_1e-12 optimal
+  10 sqp-qn_1e-6 optimal
+  10 sqp-qn_1e-8 optimal
+== br3
+  10 default_1e-10 optimal
+  10 default_1e-12 optimal
+  10 default_1e-6 optimal
+  10 default_1e-8 optimal
+  10 sqp-qn_1e-10 optimal
+  10 sqp-qn_1e-12 optimal
+  10 sqp-qn_1e-6 optimal
+  10 sqp-qn_1e-8 optimal

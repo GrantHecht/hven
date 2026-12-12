@@ -1,0 +1,14 @@
+MOVER CAP-238-01 cutest/DEMBO7/hven-sqp/sqp-qn+caller_step_limit=0.1 status H0=stalled QPC-C1=stalled {'converged_refinement_arms': '1', 'certificate_gate_refusals': '0'}
+MOVER NLP-46 cutest/NET3/hven-sqp/sqp-qn status H0=max_iter QPC-C1=max_iter {'converged_refinement_arms': '1', 'certificate_gate_refusals': '0'}
+NOT-REACHED (both dnf_wall, no counters row either side): 10 cells
+NOT-REACHED NLP-46 cutest/BIGBANK/hven-sqp/sqp-qn
+NOT-REACHED NLP-46 cutest/MSS2/hven-sqp/default
+NOT-REACHED NLP-46 cutest/MSS3/hven-sqp/default
+NOT-REACHED NLP-46 cutest/MSS3/hven-sqp/sqp-qn
+NOT-REACHED NLP-46 cutest/READING8/hven-sqp/default
+NOT-REACHED NLP-46 cutest/READING8/hven-sqp/sqp-qn
+NOT-REACHED NLP-46 cutest/TAX213322/hven-sqp/default
+NOT-REACHED NLP-46 cutest/TAX213322/hven-sqp/sqp-qn
+NOT-REACHED NLP-46 cutest/TAX53322/hven-sqp/default
+NOT-REACHED NLP-46 cutest/TAX53322/hven-sqp/sqp-qn
+N2r3 QPC-C1: 760 cells compared, 2 declared movers, 0 wall candidates, 10 not-reached, 0 differences

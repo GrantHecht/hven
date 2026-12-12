@@ -1,0 +1,17 @@
+STEP9B start 2026-12-04T07:17:42Z head=55277404e5c57662e0f3b8a340f7a4987ddca1e1 kit=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+A-1 CLAUDE.md 
+STEP preflight-H5 rc=0 RESULT preflight rc=0
+SLICE-START 1 phase=corun 2026-12-04T07:17:44Z
+SLICE-END 1 phase=corun 2026-12-04T07:18:22Z rc=5 [SLICE s0001 mode=corun width=4 end=drained attempts=3] CACHE hits=0 of 5 unattempted cells RESULT run rc=5 
+SLICE-START 2 phase=corun 2026-12-04T07:18:22Z
+SLICE-END 2 phase=corun 2026-12-04T07:18:23Z rc=5 [SLICE s0002 mode=corun width=4 end=drained attempts=0] CACHE hits=0 of 2 unattempted cells RESULT run rc=5 
+PHASE co-run tier drained -> exclusive
+SLICE-START 3 phase=exclusive 2026-12-04T07:18:23Z
+SLICE-END 3 phase=exclusive 2026-12-04T07:30:50Z rc=0 [SLICE s0003 mode=exclusive width=1 end=drained attempts=2] CACHE hits=0 of 2 unattempted cells LEG H5 COMPLETE run_verdict=0 audit=0 CACHE ingest new=5 RESULT run rc=0 
+LEG H5 complete rc=0
+STEP verify-H5 rc=0 ERRCOUNT QB@x101 NLP-46 rows=5 walled=0 error_outcome=1 void=0 exception=0 harness_error=0 RESULT verify rc=0 
+JOURNAL /home/ghecht/hvb-data/stores/2026-12-qpd-x/legs/H5/cells.jsonl sha256=9ed74a506e8836737a67703891fa18bb1c9b1a02d00d70cfc58f51ce1f1fb33f
+STEP preflight-H5R rc=0 RESULT preflight rc=0
+STEP I-25-H5R rc=0 DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[] RESULT runcells_qpd rc=0 
+STEP runner-check rc=0 RESULT runner_nlp5_check rc=0 mode=GOVERNED compared_cells=3 excluded=2 of 5
+RESULT step9b rc=0 2026-12-04T07:34:06Z

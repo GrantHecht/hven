@@ -1,0 +1,7 @@
+INSTRUMENT legs/g6_run.sh blob 2a1fd4ba07565e27be553d0493b98364a829fcf4
+STAMP host=fedora utc=2026-12-04T11:57:43Z argv=view --store /home/ghecht/hvb-data/stores/2026-12-qpd-x --nlp5 /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5/PROD-R --rerun-root /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/nlp5-rerun --out /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/view
+R-SELF legs/g6_run.sh 2a1fd4ba07565e27be553d0493b98364a829fcf4 ok for leg G6; legs/qpdcore.py ad415c635a2ce121f016667416c39e51d72ee0fc ok for leg G6
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+VIEW /home/ghecht/hvb-data/rows/2026-12-qpd-x/G6/view: 492 kit parts (984 files), 205 NLP5 rows (0 replaced by I-21 re-runs); manifest sha256 fb003335127df6de992b62b8d824b658d57bf835a00827c18480a230271e2039
+RESULT g6_run rc=0 view
+rc=0

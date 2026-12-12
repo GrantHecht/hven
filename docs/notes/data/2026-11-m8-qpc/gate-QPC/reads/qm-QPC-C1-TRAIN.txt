@@ -1,0 +1,32 @@
+QM seed 0 terms=213 geomean=1.0000
+REFINE seed 0 eqp_refine_steps R=10 arm=10 delta=+0 (reported)
+REFINE seed 0 border_refine_steps R=242722 arm=242722 delta=+0 (reported)
+REFINE seed 0 eqp_refine_iters R=1405 arm=1405 delta=+0 (reported)
+REFINE seed 0 verdict_refine_steps R=57 arm=57 delta=+0 (reported)
+QM seed 1 terms=205 geomean=1.0000
+REFINE seed 1 eqp_refine_steps R=88 arm=88 delta=+0 (reported)
+REFINE seed 1 border_refine_steps R=186397 arm=186397 delta=+0 (reported)
+REFINE seed 1 eqp_refine_iters R=1797 arm=1797 delta=+0 (reported)
+REFINE seed 1 verdict_refine_steps R=55 arm=55 delta=+0 (reported)
+QM seed 2 terms=207 geomean=1.0000
+REFINE seed 2 eqp_refine_steps R=101 arm=101 delta=+0 (reported)
+REFINE seed 2 border_refine_steps R=206655 arm=206655 delta=+0 (reported)
+REFINE seed 2 eqp_refine_iters R=1610 arm=1610 delta=+0 (reported)
+REFINE seed 2 verdict_refine_steps R=66 arm=66 delta=+0 (reported)
+QM seed 3 terms=208 geomean=1.0000
+REFINE seed 3 eqp_refine_steps R=102 arm=102 delta=+0 (reported)
+REFINE seed 3 border_refine_steps R=181813 arm=181813 delta=+0 (reported)
+REFINE seed 3 eqp_refine_iters R=3874 arm=3874 delta=+0 (reported)
+REFINE seed 3 verdict_refine_steps R=24 arm=24 delta=+0 (reported)
+QM seed 4 terms=206 geomean=1.0000
+REFINE seed 4 eqp_refine_steps R=63 arm=63 delta=+0 (reported)
+REFINE seed 4 border_refine_steps R=184469 arm=184469 delta=+0 (reported)
+REFINE seed 4 eqp_refine_iters R=1616 arm=1616 delta=+0 (reported)
+REFINE seed 4 verdict_refine_steps R=66 arm=66 delta=+0 (reported)
+QM seed 5 terms=206 geomean=1.0000
+REFINE seed 5 eqp_refine_steps R=205 arm=1091 delta=+886 (reported)
+REFINE seed 5 border_refine_steps R=186683 arm=186716 delta=+33 (reported)
+REFINE seed 5 eqp_refine_iters R=1641 arm=1630 delta=-11 (reported)
+REFINE seed 5 verdict_refine_steps R=21 arm=21 delta=+0 (reported)
+QM median geomean 1.0000 (reported)
+ROBUST-LOSSES optimal+acceptable: 0

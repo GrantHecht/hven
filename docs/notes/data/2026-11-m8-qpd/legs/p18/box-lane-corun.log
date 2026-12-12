@@ -1,0 +1,17 @@
+box-lane: lane 1 acquired 2026-12-03T10:36:33-05:00
+INSTRUMENT legs/runcells_qpd.sh blob dee8685fcdb545d2bf36a68421a355a494883df9
+STAMP host=fedora utc=2026-12-03T15:36:33Z argv=--leg P18 --run p18 --binary QB --tasks /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/tasks_p18.tsv --width 4 --out /home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18 --box-lane-log /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/box-lane-corun.log
+INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+BINARIES QB pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record_blob=d0b5f2e4d812130e63fd0560b6e1ebf9d871e901
+  I-26 INTERP python=/home/ghecht/hvb-data/venvs/kit-p5/bin/python version=3.13.12 freeze_sha256=794c07d8ece553161e1f2bc0598992c0bdd70989959e35e1f6fffc88017f79c4
+  I-26 KIT version=1.0.0 tree=d9b0267372d66188afd34e3b02fda32a05268474 export=/home/ghecht/hvb-data/kits/kit-p5-qpd-f5a8437
+  I-26 TRAIN 1 name(s): cutest/LAKES
+  I-26 RESULT holdout_check rc=0 names=1
+TASKS 1 from /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/p18/tasks_p18.tsv sha256=cf029368a76330eb291b5e2a02a41621a659b92c9fc18dcc530186693b25f4e7 profiles=PROD-R 
+HOLD lane=1 cpus=4-7,12-15 holder=3663571 acquired='lane 1 acquired 2026-12-03T10:36:33-05:00' start=2026-12-03T15:36:33Z leg=P18 run=p18 pid=3663571
+PINNING core_map=4,5,6,7 width=4 (one runcells2 child per cpu; siblings held idle)
+LAUNCH PROD-R sub=/home/ghecht/Projects/hven-bench-qpdr-i19/.scratch/qpd-runs/P18/PROD-R tasks=1 wall=1s core_map=4,5,6,7 env_hven=HVEN_PDIV_LOG=,HVEN_PDIV_VEC=
+DONE PROD-R runcells2_rc=0 timeouts=[LAKES__default__H0] echo_written=[LAKES__default__H0]
+HOLD-END lane=1 end=2026-12-03T15:36:35Z leg=P18 run=p18 pid=3663571
+RESULT runcells_qpd rc=0

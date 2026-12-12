@@ -1,0 +1,21 @@
+# DECLARATION-QPD-EXEC-ADD1 (DRAFT) ROW-MAP derivation + rows_pack.py rehearsal: the ONE health cell of M-11 / I-ROWMAP,
+# ACOPP30__default__H0 (the G-13 spike's cell; legs/rehearsal/i25x/tasks_rehearsal_qc.tsv).  Terms copied from the kit's
+# corpora/train-238@1.toml set "sd" (lane, problem_set, set_version, wall_cap_s 300 = I-25's wall, budget_iters 0, no
+# budget_facts = the task line's -1), single problem, base label "default" only.  Read only through `hvb --corpora-dir`
+# (UNGOVERNED, SELF-CORPORA); round 2026-12-qpd-add1 is not round 2026-12-qpd-x and no reader of that round reads it.
+[corpus]
+name = "add1-acopp30"
+version = 1
+display = "ADD1-ACOPP30"
+lane = "hven-sqp"
+base_labels = ["default"]
+label_suffix = {}
+wall_cap_s = 300.0
+budget_iters = 0
+exclusive_problems = []
+
+[[corpus.set]]
+id = "sd"
+problem_set = "cutest"
+set_version = "cutest-small-dense v1"
+problems = ["ACOPP30"]

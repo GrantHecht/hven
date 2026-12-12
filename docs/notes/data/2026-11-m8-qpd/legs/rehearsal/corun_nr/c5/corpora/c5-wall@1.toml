@@ -1,0 +1,19 @@
+# corun_nr.py case c5 (settler ruling C759-1): the walled source cell.  LAKES at wall_cap_s = 1.0, exactly as
+# legs/p18c/corpora/p18c-lakes@1.toml (which walled co-run AND alone at 1 s on build 3eabb217, legs/p18c/p18c-journal.txt).
+# Read only through `hvb --corpora-dir` (UNGOVERNED).
+[corpus]
+name = "c5-wall"
+version = 1
+display = "C5-WALL"
+lane = "hven-sqp"
+base_labels = ["default"]
+label_suffix = {}
+wall_cap_s = 1.0
+budget_iters = 0
+exclusive_problems = []
+
+[[corpus.set]]
+id = "sd"
+problem_set = "cutest"
+set_version = "cutest-small-dense v1"
+problems = ["LAKES"]

@@ -1,0 +1,466 @@
+// Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
+// (see LICENSE).
+
+// test_qp_terminal_certificate.cpp -- THE TERMINAL CERTIFICATE (detail/qp/walk/
+// terminal_certificate.h; docs/notes/2026-12-qp-terminal-certificate.md). Each check and each
+// reason code on small hand-built QPs, one fixture per false-optimum mechanism the note's
+// diagnosis found (zero-motion shortcut on a strongly curved face; gray row; complementarity;
+// saddle under a suspect inertia verdict; bound multipliers priced at the wrong point), and the
+// walk's own exits: the reading is taken at every kOptimal exit and changes nothing.
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <random>
+#include <string>
+
+#include <gtest/gtest.h>
+
+#include <hven/detail/qp/qp_dump_writer.h>
+#include <hven/detail/qp/walk/terminal_certificate.h>
+#include <hven/detail/qp/walk/walk_engine.h>
+
+using namespace hven;
+using namespace hven::detail;
+using hven::Index;
+using hven::Vec;
+using R = QpCertificateRefusal;
+
+namespace {
+
+SpMatRM upper_of(const Eigen::MatrixXd &H) {
+    return Eigen::MatrixXd(H.triangularView<Eigen::Upper>()).sparseView();
+}
+
+QpProblem make_qp(const Eigen::MatrixXd &H, const Vec &g, const Eigen::MatrixXd &Ae, const Vec &be,
+                  const Eigen::MatrixXd &Ai, const Vec &bi, const Vec &lo, const Vec &up) {
+    QpProblem qp;
+    qp.H = upper_of(H);
+    qp.g = g;
+    qp.Ae = Ae.sparseView();
+    qp.Ae.resize(Ae.rows(), H.rows());
+    qp.Ae = Ae.sparseView();
+    qp.be = be;
+    qp.Ai = Ai.sparseView();
+    qp.bi = bi;
+    qp.lower = lo;
+    qp.upper = up;
+    return qp;
+}
+
+Vec v(std::initializer_list<double> xs) {
+    Vec out(static_cast<Index>(xs.size()));
+    Index i = 0;
+    for (double x : xs) {
+        out(i++) = x;
+    }
+    return out;
+}
+
+Eigen::MatrixXd none(Index n) { return Eigen::MatrixXd(0, n); }
+
+const double kInf = std::numeric_limits<double>::infinity();
+
+TerminalCertificate read(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &le,
+                         const Vec &li, const Vec &z, bool trusted = true, double cap = kInf,
+                         const QpOptions &opts = QpOptions{}, Vec *zr = nullptr) {
+    return terminal_certificate(qp, ws, x, le, li, z, opts, cap, -1, trusted, zr);
+}
+
+// min 1/2 (x0^2 + x1^2) - x0 - x1  s.t.  x0 + x1 = 1, x0 <= 0.75, 0 <= x <= 10:
+// x* = (0.5, 0.5), lambda_e = 0.5 (H x + g + Ae' le = 0), nothing else active.
+QpProblem convex_qp() {
+    Eigen::MatrixXd H = Eigen::MatrixXd::Identity(2, 2);
+    Eigen::MatrixXd Ae(1, 2);
+    Ae << 1.0, 1.0;
+    Eigen::MatrixXd Ai(1, 2);
+    Ai << 1.0, 0.0;
+    return make_qp(H, v({-1.0, -1.0}), Ae, v({1.0}), Ai, v({0.75}), v({0.0, 0.0}), v({10.0, 10.0}));
+}
+
+} // namespace
+
+TEST(QpTerminalCertificate, ExactKktPointHolds) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    const auto c = read(qp, ws, v({0.5, 0.5}), v({0.5}), v({0.0}), v({0.0, 0.0}));
+    EXPECT_TRUE(c.read);
+    EXPECT_TRUE(c.holds);
+    EXPECT_EQ(c.reason, R::kNone);
+    EXPECT_EQ(c.row, 0.0);
+    EXPECT_EQ(c.bound, 0.0);
+    EXPECT_LE(c.stationarity, 1e-15);
+    EXPECT_EQ(c.sign, 0.0);
+    EXPECT_EQ(c.complementarity, 0.0);
+    EXPECT_FALSE(c.nonconvex);
+    EXPECT_EQ(c.weakly_active, 0);
+    EXPECT_STREQ(certificate_refusal_name(c.reason), "none");
+}
+
+TEST(QpTerminalCertificate, StructuralRowNamesRowStructural) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    // Off the equality row by 1e-3 (far past the structural margin); priced to stay stationary.
+    const Vec x = v({0.5005, 0.5005});
+    const auto c = read(qp, ws, x, v({0.4995}), v({0.0}), v({0.0, 0.0}));
+    EXPECT_EQ(c.reason, R::kRowStructural);
+    EXPECT_NEAR(c.row, 1e-3 / 1.001, 1e-9);
+}
+
+// MECHANISM 2 (LEWISPOL, ALLINITC, STEENBRG, MSS2): a row violated past tau_P but inside the
+// structural margin, which a priced row's regularization footprint mu |lambda| widens to
+// 1e-5 s_j. The walk certified these "gray"; the certificate reads them, with no allowance.
+TEST(QpTerminalCertificate, GrayRowInsideFootprintNamesRowGray) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    QpOptions opts;
+    // row scale s = max(1, |b| = 1, ||a||_1 ||x||inf ~ 1) = 1.000...; violation 7.7e-6 s.
+    const double d = 7.7e-6;
+    const Vec x = v({0.5 + 0.5 * d, 0.5 + 0.5 * d});
+    // lambda_e = 1e3: mu |lambda| = 1e-5 caps at 1e-6 s, margin 1e-5 s > 7.7e-6.
+    // Stationarity: H x + g + lambda_e = (-0.5 + 0.5d + 1e3) -- so z/pricing do not matter here,
+    // P comes first.
+    const auto c = read(qp, ws, x, v({1e3}), v({0.0}), v({0.0, 0.0}), true, kInf, opts);
+    EXPECT_EQ(c.reason, R::kRowGray);
+    // With a small multiplier the same violation is past the margin: structural.
+    const auto c2 = read(qp, ws, x, v({0.5}), v({0.0}), v({0.0, 0.0}), true, kInf, opts);
+    EXPECT_EQ(c2.reason, R::kRowStructural);
+    // Below tau_P = 10 feas_tol = 1e-8 relative: passes P.
+    const double e = 5e-9;
+    const auto c3 = read(qp, ws, v({0.5 + 0.5 * e, 0.5 + 0.5 * e}), v({0.5 - 0.5 * e}), v({0.0}),
+                         v({0.0, 0.0}), true, kInf, opts);
+    EXPECT_TRUE(c3.holds) << certificate_refusal_name(c3.reason);
+}
+
+TEST(QpTerminalCertificate, BoundViolationNamesBound) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    // x0 below its lower bound 0 by 1e-6 (rows satisfied: x0 + x1 = 1, x0 <= 0.75).
+    const auto c = read(qp, ws, v({-1e-6, 1.0 + 1e-6}), v({0.0}), v({0.0}), v({0.0, 0.0}));
+    EXPECT_EQ(c.reason, R::kBound);
+    EXPECT_NEAR(c.bound, 1e-6 / (1.0 + 1e-6), 1e-12);
+}
+
+TEST(QpTerminalCertificate, StructuralRowOutranksBoundOutranksGray) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    // A bound off by 1e-6 and the equality row off by ~2e-6 with a large multiplier (gray):
+    // the bound is named; with a small multiplier the row is structural and named first.
+    const Vec x = v({-1e-6, 1.0 + 3e-6});
+    EXPECT_EQ(read(qp, ws, x, v({1e3}), v({0.0}), v({0.0, 0.0})).reason, R::kBound);
+    EXPECT_EQ(read(qp, ws, x, v({0.0}), v({0.0}), v({0.0, 0.0})).reason, R::kRowStructural);
+}
+
+// B4: the row-accuracy cap is read over ALL rows, a non-working inequality included, and is
+// a condition of the certificate (not only a polish trigger). Its floor is the rounding level.
+TEST(QpTerminalCertificate, RowAccuracyCapReadsEveryRow) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1); // the inequality row x0 <= 0.75 is NOT working
+    // x0 = 0.75 + 4e-9: the inequality is violated by 4e-9 (inside tau_P = 1e-8), x on the
+    // equality row; priced exactly.
+    const Vec x = v({0.75 + 4e-9, 0.25 - 4e-9});
+    const Vec le = v({-(x(0) - 1.0)});
+    const Vec zr = Vec::Zero(2);
+    // stationarity: col0: x0 - 1 + le = 0; col1: x1 - 1 + le = x1 - x0 ~ -0.5: not stationary,
+    // so price the row so col1 balances and read only P/H against a loose cap and a tight one.
+    const auto loose = read(qp, ws, x, le, v({0.0}), zr, true, 1e-6);
+    EXPECT_NEAR(loose.cap_residual, 4e-9, 1e-15);
+    EXPECT_NE(loose.reason, R::kRowAccuracyCap);
+    const auto tight = read(qp, ws, x, le, v({0.0}), zr, true, 1e-9);
+    EXPECT_EQ(tight.reason, R::kRowAccuracyCap);
+    // A cap of 0 at an exactly feasible point reads the rounding floor: not refused on H.
+    const auto zero = read(qp, ws, v({0.5, 0.5}), v({0.5}), v({0.0}), zr, true, 0.0);
+    EXPECT_TRUE(zero.holds);
+    EXPECT_GE(zero.cap_floor, 0.0);
+}
+
+TEST(QpTerminalCertificate, WrongSignedMultiplierNamesSign) {
+    // min 1/2 x^2 + x s.t. x >= 0 written as -x <= 0: x* = 0, lambda = 1.
+    Eigen::MatrixXd H = Eigen::MatrixXd::Identity(1, 1);
+    Eigen::MatrixXd Ai(1, 1);
+    Ai << -1.0;
+    const QpProblem qp = make_qp(H, v({1.0}), none(1), Vec(0), Ai, v({0.0}), v({-kInf}), v({kInf}));
+    WorkingSet ws(1, 1);
+    ws.add_ineq(0);
+    EXPECT_TRUE(read(qp, ws, v({0.0}), Vec(0), v({1.0}), v({0.0})).holds);
+    // The objective flipped (g = -1): the row's multiplier is -1 -- stationary but wrong-signed.
+    QpProblem flip = qp;
+    flip.g = v({-1.0});
+    const auto c = read(flip, ws, v({0.0}), Vec(0), v({-1.0}), v({0.0}));
+    EXPECT_EQ(c.reason, R::kSign);
+    EXPECT_NEAR(c.sign, 1.0, 1e-15);
+}
+
+TEST(QpTerminalCertificate, BoundMultiplierSignIsReadAgainstItsSide) {
+    // min 1/2 x^2 - x on [0, 0.5]: x* = 0.5 at the upper bound, z = (x - 1) = -0.5 (<= 0 ok).
+    Eigen::MatrixXd H = Eigen::MatrixXd::Identity(1, 1);
+    const QpProblem qp =
+        make_qp(H, v({-1.0}), none(1), Vec(0), none(1), Vec(0), v({0.0}), v({0.5}));
+    WorkingSet ws(1, 0);
+    ws.bound_state()[0] = BoundState::kAtUpper;
+    const auto ok = read(qp, ws, v({0.5}), Vec(0), Vec(0), v({0.0}));
+    EXPECT_TRUE(ok.holds) << certificate_refusal_name(ok.reason);
+    // Pinned at the LOWER bound instead (x = 0): z = -1 is wrong-signed there.
+    ws.bound_state()[0] = BoundState::kAtLower;
+    const auto bad = read(qp, ws, v({0.0}), Vec(0), Vec(0), v({0.0}));
+    EXPECT_EQ(bad.reason, R::kSign);
+    // A fixed column is unsigned.
+    QpProblem fixed = qp;
+    fixed.upper = v({0.0});
+    ws.bound_state()[0] = BoundState::kFixed;
+    EXPECT_TRUE(read(fixed, ws, v({0.0}), Vec(0), Vec(0), v({0.0})).holds);
+}
+
+// MECHANISM 1 (CRESC50): THE ZERO-MOTION SHORTCUT ON A STRONGLY CURVED FACE. The walk's
+// zero-motion disjunct certifies when the EQP step is under step_tol, and never reads
+// stationarity. With a reduced curvature of 1e4, a reduced gradient of 1e-5 moves x by 1e-9:
+// "no motion", yet the exported multipliers do not price the gradient. The certificate reads
+// stationarity on every column and refuses.
+TEST(QpTerminalCertificate, ZeroMotionResidualPastTauIsRefused) {
+    // CRESC50's shape: one degree of freedom with reduced curvature 1e4, the gradient scale of
+    // order 1, a reduced gradient of 1e-5: the step is 1e-9 (no motion), stationarity 1e-5.
+    Eigen::MatrixXd H(1, 1);
+    H << 1e4;
+    const QpProblem qp =
+        make_qp(H, v({-1e-5}), none(1), Vec(0), none(1), Vec(0), v({-1.0}), v({1.0}));
+    const WorkingSet ws(1, 0);
+    const QpOptions opts;
+    const Vec x = v({0.0});
+    ASSERT_LE(1e-5 / 1e4, qp_no_motion_tol(opts.feasibility_tol, 0.0));
+    const auto c = read(qp, ws, x, Vec(0), Vec(0), v({0.0}), true, kInf, opts);
+    EXPECT_EQ(c.reason, R::kStationarity);
+    EXPECT_NEAR(c.stationarity, 1e-5, 1e-15);
+}
+
+// The stationarity scale is the DATA scale: a huge multiplier term does not widen the test. An
+// equality row x0 = 0.5 priced L and the inequality x0 >= 0.5 priced L cancel on column 0, so
+// the walk's scale max(..., ||Ae'le||, ||Ai'li||) is L = 1e8 while the data's is 1; a residual
+// of 1e-6 on column 1 is 1e-14 of the walk's scale and 1e-6 of the data's.
+TEST(QpTerminalCertificate, StationarityScaleLeavesMultipliersOut) {
+    const double big = 1e8;
+    Eigen::MatrixXd Ae(1, 2);
+    Ae << 1.0, 0.0;
+    Eigen::MatrixXd Ai(1, 2);
+    Ai << -1.0, 0.0;
+    const QpProblem qp = make_qp(Eigen::MatrixXd::Identity(2, 2), v({-0.5, -0.5 + 1e-6}), Ae,
+                                 v({0.5}), Ai, v({-0.5}), v({-10.0, -10.0}), v({10.0, 10.0}));
+    WorkingSet ws(2, 1);
+    ws.add_ineq(0);
+    const auto c = read(qp, ws, v({0.5, 0.5}), v({big}), v({big}), v({0.0, 0.0}));
+    EXPECT_EQ(c.reason, R::kStationarity);
+    EXPECT_NEAR(c.stationarity, 1e-6, 1e-12);
+}
+
+// MECHANISM 3 (HS84 bands): a positive multiplier on a working inequality the point sits
+// strictly inside. The row reads one-sided (primal feasible) and stationarity is exact; only the
+// complementarity gap sees it.
+TEST(QpTerminalCertificate, PricedSlackRowNamesComplementarity) {
+    // min 1/2 x^2 + 19 x ... with the working row x >= -1 written -x <= 1, priced 19 while x
+    // sits 1.3e-5 inside it; g chosen so the priced row balances: r = x + g - lambda = 0.
+    Eigen::MatrixXd H = Eigen::MatrixXd::Identity(1, 1);
+    Eigen::MatrixXd Ai(1, 1);
+    Ai << -1.0;
+    const double x0 = -1.0 + 1.3e-5;
+    const double lam = 19.0;
+    const QpProblem qp =
+        make_qp(H, v({lam - x0}), none(1), Vec(0), Ai, v({1.0}), v({-kInf}), v({kInf}));
+    WorkingSet ws(1, 1);
+    ws.add_ineq(0);
+    const auto c = read(qp, ws, v({x0}), Vec(0), v({lam}), v({0.0}));
+    EXPECT_EQ(c.row, 0.0);
+    EXPECT_LE(c.stationarity, 1e-15);
+    EXPECT_EQ(c.reason, R::kComplementarity);
+    const double f = (lam - x0) * x0 + 0.5 * x0 * x0;
+    EXPECT_NEAR(c.complementarity, lam * 1.3e-5 / std::max(1.0, std::abs(f)), 1e-12);
+}
+
+// MECHANISM 4 (HS88/HS92 restoration QPs, STEENBRB): a first-order exact saddle certified on a
+// suspect inertia verdict. For a nonconvex H the certificate requires a trusted verdict.
+TEST(QpTerminalCertificate, SaddleUnderSuspectInertiaNamesSecondOrder) {
+    Eigen::MatrixXd H(2, 2);
+    H << -1.0, 0.0, 0.0, 1.0;
+    const QpProblem qp =
+        make_qp(H, v({0.0, 0.0}), none(2), Vec(0), none(2), Vec(0), v({-1.0, -1.0}), v({1.0, 1.0}));
+    const WorkingSet ws(2, 0);
+    const auto suspect = read(qp, ws, v({0.0, 0.0}), Vec(0), Vec(0), v({0.0, 0.0}), false);
+    EXPECT_TRUE(suspect.nonconvex);
+    EXPECT_EQ(suspect.reason, R::kSecondOrderUnverified);
+    // A trusted verdict certifies (the claim is first order plus the working-face inertia).
+    EXPECT_TRUE(read(qp, ws, v({0.0, 0.0}), Vec(0), Vec(0), v({0.0, 0.0}), true).holds);
+    // Declared convex, or structurally convex, reads no second order.
+    QpOptions convex;
+    convex.hessian_known_convex = true;
+    EXPECT_TRUE(
+        read(qp, ws, v({0.0, 0.0}), Vec(0), Vec(0), v({0.0, 0.0}), false, kInf, convex).holds);
+    const QpProblem diag = convex_qp();
+    EXPECT_TRUE(
+        read(diag, WorkingSet(2, 1), v({0.5, 0.5}), v({0.5}), v({0.0}), v({0.0, 0.0}), false)
+            .holds);
+}
+
+// MECHANISM 5 (BRITGAS, SPANHYD, MESH): the walk prices z at its pass's EQP answer while the
+// stationary disjunct exports the un-moved iterate, so the exported z disagree with the
+// exported x by (H p)_i. Step 0 re-prices z at x; nothing else moves.
+TEST(QpTerminalCertificate, BoundMultiplierRepricedAtExportedPoint) {
+    // min 1/2 x'Hx + g'x on x0 >= 0 (pinned), x1 free; H couples them. On the face x0 = 0 the
+    // minimizer is x1 = 1e-3 (g1 = -2e-3), where (Hx + g)_0 = 1 + 1e-3.
+    Eigen::MatrixXd H(2, 2);
+    H << 2.0, 1.0, 1.0, 2.0;
+    const QpProblem qp = make_qp(H, v({1.0, -2e-3}), none(2), Vec(0), none(2), Vec(0),
+                                 v({0.0, -10.0}), v({10.0, 10.0}));
+    WorkingSet ws(2, 0);
+    ws.bound_state()[0] = BoundState::kAtLower;
+    // Exported: the face minimizer x, with z0 priced at an EQP answer x1 = 0 (z0 = 1): column 0
+    // then carries (H p)_0 = 1e-3 that the walk never reads. Step 0 re-prices z0 at x.
+    const Vec x = v({0.0, 1e-3});
+    const Vec z_eqp = v({1.0, 0.0});
+    Vec zr;
+    const auto c = read(qp, ws, x, Vec(0), Vec(0), z_eqp, true, kInf, QpOptions{}, &zr);
+    EXPECT_TRUE(c.holds) << certificate_refusal_name(c.reason);
+    EXPECT_EQ(c.repriced, 1);
+    EXPECT_DOUBLE_EQ(zr(0), 1.0 + 1e-3);
+    EXPECT_EQ(zr(1), 0.0);
+    EXPECT_LE(c.stationarity, 1e-15);
+    // The input is never modified (the function is pure).
+    EXPECT_EQ(z_eqp(0), 1.0);
+}
+
+TEST(QpTerminalCertificate, WeaklyActiveMembersAreCountedNotRefused) {
+    // min 1/2 x^2 with the working row -x <= 0 (x >= 0) at x = 0: the multiplier is 0.
+    Eigen::MatrixXd H = Eigen::MatrixXd::Identity(1, 1);
+    Eigen::MatrixXd Ai(1, 1);
+    Ai << -1.0;
+    const QpProblem qp = make_qp(H, v({0.0}), none(1), Vec(0), Ai, v({0.0}), v({-kInf}), v({kInf}));
+    WorkingSet ws(1, 1);
+    ws.add_ineq(0);
+    const auto c = read(qp, ws, v({0.0}), Vec(0), v({0.0}), v({0.0}));
+    EXPECT_TRUE(c.holds);
+    EXPECT_EQ(c.weakly_active, 1);
+}
+
+TEST(QpTerminalCertificate, NanFailsTheReading) {
+    const QpProblem qp = convex_qp();
+    const WorkingSet ws(2, 1);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    EXPECT_FALSE(read(qp, ws, v({nan, 0.5}), v({0.5}), v({0.0}), v({0.0, 0.0})).holds);
+    EXPECT_FALSE(read(qp, ws, v({0.5, 0.5}), v({nan}), v({0.0}), v({0.0, 0.0})).holds);
+    EXPECT_FALSE(read(qp, ws, v({0.5, 0.5}), v({0.5}), v({nan}), v({0.0, 0.0})).holds);
+}
+
+TEST(QpTerminalCertificate, CountersFoldOneReading) {
+    QpCounters k;
+    TerminalCertificate c;
+    count_terminal_certificate(k, c); // not read: nothing
+    EXPECT_EQ(k.terminal_cert_reads, 0);
+    c.read = true;
+    c.reason = R::kComplementarity;
+    c.weakly_active = 2;
+    c.repriced = 1;
+    count_terminal_certificate(k, c);
+    EXPECT_EQ(k.terminal_cert_reads, 1);
+    EXPECT_EQ(k.terminal_cert_complementarity, 1);
+    EXPECT_EQ(k.terminal_cert_weakly_active, 1);
+    EXPECT_EQ(k.terminal_cert_reprices, 1);
+    for (const R r : {R::kRowStructural, R::kRowGray, R::kBound, R::kRowAccuracyCap, R::kSign,
+                      R::kStationarity, R::kSecondOrderUnverified}) {
+        c.reason = r;
+        count_terminal_certificate(k, c);
+    }
+    EXPECT_EQ(k.terminal_cert_reads, 8);
+    EXPECT_EQ(k.terminal_cert_row_structural, 1);
+    EXPECT_EQ(k.terminal_cert_row_gray, 1);
+    EXPECT_EQ(k.terminal_cert_bound, 1);
+    EXPECT_EQ(k.terminal_cert_cap, 1);
+    EXPECT_EQ(k.terminal_cert_sign, 1);
+    EXPECT_EQ(k.terminal_cert_stationarity, 1);
+    EXPECT_EQ(k.terminal_cert_second_order, 1);
+}
+
+// THE WALK: every kOptimal exit is read, the reading is recorded, and nothing else changes.
+TEST(QpTerminalCertificate, WalkReadsEveryKOptimalExit) {
+    const QpProblem qp = convex_qp();
+    for (const auto alg : {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
+        QpOptions opts;
+        opts.working_set_algebra = alg;
+        const QpEngine engine(opts, 1, hven::linear::DensePolicy::kNever);
+        const QpSolution s = engine.solve(qp);
+        ASSERT_EQ(s.status, QpStatus::kOptimal);
+        EXPECT_TRUE(s.certificate.read);
+        EXPECT_TRUE(s.certificate.holds) << certificate_refusal_name(s.certificate.reason);
+        EXPECT_EQ(s.counters.terminal_cert_reads, 1);
+        EXPECT_NEAR(s.x(0), 0.5, 1e-12);
+    }
+}
+
+TEST(QpTerminalCertificate, WalkRecordsAFailedReadingWithoutActingOnIt) {
+    // The HS84 shape end to end is not reproducible on a tiny QP, so this pins the READING
+    // contract instead: a nonconvex QP solved to a trusted local minimizer is read and holds,
+    // and an infeasible solve is never read.
+    Eigen::MatrixXd H(2, 2);
+    H << -1.0, 0.0, 0.0, 1.0;
+    const QpProblem qp =
+        make_qp(H, v({0.1, 0.0}), none(2), Vec(0), none(2), Vec(0), v({-1.0, -1.0}), v({1.0, 1.0}));
+    const QpEngine engine(QpOptions{}, 1, hven::linear::DensePolicy::kNever);
+    const QpSolution s = engine.solve(qp);
+    ASSERT_EQ(s.status, QpStatus::kOptimal);
+    EXPECT_TRUE(s.certificate.read);
+    EXPECT_TRUE(s.certificate.nonconvex);
+    EXPECT_EQ(s.counters.terminal_cert_reads, 1);
+
+    Eigen::MatrixXd Ae(2, 1);
+    Ae << 1.0, 1.0;
+    const QpProblem infeasible = make_qp(Eigen::MatrixXd::Identity(1, 1), v({0.0}), Ae,
+                                         v({0.0, 1.0}), none(1), Vec(0), v({-1.0}), v({1.0}));
+    const QpSolution si = engine.solve(infeasible);
+    EXPECT_NE(si.status, QpStatus::kOptimal);
+    EXPECT_FALSE(si.certificate.read);
+    EXPECT_EQ(si.counters.terminal_cert_reads, 0);
+}
+
+// THE QP DUMP: a FAILED reading adds `tcr=<reason>` to the result line; no reading, or one that
+// held, adds nothing (so such a dump is byte-identical to the format before the token).
+TEST(QpTerminalCertificate, DumpCarriesTheReasonOfAFailedReadingOnly) {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() /
+                         ("hven_terminal_cert_dump_" + std::to_string(std::random_device{}()));
+    fs::remove_all(dir);
+    const QpProblem qp = convex_qp();
+    const QpOptions opts;
+    const QpSolveOverrides ov;
+    const QpCounters counters;
+    const Vec x = v({0.5, 0.5});
+    detail::QpDumpConfig cfg;
+    cfg.dir = dir.string();
+    cfg.policy = QpDumpPolicy::kAll;
+    cfg.solver_id = 7171;
+    const detail::QpDumpTag tag;
+    const auto result_line = [&](const TerminalCertificate *c) {
+        detail::QpDumpSolve ds;
+        ds.qp = &qp;
+        ds.opts = &opts;
+        ds.overrides = &ov;
+        ds.counters = &counters;
+        ds.x_final = &x;
+        ds.certificate = c;
+        std::ifstream f(detail::write_qp_dump(cfg, tag, ds));
+        std::string line;
+        while (std::getline(f, line)) {
+            if (line.rfind("result ", 0) == 0) {
+                return line;
+            }
+        }
+        return std::string();
+    };
+    const std::string none = result_line(nullptr);
+    TerminalCertificate held;
+    held.read = true;
+    held.holds = true;
+    EXPECT_EQ(result_line(&held), none);
+    EXPECT_EQ(none.find("tcr="), std::string::npos);
+    TerminalCertificate failed;
+    failed.read = true;
+    failed.reason = R::kComplementarity;
+    EXPECT_EQ(result_line(&failed), none + " tcr=7");
+    fs::remove_all(dir);
+}

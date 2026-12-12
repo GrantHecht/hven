@@ -1,0 +1,6 @@
+box-lane: lane 0 acquired 2026-12-04T17:25:47-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T22:25:48Z argv=run /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-12-m8-qpd-l0/round.toml --leg CERT-QB --tier corun
+SLICE s0001 mode=corun width=4 end=drained attempts=179
+LEG CERT-QB COMPLETE run_verdict=0 audit=0
+RESULT run rc=0

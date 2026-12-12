@@ -1,0 +1,7 @@
+box-lane: lane 0 acquired 2026-12-03T23:41:17-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T04:41:17Z argv=run --leg PILOT2 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/pilot/round.toml
+UNFROZEN round.toml has no FREEZE.json
+SLICE s0001 mode=corun width=4 end=drained attempts=1428
+LEG PILOT2 COMPLETE run_verdict=0 audit=0
+RESULT run rc=0

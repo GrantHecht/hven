@@ -1,0 +1,10 @@
+diff --git a/proofs/lean/QpdProofs/Termination.lean b/proofs/lean/QpdProofs/Termination.lean
+index 485823d..91f2b0b 100644
+--- a/proofs/lean/QpdProofs/Termination.lean
++++ b/proofs/lean/QpdProofs/Termination.lean
+@@ -377,3 +377,5 @@ theorem l1_premise_fails :
+       (by decide)
+ 
+ end QpdProofs
++
++theorem qpd_rehearsal_bad : (1 : Nat) = 2 := rfl

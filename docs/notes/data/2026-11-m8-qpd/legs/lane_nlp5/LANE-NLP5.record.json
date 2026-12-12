@@ -1,0 +1,36 @@
+{
+ "config_sha256": "b95e1df754568e36ed78a0925ae6f64d74b062f215d8c6ec99fe27904b1ed3ed",
+ "counts": {
+  "both_walls": 0,
+  "cells": 5,
+  "compared_cells": 5,
+  "differing": 0,
+  "one_side_walls": 0
+ },
+ "format": "hvb-precondition/1",
+ "kind": "external",
+ "kit": {
+  "tree": "d87a6d8c6f959705499cfb10b36c21ab3fb267ff",
+  "version": "1.0.0"
+ },
+ "passed": true,
+ "precondition": "LANE-NLP5",
+ "rc": 0,
+ "round_id": "2026-12-qpd-x",
+ "source": {
+  "format": "hvb-external/1",
+  "path": "/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/LANE-NLP5.source.json",
+  "sha256": "7ee193ea099e6446ae0ab87215ea45a38a94d17bcdf5532df5661dfb67d77e4a"
+ },
+ "utc": "2026-12-04T07:44:57Z",
+ "values": {
+  "build_corpus": "3eabb21723212e26",
+  "build_i19": "41e9bd90f0a03ecf",
+  "harness": "/home/ghecht/Projects/hven-bench-qpc",
+  "harness_sha": "e80654847013a53f5d5676b03a495811e2cc2907",
+  "instrument": "legs/nlp5_lane_check.py",
+  "instrument_blob": "a2b3706361e034cac72f9927b2f9eaa1d3cfa7d1",
+  "token": "",
+  "utc": "2026-12-04T07:44:39Z"
+ }
+}

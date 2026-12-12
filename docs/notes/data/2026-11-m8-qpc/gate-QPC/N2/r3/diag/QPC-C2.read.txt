@@ -1,0 +1,3 @@
+diag row: outcome=error status=numerical_error wall_s=688.7312800429936 ; H0 row: outcome=error status=numerical_error wall_s=113.22688510315493
+counters {'converged_refinement_arms': '0', 'certificate_gate_refusals': '22'}
+VERDICT QPC-C2 cutest/YORKNET/hven-sqp/sqp-qn MOVER {'converged_refinement_arms': '0', 'certificate_gate_refusals': '22'}

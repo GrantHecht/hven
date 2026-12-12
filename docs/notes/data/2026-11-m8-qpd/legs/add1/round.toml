@@ -1,0 +1,101 @@
+# DECLARATION-QPD-EXEC-ADD1 (DRAFT): an UNGOVERNED scratch round for (1) the ROW-MAP derivation of M-11 / I-ROWMAP pulled
+# forward (the kit side: one kit row of ACOPP30__default__H0 on QB's corpus-lane build 3eabb217) and (2) the rehearsal of
+# legs/rows_pack.py (I-25 sub-run -> kit rows artifact -> `hvb ingest` -> `hvb read` of a row_identity condition with
+# RUNNER-NLP5's arm and exclude_columns verbatim; member m0 because the one health cell is H0).  Own round id, own data root
+# (legs/add1/run_add1.sh: HVB_DATA = a scratch root under $HVB_DATA/tmp/qpd-x-add1), cache = false.  Never the round store
+# 2026-12-qpd-x, never the pilot store.  Run only as `hvb <cmd> --corpora-dir <this dir>/corpora <this file>`.
+#   K1    kit leg: QB, ACOPP30 default, member m0 (one cell).
+#   RR*   rows artifact legs (one per rehearsal case: a sealed artifact leg is immutable); RRX is never sealed.
+#   RID-* row_identity conditions, legs [RR*, K1], params = RUNNER-NLP5's (round.toml) with member m0.
+[round]
+id = "2026-12-qpd-add1"
+tier = "T2"
+kit = "1.0.0"
+
+[baseline]
+arm = "QB"
+
+[[arm]]
+name = "QB"
+hven_sha = "f02e11035d117c17a76fcf4528cff4e2acaa4e6a"
+role = "base (D-2.1); the corpus-lane build 3eabb21723212e26"
+
+[[corpus]]
+use = "add1-acopp30@1"
+members = {kind = "x0", seeds = "0..0"}
+
+[[leg]]
+id = "K1"
+kind = "ensemble"
+arms = ["QB"]
+corpora = ["add1-acopp30@1"]
+role = "the kit row of ACOPP30 H0 (ROW-MAP kit side; the kit leg of every RID-* condition)"
+
+[[leg]]
+id = "RR0"
+kind = "artifact"
+artifact = "rows"
+arms = ["QB"]
+producer = "legs/rows_pack.py"    # the clean pack of the I-25 REHEARSAL-QC sub-run
+
+[[leg]]
+id = "RRC"
+kind = "artifact"
+artifact = "rows"
+arms = ["QB"]
+producer = "legs/rows_pack.py"    # case: one counter changed in the packed .row
+
+[[leg]]
+id = "RRL"
+kind = "artifact"
+artifact = "rows"
+arms = ["QB"]
+producer = "legs/rows_pack.py"    # diagnostic: the .row's options_label carrying member keys (the H5R label form)
+
+[[leg]]
+id = "RRM"
+kind = "artifact"
+artifact = "rows"
+arms = ["QB"]
+producer = "legs/rows_pack.py"    # case: a wrong `member` key in the packed RUN.prov
+
+[[leg]]
+id = "RRX"
+kind = "artifact"
+artifact = "rows"
+arms = ["QB"]
+producer = "legs/rows_pack.py"    # tree-mutation cases that `hvb ingest` must refuse before writing (never sealed)
+
+[[condition]]
+id = "RID-0"
+test = "row_identity"
+legs = ["RR0", "K1"]
+params = {arm = "QB", member = "m0", exclude_columns = ["wall_s", "options_label", "options_digest", "cell_id", "set_digest", "split", "budget_wall_s", "counters.cell_id"]}
+
+[[condition]]
+id = "RID-C"
+test = "row_identity"
+legs = ["RRC", "K1"]
+params = {arm = "QB", member = "m0", exclude_columns = ["wall_s", "options_label", "options_digest", "cell_id", "set_digest", "split", "budget_wall_s", "counters.cell_id"]}
+
+[[condition]]
+id = "RID-L"
+test = "row_identity"
+legs = ["RRL", "K1"]
+params = {arm = "QB", member = "m0", exclude_columns = ["wall_s", "options_label", "options_digest", "cell_id", "set_digest", "split", "budget_wall_s", "counters.cell_id"]}
+
+[[condition]]
+id = "RID-M"
+test = "row_identity"
+legs = ["RRM", "K1"]
+params = {arm = "QB", member = "m0", exclude_columns = ["wall_s", "options_label", "options_digest", "cell_id", "set_digest", "split", "budget_wall_s", "counters.cell_id"]}
+
+[wall]
+rule = "solo-confirm"
+
+[run]
+corun_width = 4
+cache = false
+
+[build]
+lanes_tree = "4319ab1512e2de6dbc385eb964be182f0af4eb70"

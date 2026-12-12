@@ -1,0 +1,30 @@
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:17:52Z argv=precondition record docs/notes/data/2026-11-m8-qpd/round.toml L-F1 --from /home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/L-F1.source.json
+PRECONDITION L-F1 kind=pass-set rc=0 passed=1 counts=failed=0,required=26,required_passed=26,tests_total=4332 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-F1.json unchanged (identical record)
+RESULT precondition rc=0
+RC L-F1 0 record_sha256 before=d9f4334179341f7e5873aaa3acd7c085cdb6ffa7f9a9f23147bbdb7876b29050 after=d9f4334179341f7e5873aaa3acd7c085cdb6ffa7f9a9f23147bbdb7876b29050 source_cmp=equal
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:17:53Z argv=precondition record docs/notes/data/2026-11-m8-qpd/round.toml L-F3 --from /home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/L-F3.source.json
+PRECONDITION L-F3 kind=pass-set rc=0 passed=1 counts=failed=0,required=26,required_passed=26,tests_total=4332 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-F3.json unchanged (identical record)
+RESULT precondition rc=0
+RC L-F3 0 record_sha256 before=e73ba3fd19327183cc402c3f5e9acf038302752facee67de9fa44b359752a90a after=e73ba3fd19327183cc402c3f5e9acf038302752facee67de9fa44b359752a90a source_cmp=equal
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:17:53Z argv=precondition record docs/notes/data/2026-11-m8-qpd/round.toml L-MUT --from /home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/L-MUT.source.json
+PRECONDITION L-MUT kind=mutations rc=0 passed=1 counts=equivalent=1,killed=61,mutants=61,survivors=0 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-MUT.json unchanged (identical record)
+RESULT precondition rc=0
+RC L-MUT 0 record_sha256 before=bdcea592ddac182e31800d915ec568e015c8d53d4625bebc4e24d851c813e52e after=bdcea592ddac182e31800d915ec568e015c8d53d4625bebc4e24d851c813e52e source_cmp=equal
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:17:53Z argv=precondition record docs/notes/data/2026-11-m8-qpd/round.toml L-LEAN --from /home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/L-LEAN.source.json
+PRECONDITION L-LEAN kind=lean rc=0 passed=1 counts=lean_files=2,sorry=0,theorems=15 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-LEAN.json unchanged (identical record)
+RESULT precondition rc=0
+RC L-LEAN 0 record_sha256 before=55e25ba4ce4215acc293295246078ccdf5a8505098a51a5eb2dfebc5ee1c72ae after=55e25ba4ce4215acc293295246078ccdf5a8505098a51a5eb2dfebc5ee1c72ae source_cmp=equal
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:17:54Z argv=precondition record docs/notes/data/2026-11-m8-qpd/round.toml L-SEAM --from /home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/L-SEAM.source.json
+PRECONDITION L-SEAM kind=object-identity rc=0 passed=1 counts=archive_members=130,executables=0,install_files=0,objects_compared=132 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/L-SEAM.json unchanged (identical record)
+RESULT precondition rc=0
+RC L-SEAM 0 record_sha256 before=880057b34ef63484ab0dbf46fea421bc03321d664b6ab65c89fc8f1ccfa4cecc after=880057b34ef63484ab0dbf46fea421bc03321d664b6ab65c89fc8f1ccfa4cecc source_cmp=equal
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T03:17:54Z argv=precondition record docs/notes/data/2026-11-m8-qpd/round.toml G1-B --from /home/ghecht/hvb-data/stores/2026-12-qpd/preconditions/G1-B.source.json
+PRECONDITION G1-B kind=external rc=0 passed=1 counts=band_files=26,both_reached=104,constants_checked=5,constants_standing=5,control_gated_pairs=0,control_pairs_c1=52,control_pairs_c2=52,decision_tests=130294,deviations=0,drops=65130,eta_d_gaps=1799,exchange_decisions=67302,not_reached=0,r1b_primary=1801,replaced=0,tau_d_ratios=97370 file=/home/ghecht/hvb-data/stores/2026-12-qpd-x/preconditions/G1-B.json unchanged (identical record)
+RESULT precondition rc=0
+RC G1-B 0 record_sha256 before=f53e238abfa93a274a58a52afb45e4de1d3ca6fa075c698d4849126e1a225d94 after=f53e238abfa93a274a58a52afb45e4de1d3ca6fa075c698d4849126e1a225d94 source_cmp=equal

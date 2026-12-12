@@ -1,0 +1,6 @@
+box-lane: lane 1 acquired 2026-12-04T02:17:44-05:00
+KIT version=1.0.0 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff dirty=0
+STAMP python=3.13.12 host=fedora utc=2026-12-04T07:17:44Z argv=run --leg H5 /home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/round.toml
+CACHE hits=0 of 5 unattempted cells
+SLICE s0001 mode=corun width=4 end=drained attempts=3
+RESULT run rc=5

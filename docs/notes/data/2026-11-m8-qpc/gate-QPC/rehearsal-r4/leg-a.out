@@ -1,0 +1,5 @@
+== certs rc=1 2026-11-29T08:45:01-05:00
+    ...<2 lines>...
+            stderr=b''.join(stderr_seq) if stderr_seq else None)
+subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/B/QPC/lane/lanes/hven/hven_bench_cell', '--lane', 'hven-sqp', '--problem', 'BURKEHAN', '--options', 'default+ens_member=t1+trust_region_initial=1.0000000000000002', '--budget-iters', '0', '--dump-point', '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/store-a/points/TRAIN-238__QPC@t1__cutest_BURKEHAN_hven-sqp_default+ens_member=t1+trust_region_initial=1.0000000000000002.txt']' timed out after 360.0 seconds
+STOP 2026-11-29T08:45:01-05:00 CERT-NOT-READ harness-crash rc=1, subprocess.TimeoutExpired: Command '['box-lane', '--', '/home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/B/QPC/lane/lanes/hven/hven_bench_cell', '--lane', 'hven-sqp', '--problem', 'BUR (log /home/ghecht/Projects/hven/.claude/worktrees/qpc/.scratch/qpcrun/rehearsal-r4/leg-a.log); V2 is NOT assumed

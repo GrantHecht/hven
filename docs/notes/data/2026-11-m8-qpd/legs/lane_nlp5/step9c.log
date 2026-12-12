@@ -1,0 +1,9 @@
+STEP9C start 2026-12-04T07:38:31Z head=b6c533dca234a8d0f98b8846d0005870bbbbb1dd kit=/home/ghecht/hvb-data/kits/kit-p6b-qpd-1a1a0c1 tree=d87a6d8c6f959705499cfb10b36c21ab3fb267ff
+A-1 origin/m8=b9b6fffc8a3ee238f8c81c30f41e33e3abea8130 names: CLAUDE.md
+STEP preflight-LANE-NLP5 rc=0 RESULT preflight rc=0
+RUN-START lane-i19 2026-12-04T07:38:34Z
+RUN-END lane-i19 2026-12-04T07:41:35Z rc=0 BINARIES QB lane_build=i19 build_id=41e9bd90f0a03ecf pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/41e9bd90f0a03ecf/lane/lanes/hven/hven_bench_cell sha256=9bcee73f252e802fb7f6cea375a766da459f3799c3375f3534b2d9c4a98e2fdc record=legs/lbuild/BINARIES-extra.txt:d0b5f2e4d812130e63fd0560b6e1ebf9d871e901 DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[] RESULT runcells_qpd rc=0 
+RUN-START lane-corpus 2026-12-04T07:41:35Z
+RUN-END lane-corpus 2026-12-04T07:44:38Z rc=0 BINARIES QB lane_build=corpus build_id=3eabb21723212e26 pin=f02e11035d117c17a76fcf4528cff4e2acaa4e6a lane=/home/ghecht/hvb-data/builds/3eabb21723212e26/lane/lanes/hven/hven_bench_cell sha256=0fd3d30daec8e09ace6ab1af05d26e0e8d71f944ad32c66f3de9bfc8f08bb2d4 record=store:/home/ghecht/hvb-data/stores/2026-12-qpd-x/BINARIES.json:sha256=271785d5d6372c38db098e094621e0e57dc12b09fae18a0d2178f19ab3bd393d;build:/home/ghecht/hvb-data/builds/3eabb21723212e26/BUILD.json:sha256=b9004d91d59eb3a7f176ded5cd20384660668693a5026090a9f6bdab42460f94 DONE PROD-R runcells2_rc=0 timeouts=[] echo_written=[] RESULT runcells_qpd rc=0 
+STEP nlp5_lane_check rc=0 LANE-NLP5 rc=0 counts={'compared_cells': 5, 'differing': 0, 'one_side_walls': 0, 'both_walls': 0, 'cells': 5} out=/home/ghecht/Projects/hven/.claude/worktrees/qpd-decl/docs/notes/data/2026-11-m8-qpd/legs/lane_nlp5/LANE-NLP5.SOURCE.json sha256=7ee193ea099e6446ae0ab87215ea45a38a94d17bcdf5532df5661dfb67d77e4a RESULT nlp5_lane_check rc=0 
+RESULT step9c rc=0 2026-12-04T07:44:39Z
