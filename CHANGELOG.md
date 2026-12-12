@@ -29,6 +29,13 @@
   the enum's name): `IpmLinearOptions::dense_policy`, `SqpLinearOptions::dense_policy`
   (options dump `linear.dense_policy`) and `linear::SymmetricFactor::Options::dense_policy`. Type
   (`DensePolicy`), default and behaviour unchanged.
+- **Removed `IpmLinearOptions::max_dense_dimension` and `SqpLinearOptions::max_dense_dimension`**
+  (options dump `linear.max_dense_dimension`). They were reserved slots: `validate()` accepted only
+  the empty value and refused every engaged one, so no caller's results change; code that named
+  them stops compiling. `DensePolicy::kAuto` keeps the library's threshold. A caller threshold, if
+  one is ever offered, arrives first as an experimental option.
+  `linear::SymmetricFactor::Options::max_dense_dimension` (the factor layer's real kAuto threshold)
+  is unchanged.
 
 ## Unreleased
 

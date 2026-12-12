@@ -47,7 +47,6 @@ project_start_point = true
 hessian_mode = kExact
 lbfgs_memory = 10
 linear.dense_policy = kAuto
-linear.max_dense_dimension = unset
 advanced.second_order_correction = true
 advanced.adaptive_dual_regularization = true
 advanced.make_strategy = unset

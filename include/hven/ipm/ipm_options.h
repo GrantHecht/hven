@@ -82,9 +82,6 @@ struct IpmLinearOptions {
     /// Accelerate's zero (drop) tolerance. Default 1e-4 * epsilon. Must be
     /// finite and > 0 on every backend; ignored on MKL.
     double accelerate_zero_tol = 1e-4 * std::numeric_limits<double>::epsilon();
-    /// RESERVED for a caller's `DensePolicy::kAuto` threshold: `validate()`
-    /// accepts only the empty value, which uses the library's (167).
-    std::optional<Index> max_dense_dimension;
 };
 
 /// @brief The termination tests beyond the shared tolerances.

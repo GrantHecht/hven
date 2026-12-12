@@ -174,8 +174,6 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
         {"dense_policy range",
          [](IpmOptions &o) { o.linear.dense_policy = static_cast<hven::linear::DensePolicy>(77); },
          "linear.dense_policy"},
-        {"max_dense_dimension reserved", [](IpmOptions &o) { o.linear.max_dense_dimension = 10; },
-         "reserved"},
         {"CNR with the dense arm",
          [](IpmOptions &o) {
              o.linear.dense_policy = hven::linear::DensePolicy::kAlways;

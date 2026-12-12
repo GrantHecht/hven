@@ -66,7 +66,6 @@ Documented and stable between break windows.
 | `linear.force_analysis` | `bool` | `false` | true or false | Force a fresh symbolic analysis on every solve instead of once per solver. |
 | `linear.dense_policy` | `DensePolicy` | `kAuto` | one of kNever, kAlways, kAuto | When the dense factorization arm is used: kAuto takes it for a KKT pattern of order n_kkt <= 167, the sparse backend above. |
 | `linear.accelerate_zero_tol` | `double` | `2.2204460492503132e-20` | finite, > 0 | Accelerate's zero (drop) tolerance. Ignored on MKL, validated on every backend. |
-| `linear.max_dense_dimension` | `optional<Index>` | `unset` | unset (reserved) | Reserved for a caller's kAuto threshold; only the empty value is accepted. |
 
 ## Interior-point engine: advanced options
 
@@ -144,7 +143,6 @@ Documented and stable between break windows; includes the `qp.` block.
 | `hessian_mode` | `SqpHessianMode` | `kExact` | one of kExact, kLbfgsDamped | The curvature source of the subproblems. |
 | `lbfgs_memory` | `Index` | `10` | >= 1 | The L-BFGS window length m under kLbfgsDamped. |
 | `linear.dense_policy` | `DensePolicy` | `kAuto` | one of kNever, kAlways, kAuto | When the dense factorization arm is used: kAuto takes it for each analyzed pattern of order n <= 105, the sparse backend above, so one solve can use both. |
-| `linear.max_dense_dimension` | `optional<Index>` | `unset` | unset (reserved) | Reserved for a caller's kAuto threshold; only the empty value is accepted. |
 
 ## SQP engine: advanced options
 

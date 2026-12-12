@@ -559,9 +559,6 @@ struct SqpLinearOptions {
     /// warm-start predictor's factor and the equality-basis Gram and
     /// certificate factors stay on the platform session at every value.
     hven::linear::DensePolicy dense_policy = hven::linear::DensePolicy::kAuto;
-    /// RESERVED for a caller's `DensePolicy::kAuto` threshold: `validate()`
-    /// accepts only the empty value, which uses the library's (105).
-    std::optional<Index> max_dense_dimension;
 };
 
 /// @brief Driver options for the whole SQP solve.

@@ -62,25 +62,27 @@ using hven::SqpOptions;
 // produces others, which is why the asserts are gated. Apple and Windows values
 // are UNOBSERVED and deliberately not guessed. IpmOptions re-observed at the M8 AP-5 G-RB rider
 // (472, one enum removed); SqpOptions at M8 RF-1 (760, `termination` added); SqpOptions and
-// SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added). All other values
-// re-observed at M8 AP-2 B3, which re-laid every options struct (the history of earlier values is
-// in docs/notes and in git).
+// SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added); IpmOptions,
+// IpmLinearOptions, SqpOptions and SqpLinearOptions at the M8 API round step 5c (456 / 40 / 768 /
+// 4, the reserved `linear.max_dense_dimension` removed). All other values re-observed at M8 AP-2
+// B3, which re-laid every options struct (the history of earlier values is in docs/notes and in
+// git).
 // ---------------------------------------------------------------------------
 #if defined(__linux__) && defined(__x86_64__)
-static_assert(sizeof(IpmOptions) == 472, "IpmOptions' layout moved on Linux x86-64. If a field "
+static_assert(sizeof(IpmOptions) == 456, "IpmOptions' layout moved on Linux x86-64. If a field "
                                          "was added, axis 1 above has already told you so; if "
                                          "only a TYPE changed, this is the only axis that "
                                          "noticed. Check the dump, then re-observe this value.");
-static_assert(sizeof(hven::IpmLinearOptions) == 56,
+static_assert(sizeof(hven::IpmLinearOptions) == 40,
               "IpmLinearOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmTerminationOptions) == 88,
               "IpmTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmAdvancedOptions) == 144,
               "IpmAdvancedOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(SqpOptions) == 784, "SqpOptions' layout moved on Linux x86-64.");
+static_assert(sizeof(SqpOptions) == 768, "SqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpTerminationOptions) == 32,
               "SqpTerminationOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(hven::SqpLinearOptions) == 24,
+static_assert(sizeof(hven::SqpLinearOptions) == 4,
               "SqpLinearOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpAdvancedOptions) == 448,
               "SqpAdvancedOptions' layout moved on Linux x86-64.");

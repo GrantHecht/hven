@@ -217,13 +217,6 @@ template <class Options> void validate_policies() {
     EXPECT_TRUE(refusal(o).empty()) << refusal(o);
     o.linear.dense_policy = static_cast<DensePolicy>(3);
     EXPECT_NE(refusal(o).find("linear.dense_policy"), std::string::npos);
-    Options t;
-    t.linear.max_dense_dimension = 100;
-    EXPECT_NE(refusal(t).find("linear.max_dense_dimension"), std::string::npos);
-    t.linear.dense_policy = DensePolicy::kAlways;
-    EXPECT_NE(refusal(t).find("linear.max_dense_dimension"), std::string::npos);
-    t.linear.dense_policy = DensePolicy::kAuto;
-    EXPECT_NE(refusal(t).find("linear.max_dense_dimension"), std::string::npos);
 }
 
 TEST(DenseArmEngines, IpmValidateAcceptsEveryPolicyAndNoThreshold) {

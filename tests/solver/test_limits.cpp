@@ -138,8 +138,7 @@ template <typename Options> void refuses_the_common_values() {
         expect_refused(o, "common.verbosity");
     }
     {
-        // M8 DN-3: every policy is accepted; a value past kAuto and an engaged threshold are
-        // refused.
+        // M8 DN-3: every policy is accepted; a value past kAuto is refused.
         Options o;
         o.linear.dense_policy = hven::linear::DensePolicy::kAlways;
         EXPECT_NO_THROW(hven::validate(o));
@@ -147,9 +146,6 @@ template <typename Options> void refuses_the_common_values() {
         EXPECT_NO_THROW(hven::validate(o));
         o.linear.dense_policy = static_cast<hven::linear::DensePolicy>(3);
         expect_refused(o, "linear.dense_policy");
-        Options d;
-        d.linear.max_dense_dimension = 50;
-        expect_refused(d, "linear.max_dense_dimension");
     }
 }
 

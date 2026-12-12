@@ -39,7 +39,6 @@ linear.conditional_reproducibility = false
 linear.force_analysis = false
 linear.dense_policy = kAuto
 linear.accelerate_zero_tol = 2.2204460492503132e-20
-linear.max_dense_dimension = unset
 advanced.acceptance_mode = kMerit
 advanced.merit_penalty_rule = kSinglePenalty
 advanced.barrier_governor_mode = kClassicAdaptive

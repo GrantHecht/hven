@@ -246,10 +246,6 @@ void hven::validate(const IpmOptions &o) {
     // The threshold is not a caller's option yet. CNR is a per-session Pardiso guarantee the
     // dense arm cannot keep.
     enum_in_range(lin.dense_policy, hven::linear::DensePolicy::kAuto, "linear.dense_policy");
-    if (lin.max_dense_dimension)
-        throw std::invalid_argument(
-            "linear.max_dense_dimension is reserved: DensePolicy::kAuto uses the library's "
-            "threshold; leave it empty");
     if (lin.dense_policy != hven::linear::DensePolicy::kNever && lin.conditional_reproducibility)
         throw std::invalid_argument(
             "linear.conditional_reproducibility requires linear.dense_policy = kNever: "

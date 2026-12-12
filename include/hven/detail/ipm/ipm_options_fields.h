@@ -40,9 +40,7 @@
       "When the dense factorization arm is used: kAuto takes it for a KKT pattern of order "       \
       "n_kkt <= 167, the sparse backend above.")                                                   \
     X(accelerate_zero_tol, r_gt(0.0),                                                              \
-      "Accelerate's zero (drop) tolerance. Ignored on MKL, validated on every backend.")           \
-    X(max_dense_dimension, r_text("unset (reserved)"),                                             \
-      "Reserved for a caller's kAuto threshold; only the empty value is accepted.")
+      "Accelerate's zero (drop) tolerance. Ignored on MKL, validated on every backend.")
 
 #define HVEN_IPM_TERMINATION_OPTIONS_FIELDS(X)                                                     \
     X(complementarity_tol, r_gt(0.0),                                                              \

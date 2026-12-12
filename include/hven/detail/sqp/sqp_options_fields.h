@@ -24,9 +24,7 @@
 #define HVEN_SQP_LINEAR_OPTIONS_FIELDS(X)                                                          \
     X(dense_policy, r_any(),                                                                       \
       "When the dense factorization arm is used: kAuto takes it for each analyzed pattern of "     \
-      "order n <= 105, the sparse backend above, so one solve can use both.")                      \
-    X(max_dense_dimension, r_text("unset (reserved)"),                                             \
-      "Reserved for a caller's kAuto threshold; only the empty value is accepted.")
+      "order n <= 105, the sparse backend above, so one solve can use both.")
 
 #define HVEN_SQP_TERMINATION_OPTIONS_FIELDS(X)                                                     \
     X(acceptable_stationarity_tol, r_gt(0.0),                                                      \
