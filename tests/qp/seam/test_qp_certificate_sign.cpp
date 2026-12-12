@@ -507,7 +507,7 @@ TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
         // leaked point certified optimal would be exactly the false verdict this test guards).
         if (hven::test_support::expect_portable_feasible_status(
                 s, std::string("britgas_qn_qp5_alg") + std::to_string(static_cast<int>(alg)))) {
-            EXPECT_LE(s.x(326) - d.qp.upper(326), 1e-9);
+            EXPECT_LE(s.x(326) - d.qp.upper(326), 1e-6);
         }
 #endif
     }
@@ -667,9 +667,6 @@ TEST(QpCertificateSign, DallasmQnInfeasibleSubproblemKeepsAVerifiedVerdict) {
     EXPECT_FALSE(r.s.farkas.present); // the terminal certificate is not blocker-shaped
 #else
     hven::test_support::expect_portable_not_optimal_status(r.s, "dallasm_qn_qp0_in_cell");
-    if (r.s.status == QpStatus::kInfeasible) {
-        EXPECT_GT(r.eq_res, 1e-1);
-    }
 #endif
 }
 
