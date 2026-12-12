@@ -1168,6 +1168,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     };
     // THE TERMINAL CERTIFICATE's repair budgets (stage B), per solve.
     detail::TerminalCertBudget cert_budget;
+    // Design rev 2 (s1i) R1: the point a marginal drop's certificate was last read at, and how many
+    // reads it has had (at most kDenseMarginalCertReads per point).
+    Vec r1_point;
+    Index r1_reads = 0;
 
     QpStatus status = crossed_bounds ? QpStatus::kInfeasible : QpStatus::kIterationLimit;
 #ifdef HVEN_TESTING
@@ -2048,15 +2052,59 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             walk_obs.record().action = detail::testing::QpWalkAction::kDropDantzig;
 #endif
             double exempt_worst = 0.0;
-            const bool dropped_one =
-                eff_opts.independent_working_set
-                    ? drop_worst(qp, shift, lambda_i, z, ws, last_drop, counters, &seen,
-                                 &exempt_worst)
-                    : drop_worst(qp, shift, lambda_i, z, ws, last_drop, counters);
+            // R1 (design rev 2): the set with the drop's member still held, kept only where R1 can
+            // read it (the metric-free test on, a KKT point reached by zero motion or with no
+            // step).
+            const bool r1_armed = eff_opts.independent_working_set &&
+                                  eff_opts.metric_free_independence && !stagnation_only;
+            std::optional<WorkingSet> r1_held;
+            if (r1_armed) {
+                r1_held.emplace(ws);
+            }
+            const DropRecord r1_prev_drop = last_drop;
+            bool dropped_one = eff_opts.independent_working_set
+                                   ? drop_worst(qp, shift, lambda_i, z, ws, last_drop, counters,
+                                                &seen, &exempt_worst)
+                                   : drop_worst(qp, shift, lambda_i, z, ws, last_drop, counters);
             if (dropped_one && eff_opts.independent_working_set &&
                 eff_opts.metric_free_independence &&
                 last_drop.violation < marginal_drop_level(lambda_e, lambda_i, z, eff_opts)) {
                 ++counters.indep_marginal_drops; // R1's condition (design rev 2 step 0)
+                if (r1_armed) {
+                    // THE CERTIFICATE BEFORE A MARGINAL RELEASE (design rev 2 R1): the terminal
+                    // certificate read at this point with the member held. It holds: no release,
+                    // and the terminal classification below takes the point through the ordinary
+                    // (enforced) certificate path; it fails: the release stands, as before. No new
+                    // acceptance criterion -- the same certificate, read before the release.
+                    if (r1_point.size() != x.size() || r1_point != x) {
+                        r1_point = x;
+                        r1_reads = 0;
+                    }
+                    if (r1_reads < detail::kDenseMarginalCertReads) {
+                        ++r1_reads;
+                        ++counters.indep_marginal_cert_reads;
+                        const detail::TerminalCertificate held = detail::terminal_certificate(
+                            qp, *r1_held, x, lambda_e, lambda_i, z, eff_opts, row_accuracy_cap,
+                            row_accuracy_eq_rows, verdict == detail::InertiaVerdict::kOk);
+                        // The ordinary path's walk-side gate too (bound half, RDV-5 sign half):
+                        // the hold exits only where that path would certify. The certificate alone
+                        // is not that path -- its sign test is 10x wider and on the data scale
+                        // (BRITGAS d0_m27 omf: 8.8e-9 held by it, refused by the sign half).
+                        const bool gate_holds =
+                            held.holds &&
+                            terminal_certificate_gate(qp, *r1_held, x, lambda_e, lambda_i, z,
+                                                      ai_row_norm1, ae_row_norm1, false, eff_opts)
+                                .holds;
+                        if (gate_holds) {
+                            ++counters.indep_marginal_cert_holds;
+                            ws = std::move(*r1_held);
+                            --counters.ws_drops;
+                            counters.ws_drops_bound -= last_drop.is_ineq ? 0 : 1;
+                            last_drop = r1_prev_drop;
+                            dropped_one = false;
+                        }
+                    }
+                }
             }
             if (dropped_one && eff_opts.independent_working_set) {
                 pt_release(seen, last_drop.is_ineq, last_drop.idx);

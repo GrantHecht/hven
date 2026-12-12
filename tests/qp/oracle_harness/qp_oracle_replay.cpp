@@ -284,6 +284,8 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     HVEN_QPR_INDEP(indep_exit_degraded_admission)
     HVEN_QPR_INDEP(indep_exchange_lockouts)
     HVEN_QPR_INDEP(indep_marginal_drops)
+    HVEN_QPR_INDEP(indep_marginal_cert_reads)
+    HVEN_QPR_INDEP(indep_marginal_cert_holds)
     HVEN_QPR_INDEP(indep_floor_remeasures)
     HVEN_QPR_INDEP(indep_e4a_excluded)
 #undef HVEN_QPR_INDEP

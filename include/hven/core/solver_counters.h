@@ -935,6 +935,11 @@ struct QpCounters {
     /// kDenseMarginalDropEta * mu * max(1, |lambda|inf, |z|inf) (R1's condition).
     Index indep_exchange_lockouts = 0;
     Index indep_marginal_drops = 0;
+    /// R1 (design rev 2), at a marginal drop on a KKT point reached by zero motion or with no step:
+    /// terminal-certificate reads with the member held (at most kDenseMarginalCertReads per
+    /// point), and those that held (the release not taken; the terminal classification follows).
+    Index indep_marginal_cert_reads = 0;
+    Index indep_marginal_cert_holds = 0;
     /// Re-measures a floor decision asked for (design rev 2 defect 3: the degraded exchange's
     /// coefficient certificate on a bracket not measured on this set), served from the cache or
     /// not.

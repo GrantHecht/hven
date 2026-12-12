@@ -106,6 +106,8 @@ constexpr std::size_t kDenseBracketCacheSize = 8;
 /// eta * mu * max(1, |lambda|inf, |z|inf), mu the dual regularization (the leak scale of the
 /// regularized solve). A calibration resting on one cell (ACOPP118 d0_m7); not tuned.
 constexpr double kDenseMarginalDropEta = 1e2;
+/// R1's certificate reads per point (design rev 2: "bound it at 4 per point").
+constexpr Index kDenseMarginalCertReads = 4;
 
 enum class IndepVerdict : std::uint8_t { kIndependent, kDependent, kNearDependent, kUndecided };
 

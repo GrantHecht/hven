@@ -215,7 +215,7 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
         "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
         "mand=%ld fcert=%ld fref=%ld cache=%ld bound_above=%ld min_admit_ratio=%.3e wit=%ld "
         "deg_read=%ld deg_pass=%ld seam_deg_pass=%ld normal_ret=%ld lemma=%ld x_deg_exch=%ld "
-        "x_deg_admit=%ld lockouts=%ld marginal_drops=%ld\n",
+        "x_deg_admit=%ld lockouts=%ld marginal_drops=%ld r1_reads=%ld r1_holds=%ld\n",
         id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
         static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
         t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
@@ -239,7 +239,9 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
         static_cast<long>(c.indep_normal_returns), static_cast<long>(c.indep_exchange_lemma_passes),
         static_cast<long>(c.indep_exit_degraded_exchange),
         static_cast<long>(c.indep_exit_degraded_admission),
-        static_cast<long>(c.indep_exchange_lockouts), static_cast<long>(c.indep_marginal_drops));
+        static_cast<long>(c.indep_exchange_lockouts), static_cast<long>(c.indep_marginal_drops),
+        static_cast<long>(c.indep_marginal_cert_reads),
+        static_cast<long>(c.indep_marginal_cert_holds));
     std::fflush(stdout);
     // Ruling R2: a verified near-dependency certificate ends the solve kInfeasible, unless the
     // rounding re-check refused it (then kNumericalError, counted farkas_rounding_refusals).
@@ -296,9 +298,12 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
     }
     const QpDump m7 = load("Ad_ACOPP118_m7_main.txt");
     {
+        // R1: the pass-8 release (violation 4e-7, mu 1e-8, |lambda|inf 4e3) is read first; the
+        // certificate holds with the member held, and the point is optimal.
         const QpSolution s = check("ACOPP118_m7", m7, false, 1e-6);
-        EXPECT_EQ(s.status, QpStatus::kNumericalError);
+        EXPECT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_GT(s.counters.indep_marginal_drops, 0);
+        EXPECT_GT(s.counters.indep_marginal_cert_holds, 0);
     }
     {
         const QpSolution s = check("ACOPP118_m7", m7, true, 1e-6);
