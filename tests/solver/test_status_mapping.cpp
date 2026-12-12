@@ -145,7 +145,7 @@ std::string sqp_msg(SolveStatus s, StopReason r = StopReason::kNone, const std::
     res.status = s;
     res.returned_best_iterate = best;
     res.infeasibility_certified = certified;
-    res.counters.probe_budget_stops = probe_stops;
+    res.counters.diagnostics.probe_budget_stops = probe_stops;
     return hven::detail::sqp_result_message(res, r, detail, o, b);
 }
 

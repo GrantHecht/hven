@@ -482,7 +482,7 @@ TEST(QpWarmStart, HotStateEmitsCommittedIdentityNotLive) {
     QpEngine engine_c{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
     const QpSolution sol_c = engine_c.solve(qpB, seed, QpSolveOverrides{}, h1);
     ASSERT_EQ(sol_c.status, QpStatus::kOptimal);
-    ASSERT_TRUE(sol_c.counters.k0_reused)
+    ASSERT_TRUE(sol_c.counters.diagnostics.k0_reused)
         << "C's own gate must pass (byte-identical H/Ai) for it to ever touch the shared object "
            "at all -- a refused adoption would detach instead, per Q3, and never reach it";
     ASSERT_GE(sol_c.counters.factorizations, 1)

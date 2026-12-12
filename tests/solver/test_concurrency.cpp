@@ -217,7 +217,8 @@ CellReading run_sqp_cell(int hs_number) {
     out.exact.push_back({"steps_accepted", static_cast<long long>(r.counters.steps_accepted)});
     out.exact.push_back({"rejected_steps", static_cast<long long>(r.counters.rejected_steps)});
     out.exact.push_back({"soc_steps", static_cast<long long>(r.counters.soc_steps)});
-    out.exact.push_back({"soc_applied", static_cast<long long>(r.counters.soc_applied)});
+    out.exact.push_back(
+        {"soc_applied", static_cast<long long>(r.counters.diagnostics.soc_applied)});
     out.exact.push_back(
         {"elastic_activations", static_cast<long long>(r.counters.elastic_activations)});
     out.exact.push_back(

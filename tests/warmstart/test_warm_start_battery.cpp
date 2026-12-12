@@ -1093,12 +1093,12 @@ void check_hot_steps_skip_factorizations() {
                 if (rec.start_level_used != StartLevel::kHot) {
                     continue;
                 }
-                EXPECT_TRUE(first.counters.k0_reused)
+                EXPECT_TRUE(first.counters.diagnostics.k0_reused)
                     << "a kHot resolution means the engine's own reuse gate passed on this "
                        "solve's first subproblem";
                 EXPECT_EQ(first.counters.factorizations, 0)
                     << "THE PIN: the first subproblem of a hot step paid NO factorization";
-                if (first.counters.k0_reused && first.counters.factorizations == 0) {
+                if (first.counters.diagnostics.k0_reused && first.counters.factorizations == 0) {
                     ++hot_first_subproblems_at_zero;
                 }
             }
@@ -2314,8 +2314,8 @@ TEST(WarmStartBattery, CrossoverChainOnTheBridgeFamilyBeatsCold) {
         EXPECT_EQ(cold.counters.start_level_used, StartLevel::kCold);
         EXPECT_EQ(seeded.counters.start_level_used, StartLevel::kSeeded)
             << "THE PIN: the crossover object reaches the ingest";
-        EXPECT_EQ(seeded.counters.n_seeded, 1);
-        EXPECT_EQ(seeded.counters.seeded_clamped, 0)
+        EXPECT_EQ(seeded.counters.diagnostics.n_seeded, 1);
+        EXPECT_EQ(seeded.counters.diagnostics.seeded_clamped, 0)
             << "this synthesized IP point carries no wrong-signed price";
 
         // PINNED BOTH ARMS (MKL-observed; a re-measurement on another backend

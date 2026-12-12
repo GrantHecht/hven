@@ -58,13 +58,21 @@ std::map<std::string, std::string> trace_counters(const std::string &stream) {
     const auto at = stream.find("\"counters\":{", end_line);
     EXPECT_NE(at, std::string::npos);
     std::size_t i = at + std::string("\"counters\":{").size();
-    std::string prefix;
+    // Nested objects to any depth (`diagnostics.ssn.<name>`): the prefix is the path of keys.
+    std::vector<std::string> path;
+    const auto prefix = [&path] {
+        std::string p;
+        for (const std::string &k : path) {
+            p += k + ".";
+        }
+        return p;
+    };
     while (i < stream.size()) {
         if (stream[i] == '}') {
-            if (prefix.empty()) {
+            if (path.empty()) {
                 break;
             }
-            prefix.clear();
+            path.pop_back();
             ++i;
             if (stream[i] == ',') {
                 ++i;
@@ -76,7 +84,7 @@ std::map<std::string, std::string> trace_counters(const std::string &stream) {
         const std::string key = stream.substr(i + 1, q - i - 1);
         i = q + 2; // past `":`
         if (stream[i] == '{') {
-            prefix = key + ".";
+            path.push_back(key);
             ++i;
             continue;
         }
@@ -88,7 +96,7 @@ std::map<std::string, std::string> trace_counters(const std::string &stream) {
                 ++j;
             }
         }
-        out[prefix + key] = stream.substr(i, j - i);
+        out[prefix() + key] = stream.substr(i, j - i);
         i = j;
         if (stream[i] == ',') {
             ++i;
@@ -183,9 +191,9 @@ TEST(DumpCounters, SqpDumpIsTheTraceCountersTablesOnARealSolve) {
     std::ostringstream os;
     dump_counters(r, os);
     const Dump d = parse(os.str());
-    EXPECT_EQ(d.keys.size(), kSqpCountersFieldCount + kSsnCountersFieldCount +
-                                 kIpqpCountersFieldCount + kQpdCountersFieldCount +
-                                 kWitnessCountersFieldCount +
+    EXPECT_EQ(d.keys.size(), kSqpCountersFieldCount + kSqpDiagnosticCountersFieldCount +
+                                 kSsnCountersFieldCount + kIpqpCountersFieldCount +
+                                 kQpdCountersFieldCount + kWitnessCountersFieldCount +
                                  kTerminalCertificateCountersFieldCount);
     EXPECT_EQ(d.keys.front(), "major_iters");
     expect_matches_trace(d, trace_counters(json.str()), {});
@@ -221,8 +229,8 @@ TEST(DumpCounters, AnAbsentCounterPrintsNullAndADefaultResultDumpsWholeTables) {
     dump_counters(r, os);
     const Dump d = parse(os.str());
     // ipqp_alpha_p_min's default is +inf, the table's "never measured" sentinel.
-    ASSERT_TRUE(d.values.count("ipqp.ipqp_alpha_p_min"));
-    EXPECT_EQ(d.values.at("ipqp.ipqp_alpha_p_min"), "null");
+    ASSERT_TRUE(d.values.count("diagnostics.ipqp.ipqp_alpha_p_min"));
+    EXPECT_EQ(d.values.at("diagnostics.ipqp.ipqp_alpha_p_min"), "null");
     EXPECT_EQ(d.values.at("major_iters"), "0");
 
     IpmResult ir;

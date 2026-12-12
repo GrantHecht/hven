@@ -1029,12 +1029,12 @@ class QpWalkMinorScope {
     /// precisely so that "this scope cannot touch a counter" is a property of
     /// the type rather than a promise in a comment.
     QpWalkMinorScope(const WorkingSet &ws, const Vec &x, const QpCounters &counters, Index minor)
-        : ws_(ws), counters_(counters), shift_adds_base_(counters.shift_adds),
+        : ws_(ws), counters_(counters), shift_adds_base_(counters.diagnostics.shift_adds),
           factorizations_base_(counters.factorizations),
-          eqp_refine_base_(counters.eqp_refine_steps),
-          border_refine_base_(counters.border_refine_steps),
-          verdict_refine_base_(counters.verdict_refine_steps),
-          schur_updates_base_(counters.schur_updates) {
+          eqp_refine_base_(counters.diagnostics.eqp_refine_steps),
+          border_refine_base_(counters.diagnostics.border_refine_steps),
+          verdict_refine_base_(counters.diagnostics.verdict_refine_steps),
+          schur_updates_base_(counters.diagnostics.schur_updates) {
         armed_ = QpWalkObserver::capturing;
         if (!armed_) {
             return;
@@ -1056,12 +1056,14 @@ class QpWalkMinorScope {
             return;
         }
         QpWalkObserver::current = nullptr;
-        rec_.shift_adds = counters_.shift_adds - shift_adds_base_;
+        rec_.shift_adds = counters_.diagnostics.shift_adds - shift_adds_base_;
         rec_.pass_factorizations = counters_.factorizations - factorizations_base_;
-        rec_.pass_eqp_refine_steps = counters_.eqp_refine_steps - eqp_refine_base_;
-        rec_.pass_border_refine_steps = counters_.border_refine_steps - border_refine_base_;
-        rec_.pass_verdict_refine_steps = counters_.verdict_refine_steps - verdict_refine_base_;
-        rec_.pass_schur_updates = counters_.schur_updates - schur_updates_base_;
+        rec_.pass_eqp_refine_steps = counters_.diagnostics.eqp_refine_steps - eqp_refine_base_;
+        rec_.pass_border_refine_steps =
+            counters_.diagnostics.border_refine_steps - border_refine_base_;
+        rec_.pass_verdict_refine_steps =
+            counters_.diagnostics.verdict_refine_steps - verdict_refine_base_;
+        rec_.pass_schur_updates = counters_.diagnostics.schur_updates - schur_updates_base_;
         rec_.ws_size_out = qp_walk_ws_size(ws_);
         rec_.ws_sig_out = qp_walk_ws_signature(ws_);
         if (QpWalkObserver::records.size() >= QpWalkObserver::max_records) {

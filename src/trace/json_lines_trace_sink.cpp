@@ -17,6 +17,7 @@
 //     mask the caller's choice propagates by design. Stated in json_lines_trace_sink.h.
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <iterator>
 #include <limits>
@@ -30,6 +31,7 @@
 
 #include <hven/core/version.h>
 #include <hven/detail/core/aggregate_arity.h>
+#include <hven/detail/core/experimental_counter_registry.h>
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/json_lines_trace_sink.h>
 
@@ -250,15 +252,33 @@ void key_value(std::string &s, bool &first, const char *k, const std::array<Inde
     s += ']';
 }
 
+// The written experimental counters only, ascending by id: a counter that was not written does
+// not exist for this solve. A clear written bit over a nonzero slot would mean a counter was
+// incremented outside its owner's guard (the store's emission invariant).
+std::string experimental_object(const ExperimentalCounters &e) {
+    assert(detail::experimental_clear_slots_are_zero(e));
+    std::string b;
+    bool first = true;
+    for (const auto &[name, value] : e.written()) {
+        key(b, first, name.c_str());
+        append_index(b, value);
+    }
+    return "{" + b + "}";
+}
+
 std::string counters_object(const IpmCounters &c) {
     std::string b;
     bool first = true;
 #define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(b, first, #f, c.f, absent(c.f));
     HVEN_IPM_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
-    return "{" + b + "}";
+    return "{" + b +
+           ",\"diagnostics\":{\"experimental\":" + experimental_object(c.diagnostics.experimental) +
+           "}}";
 }
 
+// `{core..., "diagnostics": {direct..., "ssn", "ipqp", "qpd", "witness", "terminal_certificate",
+// "experimental"}}`: the stable core, then the diagnostics block in its declaration order.
 std::string counters_object(const SqpCounters &c) {
     std::string b;
     bool first = true;
@@ -266,42 +286,50 @@ std::string counters_object(const SqpCounters &c) {
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
+    const SqpDiagnosticCounters &d = c.diagnostics;
+    std::string diag;
+    bool diag_first = true;
+#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(diag, diag_first, #f, d.f, absent(d.f));
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
+#undef HVEN_TRACE_WRITE_FIELD
+
     std::string ssn;
     bool ssn_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(ssn, ssn_first, #f, c.ssn.f, absent(c.ssn.f));
+#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(ssn, ssn_first, #f, d.ssn.f, absent(d.ssn.f));
     HVEN_SSN_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string ipqp;
     bool ipqp_first = true;
 #define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
-    key_value(ipqp, ipqp_first, #f, c.ipqp.f, absent(c.ipqp.f));
+    key_value(ipqp, ipqp_first, #f, d.ipqp.f, absent(d.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string qpd;
     bool qpd_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(qpd, qpd_first, #f, c.qpd.f, absent(c.qpd.f));
+#define HVEN_TRACE_WRITE_FIELD(f, absent) key_value(qpd, qpd_first, #f, d.qpd.f, absent(d.qpd.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string witness;
     bool witness_first = true;
 #define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
-    key_value(witness, witness_first, #f, c.witness.f, absent(c.witness.f));
+    key_value(witness, witness_first, #f, d.witness.f, absent(d.witness.f));
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     std::string terminal_certificate;
     bool terminal_certificate_first = true;
 #define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
-    key_value(terminal_certificate, terminal_certificate_first, #f, c.terminal_certificate.f,      \
-              absent(c.terminal_certificate.f));
+    key_value(terminal_certificate, terminal_certificate_first, #f, d.terminal_certificate.f,      \
+              absent(d.terminal_certificate.f));
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
-    return "{" + b + ",\"ssn\":{" + ssn + "},\"ipqp\":{" + ipqp + "},\"qpd\":{" + qpd +
-           "},\"witness\":{" + witness + "},\"terminal_certificate\":{" + terminal_certificate +
+    return "{" + b + ",\"diagnostics\":{" + diag + ",\"ssn\":{" + ssn + "},\"ipqp\":{" + ipqp +
+           "},\"qpd\":{" + qpd + "},\"witness\":{" + witness + "},\"terminal_certificate\":{" +
+           terminal_certificate + "},\"experimental\":" + experimental_object(d.experimental) +
            "}}";
 }
 
@@ -423,10 +451,31 @@ static_assert(::hven::detail::kAggregateArity<TerminalCertificateCounters> ==
 // `scaled_convergence_refusals`, the same way: `sizeof` 1104 -> 1112. 82 -> 83 at M7 W2 RST,
 // `restoration_curvature_switches`, the same way: `sizeof` 1112 -> 1120. 83 -> 85 at M8 DN-1,
 // `inertia_suspect_verdicts` and `inertia_wrong_verdicts`, the same way: `sizeof` +16.)
-static_assert(::hven::detail::kAggregateArity<SqpCounters> == kSqpCountersFieldCount + 5,
-              "SqpCounters and HVEN_SQP_COUNTERS_FIELDS disagree: give the new field an X() entry "
-              "in its declaration position, or -- if it is a new NESTED aggregate -- give it a "
-              "table of its own and raise the + 5 here.");
+// (Since M8 step 8c the history above is the DIAGNOSTICS block's: the 21 core fields moved to
+// `SqpCounters`' own table, and the five nested aggregates plus `experimental` to
+// `SqpDiagnosticCounters`, which therefore takes its direct fields PLUS SIX.)
+static_assert(::hven::detail::kAggregateArity<SqpCounters> == kSqpCountersFieldCount + 1,
+              "SqpCounters and HVEN_SQP_COUNTERS_FIELDS disagree: give the new core field an X() "
+              "entry in its declaration position (`diagnostics` is the + 1).");
+static_assert(
+    ::hven::detail::kAggregateArity<SqpDiagnosticCounters> == kSqpDiagnosticCountersFieldCount + 6,
+    "SqpDiagnosticCounters and HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS disagree: give the new "
+    "field an X() entry in its declaration position, or -- if it is a new NESTED "
+    "aggregate -- give it a table of its own and raise the + 6 here.");
+static_assert(::hven::detail::kAggregateArity<QpCounters> == kQpCountersFieldCount + 1,
+              "QpCounters and HVEN_QP_COUNTERS_FIELDS disagree: give the new core field an X() "
+              "entry in its declaration position (`diagnostics` is the + 1).");
+static_assert(::hven::detail::kAggregateArity<QpDiagnosticCounters> ==
+                  kQpDiagnosticCountersFieldCount + 3,
+              "QpDiagnosticCounters and HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS disagree: give the new "
+              "field an X() entry in its declaration position (`terminal_certificate`, `witness` "
+              "and `experimental` are the + 3).");
+static_assert(::hven::detail::kAggregateArity<IpmCounters> == kIpmCountersFieldCount + 1,
+              "IpmCounters and HVEN_IPM_COUNTERS_FIELDS disagree (`diagnostics` is the + 1).");
+static_assert(::hven::detail::kAggregateArity<IpmDiagnosticCounters> ==
+                  kIpmDiagnosticCountersFieldCount + 1,
+              "IpmDiagnosticCounters and HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS disagree "
+              "(`experimental` is the + 1).");
 
 // --- the `sqp.major` row -------------------------------------------------
 //

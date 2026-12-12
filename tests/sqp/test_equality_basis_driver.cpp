@@ -268,7 +268,7 @@ void expect_bit_identical(const SqpResult &a, const SqpResult &b) {
     EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);
-    EXPECT_EQ(a.counters.evals_values, b.counters.evals_values);
+    EXPECT_EQ(a.counters.diagnostics.evals_values, b.counters.diagnostics.evals_values);
     EXPECT_EQ(a.counters.rejected_steps, b.counters.rejected_steps);
     ASSERT_EQ(a.history.size(), b.history.size());
     for (std::size_t k = 0; k < a.history.size(); ++k) {
@@ -890,7 +890,7 @@ TEST(SqpEqualityBasis, F6bAPhaseThatFeasesOnlyTheRetainedRowsCertifiesNothing) {
     EXPECT_EQ(res.counters.restoration_entries, 1);
     EXPECT_FALSE(res.infeasibility_certified);
     EXPECT_NE(res.status, SolveStatus::kInfeasible);
-    EXPECT_EQ(res.counters.restoration_reduction_resumes, 1);
+    EXPECT_EQ(res.counters.diagnostics.restoration_reduction_resumes, 1);
     EXPECT_EQ(res.status, SolveStatus::kOptimal);
     EXPECT_NEAR(res.x(0), 1.0, 1e-6);
     EXPECT_NEAR(res.x(1), 0.0, 1e-6);

@@ -2404,7 +2404,7 @@ TEST(SqpSolverRestorationSeed, TheFailedStepKeepsTheCertifiedAnswer) {
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
-        EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+        EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
     }
 }
 
@@ -2777,7 +2777,7 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
             EXPECT_TRUE(sol.infeasibility_certified);
             EXPECT_NEAR(sol.x(0), std::sqrt(0.5), 1e-3);
             EXPECT_NEAR(sol.x(1), std::sqrt(0.5), 1e-3);
-            EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+            EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
             EXPECT_GE(model.poisoned, 1);
             EXPECT_GE(sol.counters.nonfinite_step_rollbacks, 1);
         }
@@ -3057,11 +3057,13 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // both, and the PARTITION below is what the test is for.
     EXPECT_EQ(28, sol.counters.evals_full);
 #ifdef NDEBUG
-    EXPECT_EQ(policy == hven::linear::DensePolicy::kAuto ? 37 : 36, sol.counters.evals_values)
-        << "evals_values was " << sol.counters.evals_values;
+    EXPECT_EQ(policy == hven::linear::DensePolicy::kAuto ? 37 : 36,
+              sol.counters.diagnostics.evals_values)
+        << "evals_values was " << sol.counters.diagnostics.evals_values;
 #else
-    EXPECT_EQ(policy == hven::linear::DensePolicy::kAuto ? 36 : 35, sol.counters.evals_values)
-        << "evals_values was " << sol.counters.evals_values;
+    EXPECT_EQ(policy == hven::linear::DensePolicy::kAuto ? 36 : 35,
+              sol.counters.diagnostics.evals_values)
+        << "evals_values was " << sol.counters.diagnostics.evals_values;
 #endif
 #else
     hven::test_support::record_off_reference_route(
@@ -3072,7 +3074,7 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     // n_grad and n_jac_e do NOT equal evals_full (the wrapper's gradient is
     // constant, so a sub-solve's full query never reaches the inner one), which
     // is why the PARTITION is the independent cross-check.
-    EXPECT_EQ(sol.counters.evals_full + sol.counters.evals_values, model.n_ce)
+    EXPECT_EQ(sol.counters.evals_full + sol.counters.diagnostics.evals_values, model.n_ce)
         << "the two counters PARTITION the model queries -- a fresh eval_nlp in place of the "
            "in-place upgrade adds an eval_ce and breaks this";
     EXPECT_GT(model.n_jac_e, 0);
@@ -3126,7 +3128,7 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceUnderTheDef
 #endif
     EXPECT_EQ(a.status, b.status);
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);
-    EXPECT_EQ(a.counters.evals_values + 1, b.counters.evals_values)
+    EXPECT_EQ(a.counters.diagnostics.evals_values + 1, b.counters.diagnostics.evals_values)
         << "the probe is the only addition";
     EXPECT_EQ(off_model.n_ce, model.n_ce) << "the probe reads Jacobians, not values";
 }
@@ -3171,21 +3173,22 @@ TEST(SqpSolverRestorationExcursion, TheResumeArmRecordsTheCallersOwnExcursion) {
     ASSERT_GE(sol.history.size(), 6u);
     ASSERT_EQ(sol.history[4].sqp->verdict.value_or(hven::StepVerdict::kReject),
               StepVerdict::kRestore);
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_h_in, sol.history[4].sqp->violation_l1);
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_f_in, sol.history[4].f.value());
-    EXPECT_GT(sol.counters.restoration_h_in, opts.common.feasibility_tol)
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_h_in, sol.history[4].sqp->violation_l1);
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_in, sol.history[4].f.value());
+    EXPECT_GT(sol.counters.diagnostics.restoration_h_in, opts.common.feasibility_tol)
         << "the phase was entered at an INFEASIBLE point -- that is what h_in is for";
 
     // THE EXIT HALF. `h_out` is the `h_r` the funnel was re-based with; the
     // resume decision read `restoration_feas_out` (M7 W2 SNR), the inf-norm
     // the l1 `h_out` bounds, so both sit inside feas_tol on a resume.
-    EXPECT_LE(sol.counters.restoration_h_out, opts.common.feasibility_tol);
-    EXPECT_LE(sol.counters.restoration_feas_out, opts.common.feasibility_tol);
-    EXPECT_LE(sol.counters.restoration_feas_out, sol.counters.restoration_h_out);
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_h_out, log.resumes[0]);
+    EXPECT_LE(sol.counters.diagnostics.restoration_h_out, opts.common.feasibility_tol);
+    EXPECT_LE(sol.counters.diagnostics.restoration_feas_out, opts.common.feasibility_tol);
+    EXPECT_LE(sol.counters.diagnostics.restoration_feas_out,
+              sol.counters.diagnostics.restoration_h_out);
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_h_out, log.resumes[0]);
     // And `f_out` is the objective the solve CARRIES FORWARD: the restored
     // point becomes the iterate, so the first row after the resume reports it.
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_f_out, sol.history[5].f.value());
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_out, sol.history[5].f.value());
     // AND THE SUB-SOLVE'S OWN VERDICT (M7 W2 M3a). On THIS fixture the phase
     // both converged and returned a point inside `feas_tol`, so the record
     // names `kOptimal`. It is NOT the resume's cause: the parent takes that
@@ -3193,14 +3196,16 @@ TEST(SqpSolverRestorationExcursion, TheResumeArmRecordsTheCallersOwnExcursion) {
     // status at all (fix1 corrected the note that said otherwise). Pinning it
     // here is what makes the field's OTHER values evidence rather than
     // decoration.
-    EXPECT_EQ(sol.counters.restoration_sub_status, RestorationSubStatus::kOptimal);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kOptimal);
     // THE EXCURSION THIS FIXTURE MADE, recorded rather than asserted as a
     // bound: it is a recovery, and a benign one.
     ::testing::Test::RecordProperty(
-        "excursion", fmt::format("entries={} h {:.10g} -> {:.10g}  f {:.10g} -> {:.10g}",
-                                 sol.counters.restoration_entries, sol.counters.restoration_h_in,
-                                 sol.counters.restoration_h_out, sol.counters.restoration_f_in,
-                                 sol.counters.restoration_f_out));
+        "excursion",
+        fmt::format("entries={} h {:.10g} -> {:.10g}  f {:.10g} -> {:.10g}",
+                    sol.counters.restoration_entries, sol.counters.diagnostics.restoration_h_in,
+                    sol.counters.diagnostics.restoration_h_out,
+                    sol.counters.diagnostics.restoration_f_in,
+                    sol.counters.diagnostics.restoration_f_out));
 }
 
 TEST(SqpSolverRestorationExcursion, TheTerminalArmRecordsThePointItReports) {
@@ -3216,25 +3221,26 @@ TEST(SqpSolverRestorationExcursion, TheTerminalArmRecordsThePointItReports) {
 
     // h_out ABOVE feas_tol is what says this entry took the other arm -- no
     // second field is needed to tell the two apart.
-    EXPECT_GT(sol.counters.restoration_h_out, opts.common.feasibility_tol);
+    EXPECT_GT(sol.counters.diagnostics.restoration_h_out, opts.common.feasibility_tol);
     // AND IT IS THE h AT THE POINT THE RESULT REPORTS, recomputed from the
     // model by the certificate helper and not by the engine.
     const SubgradientCertificate c = check_certificate(model, sol, opts.common.feasibility_tol);
-    EXPECT_NEAR(sol.counters.restoration_h_out, c.h, 1e-12);
+    EXPECT_NEAR(sol.counters.diagnostics.restoration_h_out, c.h, 1e-12);
     // `f_out` is the objective of that same reported point -- on this arm the
     // result's own `f` (the solve is unscaled, so no map stands between them).
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_f_out, sol.f);
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_out, sol.f);
     // The entry half is the requesting row's, which on a terminal exit is the
     // LAST row: the phase pushes none of its own.
     ASSERT_FALSE(sol.history.empty());
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_h_in, sol.history.back().sqp->violation_l1);
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_f_in, sol.history.back().f.value());
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_h_in,
+                     sol.history.back().sqp->violation_l1);
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_in, sol.history.back().f.value());
     // AND THE ARM IS NAMED, NOT INFERRED (M7 W2 M3a). A CERTIFIED terminal
     // exit is reachable from the sub-solve's own `kOptimal` and from nothing
     // else -- the gate that sets `infeasibility_certified` hangs off that
     // switch arm -- so this pin and the `ASSERT_TRUE` above are two readings
     // of one fact, taken from opposite ends of the phase.
-    EXPECT_EQ(sol.counters.restoration_sub_status, RestorationSubStatus::kOptimal);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kOptimal);
 }
 
 TEST(SqpSolverRestorationExcursion, ARefusedSecondRequestLeavesTheFirstEntrysRecord) {
@@ -3262,12 +3268,12 @@ TEST(SqpSolverRestorationExcursion, ARefusedSecondRequestLeavesTheFirstEntrysRec
     // reader that inferred the exit from the record alone would be wrong, and
     // that is the point of `infeasibility_certified` being the field that says
     // which exit this is.
-    EXPECT_LE(sol.counters.restoration_h_out, opts.common.feasibility_tol);
-    EXPECT_DOUBLE_EQ(sol.counters.restoration_h_out, log.resumes[0]);
+    EXPECT_LE(sol.counters.diagnostics.restoration_h_out, opts.common.feasibility_tol);
+    EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_h_out, log.resumes[0]);
     EXPECT_FALSE(sol.infeasibility_certified);
     // The sub-status is the SERVICED entry's too: the refusal ran no sub-solve,
     // so there is no second status for it to overwrite this one with.
-    EXPECT_EQ(sol.counters.restoration_sub_status, RestorationSubStatus::kOptimal);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kOptimal);
 }
 
 TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
@@ -3284,10 +3290,10 @@ TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
     // defaults -- which is why the count and not a sentinel is what a consumer
     // asks: 0.0 is a legal observed violation and a legal observed objective.
     EXPECT_EQ(sol.counters.restoration_entries, 0);
-    EXPECT_EQ(sol.counters.restoration_h_in, 0.0);
-    EXPECT_EQ(sol.counters.restoration_h_out, 0.0);
-    EXPECT_EQ(sol.counters.restoration_f_in, 0.0);
-    EXPECT_EQ(sol.counters.restoration_f_out, 0.0);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_h_in, 0.0);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_h_out, 0.0);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_f_in, 0.0);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_f_out, 0.0);
     // AND THE SUB-STATUS SAYS SO ITSELF (M7 W2 M3a, corrected in fix1). It is
     // the one field of this record that CAN: the four absolutes above have no
     // spare value -- `0.0` is a legal violation and a legal objective -- so
@@ -3296,7 +3302,7 @@ TEST(SqpSolverRestorationExcursion, ACleanSolveHoldsNoReading) {
     // defaulting to `kOptimal`, which made this line read "the feasibility
     // sub-solve converged" on a solve that never ran one; that is what fix1
     // withdrew. THE ASSERTION IS THE WHOLE POINT OF THE CHANGE.
-    EXPECT_EQ(sol.counters.restoration_sub_status, RestorationSubStatus::kNotRun);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kNotRun);
 }
 
 // M7 W2 M3a. THE FIELD IS NOT A CONSTANT, and this is the fixture that says so:
@@ -3395,9 +3401,12 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
 #endif
 
     // THE TWO READINGS, AND THEY DISAGREE.
-    EXPECT_EQ(converged.counters.restoration_sub_status, RestorationSubStatus::kOptimal);
-    EXPECT_EQ(cut_off.counters.restoration_sub_status, RestorationSubStatus::kIterationLimit);
-    EXPECT_NE(converged.counters.restoration_sub_status, cut_off.counters.restoration_sub_status);
+    EXPECT_EQ(converged.counters.diagnostics.restoration_sub_status,
+              RestorationSubStatus::kOptimal);
+    EXPECT_EQ(cut_off.counters.diagnostics.restoration_sub_status,
+              RestorationSubStatus::kIterationLimit);
+    EXPECT_NE(converged.counters.diagnostics.restoration_sub_status,
+              cut_off.counters.diagnostics.restoration_sub_status);
 
     // AND EACH AGREES WITH THE EXIT IT IMPLIES. The certificate gate hangs off
     // the sub-solve's `kOptimal` arm, so a cut-off sub-solve cannot certify --
@@ -3409,10 +3418,10 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     // The record is the not-feasible-enough arm's on BOTH solves: neither
     // resumed, and `restoration_feas_out` above `feas_tol` is what says so (the
     // resume decision's reading since M7 W2 SNR; `h_out` is the l1 sum beside it).
-    EXPECT_GT(converged.counters.restoration_feas_out, roomy.common.feasibility_tol);
-    EXPECT_GT(cut_off.counters.restoration_feas_out, cramped.common.feasibility_tol);
-    EXPECT_GT(converged.counters.restoration_h_out, roomy.common.feasibility_tol);
-    EXPECT_GT(cut_off.counters.restoration_h_out, cramped.common.feasibility_tol);
+    EXPECT_GT(converged.counters.diagnostics.restoration_feas_out, roomy.common.feasibility_tol);
+    EXPECT_GT(cut_off.counters.diagnostics.restoration_feas_out, cramped.common.feasibility_tol);
+    EXPECT_GT(converged.counters.diagnostics.restoration_h_out, roomy.common.feasibility_tol);
+    EXPECT_GT(cut_off.counters.diagnostics.restoration_h_out, cramped.common.feasibility_tol);
     // The sub-solve did real work before the budget ended it -- a phase that
     // returned at once would make the pin above a statement about nothing.
     // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared counter move): `> 1` -> `== 1`.
@@ -3509,7 +3518,7 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
     }
 #endif
     EXPECT_EQ(never_ran.counters.restoration_iters, 0);
-    EXPECT_EQ(never_ran.counters.restoration_sub_status, RestorationSubStatus::kNotRun);
+    EXPECT_EQ(never_ran.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kNotRun);
 
     // ARM 2 -- the SAME model and the SAME options but five more majors: the
     // phase runs, converges, and the parent RESUMES on `feas_out <= feas_tol`;
@@ -3537,11 +3546,12 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
         return;
     }
 #endif
-    EXPECT_EQ(sub_optimal.counters.restoration_sub_status, RestorationSubStatus::kOptimal);
-    EXPECT_LE(sub_optimal.counters.restoration_feas_out, resumed.common.feasibility_tol)
+    EXPECT_EQ(sub_optimal.counters.diagnostics.restoration_sub_status,
+              RestorationSubStatus::kOptimal);
+    EXPECT_LE(sub_optimal.counters.diagnostics.restoration_feas_out, resumed.common.feasibility_tol)
         << "this entry RESUMED, and restoration_feas_out is the number that decision was "
            "taken on";
-    EXPECT_LE(sub_optimal.counters.restoration_h_out, resumed.common.feasibility_tol);
+    EXPECT_LE(sub_optimal.counters.diagnostics.restoration_h_out, resumed.common.feasibility_tol);
 
     // ARM 3 -- a phase that ran and was CUT OFF, at the same parent status
     // again. `InfeasibleCircleLineModel` on five majors: the sub-solve spends
@@ -3582,22 +3592,23 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
         return;
     }
 #endif
-    EXPECT_EQ(sub_cut_off.counters.restoration_sub_status, RestorationSubStatus::kIterationLimit);
-    EXPECT_GT(sub_cut_off.counters.restoration_feas_out, cramped.common.feasibility_tol)
+    EXPECT_EQ(sub_cut_off.counters.diagnostics.restoration_sub_status,
+              RestorationSubStatus::kIterationLimit);
+    EXPECT_GT(sub_cut_off.counters.diagnostics.restoration_feas_out, cramped.common.feasibility_tol)
         << "not resumed";
-    EXPECT_GT(sub_cut_off.counters.restoration_h_out, cramped.common.feasibility_tol);
+    EXPECT_GT(sub_cut_off.counters.diagnostics.restoration_h_out, cramped.common.feasibility_tol);
     EXPECT_FALSE(sub_cut_off.infeasibility_certified)
         << "the certificate gate hangs off the sub-solve's kOptimal arm";
 
     // THE POINT, STATED AS AN ASSERTION. One parent status, three records.
     EXPECT_EQ(never_ran.status, sub_optimal.status);
     EXPECT_EQ(never_ran.status, sub_cut_off.status);
-    EXPECT_NE(never_ran.counters.restoration_sub_status,
-              sub_optimal.counters.restoration_sub_status);
-    EXPECT_NE(never_ran.counters.restoration_sub_status,
-              sub_cut_off.counters.restoration_sub_status);
-    EXPECT_NE(sub_optimal.counters.restoration_sub_status,
-              sub_cut_off.counters.restoration_sub_status);
+    EXPECT_NE(never_ran.counters.diagnostics.restoration_sub_status,
+              sub_optimal.counters.diagnostics.restoration_sub_status);
+    EXPECT_NE(never_ran.counters.diagnostics.restoration_sub_status,
+              sub_cut_off.counters.diagnostics.restoration_sub_status);
+    EXPECT_NE(sub_optimal.counters.diagnostics.restoration_sub_status,
+              sub_cut_off.counters.diagnostics.restoration_sub_status);
 }
 
 TEST(SqpSolverRestorationExcursion, TheSubStatusDiscriminatesAtOneParentStatus) {
@@ -3698,8 +3709,9 @@ TEST(RestorationResumeReductionOption, ACertifyingSubSolveKeepsItsCertificate) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.counters.restoration_entries, 1);
     // THE PREMISE: the entry cut h below the fraction, so only the guard refuses it.
-    ASSERT_LE(sol.counters.restoration_h_out, 0.999 * sol.counters.restoration_h_in);
-    EXPECT_EQ(sol.counters.restoration_reduction_resumes, 0);
+    ASSERT_LE(sol.counters.diagnostics.restoration_h_out,
+              0.999 * sol.counters.diagnostics.restoration_h_in);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_reduction_resumes, 0);
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
     EXPECT_TRUE(sol.infeasibility_certified);
 }
@@ -3912,8 +3924,9 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
     ASSERT_EQ(1, sol.counters.restoration_entries) << "one measured excursion to read x_k from";
 
-    const Vec *x_k = recover_requesting_iterate(model.points, sol.counters.restoration_h_in,
-                                                sol.counters.restoration_f_in, 2.0, 1.999999);
+    const Vec *x_k =
+        recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
+                                   sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
     ASSERT_NE(nullptr, x_k) << "the requesting iterate must be recoverable from the S5 record";
 
     // THE FIXTURE'S TWO PREMISES, MEASURED HERE rather than assumed, so that a
@@ -4019,8 +4032,9 @@ run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::Dense
     }
 #endif
 
-    const Vec *x_k = recover_requesting_iterate(model.points, sol.counters.restoration_h_in,
-                                                sol.counters.restoration_f_in, 2.0, 1.999999);
+    const Vec *x_k =
+        recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
+                                   sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_NE(nullptr, x_k);
 #else
@@ -4030,7 +4044,7 @@ run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::Dense
 #endif
 
     const InfeasibleCircleLineModel plain(2.0, 1.999999);
-    const double h_in = sol.counters.restoration_h_in;
+    const double h_in = sol.counters.diagnostics.restoration_h_in;
     Index candidates = 0;
     for (const Vec &x_entry : model.points) {
         const NlpEval ev = eval_nlp(plain, x_entry);
@@ -4469,9 +4483,9 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
     const SeparatedRestorationModel plain;
     const Vec x_k = plain.start_point();
     const NlpEval ev_k = eval_nlp(plain, x_k);
-    ASSERT_NEAR(constraint_violation_l1(ev_k), sol.counters.restoration_h_in, 1e-12)
+    ASSERT_NEAR(constraint_violation_l1(ev_k), sol.counters.diagnostics.restoration_h_in, 1e-12)
         << "the excursion record's entry half is h at the START point: the request is major 0's";
-    ASSERT_NEAR(ev_k.f, sol.counters.restoration_f_in, 1e-12);
+    ASSERT_NEAR(ev_k.f, sol.counters.diagnostics.restoration_f_in, 1e-12);
 
     // `s = J^T lambda - z` at the RETURNED point, from the driver's own reported
     // multipliers and bound price: the certificate's own vector, before any
@@ -4498,7 +4512,7 @@ TEST(SqpSolverRestorationProximity, TheProductionCentreIsTheRequestingIterateNot
             continue; // the requesting iterate itself is not a rival centre
         }
         const NlpEval ev = eval_nlp(plain, x_c);
-        if (!(constraint_violation_l1(ev) < sol.counters.restoration_h_in)) {
+        if (!(constraint_violation_l1(ev) < sol.counters.diagnostics.restoration_h_in)) {
             continue; // not a point the guard's own test would have started from
         }
         ++rivals;
@@ -5098,7 +5112,7 @@ TEST(SqpSolverRestorationExcursion, AWorkLimitBindingInsideTheSubSolvePropagates
         limited.common.max_factorizations = limit;
         const SqpResult r = solve(limited);
         if (r.counters.restoration_entries < 1 ||
-            r.counters.restoration_sub_status != RestorationSubStatus::kWorkLimit) {
+            r.counters.diagnostics.restoration_sub_status != RestorationSubStatus::kWorkLimit) {
             continue;
         }
         found = true;

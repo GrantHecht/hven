@@ -91,6 +91,17 @@ grep -rn "CURVATURE SOURCE:\|EXACT-HESSIAN-SPECIFIC" include/ src/
 
 ## The inventory
 
+**Core and diagnostics (0.2.0).** `SqpCounters`, `QpCounters` and `IpmCounters` each hold a stable
+CORE (changes only in a minor release, with a migration entry) and a nested `diagnostics` block with
+no compatibility promise: `counters.major_iters` is core, `counters.diagnostics.soc_applied` is not.
+The trace's `counters` object and `dump_counters` follow the same split: `{core..., "diagnostics":
+{direct..., "ssn", "ipqp", "qpd", "witness", "terminal_certificate", "experimental"}}` and
+`diagnostics.<name>`, `diagnostics.ssn.<name>`, .... Each diagnostics block ends with the
+experimental counter store (`ExperimentalCounters`), of which only the counters a solve wrote are
+emitted. The diagnostics block is a nested value member, not a pointer: no access pays an
+indirection. `SqpSolveRecord`'s flat duplicates of diagnostics fields keep their names and are
+diagnostics-tier.
+
 Five counter GROUPS live in `include/hven/core/solver_counters.h` (with `QpdCounters` nested in
 `SqpCounters`), plus one in the linear layer. Each is an aggregate of `Index` fields, with a few
 exceptions named below, and **the per-field documentation lives in the header, at the field** — the
@@ -102,14 +113,16 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 
 | group | header, line range | fields | produced by |
 |---|---|---|---|
-| `QpCounters` | `core/solver_counters.h:113-901` | 146 (145 `Index` and the `bool k0_reused`; no table; counted from the declarations at 0.2.0, after the twenty terminal-certificate fields moved into the nested group), plus the nested `terminal_certificate` and `witness` | the walk (active-set) QP tier, `qp/` |
+| `QpDiagnosticCounters` | `core/solver_counters.h` (declared above `QpCounters`) | 143 table entries (`HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`: 142 `Index` and the `bool k0_reused`), plus the nested `terminal_certificate`, `witness` and `experimental`; nested as `QpCounters::diagnostics` | the walk (active-set) QP tier, `qp/` |
+| `QpCounters` | `core/solver_counters.h` | 4 core table entries (`HVEN_QP_COUNTERS_FIELDS`: `minor_iters`, `factorizations`, `symbolic_analyses`, `dense_factorizations`), plus `diagnostics` | the walk (active-set) QP tier, `qp/` |
 | `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
 | `QpdCounters` | `core/solver_counters.h:1697-1719` | 17 | the QPD totals, nested as `SqpCounters::qpd`: the walk's seventeen QPD fields (M8 QPD's fourteen and qp-degen's three cycle-proof counters) summed over every QP solve of an SQP solve |
 | `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::witness` and `SqpCounters::witness`; all 0 until the reading exists and its option is on |
 | `TerminalCertificateCounters` | `core/solver_counters.h` (declared above `QpCounters`; its table after the witness table) | 20 | the terminal certificate readings (qp-terminal-cert, qp-cert-contract), nested as `QpCounters::terminal_certificate` (one QP solve) and `SqpCounters::terminal_certificate` (summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s) |
-| `SqpCounters` | `core/solver_counters.h:1977-3127` | 154 direct table entries (158 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness` and `terminal_certificate` | the SQP driver, `sqp/` |
-| `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five) | the interior-point driver |
+| `SqpDiagnosticCounters` | `core/solver_counters.h` (declared above `SqpCounters`) | 133 table entries (`HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; 137 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness`, `terminal_certificate` and `experimental`; nested as `SqpCounters::diagnostics` | the SQP driver, `sqp/` |
+| `SqpCounters` | `core/solver_counters.h` | 21 core table entries (`HVEN_SQP_COUNTERS_FIELDS`), plus `diagnostics` | the SQP driver, `sqp/` |
+| `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five), plus `diagnostics` (`IpmDiagnosticCounters`, which holds only `experimental` at 0.2.0; its table `HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS` is empty) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
 
 `sizeof(SqpCounters)` is 2256 bytes: 158 words of direct fields, plus `SsnCounters` (18 words),

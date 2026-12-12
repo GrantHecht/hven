@@ -701,8 +701,8 @@ TEST(QpEngineIndefinite, SuspectStallIsNotCertifiedOptimal) {
             << "certified a point whose free-block reduced gradient is "
             << free_block_stationarity_of(qp, sol);
         EXPECT_EQ(sol.status, QpStatus::kNumericalError);
-        EXPECT_GE(sol.counters.suspect_escalations, 1);
-        EXPECT_LE(sol.counters.suspect_escalations, detail::kMaxSuspectEscalations);
+        EXPECT_GE(sol.counters.diagnostics.suspect_escalations, 1);
+        EXPECT_LE(sol.counters.diagnostics.suspect_escalations, detail::kMaxSuspectEscalations);
         // The kNumericalError exit's existing semantics: the iterate is
         // reported as evidence, the multipliers are not.
         EXPECT_EQ(sol.lambda_e.lpNorm<Eigen::Infinity>(), 0.0);
@@ -762,7 +762,7 @@ TEST(QpEngineIndefinite, SuspectLoopStillCertifiesAStationaryPoint) {
             << "spent other than the one observed rung; free-block reduced gradient is "
             << free_block_stationarity_of(qp, sol);
 #else
-        EXPECT_EQ(sol.counters.suspect_escalations, 0)
+        EXPECT_EQ(sol.counters.diagnostics.suspect_escalations, 0)
             << "escalated on a point whose free-block reduced gradient is "
             << free_block_stationarity_of(qp, sol);
 #endif
@@ -1010,7 +1010,7 @@ TEST(QpEngineIndefinite, RepairedVertexWarmStartsWithoutRepeatingTheRepair) {
     EXPECT_NEAR(warm.x(1), cold.x(1), 1e-10);
     EXPECT_EQ(warm.bound_state[1], cold.bound_state[1]);
     EXPECT_EQ(warm.counters.factorizations, 0);
-    EXPECT_EQ(warm.counters.schur_updates, 0);
+    EXPECT_EQ(warm.counters.diagnostics.schur_updates, 0);
     EXPECT_EQ(warm.counters.minor_iters, 1);
 }
 
@@ -1069,7 +1069,7 @@ TEST(QpEngineIndefinite, GateIsANoOpOnAConvexFixture) {
     EXPECT_EQ(bor.counters.factorizations, 1); // one K0, no repair rebuilds
     // Two borders for the solve itself, plus the one the probe's tentative drop
     // costs -- the whole of what the probe charges in border mode.
-    EXPECT_EQ(bor.counters.schur_updates, 3);
+    EXPECT_EQ(bor.counters.diagnostics.schur_updates, 3);
     EXPECT_EQ(bor.counters.minor_iters, 3);
     EXPECT_EQ(bor.bound_state[0], BoundState::kAtLower); // restored, not left dropped
 
@@ -2390,7 +2390,7 @@ TEST(QpEngineIndefinite, ZeroMultiplierProbeIsANoOpOnStrictComplementarity) {
 
             const std::array<Index, 3> &want = border ? c.border : c.refactorize;
             EXPECT_EQ(sol.counters.factorizations, want[0]);
-            EXPECT_EQ(sol.counters.schur_updates, want[1]);
+            EXPECT_EQ(sol.counters.diagnostics.schur_updates, want[1]);
             EXPECT_EQ(sol.counters.minor_iters, want[2]);
         }
     }
@@ -2588,7 +2588,7 @@ TEST(QpEngineIndefinite, PostProbeRestartIsOneShotPerSolve) {
                 QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
                     .solve(qp);
             EXPECT_EQ(on.status, QpStatus::kOptimal);
-            EXPECT_EQ(on.counters.saddle_exits, 1)
+            EXPECT_EQ(on.counters.diagnostics.saddle_exits, 1)
                 << "the second dead end was answered by the saddle exit, not a second restart";
             EXPECT_LT((on.x.segment(0, 3) - minimizer).lpNorm<Eigen::Infinity>(), 1e-8)
                 << "block 0 = " << on.x.segment(0, 3).transpose();
@@ -2603,7 +2603,8 @@ TEST(QpEngineIndefinite, PostProbeRestartIsOneShotPerSolve) {
         const QpSolution sol =
             QpEngine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
                 .solve(qp);
-        EXPECT_EQ(sol.counters.saddle_exits + sol.counters.saddle_exit_misses, 0);
+        EXPECT_EQ(
+            sol.counters.diagnostics.saddle_exits + sol.counters.diagnostics.saddle_exit_misses, 0);
 
         // The budget: one block repaired, one block not, so no certificate.
         EXPECT_EQ(sol.status, QpStatus::kNumericalError);
@@ -2774,7 +2775,7 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
             EXPECT_EQ(warm.status, QpStatus::kInfeasible);
             EXPECT_NEAR(warm.x(0), 0.5, 1e-9);
             EXPECT_EQ(warm.x(1), 0.0);
-            EXPECT_EQ(warm.counters.verdict_refine_steps, 0);
+            EXPECT_EQ(warm.counters.diagnostics.verdict_refine_steps, 0);
 
             // THE PRICE OF THE MISS (fix 1's rider 4): under kRefactorize the probes
             // move the epoch, so the twin buys its own factorization and analysis
@@ -2784,7 +2785,7 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
             // is this fixture's: x1 is unbounded below in H and x0 is the only
             // pinnable candidate, so the repair probes exactly once.
             if (independent) {
-                EXPECT_GE(warm.counters.dep_pin_skips, 1);
+                EXPECT_GE(warm.counters.diagnostics.dep_pin_skips, 1);
                 // M7 W2 E2 fix3 (declared mover, settler S29): 1 -> 3. The kWrong
                 // start verdict is re-read mu-free and, reading kSuspect, a second
                 // time at dual_mu (R-C'): two local eliminated factorizations.
@@ -2799,11 +2800,11 @@ TEST(QpEngineIndefinite, T7Fix2AFailedStartRepairDoesNotRefineThroughTheProbedFa
                 // eliminated path. Status and x above are unchanged.
                 const bool border = algebra == QpWorkingSetAlgebra::kSchurBorder;
                 EXPECT_EQ(warm.counters.factorizations, border ? 5 : 4);
-                EXPECT_EQ(warm.counters.standstill_retreats, border ? 1 : 0);
-                EXPECT_EQ(warm.counters.dep_inertia_rereads, 1);
-                EXPECT_EQ(warm.counters.dep_inertia_reread_flips, 0);
-                EXPECT_EQ(warm.counters.terminal_mu_refines, 1);
-                EXPECT_EQ(warm.counters.terminal_mu_refine_rescues, 0);
+                EXPECT_EQ(warm.counters.diagnostics.standstill_retreats, border ? 1 : 0);
+                EXPECT_EQ(warm.counters.diagnostics.dep_inertia_rereads, 1);
+                EXPECT_EQ(warm.counters.diagnostics.dep_inertia_reread_flips, 0);
+                EXPECT_EQ(warm.counters.diagnostics.terminal_mu_refines, 1);
+                EXPECT_EQ(warm.counters.diagnostics.terminal_mu_refine_rescues, 0);
                 EXPECT_EQ(warm.counters.symbolic_analyses, 0);
             } else if (algebra == QpWorkingSetAlgebra::kRefactorize) {
                 EXPECT_EQ(warm.counters.factorizations, 3);
@@ -2896,7 +2897,7 @@ TEST(QpEngineIndefinite, KnownConvexFlagStandsInForTheStructuralConvexTest) {
         const bool taken = off_diag.gate(o, c, v);
         EXPECT_EQ(taken, flag) << "flag " << flag;
         EXPECT_EQ(v == detail::InertiaVerdict::kSuspect, flag);
-        EXPECT_EQ(c.convex_certificates, flag ? 1 : 0);
+        EXPECT_EQ(c.diagnostics.convex_certificates, flag ? 1 : 0);
     }
     // The flag is not a bypass: the first-order test still gates, the option-off walk is
     // untouched, and a verdict other than kWrong is not rewritten.
@@ -2909,7 +2910,7 @@ TEST(QpEngineIndefinite, KnownConvexFlagStandsInForTheStructuralConvexTest) {
         detail::InertiaVerdict v = detail::InertiaVerdict::kWrong;
         EXPECT_FALSE(moved.gate(o, c, v));
         EXPECT_EQ(v, detail::InertiaVerdict::kWrong);
-        EXPECT_EQ(c.convex_certificates, 0);
+        EXPECT_EQ(c.diagnostics.convex_certificates, 0);
 
         o.independent_working_set = false;
         v = detail::InertiaVerdict::kWrong;
@@ -2928,7 +2929,7 @@ TEST(QpEngineIndefinite, KnownConvexFlagStandsInForTheStructuralConvexTest) {
         QpCounters c;
         detail::InertiaVerdict v = detail::InertiaVerdict::kWrong;
         EXPECT_TRUE(diag.gate(o, c, v));
-        EXPECT_EQ(c.convex_certificates, 1);
+        EXPECT_EQ(c.diagnostics.convex_certificates, 1);
     }
 }
 
@@ -2976,9 +2977,10 @@ TEST(QpGreyReread, TheReReadSavesTheTestsFirstBackendSolve) {
     hven::linear::detail::SolveTally tally;
     const detail::DepTest t = fx.candidate(counters);
     EXPECT_EQ(t.verdict, detail::DepVerdict::kIndependent);
-    EXPECT_EQ(counters.dep_gray_rereads, 1);
+    EXPECT_EQ(counters.diagnostics.dep_gray_rereads, 1);
     EXPECT_FALSE(t.has_first); // never carried out of test_candidate
     // logical solves = the test's + the re-read's; the re-read's first is not a backend call.
-    EXPECT_EQ(
-        counters.dep_test_solves - tally.solves(hven::linear::detail::SolveContext::kDetector), 1);
+    EXPECT_EQ(counters.diagnostics.dep_test_solves -
+                  tally.solves(hven::linear::detail::SolveContext::kDetector),
+              1);
 }

@@ -178,9 +178,10 @@ void expect_returns_finite(const QpProblem &qp, const Index (&polish_solves)[2])
         EXPECT_EQ(s.z.size(), qp.n());
 #ifndef __APPLE__
         if (polish_solves[slot] >= 0) {
-            EXPECT_EQ(s.counters.terminal_polish_solves, polish_solves[slot]);
-            EXPECT_EQ(s.counters.terminal_polish_adopted + s.counters.terminal_polish_rejected,
-                      s.counters.terminal_polish_solves);
+            EXPECT_EQ(s.counters.diagnostics.terminal_polish_solves, polish_solves[slot]);
+            EXPECT_EQ(s.counters.diagnostics.terminal_polish_adopted +
+                          s.counters.diagnostics.terminal_polish_rejected,
+                      s.counters.diagnostics.terminal_polish_solves);
         }
 #else
         (void)polish_solves;

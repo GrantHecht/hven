@@ -1290,7 +1290,7 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // M7 WX B1 collapse (design section 2.4): the Accelerate arm (304; then 303 -> 18 UNOBSERVED
     // under E2) is deleted -- macOS run 40905599627 (head 864f5814, Accelerate pinned to one
     // thread) reads 18 here, MKL's value. Register entry M3-2 carries the LATER DISPOSITION.
-    EXPECT_EQ(off.steps[1].counters.probe_budget_stops, 0);
+    EXPECT_EQ(off.steps[1].counters.diagnostics.probe_budget_stops, 0);
 
     // ---- ARM B: the default probe budget ---------------------------------
     F7CollocationChain model_on(100, 3, 2, 0.3, 1.0);
@@ -1311,7 +1311,7 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     EXPECT_EQ(on.steps[1].status, SolveStatus::kWorkLimit)
         << "an abandoned proposal reports the ordinary stopped-at-an-iterate status\n"
         << trajectory(on);
-    EXPECT_EQ(on.steps[1].counters.probe_budget_stops, 1) << trajectory(on);
+    EXPECT_EQ(on.steps[1].counters.diagnostics.probe_budget_stops, 1) << trajectory(on);
 
     // THE ASSERTION THE TASK EXISTS FOR, in its backend-independent form: the
     // failed proposal costs strictly less than it did at full price, and is
@@ -1360,7 +1360,7 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
         << "a probe-budget stop reported budgeted mode's own status, which would make the "
            "controller re-solve AT the proposal it meant to abandon:\n"
         << trajectory(bm);
-    EXPECT_EQ(bm.steps[1].counters.probe_budget_stops, 1) << trajectory(bm);
+    EXPECT_EQ(bm.steps[1].counters.diagnostics.probe_budget_stops, 1) << trajectory(bm);
     // ... and the sweep moved the proposal BACK rather than repeating it.
     EXPECT_LT(bm.steps[2].p(0), bm.steps[1].p(0)) << trajectory(bm);
 
@@ -1555,11 +1555,12 @@ TEST(Continuation, HealthySweepIsBitIdenticalUnderTheProbeBudget) {
         EXPECT_EQ(a.factorizations, b.factorizations) << "step " << i;
         EXPECT_EQ(a.steps_accepted, b.steps_accepted) << "step " << i;
         EXPECT_EQ(a.rejected_steps, b.rejected_steps) << "step " << i;
-        EXPECT_EQ(a.border_refine_steps, b.border_refine_steps) << "step " << i;
-        EXPECT_EQ(a.full_step_majors, b.full_step_majors) << "step " << i;
-        EXPECT_EQ(a.probe_budget_stops, 0) << "step " << i;
+        EXPECT_EQ(a.diagnostics.border_refine_steps, b.diagnostics.border_refine_steps)
+            << "step " << i;
+        EXPECT_EQ(a.diagnostics.full_step_majors, b.diagnostics.full_step_majors) << "step " << i;
+        EXPECT_EQ(a.diagnostics.probe_budget_stops, 0) << "step " << i;
         EXPECT_EQ(a.evals_full, b.evals_full) << "step " << i;
-        EXPECT_EQ(a.evals_values, b.evals_values) << "step " << i;
+        EXPECT_EQ(a.diagnostics.evals_values, b.diagnostics.evals_values) << "step " << i;
         EXPECT_EQ(on.steps[i].x, off.steps[i].x) << "step " << i; // bit-for-bit
     }
 }

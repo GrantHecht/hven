@@ -100,43 +100,43 @@ void count_qp_inexact(SqpCounters &total, const TerminalCertificate &cert, QpIne
     case QpInexactVerdict::kAccepted:
         break;
     case QpInexactVerdict::kRefusedSign:
-        ++total.qp_inexact_refused_sign;
+        ++total.diagnostics.qp_inexact_refused_sign;
         return;
     case QpInexactVerdict::kRefusedReading:
-        ++total.qp_inexact_refused_reading;
+        ++total.diagnostics.qp_inexact_refused_reading;
         return;
     case QpInexactVerdict::kRefusedCurvature:
-        ++total.qp_inexact_refused_curvature;
+        ++total.diagnostics.qp_inexact_refused_curvature;
         return;
     }
     switch (cert.reason) {
     case QpCertificateRefusal::kRowGray:
-        ++total.qp_inexact_accepted_row_gray;
+        ++total.diagnostics.qp_inexact_accepted_row_gray;
         break;
     case QpCertificateRefusal::kStationarity:
-        ++total.qp_inexact_accepted_stationarity;
+        ++total.diagnostics.qp_inexact_accepted_stationarity;
         break;
     case QpCertificateRefusal::kComplementarity:
-        ++total.qp_inexact_accepted_complementarity;
+        ++total.diagnostics.qp_inexact_accepted_complementarity;
         break;
     case QpCertificateRefusal::kSecondOrderUnverified:
-        ++total.qp_inexact_accepted_second_order;
+        ++total.diagnostics.qp_inexact_accepted_second_order;
         break;
     default: // unreachable: the verdict accepts no other reason
         break;
     }
     switch (site) {
     case QpInexactSite::kMain:
-        ++total.qp_inexact_accepted_main;
+        ++total.diagnostics.qp_inexact_accepted_main;
         break;
     case QpInexactSite::kSoc:
-        ++total.qp_inexact_accepted_soc;
+        ++total.diagnostics.qp_inexact_accepted_soc;
         break;
     case QpInexactSite::kElastic:
-        ++total.qp_inexact_accepted_elastic;
+        ++total.diagnostics.qp_inexact_accepted_elastic;
         break;
     case QpInexactSite::kFace:
-        ++total.qp_inexact_accepted_face;
+        ++total.diagnostics.qp_inexact_accepted_face;
         break;
     }
 }
@@ -194,17 +194,22 @@ bool face_refinement_taken(QpStatus outcome, QpSolution &refined, const QpInexac
 }
 
 void fold_qp_inexact_counters(SqpCounters &total, const SqpCounters &phase) noexcept {
-    total.qp_inexact_accepted_row_gray += phase.qp_inexact_accepted_row_gray;
-    total.qp_inexact_accepted_stationarity += phase.qp_inexact_accepted_stationarity;
-    total.qp_inexact_accepted_complementarity += phase.qp_inexact_accepted_complementarity;
-    total.qp_inexact_accepted_second_order += phase.qp_inexact_accepted_second_order;
-    total.qp_inexact_accepted_main += phase.qp_inexact_accepted_main;
-    total.qp_inexact_accepted_soc += phase.qp_inexact_accepted_soc;
-    total.qp_inexact_accepted_elastic += phase.qp_inexact_accepted_elastic;
-    total.qp_inexact_accepted_face += phase.qp_inexact_accepted_face;
-    total.qp_inexact_refused_sign += phase.qp_inexact_refused_sign;
-    total.qp_inexact_refused_reading += phase.qp_inexact_refused_reading;
-    total.qp_inexact_refused_curvature += phase.qp_inexact_refused_curvature;
+    total.diagnostics.qp_inexact_accepted_row_gray +=
+        phase.diagnostics.qp_inexact_accepted_row_gray;
+    total.diagnostics.qp_inexact_accepted_stationarity +=
+        phase.diagnostics.qp_inexact_accepted_stationarity;
+    total.diagnostics.qp_inexact_accepted_complementarity +=
+        phase.diagnostics.qp_inexact_accepted_complementarity;
+    total.diagnostics.qp_inexact_accepted_second_order +=
+        phase.diagnostics.qp_inexact_accepted_second_order;
+    total.diagnostics.qp_inexact_accepted_main += phase.diagnostics.qp_inexact_accepted_main;
+    total.diagnostics.qp_inexact_accepted_soc += phase.diagnostics.qp_inexact_accepted_soc;
+    total.diagnostics.qp_inexact_accepted_elastic += phase.diagnostics.qp_inexact_accepted_elastic;
+    total.diagnostics.qp_inexact_accepted_face += phase.diagnostics.qp_inexact_accepted_face;
+    total.diagnostics.qp_inexact_refused_sign += phase.diagnostics.qp_inexact_refused_sign;
+    total.diagnostics.qp_inexact_refused_reading += phase.diagnostics.qp_inexact_refused_reading;
+    total.diagnostics.qp_inexact_refused_curvature +=
+        phase.diagnostics.qp_inexact_refused_curvature;
 }
 
 } // namespace hven::detail

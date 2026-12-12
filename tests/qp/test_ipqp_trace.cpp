@@ -541,7 +541,7 @@ TEST(IpqpTrace, DriverRouteAndQpModeEventsMatchTheRoutingCounters) {
         driver.attach_trace(&sink);
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        const IpqpCounters &c = s.counters.ipqp;
+        const IpqpCounters &c = s.counters.diagnostics.ipqp;
         refine_accepted += c.ipqp_refine_accepted;
         to_ssn += c.ipqp_to_ssn;
         to_walk_real += c.ipqp_to_walk - c.ipqp_declined_pinned;
@@ -776,13 +776,14 @@ TEST(IpqpTrace, FallbackVerdictEventsReproduceThePartitionCountersWithoutAFilter
         driver.attach_trace(&sink);
         const SqpResult s =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        disproved += s.counters.ipqp_suspicion_disproved;
-        rung_b += s.counters.ipqp_fallback_rung_b;
-        from_escape += s.counters.elastic_from_ipqp_escape;
-        retries += s.counters.elastic_floor_retries;
+        disproved += s.counters.diagnostics.ipqp_suspicion_disproved;
+        rung_b += s.counters.diagnostics.ipqp_fallback_rung_b;
+        from_escape += s.counters.diagnostics.elastic_from_ipqp_escape;
+        retries += s.counters.diagnostics.elastic_floor_retries;
         // A PINNED DECLINE IS NOT AN ESCAPE: it routes to the walk without entering the
         // fallback at all, so the event count is the escaping half of `ipqp_to_walk`.
-        entries += s.counters.ipqp.ipqp_to_walk - s.counters.ipqp.ipqp_declined_pinned;
+        entries += s.counters.diagnostics.ipqp.ipqp_to_walk -
+                   s.counters.diagnostics.ipqp.ipqp_declined_pinned;
     }
     ASSERT_GT(entries, 0) << "HS10 must escape, or every count below is vacuously 0";
     ASSERT_EQ(sink.fallbacks.size(), static_cast<std::size_t>(entries))

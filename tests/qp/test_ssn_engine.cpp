@@ -3152,12 +3152,12 @@ TEST(SsnEngineLocal, SafeguardCountersAreLive) {
 TEST(SsnEngineLocal, DriverSurfaceIsDeclaredButInert) {
     EXPECT_EQ(SqpOptions{}.qp_mode, QpMode::kWalk);
     const SqpCounters c;
-    EXPECT_EQ(c.ssn.ssn_iters, 0);
-    EXPECT_EQ(c.ssn.ssn_bulk_flips, 0);
-    EXPECT_EQ(c.ssn.ssn_backtracks, 0);
-    EXPECT_EQ(c.ssn.ssn_prox_updates, 0);
-    EXPECT_EQ(c.ssn.ssn_escapes, 0);
-    EXPECT_EQ(c.ssn.ssn_uncertain_peak, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_iters, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_bulk_flips, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_backtracks, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_prox_updates, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_escapes, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_uncertain_peak, 0);
 }
 
 // =============================================================================

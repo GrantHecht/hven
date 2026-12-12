@@ -554,9 +554,9 @@ TEST(DenseArmEngines, SqpDoesNotFlagAKktSingularOnlyByScale) {
     ASSERT_TRUE(success(sparse.status));
     EXPECT_EQ(dense.status, sparse.status);
     EXPECT_NEAR(dense.f, sparse.f, 1e-8 * std::max(1.0, std::abs(sparse.f)));
-    EXPECT_EQ(dense.counters.dense_platform_retakes, 0);
-    EXPECT_EQ(dense.counters.dense_flagged_factorizations, 0);
-    EXPECT_EQ(dense.counters.dense_singular_refactors, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_platform_retakes, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_flagged_factorizations, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_singular_refactors, 0);
     EXPECT_GT(dense.counters.dense_factorizations, 0);
 }
 
@@ -573,14 +573,15 @@ TEST(DenseArmEngines, SqpShiftsASingularKktOnTheDenseArm) {
     ASSERT_TRUE(success(sparse.status));
     EXPECT_EQ(dense.status, sparse.status);
     EXPECT_NEAR(dense.f, sparse.f, 1e-8 * std::max(1.0, std::abs(sparse.f)));
-    EXPECT_EQ(sparse.counters.dense_platform_retakes, 0);
-    EXPECT_EQ(sparse.counters.dense_flagged_factorizations, 0);
-    EXPECT_EQ(sparse.counters.dense_singular_refactors, 0);
-    EXPECT_EQ(dense.counters.dense_platform_retakes, 0);
-    EXPECT_GT(dense.counters.dense_flagged_factorizations, 0);
-    EXPECT_GT(dense.counters.dense_singular_refactors, 0);
-    EXPECT_EQ(dense.counters.dense_singular_refactors, dense.counters.dense_flagged_factorizations);
-    EXPECT_EQ(sparse.counters.dense_shifted_solve_refusals, 0);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_platform_retakes, 0);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_flagged_factorizations, 0);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_singular_refactors, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_platform_retakes, 0);
+    EXPECT_GT(dense.counters.diagnostics.dense_flagged_factorizations, 0);
+    EXPECT_GT(dense.counters.diagnostics.dense_singular_refactors, 0);
+    EXPECT_EQ(dense.counters.diagnostics.dense_singular_refactors,
+              dense.counters.diagnostics.dense_flagged_factorizations);
+    EXPECT_EQ(sparse.counters.diagnostics.dense_shifted_solve_refusals, 0);
 }
 
 // THE SSN's NEWTON STEP through shifted numerics is refined against K and gated on its backward
@@ -665,9 +666,9 @@ TEST(DenseArmEngines, TheSsnAcceptsABackwardStableUnshiftedDenseNewtonStep) {
             EXPECT_EQ(res.dense_shifted_solve_refusals, 0);
             EXPECT_EQ(refusals, 0);
             // Carried to the QP solution's counters and the SQP fold as the shifted count is.
-            EXPECT_EQ(
-                hven::detail::ssn_result_to_qp_solution(res).counters.dense_solve_residual_refusals,
-                refusals);
+            EXPECT_EQ(hven::detail::ssn_result_to_qp_solution(res)
+                          .counters.diagnostics.dense_solve_residual_refusals,
+                      refusals);
             hven::SqpCounters total;
             hven::detail::charge_ssn_subproblem_cost(total, res);
             EXPECT_EQ(total.dense_solve_residual_refusals, refusals);

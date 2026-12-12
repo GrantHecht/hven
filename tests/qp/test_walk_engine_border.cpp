@@ -507,8 +507,8 @@ bool is_objective_inflated_case(const std::string &name) {
 
 // Verified Farkas certificates a solve counted, over all three certificate sites.
 Index farkas_certificates(const QpCounters &c) {
-    return c.terminal_farkas_certificates + c.dead_end_farkas_certificates +
-           c.dep_infeasible_certificates;
+    return c.diagnostics.terminal_farkas_certificates + c.diagnostics.dead_end_farkas_certificates +
+           c.diagnostics.dep_infeasible_certificates;
 }
 
 // The two algebras' statuses agree. FARKAS-UNBOUNDED (docs/notes/2026-12-farkas-unbounded.md): on
@@ -904,7 +904,7 @@ TEST(QpEngineBorder, BorderModeCountsUpdates) {
             .solve(simple_box_qp());
 
     ASSERT_EQ(sol.status, QpStatus::kOptimal);
-    EXPECT_GE(sol.counters.schur_updates, 2);
+    EXPECT_GE(sol.counters.diagnostics.schur_updates, 2);
     EXPECT_EQ(sol.counters.factorizations, 1);
 }
 
@@ -1006,7 +1006,7 @@ TEST(QpEngineBorder, PinsPastSchurCapDoNotRebuildQuadratically) {
     EXPECT_LT((bor.x - ref.x).lpNorm<Eigen::Infinity>(), 1e-8);
     EXPECT_EQ(bor.bound_state, ref.bound_state);
 
-    EXPECT_LE(bor.counters.schur_updates, kN);
+    EXPECT_LE(bor.counters.diagnostics.schur_updates, kN);
     // Weak by comparison -- it holds for the quadratic behavior too, since
     // that wasted its effort on borders rather than factorizations -- but it
     // is the invariant that says the fallback never costs MORE factorizations
@@ -1100,7 +1100,7 @@ TEST(QpEngineBorder, LatchedBorderModeDoesNotThrashOnRowChanges) {
     // to the observed 5; the released-on-every-row-change behaviour spends
     // 629 here (the table above) because each release re-adds the whole pin
     // stack.
-    EXPECT_LE(bor.counters.schur_updates, pinned);
+    EXPECT_LE(bor.counters.diagnostics.schur_updates, pinned);
     // And a latched solve must never pay MORE factorizations than refactorize
     // mode would have: every latched iteration IS a refactorize-mode
     // iteration, plus at most the handful of rebuilds before the latch took.
@@ -1109,7 +1109,7 @@ TEST(QpEngineBorder, LatchedBorderModeDoesNotThrashOnRowChanges) {
     RecordProperty("pinned_at_exit", fmt::format("{}", pinned));
     RecordProperty("minors_border_vs_refactorize",
                    fmt::format("{} vs {}", bor.counters.minor_iters, ref.counters.minor_iters));
-    RecordProperty("schur_updates", fmt::format("{}", bor.counters.schur_updates));
+    RecordProperty("schur_updates", fmt::format("{}", bor.counters.diagnostics.schur_updates));
     RecordProperty(
         "factorizations_border_vs_refactorize",
         fmt::format("{} vs {}", bor.counters.factorizations, ref.counters.factorizations));

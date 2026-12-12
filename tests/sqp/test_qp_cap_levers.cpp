@@ -155,11 +155,11 @@ TEST(QpCapCounters, AHealthySolveCountsNoExitAndRoutesNothing) {
     const SqpResult out = driver.solve(hven::detail::problem_ref(model), cold_start());
 
     ASSERT_EQ(out.status, SolveStatus::kOptimal);
-    EXPECT_EQ(out.counters.qp_maxiter_exits, 0);
-    EXPECT_EQ(out.counters.qp_numerical_exits, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_maxiter_exits, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     EXPECT_EQ(out.counters.qp_failures_routed, 0);
-    EXPECT_EQ(out.counters.qp_failures_in_a_row_peak, 0);
-    EXPECT_EQ(out.counters.qp_cap_retries, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_failures_in_a_row_peak, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 0);
 }
 
 TEST(QpCapCounters, TheCappedExitIsCountedApartFromANumericalOne) {
@@ -188,12 +188,12 @@ TEST(QpCapCounters, TheCappedExitIsCountedApartFromANumericalOne) {
     EXPECT_EQ(out.counters.major_iters, 2);
     // WHAT THE FAILURES WERE: both budget exhaustions, neither a broken
     // factorization. Before M1 these two were one number.
-    EXPECT_EQ(out.counters.qp_maxiter_exits, 2);
-    EXPECT_EQ(out.counters.qp_numerical_exits, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_maxiter_exits, 2);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     // WHAT THE DRIVER DID: routed the first, refused the second.
     EXPECT_EQ(out.counters.qp_failures_routed, 1);
-    EXPECT_EQ(out.counters.qp_failures_in_a_row_peak, 1);
-    EXPECT_EQ(out.counters.qp_cap_retries, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_failures_in_a_row_peak, 1);
+    EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 0);
     // `rejected_steps` keeps its meaning and still counts the routed failure,
     // which is what makes qp_failures_routed a SUBSET of it rather than a
     // replacement.
@@ -250,7 +250,7 @@ TEST(QpCapBudget, TheDefaultIsThreeAndOneIsTheOldGate) {
     EXPECT_EQ(c.status, SolveStatus::kStalled);
     EXPECT_EQ(c.counters.major_iters, 2);
     EXPECT_EQ(c.counters.qp_failures_routed, 1);
-    EXPECT_EQ(c.counters.qp_failures_in_a_row_peak, 1);
+    EXPECT_EQ(c.counters.diagnostics.qp_failures_in_a_row_peak, 1);
 }
 
 TEST(QpCapBudget, ABudgetOfThreeRoutesThreeFailuresAndThenExits) {
@@ -267,14 +267,14 @@ TEST(QpCapBudget, ABudgetOfThreeRoutesThreeFailuresAndThenExits) {
     // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(out.status, SolveStatus::kStalled);
     EXPECT_EQ(out.counters.qp_failures_routed, 3);
-    EXPECT_EQ(out.counters.qp_failures_in_a_row_peak, 3);
-    EXPECT_EQ(out.counters.qp_maxiter_exits, 4);
-    EXPECT_EQ(out.counters.qp_numerical_exits, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_failures_in_a_row_peak, 3);
+    EXPECT_EQ(out.counters.diagnostics.qp_maxiter_exits, 4);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     EXPECT_EQ(out.counters.major_iters, 4);
     EXPECT_EQ(out.counters.rejected_steps, 3);
     // The peak counts ADMITTED failures, so the one that ENDED the solve is not
     // in it: four exits, three routed, a peak of three.
-    EXPECT_EQ(out.counters.qp_cap_retries, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 0);
 }
 
 TEST(QpCapBudget, ARaisedBudgetChangesNothingOnASolveThatNeverFails) {
@@ -293,6 +293,10 @@ TEST(QpCapBudget, ARaisedBudgetChangesNothingOnASolveThatNeverFails) {
     EXPECT_EQ(a.x, b.x);
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent)                                                                  \
+    EXPECT_EQ(a.counters.diagnostics.f, b.counters.diagnostics.f) << #f;
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
@@ -322,8 +326,9 @@ TEST(QpCapRetry, ADoubledCapThatSufficesRecoversTheSolve) {
     // `qp_maxiter_exits + qp_cap_retries` is the number of capped subproblem
     // exits that reached the routing site -- not every capped subproblem the
     // solve ran, since the SOC re-solve and the elastic rungs never reach it.
-    EXPECT_GE(out.counters.qp_cap_retries, 1);
-    EXPECT_GE(out.counters.qp_maxiter_exits + out.counters.qp_cap_retries, 1);
+    EXPECT_GE(out.counters.diagnostics.qp_cap_retries, 1);
+    EXPECT_GE(out.counters.diagnostics.qp_maxiter_exits + out.counters.diagnostics.qp_cap_retries,
+              1);
     // The retry's minors are REAL WORK and are folded in like any subproblem's:
     // the retried major's own ROW carries the RETRY's minor count, because the
     // retry replaces `mj.qs` before the row is written
@@ -360,11 +365,11 @@ TEST(QpCapRetry, ADoubledCapThatStillDoesNotSufficeFailsAsTodayAndSaysSo) {
     // so two counted exits, two retries, and four capped attempts by the pair's
     // invariant. The routing on top of them is unchanged.
     EXPECT_EQ(out.counters.major_iters, 2);
-    EXPECT_EQ(out.counters.qp_cap_retries, 2);
-    EXPECT_EQ(out.counters.qp_maxiter_exits, 2);
-    EXPECT_EQ(out.counters.qp_numerical_exits, 0);
+    EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 2);
+    EXPECT_EQ(out.counters.diagnostics.qp_maxiter_exits, 2);
+    EXPECT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     EXPECT_EQ(out.counters.qp_failures_routed, 1);
-    EXPECT_EQ(out.counters.qp_failures_in_a_row_peak, 1);
+    EXPECT_EQ(out.counters.diagnostics.qp_failures_in_a_row_peak, 1);
 }
 
 // A STAGNATION STOP IS NOT RETRIED (M7 W2 SNX). The first subproblem stands idle on its row: x1 is
@@ -401,8 +406,8 @@ TEST(QpCapRetry, AStagnationStopIsNotRetried) {
               QpStatus::kIterationLimit);
     ASSERT_EQ(out.history.front().sqp->qp_minor_iterations.value_or(0), 12);
     // It reached the routing site as a capped exit, and was not retried.
-    EXPECT_GE(out.counters.qp_maxiter_exits, 1);
-    EXPECT_EQ(out.counters.qp_cap_retries, 0);
+    EXPECT_GE(out.counters.diagnostics.qp_maxiter_exits, 1);
+    EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 0);
 }
 
 TEST(QpCapRetry, OffNeverRetriesAndIsTodaysSolveExactly) {
@@ -422,7 +427,11 @@ TEST(QpCapRetry, OffNeverRetriesAndIsTodaysSolveExactly) {
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-    EXPECT_EQ(a.counters.qp_cap_retries, 0);
+#define HVEN_TEST_SAME(f, absent)                                                                  \
+    EXPECT_EQ(a.counters.diagnostics.f, b.counters.diagnostics.f) << #f;
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+    EXPECT_EQ(a.counters.diagnostics.qp_cap_retries, 0);
 }
 
 TEST(QpCapRetry, ItChangesNothingOnASolveThatNeverHitsTheCap) {
@@ -441,6 +450,10 @@ TEST(QpCapRetry, ItChangesNothingOnASolveThatNeverHitsTheCap) {
     EXPECT_EQ(a.x, b.x);
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.counters.f, b.counters.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+#define HVEN_TEST_SAME(f, absent)                                                                  \
+    EXPECT_EQ(a.counters.diagnostics.f, b.counters.diagnostics.f) << #f;
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
@@ -471,8 +484,8 @@ TEST(QpCapRetry, EachRetryAnnouncesItselfOnTheTraceAtItsOwnSite) {
             ++lines;
         }
     }
-    EXPECT_GT(out.counters.qp_cap_retries, 0);
-    EXPECT_EQ(lines, out.counters.qp_cap_retries);
+    EXPECT_GT(out.counters.diagnostics.qp_cap_retries, 0);
+    EXPECT_EQ(lines, out.counters.diagnostics.qp_cap_retries);
 }
 
 // ---------------------------------------------------------------------------
@@ -547,13 +560,15 @@ TEST(QpFailureStep, TheCappedFixtureConvergesOnItsOwnSteps) {
 
     EXPECT_EQ(out.status, SolveStatus::kOptimal);
     EXPECT_NEAR(out.f, reference.f, 1e-9);
-    EXPECT_GE(out.counters.qp_failure_steps_accepted, 1);
-    EXPECT_LE(out.counters.qp_failure_steps_accepted, out.counters.qp_failure_steps_judged);
+    EXPECT_GE(out.counters.diagnostics.qp_failure_steps_accepted, 1);
+    EXPECT_LE(out.counters.diagnostics.qp_failure_steps_accepted,
+              out.counters.diagnostics.qp_failure_steps_judged);
     // Each capped exit was taken or routed -- none ended the solve -- and the
     // budget's run never reached its limit.
-    EXPECT_EQ(out.counters.qp_maxiter_exits,
-              out.counters.qp_failure_steps_accepted + out.counters.qp_failures_routed);
-    EXPECT_LT(out.counters.qp_failures_in_a_row_peak, o.advanced.max_consecutive_qp_failures);
+    EXPECT_EQ(out.counters.diagnostics.qp_maxiter_exits,
+              out.counters.diagnostics.qp_failure_steps_accepted + out.counters.qp_failures_routed);
+    EXPECT_LT(out.counters.diagnostics.qp_failures_in_a_row_peak,
+              o.advanced.max_consecutive_qp_failures);
 
     // AND OFF IS THE ROUTING EXACTLY: `base_options()` is the off state.
     SqpOptions off = o;
@@ -561,8 +576,8 @@ TEST(QpFailureStep, TheCappedFixtureConvergesOnItsOwnSteps) {
     const SqpResult routed = SqpSolver(off).solve(hven::detail::problem_ref(model), cold_start());
     // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(routed.status, SolveStatus::kStalled);
-    EXPECT_EQ(routed.counters.qp_failure_steps_judged, 0);
-    EXPECT_EQ(routed.counters.qp_failure_steps_accepted, 0);
+    EXPECT_EQ(routed.counters.diagnostics.qp_failure_steps_judged, 0);
+    EXPECT_EQ(routed.counters.diagnostics.qp_failure_steps_accepted, 0);
 }
 
 TEST(QpFailureStep, TheDumpCarriesTheLineAfterTheCapRetry) {
@@ -588,9 +603,11 @@ TEST(QpCapBudget, ConsecutiveRoutedFailuresAreOneRejectionRunInTheGl0Counters) {
     const SqpCounters &c = out.counters;
     EXPECT_EQ(c.qp_failures_routed, 3);
     EXPECT_EQ(c.rejected_steps, 3);
-    EXPECT_EQ(c.reject_qp_failed, 3);
-    EXPECT_EQ(c.reject_funnel_ceiling + c.reject_f_armijo + c.reject_h_funnel + c.reject_other, 0);
-    EXPECT_EQ(c.rejection_run_histogram, (std::array<Index, 5>{1, 1, 1, 0, 0}));
+    EXPECT_EQ(c.diagnostics.reject_qp_failed, 3);
+    EXPECT_EQ(c.diagnostics.reject_funnel_ceiling + c.diagnostics.reject_f_armijo +
+                  c.diagnostics.reject_h_funnel + c.diagnostics.reject_other,
+              0);
+    EXPECT_EQ(c.diagnostics.rejection_run_histogram, (std::array<Index, 5>{1, 1, 1, 0, 0}));
 }
 
 // ---------------------------------------------------------------------------
@@ -620,8 +637,8 @@ TEST(Rf1MinorCapExit, TheCappedExitIsStalledBesideItsOwnStopReason) {
     BoxPullModel model;
     const SqpResult out = SqpSolver(rf1_capped(SqpOptions{}.common.optimality_tol))
                               .solve(hven::detail::problem_ref(model), cold_start());
-    ASSERT_EQ(out.counters.qp_maxiter_exits, 2) << "premise: both majors capped";
-    ASSERT_EQ(out.counters.qp_numerical_exits, 0);
+    ASSERT_EQ(out.counters.diagnostics.qp_maxiter_exits, 2) << "premise: both majors capped";
+    ASSERT_EQ(out.counters.diagnostics.qp_numerical_exits, 0);
     EXPECT_EQ(out.status, SolveStatus::kStalled);
     EXPECT_EQ(out.stop_reason, StopReason::kSubproblemIterationLimit);
     EXPECT_EQ(out.message, "stalled: the QP subproblem reached its minor-iteration cap and its "

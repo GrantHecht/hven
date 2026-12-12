@@ -808,13 +808,13 @@ TEST(QpEngine, RowHalfInfeasibleVerdictsCarryAVerifiedCertificate) {
                                   hven::detail::QpExperimental{})
                              .solve(qp);
         EXPECT_EQ(sol.status, QpStatus::kInfeasible);
-        EXPECT_EQ(sol.counters.terminal_farkas_certificates +
-                      sol.counters.dep_infeasible_certificates,
+        EXPECT_EQ(sol.counters.diagnostics.terminal_farkas_certificates +
+                      sol.counters.diagnostics.dep_infeasible_certificates,
                   1);
         if (terminal) {
-            EXPECT_EQ(sol.counters.terminal_farkas_certificates, 1);
+            EXPECT_EQ(sol.counters.diagnostics.terminal_farkas_certificates, 1);
         }
-        EXPECT_EQ(sol.counters.certificate_row_refusals, 0);
+        EXPECT_EQ(sol.counters.diagnostics.certificate_row_refusals, 0);
     }
 }
 
@@ -882,7 +882,7 @@ void expect_objective_inflated_1e3_cell(const QpOptions &base) {
     EXPECT_EQ(s.status, QpStatus::kInfeasible);
     ASSERT_TRUE(s.farkas.present);
     EXPECT_LE(s.farkas.residual, s.farkas.exact_tol);
-    EXPECT_GE(s.counters.dep_gray_reread_dependent, 1);
+    EXPECT_GE(s.counters.diagnostics.dep_gray_reread_dependent, 1);
     QpOptions off = base;
     off.independent_working_set = false;
     // The footprint miss, TRUSTWORTHY RANGE (ii): the violation route was kOptimal, which is
@@ -902,7 +902,8 @@ void expect_objective_inflated_1e3_cell(const QpOptions &base) {
     // kInfeasible exactly when a verified certificate was counted.
     EXPECT_TRUE(o.status == QpStatus::kInfeasible || o.status == QpStatus::kNumericalError)
         << static_cast<int>(o.status);
-    EXPECT_EQ(o.counters.terminal_farkas_certificates >= 1, o.status == QpStatus::kInfeasible);
+    EXPECT_EQ(o.counters.diagnostics.terminal_farkas_certificates >= 1,
+              o.status == QpStatus::kInfeasible);
 }
 } // namespace
 

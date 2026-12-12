@@ -228,7 +228,7 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
     case SolveStatus::kInterrupted:
         return interrupted_message(reason, detail);
     case SolveStatus::kWorkLimit:
-        if (result.counters.probe_budget_stops > 0) {
+        if (result.counters.diagnostics.probe_budget_stops > 0) {
             if (budget.max_minor_iterations) {
                 return fmt::format("work limit reached: minor-iteration budget (minor_budget = {})",
                                    *budget.max_minor_iterations);

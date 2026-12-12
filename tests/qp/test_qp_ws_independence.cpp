@@ -73,24 +73,24 @@ TEST_P(WsIndependence, EntryDetectorRemovesDuplicatedSeedRow) {
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.entry_dependency_removals, 1);
-    EXPECT_EQ(s.counters.mandatory_dependent_entries, 0);
-    EXPECT_GE(s.counters.dep_test_solves, 4);
+    EXPECT_EQ(s.counters.diagnostics.entry_dependency_removals, 1);
+    EXPECT_EQ(s.counters.diagnostics.mandatory_dependent_entries, 0);
+    EXPECT_GE(s.counters.diagnostics.dep_test_solves, 4);
     EXPECT_NEAR(s.x(0), 0.0, 1e-8);
     EXPECT_NEAR(s.x(1), 1.0, 1e-8);
     // Step 1 only COUNTS at the add site, so the ratio test can re-admit the
     // removed row at alpha = 0; that add must be flagged dependent. Step 2's
     // exchange turns this into EXPECT_FALSE(both active).
     if (s.ineq_active[1] && s.ineq_active[0]) {
-        EXPECT_GE(s.counters.dep_dependent, 1);
+        EXPECT_GE(s.counters.diagnostics.dep_dependent, 1);
     }
 
     const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever,
                        hven::detail::QpExperimental{});
     const QpSolution s0 = off.solve(qp, seed);
-    EXPECT_EQ(s0.counters.dep_test_solves, 0);
-    EXPECT_EQ(s0.counters.entry_dependency_removals, 0);
-    EXPECT_EQ(s0.counters.dep_tests, 0);
+    EXPECT_EQ(s0.counters.diagnostics.dep_test_solves, 0);
+    EXPECT_EQ(s0.counters.diagnostics.entry_dependency_removals, 0);
+    EXPECT_EQ(s0.counters.diagnostics.dep_tests, 0);
 }
 
 // Three rows seeded active in R^2 (an integer over-count): removals run until
@@ -113,7 +113,7 @@ TEST_P(WsIndependence, EntryDetectorClearsOverCount) {
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.entry_dependency_removals, 1);
+    EXPECT_EQ(s.counters.diagnostics.entry_dependency_removals, 1);
     const QpEngine off(opts_for(GetParam(), false), 0, hven::linear::DensePolicy::kNever,
                        hven::detail::QpExperimental{});
     const QpSolution s0 = off.solve(qp, seed);
@@ -133,8 +133,8 @@ TEST_P(WsIndependence, MandatoryDependencyIsCountedNotRemoved) {
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.mandatory_dependent_entries, 1);
-    EXPECT_EQ(s.counters.entry_dependency_removals, 0);
+    EXPECT_EQ(s.counters.diagnostics.mandatory_dependent_entries, 1);
+    EXPECT_EQ(s.counters.diagnostics.entry_dependency_removals, 0);
     for (Index i = 0; i < 3; ++i) {
         EXPECT_NEAR(s.x(i), 1.0 / 3.0, 1e-7);
     }
@@ -157,8 +157,8 @@ TEST_P(WsIndependence, CleanStartIsUntouched) {
     const QpSolution s = on.solve(qp);
     const QpSolution s0 = off.solve(qp);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.entry_dependency_removals, 0);
-    EXPECT_EQ(s.counters.mandatory_dependent_entries, 0);
+    EXPECT_EQ(s.counters.diagnostics.entry_dependency_removals, 0);
+    EXPECT_EQ(s.counters.diagnostics.mandatory_dependent_entries, 0);
     EXPECT_EQ(s.x, s0.x);
     EXPECT_EQ(s.counters.minor_iters, s0.counters.minor_iters);
 }
@@ -195,8 +195,8 @@ TEST_P(WsIndependence, AnOptionalPinInADependentEqualityChainIsRemoved) {
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.entry_dependency_removals, 1);
-    EXPECT_EQ(s.counters.mandatory_dependent_entries, 0);
+    EXPECT_EQ(s.counters.diagnostics.entry_dependency_removals, 1);
+    EXPECT_EQ(s.counters.diagnostics.mandatory_dependent_entries, 0);
     EXPECT_EQ(s.bound_state[0], BoundState::kFixed);
     EXPECT_EQ(s.bound_state[2], BoundState::kFree);
     EXPECT_NEAR(s.x(0), 0.0, 1e-12);
@@ -326,10 +326,10 @@ TEST_P(WsIndependence, AnUncertifiedPinIsKeptAndACertifiedRowRemoved) {
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.shift_adds, 2);
-    EXPECT_EQ(s.counters.entry_dependency_removals, 1);
-    EXPECT_EQ(s.counters.dep_uncertified_trims, 1);
-    EXPECT_EQ(s.counters.dep_uncertified_fallbacks, 0);
+    EXPECT_EQ(s.counters.diagnostics.shift_adds, 2);
+    EXPECT_EQ(s.counters.diagnostics.entry_dependency_removals, 1);
+    EXPECT_EQ(s.counters.diagnostics.dep_uncertified_trims, 1);
+    EXPECT_EQ(s.counters.diagnostics.dep_uncertified_fallbacks, 0);
     EXPECT_EQ(s.bound_state[2], BoundState::kAtLower) << "the uncertified pin was not removed";
     EXPECT_NEAR(s.x(0), -1.0, 1e-12);
     EXPECT_NEAR(s.x(1), 0.0, 1e-12);
@@ -622,8 +622,8 @@ TEST_P(WsIndependence, AStalledTestAboveTheUndecidableBandIsAdmittedAndCounted) 
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_GE(s.counters.dep_stall_admits, 1);
-    EXPECT_EQ(s.counters.dep_undecidable, 0);
+    EXPECT_GE(s.counters.diagnostics.dep_stall_admits, 1);
+    EXPECT_EQ(s.counters.diagnostics.dep_undecidable, 0);
     EXPECT_TRUE(s.ineq_active[2]);
     EXPECT_NEAR(s.x(0), 0.0, 1e-9);
     EXPECT_NEAR(s.x(1), 0.0, 1e-9);
@@ -778,7 +778,7 @@ TEST_P(WsIndependence, TheUncertifiedFallbackStillEndsAtAFirstOrderPoint) {
     const QpEngine on(opts_for(GetParam()), 0, hven::linear::DensePolicy::kNever,
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
-    EXPECT_GE(s.counters.dep_uncertified_fallbacks, 1);
+    EXPECT_GE(s.counters.diagnostics.dep_uncertified_fallbacks, 1);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
     // x1 is fixed only through the 1e-7 coefficient, so it carries rounding / 1e-7.
     EXPECT_NEAR(s.x(0), 1.0, 1e-9);
@@ -843,8 +843,10 @@ TEST_P(WsIndependence, DependentShiftAddIsRefused) {
                       hven::detail::QpExperimental{});
     const QpSolution s = on.solve(qp, seed);
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_GE(s.counters.shift_adds, 1);
-    EXPECT_GE(s.counters.entry_dependency_removals + s.counters.dep_recheck_removals, 1);
+    EXPECT_GE(s.counters.diagnostics.shift_adds, 1);
+    EXPECT_GE(s.counters.diagnostics.entry_dependency_removals +
+                  s.counters.diagnostics.dep_recheck_removals,
+              1);
     EXPECT_NEAR(s.x(0), 0.0, 1e-8);
     EXPECT_NEAR(s.x(1), 1.0, 1e-8);
 }

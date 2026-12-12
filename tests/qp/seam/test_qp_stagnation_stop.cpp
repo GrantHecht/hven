@@ -73,34 +73,35 @@ void expect_stopped_like_the_cap(const char *file, bool ends_on_a_stop,
                 file, static_cast<int>(o.working_set_algebra), static_cast<int>(s.status),
                 static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations),
-                static_cast<long>(s.counters.stagnation_drops),
-                static_cast<long>(s.counters.stagnation_stops), f, f_cap, eq, eq_cap);
+                static_cast<long>(s.counters.diagnostics.stagnation_drops),
+                static_cast<long>(s.counters.diagnostics.stagnation_stops), f, f_cap, eq, eq_cap);
     std::printf("[ snx ] %s classification footprint: terminal_polish_solves=%ld saddle_exits=%ld "
                 "saddle_exit_misses=%ld convex_certificates=%ld certificate_sign_refusals=%ld "
                 "certificate_bound_refusals=%ld certificate_row_refusals=%ld\n",
-                file, static_cast<long>(s.counters.terminal_polish_solves),
-                static_cast<long>(s.counters.saddle_exits),
-                static_cast<long>(s.counters.saddle_exit_misses),
-                static_cast<long>(s.counters.convex_certificates),
-                static_cast<long>(s.counters.certificate_sign_refusals),
-                static_cast<long>(s.counters.certificate_bound_refusals),
-                static_cast<long>(s.counters.certificate_row_refusals));
+                file, static_cast<long>(s.counters.diagnostics.terminal_polish_solves),
+                static_cast<long>(s.counters.diagnostics.saddle_exits),
+                static_cast<long>(s.counters.diagnostics.saddle_exit_misses),
+                static_cast<long>(s.counters.diagnostics.convex_certificates),
+                static_cast<long>(s.counters.diagnostics.certificate_sign_refusals),
+                static_cast<long>(s.counters.diagnostics.certificate_bound_refusals),
+                static_cast<long>(s.counters.diagnostics.certificate_row_refusals));
 
 #if HVEN_TEST_ROUTE_REFERENCE
     // The reading answered the idle run: a drop, a stop, or both.
-    EXPECT_GE(s.counters.stagnation_drops + s.counters.stagnation_stops, 1);
-    EXPECT_LE(s.counters.stagnation_drops, hven::detail::kStagnationDropBudget);
-    EXPECT_LE(s.counters.stagnation_stops, 1);
+    EXPECT_GE(s.counters.diagnostics.stagnation_drops + s.counters.diagnostics.stagnation_stops, 1);
+    EXPECT_LE(s.counters.diagnostics.stagnation_drops, hven::detail::kStagnationDropBudget);
+    EXPECT_LE(s.counters.diagnostics.stagnation_stops, 1);
     EXPECT_LT(s.counters.minor_iters, 3000) << "the reading ends the idle run, not the cap";
     // A stop is the cap's own status; a walk the drops carried on finishes by its own exits. A
     // reading with nothing to drop never reaches the classification.
     if (ends_on_a_stop) {
-        EXPECT_EQ(s.counters.stagnation_stops, 1);
+        EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 1);
         // This walk never reached the classification: no polish, no saddle exit.
-        EXPECT_EQ(s.counters.terminal_polish_solves, 0);
-        EXPECT_EQ(s.counters.saddle_exits + s.counters.saddle_exit_misses, 0);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_solves, 0);
+        EXPECT_EQ(s.counters.diagnostics.saddle_exits + s.counters.diagnostics.saddle_exit_misses,
+                  0);
     }
-    if (s.counters.stagnation_stops == 1) {
+    if (s.counters.diagnostics.stagnation_stops == 1) {
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
     }
     ASSERT_TRUE(s.status == QpStatus::kIterationLimit || s.status == QpStatus::kOptimal)
@@ -173,9 +174,9 @@ TEST(QpStagnationStop, TheOptionOffWalkNeverStops) {
     const QpSolution s = hven::test_support::solve_qp_dump(d, o);
     std::printf("[ snx ] option-off status=%d minors=%ld stagnation_stops=%ld\n",
                 static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
-                static_cast<long>(s.counters.stagnation_stops));
-    EXPECT_EQ(s.counters.stagnation_stops, 0);
-    EXPECT_EQ(s.counters.stagnation_drops, 0);
+                static_cast<long>(s.counters.diagnostics.stagnation_stops));
+    EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 0);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_drops, 0);
 }
 
 // ---- Synthetic fixtures, with the walk observer attached ----------------------------------------
@@ -228,10 +229,10 @@ void print_walk(const char *tag, const Walk &w) {
     std::printf("[ snx ] %s status=%d minors=%ld stagnation_drops=%ld stagnation_stops=%ld "
                 "mu_refines=%ld mu_rescues=%ld last_action=%d\n",
                 tag, static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
-                static_cast<long>(s.counters.stagnation_drops),
-                static_cast<long>(s.counters.stagnation_stops),
-                static_cast<long>(s.counters.terminal_mu_refines),
-                static_cast<long>(s.counters.terminal_mu_refine_rescues),
+                static_cast<long>(s.counters.diagnostics.stagnation_drops),
+                static_cast<long>(s.counters.diagnostics.stagnation_stops),
+                static_cast<long>(s.counters.diagnostics.terminal_mu_refines),
+                static_cast<long>(s.counters.diagnostics.terminal_mu_refine_rescues),
                 w.records.empty() ? -1 : static_cast<int>(w.records.back().action));
 }
 
@@ -281,8 +282,8 @@ void expect_contracts_at(const Walk &w, double rate) {
 void expect_certified(const Walk &w) {
     const QpSolution &s = w.solution;
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_EQ(s.counters.stagnation_stops, 0);
-    EXPECT_EQ(s.counters.stagnation_drops, 0);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 0);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_drops, 0);
     EXPECT_EQ(count_actions(w, Action::kStagnationStop), 0);
 }
 
@@ -295,7 +296,7 @@ TEST(QpStagnationStop, AResidualContractingAtPointEightCertifiesWithoutAReading)
     print_walk("rate 0.8", w);
     expect_contracts_at(w, 0.8);
     expect_certified(w);
-    EXPECT_EQ(w.solution.counters.terminal_mu_refines, 0);
+    EXPECT_EQ(w.solution.counters.diagnostics.terminal_mu_refines, 0);
     EXPECT_EQ(count_actions(w, Action::kStagnationRefine), 0);
 }
 
@@ -307,7 +308,7 @@ TEST(QpStagnationStop, AResidualContractingAtPointNineFiveIsAnsweredByTheMuFreeR
     print_walk("rate 0.95", w);
     expect_contracts_at(w, 0.95);
     expect_certified(w);
-    EXPECT_GE(w.solution.counters.terminal_mu_refine_rescues, 1);
+    EXPECT_GE(w.solution.counters.diagnostics.terminal_mu_refine_rescues, 1);
     EXPECT_EQ(count_actions(w, Action::kStagnationRefine), 1);
     EXPECT_LT(w.solution.counters.minor_iters, 30) << "the re-solve, not ~200 contracting passes";
 }
@@ -322,7 +323,8 @@ TEST(QpStagnationStop, AContractingRunOffItsRowsIsNotCutOff) {
     expect_contracts_at(w, 0.95);
     expect_certified(w);
     const QpSolution &s = w.solution;
-    EXPECT_GT(s.counters.terminal_mu_refines, s.counters.terminal_mu_refine_rescues)
+    EXPECT_GT(s.counters.diagnostics.terminal_mu_refines,
+              s.counters.diagnostics.terminal_mu_refine_rescues)
         << "a re-solve was refused";
     EXPECT_GE(count_actions(w, Action::kAdd), 1) << "the walk reached the row";
     EXPECT_NEAR(s.x(0), 49900.0, 1e-6);
@@ -347,11 +349,13 @@ TEST(QpStagnationStop, AReadingWithNothingToDropOnItsRowsEndsTheWalk) {
     print_walk("idle on the row", w);
     const QpSolution &s = w.solution;
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
-    EXPECT_EQ(s.counters.stagnation_stops, 1);
-    EXPECT_EQ(s.counters.stagnation_drops, 0);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 1);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_drops, 0);
     EXPECT_EQ(s.counters.minor_iters, 1 + detail::kStagnationSteps + 1);
-    EXPECT_EQ(s.counters.terminal_mu_refines, 0);
-    EXPECT_EQ(s.counters.certificate_row_refusals + s.counters.terminal_farkas_certificates, 0);
+    EXPECT_EQ(s.counters.diagnostics.terminal_mu_refines, 0);
+    EXPECT_EQ(s.counters.diagnostics.certificate_row_refusals +
+                  s.counters.diagnostics.terminal_farkas_certificates,
+              0);
     ASSERT_FALSE(w.records.empty());
     EXPECT_EQ(static_cast<int>(w.records.back().action), static_cast<int>(Action::kStagnationStop));
 }
@@ -374,9 +378,9 @@ TEST(QpStagnationStop, TheMuFreeResumeIsSpentOncePerSolve) {
     print_walk("idle on a priced row", w);
     const QpSolution &s = w.solution;
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
-    EXPECT_EQ(s.counters.stagnation_stops, 1);
-    EXPECT_EQ(s.counters.stagnation_drops, 0);
-    EXPECT_EQ(s.counters.terminal_mu_refine_rescues, 2);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 1);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_drops, 0);
+    EXPECT_EQ(s.counters.diagnostics.terminal_mu_refine_rescues, 2);
     EXPECT_EQ(count_actions(w, Action::kStagnationRefine), 1);
     EXPECT_LT(s.counters.minor_iters, 40);
     ASSERT_FALSE(w.records.empty());
@@ -410,7 +414,7 @@ TEST(QpStagnationStop, AResidualHalvingBelowTheFloorIsNotProgress) {
     }
     const QpSolution &s = w.solution;
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
-    EXPECT_EQ(s.counters.stagnation_stops, 1);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 1);
     EXPECT_EQ(s.counters.minor_iters, 1 + detail::kStagnationSteps + 1);
 }
 
@@ -436,11 +440,12 @@ TEST(QpStagnationStop, AStuckRunOffItsRowsEndsTheWalk) {
     print_walk("stuck off its rows", w);
     const QpSolution &s = w.solution;
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
-    EXPECT_EQ(s.counters.stagnation_stops, 1);
-    EXPECT_EQ(s.counters.stagnation_drops, 0);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_stops, 1);
+    EXPECT_EQ(s.counters.diagnostics.stagnation_drops, 0);
     EXPECT_EQ(s.counters.minor_iters, 1 + detail::kStagnationSteps + 1);
-    EXPECT_GE(s.counters.terminal_mu_refines, 1);
-    EXPECT_EQ(s.counters.terminal_mu_refine_rescues, 0) << "the box refuses the mu-free point";
+    EXPECT_GE(s.counters.diagnostics.terminal_mu_refines, 1);
+    EXPECT_EQ(s.counters.diagnostics.terminal_mu_refine_rescues, 0)
+        << "the box refuses the mu-free point";
     ASSERT_FALSE(w.records.empty());
     EXPECT_EQ(static_cast<int>(w.records.back().action), static_cast<int>(Action::kStagnationStop));
     EXPECT_GT(w.records.back().active_res_inf, 0.9) << "off its row";

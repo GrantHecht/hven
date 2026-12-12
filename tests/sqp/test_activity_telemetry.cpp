@@ -292,7 +292,7 @@ TEST(ActivityTelemetry, NearActiveRowsIsNonVacuousOnAControlledSlack) {
         ASSERT_FALSE(rows.empty());
         EXPECT_EQ(rows.front().sqp->near_active_rows, cell.second) << "slack " << cell.first;
         EXPECT_EQ(rows.front().sqp->active_rows, 0) << "slack " << cell.first;
-        EXPECT_EQ(sol.counters.near_active_peak, cell.second) << "slack " << cell.first;
+        EXPECT_EQ(sol.counters.diagnostics.near_active_peak, cell.second) << "slack " << cell.first;
     }
 }
 
@@ -310,7 +310,7 @@ TEST(ActivityTelemetry, WeakActiveRowsIsNonVacuousOnAControlledPrice) {
         ASSERT_FALSE(rows.empty());
         EXPECT_EQ(rows.front().sqp->active_rows, 1) << "price " << cell.first;
         EXPECT_EQ(rows.front().sqp->weak_active_rows, cell.second) << "price " << cell.first;
-        EXPECT_EQ(sol.counters.weak_active_peak, cell.second) << "price " << cell.first;
+        EXPECT_EQ(sol.counters.diagnostics.weak_active_peak, cell.second) << "price " << cell.first;
     }
 }
 
@@ -342,10 +342,10 @@ TEST(ActivityTelemetry, EveryFieldIsZeroOnABoundOnlyQpNlpWithNoActiveBound) {
         EXPECT_EQ(r.sqp->active_lower_sides, 0);
         EXPECT_EQ(r.sqp->active_upper_sides, 0);
     }
-    EXPECT_EQ(sol.counters.active_set_delta_total, 0);
-    EXPECT_EQ(sol.counters.active_set_delta_peak, 0);
-    EXPECT_EQ(sol.counters.weak_active_peak, 0);
-    EXPECT_EQ(sol.counters.near_active_peak, 0);
+    EXPECT_EQ(sol.counters.diagnostics.active_set_delta_total, 0);
+    EXPECT_EQ(sol.counters.diagnostics.active_set_delta_peak, 0);
+    EXPECT_EQ(sol.counters.diagnostics.weak_active_peak, 0);
+    EXPECT_EQ(sol.counters.diagnostics.near_active_peak, 0);
 }
 
 TEST(ActivityTelemetry, TheCensusEqualsAHandCountOnHs35sActiveRow) {
@@ -428,13 +428,13 @@ TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
             weak_peak = std::max(weak_peak, r.sqp->weak_active_rows);
             near_peak = std::max(near_peak, r.sqp->near_active_rows);
         }
-        EXPECT_EQ(sol.counters.active_set_delta_total, total) << "HS" << number;
-        EXPECT_EQ(sol.counters.active_set_delta_peak, delta_peak) << "HS" << number;
-        EXPECT_EQ(sol.counters.weak_active_peak, weak_peak) << "HS" << number;
-        EXPECT_EQ(sol.counters.near_active_peak, near_peak) << "HS" << number;
+        EXPECT_EQ(sol.counters.diagnostics.active_set_delta_total, total) << "HS" << number;
+        EXPECT_EQ(sol.counters.diagnostics.active_set_delta_peak, delta_peak) << "HS" << number;
+        EXPECT_EQ(sol.counters.diagnostics.weak_active_peak, weak_peak) << "HS" << number;
+        EXPECT_EQ(sol.counters.diagnostics.near_active_peak, near_peak) << "HS" << number;
         // NON-VACUOUS: at least one of these cells has real churn to report.
         if (number == 24) {
-            EXPECT_GT(sol.counters.active_set_delta_total, 0);
+            EXPECT_GT(sol.counters.diagnostics.active_set_delta_total, 0);
         }
     }
 }
@@ -474,11 +474,11 @@ TEST(ActivityTelemetry, TheTieFixtureIsFlaggedByBothReadingsForDifferentReasons)
         flagged = std::max(flagged, r.sqp->weak_active_rows + r.sqp->near_active_rows);
     }
     EXPECT_GE(flagged, 1) << "the magnitude margin saw no tie";
-    EXPECT_GE(sol.counters.ssn.ssn_uncertain_peak, 1) << "the kink band saw no tie";
+    EXPECT_GE(sol.counters.diagnostics.ssn.ssn_uncertain_peak, 1) << "the kink band saw no tie";
     // The claim stops there. Which of the two readings fires is the coin, and
     // nothing here asserts a direction.
-    RecordProperty("weak_active_peak", static_cast<int>(sol.counters.weak_active_peak));
-    RecordProperty("near_active_peak", static_cast<int>(sol.counters.near_active_peak));
+    RecordProperty("weak_active_peak", static_cast<int>(sol.counters.diagnostics.weak_active_peak));
+    RecordProperty("near_active_peak", static_cast<int>(sol.counters.diagnostics.near_active_peak));
 }
 
 } // namespace

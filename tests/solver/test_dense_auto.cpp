@@ -157,7 +157,8 @@ void expect_same_sqp(const hven::SqpResult &a, const hven::SqpResult &b) {
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
     EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
     EXPECT_EQ(a.counters.dense_factorizations, b.counters.dense_factorizations);
-    EXPECT_EQ(a.counters.dense_flagged_factorizations, b.counters.dense_flagged_factorizations);
+    EXPECT_EQ(a.counters.diagnostics.dense_flagged_factorizations,
+              b.counters.diagnostics.dense_flagged_factorizations);
 }
 
 Eigen::VectorXd zeros(Index n) { return Eigen::VectorXd::Zero(n); }

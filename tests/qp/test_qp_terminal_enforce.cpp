@@ -118,8 +118,8 @@ TEST(QpTerminalEnforce, FaceResolveRecoversAGrayRow) {
     EXPECT_NEAR(x(0), 0.5, 1e-12);
     EXPECT_NEAR(x(1), 0.5, 1e-12);
     EXPECT_NEAR(le(0), 0.5, 1e-10);
-    EXPECT_EQ(f.counters.terminal_certificate.resolves, 1);
-    EXPECT_EQ(f.counters.terminal_certificate.resolve_adoptions, 1);
+    EXPECT_EQ(f.counters.diagnostics.terminal_certificate.resolves, 1);
+    EXPECT_EQ(f.counters.diagnostics.terminal_certificate.resolve_adoptions, 1);
     EXPECT_EQ(f.budget.resolves_left, kCertificateResolveBudget - 1);
     EXPECT_EQ(f.counters.factorizations, 0); // charged to resolves only
 }
@@ -142,7 +142,7 @@ TEST(QpTerminalEnforce, GrayRowReturnsOrExitsInexactOnceTheResolvesAreSpent) {
         EXPECT_EQ(o.action, allowed ? A::kReturnGray : A::kInexact);
         EXPECT_EQ(o.cert.reason, R::kRowGray);
         EXPECT_EQ(x, x_in); // nothing adopted
-        EXPECT_EQ(f.counters.terminal_certificate.resolves, 0);
+        EXPECT_EQ(f.counters.diagnostics.terminal_certificate.resolves, 0);
     }
 }
 
@@ -202,7 +202,7 @@ TEST(QpTerminalEnforce, WrongSignReleasesTheMemberWithinItsBudget) {
     }
     EXPECT_EQ(f.budget.releases_left, 0);
     EXPECT_EQ(f.budget.resolves_left, 0); // both re-solves spent and refused by the certificate
-    EXPECT_EQ(f.counters.terminal_certificate.resolve_adoptions, 0);
+    EXPECT_EQ(f.counters.diagnostics.terminal_certificate.resolve_adoptions, 0);
     // The walk not allowing a return (its minor cap): kInexact at once.
     Fixture g;
     Vec x = v({0.5});
@@ -267,9 +267,9 @@ TEST(QpTerminalEnforce, SecondOrderGetsOneInertiaReread) {
         EXPECT_EQ(o.action, A::kInexact);
         EXPECT_EQ(o.cert.reason, R::kSecondOrderUnverified);
         EXPECT_EQ(o.cert.curvature, 0.0); // x = 0
-        EXPECT_EQ(f.counters.terminal_certificate.inertia_rereads, 1);
-        EXPECT_EQ(f.counters.terminal_certificate.inertia_reread_flips, 0);
-        EXPECT_EQ(f.counters.terminal_certificate.resolves, 0); // nothing else is taken
+        EXPECT_EQ(f.counters.diagnostics.terminal_certificate.inertia_rereads, 1);
+        EXPECT_EQ(f.counters.diagnostics.terminal_certificate.inertia_reread_flips, 0);
+        EXPECT_EQ(f.counters.diagnostics.terminal_certificate.resolves, 0); // nothing else is taken
     }
     {
         // min -1/2 x0^2 + 0.1 x0 + 1/2 x1^2 on the box: x* = (-1, 0), z0 = 1.1 at the lower bound.
@@ -284,13 +284,13 @@ TEST(QpTerminalEnforce, SecondOrderGetsOneInertiaReread) {
         const auto o = f.run(qp, ws, x, le, li, z, false);
         EXPECT_EQ(o.action, A::kCertified);
         EXPECT_TRUE(o.cert.inertia_trusted);
-        EXPECT_EQ(f.counters.terminal_certificate.inertia_reread_flips, 1);
+        EXPECT_EQ(f.counters.diagnostics.terminal_certificate.inertia_reread_flips, 1);
         EXPECT_TRUE(f.budget.reread_spent);
         // A second untrusted exit in the same solve: the re-read is spent.
         Vec x2 = v({-1.0, 0.0});
         Vec z2 = v({1.1, 0.0});
         EXPECT_EQ(f.run(qp, ws, x2, le, li, z2, false).action, A::kInexact);
-        EXPECT_EQ(f.counters.terminal_certificate.inertia_rereads, 1);
+        EXPECT_EQ(f.counters.diagnostics.terminal_certificate.inertia_rereads, 1);
     }
 }
 
@@ -331,7 +331,7 @@ TEST(QpTerminalEnforce, CertifiedExitExportsTheRepricedMultipliers) {
     EXPECT_EQ(o.action, A::kCertified);
     EXPECT_DOUBLE_EQ(z(0), 1.0 + 1e-3);
     EXPECT_EQ(z(1), 0.0);
-    EXPECT_EQ(f.counters.terminal_certificate.resolves, 0);
+    EXPECT_EQ(f.counters.diagnostics.terminal_certificate.resolves, 0);
 }
 
 // RULING 5, the certificate's half: a column the working set leaves free, exactly on a bound,
@@ -432,8 +432,8 @@ TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
         EXPECT_EQ(out.certificate.reason, R::kSign);
         EXPECT_NEAR(out.x(0), 0.5, 1e-14);
         EXPECT_NEAR(out.lambda_i(0), -1.5, 1e-12); // kept, wrong-signed
-        EXPECT_EQ(out.counters.terminal_certificate.refusals, 0);
-        EXPECT_EQ(out.counters.terminal_certificate.inexact, 1);
+        EXPECT_EQ(out.counters.diagnostics.terminal_certificate.refusals, 0);
+        EXPECT_EQ(out.counters.diagnostics.terminal_certificate.inexact, 1);
     }
     {
         QpSolution out;
@@ -442,7 +442,7 @@ TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
         EXPECT_TRUE(out.certificate.holds);
         EXPECT_NEAR(out.x(0), 0.5, 1e-14);
         EXPECT_NEAR(out.lambda_i(0), 0.5, 1e-12);
-        EXPECT_EQ(out.counters.terminal_certificate.refusals, 0);
-        EXPECT_EQ(out.counters.terminal_certificate.inexact, 0);
+        EXPECT_EQ(out.counters.diagnostics.terminal_certificate.refusals, 0);
+        EXPECT_EQ(out.counters.diagnostics.terminal_certificate.inexact, 0);
     }
 }

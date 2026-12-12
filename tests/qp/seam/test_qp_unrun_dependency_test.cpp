@@ -104,10 +104,10 @@ TEST_P(QpE2Fix7Unrun, AMovingBlockerWithNoFactorIsAnOrdinaryAdd) {
                  "budget_stops=%ld screen_pins=%ld a0=%d a1=%d\n",
                  static_cast<int>(GetParam()), static_cast<int>(s.status),
                  static_cast<long>(s.counters.minor_iters),
-                 static_cast<long>(s.counters.dep_unrun_tests),
-                 static_cast<long>(s.counters.dep_repair_restarts),
-                 static_cast<long>(s.counters.dep_repair_budget_stops),
-                 static_cast<long>(s.counters.dep_repair_screen_pins),
+                 static_cast<long>(s.counters.diagnostics.dep_unrun_tests),
+                 static_cast<long>(s.counters.diagnostics.dep_repair_restarts),
+                 static_cast<long>(s.counters.diagnostics.dep_repair_budget_stops),
+                 static_cast<long>(s.counters.diagnostics.dep_repair_screen_pins),
                  records.empty() ? -1 : static_cast<int>(records[0].action),
                  records.size() < 2 ? -1 : static_cast<int>(records[1].action));
 
@@ -118,11 +118,14 @@ TEST_P(QpE2Fix7Unrun, AMovingBlockerWithNoFactorIsAnOrdinaryAdd) {
     // does not occur here any more: `dep_unrun_tests` is 0, and rule A's own contract is
     // asserted where it cannot be taken away, at the factor-view level in
     // tests/qp/test_qp_ws_independence.cpp.
-    EXPECT_EQ(s.counters.dep_repair_restarts, 1);
-    EXPECT_EQ(s.counters.dep_repair_budget_stops, 0) << "3 pins, budget max(8, ceil(4/2)) = 8";
-    EXPECT_EQ(s.counters.dep_unrun_tests, 0) << "F7-1 removed the pass that had no factor";
-    EXPECT_EQ(s.counters.dep_deferred_adds, 0) << "an uncomputed rho may not buy a deferred add";
-    EXPECT_EQ(s.counters.dep_undecidable, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_repair_restarts, 1);
+    EXPECT_EQ(s.counters.diagnostics.dep_repair_budget_stops, 0)
+        << "3 pins, budget max(8, ceil(4/2)) = 8";
+    EXPECT_EQ(s.counters.diagnostics.dep_unrun_tests, 0)
+        << "F7-1 removed the pass that had no factor";
+    EXPECT_EQ(s.counters.diagnostics.dep_deferred_adds, 0)
+        << "an uncomputed rho may not buy a deferred add";
+    EXPECT_EQ(s.counters.diagnostics.dep_undecidable, 0);
 
     // Pass 0 is the spent one, and it PRICED nothing and STEPPED nowhere. Pass 1 adds a row at
     // a full unit of motion on the factor that holds its set.
@@ -210,30 +213,30 @@ void expect_acopr118(const char *file, QpWorkingSetAlgebra alg, double f_referen
                 file, alg_name(alg), static_cast<int>(s.status),
                 static_cast<long>(s.counters.minor_iters),
                 static_cast<long>(s.counters.factorizations), f, k.stationarity,
-                static_cast<long>(s.counters.dep_repair_screen_pins),
-                static_cast<long>(s.counters.dep_pin_skips),
-                static_cast<long>(s.counters.dep_deferred_adds),
-                static_cast<long>(s.counters.dep_undecidable),
-                static_cast<long>(s.counters.dep_unrun_tests),
-                static_cast<long>(s.counters.dep_repair_budget_stops),
-                static_cast<long>(s.counters.dep_repair_restarts));
+                static_cast<long>(s.counters.diagnostics.dep_repair_screen_pins),
+                static_cast<long>(s.counters.diagnostics.dep_pin_skips),
+                static_cast<long>(s.counters.diagnostics.dep_deferred_adds),
+                static_cast<long>(s.counters.diagnostics.dep_undecidable),
+                static_cast<long>(s.counters.diagnostics.dep_unrun_tests),
+                static_cast<long>(s.counters.diagnostics.dep_repair_budget_stops),
+                static_cast<long>(s.counters.diagnostics.dep_repair_restarts));
 
 #if HVEN_TEST_ROUTE_REFERENCE
     // RULE (B) FIRED: the repair tried candidate pins the integer screen had condemned. Without
     // this the walk never gets past its third minor on these dumps.
-    EXPECT_GE(s.counters.dep_repair_screen_pins, 1)
+    EXPECT_GE(s.counters.diagnostics.dep_repair_screen_pins, 1)
         << "the screen-positive repair pins are the whole mechanism under test";
     // The BOUND was not the binding constraint here: the repair reached its verdict inside
     // its budget (max(8, ceil(344/2)) = 172 pins; 75 were used), and no pass was spent on a
     // repair that undid itself.
-    EXPECT_EQ(s.counters.dep_repair_budget_stops, 0);
-    EXPECT_EQ(s.counters.dep_repair_restarts, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_repair_budget_stops, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_repair_restarts, 0);
 
     // RULE (A): no blocker on these dumps is charged the deferred-add path any more. Before the
     // round the first pass ran with a stale factor and pin 291's test returned kUndecidable with
     // rho = NaN and solves = 0; with the repair succeeding, that pass does not occur at all.
-    EXPECT_EQ(s.counters.dep_deferred_adds, 0);
-    EXPECT_EQ(s.counters.dep_undecidable, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_deferred_adds, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_undecidable, 0);
 
     // THE WALK GETS PAST MINOR 3 -- the pre-round walk ended at minor 2 with a kTerminal record
     // and kNumericalError. Asserted on the trace, not on the counter, so "the loop ran" and "the
@@ -374,10 +377,10 @@ TEST_P(QpE2Fix8Budget, ARepairThatNeedsMorePinsThanItsBudgetStopsAndTheWalkFails
                     independent ? "on" : "off", static_cast<int>(s.status),
                     static_cast<long>(s.counters.minor_iters),
                     static_cast<long>(s.counters.factorizations),
-                    static_cast<long>(s.counters.dep_repair_budget_stops),
-                    static_cast<long>(s.counters.dep_repair_restarts),
+                    static_cast<long>(s.counters.diagnostics.dep_repair_budget_stops),
+                    static_cast<long>(s.counters.diagnostics.dep_repair_restarts),
                     records.empty() ? -1 : static_cast<int>(records[0].action));
-        EXPECT_EQ(s.counters.dep_repair_budget_stops, independent ? 1 : 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_repair_budget_stops, independent ? 1 : 0);
         ASSERT_FALSE(records.empty());
         if (independent) {
             // The budget stopped the repair, the probes had taken the pass's factor, so the
@@ -387,9 +390,10 @@ TEST_P(QpE2Fix8Budget, ARepairThatNeedsMorePinsThanItsBudgetStopsAndTheWalkFails
             // step that ASCENDED. THE ASCENT GUARD (4c) rides -p from the first priced pass
             // instead, so no saddle is reached.
             EXPECT_EQ(records[0].action, Action::kStartRepairRefused);
-            EXPECT_EQ(s.counters.dep_repair_restarts, 1);
-            EXPECT_GE(s.counters.ascent_rides, 1);
-            EXPECT_EQ(s.counters.saddle_exits + s.counters.saddle_exit_misses, 0);
+            EXPECT_EQ(s.counters.diagnostics.dep_repair_restarts, 1);
+            EXPECT_GE(s.counters.diagnostics.ascent_rides, 1);
+            EXPECT_EQ(
+                s.counters.diagnostics.saddle_exits + s.counters.diagnostics.saddle_exit_misses, 0);
             ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
             for (Index i = 0; i < kN; ++i) {
                 EXPECT_NEAR(std::abs(s.x(i)), 1.0, 1e-9) << "coordinate " << i << " is at a bound";
@@ -397,7 +401,7 @@ TEST_P(QpE2Fix8Budget, ARepairThatNeedsMorePinsThanItsBudgetStopsAndTheWalkFails
             continue;
         }
         EXPECT_EQ(records[0].action, Action::kStartRepair) << "unbounded, it succeeds";
-        EXPECT_EQ(s.counters.dep_repair_restarts, 0);
+        EXPECT_EQ(s.counters.diagnostics.dep_repair_restarts, 0);
         ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         for (Index i = 0; i < kN; ++i) {
             EXPECT_NEAR(std::abs(s.x(i)), 1.0, 1e-9) << "coordinate " << i << " is at a bound";

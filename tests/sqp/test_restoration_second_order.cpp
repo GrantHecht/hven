@@ -1142,11 +1142,13 @@ SqpResult solve(const NlpModel &m, const SqpOptions &o, TraceSink *sink = nullpt
 
 /// The counters' invariant: every check ends in exactly one outcome.
 void expect_partition(const SqpCounters &c) {
-    EXPECT_EQ(c.restoration_second_order_checks,
-              c.restoration_second_order_passed + c.restoration_second_order_limited +
-                  c.restoration_second_order_escapes + c.restoration_second_order_refuted_stops +
-                  c.restoration_second_order_limit_stops);
-    EXPECT_LE(c.restoration_second_order_factorizations, c.factorizations);
+    EXPECT_EQ(c.diagnostics.restoration_second_order_checks,
+              c.diagnostics.restoration_second_order_passed +
+                  c.diagnostics.restoration_second_order_limited +
+                  c.diagnostics.restoration_second_order_escapes +
+                  c.diagnostics.restoration_second_order_refuted_stops +
+                  c.diagnostics.restoration_second_order_limit_stops);
+    EXPECT_LE(c.diagnostics.restoration_second_order_factorizations, c.factorizations);
 }
 
 class SqpSecondOrderCertificate : public ::testing::TestWithParam<bool> {};
@@ -1158,8 +1160,9 @@ TEST_P(SqpSecondOrderCertificate, FletcherLikeZeroGradientMaximumSolves) {
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(std::abs(r.x(0)), 1.0, 1e-5);
     EXPECT_NEAR(r.x(1), 3.0, 1e-5);
-    EXPECT_GE(r.counters.restoration_second_order_escapes, 1);
-    EXPECT_EQ(r.counters.restoration_second_order_checks, static_cast<Index>(msgs.verdicts.size()));
+    EXPECT_GE(r.counters.diagnostics.restoration_second_order_escapes, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks,
+              static_cast<Index>(msgs.verdicts.size()));
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
     expect_partition(r.counters);
 }
@@ -1194,7 +1197,7 @@ TEST_P(SqpSecondOrderCertificate, AConvexInconsistentPairStaysCertifiedAndPasses
         EXPECT_EQ(r.infeasibility_second_order,
                   GetParam() ? SecondOrderCheckState::kLimited : SecondOrderCheckState::kPassed)
             << basis;
-        EXPECT_EQ(r.counters.restoration_second_order_escapes, 0) << basis;
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0) << basis;
         EXPECT_NE(r.message.find(GetParam() ? "certified to first order"
                                             : "passed the second-order check"),
                   std::string::npos)
@@ -1208,7 +1211,7 @@ TEST_P(SqpSecondOrderCertificate, AGenuinelyInfeasibleFlatProblemStaysCertified)
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     EXPECT_TRUE(r.infeasibility_certified);
-    EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NE(r.infeasibility_second_order, SecondOrderCheckState::kNotRun);
 }
 
@@ -1217,9 +1220,9 @@ TEST_P(SqpSecondOrderCertificate, ANonsmoothGenuineMinimumStaysCertifiedAndSaysI
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     EXPECT_TRUE(r.infeasibility_certified);
-    EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
-    EXPECT_GE(r.counters.restoration_second_order_limited, 1);
+    EXPECT_GE(r.counters.diagnostics.restoration_second_order_limited, 1);
     EXPECT_NE(r.message.find("certified to first order"), std::string::npos) << r.message;
 }
 
@@ -1241,7 +1244,7 @@ TEST_P(SqpSecondOrderCertificate, ReviewB_TheStrictLocalMinimizerStaysCertified)
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kInfeasible);
     EXPECT_TRUE(r.infeasibility_certified);
-    EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NEAR(r.x(0), 0.0, 1e-3);
 }
 
@@ -1261,8 +1264,8 @@ TEST_P(SqpSecondOrderCertificate, ARefutedPointPastTheBudgetIsNeverCertifiedAndS
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kRefuted);
-    EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
-    EXPECT_EQ(r.counters.restoration_second_order_refuted_stops, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 1);
     // What each mode verified (V3-1b): exact, a proved local decrease; quasi-Newton, a lower point.
     EXPECT_NE(r.message.find(GetParam() ? "a strictly lower-violation point exists"
                                         : "second-order evidence refuted the point"),
@@ -1311,7 +1314,7 @@ FnModel staircase(Index rows) {
 TEST(SqpSecondOrderCertificateEscapes, ThreeCompletedEscapesInOneEntry) {
     const SqpResult r = solve(staircase(3), options(true));
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.counters.restoration_second_order_escapes, 3);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 3);
     EXPECT_EQ(r.counters.restoration_entries, 1);
     expect_partition(r.counters);
     const SqpResult r4 = solve(staircase(4), options(true));
@@ -1319,12 +1322,12 @@ TEST(SqpSecondOrderCertificateEscapes, ThreeCompletedEscapesInOneEntry) {
     EXPECT_FALSE(r4.infeasibility_certified);
     EXPECT_EQ(r4.stop_reason, StopReason::kRestorationSecondOrderRefuted);
     EXPECT_EQ(r4.infeasibility_second_order, SecondOrderCheckState::kRefuted);
-    EXPECT_EQ(r4.counters.restoration_second_order_escapes, 3);
-    EXPECT_EQ(r4.counters.restoration_second_order_refuted_stops, 1);
+    EXPECT_EQ(r4.counters.diagnostics.restoration_second_order_escapes, 3);
+    EXPECT_EQ(r4.counters.diagnostics.restoration_second_order_refuted_stops, 1);
     expect_partition(r4.counters);
     const SqpResult rx = solve(staircase(3), options(false));
     EXPECT_EQ(rx.status, SolveStatus::kOptimal);
-    EXPECT_GE(rx.counters.restoration_second_order_escapes, 1);
+    EXPECT_GE(rx.counters.diagnostics.restoration_second_order_escapes, 1);
 }
 
 // The check's first column difference (quasi-Newton dense tier) evaluates the Jacobian at
@@ -1370,7 +1373,7 @@ TEST(SqpSecondOrderCertificateLimits, AStopRequestedInsideTheCheckIsHonoured) {
     ASSERT_EQ(hits, 1);
     EXPECT_EQ(r.status, SolveStatus::kInterrupted);
     EXPECT_EQ(r.stop_reason, StopReason::kStopRequested);
-    EXPECT_EQ(r.counters.restoration_second_order_limit_stops, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 1);
     EXPECT_TRUE(r.returned_pre_restoration_point);
 }
 
@@ -1382,7 +1385,7 @@ TEST(SqpSecondOrderCertificateLimits, ADeadlinePassingInsideTheCheckIsTheTimeLim
     const SqpResult r = SqpSolver(o).solve(detail::problem_ref(m), m.start_point());
     EXPECT_EQ(r.status, SolveStatus::kTimeLimit);
     EXPECT_FALSE(r.infeasibility_certified);
-    EXPECT_EQ(r.counters.restoration_second_order_limit_stops, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 1);
 }
 
 // THE COUNTING MODEL: a public Nlp that tallies its own callbacks; on solves where the check fires
@@ -1435,11 +1438,11 @@ TEST_P(SqpSecondOrderCertificate, PublicEvaluationCountersEqualTheModelsOwnTalli
         SqpOptions o = options(GetParam());
         o.advanced.max_restoration_escapes = escapes;
         const SqpResult r = SqpSolver(o).solve(problem, Vec{{0.0, 3.0}});
-        ASSERT_GE(r.counters.restoration_second_order_checks, 1) << escapes;
+        ASSERT_GE(r.counters.diagnostics.restoration_second_order_checks, 1) << escapes;
         if (GetParam()) {
-            EXPECT_GE(r.counters.restoration_second_order_jacobian_evals, 1) << escapes;
+            EXPECT_GE(r.counters.diagnostics.restoration_second_order_jacobian_evals, 1) << escapes;
         } else {
-            EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0)
+            EXPECT_EQ(r.counters.diagnostics.restoration_second_order_jacobian_evals, 0)
                 << escapes << ": exact mode's curvatures are Hessian evaluations";
         }
         EXPECT_EQ(r.work.objective_evals, nlp->f) << escapes;
@@ -1458,9 +1461,9 @@ TEST_P(SqpSecondOrderCertificate, ASolveThatNeverCertifiesNeverRunsTheCheck) {
     m.x0_ << 0.3, 0.0;
     const SqpResult r = solve(m, options(GetParam()));
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
-    EXPECT_EQ(r.counters.restoration_second_order_checks, 0);
-    EXPECT_EQ(r.counters.restoration_second_order_factorizations, 0);
-    EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_checks, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_factorizations, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
     EXPECT_EQ(r.timing.restoration_second_order_seconds, 0.0);
 }
 
@@ -1493,7 +1496,7 @@ TEST_P(SqpSecondOrderCertificate, V3_2_DifferencedModeNeverPasses) {
     EXPECT_TRUE(r.infeasibility_certified);
     if (GetParam()) {
         EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
-        EXPECT_EQ(r.counters.restoration_second_order_passed, 0);
+        EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed, 0);
         EXPECT_NE(r.message.find("no negative curvature was found at the differencing resolution"),
                   std::string::npos)
             << r.message;
@@ -1509,17 +1512,17 @@ TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkBudgetExhaustedAtTheCheckIsLimitedA
     o.advanced.max_restoration_escapes = 0;
     const SqpResult full = solve(m, o);
     ASSERT_EQ(full.stop_reason, StopReason::kRestorationSecondOrderRefuted);
-    const Index check_f = full.counters.restoration_second_order_factorizations;
+    const Index check_f = full.counters.diagnostics.restoration_second_order_factorizations;
     ASSERT_GE(check_f, 1);
     o.common.max_factorizations = full.counters.factorizations - check_f;
     const SqpResult r = solve(m, o);
     EXPECT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
     EXPECT_TRUE(r.infeasibility_certified) << "the first-order certificate stands";
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kLimited);
-    EXPECT_EQ(r.counters.restoration_second_order_limited, 1);
-    EXPECT_EQ(r.counters.restoration_second_order_limit_stops, 0);
-    EXPECT_EQ(r.counters.restoration_second_order_factorizations, 0);
-    EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limited, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_factorizations, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
     EXPECT_EQ(r.counters.factorizations, *o.common.max_factorizations);
     EXPECT_NE(r.message.find("already in force"), std::string::npos) << r.message;
     expect_partition(r.counters);
@@ -1549,14 +1552,14 @@ TEST_P(SqpSecondOrderCertificate, V3_3b_AWorkLimitArrivingInsideTheCheckIsTheWor
     o.advanced.max_restoration_escapes = 0;
     const SqpResult full = solve(m, o);
     ASSERT_EQ(full.stop_reason, StopReason::kRestorationSecondOrderRefuted) << full.message;
-    const Index check_f = full.counters.restoration_second_order_factorizations;
+    const Index check_f = full.counters.diagnostics.restoration_second_order_factorizations;
     ASSERT_GE(check_f, 2);
     o.common.max_factorizations = full.counters.factorizations - check_f + 1;
     const SqpResult r = solve(m, o);
     EXPECT_EQ(r.status, SolveStatus::kWorkLimit);
     EXPECT_FALSE(r.infeasibility_certified);
-    EXPECT_EQ(r.counters.restoration_second_order_limit_stops, 1);
-    EXPECT_EQ(r.counters.restoration_second_order_factorizations, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_limit_stops, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_factorizations, 1);
     EXPECT_EQ(r.counters.factorizations, *o.common.max_factorizations);
     expect_partition(r.counters);
 }
@@ -1573,8 +1576,8 @@ TEST_P(SqpSecondOrderCertificate, V3_5_AnUnevaluableLowerPointSaysSo) {
     ASSERT_EQ(r.status, SolveStatus::kInfeasible) << r.message;
     EXPECT_FALSE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kRestorationSecondOrderRefuted);
-    EXPECT_EQ(r.counters.restoration_second_order_refuted_stops, 1);
-    EXPECT_EQ(r.counters.restoration_second_order_escapes, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_refuted_stops, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_escapes, 0);
     EXPECT_NE(r.message.find("could not be evaluated"), std::string::npos) << r.message;
     EXPECT_EQ(r.message.find("escape budget was spent"), std::string::npos) << r.message;
     expect_partition(r.counters);
@@ -1590,8 +1593,8 @@ TEST_P(SqpSecondOrderCertificate, V3_7_AZeroDimensionalConePassesInBothModes) {
     EXPECT_TRUE(r.infeasibility_certified);
     EXPECT_EQ(r.stop_reason, StopReason::kNone);
     EXPECT_EQ(r.infeasibility_second_order, SecondOrderCheckState::kPassed) << r.message;
-    EXPECT_EQ(r.counters.restoration_second_order_passed, 1);
-    EXPECT_EQ(r.counters.restoration_second_order_jacobian_evals, 0);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_passed, 1);
+    EXPECT_EQ(r.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
     EXPECT_NE(r.message.find("passed the second-order check"), std::string::npos) << r.message;
     ASSERT_EQ(msgs.verdicts.size(), 1U);
     EXPECT_EQ(msgs.verdicts.back(), "passed");

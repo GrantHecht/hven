@@ -261,7 +261,7 @@ void record_row(const Expect &e, const char *tag, const SqpResult &sol, const Nl
                     sol.counters.qp_minor_iters, sol.counters.factorizations,
                     sol.counters.steps_accepted, sol.counters.rejected_steps,
                     sol.counters.soc_steps, sol.counters.elastic_activations,
-                    sol.counters.elastic_escalations, sol.counters.restoration_iters,
+                    sol.counters.diagnostics.elastic_escalations, sol.counters.restoration_iters,
                     chk.stationarity, chk.primal, chk.complementarity));
 }
 
@@ -429,7 +429,7 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
                 SqpSolver(off).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
             const SqpResult b =
                 SqpSolver(onn).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-            EXPECT_EQ(a.counters.witness, hven::StationarityWitnessCounters{});
+            EXPECT_EQ(a.counters.diagnostics.witness, hven::StationarityWitnessCounters{});
             EXPECT_EQ(a.status, b.status);
             // f: byte equal, or the suite's calibrated near-ulp gate (CLAUDE.md section 7;
             // |a - b| <= max(1e-5 max(|a|,|b|), 1e-13), the rule of residual_columns_agree in
@@ -443,8 +443,9 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
             EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
             EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
             EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
-            EXPECT_EQ(a.counters.certificate_gate_refusals, b.counters.certificate_gate_refusals);
-            const hven::StationarityWitnessCounters &w = b.counters.witness;
+            EXPECT_EQ(a.counters.diagnostics.certificate_gate_refusals,
+                      b.counters.diagnostics.certificate_gate_refusals);
+            const hven::StationarityWitnessCounters &w = b.counters.diagnostics.witness;
             const Index tiers = w.witness_column_local_passes + w.witness_exact_passes +
                                 w.witness_floor_passes + w.witness_component_only_k4 +
                                 w.witness_component_only_k8 + w.witness_component_only_k16 +
@@ -616,8 +617,8 @@ TEST(HsBattery, RefinementStepCountersOnBorderRepro) {
     ::testing::Test::RecordProperty(
         "hs26_repro_border_counters",
         fmt::format("minor={} fact={} border_refine={} eqp_extra={}", bor.counters.minor_iters,
-                    bor.counters.factorizations, bor.counters.border_refine_steps,
-                    bor.counters.eqp_refine_steps));
+                    bor.counters.factorizations, bor.counters.diagnostics.border_refine_steps,
+                    bor.counters.diagnostics.eqp_refine_steps));
 
     // OBSERVED on this machine, Release and Debug agree (results note §(f)):
     // 3 bordered EQP solves, 3 total steps -- the mandatory step only, zero
@@ -647,12 +648,12 @@ TEST(HsBattery, RefinementStepCountersOnBorderRepro) {
     // M7 W2 BPS (declared mover): 6 -> 8, both configs. The bordered answer's certificate
     // (bordered_eqp.h) refines answers whose step is undecided at the zero-motion scale past
     // the footprint while the refinement contracts; status and minor_iters are unchanged.
-    EXPECT_EQ(bor.counters.border_refine_steps, 8);
-    EXPECT_GT(bor.counters.border_refine_steps, bor.counters.minor_iters)
+    EXPECT_EQ(bor.counters.diagnostics.border_refine_steps, 8);
+    EXPECT_GT(bor.counters.diagnostics.border_refine_steps, bor.counters.minor_iters)
         << "at least one bordered solve must have taken more than the single mandatory step -- "
            "that is the whole content of the Task 11b fix";
 #endif
-    EXPECT_EQ(bor.counters.eqp_refine_steps, 0)
+    EXPECT_EQ(bor.counters.diagnostics.eqp_refine_steps, 0)
         << "solve_eqp has no iterated loop, so it takes no EXTRA refinement steps";
 
     QpOptions refac_opts;
@@ -662,9 +663,10 @@ TEST(HsBattery, RefinementStepCountersOnBorderRepro) {
         QpEngine(refac_opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
             .solve(qp);
     ASSERT_EQ(refac.status, QpStatus::kOptimal);
-    EXPECT_EQ(refac.counters.border_refine_steps, 0)
+    EXPECT_EQ(refac.counters.diagnostics.border_refine_steps, 0)
         << "refactorize mode never enters the bordered path";
-    EXPECT_EQ(refac.counters.eqp_refine_steps, 0) << "solve_eqp takes no EXTRA refinement steps";
+    EXPECT_EQ(refac.counters.diagnostics.eqp_refine_steps, 0)
+        << "solve_eqp takes no EXTRA refinement steps";
 }
 
 // =========================================================================
@@ -750,7 +752,7 @@ TEST(HsBattery, EveryElasticActivationRunsTheRhoLadderToItsCeiling) {
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         if (sol.counters.elastic_activations == 0) {
-            EXPECT_EQ(sol.counters.elastic_escalations, 0) << "HS" << e.number;
+            EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 0) << "HS" << e.number;
             continue;
         }
         ++problems_activating;
@@ -758,7 +760,7 @@ TEST(HsBattery, EveryElasticActivationRunsTheRhoLadderToItsCeiling) {
         ::testing::Test::RecordProperty(fmt::format("elastic_hs{}", e.number),
                                         fmt::format("activations={} escalations={}",
                                                     sol.counters.elastic_activations,
-                                                    sol.counters.elastic_escalations));
+                                                    sol.counters.diagnostics.elastic_escalations));
         // A non-kOptimal exit can activate the tier and then EXHAUST it into a
         // kRestore, which is the one shape that does not climb the ladder --
         // the elastic subproblem is itself reported infeasible, so there is
@@ -768,7 +770,7 @@ TEST(HsBattery, EveryElasticActivationRunsTheRhoLadderToItsCeiling) {
         if (sol.status != SolveStatus::kOptimal) {
             continue;
         }
-        EXPECT_EQ(sol.counters.elastic_escalations,
+        EXPECT_EQ(sol.counters.diagnostics.elastic_escalations,
                   kLadderHeight * sol.counters.elastic_activations)
             << "HS" << e.number << ": an activation stopped short of the rho ceiling";
     }
@@ -1043,16 +1045,17 @@ TEST(HsBattery, CrashBasisIsANullResultOnTheBatteryWithTwoBoundSeededExceptions)
         ASSERT_EQ(on.status, off.status) << "HS" << e.number;
         EXPECT_LE(std::abs(on.f - off.f), 1e-9 * std::max(1.0, std::abs(off.f)))
             << "HS" << e.number;
-        EXPECT_EQ(off.counters.crash_seeded_rows, 0) << "HS" << e.number;
-        EXPECT_EQ(off.counters.crash_seeded_bounds, 0) << "HS" << e.number;
+        EXPECT_EQ(off.counters.diagnostics.crash_seeded_rows, 0) << "HS" << e.number;
+        EXPECT_EQ(off.counters.diagnostics.crash_seeded_bounds, 0) << "HS" << e.number;
 
-        seeded_rows += on.counters.crash_seeded_rows;
-        seeded_bounds += on.counters.crash_seeded_bounds;
+        seeded_rows += on.counters.diagnostics.crash_seeded_rows;
+        seeded_bounds += on.counters.diagnostics.crash_seeded_bounds;
         minors_off += off.counters.qp_minor_iters;
         minors_on += on.counters.qp_minor_iters;
         facts_off += off.counters.factorizations;
         facts_on += on.counters.factorizations;
-        if (on.counters.crash_seeded_rows > 0 || on.counters.crash_seeded_bounds > 0) {
+        if (on.counters.diagnostics.crash_seeded_rows > 0 ||
+            on.counters.diagnostics.crash_seeded_bounds > 0) {
             seeding.push_back(e.number);
         }
         if (on.counters.major_iters != off.counters.major_iters ||
@@ -1062,10 +1065,11 @@ TEST(HsBattery, CrashBasisIsANullResultOnTheBatteryWithTwoBoundSeededExceptions)
             ::testing::Test::RecordProperty(
                 fmt::format("crash_hs{}", e.number),
                 fmt::format("seeded={}r/{}b maj {}->{} min {}->{} fact {}->{}",
-                            on.counters.crash_seeded_rows, on.counters.crash_seeded_bounds,
-                            off.counters.major_iters, on.counters.major_iters,
-                            off.counters.qp_minor_iters, on.counters.qp_minor_iters,
-                            off.counters.factorizations, on.counters.factorizations));
+                            on.counters.diagnostics.crash_seeded_rows,
+                            on.counters.diagnostics.crash_seeded_bounds, off.counters.major_iters,
+                            on.counters.major_iters, off.counters.qp_minor_iters,
+                            on.counters.qp_minor_iters, off.counters.factorizations,
+                            on.counters.factorizations));
         }
     }
     ::testing::Test::RecordProperty("crash_battery_total",

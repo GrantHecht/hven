@@ -690,14 +690,14 @@ TEST(IpqpWarmRestart, APerturbedContinuationAcrossAnActivationThresholdIsAbandon
     const SqpResult killed = solve_continuation(1);
     EXPECT_EQ(killed.status, SolveStatus::kOptimal)
         << "the cold restart recovers the answer the warm attempt was not reaching";
-    EXPECT_GE(killed.counters.ipqp.ipqp_warm_restart_abandoned, 1)
+    EXPECT_GE(killed.counters.diagnostics.ipqp.ipqp_warm_restart_abandoned, 1)
         << "and the kill fired inside the clamped budget";
 
     // NON-VACUITY: at the shipped budget the same continuation is not
     // abandoned, so the row above is about the budget and not about the cell.
     const SqpResult patient = solve_continuation(IpqpOptions{}.max_warm_iterations);
     EXPECT_EQ(patient.status, SolveStatus::kOptimal);
-    EXPECT_EQ(patient.counters.ipqp.ipqp_warm_restart_abandoned, 0);
+    EXPECT_EQ(patient.counters.diagnostics.ipqp.ipqp_warm_restart_abandoned, 0);
 
     // AND THE TWO AGREE ON THE ANSWER: a killed warm attempt is a cost, never a
     // different problem.

@@ -368,8 +368,8 @@ TEST(QpScaleSmoke, ModerateScaleBorderModeMatchesRefactorizeAndReusesHotStart) {
     const Index exit_pinned =
         std::count_if(cold_border.bound_state.begin(), cold_border.bound_state.end(),
                       [](BoundState s) { return s != BoundState::kFree; });
-    EXPECT_GE(cold_border.counters.schur_updates, exit_pinned);
-    EXPECT_LE(cold_border.counters.schur_updates, 2 * cold_border.counters.minor_iters);
+    EXPECT_GE(cold_border.counters.diagnostics.schur_updates, exit_pinned);
+    EXPECT_LE(cold_border.counters.diagnostics.schur_updates, 2 * cold_border.counters.minor_iters);
 
     // --- (c) warm re-solve after a 1e-4 g perturbation ----------------------
     //
@@ -909,17 +909,17 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
             // before this fix, so a nonzero value here is the defect
             // reproducing, and the bound is what says the sweep has no
             // threshold hiding under it.
-            swept_over_the_band += sol->counters.ssn.ssn_sign_swept;
-            refused_sign_over_the_band += sol->counters.qp_inexact_refused_sign;
-            EXPECT_EQ(sol->counters.ssn.ssn_refine_neg_duals, 0)
+            swept_over_the_band += sol->counters.diagnostics.ssn.ssn_sign_swept;
+            refused_sign_over_the_band += sol->counters.diagnostics.qp_inexact_refused_sign;
+            EXPECT_EQ(sol->counters.diagnostics.ssn.ssn_refine_neg_duals, 0)
                 << "a face answer with a wrong-signed price was adopted (qp-cert-contract)";
-            if (sol->counters.ssn.ssn_sign_swept > 0) {
-                EXPECT_GT(sol->counters.ssn.ssn_sign_sweep_max, 0.0)
+            if (sol->counters.diagnostics.ssn.ssn_sign_swept > 0) {
+                EXPECT_GT(sol->counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0)
                     << "a swept row must report a magnitude";
-                EXPECT_LT(sol->counters.ssn.ssn_sign_sweep_max, kDisclosedScale)
+                EXPECT_LT(sol->counters.diagnostics.ssn.ssn_sign_sweep_max, kDisclosedScale)
                     << "these prices sit below the historic 3.5e-6 peak and are swept anyway";
             } else {
-                EXPECT_DOUBLE_EQ(sol->counters.ssn.ssn_sign_sweep_max, 0.0);
+                EXPECT_DOUBLE_EQ(sol->counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0);
             }
         }
 
@@ -933,14 +933,14 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
         // silently changing what these columns mean. Scoped to `hop` because
         // `model` carries kP now -- scoring `setup` here would score it at the
         // wrong parameter.
-        if (hop.counters.ssn.ssn_sign_swept > 0) {
+        if (hop.counters.diagnostics.ssn.ssn_sign_swept > 0) {
             const hven::test_support::NlpKktResidual rescored =
                 hven::test_support::self_check_kkt(model, hop, opts.common.feasibility_tol);
             EXPECT_GT(rescored.stationarity, hop.convergence.stationarity)
                 << "the returned point's own stationarity must exceed the reported one whenever "
                    "prices were swept -- see SqpResult's terminal-KKT note";
             EXPECT_LE(rescored.stationarity - hop.convergence.stationarity,
-                      hop.counters.ssn.ssn_sign_sweep_max *
+                      hop.counters.diagnostics.ssn.ssn_sign_sweep_max *
                           std::max(1.0, hven::detail::engine_rows(hop)
                                             .lambda_i.template lpNorm<Eigen::Infinity>()) *
                           1e3)
@@ -1101,7 +1101,7 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFa
         model.set_parameters(Vec::Constant(1, kP0));
         const SqpResult setup = driver.solve(hven::detail::problem_ref(model), model.start_point());
         ASSERT_EQ(setup.status, SolveStatus::kOptimal);
-        ASSERT_GT(setup.counters.ipqp.ipqp_to_refine, 0)
+        ASSERT_GT(setup.counters.diagnostics.ipqp.ipqp_to_refine, 0)
             << "the tier must have reached tier 3, or the producer under test never ran";
 
         for (const SqpResult *sol : {&setup}) {
@@ -1113,17 +1113,17 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFa
             EXPECT_GE(SqpWarmAccess::state(sol->sqp_warm_start).lambda_i.minCoeff(), 0.0)
                 << "nor in SqpWarmStart::lambda_i, which is the half that reaches the currency";
 
-            swept_over_the_band += sol->counters.ssn.ssn_sign_swept;
-            refused_sign_over_the_band += sol->counters.qp_inexact_refused_sign;
-            EXPECT_EQ(sol->counters.ssn.ssn_refine_neg_duals, 0)
+            swept_over_the_band += sol->counters.diagnostics.ssn.ssn_sign_swept;
+            refused_sign_over_the_band += sol->counters.diagnostics.qp_inexact_refused_sign;
+            EXPECT_EQ(sol->counters.diagnostics.ssn.ssn_refine_neg_duals, 0)
                 << "a face answer with a wrong-signed price was adopted (qp-cert-contract)";
-            if (sol->counters.ssn.ssn_sign_swept > 0) {
-                EXPECT_GT(sol->counters.ssn.ssn_sign_sweep_max, 0.0)
+            if (sol->counters.diagnostics.ssn.ssn_sign_swept > 0) {
+                EXPECT_GT(sol->counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0)
                     << "a swept row must report a magnitude";
-                EXPECT_LT(sol->counters.ssn.ssn_sign_sweep_max, kDisclosedScale)
+                EXPECT_LT(sol->counters.diagnostics.ssn.ssn_sign_sweep_max, kDisclosedScale)
                     << "these prices sit below the historic 3.5e-6 peak and are swept anyway";
             } else {
-                EXPECT_DOUBLE_EQ(sol->counters.ssn.ssn_sign_sweep_max, 0.0);
+                EXPECT_DOUBLE_EQ(sol->counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0);
             }
         }
     }

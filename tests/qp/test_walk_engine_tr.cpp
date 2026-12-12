@@ -190,7 +190,7 @@ TEST(QpEngineTr, TrOffIsBitIdenticalDefault) {
         EXPECT_EQ(a.bound_state, b.bound_state);
         EXPECT_EQ(a.ineq_active, b.ineq_active);
         EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
-        EXPECT_EQ(a.counters.schur_updates, b.counters.schur_updates);
+        EXPECT_EQ(a.counters.diagnostics.schur_updates, b.counters.diagnostics.schur_updates);
         EXPECT_EQ(a.counters.minor_iters, b.counters.minor_iters);
     }
 }
@@ -647,7 +647,8 @@ TEST(QpEngineTr, PlainOverloadsForwardDefaultOverridesByteIdentically) {
         EXPECT_EQ(plain_cold.tr_active, overrides_cold.tr_active);
         EXPECT_EQ(plain_cold.ineq_active, overrides_cold.ineq_active);
         EXPECT_EQ(plain_cold.counters.factorizations, overrides_cold.counters.factorizations);
-        EXPECT_EQ(plain_cold.counters.schur_updates, overrides_cold.counters.schur_updates);
+        EXPECT_EQ(plain_cold.counters.diagnostics.schur_updates,
+                  overrides_cold.counters.diagnostics.schur_updates);
         EXPECT_EQ(plain_cold.counters.minor_iters, overrides_cold.counters.minor_iters);
 
         const QpSolution plain_warm = plain_eng.solve(qp, plain_cold);
@@ -663,7 +664,8 @@ TEST(QpEngineTr, PlainOverloadsForwardDefaultOverridesByteIdentically) {
         EXPECT_EQ(plain_warm.tr_active, overrides_warm.tr_active);
         EXPECT_EQ(plain_warm.ineq_active, overrides_warm.ineq_active);
         EXPECT_EQ(plain_warm.counters.factorizations, overrides_warm.counters.factorizations);
-        EXPECT_EQ(plain_warm.counters.schur_updates, overrides_warm.counters.schur_updates);
+        EXPECT_EQ(plain_warm.counters.diagnostics.schur_updates,
+                  overrides_warm.counters.diagnostics.schur_updates);
         EXPECT_EQ(plain_warm.counters.minor_iters, overrides_warm.counters.minor_iters);
     }
 }
@@ -948,7 +950,8 @@ TEST(QpEngineTr, StoredRegularizationValidationLeavesWellFormedValuesUntouched) 
     EXPECT_EQ(zeroed.status, baseline.status);
     EXPECT_EQ(zeroed.counters.minor_iters, baseline.counters.minor_iters);
     EXPECT_EQ(zeroed.counters.factorizations, baseline.counters.factorizations);
-    EXPECT_EQ(zeroed.counters.schur_updates, baseline.counters.schur_updates);
+    EXPECT_EQ(zeroed.counters.diagnostics.schur_updates,
+              baseline.counters.diagnostics.schur_updates);
     EXPECT_EQ(zeroed.bound_state, baseline.bound_state);
     EXPECT_EQ(zeroed.ineq_active, baseline.ineq_active);
     EXPECT_LT((zeroed.x - baseline.x).cwiseAbs().maxCoeff(), 1e-6);

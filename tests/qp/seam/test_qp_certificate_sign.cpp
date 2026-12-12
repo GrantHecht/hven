@@ -109,14 +109,14 @@ QpSolution present(const QpProblem &qp, const QpOptions &opts, double z0, double
 void expect_refused(const QpSolution &s) {
     ASSERT_EQ(Cert::presentations, 1) << "the certificate never read the presented pair";
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-    EXPECT_EQ(s.counters.certificate_sign_refusals, 1);
+    EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 1);
     EXPECT_EQ(s.z.lpNorm<Eigen::Infinity>(), 0.0);
 }
 
 void expect_certified(const QpSolution &s, double z0, double z1) {
     ASSERT_EQ(Cert::presentations, 1) << "the certificate never read the presented pair";
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+    EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
     EXPECT_EQ(s.z(0), z0);
     EXPECT_EQ(s.z(1), z1);
 }
@@ -134,7 +134,7 @@ TEST(QpCertificateSign, SeamUnarmedCertifiesTheOptimumWithNoRefusal) {
         const QpSolution s = engine.solve(sign_box_qp());
         ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
         EXPECT_EQ(Cert::presentations, 0);
-        EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
         EXPECT_NEAR(s.z(0), 5.0, 1e-6);
         EXPECT_NEAR(s.z(1), -5.0, 1e-6);
     }
@@ -228,8 +228,8 @@ QpSolution present_off_box(const QpOptions &opts, double x0) {
 void expect_bound_refused(const QpSolution &s, double x0) {
     ASSERT_EQ(Cert::presentations, 1) << "the certificate never read the presented pair";
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-    EXPECT_EQ(s.counters.certificate_bound_refusals, 1);
-    EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+    EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 1);
+    EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
     EXPECT_EQ(s.x(0), x0); // the walk's point is reported, multipliers cleared
     EXPECT_EQ(s.z.lpNorm<Eigen::Infinity>(), 0.0);
 }
@@ -253,8 +253,8 @@ TEST(QpCertificateSign, BoundHalfOnTheUnpolishedPathIsNumericalErrorNotInfeasibl
         o.dual_regularization = 0.0;
         o.primal_regularization = 0.0;
         const QpSolution s = present_off_box(o, -0.1);
-        EXPECT_EQ(s.counters.terminal_polish_solves, 0);
-        EXPECT_EQ(s.counters.terminal_polish_adopted, 0);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_solves, 0);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_adopted, 0);
         expect_bound_refused(s, -0.1);
     }
 }
@@ -268,7 +268,7 @@ TEST(QpCertificateSign, BoundHalfInsideTheMarginStillCertifies) {
         const QpSolution s = present_off_box(o, -0.5 * o.feasibility_tol);
         ASSERT_EQ(Cert::presentations, 1);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
     }
 }
 
@@ -323,8 +323,8 @@ TEST(QpCertificateSign, PolishPremiseTheTerminalPolishIsAdoptedUnarmed) {
                         hven::detail::QpExperimental{}};
         const QpSolution s = engine.solve(polish_qp());
         ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_GE(s.counters.terminal_polish_adopted, 1);
-        EXPECT_EQ(s.counters.terminal_polish_sign_reverts, 0);
+        EXPECT_GE(s.counters.diagnostics.terminal_polish_adopted, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_sign_reverts, 0);
         EXPECT_NEAR(s.z(2), 3.0, 1e-6);
     }
 }
@@ -337,8 +337,8 @@ TEST(QpCertificateSign, PolishedSignFlipFallsBackToACertifiedIncumbent) {
         const QpSolution s = present_polished(polish_opts(alg), true);
         ASSERT_EQ(Cert::presentations, 2) << "the incumbent was not read";
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.terminal_polish_sign_reverts, 1);
-        EXPECT_EQ(s.counters.certificate_sign_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_sign_reverts, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
         EXPECT_NEAR(s.z(2), 3.0, 1e-6); // the incumbent's price, not the presented -7
     }
 }
@@ -351,8 +351,8 @@ TEST(QpCertificateSign, IncumbentFailingTheSignHalfIsNumericalErrorNotInfeasible
         const QpSolution s = present_polished(polish_opts(alg), false);
         ASSERT_EQ(Cert::presentations, 2);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(s.counters.terminal_polish_sign_reverts, 1);
-        EXPECT_EQ(s.counters.certificate_sign_refusals, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_sign_reverts, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 1);
         EXPECT_EQ(s.z.lpNorm<Eigen::Infinity>(), 0.0);
     }
 }
@@ -380,9 +380,9 @@ TEST(QpCertificateSign, PolishedPointOffItsBoxFallsBackToACertifiedIncumbent) {
         const QpSolution s = present_polished_off_box(polish_opts(alg), true);
         ASSERT_EQ(Cert::presentations, 2) << "the incumbent was not read";
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.terminal_polish_bound_reverts, 1);
-        EXPECT_EQ(s.counters.terminal_polish_sign_reverts, 0);
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_bound_reverts, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_sign_reverts, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
         EXPECT_GE(s.x(2), 0.0); // the incumbent's point, not the presented -0.5
         EXPECT_NEAR(s.z(2), 3.0, 1e-6);
     }
@@ -396,8 +396,8 @@ TEST(QpCertificateSign, IncumbentOffItsBoxIsNumericalErrorNotInfeasible) {
         const QpSolution s = present_polished_off_box(polish_opts(alg), false);
         ASSERT_EQ(Cert::presentations, 2);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(s.counters.terminal_polish_bound_reverts, 1);
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_bound_reverts, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 1);
         EXPECT_EQ(s.z.lpNorm<Eigen::Infinity>(), 0.0);
     }
 }
@@ -417,18 +417,18 @@ TEST(QpCertificateSign, DallasmQnSubproblemIsNotCertifiedWithAWrongSign) {
                     "reverts=%ld bound_refusals=%ld\n",
                     static_cast<int>(alg), static_cast<int>(s.status),
                     static_cast<long>(s.counters.minor_iters),
-                    static_cast<long>(s.counters.certificate_sign_refusals),
-                    static_cast<long>(s.counters.zero_motion_exhausted),
-                    static_cast<long>(s.counters.terminal_polish_sign_reverts),
-                    static_cast<long>(s.counters.certificate_bound_refusals));
+                    static_cast<long>(s.counters.diagnostics.certificate_sign_refusals),
+                    static_cast<long>(s.counters.diagnostics.zero_motion_exhausted),
+                    static_cast<long>(s.counters.diagnostics.terminal_polish_sign_reverts),
+                    static_cast<long>(s.counters.diagnostics.certificate_bound_refusals));
         // Never a false kInfeasible on this feasible convex QP.
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
 #if HVEN_TEST_ROUTE_REFERENCE
         if (alg == QpWorkingSetAlgebra::kSchurBorder) {
             // The border walk reaches the certificate, the polish flips a sign, and the
             // incumbent fallback is taken: the incumbent stands off its box (SDL-4).
-            EXPECT_GE(s.counters.terminal_polish_sign_reverts, 1);
-            EXPECT_EQ(s.counters.certificate_bound_refusals, 1);
+            EXPECT_GE(s.counters.diagnostics.terminal_polish_sign_reverts, 1);
+            EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 1);
             EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
         }
 #else
@@ -440,9 +440,10 @@ TEST(QpCertificateSign, DallasmQnSubproblemIsNotCertifiedWithAWrongSign) {
 #endif
         // A sign refusal, the sign-checked kOptimal read below, or (refactorize) the walk's own
         // zero-motion exhaustion, which never reaches the certificate.
-        EXPECT_TRUE(s.counters.certificate_sign_refusals >= 1 ||
-                    s.counters.terminal_polish_sign_reverts >= 1 ||
-                    s.status == QpStatus::kOptimal || s.counters.zero_motion_exhausted >= 1);
+        EXPECT_TRUE(s.counters.diagnostics.certificate_sign_refusals >= 1 ||
+                    s.counters.diagnostics.terminal_polish_sign_reverts >= 1 ||
+                    s.status == QpStatus::kOptimal ||
+                    s.counters.diagnostics.zero_motion_exhausted >= 1);
         if (s.status != QpStatus::kOptimal) {
             continue;
         }
@@ -494,15 +495,15 @@ TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
                     "polish_rejected=%ld x326=%.10g\n",
                     static_cast<int>(alg), static_cast<int>(s.status),
                     static_cast<long>(s.counters.minor_iters),
-                    static_cast<long>(s.counters.certificate_bound_refusals),
-                    static_cast<long>(s.counters.terminal_polish_rejected), s.x(326));
+                    static_cast<long>(s.counters.diagnostics.certificate_bound_refusals),
+                    static_cast<long>(s.counters.diagnostics.terminal_polish_rejected), s.x(326));
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
 #if HVEN_TEST_ROUTE_REFERENCE
         // The premise, live: the walk's point is off its box by the leak, the polish refused.
         EXPECT_GT(s.x(326) - d.qp.upper(326), 1e-2);
-        EXPECT_EQ(s.counters.terminal_polish_rejected, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_polish_rejected, 1);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 1);
 #else
         // The leak, the polish refusal and the bound refusal are the reference build's route.
         // Portable: a kOptimal read holds its certificate and its point is inside the box (a
@@ -552,8 +553,9 @@ void print_row_half(const char *name, QpWorkingSetAlgebra alg, const RowHalfRun 
                 "row_res=%.3e\n",
                 name, static_cast<int>(alg), static_cast<int>(r.s.status),
                 static_cast<long>(r.s.counters.minor_iters),
-                static_cast<long>(r.s.counters.certificate_row_refusals),
-                static_cast<long>(r.s.counters.terminal_farkas_certificates), r.eq_res, r.row_res);
+                static_cast<long>(r.s.counters.diagnostics.certificate_row_refusals),
+                static_cast<long>(r.s.counters.diagnostics.terminal_farkas_certificates), r.eq_res,
+                r.row_res);
 }
 
 hven::test_support::QpDump row_half_fixture(const char *name) {
@@ -570,14 +572,14 @@ TEST(QpCertificateSign, Net3QnSubproblemInconsistentFaceIsNotInfeasible) {
         const RowHalfRun r = run_row_half(d, alg);
         print_row_half("NET3_QN_qp98", alg, r);
         EXPECT_NE(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_EQ(r.s.counters.terminal_farkas_certificates, 0);
+        EXPECT_EQ(r.s.counters.diagnostics.terminal_farkas_certificates, 0);
     }
     // The in-cell path, live: the walk's own point violates its rows.
     const RowHalfRun r = run_row_half(d, d.opts.working_set_algebra);
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_GT(r.row_res, 1e-2);
     EXPECT_EQ(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kNumericalError));
-    EXPECT_EQ(r.s.counters.certificate_row_refusals, 1);
+    EXPECT_EQ(r.s.counters.diagnostics.certificate_row_refusals, 1);
 #else
     // The dead end itself -- kNumericalError with the rows violated by 0.108 and one row
     // refusal -- is the fixture's route on the reference build only: NET3 qp98 is feasible and
@@ -616,14 +618,14 @@ TEST(QpCertificateSign, Mss2QnSubproblemMuFootprintIsNotInfeasible) {
         const RowHalfRun r = run_row_half(d, alg);
         print_row_half("MSS2_QN_qp58", alg, r);
         EXPECT_NE(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_EQ(r.s.counters.terminal_farkas_certificates, 0);
+        EXPECT_EQ(r.s.counters.diagnostics.terminal_farkas_certificates, 0);
     }
     const RowHalfRun r = run_row_half(d, d.opts.working_set_algebra);
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_GT(r.eq_res, 1e-6);
-    EXPECT_EQ(r.s.counters.terminal_mu_refines, 1);
+    EXPECT_EQ(r.s.counters.diagnostics.terminal_mu_refines, 1);
     EXPECT_EQ(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kNumericalError));
-    EXPECT_EQ(r.s.counters.certificate_row_refusals, 1);
+    EXPECT_EQ(r.s.counters.diagnostics.certificate_row_refusals, 1);
 #else
     // The dual_mu footprint (3.4e-6) and the row refusal are the reference build's route; the
     // fixture is feasible, so the portable contract is a certified kOptimal (whose equality rows
@@ -643,10 +645,10 @@ TEST(QpCertificateSign, DallasmQnInfeasibleSubproblemKeepsAVerifiedVerdict) {
         print_row_half("DALLASM_QN_qp0", alg, r);
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kInfeasible));
-        EXPECT_GE(r.s.counters.terminal_farkas_certificates +
-                      r.s.counters.dep_infeasible_certificates,
+        EXPECT_GE(r.s.counters.diagnostics.terminal_farkas_certificates +
+                      r.s.counters.diagnostics.dep_infeasible_certificates,
                   1);
-        EXPECT_EQ(r.s.counters.certificate_row_refusals, 0);
+        EXPECT_EQ(r.s.counters.diagnostics.certificate_row_refusals, 0);
 #else
         // The fixture is infeasible: never certified optimal, and a kInfeasible verdict is
         // backed by a verified certificate. Which certificate (and whether the walk reaches
@@ -664,8 +666,8 @@ TEST(QpCertificateSign, DallasmQnInfeasibleSubproblemKeepsAVerifiedVerdict) {
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_GT(r.eq_res, 1e-1);
     EXPECT_EQ(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kInfeasible));
-    EXPECT_EQ(r.s.counters.terminal_farkas_certificates, 1);
-    EXPECT_EQ(r.s.counters.certificate_row_refusals, 0);
+    EXPECT_EQ(r.s.counters.diagnostics.terminal_farkas_certificates, 1);
+    EXPECT_EQ(r.s.counters.diagnostics.certificate_row_refusals, 0);
     EXPECT_FALSE(r.s.farkas.present); // the terminal certificate is not blocker-shaped
 #else
     hven::test_support::expect_portable_not_optimal_status(r.s, "dallasm_qn_qp0_in_cell");
@@ -711,7 +713,7 @@ TEST(QpCertificateSign, AnOptimalExitPastOneFloorUnitIsCountedAGrayExit) {
             // working-set member here, so there is exactly one).
             ASSERT_EQ(Cert::presentations, gray ? 2 : 1);
             ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-            EXPECT_EQ(s.counters.optimal_row_gray_exits, gray);
+            EXPECT_EQ(s.counters.diagnostics.optimal_row_gray_exits, gray);
         }
     }
 }

@@ -91,6 +91,28 @@
   `dep_grey_rereads` / `dep_grey_reread_dependent` are `dep_gray_*`. Trace: the `counters`
   sub-object `"terminal_cert": {"terminal_cert_reads": ...}` is `"terminal_certificate": {"reads": ...}`;
   `dump_counters` prints `terminal_certificate.<name>`. Values are unchanged.
+- **Counters split into a stable core and a `diagnostics` block** (API + trace format). `SqpCounters`
+  keeps 21 core fields (`major_iters`, `qp_minor_iters`, `factorizations`, `symbolic_analyses`,
+  `steps_accepted`, `rejected_steps`, `soc_steps`, `restoration_entries`, `restoration_iters`,
+  `elastic_activations`, `watchdog_restores`, `start_level_used`, `nonfinite_step_rollbacks`,
+  `polish_ignored`, `payload_ignored`, `qn_updates`, `dense_factorizations`,
+  `dense_solve_residual_refusals`, `scaled_convergence_refusals`, `qp_failures_routed`,
+  `evals_full`); every other field, and the nested `ssn`, `ipqp`, `qpd`, `witness` and
+  `terminal_certificate`, moves to `SqpCounters::diagnostics` (`SqpDiagnosticCounters`), which has
+  no compatibility promise: `counters.soc_applied` is now `counters.diagnostics.soc_applied`.
+  `QpCounters` keeps `minor_iters`, `factorizations`, `symbolic_analyses` and
+  `dense_factorizations`, the rest moving to `QpCounters::diagnostics` (`QpDiagnosticCounters`);
+  `IpmCounters`' 14 fields are its core, and `IpmCounters::diagnostics` holds only the experimental
+  store. Each diagnostics block ends with `ExperimentalCounters experimental`. New field tables
+  `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`, `HVEN_QP_COUNTERS_FIELDS`,
+  `HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS`, `HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS` (empty); the SQP core
+  table's key order is the list above. Trace: the `counters` object is
+  `{core..., "diagnostics": {direct..., "ssn": {...}, "ipqp": {...}, "qpd": {...}, "witness": {...},
+  "terminal_certificate": {...}, "experimental": {...}}}` (IPM: `{core..., "diagnostics":
+  {"experimental": {}}}`); `dump_counters` prints `diagnostics.<name>`, `diagnostics.ssn.<name>`,
+  ... and `diagnostics.experimental.<name>` for written experimental counters only. Values are
+  unchanged; `sizeof` grows by the 1040-byte store only (`SqpCounters` 2256 -> 3296, `QpCounters`
+  1544 -> 2584, `IpmCounters` 144 -> 1184). `SqpSolveRecord`'s flat duplicates keep their names.
 - **Patch-compatibility tooling** (release tooling and tests; the library is unchanged). A patch
   release must be source compatible and keep an object compiled against the earlier release's
   headers working when linked with the new `libhven.a`. `scripts/check_patch_surface.sh BASE HEAD`

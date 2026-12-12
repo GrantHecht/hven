@@ -181,13 +181,14 @@ TEST(Witness, ScaffoldingIsNeutral) {
             .solve(qp);
     ASSERT_EQ(a.status, QpStatus::kOptimal);
     EXPECT_EQ(a.status, b.status);
-    EXPECT_EQ(a.counters.witness, StationarityWitnessCounters{});
-    EXPECT_EQ(b.counters.witness.witness_reads, 1);
-    EXPECT_EQ(b.counters.witness.witness_column_local_passes, 1);
-    EXPECT_EQ(b.counters.witness.witness_contract_errors, 0);
-    EXPECT_EQ(b.counters.witness.witness_exit_data_half_refusals, 0); // the exact point holds
-    a.counters.witness = {};
-    b.counters.witness = {};
+    EXPECT_EQ(a.counters.diagnostics.witness, StationarityWitnessCounters{});
+    EXPECT_EQ(b.counters.diagnostics.witness.witness_reads, 1);
+    EXPECT_EQ(b.counters.diagnostics.witness.witness_column_local_passes, 1);
+    EXPECT_EQ(b.counters.diagnostics.witness.witness_contract_errors, 0);
+    EXPECT_EQ(b.counters.diagnostics.witness.witness_exit_data_half_refusals,
+              0); // the exact point holds
+    a.counters.diagnostics.witness = {};
+    b.counters.diagnostics.witness = {};
     EXPECT_TRUE(a.counters == b.counters);
     EXPECT_EQ((a.x - b.x).lpNorm<Eigen::Infinity>(), 0.0);
 }

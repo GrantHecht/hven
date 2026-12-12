@@ -225,7 +225,8 @@ RungReading read_rungs(const RungSink &sink, const Ledger &ledger, const SqpCoun
             }
         }
     }
-    r.residual_facts = counters.factorizations - counters.ipqp.ipqp_factorizations - ledger_facts;
+    r.residual_facts =
+        counters.factorizations - counters.diagnostics.ipqp.ipqp_factorizations - ledger_facts;
     r.facts_attributed = consistent && r.residual_facts >= 0;
     r.rung_facts = r.facts_attributed ? walk_rung_facts + r.residual_facts : -1;
     return r;
@@ -324,8 +325,10 @@ TEST(M7T3ElasticRungVehicle, TheTierRungIsImmuneToTheDriversTrustRegionRadius) {
     EXPECT_EQ(windowed.first.rung_minors, unwindowed.first.rung_minors);
     EXPECT_EQ(windowed.first.rung_facts, unwindowed.first.rung_facts);
     EXPECT_EQ(windowed.first.rung_not_optimal, unwindowed.first.rung_not_optimal);
-    EXPECT_EQ(windowed.second.elastic_escalations, unwindowed.second.elastic_escalations);
-    EXPECT_EQ(windowed.second.ipqp_fallback_rung_b, unwindowed.second.ipqp_fallback_rung_b);
+    EXPECT_EQ(windowed.second.diagnostics.elastic_escalations,
+              unwindowed.second.diagnostics.elastic_escalations);
+    EXPECT_EQ(windowed.second.diagnostics.ipqp_fallback_rung_b,
+              unwindowed.second.diagnostics.ipqp_fallback_rung_b);
 }
 
 // =====================================================================
@@ -382,7 +385,7 @@ TEST(M7T3ElasticRungVehicle, TheConstructedCellFiresTheElasticRungAndPricesBothE
             const RungReading r = read_rungs(sink, ledger, sol.counters);
 
             // -- THE PIN --
-            EXPECT_GE(sol.counters.elastic_from_ipqp_escape, 1)
+            EXPECT_GE(sol.counters.diagnostics.elastic_from_ipqp_escape, 1)
                 << "THE VEHICLE'S REASON FOR EXISTING: the contradictory equality pair must make "
                    "the "
                    "LINEARIZED subproblem inconsistent, the tier must suspect it (section 6.3), "
@@ -390,10 +393,11 @@ TEST(M7T3ElasticRungVehicle, TheConstructedCellFiresTheElasticRungAndPricesBothE
                    "the major must route to the certified fallback whose rung A is the ladder. "
                    "Zero "
                    "here means the cell no longer fires and every number below is about nothing";
-            EXPECT_GT(sol.counters.ipqp.ipqp_escape_infeasible_suspect, 0)
+            EXPECT_GT(sol.counters.diagnostics.ipqp.ipqp_escape_infeasible_suspect, 0)
                 << "and it is the INFEASIBLE-SUSPECT escape that got there, not another escape "
                    "class";
-            EXPECT_GE(sol.counters.elastic_activations, sol.counters.elastic_from_ipqp_escape)
+            EXPECT_GE(sol.counters.elastic_activations,
+                      sol.counters.diagnostics.elastic_from_ipqp_escape)
                 << "every fallback-route activation is an activation";
             ASSERT_GE(r.rungs, 1) << "fixture premise: the ladder emitted its own qp.mode lines";
             EXPECT_EQ(r.tier_rungs, rung == SqpElasticRungEngine::kTier ? r.rungs : 0)
@@ -405,7 +409,8 @@ TEST(M7T3ElasticRungVehicle, TheConstructedCellFiresTheElasticRungAndPricesBothE
                        "primary tier's or a ledgered walk solve's. A non-zero residual here means "
                        "the tier arm's attribution is measuring something else too";
             }
-            EXPECT_EQ(r.rungs, sol.counters.elastic_activations + sol.counters.elastic_escalations)
+            EXPECT_EQ(r.rungs, sol.counters.elastic_activations +
+                                   sol.counters.diagnostics.elastic_escalations)
                 << "one qp.mode line per rung, which is what makes the printed cost the LADDER's";
 
             std::fputs(
@@ -414,13 +419,16 @@ TEST(M7T3ElasticRungVehicle, TheConstructedCellFiresTheElasticRungAndPricesBothE
                     "{:.6f}\n",
                     engine_name(rung), nodes, model.n(), model.me(), model.mi(),
                     to_string(sol.status), sol.infeasibility_certified ? 1 : 0,
-                    sol.counters.major_iters, sol.counters.elastic_from_ipqp_escape, r.rungs,
-                    r.rung_minors, r.rung_max_minors, r.rung_not_optimal, r.rung_facts,
+                    sol.counters.major_iters, sol.counters.diagnostics.elastic_from_ipqp_escape,
+                    r.rungs, r.rung_minors, r.rung_max_minors, r.rung_not_optimal, r.rung_facts,
                     r.facts_attributed ? 1 : 0, sol.counters.qp_minor_iters,
-                    sol.counters.factorizations, sol.counters.elastic_escalations,
-                    sol.counters.elastic_rho0_ceiling_hits, sol.counters.elastic_floor_retries,
-                    sol.counters.ipqp_fallback_rung_b, sol.counters.ipqp_suspicion_disproved,
-                    sol.counters.ipqp.ipqp_iters, sol.counters.ipqp.ipqp_factorizations,
+                    sol.counters.factorizations, sol.counters.diagnostics.elastic_escalations,
+                    sol.counters.diagnostics.elastic_rho0_ceiling_hits,
+                    sol.counters.diagnostics.elastic_floor_retries,
+                    sol.counters.diagnostics.ipqp_fallback_rung_b,
+                    sol.counters.diagnostics.ipqp_suspicion_disproved,
+                    sol.counters.diagnostics.ipqp.ipqp_iters,
+                    sol.counters.diagnostics.ipqp.ipqp_factorizations,
                     sol.counters.symbolic_analyses, wall)
                     .c_str(),
                 stdout);

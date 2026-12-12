@@ -1648,17 +1648,23 @@ inline CorpusRow row_from_solution(const CorpusCell &cell, const SqpResult &sol,
     // SUBPROBLEMS HANDED OFF TO THE WALK, off the driver's own aggregate.
     // Structurally 0 under qp_mode == kWalk (no SSN subproblem is ever solved,
     // so nothing can escape); Task 6 is what makes this field move.
-    row.escapes = static_cast<int>(sol.counters.ssn.ssn_escapes);
-    row.ssn = sol.counters.ssn;
-    row.ipqp = sol.counters.ipqp;
+    row.escapes = static_cast<int>(sol.counters.diagnostics.ssn.ssn_escapes);
+    row.ssn = sol.counters.diagnostics.ssn;
+    row.ipqp = sol.counters.diagnostics.ipqp;
     {
         const auto &c = sol.counters;
-        row.solve_tally = {c.backend_solves_ordinary,       c.backend_solves_detector,
-                           c.backend_solves_polish,         c.backend_solves_border_refine,
-                           c.backend_solve_rhs_ordinary,    c.backend_solve_rhs_detector,
-                           c.backend_solve_rhs_polish,      c.backend_solve_rhs_border_refine,
-                           c.backend_solve_refine_ordinary, c.backend_solve_refine_detector,
-                           c.backend_solve_refine_polish,   c.backend_solve_refine_border_refine};
+        row.solve_tally = {c.diagnostics.backend_solves_ordinary,
+                           c.diagnostics.backend_solves_detector,
+                           c.diagnostics.backend_solves_polish,
+                           c.diagnostics.backend_solves_border_refine,
+                           c.diagnostics.backend_solve_rhs_ordinary,
+                           c.diagnostics.backend_solve_rhs_detector,
+                           c.diagnostics.backend_solve_rhs_polish,
+                           c.diagnostics.backend_solve_rhs_border_refine,
+                           c.diagnostics.backend_solve_refine_ordinary,
+                           c.diagnostics.backend_solve_refine_detector,
+                           c.diagnostics.backend_solve_refine_polish,
+                           c.diagnostics.backend_solve_refine_border_refine};
     }
     row.status = sol.status;
     row.kkt_residual = last_kkt_residual(sol);
@@ -1746,8 +1752,8 @@ inline void record_qpc_side(const CorpusCell &cell, const SqpResult &sol) {
         throw std::runtime_error(fmt::format("HVEN_BENCH_QPC_SIDE: cannot open {}", path));
     }
     std::fprintf(f, "%s,%lld,%lld\n", cell.id,
-                 static_cast<long long>(sol.counters.converged_refinement_arms),
-                 static_cast<long long>(sol.counters.certificate_gate_refusals));
+                 static_cast<long long>(sol.counters.diagnostics.converged_refinement_arms),
+                 static_cast<long long>(sol.counters.diagnostics.certificate_gate_refusals));
     std::fclose(f);
 }
 

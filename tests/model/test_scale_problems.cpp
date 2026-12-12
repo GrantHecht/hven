@@ -601,16 +601,16 @@ WalkCounts walk_counts(const Ledger &ledger) {
     WalkCounts w;
     for (const SolveRecord &rec : ledger.records()) {
         w.minors += rec.counters.minor_iters;
-        w.adds += rec.counters.ws_adds;
-        w.drops += rec.counters.ws_drops;
-        w.shift_adds += rec.counters.shift_adds;
-        w.degenerate += rec.counters.degenerate_steps;
-        w.adds_bound += rec.counters.ws_adds_bound;
-        w.drops_bound += rec.counters.ws_drops_bound;
-        w.distinct_ineq += rec.counters.distinct_ineq_added;
-        w.distinct_bound += rec.counters.distinct_bound_added;
-        w.drop_ties += rec.counters.drop_ties;
-        w.ratio_ties += rec.counters.ratio_ties;
+        w.adds += rec.counters.diagnostics.ws_adds;
+        w.drops += rec.counters.diagnostics.ws_drops;
+        w.shift_adds += rec.counters.diagnostics.shift_adds;
+        w.degenerate += rec.counters.diagnostics.degenerate_steps;
+        w.adds_bound += rec.counters.diagnostics.ws_adds_bound;
+        w.drops_bound += rec.counters.diagnostics.ws_drops_bound;
+        w.distinct_ineq += rec.counters.diagnostics.distinct_ineq_added;
+        w.distinct_bound += rec.counters.diagnostics.distinct_bound_added;
+        w.drop_ties += rec.counters.diagnostics.drop_ties;
+        w.ratio_ties += rec.counters.diagnostics.ratio_ties;
     }
     return w;
 }
@@ -1297,13 +1297,13 @@ TEST(ScaleF7Slow, CrashBasisIsInertOnAWideWindowColdSolve) {
 
     // (a) THE LEVER FINDS NOTHING TO SEED -- the property a widened threshold
     // would break, and the reason the crash basis cannot help this family.
-    EXPECT_EQ(off.counters.crash_seeded_rows, 0);
-    EXPECT_EQ(off.counters.crash_seeded_bounds, 0);
-    EXPECT_EQ(on.counters.crash_seeded_rows, 0)
+    EXPECT_EQ(off.counters.diagnostics.crash_seeded_rows, 0);
+    EXPECT_EQ(off.counters.diagnostics.crash_seeded_bounds, 0);
+    EXPECT_EQ(on.counters.diagnostics.crash_seeded_rows, 0)
         << "F7's start point leaves every path row slack by 0.455 = 4.55e8 * feas_tol; "
            "a seed here means the activity threshold has been widened past the driver's own "
            "definition of geometric activity (sqp_solver_types.h's SqpOptions::crash_basis)";
-    EXPECT_EQ(on.counters.crash_seeded_bounds, 0);
+    EXPECT_EQ(on.counters.diagnostics.crash_seeded_bounds, 0);
 
     // (b) AND THEREFORE NOTHING MOVES. Belt and braces: a seed that fired
     // without moving the counters above would still be caught here.

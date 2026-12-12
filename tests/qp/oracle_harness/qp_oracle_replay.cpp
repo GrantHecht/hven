@@ -228,35 +228,43 @@ void gate_reading(const QpDump &d, const hven::QpOptions &opts, const QpSolution
 void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("minors", static_cast<double>(c.minor_iters));
     o.k.emplace_back("facts", static_cast<double>(c.factorizations));
-    o.k.emplace_back("degenerate_steps", static_cast<double>(c.degenerate_steps));
+    o.k.emplace_back("degenerate_steps", static_cast<double>(c.diagnostics.degenerate_steps));
     // walk-degen round 2: the refinement's cost and the new exits' counters.
-    o.k.emplace_back("eqp_refine_steps", static_cast<double>(c.eqp_refine_steps));
-    o.k.emplace_back("border_refine_steps", static_cast<double>(c.border_refine_steps));
-    o.k.emplace_back("eqp_polish_steps", static_cast<double>(c.eqp_polish_steps));
+    o.k.emplace_back("eqp_refine_steps", static_cast<double>(c.diagnostics.eqp_refine_steps));
+    o.k.emplace_back("border_refine_steps", static_cast<double>(c.diagnostics.border_refine_steps));
+    o.k.emplace_back("eqp_polish_steps", static_cast<double>(c.diagnostics.eqp_polish_steps));
     o.k.emplace_back("dead_end_farkas_certificates",
-                     static_cast<double>(c.dead_end_farkas_certificates));
+                     static_cast<double>(c.diagnostics.dead_end_farkas_certificates));
     o.k.emplace_back("dead_end_uncertified_violations",
-                     static_cast<double>(c.dead_end_uncertified_violations));
-    o.k.emplace_back("probe_unverified_restores", static_cast<double>(c.probe_unverified_restores));
-    o.k.emplace_back("ascent_saddle_rides", static_cast<double>(c.ascent_saddle_rides));
-    o.k.emplace_back("ascent_refusals", static_cast<double>(c.ascent_refusals));
-    o.k.emplace_back("farkas_rounding_refusals", static_cast<double>(c.farkas_rounding_refusals));
-    o.k.emplace_back("row_accuracy_polish_opens", static_cast<double>(c.row_accuracy_polish_opens));
-    o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));
-    o.k.emplace_back("terminal_polish_adopted", static_cast<double>(c.terminal_polish_adopted));
-    o.k.emplace_back("dep_blocker_terminations", static_cast<double>(c.dep_blocker_terminations));
-    o.k.emplace_back("zero_motion_exhausted", static_cast<double>(c.zero_motion_exhausted));
+                     static_cast<double>(c.diagnostics.dead_end_uncertified_violations));
+    o.k.emplace_back("probe_unverified_restores",
+                     static_cast<double>(c.diagnostics.probe_unverified_restores));
+    o.k.emplace_back("ascent_saddle_rides", static_cast<double>(c.diagnostics.ascent_saddle_rides));
+    o.k.emplace_back("ascent_refusals", static_cast<double>(c.diagnostics.ascent_refusals));
+    o.k.emplace_back("farkas_rounding_refusals",
+                     static_cast<double>(c.diagnostics.farkas_rounding_refusals));
+    o.k.emplace_back("row_accuracy_polish_opens",
+                     static_cast<double>(c.diagnostics.row_accuracy_polish_opens));
+    o.k.emplace_back("terminal_polish_solves",
+                     static_cast<double>(c.diagnostics.terminal_polish_solves));
+    o.k.emplace_back("terminal_polish_adopted",
+                     static_cast<double>(c.diagnostics.terminal_polish_adopted));
+    o.k.emplace_back("dep_blocker_terminations",
+                     static_cast<double>(c.diagnostics.dep_blocker_terminations));
+    o.k.emplace_back("zero_motion_exhausted",
+                     static_cast<double>(c.diagnostics.zero_motion_exhausted));
     // qp-degen D1: the cycle-proof memory, and the stops and LA cost the crawler tables read.
-    o.k.emplace_back("cycle_events", static_cast<double>(c.cycle_events));
-    o.k.emplace_back("cycle_stops", static_cast<double>(c.cycle_stops));
-    o.k.emplace_back("point_memory_holds", static_cast<double>(c.point_memory_holds));
-    o.k.emplace_back("stagnation_stops", static_cast<double>(c.stagnation_stops));
-    o.k.emplace_back("zero_motion_cap_hits", static_cast<double>(c.zero_motion_cap_hits));
+    o.k.emplace_back("cycle_events", static_cast<double>(c.diagnostics.cycle_events));
+    o.k.emplace_back("cycle_stops", static_cast<double>(c.diagnostics.cycle_stops));
+    o.k.emplace_back("point_memory_holds", static_cast<double>(c.diagnostics.point_memory_holds));
+    o.k.emplace_back("stagnation_stops", static_cast<double>(c.diagnostics.stagnation_stops));
+    o.k.emplace_back("zero_motion_cap_hits",
+                     static_cast<double>(c.diagnostics.zero_motion_cap_hits));
     o.k.emplace_back("symbolic_analyses", static_cast<double>(c.symbolic_analyses));
-#define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.f));
+#define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPH_PUT)
 #undef HVEN_QPH_PUT
-#define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.witness.f));
+#define HVEN_QPH_PUT(f, absent) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.witness.f));
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_QPH_PUT)
 #undef HVEN_QPH_PUT
 }
@@ -292,7 +300,8 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
     o.k.emplace_back("cert_resolve_compl", c.resolve_complementarity);
     const hven::QpCounters &k = s.counters;
 #define HVEN_QPH_CERT(f)                                                                           \
-    o.k.emplace_back("terminal_certificate." #f, static_cast<double>(k.terminal_certificate.f));
+    o.k.emplace_back("terminal_certificate." #f,                                                   \
+                     static_cast<double>(k.diagnostics.terminal_certificate.f));
     HVEN_QPH_CERT(reads)
     HVEN_QPH_CERT(row_structural)
     HVEN_QPH_CERT(row_feasibility)

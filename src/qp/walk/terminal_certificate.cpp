@@ -368,39 +368,39 @@ void count_terminal_certificate(QpCounters &counters, const TerminalCertificate 
     if (!cert.read) {
         return;
     }
-    ++counters.terminal_certificate.reads;
+    ++counters.diagnostics.terminal_certificate.reads;
     if (cert.weakly_active > 0) {
-        ++counters.terminal_certificate.weakly_active;
+        ++counters.diagnostics.terminal_certificate.weakly_active;
     }
     if (cert.repriced > 0) {
-        ++counters.terminal_certificate.reprices;
+        ++counters.diagnostics.terminal_certificate.reprices;
     }
     switch (cert.reason) {
     case QpCertificateRefusal::kNone:
         break;
     case QpCertificateRefusal::kRowStructural:
-        ++counters.terminal_certificate.row_structural;
+        ++counters.diagnostics.terminal_certificate.row_structural;
         break;
     case QpCertificateRefusal::kRowGray:
-        ++counters.terminal_certificate.row_feasibility;
+        ++counters.diagnostics.terminal_certificate.row_feasibility;
         break;
     case QpCertificateRefusal::kBound:
-        ++counters.terminal_certificate.bound;
+        ++counters.diagnostics.terminal_certificate.bound;
         break;
     case QpCertificateRefusal::kRowAccuracyCap:
-        ++counters.terminal_certificate.cap;
+        ++counters.diagnostics.terminal_certificate.cap;
         break;
     case QpCertificateRefusal::kSign:
-        ++counters.terminal_certificate.sign;
+        ++counters.diagnostics.terminal_certificate.sign;
         break;
     case QpCertificateRefusal::kStationarity:
-        ++counters.terminal_certificate.stationarity;
+        ++counters.diagnostics.terminal_certificate.stationarity;
         break;
     case QpCertificateRefusal::kComplementarity:
-        ++counters.terminal_certificate.complementarity;
+        ++counters.diagnostics.terminal_certificate.complementarity;
         break;
     case QpCertificateRefusal::kSecondOrderUnverified:
-        ++counters.terminal_certificate.second_order;
+        ++counters.diagnostics.terminal_certificate.second_order;
         break;
     }
 }

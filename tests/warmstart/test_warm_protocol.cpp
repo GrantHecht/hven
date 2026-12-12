@@ -450,7 +450,7 @@ TEST(WarmProtocol, MultipliersOnlySeedResolvesSeededOnSqp) {
         // now, in every mode.
         EXPECT_EQ(out.status, SolveStatus::kOptimal);
         EXPECT_EQ(out.counters.start_level_used, StartLevel::kSeeded);
-        EXPECT_EQ(out.counters.n_seeded, 1);
+        EXPECT_EQ(out.counters.diagnostics.n_seeded, 1);
 
         // AND THE WHOLE INITIAL POINT IS x0, not merely its objective.
         //
@@ -486,7 +486,7 @@ TEST(WarmProtocol, MultipliersOnlySeedResolvesSeededOnSqp) {
             << "the seed form starts at x0, not at the exporter's point";
         // The cold solve is a real contrast, not a copy: it saw no seed.
         EXPECT_EQ(cold.counters.start_level_used, StartLevel::kCold);
-        EXPECT_EQ(cold.counters.n_seeded, 0);
+        EXPECT_EQ(cold.counters.diagnostics.n_seeded, 0);
     }
 }
 
@@ -675,7 +675,7 @@ TEST(WarmProtocol, NativeNonFiniteResolvesCold) {
                                          SqpWarmAccess::wrap(poisoned)));
     EXPECT_EQ(out.status, SolveStatus::kOptimal);
     EXPECT_EQ(out.counters.start_level_used, StartLevel::kCold);
-    EXPECT_EQ(out.counters.n_seeded, 0);
+    EXPECT_EQ(out.counters.diagnostics.n_seeded, 0);
 }
 
 // THE VALUE-DEFECT RUNG, straddling the band. Inside it the price is a rounding
@@ -707,13 +707,13 @@ TEST(WarmProtocol, SeededClampBandStillDegradesNotRefuses) {
     const SqpResult outside = run_with_price(-2.0 * hven::kSeededDualClampTol);
     EXPECT_EQ(outside.status, SolveStatus::kOptimal);
     EXPECT_EQ(outside.counters.start_level_used, StartLevel::kCold);
-    EXPECT_EQ(outside.counters.seeded_clamped, 0);
+    EXPECT_EQ(outside.counters.diagnostics.seeded_clamped, 0);
 
     // JUST INSIDE: clamped to zero, counted, and the object stays kSeeded.
     const SqpResult inside = run_with_price(-0.5 * hven::kSeededDualClampTol);
     EXPECT_EQ(inside.status, SolveStatus::kOptimal);
     EXPECT_EQ(inside.counters.start_level_used, StartLevel::kSeeded);
-    EXPECT_EQ(inside.counters.seeded_clamped, 1);
+    EXPECT_EQ(inside.counters.diagnostics.seeded_clamped, 1);
 }
 
 // ===========================================================================

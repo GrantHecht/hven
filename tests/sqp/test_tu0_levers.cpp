@@ -342,7 +342,8 @@ TEST(Tu0SsnLevers, TheLmSigmaCoefficientAndExponentReachTheEngine) {
         EXPECT_EQ(r->status, SolveStatus::kOptimal);
     }
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_NE(base.counters.ssn.ssn_prox_updates, bigger_c.counters.ssn.ssn_prox_updates);
+    EXPECT_NE(base.counters.diagnostics.ssn.ssn_prox_updates,
+              bigger_c.counters.diagnostics.ssn.ssn_prox_updates);
     EXPECT_NE(base.counters.factorizations, linear.counters.factorizations);
 #else
     test_support::record_off_reference_route(
@@ -358,7 +359,7 @@ TEST(Tu0SsnLevers, TheUncertainToleranceReachesTheEngine) {
         test_support::Hs6Model model;
         SqpOptions o;
         o.advanced.ssn_uncertain_tol = tol;
-        return solve_ssn(model, o).counters.ssn.ssn_uncertain_peak;
+        return solve_ssn(model, o).counters.diagnostics.ssn.ssn_uncertain_peak;
     };
     // 0 disables the set outright, so no row is ever uncertain.
     EXPECT_EQ(peak(0.0), 0);
@@ -385,8 +386,8 @@ TEST(Tu0SsnLevers, TheFarkasResidualToleranceReachesTheEngine) {
     EXPECT_EQ(tight.status, SolveStatus::kOptimal);
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_NE(dflt.counters.factorizations, tight.counters.factorizations);
-    EXPECT_NE(dflt.counters.ssn.ssn_escape_infeasible_suspect,
-              tight.counters.ssn.ssn_escape_infeasible_suspect);
+    EXPECT_NE(dflt.counters.diagnostics.ssn.ssn_escape_infeasible_suspect,
+              tight.counters.diagnostics.ssn.ssn_escape_infeasible_suspect);
 #else
     test_support::record_off_reference_route(
         "tu0_ssn_farkas", fmt::format("fact default={} tight={}", dflt.counters.factorizations,

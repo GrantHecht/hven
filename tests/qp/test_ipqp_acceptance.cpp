@@ -626,7 +626,8 @@ IpqpCounters counters_through_major(NlpModel &model, Index majors) {
         return IpqpCounters{};
     }
     SqpSolver driver(ipm_options(majors));
-    return driver.solve(hven::detail::problem_ref(model), (model).start_point()).counters.ipqp;
+    return driver.solve(hven::detail::problem_ref(model), (model).start_point())
+        .counters.diagnostics.ipqp;
 }
 
 } // namespace
@@ -654,7 +655,7 @@ TEST(IpqpAcceptanceA11, TheIndefiniteHsRowsSolveUnderKIpmAndCertifyHonestly) {
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_NEAR(sol.f, p.f_star, 1e-6 * std::max(1.0, std::abs(p.f_star)));
 
-        const IpqpCounters &c = sol.counters.ipqp;
+        const IpqpCounters &c = sol.counters.diagnostics.ipqp;
         EXPECT_GT(c.ipqp_iters, 0) << "the tier really solved the subproblems";
         EXPECT_TRUE(test_support::assert_ipqp_escape_census_sums(c));
         EXPECT_TRUE(test_support::assert_ipqp_routing_partition(c, tier_entries(c)));
@@ -753,8 +754,8 @@ TEST(IpqpAcceptanceWarm, AWarmContinuationHopCostsFewerBarrierIterationsAndKills
     const SqpResult cold = cold_driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(cold.status, SolveStatus::kOptimal);
 
-    const IpqpCounters &wc = warm.counters.ipqp;
-    const IpqpCounters &cc = cold.counters.ipqp;
+    const IpqpCounters &wc = warm.counters.diagnostics.ipqp;
+    const IpqpCounters &cc = cold.counters.diagnostics.ipqp;
     RecordProperty("warm_ipqp_iters", static_cast<int>(wc.ipqp_iters));
     RecordProperty("cold_ipqp_iters", static_cast<int>(cc.ipqp_iters));
     RecordProperty("warm_restart_repairs", static_cast<int>(wc.ipqp_restart_repairs));
@@ -786,7 +787,7 @@ TEST(IpqpAcceptanceCensus, AnArmedRunIsNeverMistakenForAStallAcrossTheHsBattery)
         SqpSolver driver(ipm_options());
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        const IpqpCounters &c = sol.counters.ipqp;
+        const IpqpCounters &c = sol.counters.diagnostics.ipqp;
         stalls += c.ipqp_escape_stall;
         if (c.ipqp_escape_stall > 0) {
             stall_detail += fmt::format(" hs{}={}", number, c.ipqp_escape_stall);
@@ -858,7 +859,8 @@ TEST(IpqpAcceptanceCensus, TheNaturalStallIsChargedToASubproblemThatNeverArmedTh
     driver.attach_trace(&sink);
     const SqpResult full =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    ASSERT_GE(full.counters.ipqp.ipqp_escape_stall, 1) << "the natural stall must still fire";
+    ASSERT_GE(full.counters.diagnostics.ipqp.ipqp_escape_stall, 1)
+        << "the natural stall must still fire";
 
     std::vector<Index> stall_majors;
     for (const AcceptanceTraceSink::TaggedEscape &e : sink.escapes) {

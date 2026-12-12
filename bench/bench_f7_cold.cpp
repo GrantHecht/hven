@@ -323,18 +323,19 @@ int main(int argc, char **argv) {
         Index ratio_ties = 0;
         for (const hven::SolveRecord &rec : ledger.records()) {
             qp_max_minors = std::max(qp_max_minors, rec.counters.minor_iters);
-            schur_updates += rec.counters.schur_updates;
-            ws_adds += rec.counters.ws_adds;
-            ws_drops += rec.counters.ws_drops;
-            shift_adds += rec.counters.shift_adds;
-            degenerate_steps += rec.counters.degenerate_steps;
-            degenerate_run_max = std::max(degenerate_run_max, rec.counters.degenerate_run_max);
-            ws_adds_bound += rec.counters.ws_adds_bound;
-            ws_drops_bound += rec.counters.ws_drops_bound;
-            distinct_ineq += rec.counters.distinct_ineq_added;
-            distinct_bound += rec.counters.distinct_bound_added;
-            drop_ties += rec.counters.drop_ties;
-            ratio_ties += rec.counters.ratio_ties;
+            schur_updates += rec.counters.diagnostics.schur_updates;
+            ws_adds += rec.counters.diagnostics.ws_adds;
+            ws_drops += rec.counters.diagnostics.ws_drops;
+            shift_adds += rec.counters.diagnostics.shift_adds;
+            degenerate_steps += rec.counters.diagnostics.degenerate_steps;
+            degenerate_run_max =
+                std::max(degenerate_run_max, rec.counters.diagnostics.degenerate_run_max);
+            ws_adds_bound += rec.counters.diagnostics.ws_adds_bound;
+            ws_drops_bound += rec.counters.diagnostics.ws_drops_bound;
+            distinct_ineq += rec.counters.diagnostics.distinct_ineq_added;
+            distinct_bound += rec.counters.diagnostics.distinct_bound_added;
+            drop_ties += rec.counters.diagnostics.drop_ties;
+            ratio_ties += rec.counters.diagnostics.ratio_ties;
         }
         const hven::test_support::AnalyticActiveSet analytic = model.active_set(p);
         const Index active_rows = static_cast<Index>(
@@ -363,13 +364,14 @@ int main(int argc, char **argv) {
                    "xerr={:.6e} ferr_rel={:.6e} wall={:.3f} rss={:.1f}\n",
                    nodes, model.n(), p, active_rows, to_string(sol.status),
                    sol.counters.major_iters, sol.counters.qp_minor_iters, qp_max_minors, cap_base,
-                   cap_eff, opts.advanced.crash_basis ? 1 : 0, sol.counters.crash_seeded_rows,
-                   sol.counters.crash_seeded_bounds, sol.counters.factorizations, schur_updates,
-                   sol.counters.symbolic_analyses, sol.counters.border_refine_steps, ws_adds,
-                   ws_drops, shift_adds, degenerate_steps, degenerate_run_max, ws_adds_bound,
-                   ws_drops_bound, distinct_ineq, distinct_bound, drop_ties, ratio_ties,
-                   opts.qp.optimality_tol, x_err, f_err,
-                   std::chrono::duration<double>(t1 - t0).count(), peak_rss_mib());
+                   cap_eff, opts.advanced.crash_basis ? 1 : 0,
+                   sol.counters.diagnostics.crash_seeded_rows,
+                   sol.counters.diagnostics.crash_seeded_bounds, sol.counters.factorizations,
+                   schur_updates, sol.counters.symbolic_analyses,
+                   sol.counters.diagnostics.border_refine_steps, ws_adds, ws_drops, shift_adds,
+                   degenerate_steps, degenerate_run_max, ws_adds_bound, ws_drops_bound,
+                   distinct_ineq, distinct_bound, drop_ties, ratio_ties, opts.qp.optimality_tol,
+                   x_err, f_err, std::chrono::duration<double>(t1 - t0).count(), peak_rss_mib());
         return 0;
     } catch (const std::exception &e) {
         fmt::print(stderr, "hven_sqp_f7_cold: error: {}\n", e.what());

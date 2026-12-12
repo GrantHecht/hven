@@ -544,8 +544,8 @@ void ConsoleTraceSink::on_solve_end(const SolveEndTraceEvent &event) {
                 fmt::print(out_,
                            "{:<11} soc {} · elastic {} · qp minors {} · start level {} · scaling "
                            "{}\n",
-                           "counters", c.soc_applied, c.elastic_activations, c.qp_minor_iters,
-                           to_json(event.sqp->start_level_used),
+                           "counters", c.diagnostics.soc_applied, c.elastic_activations,
+                           c.qp_minor_iters, to_json(event.sqp->start_level_used),
                            event.sqp->scaling_active ? "on" : "off");
             }
             if (fmt_.timing) {

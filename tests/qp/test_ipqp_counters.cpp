@@ -69,12 +69,12 @@ TEST(IpqpCounters, DefaultConstructedIsZeroInitialized) {
 
 TEST(IpqpCounters, SqpCountersCarriesAZeroInitializedIpqpFieldBesideSsn) {
     SqpCounters c;
-    EXPECT_EQ(c.ipqp.ipqp_iters, 0);
-    EXPECT_EQ(c.ipqp.ipqp_alpha_p_min, kInf);
+    EXPECT_EQ(c.diagnostics.ipqp.ipqp_iters, 0);
+    EXPECT_EQ(c.diagnostics.ipqp.ipqp_alpha_p_min, kInf);
     // ssn is the sibling field this one was added beside; both start
     // zero-initialized regardless of qp_mode (structural zero, no dispatch
     // has run at all on a freshly constructed SqpCounters).
-    EXPECT_EQ(c.ssn.ssn_iters, 0);
+    EXPECT_EQ(c.diagnostics.ssn.ssn_iters, 0);
 }
 
 // ===========================================================================

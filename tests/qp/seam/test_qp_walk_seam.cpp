@@ -265,25 +265,25 @@ int memcmp_ignoring_padding(const QpCounters &a, const QpCounters &b) {
 void expect_same_counters(const QpCounters &a, const QpCounters &b) {
     // Named first, so a failure says WHICH quantity moved.
     EXPECT_EQ(a.factorizations, b.factorizations);
-    EXPECT_EQ(a.schur_updates, b.schur_updates);
+    EXPECT_EQ(a.diagnostics.schur_updates, b.diagnostics.schur_updates);
     EXPECT_EQ(a.minor_iters, b.minor_iters);
-    EXPECT_EQ(a.eqp_refine_steps, b.eqp_refine_steps);
-    EXPECT_EQ(a.border_refine_steps, b.border_refine_steps);
-    EXPECT_EQ(a.verdict_refine_steps, b.verdict_refine_steps);
-    EXPECT_EQ(a.suspect_escalations, b.suspect_escalations);
-    EXPECT_EQ(a.k0_reused, b.k0_reused);
+    EXPECT_EQ(a.diagnostics.eqp_refine_steps, b.diagnostics.eqp_refine_steps);
+    EXPECT_EQ(a.diagnostics.border_refine_steps, b.diagnostics.border_refine_steps);
+    EXPECT_EQ(a.diagnostics.verdict_refine_steps, b.diagnostics.verdict_refine_steps);
+    EXPECT_EQ(a.diagnostics.suspect_escalations, b.diagnostics.suspect_escalations);
+    EXPECT_EQ(a.diagnostics.k0_reused, b.diagnostics.k0_reused);
     EXPECT_EQ(a.symbolic_analyses, b.symbolic_analyses);
-    EXPECT_EQ(a.ws_adds, b.ws_adds);
-    EXPECT_EQ(a.ws_drops, b.ws_drops);
-    EXPECT_EQ(a.shift_adds, b.shift_adds);
-    EXPECT_EQ(a.degenerate_steps, b.degenerate_steps);
-    EXPECT_EQ(a.degenerate_run_max, b.degenerate_run_max);
-    EXPECT_EQ(a.ws_adds_bound, b.ws_adds_bound);
-    EXPECT_EQ(a.ws_drops_bound, b.ws_drops_bound);
-    EXPECT_EQ(a.distinct_ineq_added, b.distinct_ineq_added);
-    EXPECT_EQ(a.distinct_bound_added, b.distinct_bound_added);
-    EXPECT_EQ(a.drop_ties, b.drop_ties);
-    EXPECT_EQ(a.ratio_ties, b.ratio_ties);
+    EXPECT_EQ(a.diagnostics.ws_adds, b.diagnostics.ws_adds);
+    EXPECT_EQ(a.diagnostics.ws_drops, b.diagnostics.ws_drops);
+    EXPECT_EQ(a.diagnostics.shift_adds, b.diagnostics.shift_adds);
+    EXPECT_EQ(a.diagnostics.degenerate_steps, b.diagnostics.degenerate_steps);
+    EXPECT_EQ(a.diagnostics.degenerate_run_max, b.diagnostics.degenerate_run_max);
+    EXPECT_EQ(a.diagnostics.ws_adds_bound, b.diagnostics.ws_adds_bound);
+    EXPECT_EQ(a.diagnostics.ws_drops_bound, b.diagnostics.ws_drops_bound);
+    EXPECT_EQ(a.diagnostics.distinct_ineq_added, b.diagnostics.distinct_ineq_added);
+    EXPECT_EQ(a.diagnostics.distinct_bound_added, b.diagnostics.distinct_bound_added);
+    EXPECT_EQ(a.diagnostics.drop_ties, b.diagnostics.drop_ties);
+    EXPECT_EQ(a.diagnostics.ratio_ties, b.diagnostics.ratio_ties);
     // Then the WHOLE object, so a field this list forgets cannot slip through.
     // QpCounters is trivially copyable and both objects are copies of
     // value-initialized locals, so their padding is equal too.
@@ -728,14 +728,14 @@ TEST(QpWalkSeam, TheTraceAgreesWithTheCountersItMustNotHaveTouched) {
                 ++drop_ties;
             }
         }
-        EXPECT_EQ(c.degenerate_steps, degenerate);
-        EXPECT_EQ(c.ws_adds, adds);
-        EXPECT_EQ(c.ws_adds_bound, adds_bound);
-        EXPECT_EQ(c.ws_drops, drops);
-        EXPECT_EQ(c.ws_drops_bound, drops_bound);
-        EXPECT_EQ(c.ratio_ties, ratio_ties);
-        EXPECT_EQ(c.drop_ties, drop_ties);
-        EXPECT_EQ(c.suspect_escalations, [] {
+        EXPECT_EQ(c.diagnostics.degenerate_steps, degenerate);
+        EXPECT_EQ(c.diagnostics.ws_adds, adds);
+        EXPECT_EQ(c.diagnostics.ws_adds_bound, adds_bound);
+        EXPECT_EQ(c.diagnostics.ws_drops, drops);
+        EXPECT_EQ(c.diagnostics.ws_drops_bound, drops_bound);
+        EXPECT_EQ(c.diagnostics.ratio_ties, ratio_ties);
+        EXPECT_EQ(c.diagnostics.drop_ties, drop_ties);
+        EXPECT_EQ(c.diagnostics.suspect_escalations, [] {
             Index n = 0;
             for (const Record &r : Obs::records) {
                 if (r.action == Action::kSuspectEscalation) {
@@ -846,7 +846,7 @@ TEST(QpWalkSeam, ADropRecordsItsRouteItsMultiplierAndTheToleranceItWasComparedAg
     QpEngine engine{QpOptions{}, 0, hven::linear::DensePolicy::kNever,
                     hven::detail::QpExperimental{}};
     const QpSolution sol = engine.solve(qp, seed);
-    ASSERT_GE(sol.counters.ws_drops, 1) << "the seeded walk dropped nothing";
+    ASSERT_GE(sol.counters.diagnostics.ws_drops, 1) << "the seeded walk dropped nothing";
 
     bool saw_drop = false;
     for (const Record &r : Obs::records) {
@@ -1086,10 +1086,10 @@ TEST(QpWalkSeam, ThePerPassCounterDeltasAreNonNegativeAndBoundedByTheSolvesTotal
         // Bounded by, not equal to: the seed ingest and the hot-start gate do
         // work OUTSIDE the walk loop, which no pass can claim.
         EXPECT_LE(facts, sol.counters.factorizations);
-        EXPECT_LE(eqp_ref, sol.counters.eqp_refine_steps);
-        EXPECT_LE(bor_ref, sol.counters.border_refine_steps);
-        EXPECT_LE(ver_ref, sol.counters.verdict_refine_steps);
-        EXPECT_LE(schur, sol.counters.schur_updates);
+        EXPECT_LE(eqp_ref, sol.counters.diagnostics.eqp_refine_steps);
+        EXPECT_LE(bor_ref, sol.counters.diagnostics.border_refine_steps);
+        EXPECT_LE(ver_ref, sol.counters.diagnostics.verdict_refine_steps);
+        EXPECT_LE(schur, sol.counters.diagnostics.schur_updates);
         EXPECT_GT(facts, 0) << "no pass recorded a factorization";
     }
 }
@@ -1372,7 +1372,7 @@ TEST(QpWalkSeam, TheNeutralityComparisonWouldCatchAMoveIfThereWereOne) {
     // A field the NAMED list does carry, moved by the smallest possible
     // amount, and a field it carries as a bool.
     QpCounters flipped = sol.counters;
-    flipped.k0_reused = !flipped.k0_reused;
+    flipped.diagnostics.k0_reused = !flipped.diagnostics.k0_reused;
     EXPECT_NE(0, memcmp_ignoring_padding(sol.counters, flipped));
 
     // And the PADDING MASK itself is not vacuous: it found padding, and it did

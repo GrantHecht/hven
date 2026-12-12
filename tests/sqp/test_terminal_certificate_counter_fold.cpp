@@ -28,7 +28,7 @@ namespace {
 TEST(TerminalCertCounterFold, EveryFieldSumsFromQpCounters) {
     QpCounters one;
     Index next = 1;
-#define HVEN_TC_STAMP(f, absent) one.terminal_certificate.f = next++;
+#define HVEN_TC_STAMP(f, absent) one.diagnostics.terminal_certificate.f = next++;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TC_STAMP)
 #undef HVEN_TC_STAMP
     TerminalCertificateCounters total;
@@ -40,7 +40,7 @@ TEST(TerminalCertCounterFold, EveryFieldSumsFromQpCounters) {
     Index expect = 1;
 #define HVEN_TC_CHECK(f, absent)                                                                   \
     EXPECT_EQ(total.f, 2 * expect) << #f;                                                          \
-    EXPECT_EQ(qp_scale.terminal_certificate.f, 2 * expect) << #f;                                  \
+    EXPECT_EQ(qp_scale.diagnostics.terminal_certificate.f, 2 * expect) << #f;                      \
     ++expect;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TC_CHECK)
 #undef HVEN_TC_CHECK
@@ -92,12 +92,13 @@ TEST(TerminalCertCounterFold, RefineOnFaceReadingsReachTheSqpTotal) {
             detail::accumulate_terminal_certificate_counters(led, rec.counters);
         }
 #define HVEN_TC_CMP(f, absent)                                                                     \
-    EXPECT_GE(r.counters.terminal_certificate.f, led.f) << "HS" << number << " " #f;
+    EXPECT_GE(r.counters.diagnostics.terminal_certificate.f, led.f) << "HS" << number << " " #f;
         HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TC_CMP)
 #undef HVEN_TC_CMP
-        EXPECT_GE(r.counters.terminal_certificate.reads - led.reads, r.counters.ssn.ssn_refinements)
+        EXPECT_GE(r.counters.diagnostics.terminal_certificate.reads - led.reads,
+                  r.counters.diagnostics.ssn.ssn_refinements)
             << "HS" << number;
-        rof_reads += r.counters.terminal_certificate.reads - led.reads;
+        rof_reads += r.counters.diagnostics.terminal_certificate.reads - led.reads;
     }
     EXPECT_GT(rof_reads, 0) << "no refine_on_face reading reached SqpCounters on the battery";
 }

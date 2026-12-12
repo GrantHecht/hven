@@ -173,9 +173,9 @@ TEST(SqpLadderSeam, L1ARefusedRequestAtAFeasiblePointIsNeverInfeasible) {
 
     // The premise: one restoration, serviced, resumed inside feas_tol; then failures.
     ASSERT_EQ(sol.counters.restoration_entries, 1);
-    ASSERT_EQ(sol.counters.restoration_sub_status, RestorationSubStatus::kOptimal);
-    ASSERT_LE(sol.counters.restoration_h_out, o.common.feasibility_tol);
-    ASSERT_LE(sol.counters.restoration_feas_out, o.common.feasibility_tol)
+    ASSERT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kOptimal);
+    ASSERT_LE(sol.counters.diagnostics.restoration_h_out, o.common.feasibility_tol);
+    ASSERT_LE(sol.counters.diagnostics.restoration_feas_out, o.common.feasibility_tol)
         << "the resume decision's reading";
     ASSERT_GE(Seam::forced, 1);
     // The refused second request: an honest failure, no claim about the model.
@@ -380,7 +380,7 @@ TEST(SqpLadderSeam, Sdl4ABoundRefusalIsNotOfferedAsAFailureStep) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     EXPECT_EQ(Seam::forced, 1);
-    EXPECT_EQ(sol.counters.qp_failure_steps_judged, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 0);
     EXPECT_EQ(sol.counters.elastic_activations, 0);
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
     expect_line_optimum(sol);
@@ -420,7 +420,7 @@ TEST(SqpLadderSeam, Sdl6ARowRefusalIsNotOfferedAsAFailureStep) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     EXPECT_EQ(Seam::forced, 1);
-    EXPECT_EQ(sol.counters.qp_failure_steps_judged, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 0);
     // RF-1 design 3.3: routed to the elastic tier, not the shrink ladder.
     EXPECT_EQ(sol.counters.elastic_activations, 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 0);
@@ -534,8 +534,8 @@ TEST(SqpLadderSeam, R2ACarriedPriceIsNotACertificate) {
               QpStatus::kNumericalError);
     EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
               StepVerdict::kAcceptObjectiveStep);
-    EXPECT_EQ(sol.counters.qp_failure_steps_judged, 1);
-    EXPECT_EQ(sol.counters.qp_failure_steps_accepted, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_accepted, 1);
     EXPECT_DOUBLE_EQ(sol.history[2].f.value(), 0.3) << "the failed walk's point was taken";
     // The carried price is not a certificate: major 2 is not the last.
     EXPECT_GT(sol.history.size(), 3u) << "converged at (0.3, 0) on a carried multiplier";
@@ -575,18 +575,20 @@ TEST(SqpLadderSeam, R2AJudgedRejectedStepIsNotChargedToTheBudget) {
         EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << sol.message;
         EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
         EXPECT_EQ(sol.x(0), 0.0) << "the failures' iterate";
-        EXPECT_EQ(sol.counters.qp_retry_rung_shrink, 1);
-        EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
-        EXPECT_EQ(sol.counters.qp_retry_replays, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_shrink, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_algebra, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_replays, 1);
         EXPECT_EQ(sol.counters.restoration_entries, 0);
         EXPECT_EQ(sol.counters.qp_failures_routed, 3);
         if (on) {
-            EXPECT_EQ(sol.counters.qp_failure_steps_judged, 3);
-            EXPECT_EQ(sol.counters.qp_failure_steps_accepted, 0);
-            EXPECT_EQ(sol.counters.qp_failures_in_a_row_peak, 0) << "rejections are never charged";
+            EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 3);
+            EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_accepted, 0);
+            EXPECT_EQ(sol.counters.diagnostics.qp_failures_in_a_row_peak, 0)
+                << "rejections are never charged";
         } else {
-            EXPECT_EQ(sol.counters.qp_failure_steps_judged, 0);
-            EXPECT_EQ(sol.counters.qp_failures_in_a_row_peak, 2) << "the replay is not charged";
+            EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 0);
+            EXPECT_EQ(sol.counters.diagnostics.qp_failures_in_a_row_peak, 2)
+                << "the replay is not charged";
         }
     }
 }
@@ -678,13 +680,13 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
         static_cast<int>(sol.status), static_cast<int>(sol.stop_reason),
         static_cast<long>(sol.counters.major_iters),
         static_cast<long>(sol.counters.qp_failures_routed),
-        static_cast<long>(sol.counters.qp_retry_rung_shrink),
-        static_cast<long>(sol.counters.qp_retry_rung_cold),
-        static_cast<long>(sol.counters.qp_retry_rung_algebra),
-        static_cast<long>(sol.counters.qp_retry_rung_regularization),
+        static_cast<long>(sol.counters.diagnostics.qp_retry_rung_shrink),
+        static_cast<long>(sol.counters.diagnostics.qp_retry_rung_cold),
+        static_cast<long>(sol.counters.diagnostics.qp_retry_rung_algebra),
+        static_cast<long>(sol.counters.diagnostics.qp_retry_rung_regularization),
         static_cast<long>(sol.counters.elastic_activations),
         static_cast<long>(sol.counters.restoration_entries),
-        static_cast<long>(sol.counters.trust_region_floor_exits), sol.x(0), sol.x(1));
+        static_cast<long>(sol.counters.diagnostics.trust_region_floor_exits), sol.x(0), sol.x(1));
     // RF-1 A+B2 (declared, CONFIG-SPLIT): the after-rungs elastic route now answers every routed
     // failure, and whether a ladder comes back unusable before x0 reaches 0 is decided by the last
     // bits. Release (the reference build): 58 majors, 29 routed (R1 once, R3 28 times), one
@@ -704,17 +706,18 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
     // THE PREMISE: one restoration, its sub-solve converged at a point whose rows are
     // each inside feas_tol (inf) while their l1 sum is not.
     ASSERT_EQ(sol.counters.restoration_entries, 1);
-    ASSERT_EQ(sol.counters.restoration_sub_status, RestorationSubStatus::kOptimal);
-    ASSERT_GT(sol.counters.restoration_h_out, o.common.feasibility_tol);
-    ASSERT_LE(sol.counters.restoration_feas_out, o.common.feasibility_tol);
+    ASSERT_EQ(sol.counters.diagnostics.restoration_sub_status, RestorationSubStatus::kOptimal);
+    ASSERT_GT(sol.counters.diagnostics.restoration_h_out, o.common.feasibility_tol);
+    ASSERT_LE(sol.counters.diagnostics.restoration_feas_out, o.common.feasibility_tol);
     const Vec ce = model.eval_ce(sol.x);
     ASSERT_LE(ce.lpNorm<Eigen::Infinity>(), o.common.feasibility_tol);
     ASSERT_GT(ce.lpNorm<1>(), o.common.feasibility_tol);
     std::printf("[ snr ] cert-one: status=%d majors=%ld resto_iters=%ld h_out=%.6g "
                 "feas_out=%.6g\n",
                 static_cast<int>(sol.status), static_cast<long>(sol.counters.major_iters),
-                static_cast<long>(sol.counters.restoration_iters), sol.counters.restoration_h_out,
-                sol.counters.restoration_feas_out);
+                static_cast<long>(sol.counters.restoration_iters),
+                sol.counters.diagnostics.restoration_h_out,
+                sol.counters.diagnostics.restoration_feas_out);
 
     // THE ENTRY RESUMED (SNR), located by the event stream rather than by a route's verdict:
     // every request site pushes its own row AFTER the sub-solve, so the first depth-0 event
@@ -732,7 +735,7 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
     ASSERT_GE(rows_after, 2) << "the entry did not resume";
     ASSERT_EQ(static_cast<long>(sol.history.size()), rows_before + rows_after);
     const IterationRecord &resumed = sol.history[static_cast<std::size_t>(rows_before + 1)];
-    EXPECT_DOUBLE_EQ(resumed.sqp->violation_l1, sol.counters.restoration_h_out);
+    EXPECT_DOUBLE_EQ(resumed.sqp->violation_l1, sol.counters.diagnostics.restoration_h_out);
 
     // THE CLAIM IS WITHHELD: no certificate and no kInfeasible at a point this
     // solve's own convergence test calls feasible.
@@ -745,7 +748,7 @@ TEST(SqpLadderSeam, CertOneAPointTheConvergenceTestCallsFeasibleIsNoCertificate)
     EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
     EXPECT_EQ(sol.stop_reason, StopReason::kNone);
     EXPECT_GE(sol.counters.elastic_activations, 1);
-    EXPECT_EQ(sol.counters.restoration_reduction_resumes, 0)
+    EXPECT_EQ(sol.counters.diagnostics.restoration_reduction_resumes, 0)
         << "a feasible resume, not a reduction";
 }
 
@@ -786,27 +789,29 @@ TEST(SqpLadderSeam, TheReductionResumeTakesTheNoClaimPointAndCountsIt) {
         // THE PREMISE, both arms: one measured entry at h_in = 10, its sub-solve ended at a
         // point inside half of it but outside feas_tol (the resume test's inf-norm).
         ASSERT_EQ(r->counters.restoration_entries, 1);
-        ASSERT_EQ(r->counters.restoration_sub_status, RestorationSubStatus::kNumericalError);
-        ASSERT_NEAR(r->counters.restoration_h_in, 10.0, 1e-4);
-        ASSERT_GT(r->counters.restoration_h_out, feas_tol);
-        ASSERT_LE(r->counters.restoration_h_out, 0.5 * r->counters.restoration_h_in);
-        ASSERT_GT(r->counters.restoration_feas_out, feas_tol);
+        ASSERT_EQ(r->counters.diagnostics.restoration_sub_status,
+                  RestorationSubStatus::kNumericalError);
+        ASSERT_NEAR(r->counters.diagnostics.restoration_h_in, 10.0, 1e-4);
+        ASSERT_GT(r->counters.diagnostics.restoration_h_out, feas_tol);
+        ASSERT_LE(r->counters.diagnostics.restoration_h_out,
+                  0.5 * r->counters.diagnostics.restoration_h_in);
+        ASSERT_GT(r->counters.diagnostics.restoration_feas_out, feas_tol);
         EXPECT_FALSE(r->infeasibility_certified);
     }
     for (const SqpResult *r : {&off, &on}) {
         std::printf("[ p1e ] reduction resume k=%s: h_in=%.6g h_out=%.6g status=%d majors=%ld "
                     "resumes=%ld\n",
-                    r == &off ? "0" : "0.5", r->counters.restoration_h_in,
-                    r->counters.restoration_h_out, static_cast<int>(r->status),
+                    r == &off ? "0" : "0.5", r->counters.diagnostics.restoration_h_in,
+                    r->counters.diagnostics.restoration_h_out, static_cast<int>(r->status),
                     static_cast<long>(r->counters.major_iters),
-                    static_cast<long>(r->counters.restoration_reduction_resumes));
+                    static_cast<long>(r->counters.diagnostics.restoration_reduction_resumes));
     }
-    EXPECT_EQ(off.counters.restoration_reduction_resumes, 0);
+    EXPECT_EQ(off.counters.diagnostics.restoration_reduction_resumes, 0);
     EXPECT_EQ(off.status, SolveStatus::kNumericalError) << "the sub-solve's no-claim exit";
     // The sub-solve's own exit decides the parent's, and its words travel (M8 B5).
     EXPECT_EQ(off.message, "numerical error: the feasibility restoration sub-solve failed: a "
                            "restoration request inside it could not be serviced");
-    EXPECT_EQ(on.counters.restoration_reduction_resumes, 1);
+    EXPECT_EQ(on.counters.diagnostics.restoration_reduction_resumes, 1);
     EXPECT_GT(on.counters.major_iters, off.counters.major_iters) << "the solve went on";
     EXPECT_NE(on.status, SolveStatus::kInfeasible);
 }
@@ -837,7 +842,8 @@ TEST(SqpLadderSeam, Rf1ARestorationFailureIsLabelledAtTheTopLevelOnly) {
     const SqpResult wide =
         SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
     const SqpResult off = reduction_resume_solve(0.0);
-    EXPECT_EQ(wide.counters.restoration_sub_status, RestorationSubStatus::kNumericalError)
+    EXPECT_EQ(wide.counters.diagnostics.restoration_sub_status,
+              RestorationSubStatus::kNumericalError)
         << "the sub-solve keeps its own status";
     EXPECT_EQ(wide.status, SolveStatus::kAcceptable);
     EXPECT_EQ(wide.stop_reason, StopReason::kNone);
@@ -904,18 +910,18 @@ TEST(SqpLadderSeam, QcOneASlackInsideFeasTolIsNotABoundAtAViolatedRow) {
         // than feas_tol while its sigma-scaled slack sits inside feas_tol of zero.
         ASSERT_EQ(Seam::forced, kFails);
         ASSERT_EQ(sol.counters.restoration_entries, 1);
-        ASSERT_NEAR(sol.counters.restoration_h_in, kSigma * kOff, 1e-12);
-        ASSERT_GT(sol.counters.restoration_h_in, o.common.feasibility_tol);
-        ASSERT_LT(sol.counters.restoration_h_in / kSigma, o.common.feasibility_tol);
+        ASSERT_NEAR(sol.counters.diagnostics.restoration_h_in, kSigma * kOff, 1e-12);
+        ASSERT_GT(sol.counters.diagnostics.restoration_h_in, o.common.feasibility_tol);
+        ASSERT_LT(sol.counters.diagnostics.restoration_h_in / kSigma, o.common.feasibility_tol);
 
         // THE CLAIM IS NEVER MADE, and the phase did real work: a slack whose row is violated
         // beyond feas_tol is not at its bound, so the sub-solve cannot stop at its major 0.
         EXPECT_FALSE(sol.infeasibility_certified);
         EXPECT_NE(sol.status, SolveStatus::kInfeasible);
         EXPECT_GE(sol.counters.restoration_iters, 1);
-        EXPECT_LE(sol.counters.restoration_h_out, o.common.feasibility_tol)
+        EXPECT_LE(sol.counters.diagnostics.restoration_h_out, o.common.feasibility_tol)
             << "the phase restores and resumes";
-        EXPECT_LE(sol.counters.restoration_feas_out, o.common.feasibility_tol)
+        EXPECT_LE(sol.counters.diagnostics.restoration_feas_out, o.common.feasibility_tol)
             << "the resume decision's reading";
         // AND THE SOLVE GOES ON TO THE OPTIMUM of the feasible problem.
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
@@ -1053,7 +1059,8 @@ TEST(SqpLadderSeam, AFailedPhaseSubproblemRestartsThePhaseOnTheRegularizedModel)
             const SqpResult sol =
                 SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
             ASSERT_EQ(sol.status, SolveStatus::kInfeasible);
-            ASSERT_EQ(sol.counters.restoration_curvature_switches, 0) << "fixture premise";
+            ASSERT_EQ(sol.counters.diagnostics.restoration_curvature_switches, 0)
+                << "fixture premise";
             hess_unforced = model.n_hess;
         }
         const SeamReset guard;
@@ -1066,7 +1073,7 @@ TEST(SqpLadderSeam, AFailedPhaseSubproblemRestartsThePhaseOnTheRegularizedModel)
             SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(Seam::forced_restoration, 1);
         ASSERT_EQ(Seam::forced, 0) << "the top-level knobs are off";
-        EXPECT_EQ(sol.counters.restoration_curvature_switches, arm.switches);
+        EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, arm.switches);
         // The same certified answer either way.
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
         EXPECT_TRUE(sol.infeasibility_certified);
@@ -1080,7 +1087,7 @@ TEST(SqpLadderSeam, AFailedPhaseSubproblemRestartsThePhaseOnTheRegularizedModel)
         }
         // EVERY ROW EVALUATION OF THE CALLER'S MODEL IS A COUNTED QUERY, the restart's
         // own start evaluation and the regularized wrapper's reads of h included.
-        EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.evals_values);
+        EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
     }
 }
 
@@ -1109,11 +1116,12 @@ TEST(SqpLadderSeam, AStopOnTheSwitchRowEndsTheSolveWithoutTheRegularizedRestart)
         IterationPayload::kAll, CallbackScope::kIncludeRestoration);
     const SqpResult sol = solver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(Seam::forced_restoration, 1);
-    EXPECT_EQ(sol.counters.restoration_curvature_switches, 1) << "the stop came on the switch row";
+    EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, 1)
+        << "the stop came on the switch row";
     EXPECT_EQ(depth1_rows, 1) << "no regularized phase ran after the stop";
     EXPECT_EQ(sol.status, SolveStatus::kInterrupted);
     EXPECT_FALSE(sol.infeasibility_certified);
-    EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.evals_values);
+    EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
 }
 
 // UNDER kLbfgsDamped THE SHIPPED kModelThenRegularized IS kModel: the phase's QN model is
@@ -1130,8 +1138,8 @@ TEST(SqpLadderSeam, UnderTheQuasiNewtonModeAFailedPhaseSubproblemDoesNotSwitch) 
     const SqpResult sol =
         SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(Seam::forced_restoration, 1);
-    EXPECT_EQ(sol.counters.restoration_curvature_switches, 0);
-    EXPECT_EQ(sol.counters.eval_hess_calls, 0);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, 0);
+    EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
 }
 
@@ -1160,13 +1168,13 @@ TEST(SqpLadderSeam, AnExhaustedElasticTierInsideThePhaseTakesTheRegularizedResta
         ASSERT_EQ(Seam::exhaust_restoration_elastic, 0) << "the forced exit reached the knob";
         EXPECT_GE(sol.counters.elastic_activations, 1) << "the elastic tier ran first";
         EXPECT_EQ(sol.counters.restoration_entries, 1);
-        EXPECT_EQ(sol.counters.restoration_curvature_switches, switches ? 1 : 0);
+        EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, switches ? 1 : 0);
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
         EXPECT_TRUE(sol.infeasibility_certified);
         const double t = 1.0 / std::sqrt(2.0);
         EXPECT_NEAR(sol.x(0), t, 1e-5);
         EXPECT_NEAR(sol.x(1), t, 1e-5);
-        EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.evals_values);
+        EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
     }
 }
 
@@ -1383,10 +1391,11 @@ TEST(SqpLadderSeam, WalkCapARungOffItsRowsDoesNotStopTheEscalation) {
         ASSERT_EQ(Seam::off_rows_forced, forced);
         ASSERT_EQ(report.qp_status, QpStatus::kOptimal);
         if (forced == 0) {
-            escalations_control = counters.elastic_escalations;
+            escalations_control = counters.diagnostics.elastic_escalations;
             EXPECT_EQ(escalations_control, 0) << "fixture premise: the genuine rung is shut";
         } else {
-            EXPECT_GE(counters.elastic_escalations, 1) << "the off-rows rung is not shut";
+            EXPECT_GE(counters.diagnostics.elastic_escalations, 1)
+                << "the off-rows rung is not shut";
         }
     }
 }
@@ -1403,11 +1412,11 @@ TEST(SqpLadderSeam, EveryRowBlockIsReadOncePerCountedQueryWithBothRowKinds) {
             SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(Seam::forced_restoration, forced);
         ASSERT_GE(sol.counters.restoration_entries, 1) << "fixture premise: the phase runs";
-        EXPECT_EQ(sol.counters.restoration_curvature_switches, forced);
+        EXPECT_EQ(sol.counters.diagnostics.restoration_curvature_switches, forced);
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
         EXPECT_TRUE(sol.infeasibility_certified);
-        EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.evals_values);
-        EXPECT_EQ(model.n_ci, sol.counters.evals_full + sol.counters.evals_values);
+        EXPECT_EQ(model.n_ce, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
+        EXPECT_EQ(model.n_ci, sol.counters.evals_full + sol.counters.diagnostics.evals_values);
     }
 }
 
@@ -1506,8 +1515,9 @@ TEST(SqpLadderSeam, ZeroStepANoiseStepTheWalkReadsAsNoMotionIsAZeroStepToTheDriv
 namespace {
 
 Index rungs_taken(const SqpResult &r) {
-    return r.counters.qp_retry_rung_shrink + r.counters.qp_retry_rung_cold +
-           r.counters.qp_retry_rung_algebra + r.counters.qp_retry_rung_regularization;
+    return r.counters.diagnostics.qp_retry_rung_shrink + r.counters.diagnostics.qp_retry_rung_cold +
+           r.counters.diagnostics.qp_retry_rung_algebra +
+           r.counters.diagnostics.qp_retry_rung_regularization;
 }
 
 // resto-mono G2 (declared pin move for the four fixtures below that end on spent rungs at the
@@ -1543,10 +1553,10 @@ TEST(Rf1RetryLadderSeam, EachRoutedFailureTakesADifferentRung) {
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
     EXPECT_EQ(Seam::forced, 3);
     EXPECT_EQ(sol.counters.qp_failures_routed, 3);
-    EXPECT_EQ(sol.counters.qp_retry_replays, 1);
-    EXPECT_EQ(sol.counters.qp_retry_rung_shrink, 1);
-    EXPECT_EQ(sol.counters.qp_retry_rung_cold, 0);
-    EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_replays, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_shrink, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_cold, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_algebra, 1);
     EXPECT_EQ(rungs_taken(sol), 2);
     expect_failure_at_line_start(sol);
 }
@@ -1561,7 +1571,7 @@ TEST(Rf1RetryLadderSeam, ADependentBlockerFailureReachesTheRegularizationRung) {
     o.advanced.max_consecutive_qp_failures = 4;
     const SqpResult sol = solve_line(vec2(0.0, 2.0), o);
     EXPECT_EQ(Seam::forced, 4);
-    EXPECT_EQ(sol.counters.qp_retry_rung_regularization, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_regularization, 1);
     EXPECT_EQ(rungs_taken(sol), 3); // R1, R3, R4
     expect_failure_at_line_start(sol);
 }
@@ -1575,9 +1585,9 @@ TEST(Rf1RetryLadderSeam, AnIdenticalFailureIsCountedAsAReplayAndNotCharged) {
     Seam::forced_point = {0.5, 1.5};
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
     EXPECT_EQ(Seam::forced, 3);
-    EXPECT_EQ(sol.counters.qp_retry_replays, 2);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_replays, 2);
     EXPECT_EQ(sol.counters.qp_failures_routed, 3);
-    EXPECT_EQ(sol.counters.qp_failures_in_a_row_peak, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failures_in_a_row_peak, 1);
     expect_failure_at_line_start(sol);
 }
 
@@ -1603,7 +1613,7 @@ TEST(Rf1RetryLadderSeam, AnOffBoxStagnationIterateIsProjectedAndRouted) {
     Seam::forced_point = {0.0, 15.0}; // outside the box [-10, 10]
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
     EXPECT_EQ(Seam::forced, 1);
-    EXPECT_EQ(sol.counters.qp_failure_box_projections, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_box_projections, 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
     expect_line_optimum(sol);
 }
@@ -1616,7 +1626,7 @@ TEST(Rf1RetryLadderSeam, AnOffBoxFailureOfAnotherKindIsNotProjected) {
     Seam::forced_point = {0.0, 15.0};
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
     EXPECT_EQ(Seam::forced, 1);
-    EXPECT_EQ(sol.counters.qp_failure_box_projections, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qp_failure_box_projections, 0);
     EXPECT_EQ(sol.counters.qp_failures_routed, 0);
     EXPECT_NE(sol.status, SolveStatus::kOptimal);
 }
@@ -1629,7 +1639,7 @@ TEST(Rf1RetryLadderSeam, ANoMotionFailureAtAFeasiblePointEndsAtTheFloor) {
     Seam::as_e2_termination = false;
     Seam::forced_point = {0.0, 2.0}; // the iterate itself: a zero step, pred 0
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
-    EXPECT_EQ(sol.counters.trust_region_floor_exits, 1);
+    EXPECT_EQ(sol.counters.diagnostics.trust_region_floor_exits, 1);
     EXPECT_EQ(sol.counters.restoration_entries, 0);
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
     EXPECT_EQ(sol.stop_reason, StopReason::kTrustRegionFloor);
@@ -1644,7 +1654,7 @@ TEST(Rf1RetryLadderSeam, AFailureThatPromisesADecreaseAtAFeasiblePointEndsWithTh
     Seam::as_e2_termination = false;
     Seam::forced_point = {0.5, 1.5};
     const SqpResult sol = solve_line(vec2(0.0, 2.0));
-    EXPECT_EQ(sol.counters.trust_region_floor_exits, 0);
+    EXPECT_EQ(sol.counters.diagnostics.trust_region_floor_exits, 0);
     expect_failure_at_line_start(sol);
 }
 
@@ -1684,7 +1694,7 @@ TEST(Rf1RetryLadderSeam, ARepeatedSubproblemFailureStillPropagates) {
                     sol.history.size(), static_cast<long>(sol.counters.qp_failures_routed),
                     static_cast<long>(rungs_taken(sol)),
                     static_cast<long>(sol.counters.restoration_entries),
-                    static_cast<long>(sol.counters.trust_region_floor_exits),
+                    static_cast<long>(sol.counters.diagnostics.trust_region_floor_exits),
                     static_cast<long>(sol.counters.elastic_activations), sol.message.c_str());
         EXPECT_EQ(sol.status, SolveStatus::kNumericalError);
         EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
@@ -1699,7 +1709,7 @@ TEST(Rf1RetryLadderSeam, ARepeatedSubproblemFailureStillPropagates) {
         EXPECT_EQ(rungs_taken(sol), 1);
         EXPECT_EQ(sol.counters.steps_accepted, 0);
         EXPECT_EQ(sol.counters.restoration_entries, 0);
-        EXPECT_EQ(sol.counters.trust_region_floor_exits, 0);
+        EXPECT_EQ(sol.counters.diagnostics.trust_region_floor_exits, 0);
         EXPECT_EQ(sol.counters.elastic_activations, 0);
         EXPECT_EQ(sol.x(0), 0.0) << "the exit is at the start point";
         EXPECT_EQ(sol.x(1), 2.0);
@@ -1818,8 +1828,8 @@ TEST(Rf1RestorationSeam, ARowRefusalOnTheSwitchRunTakesTheSwitch) {
     };
     const SqpResult plain = solve(false);
     const SqpResult refused = solve(true);
-    ASSERT_EQ(plain.counters.restoration_curvature_switches, 1);
-    EXPECT_EQ(refused.counters.restoration_curvature_switches, 1);
+    ASSERT_EQ(plain.counters.diagnostics.restoration_curvature_switches, 1);
+    EXPECT_EQ(refused.counters.diagnostics.restoration_curvature_switches, 1);
     EXPECT_EQ(refused.counters.elastic_activations, plain.counters.elastic_activations);
     EXPECT_EQ(refused.counters.restoration_iters, plain.counters.restoration_iters);
     EXPECT_EQ(refused.status, SolveStatus::kInfeasible);
@@ -1849,11 +1859,12 @@ TEST(Rf1RestorationSeam, TheStallExitTakesTheReductionResume) {
     const SqpResult off = solve(0.0);
     EXPECT_EQ(off.status, SolveStatus::kStalled);
     EXPECT_EQ(off.stop_reason, StopReason::kRestorationStalled);
-    EXPECT_EQ(off.counters.restoration_reduction_resumes, 0);
+    EXPECT_EQ(off.counters.diagnostics.restoration_reduction_resumes, 0);
     const SqpResult on = solve(0.1);
     EXPECT_EQ(on.counters.restoration_entries, 1);
-    EXPECT_EQ(on.counters.restoration_reduction_resumes, 1);
-    EXPECT_LE(on.counters.restoration_h_out, 0.1 * on.counters.restoration_h_in);
+    EXPECT_EQ(on.counters.diagnostics.restoration_reduction_resumes, 1);
+    EXPECT_LE(on.counters.diagnostics.restoration_h_out,
+              0.1 * on.counters.diagnostics.restoration_h_in);
     EXPECT_GT(on.counters.major_iters, off.counters.major_iters) << "the solve went on";
     EXPECT_FALSE(on.infeasibility_certified);
 }
@@ -1980,8 +1991,10 @@ TEST(Rf1RestorationSeam, I1AFailedRestorationReportsNoWorseAPointThanItsEntry) {
     // inf-norm above the entry's 10.
     ASSERT_EQ(sol.counters.restoration_entries, 1);
     ASSERT_GE(sol.counters.restoration_iters, 1);
-    ASSERT_LT(sol.counters.restoration_h_out, sol.counters.restoration_h_in);
-    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    ASSERT_LT(sol.counters.diagnostics.restoration_h_out,
+              sol.counters.diagnostics.restoration_h_in);
+    ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)
+        << "the phase's point is worse";
     EXPECT_NE(sol.status, SolveStatus::kInfeasible);
     EXPECT_FALSE(sol.infeasibility_certified);
     // The exit reports the entry point, not the worse one.
@@ -1995,11 +2008,12 @@ TEST(Rf1RestorationSeam, ThePhaseHandsBackItsBestPointNotItsLast) {
     ASSERT_EQ(free_run.counters.restoration_entries, 1);
     ASSERT_EQ(free_run.counters.restoration_iters, 3);
     EXPECT_EQ(free_run.status, SolveStatus::kIterationLimit);
-    EXPECT_DOUBLE_EQ(free_run.counters.restoration_h_in, 20.0);
-    EXPECT_DOUBLE_EQ(free_run.counters.restoration_h_out, 13.0) << "the last point is the best";
+    EXPECT_DOUBLE_EQ(free_run.counters.diagnostics.restoration_h_in, 20.0);
+    EXPECT_DOUBLE_EQ(free_run.counters.diagnostics.restoration_h_out, 13.0)
+        << "the last point is the best";
     const SqpResult limited = linear_row_hand_back(1);
     ASSERT_EQ(limited.counters.restoration_iters, 3) << "the limit moves no iterate";
-    EXPECT_DOUBLE_EQ(limited.counters.restoration_h_out, 19.0)
+    EXPECT_DOUBLE_EQ(limited.counters.diagnostics.restoration_h_out, 19.0)
         << "the order's point (the first improvement), not the phase's last";
     EXPECT_DOUBLE_EQ(limited.x(0), 19.0);
 }
@@ -2047,14 +2061,15 @@ TEST(Rf1RestorationSeam, TheSwitchRunHandsBackItsSwitchPointNotItsBestPoint) {
     };
     const SqpResult free_run = solve(0, rows_free);
     ASSERT_EQ(free_run.counters.restoration_entries, 1);
-    ASSERT_EQ(free_run.counters.restoration_curvature_switches, 1) << "fixture premise";
+    ASSERT_EQ(free_run.counters.diagnostics.restoration_curvature_switches, 1) << "fixture premise";
     const SqpResult limited = solve(1, rows_limited);
     EXPECT_EQ(rows_limited, rows_free) << "the restart starts where the switch run ended";
-    ASSERT_EQ(limited.counters.restoration_curvature_switches, 1);
+    ASSERT_EQ(limited.counters.diagnostics.restoration_curvature_switches, 1);
     EXPECT_EQ(limited.counters.restoration_iters, free_run.counters.restoration_iters);
     EXPECT_EQ(limited.counters.factorizations, free_run.counters.factorizations);
     EXPECT_EQ(limited.counters.major_iters, free_run.counters.major_iters);
-    EXPECT_EQ(limited.counters.restoration_h_out, free_run.counters.restoration_h_out);
+    EXPECT_EQ(limited.counters.diagnostics.restoration_h_out,
+              free_run.counters.diagnostics.restoration_h_out);
     EXPECT_EQ(limited.status, free_run.status);
     EXPECT_EQ(limited.x(0), free_run.x(0));
     EXPECT_EQ(limited.x(1), free_run.x(1));
@@ -2143,7 +2158,8 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
         },
         IterationPayload::kAll, CallbackScope::kIncludeRestoration);
     const SqpResult sol = solver.solve(hven::detail::problem_ref(model), (model).start_point());
-    ASSERT_EQ(sol.counters.restoration_curvature_switches, 1) << "fixture premise: a restart ran";
+    ASSERT_EQ(sol.counters.diagnostics.restoration_curvature_switches, 1)
+        << "fixture premise: a restart ran";
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
     EXPECT_EQ(sol.stop_reason, StopReason::kRestorationStalled);
     const auto failed = std::find_if(statuses.begin(), statuses.end(),
@@ -2291,7 +2307,8 @@ TEST(Rf1RestorationSeam, B1AnUncertifiedRefutedExitIsNeverWorseThanItsEntry) {
     ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
     ASSERT_FALSE(sol.infeasibility_certified);
     ASSERT_EQ(sol.stop_reason, StopReason::kRestorationSecondOrderRefuted);
-    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)
+        << "the phase's point is worse";
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
 }
 
@@ -2311,7 +2328,8 @@ TEST(Rf1RestorationSeam, B1ACertificateGateRefusalIsNeverWorseThanItsEntry) {
     ASSERT_EQ(sol.counters.restoration_entries, 1);
     ASSERT_EQ(sol.status, SolveStatus::kInfeasible) << sol.message;
     ASSERT_FALSE(sol.infeasibility_certified) << "the gate refused";
-    ASSERT_GT(sol.counters.restoration_feas_out, 10.0 + 1e-9) << "the phase's point is worse";
+    ASSERT_GT(sol.counters.diagnostics.restoration_feas_out, 10.0 + 1e-9)
+        << "the phase's point is worse";
     EXPECT_LE(inf_rows(model, sol.x), 10.0 + 1e-12) << "reported point is worse than the entry";
 }
 
@@ -2427,9 +2445,11 @@ TEST(SqpLadderSeam, S4AnExhaustedElasticG2ExitIsCountedAndTraced) {
         }
         // Every failed subproblem is one counted exit and one traced message -- the routed ones
         // and the last, which ended the solve through the exhausted-elastic G2 exit.
-        const Index counted = sol.counters.qp_maxiter_exits + sol.counters.qp_numerical_exits;
+        const Index counted =
+            sol.counters.diagnostics.qp_maxiter_exits + sol.counters.diagnostics.qp_numerical_exits;
         EXPECT_EQ(counted, Seam::forced);
-        EXPECT_EQ(iteration_limit ? sol.counters.qp_numerical_exits : sol.counters.qp_maxiter_exits,
+        EXPECT_EQ(iteration_limit ? sol.counters.diagnostics.qp_numerical_exits
+                                  : sol.counters.diagnostics.qp_maxiter_exits,
                   0);
         const std::vector<std::string> failures = log.strings_of(MessageKind::kSubproblemFailure);
         ASSERT_EQ(static_cast<Index>(failures.size()), counted) << "the trace-schema identity";
@@ -2469,14 +2489,16 @@ TEST(SqpLadderSeam, D3AnExhaustedLadderAtAFeasiblePointTakesARungBeforeTheG2Exit
     ASSERT_EQ(Seam::forced, 1);
     ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
     EXPECT_EQ(sol.counters.restoration_entries, 0);
-    EXPECT_EQ(sol.counters.qp_retry_rung_shrink + sol.counters.qp_retry_rung_cold +
-                  sol.counters.qp_retry_rung_algebra + sol.counters.qp_retry_rung_regularization,
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_shrink +
+                  sol.counters.diagnostics.qp_retry_rung_cold +
+                  sol.counters.diagnostics.qp_retry_rung_algebra +
+                  sol.counters.diagnostics.qp_retry_rung_regularization,
               1);
     // The rung-first exit is a failed subproblem like any other (review): one status-specific exit
     // (the E2 termination is a kNumericalError) and one traced `subproblem_failure`.
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
-    EXPECT_EQ(sol.counters.qp_numerical_exits, 1);
-    EXPECT_EQ(sol.counters.qp_maxiter_exits, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_maxiter_exits, 0);
     const std::vector<std::string> failures = log.strings_of(MessageKind::kSubproblemFailure);
     ASSERT_EQ(failures.size(), 1U);
     EXPECT_EQ(failures.front(), "numerical_error");
@@ -2516,9 +2538,10 @@ TEST(SqpLadderSeam, D3AnExhaustedLadderTakesARungOnlyWhereRestorationWouldBeRefu
             SqpSolver(o).solve(hven::detail::problem_ref(model), model.start_point());
         ASSERT_EQ(Seam::forced, 1);
         ASSERT_EQ(Seam::exhaust_main_elastic, 0) << "the elastic ladder was entered and exhausted";
-        const Index rungs = sol.counters.qp_retry_rung_shrink + sol.counters.qp_retry_rung_cold +
-                            sol.counters.qp_retry_rung_algebra +
-                            sol.counters.qp_retry_rung_regularization;
+        const Index rungs = sol.counters.diagnostics.qp_retry_rung_shrink +
+                            sol.counters.diagnostics.qp_retry_rung_cold +
+                            sol.counters.diagnostics.qp_retry_rung_algebra +
+                            sol.counters.diagnostics.qp_retry_rung_regularization;
         EXPECT_EQ(sol.counters.restoration_entries, cap == 0 ? 0 : 1);
         EXPECT_EQ(rungs, cap == 0 ? 1 : 0);
         EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;

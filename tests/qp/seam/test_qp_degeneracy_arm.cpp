@@ -392,21 +392,21 @@ double objective(const QpProblem &qp, const Vec &x) {
 
 void expect_same_counters(const QpCounters &a, const QpCounters &b) {
     EXPECT_EQ(a.minor_iters, b.minor_iters);
-    EXPECT_EQ(a.ws_adds, b.ws_adds);
-    EXPECT_EQ(a.ws_adds_bound, b.ws_adds_bound);
-    EXPECT_EQ(a.ws_drops, b.ws_drops);
-    EXPECT_EQ(a.ws_drops_bound, b.ws_drops_bound);
-    EXPECT_EQ(a.shift_adds, b.shift_adds);
-    EXPECT_EQ(a.ratio_ties, b.ratio_ties);
-    EXPECT_EQ(a.drop_ties, b.drop_ties);
-    EXPECT_EQ(a.degenerate_steps, b.degenerate_steps);
-    EXPECT_EQ(a.degenerate_run_max, b.degenerate_run_max);
+    EXPECT_EQ(a.diagnostics.ws_adds, b.diagnostics.ws_adds);
+    EXPECT_EQ(a.diagnostics.ws_adds_bound, b.diagnostics.ws_adds_bound);
+    EXPECT_EQ(a.diagnostics.ws_drops, b.diagnostics.ws_drops);
+    EXPECT_EQ(a.diagnostics.ws_drops_bound, b.diagnostics.ws_drops_bound);
+    EXPECT_EQ(a.diagnostics.shift_adds, b.diagnostics.shift_adds);
+    EXPECT_EQ(a.diagnostics.ratio_ties, b.diagnostics.ratio_ties);
+    EXPECT_EQ(a.diagnostics.drop_ties, b.diagnostics.drop_ties);
+    EXPECT_EQ(a.diagnostics.degenerate_steps, b.diagnostics.degenerate_steps);
+    EXPECT_EQ(a.diagnostics.degenerate_run_max, b.diagnostics.degenerate_run_max);
     EXPECT_EQ(a.factorizations, b.factorizations);
-    EXPECT_EQ(a.schur_updates, b.schur_updates);
-    EXPECT_EQ(a.eqp_refine_steps, b.eqp_refine_steps);
-    EXPECT_EQ(a.border_refine_steps, b.border_refine_steps);
-    EXPECT_EQ(a.verdict_refine_steps, b.verdict_refine_steps);
-    EXPECT_EQ(a.suspect_escalations, b.suspect_escalations);
+    EXPECT_EQ(a.diagnostics.schur_updates, b.diagnostics.schur_updates);
+    EXPECT_EQ(a.diagnostics.eqp_refine_steps, b.diagnostics.eqp_refine_steps);
+    EXPECT_EQ(a.diagnostics.border_refine_steps, b.diagnostics.border_refine_steps);
+    EXPECT_EQ(a.diagnostics.verdict_refine_steps, b.diagnostics.verdict_refine_steps);
+    EXPECT_EQ(a.diagnostics.suspect_escalations, b.diagnostics.suspect_escalations);
 }
 
 void expect_same_solution(const QpSolution &a, const QpSolution &b) {
@@ -620,9 +620,9 @@ TEST(QpDegeneracyArm, ArmAIsBitIdenticalOnANonDegenerateQp) {
 
     const Walk off = observed_walk(qp, opts);
     // The fixture is only worth anything if it is genuinely non-degenerate.
-    EXPECT_EQ(off.solution.counters.ratio_ties, 0);
-    EXPECT_EQ(off.solution.counters.drop_ties, 0);
-    EXPECT_EQ(off.solution.counters.degenerate_steps, 0);
+    EXPECT_EQ(off.solution.counters.diagnostics.ratio_ties, 0);
+    EXPECT_EQ(off.solution.counters.diagnostics.drop_ties, 0);
+    EXPECT_EQ(off.solution.counters.diagnostics.degenerate_steps, 0);
 
     Deg::reset();
     Deg::arm = DegArm::kScaledDrop;
@@ -1255,16 +1255,16 @@ void expect_certificate_verdict(const QpProblem &qp, const QpOptions &opts, Cert
         for (Index i = 0; i < x.size(); ++i) {
             EXPECT_NEAR(s.x(i), i == moved ? 0.0 : x(i), 1e-12) << "x(" << i << ")";
         }
-        EXPECT_EQ(s.counters.terminal_certificate.resolve_adoptions, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_certificate.resolve_adoptions, 1);
     }
     if (want_refused) {
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 1);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 1);
         EXPECT_EQ(s.z.lpNorm<Eigen::Infinity>(), 0.0);
         EXPECT_EQ(s.lambda_i.lpNorm<Eigen::Infinity>(), 0.0);
     } else {
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.certificate_bound_refusals, 0);
+        EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
         EXPECT_TRUE(same_bits(s.z, z, "z"));
     }
 }

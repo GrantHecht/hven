@@ -101,7 +101,7 @@ TEST(QpdWalkSeam, RefusedRestoreEndsFlagged) {
     o.degeneracy_ratio_band = true;
     const Walk w = observed(o, qpd_refused_closing_scenario());
     ASSERT_EQ(w.solution.status, QpStatus::kOptimal);
-    ASSERT_EQ(w.solution.counters.dep_refused_exchanges, 1);
+    ASSERT_EQ(w.solution.counters.diagnostics.dep_refused_exchanges, 1);
     std::vector<const Record *> row0;
     Index repairs_between = 0;
     for (const Record &r : w.records) {
@@ -131,7 +131,7 @@ TEST(QpdWalkSeam, BudgetExhaustsOnTheLedger) {
     QpOptions o;
     o.degeneracy_ratio_band = true;
     const Walk w = observed(o, qpd_exhaustion_scenario());
-    EXPECT_EQ(w.solution.counters.band_budget_exhausted, 1);
+    EXPECT_EQ(w.solution.counters.diagnostics.band_budget_exhausted, 1);
     std::vector<const Record *> row4;
     for (const Record &r : w.records) {
         if (r.action == detail::testing::QpWalkAction::kAdd &&
@@ -269,14 +269,14 @@ TEST(QpdWalkSeam, R1RepairLoopCharacterization) {
         // The loop: one point, eight repairs, row 4 released and re-added at it repeatedly.
         EXPECT_TRUE(l.one_point) << "the loop moved or cleared the point memory";
         EXPECT_EQ(l.repairs, 8);
-        EXPECT_EQ(c.rank_repairs, 8);
-        EXPECT_EQ(c.rank_repair_releases, 8);
-        EXPECT_EQ(c.band_budget_exhausted, m.free ? 0 : 1);
+        EXPECT_EQ(c.diagnostics.rank_repairs, 8);
+        EXPECT_EQ(c.diagnostics.rank_repair_releases, 8);
+        EXPECT_EQ(c.diagnostics.band_budget_exhausted, m.free ? 0 : 1);
         // The exit: R's class, and nothing caps.
         EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
-        EXPECT_EQ(c.dep_blocker_terminations, 1);
-        EXPECT_EQ(c.zero_motion_cap_hits, 0);
-        EXPECT_EQ(c.zero_motion_exhausted, 0);
+        EXPECT_EQ(c.diagnostics.dep_blocker_terminations, 1);
+        EXPECT_EQ(c.diagnostics.zero_motion_cap_hits, 0);
+        EXPECT_EQ(c.diagnostics.zero_motion_exhausted, 0);
         EXPECT_LT(c.minor_iters, 40);
         ASSERT_FALSE(w.records.empty());
         EXPECT_EQ(w.records.back().action, detail::testing::QpWalkAction::kTerminal);
@@ -286,8 +286,8 @@ TEST(QpdWalkSeam, R1RepairLoopCharacterization) {
     qp.bi(4) = aix4;
     const Walk off = observed(QpOptions{}, qp);
     EXPECT_EQ(off.solution.status, QpStatus::kNumericalError);
-    EXPECT_EQ(off.solution.counters.dep_blocker_terminations, 1);
-    EXPECT_EQ(off.solution.counters.zero_motion_cap_hits, 0);
+    EXPECT_EQ(off.solution.counters.diagnostics.dep_blocker_terminations, 1);
+    EXPECT_EQ(off.solution.counters.diagnostics.zero_motion_cap_hits, 0);
 }
 
 // QPD-A2, the two engine-level killers of design section 4.2 (found by the seeded search; the QPs
@@ -327,8 +327,8 @@ TEST(QpdWalkSeam, FlaggedMovingExchangeReadsMoves) {
         SCOPED_TRACE(v);
         const Walk w = observed(a2_variant(v), hven::test_support::qpd_moving_lock_scenario());
         EXPECT_EQ(w.solution.status, QpStatus::kOptimal);
-        EXPECT_EQ(w.solution.counters.band_closing_repicks, 1);
-        EXPECT_GE(w.solution.counters.ws_exchanges, 1);
+        EXPECT_EQ(w.solution.counters.diagnostics.band_closing_repicks, 1);
+        EXPECT_GE(w.solution.counters.diagnostics.ws_exchanges, 1);
         Index flagged_moving_exchanges = 0;
         for (std::size_t k = 0; k < w.records.size(); ++k) {
             const Record &r = w.records[k];
@@ -351,8 +351,8 @@ TEST(QpdWalkSeam, NoStaleExhaustion) {
         SCOPED_TRACE(v);
         const Walk w = observed(a2_variant(v), hven::test_support::qpd_stale_memory_scenario());
         EXPECT_EQ(w.solution.status, QpStatus::kOptimal);
-        EXPECT_EQ(w.solution.counters.zero_motion_exhausted, 0);
-        EXPECT_EQ(w.solution.counters.band_closing_repicks, 1);
+        EXPECT_EQ(w.solution.counters.diagnostics.zero_motion_exhausted, 0);
+        EXPECT_EQ(w.solution.counters.diagnostics.band_closing_repicks, 1);
         Index flagged_moves = 0;
         for (std::size_t k = 0; k < w.records.size(); ++k) {
             const Record &r = w.records[k];
@@ -378,8 +378,8 @@ TEST(QpdWalkSeam, KnownGapFreeBoundRepick77529) {
         SCOPED_TRACE(v);
         const Walk w = observed(a2_variant(v), qp);
         EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
-        EXPECT_EQ(w.solution.counters.rank_repairs, 8);
-        EXPECT_GE(w.solution.counters.reentry_exemptions, 1);
+        EXPECT_EQ(w.solution.counters.diagnostics.rank_repairs, 8);
+        EXPECT_GE(w.solution.counters.diagnostics.reentry_exemptions, 1);
     }
     const Walk off = observed(QpOptions{}, qp);
     EXPECT_EQ(off.solution.status, QpStatus::kOptimal);
@@ -398,9 +398,10 @@ TEST(QpdWalkSeam, ZeroMotionCapCountsRepairReReleases) {
         const Walk w = observed(a2_variant(v), qp);
         const QpCounters &c = w.solution.counters;
         EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
-        EXPECT_EQ(c.zero_motion_cap_hits, 0) << "the repair's re-releases are not a cycle";
-        EXPECT_EQ(c.rank_repairs, 8);
-        EXPECT_EQ(c.dep_blocker_terminations, 1);
+        EXPECT_EQ(c.diagnostics.zero_motion_cap_hits, 0)
+            << "the repair's re-releases are not a cycle";
+        EXPECT_EQ(c.diagnostics.rank_repairs, 8);
+        EXPECT_EQ(c.diagnostics.dep_blocker_terminations, 1);
     }
 }
 
@@ -413,7 +414,9 @@ TEST(QpdWalkSeam, RepairBudgetIsPerSolve) {
         SCOPED_TRACE(v);
         const Walk w = observed(a2_variant(v), qp);
         EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
-        EXPECT_EQ(w.solution.counters.rank_repairs + w.solution.counters.rank_repair_misses, 8);
+        EXPECT_EQ(w.solution.counters.diagnostics.rank_repairs +
+                      w.solution.counters.diagnostics.rank_repair_misses,
+                  8);
         Index points_with_repairs = 0;
         bool repaired_here = false;
         for (const Record &r : w.records) {
@@ -439,7 +442,7 @@ TEST(QpdWalkSeam, ZeroMotionCapEndsTheSolve) {
     QpOptions o;
     o.degeneracy_ratio_band = true;
     const Walk unarmed = observed(o, qpd_exhaustion_scenario());
-    EXPECT_EQ(unarmed.solution.counters.zero_motion_cap_hits, 0);
+    EXPECT_EQ(unarmed.solution.counters.diagnostics.zero_motion_cap_hits, 0);
     struct Arm {
         Arm() { detail::testing::QpZeroMotionCapSeam::cap = 1; }
         ~Arm() { detail::testing::QpZeroMotionCapSeam::cap = -1; }
@@ -450,7 +453,7 @@ TEST(QpdWalkSeam, ZeroMotionCapEndsTheSolve) {
         w = observed(o, qpd_exhaustion_scenario());
     }
     EXPECT_EQ(w.solution.status, QpStatus::kNumericalError);
-    EXPECT_EQ(w.solution.counters.zero_motion_cap_hits, 1);
+    EXPECT_EQ(w.solution.counters.diagnostics.zero_motion_cap_hits, 1);
     EXPECT_LT(w.solution.counters.minor_iters, unarmed.solution.counters.minor_iters);
     ASSERT_FALSE(w.records.empty());
     EXPECT_EQ(w.records.back().action, detail::testing::QpWalkAction::kTerminal);

@@ -186,26 +186,26 @@ void expect_britgas_qp1(QpWorkingSetAlgebra alg) {
     const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, s);
     const double rh = s.status == QpStatus::kOptimal ? reduced_hessian_min(d.qp, s)
                                                      : std::numeric_limits<double>::quiet_NaN();
-    std::printf("[ w1 ] C11_BRITGAS_qp1 %s status=%d minors=%ld facts=%ld f=%.12g redH_min=%.6g "
-                "ascent_rides=%ld in_face_ordinary=%ld rose=%ld worst_rise=%.3e rides=%ld "
-                "rides_not_down=%ld eq=%.2e stat=%.2e comp=%.2e\n",
-                alg_name(alg), static_cast<int>(s.status),
-                static_cast<long>(s.counters.minor_iters),
-                static_cast<long>(s.counters.factorizations), f, rh,
-                static_cast<long>(s.counters.ascent_rides), static_cast<long>(t.ordinary),
-                static_cast<long>(t.ordinary_rose), t.worst_rise, static_cast<long>(t.rides),
-                static_cast<long>(t.rides_not_down), k.eq, k.stationarity, k.complementarity);
+    std::printf(
+        "[ w1 ] C11_BRITGAS_qp1 %s status=%d minors=%ld facts=%ld f=%.12g redH_min=%.6g "
+        "ascent_rides=%ld in_face_ordinary=%ld rose=%ld worst_rise=%.3e rides=%ld "
+        "rides_not_down=%ld eq=%.2e stat=%.2e comp=%.2e\n",
+        alg_name(alg), static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
+        static_cast<long>(s.counters.factorizations), f, rh,
+        static_cast<long>(s.counters.diagnostics.ascent_rides), static_cast<long>(t.ordinary),
+        static_cast<long>(t.ordinary_rose), t.worst_rise, static_cast<long>(t.rides),
+        static_cast<long>(t.rides_not_down), k.eq, k.stationarity, k.complementarity);
 
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(t.ordinary_rose, 0) << "an in-face ordinary step ascended, by up to " << t.worst_rise;
     EXPECT_EQ(t.rides_not_down, 0) << "a guard ride that moved did not descend";
-    EXPECT_GE(s.counters.ascent_rides, 1);
-    EXPECT_EQ(s.counters.eq_drift_violations, 0);
+    EXPECT_GE(s.counters.diagnostics.ascent_rides, 1);
+    EXPECT_EQ(s.counters.diagnostics.eq_drift_violations, 0);
     Index flagged = 0;
     for (const Record &r : w.records) {
         flagged += r.ascent_ride ? 1 : 0;
     }
-    EXPECT_EQ(flagged, s.counters.ascent_rides);
+    EXPECT_EQ(flagged, s.counters.diagnostics.ascent_rides);
     ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
 #else
     // Off the reference build the walk's route -- whether an ordinary in-face step rose, whether
@@ -266,6 +266,6 @@ TEST(QpW1AscentGuard, TheOptionOffWalkTakesNoGuardRide) {
         const QpSolution s = hven::test_support::solve_qp_dump(d, o);
         std::printf("[ w1 ] option-off %s status=%d minors=%ld\n", alg_name(alg),
                     static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters));
-        EXPECT_EQ(s.counters.ascent_rides, 0);
+        EXPECT_EQ(s.counters.diagnostics.ascent_rides, 0);
     }
 }

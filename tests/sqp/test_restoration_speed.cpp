@@ -358,9 +358,9 @@ TEST(RestorationSlackReset, ShortensThePhaseOnACurvedRow) {
     EXPECT_LT(on.counters.restoration_iters, off.counters.restoration_iters);
     ::testing::Test::RecordProperty(
         "reset", fmt::format("on maj{} ri{} ev{} off maj{} ri{} ev{}", on.counters.major_iters,
-                             on.counters.restoration_iters, on.counters.evals_values,
+                             on.counters.restoration_iters, on.counters.diagnostics.evals_values,
                              off.counters.major_iters, off.counters.restoration_iters,
-                             off.counters.evals_values));
+                             off.counters.diagnostics.evals_values));
 }
 
 // THE F1 COUNTEREXAMPLE FAMILY (review of the first guarded trigger): min slope * x s.t.

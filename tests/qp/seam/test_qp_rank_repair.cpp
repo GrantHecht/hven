@@ -58,16 +58,17 @@ QpSolution solve_fixture(const char *file, QpWorkingSetAlgebra alg, QpDump &d) {
     o.working_set_algebra = alg;
     EXPECT_TRUE(o.independent_working_set) << "the dump is a `default`-label solve";
     const QpSolution s = hven::test_support::solve_qp_dump(d, o);
-    std::printf(
-        "[ rdv ] %s %s status=%d minors=%ld facts=%ld f=%.12g rank_repairs=%ld "
-        "releases=%ld misses=%ld blkterm=%ld certrej=%ld\n",
-        file, alg == kBorder ? "border" : "refactorize", static_cast<int>(s.status),
-        static_cast<long>(s.counters.minor_iters), static_cast<long>(s.counters.factorizations),
-        hven::test_support::qp_dump_objective(d, s.x), static_cast<long>(s.counters.rank_repairs),
-        static_cast<long>(s.counters.rank_repair_releases),
-        static_cast<long>(s.counters.rank_repair_misses),
-        static_cast<long>(s.counters.dep_blocker_terminations),
-        static_cast<long>(s.counters.dep_certificate_rejections));
+    std::printf("[ rdv ] %s %s status=%d minors=%ld facts=%ld f=%.12g rank_repairs=%ld "
+                "releases=%ld misses=%ld blkterm=%ld certrej=%ld\n",
+                file, alg == kBorder ? "border" : "refactorize", static_cast<int>(s.status),
+                static_cast<long>(s.counters.minor_iters),
+                static_cast<long>(s.counters.factorizations),
+                hven::test_support::qp_dump_objective(d, s.x),
+                static_cast<long>(s.counters.diagnostics.rank_repairs),
+                static_cast<long>(s.counters.diagnostics.rank_repair_releases),
+                static_cast<long>(s.counters.diagnostics.rank_repair_misses),
+                static_cast<long>(s.counters.diagnostics.dep_blocker_terminations),
+                static_cast<long>(s.counters.diagnostics.dep_certificate_rejections));
     return s;
 }
 
@@ -138,10 +139,10 @@ void expect_kkt_battery(const QpDump &d, const QpSolution &s, double stationarit
 
 void expect_certified_kkt(const QpDump &d, const QpSolution &s, double stationarity_tol) {
     ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_GE(s.counters.rank_repairs, 1);
-    EXPECT_GE(s.counters.rank_repair_releases, s.counters.rank_repairs);
-    EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
-    EXPECT_EQ(s.counters.dep_certificate_rejections, 0);
+    EXPECT_GE(s.counters.diagnostics.rank_repairs, 1);
+    EXPECT_GE(s.counters.diagnostics.rank_repair_releases, s.counters.diagnostics.rank_repairs);
+    EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_certificate_rejections, 0);
     expect_kkt_battery(d, s, stationarity_tol);
 }
 
@@ -189,10 +190,10 @@ void print_walk(const char *tag, const QpDump &d, const QpSolution &s) {
     std::printf("[ rdv ] %s status=%d minors=%ld stagnation_drops=%ld stagnation_stops=%ld "
                 "cycle_events=%ld point_memory_holds=%ld f=%.12g stationarity=%.3e eq=%.3e\n",
                 tag, static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
-                static_cast<long>(s.counters.stagnation_drops),
-                static_cast<long>(s.counters.stagnation_stops),
-                static_cast<long>(s.counters.cycle_events),
-                static_cast<long>(s.counters.point_memory_holds),
+                static_cast<long>(s.counters.diagnostics.stagnation_drops),
+                static_cast<long>(s.counters.diagnostics.stagnation_stops),
+                static_cast<long>(s.counters.diagnostics.cycle_events),
+                static_cast<long>(s.counters.diagnostics.point_memory_holds),
                 hven::test_support::qp_dump_objective(d, s.x), k.stationarity, k.eq);
     const EqRowContract c = eq_row_contract(d, s);
     std::printf("[ rdv ] %s eq row contract: worst ratio=%.3e row=%ld resid=%.3e row_scale=%.4g "
@@ -272,9 +273,9 @@ void expect_repaired(const QpDump &d, const QpSolution &s, double stationarity_t
 #else
     (void)off_reference_key;
 #endif
-    EXPECT_GE(s.counters.rank_repairs, 1);
-    EXPECT_EQ(s.counters.dep_blocker_terminations, 0);
-    EXPECT_EQ(s.counters.dep_certificate_rejections, 0);
+    EXPECT_GE(s.counters.diagnostics.rank_repairs, 1);
+    EXPECT_EQ(s.counters.diagnostics.dep_blocker_terminations, 0);
+    EXPECT_EQ(s.counters.diagnostics.dep_certificate_rejections, 0);
     EXPECT_TRUE(s.status == QpStatus::kOptimal || s.status == QpStatus::kIterationLimit)
         << static_cast<int>(s.status);
 #ifdef NDEBUG
@@ -286,7 +287,7 @@ void expect_repaired(const QpDump &d, const QpSolution &s, double stationarity_t
     // THE CYCLE-PROOF MEMORY, whose least-index drop leaves it first (same point, f
     // -376.163994774, 44 minors), and YORKNET qp5 still takes the stagnation drop.
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    EXPECT_GE(s.counters.stagnation_drops + s.counters.cycle_events, 1);
+    EXPECT_GE(s.counters.diagnostics.stagnation_drops + s.counters.diagnostics.cycle_events, 1);
 #endif
     if (s.status == QpStatus::kOptimal) {
         expect_certified_kkt(d, s, stationarity_tol);
@@ -346,7 +347,7 @@ TEST(QpRdvRankRepair, TheSeamRecordsARepairWithItsDropIdentity) {
     const QpSolution s = solve_fixture("RDV_YORKNET_qp5.txt", kBorder, d);
     Obs::active = false;
     ASSERT_FALSE(Obs::truncated);
-    ASSERT_GE(s.counters.rank_repairs, 1);
+    ASSERT_GE(s.counters.diagnostics.rank_repairs, 1);
     Index repairs = 0;
     Index shrunk = 0;
     for (const auto &r : Obs::records) {
@@ -355,8 +356,8 @@ TEST(QpRdvRankRepair, TheSeamRecordsARepairWithItsDropIdentity) {
             shrunk += r.ws_size_in + r.shift_adds - r.ws_size_out;
         }
     }
-    EXPECT_EQ(repairs, s.counters.rank_repairs);
-    EXPECT_EQ(shrunk, s.counters.rank_repair_releases);
+    EXPECT_EQ(repairs, s.counters.diagnostics.rank_repairs);
+    EXPECT_EQ(shrunk, s.counters.diagnostics.rank_repair_releases);
     Obs::reset();
 }
 
@@ -394,14 +395,14 @@ void expect_yorknet_qp5_post_repair_gray(QpWorkingSetAlgebra alg) {
     std::printf("[ rdv ] post-repair gray: status=%d ratio=%.3e row=%ld gray_exits=%ld "
                 "polish adopted=%ld rejected=%ld\n",
                 static_cast<int>(s.status), c.ratio, static_cast<long>(c.row),
-                static_cast<long>(s.counters.optimal_row_gray_exits),
-                static_cast<long>(s.counters.terminal_polish_adopted),
-                static_cast<long>(s.counters.terminal_polish_rejected));
+                static_cast<long>(s.counters.diagnostics.optimal_row_gray_exits),
+                static_cast<long>(s.counters.diagnostics.terminal_polish_adopted),
+                static_cast<long>(s.counters.diagnostics.terminal_polish_rejected));
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
     EXPECT_LE(c.ratio, 1.0) << "row " << c.row << ": residual " << c.resid << " at row scale "
                             << c.row_scale << ", lambda " << c.lambda;
-    EXPECT_EQ(s.counters.optimal_row_gray_exits, 0);
+    EXPECT_EQ(s.counters.diagnostics.optimal_row_gray_exits, 0);
 #else
     // The row contract binds a kOptimal exit only: kOptimal means every equality row within 1x.
     if (hven::test_support::expect_portable_feasible_status(s, "yorknet_qp5_post_repair_gray")) {
@@ -459,7 +460,7 @@ void expect_yorknet_qp5_certified_gray_row_is_returned_to_the_walk(QpWorkingSetA
     std::printf("[ rdv ] certified-gray: status=%d ratio=%.3e row=%ld gray_exits=%ld "
                 "presentations=%ld minors=%ld\n",
                 static_cast<int>(s.status), c.ratio, static_cast<long>(c.row),
-                static_cast<long>(s.counters.optimal_row_gray_exits),
+                static_cast<long>(s.counters.diagnostics.optimal_row_gray_exits),
                 static_cast<long>(Cert::presentations), static_cast<long>(s.counters.minor_iters));
     // The certified gray point went back to the walk (and the returns are bounded).
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -468,7 +469,7 @@ void expect_yorknet_qp5_certified_gray_row_is_returned_to_the_walk(QpWorkingSetA
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
     EXPECT_LE(c.ratio, 1.0) << "row " << c.row << ": residual " << c.resid << " at row scale "
                             << c.row_scale << ", lambda " << c.lambda;
-    EXPECT_EQ(s.counters.optimal_row_gray_exits, 0);
+    EXPECT_EQ(s.counters.diagnostics.optimal_row_gray_exits, 0);
 #else
     // Off the reference build the walk may not certify before the seam's first read, so the
     // presentation count is a route; its upper bound and the row contract on a kOptimal exit

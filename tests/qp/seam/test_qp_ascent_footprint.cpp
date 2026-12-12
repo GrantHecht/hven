@@ -146,14 +146,15 @@ Tally tally(const std::vector<Record> &records) {
 void expect_counted(const Walk &w) {
     const Tally t = tally(w.records);
     const QpCounters &c = w.solution.counters;
-    EXPECT_EQ(t.rides, c.ascent_footprint_rides);
-    EXPECT_EQ(t.rungs, c.ascent_footprint_rungs);
-    EXPECT_EQ(t.reverts, c.ascent_footprint_rung_reverts);
-    EXPECT_EQ(t.refused, c.ascent_footprint_ride_refusals);
-    EXPECT_LE(c.ascent_footprint_rung_reverts, 1) << "a reverted rung ends footprint rungs";
-    EXPECT_EQ(t.declined, c.ascent_footprint_declines);
-    EXPECT_LE(c.ascent_footprint_rungs, kMaxFootprintRungs);
-    EXPECT_LE(c.ascent_footprint_rides, c.ascent_rides);
+    EXPECT_EQ(t.rides, c.diagnostics.ascent_footprint_rides);
+    EXPECT_EQ(t.rungs, c.diagnostics.ascent_footprint_rungs);
+    EXPECT_EQ(t.reverts, c.diagnostics.ascent_footprint_rung_reverts);
+    EXPECT_EQ(t.refused, c.diagnostics.ascent_footprint_ride_refusals);
+    EXPECT_LE(c.diagnostics.ascent_footprint_rung_reverts, 1)
+        << "a reverted rung ends footprint rungs";
+    EXPECT_EQ(t.declined, c.diagnostics.ascent_footprint_declines);
+    EXPECT_LE(c.diagnostics.ascent_footprint_rungs, kMaxFootprintRungs);
+    EXPECT_LE(c.diagnostics.ascent_footprint_rides, c.diagnostics.ascent_rides);
     Index flagged = 0;
     for (const Record &r : w.records) {
         flagged += r.ascent_ride ? 1 : 0;
@@ -178,7 +179,7 @@ void expect_counted(const Walk &w) {
             EXPECT_FALSE(r.ascent_ride) << "minor " << r.minor;
         }
     }
-    EXPECT_EQ(flagged, c.ascent_rides);
+    EXPECT_EQ(flagged, c.diagnostics.ascent_rides);
     // A pass solved again without moving hands its successor the same iterate and the same drop.
     for (std::size_t k = 0; k + 1 < w.records.size(); ++k) {
         const Record &r = w.records[k];
@@ -412,11 +413,12 @@ void print_walk(const std::string &tag, const QpProblem &qp, const Walk &w) {
     std::printf("[ wa1 ] %s status=%d minors=%ld f=%.12g rides=%ld refused=%ld rungs=%ld "
                 "declines=%ld mu_rungs=%ld\n",
                 tag.c_str(), static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
-                objective(qp, s.x), static_cast<long>(s.counters.ascent_footprint_rides),
-                static_cast<long>(s.counters.ascent_footprint_ride_refusals),
-                static_cast<long>(s.counters.ascent_footprint_rungs),
-                static_cast<long>(s.counters.ascent_footprint_declines),
-                static_cast<long>(s.counters.dual_regularization_decreases));
+                objective(qp, s.x),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_rides),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_ride_refusals),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_rungs),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_declines),
+                static_cast<long>(s.counters.diagnostics.dual_regularization_decreases));
     for (const Record &r : w.records) {
         std::printf("    minor %ld action=%d fp=%d verdict=%d obj_in=%.9g dx=%.3e res=%.3e "
                     "mu=%.1e post_drop=%d ride_outcome=%d\n",
@@ -506,7 +508,7 @@ TEST(QpWa1AscentFootprint, SyntheticKWrongFaceTakesARungWhenTheBlockerIsPastTheB
             }
         }
         // The release re-admission no longer lowers dual_mu (M8 QPC): the field is identically 0.
-        EXPECT_EQ(w.solution.counters.dual_regularization_decreases, 0);
+        EXPECT_EQ(w.solution.counters.diagnostics.dual_regularization_decreases, 0);
     }
 }
 
@@ -522,7 +524,7 @@ TEST(QpWa1AscentFootprint, SyntheticKWrongFaceDeclinesWithTheRungsSpent) {
         ASSERT_FALSE(w.truncated);
         expect_counted(w);
         // The blocker at c = 1 is past the budget at every rung (footprint ~ c mu / eps >= 1e-6).
-        EXPECT_EQ(w.solution.counters.ascent_footprint_rides, 0);
+        EXPECT_EQ(w.solution.counters.diagnostics.ascent_footprint_rides, 0);
         for (const Record &r : w.records) {
             if (r.ascent_footprint == Footprint::kDeclined) {
                 EXPECT_TRUE(r.action == Action::kAdd || r.action == Action::kMoveOnly)
@@ -530,8 +532,8 @@ TEST(QpWa1AscentFootprint, SyntheticKWrongFaceDeclinesWithTheRungsSpent) {
             }
         }
 #if HVEN_TEST_ROUTE_REFERENCE
-        EXPECT_EQ(w.solution.counters.ascent_footprint_rungs, kMaxFootprintRungs);
-        EXPECT_GE(w.solution.counters.ascent_footprint_declines, 1);
+        EXPECT_EQ(w.solution.counters.diagnostics.ascent_footprint_rungs, kMaxFootprintRungs);
+        EXPECT_GE(w.solution.counters.diagnostics.ascent_footprint_declines, 1);
 #else
         hven::test_support::record_off_reference_route(
             std::string("wa1_synthetic_decline_") + alg_name(alg),
@@ -581,7 +583,7 @@ TEST(QpWa1AscentFootprint, SyntheticRidePassedOverOutOfTheBudgetIsRefused) {
             }
         }
 #if HVEN_TEST_ROUTE_REFERENCE
-        EXPECT_EQ(w.solution.counters.ascent_footprint_ride_refusals, 1);
+        EXPECT_EQ(w.solution.counters.diagnostics.ascent_footprint_ride_refusals, 1);
         // DECLARED RE-PIN, qp-cert-contract (docs/notes/2026-12-qp-certificate-driver-contract.md
         // section 3.4): the walk's final point carries a gray row of 1.92e-8 (1.9x tau_P, the
         // dual_mu footprint) that the certificate's repairs do not remove -- a usable but inexact
@@ -608,8 +610,8 @@ TEST(QpWa1AscentFootprint, SyntheticKOkFaceWhoseMeritRisesDeclines) {
         print_walk(std::string("kok ") + alg_name(alg), qp, w);
         ASSERT_FALSE(w.truncated);
         expect_counted(w);
-        EXPECT_EQ(w.solution.counters.ascent_footprint_rides, 0);
-        EXPECT_EQ(w.solution.counters.ascent_footprint_rungs, 0);
+        EXPECT_EQ(w.solution.counters.diagnostics.ascent_footprint_rides, 0);
+        EXPECT_EQ(w.solution.counters.diagnostics.ascent_footprint_rungs, 0);
         expect_first(w, Footprint::kDeclined, std::string("wa1_synthetic_kok_") + alg_name(alg));
         if (!w.records.empty() && w.records.front().ascent_footprint == Footprint::kDeclined) {
             EXPECT_TRUE(w.records.front().action == Action::kAdd ||
@@ -633,7 +635,7 @@ TEST(QpWa1AscentFootprint, SyntheticKOkFaceWhoseMeritFallsKeepsTheRefinedStep) {
         if (!w.records.empty() && w.records.front().ascent_footprint == Footprint::kMeritFalls) {
             EXPECT_TRUE(w.records.front().action == Action::kAdd ||
                         w.records.front().action == Action::kMoveOnly);
-            EXPECT_EQ(w.solution.counters.ascent_footprint_declines, 0);
+            EXPECT_EQ(w.solution.counters.diagnostics.ascent_footprint_declines, 0);
         }
     }
 }
@@ -669,7 +671,7 @@ TEST(QpWa1AscentFootprint, SyntheticRungOnASuspectFaceIsReverted) {
                   static_cast<int>(Footprint::kRung));
         EXPECT_EQ(static_cast<int>(w.records[1].ascent_footprint),
                   static_cast<int>(Footprint::kRungReverted));
-        EXPECT_EQ(w.solution.counters.ascent_footprint_rung_reverts, 1);
+        EXPECT_EQ(w.solution.counters.diagnostics.ascent_footprint_rung_reverts, 1);
 #else
         hven::test_support::record_off_reference_route(
             std::string("wa1_synthetic_revert_") + alg_name(alg),
@@ -734,19 +736,21 @@ void expect_qp26_m42(QpWorkingSetAlgebra alg) {
     const Tally t = tally(w.records);
     const double f = hven::test_support::qp_dump_objective(d, s.x);
     const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, s);
-    std::printf(
-        "[ wa1 ] YRK_YORKNET_qp26_m42 %s status=%d minors=%ld facts=%ld f=%.12g "
-        "ascent_rides=%ld fp_rides=%ld fp_refused=%ld fp_rungs=%ld fp_declines=%ld "
-        "on_rows_ordinary=%ld rose=%ld worst_rise=%.3e eq_drift=%ld eq=%.2e stat=%.2e "
-        "comp=%.2e\n",
-        alg_name(alg), static_cast<int>(s.status), static_cast<long>(s.counters.minor_iters),
-        static_cast<long>(s.counters.factorizations), f, static_cast<long>(s.counters.ascent_rides),
-        static_cast<long>(s.counters.ascent_footprint_rides),
-        static_cast<long>(s.counters.ascent_footprint_ride_refusals),
-        static_cast<long>(s.counters.ascent_footprint_rungs),
-        static_cast<long>(s.counters.ascent_footprint_declines), static_cast<long>(t.ordinary),
-        static_cast<long>(t.ordinary_rose), t.worst_rise,
-        static_cast<long>(s.counters.eq_drift_violations), k.eq, k.stationarity, k.complementarity);
+    std::printf("[ wa1 ] YRK_YORKNET_qp26_m42 %s status=%d minors=%ld facts=%ld f=%.12g "
+                "ascent_rides=%ld fp_rides=%ld fp_refused=%ld fp_rungs=%ld fp_declines=%ld "
+                "on_rows_ordinary=%ld rose=%ld worst_rise=%.3e eq_drift=%ld eq=%.2e stat=%.2e "
+                "comp=%.2e\n",
+                alg_name(alg), static_cast<int>(s.status),
+                static_cast<long>(s.counters.minor_iters),
+                static_cast<long>(s.counters.factorizations), f,
+                static_cast<long>(s.counters.diagnostics.ascent_rides),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_rides),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_ride_refusals),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_rungs),
+                static_cast<long>(s.counters.diagnostics.ascent_footprint_declines),
+                static_cast<long>(t.ordinary), static_cast<long>(t.ordinary_rose), t.worst_rise,
+                static_cast<long>(s.counters.diagnostics.eq_drift_violations), k.eq, k.stationarity,
+                k.complementarity);
     expect_counted(w);
     EXPECT_EQ(t.rides_fell, t.rides) << "a footprint ride did not lower f";
     EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
@@ -756,7 +760,7 @@ void expect_qp26_m42(QpWorkingSetAlgebra alg) {
                                   << t.worst_rise;
     EXPECT_GE(t.rides, 1) << "the regularization-footprint branch took nothing";
     EXPECT_EQ(t.follow_rose, 0) << "the pass after a footprint ride undid it";
-    EXPECT_GE(s.counters.ascent_footprint_declines, 1) << "the kOk face's decline";
+    EXPECT_GE(s.counters.diagnostics.ascent_footprint_declines, 1) << "the kOk face's decline";
     if (s.status != QpStatus::kOptimal) {
         return;
     }

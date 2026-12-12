@@ -166,7 +166,7 @@ void expect_same_sqp_core(const SqpResult &a, const SqpResult &b) {
     EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
     EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
     EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
-    EXPECT_EQ(a.counters.eval_hess_calls, b.counters.eval_hess_calls);
+    EXPECT_EQ(a.counters.diagnostics.eval_hess_calls, b.counters.diagnostics.eval_hess_calls);
     EXPECT_TRUE(bitwise_equal(a.x, b.x));
     EXPECT_EQ(std::memcmp(&a.f, &b.f, sizeof(double)), 0);
 }
@@ -948,7 +948,8 @@ TEST(Problem, ReportMakesNoCallback) {
         SqpResult r = sqp.solve(problem, hs071_start());
         ASSERT_EQ(r.status, SolveStatus::kOptimal);
         ASSERT_EQ(r.g.size(), 2);
-        EXPECT_EQ(pub->hess, r.counters.eval_hess_calls + 1); // + the bridge's one pattern walk
+        EXPECT_EQ(pub->hess,
+                  r.counters.diagnostics.eval_hess_calls + 1); // + the bridge's one pattern walk
 
         const auto internal = std::make_shared<CountingHs071>();
         NlpProblemModel model(internal);
@@ -996,7 +997,7 @@ TEST(Problem, AProblemWithoutAHessianIsRefusedByNameWhereTheHessianIsRead) {
     const SqpResult r = qn.solve(problem, x0);
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(r.x[0], 3.0, 1e-6);
-    EXPECT_EQ(r.counters.eval_hess_calls, 0);
+    EXPECT_EQ(r.counters.diagnostics.eval_hess_calls, 0);
     EXPECT_EQ(r.lambda.size(), 0);
     EXPECT_EQ(r.g.size(), 0);
 }

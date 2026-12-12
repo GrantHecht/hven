@@ -72,10 +72,13 @@ std::string route(const QpDump &d, const QpSolution &s) {
         "status=%d minors=%ld facts=%ld cycle_events=%ld cycle_stops=%ld holds=%ld "
         "perturb_activations=%ld zm_exhausted=%ld zm_cap=%ld stagnation_stops=%ld f=%.13g",
         static_cast<int>(s.status), static_cast<long>(c.minor_iters),
-        static_cast<long>(c.factorizations), static_cast<long>(c.cycle_events),
-        static_cast<long>(c.cycle_stops), static_cast<long>(c.point_memory_holds),
-        static_cast<long>(c.perturb_activations), static_cast<long>(c.zero_motion_exhausted),
-        static_cast<long>(c.zero_motion_cap_hits), static_cast<long>(c.stagnation_stops),
+        static_cast<long>(c.factorizations), static_cast<long>(c.diagnostics.cycle_events),
+        static_cast<long>(c.diagnostics.cycle_stops),
+        static_cast<long>(c.diagnostics.point_memory_holds),
+        static_cast<long>(c.diagnostics.perturb_activations),
+        static_cast<long>(c.diagnostics.zero_motion_exhausted),
+        static_cast<long>(c.diagnostics.zero_motion_cap_hits),
+        static_cast<long>(c.diagnostics.stagnation_stops),
         hven::test_support::qp_dump_objective(d, s.x));
     return buf;
 }
@@ -128,10 +131,10 @@ void expect_cycle_ended(const QpDump &d, const Traced &t, Index m8_minors, Index
         << route(d, s);
 #endif
     EXPECT_LE(c.minor_iters, minor_bound) << "m8 cycled to " << m8_minors << "; " << route(d, s);
-    EXPECT_LE(c.cycle_stops, 1) << route(d, s);
+    EXPECT_LE(c.diagnostics.cycle_stops, 1) << route(d, s);
     ASSERT_FALSE(t.records.empty());
-    if (c.cycle_stops == 1) {
-        EXPECT_GE(c.cycle_events, detail::kCycleEventBudget) << route(d, s);
+    if (c.diagnostics.cycle_stops == 1) {
+        EXPECT_GE(c.diagnostics.cycle_events, detail::kCycleEventBudget) << route(d, s);
         EXPECT_EQ(s.status, QpStatus::kIterationLimit) << route(d, s);
         EXPECT_EQ(t.records.back().action, Action::kCycleStop) << route(d, s);
         const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, s);
@@ -174,7 +177,7 @@ TEST(QpCycleProof, Acopp118Major9sCycleIsDetectedAndEnded) {
     expect_no_false_verdict(d, t.s, false, 0.0);
     expect_every_pass_labelled(t.records);
 #if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
-    EXPECT_EQ(t.s.counters.cycle_stops, 1) << route(d, t.s);
+    EXPECT_EQ(t.s.counters.diagnostics.cycle_stops, 1) << route(d, t.s);
 #else
     test_support::record_off_reference_route("QpCycleProof.ACOPP118m9", route(d, t.s));
 #endif
@@ -209,7 +212,7 @@ TEST(QpCycleProof, Net3RestorationLoopIsEndedWithoutAFalseVerdict) {
     std::printf("[ qp-degen ] NET3 %s\n", route(d, s).c_str());
     expect_no_false_verdict(d, s, true, -302.56103363535465);
     EXPECT_LE(s.counters.minor_iters, 6000) << route(d, s);
-    EXPECT_LE(s.counters.cycle_stops, 1) << route(d, s);
+    EXPECT_LE(s.counters.diagnostics.cycle_stops, 1) << route(d, s);
     expect_every_pass_labelled(t.records);
 }
 
@@ -221,8 +224,8 @@ TEST(QpCycleProof, SteenbrbsTieMarchIsNotACycle) {
     const Traced t = solve_traced(d);
     const QpSolution &s = t.s;
     std::printf("[ qp-degen ] STEENBRB %s\n", route(d, s).c_str());
-    EXPECT_EQ(s.counters.cycle_events, 0) << route(d, s);
-    EXPECT_EQ(s.counters.cycle_stops, 0) << route(d, s);
+    EXPECT_EQ(s.counters.diagnostics.cycle_events, 0) << route(d, s);
+    EXPECT_EQ(s.counters.diagnostics.cycle_stops, 0) << route(d, s);
     expect_no_false_verdict(d, s, true, -6048233777.819245);
     expect_every_pass_labelled(t.records);
 }
@@ -259,9 +262,9 @@ TEST(QpCycleProof, ADegenerateVertexIsCertifiedWithNoCycleEvent) {
     EXPECT_EQ(s.status, QpStatus::kOptimal);
     EXPECT_NEAR(s.x(0), 1.0, 1e-9);
     EXPECT_NEAR(s.x(1), 0.0, 1e-9);
-    EXPECT_EQ(s.counters.cycle_events, 0);
-    EXPECT_EQ(s.counters.cycle_stops, 0);
-    EXPECT_EQ(s.counters.point_memory_holds, 0);
+    EXPECT_EQ(s.counters.diagnostics.cycle_events, 0);
+    EXPECT_EQ(s.counters.diagnostics.cycle_stops, 0);
+    EXPECT_EQ(s.counters.diagnostics.point_memory_holds, 0);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -385,8 +388,8 @@ TEST(QpCycleProof, Acopr118Major1sFeasibilityPhaseIsNotACycle) {
     std::printf("[ qp-degen ] ACOPR118 m1 capped %s\n", route(d, c).c_str());
     EXPECT_NE(c.status, QpStatus::kInfeasible);
 #if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
-    EXPECT_EQ(c.counters.cycle_events, 0) << route(d, c);
-    EXPECT_EQ(c.counters.cycle_stops, 0) << route(d, c);
+    EXPECT_EQ(c.counters.diagnostics.cycle_events, 0) << route(d, c);
+    EXPECT_EQ(c.counters.diagnostics.cycle_stops, 0) << route(d, c);
     EXPECT_EQ(c.status, QpStatus::kIterationLimit) << route(d, c);
     EXPECT_EQ(c.counters.minor_iters, 450) << route(d, c);
 #else
@@ -398,7 +401,7 @@ TEST(QpCycleProof, Acopr118Major1sFeasibilityPhaseIsNotACycle) {
     expect_no_false_verdict(d, s, true, -2399.0337850901583);
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(s.status, QpStatus::kOptimal) << route(d, s);
-    EXPECT_EQ(s.counters.cycle_stops, 0) << route(d, s);
+    EXPECT_EQ(s.counters.diagnostics.cycle_stops, 0) << route(d, s);
 #endif
 #endif
 }
@@ -413,15 +416,16 @@ TEST(QpCycleProof, ACycleStopsReseatedPointExportsRepricedBoundMultipliers) {
     const QpDump d = fixture("Ad_NET3_m11_main.txt");
     const QpSolution s = hven::test_support::solve_qp_dump(d, d.opts);
     std::printf("[ qp-degen ] NET3 m11 %s resets=%ld\n", route(d, s).c_str(),
-                static_cast<long>(s.counters.perturb_resets));
+                static_cast<long>(s.counters.diagnostics.perturb_resets));
 #if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
-    ASSERT_EQ(s.counters.cycle_stops, 1) << "the premise: a cycle stop " << route(d, s);
-    ASSERT_GT(s.counters.perturb_activations, 0) << "the premise: QPD-P active " << route(d, s);
-    ASSERT_EQ(s.counters.perturb_resets, 1) << route(d, s);
+    ASSERT_EQ(s.counters.diagnostics.cycle_stops, 1) << "the premise: a cycle stop " << route(d, s);
+    ASSERT_GT(s.counters.diagnostics.perturb_activations, 0)
+        << "the premise: QPD-P active " << route(d, s);
+    ASSERT_EQ(s.counters.diagnostics.perturb_resets, 1) << route(d, s);
 #else
     test_support::record_off_reference_route("QpCycleProof.NET3m11", route(d, s));
 #endif
-    if (s.status != QpStatus::kIterationLimit || s.counters.perturb_resets == 0) {
+    if (s.status != QpStatus::kIterationLimit || s.counters.diagnostics.perturb_resets == 0) {
         return; // no re-seated exit on this build: nothing to read
     }
     const QpProblem &qp = d.qp;
@@ -468,14 +472,14 @@ TEST(QpCycleProof, Net3Major42sNearFeasibleStretchIsNotACycle) {
     const QpSolution s = hven::test_support::solve_qp_dump(d, d.opts);
     std::printf("[ qp-degen ] NET3 m42 %s\n", route(d, s).c_str());
     EXPECT_NE(s.status, QpStatus::kOptimal) << "the walk claims no optimum here " << route(d, s);
-    EXPECT_EQ(s.counters.cycle_stops, 0) << route(d, s);
+    EXPECT_EQ(s.counters.diagnostics.cycle_stops, 0) << route(d, s);
     if (s.status == QpStatus::kInfeasible) {
         ASSERT_TRUE(s.farkas.present) << route(d, s);
         EXPECT_LE(s.farkas.residual, s.farkas.exact_tol) << "an exact certificate";
     }
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(s.status, QpStatus::kInfeasible) << route(d, s);
-    EXPECT_EQ(s.counters.cycle_events, 0) << route(d, s);
+    EXPECT_EQ(s.counters.diagnostics.cycle_events, 0) << route(d, s);
 #if HVEN_TEST_RELEASE_BUILD
     EXPECT_EQ(s.counters.minor_iters, 94) << route(d, s);
 #endif

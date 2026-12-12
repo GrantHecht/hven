@@ -125,7 +125,7 @@ TEST(QpRowAccuracy, AllinitcMajor20WithoutTheCapCertifiesARowPastTheNlpsInfeasib
     const QpSolution s = solve(d, on_options(d), d.overrides);
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.row_accuracy_polish_opens, 0);
+    EXPECT_EQ(s.counters.diagnostics.row_accuracy_polish_opens, 0);
     EXPECT_GT(row_residual(d, s), kHk) << "the measured defect: 3.3e-12 against h_k 8.2e-13";
 #else
     // The defect is a round-off-scale reading (3.3e-12 against 8.2e-13, a row whose stiffness is
@@ -146,8 +146,8 @@ TEST(QpRowAccuracy, AllinitcMajor20UnderTheCapReturnsTheOraclesExactFacePoint) {
     const QpSolution s = solve(d, on_options(d), capped(d, kKappa * kHk));
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_GE(s.counters.row_accuracy_polish_opens, 1);
-    EXPECT_GE(s.counters.terminal_polish_adopted, 1);
+    EXPECT_GE(s.counters.diagnostics.row_accuracy_polish_opens, 1);
+    EXPECT_GE(s.counters.diagnostics.terminal_polish_adopted, 1);
 #else
     // Portable contract of the cap: a kOptimal answer meets it (the whole point of the option);
     // anything else is an honest exit. Whether the polish opens is the reference route.
@@ -171,7 +171,7 @@ TEST(QpRowAccuracy, ACapTheAnswerAlreadyMeetsChangesNothing) {
     const QpOptions o = on_options(d);
     const QpSolution a = solve(d, o, d.overrides);
     const QpSolution b = solve(d, o, capped(d, 1.0));
-    EXPECT_EQ(b.counters.row_accuracy_polish_opens, 0);
+    EXPECT_EQ(b.counters.diagnostics.row_accuracy_polish_opens, 0);
     EXPECT_EQ(a.status, b.status);
     EXPECT_EQ(a.x, b.x);
     EXPECT_EQ(a.lambda_e, b.lambda_e);
@@ -190,7 +190,7 @@ TEST(QpRowAccuracy, TheCapIsInertWithConvergedRefinementOff) {
         const QpSolution a = solve(d, o, d.overrides);
         for (const double cap : {0.0, kKappa * kHk, 1.0}) {
             const QpSolution b = solve(d, o, capped(d, cap));
-            EXPECT_EQ(b.counters.row_accuracy_polish_opens, 0) << cap;
+            EXPECT_EQ(b.counters.diagnostics.row_accuracy_polish_opens, 0) << cap;
             EXPECT_EQ(a.status, b.status) << cap;
             EXPECT_EQ(a.x, b.x) << cap;
             EXPECT_EQ(a.lambda_e, b.lambda_e) << cap;

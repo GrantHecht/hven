@@ -526,25 +526,27 @@ void expect_abandoned_work(const SqpResult &stopped, const SqpResult &capped, Ab
     if (w == AbandonedWork::kNone) {
         EXPECT_EQ(s.factorizations, c.factorizations) << "no kernel ran for the abandoned major";
         EXPECT_EQ(s.qp_minor_iters, c.qp_minor_iters);
-        EXPECT_EQ(s.ssn.ssn_iters, c.ssn.ssn_iters);
-        EXPECT_EQ(s.ipqp.ipqp_iters, c.ipqp.ipqp_iters);
+        EXPECT_EQ(s.diagnostics.ssn.ssn_iters, c.diagnostics.ssn.ssn_iters);
+        EXPECT_EQ(s.diagnostics.ipqp.ipqp_iters, c.diagnostics.ipqp.ipqp_iters);
         EXPECT_EQ(s.symbolic_analyses, c.symbolic_analyses);
         return;
     }
     EXPECT_GE(s.factorizations, c.factorizations);
     EXPECT_GE(s.qp_minor_iters, c.qp_minor_iters);
-    EXPECT_GE(s.ssn.ssn_iters, c.ssn.ssn_iters);
-    EXPECT_GE(s.ipqp.ipqp_iters, c.ipqp.ipqp_iters);
+    EXPECT_GE(s.diagnostics.ssn.ssn_iters, c.diagnostics.ssn.ssn_iters);
+    EXPECT_GE(s.diagnostics.ipqp.ipqp_iters, c.diagnostics.ipqp.ipqp_iters);
     switch (w) {
     case AbandonedWork::kWalkMinors:
         EXPECT_GT(s.qp_minor_iters, c.qp_minor_iters) << "the walk's minors are counted";
         break;
     case AbandonedWork::kSsnSpent:
-        EXPECT_GT(s.ssn.ssn_iters, c.ssn.ssn_iters) << "the SSN's minors are counted";
+        EXPECT_GT(s.diagnostics.ssn.ssn_iters, c.diagnostics.ssn.ssn_iters)
+            << "the SSN's minors are counted";
         EXPECT_GT(s.factorizations, c.factorizations) << "and so are its factorizations";
         break;
     case AbandonedWork::kIpqpSpent:
-        EXPECT_GT(s.ipqp.ipqp_iters, c.ipqp.ipqp_iters) << "the IPQP's minors are counted";
+        EXPECT_GT(s.diagnostics.ipqp.ipqp_iters, c.diagnostics.ipqp.ipqp_iters)
+            << "the IPQP's minors are counted";
         EXPECT_GT(s.factorizations, c.factorizations) << "and so are its factorizations";
         break;
     default:
@@ -913,8 +915,8 @@ TEST(StopPollSeam, AResolveAfterAnIntraSubproblemStopIsAFreshSolve) {
         EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
         EXPECT_EQ(a.counters.symbolic_analyses, twin_again.result.counters.symbolic_analyses);
         EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);
-        EXPECT_EQ(a.counters.ssn.ssn_iters, b.counters.ssn.ssn_iters);
-        EXPECT_EQ(a.counters.ipqp.ipqp_iters, b.counters.ipqp.ipqp_iters);
+        EXPECT_EQ(a.counters.diagnostics.ssn.ssn_iters, b.counters.diagnostics.ssn.ssn_iters);
+        EXPECT_EQ(a.counters.diagnostics.ipqp.ipqp_iters, b.counters.diagnostics.ipqp.ipqp_iters);
         EXPECT_EQ(a.counters.start_level_used, b.counters.start_level_used);
         ASSERT_EQ(a.history.size(), b.history.size());
         for (std::size_t i = 0; i < a.history.size(); ++i) {
@@ -1438,8 +1440,9 @@ TEST(StopPollSeam, T4ATokenStopInsideTheSsnWarmGradeRoutesNothing) {
     const ModelRun dry = run_model(*p.model, dry_source, std::nullopt, opts);
     Seam::record_polls_per_solve = nullptr;
     ASSERT_EQ(dry.result.status, SolveStatus::kOptimal) << dry.result.message;
-    ASSERT_GE(dry.result.counters.ipqp.ipqp_to_ssn, 2) << "premise: the warm grade runs";
-    ASSERT_EQ(static_cast<Index>(polls.size()), dry.result.counters.ipqp.ipqp_to_ssn);
+    ASSERT_GE(dry.result.counters.diagnostics.ipqp.ipqp_to_ssn, 2)
+        << "premise: the warm grade runs";
+    ASSERT_EQ(static_cast<Index>(polls.size()), dry.result.counters.diagnostics.ipqp.ipqp_to_ssn);
     // The grade from major 1 on (event 0 counts major 0's).
     const int fire_solve = dry.solves_at_event[ssn][0] + 1;
     ASSERT_LE(fire_solve, static_cast<int>(polls.size()));
@@ -1464,12 +1467,14 @@ TEST(StopPollSeam, T4ATokenStopInsideTheSsnWarmGradeRoutesNothing) {
     expect_abandoned_work(stopped.result, capped.result, AbandonedWork::kSsnSpent);
     const hven::SqpCounters &s = stopped.result.counters;
     const hven::SqpCounters &c = capped.result.counters;
-    EXPECT_EQ(s.ipqp.ipqp_to_ssn, c.ipqp.ipqp_to_ssn) << "the abandoned grade is not a route";
+    EXPECT_EQ(s.diagnostics.ipqp.ipqp_to_ssn, c.diagnostics.ipqp.ipqp_to_ssn)
+        << "the abandoned grade is not a route";
     EXPECT_EQ(stopped.solves[walk], capped.solves[walk]) << "no walk started for it";
     EXPECT_EQ(count_lines(stopped.trace, {"\"ev\":\"ipqp.route\""}),
               count_lines(capped.trace, {"\"ev\":\"ipqp.route\""}))
         << "nor traced as one";
-    EXPECT_EQ(count_lines(stopped.trace, {"\"site\":\"ssn_warm_grade\""}), s.ipqp.ipqp_to_ssn);
+    EXPECT_EQ(count_lines(stopped.trace, {"\"site\":\"ssn_warm_grade\""}),
+              s.diagnostics.ipqp.ipqp_to_ssn);
 }
 
 // The abandoned row is traced with the configured mode, as the exit test's row is, not
@@ -1485,7 +1490,8 @@ TEST(StopPollSeam, TheAbandonedRowIsTracedWithTheConfiguredMode) {
     StopSource dry_source;
     Seam::reset();
     const ModelRun dry = run_model(*p.model, dry_source, std::nullopt, opts);
-    ASSERT_GT(dry.result.counters.ipqp.ipqp_tier_retired_after, 0) << "premise: the tier retires";
+    ASSERT_GT(dry.result.counters.diagnostics.ipqp.ipqp_tier_retired_after, 0)
+        << "premise: the tier retires";
     ASSERT_EQ(dry.result.counters.restoration_iters, 0) << "premise: one event per major";
     // The second major whose only kernel solve is one walk solve (the walk owns it outright),
     // so the rows before it include one the walk owns.

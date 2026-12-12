@@ -147,17 +147,18 @@ void expect_site_identities(const SiteRun &r) {
     // activation, plus one more per escalation. This is the identity the
     // unbounded climb makes necessary -- no per-major count can stand in.
     EXPECT_EQ(at(r.sites, "elastic_rung"),
-              r.counters.elastic_activations + r.counters.elastic_escalations)
+              r.counters.elastic_activations + r.counters.diagnostics.elastic_escalations)
         << "elastic_rung == elastic_activations + elastic_escalations";
 
     // The fallback returns the cold walk on exactly two branches: an entry
     // whose evidence never FIRED, and a rung A the engine declined.
-    EXPECT_EQ(at(r.sites, "fallback_rung_b"), r.unfired_entries + r.counters.ipqp_fallback_rung_b)
+    EXPECT_EQ(at(r.sites, "fallback_rung_b"),
+              r.unfired_entries + r.counters.diagnostics.ipqp_fallback_rung_b)
         << "fallback_rung_b == unfired entries + ipqp_fallback_rung_b";
 
     // The warm grade runs once per subproblem the routing chain sends it, and
     // `ipqp_to_ssn` is incremented beside that line (a stopped grade writes neither).
-    EXPECT_EQ(at(r.sites, "ssn_warm_grade"), r.counters.ipqp.ipqp_to_ssn)
+    EXPECT_EQ(at(r.sites, "ssn_warm_grade"), r.counters.diagnostics.ipqp.ipqp_to_ssn)
         << "ssn_warm_grade == ipqp_to_ssn";
 
     // One walk per correction ATTEMPT, which is what soc_steps counts.
@@ -167,7 +168,8 @@ void expect_site_identities(const SiteRun &r) {
     // cell in the table below, which all run at `qp_iteration_limit_retry`'s default of
     // false: the NON-VACUOUS reading of this site lives with the lever, in
     // tests/sqp/test_qp_cap_levers.cpp, where a capped fixture turns it on.
-    EXPECT_EQ(at(r.sites, "cap_retry"), r.counters.qp_cap_retries) << "cap_retry == qp_cap_retries";
+    EXPECT_EQ(at(r.sites, "cap_retry"), r.counters.diagnostics.qp_cap_retries)
+        << "cap_retry == qp_cap_retries";
 
     // THE DISPATCH SITE IS BOUNDED, NOT EXACT, and the bound is the reading: a
     // major that solves a QP writes at least its own arm's line, and at most two
@@ -240,10 +242,10 @@ TEST(QpModeSites, TheLadderRungCountIsTheClimbAndNotTheMajorCount) {
     // So no per-major reading can reconcile the walk invocations this solve
     // made -- only `elastic_activations + elastic_escalations` can.
     const SiteRun r = run_cell(10, QpMode::kSsn);
-    ASSERT_GT(r.counters.elastic_escalations, r.counters.elastic_activations)
+    ASSERT_GT(r.counters.diagnostics.elastic_escalations, r.counters.elastic_activations)
         << "fixture premise: the climb is longer than the number of ladders";
     EXPECT_EQ(at(r.sites, "elastic_rung"),
-              r.counters.elastic_activations + r.counters.elastic_escalations);
+              r.counters.elastic_activations + r.counters.diagnostics.elastic_escalations);
     EXPECT_GT(at(r.sites, "elastic_rung"), at(r.sites, "dispatch"))
         << "and it outnumbers the dispatch lines, which is the whole point";
 }

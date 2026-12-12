@@ -518,8 +518,8 @@ TEST(MeshTransfer, SeededTransferRidesTheDualsAndCostsFewerMinors) {
         << "the 2-arg overload is cold by construction -- the control arm";
     EXPECT_EQ(seeded.counters.start_level_used, StartLevel::kSeeded)
         << "THE PIN: a transferred object now reaches the ingest";
-    EXPECT_EQ(seeded.counters.n_seeded, 1);
-    EXPECT_EQ(seeded.counters.seeded_clamped, 0)
+    EXPECT_EQ(seeded.counters.diagnostics.n_seeded, 1);
+    EXPECT_EQ(seeded.counters.diagnostics.seeded_clamped, 0)
         << "a transfer of a driver-produced object carries no negative price";
 
     // PINNED, ALL THREE ARMS (measured; MKL-observed, and see this file's

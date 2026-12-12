@@ -1215,11 +1215,11 @@ TEST(Callback, SqpStopOnTheRestorationsConvergedRowIsANoOpAndKeepsTheCertifiedEx
     // ainf-fix v3 (ruling V3-8): the callback's stop is in force when the restoration
     // certificate's second-order check starts, exactly as the token twin below: the check does
     // no work and is LIMITED; the first-order certificate stands (the status above is unchanged).
-    ASSERT_EQ(reference.counters.restoration_second_order_checks, 1);
-    EXPECT_EQ(sol.counters.restoration_second_order_checks, 1);
-    EXPECT_EQ(sol.counters.restoration_second_order_limited, 1);
-    EXPECT_EQ(sol.counters.restoration_second_order_factorizations, 0);
-    EXPECT_EQ(sol.counters.restoration_second_order_jacobian_evals, 0);
+    ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_checks, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_limited, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_factorizations, 0);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
     EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kLimited);
     EXPECT_NE(sol.message.find("a stop request was already in force"), std::string::npos)
         << sol.message;
@@ -1385,11 +1385,11 @@ TEST(Callback, SqpTokenRequestedOnTheRestorationsConvergedRowIsANoOpAndKeepsTheC
     // ainf-fix v3 (ruling V3-3b): the stop is already in force when the restoration certificate's
     // second-order check starts, so the check does no work at all and is LIMITED; the first-order
     // certificate stands (a no-op on the status, as above).
-    ASSERT_EQ(reference.counters.restoration_second_order_checks, 1);
-    EXPECT_EQ(sol.counters.restoration_second_order_checks, 1);
-    EXPECT_EQ(sol.counters.restoration_second_order_limited, 1);
-    EXPECT_EQ(sol.counters.restoration_second_order_factorizations, 0);
-    EXPECT_EQ(sol.counters.restoration_second_order_jacobian_evals, 0);
+    ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_checks, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_limited, 1);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_factorizations, 0);
+    EXPECT_EQ(sol.counters.diagnostics.restoration_second_order_jacobian_evals, 0);
     EXPECT_EQ(sol.infeasibility_second_order, hven::SecondOrderCheckState::kLimited);
 }
 
@@ -1572,7 +1572,7 @@ TEST(Callback, SqpArmedUnfiredSolveThroughRestorationIsTheUnarmedSolve) {
         EXPECT_EQ(armed.counters.qp_minor_iters, plain.counters.qp_minor_iters);
         EXPECT_EQ(armed.counters.factorizations, plain.counters.factorizations);
         EXPECT_EQ(armed.counters.evals_full, plain.counters.evals_full);
-        EXPECT_EQ(armed.counters.evals_values, plain.counters.evals_values);
+        EXPECT_EQ(armed.counters.diagnostics.evals_values, plain.counters.diagnostics.evals_values);
         EXPECT_EQ(armed.history.size(), plain.history.size());
         EXPECT_TRUE(bit_equal(armed.x, plain.x));
         EXPECT_TRUE(bit_equal(armed.z, plain.z));
@@ -1646,7 +1646,8 @@ TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     const SqpResult reference =
         reference_driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_EQ(reference.status, SolveStatus::kOptimal);
-    ASSERT_EQ(reference.counters.soc_applied, 1) << "fixture premise: the rescue is promoted";
+    ASSERT_EQ(reference.counters.diagnostics.soc_applied, 1)
+        << "fixture premise: the rescue is promoted";
     ASSERT_GE(reference.history.size(), 2u);
     ASSERT_TRUE(reference.history[1].soc);
 
@@ -1669,7 +1670,7 @@ TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     ASSERT_EQ(sol.history.size(), 2u) << "the history ends on the stopped row";
     EXPECT_TRUE(sol.history[1].soc) << "the row records that its step was a SOC step";
     EXPECT_EQ(sol.counters.soc_steps, 1);
-    EXPECT_EQ(sol.counters.soc_applied, 0) << "the untaken step's promotion is undone";
+    EXPECT_EQ(sol.counters.diagnostics.soc_applied, 0) << "the untaken step's promotion is undone";
     EXPECT_EQ(sol.counters.steps_accepted, 1) << "only the first step was committed";
 }
 
@@ -2547,7 +2548,8 @@ TEST(Callback, AReadOnlyCallbackChangesNothingOnEitherEngine) {
         EXPECT_EQ(attached.counters.factorizations, absent.counters.factorizations);
         EXPECT_EQ(attached.counters.evals_full, absent.counters.evals_full)
             << "an event evaluates nothing, so the evaluation bill cannot move";
-        EXPECT_EQ(attached.counters.evals_values, absent.counters.evals_values);
+        EXPECT_EQ(attached.counters.diagnostics.evals_values,
+                  absent.counters.diagnostics.evals_values);
     }
 
     // ---- the interior-point engine ----
@@ -2727,20 +2729,36 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     EXPECT_EQ(std::bit_cast<std::uint64_t>(a.field), std::bit_cast<std::uint64_t>(b.field))        \
         << #field
 
-// The direct fields of SqpCounters, in declaration order.
+// The core fields of SqpCounters, in declaration order.
 #define HVEN_T2_SQP_COUNTER_FIELDS(X)                                                              \
     X(major_iters)                                                                                 \
     X(qp_minor_iters)                                                                              \
     X(factorizations)                                                                              \
+    X(symbolic_analyses)                                                                           \
     X(steps_accepted)                                                                              \
     X(rejected_steps)                                                                              \
     X(soc_steps)                                                                                   \
+    X(restoration_entries)                                                                         \
+    X(restoration_iters)                                                                           \
+    X(elastic_activations)                                                                         \
+    X(watchdog_restores)                                                                           \
+    X(start_level_used)                                                                            \
+    X(nonfinite_step_rollbacks)                                                                    \
+    X(polish_ignored)                                                                              \
+    X(payload_ignored)                                                                             \
+    X(qn_updates)                                                                                  \
+    X(dense_factorizations)                                                                        \
+    X(dense_solve_residual_refusals)                                                               \
+    X(scaled_convergence_refusals)                                                                 \
+    X(qp_failures_routed)                                                                          \
+    X(evals_full)
+
+// The direct fields of SqpDiagnosticCounters, in declaration order.
+#define HVEN_T2_SQP_DIAGNOSTIC_COUNTER_FIELDS(X)                                                   \
     X(soc_applied)                                                                                 \
     X(soc_qp_infeasible)                                                                           \
     X(soc_rejected)                                                                                \
-    X(elastic_activations)                                                                         \
     X(elastic_escalations)                                                                         \
-    X(restoration_iters)                                                                           \
     X(elastic_from_ipqp_escape)                                                                    \
     X(ipqp_suspicion_disproved)                                                                    \
     X(ipqp_fallback_rung_b)                                                                        \
@@ -2750,11 +2768,7 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(border_refine_steps)                                                                         \
     X(verdict_refine_steps)                                                                        \
     X(suspect_escalations)                                                                         \
-    X(symbolic_analyses)                                                                           \
-    X(start_level_used)                                                                            \
     X(full_step_majors)                                                                            \
-    X(watchdog_restores)                                                                           \
-    X(evals_full)                                                                                  \
     X(evals_values)                                                                                \
     X(probe_budget_stops)                                                                          \
     X(crash_seeded_rows)                                                                           \
@@ -2766,14 +2780,11 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(active_set_delta_peak)                                                                       \
     X(weak_active_peak)                                                                            \
     X(near_active_peak)                                                                            \
-    X(polish_ignored)                                                                              \
     X(start_point_clamps)                                                                          \
     X(qp_maxiter_exits)                                                                            \
     X(qp_numerical_exits)                                                                          \
-    X(qp_failures_routed)                                                                          \
     X(qp_failures_in_a_row_peak)                                                                   \
     X(qp_cap_retries)                                                                              \
-    X(restoration_entries)                                                                         \
     X(restoration_h_in)                                                                            \
     X(restoration_h_out)                                                                           \
     X(restoration_f_in)                                                                            \
@@ -2793,7 +2804,6 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(elastic_last_rung_fallbacks)                                                                 \
     X(restoration_reduction_resumes)                                                               \
     X(eval_hess_calls)                                                                             \
-    X(qn_updates)                                                                                  \
     X(qn_damped)                                                                                   \
     X(qn_skipped_nonfinite)                                                                        \
     X(qn_skipped_zero_step)                                                                        \
@@ -2808,9 +2818,7 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(qn_kwrong_seen)                                                                              \
     X(qn_nonpd_seen)                                                                               \
     X(qn_dimension)                                                                                \
-    X(nonfinite_step_rollbacks)                                                                    \
     X(restoration_feas_out)                                                                        \
-    X(scaled_convergence_refusals)                                                                 \
     X(restoration_curvature_switches)                                                              \
     X(inertia_suspect_verdicts)                                                                    \
     X(inertia_wrong_verdicts)                                                                      \
@@ -2820,10 +2828,7 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(dense_shifted_solve_refusals)                                                                \
     X(dense_shifted_k0_fallbacks)                                                                  \
     X(dense_shifted_terminations)                                                                  \
-    X(dense_solve_residual_refusals)                                                               \
-    X(dense_factorizations)                                                                        \
     X(optimal_row_gray_exits)                                                                      \
-    X(payload_ignored)                                                                             \
     X(reject_funnel_ceiling)                                                                       \
     X(reject_f_armijo)                                                                             \
     X(reject_h_funnel)                                                                             \
@@ -3002,8 +3007,10 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // declared last); 2120 -> 2216 at qp-cert-contract's contract (`inexact` in the nested group
     // and the eleven direct `qp_inexact_*` declared after it); 2216 -> 2256 at qp-degen D2 (the
     // three cycle-proof `Index` in `qpd`, and `hessian_free_kkt_tests`,
-    // `hessian_free_certifications` declared last).
-    static_assert(sizeof(hven::SqpCounters) == 2256,
+    // `hessian_free_certifications` declared last); 2256 -> 3296 at M8 step 8c (the core /
+    // diagnostics split moves no byte of a counter; the 1040-byte `ExperimentalCounters` store
+    // nested last in `diagnostics` is the whole growth).
+    static_assert(sizeof(hven::SqpCounters) == 3296,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");
@@ -3022,26 +3029,32 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
 #define X(field) EXPECT_EQ(a.field, b.field) << #field;
     HVEN_T2_SQP_COUNTER_FIELDS(X)
 #undef X
+#define X(field) EXPECT_EQ(a.diagnostics.field, b.diagnostics.field) << "diagnostics." #field;
+    HVEN_T2_SQP_DIAGNOSTIC_COUNTER_FIELDS(X)
+#undef X
+    EXPECT_EQ(a.diagnostics.experimental, b.diagnostics.experimental) << "diagnostics.experimental";
     // The two NESTED groups SqpCounters carries; a mask that moved an SSN or
     // IPQP counter would be a mask that changed a subproblem solve.
-#define X(field) EXPECT_EQ(a.ssn.field, b.ssn.field) << "ssn." #field;
+#define X(field) EXPECT_EQ(a.diagnostics.ssn.field, b.diagnostics.ssn.field) << "ssn." #field;
     HVEN_T2_SSN_COUNTER_FIELDS(X)
 #undef X
-#define X(field) EXPECT_EQ(a.ipqp.field, b.ipqp.field) << "ipqp." #field;
+#define X(field) EXPECT_EQ(a.diagnostics.ipqp.field, b.diagnostics.ipqp.field) << "ipqp." #field;
     HVEN_T2_IPQP_COUNTER_FIELDS(X)
 #undef X
     // The fourth nested group (M8 QPD), compared through the library's own field table so the mask
     // cannot drift from the struct.
-#define X(field, absent) EXPECT_EQ(a.qpd.field, b.qpd.field) << "qpd." #field;
+#define X(field, absent)                                                                           \
+    EXPECT_EQ(a.diagnostics.qpd.field, b.diagnostics.qpd.field) << "qpd." #field;
     HVEN_QPD_COUNTERS_FIELDS(X)
 #undef X
     // The stationarity-witness nested group (M8 QPC-S), declared after `qpd`, likewise.
-#define X(field, absent) EXPECT_EQ(a.witness.field, b.witness.field) << "witness." #field;
+#define X(field, absent)                                                                           \
+    EXPECT_EQ(a.diagnostics.witness.field, b.diagnostics.witness.field) << "witness." #field;
     HVEN_WITNESS_COUNTERS_FIELDS(X)
 #undef X
     // The terminal certificate nested group (qp-cert-contract), declared last, likewise.
 #define X(field, absent)                                                                           \
-    EXPECT_EQ(a.terminal_certificate.field, b.terminal_certificate.field)                          \
+    EXPECT_EQ(a.diagnostics.terminal_certificate.field, b.diagnostics.terminal_certificate.field)  \
         << "terminal_certificate." #field;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(X)
 #undef X
@@ -4560,7 +4573,7 @@ TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheC
         reference_driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(reference.status, SolveStatus::kInfeasible);
     ASSERT_TRUE(reference.infeasibility_certified);
-    ASSERT_EQ(reference.counters.restoration_second_order_checks, 1);
+    ASSERT_EQ(reference.counters.diagnostics.restoration_second_order_checks, 1);
     Index last_depth1 = -1;
     for (const Seen &e : ref_seen) {
         if ((e.sqp ? e.sqp->depth : Index{0}) == 1) {
@@ -4611,11 +4624,11 @@ TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheC
         EXPECT_EQ(r->stop_reason, reference.stop_reason) << which;
         EXPECT_TRUE(r->infeasibility_certified) << which;
         EXPECT_EQ(r->infeasibility_second_order, hven::SecondOrderCheckState::kLimited) << which;
-        EXPECT_EQ(r->counters.restoration_second_order_checks, 1) << which;
-        EXPECT_EQ(r->counters.restoration_second_order_limited, 1) << which;
-        EXPECT_EQ(r->counters.restoration_second_order_limit_stops, 0) << which;
-        EXPECT_EQ(r->counters.restoration_second_order_factorizations, 0) << which;
-        EXPECT_EQ(r->counters.restoration_second_order_jacobian_evals, 0) << which;
+        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_checks, 1) << which;
+        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_limited, 1) << which;
+        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_limit_stops, 0) << which;
+        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_factorizations, 0) << which;
+        EXPECT_EQ(r->counters.diagnostics.restoration_second_order_jacobian_evals, 0) << which;
         EXPECT_NE(r->message.find("a stop request was already in force"), std::string::npos)
             << which << ": " << r->message;
     }

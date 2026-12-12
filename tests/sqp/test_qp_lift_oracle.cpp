@@ -245,11 +245,12 @@ Out solve_mode(Mode m, const QpProblem &qp, double radius, bool known_convex,
         out.bound_state = s.bound_state;
         out.walk = s.counters;
         const QpCounters &c = s.counters;
-        out.clean_inertia = c.suspect_escalations == 0 && c.saddle_exits == 0 &&
-                            c.saddle_exit_misses == 0 && c.saddle_direction_solves == 0 &&
-                            c.convex_certificates == 0 && c.dep_inertia_rereads == 0 &&
-                            c.dep_inertia_reread_flips == 0 && c.dep_repair_restarts == 0 &&
-                            c.dep_repair_budget_stops == 0;
+        out.clean_inertia =
+            c.diagnostics.suspect_escalations == 0 && c.diagnostics.saddle_exits == 0 &&
+            c.diagnostics.saddle_exit_misses == 0 && c.diagnostics.saddle_direction_solves == 0 &&
+            c.diagnostics.convex_certificates == 0 && c.diagnostics.dep_inertia_rereads == 0 &&
+            c.diagnostics.dep_inertia_reread_flips == 0 && c.diagnostics.dep_repair_restarts == 0 &&
+            c.diagnostics.dep_repair_budget_stops == 0;
         break;
     }
     case Mode::kIpm: {
@@ -533,7 +534,7 @@ TEST(QpLiftOracle, TheConvexFlagIsDormantOnTheLiftedQp) {
             EXPECT_EQ((a.lambda_e - b.lambda_e).lpNorm<Eigen::Infinity>(), 0.0);
             EXPECT_EQ(a.walk.minor_iters, b.walk.minor_iters);
             EXPECT_EQ(a.walk.factorizations, b.walk.factorizations);
-            EXPECT_EQ(a.walk.convex_certificates, 0);
+            EXPECT_EQ(a.walk.diagnostics.convex_certificates, 0);
         }
     }
 }

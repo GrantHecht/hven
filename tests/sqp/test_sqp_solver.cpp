@@ -1366,7 +1366,8 @@ TEST(SqpSolverContract, ColdCeilingSkipsTheWarmResolutionProbeEntirely) {
     EXPECT_EQ(ceiling_model.n_jac_i, plain_model.n_jac_i);
     EXPECT_EQ(ceiling_model.n_f, plain_model.n_f);
     EXPECT_EQ(ceiling_model.n_grad, plain_model.n_grad);
-    EXPECT_EQ(ceiling_sol.counters.evals_values, plain_sol.counters.evals_values);
+    EXPECT_EQ(ceiling_sol.counters.diagnostics.evals_values,
+              plain_sol.counters.diagnostics.evals_values);
     EXPECT_EQ(ceiling_sol.counters.evals_full, plain_sol.counters.evals_full);
 }
 
@@ -1439,7 +1440,8 @@ TEST(SqpSolverContract, WarmResolutionProbeIsValuesOnlyNeverFetchesAGradient) {
     EXPECT_EQ(probed_model.n_jac_e, plain_model.n_jac_e + 1);
     EXPECT_EQ(probed_model.n_grad, plain_model.n_grad)
         << "the probe must never fetch a gradient -- only Je/Ji/H, whose PATTERN is hashed";
-    EXPECT_EQ(probed_sol.counters.evals_values, plain_sol.counters.evals_values + 1);
+    EXPECT_EQ(probed_sol.counters.diagnostics.evals_values,
+              plain_sol.counters.diagnostics.evals_values + 1);
     EXPECT_EQ(probed_sol.counters.evals_full, plain_sol.counters.evals_full);
 }
 
@@ -1484,7 +1486,8 @@ TEST(SqpSolverContract, SeededCeilingSkipsTheWarmResolutionProbeEntirely) {
     EXPECT_EQ(matching_model.n_hess, broken_model.n_hess);
     EXPECT_EQ(matching_model.n_jac_e, broken_model.n_jac_e);
     EXPECT_EQ(matching_model.n_grad, broken_model.n_grad);
-    EXPECT_EQ(matching_sol.counters.evals_values, broken_sol.counters.evals_values)
+    EXPECT_EQ(matching_sol.counters.diagnostics.evals_values,
+              broken_sol.counters.diagnostics.evals_values)
         << "THE PIN: a matching hash costs no probe under a kSeeded ceiling";
     EXPECT_EQ(matching_sol.counters.evals_full, broken_sol.counters.evals_full);
     EXPECT_EQ(matching_sol.counters.major_iters, broken_sol.counters.major_iters);
@@ -3534,7 +3537,7 @@ TEST(SqpSolverQpFailure, TheSaddleExitLeavesTheTwinSaddleWithoutAFailure) {
             ASSERT_FALSE(sol.history.empty());
             EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
                       QpStatus::kOptimal);
-            EXPECT_EQ(sol.counters.qp_numerical_exits, 0);
+            EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, 0);
             EXPECT_EQ(sol.counters.rejected_steps, 0);
         }
     }
@@ -3583,7 +3586,7 @@ TEST(SqpSolverQpFailure, SuspectEscalationsAggregateToTheDriver) {
         // THE ASSERTION THIS TEST EXISTS FOR: the rung is visible at driver
         // level. Without the aggregation this reads 0 while the QP-level
         // counter reads >= 1.
-        EXPECT_GE(sol.counters.suspect_escalations, 1)
+        EXPECT_GE(sol.counters.diagnostics.suspect_escalations, 1)
             << "the engine's exhaustion diagnostic never reached SqpCounters";
 
         // A control on the SAME model with the trust region tight enough to
@@ -3616,7 +3619,7 @@ TEST(SqpSolverQpFailure, SuspectEscalationsAggregateToTheDriver) {
         EXPECT_EQ(tight_sol.counters.suspect_escalations, 10)
             << "expected exactly one de-singularizing rung per subproblem solve";
 #else
-        EXPECT_EQ(tight_sol.counters.suspect_escalations, 0)
+        EXPECT_EQ(tight_sol.counters.diagnostics.suspect_escalations, 0)
             << "a solve whose subproblems all certified cleanly must report no rungs";
 #endif
     }
@@ -3659,11 +3662,11 @@ TEST(SqpSolverQpFailure, TheRungsRescueTheTwinSaddleAtABudgetOfOne) {
                   StepVerdict::kAcceptFeasibilityStep)
             << "the elastic step, accepted on h";
         EXPECT_EQ(sol.counters.qp_failures_routed, 1);
-        EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
-        EXPECT_EQ(sol.counters.qp_retry_rung_shrink, 0);
-        EXPECT_EQ(sol.counters.qp_retry_rung_cold, 0);
-        EXPECT_EQ(sol.counters.qp_retry_rung_regularization, 0);
-        EXPECT_EQ(sol.counters.qp_retry_replays, 0);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_algebra, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_shrink, 0);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_cold, 0);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_regularization, 0);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_replays, 0);
         EXPECT_EQ(sol.counters.elastic_activations, 1);
         EXPECT_EQ(sol.counters.restoration_entries, 0);
         EXPECT_EQ(sol.counters.steps_accepted, 1);
@@ -3705,21 +3708,22 @@ TEST(SqpSolverQpFailure, TheShippedBudgetRoutesMoreAndThisFixtureThenSolves) {
     // restoration, which resumes; the solve then converges at the minimizer. Was: three shrinks,
     // the third small enough to pose a subproblem the kernel answers.
     ASSERT_EQ(sol.history.size(), 6u);
-    EXPECT_EQ(sol.counters.qp_retry_rung_cold, 1);
-    EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_cold, 1);
+    EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_algebra, 1);
     EXPECT_EQ(sol.counters.restoration_entries, 1);
     EXPECT_NEAR(sol.f, -1.125, 1e-12);
     // The routing half of M1's counter group reads the budget directly: the
     // consecutive run this solve reached is what the raised budget admitted, and
     // it is above the 1 the old gate allowed -- which is the non-vacuous part.
-    EXPECT_GT(sol.counters.qp_failures_in_a_row_peak, 1);
-    EXPECT_LE(sol.counters.qp_failures_in_a_row_peak, opts.advanced.max_consecutive_qp_failures);
-    EXPECT_EQ(sol.counters.qp_failures_routed, sol.counters.qp_failures_in_a_row_peak);
-    EXPECT_EQ(sol.counters.qp_numerical_exits, sol.counters.qp_failures_routed)
+    EXPECT_GT(sol.counters.diagnostics.qp_failures_in_a_row_peak, 1);
+    EXPECT_LE(sol.counters.diagnostics.qp_failures_in_a_row_peak,
+              opts.advanced.max_consecutive_qp_failures);
+    EXPECT_EQ(sol.counters.qp_failures_routed, sol.counters.diagnostics.qp_failures_in_a_row_peak);
+    EXPECT_EQ(sol.counters.diagnostics.qp_numerical_exits, sol.counters.qp_failures_routed)
         << "every failure here is a kNumericalError, and at kOptimal none of them ended "
            "the solve, so the exits and the routings are the same set";
-    EXPECT_EQ(sol.counters.qp_maxiter_exits, 0);
-    EXPECT_EQ(sol.counters.qp_cap_retries, 0) << "the cap retry ships OFF";
+    EXPECT_EQ(sol.counters.diagnostics.qp_maxiter_exits, 0);
+    EXPECT_EQ(sol.counters.diagnostics.qp_cap_retries, 0) << "the cap retry ships OFF";
     // Every routed failure is also a rejection, exactly as at a budget of 1.
     EXPECT_GE(sol.counters.rejected_steps, sol.counters.qp_failures_routed);
     EXPECT_GT(sol.counters.steps_accepted, 0) << "the solve moved, which is the point";
@@ -3813,15 +3817,17 @@ TEST(SqpSolverQpFailure, TheCappedSubproblemsOwnStepIsTakenAndKeepsTheMultiplier
         EXPECT_NEAR(sol.f, hs.f_star, 1e-9);
         ASSERT_EQ(lambda_e_at.size(), sol.history.size());
 
-        EXPECT_GE(sol.counters.qp_failure_steps_judged, 1);
-        EXPECT_GE(sol.counters.qp_failure_steps_accepted, 1);
-        EXPECT_LE(sol.counters.qp_failure_steps_accepted, sol.counters.qp_failure_steps_judged);
-        EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+        EXPECT_GE(sol.counters.diagnostics.qp_failure_steps_judged, 1);
+        EXPECT_GE(sol.counters.diagnostics.qp_failure_steps_accepted, 1);
+        EXPECT_LE(sol.counters.diagnostics.qp_failure_steps_accepted,
+                  sol.counters.diagnostics.qp_failure_steps_judged);
+        EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
         // Every capped exit was either TAKEN as a step or ROUTED; none ended the solve.
-        EXPECT_EQ(sol.counters.qp_maxiter_exits,
-                  sol.counters.qp_failure_steps_accepted + sol.counters.qp_failures_routed);
+        EXPECT_EQ(sol.counters.diagnostics.qp_maxiter_exits,
+                  sol.counters.diagnostics.qp_failure_steps_accepted +
+                      sol.counters.qp_failures_routed);
         // An accepted step is an accepted step, never a routed failure.
-        EXPECT_GE(sol.counters.steps_accepted, sol.counters.qp_failure_steps_accepted);
+        EXPECT_GE(sol.counters.steps_accepted, sol.counters.diagnostics.qp_failure_steps_accepted);
 
         int taken = 0;
         for (std::size_t k = 0; k + 1 < sol.history.size(); ++k) {
@@ -3843,7 +3849,7 @@ TEST(SqpSolverQpFailure, TheCappedSubproblemsOwnStepIsTakenAndKeepsTheMultiplier
             EXPECT_GT(lambda_e_at[k].lpNorm<Eigen::Infinity>(), 0.0);
             EXPECT_EQ(lambda_e_at[k + 1], lambda_e_at[k]) << "kept, not re-priced";
         }
-        EXPECT_EQ(taken, sol.counters.qp_failure_steps_accepted);
+        EXPECT_EQ(taken, sol.counters.diagnostics.qp_failure_steps_accepted);
     }
 }
 
@@ -3873,8 +3879,8 @@ TEST(SqpSolverQpFailure, TheFailedSaddleStepIsTakenAsAnHStep) {
                   QpStatus::kNumericalError);
         EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kAcceptFeasibilityStep);
-        EXPECT_EQ(sol.counters.qp_failure_steps_judged, 1);
-        EXPECT_EQ(sol.counters.qp_failure_steps_accepted, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_accepted, 1);
         EXPECT_EQ(sol.counters.qp_failures_routed, 0);
         ASSERT_GE(sol.history.size(), 2u);
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, sol.history[0].sqp->trust_radius)
@@ -3933,18 +3939,18 @@ TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     EXPECT_EQ(sol.stop_reason, StopReason::kNonFiniteStart);
     EXPECT_EQ(sol.message,
               "numerical error: non-finite Lagrangian Hessian entry at the start point");
-    EXPECT_EQ(sol.counters.nonfinite_subproblems, 1);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 1);
     EXPECT_EQ(sol.counters.qp_minor_iters, 0);
     EXPECT_EQ(sol.counters.factorizations, 0);
     ASSERT_EQ(sol.history.size(), 1u);
     EXPECT_FALSE(sol.history[0].sqp->qp_solved);
     EXPECT_EQ(sol.x.lpNorm<Eigen::Infinity>(), 0.0) << "the point it reached: the start";
     // x0 = 0 is INSIDE [-10, 10]: an interior |t|^p point, not a box rounding (M7 W2 W1).
-    EXPECT_EQ(sol.counters.nonfinite_box_projections, 0);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_box_projections, 0);
     // The first-order test ran there without second derivatives (no row to price, so nothing
     // factorized) and refused: x1 = 0 is not stationary.
-    EXPECT_EQ(sol.counters.hessian_free_kkt_tests, 1);
-    EXPECT_EQ(sol.counters.hessian_free_certifications, 0);
+    EXPECT_EQ(sol.counters.diagnostics.hessian_free_kkt_tests, 1);
+    EXPECT_EQ(sol.counters.diagnostics.hessian_free_certifications, 0);
 }
 
 // THE FIRST-ORDER TEST NEEDS NO SECOND DERIVATIVES (qp-degen D2). f = x0 + |x0|^1.5 + (x1 - 3)^2
@@ -4017,9 +4023,9 @@ TEST(SqpSolverQpFailure, AKktPointWithANonFiniteHessianIsCertifiedWithoutSecondD
         SqpResult sol;
         ASSERT_NO_THROW(sol = driver.solve(hven::detail::problem_ref(model), model.start_point()));
         EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
-        EXPECT_EQ(sol.counters.hessian_free_kkt_tests, 1);
-        EXPECT_EQ(sol.counters.hessian_free_certifications, 1);
-        EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+        EXPECT_EQ(sol.counters.diagnostics.hessian_free_kkt_tests, 1);
+        EXPECT_EQ(sol.counters.diagnostics.hessian_free_certifications, 1);
+        EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
         EXPECT_EQ(sol.counters.qp_minor_iters, 0) << "no subproblem was solved";
         EXPECT_EQ(sol.x(0), 0.0);
         EXPECT_EQ(sol.x(1), 1.0);
@@ -4093,10 +4099,10 @@ TEST(SqpSolverQpFailure, AnIterateOutsideItsBoxByRoundingIsProjectedNotEnded) {
     std::printf("[ w1 ] bound rounding status=%d majors=%zu x0=%.3g x1=%.12g projections=%ld "
                 "nonfinite=%ld\n",
                 static_cast<int>(sol.status), sol.history.size(), sol.x(0), sol.x(1),
-                static_cast<long>(sol.counters.nonfinite_box_projections),
-                static_cast<long>(sol.counters.nonfinite_subproblems));
-    EXPECT_EQ(sol.counters.nonfinite_box_projections, 1);
-    EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+                static_cast<long>(sol.counters.diagnostics.nonfinite_box_projections),
+                static_cast<long>(sol.counters.diagnostics.nonfinite_subproblems));
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_box_projections, 1);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_EQ(sol.x(0), 1e-16) << "on its bound, not below it";
     EXPECT_NEAR(sol.x(1), 1.0, 1e-2);
@@ -4201,14 +4207,14 @@ TEST(SqpSolverNonfiniteRollback, AnAcceptedStepOntoAnInfiniteHessianIsRolledBack
     std::printf("[ r2-1 ] hessian status=%d majors=%zu x0=%.12g rollbacks=%ld nonfinite=%ld\n",
                 static_cast<int>(sol.status), sol.history.size(), sol.x(0),
                 static_cast<long>(sol.counters.nonfinite_step_rollbacks),
-                static_cast<long>(sol.counters.nonfinite_subproblems));
+                static_cast<long>(sol.counters.diagnostics.nonfinite_subproblems));
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_NEAR(sol.x(0), 1.0, 1e-6);
     EXPECT_NEAR(sol.x(1), 1.0, 1e-6);
     EXPECT_NEAR(sol.f, -0.5, 1e-9);
     EXPECT_GE(sol.counters.nonfinite_step_rollbacks, 1);
-    EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
-    EXPECT_EQ(sol.counters.nonfinite_box_projections, 0) << "x0 = 0 is in the box";
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_box_projections, 0) << "x0 = 0 is in the box";
     // THE FIRST ROLLBACK, row by row: major 0 solves at x0 = 9 and is accepted onto x0 = 0;
     // major 1 stands on x0 = 0, solves nothing and is rolled back; major 2 is x0 = 9 again,
     // at half the radius.
@@ -4240,7 +4246,7 @@ TEST(SqpSolverNonfiniteRollback, AnAcceptedStepOntoAnInfiniteGradientIsRolledBac
     EXPECT_NEAR(1.5 * std::sqrt(sol.x(0)) + 0.0075 / std::pow(sol.x(0), 0.25), 1.5, 1e-6)
         << "stationary in x0";
     EXPECT_GE(sol.counters.nonfinite_step_rollbacks, 1);
-    EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
     ASSERT_GE(sol.history.size(), 2u);
     EXPECT_FALSE(sol.history[1].sqp->qp_solved);
     EXPECT_TRUE(std::isnan(sol.history[1].stationarity)) << "the abandoned point's gradient";
@@ -4261,7 +4267,7 @@ TEST(SqpSolverNonfiniteRollback, NoRollbackIsTakenAcrossTheRadiusFloor) {
     EXPECT_NE(sol.message.find("non-finite"), std::string::npos) << sol.message;
     EXPECT_NE(sol.message.find("at major 1"), std::string::npos) << sol.message;
     EXPECT_EQ(sol.counters.nonfinite_step_rollbacks, 0);
-    EXPECT_EQ(sol.counters.nonfinite_subproblems, 1);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 1);
     EXPECT_EQ(sol.x(0), 0.0);
     ASSERT_EQ(sol.history.size(), 2u);
 }
@@ -4352,10 +4358,10 @@ TEST(SqpSolverNonfiniteRollback, NoRollbackIsTakenInTheFullStepMode) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point(),
                                        SqpWarmAccess::wrap(warm));
     EXPECT_EQ(sol.counters.start_level_used, StartLevel::kWarm);
-    EXPECT_GE(sol.counters.full_step_majors, 1) << "the premise: the mode ran";
+    EXPECT_GE(sol.counters.diagnostics.full_step_majors, 1) << "the premise: the mode ran";
     EXPECT_EQ(sol.counters.nonfinite_step_rollbacks, 0);
     EXPECT_EQ(sol.status, SolveStatus::kNumericalError) << "the old exit stands";
-    EXPECT_EQ(sol.counters.nonfinite_subproblems, 1);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 1);
     EXPECT_EQ(sol.x(0), 0.0);
 }
 
@@ -4420,7 +4426,7 @@ TEST(SqpSolverNonfiniteRollback, AWatchdogRestoreInvalidatesTheSnapshot) {
     EXPECT_EQ(sol.counters.start_level_used, StartLevel::kWarm);
     EXPECT_EQ(sol.counters.watchdog_restores, 1) << "the premise: the watchdog fired";
     EXPECT_EQ(sol.counters.nonfinite_step_rollbacks, 0);
-    EXPECT_EQ(sol.counters.nonfinite_subproblems, 0);
+    EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_NEAR(sol.x(0), 0.0, 1e-6);
 }
@@ -4645,8 +4651,8 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
                           StepVerdict::kReject);
             }
         }
-        EXPECT_EQ(sol.counters.qp_retry_rung_algebra, 1);
-        EXPECT_EQ(sol.counters.qp_retry_rung_shrink, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_algebra, 1);
+        EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_shrink, 1);
         EXPECT_EQ(sol.counters.qp_failures_routed, 2);
         EXPECT_EQ(sol.counters.rejected_steps, 4);
         EXPECT_EQ(sol.counters.rejected_steps, kRestoreMinRejections)
@@ -5461,8 +5467,9 @@ TEST(SqpSolverSoc, SocRescuePaysNoExtraHessian) {
 
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_EQ(sol.counters.soc_steps, 1);
-    ASSERT_EQ(sol.counters.soc_applied, 1) << "this fixture's rescue must actually be promoted, "
-                                              "or the n_grad/n_jac_e identity below proves nothing";
+    ASSERT_EQ(sol.counters.diagnostics.soc_applied, 1)
+        << "this fixture's rescue must actually be promoted, "
+           "or the n_grad/n_jac_e identity below proves nothing";
 
     const Index rows = static_cast<Index>(sol.history.size());
     const Index accepted = sol.counters.steps_accepted;
@@ -5577,11 +5584,12 @@ TEST(SqpSolverSoc, SocOutcomeCountersPartitionAttemptsOnHs77) {
 
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_EQ(sol.counters.soc_steps, 2) << "the battery's own pinned attempt count";
-    EXPECT_EQ(sol.counters.soc_applied, 0) << "the battery's own pinned applied count";
+    EXPECT_EQ(sol.counters.diagnostics.soc_applied, 0) << "the battery's own pinned applied count";
 
     // THE IDENTITY: every attempt lands in exactly one of the three buckets.
-    EXPECT_EQ(sol.counters.soc_steps, sol.counters.soc_applied + sol.counters.soc_qp_infeasible +
-                                          sol.counters.soc_rejected);
+    EXPECT_EQ(sol.counters.soc_steps, sol.counters.diagnostics.soc_applied +
+                                          sol.counters.diagnostics.soc_qp_infeasible +
+                                          sol.counters.diagnostics.soc_rejected);
 
     // AND THE FULL BREAKDOWN, not just the sum -- the WHY the battery's own
     // adjudication note said was unrecoverable. Recorded on the gtest XML so a
@@ -5589,8 +5597,9 @@ TEST(SqpSolverSoc, SocOutcomeCountersPartitionAttemptsOnHs77) {
     ::testing::Test::RecordProperty(
         "soc_hs77_breakdown",
         fmt::format("attempts={} applied={} qp_infeasible={} rejected={}", sol.counters.soc_steps,
-                    sol.counters.soc_applied, sol.counters.soc_qp_infeasible,
-                    sol.counters.soc_rejected));
+                    sol.counters.diagnostics.soc_applied,
+                    sol.counters.diagnostics.soc_qp_infeasible,
+                    sol.counters.diagnostics.soc_rejected));
 }
 
 // =========================================================================
@@ -6073,7 +6082,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         // exactly Task 6b's behaviour) and none of the above is reached.
         EXPECT_GE(sol.counters.elastic_activations, 1);
         EXPECT_EQ(sol.counters.elastic_activations, 1);
-        EXPECT_EQ(sol.counters.elastic_escalations, 6)
+        EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 6)
             << "1e2 -> 1e8 is six x10 steps, and this fixture's relaxation "
                "never closes, so the whole ladder is spent";
         EXPECT_EQ(sol.counters.major_iters, 2);
@@ -6243,7 +6252,7 @@ TEST(SqpSolverElastic, ElasticSurvivesALargeConstraintScale) {
             << "before the finite slack bound this read kNumericalError";
         // The ladder was actually walked, which is what says the elastic solve
         // produced a usable answer at every rung rather than dying on rung 1.
-        EXPECT_EQ(sol.counters.elastic_escalations, 6);
+        EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 6);
     }
 }
 
@@ -6285,7 +6294,7 @@ TEST(SqpSolverElastic, ElasticIsIdleOnCleanProblems) {
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_EQ(sol.counters.elastic_activations, 0);
-        EXPECT_EQ(sol.counters.elastic_escalations, 0);
+        EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 0);
         EXPECT_EQ(std::count_if(sol.history.begin(), sol.history.end(),
                                 [](const IterationRecord &h) { return h.sqp->elastic; }),
                   0);
@@ -6328,7 +6337,8 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
 
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
         EXPECT_EQ(sol.counters.elastic_activations, 2);
-        EXPECT_EQ(sol.counters.elastic_escalations, 12) << "6 per activation, the whole ladder";
+        EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 12)
+            << "6 per activation, the whole ladder";
         EXPECT_EQ(sol.counters.major_iters, 2);
         EXPECT_EQ(sol.counters.steps_accepted, 1);
 
@@ -6404,7 +6414,7 @@ TEST(SqpSolverElastic, EarlyExitCutsTheLadderOnABoundPinnedFixture) {
         // there. Deleting the early-exit check in sqp_solver.h's loop, or
         // wiring this option to be ignored, makes this read 6 and fail here.
         EXPECT_EQ(sol.counters.elastic_activations, 1);
-        EXPECT_EQ(sol.counters.elastic_escalations, 1)
+        EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 1)
             << "rung 2 already reproduces rung 1 on this bound-pinned fixture";
 
         // THE CERTIFIED OUTCOME, unchanged from the lever-off reading
@@ -6451,7 +6461,7 @@ TEST(SqpSolverElastic, EarlyExitCutsBothActivationsOnASecondBoundPinnedFixture) 
 
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
         EXPECT_EQ(sol.counters.elastic_activations, 2);
-        EXPECT_EQ(sol.counters.elastic_escalations, 2)
+        EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 2)
             << "1 per activation (the off-lever reading is 12, 6 per activation)";
         EXPECT_EQ(sol.counters.major_iters, 2);
         ASSERT_EQ(sol.history.size(), 2u);
@@ -7139,7 +7149,7 @@ TEST(SqpSolverEvalEconomics, RejectionHeavyHs40PoisonedFixtureCutsFullEvals) {
     // full-eval count is exactly what evals_full + evals_values reads today
     // (SqpCounters::evals_full's own note states this reading). AFTER: only
     // evals_full of them still are.
-    const Index before_full = sol.counters.evals_full + sol.counters.evals_values;
+    const Index before_full = sol.counters.evals_full + sol.counters.diagnostics.evals_values;
     const Index after_full = sol.counters.evals_full;
 
     // THE PIN. Observed on this fixture (clang++, Release and Debug both --
@@ -7154,7 +7164,7 @@ TEST(SqpSolverEvalEconomics, RejectionHeavyHs40PoisonedFixtureCutsFullEvals) {
     EXPECT_EQ(static_cast<Index>(sol.history.size()), 22);
     EXPECT_EQ(before_full, 23);
     EXPECT_EQ(after_full, 17);
-    EXPECT_EQ(sol.counters.evals_values, 6);
+    EXPECT_EQ(sol.counters.diagnostics.evals_values, 6);
 
     // THE REDUCTION, stated as an inequality too, so the property being
     // demonstrated (fewer full evals than the pre-Task-8 baseline) survives
@@ -7288,8 +7298,8 @@ TEST(SqpSolverProbeBudget, ZeroBudgetIsBitIdenticalToNoBudget) {
     EXPECT_EQ(a.counters.steps_accepted, b.counters.steps_accepted);
     EXPECT_EQ(a.counters.rejected_steps, b.counters.rejected_steps);
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);
-    EXPECT_EQ(a.counters.probe_budget_stops, 0);
-    EXPECT_EQ(b.counters.probe_budget_stops, 0);
+    EXPECT_EQ(a.counters.diagnostics.probe_budget_stops, 0);
+    EXPECT_EQ(b.counters.diagnostics.probe_budget_stops, 0);
     EXPECT_EQ(a.history.size(), b.history.size());
     EXPECT_EQ(a.x, b.x); // bit-for-bit
     EXPECT_EQ(a.f, b.f);
@@ -7318,7 +7328,7 @@ TEST(SqpSolverProbeBudget, ExhaustedBudgetStopsAtAnIterateAndSaysSo) {
                                          SolveBudget{.max_minor_iterations = 1});
     EXPECT_EQ(cut.status, SolveStatus::kWorkLimit)
         << "a probe-budget stop is a work-limit stop AT an iterate";
-    EXPECT_EQ(cut.counters.probe_budget_stops, 1);
+    EXPECT_EQ(cut.counters.diagnostics.probe_budget_stops, 1);
     EXPECT_LT(cut.counters.major_iters, full.counters.major_iters);
     // THE BUDGET IS NOT A HARD MINOR BOUND -- it is checked BETWEEN majors, so
     // the solve spends at least the budget and at most the budget plus the
@@ -7367,7 +7377,7 @@ TEST(SqpSolverProbeBudget, ConvergenceBeatsAnExhaustedBudget) {
                                        SqpWarmAccess::wrap(hven::detail::SqpWarmState{}),
                                        SolveBudget{.max_minor_iterations = 1});
     EXPECT_EQ(sol.status, SolveStatus::kOptimal);
-    EXPECT_EQ(sol.counters.probe_budget_stops, 0);
+    EXPECT_EQ(sol.counters.diagnostics.probe_budget_stops, 0);
     EXPECT_NEAR(sol.f, p.f_star, 1e-9);
     // The budget WAS exhausted by the time the converged exit was taken --
     // without this the test would pass on a solve that simply never reached
@@ -7516,10 +7526,11 @@ TEST(SqpSolverCrashBasis, SeedsTheWholeAnalyticActiveSetAtABoundaryStart) {
     EXPECT_LT((on.x - model.x_star()).lpNorm<Eigen::Infinity>(), 1e-8);
 
     // THE FRACTION THE BRIEF ASKS FOR: 64 of 64 analytic active rows seeded.
-    EXPECT_EQ(off.counters.crash_seeded_rows, 0);
-    EXPECT_EQ(off.counters.crash_seeded_bounds, 0);
-    EXPECT_EQ(on.counters.crash_seeded_rows, kN);
-    EXPECT_EQ(on.counters.crash_seeded_bounds, 0) << "this fixture has no finite bounds";
+    EXPECT_EQ(off.counters.diagnostics.crash_seeded_rows, 0);
+    EXPECT_EQ(off.counters.diagnostics.crash_seeded_bounds, 0);
+    EXPECT_EQ(on.counters.diagnostics.crash_seeded_rows, kN);
+    EXPECT_EQ(on.counters.diagnostics.crash_seeded_bounds, 0)
+        << "this fixture has no finite bounds";
 
     // AND THE POINT OF SEEDING THEM: the walk does not have to find them one
     // ratio test at a time. OBSERVED (MKL Pardiso, clang++, this machine, and
@@ -7558,7 +7569,7 @@ TEST(SqpSolverCrashBasis, AnOverGenerousSeedCostsMoreThanNoSeed) {
     EXPECT_LT((on.x - model.x_star()).lpNorm<Eigen::Infinity>(), 1e-8);
 
     // All 64 rows are seeded; only 32 of them belong in the final set.
-    EXPECT_EQ(on.counters.crash_seeded_rows, kN);
+    EXPECT_EQ(on.counters.diagnostics.crash_seeded_rows, kN);
     // THE COST, ASSERTED IN THE DIRECTION THE MECHANISM PREDICTS. The seed
     // must be pruned back, and pruning is not free.
     EXPECT_GT(on.counters.qp_minor_iters, off.counters.qp_minor_iters)
@@ -7596,8 +7607,8 @@ TEST(SqpSolverCrashBasis, IsInertOnAWarmIngest) {
     ASSERT_NE(off.counters.start_level_used, StartLevel::kCold)
         << "the fixture must actually warm-resolve, or this asserts nothing";
     EXPECT_EQ(on.counters.start_level_used, off.counters.start_level_used);
-    EXPECT_EQ(on.counters.crash_seeded_rows, 0);
-    EXPECT_EQ(on.counters.crash_seeded_bounds, 0);
+    EXPECT_EQ(on.counters.diagnostics.crash_seeded_rows, 0);
+    EXPECT_EQ(on.counters.diagnostics.crash_seeded_bounds, 0);
     EXPECT_EQ(on.counters.major_iters, off.counters.major_iters);
     EXPECT_EQ(on.counters.qp_minor_iters, off.counters.qp_minor_iters);
     EXPECT_EQ(on.counters.factorizations, off.counters.factorizations);
@@ -7703,10 +7714,11 @@ TEST(SqpSolverCrashBasis, SeededIngestWithNoActivityHintStillArmsTheCrashBasis) 
         hven::detail::problem_ref(model), model.start_point(), SqpWarmAccess::wrap(hintless));
     ASSERT_EQ(seeded.counters.start_level_used, StartLevel::kSeeded);
     ASSERT_EQ(seeded.status, SolveStatus::kOptimal);
-    EXPECT_EQ(seeded.counters.crash_seeded_rows, kN)
+    EXPECT_EQ(seeded.counters.diagnostics.crash_seeded_rows, kN)
         << "THE RULING, PINNED: an all-free working set is NO HINT, so the crash basis is the "
            "only activity guess available and it fires -- all 64 rows, exactly as on a cold solve";
-    EXPECT_EQ(seeded.counters.crash_seeded_bounds, 0) << "this fixture has no finite bounds";
+    EXPECT_EQ(seeded.counters.diagnostics.crash_seeded_bounds, 0)
+        << "this fixture has no finite bounds";
 
     // AND THE OTHER HALF: a seeded object that DOES pin rows suppresses it.
     // Same model, same lever; only the hint differs.
@@ -7720,8 +7732,8 @@ TEST(SqpSolverCrashBasis, SeededIngestWithNoActivityHintStillArmsTheCrashBasis) 
         hven::detail::problem_ref(model), model.start_point(), SqpWarmAccess::wrap(hinted));
     ASSERT_EQ(with_hint.counters.start_level_used, StartLevel::kSeeded);
     ASSERT_EQ(with_hint.status, SolveStatus::kOptimal);
-    EXPECT_EQ(with_hint.counters.crash_seeded_rows, 0);
-    EXPECT_EQ(with_hint.counters.crash_seeded_bounds, 0)
+    EXPECT_EQ(with_hint.counters.diagnostics.crash_seeded_rows, 0);
+    EXPECT_EQ(with_hint.counters.diagnostics.crash_seeded_bounds, 0)
         << "THE PIN: a seeded object carrying a hint suppresses the crash basis, exactly as a "
            "kWarm one does";
 
@@ -7918,12 +7930,13 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
         // would catch the driver's own `ssn_escape_gate_refused` write going
         // missing on any problem that reaches it -- see this task's report for
         // why no shipped fixture reaches it today.
-        EXPECT_EQ(ssn.counters.ssn.ssn_escape_budget + ssn.counters.ssn.ssn_escape_singular +
-                      ssn.counters.ssn.ssn_escape_no_contraction +
-                      ssn.counters.ssn.ssn_escape_infeasible_suspect +
-                      ssn.counters.ssn.ssn_escape_indefinite +
-                      ssn.counters.ssn.ssn_escape_gate_refused,
-                  ssn.counters.ssn.ssn_escapes)
+        EXPECT_EQ(ssn.counters.diagnostics.ssn.ssn_escape_budget +
+                      ssn.counters.diagnostics.ssn.ssn_escape_singular +
+                      ssn.counters.diagnostics.ssn.ssn_escape_no_contraction +
+                      ssn.counters.diagnostics.ssn.ssn_escape_infeasible_suspect +
+                      ssn.counters.diagnostics.ssn.ssn_escape_indefinite +
+                      ssn.counters.diagnostics.ssn.ssn_escape_gate_refused,
+                  ssn.counters.diagnostics.ssn.ssn_escapes)
             << "the six census buckets must partition the hand-off count";
 
         // 5. THE ACCOUNTING RULE, asserted per problem: a subproblem the SSN
@@ -7945,7 +7958,7 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
         // assertion is exactly the one a Task-6 reader will port to the scale
         // corpus, where restoration does fire.
         const bool the_walk_could_have_run =
-            ssn.counters.ssn.ssn_escapes > 0 || ssn.counters.soc_steps > 0 ||
+            ssn.counters.diagnostics.ssn.ssn_escapes > 0 || ssn.counters.soc_steps > 0 ||
             ssn.counters.elastic_activations > 0 || ssn.counters.restoration_iters > 0;
         if (!the_walk_could_have_run) {
             EXPECT_EQ(ssn.counters.qp_minor_iters, 0)
@@ -7956,26 +7969,29 @@ TEST(SqpSolverSsnMode, EveryHsProblemTheWalkCertifiesIsCertifiedUnderKSsn) {
         // SSN exit is offered an exact solve on the face it identified, so the
         // two outcomes must account for every such exit; a solve that certified
         // nothing (HS25 converges in zero majors) offers none.
-        if (ssn.counters.ssn.ssn_refinements > 0) {
+        if (ssn.counters.diagnostics.ssn.ssn_refinements > 0) {
             ++problems_with_a_refinement;
         }
-        if (ssn.counters.ssn.ssn_refine_refused > 0) {
+        if (ssn.counters.diagnostics.ssn.ssn_refine_refused > 0) {
             ++problems_with_a_refusal;
         }
-        EXPECT_LE(ssn.counters.ssn.ssn_refinements + ssn.counters.ssn.ssn_refine_refused,
+        EXPECT_LE(ssn.counters.diagnostics.ssn.ssn_refinements +
+                      ssn.counters.diagnostics.ssn.ssn_refine_refused,
                   ssn.counters.factorizations)
             << "each refinement attempt costs one factorization, folded like every other";
-        if (ssn.counters.ssn.ssn_escapes > 0) {
+        if (ssn.counters.diagnostics.ssn.ssn_escapes > 0) {
             EXPECT_GT(ssn.counters.qp_minor_iters, 0)
                 << "a hand-off means the walk ran and the minors it spent are counted";
             ++problems_with_an_escape;
         }
-        if (ssn.counters.ssn.ssn_prox_updates > 0) {
+        if (ssn.counters.diagnostics.ssn.ssn_prox_updates > 0) {
             ++problems_with_a_prox_climb;
         }
         // 5. THE SSN COUNTERS ARE LIVE at all, on a solve that solved anything.
         if (walk.counters.major_iters > 0) {
-            EXPECT_GT(ssn.counters.ssn.ssn_iters + ssn.counters.ssn.ssn_escapes, 0);
+            EXPECT_GT(ssn.counters.diagnostics.ssn.ssn_iters +
+                          ssn.counters.diagnostics.ssn.ssn_escapes,
+                      0);
         }
     }
 
@@ -8035,7 +8051,7 @@ TEST(SqpSolverSsnMode, TheSecondOrderCorrectionIsReachableUnderKSsnFromAnSsnSeed
     EXPECT_EQ(2, ssn.counters.soc_steps)
         << "OBSERVED. MKL, clang++, Release. SOC is REACHED under kSsn -- a mode in which the "
            "correction were unreachable would report 0 here";
-    EXPECT_EQ(0, ssn.counters.ssn.ssn_escapes)
+    EXPECT_EQ(0, ssn.counters.diagnostics.ssn.ssn_escapes)
         << "AND THE SEED IS THE SSN's OWN: with no hand-off on this problem, every subproblem "
            "`qs` an SOC re-solve is seeded from came from ssn_result_to_qp_solution";
     EXPECT_GT(ssn.counters.qp_minor_iters, 0)
@@ -8068,9 +8084,9 @@ TEST(SqpSolverSsnMode, AnEscapedSubproblemLandsInTheWalkAndStillCertifies) {
     // THE ESCAPE HAPPENED. Without it the kernel would have to certify at one
     // of the two roots of F, and the inertia gate is what stops it certifying
     // the wrong one.
-    EXPECT_EQ(ssn.counters.ssn.ssn_escapes, 1);
-    EXPECT_GT(ssn.counters.ssn.ssn_iters, 0) << "it did real work before giving up";
-    EXPECT_EQ(ssn.counters.ssn.ssn_prox_updates, 7)
+    EXPECT_EQ(ssn.counters.diagnostics.ssn.ssn_escapes, 1);
+    EXPECT_GT(ssn.counters.diagnostics.ssn.ssn_iters, 0) << "it did real work before giving up";
+    EXPECT_EQ(ssn.counters.diagnostics.ssn.ssn_prox_updates, 7)
         << "the full proximal ladder, 1e-6 -> 1e6 in seven rungs, climbed and exhausted";
 
     // THE WALK TOOK OVER AND FINISHED THE JOB -- and finished it at the SAME
@@ -8112,14 +8128,15 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecoversUnderKSsn) {
     const SqpResult ssn = ssn_driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     // THE SSN TIER ESCAPED on the infeasible subproblem and handed it over.
-    EXPECT_EQ(ssn.counters.ssn.ssn_escapes, 1);
+    EXPECT_EQ(ssn.counters.diagnostics.ssn.ssn_escapes, 1);
     // AND THE LADDER RAN, with the same shape the kWalk arm pins: one
     // activation, and the relaxation never closes, so all six escalations of
     // 1e2 -> 1e8 are spent.
     EXPECT_EQ(ssn.counters.elastic_activations, 1);
-    EXPECT_EQ(ssn.counters.elastic_escalations, 6);
+    EXPECT_EQ(ssn.counters.diagnostics.elastic_escalations, 6);
     EXPECT_EQ(ssn.counters.elastic_activations, walk.counters.elastic_activations);
-    EXPECT_EQ(ssn.counters.elastic_escalations, walk.counters.elastic_escalations);
+    EXPECT_EQ(ssn.counters.diagnostics.elastic_escalations,
+              walk.counters.diagnostics.elastic_escalations);
 
     EXPECT_EQ(ssn.status, SolveStatus::kOptimal);
     EXPECT_EQ(ssn.counters.major_iters, 2);
@@ -8392,8 +8409,8 @@ TEST(SqpSolverSsnMode, TheProximalCarryLeverMovesTheLadderAndIsOffByDefault) {
         ASSERT_EQ(sol.counters.start_level_used, StartLevel::kWarm)
             << "the carry is hash-gated: it is only read at kWarm and above";
         ASSERT_EQ(sol.status, SolveStatus::kOptimal) << "the lever must not cost the certificate";
-        prox_updates[lever] = sol.counters.ssn.ssn_prox_updates;
-        escapes[lever] = sol.counters.ssn.ssn_escapes;
+        prox_updates[lever] = sol.counters.diagnostics.ssn.ssn_prox_updates;
+        escapes[lever] = sol.counters.diagnostics.ssn.ssn_escapes;
         factorizations[lever] = sol.counters.factorizations;
     }
 
@@ -8421,7 +8438,7 @@ TEST(SqpSolverSsnMode, TheProximalCarryLeverMovesTheLadderAndIsOffByDefault) {
     const SqpResult shipped_sol = shipped_driver.solve(
         hven::detail::problem_ref(*receiver_problem.model), receiver_problem.model->start_point(),
         SqpWarmAccess::wrap(handoff), SolveBudget{});
-    EXPECT_EQ(shipped_sol.counters.ssn.ssn_prox_updates, prox_updates[0]);
+    EXPECT_EQ(shipped_sol.counters.diagnostics.ssn.ssn_prox_updates, prox_updates[0]);
 }
 
 // THE COUNTER-EXAMPLE, COMMITTED. The lever is not merely unproven, it is
@@ -8451,7 +8468,7 @@ TEST(SqpSolverSsnMode, TheProximalCarryHasACommittedCounterExample) {
                                            receiver_problem.model->start_point(),
                                            SqpWarmAccess::wrap(handoff), SolveBudget{});
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
-        prox_updates[lever] = sol.counters.ssn.ssn_prox_updates;
+        prox_updates[lever] = sol.counters.diagnostics.ssn.ssn_prox_updates;
     }
     EXPECT_EQ(prox_updates[0], 7);
     EXPECT_EQ(prox_updates[1], 13);
@@ -8485,15 +8502,15 @@ TEST(SqpSolverSsnMode, TheLedgerCarriesTheSsnColumnsAndTheyAgreeWithTheCounters)
     EXPECT_EQ(walk_rec.ssn_iters, 0);
     EXPECT_EQ(walk_rec.ssn_bulk_flips, 0);
     EXPECT_EQ(walk_rec.ssn_escapes, 0);
-    EXPECT_EQ(walk_rec.counters.ssn.ssn_iters, 0);
+    EXPECT_EQ(walk_rec.counters.diagnostics.ssn.ssn_iters, 0);
 
     // A kSsn ROW CARRIES THE WORK, and the flat columns are exactly the nested
     // ones -- they are copied in the same statement list, so a drift between
     // them is a code change, not a measurement.
-    EXPECT_EQ(ssn_rec.ssn_iters, ssn.counters.ssn.ssn_iters);
-    EXPECT_EQ(ssn_rec.ssn_bulk_flips, ssn.counters.ssn.ssn_bulk_flips);
-    EXPECT_EQ(ssn_rec.ssn_escapes, ssn.counters.ssn.ssn_escapes);
-    EXPECT_EQ(ssn_rec.ssn_iters, ssn_rec.counters.ssn.ssn_iters);
+    EXPECT_EQ(ssn_rec.ssn_iters, ssn.counters.diagnostics.ssn.ssn_iters);
+    EXPECT_EQ(ssn_rec.ssn_bulk_flips, ssn.counters.diagnostics.ssn.ssn_bulk_flips);
+    EXPECT_EQ(ssn_rec.ssn_escapes, ssn.counters.diagnostics.ssn.ssn_escapes);
+    EXPECT_EQ(ssn_rec.ssn_iters, ssn_rec.counters.diagnostics.ssn.ssn_iters);
     EXPECT_GT(ssn_rec.ssn_iters, 0);
     EXPECT_EQ(ssn_rec.ssn_escapes, 1);
     (void)walk;
@@ -8567,14 +8584,15 @@ TEST(SqpSolverSsnMode, TheEscapeReasonCensusPartitionsTheEscapeCount) {
         SqpSolver driver(ssn_mode_options());
         const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
-        ASSERT_EQ(sol.counters.ssn.ssn_escapes, 1) << "the fixture's own premise";
-        EXPECT_EQ(census_sum(sol.counters.ssn), sol.counters.ssn.ssn_escapes)
+        ASSERT_EQ(sol.counters.diagnostics.ssn.ssn_escapes, 1) << "the fixture's own premise";
+        EXPECT_EQ(census_sum(sol.counters.diagnostics.ssn),
+                  sol.counters.diagnostics.ssn.ssn_escapes)
             << "the six buckets must partition the total";
         // AND IT IS THE RIGHT BUCKET. The ladder ran 1e-6 -> 1e6 and
         // exhausted, which ssn_engine.h reports as kNoContraction -- so this
         // also pins that the census records the MECHANISM, not just a count.
-        EXPECT_EQ(sol.counters.ssn.ssn_escape_no_contraction, 1);
-        EXPECT_EQ(sol.counters.ssn.ssn_escape_gate_refused, 0)
+        EXPECT_EQ(sol.counters.diagnostics.ssn.ssn_escape_no_contraction, 1);
+        EXPECT_EQ(sol.counters.diagnostics.ssn.ssn_escape_gate_refused, 0)
             << "the kernel escaped on its own; the driver's usability gate was not the refuser";
     }
 
@@ -8587,8 +8605,8 @@ TEST(SqpSolverSsnMode, TheEscapeReasonCensusPartitionsTheEscapeCount) {
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*hs.model), (*hs.model).start_point());
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
-        ASSERT_EQ(sol.counters.ssn.ssn_escapes, 0) << "the fixture's own premise";
-        EXPECT_EQ(census_sum(sol.counters.ssn), 0);
+        ASSERT_EQ(sol.counters.diagnostics.ssn.ssn_escapes, 0) << "the fixture's own premise";
+        EXPECT_EQ(census_sum(sol.counters.diagnostics.ssn), 0);
     }
 
     // (3) THE SIXTH BUCKET HAS NO SsnEscape VALUE BEHIND IT, and is therefore
@@ -9009,8 +9027,9 @@ TEST(SqpSolverSsnMode, SsnWorkIsNeverFoldedIntoTheWalksMinorCurrency) {
         driver.solve(hven::detail::problem_ref(*problem.model), (*problem.model).start_point());
 
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
-    ASSERT_EQ(sol.counters.ssn.ssn_escapes, 0) << "fixture premise: the walk never runs here";
-    EXPECT_EQ(sol.counters.ssn.ssn_iters, 9);
+    ASSERT_EQ(sol.counters.diagnostics.ssn.ssn_escapes, 0)
+        << "fixture premise: the walk never runs here";
+    EXPECT_EQ(sol.counters.diagnostics.ssn.ssn_iters, 9);
     EXPECT_EQ(sol.counters.qp_minor_iters, 0)
         << "THE ACCOUNTING RULE: an SSN Newton step is not a walk minor and is never counted as "
            "one -- qp_minor_iters is the currency every published figure in this repository is "
@@ -9058,7 +9077,8 @@ TEST(SqpSolverSsnMode, TheProximalExportDoesNotLeakFromOneSolveToTheNext) {
     const SqpResult second =
         driver.solve(hven::detail::problem_ref(*benign.model), (*benign.model).start_point());
     ASSERT_EQ(second.status, SolveStatus::kOptimal);
-    ASSERT_EQ(second.counters.ssn.ssn_prox_updates, 0) << "fixture premise: HS14 arms nothing";
+    ASSERT_EQ(second.counters.diagnostics.ssn.ssn_prox_updates, 0)
+        << "fixture premise: HS14 arms nothing";
 
     EXPECT_FALSE(SqpWarmAccess::state(second.sqp_warm_start).has_prox_center)
         << "THE PIN: the accumulator is cleared per solve, so a second solve on the same driver "
@@ -9099,7 +9119,7 @@ TEST(SqpSolverSsnMode, TheSsnBoundActivityReachesTheHandOff) {
     const SqpResult ssn = ssn_driver.solve(hven::detail::problem_ref(*ssn_problem.model),
                                            (*ssn_problem.model).start_point());
     ASSERT_EQ(ssn.status, SolveStatus::kOptimal);
-    ASSERT_EQ(ssn.counters.ssn.ssn_escapes, 0)
+    ASSERT_EQ(ssn.counters.diagnostics.ssn.ssn_escapes, 0)
         << "fixture premise: every subproblem is SSN-certified, so the activity below can only "
            "have come from the SSN export";
 
@@ -9166,9 +9186,10 @@ TEST(SqpSolverSsnMode, RestorationStaysOnTheWalkUnderKSsn) {
     // FIXTURE PREMISE, asserted rather than assumed: the phase really runs.
     ASSERT_GE(sol.counters.restoration_iters, 1)
         << "fixture premise: this model reaches the restoration gate";
-    ASSERT_GT(sol.counters.ssn.ssn_iters, 0) << "and the MAIN loop really runs the SSN kernel";
+    ASSERT_GT(sol.counters.diagnostics.ssn.ssn_iters, 0)
+        << "and the MAIN loop really runs the SSN kernel";
 
-    EXPECT_EQ(131, sol.counters.ssn.ssn_iters)
+    EXPECT_EQ(131, sol.counters.diagnostics.ssn.ssn_iters)
         << "OBSERVED. MKL, clang++, Release. THE PIN: this is the MAIN loop's SSN work and "
            "nothing else. A restoration sub-solve left on kSsn adds its own, reading 140.";
     // M7 W2 E2 step 2 (declared mover, S20): 234 -> 218. The walk-side QPs of
@@ -9180,11 +9201,12 @@ TEST(SqpSolverSsnMode, RestorationStaysOnTheWalkUnderKSsn) {
         << "OBSERVED. MKL, clang++. The other side of the same reset: the sub-solve's "
            "factorizations ARE folded, so a kernel change inside it moves this too (247 with "
            "the mode leaked in, pre-E2).";
-    EXPECT_EQ(5, sol.counters.ssn.ssn_escapes) << "OBSERVED. MKL, clang++, Release.";
-    EXPECT_EQ(5, sol.counters.ssn.ssn_refinements)
+    EXPECT_EQ(5, sol.counters.diagnostics.ssn.ssn_escapes) << "OBSERVED. MKL, clang++, Release.";
+    EXPECT_EQ(5, sol.counters.diagnostics.ssn.ssn_refinements)
         << "OBSERVED. MKL, clang++, Release. Reads 6 with the mode leaked into restoration.";
-    EXPECT_EQ(8, sol.counters.ssn.ssn_refine_refused) << "OBSERVED. MKL, clang++, Release.";
-    EXPECT_LE(sol.counters.ssn.ssn_iters, sol.counters.factorizations)
+    EXPECT_EQ(8, sol.counters.diagnostics.ssn.ssn_refine_refused)
+        << "OBSERVED. MKL, clang++, Release.";
+    EXPECT_LE(sol.counters.diagnostics.ssn.ssn_iters, sol.counters.factorizations)
         << "sqp_solver_types.h's own invariant, which the unfolded nested counters used to break";
 }
 
@@ -9201,10 +9223,11 @@ TEST(SqpSolverSsnMode, AtTheShippedRestorationLeversThePhaseReEntersWithoutASwit
     ASSERT_EQ(opts.advanced.max_restoration_entries, 10);
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
-    EXPECT_EQ(0, sol.counters.restoration_curvature_switches) << "OBSERVED. MKL, clang++, Release.";
+    EXPECT_EQ(0, sol.counters.diagnostics.restoration_curvature_switches)
+        << "OBSERVED. MKL, clang++, Release.";
     EXPECT_EQ(2, sol.counters.restoration_entries) << "OBSERVED. MKL, clang++, Release.";
     EXPECT_EQ(2, sol.counters.restoration_iters) << "OBSERVED. MKL, clang++, Release.";
-    EXPECT_EQ(131, sol.counters.ssn.ssn_iters)
+    EXPECT_EQ(131, sol.counters.diagnostics.ssn.ssn_iters)
         << "the MAIN loop's SSN work, as at the pre-RST levers: the phase stays on the walk";
     EXPECT_EQ(219, sol.counters.factorizations) << "OBSERVED. MKL, clang++, Release.";
     EXPECT_EQ(SolveStatus::kIterationLimit, sol.status) << "OBSERVED. MKL, clang++, Release.";
@@ -9253,8 +9276,9 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
     EXPECT_EQ(SolveStatus::kWorkLimit, sol.status)
         << "THE PROBE BUDGET note's clause 4: a probe stop reports kWorkLimit (kMaxIter "
            "before M8 AP-2 B3's declared relabel), not a best-iterate max-iter exit";
-    EXPECT_EQ(1, sol.counters.probe_budget_stops) << "and says so in the one field that tells "
-                                                     "this exit from an ordinary max_iter one";
+    EXPECT_EQ(1, sol.counters.diagnostics.probe_budget_stops)
+        << "and says so in the one field that tells "
+           "this exit from an ordinary max_iter one";
     EXPECT_EQ(0, sol.counters.qp_minor_iters)
         << "THE POINT: the walk currency is still 0. The budget was met entirely by SSN "
            "factorizations -- so a budget denominated in minors alone could not have stopped "
@@ -9274,13 +9298,13 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
     const SqpResult tight = tight_driver.solve(
         hven::detail::problem_ref(*tight_problem.model), tight_problem.model->start_point(),
         SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), SolveBudget{.max_minor_iterations = 10});
-    EXPECT_EQ(1, tight.counters.probe_budget_stops);
+    EXPECT_EQ(1, tight.counters.diagnostics.probe_budget_stops);
     EXPECT_EQ(2, tight.counters.major_iters)
         << "OBSERVED. MKL, clang++, Release. Reads 3 if the refinement's factorization is not "
            "charged.";
     EXPECT_EQ(11, tight.counters.factorizations)
         << "OBSERVED. MKL, clang++, Release. Reads 19 in that case.";
-    EXPECT_EQ(2, tight.counters.ssn.ssn_refinements);
+    EXPECT_EQ(2, tight.counters.diagnostics.ssn.ssn_refinements);
 
     // (3) AND THE WALK SIDE IS UNMOVED. The same budget on the same problem at
     // the shipped default is the pre-existing behaviour, byte for byte -- the
@@ -9292,7 +9316,7 @@ TEST(SqpSolverSsnMode, TheProbeBudgetChargesSsnWorkThatTheWalkCurrencyCannotSee)
     const SqpResult walk = walk_driver.solve(
         hven::detail::problem_ref(*walk_problem.model), walk_problem.model->start_point(),
         SqpWarmAccess::wrap(hven::detail::SqpWarmState{}), SolveBudget{.max_minor_iterations = 20});
-    EXPECT_EQ(1, walk.counters.probe_budget_stops);
+    EXPECT_EQ(1, walk.counters.diagnostics.probe_budget_stops);
     EXPECT_EQ(21, walk.counters.qp_minor_iters)
         << "OBSERVED. MKL, clang++, Release. kWalk still spends its budget in minors and "
            "crosses it by one.";
@@ -9325,7 +9349,8 @@ TEST(SqpSolverSsnMode, TheCarriedProximalCentreIsNeverAnEscapedIterate) {
     const SqpResult esc =
         escaped_driver.solve(hven::detail::problem_ref(escaped), (escaped).start_point());
     ASSERT_EQ(SolveStatus::kOptimal, esc.status);
-    ASSERT_EQ(1, esc.counters.ssn.ssn_escapes) << "fixture premise: the ladder is exhausted";
+    ASSERT_EQ(1, esc.counters.diagnostics.ssn.ssn_escapes)
+        << "fixture premise: the ladder is exhausted";
     EXPECT_DOUBLE_EQ(1e6, SqpWarmAccess::state(esc.sqp_warm_start).prox_sigma)
         << "THE LEVEL IS PROVENANCE-FREE and still carries -- an exhausted ladder is exactly "
            "the evidence the carry exists to transmit";
@@ -9539,35 +9564,42 @@ TEST(SqpSolverSsnMode, CertifyFromFaceCostsExactlyOneFactorizationPerAcceptedRef
         EXPECT_DOUBLE_EQ(lever.f, base.f);
         EXPECT_EQ(lever.counters.major_iters, base.counters.major_iters);
         EXPECT_EQ(lever.counters.qp_minor_iters, base.counters.qp_minor_iters);
-        EXPECT_EQ(lever.counters.ssn.ssn_iters, base.counters.ssn.ssn_iters);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_iters,
+                  base.counters.diagnostics.ssn.ssn_iters);
 
         // 2. THE REFUSAL SET DOES NOT GROW -- and in fact does not move.
-        EXPECT_EQ(lever.counters.ssn.ssn_refinements, base.counters.ssn.ssn_refinements);
-        EXPECT_EQ(lever.counters.ssn.ssn_refine_refused, base.counters.ssn.ssn_refine_refused);
-        EXPECT_EQ(lever.counters.ssn.ssn_refine_factorizations,
-                  base.counters.ssn.ssn_refine_factorizations);
-        EXPECT_EQ(lever.counters.ssn.ssn_refine_neg_duals, base.counters.ssn.ssn_refine_neg_duals);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refinements,
+                  base.counters.diagnostics.ssn.ssn_refinements);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refine_refused,
+                  base.counters.diagnostics.ssn.ssn_refine_refused);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refine_factorizations,
+                  base.counters.diagnostics.ssn.ssn_refine_factorizations);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refine_neg_duals,
+                  base.counters.diagnostics.ssn.ssn_refine_neg_duals);
 
         // 3. NO ESCAPE IS CREATED OR DESTROYED, census included -- so no
         // certificate was traded for a hand-off.
-        EXPECT_EQ(lever.counters.ssn.ssn_escapes, base.counters.ssn.ssn_escapes);
-        EXPECT_EQ(lever.counters.ssn.ssn_escape_budget, base.counters.ssn.ssn_escape_budget);
-        EXPECT_EQ(lever.counters.ssn.ssn_escape_singular, base.counters.ssn.ssn_escape_singular);
-        EXPECT_EQ(lever.counters.ssn.ssn_escape_no_contraction,
-                  base.counters.ssn.ssn_escape_no_contraction);
-        EXPECT_EQ(lever.counters.ssn.ssn_escape_infeasible_suspect,
-                  base.counters.ssn.ssn_escape_infeasible_suspect);
-        EXPECT_EQ(lever.counters.ssn.ssn_escape_indefinite,
-                  base.counters.ssn.ssn_escape_indefinite);
-        EXPECT_EQ(lever.counters.ssn.ssn_escape_gate_refused,
-                  base.counters.ssn.ssn_escape_gate_refused);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escapes,
+                  base.counters.diagnostics.ssn.ssn_escapes);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_budget,
+                  base.counters.diagnostics.ssn.ssn_escape_budget);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_singular,
+                  base.counters.diagnostics.ssn.ssn_escape_singular);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_no_contraction,
+                  base.counters.diagnostics.ssn.ssn_escape_no_contraction);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_infeasible_suspect,
+                  base.counters.diagnostics.ssn.ssn_escape_infeasible_suspect);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_indefinite,
+                  base.counters.diagnostics.ssn.ssn_escape_indefinite);
+        EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_gate_refused,
+                  base.counters.diagnostics.ssn.ssn_escape_gate_refused);
 
         // 4. THE SAVING, TO THE UNIT.
         EXPECT_EQ(lever.counters.factorizations,
-                  base.counters.factorizations - base.counters.ssn.ssn_refinements)
+                  base.counters.factorizations - base.counters.diagnostics.ssn.ssn_refinements)
             << "one factorization per accepted refinement, and nothing else";
-        total_saved += base.counters.ssn.ssn_refinements;
-        problems_that_saved += base.counters.ssn.ssn_refinements > 0 ? 1 : 0;
+        total_saved += base.counters.diagnostics.ssn.ssn_refinements;
+        problems_that_saved += base.counters.diagnostics.ssn.ssn_refinements > 0 ? 1 : 0;
     }
     // The battery is a real population for this lever rather than a formality.
     EXPECT_GT(problems_that_saved, 20);
@@ -9601,7 +9633,7 @@ TEST(SqpSolverSsnMode, CertifyFromFaceIsInertAtTheWalkDefault) {
         EXPECT_EQ(b.counters.major_iters, a.counters.major_iters);
         EXPECT_EQ(b.counters.qp_minor_iters, a.counters.qp_minor_iters);
         EXPECT_EQ(b.counters.factorizations, a.counters.factorizations);
-        EXPECT_EQ(b.counters.ssn.ssn_escapes, a.counters.ssn.ssn_escapes);
+        EXPECT_EQ(b.counters.diagnostics.ssn.ssn_escapes, a.counters.diagnostics.ssn.ssn_escapes);
     }
 }
 
@@ -9717,13 +9749,13 @@ TEST(SqpSolverSsnMode, ARefusedFaceRefinementIsChargedEvenWhenTheCertificateIsWi
     // INDEFINITE escape there is no withdrawal to reach, and this test would
     // silently degrade into a second inertness pin.
     ASSERT_EQ(base.status, SolveStatus::kOptimal);
-    ASSERT_EQ(base.counters.ssn.ssn_escape_indefinite, 1)
+    ASSERT_EQ(base.counters.diagnostics.ssn.ssn_escape_indefinite, 1)
         << "the SSN must reach a CERTIFYING exit and be refused THERE -- an in-loop escape for "
            "any other reason never defers a certificate";
-    ASSERT_EQ(base.counters.ssn.ssn_escapes, 1);
-    ASSERT_EQ(base.counters.ssn.ssn_refine_refused, 0)
+    ASSERT_EQ(base.counters.diagnostics.ssn.ssn_escapes, 1);
+    ASSERT_EQ(base.counters.diagnostics.ssn.ssn_refine_refused, 0)
         << "the shipped arm never reaches tier 3 on this subproblem: the exit is an escape";
-    ASSERT_EQ(base.counters.ssn.ssn_refinements, 0);
+    ASSERT_EQ(base.counters.diagnostics.ssn.ssn_refinements, 0);
     // AND THE ANSWER IS THE MINIMIZER, NOT THE SADDLE -- the escape routed to
     // the walk and the walk rode the negative curvature.
     ASSERT_LT(base.f, -0.9) << "f(saddle) is O(eps^2); f(x*) is -1 - O(eps)";
@@ -9740,14 +9772,19 @@ TEST(SqpSolverSsnMode, ARefusedFaceRefinementIsChargedEvenWhenTheCertificateIsWi
     EXPECT_DOUBLE_EQ(lever.f, base.f);
     EXPECT_EQ(lever.counters.major_iters, base.counters.major_iters);
     EXPECT_EQ(lever.counters.qp_minor_iters, base.counters.qp_minor_iters);
-    EXPECT_EQ(lever.counters.ssn.ssn_iters, base.counters.ssn.ssn_iters);
-    EXPECT_EQ(lever.counters.ssn.ssn_escapes, base.counters.ssn.ssn_escapes);
-    EXPECT_EQ(lever.counters.ssn.ssn_escape_indefinite, base.counters.ssn.ssn_escape_indefinite);
-    EXPECT_EQ(lever.counters.ssn.ssn_escape_budget, base.counters.ssn.ssn_escape_budget);
-    EXPECT_EQ(lever.counters.ssn.ssn_escape_singular, base.counters.ssn.ssn_escape_singular);
-    EXPECT_EQ(lever.counters.ssn.ssn_escape_gate_refused,
-              base.counters.ssn.ssn_escape_gate_refused);
-    EXPECT_EQ(lever.counters.ssn.ssn_refinements, 0) << "nothing was refined -- it was refused";
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_iters, base.counters.diagnostics.ssn.ssn_iters);
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escapes,
+              base.counters.diagnostics.ssn.ssn_escapes);
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_indefinite,
+              base.counters.diagnostics.ssn.ssn_escape_indefinite);
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_budget,
+              base.counters.diagnostics.ssn.ssn_escape_budget);
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_singular,
+              base.counters.diagnostics.ssn.ssn_escape_singular);
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_escape_gate_refused,
+              base.counters.diagnostics.ssn.ssn_escape_gate_refused);
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refinements, 0)
+        << "nothing was refined -- it was refused";
 
     // 2. THE PIN. The lever's whole cost on this path is the hoisted face
     // solve's ONE factorization (QpEngine::refine_on_face pays at most one and
@@ -9755,12 +9792,13 @@ TEST(SqpSolverSsnMode, ARefusedFaceRefinementIsChargedEvenWhenTheCertificateIsWi
     // these read the base value: the work was paid and then vanished.
     EXPECT_EQ(lever.counters.factorizations, base.counters.factorizations + 1)
         << "THE DEFECT: a refused refinement followed by a withdrawn certificate charged nothing";
-    EXPECT_EQ(lever.counters.ssn.ssn_refine_refused, base.counters.ssn.ssn_refine_refused + 1)
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refine_refused,
+              base.counters.diagnostics.ssn.ssn_refine_refused + 1)
         << "the refusal happened and must be counted as one";
-    EXPECT_EQ(lever.counters.ssn.ssn_refine_factorizations,
-              base.counters.ssn.ssn_refine_factorizations + 1)
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refine_factorizations,
+              base.counters.diagnostics.ssn.ssn_refine_factorizations + 1)
         << "the instrument's numerator must agree with the total it is read against";
-    EXPECT_EQ(lever.counters.ssn.ssn_refine_factorizations,
+    EXPECT_EQ(lever.counters.diagnostics.ssn.ssn_refine_factorizations,
               lever.counters.factorizations - base.counters.factorizations)
         << "and the two must agree with each other, which is what makes the charge attributable";
 }
@@ -9773,7 +9811,7 @@ TEST(SqpSolverSsnMode, ARefusedFaceRefinementIsChargedEvenWhenTheCertificateIsWi
 TEST(SqpSolverSsnMode, TheRefusedFaceRefinementChargeIsFiveFieldsAndNoMore) {
     QpSolution refined;
     refined.counters.factorizations = 3;
-    refined.counters.eqp_refine_steps = 2;
+    refined.counters.diagnostics.eqp_refine_steps = 2;
     refined.counters.minor_iters = 7;       // NOT a walk minor -- must not travel
     refined.counters.symbolic_analyses = 5; // refine_on_face never reports one
 
@@ -9782,9 +9820,10 @@ TEST(SqpSolverSsnMode, TheRefusedFaceRefinementChargeIsFiveFieldsAndNoMore) {
     charge_refused_face_refinement(total, refined, budget_charge);
 
     EXPECT_EQ(total.factorizations, 3);
-    EXPECT_EQ(total.eqp_refine_steps, 2);
-    EXPECT_EQ(total.ssn.ssn_refine_factorizations, 3);
-    EXPECT_EQ(total.ssn.ssn_refine_refused, 1) << "one refusal, not one per factorization";
+    EXPECT_EQ(total.diagnostics.eqp_refine_steps, 2);
+    EXPECT_EQ(total.diagnostics.ssn.ssn_refine_factorizations, 3);
+    EXPECT_EQ(total.diagnostics.ssn.ssn_refine_refused, 1)
+        << "one refusal, not one per factorization";
     EXPECT_EQ(budget_charge, 13) << "the probe budget sees the work the driver paid";
 
     // The three that must NOT move. `minor_iters` is the one that would
@@ -9793,7 +9832,7 @@ TEST(SqpSolverSsnMode, TheRefusedFaceRefinementChargeIsFiveFieldsAndNoMore) {
     // the field that would turn a refusal into an acceptance.
     EXPECT_EQ(total.qp_minor_iters, 0);
     EXPECT_EQ(total.symbolic_analyses, 0);
-    EXPECT_EQ(total.ssn.ssn_refinements, 0);
+    EXPECT_EQ(total.diagnostics.ssn.ssn_refinements, 0);
 }
 
 // =====================================================================
@@ -9986,9 +10025,9 @@ TEST(SqpSolverSignSweep, ACorrectlySignedSolveSweepsNothingUnderEveryKernel) {
         SqpSolver ssn_driver(ssn_mode_options());
         const SqpResult ssn = ssn_driver.solve(hven::detail::problem_ref(*ssn_problem.model),
                                                (*ssn_problem.model).start_point());
-        EXPECT_EQ(ssn.counters.ssn.ssn_sign_swept, 0)
+        EXPECT_EQ(ssn.counters.diagnostics.ssn.ssn_sign_swept, 0)
             << "nothing on this battery prices negative, so nothing may be repaired";
-        EXPECT_DOUBLE_EQ(ssn.counters.ssn.ssn_sign_sweep_max, 0.0);
+        EXPECT_DOUBLE_EQ(ssn.counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0);
         if (hven::detail::engine_rows(ssn).lambda_i.size() > 0) {
             EXPECT_GE(hven::detail::engine_rows(ssn).lambda_i.minCoeff(), 0.0);
         }
@@ -9999,10 +10038,10 @@ TEST(SqpSolverSignSweep, ACorrectlySignedSolveSweepsNothingUnderEveryKernel) {
         SqpSolver walk_driver(walk_opts);
         const SqpResult walk = walk_driver.solve(hven::detail::problem_ref(*walk_problem.model),
                                                  (*walk_problem.model).start_point());
-        EXPECT_EQ(walk.counters.ssn.ssn_sign_swept, 0)
+        EXPECT_EQ(walk.counters.diagnostics.ssn.ssn_sign_swept, 0)
             << "the sweep is unconditional in qp_mode but structurally inert on the walk arm: an "
                "active-set price is non-negative by the drop rule";
-        EXPECT_DOUBLE_EQ(walk.counters.ssn.ssn_sign_sweep_max, 0.0);
+        EXPECT_DOUBLE_EQ(walk.counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0);
 
         auto ipm_problem = make_hs(number);
         SqpOptions ipm_opts;
@@ -10011,12 +10050,12 @@ TEST(SqpSolverSignSweep, ACorrectlySignedSolveSweepsNothingUnderEveryKernel) {
         SqpSolver ipm_driver(ipm_opts);
         const SqpResult ipm = ipm_driver.solve(hven::detail::problem_ref(*ipm_problem.model),
                                                (*ipm_problem.model).start_point());
-        EXPECT_EQ(ipm.counters.ssn.ssn_sign_swept, 0)
+        EXPECT_EQ(ipm.counters.diagnostics.ssn.ssn_sign_swept, 0)
             << "THE THIRD PRODUCER (R6, Amendment E): a kIpm solve's prices come from the tier's "
                "own face -- through refine_on_face's pricing, or verbatim on a refusal -- and "
                "reach the SAME single export boundary, where this battery gives them nothing to "
                "repair";
-        EXPECT_DOUBLE_EQ(ipm.counters.ssn.ssn_sign_sweep_max, 0.0);
+        EXPECT_DOUBLE_EQ(ipm.counters.diagnostics.ssn.ssn_sign_sweep_max, 0.0);
         if (hven::detail::engine_rows(ipm).lambda_i.size() > 0) {
             EXPECT_GE(hven::detail::engine_rows(ipm).lambda_i.minCoeff(), 0.0);
         }
@@ -10335,14 +10374,14 @@ TEST(SqpSolverElasticSeed, TheFirstRungsPenaltyIsFlooredAtTodaysStartAndPlacedBy
     ASSERT_EQ(placed.report.elastic.ns, 1);
     const double rho_0 = std::max(kElasticRhoInit, ev.dual_norm_start);
     EXPECT_DOUBLE_EQ(placed.report.elastic.qp.g(placed.report.elastic.n_orig),
-                     w2_final_rho(rho_0, placed.counters.elastic_escalations) *
+                     w2_final_rho(rho_0, placed.counters.diagnostics.elastic_escalations) *
                          placed.report.elastic.slack_scale(0));
 
     // THE FLOOR, FROM THE OTHER SIDE: with no evidence arm the ladder is entered at exactly W1's
     // penalty, which is what keeps every W1 call site's replay where it was.
     const W2LadderRun w1 = w2_run_ladder(qp, nullptr);
     EXPECT_DOUBLE_EQ(w1.report.elastic.qp.g(w1.report.elastic.n_orig),
-                     w2_final_rho(kElasticRhoInit, w1.counters.elastic_escalations) *
+                     w2_final_rho(kElasticRhoInit, w1.counters.diagnostics.elastic_escalations) *
                          w1.report.elastic.slack_scale(0));
     EXPECT_GT(rho_0, kElasticRhoInit) << "and the two starts really are different here";
 }
@@ -10384,7 +10423,8 @@ TEST(SqpSolverElasticSeed, TheWorkingSetSeedIsSolutionIdenticalAndEarnsItsMinorI
         EXPECT_EQ(seeded.report.reduced, bare.report.reduced);
         EXPECT_EQ(seeded.report.promises_f, bare.report.promises_f);
         EXPECT_EQ(seeded.report.usable, bare.report.usable);
-        EXPECT_EQ(seeded.counters.elastic_escalations, bare.counters.elastic_escalations);
+        EXPECT_EQ(seeded.counters.diagnostics.elastic_escalations,
+                  bare.counters.diagnostics.elastic_escalations);
 
         // AND IT EARNS SOMETHING, or it is complexity with no counter behind it.
         EXPECT_LE(seeded.counters.qp_minor_iters, bare.counters.qp_minor_iters);
@@ -10418,7 +10458,8 @@ TEST(SqpSolverElasticSeed, TheDegradedPathIsSAFEOnFixturesWhereGeometryNamesNoth
         EXPECT_LT((ratio.report.p_elastic - geom.report.p_elastic).lpNorm<Eigen::Infinity>(),
                   opts.qp.optimality_tol);
         EXPECT_EQ(ratio.report.usable, geom.report.usable);
-        EXPECT_EQ(ratio.counters.elastic_escalations, geom.counters.elastic_escalations);
+        EXPECT_EQ(ratio.counters.diagnostics.elastic_escalations,
+                  geom.counters.diagnostics.elastic_escalations);
         RecordProperty("w2t2_minor_ratio_" + std::to_string(qp.mi()),
                        std::to_string(ratio.counters.qp_minor_iters));
         RecordProperty("w2t2_minor_geometric_" + std::to_string(qp.mi()),
@@ -10462,7 +10503,8 @@ TEST(SqpSolverElasticSeed, GeometricActivityEARNSItsMinorIterationsWhereTheGeome
               opts.qp.optimality_tol);
     EXPECT_NEAR(geom.report.slack_l1, none.report.slack_l1, opts.qp.optimality_tol);
     EXPECT_EQ(geom.report.usable, none.report.usable);
-    EXPECT_EQ(geom.counters.elastic_escalations, none.counters.elastic_escalations);
+    EXPECT_EQ(geom.counters.diagnostics.elastic_escalations,
+              none.counters.diagnostics.elastic_escalations);
     EXPECT_LT(geom.counters.qp_minor_iters, none.counters.qp_minor_iters);
 
     EXPECT_EQ(mu0.counters.qp_minor_iters, geom.counters.qp_minor_iters);
@@ -10496,7 +10538,8 @@ TEST(SqpSolverElasticSeed, TheWorkingSetIsClassifiedAgainstTheWINDOWCLAMPEDBound
               opts.qp.optimality_tol);
     EXPECT_NEAR(seeded.report.slack_l1, none.report.slack_l1, opts.qp.optimality_tol);
     EXPECT_EQ(seeded.report.usable, none.report.usable);
-    EXPECT_EQ(seeded.counters.elastic_escalations, none.counters.elastic_escalations);
+    EXPECT_EQ(seeded.counters.diagnostics.elastic_escalations,
+              none.counters.diagnostics.elastic_escalations);
     // AND IT EARNS: classified against the ORIGINAL bounds nothing here is classifiable at all,
     // so this strict inequality is precisely the window faces the effective box restores.
     EXPECT_LT(seeded.counters.qp_minor_iters, none.counters.qp_minor_iters);
@@ -10517,10 +10560,10 @@ TEST(SqpSolverElasticSeed, AnEvidenceNormAboveTheLaddersCeilingIsCAPPEDAtIt) {
     const W2LadderRun capped = w2_run_ladder(qp, &above);
     EXPECT_EQ(capped.report.qp_status, QpStatus::kOptimal);
     EXPECT_TRUE(capped.report.rho0_ceiling_hit);
-    EXPECT_EQ(capped.counters.elastic_rho0_ceiling_hits, 1);
+    EXPECT_EQ(capped.counters.diagnostics.elastic_rho0_ceiling_hits, 1);
     EXPECT_DOUBLE_EQ(capped.report.rho_0,
                      kElasticRhoDualMuSafety / SqpOptions{}.qp.dual_regularization);
-    EXPECT_EQ(capped.counters.elastic_escalations, 2);
+    EXPECT_EQ(capped.counters.diagnostics.elastic_escalations, 2);
     ASSERT_EQ(capped.report.elastic.ns, 1);
     EXPECT_DOUBLE_EQ(capped.report.elastic.qp.g(capped.report.elastic.n_orig),
                      kElasticRhoMax * capped.report.elastic.slack_scale(0));
@@ -10541,7 +10584,7 @@ TEST(SqpSolverElasticSeed, AnEvidenceNormAboveTheLaddersCeilingIsCAPPEDAtIt) {
         w2_run_ladder(qp, &cheap, std::numeric_limits<double>::infinity(), 1.0e-3);
     EXPECT_DOUBLE_EQ(unclamped.report.rho_0, kElasticRhoInit);
     EXPECT_FALSE(unclamped.report.rho0_ceiling_hit);
-    EXPECT_EQ(unclamped.counters.elastic_rho0_ceiling_hits, 0);
+    EXPECT_EQ(unclamped.counters.diagnostics.elastic_rho0_ceiling_hits, 0);
     // AND ITS FALSE SIBLING IN THE SAME BAND: the 1e12 block IS placed below what it priced, so
     // the flag reads TRUE even though the FLOOR, not a cap, is what the placement equals.
     const W2LadderRun floored =
@@ -10554,7 +10597,7 @@ TEST(SqpSolverElasticSeed, AnEvidenceNormAboveTheLaddersCeilingIsCAPPEDAtIt) {
     EXPECT_LT(ires.infeasibility_evidence.dual_norm_start,
               kElasticRhoDualMuSafety / SqpOptions{}.qp.dual_regularization);
     EXPECT_FALSE(ordinary.report.rho0_ceiling_hit);
-    EXPECT_EQ(ordinary.counters.elastic_rho0_ceiling_hits, 0);
+    EXPECT_EQ(ordinary.counters.diagnostics.elastic_rho0_ceiling_hits, 0);
     EXPECT_DOUBLE_EQ(ordinary.report.rho_0, ires.infeasibility_evidence.dual_norm_start);
 }
 
@@ -10611,9 +10654,10 @@ TEST(SqpSolverElasticSeed, ABlockThatNeverFIREDIsW1sLadderWhateverItsFieldsSay) 
     const W2LadderRun degraded = w2_run_ladder(qp, &unfired);
     EXPECT_FALSE(degraded.report.rho0_ceiling_hit);
     // THE FLOOR, NOT THE 1e6: the ladder is entered at exactly W1's penalty.
-    EXPECT_DOUBLE_EQ(degraded.report.elastic.qp.g(degraded.report.elastic.n_orig),
-                     w2_final_rho(kElasticRhoInit, degraded.counters.elastic_escalations) *
-                         degraded.report.elastic.slack_scale(0));
+    EXPECT_DOUBLE_EQ(
+        degraded.report.elastic.qp.g(degraded.report.elastic.n_orig),
+        w2_final_rho(kElasticRhoInit, degraded.counters.diagnostics.elastic_escalations) *
+            degraded.report.elastic.slack_scale(0));
     EXPECT_EQ(w1.report.qp_status, degraded.report.qp_status);
     EXPECT_EQ(w1.report.closed, degraded.report.closed);
     EXPECT_EQ(w1.report.reduced, degraded.report.reduced);
@@ -10622,7 +10666,8 @@ TEST(SqpSolverElasticSeed, ABlockThatNeverFIREDIsW1sLadderWhateverItsFieldsSay) 
     EXPECT_DOUBLE_EQ(w1.report.slack_l1, degraded.report.slack_l1);
     EXPECT_EQ(w1.counters.qp_minor_iters, degraded.counters.qp_minor_iters);
     EXPECT_EQ(w1.counters.factorizations, degraded.counters.factorizations);
-    EXPECT_EQ(w1.counters.elastic_escalations, degraded.counters.elastic_escalations);
+    EXPECT_EQ(w1.counters.diagnostics.elastic_escalations,
+              degraded.counters.diagnostics.elastic_escalations);
 }
 
 TEST(SqpSolverElasticSeed, ADefaultConstructedEvidenceBlockIsW1sLadderExactly) {
@@ -10639,7 +10684,8 @@ TEST(SqpSolverElasticSeed, ADefaultConstructedEvidenceBlockIsW1sLadderExactly) {
     EXPECT_DOUBLE_EQ(w1.report.slack_l1, degraded.report.slack_l1);
     EXPECT_EQ(w1.counters.qp_minor_iters, degraded.counters.qp_minor_iters);
     EXPECT_EQ(w1.counters.factorizations, degraded.counters.factorizations);
-    EXPECT_EQ(w1.counters.elastic_escalations, degraded.counters.elastic_escalations);
+    EXPECT_EQ(w1.counters.diagnostics.elastic_escalations,
+              degraded.counters.diagnostics.elastic_escalations);
     EXPECT_DOUBLE_EQ(w1.report.elastic.qp.g(w1.report.elastic.n_orig),
                      degraded.report.elastic.qp.g(degraded.report.elastic.n_orig));
 }
@@ -10764,12 +10810,16 @@ void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
 #define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.f, b.f) << tag << " " #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
-    w2_expect_same_ssn_counters(a.ssn, b.ssn, tag);
-    w2_expect_same_ipqp_counters(a.ipqp, b.ipqp, tag);
-    w2_expect_same_qpd_counters(a.qpd, b.qpd, tag);
-    w2_expect_same_witness_counters(a.witness, b.witness, tag);
+#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << tag << " " #f;
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#undef HVEN_TEST_SAME
+    w2_expect_same_ssn_counters(a.diagnostics.ssn, b.diagnostics.ssn, tag);
+    w2_expect_same_ipqp_counters(a.diagnostics.ipqp, b.diagnostics.ipqp, tag);
+    w2_expect_same_qpd_counters(a.diagnostics.qpd, b.diagnostics.qpd, tag);
+    w2_expect_same_witness_counters(a.diagnostics.witness, b.diagnostics.witness, tag);
 #define HVEN_TEST_SAME(f, absent)                                                                  \
-    EXPECT_EQ(a.terminal_certificate.f, b.terminal_certificate.f) << tag << " " #f;
+    EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \
+        << tag << " " #f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
@@ -10779,26 +10829,34 @@ void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
 void w2_expect_same_qp_counters(const QpCounters &a, const QpCounters &b, const std::string &tag,
                                 bool skip_symbolic = false) {
     EXPECT_EQ(a.factorizations, b.factorizations) << tag << " factorizations";
-    EXPECT_EQ(a.schur_updates, b.schur_updates) << tag << " schur_updates";
+    EXPECT_EQ(a.diagnostics.schur_updates, b.diagnostics.schur_updates) << tag << " schur_updates";
     EXPECT_EQ(a.minor_iters, b.minor_iters) << tag << " minor_iters";
-    EXPECT_EQ(a.eqp_refine_steps, b.eqp_refine_steps) << tag << " eqp_refine_steps";
-    EXPECT_EQ(a.border_refine_steps, b.border_refine_steps) << tag << " border_refine_steps";
-    EXPECT_EQ(a.suspect_escalations, b.suspect_escalations) << tag << " suspect_escalations";
-    EXPECT_EQ(a.k0_reused, b.k0_reused) << tag << " k0_reused";
+    EXPECT_EQ(a.diagnostics.eqp_refine_steps, b.diagnostics.eqp_refine_steps)
+        << tag << " eqp_refine_steps";
+    EXPECT_EQ(a.diagnostics.border_refine_steps, b.diagnostics.border_refine_steps)
+        << tag << " border_refine_steps";
+    EXPECT_EQ(a.diagnostics.suspect_escalations, b.diagnostics.suspect_escalations)
+        << tag << " suspect_escalations";
+    EXPECT_EQ(a.diagnostics.k0_reused, b.diagnostics.k0_reused) << tag << " k0_reused";
     if (!skip_symbolic) {
         EXPECT_EQ(a.symbolic_analyses, b.symbolic_analyses) << tag << " symbolic_analyses";
     }
-    EXPECT_EQ(a.ws_adds, b.ws_adds) << tag << " ws_adds";
-    EXPECT_EQ(a.ws_drops, b.ws_drops) << tag << " ws_drops";
-    EXPECT_EQ(a.shift_adds, b.shift_adds) << tag << " shift_adds";
-    EXPECT_EQ(a.degenerate_steps, b.degenerate_steps) << tag << " degenerate_steps";
-    EXPECT_EQ(a.degenerate_run_max, b.degenerate_run_max) << tag << " degenerate_run_max";
-    EXPECT_EQ(a.ws_adds_bound, b.ws_adds_bound) << tag << " ws_adds_bound";
-    EXPECT_EQ(a.ws_drops_bound, b.ws_drops_bound) << tag << " ws_drops_bound";
-    EXPECT_EQ(a.distinct_ineq_added, b.distinct_ineq_added) << tag << " distinct_ineq_added";
-    EXPECT_EQ(a.distinct_bound_added, b.distinct_bound_added) << tag << " distinct_bound_added";
-    EXPECT_EQ(a.drop_ties, b.drop_ties) << tag << " drop_ties";
-    EXPECT_EQ(a.ratio_ties, b.ratio_ties) << tag << " ratio_ties";
+    EXPECT_EQ(a.diagnostics.ws_adds, b.diagnostics.ws_adds) << tag << " ws_adds";
+    EXPECT_EQ(a.diagnostics.ws_drops, b.diagnostics.ws_drops) << tag << " ws_drops";
+    EXPECT_EQ(a.diagnostics.shift_adds, b.diagnostics.shift_adds) << tag << " shift_adds";
+    EXPECT_EQ(a.diagnostics.degenerate_steps, b.diagnostics.degenerate_steps)
+        << tag << " degenerate_steps";
+    EXPECT_EQ(a.diagnostics.degenerate_run_max, b.diagnostics.degenerate_run_max)
+        << tag << " degenerate_run_max";
+    EXPECT_EQ(a.diagnostics.ws_adds_bound, b.diagnostics.ws_adds_bound) << tag << " ws_adds_bound";
+    EXPECT_EQ(a.diagnostics.ws_drops_bound, b.diagnostics.ws_drops_bound)
+        << tag << " ws_drops_bound";
+    EXPECT_EQ(a.diagnostics.distinct_ineq_added, b.diagnostics.distinct_ineq_added)
+        << tag << " distinct_ineq_added";
+    EXPECT_EQ(a.diagnostics.distinct_bound_added, b.diagnostics.distinct_bound_added)
+        << tag << " distinct_bound_added";
+    EXPECT_EQ(a.diagnostics.drop_ties, b.diagnostics.drop_ties) << tag << " drop_ties";
+    EXPECT_EQ(a.diagnostics.ratio_ties, b.diagnostics.ratio_ties) << tag << " ratio_ties";
 }
 
 void w2_expect_same_solution(const QpSolution &a, const QpSolution &b, const std::string &tag) {
@@ -10888,8 +10946,8 @@ TEST(SqpSolverCertifiedFallback, P1TheEvidencePlacesRungAsFirstRungBetweenTheFlo
     ASSERT_TRUE(placed.report.has_value());
     // THIS FIXTURE'S LADDER SHUTS ON ITS FIRST RUNG, which is what makes the penalty carried on
     // the report the FIRST rung's and rho_0 readable exactly rather than up to the clamp.
-    ASSERT_EQ(floored.counters.elastic_escalations, 0);
-    ASSERT_EQ(placed.counters.elastic_escalations, 0);
+    ASSERT_EQ(floored.counters.diagnostics.elastic_escalations, 0);
+    ASSERT_EQ(placed.counters.diagnostics.elastic_escalations, 0);
 
     EXPECT_DOUBLE_EQ(w2_last_rung_rho(*floored.report), kElasticRhoInit);
     EXPECT_DOUBLE_EQ(w2_last_rung_rho(*placed.report), between.dual_norm_start);
@@ -10906,10 +10964,10 @@ TEST(SqpSolverCertifiedFallback, P1TheEvidencePlacesRungAsFirstRungBetweenTheFlo
     ASSERT_TRUE(capped.report.has_value());
     EXPECT_DOUBLE_EQ(capped.report->rho_0,
                      kElasticRhoDualMuSafety / SqpOptions{}.qp.dual_regularization);
-    EXPECT_EQ(capped.counters.elastic_escalations, 2);
+    EXPECT_EQ(capped.counters.diagnostics.elastic_escalations, 2);
     EXPECT_DOUBLE_EQ(w2_last_rung_rho(*capped.report), kElasticRhoMax);
     EXPECT_TRUE(capped.report->rho0_ceiling_hit);
-    EXPECT_EQ(capped.counters.elastic_rho0_ceiling_hits, 1);
+    EXPECT_EQ(capped.counters.diagnostics.elastic_rho0_ceiling_hits, 1);
 
     // THE MEASURED BLOCK, ON THE SAME FIXTURE, through the forward map: a ladder that climbs
     // saturates, so its start is pinned by where it ENDS given the rungs it spent.
@@ -10920,7 +10978,7 @@ TEST(SqpSolverCertifiedFallback, P1TheEvidencePlacesRungAsFirstRungBetweenTheFlo
     ASSERT_LT(measured.dual_norm_start, kElasticRhoMax) << "the measured arm must be a middle";
     const W2FallbackRun climbed = w2_run_fallback(blocked, measured);
     ASSERT_TRUE(climbed.report.has_value());
-    const Index rungs = climbed.counters.elastic_escalations;
+    const Index rungs = climbed.counters.diagnostics.elastic_escalations;
     EXPECT_DOUBLE_EQ(w2_last_rung_rho(*climbed.report),
                      w2_final_rho(measured.dual_norm_start, rungs));
     EXPECT_NE(w2_final_rho(measured.dual_norm_start, rungs), w2_final_rho(kElasticRhoInit, rungs))
@@ -10994,7 +11052,7 @@ TEST(SqpSolverCertifiedFallback, P3AnExhaustedLadderCertifiesInfeasibleWithItsRe
     EXPECT_FALSE(run.report->reduced);
     EXPECT_GT(run.report->slack_l1, SqpOptions{}.common.feasibility_tol);
     EXPECT_EQ(run.counters.elastic_activations, 1);
-    EXPECT_GT(run.counters.elastic_escalations, 0);
+    EXPECT_GT(run.counters.diagnostics.elastic_escalations, 0);
     // THE RETURNED SOLUTION CARRIES NO COUNTERS: every rung is already in `counters`, and the
     // driver adds whatever it is handed to the same totals.
     EXPECT_EQ(run.qs.counters.minor_iters, 0);
@@ -11052,11 +11110,11 @@ TEST(SqpSolverCertifiedFallback, P4ARefusedRungAReturnsTheColdWalkCounterForCoun
     // NON-VACUOUS AT BOTH ENDS: rung A really ran and was really declined, and rung B really
     // solved something -- a zero-cost walk would make the three counter pins meaningless.
     EXPECT_EQ(run.counters.elastic_activations, 1);
-    EXPECT_EQ(run.counters.elastic_floor_retries, 0) << "already at the floor";
-    EXPECT_EQ(run.counters.ipqp_fallback_rung_b, 1);
+    EXPECT_EQ(run.counters.diagnostics.elastic_floor_retries, 0) << "already at the floor";
+    EXPECT_EQ(run.counters.diagnostics.ipqp_fallback_rung_b, 1);
     // FIX ROUND 1: the escape counter counts the ACTIVATIONS this route raised, so a declined
     // rung A is charged here as well -- the ENTRY it classifies is `ipqp_fallback_rung_b`'s.
-    EXPECT_EQ(run.counters.elastic_from_ipqp_escape, 1);
+    EXPECT_EQ(run.counters.diagnostics.elastic_from_ipqp_escape, 1);
     EXPECT_GT(walk.counters.minor_iters, 0);
     EXPECT_GT(walk.counters.factorizations, 0);
 
@@ -11066,9 +11124,10 @@ TEST(SqpSolverCertifiedFallback, P4ARefusedRungAReturnsTheColdWalkCounterForCoun
         qp, ires.infeasibility_evidence, std::numeric_limits<double>::infinity(), engine_tr);
     ASSERT_GT(ires.infeasibility_evidence.dual_norm_start, kElasticRhoInit);
     EXPECT_EQ(retried.counters.elastic_activations, 2);
-    EXPECT_EQ(retried.counters.elastic_floor_retries, 1);
-    EXPECT_EQ(retried.counters.ipqp_fallback_rung_b, 1);
-    EXPECT_EQ(retried.counters.elastic_from_ipqp_escape, 2) << "the attempt and its retry";
+    EXPECT_EQ(retried.counters.diagnostics.elastic_floor_retries, 1);
+    EXPECT_EQ(retried.counters.diagnostics.ipqp_fallback_rung_b, 1);
+    EXPECT_EQ(retried.counters.diagnostics.elastic_from_ipqp_escape, 2)
+        << "the attempt and its retry";
     EXPECT_FALSE(retried.report.has_value());
     w2_expect_same_qp_counters(retried.qs.counters, walk.counters, "P4 retried");
 }
@@ -11088,10 +11147,10 @@ TEST(SqpSolverCertifiedFallback, P4bTheCeilingDeclineIsGONEUnderThePlacementBoun
                      kElasticRhoDualMuSafety / SqpOptions{}.qp.dual_regularization);
     EXPECT_TRUE(run.report->rho0_ceiling_hit);
     EXPECT_TRUE(run.report->closed);
-    EXPECT_EQ(run.counters.ipqp_suspicion_disproved, 1);
-    EXPECT_EQ(run.counters.ipqp_fallback_rung_b, 0);
+    EXPECT_EQ(run.counters.diagnostics.ipqp_suspicion_disproved, 1);
+    EXPECT_EQ(run.counters.diagnostics.ipqp_fallback_rung_b, 0);
     EXPECT_EQ(run.counters.elastic_activations, 1);
-    EXPECT_EQ(run.counters.elastic_floor_retries, 0) << "nothing was declined";
+    EXPECT_EQ(run.counters.diagnostics.elastic_floor_retries, 0) << "nothing was declined";
     // AND THE ANSWER IS THE WALK'S TO THE PENALTY'S OWN ACCURACY, not to opt_tol: agreement
     // degrades with rho_0 -- 1e-9 at the floor (P2's placement), measured 3.2e-8 here at 1e6.
     // MECHANISM NOT ESTABLISHED, the footprint attribution RETRACTED: T6b/T7 measure the grid.
@@ -11127,7 +11186,7 @@ TEST(SqpSolverCertifiedFallback, P4bTheCeilingDeclineIsGONEUnderThePlacementBoun
     EXPECT_EQ(misfire.qp_status, QpStatus::kOptimal) << "the copy IS feasible";
     EXPECT_TRUE(misfire.closed) << "and the relaxation shuts, so the answer is the original's";
     EXPECT_FALSE(misfire.rho0_ceiling_hit) << "an override is the caller's own, never a clamp";
-    EXPECT_EQ(counters.elastic_rho0_ceiling_hits, 0);
+    EXPECT_EQ(counters.diagnostics.elastic_rho0_ceiling_hits, 0);
 }
 
 TEST(SqpSolverCertifiedFallback, AnOverriddenPlacementIsVALIDATEDAndClampedIntoTheLaddersRange) {
@@ -11160,7 +11219,7 @@ TEST(SqpSolverCertifiedFallback, AnOverriddenPlacementIsVALIDATEDAndClampedIntoT
     EXPECT_DOUBLE_EQ(high.rho_0, kElasticRhoMax);
     EXPECT_FALSE(low.rho0_ceiling_hit);
     EXPECT_FALSE(high.rho0_ceiling_hit);
-    EXPECT_EQ(counters.elastic_rho0_ceiling_hits, 0);
+    EXPECT_EQ(counters.diagnostics.elastic_rho0_ceiling_hits, 0);
     EXPECT_EQ(counters.elastic_activations, 2) << "the two clamped runs, and neither throw";
 }
 
@@ -11186,7 +11245,7 @@ TEST(SqpSolverCertifiedFallback, P4OnAPrimedEngineCostsTheAnalysisRungADisplaces
     EXPECT_EQ(walk.counters.symbolic_analyses, 0);
     // THE MEASURED PLACEMENT IS ABOVE THE FLOOR HERE, so T5's retry runs before rung B -- and
     // the analysis claim above is unmoved by it (the retry re-installs the same elastic pattern).
-    EXPECT_EQ(run.counters.elastic_floor_retries, 1);
+    EXPECT_EQ(run.counters.diagnostics.elastic_floor_retries, 1);
 }
 
 TEST(SqpSolverCertifiedFallback, T3ARefusalWhoseWalkCertifiesInfeasibleCostsTwoActivations) {
@@ -11213,7 +11272,7 @@ TEST(SqpSolverCertifiedFallback, T3ARefusalWhoseWalkCertifiesInfeasibleCostsTwoA
         engine, qp, failed_arm, std::numeric_limits<double>::infinity(), opts, run.counters);
     EXPECT_EQ(run.counters.elastic_activations, 2);
     EXPECT_DOUBLE_EQ(second.elastic.qp.g(second.elastic.n_orig) / second.elastic.slack_scale(0),
-                     w2_final_rho(kElasticRhoInit, run.counters.elastic_escalations));
+                     w2_final_rho(kElasticRhoInit, run.counters.diagnostics.elastic_escalations));
 
     // AND WHAT T5's RETRY COSTS ON THIS PATH: the MEASURED placement is above the floor, so the
     // refusal spends a retry as well and the same disclosure becomes THREE activations.
@@ -11221,7 +11280,7 @@ TEST(SqpSolverCertifiedFallback, T3ARefusalWhoseWalkCertifiesInfeasibleCostsTwoA
                                              std::numeric_limits<double>::infinity(), engine_tr);
     ASSERT_EQ(measured.qs.status, QpStatus::kInfeasible);
     ASSERT_EQ(measured.counters.elastic_activations, 2);
-    EXPECT_EQ(measured.counters.elastic_floor_retries, 1);
+    EXPECT_EQ(measured.counters.diagnostics.elastic_floor_retries, 1);
     QpEngine measured_engine(opts.qp, 0, hven::linear::DensePolicy::kNever,
                              hven::detail::QpExperimental{});
     const ElasticSeedSource measured_arm{&measured.qs, nullptr};
@@ -11240,7 +11299,7 @@ TEST(SqpSolverCertifiedFallback, P5AnUnfiredEvidenceBlockNeverEntersRungAAtAll) 
     const QpSolution walk = w2_cold_walk(qp);
 
     EXPECT_EQ(run.counters.elastic_activations, 0);
-    EXPECT_EQ(run.counters.elastic_escalations, 0);
+    EXPECT_EQ(run.counters.diagnostics.elastic_escalations, 0);
     EXPECT_FALSE(run.report.has_value());
     EXPECT_EQ(run.qs.status, walk.status);
     EXPECT_EQ(run.qs.counters.minor_iters, walk.counters.minor_iters);
@@ -11360,7 +11419,9 @@ TEST(SqpSolverCertifiedFallback, P7TheVerdictReadsNothingFromTheEvidenceBeyondIt
         ASSERT_TRUE(capped.report.has_value()) << f.name;
         EXPECT_TRUE(capped.report->rho0_ceiling_hit) << f.name;
         EXPECT_FALSE(base.report->rho0_ceiling_hit) << f.name;
-        EXPECT_NE(capped.counters.elastic_escalations, base.counters.elastic_escalations) << f.name;
+        EXPECT_NE(capped.counters.diagnostics.elastic_escalations,
+                  base.counters.diagnostics.elastic_escalations)
+            << f.name;
     }
 }
 
@@ -11455,18 +11516,22 @@ TEST(SqpSolverCertifiedFallback, ThePartitionOverFallbackEntriesIsCOMPLETEAndSum
     }
 
     EXPECT_EQ(fired, 4) << "one entry of each class, plus the unfired one outside the partition";
-    EXPECT_EQ(out.ipqp_suspicion_disproved, 1);
-    EXPECT_EQ(out.ipqp_fallback_rung_b, 1);
+    EXPECT_EQ(out.diagnostics.ipqp_suspicion_disproved, 1);
+    EXPECT_EQ(out.diagnostics.ipqp_fallback_rung_b, 1);
     EXPECT_EQ(relaxed, 1);
     EXPECT_EQ(exhausted, 1);
     // THE ENTRY PARTITION (fix round 1): the four arms sum to the FIRED entries, which is the
     // activations this route raised MINUS the retries -- one activation per entry, plus a retry.
-    EXPECT_EQ(out.ipqp_suspicion_disproved + relaxed + exhausted + out.ipqp_fallback_rung_b, fired);
-    EXPECT_EQ(out.elastic_from_ipqp_escape - out.elastic_floor_retries, fired);
+    EXPECT_EQ(out.diagnostics.ipqp_suspicion_disproved + relaxed + exhausted +
+                  out.diagnostics.ipqp_fallback_rung_b,
+              fired);
+    EXPECT_EQ(out.diagnostics.elastic_from_ipqp_escape - out.diagnostics.elastic_floor_retries,
+              fired);
     // AND THE ACTIVATION IDENTITY, in its two terms, with no walk-route ladder in this test:
     // every activation here is one the fallback itself raised.
-    EXPECT_EQ(out.elastic_activations, out.elastic_from_ipqp_escape);
-    EXPECT_EQ(out.elastic_floor_retries, 0) << "every declined entry here was placed at the floor";
+    EXPECT_EQ(out.elastic_activations, out.diagnostics.elastic_from_ipqp_escape);
+    EXPECT_EQ(out.diagnostics.elastic_floor_retries, 0)
+        << "every declined entry here was placed at the floor";
 }
 
 TEST(SqpSolverCertifiedFallback, ADeclinedRungAAboveTheFloorIsRETRIEDThereExactlyOnce) {
@@ -11480,11 +11545,12 @@ TEST(SqpSolverCertifiedFallback, ADeclinedRungAAboveTheFloorIsRETRIEDThereExactl
     const W2FallbackRun run =
         w2_run_fallback(qp, measured, std::numeric_limits<double>::infinity(), engine_tr);
 
-    EXPECT_EQ(run.counters.elastic_floor_retries, 1);
+    EXPECT_EQ(run.counters.diagnostics.elastic_floor_retries, 1);
     EXPECT_EQ(run.counters.elastic_activations, 2) << "the retry IS an activation";
     // THE RETRY'S OWN OUTCOME IS WHAT THE PARTITION COUNTS -- once, never both attempts.
-    EXPECT_EQ(run.counters.ipqp_fallback_rung_b, 1);
-    EXPECT_EQ(run.counters.elastic_from_ipqp_escape, 2) << "both ladders are activations";
+    EXPECT_EQ(run.counters.diagnostics.ipqp_fallback_rung_b, 1);
+    EXPECT_EQ(run.counters.diagnostics.elastic_from_ipqp_escape, 2)
+        << "both ladders are activations";
     // AND THE EVENT DESCRIBES THE RETRY'S LADDER: the floor placement, flagged as a retry.
     EXPECT_TRUE(run.verdict.floor_retry);
     ASSERT_TRUE(run.verdict.rho_0.has_value());
@@ -11502,8 +11568,9 @@ TEST(SqpSolverCertifiedFallback, ADeclinedRungAAboveTheFloorIsRETRIEDThereExactl
     clamped.dual_norm_start = 1.0e12;
     const W2FallbackRun clamped_retry =
         w2_run_fallback(qp, clamped, std::numeric_limits<double>::infinity(), engine_tr);
-    EXPECT_EQ(clamped_retry.counters.elastic_floor_retries, 1);
-    EXPECT_EQ(clamped_retry.counters.elastic_rho0_ceiling_hits, 1) << "the first attempt only";
+    EXPECT_EQ(clamped_retry.counters.diagnostics.elastic_floor_retries, 1);
+    EXPECT_EQ(clamped_retry.counters.diagnostics.elastic_rho0_ceiling_hits, 1)
+        << "the first attempt only";
     EXPECT_TRUE(clamped_retry.verdict.rho0_ceiling_hit);
     EXPECT_TRUE(clamped_retry.verdict.floor_retry);
     ASSERT_TRUE(clamped_retry.verdict.rho_0.has_value());
@@ -11515,7 +11582,7 @@ TEST(SqpSolverCertifiedFallback, ADeclinedRungAAboveTheFloorIsRETRIEDThereExactl
     floored.dual_norm_start = kElasticRhoInit;
     const W2FallbackRun no_retry =
         w2_run_fallback(qp, floored, std::numeric_limits<double>::infinity(), engine_tr);
-    EXPECT_EQ(no_retry.counters.elastic_floor_retries, 0);
+    EXPECT_EQ(no_retry.counters.diagnostics.elastic_floor_retries, 0);
     EXPECT_EQ(no_retry.counters.elastic_activations, 1);
     EXPECT_FALSE(no_retry.verdict.floor_retry);
 }
@@ -11557,7 +11624,8 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
 
-    ASSERT_EQ(sol.counters.ipqp.ipqp_to_walk, 2) << "the fixture must reach the fallback at all";
+    ASSERT_EQ(sol.counters.diagnostics.ipqp.ipqp_to_walk, 2)
+        << "the fixture must reach the fallback at all";
     EXPECT_EQ(sol.counters.elastic_activations, 2) << "one ladder per escape";
     Index elastic_rows = 0;
     Index clamped_rows = 0;
@@ -11590,18 +11658,20 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
     // 5.754e4, so the first row's placement is clamped to 1e6 and the second is not. T3's "0/5
     // unclamped" was over the w2_* UNIT fixtures, whose largest placement is 5.556e5.
     EXPECT_EQ(clamped_rows, 1);
-    EXPECT_EQ(sol.counters.elastic_rho0_ceiling_hits, 1);
+    EXPECT_EQ(sol.counters.diagnostics.elastic_rho0_ceiling_hits, 1);
     // THE PARTITION AT THE DRIVER (plan section 6's F-1 expectation, on a real escape): two
     // rung-A-owned rows, both RELAXED -- neither closed the slacks, neither fell through.
-    EXPECT_EQ(sol.counters.elastic_from_ipqp_escape, 2);
-    EXPECT_EQ(sol.counters.ipqp_suspicion_disproved, 0);
-    EXPECT_EQ(sol.counters.ipqp_fallback_rung_b, 0);
-    EXPECT_EQ(sol.counters.elastic_floor_retries, 0);
-    EXPECT_EQ(sol.counters.elastic_activations, sol.counters.elastic_from_ipqp_escape)
+    EXPECT_EQ(sol.counters.diagnostics.elastic_from_ipqp_escape, 2);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_suspicion_disproved, 0);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_fallback_rung_b, 0);
+    EXPECT_EQ(sol.counters.diagnostics.elastic_floor_retries, 0);
+    EXPECT_EQ(sol.counters.elastic_activations, sol.counters.diagnostics.elastic_from_ipqp_escape)
         << "no walk-route activation on this fixture";
-    const Index entries =
-        sol.counters.ipqp_suspicion_disproved + elastic_rows + sol.counters.ipqp_fallback_rung_b;
-    EXPECT_EQ(sol.counters.elastic_from_ipqp_escape - sol.counters.elastic_floor_retries, entries)
+    const Index entries = sol.counters.diagnostics.ipqp_suspicion_disproved + elastic_rows +
+                          sol.counters.diagnostics.ipqp_fallback_rung_b;
+    EXPECT_EQ(sol.counters.diagnostics.elastic_from_ipqp_escape -
+                  sol.counters.diagnostics.elastic_floor_retries,
+              entries)
         << "the ENTRY partition, whose two relaxed entries are this solve's elastic rows";
 }
 
@@ -11644,7 +11714,7 @@ TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS3
             EXPECT_LE(*e.rho_0, kElasticRhoDualMuSafety / opts.qp.dual_regularization);
             clamped += e.rho0_ceiling_hit ? 1 : 0;
         }
-        EXPECT_EQ(clamped, sol.counters.elastic_rho0_ceiling_hits);
+        EXPECT_EQ(clamped, sol.counters.diagnostics.elastic_rho0_ceiling_hits);
     }
     {
         const HsProblem p = make_hs(38);
@@ -11653,7 +11723,7 @@ TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS3
         driver.attach_trace(&sink);
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        ASSERT_EQ(sol.counters.ipqp.ipqp_to_walk, 1);
+        ASSERT_EQ(sol.counters.diagnostics.ipqp.ipqp_to_walk, 1);
         ASSERT_EQ(sink.fallbacks.size(), 1u);
         EXPECT_FALSE(sink.fallbacks[0].entered_rung_a);
         // kUnfired, NEVER kRungB (fix round 1): summing the stream by `verdict` reproduces the
@@ -11661,8 +11731,9 @@ TEST(SqpSolverCertifiedFallback, TheDriverEmitsOneFallbackVerdictPerEscapeAndHS3
         EXPECT_EQ(sink.fallbacks[0].verdict, SqpTraceFallbackVerdict::kUnfired);
         EXPECT_FALSE(sink.fallbacks[0].rho_0.has_value());
         EXPECT_EQ(sol.counters.elastic_activations, 0) << "no rung A was entered";
-        EXPECT_EQ(sol.counters.elastic_from_ipqp_escape, 0);
-        EXPECT_EQ(sol.counters.ipqp_fallback_rung_b, 0) << "an unfired entry is outside it";
+        EXPECT_EQ(sol.counters.diagnostics.elastic_from_ipqp_escape, 0);
+        EXPECT_EQ(sol.counters.diagnostics.ipqp_fallback_rung_b, 0)
+            << "an unfired entry is outside it";
     }
 }
 
@@ -11807,10 +11878,10 @@ W2ElasticWalk w2_walk_elastic(const QpProblem &qp, double rho, double dual_mu,
     W2ElasticWalk out;
     out.status = s.status;
     out.slack_l1 = e.ns > 0 ? e.slack_violations(s.x).lpNorm<1>() : 0.0;
-    out.verdict_refine_steps = s.counters.verdict_refine_steps;
-    out.border_refine_steps = s.counters.border_refine_steps;
-    out.unlocks = s.counters.dep_unlocks;
-    out.implied_passovers = s.counters.dep_implied_passovers;
+    out.verdict_refine_steps = s.counters.diagnostics.verdict_refine_steps;
+    out.border_refine_steps = s.counters.diagnostics.border_refine_steps;
+    out.unlocks = s.counters.diagnostics.dep_unlocks;
+    out.implied_passovers = s.counters.diagnostics.dep_implied_passovers;
     out.x_orig = s.x.head(e.n_orig);
     if (e.qp.me() > 0) {
         out.worst_resid =
@@ -12146,7 +12217,8 @@ TEST(SqpSolverElasticSeed, T6bAClimbingConsistentLadderClosesAtEveryRung) {
     EXPECT_EQ(climbed.report.qp_status, QpStatus::kOptimal);
     EXPECT_TRUE(climbed.report.closed) << "the exact penalty closes a consistent row";
     EXPECT_TRUE(climbed.report.usable);
-    EXPECT_EQ(climbed.counters.elastic_escalations, 3) << "floor 1e2 -> 1e5, and it really climbed";
+    EXPECT_EQ(climbed.counters.diagnostics.elastic_escalations, 3)
+        << "floor 1e2 -> 1e5, and it really climbed";
 }
 
 TEST(SqpSolverElasticSeed, T6bTheLadderAboveLambda1e6ClosesToo) {
@@ -12159,7 +12231,8 @@ TEST(SqpSolverElasticSeed, T6bTheLadderAboveLambda1e6ClosesToo) {
     EXPECT_EQ(climbed.report.qp_status, QpStatus::kOptimal);
     EXPECT_TRUE(climbed.report.closed);
     EXPECT_TRUE(climbed.report.usable);
-    EXPECT_EQ(climbed.counters.elastic_escalations, 5) << "floor 1e2 -> 1e7, the closing rung";
+    EXPECT_EQ(climbed.counters.diagnostics.elastic_escalations, 5)
+        << "floor 1e2 -> 1e7, the closing rung";
 }
 
 TEST(SqpSolverElasticSeed, T6bTheUncontainedInBranchRouteNoLongerDeclines) {
@@ -12183,7 +12256,8 @@ TEST(SqpSolverElasticSeed, T6bTheUncontainedInBranchRouteNoLongerDeclines) {
     EXPECT_EQ(report.qp_status, QpStatus::kOptimal) << "EXHAUSTED is a verdict; DECLINED was a bug";
     EXPECT_TRUE(report.usable) << "the field the driver branches on, not the status";
     EXPECT_FALSE(report.closed) << "the inconsistent pair on x2 can never shut";
-    EXPECT_GT(counters.elastic_escalations, 0) << "the ladder must reach the band it misfired in";
+    EXPECT_GT(counters.diagnostics.elastic_escalations, 0)
+        << "the ladder must reach the band it misfired in";
     EXPECT_DOUBLE_EQ(w2_last_rung_rho(report), kElasticRhoMax);
 }
 
@@ -12429,12 +12503,13 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     EXPECT_EQ(w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kUnfired), 1);
     EXPECT_EQ(sink.fallbacks.back().verdict, SqpTraceFallbackVerdict::kExhausted);
 
-    EXPECT_EQ(sol.counters.elastic_from_ipqp_escape, 2) << "two entries fired, one did not";
+    EXPECT_EQ(sol.counters.diagnostics.elastic_from_ipqp_escape, 2)
+        << "two entries fired, one did not";
     EXPECT_EQ(sol.counters.elastic_activations, 2)
         << "exactly the entered rung As -- a re-run inside the ternary would read 3";
-    EXPECT_EQ(sol.counters.ipqp_fallback_rung_b, 0);
-    EXPECT_EQ(sol.counters.elastic_floor_retries, 0);
-    EXPECT_EQ(sol.counters.ipqp_suspicion_disproved, 0);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_fallback_rung_b, 0);
+    EXPECT_EQ(sol.counters.diagnostics.elastic_floor_retries, 0);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_suspicion_disproved, 0);
     EXPECT_EQ(sol.counters.major_iters, 3);
 
     // AND WHAT THE CONSUMED REPORT DROVE: the exhaustion row is an elastic row carrying the
@@ -12497,16 +12572,17 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     for (const SqpFallbackVerdictTraceEvent &e : sink.fallbacks) {
         floor_retry_events += e.floor_retry ? 1 : 0;
     }
-    EXPECT_EQ(sol.counters.elastic_from_ipqp_escape - sol.counters.elastic_floor_retries,
+    EXPECT_EQ(sol.counters.diagnostics.elastic_from_ipqp_escape -
+                  sol.counters.diagnostics.elastic_floor_retries,
               static_cast<Index>(sink.fallbacks.size()) -
                   w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kUnfired))
         << "one escape activation per FIRED entry, plus its floor retry";
-    EXPECT_EQ(sol.counters.elastic_floor_retries, floor_retry_events);
-    EXPECT_EQ(sol.counters.ipqp_suspicion_disproved,
+    EXPECT_EQ(sol.counters.diagnostics.elastic_floor_retries, floor_retry_events);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_suspicion_disproved,
               w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kDisproved));
-    EXPECT_EQ(sol.counters.ipqp_fallback_rung_b,
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_fallback_rung_b,
               w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kRungB));
-    EXPECT_GE(sol.counters.elastic_activations, sol.counters.elastic_from_ipqp_escape);
+    EXPECT_GE(sol.counters.elastic_activations, sol.counters.diagnostics.elastic_from_ipqp_escape);
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheCeilingFlagsTRUEArmOnADriverRowIsThePricedOne) {
@@ -12551,7 +12627,7 @@ TEST(SqpSolverCertifiedFallback, T7TheCeilingFlagsTRUEArmOnADriverRowIsThePriced
     EXPECT_EQ(elastic_rows, 2);
     EXPECT_EQ(clamped_rows, 1);
     EXPECT_TRUE(first_elastic_clamped);
-    EXPECT_EQ(sol.counters.elastic_rho0_ceiling_hits, clamped_rows);
+    EXPECT_EQ(sol.counters.diagnostics.elastic_rho0_ceiling_hits, clamped_rows);
 }
 
 TEST(SqpSolverCertifiedFallback, T7TheDisprovedSuspicionCalibrationOverTheHsCorpusIsZERO) {
@@ -12586,7 +12662,7 @@ TEST(SqpSolverCertifiedFallback, T7TheDisprovedSuspicionCalibrationOverTheHsCorp
         relaxed += w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kRelaxed);
         exhausted += w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kExhausted);
         rung_b += w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kRungB);
-        EXPECT_EQ(sol.counters.ipqp_suspicion_disproved, 0) << "hs" << number;
+        EXPECT_EQ(sol.counters.diagnostics.ipqp_suspicion_disproved, 0) << "hs" << number;
     }
     // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared population move): 9 -> 8
     // fallback entries over the HS corpus, because one cell's subproblem no longer
@@ -12643,7 +12719,8 @@ TEST(SqpSolverCertifiedFallback, T7TheDisplacedPatternCostsONEAnalysisOnTheFollo
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     EXPECT_EQ(sol.counters.symbolic_analyses, 13);
-    EXPECT_EQ(sol.counters.ipqp.ipqp_to_walk, 3) << "the three escapes the T3 review named";
+    EXPECT_EQ(sol.counters.diagnostics.ipqp.ipqp_to_walk, 3)
+        << "the three escapes the T3 review named";
 }
 
 TEST(SqpSolverCertifiedFallback, T7AnInfiniteOverridePlacesTheLadderAtItsCeiling) {
@@ -12661,7 +12738,7 @@ TEST(SqpSolverCertifiedFallback, T7AnInfiniteOverridePlacesTheLadderAtItsCeiling
         run_elastic_ladder(engine, qp, arm, inf, opts, counters, inf);
     EXPECT_DOUBLE_EQ(infinite.rho_0, kElasticRhoMax);
     EXPECT_FALSE(infinite.rho0_ceiling_hit) << "the caller named the rung; no cap refused it";
-    EXPECT_EQ(counters.elastic_rho0_ceiling_hits, 0);
+    EXPECT_EQ(counters.diagnostics.elastic_rho0_ceiling_hits, 0);
     EXPECT_EQ(counters.elastic_activations, 1);
 }
 
@@ -12741,10 +12818,10 @@ W2T7PlainWalk w2t7_plain_walk(const QpProblem &qp, double dual_mu, QpWorkingSetA
     W2T7PlainWalk out;
     out.status = s.status;
     out.x0 = s.x(0);
-    out.verdict_refine_steps = s.counters.verdict_refine_steps;
+    out.verdict_refine_steps = s.counters.diagnostics.verdict_refine_steps;
     out.factorizations = s.counters.factorizations;
-    out.terminal_farkas_certificates = s.counters.terminal_farkas_certificates;
-    out.dep_test_solves = s.counters.dep_test_solves;
+    out.terminal_farkas_certificates = s.counters.diagnostics.terminal_farkas_certificates;
+    out.dep_test_solves = s.counters.diagnostics.dep_test_solves;
     if (qp.me() > 0) {
         out.worst_resid =
             std::max(out.worst_resid, (qp.Ae * s.x - qp.be).lpNorm<Eigen::Infinity>());
@@ -12948,8 +13025,8 @@ TEST(QpEngineStructuralViolation, E2Fix4TheTerminalMuPointIsRefinedBeforeAnInfea
     EXPECT_NEAR(refac.x(0), 2.5, 1.0e-9);
     EXPECT_NEAR(refac.x(1), 2.5, 1.0e-9);
     EXPECT_EQ(refac.x(2), 0.0) << "the slack stays shut";
-    EXPECT_EQ(refac.counters.terminal_mu_refines, 1);
-    EXPECT_EQ(refac.counters.terminal_mu_refine_rescues, 1);
+    EXPECT_EQ(refac.counters.diagnostics.terminal_mu_refines, 1);
+    EXPECT_EQ(refac.counters.diagnostics.terminal_mu_refine_rescues, 1);
     const W2Fix4Kkt k = w2_fix4_kkt(e.qp, refac);
     EXPECT_LE(k.eq, feas_tol * 5.0) << "the refined point satisfies the row";
     EXPECT_LE(k.stat_rel, 1.0e-9) << "the refined multipliers make it stationary";
@@ -12964,10 +13041,10 @@ TEST(QpEngineStructuralViolation, E2Fix4TheTerminalMuPointIsRefinedBeforeAnInfea
     EXPECT_NEAR(border.x(0), 2.5, 1.0e-9);
     EXPECT_NEAR(border.x(1), 2.5, 1.0e-9);
     EXPECT_EQ(border.x(2), 0.0) << "the slack stays shut";
-    EXPECT_GE(border.counters.dep_unlocks, 1);
-    EXPECT_EQ(border.counters.dep_blocker_terminations, 0);
-    EXPECT_EQ(border.counters.terminal_mu_refines, 1);
-    EXPECT_EQ(border.counters.terminal_mu_refine_rescues, 1);
+    EXPECT_GE(border.counters.diagnostics.dep_unlocks, 1);
+    EXPECT_EQ(border.counters.diagnostics.dep_blocker_terminations, 0);
+    EXPECT_EQ(border.counters.diagnostics.terminal_mu_refines, 1);
+    EXPECT_EQ(border.counters.diagnostics.terminal_mu_refine_rescues, 1);
     EXPECT_LE(w2_fix4_kkt(e.qp, border).eq, feas_tol * 5.0);
     EXPECT_LE(w2_fix4_kkt(e.qp, border).stat_rel, 1.0e-9);
 
@@ -12982,8 +13059,8 @@ TEST(QpEngineStructuralViolation, E2Fix4TheTerminalMuPointIsRefinedBeforeAnInfea
             EXPECT_EQ(s.status, QpStatus::kOptimal);
             EXPECT_NEAR(s.x(0), 2.5, 1.0e-9);
             EXPECT_NEAR(s.x(1), 2.5, 1.0e-9);
-            EXPECT_EQ(s.counters.terminal_mu_refines, 1);
-            EXPECT_EQ(s.counters.terminal_mu_refine_rescues, 1);
+            EXPECT_EQ(s.counters.diagnostics.terminal_mu_refines, 1);
+            EXPECT_EQ(s.counters.diagnostics.terminal_mu_refine_rescues, 1);
             EXPECT_LE(w2_fix4_kkt(plain, s).stat_rel, 1.0e-9);
         }
         // Where the terminal point already satisfies the row the refinement is never entered.
@@ -12991,7 +13068,7 @@ TEST(QpEngineStructuralViolation, E2Fix4TheTerminalMuPointIsRefinedBeforeAnInfea
             SCOPED_TRACE(fmt::format("{} mu={:g} (no-op)", w2_t6b_mode_name(alg), mu));
             const QpSolution s = w2_fix4_solve(plain, mu, alg);
             EXPECT_EQ(s.status, QpStatus::kOptimal);
-            EXPECT_EQ(s.counters.terminal_mu_refines, 0);
+            EXPECT_EQ(s.counters.diagnostics.terminal_mu_refines, 0);
         }
     }
 }
@@ -13011,8 +13088,8 @@ TEST(QpEngineStructuralViolation, E2Fix4ARealTerminalViolationStillEndsInfeasibl
         // kInfeasible (the terminal classification's own exit, which carries no certificate).
         const QpSolution s = w2_fix4_solve(qp, 1.0e-5, alg);
         EXPECT_EQ(s.status, QpStatus::kInfeasible);
-        EXPECT_EQ(s.counters.terminal_mu_refines, 1);
-        EXPECT_EQ(s.counters.terminal_mu_refine_rescues, 0);
+        EXPECT_EQ(s.counters.diagnostics.terminal_mu_refines, 1);
+        EXPECT_EQ(s.counters.diagnostics.terminal_mu_refine_rescues, 0);
         EXPECT_GT(std::abs(qp.Ae.row(0).dot(s.x) - qp.be(0)), 1.0) << "a real violation";
         // At the shipped dual_mu the walk reaches the box corner and its own verified EXACT
         // certificate; the terminal refinement is not on that path at all.
@@ -13020,7 +13097,7 @@ TEST(QpEngineStructuralViolation, E2Fix4ARealTerminalViolationStillEndsInfeasibl
         EXPECT_EQ(c.status, QpStatus::kInfeasible);
         ASSERT_TRUE(c.farkas.present);
         EXPECT_LE(c.farkas.residual, c.farkas.exact_tol);
-        EXPECT_EQ(c.counters.terminal_mu_refines, 0);
+        EXPECT_EQ(c.counters.diagnostics.terminal_mu_refines, 0);
     }
 }
 
@@ -13059,7 +13136,7 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
         // step in every mode (every other fixture 0, and Debug reads 0 throughout).
         const Index want =
             (dense_release && what.rfind("boxblocked_", 0) == 0) ? Index{1} : Index{0};
-        EXPECT_EQ(sol.counters.verdict_refine_steps, want) << msg;
+        EXPECT_EQ(sol.counters.diagnostics.verdict_refine_steps, want) << msg;
 #else
         (void)msg;
         hven::test_support::record_off_reference_route(
@@ -13067,7 +13144,7 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
             "verdict_refine_steps=" + std::to_string(sol.counters.verdict_refine_steps));
         EXPECT_LE(sol.counters.verdict_refine_steps, 15) << what;
 #endif
-        worst = std::max(worst, sol.counters.verdict_refine_steps);
+        worst = std::max(worst, sol.counters.diagnostics.verdict_refine_steps);
     };
     for (const int number : hven::test_support::hs_numbers()) {
         const HsProblem p = make_hs(number);
@@ -13167,8 +13244,8 @@ TEST(SqpSolverCertifiedFallback, T7TheT3ARouteIsREACHABLEAtTheDriverAndCostsOneE
     ASSERT_EQ(sink.fallbacks.size(), 2u);
     EXPECT_EQ(sink.fallbacks[0].verdict, SqpTraceFallbackVerdict::kRungB) << "major 1 REFUSED";
     EXPECT_EQ(sink.fallbacks[1].verdict, SqpTraceFallbackVerdict::kExhausted);
-    EXPECT_EQ(sol.counters.ipqp_fallback_rung_b, 1);
-    EXPECT_EQ(sol.counters.elastic_from_ipqp_escape, 2) << "one rung A per entry";
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_fallback_rung_b, 1);
+    EXPECT_EQ(sol.counters.diagnostics.elastic_from_ipqp_escape, 2) << "one rung A per entry";
     EXPECT_EQ(sol.counters.elastic_activations, 3)
         << "the two rung As plus the SECOND ladder the empty optional forced";
 
@@ -13293,15 +13370,16 @@ static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) 
 
     // THE ESCAPE CENSUS, one mode at a time: each route is reached through its OWN kernel's
     // kInfeasibleSuspect signal and no other's.
-    EXPECT_EQ(walk.ssn.ssn_escape_infeasible_suspect, 0);
-    EXPECT_EQ(walk.elastic_from_ipqp_escape, 0);
-    EXPECT_EQ(ssn.ssn.ssn_escape_infeasible_suspect, majors) << "kSsn escapes every major";
-    EXPECT_EQ(ssn.elastic_from_ipqp_escape, 0);
-    EXPECT_EQ(ipm.ssn.ssn_escape_infeasible_suspect, 0);
-    EXPECT_EQ(ipm.elastic_from_ipqp_escape, majors) << "and kIpm on every major";
-    EXPECT_EQ(ipm.ipqp.ipqp_to_walk, majors);
-    EXPECT_EQ(ipm.ipqp_fallback_rung_b, 0) << "rung A owned every one of them";
-    EXPECT_EQ(ipm.ipqp_suspicion_disproved, 0);
+    EXPECT_EQ(walk.diagnostics.ssn.ssn_escape_infeasible_suspect, 0);
+    EXPECT_EQ(walk.diagnostics.elastic_from_ipqp_escape, 0);
+    EXPECT_EQ(ssn.diagnostics.ssn.ssn_escape_infeasible_suspect, majors)
+        << "kSsn escapes every major";
+    EXPECT_EQ(ssn.diagnostics.elastic_from_ipqp_escape, 0);
+    EXPECT_EQ(ipm.diagnostics.ssn.ssn_escape_infeasible_suspect, 0);
+    EXPECT_EQ(ipm.diagnostics.elastic_from_ipqp_escape, majors) << "and kIpm on every major";
+    EXPECT_EQ(ipm.diagnostics.ipqp.ipqp_to_walk, majors);
+    EXPECT_EQ(ipm.diagnostics.ipqp_fallback_rung_b, 0) << "rung A owned every one of them";
+    EXPECT_EQ(ipm.diagnostics.ipqp_suspicion_disproved, 0);
 
     // AND THE TRAJECTORY IS THE SAME TRAJECTORY: the three modes agree on the major count and on
     // the restoration the exhaustion then asks for, so the counter comparison below is a
@@ -13418,7 +13496,8 @@ static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
     //    arms take different trajectories and their absolute counts are not each other's.
     // The mechanism premises (a counter >= 1: the route fired) are the reference build's.
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_GE(e.elastic_from_ipqp_escape, 1) << "kIpm still escapes into the certified fallback";
+    EXPECT_GE(e.diagnostics.elastic_from_ipqp_escape, 1)
+        << "kIpm still escapes into the certified fallback";
     EXPECT_GE(e.elastic_activations, 1) << "and a ladder still answers";
 #else
     hven::test_support::record_off_reference_route(
@@ -13429,21 +13508,24 @@ static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
                     e.ipqp.ipqp_symbolic_analyses, e.ipqp.ipqp_pattern_verifies, w.major_iters,
                     w.ipqp.ipqp_symbolic_analyses, w.ipqp.ipqp_pattern_verifies));
 #endif
-    EXPECT_EQ(e.ipqp_suspicion_disproved, 0)
+    EXPECT_EQ(e.diagnostics.ipqp_suspicion_disproved, 0)
         << "P7's territory, unmoved: no relaxation SHUT here, on either engine";
-    EXPECT_EQ(w.ipqp_suspicion_disproved, 0);
+    EXPECT_EQ(w.diagnostics.ipqp_suspicion_disproved, 0);
 
     // -- A9 IS PRESERVED, NOT RE-STATED, and this is the assertion that says so. The pin holds
     //    PER ARM: the elastic pattern never reaches the PRIMARY tier's engine, so that engine's
     //    layout is never relaid and no second analysis is charged to its census.
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(w.ipqp.ipqp_symbolic_analyses + w.ipqp.ipqp_pattern_verifies, w.major_iters)
+    EXPECT_EQ(w.diagnostics.ipqp.ipqp_symbolic_analyses + w.diagnostics.ipqp.ipqp_pattern_verifies,
+              w.major_iters)
         << "exactly one of {analyze, verify} per primary tier entry -- A9, on the walk arm";
-    EXPECT_EQ(e.ipqp.ipqp_symbolic_analyses + e.ipqp.ipqp_pattern_verifies, e.major_iters)
+    EXPECT_EQ(e.diagnostics.ipqp.ipqp_symbolic_analyses + e.diagnostics.ipqp.ipqp_pattern_verifies,
+              e.major_iters)
         << "AND THE SAME ON THE TIER ARM, which is what the DEDICATED IpqpEngine instance buys: "
            "a shared instance would relay the layout on entry to a rung and relay it back on the "
            "next major, charging two analyses per activation to this very census";
-    EXPECT_EQ(e.ipqp.ipqp_symbolic_analyses, 1) << "one analysis for the whole solve, still";
+    EXPECT_EQ(e.diagnostics.ipqp.ipqp_symbolic_analyses, 1)
+        << "one analysis for the whole solve, still";
 #endif
 
     // -- AND THE ELASTIC ENGINE'S OWN COST IS CHARGED SOMEWHERE HONEST --
@@ -13461,9 +13543,9 @@ static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
     ::testing::Test::RecordProperty("walk_certified", walk_rung.infeasibility_certified ? 1 : 0);
     ::testing::Test::RecordProperty("tier_certified", tier_rung.infeasibility_certified ? 1 : 0);
     ::testing::Test::RecordProperty("tier_rung_b_entries",
-                                    static_cast<int>(e.ipqp_fallback_rung_b));
+                                    static_cast<int>(e.diagnostics.ipqp_fallback_rung_b));
     ::testing::Test::RecordProperty("walk_rung_b_entries",
-                                    static_cast<int>(w.ipqp_fallback_rung_b));
+                                    static_cast<int>(w.diagnostics.ipqp_fallback_rung_b));
     ::testing::Test::RecordProperty("walk_factorizations", static_cast<int>(w.factorizations));
     ::testing::Test::RecordProperty("tier_factorizations", static_cast<int>(e.factorizations));
 }
@@ -13578,19 +13660,22 @@ class HTypeRejectModel : public NlpModel {
 
 // The two identities every solve satisfies, whatever the strategy.
 void expect_gl0_identities(const SqpCounters &c) {
-    EXPECT_EQ(c.rejected_steps, c.reject_funnel_ceiling + c.reject_f_armijo + c.reject_h_funnel +
-                                    c.reject_qp_failed + c.reject_other);
-    EXPECT_EQ(c.steps_accepted, c.accepted_f_type + c.accepted_h_type);
+    EXPECT_EQ(c.rejected_steps, c.diagnostics.reject_funnel_ceiling +
+                                    c.diagnostics.reject_f_armijo + c.diagnostics.reject_h_funnel +
+                                    c.diagnostics.reject_qp_failed + c.diagnostics.reject_other);
+    EXPECT_EQ(c.steps_accepted, c.diagnostics.accepted_f_type + c.diagnostics.accepted_h_type);
     Index run_sum = 0;
-    for (const Index b : c.rejection_run_histogram) {
+    for (const Index b : c.diagnostics.rejection_run_histogram) {
         run_sum += b;
     }
     EXPECT_EQ(run_sum, c.rejected_steps);
     // bucket k-1 is the k-th consecutive counted rejection, so a run reaching position k also
     // passed position k-1: the histogram never rises. The last bucket is the saturating "5 or
     // more" one (a run of six puts two rejections in it), so the check stops before it.
-    for (std::size_t k = 1; k + 1 < c.rejection_run_histogram.size(); ++k) {
-        EXPECT_LE(c.rejection_run_histogram[k], c.rejection_run_histogram[k - 1]) << k;
+    for (std::size_t k = 1; k + 1 < c.diagnostics.rejection_run_histogram.size(); ++k) {
+        EXPECT_LE(c.diagnostics.rejection_run_histogram[k],
+                  c.diagnostics.rejection_run_histogram[k - 1])
+            << k;
     }
 }
 
@@ -13610,14 +13695,15 @@ TEST(SqpGl0, AnArmijoFailureIsCountedAsOne) {
     const SqpCounters &c = sol.counters;
     expect_gl0_identities(c);
     EXPECT_EQ(c.rejected_steps, 2);
-    EXPECT_EQ(c.reject_f_armijo, 2);
-    EXPECT_EQ(c.reject_funnel_ceiling, 0);
-    EXPECT_EQ(c.reject_h_funnel, 0);
-    EXPECT_EQ(c.reject_qp_failed, 0);
-    EXPECT_EQ(c.reject_other, 0);
-    EXPECT_EQ(c.accepted_h_type, 0) << "h == 0 throughout: the switching condition always holds";
-    EXPECT_EQ(c.accepted_f_type, c.steps_accepted);
-    EXPECT_EQ(c.rejection_run_histogram, (std::array<Index, 5>{1, 1, 0, 0, 0}));
+    EXPECT_EQ(c.diagnostics.reject_f_armijo, 2);
+    EXPECT_EQ(c.diagnostics.reject_funnel_ceiling, 0);
+    EXPECT_EQ(c.diagnostics.reject_h_funnel, 0);
+    EXPECT_EQ(c.diagnostics.reject_qp_failed, 0);
+    EXPECT_EQ(c.diagnostics.reject_other, 0);
+    EXPECT_EQ(c.diagnostics.accepted_h_type, 0)
+        << "h == 0 throughout: the switching condition always holds";
+    EXPECT_EQ(c.diagnostics.accepted_f_type, c.steps_accepted);
+    EXPECT_EQ(c.diagnostics.rejection_run_histogram, (std::array<Index, 5>{1, 1, 0, 0, 0}));
 }
 
 // The restoration-signature fixture (SecondOrderInfeasibleModel): trials at radius 4, 2, 1 each
@@ -13641,9 +13727,11 @@ TEST(SqpGl0, FunnelCeilingRejectionsFormOneRunOfThree) {
         EXPECT_GT(log.ctx[k].h_new, kFunnelTauBar) << k;
     }
     EXPECT_EQ(c.rejected_steps, 3);
-    EXPECT_EQ(c.reject_funnel_ceiling, 3);
-    EXPECT_EQ(c.reject_f_armijo + c.reject_h_funnel + c.reject_qp_failed + c.reject_other, 0);
-    EXPECT_EQ(c.rejection_run_histogram, (std::array<Index, 5>{1, 1, 1, 0, 0}));
+    EXPECT_EQ(c.diagnostics.reject_funnel_ceiling, 3);
+    EXPECT_EQ(c.diagnostics.reject_f_armijo + c.diagnostics.reject_h_funnel +
+                  c.diagnostics.reject_qp_failed + c.diagnostics.reject_other,
+              0);
+    EXPECT_EQ(c.diagnostics.rejection_run_histogram, (std::array<Index, 5>{1, 1, 1, 0, 0}));
     EXPECT_EQ(c.steps_accepted, 0);
 }
 
@@ -13664,10 +13752,10 @@ TEST(SqpGl0, AnHTypeFunnelDecreaseFailureIsCountedAsOne) {
     EXPECT_NEAR(log.ctx[0].h_new, 99.5006, 1e-3);
     EXPECT_GT(log.ctx[0].h_new, kFunnelBeta * kFunnelTauBar);
     EXPECT_LE(log.ctx[0].h_new, kFunnelTauBar);
-    EXPECT_GE(c.reject_h_funnel, 1);
-    EXPECT_EQ(c.reject_h_funnel, 2);
-    EXPECT_EQ(c.reject_funnel_ceiling, 0);
-    EXPECT_EQ(c.reject_f_armijo, 0);
+    EXPECT_GE(c.diagnostics.reject_h_funnel, 1);
+    EXPECT_EQ(c.diagnostics.reject_h_funnel, 2);
+    EXPECT_EQ(c.diagnostics.reject_funnel_ceiling, 0);
+    EXPECT_EQ(c.diagnostics.reject_f_armijo, 0);
 }
 
 // A routed QP failure is a rejection with no judged trial: the TwinSaddle fixture's first
@@ -13685,10 +13773,12 @@ TEST(SqpGl0, ARoutedQpFailureIsItsOwnCause) {
     const SqpCounters &c = sol.counters;
     expect_gl0_identities(c);
     EXPECT_EQ(c.rejected_steps, 1);
-    EXPECT_EQ(c.reject_qp_failed, 1);
-    EXPECT_EQ(c.reject_funnel_ceiling + c.reject_f_armijo + c.reject_h_funnel + c.reject_other, 0);
+    EXPECT_EQ(c.diagnostics.reject_qp_failed, 1);
+    EXPECT_EQ(c.diagnostics.reject_funnel_ceiling + c.diagnostics.reject_f_armijo +
+                  c.diagnostics.reject_h_funnel + c.diagnostics.reject_other,
+              0);
     EXPECT_EQ(c.qp_failures_routed, 1);
-    EXPECT_EQ(c.rejection_run_histogram, (std::array<Index, 5>{1, 0, 0, 0, 0}));
+    EXPECT_EQ(c.diagnostics.rejection_run_histogram, (std::array<Index, 5>{1, 0, 0, 0, 0}));
     EXPECT_EQ(c.steps_accepted, 2);
 }
 
@@ -13706,7 +13796,7 @@ TEST(SqpGl0, AnHTypeAcceptanceIsCountedAsHType) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), x0);
     const SqpCounters &c = sol.counters;
     expect_gl0_identities(c);
-    EXPECT_GE(c.accepted_h_type, 1);
+    EXPECT_GE(c.diagnostics.accepted_h_type, 1);
 }
 
 // A strategy that reports no cause is counted in reject_other, never dropped; six refusals in a row
@@ -13732,10 +13822,12 @@ TEST(SqpGl0, ACallersStrategyWithoutACauseCountsAsOther) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     const SqpCounters &c = sol.counters;
     expect_gl0_identities(c);
-    EXPECT_EQ(c.reject_other, 6);
-    EXPECT_EQ(c.reject_f_armijo + c.reject_funnel_ceiling + c.reject_h_funnel, 0);
+    EXPECT_EQ(c.diagnostics.reject_other, 6);
+    EXPECT_EQ(c.diagnostics.reject_f_armijo + c.diagnostics.reject_funnel_ceiling +
+                  c.diagnostics.reject_h_funnel,
+              0);
     // One run of six: positions 1..6, the last two sharing the "5 or more" bucket.
-    EXPECT_EQ(c.rejection_run_histogram, (std::array<Index, 5>{1, 1, 1, 1, 2}));
+    EXPECT_EQ(c.diagnostics.rejection_run_histogram, (std::array<Index, 5>{1, 1, 1, 1, 2}));
 }
 
 // R_k on SecondOrderInfeasibleModel at the start point: h = 0.5, g = (-0.01, -9.9995), the
@@ -13870,8 +13962,8 @@ TEST(SqpGl0, ARejectionAfterANonFiniteRollbackIsTheFirstOfItsRun) {
     ASSERT_GE(c.nonfinite_step_rollbacks, 1) << "premise: a rollback happened";
     ASSERT_EQ(c.rejected_steps, 1) << "premise: exactly the one refusal after it";
     expect_gl0_identities(c);
-    EXPECT_EQ(c.reject_other, 1);
-    EXPECT_EQ(c.rejection_run_histogram, (std::array<Index, 5>{1, 0, 0, 0, 0}));
+    EXPECT_EQ(c.diagnostics.reject_other, 1);
+    EXPECT_EQ(c.diagnostics.rejection_run_histogram, (std::array<Index, 5>{1, 0, 0, 0, 0}));
 }
 
 // The identities over the HS battery's models at the default options: they hold on every solve,

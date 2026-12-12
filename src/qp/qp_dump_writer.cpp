@@ -103,7 +103,8 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     o += fmt::format("overrides {:.17g} {:.17g} {:.17g}{}\n", ov.trust_region_radius,
                      ov.primal_regularization, ov.dual_regularization, rac);
     o += fmt::format("warm {} seed {} hot {} k0_reused {}\n", s.warm ? 1 : 0,
-                     s.seed != nullptr ? 1 : 0, s.hot ? 1 : 0, static_cast<long>(c.k0_reused));
+                     s.seed != nullptr ? 1 : 0, s.hot ? 1 : 0,
+                     static_cast<long>(c.diagnostics.k0_reused));
     // The QPD switches follow `maxiter`, each only when set: an absent token reads as false, so a
     // dump of an all-default solve is byte-identical to one written before they existed.
     std::string qpd;

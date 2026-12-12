@@ -26,7 +26,7 @@ namespace {
 TEST(QpdCounterFold, EveryFieldSumsFromQpCounters) {
     QpCounters one;
     Index next = 1;
-#define HVEN_QPD_STAMP(f, absent) one.f = next++;
+#define HVEN_QPD_STAMP(f, absent) one.diagnostics.f = next++;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_STAMP)
 #undef HVEN_QPD_STAMP
     QpdCounters total;
@@ -70,7 +70,7 @@ TEST(QpdCounterFold, OffIsZeroAndOnReachesTheTotal) {
             SqpSolver(off).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
         // The fourteen option-gated fields are 0 with the options off; the cycle-proof three
         // (qp-degen D1) run on the default path and are not option-gated.
-        QpdCounters gated = r_off.counters.qpd;
+        QpdCounters gated = r_off.counters.diagnostics.qpd;
         gated.cycle_events = 0;
         gated.cycle_stops = 0;
         gated.point_memory_holds = 0;
@@ -83,11 +83,11 @@ TEST(QpdCounterFold, OffIsZeroAndOnReachesTheTotal) {
         on.qp.degeneracy_exchange_band = true;
         const SqpResult r_on =
             SqpSolver(on).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-#define HVEN_QPD_SUM(f, absent) on_total += r_on.counters.qpd.f;
+#define HVEN_QPD_SUM(f, absent) on_total += r_on.counters.diagnostics.qpd.f;
         HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
 #undef HVEN_QPD_SUM
         // QPD-P is not in this arm: its three counters stay 0.
-        EXPECT_EQ(r_on.counters.qpd.perturb_activations, 0) << "HS" << number;
+        EXPECT_EQ(r_on.counters.diagnostics.qpd.perturb_activations, 0) << "HS" << number;
     }
     EXPECT_GT(on_total, 0) << "no QPD counter moved over the whole battery";
 }
@@ -115,8 +115,8 @@ TEST(QpdCounterFold, TotalIsAtLeastTheLedgerSumOnTheBattery) {
             detail::accumulate_qpd_counters(led, rec.counters);
         }
 #define HVEN_QPD_CMP(f, absent)                                                                    \
-    EXPECT_GE(r.counters.qpd.f, led.f) << "HS" << number << " " #f;                                \
-    strictly_more += r.counters.qpd.f > led.f ? 1 : 0;
+    EXPECT_GE(r.counters.diagnostics.qpd.f, led.f) << "HS" << number << " " #f;                    \
+    strictly_more += r.counters.diagnostics.qpd.f > led.f ? 1 : 0;
         HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_CMP)
 #undef HVEN_QPD_CMP
     }

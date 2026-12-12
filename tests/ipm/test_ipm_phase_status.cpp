@@ -255,5 +255,6 @@ TEST(RestorationSubStatus, TheMapIsTotalAndTheSpellingsAreSolveStatusSPlusNotRun
 
     // AND THE DEFAULT IS THE NOT-RUN VALUE where it matters: on the counters
     // aggregate itself. A fresh SqpCounters has run no restoration.
-    EXPECT_EQ(hven::SqpCounters{}.restoration_sub_status, RestorationSubStatus::kNotRun);
+    EXPECT_EQ(hven::SqpCounters{}.diagnostics.restoration_sub_status,
+              RestorationSubStatus::kNotRun);
 }

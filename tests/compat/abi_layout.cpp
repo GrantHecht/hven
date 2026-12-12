@@ -8,8 +8,10 @@
 //   layout offsetof <Options>::<dotted.option.name> <n>   for every option of IpmOptions and
 //                                                          SqpOptions, from the field tables.
 // Excluded by design: everything in a `detail` namespace, the per-key experimental tags, and
-// experimental enums (a patch may retire them). Counter members' offsets join with the counters'
-// field tables (the counters split); until then the counters structs contribute size and alignment.
+// experimental enums (a patch may retire them). The counters contribute size and alignment, and
+//   layout offsetof <Counters>::<field> <n>   for every entry of every counters field table (core
+//   and
+//                                              diagnostics; nested groups by their member offset).
 // A patch release must reproduce every line exactly (docs/stability.md).
 
 #include <cstddef>
@@ -63,6 +65,9 @@ int main() {
     HVEN_ABI_TYPE(IpmCounters)
     HVEN_ABI_TYPE(SqpCounters)
     HVEN_ABI_TYPE(QpCounters)
+    HVEN_ABI_TYPE(SqpDiagnosticCounters)
+    HVEN_ABI_TYPE(QpDiagnosticCounters)
+    HVEN_ABI_TYPE(IpmDiagnosticCounters)
     HVEN_ABI_TYPE(IpqpCounters)
     HVEN_ABI_TYPE(SsnCounters)
     HVEN_ABI_TYPE(WorkCounters)
@@ -87,5 +92,51 @@ int main() {
 #undef HVEN_ABI_TYPE
     offsets<hven::IpmOptions>("hven::IpmOptions");
     offsets<hven::SqpOptions>("hven::SqpOptions");
+#define HVEN_ABI_OFFSET(T, f)                                                                      \
+    std::printf("layout offsetof hven::" #T "::" #f " %zu\n", offsetof(hven::T, f));
+#define HVEN_ABI_SQP(f, absent) HVEN_ABI_OFFSET(SqpCounters, f)
+#define HVEN_ABI_SQP_DIAG(f, absent) HVEN_ABI_OFFSET(SqpDiagnosticCounters, f)
+#define HVEN_ABI_QP(f, absent) HVEN_ABI_OFFSET(QpCounters, f)
+#define HVEN_ABI_QP_DIAG(f, absent) HVEN_ABI_OFFSET(QpDiagnosticCounters, f)
+#define HVEN_ABI_IPM(f, absent) HVEN_ABI_OFFSET(IpmCounters, f)
+#define HVEN_ABI_SSN(f, absent) HVEN_ABI_OFFSET(SsnCounters, f)
+#define HVEN_ABI_IPQP(f, absent) HVEN_ABI_OFFSET(IpqpCounters, f)
+#define HVEN_ABI_QPD(f, absent) HVEN_ABI_OFFSET(QpdCounters, f)
+#define HVEN_ABI_WITNESS(f, absent) HVEN_ABI_OFFSET(StationarityWitnessCounters, f)
+#define HVEN_ABI_CERT(f, absent) HVEN_ABI_OFFSET(TerminalCertificateCounters, f)
+    HVEN_SQP_COUNTERS_FIELDS(HVEN_ABI_SQP)
+    HVEN_ABI_OFFSET(SqpCounters, diagnostics)
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_ABI_SQP_DIAG)
+    HVEN_ABI_OFFSET(SqpDiagnosticCounters, ssn)
+    HVEN_ABI_OFFSET(SqpDiagnosticCounters, ipqp)
+    HVEN_ABI_OFFSET(SqpDiagnosticCounters, qpd)
+    HVEN_ABI_OFFSET(SqpDiagnosticCounters, witness)
+    HVEN_ABI_OFFSET(SqpDiagnosticCounters, terminal_certificate)
+    HVEN_ABI_OFFSET(SqpDiagnosticCounters, experimental)
+    HVEN_QP_COUNTERS_FIELDS(HVEN_ABI_QP)
+    HVEN_ABI_OFFSET(QpCounters, diagnostics)
+    HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_ABI_QP_DIAG)
+    HVEN_ABI_OFFSET(QpDiagnosticCounters, terminal_certificate)
+    HVEN_ABI_OFFSET(QpDiagnosticCounters, witness)
+    HVEN_ABI_OFFSET(QpDiagnosticCounters, experimental)
+    HVEN_IPM_COUNTERS_FIELDS(HVEN_ABI_IPM)
+    HVEN_ABI_OFFSET(IpmCounters, diagnostics)
+    HVEN_ABI_OFFSET(IpmDiagnosticCounters, experimental)
+    HVEN_SSN_COUNTERS_FIELDS(HVEN_ABI_SSN)
+    HVEN_IPQP_COUNTERS_FIELDS(HVEN_ABI_IPQP)
+    HVEN_QPD_COUNTERS_FIELDS(HVEN_ABI_QPD)
+    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_ABI_WITNESS)
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_ABI_CERT)
+#undef HVEN_ABI_CERT
+#undef HVEN_ABI_WITNESS
+#undef HVEN_ABI_QPD
+#undef HVEN_ABI_IPQP
+#undef HVEN_ABI_SSN
+#undef HVEN_ABI_IPM
+#undef HVEN_ABI_QP_DIAG
+#undef HVEN_ABI_QP
+#undef HVEN_ABI_SQP_DIAG
+#undef HVEN_ABI_SQP
+#undef HVEN_ABI_OFFSET
     return 0;
 }

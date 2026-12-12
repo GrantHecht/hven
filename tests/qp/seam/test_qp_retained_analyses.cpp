@@ -171,7 +171,7 @@ TEST(QpRetainedAnalyses, TheWalkFreesK0sRetainedSessionsAtSolveExit) {
     EXPECT_EQ(retained_after(a), 0u);
     EXPECT_EQ(retained_after(b), 0u);
     const QpSolution third = engine.solve(a);
-    EXPECT_EQ(third.counters.symbolic_analysis_reuses, 0);
+    EXPECT_EQ(third.counters.diagnostics.symbolic_analysis_reuses, 0);
     EXPECT_GE(third.counters.symbolic_analyses, 1);
 }
 
@@ -225,11 +225,11 @@ TEST(QpRetainedAnalyses, AWalkSubproblemCountsItsReuses) {
         EXPECT_NE(s.certificate.reason, hven::detail::QpCertificateRefusal::kNone);
     }
 #endif
-    EXPECT_EQ(s.counters.symbolic_analysis_reuses, reuses.reuses());
-    ::testing::Test::RecordProperty("reuses",
-                                    static_cast<int>(s.counters.symbolic_analysis_reuses));
+    EXPECT_EQ(s.counters.diagnostics.symbolic_analysis_reuses, reuses.reuses());
+    ::testing::Test::RecordProperty(
+        "reuses", static_cast<int>(s.counters.diagnostics.symbolic_analysis_reuses));
     ::testing::Test::RecordProperty("analyses", static_cast<int>(analyses.analyses()));
 #ifndef __APPLE__
-    EXPECT_GT(s.counters.symbolic_analysis_reuses, 0);
+    EXPECT_GT(s.counters.diagnostics.symbolic_analysis_reuses, 0);
 #endif
 }

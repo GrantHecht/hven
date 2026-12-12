@@ -80,7 +80,8 @@ void head_if(Vec &v, Index lifted, Index n) {
 }
 
 bool walk_read_wrong_inertia(const QpCounters &c) {
-    return c.dep_inertia_rereads + c.convex_certificates + c.saddle_exits + c.saddle_exit_misses >
+    return c.diagnostics.dep_inertia_rereads + c.diagnostics.convex_certificates +
+               c.diagnostics.saddle_exits + c.diagnostics.saddle_exit_misses >
            0;
 }
 

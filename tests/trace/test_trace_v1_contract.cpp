@@ -128,26 +128,32 @@ template <> void expect_same_counters<IpmCounters>(const IpmCounters &a, const I
 #define HVEN_CMP(f, absent) EXPECT_EQ(a.f, b.f) << #f;
     HVEN_IPM_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
+    EXPECT_EQ(a.diagnostics.experimental, b.diagnostics.experimental) << "experimental";
 }
 
 template <> void expect_same_counters<SqpCounters>(const SqpCounters &a, const SqpCounters &b) {
 #define HVEN_CMP(f, absent) EXPECT_EQ(a.f, b.f) << #f;
     HVEN_SQP_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
-#define HVEN_CMP(f, absent) EXPECT_EQ(a.ssn.f, b.ssn.f) << "ssn." #f;
+#define HVEN_CMP(f, absent) EXPECT_EQ(a.diagnostics.f, b.diagnostics.f) << #f;
+    HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_CMP)
+#undef HVEN_CMP
+#define HVEN_CMP(f, absent) EXPECT_EQ(a.diagnostics.ssn.f, b.diagnostics.ssn.f) << "ssn." #f;
     HVEN_SSN_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
-#define HVEN_CMP(f, absent) EXPECT_EQ(a.ipqp.f, b.ipqp.f) << "ipqp." #f;
+#define HVEN_CMP(f, absent) EXPECT_EQ(a.diagnostics.ipqp.f, b.diagnostics.ipqp.f) << "ipqp." #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
-#define HVEN_CMP(f, absent) EXPECT_EQ(a.qpd.f, b.qpd.f) << "qpd." #f;
+#define HVEN_CMP(f, absent) EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << "qpd." #f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
-#define HVEN_CMP(f, absent) EXPECT_EQ(a.witness.f, b.witness.f) << "witness." #f;
+#define HVEN_CMP(f, absent)                                                                        \
+    EXPECT_EQ(a.diagnostics.witness.f, b.diagnostics.witness.f) << "witness." #f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
 #define HVEN_CMP(f, absent)                                                                        \
-    EXPECT_EQ(a.terminal_certificate.f, b.terminal_certificate.f) << "terminal_certificate." #f;
+    EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \
+        << "terminal_certificate." #f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
 }
