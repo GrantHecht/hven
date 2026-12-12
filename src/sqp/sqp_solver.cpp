@@ -8398,7 +8398,15 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                    detail::kExpSlotSqpResumesAboveWidth);
             }
-            st.strategy->resume_from_restoration(h_r);
+            // ARM S1a (mac/sqp-probes): the Eq. (13) re-base argument CLAMPED
+            // from above by the current width -- exactly the clamp the
+            // watchdog caller already applies at its own resume
+            // (resume_from_restoration(min(h, width())), below in this file).
+            // Eq. (13) gives tau+ = (1-kappa)h + kappa*tau <= tau iff
+            // h <= tau, so the clamp makes the re-base monotone
+            // non-increasing by construction; the resume's admission
+            // conditions are untouched.
+            st.strategy->resume_from_restoration(std::min(h_r, probe_width_before));
             if (funnel_probe->width() > probe_width_before) {
                 ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                    detail::kExpSlotSqpResumeRewidenings);
