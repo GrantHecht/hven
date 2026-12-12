@@ -17,6 +17,9 @@
   `kStopSkippingPhases`** (trace `message.kind` `stop_skipping_phases`, with `s` = `callback` /
   `token`), the way `stop_at_iteration{s}` already folds the two stop sources. The message kinds
   after it are renumbered contiguous. Console text is unchanged.
+- **`ElasticEntry` / `ElasticLadderRow` renamed `SqpElasticEntry` / `SqpElasticLadderRow`**: SQP-only
+  records, siblings of `SqpIterationInfo` and `SqpElasticRungEngine`. Trace keys (`ladder`) and
+  strings are unchanged.
 
 ## Unreleased
 

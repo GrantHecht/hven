@@ -239,16 +239,16 @@ std::string message_text(const MessageTraceEvent &e) {
         if (!e.ladder) {
             return t;
         }
-        const ElasticLadderRow &l = *e.ladder;
-        const auto entry_words = [](ElasticEntry v) {
+        const SqpElasticLadderRow &l = *e.ladder;
+        const auto entry_words = [](SqpElasticEntry v) {
             switch (v) {
-            case ElasticEntry::kVerifiedInfeasible:
+            case SqpElasticEntry::kVerifiedInfeasible:
                 return "verified infeasible in trust region";
-            case ElasticEntry::kWorkingSetTermination:
+            case SqpElasticEntry::kWorkingSetTermination:
                 return "working-set numerical termination";
-            case ElasticEntry::kRefusedCertificate:
+            case SqpElasticEntry::kRefusedCertificate:
                 return "refused certificate";
-            case ElasticEntry::kIpqpFallback:
+            case SqpElasticEntry::kIpqpFallback:
                 return "IPQP fallback";
             }
             return "unknown";

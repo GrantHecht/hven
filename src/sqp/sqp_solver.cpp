@@ -10534,9 +10534,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     // THE LADDER ROW, beside (never in place of) the main QP's status. On the certified
     // fallback's route the main QP is the interior-point tier's, whose status at the escape is
     // `fallback_main_status`; the kInfeasible the fallback synthesizes on exhaustion is not it.
-    const auto make_ladder_row = [](const ElasticLadderReport &report, ElasticEntry entry,
+    const auto make_ladder_row = [](const ElasticLadderReport &report, SqpElasticEntry entry,
                                     QpStatus main_status, bool usable) {
-        ElasticLadderRow lr;
+        SqpElasticLadderRow lr;
         lr.entry = entry;
         lr.main_status = main_status;
         lr.rung_status = report.qp_status;
@@ -10586,19 +10586,19 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             return m;
         });
     };
-    std::optional<ElasticLadderRow> ladder_row;
+    std::optional<SqpElasticLadderRow> ladder_row;
     if (mj.fallback_report && mj.qs.status != QpStatus::kInfeasible) {
-        ladder_row = make_ladder_row(*mj.fallback_report, ElasticEntry::kIpqpFallback,
+        ladder_row = make_ladder_row(*mj.fallback_report, SqpElasticEntry::kIpqpFallback,
                                      mj.fallback_main_status, true);
     }
     if (mj.qs.status == QpStatus::kInfeasible || e2_termination_to_elastic ||
         bound_refusal_to_elastic || rungs_exhausted_to_elastic) {
         const QpStatus main_qp_status = mj.fallback_report ? mj.fallback_main_status : mj.qs.status;
-        const ElasticEntry entry =
-            mj.fallback_report                      ? ElasticEntry::kIpqpFallback
-            : mj.qs.status == QpStatus::kInfeasible ? ElasticEntry::kVerifiedInfeasible
-            : bound_refusal_to_elastic              ? ElasticEntry::kRefusedCertificate
-                                                    : ElasticEntry::kWorkingSetTermination;
+        const SqpElasticEntry entry =
+            mj.fallback_report                      ? SqpElasticEntry::kIpqpFallback
+            : mj.qs.status == QpStatus::kInfeasible ? SqpElasticEntry::kVerifiedInfeasible
+            : bound_refusal_to_elastic              ? SqpElasticEntry::kRefusedCertificate
+                                                    : SqpElasticEntry::kWorkingSetTermination;
         // The window the ORIGINAL solve was given, folded into the
         // elastic problem's own box: `delta` is what the driver
         // passed through QpSolveOverrides, and opts_.qp.trust_region_radius is
@@ -10634,7 +10634,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
 #endif
 
-        const ElasticLadderRow lr = make_ladder_row(report, entry, main_qp_status, ladder_usable);
+        const SqpElasticLadderRow lr =
+            make_ladder_row(report, entry, main_qp_status, ladder_usable);
         ladder_row = lr;
 
         if (!ladder_usable) {

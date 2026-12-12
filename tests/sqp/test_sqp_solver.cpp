@@ -2304,7 +2304,7 @@ TEST(SqpSolverGlobalization, SubproblemInfeasibilityEndsTheSolveThroughTheElasti
     EXPECT_EQ(last.sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               last.sqp->ladder->main_status);
     EXPECT_EQ(last.sqp->ladder->main_status, QpStatus::kInfeasible);
-    EXPECT_EQ(last.sqp->ladder->entry, ElasticEntry::kVerifiedInfeasible)
+    EXPECT_EQ(last.sqp->ladder->entry, SqpElasticEntry::kVerifiedInfeasible)
         << "a main QP verified infeasible enters by that route";
     EXPECT_EQ(last.sqp->ladder->rung_status, QpStatus::kOptimal)
         << "the FINAL ELASTIC solve's status";
@@ -11565,7 +11565,7 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
         // M8 I17 rider: the usable rung A's ladder rides on the row, beside the interior-point
         // tier's own escape status.
         ASSERT_TRUE(h.sqp->ladder.has_value()) << "trial " << h.iteration;
-        EXPECT_EQ(h.sqp->ladder->entry, ElasticEntry::kIpqpFallback);
+        EXPECT_EQ(h.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
         EXPECT_FALSE(h.sqp->ladder->exhausted);
         EXPECT_EQ(h.sqp->ladder->rung_status, QpStatus::kOptimal);
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -12432,7 +12432,7 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     // M8 I17: the row keeps the main QP's status, the consumed ladder's final rung is in `ladder`.
     ASSERT_TRUE(last.sqp->ladder.has_value());
     EXPECT_TRUE(last.sqp->ladder->exhausted);
-    EXPECT_EQ(last.sqp->ladder->entry, ElasticEntry::kIpqpFallback);
+    EXPECT_EQ(last.sqp->ladder->entry, SqpElasticEntry::kIpqpFallback);
     EXPECT_EQ(last.sqp->ladder->rung_status, QpStatus::kOptimal) << "exhausted, not declined";
     EXPECT_EQ(last.sqp->ladder->main_status, QpStatus::kNumericalError)
         << "the tier's own status at the escape, never the synthesized kInfeasible";

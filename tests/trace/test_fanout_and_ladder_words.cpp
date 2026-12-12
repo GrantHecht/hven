@@ -6,7 +6,7 @@
 //   * FanOutTraceSink forwards EVERY event kind (all seventeen virtuals) to both borrowed sinks,
 //     first then second, tolerates a null on either side, and the base TraceSink's defaults are
 //     inert, so a sink that overrides nothing can be attached to any solve.
-//   * The console's elastic_exhausted line words each ElasticEntry and each QpStatus, and the
+//   * The console's elastic_exhausted line words each SqpElasticEntry and each QpStatus, and the
 //     older cases only pinned one spelling of each. Every enumerator is rendered here, so a
 //     reworded or mislabelled entry cannot slip through.
 
@@ -150,13 +150,13 @@ std::string render(const MessageTraceEvent &m) {
     return out;
 }
 
-MessageTraceEvent ladder_event(ElasticEntry entry, QpStatus main, QpStatus rung) {
+MessageTraceEvent ladder_event(SqpElasticEntry entry, QpStatus main, QpStatus rung) {
     MessageTraceEvent m;
     m.engine = TraceEngine::kSqp;
     m.kind = MessageKind::kElasticExhausted;
     m.severity = default_message_severity(m.kind);
     m.k = 4;
-    ElasticLadderRow l;
+    SqpElasticLadderRow l;
     l.entry = entry;
     l.main_status = main;
     l.rung_status = rung;
@@ -170,11 +170,11 @@ MessageTraceEvent ladder_event(ElasticEntry entry, QpStatus main, QpStatus rung)
 }
 
 TEST(ConsoleLadderWords, EveryEntryHasItsOwnPhrase) {
-    const std::vector<std::pair<ElasticEntry, const char *>> entries = {
-        {ElasticEntry::kVerifiedInfeasible, "entered: verified infeasible in trust region;"},
-        {ElasticEntry::kWorkingSetTermination, "entered: working-set numerical termination;"},
-        {ElasticEntry::kRefusedCertificate, "entered: refused certificate;"},
-        {ElasticEntry::kIpqpFallback, "entered: IPQP fallback;"},
+    const std::vector<std::pair<SqpElasticEntry, const char *>> entries = {
+        {SqpElasticEntry::kVerifiedInfeasible, "entered: verified infeasible in trust region;"},
+        {SqpElasticEntry::kWorkingSetTermination, "entered: working-set numerical termination;"},
+        {SqpElasticEntry::kRefusedCertificate, "entered: refused certificate;"},
+        {SqpElasticEntry::kIpqpFallback, "entered: IPQP fallback;"},
     };
     for (const auto &[entry, phrase] : entries) {
         const std::string line =
@@ -196,10 +196,10 @@ TEST(ConsoleLadderWords, EveryQpStatusHasItsOwnPhraseInBothSlots) {
     };
     for (const auto &[status, word] : statuses) {
         const std::string line =
-            render(ladder_event(ElasticEntry::kVerifiedInfeasible, status, QpStatus::kOptimal));
+            render(ladder_event(SqpElasticEntry::kVerifiedInfeasible, status, QpStatus::kOptimal));
         EXPECT_NE(line.find(std::string("main QP: ") + word + ";"), std::string::npos) << line;
         const std::string line2 =
-            render(ladder_event(ElasticEntry::kVerifiedInfeasible, QpStatus::kOptimal, status));
+            render(ladder_event(SqpElasticEntry::kVerifiedInfeasible, QpStatus::kOptimal, status));
         EXPECT_NE(line2.find(std::string("last rung: ") + word + " at rho"), std::string::npos)
             << line2;
     }
@@ -207,7 +207,7 @@ TEST(ConsoleLadderWords, EveryQpStatusHasItsOwnPhraseInBothSlots) {
 
 TEST(ConsoleLadderWords, AnEnumeratorOutsideTheSetRendersAsUnknownNotACrash) {
     const std::string line = render(ladder_event(
-        static_cast<ElasticEntry>(77), static_cast<QpStatus>(77), static_cast<QpStatus>(78)));
+        static_cast<SqpElasticEntry>(77), static_cast<QpStatus>(77), static_cast<QpStatus>(78)));
     EXPECT_NE(line.find("entered: unknown;"), std::string::npos) << line;
     EXPECT_NE(line.find("main QP: unknown;"), std::string::npos) << line;
     EXPECT_NE(line.find("last rung: unknown at rho"), std::string::npos) << line;

@@ -323,7 +323,7 @@ struct MessageTraceEvent {
     std::optional<Index> z;            ///< `inertia_exhausted`: observed zero eigenvalues.
     std::optional<Index> expected_p;
     std::optional<Index> expected_n;
-    std::optional<ElasticLadderRow> ladder; ///< `elastic_exhausted`: the row's ladder block.
+    std::optional<SqpElasticLadderRow> ladder; ///< `elastic_exhausted`: the row's ladder block.
 };
 
 /// @brief The severity a kind carries unless its emit site says otherwise.

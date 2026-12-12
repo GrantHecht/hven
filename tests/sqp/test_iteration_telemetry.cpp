@@ -651,7 +651,7 @@ TEST(IterationTelemetry, ALadderRowsTotalsDominateItsLastRungAndItsOwnShare) {
             continue;
         }
         ++ladders;
-        const ElasticLadderRow &l = *h.sqp->ladder;
+        const SqpElasticLadderRow &l = *h.sqp->ladder;
         EXPECT_GT(l.rho_0, 0.0);
         EXPECT_GE(l.rho, l.rho_0);
         EXPECT_GE(l.minor_iterations, h.sqp->qp_minor_iterations.value_or(0));

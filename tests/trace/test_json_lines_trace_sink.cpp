@@ -5366,8 +5366,8 @@ TEST(JsonLinesTraceSink, TheElasticExhaustionMessageCarriesTheRowsLadderBlockAnd
     MessageTraceEvent m = make_message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
     m.iter = 3;
     m.k = 5;
-    ElasticLadderRow l;
-    l.entry = ElasticEntry::kVerifiedInfeasible;
+    SqpElasticLadderRow l;
+    l.entry = SqpElasticEntry::kVerifiedInfeasible;
     l.main_status = QpStatus::kInfeasible;
     l.rung_status = QpStatus::kNumericalError;
     l.rho = 1e8;
@@ -5404,8 +5404,8 @@ TEST(JsonLinesTraceSink, ARowsLadderBlockIsAnObjectAndNullWithoutOne) {
     r.iteration = 2;
     r.sqp.emplace();
     r.sqp->qp_solved = true;
-    ElasticLadderRow l;
-    l.entry = ElasticEntry::kRefusedCertificate;
+    SqpElasticLadderRow l;
+    l.entry = SqpElasticEntry::kRefusedCertificate;
     l.main_status = QpStatus::kNumericalError;
     l.rung_status = QpStatus::kOptimal;
     l.rho = 100.0;

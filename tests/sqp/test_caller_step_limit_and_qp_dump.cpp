@@ -734,7 +734,7 @@ TEST(CallerStepLimitSolve, ALimitThatMakesTheMainQpInfeasibleIsCarriedByTheElast
     ASSERT_TRUE(r.history.front().sqp);
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_TRUE(r.history.front().sqp->ladder.has_value());
-    EXPECT_EQ(r.history.front().sqp->ladder->entry, ElasticEntry::kVerifiedInfeasible);
+    EXPECT_EQ(r.history.front().sqp->ladder->entry, SqpElasticEntry::kVerifiedInfeasible);
     EXPECT_FALSE(r.history.front().sqp->ladder->exhausted);
 #else
     hven::test_support::record_off_reference_route(

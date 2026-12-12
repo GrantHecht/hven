@@ -631,8 +631,8 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
     {
         MessageTraceEvent m = message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
         m.k = 5;
-        ElasticLadderRow l;
-        l.entry = ElasticEntry::kVerifiedInfeasible;
+        SqpElasticLadderRow l;
+        l.entry = SqpElasticEntry::kVerifiedInfeasible;
         l.main_status = QpStatus::kInfeasible;
         l.rung_status = QpStatus::kNumericalError;
         l.rho = 1e8;

@@ -843,12 +843,12 @@ void write_ipm_row(std::string &b, const IpmIterationRow &r) {
 }
 
 // The `ladder` block of an `sqp` row and of an `elastic_exhausted` message: an object, or null.
-void key_opt_ladder(std::string &b, bool &f, const std::optional<ElasticLadderRow> &ladder) {
+void key_opt_ladder(std::string &b, bool &f, const std::optional<SqpElasticLadderRow> &ladder) {
     if (!ladder) {
         key_null(b, f, "ladder");
         return;
     }
-    const ElasticLadderRow &l = *ladder;
+    const SqpElasticLadderRow &l = *ladder;
     std::string o;
     bool lf = true;
     key_enum(o, lf, "entry", to_json(l.entry));
