@@ -212,7 +212,9 @@ struct IpmAdvancedOptions {
     /// Default 2. Must be >= 0; 0 refuses restoration.
     Index max_restoration_entries = 2;
     /// Classic backtracking trials per rejected step. Default 2. Must be >= 0.
-    Index max_line_search_backtracks = 2;
+    /// PROBE ARM4 (mac/ipm-probes): raised to 20, combined with arm3's
+    /// barrier-model directional derivative.
+    Index max_line_search_backtracks = 20;
     /// The divisor applied to the step on each backtrack. Default 2. Must be
     /// finite and > 1.
     double backtrack_divisor = 2.0;
