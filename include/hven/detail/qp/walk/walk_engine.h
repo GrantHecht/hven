@@ -3541,6 +3541,10 @@ class QpEngine {
         Vec v_e;   // oriented, per equality row
         Vec v_w;   // oriented, per ws.active_ineq() entry
         Vec v_pin; // oriented by each pin's side (kFixed as +e_i)
+        // Under a LeaverFilter only (design rev 2 step 0, measurement): no admissible member was
+        // found although sign-valid members exist, every one of them locked by the point memory
+        // or refused by the filter, at least one locked (R3's lockout).
+        bool lockout = false;
     };
     // THE LEAVER FILTER (metric-free test only; design 4.5): a member is admissible only if its
     // scaled coefficient is >= kappa * max_l |v_l| ||c_l|| (the SUPPORT of the dependency, every

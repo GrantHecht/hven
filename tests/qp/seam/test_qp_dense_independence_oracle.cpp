@@ -197,7 +197,7 @@ const char *status_name(QpStatus s) {
     }
 }
 
-void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
+QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
     QpOptions o = d.opts;
     if (on_arm) {
         o.converged_refinement = true;
@@ -215,7 +215,7 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
         "mand=%ld fcert=%ld fref=%ld cache=%ld bound_above=%ld min_admit_ratio=%.3e wit=%ld "
         "deg_read=%ld deg_pass=%ld seam_deg_pass=%ld normal_ret=%ld lemma=%ld x_deg_exch=%ld "
-        "x_deg_admit=%ld\n",
+        "x_deg_admit=%ld lockouts=%ld marginal_drops=%ld\n",
         id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
         static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
         t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
@@ -238,7 +238,8 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         static_cast<long>(c.indep_degraded_passes), t.degraded_passes,
         static_cast<long>(c.indep_normal_returns), static_cast<long>(c.indep_exchange_lemma_passes),
         static_cast<long>(c.indep_exit_degraded_exchange),
-        static_cast<long>(c.indep_exit_degraded_admission));
+        static_cast<long>(c.indep_exit_degraded_admission),
+        static_cast<long>(c.indep_exchange_lockouts), static_cast<long>(c.indep_marginal_drops));
     std::fflush(stdout);
     // Ruling R2: a verified near-dependency certificate ends the solve kInfeasible, unless the
     // rounding re-check refused it (then kNumericalError, counted farkas_rounding_refusals).
@@ -256,6 +257,7 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         EXPECT_GT(c.indep_cap_passes, 0) << id;
         EXPECT_EQ(c.indep_tests, 0) << id;
     }
+    return s;
 }
 
 } // namespace
@@ -269,6 +271,43 @@ TEST(QpDenseIndependenceOracle, DegeneracyFixtures) {
         for (const bool on_arm : {false, true}) {
             check(nm, d, on_arm, 1e-6);
         }
+    }
+}
+
+// DESIGN REVISION 2 (qp-indep s1i), the representatives of its loss classes, each on the arm it
+// was lost in (bmf: the base arm, omf: the on arm; tau_sigma 1e-6): SPANHYD d0_m12 (G1, the
+// degenerate-vertex lockout: R3's trigger at the honest end), NET3 d1_m16 (G2, a forced exchange
+// refused at the floor through the sqrt(2)), ACOPP118 d0_m7 (the knife edge: a marginal release at
+// pass 8, R1's condition), BRITGAS d0_m39 (the dead zone [tau, sqrt(2) tau): UNDECIDED verdicts
+// with no re-measure). The oracle's zero-false criterion on every one; the step-0 counters pinned.
+TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
+    const auto load = [](const char *nm) {
+        return hven::test_support::load_qp_dump(std::string(HVEN_QP_DEGEN_FIXTURES) + "/" + nm);
+    };
+    {
+        const QpSolution s = check("SPANHYD_m12", load("Ad_SPANHYD_m12_main.txt"), false, 1e-6);
+        EXPECT_EQ(s.status, QpStatus::kNumericalError);
+        EXPECT_GT(s.counters.indep_exchange_lockouts, 0);
+    }
+    const QpDump net3 = load("Ad_NET3_d1_m16_soc.txt");
+    for (const bool on_arm : {false, true}) {
+        const QpSolution s = check("NET3_d1m16", net3, on_arm, 1e-6);
+        EXPECT_EQ(s.status, QpStatus::kNumericalError) << on_arm;
+    }
+    const QpDump m7 = load("Ad_ACOPP118_m7_main.txt");
+    {
+        const QpSolution s = check("ACOPP118_m7", m7, false, 1e-6);
+        EXPECT_EQ(s.status, QpStatus::kNumericalError);
+        EXPECT_GT(s.counters.indep_marginal_drops, 0);
+    }
+    {
+        const QpSolution s = check("ACOPP118_m7", m7, true, 1e-6);
+        EXPECT_EQ(s.status, QpStatus::kOptimal);
+    }
+    {
+        const QpSolution s = check("BRITGAS_m39", load("Ad_BRITGAS_m39_main.txt"), false, 1e-6);
+        EXPECT_EQ(s.status, QpStatus::kNumericalError);
+        EXPECT_GE(s.counters.indep_undecided, 300);
     }
 }
 

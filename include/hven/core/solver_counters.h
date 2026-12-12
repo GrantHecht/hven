@@ -928,6 +928,13 @@ struct QpCounters {
     /// blocker that does not read DEPENDENT admitted with the grown set certified only against
     /// kDenseFloorTol (the factor DEGRADED unless the bound clears tau).
     Index indep_exit_degraded_admission = 0;
+    /// Design rev 2 (s1i) step 0, MEASUREMENT ONLY: honest ends (indep_exit_end) taken at zero
+    /// motion on a DEPENDENT blocker whose last degraded-exchange search had sign-valid members and
+    /// found none admissible solely because of the point memory (every positive member locked or
+    /// already tried; R3's trigger), and multiplier-sign drops whose violation is below
+    /// kDenseMarginalDropEta * mu * max(1, |lambda|inf, |z|inf) (R1's condition).
+    Index indep_exchange_lockouts = 0;
+    Index indep_marginal_drops = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;

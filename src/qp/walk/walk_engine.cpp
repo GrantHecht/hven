@@ -69,6 +69,20 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
     return s;
 }
 
+// Design rev 2 (s1i) R1: the level below which a multiplier-sign drop is MARGINAL --
+// kDenseMarginalDropEta * mu * max(1, |lambda|inf, |z|inf), mu the dual regularization (0 when the
+// solve is unregularized: no drop is marginal).
+double marginal_drop_level(const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                           const QpOptions &opts) {
+    double scale = 1.0;
+    for (const Vec *v : {&lambda_e, &lambda_i, &z}) {
+        if (v->size() > 0) {
+            scale = std::max(scale, v->lpNorm<Eigen::Infinity>());
+        }
+    }
+    return detail::kDenseMarginalDropEta * opts.dual_regularization * scale;
+}
+
 } // namespace
 
 QpSolution QpEngine::solve(const QpProblem &qp) const {
@@ -2039,6 +2053,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     ? drop_worst(qp, shift, lambda_i, z, ws, last_drop, counters, &seen,
                                  &exempt_worst)
                     : drop_worst(qp, shift, lambda_i, z, ws, last_drop, counters);
+            if (dropped_one && eff_opts.independent_working_set &&
+                eff_opts.metric_free_independence &&
+                last_drop.violation < marginal_drop_level(lambda_e, lambda_i, z, eff_opts)) {
+                ++counters.indep_marginal_drops; // R1's condition (design rev 2 step 0)
+            }
             if (dropped_one && eff_opts.independent_working_set) {
                 pt_release(seen, last_drop.is_ineq, last_drop.idx);
             }
@@ -3843,6 +3862,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     }
                 }
             }
+            bool e4_lockout = false;
             if (add_exit == AddExit::kTerminate && !dead_end_certified &&
                 pass_view.dense != nullptr && kind != BlockKind::kNone) {
                 // THE FORCED EXITS (design rev C4 E4; invariant I2 of C3): the blocker whose
@@ -3854,6 +3874,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 // for any blocker the loop decided otherwise).
                 detail::DenseIndependence &dn = *pass_view.dense;
                 const bool e_ineq = kind == BlockKind::kIneq;
+                const bool e_zero = !(alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol);
                 dn.sync(qp, ws, counters);
                 const detail::IndepReading rd = dn.test(qp, e_ineq, block_idx, counters);
                 if (rd.verdict != detail::IndepVerdict::kIndependent) {
@@ -3871,6 +3892,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                        /*unlock=*/true, exch_band_ptr, dn, counters,
                                                        /*degraded=*/true);
                     }
+                    // R3's trigger (design rev 2 step 0, measured at the honest end below).
+                    e4_lockout = !fx.found && fx.lockout && e_zero &&
+                                 rd.verdict == detail::IndepVerdict::kDependent;
                     if (fx.found) {
                         xpick = std::move(fx);
                         add_exit = AddExit::kNone;
@@ -3910,6 +3934,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 if (pass_view.dense != nullptr && status == QpStatus::kNumericalError) {
                     ++counters.indep_exit_end;
+                    counters.indep_exchange_lockouts += e4_lockout ? 1 : 0;
                 }
 #ifdef HVEN_TESTING
                 walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
@@ -6891,15 +6916,23 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     // QPD R1c: the admissible candidates in scan (= fixed key) order, kept only under the band.
     std::vector<detail::ExchangeCand> cand_u;
     std::vector<detail::ExchangeCand> cand_s;
+    // Design rev 2 step 0 (ExchangePick::lockout): sign-valid members, those the point memory
+    // locks, and those the filter alone refuses.
+    Index lk_pos = 0;
+    Index lk_locked = 0;
+    Index lk_filtered = 0;
     const auto consider = [&](bool row, Index member, double v, double scaled, double m,
                               bool removable, bool shifted = false) {
         if (!(scaled > tol)) {
             return;
         }
         pk.cond1 = false; // a sign-constrained member carries a positive coefficient
+        ++lk_pos;
+        lk_locked += removable ? 0 : 1;
         if (lf != nullptr && (!(scaled >= lf->kappa * vmax) ||
                               std::find(lf->excluded.begin(), lf->excluded.end(),
                                         std::pair{row, member}) != lf->excluded.end())) {
+            lk_filtered += removable ? 1 : 0;
             removable = false; // outside the support, or a leaver this exit already tried
         }
         if (!removable) {
@@ -6989,6 +7022,8 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
         }
     }
     pk.unlocked = bland && (pk.found || sh.found);
+    pk.lockout = lf != nullptr && !pk.found && !sh.found && lk_locked > 0 &&
+                 lk_locked + lk_filtered == lk_pos;
     if (pk.found) {
         pk.sigma = best_ratio;
     } else if (sh.found) {

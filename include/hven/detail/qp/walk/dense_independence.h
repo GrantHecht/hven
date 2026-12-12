@@ -101,6 +101,10 @@ constexpr double kDenseLeaverSupportKappa = 1e-3;
 constexpr Index kDenseExchangeTries = 4;
 /// Measured brackets kept for reuse, by working set (exact match on members and free columns).
 constexpr std::size_t kDenseBracketCacheSize = 8;
+/// Design rev 2 (s1i) R1: a multiplier-sign drop is MARGINAL when its violation is below
+/// eta * mu * max(1, |lambda|inf, |z|inf), mu the dual regularization (the leak scale of the
+/// regularized solve). A calibration resting on one cell (ACOPP118 d0_m7); not tuned.
+constexpr double kDenseMarginalDropEta = 1e2;
 
 enum class IndepVerdict : std::uint8_t { kIndependent, kDependent, kNearDependent, kUndecided };
 
@@ -117,7 +121,7 @@ struct IndepReading {
     bool remeasured = false;
     bool witnessed = false; // rho + phi <= kDenseWitnessTol (dependent at rounding)
     double target = 0.0;    // T: tau (NORMAL) or kDenseFloorTol (DEGRADED) at the reading
-    Vec c; // over the factor's columns (member order: members())
+    Vec c;                  // over the factor's columns (member order: members())
 };
 
 /// The outcome of a full reading of the working set (the entry reading, and any pass top after
