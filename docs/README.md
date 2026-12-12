@@ -31,6 +31,7 @@ an NLP and want a solution, read the first table in order and stop.
 
 | Page | What it is |
 | --- | --- |
+| [design-principles.md](design-principles.md) | The standing design principles: the guarantee each component carries, how departures and deviations are evidenced, formalization in Lean, selectable and experimental options, how a change is judged, and the honesty of the public surface |
 | [testing.md](testing.md) | The test-seam convention, the fault-injection seam, and the golden-numerics rig |
 | [measurement.md](measurement.md) | The measurement discipline: what is asserted and what is informational, the serial rule for wall-clock, the co-run protocol, the provenance stamp |
 | [ci.md](ci.md) | The three CI lanes, and the route from the macOS lane to a real Accelerate observation |

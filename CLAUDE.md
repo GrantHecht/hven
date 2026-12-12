@@ -346,3 +346,29 @@ no exceptions:
   existing injector is or is not faithful for scenarios beyond the one it was
   built for, and lists every sanctioned inside-the-session-file deviation with
   its reasoning and its cost evidence.
+
+## 9. Design principles
+
+Binding on every change; full text and reasoning: `docs/design-principles.md`.
+
+- Every component carries its method's guarantee: convergence, finiteness / no
+  cycling, no false "optimal" or "infeasible". The guarantee is the goal.
+- When a defect traces to a choice that departs from the class norm, ask first
+  whether to keep the choice, not how to patch around it. Before designing,
+  state what comparable solvers do (source or papers, under §6's licence rules).
+  A departure without evidence is a recorded debt with its settling experiment.
+- Sort every deviation from a method's theory: breaks a guarantee with no
+  measured gain → conform; may keep it → prove it, keep only if no worse;
+  trades it for a measured gain → keep, label truthfully, add a safeguard that
+  restores the guarantee in the limit. No theory exists → develop it.
+- Formalize every in-house formalizable decision in Lean (`proofs/lean/`): no
+  `sorry`, no new axioms, statement faithfulness reviewed separately from the
+  proof. Nothing in-house is called stable or optimal before its proof.
+- Every selectable strategy is first-class, judged against its own theory.
+  Experimental is a transit state: promotion criterion, test, removal on
+  failure, register reviewed at every milestone close; removed options leave
+  a tombstone.
+- Hard gates: zero wrong answers, and an unchanged option-off path. Otherwise
+  judge the net over the corpus, preferably a perturbed ensemble (§7 governs
+  measurement). Never edit the oracle or gates that judge your own change.
+- The docs are the user contract. Never publish closed-source solver results here.
