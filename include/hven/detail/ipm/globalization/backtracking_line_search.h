@@ -94,6 +94,15 @@ class BacktrackingLineSearch : public GlobalizationMechanism {
                                Eigen::VectorXd &RHS2, AcceptanceStrategy &acceptance,
                                IpmIterate &Citer, SolverContext &ctx);
 
+    /// PROBE ARM3 (mac/ipm-probes): the primal/slack fraction-to-boundary
+    /// scale applied to DXSL by the last max_primal_dual_step call, 1.0 when
+    /// no scaling ran (equality-only, no bounds). Read by generic_line_search
+    /// to recover the barrier-objective directional derivative from the staged
+    /// (Lagrangian) dot product. NOT exact on a post-rollback capped step
+    /// (step_cap is applied after the scaling); such steps are counted by
+    /// nonfinite_step_rollbacks and are 0 across this battery.
+    double probe_primal_fraction_ = 1.0;
+
     /// Nested-restoration trial-path scratch (dead unless a nested restoration
     /// strategy is active): backs the elastic residual shift added to a
     /// trial's raw residuals in the generic acceptance loop, without

@@ -4574,14 +4574,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // (IpmPhaseStop::kEvaluationFailure), the same idiom as singular_abort.
         bool evaluation_abort = false;
 
-        // PROBE ARM2 (mac/ipm-probes): set when the never-commit rule
-        // intercepted a step the accept-as-is path was about to commit after
-        // every line-search trial was rejected. Ends the phase through the
-        // stage-stall door (kStageStalled -> kStalled) at the loop tail, the
-        // same idiom as exit_stage_stalled; nothing else produces kStalled on
-        // the default configuration, so the status is countable per solve.
-        bool never_commit_abort = false;
-
         Funtimer.start();
         if (GoodStep && step_cap < 1.0) [[unlikely]] {
             // THE CAPPED STEP AFTER A ROLLBACK (M8 B5): compute_step's two halves,
@@ -4853,20 +4845,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         evaluation_abort = true;
                     }
                 }
-                // PROBE ARM2 (mac/ipm-probes): NEVER COMMIT A REJECTED TRIAL.
-                // Whatever accept-as-is left standing (the default NoopRecovery
-                // path's untested fallback step), a step the acceptance test
-                // rejected is not committed: discard it (alpha = 0 no-ops the
-                // XSL += alpha*DXSL commit) and end the phase with a distinct,
-                // countable status at the loop tail. Deliberately NO alpha_min
-                // or restoration fallback is invented — the probe counts how
-                // often the rule leaves nothing to commit.
-                if (alpha > 0.0 && !Citer.accepted) {
-                    detail::exp_slot(this->result_.counters.diagnostics.experimental,
-                                     detail::kExpSlotIpmNeverCommitTerminations)++;
-                    alpha = 0.0;
-                    never_commit_abort = true;
-                }
                 break;
             case RecoveryChain::Action::kRetry:
                 // The recovery chain committed a corrected/reverted step into
@@ -5084,20 +5062,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         if (evaluation_abort) {
             ExitCode = SolveStatus::kNumericalError;
             this->last_stop_reason_ = IpmPhaseStop::kEvaluationFailure;
-        }
-
-        // PROBE ARM2 (mac/ipm-probes): the never-commit rule left nothing to
-        // commit. Exit through the stage-stall door (kStageStalled resolves to
-        // kStalled), without touching ExitCode — a verdict the convergence
-        // check already holds (kOptimal/kAcceptable at this iterate) still
-        // wins, exactly as the feasibility-stall exit behaves.
-        if (never_commit_abort) {
-            exit_stage_stalled = true;
-            this->last_stop_reason_ = IpmPhaseStop::kStageStalled;
-            this->stop_detail_ = fmt::format(
-                "probe arm2: the line search rejected every trial at iteration {} and the "
-                "never-commit rule leaves nothing to commit",
-                i);
         }
 
         // exit_stage_stalled (see the stall dispatch above) forces the exit
