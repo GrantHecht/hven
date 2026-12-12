@@ -123,11 +123,13 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     if (op.degeneracy_perturbation) {
         qpd += " pt=1";
     }
-    // walk-degen's two experimental switches, each only when set (absent: false).
-    if (op.converged_refinement) {
+    // walk-degen's two switches, now the experimental keys qp.converged_refinement and
+    // qp.strict_row_certificate, read from the engine's resolved configuration; each written only
+    // when set (version 1: an absent token reads as false).
+    if (s.experimental != nullptr && s.experimental->converged_refinement) {
         qpd += " cr=1";
     }
-    if (op.strict_row_certificate) {
+    if (s.experimental != nullptr && s.experimental->strict_row_certificate) {
         qpd += " src=1";
     }
     // qp-terminal-cert: a FAILED terminal certificate reading, by its reason code (absent: no

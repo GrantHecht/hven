@@ -206,61 +206,7 @@
       "this\n"                                                                                     \
       "option; it is not combined with degeneracy_ratio_band (R1a's closing flag reads notes "     \
       "of\n"                                                                                       \
-      "the ratio test QPD-P re-runs), and the engine resets R1a's note after that re-run.")        \
-    X(converged_refinement, r_any(),                                                               \
-      "Experimental: every walk EQP solve converges its dual-regularization-free refinement, "     \
-      "so the step meets its working rows to the refinement floor. False takes one refinement "    \
-      "step (converged only after a release re-admission) and is the production walk.\n"           \
-      "\n"                                                                                         \
-      "EXPERIMENTAL: exact face steps (walk-degen; walk_engine.h, Degeneracy). Default false: "    \
-      "the\n"                                                                                      \
-      "walk is then exactly the walk before walk-degen. Every EQP solve of the walk\n"             \
-      "converges its mu-free refinement (eqp_solve.h, THE CONVERGED REFINEMENT: the proximal\n"    \
-      "target with dual_regularization backed out, primal_regularization kept, no extra\n"         \
-      "factorization) instead of taking one step, so the step meets its own working rows to "      \
-      "the\n"                                                                                      \
-      "refinement floor rather than to dual_regularization * |lambda|. That footprint is what "    \
-      "made\n"                                                                                     \
-      "constraints IMPLIED by the working set (dependent blockers) block with a nonzero rate "     \
-      "and\n"                                                                                      \
-      "what let the iterate drift off rows it had met. False is the one-step refinement, "         \
-      "converged\n"                                                                                \
-      "only from a release re-admission on (the shipped walk before walk-degen). Inert when\n"     \
-      "dual_regularization is 0. With it on, the walk also arms THE DEAD-END ROW CERTIFICATE,\n"   \
-      "THE VERIFIED PROBE, THE ASCENT SADDLE RIDE / REFUSAL and THE RATE RULE "                    \
-      "(walk_engine.h);\n"                                                                         \
-      "all are inert with it off. (The one-step fallback walk it used to arm was removed: "        \
-      "every\n"                                                                                    \
-      "solve is one walk under one minor cap.) MEASURED (docs/notes/\n"                            \
-      "2026-12-walk-degenerate-faces.md): together with strict_row_certificate, more correct "     \
-      "QP\n"                                                                                       \
-      "optima and fewer false ones against independent oracles, but three TRAIN NLP cells the\n"   \
-      "default solves are lost (outer-iteration defects, under diagnosis) and large QPs cost\n"    \
-      "~1.5-2x; hence off.")                                                                       \
-    X(strict_row_certificate, r_any(),                                                             \
-      "Experimental: kOptimal's row contract reads a priced working inequality row on both "       \
-      "sides, and a contract still past 1x after the gray returns is returned kInexact (reason "   \
-      "row_gray) for the caller's acceptance rule instead of certified. False is the one-sided "   \
-      "reading and the gray certificate (the production walk).\n"                                  \
-      "\n"                                                                                         \
-      "EXPERIMENTAL: the strict row certificate (walk-degen; walk_engine.h, Degeneracy). "         \
-      "Default\n"                                                                                  \
-      "false (the one-sided reading and the gray certificate, as before walk-degen). "             \
-      "kOptimal's row\n"                                                                           \
-      "contract reads a working inequality row on BOTH sides when its multiplier carries\n"        \
-      "stationarity -- lambda_j * max|a_j| above optimality_tol times the stationarity scale, "    \
-      "so\n"                                                                                       \
-      "that zeroing it would break the KKT-point test -- because a priced row the point is not "   \
-      "on\n"                                                                                       \
-      "is a complementarity error the one-sided reading cannot see. And a contract still past "    \
-      "1x\n"                                                                                       \
-      "once the gray returns are spent is NOT certified: the terminal certificate is still "       \
-      "read\n"                                                                                     \
-      "and the answer returns kInexact with reason row_gray, so the caller's acceptance rule\n"    \
-      "decides; optimal_row_gray_exits counts that exit either way (kInexact under this "          \
-      "option,\n"                                                                                  \
-      "certified without it). False is the one-sided reading and the gray certificate.")           \
-
+      "the ratio test QPD-P re-runs), and the engine resets R1a's note after that re-run.")
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

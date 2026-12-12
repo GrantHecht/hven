@@ -146,7 +146,9 @@ void write_out(const std::string &path, const std::string &arm, const ArmOut &o)
 // bound_state / ineq_active, with each TR-held index pinned at the effective bound it sits on (the
 // export reports those kFree). This is the gate as a caller can reconstruct it, not the walk's
 // internal working set; the harness records it as the walk's own certificate's reading.
-void gate_reading(const QpDump &d, const hven::QpOptions &opts, const QpSolution &s, ArmOut &o) {
+void gate_reading(const QpDump &d, const hven::QpOptions &opts,
+                  const hven::detail::QpExperimental &experimental, const QpSolution &s,
+                  ArmOut &o) {
     using hven::BoundState;
     const Index n = d.qp.n();
     if (s.x.size() != n || static_cast<Index>(s.bound_state.size()) != n ||
@@ -211,8 +213,7 @@ void gate_reading(const QpDump &d, const hven::QpOptions &opts, const QpSolution
     }
     try {
         const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                            d.external ? hven::detail::QpExperimental{}
-                                                       : d.experimental);
+                                            experimental);
         const auto v = engine.terminal_certificate_gate(q, ws, s.x, s.lambda_e, s.lambda_i, z, ai1,
                                                         ae1, false, eff);
         o.k.emplace_back("gate_holds", v.holds ? 1.0 : 0.0);
@@ -233,18 +234,8 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("eqp_refine_steps", static_cast<double>(c.diagnostics.eqp_refine_steps));
     o.k.emplace_back("border_refine_steps", static_cast<double>(c.diagnostics.border_refine_steps));
     o.k.emplace_back("eqp_polish_steps", static_cast<double>(c.diagnostics.eqp_polish_steps));
-    o.k.emplace_back("dead_end_farkas_certificates",
-                     static_cast<double>(c.diagnostics.dead_end_farkas_certificates));
-    o.k.emplace_back("dead_end_uncertified_violations",
-                     static_cast<double>(c.diagnostics.dead_end_uncertified_violations));
-    o.k.emplace_back("probe_unverified_restores",
-                     static_cast<double>(c.diagnostics.probe_unverified_restores));
-    o.k.emplace_back("ascent_saddle_rides", static_cast<double>(c.diagnostics.ascent_saddle_rides));
-    o.k.emplace_back("ascent_refusals", static_cast<double>(c.diagnostics.ascent_refusals));
     o.k.emplace_back("farkas_rounding_refusals",
                      static_cast<double>(c.diagnostics.farkas_rounding_refusals));
-    o.k.emplace_back("row_accuracy_polish_opens",
-                     static_cast<double>(c.diagnostics.row_accuracy_polish_opens));
     o.k.emplace_back("terminal_polish_solves",
                      static_cast<double>(c.diagnostics.terminal_polish_solves));
     o.k.emplace_back("terminal_polish_adopted",
@@ -326,14 +317,15 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
 #undef HVEN_QPH_CERT
 }
 
-ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts, bool witness = false) {
+// The dump's experimental configuration (none for an external dump), which an arm then edits.
+hven::detail::QpExperimental dump_experimental(const QpDump &d) {
+    return d.external ? hven::detail::QpExperimental{} : d.experimental;
+}
+
+ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts,
+                const hven::detail::QpExperimental &experimental) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
-    hven::detail::QpExperimental experimental =
-        d.external ? hven::detail::QpExperimental{} : d.experimental;
-    if (witness) {
-        experimental.stationarity_witness_reading = true;
-    }
     const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
                                         experimental);
     const QpSolution s =
@@ -346,7 +338,7 @@ ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts, bool witness = fal
     o.z = s.z;
     o.tr_active = s.tr_active;
     walk_counters(s.counters, o);
-    gate_reading(d, opts, s, o);
+    gate_reading(d, opts, experimental, s, o);
     cert_reading(s, o);
     return o;
 }
@@ -436,30 +428,33 @@ int main(int argc, char **argv) {
         try {
             hven::QpOptions opts = base;
             if (arm == "base") {
-                o = run_walk(d, opts);
+                o = run_walk(d, opts, dump_experimental(d));
             } else if (arm == "wit") {
-                o = run_walk(d, opts, /*witness=*/true);
+                hven::detail::QpExperimental exp = dump_experimental(d);
+                exp.stationarity_witness_reading = true;
+                o = run_walk(d, opts, exp);
             } else if (arm == "rk") {
                 opts.degeneracy_repair_key = true;
-                o = run_walk(d, opts);
+                o = run_walk(d, opts, dump_experimental(d));
             } else if (arm == "db") {
                 opts.degeneracy_drop_band = true;
-                o = run_walk(d, opts);
+                o = run_walk(d, opts, dump_experimental(d));
             } else if (arm == "rb") {
                 opts.degeneracy_ratio_band = true;
-                o = run_walk(d, opts);
+                o = run_walk(d, opts, dump_experimental(d));
             } else if (arm == "eb") {
                 opts.degeneracy_exchange_band = true;
-                o = run_walk(d, opts);
+                o = run_walk(d, opts, dump_experimental(d));
             } else if (arm == "pt") {
                 opts.degeneracy_perturbation = true;
-                o = run_walk(d, opts);
+                o = run_walk(d, opts, dump_experimental(d));
             } else if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
-                // walk-degen's experimental switches, set explicitly whatever the dump carries:
+                // walk-degen's experimental keys, set explicitly whatever the dump carries:
                 // on both, off neither, cr / src only that one.
-                opts.converged_refinement = arm == "on" || arm == "cr";
-                opts.strict_row_certificate = arm == "on" || arm == "src";
-                o = run_walk(d, opts);
+                hven::detail::QpExperimental exp = dump_experimental(d);
+                exp.converged_refinement = arm == "on" || arm == "cr";
+                exp.strict_row_certificate = arm == "on" || arm == "src";
+                o = run_walk(d, opts, exp);
             } else if (arm == "ipqp") {
                 o = run_ipqp(d, opts);
             } else if (arm == "ssn") {

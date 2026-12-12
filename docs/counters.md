@@ -167,8 +167,10 @@ QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appen
 
 walk-degen (the walk on degenerate faces; `docs/notes/2026-12-walk-degenerate-faces.md`) appends
 six more `QpCounters` fields after the QPD group, all `Index` (eight when it landed; the one-step
-fallback's two were removed with the fallback, below). Five are 0 wherever the EXPERIMENTAL
-`QpOptions::converged_refinement` is off (the default); one is not option-gated:
+fallback's two were removed with the fallback, below). Since step 9c of the final API round the
+five option-gated ones are experimental counters `qp.<name>` owned by the experimental key
+`qp.converged_refinement` (until then `QpOptions::converged_refinement`), written only when it is
+set; one is not option-gated and stays a diagnostics field:
 
 - THE DEAD-END ROW CERTIFICATE: `dead_end_farkas_certificates` (an add-site dead end on an iterate
   with a structural row violation, ended `kInfeasible` by the terminal classification's row-half
@@ -187,7 +189,8 @@ fallback's two were removed with the fallback, below). Five are 0 wherever the E
 
 row-accuracy (`docs/notes/2026-12-row-accuracy.md`) appends one more, `row_accuracy_polish_opens`
 (`Index`): would-be `kOptimal` exits at which the mandatory rows' l1 residual exceeded
-`QpSolveOverrides::row_accuracy_cap` and opened the terminal polish (adopted or not). 0 unless
+`QpSolveOverrides::row_accuracy_cap` and opened the terminal polish (adopted or not); since step 9c
+the experimental counter `qp.row_accuracy_polish_opens`, owned by `qp.converged_refinement`. 0 unless
 `converged_refinement` is on and the caller passed a finite cap (the SQP does, on its main-iteration
 solves, under that option). Not folded into `SqpCounters`; the polish it opens is counted in
 `terminal_polish_solves` / `terminal_polish_adopted` as before.
@@ -256,7 +259,7 @@ tier's own answer standing.
 
 qp-cert-contract folds all of them (nineteen, then twenty with `inexact`) into `SqpCounters::diagnostics.terminal_certificate` (`TerminalCertificateCounters`, the
 same names; `detail::accumulate_terminal_certificate_counters`): the walk's readings at the five sites that
-fold `certificate_gate_refusals` (primary, retry, SOC, elastic rungs, restoration sub-solves), and
+fold the QP counters (primary, retry, SOC, elastic rungs, restoration sub-solves), and
 `refine_on_face`'s at its four SQP call sites (the SSN tier-3 refinement and its hoisted R5 form, the
 IPQP tier-3 refinement, the SSN warm grade), adopted or refused. Before the fold those readings
 reached no SQP-visible counter: an adopted refinement's `QpCounters` were overwritten by the tier's
@@ -277,7 +280,7 @@ QPD group (qp-degen D2); a walk a cycle stop ended reaches the SQP as any `kIter
 (`qp_maxiter_exits`).
 
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
-`QpOptions::strict_row_certificate` that exit is not certified: the terminal certificate is still
+experimental key `qp.strict_row_certificate` that exit is not certified: the terminal certificate is still
 read and the walk returns `kInexact` with reason `row_gray` (the reading's own first reason if it
 failed on its own), for the SQP's inexact acceptance rule. None of the six is folded into `SqpCounters`; a consumer reads them through the ledger's
 per-subproblem `QpCounters`.

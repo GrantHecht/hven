@@ -11,6 +11,7 @@
 #include <hven/detail/kkt/schur_complement.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/experimental/counters.h>
 
 #include "qp/support/border_test_utils.h"
 
@@ -507,7 +508,8 @@ bool is_objective_inflated_case(const std::string &name) {
 
 // Verified Farkas certificates a solve counted, over all three certificate sites.
 Index farkas_certificates(const QpCounters &c) {
-    return c.diagnostics.terminal_farkas_certificates + c.diagnostics.dead_end_farkas_certificates +
+    return c.diagnostics.terminal_farkas_certificates +
+           c.diagnostics.experimental.get<hven::experimental::QpDeadEndFarkasCertificates>() +
            c.diagnostics.dep_infeasible_certificates;
 }
 

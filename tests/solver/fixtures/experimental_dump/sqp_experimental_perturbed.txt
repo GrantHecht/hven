@@ -1,1 +1,3 @@
 experimental.qp.stationarity_witness_reading = true
+experimental.qp.converged_refinement = true
+experimental.qp.strict_row_certificate = true

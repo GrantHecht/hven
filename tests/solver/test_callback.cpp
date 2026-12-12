@@ -2864,7 +2864,6 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(trust_region_floor_exits)                                                                    \
     X(soc_qp_iteration_limits)                                                                     \
     X(converged_refinement_arms)                                                                   \
-    X(certificate_gate_refusals)                                                                   \
     X(restoration_second_order_checks)                                                             \
     X(restoration_second_order_passed)                                                             \
     X(restoration_second_order_limited)                                                            \
@@ -3010,8 +3009,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // `hessian_free_certifications` declared last); 2256 -> 3296 at M8 step 8c (the core /
     // diagnostics split moves no byte of a counter; the 1040-byte `ExperimentalCounters` store
     // nested last in `diagnostics` is the whole growth); 3296 -> 3088 at M8 step 9a (the 26-word
-    // stationarity-witness group left for the experimental store).
-    static_assert(sizeof(hven::SqpCounters) == 3088,
+    // stationarity-witness group left for the experimental store); 3088 -> 3080 at M8 step 9c
+    // (`certificate_gate_refusals`, never written, removed).
+    static_assert(sizeof(hven::SqpCounters) == 3080,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");

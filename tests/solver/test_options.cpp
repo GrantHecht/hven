@@ -814,10 +814,6 @@ TEST(Options, TheOptionsFingerprintCoversEveryQpOptionsField) {
         << "degeneracy_exchange_band";
     EXPECT_TRUE(moved([](QpOptions &o) { o.degeneracy_perturbation = true; }))
         << "degeneracy_perturbation";
-    EXPECT_TRUE(moved([](QpOptions &o) { o.converged_refinement = true; }))
-        << "converged_refinement";
-    EXPECT_TRUE(moved([](QpOptions &o) { o.strict_row_certificate = true; }))
-        << "strict_row_certificate";
 
     // And the thread count, which is not a QpOptions field but IS part of what a
     // factorization was built under. Carried and not applied by the SQP engine

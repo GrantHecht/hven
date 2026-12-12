@@ -140,7 +140,6 @@ TEST(QpWitnessSeam, C2Guard_DataHalfFailingPointCertifiesKOptimal) {
         SeamGuard guard;
         const QpSolution s = solve_presented(alg, /*witness_on=*/false);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
         EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
         EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
         EXPECT_GE(Cert::presentations, 1) << "the certificate never read the presented point";
@@ -194,7 +193,6 @@ TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
         EXPECT_EQ(tier_sum(hven::test::witness_view(s.counters.diagnostics.experimental)), 1);
         EXPECT_EQ(ExitSeam::witness_reads, 1);
         EXPECT_EQ(ExitSeam::witness_reads, ExitSeam::gate_reads - ExitSeam::gate_refusals + 1);
-        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
     }
 }
 
@@ -235,7 +233,6 @@ TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
         SeamGuard guard;
         const QpSolution s = solve_presented(alg, /*witness_on=*/true);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
         EXPECT_EQ(s.counters.diagnostics.certificate_bound_refusals, 0);
         EXPECT_EQ(s.counters.diagnostics.certificate_sign_refusals, 0);
         EXPECT_GE(Cert::presentations, 1) << "the certificate never read the presented point";

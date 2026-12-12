@@ -446,8 +446,6 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
             EXPECT_EQ(a.counters.major_iters, b.counters.major_iters);
             EXPECT_EQ(a.counters.qp_minor_iters, b.counters.qp_minor_iters);
             EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
-            EXPECT_EQ(a.counters.diagnostics.certificate_gate_refusals,
-                      b.counters.diagnostics.certificate_gate_refusals);
             const hven::test::WitnessView &w =
                 hven::test::witness_view(b.counters.diagnostics.experimental);
             const Index tiers = w.witness_column_local_passes + w.witness_exact_passes +

@@ -49,7 +49,9 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
 
 // clang-format off
 // The 26 stationarity-witness counters (M8 QPC-S), owned by qp.stationarity_witness_reading
-// (id 1), on the QP layer and, through the folds, the SQP layer. Slots 0-25.
+// (id 1), on the QP layer and, through the folds, the SQP layer. Slots 0-25. Then the six
+// exact-face-step counters (walk-degen, row-accuracy), owned by qp.converged_refinement (id 2),
+// on the same layers. Slots 26-31.
 #define HVEN_EXPERIMENTAL_COUNTERS(X)                                                              \
     X(1u, 0, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
       "--- the tier partition ---\n" \
@@ -155,7 +157,40 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "\n" \
       "Readings whose EXPORTED point and multipliers fail the certificate's data half\n" \
       "(non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;\n" \
-      "<= witness_reads - witness_contract_errors.")
+      "<= witness_reads - witness_contract_errors.") \
+    X(27u, 26, 2u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "walk-degen: add-site dead ends (no admissible member, no verified blocker certificate) " \
+      "at an iterate with a structural row violation that the ROW HALF'S CERTIFICATE " \
+      "(QpEngine::verify_terminal_farkas, the terminal classification's own) proves infeasible: " \
+      "each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible " \
+      "working face is met at the add site, not at the terminal classification. Owned by " \
+      "qp.converged_refinement: written only when it is set.") \
+    X(28u, 27, 2u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "walk-degen: such dead ends whose certificate did NOT verify (they end kNumericalError). " \
+      "(The one-step fallback's two counters, `one_step_fallbacks` and " \
+      "`one_step_fallback_verdicts`, were removed with it.) Owned by qp.converged_refinement: " \
+      "written only when it is set.") \
+    X(29u, 28, 2u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "walk-degen: THE VERIFIED PROBE (walk_engine.h, section 4b) -- zero-multiplier probe " \
+      "drops whose reduced face read a trusted kWrong but carried no VERIFIED direction of " \
+      "negative curvature (the saddle exit's search found none): restored as a kOk probe is. " \
+      "Owned by qp.converged_refinement: written only when it is set.") \
+    X(30u, 29, 2u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "walk-degen: THE ASCENT SADDLE RIDE (walk_engine.h, section 4c) -- passes whose ordinary " \
+      "step was a verified ascent on a kWrong face the ascent guard's footprint branch " \
+      "declined, where the face's verified negative-curvature direction was ridden instead. " \
+      "Owned by qp.converged_refinement: written only when it is set.") \
+    X(31u, 30, 2u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no " \
+      "verified direction to ride: the ascent is not taken and the solve ends kNumericalError. " \
+      "Owned by qp.converged_refinement: written only when it is set.") \
+    X(32u, 31, 2u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal " \
+      "exits at which the mandatory rows' l1 residual exceeded " \
+      "QpSolveOverrides::row_accuracy_cap and opened the terminal polish as a row-triggered " \
+      "entry (whether or not the polish then adopted). Counted only with a finite cap " \
+      "(QpSolveOverrides::row_accuracy_cap). Owned by qp.converged_refinement: written only " \
+      "when it is set.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

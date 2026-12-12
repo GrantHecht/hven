@@ -264,46 +264,6 @@ struct QpOptions {
     /// option; it is not combined with degeneracy_ratio_band (R1a's closing flag reads notes of
     /// the ratio test QPD-P re-runs), and the engine resets R1a's note after that re-run.
     bool degeneracy_perturbation = false;
-
-    /// Experimental: every walk EQP solve converges its dual-regularization-free refinement, so the
-    /// step meets its working rows to the refinement floor. False takes one refinement step
-    /// (converged only after a release re-admission) and is the production walk.
-    ///
-    /// EXPERIMENTAL: exact face steps (walk-degen; walk_engine.h, Degeneracy). Default false: the
-    /// walk is then exactly the walk before walk-degen. Every EQP solve of the walk
-    /// converges its mu-free refinement (eqp_solve.h, THE CONVERGED REFINEMENT: the proximal
-    /// target with dual_regularization backed out, primal_regularization kept, no extra
-    /// factorization) instead of taking one step, so the step meets its own working rows to the
-    /// refinement floor rather than to dual_regularization * |lambda|. That footprint is what made
-    /// constraints IMPLIED by the working set (dependent blockers) block with a nonzero rate and
-    /// what let the iterate drift off rows it had met. False is the one-step refinement, converged
-    /// only from a release re-admission on (the shipped walk before walk-degen). Inert when
-    /// dual_regularization is 0. With it on, the walk also arms THE DEAD-END ROW CERTIFICATE,
-    /// THE VERIFIED PROBE, THE ASCENT SADDLE RIDE / REFUSAL and THE RATE RULE (walk_engine.h);
-    /// all are inert with it off. (The one-step fallback walk it used to arm was removed: every
-    /// solve is one walk under one minor cap.) MEASURED (docs/notes/
-    /// 2026-12-walk-degenerate-faces.md): together with strict_row_certificate, more correct QP
-    /// optima and fewer false ones against independent oracles, but three TRAIN NLP cells the
-    /// default solves are lost (outer-iteration defects, under diagnosis) and large QPs cost
-    /// ~1.5-2x; hence off.
-    bool converged_refinement = false;
-
-    /// Experimental: kOptimal's row contract reads a priced working inequality row on both sides,
-    /// and a contract still past 1x after the gray returns is returned kInexact (reason row_gray)
-    /// for the caller's acceptance rule instead of certified. False is the one-sided reading and
-    /// the gray certificate (the production walk).
-    ///
-    /// EXPERIMENTAL: the strict row certificate (walk-degen; walk_engine.h, Degeneracy). Default
-    /// false (the one-sided reading and the gray certificate, as before walk-degen). kOptimal's row
-    /// contract reads a working inequality row on BOTH sides when its multiplier carries
-    /// stationarity -- lambda_j * max|a_j| above optimality_tol times the stationarity scale, so
-    /// that zeroing it would break the KKT-point test -- because a priced row the point is not on
-    /// is a complementarity error the one-sided reading cannot see. And a contract still past 1x
-    /// once the gray returns are spent is NOT certified: the terminal certificate is still read
-    /// and the answer returns kInexact with reason row_gray, so the caller's acceptance rule
-    /// decides; optimal_row_gray_exits counts that exit either way (kInexact under this option,
-    /// certified without it). False is the one-sided reading and the gray certificate.
-    bool strict_row_certificate = false;
 };
 
 } // namespace hven

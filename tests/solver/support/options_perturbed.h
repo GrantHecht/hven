@@ -127,8 +127,6 @@ inline SqpOptions sqp_all_perturbed() {
     o.qp.degeneracy_ratio_band = true;
     o.qp.degeneracy_exchange_band = true;
     o.qp.degeneracy_perturbation = true;
-    o.qp.converged_refinement = true;
-    o.qp.strict_row_certificate = true;
     o.qp_mode = QpMode::kIpqp;
     o.row_scaling = true;
     o.scaling_max_gradient = 50.0;
@@ -217,7 +215,9 @@ inline SqpOptions sqp_all_perturbed() {
 // registry adds its line here.
 inline SqpOptions sqp_experimental_perturbed() {
     SqpOptions o;
+    o.experimental.set("qp.converged_refinement", "true");
     o.experimental.set("qp.stationarity_witness_reading", "true");
+    o.experimental.set("qp.strict_row_certificate", "true");
     return o;
 }
 

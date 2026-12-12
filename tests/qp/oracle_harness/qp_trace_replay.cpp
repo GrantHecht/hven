@@ -155,19 +155,12 @@ void print_counters(const hven::QpCounters &c) {
     HVEN_QPT_DIAG(dense_solve_residual_refusals)
     HVEN_QPT_PUT(dense_factorizations)
     HVEN_QPT_DIAG(optimal_row_gray_exits)
-    HVEN_QPT_DIAG(dead_end_farkas_certificates)
-    HVEN_QPT_DIAG(dead_end_uncertified_violations)
-    HVEN_QPT_DIAG(probe_unverified_restores)
-    HVEN_QPT_DIAG(ascent_saddle_rides)
-    HVEN_QPT_DIAG(ascent_refusals)
     HVEN_QPT_DIAG(farkas_rounding_refusals)
-    HVEN_QPT_DIAG(row_accuracy_polish_opens)
     HVEN_QPT_DIAG(sparse_scaled_retakes)
     HVEN_QPT_DIAG(sparse_matched_retakes)
     HVEN_QPT_DIAG(sparse_retake_refusals)
     HVEN_QPT_DIAG(symbolic_analysis_reuses)
     HVEN_QPT_DIAG(converged_refinement_arms)
-    HVEN_QPT_DIAG(certificate_gate_refusals)
     HVEN_QPT_DIAG(repair_order_snaps)
     HVEN_QPT_DIAG(drop_band_repicks)
     HVEN_QPT_DIAG(ratio_band_ties)
@@ -184,6 +177,10 @@ void print_counters(const hven::QpCounters &c) {
     HVEN_QPT_DIAG(perturb_resumes)
 #undef HVEN_QPT_PUT
 #undef HVEN_QPT_DIAG
+    // The experimental counters the solve wrote (none unless an owner key is set), by name.
+    for (const auto &[name, value] : c.diagnostics.experimental.written()) {
+        std::printf("%s %ld\n", std::string(name).c_str(), static_cast<long>(value));
+    }
 }
 
 int side_code(hven::BoundState s) { return static_cast<int>(s); }
@@ -236,6 +233,8 @@ int main(int argc, char **argv) {
         return 3;
     }
     hven::QpOptions opts = d.opts;
+    hven::detail::QpExperimental experimental =
+        d.external ? hven::detail::QpExperimental{} : d.experimental;
     if (d.external) {
         opts = hven::QpOptions{};
     }
@@ -250,8 +249,8 @@ int main(int argc, char **argv) {
     } else if (arm == "pt") {
         opts.degeneracy_perturbation = true;
     } else if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
-        opts.converged_refinement = arm == "on" || arm == "cr";
-        opts.strict_row_certificate = arm == "on" || arm == "src";
+        experimental.converged_refinement = arm == "on" || arm == "cr";
+        experimental.strict_row_certificate = arm == "on" || arm == "src";
     } else if (arm != "base") {
         std::fprintf(stderr, "qp_trace_replay: unknown arm %s\n", arm.c_str());
         return 2;
@@ -261,8 +260,7 @@ int main(int argc, char **argv) {
     QpWalkObserver::capture_solve = 0;
     try {
         const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                            d.external ? hven::detail::QpExperimental{}
-                                                       : d.experimental);
+                                            experimental);
         const hven::detail::QpSolution s =
             d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
         std::printf("status %d\nn %ld me %ld mi %ld max_iter %ld warm %d\n",

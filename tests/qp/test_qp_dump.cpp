@@ -130,9 +130,9 @@ QpDump legacy_load_qp_dump(const std::string &path) {
                 } else if (tok == "pt=1") {
                     d.opts.degeneracy_perturbation = true;
                 } else if (tok == "cr=1") { // walk-degen's experimental switches (absent: false)
-                    d.opts.converged_refinement = true;
+                    d.experimental.converged_refinement = true;
                 } else if (tok == "src=1") {
-                    d.opts.strict_row_certificate = true;
+                    d.experimental.strict_row_certificate = true;
                 }
             }
             continue;
@@ -291,6 +291,7 @@ TEST(QpDump, EveryCheckedInFixtureParsesUnderVersionOneAsBefore) {
         EXPECT_EQ(d.result, r.result);
         EXPECT_EQ(d.external, has(r.result, "src=external"));
         EXPECT_EQ(qp_options_text(d.opts), qp_options_text(r.opts));
+        EXPECT_EQ(d.experimental, r.experimental);
         EXPECT_EQ(d.threads, r.threads);
         EXPECT_TRUE(d.overrides.trust_region_radius == r.overrides.trust_region_radius);
         EXPECT_TRUE(d.overrides.primal_regularization == r.overrides.primal_regularization);
@@ -320,14 +321,14 @@ TEST(QpDump, VersionOneReadsItsThreeResultForms) {
     const QpDump e = parse(dump_text(1, "result status=-1 minors=0 facts=0 hkc=0 maxiter=0 "
                                         "src=external mm=QSCFXM2"));
     EXPECT_TRUE(e.external);
-    EXPECT_FALSE(e.opts.strict_row_certificate);
+    EXPECT_FALSE(e.experimental.strict_row_certificate);
     // The writer's switches, each only when set (absent: false), and its outcome token.
     const QpDump s =
         parse(dump_text(1, std::string(kV1Result) + " rk=1 db=1 rb=1 eb=1 pt=1 cr=1 src=1 tcr=6"));
     EXPECT_TRUE(s.opts.degeneracy_repair_key && s.opts.degeneracy_drop_band &&
                 s.opts.degeneracy_ratio_band && s.opts.degeneracy_exchange_band &&
-                s.opts.degeneracy_perturbation && s.opts.converged_refinement &&
-                s.opts.strict_row_certificate);
+                s.opts.degeneracy_perturbation);
+    EXPECT_TRUE(s.experimental.converged_refinement && s.experimental.strict_row_certificate);
     EXPECT_FALSE(s.external);
     EXPECT_TRUE(parse(dump_text(1, "result status=3 minors=48 facts=20 hkc=1 maxiter=500"))
                     .opts.hessian_known_convex);

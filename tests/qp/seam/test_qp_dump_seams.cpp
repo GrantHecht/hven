@@ -150,7 +150,8 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     qp.upper = hven::Vec::Constant(2, 3.0);
     hven::QpOptions opts;
     opts.trust_region_radius = 0.75;
-    opts.converged_refinement = true; // a version-1 switch: dropped from the version-2 result line
+    hven::detail::QpExperimental xo;
+    xo.converged_refinement = true; // a version-1 switch: dropped from the version-2 result line
     hven::detail::QpSolveOverrides ov;
     ov.row_accuracy_cap = 1e-7;
     ov.row_accuracy_eq_rows = 1;
@@ -166,6 +167,7 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     hven::detail::QpDumpSolve s;
     s.qp = &qp;
     s.opts = &opts;
+    s.experimental = &xo;
     s.threads = 1;
     s.overrides = &ov;
     s.warm = true;
@@ -192,8 +194,8 @@ TEST(QpDumpSeam, VersionTwoRoundTripsTheWritersDump) {
     fs::remove_all(dir);
     EXPECT_EQ(one.version, 1);
     EXPECT_EQ(two.version, 2);
-    EXPECT_TRUE(one.opts.converged_refinement);
-    EXPECT_FALSE(two.opts.converged_refinement);
+    EXPECT_TRUE(one.experimental.converged_refinement);
+    EXPECT_FALSE(two.experimental.converged_refinement);
     EXPECT_FALSE(one.experimental.test_probe); // version 1: absent
     EXPECT_TRUE(two.experimental.test_probe);  // version 2: as recorded
     EXPECT_EQ(two.threads, 1);

@@ -158,6 +158,23 @@
   verbatim to `docs/notes/2026-12-counters-history.md`. Values, the trace and the dump are
   unchanged; the text is rewritten to standalone form in a later step.
 
+- **Exact face steps and the strict row certificate move behind the experimental interface**
+  (API; the default path is unchanged). `QpOptions::converged_refinement` and
+  `QpOptions::strict_row_certificate` are now the experimental keys `qp.converged_refinement` and
+  `qp.strict_row_certificate` (both default false, as the fields were; their defaults are announced
+  to flip in 0.2.1). Set them through `SqpOptions::experimental` (or `QpExperimental` for a
+  `QpEngine`). The six counters only `qp.converged_refinement` writes are now experimental counters
+  owned by it, emitted under `counters.diagnostics.experimental` only when it is set:
+  `dead_end_farkas_certificates`, `dead_end_uncertified_violations`, `probe_unverified_restores`,
+  `ascent_saddle_rides`, `ascent_refusals`, `row_accuracy_polish_opens` become
+  `qp.<same name>` (same meanings; the SQP result now also carries their totals through the
+  experimental fold). `converged_refinement_arms`, `farkas_rounding_refusals` and
+  `optimal_row_gray_exits` stay diagnostics fields. `certificate_gate_refusals` (QP and SQP; never
+  written since the certificate's data half was reverted) is removed, with its SQP folds and the
+  bench QPC side file's third column. The options dump loses `qp.converged_refinement` /
+  `qp.strict_row_certificate` and prints `experimental.qp.<name> = true` when set; a version-1 QP
+  dump's `cr=1` / `src=1` tokens are now written from, and read into, the two keys.
+
 - **The stationarity-witness reading moves behind the experimental interface** (API; the default
   path is unchanged). `QpOptions::stationarity_witness_reading` is now the experimental key
   `qp.stationarity_witness_reading` (default false; `SqpOptions::experimental`, or

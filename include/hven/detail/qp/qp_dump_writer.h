@@ -14,6 +14,7 @@
 #include <string>
 
 #include <hven/core/solver_counters.h>
+#include <hven/detail/qp/qp_experimental.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/qp/qp_options.h>
@@ -41,6 +42,8 @@ struct QpDumpTag {
 struct QpDumpSolve {
     const QpProblem *qp = nullptr;
     const QpOptions *opts = nullptr; ///< The engine's options as constructed.
+    /// The engine's resolved experimental configuration; null writes no experimental switch.
+    const QpExperimental *experimental = nullptr;
     int threads = 0;
     const QpSolveOverrides *overrides = nullptr;
     bool warm = false;

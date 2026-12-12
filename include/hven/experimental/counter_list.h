@@ -42,5 +42,11 @@
     X(QpWitnessMagnitudeDependentPasses, 23, "qp.witness_magnitude_dependent_passes") \
     X(QpWitnessCleanPasses, 24, "qp.witness_clean_passes") \
     X(QpWitnessContractErrors, 25, "qp.witness_contract_errors") \
-    X(QpWitnessExitDataHalfRefusals, 26, "qp.witness_exit_data_half_refusals")
+    X(QpWitnessExitDataHalfRefusals, 26, "qp.witness_exit_data_half_refusals") \
+    X(QpDeadEndFarkasCertificates, 27, "qp.dead_end_farkas_certificates") \
+    X(QpDeadEndUncertifiedViolations, 28, "qp.dead_end_uncertified_violations") \
+    X(QpProbeUnverifiedRestores, 29, "qp.probe_unverified_restores") \
+    X(QpAscentSaddleRides, 30, "qp.ascent_saddle_rides") \
+    X(QpAscentRefusals, 31, "qp.ascent_refusals") \
+    X(QpRowAccuracyPolishOpens, 32, "qp.row_accuracy_polish_opens")
 // clang-format on

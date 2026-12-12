@@ -1739,7 +1739,7 @@ inline void notify_setup_complete(const SetupCompleteFn &fn) {
 
 // THE QPC SIDE FILE (M8 QPC, DECLARATION-QPC leg N1; pre-freeze review S10). With
 // HVEN_BENCH_QPC_SIDE set, one line per solved cell --
-// `id,converged_refinement_arms,certificate_gate_refusals` -- is appended to that file, so a replay
+// `id,converged_refinement_arms` -- is appended to that file, so a replay
 // difference is attributed by the cell's OWN counters. The CSV row is untouched: the replay
 // comparison is byte-exact against a base binary that has no such counters. Unset (every pinned
 // run), this does nothing. Outside the timed window.
@@ -1752,9 +1752,8 @@ inline void record_qpc_side(const CorpusCell &cell, const SqpResult &sol) {
     if (f == nullptr) {
         throw std::runtime_error(fmt::format("HVEN_BENCH_QPC_SIDE: cannot open {}", path));
     }
-    std::fprintf(f, "%s,%lld,%lld\n", cell.id,
-                 static_cast<long long>(sol.counters.diagnostics.converged_refinement_arms),
-                 static_cast<long long>(sol.counters.diagnostics.certificate_gate_refusals));
+    std::fprintf(f, "%s,%lld\n", cell.id,
+                 static_cast<long long>(sol.counters.diagnostics.converged_refinement_arms));
     std::fclose(f);
 }
 

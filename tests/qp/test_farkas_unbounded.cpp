@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/experimental/counters.h>
 
 #include "qp/support/qp_engine_ordinary_access.h"
 
@@ -120,14 +121,15 @@ TEST(FarkasUnbounded, ACoefficientOnItsFiniteSideStillCertifies) {
 TEST(FarkasUnbounded, TheFeasibleQpIsNeverDeclaredInfeasible) {
     const QpProblem qp = feasible_qp();
     for (const bool cr : {false, true}) {
-        QpOptions opts;
-        opts.converged_refinement = cr;
-        const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever,
-                           hven::detail::QpExperimental{});
+        const QpOptions opts;
+        hven::detail::QpExperimental x;
+        x.converged_refinement = cr;
+        const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever, x);
         const QpSolution s = eng.solve(qp);
         EXPECT_NE(s.status, QpStatus::kInfeasible)
-            << "converged_refinement=" << cr
-            << " dead_end_cert=" << s.counters.diagnostics.dead_end_farkas_certificates
+            << "converged_refinement=" << cr << " dead_end_cert="
+            << s.counters.diagnostics.experimental
+                   .get<hven::experimental::QpDeadEndFarkasCertificates>()
             << " terminal_certificate=" << s.counters.diagnostics.terminal_farkas_certificates
             << " rounding_refusals=" << s.counters.diagnostics.farkas_rounding_refusals;
     }
@@ -258,7 +260,9 @@ TEST(FarkasUnbounded, AnUnderflowedCoefficientIsNotDeclaredInfeasibleEndToEnd) {
                        hven::detail::QpExperimental{});
     const QpSolution s = eng.solve(qp);
     EXPECT_NE(s.status, QpStatus::kInfeasible)
-        << "dead_end_cert=" << s.counters.diagnostics.dead_end_farkas_certificates
+        << "dead_end_cert="
+        << s.counters.diagnostics.experimental
+               .get<hven::experimental::QpDeadEndFarkasCertificates>()
         << " terminal_certificate=" << s.counters.diagnostics.terminal_farkas_certificates;
 }
 

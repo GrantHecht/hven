@@ -53,7 +53,9 @@ _SWITCHES = frozenset({'rk', 'db', 'rb', 'eb', 'pt', 'cr'})
 # against the library; a key added there is added here in the same commit.
 # BEGIN QP_EXPERIMENTAL_KEYS
 QP_EXPERIMENTAL_KEYS = {
+    'qp.converged_refinement': ('bool', 'false'),
     'qp.stationarity_witness_reading': ('bool', 'false'),
+    'qp.strict_row_certificate': ('bool', 'false'),
 }
 # END QP_EXPERIMENTAL_KEYS
 # The tombstoned QP-layer names: name -> '<kind> in <release> (<replacement>)'.
@@ -228,6 +230,11 @@ def parse_dump(path, keys=None, removed=None):
                     refuse(f"experimental: '{tok}' is not a name=value token")
                 named.append((name, value))
     q.experimental = _experimental(named, keys, removed, q.external, refuse)
+    if ver == 1 and not q.external:
+        # Version 1's walk-degen switch tokens (absent: false) are these two keys.
+        for tok, name in (('cr', 'qp.converged_refinement'), ('src', 'qp.strict_row_certificate')):
+            if tokens.get(tok) == '1' and name in q.experimental:
+                q.experimental[name] = 'true'
 
     vec_keys = {'g', 'be', 'bi', 'lower', 'upper', 'seed_x', 'x_final'}
     mat_keys = {'H', 'Ae', 'Ai'}

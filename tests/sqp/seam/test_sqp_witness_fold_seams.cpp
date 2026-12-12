@@ -19,8 +19,8 @@
 // the TOTAL number of exit-seam verdicts across every walk solve at every site together; a fold
 // dropped at a site that ran a certified exit leaves every field short. Forced refusals through
 // the seam (one ordinal at a time over an unarmed run's reads, then every read) drive the cap
-// retry, the elastic ladder and restoration. A forced refusal writes no counter:
-// certificate_gate_refusals stays 0 on every run (m8 enforces no data half).
+// retry, the elastic ladder and restoration. A forced refusal writes no counter (m8 enforces no
+// data half; its never-written counter certificate_gate_refusals was removed in 0.2.0).
 //
 // THE PREMISE IS ASSERTED, NOT ASSUMED. A trace sink attributes every exit-seam read to the site
 // that ran it: each walk solve announces itself on `qp.mode` with its site right after it runs, so
@@ -168,8 +168,9 @@ FoldRun solve_once(const NlpModel &model, const SqpOptions &opts, const Vec &x0,
     return out;
 }
 
-/// THE INVARIANT on one run: (a) every witness field is the total exit-seam read count; (c) no
-/// certificate_gate_refusals; (d) every read is attributed to a site.
+/// THE INVARIANT on one run: (a) every witness field is the total exit-seam read count; (d) every
+/// read is attributed to a site. ((c), no certificate_gate_refusals, went with the counter in
+/// 0.2.0.)
 void expect_folded(const FoldRun &r, const std::string &what) {
     const hven::ExperimentalCounters &e = r.result.counters.diagnostics.experimental;
     const hven::test::WitnessView w = hven::test::witness_view(e);
@@ -182,8 +183,6 @@ void expect_folded(const FoldRun &r, const std::string &what) {
                             << ")";
     HVEN_TEST_WITNESS_VIEW(HVEN_CHECK_WITNESS)
 #undef HVEN_CHECK_WITNESS
-    EXPECT_EQ(r.result.counters.diagnostics.certificate_gate_refusals, 0)
-        << what << ": a forced exit-seam refusal wrote certificate_gate_refusals";
     EXPECT_EQ(r.tally.unattributed, 0) << what;
 }
 

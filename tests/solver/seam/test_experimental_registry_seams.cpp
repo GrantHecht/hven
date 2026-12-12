@@ -272,8 +272,8 @@ TEST(ExperimentalRegistrySeam, AnAdditionMovesNoStableDumpOrSize) {
 #if defined(__linux__) && defined(__x86_64__)
     // The production literals of tests/solver/test_options_dump.cpp.
     static_assert(sizeof(hven::IpmOptions) == 480);
-    static_assert(sizeof(hven::SqpOptions) == 792);
-    static_assert(sizeof(hven::QpOptions) == 96);
+    static_assert(sizeof(hven::SqpOptions) == 784);
+    static_assert(sizeof(hven::QpOptions) == 88);
     static_assert(sizeof(hven::ExperimentalOptions) == 24);
 #endif
 }
@@ -422,9 +422,11 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    // The three probe rows after the 26 production counters (qp.witness_*, slots 0-25).
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 26U + 3U);
+    // The three probe rows after the 32 production counters (qp.witness_*, slots 0-25; the six
+    // qp.converged_refinement counters, slots 26-31).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 32U + 3U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(32u), 31U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967270u), 127U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967271u), 126U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967272u), 125U);

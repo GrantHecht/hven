@@ -2126,8 +2126,6 @@ ElasticLadderReport detail::run_elastic_ladder(
         out.diagnostics.eqp_row_drift_refusals += qs_e.counters.diagnostics.eqp_row_drift_refusals;
         out.diagnostics.converged_refinement_arms +=
             qs_e.counters.diagnostics.converged_refinement_arms;
-        out.diagnostics.certificate_gate_refusals +=
-            qs_e.counters.diagnostics.certificate_gate_refusals;
         detail::accumulate_qpd_counters(out.diagnostics.qpd, qs_e.counters);
         out.diagnostics.experimental += qs_e.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(out.diagnostics.terminal_certificate,
@@ -6814,7 +6812,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
 void SqpSolverImpl::set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const {
     // Off the exact-step path, and inside a restoration sub-solve, the pair stays at "no cap": the
     // overrides -- and the QP dump -- are exactly what they were before the cap existed.
-    if (!opts_.qp.converged_refinement || is_restoration_sub_driver_) {
+    if (!experimental_.qp.converged_refinement || is_restoration_sub_driver_) {
         return;
     }
     o.row_accuracy_cap = detail::row_accuracy_cap_of(constraint_violation_l1(st.ev));
@@ -7506,8 +7504,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
             phase.counters.diagnostics.eqp_row_drift_refusals;
         st.out.counters.diagnostics.converged_refinement_arms +=
             phase.counters.diagnostics.converged_refinement_arms;
-        st.out.counters.diagnostics.certificate_gate_refusals +=
-            phase.counters.diagnostics.certificate_gate_refusals;
         detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd,
                                         phase.counters.diagnostics.qpd);
@@ -10253,8 +10249,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.qs.counters.diagnostics.eqp_row_drift_refusals;
     st.out.counters.diagnostics.converged_refinement_arms +=
         mj.qs.counters.diagnostics.converged_refinement_arms;
-    st.out.counters.diagnostics.certificate_gate_refusals +=
-        mj.qs.counters.diagnostics.certificate_gate_refusals;
     detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs.counters);
     st.out.counters.diagnostics.experimental += mj.qs.counters.diagnostics.experimental;
     detail::accumulate_terminal_certificate_counters(
@@ -10402,8 +10396,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             retried.counters.diagnostics.eqp_row_drift_refusals;
         st.out.counters.diagnostics.converged_refinement_arms +=
             retried.counters.diagnostics.converged_refinement_arms;
-        st.out.counters.diagnostics.certificate_gate_refusals +=
-            retried.counters.diagnostics.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, retried.counters);
         st.out.counters.diagnostics.experimental += retried.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
@@ -11396,8 +11388,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.qs_soc.counters.diagnostics.eqp_row_drift_refusals;
         st.out.counters.diagnostics.converged_refinement_arms +=
             mj.qs_soc.counters.diagnostics.converged_refinement_arms;
-        st.out.counters.diagnostics.certificate_gate_refusals +=
-            mj.qs_soc.counters.diagnostics.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs_soc.counters);
         st.out.counters.diagnostics.experimental += mj.qs_soc.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(

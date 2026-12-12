@@ -82,7 +82,6 @@ TEST(QpReleaseReadmission, F7PathCorruptedQp1SolvesAtItsOwnRegularization) {
         // No rung: dual_mu on every pass record is the dump's own.
         EXPECT_EQ(s.counters.diagnostics.dual_regularization_decreases, 0);
         EXPECT_EQ(s.counters.diagnostics.converged_refinement_arms, 1);
-        EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
 #else
         // The status, the 1e-12 objective and the rung / gate counters are the reference
         // build's route (this fixture ran to its 20000-minor cap in the cell). Portable: a

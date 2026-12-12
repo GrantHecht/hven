@@ -8,6 +8,7 @@
 #include <functional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -43,12 +44,29 @@ TEST(ExperimentalCounters, AnUnknownIdOrNameRefusesNamingIt) {
             << m;
 }
 
-TEST(ExperimentalCounters, OnlyTheWitnessCountersAreLiveAndNoneIsWrittenByDefault) {
-    // v0.2.0's live counters: the 26 qp.witness_* (step 9a), owned by a key whose default is off.
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 26U);
-    for (std::size_t k = 1; k <= hven::detail::kExperimentalCounterCount; ++k)
-        EXPECT_EQ(hven::detail::kExperimentalCounterRows[k].name.rfind("qp.witness_", 0), 0U)
-            << hven::detail::kExperimentalCounterRows[k].name;
+TEST(ExperimentalCounters, TheLiveCountersAreTheWitnessAndExactStepSetsAndNoneIsWrittenByDefault) {
+    // v0.2.0's live counters: the 26 qp.witness_* (step 9a), owned by
+    // qp.stationarity_witness_reading (id 1), then the six exact-face-step counters (step 9c),
+    // owned by qp.converged_refinement (id 2); both owners default off.
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 32U);
+    const std::vector<std::string> exact_step = {"qp.dead_end_farkas_certificates",
+                                                 "qp.dead_end_uncertified_violations",
+                                                 "qp.probe_unverified_restores",
+                                                 "qp.ascent_saddle_rides",
+                                                 "qp.ascent_refusals",
+                                                 "qp.row_accuracy_polish_opens"};
+    for (std::uint32_t id = 1; id <= 32; ++id) {
+        const auto *r = hven::detail::find_experimental_counter(id);
+        ASSERT_NE(r, nullptr) << id;
+        if (id <= 26) {
+            EXPECT_EQ(r->name.rfind("qp.witness_", 0), 0U) << r->name;
+            EXPECT_EQ(r->owner, 1u) << r->name;
+        } else {
+            EXPECT_EQ(r->name, exact_step[id - 27]);
+            EXPECT_EQ(r->owner, 2u) << r->name;
+        }
+        EXPECT_EQ(r->slot, id - 1) << r->name;
+    }
     EXPECT_EQ(hven::detail::kExperimentalCounterTombstoneCount, 0U);
     EXPECT_TRUE(ExperimentalCounters{}.written().empty());
     EXPECT_TRUE(hven::removed_experimental_counters().empty());

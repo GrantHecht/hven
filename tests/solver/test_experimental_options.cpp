@@ -114,7 +114,9 @@ TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneEx
         }
     }
     EXPECT_TRUE(ipm_exp.empty());
-    EXPECT_EQ(sqp_exp, std::vector<std::string>{"experimental.qp.stationarity_witness_reading"});
+    EXPECT_EQ(sqp_exp, (std::vector<std::string>{"experimental.qp.stationarity_witness_reading",
+                                                 "experimental.qp.converged_refinement",
+                                                 "experimental.qp.strict_row_certificate"}));
     EXPECT_TRUE(hven::removed_experimental_options().empty());
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
 }

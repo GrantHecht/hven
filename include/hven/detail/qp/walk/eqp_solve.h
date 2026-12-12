@@ -155,7 +155,7 @@
 // p1a-diag 51b392194): contraction 0.74 per step on PF1's cycle face. Global
 // (every solve) convergence was measured at NLP level in M8 QPC and rejected for
 // ALLINITC; walk-degen measured it at QP level against independent oracles and it is
-// an experimental option, default off (QpOptions::converged_refinement, EXACT FACE STEPS,
+// an experimental option, default off (qp.converged_refinement, EXACT FACE STEPS,
 // walk_engine.h), with THE RATE RULE bounding its cost under it. With that option off (the
 // default) it is armed only where the walk has evidence the footprint is cycling, as before.
 //
@@ -353,7 +353,7 @@ constexpr double kConvergedRefineContraction = 0.9;
 // THE CONVERGED REFINEMENT's loop, shared by both paths: from `y` with residual `res`, take
 // further steps `y += solve(res)` against `residual_of`, each kept only while the inf-norm
 // strictly falls (a NaN keeps nothing), until the norm is at `floor`, a kept step contracted it
-// by less than kConvergedRefineContraction (`rate_rule`: on under QpOptions::converged_refinement;
+// by less than kConvergedRefineContraction (`rate_rule`: on under qp.converged_refinement;
 // the release re-admission's arming without it keeps the M8 QPC loop), or `max_steps` steps have
 // been kept. Returns the steps kept; `y` and `res` are updated in place.
 template <class SolveFn, class ResidualFn>
@@ -519,11 +519,13 @@ inline Index polish_eqp_core(const KktAssembly &asm_, const Vec &rhs0, const QpO
 // passing a zero vector is the pre-E4 ABSOLUTE centring, a different system.
 //
 // `refinement` selects THE CONVERGED REFINEMENT (header section) in place of the
-// accuracy stop; the walk passes it explicitly at every site it owns.
+// accuracy stop; the walk passes it explicitly at every site it owns. `rate_rule` is that
+// refinement's rate rule (on under the experimental key `qp.converged_refinement`).
 inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
                            detail::KktFactor &kkt, const QpOptions &opts,
                            EqpResult *unrefined_out = nullptr,
-                           EqpRefinement refinement = EqpRefinement::kModel) {
+                           EqpRefinement refinement = EqpRefinement::kModel,
+                           bool rate_rule = false) {
     qp.validate();
     if (x_k.size() != qp.n()) {
         throw std::invalid_argument(
@@ -758,7 +760,7 @@ inline EqpResult solve_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec 
                     detail::kBorderRefineRelFloor * std::max(1.0, detail::nan_sticky_inf_norm(rhs)),
                     detail::kMaxBorderRefineSteps - 1,
                     [&](const Vec &r) { return detail::solve_vec(kkt, r); }, residual_of,
-                    opts.converged_refinement);
+                    rate_rule);
             } else if (opts.independent_working_set) {
                 accuracy_steps += refine_to_accuracy(y_model, y);
             }

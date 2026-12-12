@@ -310,7 +310,8 @@ inline Vec refine_bordered_solve_iterated(
     const std::vector<double> &border_d, const SchurComplement &schur, const Vec &rhs,
     const Vec &sol, const QpOptions &opts, Index *steps_out = nullptr,
     const BorderedResolution *resolution = nullptr, BorderedRefineOutcome *outcome = nullptr,
-    bool shifted_k0 = false, EqpRefinement refinement = EqpRefinement::kModel) {
+    bool shifted_k0 = false, EqpRefinement refinement = EqpRefinement::kModel,
+    bool rate_rule = false) {
     const hven::linear::detail::SolveContextScope solve_context(
         hven::linear::detail::SolveContext::kBorderRefine);
     const auto residual_of = [&](const Vec &s) {
@@ -339,7 +340,7 @@ inline Vec refine_bordered_solve_iterated(
         Vec res = residual_of(best);
         steps += refine_until_converged(
             best, res, floor, detail::kMaxBorderRefineSteps - 1,
-            [&](const Vec &r) { return schur.solve(r); }, residual_of, opts.converged_refinement);
+            [&](const Vec &r) { return schur.solve(r); }, residual_of, rate_rule);
         if (steps_out != nullptr) {
             *steps_out = steps;
         }
@@ -709,7 +710,8 @@ inline EqpResult solve_bordered_eqp(const QpProblem &qp, const KktAssembly &k0,
                                     const std::vector<BorderLedgerEntry> &ledger,
                                     const WorkingSet &ws, const Vec &x_k, const QpOptions &opts,
                                     const Vec *k0_shift_scale,
-                                    EqpRefinement refinement = EqpRefinement::kModel) {
+                                    EqpRefinement refinement = EqpRefinement::kModel,
+                                    bool rate_rule = false) {
     const Index n = qp.n();
     const Index me = qp.me();
     const Index n0 = k0.K.rows();
@@ -784,7 +786,7 @@ inline EqpResult solve_bordered_eqp(const QpProblem &qp, const KktAssembly &k0,
     sol = refine_bordered_solve_iterated(
         k0.K, n, sys.border_v, sys.border_d, schur, sys.rhs, sol, opts, &refine_steps,
         opts.independent_working_set ? &resolution : nullptr, certify ? &outcome : nullptr,
-        k0_shift_scale != nullptr, refinement);
+        k0_shift_scale != nullptr, refinement, rate_rule);
     // THE PLATFORM SOLVE CHECK (detail/kkt/kkt_factor.h), the bordered twin of
     // solve_eqp's: the answer refined against the bordered K (the residual loop's,
     // or at dual_mu = 0 the refinement's), judged on the bordered system in K0's

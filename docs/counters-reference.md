@@ -1739,7 +1739,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 
 @brief QpCounters' field summed the same way: walk gray-zone exits (worst equality or
        working row residual past 1x of row_tolerance), returned kInexact (reason
-       row_gray) under QpOptions::strict_row_certificate, certified kOptimal without it
+       row_gray) under qp.strict_row_certificate, certified kOptimal without it
        when the terminal certificate holds. Appended last.
 
 ### `diagnostics.reject_funnel_ceiling`
@@ -2161,14 +2161,6 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
 converged_refinement_arms: M8 QPC -- QpCounters' field summed over every walk subproblem
 (main, SOC, elastic rungs, retries, restoration sub-solves): walks that re-admitted a
 released row and converged their mu-free refinement from then on.
-
-### `diagnostics.certificate_gate_refusals`
-
-<a id="sqp-diagnostics.certificate_gate_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-certificate_gate_refusals: RESERVED -- QpCounters' field summed the same way. Nothing
-writes it since the data half was reverted, so it stays 0.
 
 ### `diagnostics.restoration_second_order_checks`
 
@@ -5597,7 +5589,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`
 
 Would-be kOptimal exits whose worst equality or working row residual is still past 1x of
 row_tolerance after the polish and the gray returns (gray-zone exits). Under
-QpOptions::strict_row_certificate (experimental, default off) such an exit is NOT
+qp.strict_row_certificate (experimental, default off) such an exit is NOT
 certified: it returns kInexact with the certificate reason row_gray (the reading's own
 first reason if it failed on its own), for the caller's acceptance rule; without the
 option it is certified kOptimal if the terminal certificate holds. Counted either way.
@@ -5671,23 +5663,6 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`
 M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).
 `converged_refinement_arms`: walks that re-admitted a released row and from then on
 converged every EQP solve's mu-free refinement (0 or 1 per walk).
-`certificate_gate_refusals`: RESERVED. It counted would-be kOptimal exits refused by the
-certificate's data half (each a kNumericalError); that half was reverted (QPC shipped C1
-alone), and no code path writes the field now -- not even the test seam's forced refusal.
-It stays 0; only the SQP driver's folds sum it.
-
-### `diagnostics.certificate_gate_refusals`
-
-<a id="qp-diagnostics.certificate_gate_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).
-`converged_refinement_arms`: walks that re-admitted a released row and from then on
-converged every EQP solve's mu-free refinement (0 or 1 per walk).
-`certificate_gate_refusals`: RESERVED. It counted would-be kOptimal exits refused by the
-certificate's data half (each a kNumericalError); that half was reverted (QPC shipped C1
-alone), and no code path writes the field now -- not even the test seam's forced refusal.
-It stays 0; only the SQP driver's folds sum it.
 
 ### `diagnostics.repair_order_snaps`
 
@@ -5860,71 +5835,6 @@ point reached with a shift active, at an infeasibility verdict reached so, or at
 with shifts left), and the restorations the walk resumed after (activation off for the
 rest).
 
-### `diagnostics.dead_end_farkas_certificates`
-
-<a id="qp-diagnostics.dead_end_farkas_certificates"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-walk-degen: add-site dead ends (no admissible member, no verified blocker certificate)
-at an iterate with a structural row violation that the ROW HALF'S CERTIFICATE
-(QpEngine::verify_terminal_farkas, the terminal classification's own) proves infeasible:
-each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible
-working face is met at the add site, not at the terminal classification. Under
-QpOptions::converged_refinement only; 0 with it off.
-
-### `diagnostics.dead_end_uncertified_violations`
-
-<a id="qp-diagnostics.dead_end_uncertified_violations"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-walk-degen: such dead ends whose certificate did NOT verify (they end kNumericalError).
-Under QpOptions::converged_refinement only; 0 with it off. (The one-step fallback's two
-counters, `one_step_fallbacks` and `one_step_fallback_verdicts`, were removed with it.)
-
-### `diagnostics.probe_unverified_restores`
-
-<a id="qp-diagnostics.probe_unverified_restores"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-walk-degen: THE VERIFIED PROBE (walk_engine.h, section 4b) -- zero-multiplier probe
-drops whose reduced face read a trusted kWrong but carried no VERIFIED direction of
-negative curvature (the saddle exit's search found none): restored as a kOk probe is.
-Under QpOptions::converged_refinement only.
-
-### `diagnostics.ascent_saddle_rides`
-
-<a id="qp-diagnostics.ascent_saddle_rides"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-walk-degen: THE ASCENT SADDLE RIDE (walk_engine.h, section 4c) -- passes whose ordinary
-step was a verified ascent on a kWrong face the ascent guard's footprint branch declined,
-where the face's verified negative-curvature direction was ridden instead. Under
-QpOptions::converged_refinement only.
-
-### `diagnostics.ascent_refusals`
-
-<a id="qp-diagnostics.ascent_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no
-verified direction to ride: the ascent is not taken and the solve ends kNumericalError
-Under QpOptions::converged_refinement only.
-
 ### `diagnostics.farkas_rounding_refusals`
 
 <a id="qp-diagnostics.farkas_rounding_refusals"></a>
@@ -5938,19 +5848,6 @@ certificates verify_farkas accepted as exact whose second reading as a row-half
 certificate (with its rounding floor) failed: ended kNumericalError (toleranced), never
 kInfeasible. NOT option-gated: it closes a false kInfeasible the walk could return
 before walk-degen (docs/notes/2026-12-walk-degenerate-faces.md, section 17).
-
-### `diagnostics.row_accuracy_polish_opens`
-
-<a id="qp-diagnostics.row_accuracy_polish_opens"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal exits
-at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy_cap and
-opened the terminal polish as a row-triggered entry (whether or not the polish then
-adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.
 
 ## Diagnostics: the terminal certificate (`TerminalCertificateCounters`)
 
@@ -6526,4 +6423,40 @@ Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | W
 Readings whose EXPORTED point and multipliers fail the certificate's data half
 (non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;
 <= witness_reads - witness_contract_errors.
+
+### `diagnostics.experimental.qp.dead_end_farkas_certificates`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written only when `qp.converged_refinement` is true
+
+walk-degen: add-site dead ends (no admissible member, no verified blocker certificate) at an iterate with a structural row violation that the ROW HALF'S CERTIFICATE (QpEngine::verify_terminal_farkas, the terminal classification's own) proves infeasible: each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible working face is met at the add site, not at the terminal classification. Owned by qp.converged_refinement: written only when it is set.
+
+### `diagnostics.experimental.qp.dead_end_uncertified_violations`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written only when `qp.converged_refinement` is true
+
+walk-degen: such dead ends whose certificate did NOT verify (they end kNumericalError). (The one-step fallback's two counters, `one_step_fallbacks` and `one_step_fallback_verdicts`, were removed with it.) Owned by qp.converged_refinement: written only when it is set.
+
+### `diagnostics.experimental.qp.probe_unverified_restores`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written only when `qp.converged_refinement` is true
+
+walk-degen: THE VERIFIED PROBE (walk_engine.h, section 4b) -- zero-multiplier probe drops whose reduced face read a trusted kWrong but carried no VERIFIED direction of negative curvature (the saddle exit's search found none): restored as a kOk probe is. Owned by qp.converged_refinement: written only when it is set.
+
+### `diagnostics.experimental.qp.ascent_saddle_rides`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written only when `qp.converged_refinement` is true
+
+walk-degen: THE ASCENT SADDLE RIDE (walk_engine.h, section 4c) -- passes whose ordinary step was a verified ascent on a kWrong face the ascent guard's footprint branch declined, where the face's verified negative-curvature direction was ridden instead. Owned by qp.converged_refinement: written only when it is set.
+
+### `diagnostics.experimental.qp.ascent_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written only when `qp.converged_refinement` is true
+
+walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no verified direction to ride: the ascent is not taken and the solve ends kNumericalError. Owned by qp.converged_refinement: written only when it is set.
+
+### `diagnostics.experimental.qp.row_accuracy_polish_opens`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.converged_refinement` | Written only when `qp.converged_refinement` is true
+
+row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal exits at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy_cap and opened the terminal polish as a row-triggered entry (whether or not the polish then adopted). Counted only with a finite cap (QpSolveOverrides::row_accuracy_cap). Owned by qp.converged_refinement: written only when it is set.
 

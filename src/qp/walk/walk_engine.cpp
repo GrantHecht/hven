@@ -142,14 +142,9 @@ std::uint64_t detail::options_fingerprint(const QpOptions &opts, const QpExperim
     }
     // Tag 7 was the stationarity-witness reading's (M8 QPC-S), now the experimental key
     // `qp.stationarity_witness_reading`, folded with every resolved member below; 7 is not reused.
-    // walk-degen: the two experimental switches (default false), folded only when SET (tags 8, 9),
-    // so the default options hash as they did before the fields existed.
-    if (opts.converged_refinement) {
-        fold(8);
-    }
-    if (opts.strict_row_certificate) {
-        fold(9);
-    }
+    // Tags 8 and 9 were walk-degen's two switches, now the experimental keys
+    // `qp.converged_refinement` and `qp.strict_row_certificate`, folded with every resolved member
+    // below; 8 and 9 are not reused.
     // EVERY resolved experimental member, in id order, as (id, type code, value bits): folding
     // the id makes two different members set to the same value hash differently. Unconditional:
     // the fingerprint is compared only between engines of one process, never across versions.
@@ -373,8 +368,9 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // kNumericalError (below) and the caller decides.
     Vec z_cert;
     {
-        const double cap = opts_.converged_refinement ? overrides.row_accuracy_cap
-                                                      : std::numeric_limits<double>::infinity();
+        const double cap = experimental_.converged_refinement
+                               ? overrides.row_accuracy_cap
+                               : std::numeric_limits<double>::infinity();
         out.certificate = detail::terminal_certificate(
             qp, ws, eqp.x, lambda_e, lambda_i, z, eff_opts, cap,
             overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows, true,
@@ -436,7 +432,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
 }
 
 QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
-                                              const QpSolveOverrides &overrides) {
+                                              const QpSolveOverrides &overrides) const {
     if (std::isnan(overrides.trust_region_radius) || overrides.trust_region_radius < 0.0) {
         throw std::invalid_argument(
             fmt::format("QpEngine::solve: SolveOverrides.trust_region_radius must be >= 0, or the "
@@ -490,15 +486,15 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
     }
     // THE ROW-ACCURACY CAP is per-solve DRIVER INPUT too: +inf (no cap) or >= 0, never NaN;
     // its row count -1 (every equality row) or >= 0 (checked against me() in run()). Validated
-    // only where it is read (run(): QpOptions::converged_refinement): inert fields are not refused
+    // only where it is read (run(): qp.converged_refinement): inert fields are not refused
     // with the option off.
-    if (opts.converged_refinement && !(overrides.row_accuracy_cap >= 0.0)) {
+    if (experimental_.converged_refinement && !(overrides.row_accuracy_cap >= 0.0)) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
             "for \"no cap\" (qp_types.h) -- got {}",
             overrides.row_accuracy_cap));
     }
-    if (opts.converged_refinement && overrides.row_accuracy_eq_rows < -1) {
+    if (experimental_.converged_refinement && overrides.row_accuracy_eq_rows < -1) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows must be -1 (every equality row) "
             "or >= 0 (qp_types.h) -- got {}",
@@ -521,10 +517,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                          const std::shared_ptr<const HotState> &hot) const {
     // THE RELEASE RE-ADMISSION's refinement (walk_engine.h, Degeneracy) is per solve: kModel
     // from here, and back to kModel on every way out of this call, a throw included. EXACT FACE
-    // STEPS (QpOptions::converged_refinement; walk_engine.h, Degeneracy) converge it from the
+    // STEPS (qp.converged_refinement; walk_engine.h, Degeneracy) converge it from the
     // first pass instead.
     eqp_refinement_ =
-        opts_.converged_refinement ? EqpRefinement::kConverged : EqpRefinement::kModel;
+        experimental_.converged_refinement ? EqpRefinement::kConverged : EqpRefinement::kModel;
     struct RefinementReset {
         EqpRefinement &mode;
         ~RefinementReset() { mode = EqpRefinement::kModel; }
@@ -632,7 +628,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
-    if (opts_.converged_refinement && overrides.row_accuracy_eq_rows > me) {
+    if (experimental_.converged_refinement && overrides.row_accuracy_eq_rows > me) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
             "rows (qp_types.h: -1 or 0..me)",
@@ -640,7 +636,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     }
     // THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy): armed on the exact-step path only (the
     // option); +inf everywhere else, which no reading exceeds.
-    const double row_accuracy_cap = opts_.converged_refinement
+    const double row_accuracy_cap = experimental_.converged_refinement
                                         ? overrides.row_accuracy_cap
                                         : std::numeric_limits<double>::infinity();
     const Index row_accuracy_eq_rows =
@@ -2221,7 +2217,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     if (!convex_overruled &&
                         probe_zero_multiplier_drops(qp, x, shift, lambda_i, z, ws, kkt, face,
                                                     *border_, counters, probe, last_drop, eff_opts,
-                                                    eff_opts.converged_refinement &&
+                                                    experimental_.converged_refinement &&
                                                             eff_opts.independent_working_set
                                                         ? &probe_verify
                                                         : nullptr)) {
@@ -2343,7 +2339,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             if (std::isfinite(row_accuracy_cap) &&
                                 detail::row_accuracy_reading(qp, ws, x, row_accuracy_eq_rows)
                                     .exceeds(row_accuracy_cap)) {
-                                ++counters.diagnostics.row_accuracy_polish_opens;
+                                ++detail::exp_slot(counters.diagnostics.experimental,
+                                                   detail::kExpSlotQpRowAccuracyPolishOpens);
                                 row_triggered = true;
                                 polish_open = true;
                             }
@@ -2422,7 +2419,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // certificate_row_refusals routes the SQP to elastic mode (a
                             // structural violation), which a gray row is not.
                             const bool strict_gray =
-                                gate.row_gray && eff_opts.strict_row_certificate;
+                                gate.row_gray && experimental_.strict_row_certificate;
                             // M8 QPC-S: the stationarity-witness reading, NON-ENFORCING, at every
                             // kOptimal exit (kind == kNone). Read before the status and before the
                             // testing exit seam can force a refusal, so a forced refusal is still
@@ -2940,7 +2937,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // indefinite face's own ill-conditioning, which no rung removes, and
                             // the ordinary step then cycles (BRITGAS: an exact 7-pass cycle to the
                             // minor cap). None found: the ordinary step stands, as before.
-                            if (eff_opts.converged_refinement) {
+                            if (experimental_.converged_refinement) {
                                 if (!saddle_kkt) {
                                     saddle_kkt = std::make_unique<detail::KktFactor>(threads_,
                                                                                      dense_policy_);
@@ -2955,7 +2952,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                                 probe, seen, step_tol);
                                 }
                                 if (d.size() > 0) {
-                                    ++counters.diagnostics.ascent_saddle_rides;
+                                    ++detail::exp_slot(counters.diagnostics.experimental,
+                                                       detail::kExpSlotQpAscentSaddleRides);
                                     ascent_saddle_dir = std::move(d);
                                     guard = true;
                                 } else {
@@ -3040,7 +3038,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             }
         }
         if (ascent_refused) {
-            ++counters.diagnostics.ascent_refusals;
+            ++detail::exp_slot(counters.diagnostics.experimental, detail::kExpSlotQpAscentRefusals);
             status = QpStatus::kNumericalError;
 #ifdef HVEN_TESTING
             walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
@@ -3620,10 +3618,10 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // dependent -- rather than at the terminal classification of the regularized
             // compromise point. Uncertified, the dead end is counted
             // (dead_end_uncertified_violations) and ends as before. Armed under
-            // QpOptions::converged_refinement only (the exact-step path): off it (the default) the
+            // qp.converged_refinement only (the exact-step path): off it (the default) the
             // add site ends exactly as it did before walk-degen.
             bool dead_end_certified = false;
-            if (eff_opts.converged_refinement &&
+            if (experimental_.converged_refinement &&
                 (add_exit == AddExit::kTerminate || add_exit == AddExit::kRejected ||
                  add_exit == AddExit::kToleranced)) {
                 if (worst_structural_violation(qp, x, Aix, ai_row_norm1, lambda_i, ae_row_norm1,
@@ -3631,7 +3629,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     dead_end_certified = verify_terminal_farkas(
                         qp, ws, x, ai_row_norm1, ae_row_norm1, pass_view, counters, eff_opts);
                     if (!dead_end_certified) {
-                        ++counters.diagnostics.dead_end_uncertified_violations;
+                        ++detail::exp_slot(counters.diagnostics.experimental,
+                                           detail::kExpSlotQpDeadEndUncertifiedViolations);
                     }
                 }
             }
@@ -3652,7 +3651,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     status = QpStatus::kNumericalError;
                 }
                 if (dead_end_certified) {
-                    ++counters.diagnostics.dead_end_farkas_certificates;
+                    ++detail::exp_slot(counters.diagnostics.experimental,
+                                       detail::kExpSlotQpDeadEndFarkasCertificates);
                     status = QpStatus::kInfeasible;
                     farkas = QpFarkasCertificate{}; // blocker-shaped; this one is not (as terminal)
                 }
@@ -4194,6 +4194,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         QpDumpSolve ds;
         ds.qp = &qp_in;
         ds.opts = &opts_;
+        ds.experimental = &experimental_;
         ds.threads = threads_;
         ds.overrides = &overrides;
         ds.warm = warm;
@@ -4407,7 +4408,7 @@ double QpEngine::worst_row_ratio(const QpProblem &qp, const WorkingSet &ws, cons
     // The strict reading's floor: optimality_tol times the KKT-point test's stationarity scale
     // (a multiplier term below it could be zeroed without failing that test). -1: one-sided.
     double priced_floor = -1.0;
-    if (opts.strict_row_certificate && !ws.active_ineq().empty()) {
+    if (experimental_.strict_row_certificate && !ws.active_ineq().empty()) {
         double stat_scale = 1.0;
         (void)detail::free_block_stationarity(qp, x, ws, lambda_e, lambda_i, stat_scale);
         priced_floor = opts.optimality_tol * stat_scale;
@@ -4427,7 +4428,7 @@ double QpEngine::worst_row_ratio(const QpProblem &qp, const WorkingSet &ws, cons
         // it: slack is primal feasible (a zero-multiplier working member sitting well inside its
         // row is no gray-zone row). A NaN stays the worst row.
         const double r = qp.Ai.row(j).dot(x) - qp.bi(j);
-        // THE STRICT ROW CERTIFICATE (QpOptions::strict_row_certificate; walk_engine.h,
+        // THE STRICT ROW CERTIFICATE (qp.strict_row_certificate; walk_engine.h,
         // Degeneracy): a row whose multiplier carries stationarity is read on both sides -- the
         // point must be ON a row it prices (complementarity).
         if (priced_floor >= 0.0 && lambda_i(j) > 0.0) {
@@ -4915,7 +4916,8 @@ bool QpEngine::refine_face_for_verdict(const QpProblem &qp, const WorkingSet &ws
         }
         best = refine_bordered_solve_iterated(border.k0.K, n, sys.border_v, sys.border_d,
                                               *border.schur, sys.rhs, best, opts, nullptr, nullptr,
-                                              nullptr, border.kkt.dense_shifted, eqp_refinement_);
+                                              nullptr, border.kkt.dense_shifted, eqp_refinement_,
+                                              experimental_.converged_refinement);
         best_x = point_of(best);
         best_measure = measure_of(best_x);
         for (Index step = 0; step < detail::kMaxVerdictRefineSteps && best_measure > 1.0; ++step) {
@@ -5058,7 +5060,8 @@ bool QpEngine::refine_eliminated_face_for_verdict(const QpProblem &qp, const Wor
         // the walk itself refused. Its answer is discarded (the replay re-derives
         // the incumbent); its factorization is the one charged above, its retakes
         // the scope's.
-        (void)solve_eqp(qp, ws, x, fresh, opts, nullptr, eqp_refinement_);
+        (void)solve_eqp(qp, ws, x, fresh, opts, nullptr, eqp_refinement_,
+                        experimental_.converged_refinement);
     }
     // NOTHING IS SWALLOWED ON EITHER BRANCH: no backend this engine runs on
     // reports a singular K as a status, so a throw from here is a genuine
@@ -5181,7 +5184,8 @@ EqpResult QpEngine::eliminated_candidate(const QpProblem &qp, const WorkingSet &
                                             counters.diagnostics.dense_platform_retakes);
         const detail::RetakeTallyScope retakes(kkt, counters.diagnostics.sparse_scaled_retakes,
                                                counters.diagnostics.sparse_matched_retakes);
-        return solve_eqp(qp, ws, x_k, kkt, opts, nullptr, eqp_refinement_);
+        return solve_eqp(qp, ws, x_k, kkt, opts, nullptr, eqp_refinement_,
+                         experimental_.converged_refinement);
     }();
     // Armed only now: solve_eqp has returned, so `kkt` really does hold this
     // face's factorization and the verdict site may solve through it.
@@ -5384,9 +5388,10 @@ EqpResult QpEngine::border_solve_or_fall_back(const QpProblem &qp, const Working
         // A K0 holding dense shifted numerics: the answer is gated on its
         // backward error against the unshifted bordered system
         // (solve_bordered_eqp).
-        EqpResult res = solve_bordered_eqp(
-            qp, border.k0, border.k0_rows, *border.schur, border.ledger, ws, x_k, opts,
-            border.kkt.dense_shifted ? &border.kkt.dense_scale : nullptr, eqp_refinement_);
+        EqpResult res =
+            solve_bordered_eqp(qp, border.k0, border.k0_rows, *border.schur, border.ledger, ws, x_k,
+                               opts, border.kkt.dense_shifted ? &border.kkt.dense_scale : nullptr,
+                               eqp_refinement_, experimental_.converged_refinement);
         // TOTAL steps, mandatory first one included (solver_counters.h).
         counters.diagnostics.border_refine_steps += res.refine_steps;
         counters.diagnostics.eqp_refine_iters += res.residual_refine_iters;
@@ -5590,7 +5595,8 @@ bool QpEngine::probe_zero_multiplier_drops(
         if (verdict == detail::InertiaVerdict::kWrong && verify != nullptr &&
             !(*verify)(ws, probed)) {
             unverified = true;
-            ++counters.diagnostics.probe_unverified_restores;
+            ++detail::exp_slot(counters.diagnostics.experimental,
+                               detail::kExpSlotQpProbeUnverifiedRestores);
         }
         if (verdict == detail::InertiaVerdict::kWrong && !unverified) {
 #ifdef HVEN_TESTING

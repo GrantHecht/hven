@@ -4,7 +4,7 @@
 // test_qp_row_accuracy.cpp -- THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy;
 // QpSolveOverrides::row_accuracy_cap; docs/notes/2026-12-row-accuracy.md): the walk's terminal
 // polish opens when the mandatory rows' l1 residual exceeds the caller's cap, under
-// QpOptions::converged_refinement only. The fixture (tests/qp/fixtures/row-accuracy/README.md) is
+// qp.converged_refinement only. The fixture (tests/qp/fixtures/row-accuracy/README.md) is
 // ALLINITC's major-20 QP, where the converged answer certifies a row residual four times the
 // NLP's own infeasibility h_k; the expectation is the oracle's (the exact face point).
 
@@ -19,6 +19,7 @@
 
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/experimental/counters.h>
 
 #include "qp/support/portable_status.h"
 #include "qp/support/qp_dump.h"
@@ -41,16 +42,23 @@ QpDump allinitc() {
                                             "/Td_ALLINITC_m20_main.txt");
 }
 
-QpOptions on_options(const QpDump &d) {
-    QpOptions o = d.opts;
-    o.converged_refinement = true;
-    o.strict_row_certificate = true;
-    return o;
+// One arm: the engine's options and its experimental configuration.
+struct Arm {
+    QpOptions o;
+    hven::detail::QpExperimental x;
+};
+
+// The dump's options with the experimental keys qp.converged_refinement and
+// qp.strict_row_certificate set.
+Arm on_options(const QpDump &d) {
+    Arm a{d.opts, {}};
+    a.x.converged_refinement = true;
+    a.x.strict_row_certificate = true;
+    return a;
 }
 
-QpSolution solve(const QpDump &d, const QpOptions &o, const QpSolveOverrides &ov) {
-    const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever,
-                          hven::detail::QpExperimental{});
+QpSolution solve(const QpDump &d, const Arm &arm, const QpSolveOverrides &ov) {
+    const QpEngine engine(arm.o, d.threads, hven::linear::DensePolicy::kNever, arm.x);
     return d.has_seed ? engine.solve(d.qp, d.seed, ov) : engine.solve(d.qp, ov);
 }
 
@@ -80,7 +88,7 @@ TEST(QpRowAccuracy, TheDefaultOverridesCarryNoCap) {
 
 TEST(QpRowAccuracy, ACapOfNanNegativeOrTooManyRowsIsRefusedAtTheBoundary) {
     const QpDump d = allinitc();
-    const QpOptions o = on_options(d);
+    const Arm o = on_options(d);
     QpSolveOverrides nan_cap = d.overrides;
     nan_cap.row_accuracy_cap = std::numeric_limits<double>::quiet_NaN();
     EXPECT_THROW((void)solve(d, o, nan_cap), std::invalid_argument);
@@ -98,8 +106,7 @@ TEST(QpRowAccuracy, ACapOfNanNegativeOrTooManyRowsIsRefusedAtTheBoundary) {
 // solve never refuses them -- and answers exactly as with the defaults.
 TEST(QpRowAccuracy, TheInertFieldsAreNotValidatedWithTheOptionOff) {
     const QpDump d = allinitc();
-    QpOptions off = d.opts;
-    off.converged_refinement = false;
+    const Arm off{d.opts, {}};
     const QpSolution ref = solve(d, off, d.overrides);
     QpSolveOverrides bad = d.overrides;
     bad.row_accuracy_cap = std::numeric_limits<double>::quiet_NaN();
@@ -125,7 +132,8 @@ TEST(QpRowAccuracy, AllinitcMajor20WithoutTheCapCertifiesARowPastTheNlpsInfeasib
     const QpSolution s = solve(d, on_options(d), d.overrides);
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_EQ(s.counters.diagnostics.row_accuracy_polish_opens, 0);
+    EXPECT_EQ(
+        s.counters.diagnostics.experimental.get<hven::experimental::QpRowAccuracyPolishOpens>(), 0);
     EXPECT_GT(row_residual(d, s), kHk) << "the measured defect: 3.3e-12 against h_k 8.2e-13";
 #else
     // The defect is a round-off-scale reading (3.3e-12 against 8.2e-13, a row whose stiffness is
@@ -133,7 +141,8 @@ TEST(QpRowAccuracy, AllinitcMajor20WithoutTheCapCertifiesARowPastTheNlpsInfeasib
     // lands, is the reference build's route. Portable: certified kOptimal or an honest exit; with
     // no cap the polish never opens.
     hven::test_support::expect_portable_feasible_status(s, "allinitc_m20_uncapped");
-    EXPECT_EQ(s.counters.diagnostics.row_accuracy_polish_opens, 0);
+    EXPECT_EQ(
+        s.counters.diagnostics.experimental.get<hven::experimental::QpRowAccuracyPolishOpens>(), 0);
     hven::test_support::record_off_reference_route(
         "allinitc_m20_uncapped_row", "row_residual=" + std::to_string(row_residual(d, s)));
 #endif
@@ -146,7 +155,8 @@ TEST(QpRowAccuracy, AllinitcMajor20UnderTheCapReturnsTheOraclesExactFacePoint) {
     const QpSolution s = solve(d, on_options(d), capped(d, kKappa * kHk));
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(s.status, QpStatus::kOptimal);
-    EXPECT_GE(s.counters.diagnostics.row_accuracy_polish_opens, 1);
+    EXPECT_GE(
+        s.counters.diagnostics.experimental.get<hven::experimental::QpRowAccuracyPolishOpens>(), 1);
     EXPECT_GE(s.counters.diagnostics.terminal_polish_adopted, 1);
 #else
     // Portable contract of the cap: a kOptimal answer meets it (the whole point of the option);
@@ -168,10 +178,11 @@ TEST(QpRowAccuracy, AllinitcMajor20UnderTheCapReturnsTheOraclesExactFacePoint) {
 // uncapped one (the reading is the only work done).
 TEST(QpRowAccuracy, ACapTheAnswerAlreadyMeetsChangesNothing) {
     const QpDump d = allinitc();
-    const QpOptions o = on_options(d);
+    const Arm o = on_options(d);
     const QpSolution a = solve(d, o, d.overrides);
     const QpSolution b = solve(d, o, capped(d, 1.0));
-    EXPECT_EQ(b.counters.diagnostics.row_accuracy_polish_opens, 0);
+    EXPECT_EQ(
+        b.counters.diagnostics.experimental.get<hven::experimental::QpRowAccuracyPolishOpens>(), 0);
     EXPECT_EQ(a.status, b.status);
     EXPECT_EQ(a.x, b.x);
     EXPECT_EQ(a.lambda_e, b.lambda_e);
@@ -184,13 +195,15 @@ TEST(QpRowAccuracy, ACapTheAnswerAlreadyMeetsChangesNothing) {
 TEST(QpRowAccuracy, TheCapIsInertWithConvergedRefinementOff) {
     const QpDump d = allinitc();
     for (const bool src : {false, true}) {
-        QpOptions o = d.opts;
-        o.converged_refinement = false;
-        o.strict_row_certificate = src;
+        Arm o{d.opts, {}};
+        o.x.strict_row_certificate = src;
         const QpSolution a = solve(d, o, d.overrides);
         for (const double cap : {0.0, kKappa * kHk, 1.0}) {
             const QpSolution b = solve(d, o, capped(d, cap));
-            EXPECT_EQ(b.counters.diagnostics.row_accuracy_polish_opens, 0) << cap;
+            EXPECT_EQ(b.counters.diagnostics.experimental
+                          .get<hven::experimental::QpRowAccuracyPolishOpens>(),
+                      0)
+                << cap;
             EXPECT_EQ(a.status, b.status) << cap;
             EXPECT_EQ(a.x, b.x) << cap;
             EXPECT_EQ(a.lambda_e, b.lambda_e) << cap;

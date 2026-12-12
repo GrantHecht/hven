@@ -1081,7 +1081,7 @@ inline constexpr double kAdaptiveMuMax = 1e-8;
 // the funnel's h-type margin kFunnelBeta leaves an h-type trial (12) acceptable at a small enough
 // radius (h(x + p) <= kappa h_k + O(||p||^2) <= beta tau). The driver hands kappa * h_k to every
 // MAIN-ITERATION walk solve (main, retry ladder, SOC, elastic rungs, the fallback's cold walk) as
-// QpSolveOverrides::row_accuracy_cap, under QpOptions::converged_refinement only, and never inside
+// QpSolveOverrides::row_accuracy_cap, under qp.converged_refinement only, and never inside
 // a restoration sub-solve (whose own h is the wrapper's slack-absorbed rows, not the parent's
 // infeasibility: docs/notes/2026-12-row-accuracy.md). The walk enforces it where it can: past the
 // cap, its unregularized terminal polish opens (walk_engine.h, THE ROW-ACCURACY CAP).
@@ -1890,7 +1890,7 @@ class SqpSolverImpl {
     /// @param use_crash True to seed the first working set from the crash basis.
     // THE ROW-ACCURACY CAP (the note at kRowAccuracyKappa): sets @p o's row-accuracy pair for a
     // main-iteration walk solve at st's iterate -- kappa * h_k over st.qp's equality rows --
-    // under QpOptions::converged_refinement outside restoration; leaves it at "no cap" otherwise.
+    // under qp.converged_refinement outside restoration; leaves it at "no cap" otherwise.
     void set_row_accuracy(const SolveState &st, QpSolveOverrides &o) const;
     void solve_with_walk(SolveState &st, MajorState &mj, const detail::SqpWarmState &warm,
                          const QpSolveOverrides &overrides, bool offer_hot, bool use_crash);

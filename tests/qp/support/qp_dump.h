@@ -337,6 +337,11 @@ inline QpDump parse_qp_dump(std::istream &in, const std::string &origin,
         (void)integer(t[7], origin, i);
     }
     std::vector<std::pair<std::string, std::string>> named;
+    // Version 1's walk-degen switch tokens (absent: false), applied to the experimental
+    // configuration once it is resolved below: `cr=1` is qp.converged_refinement, `src=1`
+    // qp.strict_row_certificate.
+    bool v1_cr = false;
+    bool v1_src = false;
     {
         const auto t = next("result");
         d.result = lines[i - 1];
@@ -367,9 +372,9 @@ inline QpDump parse_qp_dump(std::istream &in, const std::string &origin,
                 } else if (key == "pt") {
                     d.opts.degeneracy_perturbation = true;
                 } else if (key == "cr") { // walk-degen's switches (version 1; absent: false)
-                    d.opts.converged_refinement = true;
+                    v1_cr = true;
                 } else if (key == "src") {
-                    d.opts.strict_row_certificate = true;
+                    v1_src = true;
                 }
             }
         }
@@ -390,6 +395,12 @@ inline QpDump parse_qp_dump(std::istream &in, const std::string &origin,
             }
         }
         d.experimental = qp_dump_detail::effective_experimental(named, keys, d.external, origin, i);
+    }
+    if (v1_cr) {
+        d.experimental.converged_refinement = true;
+    }
+    if (v1_src) {
+        d.experimental.strict_row_certificate = true;
     }
     // The data sections: each "<name> <count>" (vector, integer vector) or "<name> rows cols nnz"
     // (matrix) line is followed by exactly its data lines. Version 1 also carries the e2-d4 scratch
@@ -523,11 +534,18 @@ inline QpDump load_qp_dump(const std::string &path) {
 
 /// Re-solve the dump on a fresh engine, with the dumped options except those the caller changed,
 /// and the dump's experimental configuration (an external dump: the default one).
-inline hven::detail::QpSolution solve_qp_dump(const QpDump &d, const hven::QpOptions &opts) {
+/// Solves the dump under `opts` and the experimental configuration `experimental`.
+inline hven::detail::QpSolution solve_qp_dump(const QpDump &d, const hven::QpOptions &opts,
+                                              const hven::detail::QpExperimental &experimental) {
     const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                        d.external ? hven::detail::QpExperimental{}
-                                                   : d.experimental);
+                                        experimental);
     return d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
+}
+
+/// Solves the dump under `opts` and the dump's own experimental configuration (none for an
+/// external dump).
+inline hven::detail::QpSolution solve_qp_dump(const QpDump &d, const hven::QpOptions &opts) {
+    return solve_qp_dump(d, opts, d.external ? hven::detail::QpExperimental{} : d.experimental);
 }
 
 inline double qp_dump_objective(const QpDump &d, const Vec &x) {

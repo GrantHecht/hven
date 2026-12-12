@@ -55,7 +55,7 @@ struct QpSolveOverrides {
     /// parts -- in the QP's own units. A terminal point past it opens the walk's unregularized
     /// terminal polish. The SQP driver sets it to kappa * h_k on its main-iteration solves (the
     /// inexact-SQP condition ||c + J p||_1 <= kappa ||c||_1). +inf (the default) is no cap; must be
-    /// >= 0 or +inf, never NaN. Read only under QpOptions::converged_refinement; inert otherwise.
+    /// >= 0 or +inf, never NaN. Read only under qp.converged_refinement; inert otherwise.
     double row_accuracy_cap = std::numeric_limits<double>::infinity();
     /// How many LEADING equality rows the row-accuracy cap reads; -1 (the default) reads every
     /// equality row. A caller that appends rows of its own after the model's (the quasi-Newton

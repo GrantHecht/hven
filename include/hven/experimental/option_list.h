@@ -16,5 +16,7 @@
 
 // clang-format off
 #define HVEN_EXPERIMENTAL_OPTION_KEYS(X)                                                           \
-    X(QpStationarityWitnessReading, 1, "qp.stationarity_witness_reading", bool)
+    X(QpStationarityWitnessReading, 1, "qp.stationarity_witness_reading", bool)            \
+    X(QpConvergedRefinement, 2, "qp.converged_refinement", bool)                          \
+    X(QpStrictRowCertificate, 3, "qp.strict_row_certificate", bool)
 // clang-format on

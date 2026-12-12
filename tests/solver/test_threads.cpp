@@ -503,13 +503,14 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // M8 QPD, the nested `hven::test::WitnessView` since M8 QPC-S and the nested
 // `TerminalCertificateCounters` since qp-cert-contract; 156 since qp-cert-contract appended the
 // eleven `qp_inexact_*` after it; 158 since qp-degen D2 appended `hessian_free_kkt_tests` and
-// `hessian_free_certifications`.)
+// `hessian_free_certifications`; 137 diagnostics words since M8 step 9c removed
+// `certificate_gate_refusals`.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     static_assert(sizeof(SqpCounters) == 21 * 8 + sizeof(hven::SqpDiagnosticCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     static_assert(sizeof(hven::SqpDiagnosticCounters) ==
-                      137 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
+                      136 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
                           sizeof(hven::TerminalCertificateCounters) +
                           sizeof(hven::ExperimentalCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
@@ -644,7 +645,6 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, trust_region_floor_exits);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, soc_qp_iteration_limits);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, converged_refinement_arms);
-    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, certificate_gate_refusals);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, restoration_second_order_checks);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, restoration_second_order_passed);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, restoration_second_order_limited);

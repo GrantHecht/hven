@@ -39,7 +39,33 @@
       "point, multipliers and every other counter are unchanged. Off (the default) reads "        \
       "nothing, costs nothing and writes no witness counter. Only the walk reads; the SSN and "   \
       "IPQP tiers take no reading. The reading is detail::stationarity_witness_reading "          \
-      "(detail/qp/walk/stationarity_witness.h).")
+      "(detail/qp/walk/stationarity_witness.h).")                                             \
+    X(2, converged_refinement, false, false, r_any(), "0.2.0",                                    \
+      "Exact face steps (walk-degen): every walk EQP solve converges its mu-free refinement "     \
+      "(the proximal target with dual_regularization backed out, primal_regularization kept, "    \
+      "no extra factorization) instead of taking one step, so the step meets its own working "    \
+      "rows to the refinement floor rather than to dual_regularization * |lambda|. Off (the "     \
+      "default) is the one-step refinement, converged only from a release re-admission on: the "  \
+      "production walk. Inert when dual_regularization is 0. Set, the walk also arms the "        \
+      "dead-end row certificate, the verified probe, the ascent saddle ride / refusal, the rate " \
+      "rule and the row-accuracy cap (walk_engine.h, Degeneracy), and writes the six counters "   \
+      "it owns (qp.dead_end_farkas_certificates, qp.dead_end_uncertified_violations, "            \
+      "qp.probe_unverified_restores, qp.ascent_saddle_rides, qp.ascent_refusals, "                \
+      "qp.row_accuracy_polish_opens). MEASURED (docs/notes/2026-12-walk-degenerate-faces.md): "   \
+      "together with qp.strict_row_certificate, more correct QP optima and fewer false ones "     \
+      "against independent oracles, but three TRAIN NLP cells the default solves are lost and "   \
+      "large QPs cost about 1.5-2x; hence off.")                                                   \
+    X(3, strict_row_certificate, false, false, r_any(), "0.2.0",                                  \
+      "The strict row certificate (walk-degen): kOptimal's row contract reads a working "         \
+      "inequality row on BOTH sides when its multiplier carries stationarity (lambda_j * "        \
+      "max|a_j| above optimality_tol times the stationarity scale, so that zeroing it would "     \
+      "break the KKT-point test), because a priced row the point is not on is a "                 \
+      "complementarity error the one-sided reading cannot see; and a contract still past 1x "     \
+      "once the gray returns are spent is not certified: the terminal certificate is still "      \
+      "read and the answer returns kInexact with reason row_gray, so the caller's acceptance "    \
+      "rule decides. The diagnostics counter optimal_row_gray_exits counts that exit either "     \
+      "way. Off (the default) is the one-sided reading and the gray certificate: the "           \
+      "production walk. Owns no counter.")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X) /* empty at v0.2.0's step 7 */
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */

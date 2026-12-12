@@ -1097,7 +1097,9 @@ TEST(QpRowAccuracyCap, MainSolvesCarryKappaTimesHkUnderTheOptionAndNoCapWithoutI
         SCOPED_TRACE(on);
         TempDir dir(on ? "rac_on" : "rac_off");
         SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
-        o.qp.converged_refinement = on;
+        if (on) {
+            o.experimental.set("qp.converged_refinement", "true");
+        }
         Problem p(std::make_shared<hven_model_tests::Hs071Problem>());
         SqpSolver s(o);
         const SqpResult r = s.solve(p, hven_model_tests::hs071_start());
@@ -1155,7 +1157,7 @@ TEST(QpRowAccuracyCap, RestorationSubSolvesCarryNoCap) {
     };
     TempDir dir("rac_resto");
     SqpOptions o = hs071_dump_options(dir.path, QpDumpPolicy::kAll);
-    o.qp.converged_refinement = true;
+    o.experimental.set("qp.converged_refinement", "true");
     Problem p(std::make_shared<Inf>());
     SqpSolver s(o);
     const SqpResult r = s.solve(p, Vec::Constant(2, 1.0));

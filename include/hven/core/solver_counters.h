@@ -1481,7 +1481,7 @@ struct QpDiagnosticCounters {
     Index dense_solve_residual_refusals = 0;
     /// Would-be kOptimal exits whose worst equality or working row residual is still past 1x of
     /// row_tolerance after the polish and the gray returns (gray-zone exits). Under
-    /// QpOptions::strict_row_certificate (experimental, default off) such an exit is NOT
+    /// qp.strict_row_certificate (experimental, default off) such an exit is NOT
     /// certified: it returns kInexact with the certificate reason row_gray (the reading's own
     /// first reason if it failed on its own), for the caller's acceptance rule; without the
     /// option it is certified kOptimal if the terminal certificate holds. Counted either way.
@@ -1530,19 +1530,7 @@ struct QpDiagnosticCounters {
     /// M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).
     /// `converged_refinement_arms`: walks that re-admitted a released row and from then on
     /// converged every EQP solve's mu-free refinement (0 or 1 per walk).
-    /// `certificate_gate_refusals`: RESERVED. It counted would-be kOptimal exits refused by the
-    /// certificate's data half (each a kNumericalError); that half was reverted (QPC shipped C1
-    /// alone), and no code path writes the field now -- not even the test seam's forced refusal.
-    /// It stays 0; only the SQP driver's folds sum it.
     Index converged_refinement_arms = 0;
-    /// M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).
-    /// `converged_refinement_arms`: walks that re-admitted a released row and from then on
-    /// converged every EQP solve's mu-free refinement (0 or 1 per walk).
-    /// `certificate_gate_refusals`: RESERVED. It counted would-be kOptimal exits refused by the
-    /// certificate's data half (each a kNumericalError); that half was reverted (QPC shipped C1
-    /// alone), and no code path writes the field now -- not even the test seam's forced refusal.
-    /// It stays 0; only the SQP driver's folds sum it.
-    Index certificate_gate_refusals = 0;
 
     /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
     /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
@@ -1648,60 +1636,12 @@ struct QpDiagnosticCounters {
     /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
     /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
     ///
-    /// walk-degen: add-site dead ends (no admissible member, no verified blocker certificate)
-    /// at an iterate with a structural row violation that the ROW HALF'S CERTIFICATE
-    /// (QpEngine::verify_terminal_farkas, the terminal classification's own) proves infeasible:
-    /// each exits kInfeasible instead of kNumericalError. Under exact face steps an infeasible
-    /// working face is met at the add site, not at the terminal classification. Under
-    /// QpOptions::converged_refinement only; 0 with it off.
-    Index dead_end_farkas_certificates = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// walk-degen: such dead ends whose certificate did NOT verify (they end kNumericalError).
-    /// Under QpOptions::converged_refinement only; 0 with it off. (The one-step fallback's two
-    /// counters, `one_step_fallbacks` and `one_step_fallback_verdicts`, were removed with it.)
-    Index dead_end_uncertified_violations = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// walk-degen: THE VERIFIED PROBE (walk_engine.h, section 4b) -- zero-multiplier probe
-    /// drops whose reduced face read a trusted kWrong but carried no VERIFIED direction of
-    /// negative curvature (the saddle exit's search found none): restored as a kOk probe is.
-    /// Under QpOptions::converged_refinement only.
-    Index probe_unverified_restores = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// walk-degen: THE ASCENT SADDLE RIDE (walk_engine.h, section 4c) -- passes whose ordinary
-    /// step was a verified ascent on a kWrong face the ascent guard's footprint branch declined,
-    /// where the face's verified negative-curvature direction was ridden instead. Under
-    /// QpOptions::converged_refinement only.
-    Index ascent_saddle_rides = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no
-    /// verified direction to ride: the ascent is not taken and the solve ends kNumericalError
-    /// Under QpOptions::converged_refinement only.
-    Index ascent_refusals = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
     /// walk-degen: THE ROUNDING CHECK (walk_engine.cpp, the add site) -- add-site Farkas
     /// certificates verify_farkas accepted as exact whose second reading as a row-half
     /// certificate (with its rounding floor) failed: ended kNumericalError (toleranced), never
     /// kInfeasible. NOT option-gated: it closes a false kInfeasible the walk could return
     /// before walk-degen (docs/notes/2026-12-walk-degenerate-faces.md, section 17).
     Index farkas_rounding_refusals = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal exits
-    /// at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy_cap and
-    /// opened the terminal polish as a row-triggered entry (whether or not the polish then
-    /// adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.
-    Index row_accuracy_polish_opens = 0;
     /// qp-terminal-cert / qp-cert-contract: THE TERMINAL CERTIFICATE READINGS of this solve
     /// (TerminalCertificateCounters, each field documented there). Folded into
     /// SqpCounters::diagnostics.terminal_certificate (every walk and refine_on_face of the solve,
@@ -4686,7 +4626,7 @@ struct SqpDiagnosticCounters {
     Index dense_shifted_terminations = 0;
     /// @brief QpCounters' field summed the same way: walk gray-zone exits (worst equality or
     ///        working row residual past 1x of row_tolerance), returned kInexact (reason
-    ///        row_gray) under QpOptions::strict_row_certificate, certified kOptimal without it
+    ///        row_gray) under qp.strict_row_certificate, certified kOptimal without it
     ///        when the terminal certificate holds. Appended last.
     Index optimal_row_gray_exits = 0;
 
@@ -4938,9 +4878,6 @@ struct SqpDiagnosticCounters {
     /// (main, SOC, elastic rungs, retries, restoration sub-solves): walks that re-admitted a
     /// released row and converged their mu-free refinement from then on.
     Index converged_refinement_arms = 0;
-    /// certificate_gate_refusals: RESERVED -- QpCounters' field summed the same way. Nothing
-    /// writes it since the data half was reverted, so it stays 0.
-    Index certificate_gate_refusals = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
     ///        certification event only -- a kOptimal restoration sub-solve at a point whose
@@ -5401,7 +5338,7 @@ struct SqpDiagnosticCounters {
 
     /// qp-cert-contract: THE TERMINAL CERTIFICATE COUNTERS (TerminalCertificateCounters),
     /// QpCounters:: terminal_certificate summed over every reading of this solve's subproblems --
-    /// the walk's at the five sites that fold `certificate_gate_refusals`, and refine_on_face's at
+    /// the walk's at the five QP-to-SQP fold sites, and refine_on_face's at
     /// its four SQP call sites, whose readings no other counter carried. A nested aggregate
     /// serialized through its own table (HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS).
     ///
@@ -6738,7 +6675,7 @@ struct SqpDiagnosticCounters {
       "Would-be kOptimal exits whose worst equality or working row residual is still past 1x "     \
       "of\n"                                                                                       \
       "row_tolerance after the polish and the gray returns (gray-zone exits). Under\n"             \
-      "QpOptions::strict_row_certificate (experimental, default off) such an exit is NOT\n"        \
+      "qp.strict_row_certificate (experimental, default off) such an exit is NOT\n"                \
       "certified: it returns kInexact with the certificate reason row_gray (the reading's own\n"   \
       "first reason if it failed on its own), for the caller's acceptance rule; without the\n"     \
       "option it is certified kOptimal if the terminal certificate holds. Counted either way.")    \
@@ -6786,25 +6723,7 @@ struct SqpDiagnosticCounters {
     X(converged_refinement_arms, counter_never_absent,                                             \
       "M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).\n"                          \
       "`converged_refinement_arms`: walks that re-admitted a released row and from then on\n"      \
-      "converged every EQP solve's mu-free refinement (0 or 1 per walk).\n"                        \
-      "`certificate_gate_refusals`: RESERVED. It counted would-be kOptimal exits refused by "      \
-      "the\n"                                                                                      \
-      "certificate's data half (each a kNumericalError); that half was reverted (QPC shipped "     \
-      "C1\n"                                                                                       \
-      "alone), and no code path writes the field now -- not even the test seam's forced "          \
-      "refusal.\n"                                                                                 \
-      "It stays 0; only the SQP driver's folds sum it.")                                           \
-    X(certificate_gate_refusals, counter_never_absent,                                             \
-      "M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).\n"                          \
-      "`converged_refinement_arms`: walks that re-admitted a released row and from then on\n"      \
-      "converged every EQP solve's mu-free refinement (0 or 1 per walk).\n"                        \
-      "`certificate_gate_refusals`: RESERVED. It counted would-be kOptimal exits refused by "      \
-      "the\n"                                                                                      \
-      "certificate's data half (each a kNumericalError); that half was reverted (QPC shipped "     \
-      "C1\n"                                                                                       \
-      "alone), and no code path writes the field now -- not even the test seam's forced "          \
-      "refusal.\n"                                                                                 \
-      "It stays 0; only the SQP driver's folds sum it.")                                           \
+      "converged every EQP solve's mu-free refinement (0 or 1 per walk).")                         \
     X(repair_order_snaps, counter_never_absent,                                                    \
       "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
       "mechanism and\n"                                                                            \
@@ -6948,57 +6867,6 @@ struct SqpDiagnosticCounters {
       "exit\n"                                                                                     \
       "with shifts left), and the restorations the walk resumed after (activation off for the\n"   \
       "rest).")                                                                                    \
-    X(dead_end_farkas_certificates, counter_never_absent,                                          \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "walk-degen: add-site dead ends (no admissible member, no verified blocker certificate)\n"   \
-      "at an iterate with a structural row violation that the ROW HALF'S CERTIFICATE\n"            \
-      "(QpEngine::verify_terminal_farkas, the terminal classification's own) proves "              \
-      "infeasible:\n"                                                                              \
-      "each exits kInfeasible instead of kNumericalError. Under exact face steps an "              \
-      "infeasible\n"                                                                               \
-      "working face is met at the add site, not at the terminal classification. Under\n"           \
-      "QpOptions::converged_refinement only; 0 with it off.")                                      \
-    X(dead_end_uncertified_violations, counter_never_absent,                                       \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "walk-degen: such dead ends whose certificate did NOT verify (they end "                     \
-      "kNumericalError).\n"                                                                        \
-      "Under QpOptions::converged_refinement only; 0 with it off. (The one-step fallback's "       \
-      "two\n"                                                                                      \
-      "counters, `one_step_fallbacks` and `one_step_fallback_verdicts`, were removed with it.)")   \
-    X(probe_unverified_restores, counter_never_absent,                                             \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "walk-degen: THE VERIFIED PROBE (walk_engine.h, section 4b) -- zero-multiplier probe\n"      \
-      "drops whose reduced face read a trusted kWrong but carried no VERIFIED direction of\n"      \
-      "negative curvature (the saddle exit's search found none): restored as a kOk probe is.\n"    \
-      "Under QpOptions::converged_refinement only.")                                               \
-    X(ascent_saddle_rides, counter_never_absent,                                                   \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "walk-degen: THE ASCENT SADDLE RIDE (walk_engine.h, section 4c) -- passes whose "            \
-      "ordinary\n"                                                                                 \
-      "step was a verified ascent on a kWrong face the ascent guard's footprint branch "           \
-      "declined,\n"                                                                                \
-      "where the face's verified negative-curvature direction was ridden instead. Under\n"         \
-      "QpOptions::converged_refinement only.")                                                     \
-    X(ascent_refusals, counter_never_absent,                                                       \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "walk-degen: THE ASCENT REFUSAL (walk_engine.h, section 4c) -- the same pass with no\n"      \
-      "verified direction to ride: the ascent is not taken and the solve ends kNumericalError\n"   \
-      "Under QpOptions::converged_refinement only.")                                               \
     X(farkas_rounding_refusals, counter_never_absent,                                              \
       "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
       "mechanism and\n"                                                                            \
@@ -7009,18 +6877,7 @@ struct SqpDiagnosticCounters {
       "certificate (with its rounding floor) failed: ended kNumericalError (toleranced), "         \
       "never\n"                                                                                    \
       "kInfeasible. NOT option-gated: it closes a false kInfeasible the walk could return\n"       \
-      "before walk-degen (docs/notes/2026-12-walk-degenerate-faces.md, section 17).")              \
-    X(row_accuracy_polish_opens, counter_never_absent,                                             \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "row-accuracy: THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy) -- would-be kOptimal "       \
-      "exits\n"                                                                                    \
-      "at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy_cap "      \
-      "and\n"                                                                                      \
-      "opened the terminal polish as a row-triggered entry (whether or not the polish then\n"      \
-      "adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.")
+      "before walk-degen (docs/notes/2026-12-walk-degenerate-faces.md, section 17).")
 
 /// @brief `HVEN_QP_COUNTERS_FIELDS`' entry count: the stable core.
 inline constexpr std::size_t kQpCountersFieldCount =
@@ -8498,7 +8355,7 @@ struct SqpCounters {
     X(optimal_row_gray_exits, counter_never_absent,                                                \
       "@brief QpCounters' field summed the same way: walk gray-zone exits (worst equality or\n"    \
       "       working row residual past 1x of row_tolerance), returned kInexact (reason\n"         \
-      "       row_gray) under QpOptions::strict_row_certificate, certified kOptimal without "      \
+      "       row_gray) under qp.strict_row_certificate, certified kOptimal without "              \
       "it\n"                                                                                       \
       "       when the terminal certificate holds. Appended last.")                                \
     X(reject_funnel_ceiling, counter_never_absent,                                                 \
@@ -8783,9 +8640,6 @@ struct SqpCounters {
       "subproblem\n"                                                                               \
       "(main, SOC, elastic rungs, retries, restoration sub-solves): walks that re-admitted a\n"    \
       "released row and converged their mu-free refinement from then on.")                         \
-    X(certificate_gate_refusals, counter_never_absent,                                             \
-      "certificate_gate_refusals: RESERVED -- QpCounters' field summed the same way. Nothing\n"    \
-      "writes it since the data half was reverted, so it stays 0.")                                \
     X(restoration_second_order_checks, counter_never_absent,                                       \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \

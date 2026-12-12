@@ -1237,7 +1237,7 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
   every verdict on the thread (`gate_reads`) and, armed, forces the refusal of the reads whose ordinal is in
   `[refuse_from, refuse_to)` by setting `status = QpStatus::kNumericalError` (the status the bound and sign refusals
   set; every statement after the status is production's). A forced refusal writes NO counter, so `gate_refusals`
-  counts forced refusals only and `certificate_gate_refusals` stays 0. The block is hven's own Apache-2.0 code, not
+  counts forced refusals only (the former `certificate_gate_refusals`, never written, was removed in 0.2.0). The block is hven's own Apache-2.0 code, not
   a session file: no deviation, no `notices/` entry. Its purpose is the SQP fold fixtures (`hven_sqp_seam_tests`,
   `tests/sqp/seam/test_sqp_witness_fold_seams.cpp`, `SqpWitnessFold.*`): a driver folds its walk solves' counters at
   five sites, and the only observation that sees every walk solve whatever site ran it is the walk's own exit, so

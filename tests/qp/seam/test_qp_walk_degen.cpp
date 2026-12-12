@@ -2,7 +2,7 @@
 // (see LICENSE).
 
 // test_qp_walk_degen.cpp -- walk-degen (docs/notes/2026-12-walk-degenerate-faces.md): the two
-// EXPERIMENTAL QpOptions, `converged_refinement` (exact face steps) and `strict_row_certificate`,
+// experimental keys, `qp.converged_refinement` (exact face steps) and `qp.strict_row_certificate`,
 // both default OFF, and the mechanisms that serve the exact-step path. Each mechanism has one
 // fixture taken from the QP oracle harness's corpora (tests/qp/oracle_harness/README.md), and
 // the expectation is the ORACLE's verdict on that QP (IPOPT / Clarabel / HiGHS, or the harness's
@@ -37,6 +37,7 @@
 #include <hven/core/ledger.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/walk/walk_engine.h>
+#include <hven/experimental/counters.h>
 
 #include "qp/support/qp_dump.h"
 #include "qp/support/qp_engine_test_access.h"
@@ -55,22 +56,36 @@ QpDump fixture(const char *name) {
 }
 
 // The dump's options (an external Maros-Meszaros dump carries none: default-constructed, as the
-// harness replay runs it), with walk-degen's two switches set as asked.
-QpOptions options_of(const QpDump &d, bool cr, bool src) {
-    QpOptions o = d.result.find("src=external") != std::string::npos ? QpOptions{} : d.opts;
-    o.converged_refinement = cr;
-    o.strict_row_certificate = src;
-    return o;
+// harness replay runs it).
+QpOptions options_of(const QpDump &d) {
+    return d.result.find("src=external") != std::string::npos ? QpOptions{} : d.opts;
+}
+
+// The dump's experimental configuration (none for an external dump) with walk-degen's two keys,
+// qp.converged_refinement and qp.strict_row_certificate, set as asked.
+hven::detail::QpExperimental experimental_of(const QpDump &d, bool cr, bool src) {
+    hven::detail::QpExperimental x = d.result.find("src=external") != std::string::npos
+                                         ? hven::detail::QpExperimental{}
+                                         : d.experimental;
+    x.converged_refinement = cr;
+    x.strict_row_certificate = src;
+    return x;
 }
 
 std::string route(const QpSolution &s) {
     const QpCounters &c = s.counters;
     return "status=" + std::to_string(static_cast<int>(s.status)) +
-           " minors=" + std::to_string(c.minor_iters) +
-           " dead_end_cert=" + std::to_string(c.diagnostics.dead_end_farkas_certificates) +
-           " probe_restores=" + std::to_string(c.diagnostics.probe_unverified_restores) +
-           " ascent_rides=" + std::to_string(c.diagnostics.ascent_saddle_rides) +
-           " ascent_refusals=" + std::to_string(c.diagnostics.ascent_refusals) +
+           " minors=" + std::to_string(c.minor_iters) + " dead_end_cert=" +
+           std::to_string(
+               c.diagnostics.experimental.get<hven::experimental::QpDeadEndFarkasCertificates>()) +
+           " probe_restores=" +
+           std::to_string(
+               c.diagnostics.experimental.get<hven::experimental::QpProbeUnverifiedRestores>()) +
+           " ascent_rides=" +
+           std::to_string(
+               c.diagnostics.experimental.get<hven::experimental::QpAscentSaddleRides>()) +
+           " ascent_refusals=" +
+           std::to_string(c.diagnostics.experimental.get<hven::experimental::QpAscentRefusals>()) +
            " rounding_refusals=" + std::to_string(c.diagnostics.farkas_rounding_refusals);
 }
 
@@ -92,23 +107,21 @@ void expect_kkt_point(const QpDump &d, const QpSolution &s) {
 
 TEST(QpWalkDegen, BothSwitchesAreOffByDefaultAndMoveTheFingerprintOnlyWhenSet) {
     const QpOptions base;
-    EXPECT_FALSE(base.converged_refinement);
-    EXPECT_FALSE(base.strict_row_certificate);
-    const std::uint64_t h0 = options_fingerprint(base, hven::detail::QpExperimental{}, 0);
-    QpOptions cr = base;
+    const hven::detail::QpExperimental none;
+    EXPECT_FALSE(none.converged_refinement);
+    EXPECT_FALSE(none.strict_row_certificate);
+    const std::uint64_t h0 = options_fingerprint(base, none, 0);
+    hven::detail::QpExperimental cr = none;
     cr.converged_refinement = true;
-    QpOptions src = base;
+    hven::detail::QpExperimental src = none;
     src.strict_row_certificate = true;
-    QpOptions both = cr;
+    hven::detail::QpExperimental both = cr;
     both.strict_row_certificate = true;
-    EXPECT_NE(options_fingerprint(cr, hven::detail::QpExperimental{}, 0), h0);
-    EXPECT_NE(options_fingerprint(src, hven::detail::QpExperimental{}, 0), h0);
-    EXPECT_NE(options_fingerprint(cr, hven::detail::QpExperimental{}, 0),
-              options_fingerprint(src, hven::detail::QpExperimental{}, 0));
-    EXPECT_NE(options_fingerprint(both, hven::detail::QpExperimental{}, 0),
-              options_fingerprint(cr, hven::detail::QpExperimental{}, 0));
-    EXPECT_NE(options_fingerprint(both, hven::detail::QpExperimental{}, 0),
-              options_fingerprint(src, hven::detail::QpExperimental{}, 0));
+    EXPECT_NE(options_fingerprint(base, cr, 0), h0);
+    EXPECT_NE(options_fingerprint(base, src, 0), h0);
+    EXPECT_NE(options_fingerprint(base, cr, 0), options_fingerprint(base, src, 0));
+    EXPECT_NE(options_fingerprint(base, both, 0), options_fingerprint(base, cr, 0));
+    EXPECT_NE(options_fingerprint(base, both, 0), options_fingerprint(base, src, 0));
 }
 
 TEST(QpWalkDegen, TheTwoSwitchesRoundTripThroughTheQpDumpAndAreAbsentWhenOff) {
@@ -125,21 +138,24 @@ TEST(QpWalkDegen, TheTwoSwitchesRoundTripThroughTheQpDumpAndAreAbsentWhenOff) {
     cfg.solver_id = 4343;
     const detail::QpDumpTag tag;
     for (int mask = 0; mask < 4; ++mask) {
-        QpOptions o;
-        o.converged_refinement = (mask & 1) != 0;
-        o.strict_row_certificate = (mask & 2) != 0;
+        const QpOptions o;
+        hven::detail::QpExperimental xo;
+        xo.converged_refinement = (mask & 1) != 0;
+        xo.strict_row_certificate = (mask & 2) != 0;
         detail::QpDumpSolve ds;
         ds.qp = &qp;
         ds.opts = &o;
+        ds.experimental = &xo;
         ds.overrides = &ov;
         ds.counters = &counters;
         ds.x_final = &x;
         const std::string path = detail::write_qp_dump(cfg, tag, ds);
         const QpDump d = hven::test_support::load_qp_dump(path);
-        EXPECT_EQ(d.opts.converged_refinement, o.converged_refinement) << mask;
-        EXPECT_EQ(d.opts.strict_row_certificate, o.strict_row_certificate) << mask;
-        EXPECT_EQ(d.result.find("cr=") != std::string::npos, o.converged_refinement) << d.result;
-        EXPECT_EQ(d.result.find("src=") != std::string::npos, o.strict_row_certificate) << d.result;
+        EXPECT_EQ(d.experimental.converged_refinement, xo.converged_refinement) << mask;
+        EXPECT_EQ(d.experimental.strict_row_certificate, xo.strict_row_certificate) << mask;
+        EXPECT_EQ(d.result.find("cr=") != std::string::npos, xo.converged_refinement) << d.result;
+        EXPECT_EQ(d.result.find("src=") != std::string::npos, xo.strict_row_certificate)
+            << d.result;
     }
     fs::remove_all(dir);
 }
@@ -154,8 +170,10 @@ TEST(QpWalkDegen, TheTwoSwitchesRoundTripThroughTheQpDumpAndAreAbsentWhenOff) {
 // dependent; the note, section 10). Both the landed option-on walk and the default walk keep it.
 TEST(QpWalkDegen, Hs91sInfeasibilityVerdictIsKeptWithTheOptionsOnAndOff) {
     const QpDump d = fixture("Aq_HS91_m11_main.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
-    const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
+    const QpSolution off =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, false, false));
     EXPECT_NE(on.status, QpStatus::kOptimal) << "the oracle: no feasible point";
     EXPECT_NE(off.status, QpStatus::kOptimal) << "the oracle: no feasible point";
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -173,17 +191,26 @@ TEST(QpWalkDegen, Hs91sInfeasibilityVerdictIsKeptWithTheOptionsOnAndOff) {
 // (kNumericalError): the certificate is not armed on the default path.
 TEST(QpWalkDegen, TheDeadEndRowCertificateProvesFletchersInfeasibility) {
     const QpDump d = fixture("Ad_FLETCHER_m1_main.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
-    const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
+    const QpSolution off =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, false, false));
     EXPECT_NE(on.status, QpStatus::kOptimal) << "the oracle: no feasible point";
     EXPECT_NE(off.status, QpStatus::kOptimal) << "the oracle: no feasible point";
-    EXPECT_EQ(off.counters.diagnostics.dead_end_farkas_certificates, 0)
+    EXPECT_EQ(off.counters.diagnostics.experimental
+                  .get<hven::experimental::QpDeadEndFarkasCertificates>(),
+              0)
         << "inert off the exact-step path";
-    EXPECT_EQ(off.counters.diagnostics.dead_end_uncertified_violations, 0)
+    EXPECT_EQ(off.counters.diagnostics.experimental
+                  .get<hven::experimental::QpDeadEndUncertifiedViolations>(),
+              0)
         << "inert off the exact-step path";
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(on.status, QpStatus::kInfeasible) << route(on);
-    EXPECT_GE(on.counters.diagnostics.dead_end_farkas_certificates, 1) << route(on);
+    EXPECT_GE(
+        on.counters.diagnostics.experimental.get<hven::experimental::QpDeadEndFarkasCertificates>(),
+        1)
+        << route(on);
     EXPECT_EQ(off.status, QpStatus::kNumericalError) << route(off);
 #else
     test_support::record_off_reference_route("QpWalkDegen.FLETCHER", route(on));
@@ -197,7 +224,8 @@ TEST(QpWalkDegen, TheDeadEndRowCertificateProvesFletchersInfeasibility) {
 // failure, never a false optimum.
 TEST(QpWalkDegen, Cresc100sExactWalkEndsHonestWithoutAFallback) {
     const QpDump d = fixture("Aq_CRESC100_m12_soc.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
     EXPECT_NE(on.status, QpStatus::kOptimal) << "the oracle: no feasible point";
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(on.status, QpStatus::kNumericalError) << route(on);
@@ -212,9 +240,13 @@ TEST(QpWalkDegen, Cresc100sExactWalkEndsHonestWithoutAFallback) {
 // at the saddle exit, the note, section 11).
 TEST(QpWalkDegen, TheVerifiedProbeReachesMeshsLocalOptimum) {
     const QpDump d = fixture("Ad_MESH_m10_main.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
-    const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
-    EXPECT_EQ(off.counters.diagnostics.probe_unverified_restores, 0)
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
+    const QpSolution off =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, false, false));
+    EXPECT_EQ(
+        off.counters.diagnostics.experimental.get<hven::experimental::QpProbeUnverifiedRestores>(),
+        0)
         << "inert off the exact-step path";
     if (on.status == QpStatus::kOptimal) {
         expect_kkt_point(d, on);
@@ -225,7 +257,10 @@ TEST(QpWalkDegen, TheVerifiedProbeReachesMeshsLocalOptimum) {
 #if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
     ASSERT_EQ(on.status, QpStatus::kOptimal) << route(on);
     EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), -0.012799999981061145, 1e-6 * 0.0128);
-    EXPECT_GE(on.counters.diagnostics.probe_unverified_restores, 1) << route(on);
+    EXPECT_GE(
+        on.counters.diagnostics.experimental.get<hven::experimental::QpProbeUnverifiedRestores>(),
+        1)
+        << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.MESH", route(on));
 #endif
@@ -238,17 +273,24 @@ TEST(QpWalkDegen, TheVerifiedProbeReachesMeshsLocalOptimum) {
 // point no worse than m8's.
 TEST(QpWalkDegen, TheAscentSaddleRideBreaksBritgassAscentCycle) {
     const QpDump d = fixture("Ad_BRITGAS_d1_m7_main.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
-    const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
-    EXPECT_EQ(off.counters.diagnostics.ascent_saddle_rides, 0) << "inert off the exact-step path";
-    EXPECT_EQ(off.counters.diagnostics.ascent_refusals, 0) << "inert off the exact-step path";
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
+    const QpSolution off =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, false, false));
+    EXPECT_EQ(off.counters.diagnostics.experimental.get<hven::experimental::QpAscentSaddleRides>(),
+              0)
+        << "inert off the exact-step path";
+    EXPECT_EQ(off.counters.diagnostics.experimental.get<hven::experimental::QpAscentRefusals>(), 0)
+        << "inert off the exact-step path";
     if (on.status == QpStatus::kOptimal) {
         expect_kkt_point(d, on);
     }
 #if HVEN_TEST_ROUTE_REFERENCE
     ASSERT_EQ(on.status, QpStatus::kOptimal) << route(on);
     EXPECT_LE(test_support::qp_dump_objective(d, on.x), -16.334712674496927 + 1e-6 * 16.33);
-    EXPECT_GE(on.counters.diagnostics.ascent_saddle_rides, 1) << route(on);
+    EXPECT_GE(on.counters.diagnostics.experimental.get<hven::experimental::QpAscentSaddleRides>(),
+              1)
+        << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.BRITGAS_m7", route(on));
 #endif
@@ -261,13 +303,15 @@ TEST(QpWalkDegen, TheAscentSaddleRideBreaksBritgassAscentCycle) {
 // default walk's answer here; docs/notes/2026-12-qp-fallback-removal.md).
 TEST(QpWalkDegen, TheAscentRefusalEndsBritgasHonestly) {
     const QpDump d = fixture("Ad_BRITGAS_m4_main.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
     if (on.status == QpStatus::kOptimal) {
         expect_kkt_point(d, on);
     }
 #if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(on.status, QpStatus::kNumericalError) << route(on);
-    EXPECT_GE(on.counters.diagnostics.ascent_refusals, 1) << route(on);
+    EXPECT_GE(on.counters.diagnostics.experimental.get<hven::experimental::QpAscentRefusals>(), 1)
+        << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.BRITGAS_m4", route(on));
 #endif
@@ -282,8 +326,10 @@ TEST(QpWalkDegen, TheAscentRefusalEndsBritgasHonestly) {
 TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
     const QpDump d = fixture("Ad_LEWISPOL_m0_rung3.txt");
     constexpr double kOracle = 7.618682952675449;
-    const QpSolution src = test_support::solve_qp_dump(d, options_of(d, false, true));
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
+    const QpSolution src =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, false, true));
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
     for (const QpSolution *s : {&src, &on}) {
         if (s->status == QpStatus::kOptimal) {
             expect_kkt_point(d, *s);
@@ -312,7 +358,8 @@ TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
 // kInfeasible from an add-site certificate whose implied bound sat inside its own rounding.
 TEST(QpWalkDegen, TheRoundingCheckRefusesQfffff80sUnsoundCertificate) {
     const QpDump d = fixture("MM_QFFFFF80.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
     EXPECT_NE(on.status, QpStatus::kInfeasible) << "the oracle: optimal " << route(on);
     if (on.status == QpStatus::kOptimal) {
         EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), 873147.4605185632, 1e-6 * 873147.46);
@@ -332,7 +379,8 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesQscfxm2sUnsoundCertificate) {
     GTEST_SKIP() << "~140 s in Release; a Debug build would spend tens of minutes";
 #else
     const QpDump d = fixture("MM_QSCFXM2.txt");
-    const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
+    const QpSolution on =
+        test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
     EXPECT_NE(on.status, QpStatus::kInfeasible) << "the oracle: optimal " << route(on);
     if (on.status == QpStatus::kOptimal) {
         EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), 27776161.578610715,
@@ -355,7 +403,8 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesBritgasM47sUnsoundCertificateOnTheDefau
     for (const char *name : {"Tj_BRITGAS_m47_main.txt", "Tj_BRITGAS_m47_rung0.txt"}) {
         SCOPED_TRACE(name);
         const QpDump d = fixture(name);
-        const QpSolution s = test_support::solve_qp_dump(d, options_of(d, false, false));
+        const QpSolution s =
+            test_support::solve_qp_dump(d, options_of(d), experimental_of(d, false, false));
         EXPECT_NE(s.status, QpStatus::kInfeasible) << "the oracle: feasible " << route(s);
 #if HVEN_TEST_ROUTE_REFERENCE
 #if HVEN_TEST_RELEASE_BUILD
@@ -405,12 +454,13 @@ QpSolution solve_with(const QpEngine &engine, const QpDump &d) {
 
 TEST(QpWalkDegen, ACappedSolveWithTheOptionsOnHonoursMaxIterations) {
     for (const QpDump &d : one_walk_fixtures()) {
-        const QpSolution free_run = test_support::solve_qp_dump(d, options_of(d, true, true));
+        const QpSolution free_run =
+            test_support::solve_qp_dump(d, options_of(d), experimental_of(d, true, true));
         for (const Index cap : {Index{5}, std::max<Index>(1, free_run.counters.minor_iters - 1)}) {
-            QpOptions o = options_of(d, true, true);
+            QpOptions o = options_of(d);
             o.max_iterations = cap;
             const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever,
-                                  hven::detail::QpExperimental{});
+                                  experimental_of(d, true, true));
             const QpSolution s = solve_with(engine, d);
             EXPECT_LE(s.counters.minor_iters, cap) << "cap " << cap << " " << route(s);
         }
@@ -423,8 +473,8 @@ TEST(QpWalkDegen, TheLedgerRecordAndTheQpDumpAreThePublicAnswer) {
     fs::remove_all(root);
     Index k = 0;
     for (const QpDump &d : one_walk_fixtures()) {
-        QpEngine engine(options_of(d, true, true), d.threads, hven::linear::DensePolicy::kNever,
-                        hven::detail::QpExperimental{});
+        QpEngine engine(options_of(d), d.threads, hven::linear::DensePolicy::kNever,
+                        experimental_of(d, true, true));
         Ledger ledger;
         engine.attach_ledger(&ledger, "one_record");
         const fs::path dir = root / std::to_string(k++);

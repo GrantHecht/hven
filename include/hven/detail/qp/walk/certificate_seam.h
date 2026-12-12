@@ -123,7 +123,7 @@ inline void qp_certificate_present(Vec &x, Vec &z, Vec &lambda_e, Vec &lambda_i,
 /// production refuses at this point any more, so `gate_refusals` counts FORCED refusals only:
 /// armed, a read whose ordinal lies in [refuse_from, refuse_to) is refused, and the walk sets
 /// kNumericalError (the status the bound and sign refusals set). A forced refusal writes NO
-/// counter -- in particular not certificate_gate_refusals.
+/// counter.
 struct QpCertificateGateSeam {
     static inline thread_local bool armed = false;
     static inline thread_local Index refuse_from = 0;

@@ -487,7 +487,7 @@
 //    kOptimal only if both hold there, else kNumericalError.
 //
 //    THE CERTIFICATE'S DATA HALF (M8 QPC): READING FUNCTIONS ONLY; NOT ENFORCED since
-//    191b6d310 (QPC shipped C1 alone), so certificate_gate_refusals reads 0 and the
+//    191b6d310 (QPC shipped C1 alone; its counter was removed in 0.2.0), and the
 //    certified exit ends after the row contract (QpEngine::terminal_certificate_gate).
 //    It is read, non-enforcing, by the stationarity-witness reading
 //    (detail/qp/walk/stationarity_witness.h). As designed (and as the reading reads it):
@@ -897,7 +897,7 @@
 // certified; a walk that never re-admits a released row is untouched, bit for bit. Under
 // EXACT FACE STEPS (below, experimental) every solve already converges, so this arming is inert.
 //
-// EXACT FACE STEPS (QpOptions::converged_refinement, EXPERIMENTAL, default off; walk-degen,
+// EXACT FACE STEPS (qp.converged_refinement, EXPERIMENTAL, default off; walk-degen,
 // docs/notes/2026-12-walk-degenerate-faces.md). Every EQP solve takes THE CONVERGED REFINEMENT
 // (eqp_solve.h) from the first pass: the step meets its own working rows to the refinement
 // floor, not to the dual_mu footprint dual_mu * |lambda|. WHY: a constraint IMPLIED by the
@@ -910,7 +910,7 @@
 // off rows already met (walk-rows root cause 1). MEASURED (the QP oracle harness, walk-degen
 // note): it is the largest single lever on honest failures of solvable QPs. No factorization is
 // added; nothing is certified by it; the walk's decisions are unchanged in kind.
-// THE STRICT ROW CERTIFICATE (QpOptions::strict_row_certificate, EXPERIMENTAL, default off;
+// THE STRICT ROW CERTIFICATE (qp.strict_row_certificate, EXPERIMENTAL, default off;
 // walk-degen). The row contract (worst_row_ratio) reads a working inequality row on BOTH sides when
 // its multiplier carries stationarity (lambda_j max|a_j| > optimality_tol * the KKT-point test's
 // scale): a priced row the point is not on is a complementarity error the one-sided reading
@@ -2721,8 +2721,8 @@ class QpEngine {
     ///     overrides.dual_mu is NaN; or, at either field's negative
     ///     sentinel, if the corresponding stored opts field is NaN or
     ///     negative. The domain enforced throughout is NOT NaN and >= 0.
-    static QpOptions resolve_effective_options(const QpOptions &opts,
-                                               const QpSolveOverrides &overrides);
+    QpOptions resolve_effective_options(const QpOptions &opts,
+                                        const QpSolveOverrides &overrides) const;
 
     // What the ratio test found blocking, or kNone.
     enum class BlockKind { kNone, kIneq, kBound };
@@ -3424,7 +3424,7 @@ class QpEngine {
     // algebra runs.
     // CURVATURE SOURCE: the subproblem Hessian -- the exact model Hessian, or a caller-asserted
     // convex B, in which case this certifies B, not the NLP.
-    // `verify` (non-null under QpOptions::converged_refinement, walk-degen): a kWrong is kept
+    // `verify` (non-null under qp.converged_refinement, walk-degen): a kWrong is kept
     // only if it returns true for the reduced set -- a VERIFIED direction of negative curvature
     // (the saddle exit's search); otherwise the member is restored as on kOk and counted
     // (probe_unverified_restores).
