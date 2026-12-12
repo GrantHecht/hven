@@ -289,6 +289,15 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     HVEN_QPR_INDEP(indep_remeasure_budget_refusals)
     HVEN_QPR_INDEP(indep_floor_remeasures)
     HVEN_QPR_INDEP(indep_e4a_excluded)
+    HVEN_QPR_INDEP(eqp_nullspace_passes)
+    HVEN_QPR_INDEP(eqp_nullspace_uncertified)
+    HVEN_QPR_INDEP(eqp_nullspace_not_current)
+    HVEN_QPR_INDEP(eqp_nullspace_order_cap)
+    HVEN_QPR_INDEP(eqp_nullspace_singular)
+    HVEN_QPR_INDEP(eqp_nullspace_nonfinite)
+    HVEN_QPR_INDEP(eqp_nullspace_order_max)
+    HVEN_QPR_INDEP(eqp_nullspace_order_sum)
+    HVEN_QPR_INDEP(eqp_nullspace_indefinite)
 #undef HVEN_QPR_INDEP
     o.k.emplace_back("row_accuracy_polish_opens", static_cast<double>(c.row_accuracy_polish_opens));
     o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));

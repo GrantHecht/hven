@@ -968,6 +968,24 @@ struct QpCounters {
     Index indep_reading_fallbacks = 0;
     /// Passes over kDenseIndependenceCap free columns (the default test decided there).
     Index indep_cap_passes = 0;
+    /// THE NULL-SPACE EQP (design rev 5 step N1; metric-free option only, EXPERIMENTAL): passes
+    /// whose EQP answer was taken from the independence test's own factor (DenseIndependence::
+    /// solve_nullspace_eqp); passes held by the dense test that it did not certify (the
+    /// regularized answer stands); certified passes whose factor did not hold the set NORMAL after
+    /// the test's own sync (or needed a rebuild) -- never refactored for the step; certified passes
+    /// above kNullspaceOrderCap; and those whose reduced Hessian was exactly singular or whose
+    /// factor or answer was not finite (the regularized answer stands in all four). The reduced
+    /// Hessian's order: the largest, the sum over solved passes, and the solved passes where it
+    /// was indefinite (read, not acted on).
+    Index eqp_nullspace_passes = 0;
+    Index eqp_nullspace_uncertified = 0;
+    Index eqp_nullspace_not_current = 0;
+    Index eqp_nullspace_order_cap = 0;
+    Index eqp_nullspace_singular = 0;
+    Index eqp_nullspace_nonfinite = 0;
+    Index eqp_nullspace_order_max = 0;
+    Index eqp_nullspace_order_sum = 0;
+    Index eqp_nullspace_indefinite = 0;
     /// The exits of a non-INDEPENDENT add-site candidate (design 4.5), each counted only when it
     /// STANDS (the pass's step is taken with it): the implied pass-over, the exchange (after its
     /// re-test), the pass-over (a pass-over a later restore or re-solve undoes is not counted).

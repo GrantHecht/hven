@@ -14,6 +14,7 @@ set(_hven_qp_sources)
 list(APPEND _hven_qp_sources
     test_degeneracy_bands.cpp
     test_dense_oracle.cpp
+    test_eqp_nullspace.cpp
     test_eqp_refine_ab.cpp
     test_eqp_solve.cpp
     test_exact_sum.cpp

@@ -1046,6 +1046,17 @@
 
 namespace hven::detail {
 
+class DenseIndependence;
+
+/// THE NULL-SPACE EQP ON A CERTIFIED PASS (design rev 5 step N1; metric-free option only): on a
+/// set the dense test certifies, brings the test to `ws` by its own sync and replaces `eqp`'s x
+/// and multipliers by DenseIndependence::solve_nullspace_eqp's answer; otherwise `eqp` stands.
+/// Counted by outcome (QpCounters::eqp_nullspace_*). Stated in full at its definition
+/// (src/qp/walk/walk_engine.cpp).
+void nullspace_eqp_pass(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
+                        DenseIndependence &dense, bool dense_was_capped, EqpResult &eqp,
+                        QpCounters &counters, const QpOptions &opts);
+
 // THE SIZE-DERIVED QP ITERATION CAP. QpOptions::max_iterations (qp_types.h)
 // defaults to the sentinel 0, meaning "derive the cap from this subproblem's
 // size"; a positive value is an explicit absolute cap and wins outright.

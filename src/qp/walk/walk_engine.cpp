@@ -85,6 +85,58 @@ double marginal_drop_level(const Vec &lambda_e, const Vec &lambda_i, const Vec &
 
 } // namespace
 
+// THE NULL-SPACE EQP ON A CERTIFIED PASS (design rev 5, step N1; metric-free option only,
+// EXPERIMENTAL). The pass's regularized solve has run (its factor still feeds the inertia
+// verdict and every other consumer: steps N2/N3 change that, not this one); when the dense test
+// certifies the working set -- the factor NORMAL and every change since its last sync a drop or
+// growth approved at tau (DenseIndependence::certifies) -- the test is brought to the set by its
+// own sync (the one the pass top below performs anyway; on a certified set it is drops and
+// approved admissions only, no reading) and the EQP answer (x and multipliers together) is
+// replaced by the null-space solve on that factor (DenseIndependence::solve_nullspace_eqp; the
+// method and its prior art are stated at NullspaceEqp). A factor that would need a rebuild, does
+// not hold the set NORMAL after the sync, exceeds the order cap, or yields a singular or
+// non-finite reduced Hessian or answer leaves the regularized answer standing, counted by reason.
+// No decision rule reads anything new: the walk's own checks then judge whichever answer stands.
+// (Declared in walk_engine.h for its unit tests.)
+void detail::nullspace_eqp_pass(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
+                                DenseIndependence &dense, bool dense_was_capped, EqpResult &eqp,
+                                QpCounters &counters, const QpOptions &opts) {
+    if (!dense.certifies(ws)) {
+        ++counters.eqp_nullspace_uncertified;
+        return;
+    }
+    if (dense_was_capped) {
+        ++counters.eqp_nullspace_not_current; // the factor needs a rebuild: not this step's
+        return;
+    }
+    dense.sync(qp, ws, counters);
+    const detail::NullspaceEqp ns = dense.solve_nullspace_eqp(
+        qp, ws, x_k, opts.primal_regularization, detail::kNullspaceOrderCap);
+    switch (ns.outcome) {
+    case detail::NullspaceEqp::Outcome::kNotCurrent:
+        ++counters.eqp_nullspace_not_current;
+        return;
+    case detail::NullspaceEqp::Outcome::kOrderCap:
+        ++counters.eqp_nullspace_order_cap;
+        return;
+    case detail::NullspaceEqp::Outcome::kSingular:
+        ++counters.eqp_nullspace_singular;
+        return;
+    case detail::NullspaceEqp::Outcome::kNonFinite:
+        ++counters.eqp_nullspace_nonfinite;
+        return;
+    case detail::NullspaceEqp::Outcome::kSolved:
+        break;
+    }
+    eqp.x = ns.x;
+    eqp.lambda_e = ns.lambda_e;
+    eqp.lambda_w = ns.lambda_w;
+    ++counters.eqp_nullspace_passes;
+    counters.eqp_nullspace_order_max = std::max(counters.eqp_nullspace_order_max, ns.order);
+    counters.eqp_nullspace_order_sum += ns.order;
+    counters.eqp_nullspace_indefinite += ns.indefinite ? 1 : 0;
+}
+
 QpSolution QpEngine::solve(const QpProblem &qp) const {
     return tally_reuses([&] { return run_with_fallback(qp, nullptr, false, QpSolveOverrides{}); });
 }
@@ -1412,10 +1464,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // records ABSENCE rather than the previous pass's evidence.
         detail::testing::qp_walk_reset_eqp();
 #endif
-        const EqpResult eqp =
+        EqpResult eqp =
             eliminated_only
                 ? eliminated_candidate(qp, ws, x, kkt, face, counters, verdict, eff_opts)
                 : eqp_candidate(qp, ws, x, kkt, face, *border_, counters, verdict, eff_opts);
+        if (dense_pass != nullptr) {
+            nullspace_eqp_pass(qp, ws, x, *dense_pass, dense_was_capped, eqp, counters, eff_opts);
+        }
         eqp_ws = ws;
         if (verdict == detail::InertiaVerdict::kSuspect) {
             ++counters.inertia_suspect_verdicts;

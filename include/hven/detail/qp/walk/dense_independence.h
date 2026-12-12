@@ -159,6 +159,56 @@ struct IndepSetReading {
     RankRepair release; // kRelease: the members to release (rank_repair's release set)
 };
 
+/// The null-space EQP's reduced-Hessian order cap (design rev 5 section 7, step N1). Above it the
+/// pass keeps the regularized solve (QpCounters::eqp_nullspace_order_cap). Chosen from the
+/// design's cost table: re-forming Z'(H + delta I)Z costs n_F n_Z^2 + n_Z^3 / 3 flops a pass, about
+/// 1.5e9 at n_F = 1500, n_Z = 1000 -- below the dense KKT arm's 5e9 at order 2500 that the design
+/// judged not viable per pass -- and every order measured on the 32 cells and the 21-QP set
+/// (NET3_d1m0's maximum, 948) lies under it, so the cap bounds the cost without excluding a
+/// measured pass. Larger orders are step N4's (reduced-Hessian updating), not a re-formed factor's.
+constexpr Index kNullspaceOrderCap = 1000;
+
+/// The answer of DenseIndependence::solve_nullspace_eqp.
+///
+/// THE STEP (design rev 5, arm N): on the working set's row-normalized rows A' = Q [R; 0] =
+/// [Y Z] [R; 0] (the independence test's own Householder/Givens factor, n_F x n_F Q, m x m R),
+/// the proximal EQP (H_FF + delta I) x + A' lam = r, A x = b (r = -g_F - H_F,fixed x_fixed +
+/// delta x_k,F; b the rows' right-hand sides less their fixed-column part) is solved as
+///   x = Y w + Z p, R' w = b, (Z'(H + delta I)Z) p = Z'(r - (H + delta I) Y w), R lam = Y'(r - (H
+///   + delta I) x),
+/// then ONE refinement step: the same three solves on the residuals of the EXPLICIT rows (the
+/// mu-free system, not Q T), added to (x, lam). x and lam come out of the same solve; no dual
+/// regularization enters. The reduced Hessian is formed explicitly and factorized by hven's dense
+/// symmetric-indefinite (Bunch-Kaufman) factor; its inertia is reported (`indefinite`) but not
+/// acted on (the stationary point of an indefinite face is returned, as the regularized solve
+/// returns it).
+///
+/// PRIOR ART. This is the classical null-space (variable-reduction) treatment of an active-set
+/// QP step: a TQ/QR factor of the working rows gives a basis Z of their null space, the step on
+/// the face comes from a factor of the reduced Hessian Z'HZ and the multipliers from the
+/// triangular factor (Gill, Murray, Saunders & Wright's QPOPT user's guide: the TQ factorization
+/// and the reduced-Hessian Cholesky factor of its active-set method; Gill & Wong 2015, "Methods
+/// for convex and general quadratic programming", the variable-reduction/null-space mode SQIC
+/// uses beside its block mode). Here the factor is the independence test's QR (which certifies
+/// sigma_min of the same normalized rows, so cond(R) is what the test certified) rather than a
+/// basis LU, and the one refinement step against the explicit rows follows Gould, Hribar &
+/// Nocedal 2001 (fixed-precision refinement keeps a null-space step on the face).
+struct NullspaceEqp {
+    enum class Outcome : std::uint8_t {
+        kSolved,     ///< x / lambda_e / lambda_w hold the answer
+        kNotCurrent, ///< the factor does not hold ws NORMAL; nothing computed
+        kOrderCap,   ///< n_Z > the order cap; nothing computed
+        kSingular,   ///< the reduced Hessian is exactly singular (a zero Bunch-Kaufman pivot)
+        kNonFinite   ///< a non-finite reduced Hessian, D block, or answer
+    };
+    Outcome outcome = Outcome::kNotCurrent;
+    Index order = 0;         ///< n_Z = n_F - m (set from kOrderCap on)
+    bool indefinite = false; ///< the reduced Hessian has a negative eigenvalue (kSolved only)
+    Vec x;                   ///< n (pinned columns at their pinned values)
+    Vec lambda_e;            ///< me
+    Vec lambda_w;            ///< ws.active_ineq() order
+};
+
 class DenseIndependence {
   public:
     /// @throws std::invalid_argument If tau_sigma is not finite and > 0.
@@ -196,6 +246,25 @@ class DenseIndependence {
     /// Rebuilds the factor of `ws` from scratch, members in canonical order (equality rows, then
     /// ws.active_ineq()); the bracket is left unread.
     void rebuild(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters);
+
+    /// Whether sync(ws) would leave the factor NORMAL without a reading (no side effect): the
+    /// factor is built on ws's size, read and not DEGRADED, and every change from it to `ws` is a
+    /// drop (sigma_lo survives by interlacing) or growth an INDEPENDENT reading approved on the
+    /// same intermediate set at a bracket >= tau. Growth sync would test on arrival, and a DEGRADED
+    /// factor a drop might restore, read false (conservative).
+    bool certifies(const WorkingSet &ws) const;
+
+    /// Whether the factor is OF `ws` exactly (the same free columns and the same members), so Q
+    /// and T are the QR of ws's own row-normalized working rows.
+    bool holds(const WorkingSet &ws) const;
+
+    /// THE NULL-SPACE EQP on the test's own factor (design rev 5, step N1). See NullspaceEqp.
+    /// Never refactors: a factor that does not hold `ws` NORMAL (read, sigma_lo >= tau, m <= n_F)
+    /// reports kNotCurrent and computes nothing.
+    /// @throws std::invalid_argument If x_k is not of size qp.n(), ws is not of qp's sizes,
+    ///         delta is negative or not finite, or order_cap is negative.
+    NullspaceEqp solve_nullspace_eqp(const QpProblem &qp, const WorkingSet &ws, const Vec &x_k,
+                                     double delta, Index order_cap) const;
 
     /// Brings the factor to `ws`: drops first (a row leaves, a pin is freed), then growth (a pin
     /// joins, a row joins). Growth approved by a preceding INDEPENDENT reading (or a forced exit's

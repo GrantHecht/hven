@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
@@ -18,6 +19,7 @@
 #include <hven/detail/linear/dense_spectral.h>
 #include <hven/detail/qp/walk/dense_independence.h>
 #include <hven/detail/qp/walk/dense_independence_seam.h>
+#include <hven/linear/dense_symmetric_factor.h>
 
 namespace hven::detail {
 
@@ -549,6 +551,248 @@ void DenseIndependence::add_free_row(const QpProblem &qp, Index j, QpCounters &c
     ++nf_;
     ++updates_;
     ++counters.indep_qr_updates;
+}
+
+bool DenseIndependence::certifies(const WorkingSet &ws) const {
+    if (!built_ || unread_ || degraded_ || ws.n() != n_) {
+        return false;
+    }
+    // sync's bookkeeping on the additive fingerprint (fingerprint()): the member and free-column
+    // codes, and the count term re-mixed at each intermediate set.
+    const auto row_code = [](const WsMember &c) {
+        return mix64((static_cast<std::uint64_t>(c.idx) << 2) |
+                     (c.kind == WsMember::Kind::kEq ? 1 : 2));
+    };
+    const auto free_code = [](Index j) { return mix64((static_cast<std::uint64_t>(j) << 2) | 3); };
+    const auto count_term = [](Index m, Index nf) {
+        return mix64(static_cast<std::uint64_t>(m) * 1000003ULL + nf);
+    };
+    std::uint64_t sum = fingerprint() - count_term(m_, nf_);
+    Index m = m_;
+    Index nf = nf_;
+    const std::vector<Index> &aw = ws.active_ineq();
+    const std::vector<BoundState> &bs = ws.bound_state();
+    for (const WsMember &c : cols_) {
+        if (c.kind == WsMember::Kind::kRow && !std::binary_search(aw.begin(), aw.end(), c.idx)) {
+            sum -= row_code(c);
+            --m;
+        }
+    }
+    for (Index j = 0; j < n_; ++j) {
+        if (fpos_[static_cast<std::size_t>(j)] < 0 &&
+            bs[static_cast<std::size_t>(j)] == BoundState::kFree) {
+            sum += free_code(j);
+            ++nf;
+        }
+    }
+    const auto approved = [&](bool is_ineq, Index idx) {
+        const std::uint64_t fp = count_term(m, nf) + sum;
+        return std::any_of(approved_.begin(), approved_.end(), [&](const Approval &a) {
+            return a.is_ineq == is_ineq && a.idx == idx && a.base == fp && a.sig_lo >= tau_;
+        });
+    };
+    for (Index j = 0; j < n_; ++j) {
+        if (fpos_[static_cast<std::size_t>(j)] >= 0 &&
+            bs[static_cast<std::size_t>(j)] != BoundState::kFree) {
+            if (!approved(false, j)) {
+                return false;
+            }
+            sum -= free_code(j);
+            --nf;
+        }
+    }
+    for (const Index r : aw) {
+        const bool held = std::any_of(cols_.begin(), cols_.end(), [&](const WsMember &c) {
+            return c.kind == WsMember::Kind::kRow && c.idx == r;
+        });
+        if (!held) {
+            if (!approved(true, r)) {
+                return false;
+            }
+            sum += row_code({WsMember::Kind::kRow, r});
+            ++m;
+        }
+    }
+    return true;
+}
+
+bool DenseIndependence::holds(const WorkingSet &ws) const {
+    if (!built_ || ws.n() != n_ || static_cast<Index>(fpos_.size()) != n_) {
+        return false;
+    }
+    const std::vector<Index> &aw = ws.active_ineq();
+    const std::vector<BoundState> &bs = ws.bound_state();
+    Index nf = 0;
+    for (Index j = 0; j < n_; ++j) {
+        const bool free = bs[static_cast<std::size_t>(j)] == BoundState::kFree;
+        nf += free ? 1 : 0;
+        if (free != (fpos_[static_cast<std::size_t>(j)] >= 0)) {
+            return false;
+        }
+    }
+    if (nf != nf_) {
+        return false;
+    }
+    // Members: as many rows as ws holds, each of them in ws (sorted, unique), and the rest the
+    // equality rows (the factor holds every equality row as a member).
+    Index rows = 0;
+    for (const WsMember &c : cols_) {
+        if (c.kind == WsMember::Kind::kRow) {
+            if (!std::binary_search(aw.begin(), aw.end(), c.idx)) {
+                return false;
+            }
+            ++rows;
+        }
+    }
+    return rows == static_cast<Index>(aw.size()) && m_ == static_cast<Index>(cols_.size());
+}
+
+NullspaceEqp DenseIndependence::solve_nullspace_eqp(const QpProblem &qp, const WorkingSet &ws,
+                                                    const Vec &x_k, double delta,
+                                                    Index order_cap) const {
+    const Index n = qp.n();
+    if (x_k.size() != n || ws.n() != n || ws.mi() != qp.mi() ||
+        static_cast<Index>(ws.bound_state().size()) != n || qp.H.rows() != n || qp.H.cols() != n ||
+        qp.Ae.cols() != n || qp.Ai.cols() != n || qp.be.size() != qp.me() ||
+        qp.bi.size() != qp.mi() || qp.lower.size() != n || qp.upper.size() != n) {
+        throw std::invalid_argument(fmt::format(
+            "DenseIndependence::solve_nullspace_eqp: sizes disagree (n {}, x_k {}, ws n {}, ws mi "
+            "{}, mi {}, me {}, be {}, bi {})",
+            n, x_k.size(), ws.n(), ws.mi(), qp.mi(), qp.me(), qp.be.size(), qp.bi.size()));
+    }
+    if (!std::isfinite(delta) || delta < 0.0 || order_cap < 0) {
+        throw std::invalid_argument(fmt::format(
+            "DenseIndependence::solve_nullspace_eqp: delta {} must be finite and >= 0 and the "
+            "order cap {} >= 0",
+            delta, order_cap));
+    }
+    NullspaceEqp out;
+    // THE FACTOR MUST BE THIS SET'S, NORMAL: never refactored here (a factor of some other set, or
+    // one certified only above the floor, is the regularized solve's pass).
+    if (!holds(ws) || unread_ || degraded_ || !(sigma_lo_ >= tau_) || m_ > nf_ ||
+        m_ != qp.me() + static_cast<Index>(ws.active_ineq().size()) ||
+        static_cast<Index>(cols_.size()) != m_ || q_.rows() != nf_ || q_.cols() != nf_ ||
+        t_.rows() != nf_ || t_.cols() != m_ || at_.rows() != nf_ || at_.cols() != m_) {
+        return out;
+    }
+    const Index nf = nf_;
+    const Index m = m_;
+    const Index nz = nf - m;
+    out.order = nz;
+    if (nz > order_cap) {
+        out.outcome = NullspaceEqp::Outcome::kOrderCap;
+        return out;
+    }
+    const std::vector<BoundState> &bs = ws.bound_state();
+    // The pinned part, and the proximal right-hand side on the free columns.
+    Vec xb = Vec::Zero(n);
+    for (Index i = 0; i < n; ++i) {
+        const BoundState st = bs[static_cast<std::size_t>(i)];
+        if (st != BoundState::kFree) {
+            xb(i) = st == BoundState::kAtUpper ? qp.upper(i) : qp.lower(i);
+        }
+    }
+    const Vec hxb = qp.H.selfadjointView<Eigen::Upper>() * xb;
+    Mat ht = Mat::Zero(nf, nf); // H_FF + delta I, both triangles
+    for (Index i = 0; i < n; ++i) {
+        const Index pi = fpos_[static_cast<std::size_t>(i)];
+        if (pi < 0) {
+            continue;
+        }
+        for (SpMatRM::InnerIterator it(qp.H, i); it; ++it) {
+            const Index j = it.col();
+            const Index pj = fpos_[static_cast<std::size_t>(j)];
+            if (j < i || pj < 0) {
+                continue; // the upper triangle only (H's contract)
+            }
+            ht(pi, pj) = it.value();
+            ht(pj, pi) = it.value();
+        }
+    }
+    Vec r(nf);
+    for (Index a = 0; a < nf; ++a) {
+        const Index i = frow_[static_cast<std::size_t>(a)];
+        ht(a, a) += delta;
+        r(a) = -qp.g(i) - hxb(i) + delta * x_k(i);
+    }
+    Vec b(m);
+    for (Index k = 0; k < m; ++k) {
+        const WsMember &c = cols_[static_cast<std::size_t>(k)];
+        const bool eq = c.kind == WsMember::Kind::kEq;
+        const SpMatRM &A = eq ? qp.Ae : qp.Ai;
+        const double rhs = eq ? qp.be(c.idx) : qp.bi(c.idx);
+        b(k) = (rhs - A.row(c.idx).dot(xb)) / cnorm_[static_cast<std::size_t>(k)];
+    }
+    const auto Y = q_.leftCols(m);
+    const auto Z = q_.rightCols(nz);
+    const auto R = t_.topLeftCorner(m, m).triangularView<Eigen::Upper>();
+    linear::DenseSymmetricFactor hz;
+    if (nz > 0) {
+        Mat hr = Z.transpose() * ht * Z;
+        hr = (0.5 * (hr + hr.transpose())).eval();
+        if (!hr.allFinite()) {
+            out.outcome = NullspaceEqp::Outcome::kNonFinite;
+            return out;
+        }
+        if (hz.try_factorize(hr, linear::Triangle::kUpper) ==
+            linear::DenseFactorizeOutcome::kExactlySingular) {
+            out.outcome = NullspaceEqp::Outcome::kSingular;
+            return out;
+        }
+        const std::optional<linear::BunchKaufmanBlockEvidence> ev = hz.block_evidence();
+        if (!ev.has_value()) {
+            out.outcome = NullspaceEqp::Outcome::kNonFinite;
+            return out;
+        }
+        out.indefinite = ev->neg_eigs > 0;
+    }
+    // One solve of the system through the factors: (dx, dl) for residuals (rd, rp).
+    const auto solve = [&](const Vec &rd, const Vec &rp, Vec &dx, Vec &dl) {
+        const Vec w = R.transpose().solve(rp);
+        dx = Y * w;
+        if (nz > 0) {
+            const Vec t = Z.transpose() * (rd - ht * dx);
+            Mat p(nz, 1);
+            hz.solve(t, p);
+            dx += Z * p.col(0);
+        }
+        dl = R.solve(Vec(Y.transpose() * (rd - ht * dx)));
+    };
+    Vec x;
+    Vec lam;
+    solve(r, b, x, lam);
+    // THE REFINEMENT STEP, against the EXPLICIT rows (A' as held, not Q T): the face residual
+    // of a Givens-updated factor is what it removes.
+    {
+        Vec dx;
+        Vec dl;
+        solve(Vec(r - ht * x - at_ * lam), Vec(b - at_.transpose() * x), dx, dl);
+        x += dx;
+        lam += dl;
+    }
+    if (!x.allFinite() || !lam.allFinite()) {
+        out.outcome = NullspaceEqp::Outcome::kNonFinite;
+        return out;
+    }
+    out.x = xb;
+    for (Index a = 0; a < nf; ++a) {
+        out.x(frow_[static_cast<std::size_t>(a)]) = x(a);
+    }
+    const std::vector<Index> &aw = ws.active_ineq();
+    out.lambda_e = Vec::Zero(qp.me());
+    out.lambda_w = Vec::Zero(static_cast<Index>(aw.size()));
+    for (Index k = 0; k < m; ++k) {
+        const WsMember &c = cols_[static_cast<std::size_t>(k)];
+        const double v = lam(k) / cnorm_[static_cast<std::size_t>(k)];
+        if (c.kind == WsMember::Kind::kEq) {
+            out.lambda_e(c.idx) = v;
+        } else {
+            const auto it = std::lower_bound(aw.begin(), aw.end(), c.idx);
+            out.lambda_w(static_cast<Index>(it - aw.begin())) = v;
+        }
+    }
+    out.outcome = NullspaceEqp::Outcome::kSolved;
+    return out;
 }
 
 void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters) {
