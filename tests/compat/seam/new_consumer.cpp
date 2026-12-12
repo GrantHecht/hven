@@ -11,7 +11,9 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/core/experimental_counter_registry.h>
 #include <hven/detail/solver/experimental_resolved.h>
+#include <hven/experimental/counters.h>
 #include <hven/experimental/options.h>
 #include <hven/hven.h>
 
@@ -25,6 +27,8 @@ namespace compat_tags {
 // The "new header": the shared key (identical to the old TU's) and the retyped key's successor.
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeDefault, 4294967280u, "test.probe_default", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetypedV2, 4294967282u, "test.probe_retyped", double)
+// The shared live counter (identical to the old TU's); the removed one is not in this header.
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(ProbeCounterLive, 4294967270u, "test.probe_counter_live")
 } // namespace compat_tags
 
 namespace {
@@ -48,6 +52,13 @@ TEST(MixedLink, OptionsCrossBetweenTheOldAndTheNewObject) {
     EXPECT_EQ(hven::detail::resolve_sqp_experimental(from_new.experimental).probe_retyped, 0.5);
 }
 
+TEST(MixedLink, CountersCrossBetweenTheOldAndTheNewObject) {
+    const hven::ExperimentalCounters c = compat::new_consumer_counters();
+    EXPECT_TRUE(c.written<compat_tags::ProbeCounterLive>());
+    EXPECT_EQ(c.get<compat_tags::ProbeCounterLive>(), 4);
+    EXPECT_EQ(compat::old_consumer_reads_live_counter(c), 4);
+}
+
 } // namespace
 
 namespace compat {
@@ -60,6 +71,15 @@ hven::SqpOptions new_consumer_options() {
 
 bool new_consumer_reads_default(const hven::SqpOptions &o) {
     return o.experimental.get<compat_tags::ProbeDefault>();
+}
+
+hven::ExperimentalCounters new_consumer_counters() {
+    hven::ExperimentalCounters c;
+    hven::detail::activate_experimental_counter_layer(c, hven::detail::kCounterLayerTest,
+                                                      [](std::uint32_t) { return false; });
+    hven::detail::exp_slot(
+        c, hven::detail::experimental_counter_slot(compat_tags::ProbeCounterLive::id)) += 4;
+    return c;
 }
 
 } // namespace compat

@@ -29,6 +29,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/version.h>
+#include <hven/detail/core/experimental_counter_registry.h>
 #include <hven/detail/core/experimental_registry.h>
 #include <hven/detail/solver/experimental_resolved.h>
 #include <hven/detail/solver/option_info_builder.h>
@@ -727,8 +728,19 @@ const std::vector<RemovedExperimentalOption> &removed_experimental_options() {
 }
 
 const std::vector<RemovedExperimentalOption> &removed_experimental_counters() {
-    // Experimental counters arrive with the counters split (the round's step 8); none is removed.
-    static const std::vector<RemovedExperimentalOption> rows;
+    static const std::vector<RemovedExperimentalOption> rows = [] {
+        std::vector<RemovedExperimentalOption> out;
+        for (std::size_t t = 1; t <= detail::kExperimentalCounterTombstoneCount; ++t) {
+            const detail::ExperimentalCounterTombstone &s =
+                detail::kExperimentalCounterTombstones[t];
+            out.push_back(RemovedExperimentalOption{s.id, std::string(s.tag), std::string(s.name),
+                                                    std::string(detail::kind_word(s.kind)),
+                                                    std::string(s.removed_in),
+                                                    std::string(s.replacement)});
+        }
+        std::sort(out.begin(), out.end(), [](const auto &a, const auto &b) { return a.id < b.id; });
+        return out;
+    }();
     return rows;
 }
 

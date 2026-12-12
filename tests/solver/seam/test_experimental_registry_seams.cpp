@@ -18,10 +18,14 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <gtest/gtest.h>
 
+#include <hven/detail/core/experimental_counter_registry.h>
 #include <hven/detail/solver/experimental_resolved.h>
+#include <hven/experimental/counters.h>
 #include <hven/experimental/options.h>
 #include <hven/hven.h>
 
@@ -290,6 +294,124 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
     EXPECT_EQ(dead[1].tag, "ProbeRemoved");
     EXPECT_EQ(dead[1].kind, "removed");
     EXPECT_EQ(dead[2].tag, "QpProbeRemoved");
+}
+
+} // namespace
+
+// ---- Experimental counters (the counter half of the registry probe) ---------------------------
+namespace probe_counters {
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(ProbeCounterLive, 4294967270u, "test.probe_counter_live")
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(ProbeCounterOwned, 4294967271u, "test.probe_counter_owned")
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(QpProbeCounter, 4294967272u, "qp.test_probe_counter")
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(ProbeCounterRemoved, 4294967273u, "test.probe_counter_removed")
+} // namespace probe_counters
+
+namespace {
+
+using namespace probe_counters;
+
+std::vector<std::string> written_names(const hven::ExperimentalCounters &c) {
+    std::vector<std::string> out;
+    for (const auto &[name, value] : c.written())
+        out.push_back(name);
+    return out;
+}
+
+TEST(ExperimentalCountersSeam, ActivationSetsExactlyTheUnownedAndEffectivelyOwnedBitsPerLayer) {
+    using V = std::vector<std::string>;
+    { // SQP layer, defaults: qp.test_probe (default true) owns the QP counter; test.probe
+        // (default false) owns ProbeCounterOwned; ProbeCounterLive is on the test layer only.
+        hven::ExperimentalCounters c;
+        hven::detail::activate_experimental_counters(c, hven::detail::SqpExperimental{});
+        EXPECT_EQ(written_names(c), V{"qp.test_probe_counter"});
+    }
+    { // SQP layer, test.probe on and qp.test_probe off.
+        hven::detail::SqpExperimental r;
+        r.probe = true;
+        r.qp.test_probe = false;
+        hven::ExperimentalCounters c;
+        hven::detail::activate_experimental_counters(c, r);
+        EXPECT_EQ(written_names(c), V{"test.probe_counter_owned"});
+    }
+    { // QP layer: only the QP counter, and only while its owner is effectively true.
+        hven::ExperimentalCounters on, off;
+        hven::detail::activate_experimental_counters(on, hven::detail::QpExperimental{});
+        hven::detail::QpExperimental r;
+        r.test_probe = false;
+        hven::detail::activate_experimental_counters(off, r);
+        EXPECT_EQ(written_names(on), V{"qp.test_probe_counter"});
+        EXPECT_TRUE(off.written().empty());
+    }
+    { // IPM layer: no counter of this registry is on it.
+        hven::ExperimentalCounters c;
+        hven::detail::activate_experimental_counters(c, hven::detail::IpmExperimental{});
+        EXPECT_TRUE(c.written().empty());
+    }
+    { // The test layer: the unowned counter, whatever the owners say.
+        hven::ExperimentalCounters c;
+        hven::detail::activate_experimental_counter_layer(c, hven::detail::kCounterLayerTest,
+                                                          [](std::uint32_t) { return false; });
+        EXPECT_EQ(written_names(c), V{"test.probe_counter_live"});
+    }
+}
+
+TEST(ExperimentalCountersSeam, AWrittenCounterReadsItsValueAnUnwrittenOneReadsZero) {
+    hven::ExperimentalCounters c;
+    hven::detail::activate_experimental_counter_layer(c, hven::detail::kCounterLayerTest,
+                                                      [](std::uint32_t) { return false; });
+    constexpr std::size_t kLive = hven::detail::experimental_counter_slot(4294967270u);
+    hven::detail::exp_slot(c, kLive) += 3;
+    EXPECT_TRUE(c.written<ProbeCounterLive>());
+    EXPECT_EQ(c.get<ProbeCounterLive>(), 3);
+    EXPECT_EQ(c.get("test.probe_counter_live"), 3);
+    EXPECT_FALSE(c.written<ProbeCounterOwned>());
+    EXPECT_FALSE(c.written("test.probe_counter_owned"));
+    EXPECT_EQ(c.get<ProbeCounterOwned>(), 0);
+    ASSERT_EQ(c.written().size(), 1U);
+    EXPECT_EQ(c.written()[0], (std::pair<std::string, hven::Index>{"test.probe_counter_live", 3}));
+    EXPECT_TRUE(hven::detail::experimental_clear_slots_are_zero(c));
+}
+
+TEST(ExperimentalCountersSeam, TheFoldSumsValuesAndOrsWrittenBits) {
+    hven::ExperimentalCounters qp1, qp2, sqp;
+    hven::detail::activate_experimental_counters(qp1, hven::detail::QpExperimental{});
+    constexpr std::size_t kQp = hven::detail::experimental_counter_slot(4294967272u);
+    hven::detail::exp_slot(qp1, kQp) = 2;
+    hven::detail::exp_slot(qp2, kQp) = 0; // a solve that had the counter off: bit clear, slot 0
+    sqp += qp2;
+    EXPECT_FALSE(sqp.written<QpProbeCounter>());
+    sqp += qp1;
+    EXPECT_TRUE(sqp.written<QpProbeCounter>());
+    EXPECT_EQ(sqp.get<QpProbeCounter>(), 2);
+}
+
+TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
+    const hven::ExperimentalCounters c;
+    for (const std::string &m : {refusal([&] { (void)c.get<ProbeCounterRemoved>(); }),
+                                 refusal([&] { (void)c.written<ProbeCounterRemoved>(); }),
+                                 refusal([&] { (void)c.get("test.probe_counter_removed"); }),
+                                 refusal([&] { (void)c.written("test.probe_counter_removed"); })})
+        EXPECT_NE(m.find("experimental counter 'test.probe_counter_removed' was removed in 0.2.1 "
+                         "(removed; nothing counts it)"),
+                  std::string::npos)
+            << m;
+    const auto &dead = hven::removed_experimental_counters();
+    ASSERT_EQ(dead.size(), 1U);
+    EXPECT_EQ(dead[0].id, 4294967273u);
+    EXPECT_EQ(dead[0].tag, "ProbeCounterRemoved");
+    EXPECT_EQ(dead[0].name, "test.probe_counter_removed");
+    EXPECT_EQ(dead[0].kind, "removed");
+    EXPECT_EQ(dead[0].removed_in, "0.2.1");
+}
+
+TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 3U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(4294967270u), 127U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(4294967271u), 126U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(4294967272u), 125U);
+#if defined(__linux__) && defined(__x86_64__)
+    static_assert(sizeof(hven::ExperimentalCounters) == 1040, "an addition moves no layout");
+#endif
 }
 
 } // namespace

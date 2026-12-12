@@ -10,9 +10,10 @@
 /// `hven::linear`. Nothing under `hven/detail/` is part of the public surface.
 
 // core
+#include <hven/core/build_config.h>
 #include <hven/core/compiler.h>
 #include <hven/core/errors.h>
-#include <hven/core/build_config.h>
+#include <hven/core/experimental_counters.h>
 #include <hven/core/ledger.h>
 #include <hven/core/pattern_hash.h>
 #include <hven/core/solver_counters.h>

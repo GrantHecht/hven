@@ -18,8 +18,10 @@
 //     tombstoned in the running library (every typed call then throws a message naming the
 //     tombstone's kind and the key) or reads the running library's default, which a typed set of
 //     it accepts.
-// Experimental COUNTERS join with ExperimentalCounters (the counters split); until then this
-// consumer checks options only. Exit status 0 on success; every failure is printed.
+//   - every experimental counter this object's <hven/experimental/counters.h> names either is
+//     tombstoned in the running library (every typed read then throws a message naming the
+//     tombstone's kind and the counter) or is live: an unwritten store reads it as 0, not written.
+// Exit status 0 on success; every failure is printed.
 
 #include <cmath>
 #include <cstdio>
@@ -31,6 +33,7 @@
 #include <string>
 #include <utility>
 
+#include <hven/experimental/counters.h>
 #include <hven/experimental/options.h>
 #include <hven/hven.h>
 
@@ -188,13 +191,41 @@ template <class K> void experimental_key() {
     }
 }
 
-// Instantiated, never called: the key check compiles at every commit, the empty key list included.
+// One experimental counter this object's header names, against the running library.
+template <class K> void experimental_counter() {
+    const std::string name(K::name);
+    const ExperimentalCounters c;
+    for (const RemovedExperimentalOption &t : removed_experimental_counters()) {
+        if (t.id != K::id)
+            continue;
+        const std::pair<const char *, std::function<void()>> calls[] = {
+            {"get", [&] { (void)c.template get<K>(); }},
+            {"written", [&] { (void)c.template written<K>(); }}};
+        for (const auto &[what, call] : calls) {
+            const std::string m = message_of(call);
+            if (m.find(t.kind) == std::string::npos || m.find(name) == std::string::npos)
+                fail("experimental counter '" + name + "' (tombstoned " + t.kind + "): " + what +
+                     " gave '" + m + "'");
+        }
+        return;
+    }
+    try {
+        if (c.template get<K>() != 0 || c.template written<K>() || c.get(name) != 0)
+            fail("experimental counter '" + name + "' reads non-zero or written in an empty store");
+    } catch (const std::exception &e) {
+        fail("experimental counter '" + name + "' is neither live nor tombstoned: " + e.what());
+    }
+}
+
+// Instantiated, never called: the key checks compile at every commit, the empty lists included.
 HVEN_DETAIL_EXPERIMENTAL_TAG(CompileCheckKey, 0u, "compile.check", double)
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(CompileCheckCounter, 0u, "compile.check_counter")
 
 } // namespace
 
 int main() {
     (void)&experimental_key<CompileCheckKey>;
+    (void)&experimental_counter<CompileCheckCounter>;
 
     // Stable structs: lifetime in this object.
     lifetime<CommonOptions>("CommonOptions");
@@ -206,6 +237,7 @@ int main() {
     lifetime<IpmCounters>("IpmCounters");
     lifetime<SqpCounters>("SqpCounters");
     lifetime<QpCounters>("QpCounters");
+    lifetime<ExperimentalCounters>("ExperimentalCounters");
     lifetime<SolveResult>("SolveResult");
     lifetime<IpmResult>("IpmResult");
     lifetime<SqpResult>("SqpResult");
@@ -250,6 +282,16 @@ int main() {
     HVEN_EXPERIMENTAL_OPTION_KEYS(HVEN_COMPAT_KEY)
 #undef HVEN_COMPAT_KEY
 
-    std::printf("consumer: %zu experimental keys checked; %d failure(s)\n", keys, g_failures);
+    // Every experimental counter this object's header names.
+    std::size_t counters = 0;
+#define HVEN_COMPAT_COUNTER(T, i, n)                                                               \
+    experimental_counter<hven::experimental::T>();                                                 \
+    ++counters;
+    HVEN_EXPERIMENTAL_COUNTER_KEYS(HVEN_COMPAT_COUNTER)
+#undef HVEN_COMPAT_COUNTER
+
+    std::printf("consumer: %zu experimental keys and %zu experimental counters checked; %d "
+                "failure(s)\n",
+                keys, counters, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

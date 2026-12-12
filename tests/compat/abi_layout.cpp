@@ -58,6 +58,7 @@ int main() {
     HVEN_ABI_TYPE(ExperimentalValue)
     HVEN_ABI_TYPE(ExperimentalType)
     HVEN_ABI_TYPE(ExperimentalKeyState)
+    HVEN_ABI_TYPE(ExperimentalCounters)
     // counters
     HVEN_ABI_TYPE(IpmCounters)
     HVEN_ABI_TYPE(SqpCounters)

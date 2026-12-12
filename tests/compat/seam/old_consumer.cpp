@@ -8,8 +8,9 @@
 // `test.probe_default` to true, retyped `test.probe_retyped` bool -> double (new id, new tag
 // ProbeRetypedV2) and removed `test.probe_removed`. The object rule: this object sees the later
 // release's default, and a refusal naming the change for every typed call on a retyped or removed
-// key. Experimental COUNTERS (ProbeCounterLive / ProbeCounterRemoved) join with
-// ExperimentalCounters, in the counters split.
+// key. The same for experimental COUNTERS: the shared live counter (`test.probe_counter_live`)
+// reads the value the library wrote, and the counter the later release removed
+// (`test.probe_counter_removed`) refuses every typed read with the removal.
 
 #include <functional>
 #include <stdexcept>
@@ -18,6 +19,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/solver/experimental_resolved.h>
+#include <hven/experimental/counters.h>
 #include <hven/experimental/options.h>
 #include <hven/hven.h>
 
@@ -33,6 +35,8 @@ namespace compat_tags {
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeDefault, 4294967280u, "test.probe_default", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRetyped, 4294967281u, "test.probe_retyped", bool)
 HVEN_DETAIL_EXPERIMENTAL_TAG(ProbeRemoved, 4294967283u, "test.probe_removed", bool)
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(ProbeCounterLive, 4294967270u, "test.probe_counter_live")
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(ProbeCounterRemoved, 4294967273u, "test.probe_counter_removed")
 } // namespace compat_tags
 
 namespace {
@@ -93,6 +97,21 @@ TEST(OldConsumer, OptionsBuiltHereValidateResolveAndDestroyInTheLibrary) {
     delete o;
 }
 
+TEST(OldConsumer, EveryTypedReadOfARemovedCounterRefusesWithTheRemoval) {
+    const hven::ExperimentalCounters c = compat::new_consumer_counters();
+    using K = compat_tags::ProbeCounterRemoved;
+    for (const std::string &m :
+         {refusal([&] { (void)c.get<K>(); }), refusal([&] { (void)c.written<K>(); })}) {
+        EXPECT_TRUE(has(m, "'test.probe_counter_removed' was removed in 0.2.1")) << m;
+    }
+}
+
+TEST(OldConsumer, ASharedLiveCounterReadsTheValueTheLibraryWrote) {
+    const hven::ExperimentalCounters c = compat::new_consumer_counters();
+    EXPECT_TRUE(c.written<compat_tags::ProbeCounterLive>());
+    EXPECT_EQ(c.get<compat_tags::ProbeCounterLive>(), 4);
+}
+
 } // namespace
 
 namespace compat {
@@ -107,6 +126,10 @@ std::string old_consumer_reads_retyped(const hven::SqpOptions &o) {
     const hven::SqpOptions copy = o;
     hven::validate(copy);
     return copy.experimental.get("test.probe_retyped");
+}
+
+hven::Index old_consumer_reads_live_counter(const hven::ExperimentalCounters &c) {
+    return c.get<compat_tags::ProbeCounterLive>();
 }
 
 } // namespace compat

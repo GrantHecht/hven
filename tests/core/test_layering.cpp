@@ -256,12 +256,15 @@ TEST(CoreLayering, TheScanActuallyReadsTheCoreHeaders) {
     // test, not as a test of its own, so the gtest list stays what it was. The eighth internal one
     // (M8 API round step 7): detail/core/experimental_registry.h, the experimental options'
     // metadata tables, which the QP layer's resolved struct (detail/qp/qp_experimental.h) expands,
-    // so it sits at the bottom with the options registry it extends.
-    EXPECT_EQ(headers_under(core_dir()).size(), 11U)
+    // so it sits at the bottom with the options registry it extends. The twelfth public one and
+    // the ninth internal one (M8 API round step 8): core/experimental_counters.h, the experimental
+    // counter store every counters object nests, and detail/core/experimental_counter_registry.h,
+    // its registry, which the QP layer's activation pass expands.
+    EXPECT_EQ(headers_under(core_dir()).size(), 12U)
         << "include/hven/core/ gained or lost a header: acknowledge it here";
-    EXPECT_EQ(headers_under(core_detail_dir()).size(), 8U)
+    EXPECT_EQ(headers_under(core_detail_dir()).size(), 9U)
         << "include/hven/detail/core/ gained or lost a header: acknowledge it here";
-    EXPECT_EQ(headers.size(), 19U);
+    EXPECT_EQ(headers.size(), 21U);
 
     std::vector<std::string> names;
     names.reserve(headers.size());

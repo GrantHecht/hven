@@ -36,6 +36,36 @@ struct IpmExperimental {
     bool operator==(const IpmExperimental &) const = default;
 };
 
+/// The effective value of the SQP-scope `bool` key @p id: a QP-layer key through `r.qp`.
+inline bool experimental_owner_on(const SqpExperimental &r, std::uint32_t id) {
+    if (experimental_owner_on(r.qp, id))
+        return true;
+    HVEN_EXPERIMENTAL_SQP_OPTIONS(HVEN_DETAIL_EXPERIMENTAL_OWNER_CASE)
+    HVEN_DETAIL_EXPERIMENTAL_TEST_OPTIONS(HVEN_DETAIL_EXPERIMENTAL_OWNER_CASE)
+    return false;
+}
+
+/// The effective value of the interior-point `bool` key @p id.
+inline bool experimental_owner_on([[maybe_unused]] const IpmExperimental &r,
+                                  [[maybe_unused]] std::uint32_t id) {
+    HVEN_EXPERIMENTAL_IPM_OPTIONS(HVEN_DETAIL_EXPERIMENTAL_OWNER_CASE)
+    return false;
+}
+
+/// The activation pass of one SQP solve (`SqpSolver::solve`, the restoration sub-solve) on its
+/// `SqpCounters` store.
+inline void activate_experimental_counters(ExperimentalCounters &store, const SqpExperimental &r) {
+    activate_experimental_counter_layer(
+        store, kCounterLayerSqp, [&](std::uint32_t id) { return experimental_owner_on(r, id); });
+}
+
+/// The activation pass of one interior-point solve (`IpmSolver::solve`) on its `IpmCounters`
+/// store.
+inline void activate_experimental_counters(ExperimentalCounters &store, const IpmExperimental &r) {
+    activate_experimental_counter_layer(
+        store, kCounterLayerIpm, [&](std::uint32_t id) { return experimental_owner_on(r, id); });
+}
+
 /// One pass over the stored entries into the resolved struct. The caller has validated the
 /// container for this engine (`validate(SqpOptions)` / `validate(IpmOptions)`).
 SqpExperimental resolve_sqp_experimental(const ExperimentalOptions &o);

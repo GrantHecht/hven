@@ -18,6 +18,7 @@
 # --- core: shared vocabulary ----------------------------------------------------------------
 target_sources(hven PRIVATE
     core/enum_names.cpp         # display strings of the solver enums core/ owns
+    core/experimental_counters.cpp # core/experimental_counters.h (+ the counter registry)
     core/ledger.cpp
     core/pattern_hash.cpp
     core/version.cpp
@@ -291,10 +292,11 @@ endif()
 # the PCH: it runs only at a restoration certificate; ainf-fix v2 added linear/dense_spectral.cpp,
 # OUT of the PCH: two LAPACK calls the certificate's small tier makes; the M8 API round step 7 added
 # solver/experimental_options.cpp, OUT of the PCH: the experimental registry, run once per set,
-# validate or construction). Every source since the 29th has stayed OUT of the PCH on the
+# validate or construction; step 8 added core/experimental_counters.cpp, OUT of the PCH: the
+# counter store's by-id and by-name lookups, run per read, never on a solve's hot path). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 72)
+set(_hven_expected_source_count 73)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.

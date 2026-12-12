@@ -9,6 +9,7 @@
 
 #include <string>
 
+#include <hven/core/experimental_counters.h>
 #include <hven/sqp/sqp_options.h>
 
 namespace compat {
@@ -23,5 +24,11 @@ std::string old_consumer_reads_retyped(const hven::SqpOptions &o);
 hven::SqpOptions new_consumer_options();
 /// Read in the NEW-header TU through the shared tag.
 bool new_consumer_reads_default(const hven::SqpOptions &o);
+
+/// Filled on the NEW side (playing the library's solve): `test.probe_counter_live` activated and
+/// counted to 4.
+hven::ExperimentalCounters new_consumer_counters();
+/// Read in the OLD-header TU through its own tag for the shared live counter.
+hven::Index old_consumer_reads_live_counter(const hven::ExperimentalCounters &c);
 
 } // namespace compat

@@ -1582,7 +1582,16 @@ validating, resolving and destroying inside the library TUs. `new_consumer.cpp` 
 CURRENT list (the shared key with an identical definition, the retyped key under its new id and tag
 name) and the two TUs hand `SqpOptions` to each other: the mixed old-header / new-header link has
 exactly one definition of every type because the library defines no tag. Experimental counters
-join this simulation with `ExperimentalCounters` (step 8 of the round). Like the probe it is a use
+take part the same way: the counter registry (`detail/core/experimental_counter_registry.h`)
+carries test-only rows under the same guard (`HVEN_DETAIL_EXPERIMENTAL_TEST_COUNTER_KEYS`,
+`_TEST_COUNTERS`, `_TEST_REMOVED_COUNTERS`): `test.probe_counter_live` (unowned, on a layer no
+engine activates), `test.probe_counter_owned` (owned by `test.probe`), `qp.test_probe_counter`
+(owned by `qp.test_probe`, on the QP and SQP layers) and the tombstoned
+`test.probe_counter_removed`, in the top slots so no production slot is shadowed. The old TU reads
+the shared live counter's written value through its own tag and is refused, with the removal, on
+every typed read of the removed one; `ExperimentalCountersSeam.*` (in
+`test_experimental_registry_seams.cpp`) covers the activation pass per layer, the folds and the
+removal refusals by id and by name. Like the probe it is a use
 of the convention, not a session-file deviation; the two sanctioned deviations are unchanged.
 The release-time half is outside ctest: `scripts/check_patch_compat.sh` compiles a base tag's
 frozen `tests/compat/consumer.cpp` against the tag's installed headers and links it to a candidate

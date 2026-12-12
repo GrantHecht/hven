@@ -74,6 +74,15 @@
   and drops the switch tokens from `result`. A key a dump does not record takes its registry
   `absent` value. `docs/qp-dump-format.md` documents both. `qpio.load_dump` raises `DumpError` on
   a malformed dump; its grammar half, `parse_dump`, needs neither numpy nor scipy.
+- **The experimental counter store** (`hven::ExperimentalCounters`,
+  `<hven/core/experimental_counters.h>`, in the umbrella; counter tags in
+  `<hven/experimental/counters.h>`, the opt-in). A fixed store of 128 counters plus a 128-bit
+  written bitmap (`sizeof(ExperimentalCounters) == 1040` on Linux x86-64, pinned); counters are
+  named by permanent ids or names (`get<Counter>()`, `get("qp.x")`, `written<Counter>()`,
+  `written()` lists the written ones), storage positions never leave the library, and an unknown or
+  removed counter throws `std::invalid_argument` naming it. `removed_experimental_counters()` now
+  lists the counter tombstones. The registry is empty: the store is nested into the counters
+  objects by the core / diagnostics split, and counters arrive with the moves of later steps.
 - **Patch-compatibility tooling** (release tooling and tests; the library is unchanged). A patch
   release must be source compatible and keep an object compiled against the earlier release's
   headers working when linked with the new `libhven.a`. `scripts/check_patch_surface.sh BASE HEAD`

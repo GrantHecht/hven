@@ -36,6 +36,7 @@
 
 #include <gtest/gtest.h>
 
+#include <hven/core/experimental_counters.h>
 #include <hven/detail/ipm/ipm_options_fields.h>
 #include <hven/detail/ipm/ipm_solver_presets.h>
 #include <hven/detail/sqp/sqp_options_fields.h>
@@ -91,6 +92,9 @@ static_assert(sizeof(hven::SqpAdvancedOptions) == 448,
 static_assert(sizeof(IpqpOptions) == 184, "IpqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(QpOptions) == 96, "QpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(CommonOptions) == 88, "CommonOptions' layout moved on Linux x86-64.");
+// The experimental counter store: 128 Index slots plus a 128-bit written bitmap (stable layout).
+static_assert(sizeof(hven::ExperimentalCounters) == 1040,
+              "ExperimentalCounters' layout moved on Linux x86-64.");
 #endif
 
 // ---------------------------------------------------------------------------
