@@ -236,8 +236,6 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kNone, "", SqpOptions{},
                             SolveBudget{}, false, true),
                     "(certified:"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kInconsistentEqualities),
-                    "equality constraints are inconsistent"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible, StopReason::kSubproblemFailure),
                     "QP subproblem is infeasible"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kInfeasible), "no claim is made about the model"));

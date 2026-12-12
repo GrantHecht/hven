@@ -179,9 +179,6 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
                    "lower-violation "
                    "point and no escape to it was taken)";
         }
-        if (reason == StopReason::kInconsistentEqualities) {
-            return "locally infeasible (uncertified: the equality constraints are inconsistent)";
-        }
         if (reason == StopReason::kSubproblemFailure) {
             return "locally infeasible (uncertified: the QP subproblem is infeasible)";
         }

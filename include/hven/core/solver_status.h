@@ -198,39 +198,34 @@ enum class StopReason {
     /// kInfeasible (uncertified) for an infeasible subproblem. A QP stopped by its
     /// minor-iteration cap is kSubproblemIterationLimit instead. SQP.
     kSubproblemFailure = 9,
-    /// The equality constraints were judged inconsistent (the equality-basis
-    /// exit). Verdict kInfeasible, uncertified. RETIRED: no engine produces it since
-    /// the equality basis's two-iterate evidence hands every row back to the QPs
-    /// instead of ending the solve (ainf-fix); kept so the value and name stay stable.
-    kInconsistentEqualities = 10,
     /// Feasibility restoration was requested and could not be serviced: the
     /// request came from inside a restoration sub-solve, or the per-solve entry
     /// cap was spent. Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
-    kRestorationRefused = 11,
+    kRestorationRefused = 10,
     /// Restoration ended at a point where the model is not finite. Verdict
     /// kNumericalError. SQP.
-    kRestorationNonFinite = 12,
+    kRestorationNonFinite = 11,
     /// The restoration sub-solve converged without a claim: the point is
     /// neither feasible enough to resume from nor infeasible enough to certify.
     /// Verdict kNumericalError (kAcceptable at an acceptable point). SQP.
-    kRestorationNoClaim = 13,
+    kRestorationNoClaim = 12,
     /// The restoration sub-solve itself ended kNumericalError. Verdict
     /// kNumericalError (kAcceptable at an acceptable point). SQP.
-    kRestorationFailed = 14,
+    kRestorationFailed = 13,
     /// The last QP subproblem ended at its minor-iteration cap
     /// (`QpStatus::kIterationLimit`) and its retry budget was spent: the solve could
     /// not make progress, but nothing failed arithmetically. Verdict kStalled
     /// (kAcceptable at an acceptable point). SQP.
-    kSubproblemIterationLimit = 15,
+    kSubproblemIterationLimit = 14,
     /// The trust-region radius reached its floor at a feasible point whose rejected step
     /// promised less than the objective's rounding floor: restoration there would be a no-op.
     /// Verdict kStalled (kAcceptable at an acceptable point). SQP.
-    kTrustRegionFloor = 16,
+    kTrustRegionFloor = 15,
     /// The restoration phase stalled: its best violation did not fall by 10% over its stall
     /// window (SqpAdvancedOptions::restoration_stall_factorizations) and it handed back a point the
     /// resume
     /// gates refused. Verdict kStalled (kAcceptable at an acceptable point). SQP.
-    kRestorationStalled = 17,
+    kRestorationStalled = 16,
     /// The restoration phase converged to a first-order stationary point of the
     /// infeasibility measure, and the second-order check found a point of lower violation that
     /// no escape went to: the restoration entry's escape budget
@@ -241,7 +236,7 @@ enum class StopReason {
     /// of the violation; DIFFERENCED (quasi-Newton) -- a strictly lower-violation point exists
     /// within the local radius of the point, confirmed at three shrinking scales, and nothing
     /// more. Verdict kInfeasible, uncertified. SQP.
-    kRestorationSecondOrderRefuted = 18,
+    kRestorationSecondOrderRefuted = 17,
     /// A column-scaled solve converged in its scaled units, the caller-unit stationarity
     /// guard refused the point (a component above `optimality_tol` both absolutely and
     /// relative to its own terms), a least-squares re-estimate of the prices did not
@@ -253,7 +248,7 @@ enum class StopReason {
     /// Verdict kStalled (kAcceptable when every caller-unit component passes the guard at
     /// `acceptable_stationarity_tol` and the point passes the rest of the acceptable
     /// tier). SQP.
-    kCallerStationarityStalled = 19,
+    kCallerStationarityStalled = 18,
 };
 
 /// @brief What the SQP restoration certificate's second-order check established behind a

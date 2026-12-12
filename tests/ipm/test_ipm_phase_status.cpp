@@ -178,7 +178,6 @@ TEST(SolveStatus, TheDisplayNamesArePinnedLiterals) {
     EXPECT_STREQ(to_string(StopReason::kRestorationLocallyInfeasible),
                  "restoration_locally_infeasible");
     EXPECT_STREQ(to_string(StopReason::kSubproblemFailure), "subproblem_failure");
-    EXPECT_STREQ(to_string(StopReason::kInconsistentEqualities), "inconsistent_equalities");
     EXPECT_STREQ(to_string(StopReason::kRestorationRefused), "restoration_refused");
     EXPECT_STREQ(to_string(StopReason::kRestorationNonFinite), "restoration_non_finite");
     EXPECT_STREQ(to_string(StopReason::kRestorationNoClaim), "restoration_no_claim");

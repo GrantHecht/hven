@@ -53,11 +53,11 @@ The integer values, old to new (`IpmStopReason` / `SqpStopReason` to `StopReason
 | `kStageStalled` | 3 | -- | 7 |
 | `kRestorationLocallyInfeasible` | 2 | -- | 8 |
 | `kSubproblemFailure` | -- | 5 | 9 |
-| `kInconsistentEqualities` | -- | 6 | 10 |
-| `kRestorationRefused` | -- | 7 | 11 |
-| `kRestorationNonFinite` | -- | 8 | 12 |
-| `kRestorationNoClaim` | -- | 9 | 13 |
-| `kRestorationFailed` | -- | 10 | 14 |
+| `kInconsistentEqualities` | -- | 6 | removed (no engine produced it) |
+| `kRestorationRefused` | -- | 7 | 10 |
+| `kRestorationNonFinite` | -- | 8 | 11 |
+| `kRestorationNoClaim` | -- | 9 | 12 |
+| `kRestorationFailed` | -- | 10 | 13 |
 | `kIterationLimit`, `kWorkLimit`, `kTimeLimit` (1, 5, 6; IPM) | 1, 5, 6 | -- | folded into `kNone` |
 
 A token stop has its own `ipm.message` kinds, `stop_requested_at_iteration` and

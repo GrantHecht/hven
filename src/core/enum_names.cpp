@@ -146,8 +146,6 @@ const char *to_string(StopReason reason) {
         return "restoration_locally_infeasible";
     case StopReason::kSubproblemFailure:
         return "subproblem_failure";
-    case StopReason::kInconsistentEqualities:
-        return "inconsistent_equalities";
     case StopReason::kRestorationRefused:
         return "restoration_refused";
     case StopReason::kRestorationNonFinite:

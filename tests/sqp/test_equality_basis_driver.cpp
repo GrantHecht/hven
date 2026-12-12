@@ -234,7 +234,6 @@ TEST_P(EqualityBasisModes, F2InconsistentEqualitiesNeverSubstituteTheBestIterate
         SqpSolver solver(o);
         const SqpResult res = solver.solve(hven::detail::problem_ref(model), (model).start_point());
         ASSERT_EQ(res.status, SolveStatus::kInfeasible);
-        ASSERT_NE(res.stop_reason, StopReason::kInconsistentEqualities);
         EXPECT_TRUE(res.infeasibility_certified);
         EXPECT_FALSE(res.returned_best_iterate);
     }
@@ -781,7 +780,6 @@ TEST(SqpEqualityBasis, F11ANegligibleRowIsNotEvidenceAndHandsEveryRowBack) {
         EXPECT_EQ(rep.negligible_row, 0);
         EXPECT_EQ(rep.inconsistent_row, -1) << "identical zero values are not evidence of affinity";
         EXPECT_EQ(inconsistent.seen, 0) << "no inconsistency notice on a negligible row";
-        EXPECT_NE(res.stop_reason, StopReason::kInconsistentEqualities);
         EXPECT_GE(res.counters.restoration_entries, 1) << "the restoration certificate decides";
     }
 }

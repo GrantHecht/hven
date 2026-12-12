@@ -8,6 +8,11 @@
   old name collided with `SolveStatus::kWorkLimit`. Its result message is corrected to match: it
   said the phase "spent its own factorization budget"; it now reads "stalled: the restoration phase
   made no progress over its stall window and handed back a point the resume tests refused".
+- **`StopReason::kInconsistentEqualities` removed** (trace string `inconsistent_equalities` as a
+  stop reason). It was retired: no engine has produced it since the equality basis hands every row
+  back to the QPs. The stop reasons after it are renumbered contiguous (`kRestorationRefused` 11 ->
+  10, ... `kCallerStationarityStalled` 19 -> 18); compare enumerators or `to_string`, never the
+  integers. `MessageKind::kInconsistentEqualities` (the live notice) is unchanged.
 
 ## Unreleased
 

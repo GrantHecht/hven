@@ -13492,7 +13492,6 @@ TEST(SqpSolverCertifiedFallback, E1TheDependentInconsistentPairIsCertifiedByTheE
             SqpSolver(opts).solve(hven::detail::problem_ref(model), (model).start_point());
         EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
         EXPECT_TRUE(sol.infeasibility_certified);
-        EXPECT_NE(sol.stop_reason, StopReason::kInconsistentEqualities);
         const SqpEqualityBasisReport &rep = sol.equality_basis;
         EXPECT_TRUE(rep.computed);
         EXPECT_TRUE(rep.handed_off);

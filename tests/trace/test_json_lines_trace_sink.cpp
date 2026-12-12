@@ -828,8 +828,6 @@ const char *spec_spelling(StopReason v) {
         return "\"restoration_locally_infeasible\"";
     case StopReason::kSubproblemFailure:
         return "\"subproblem_failure\"";
-    case StopReason::kInconsistentEqualities:
-        return "\"inconsistent_equalities\"";
     case StopReason::kRestorationRefused:
         return "\"restoration_refused\"";
     case StopReason::kRestorationNonFinite:
@@ -1005,8 +1003,8 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     static_assert(static_cast<int>(IpmRestorationMode::kL1Nested) == 3 - 1, "3 restoration modes");
     // M6 W5 T8.7b's four.
     static_assert(static_cast<int>(IpmPhase::kSolve) == 2 - 1, "2 phases");
-    static_assert(static_cast<int>(StopReason::kCallerStationarityStalled) == 20 - 1,
-                  "20 stop reasons");
+    static_assert(static_cast<int>(StopReason::kCallerStationarityStalled) == 19 - 1,
+                  "19 stop reasons");
     static_assert(static_cast<int>(IpmKktFactorStatus::kInvalidInput) == 4 - 1,
                   "4 factorization statuses");
     static_assert(static_cast<int>(MessageKind::kRestorationSecondOrder) == 18 - 1,
@@ -1244,7 +1242,6 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
                                StopReason::kStageStalled,
                                StopReason::kRestorationLocallyInfeasible,
                                StopReason::kSubproblemFailure,
-                               StopReason::kInconsistentEqualities,
                                StopReason::kRestorationRefused,
                                StopReason::kRestorationNonFinite,
                                StopReason::kRestorationNoClaim,

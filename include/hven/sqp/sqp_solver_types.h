@@ -198,8 +198,8 @@ struct SqpEqualityBasisReport {
     /// The dropped row found inconsistent on two-iterate evidence, or -1. Evidence, not
     /// a proof: identical Jacobian values at two iterates do not establish that the rows
     /// are linear, so it ENDS NOTHING -- every row is handed back to the QPs and the
-    /// elastic ladder and the restoration certificate decide (SqpSolver no longer exits
-    /// StopReason::kInconsistentEqualities). Never a negligible row (below).
+    /// elastic ladder and the restoration certificate decide (the solve never ends on it).
+    /// Never a negligible row (below).
     Index inconsistent_row = -1;
     /// The dropped row whose two-iterate trigger fired on a NEGLIGIBLE gradient, or -1:
     /// sum_i |dc/dx_i| (|x_i| + |x_i - x'_i|) <= 1e-10 |c(x)| over the row's free columns,
