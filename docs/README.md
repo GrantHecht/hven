@@ -25,7 +25,7 @@ an NLP and want a solution, read the first table in order and stop.
 | [migration-0.2.md](migration-0.2.md) | The interface groups that landed after the break (stop token, `StopReason`, regrouped results, trace v1, include paths, return-best), before and after, one section each |
 | [migration/2026-09-m6-api-break.md](migration/2026-09-m6-api-break.md) | The earlier M6 break (names before `hven::solvers` was dropped) |
 | [../CHANGELOG.md](../CHANGELOG.md) | One before-and-after line per change |
-| [trace-schema-v0.md](trace-schema-v0.md) | The superseded v0 trace schema, kept for the frozen v0 artifacts under `notes/data/` |
+| [trace-schema-v0.md](trace-schema-v0.md) | The superseded v0 trace schema, kept for the frozen v0 artifacts (now manifest rows, [evidence/](evidence/README.md)) |
 
 ## Engineering records
 

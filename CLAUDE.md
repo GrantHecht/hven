@@ -294,6 +294,11 @@ no exceptions:
   conditions the counters were taken under.
 - Every benchmark artifact carries a provenance stamp (toolchain,
   hardware, date, commit).
+- Evidence is not committed to the tree: each new evidence directory goes
+  to the evidence archive and gets a row in `docs/evidence/MANIFEST.tsv`
+  (`docs/evidence/README.md`). Results of closed-source or licensed
+  solvers (SNOPT and the like) are internal only and never published.
+  A file a test reads is a fixture under `tests/`.
 - Intentional breaks of a pinned/reproduced value are declared and
   re-derived explicitly — never silent.
 - The library, its tests, and its bench compile under **one uniform flag
