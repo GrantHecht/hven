@@ -944,6 +944,11 @@ struct QpCounters {
     /// sign (the candidate is implied or inconsistent along the dependency; the implied test and
     /// the Farkas path read it). Members locked by the point memory are not counted here.
     Index indep_exchange_no_leaver = 0;
+    /// The no-admissible-member exit's certificate for a metric-free NEAR-dependency (ruling R2,
+    /// QpEngine::verify_near_dependency_farkas): attempts that verified (the solve ends
+    /// kInfeasible unless the rounding re-check refuses it) and attempts that did not.
+    Index indep_farkas_certificates = 0;
+    Index indep_farkas_refusals = 0;
 
     /// Whole-struct equality (every field, `witness` included): a neutrality check compares two
     /// QpCounters with `.witness` zeroed on both, never a hand-listed field set.

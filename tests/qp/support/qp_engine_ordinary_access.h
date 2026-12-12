@@ -21,6 +21,7 @@ namespace hven::detail {
 // first pin can be read off `probe_inertia` itself instead of only off its
 // consequence in the counters.
 struct QpEngineTestAccess {
+    using Pick0 = QpEngine::ExchangePick;
     static detail::InertiaVerdict probe(const QpEngine &eng, const QpProblem &qp,
                                         const WorkingSet &ws, detail::KktFactor &kkt,
                                         EliminatedFace &face, BorderState &border,
@@ -47,6 +48,22 @@ struct QpEngineTestAccess {
             ae_norm1(j) = qp.Ae.row(j).cwiseAbs().sum();
         }
         return eng.farkas_certifies(qp, x, ai_norm1, ae_norm1, opts, y_e, y_i_raw);
+    }
+    // qp-indep R2: the no-admissible-member exit's certificate for a metric-free near-dependency.
+    static bool near_dependency_farkas(const QpEngine &eng, const QpProblem &qp,
+                                       const WorkingSet &ws, const Vec &x, const Pick0 &pick,
+                                       bool is_ineq, Index idx, double row_scale,
+                                       const QpOptions &opts, QpFarkasCertificate &cert) {
+        Vec ai_norm1 = Vec::Zero(qp.mi());
+        Vec ae_norm1 = Vec::Zero(qp.me());
+        for (Index j = 0; j < qp.mi(); ++j) {
+            ai_norm1(j) = qp.Ai.row(j).cwiseAbs().sum();
+        }
+        for (Index j = 0; j < qp.me(); ++j) {
+            ae_norm1(j) = qp.Ae.row(j).cwiseAbs().sum();
+        }
+        return eng.verify_near_dependency_farkas(qp, ws, x, ai_norm1, ae_norm1, pick, is_ineq, idx,
+                                                 row_scale, opts, cert);
     }
     // PF-2d: the dependency test on one candidate, counted (the grey re-read lives here).
     static detail::DepTest candidate(const QpProblem &qp, const WorkingSet &ws,

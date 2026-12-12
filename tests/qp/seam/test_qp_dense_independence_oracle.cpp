@@ -196,7 +196,7 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         "worst_sigma=%.3e I=%ld D=%ld N=%ld U=%ld remeasure=%ld qr_upd=%ld refresh=%ld "
         "ungated=%ld readings=%ld releases=%ld stuck=%ld fixed=%ld fallbacks=%ld cap=%ld "
         "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
-        "mand=%ld\n",
+        "mand=%ld fcert=%ld fref=%ld\n",
         id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
         static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
         t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
@@ -212,8 +212,14 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         static_cast<long>(c.indep_exit_passover), static_cast<long>(c.indep_exit_end),
         static_cast<long>(c.indep_exchange_retest_refusals),
         static_cast<long>(c.indep_exchange_retries), static_cast<long>(c.indep_dual_jump_refusals),
-        static_cast<long>(c.indep_exchange_no_leaver));
+        static_cast<long>(c.indep_exchange_no_leaver),
+        static_cast<long>(c.indep_farkas_certificates), static_cast<long>(c.indep_farkas_refusals));
     std::fflush(stdout);
+    // Ruling R2: a verified near-dependency certificate ends the solve kInfeasible, unless the
+    // rounding re-check refused it (then kNumericalError, counted farkas_rounding_refusals).
+    if (c.indep_farkas_certificates > 0 && c.farkas_rounding_refusals == 0) {
+        EXPECT_EQ(s.status, QpStatus::kInfeasible) << id;
+    }
     EXPECT_EQ(t.false_independent, 0) << id;
     EXPECT_EQ(t.false_dependent, 0) << id;
     EXPECT_EQ(t.false_near, 0) << id;

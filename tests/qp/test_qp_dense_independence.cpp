@@ -624,3 +624,139 @@ TEST(DenseIndependence, WalkEntryReadingReleasesSeedDuplicate) {
     EXPECT_EQ(s0.counters.indep_tests, 0);
     EXPECT_EQ(s0.counters.indep_readings, 0);
 }
+
+// qp-indep ruling R2: THE RESIDUAL-AWARE CERTIFICATE of a near-dependency
+// (QpEngine::verify_near_dependency_farkas), read through the dense rule's own chain (reading ->
+// to_dep_test -> the supported exchange -> the certificate). The fixture: one equality row
+// x0 + kRes x1 = 0, the blocker row -x0 <= -(1 + delta) (x0 >= 1 + delta); the blocker is at
+// metric-free distance ~kRes from the equality row (NEAR-DEPENDENT at tau 1e-6, not DEPENDENT),
+// its support is the mandatory equality row alone (no leaver). The residual kRes x1 is what the
+// near-dependency does not cancel: x0 = -kRes x1 reaches 1 + delta iff |x1| may reach
+// (1 + delta) / kRes, so feasibility is decided by x1's bound -- exactly the term a certificate
+// that dropped the residual would lose.
+namespace r2fix {
+constexpr double kRes = 1e-8;
+
+struct Out {
+    bool found = true;
+    bool certified = false;
+    QpCounters c;
+    QpFarkasCertificate cert;
+};
+
+Out run(double delta, double x1_bound) {
+    Eigen::MatrixXd Ae(1, 3);
+    Ae << 1, kRes, 0;
+    Eigen::MatrixXd Ai(1, 3);
+    Ai << -1, 0, 0;
+    QpProblem qp = make_qp(3, Ae, Ai);
+    qp.bi << -(1.0 + delta);
+    qp.lower(1) = -x1_bound;
+    qp.upper(1) = x1_bound;
+    WorkingSet ws(3, 1);
+    Out out;
+    DenseIndependence d(1e-6);
+    const IndepSetReading rs = d.read_set(qp, ws, Vec::Zero(1), QpOptions{}, out.c);
+    EXPECT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
+    const IndepReading r = d.test(qp, true, 0, out.c);
+    EXPECT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    const DepTest t = d.to_dep_test(qp, ws, r, true, 0);
+    EXPECT_TRUE(t.inexact);
+    const QpEngineTestAccess::Pick pick =
+        QpEngineTestAccess::supported_exchange(qp, ws, Vec::Zero(1), t, true, 0, BoundState::kFree,
+                                               Vec::Zero(1), Vec::Zero(1), Vec::Zero(3), d, out.c);
+    out.found = pick.found;
+    const QpOptions opts;
+    const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever);
+    const double row_scale = std::max(1.0, 1.0 + delta);
+    out.certified = QpEngineTestAccess::near_dependency_farkas(eng, qp, ws, Vec::Zero(3), pick,
+                                                               true, 0, row_scale, opts, out.cert);
+    return out;
+}
+} // namespace r2fix
+
+// Infeasible: |x1| <= 10, so x0 = -kRes x1 stays within 1e-7 of 0 and never reaches 1. Certified;
+// the certificate is blocker-shaped (verify_farkas's convention) and its implied bound clears the
+// limit.
+TEST(DenseIndependenceNearFarkas, InfeasibleThroughTheResidualIsCertified) {
+    const r2fix::Out o = r2fix::run(0.0, 10.0);
+    EXPECT_FALSE(o.found);
+    EXPECT_EQ(o.c.indep_exchange_no_leaver, 1);
+    ASSERT_TRUE(o.certified);
+    EXPECT_TRUE(o.cert.present);
+    EXPECT_TRUE(o.cert.blocker_is_ineq);
+    EXPECT_EQ(o.cert.blocker, 0);
+    EXPECT_GT(o.cert.implied - o.cert.limit, o.cert.margin);
+    EXPECT_EQ(o.cert.residual, 0.0);
+}
+
+// Feasible ONLY through the residual: |x1| <= 1e9 lets x0 = -kRes x1 reach 10 (x1 = -1e9), so
+// x0 = 1 is feasible. A certificate that dropped the residual column (it carries kRes, far below
+// any dependency tolerance) would call this QP infeasible. MUTATION CHECK: drop the residual term
+// and this test fails.
+TEST(DenseIndependenceNearFarkas, FeasibleThroughTheResidualIsRefused) {
+    const r2fix::Out o = r2fix::run(0.0, 1e9);
+    EXPECT_FALSE(o.found);
+    EXPECT_FALSE(o.certified);
+    EXPECT_FALSE(o.cert.present);
+}
+
+// An unbounded residual column: no certificate, whatever the rest reads.
+TEST(DenseIndependenceNearFarkas, UnboundedResidualColumnRefuses) {
+    const r2fix::Out o = r2fix::run(0.0, std::numeric_limits<double>::infinity());
+    EXPECT_FALSE(o.certified);
+}
+
+// THE MARGIN. |x1| <= 1e8: x0 reaches exactly 1, and the blocker asks x0 >= 1 + delta.
+//   delta = 1e-12: infeasible by 1e-12 only, inside the feasibility tolerance (the point x1 = -1e8
+//   violates the blocker by 1e-12): refused. MUTATION CHECK: weaken the margin to 0 and this
+//   fails.
+//   delta = 1: infeasible by 1 (x0 <= 1 < 2): certified.
+TEST(DenseIndependenceNearFarkas, MarginTiedToTheFeasibilityTolerance) {
+    EXPECT_FALSE(r2fix::run(1e-12, 1e8).certified);
+    EXPECT_TRUE(r2fix::run(1.0, 1e8).certified);
+}
+
+// Sign validity: a working inequality row enters the aggregate only at a NEGATIVE oriented
+// coefficient (multiplier -v >= 0); a positive one (a would-be leaver) is left in the residual and
+// read over the box. Blocker -x0 <= -1 (x0 >= 1) against the member x0 <= 5 (coefficient -1,
+// aggregated: 0 <= 4, feasible, no certificate) and against -x0 <= 5 (coefficient +1, left out:
+// the residual -x0 over [-10, 10] proves nothing; feasible); then the infeasible orientation,
+// member x0 >= 5 against blocker x0 <= 1 (coefficient -1, aggregated: 0 <= -4), certified.
+TEST(DenseIndependenceNearFarkas, SignInvalidMembersAreNotAggregated) {
+    for (const double s : {1.0, -1.0}) {
+        Eigen::MatrixXd Ai(2, 2);
+        Ai << s, 0, -1, 0; // row 0 the member (x0 <= 5, or -x0 <= 5), row 1 the blocker
+        QpProblem qp = make_qp(2, Eigen::MatrixXd(0, 2), Ai);
+        qp.bi << 5.0, -1.0;
+        WorkingSet ws(2, 2);
+        ws.add_ineq(0);
+        QpEngineTestAccess::Pick pick;
+        pick.sign = 1.0;
+        pick.v_e = Vec::Zero(0);
+        pick.v_w = Vec::Constant(1, -s); // blocker = (-s) * member
+        const QpOptions opts;
+        const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever);
+        QpFarkasCertificate cert;
+        EXPECT_FALSE(QpEngineTestAccess::near_dependency_farkas(eng, qp, ws, Vec::Zero(2), pick,
+                                                                true, 1, 1.0, opts, cert))
+            << s;
+    }
+    // The infeasible orientation for contrast: member -x0 <= -5 (x0 >= 5), blocker x0 <= 1
+    // (written -(-x0) <= 1): coefficient -1, sign-valid, aggregate 0 <= -4: certified.
+    Eigen::MatrixXd Ai(2, 2);
+    Ai << -1, 0, 1, 0;
+    QpProblem qp = make_qp(2, Eigen::MatrixXd(0, 2), Ai);
+    qp.bi << -5.0, 1.0;
+    WorkingSet ws(2, 2);
+    ws.add_ineq(0);
+    QpEngineTestAccess::Pick pick;
+    pick.sign = 1.0;
+    pick.v_e = Vec::Zero(0);
+    pick.v_w = Vec::Constant(1, -1.0);
+    const QpOptions opts;
+    const QpEngine eng(opts, 0, hven::linear::DensePolicy::kNever);
+    QpFarkasCertificate cert;
+    EXPECT_TRUE(QpEngineTestAccess::near_dependency_farkas(eng, qp, ws, Vec::Zero(2), pick, true, 1,
+                                                           1.0, opts, cert));
+}

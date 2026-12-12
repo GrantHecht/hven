@@ -3689,6 +3689,27 @@ class QpEngine {
                           const Vec &ae_row_norm1, const QpOptions &opts, const Vec &y_e,
                           const Vec &y_i_raw) const;
 
+    // THE RESIDUAL-AWARE CERTIFICATE of a metric-free NEAR-dependency (qp-indep ruling R2; design
+    // 4.5): the add site's no-admissible-member exit for an INEXACT test (DepTest::inexact), whose
+    // coefficients name a near-dependency, so verify_farkas's "drop the residual" is unsound. The
+    // dependency's rows are aggregated with the multipliers a Farkas vector allows -- equality
+    // rows at any sign (y_e = -pick.v_e), a working inequality row only at a NEGATIVE oriented
+    // coefficient (y_i = -pick.v_w >= 0; a positive one is left out), the blocker row at 1 (a
+    // bound blocker, and every pin, is read by the box) -- and the aggregate is verified by
+    // farkas_certifies on the EXACT data: w = A'y over its rounding interval, the RESIDUAL (every
+    // column the near-dependency does not cancel, the left-out members' and the pins' columns
+    // included) minimized over the box, a needed infinite bound refusing, the margin
+    // kInfeasibilityMarginFactor * sum_j |y_j| row_tolerance_j at x's row scales. True: every box
+    // point violates some row beyond that margin, so the QP is infeasible; `cert` holds the
+    // certificate in verify_farkas's convention (residual 0: nothing is dropped). Sound by
+    // construction (Neumaier & Shcherbina 2004, section 4): no property of the coefficients enters
+    // the verdict, only the verified inequality.
+    bool verify_near_dependency_farkas(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                       const Vec &ai_row_norm1, const Vec &ae_row_norm1,
+                                       const ExchangePick &pick, bool is_ineq, Index idx,
+                                       double row_scale, const QpOptions &opts,
+                                       QpFarkasCertificate &cert) const;
+
     bool verify_terminal_farkas(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                                 const Vec &ai_row_norm1, const Vec &ae_row_norm1,
                                 const detail::DepFactorView &view, QpCounters &counters,

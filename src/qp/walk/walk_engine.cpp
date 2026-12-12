@@ -3515,12 +3515,21 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // certificate kept (settler S25, S25').
                         QpFarkasCertificate cert;
                         Index cert_solves = 0;
-                        // A metric-free near-dependency (t.inexact) is no exact dependency:
-                        // no certificate is read from it (design 4.5).
-                        const bool verified =
-                            !t.inexact &&
-                            verify_farkas(qp, ws, pass_view, t, xpick, is_ineq, block_idx, o.scale,
-                                          eff_opts, cert, cert_solves);
+                        // A metric-free near-dependency (t.inexact) is no exact dependency: its
+                        // residual is not dropped but read over the box (ruling R2,
+                        // verify_near_dependency_farkas); an exact one keeps verify_farkas.
+                        bool verified = false;
+                        if (t.inexact) {
+                            verified = verify_near_dependency_farkas(
+                                qp, ws, x, ai_row_norm1, ae_row_norm1, xpick, is_ineq, block_idx,
+                                o.scale, eff_opts, cert);
+                            ++(verified ? counters.indep_farkas_certificates
+                                        : counters.indep_farkas_refusals);
+                        } else {
+                            verified =
+                                verify_farkas(qp, ws, pass_view, t, xpick, is_ineq, block_idx,
+                                              o.scale, eff_opts, cert, cert_solves);
+                        }
                         counters.dep_test_solves += cert_solves;
                         if (verified) {
                             add_exit = cert.residual <= cert.exact_tol ? AddExit::kInfeasible
@@ -7410,6 +7419,79 @@ bool QpEngine::farkas_certifies(const QpProblem &qp, const Vec &x, const Vec &ai
     const double floor = gamma * (box_abs + yb_abs);
     return std::isfinite(box_min) &&
            box_min - yb > floor + detail::kInfeasibilityMarginFactor * margin;
+}
+
+bool QpEngine::verify_near_dependency_farkas(const QpProblem &qp, const WorkingSet &ws,
+                                             const Vec &x, const Vec &ai_row_norm1,
+                                             const Vec &ae_row_norm1, const ExchangePick &pick,
+                                             bool is_ineq, Index idx, double row_scale,
+                                             const QpOptions &opts,
+                                             QpFarkasCertificate &cert) const {
+    const Index n = qp.n();
+    const std::vector<Index> &aw = ws.active_ineq();
+    cert = QpFarkasCertificate{};
+    if (pick.v_e.size() != qp.me() || pick.v_w.size() != static_cast<Index>(aw.size()) ||
+        (is_ineq && pick.sign != 1.0)) {
+        return false; // no coefficients (a refused test), or an unoriented row: nothing to read
+    }
+    // The Farkas vector (farkas_certifies's convention: y_e free, y_i >= 0, w = A'y, infeasible
+    // iff min_box w'x > y'b beyond the margin). The oriented dependency reads
+    // c ~ Ae'v_e + sum_k v_w(k) a_k + sum pins, c'x <= d the blocker; c'x - v_e'Ae x - (the
+    // negative-coefficient members) is then the residual row, and y = (-v_e, -min(v_w, 0), 1 on a
+    // blocker row) aggregates exactly that. A positive coefficient (a would-be leaver, below the
+    // support or refused) is not sign-valid and stays in w, read over the box with the residual.
+    Vec y_e = qp.me() > 0 ? Vec(-pick.v_e) : Vec::Zero(0);
+    Vec y_i = Vec::Zero(qp.mi());
+    for (std::size_t k = 0; k < aw.size(); ++k) {
+        y_i(aw[k]) = std::max(-pick.v_w(static_cast<Index>(k)), 0.0);
+    }
+    if (is_ineq) {
+        y_i(idx) += 1.0;
+    }
+    if (!y_e.allFinite() || !y_i.allFinite() ||
+        !farkas_certifies(qp, x, ai_row_norm1, ae_row_norm1, opts, y_e, y_i)) {
+        return false;
+    }
+    // The certificate in verify_farkas's convention, for QpSolution::farkas (blocker-shaped):
+    // y_e = v_e, y_i = min(v_w, 0) on the members, box_part = c - Ae'y_e - Ai'y_i over the box.
+    cert.present = true;
+    cert.blocker_is_ineq = is_ineq;
+    cert.blocker = idx;
+    cert.sign = pick.sign;
+    cert.y_e = pick.v_e;
+    cert.y_i = Vec::Zero(qp.mi());
+    for (std::size_t k = 0; k < aw.size(); ++k) {
+        cert.y_i(aw[k]) = std::min(pick.v_w(static_cast<Index>(k)), 0.0);
+    }
+    Vec c = Vec::Zero(n);
+    if (is_ineq) {
+        c = qp.Ai.row(idx).transpose();
+    } else {
+        c(idx) = pick.sign;
+    }
+    cert.box_part = c;
+    double implied = 0.0;
+    if (qp.me() > 0) {
+        cert.box_part -= qp.Ae.transpose() * cert.y_e;
+        implied += cert.y_e.dot(qp.be);
+    }
+    if (qp.mi() > 0) {
+        cert.box_part -= qp.Ai.transpose() * cert.y_i;
+        implied += cert.y_i.dot(qp.bi);
+    }
+    for (Index i = 0; i < n; ++i) {
+        const double b = cert.box_part(i);
+        const double bound = b > 0.0 ? qp.lower(i) : qp.upper(i);
+        if (b != 0.0 && std::abs(bound) < qp.infinite_bound) {
+            implied += b * bound; // an unbounded side carries an exact zero (certified above)
+        }
+    }
+    cert.implied = implied;
+    cert.limit = is_ineq ? qp.bi(idx) : (pick.sign > 0.0 ? qp.upper(idx) : -qp.lower(idx));
+    cert.margin = detail::kInfeasibilityMarginFactor * row_tolerance(row_scale, 0.0, opts);
+    cert.residual = 0.0; // nothing dropped: the residual was read over the box
+    cert.exact_tol = 0.0;
+    return true;
 }
 
 bool QpEngine::verify_terminal_farkas(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
