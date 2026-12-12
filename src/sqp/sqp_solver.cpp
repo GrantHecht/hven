@@ -8347,10 +8347,23 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     const double priced_feasibility = priced_feasibility_of(rs_lambda_e, x_r, ev_r, kkt_r);
     const bool optimal_claims =
         priced_feasibility > kCertificateViolationMargin * opts_.common.feasibility_tol;
+    // ARM S1b (mac/sqp-probes): KLV Algorithm 2's own restoration exit test as
+    // the reduction arm's condition -- resume only when
+    //     h_r <= beta * min(tau, h_entry)
+    // (the paper's "subproblem feasible and h(x_hat) <= beta min(tau,
+    // h(x_resto))", beta = kFunnelBeta = 0.99, tau the CURRENT funnel width).
+    // The adopted point then passes the ordinary funnel acceptance test by
+    // construction: Eq. (12)'s h-type sufficient decrease is exactly
+    // h <= beta*tau, and Eq. (8) follows from beta < 1 -- so the Eq. (13)
+    // re-base below is CONTRACTIVE by construction. A non-funnel strategy has
+    // no width to read and keeps the shipped h_entry-only bound.
+    double arm_s1b_resume_bound = opts_.advanced.restoration_resume_reduction * excursion_h_in;
+    if (const auto *arm_funnel = dynamic_cast<const FunnelStrategy *>(st.strategy.get())) {
+        arm_s1b_resume_bound = kFunnelBeta * std::min(arm_funnel->width(), excursion_h_in);
+    }
     const bool reduction_resume =
         opts_.advanced.restoration_resume_reduction > 0.0 && !feasible_resume &&
-        box_r <= opts_.common.feasibility_tol &&
-        h_r <= opts_.advanced.restoration_resume_reduction * excursion_h_in &&
+        box_r <= opts_.common.feasibility_tol && h_r <= arm_s1b_resume_bound &&
         (rs.status == SolveStatus::kNumericalError || rs.status == SolveStatus::kStalled ||
          (rs.status == SolveStatus::kWorkLimit && phase_stalled) ||
          (rs.status == SolveStatus::kOptimal && !optimal_claims));
@@ -8398,15 +8411,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                    detail::kExpSlotSqpResumesAboveWidth);
             }
-            // ARM S1a (mac/sqp-probes): the Eq. (13) re-base argument CLAMPED
-            // from above by the current width -- exactly the clamp the
-            // watchdog caller already applies at its own resume
-            // (resume_from_restoration(min(h, width())), below in this file).
-            // Eq. (13) gives tau+ = (1-kappa)h + kappa*tau <= tau iff
-            // h <= tau, so the clamp makes the re-base monotone
-            // non-increasing by construction; the resume's admission
-            // conditions are untouched.
-            st.strategy->resume_from_restoration(std::min(h_r, probe_width_before));
+            st.strategy->resume_from_restoration(h_r);
             if (funnel_probe->width() > probe_width_before) {
                 ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                    detail::kExpSlotSqpResumeRewidenings);
