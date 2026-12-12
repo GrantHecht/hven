@@ -23,7 +23,9 @@ Produced 2026-10-30. The code tree under test is the pin `d4b8e84b` (the declara
 * r1 chain (`0de4ae7f`): legs 1-5 + suite v1 pin build + harness build GREEN, then **STOPPED at `sv1-guards`**: `schema/set_pin.py --verify` and two unit tests failed because hven-bench's committed `sets/hs-27.json` names the H2 pin `3904a477` (never regenerated across sixteen re-pins) -- independent of hven's code. Logs: `suitev1/guard-*.log`, `chain.txt`.
 * r2 (`b9ccfaa6`, successor declaration): the guards leg replaced by assertions that the set pin differs in EXACTLY `hven_pin_sha` and the unit-test failing set is EXACTLY the two stale-pin tests (`suitev1/r2-*`); suite v1 and the census then ran. The frozen r1 files were not edited.
 
-## Suite v1 (leg 6): per-lane TRAIN outcomes (hven-bench `runs`-style CSVs in `suitev1/run-{hs,cutest}/results.csv`)
+## Suite v1 (leg 6): per-lane TRAIN outcomes (hven-bench `runs`-style CSVs, formerly `suitev1/run-{hs,cutest}/results.csv`)
+The SNOPT and IPOPT lane outputs of this leg (`counters-{snopt,ipopt}.csv`, `options/*-{snopt,ipopt}.txt`, the mixed-lane `results.csv` files, `logs/leg-sv1-{hs,cutest}.log` and `logs/check-suitev1.txt`) were removed from the public tree and are held privately with the project's evidence archive; the hven-lane files remain.
+
 | set | hven-ipm | hven-sqp | ipopt | snopt |
 |---|---|---|---|---|
 | hs (22, ceiling 600 s) | 22 optimal | 22 optimal | 22 optimal | 22 optimal |
