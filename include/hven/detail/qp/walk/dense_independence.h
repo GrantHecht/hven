@@ -30,7 +30,8 @@
 // ||c||_1) (the witness floor; unit rows):
 //   s_hi = (rho + phi) / sqrt(1 + ||c||^2)                       -- rigorous (y = (-c, 1))
 //   s_lo = (rho - phi - ||g|| / sigma_lo) / sqrt(1 + (||c|| + ||g|| / sigma_lo^2)^2)
-//   sig_hi = min(sigma_hi, s_hi), sig_lo = min(sigma_lo, s_lo) / sqrt(2)
+//   sig_hi = min(sigma_hi, s_hi), sig_lo = dense_grow_lo(sigma_lo, s_lo) = sigma_lo s_lo /
+//   hypot(sigma_lo, s_lo)
 // with [sigma_lo, sigma_hi] the current set's certified bracket. Verdicts, in order (design rev
 // 3.4, with T the state's target below; UNDECIDED after one re-measurement of the bracket when
 // sigma_lo is the binding term): DEPENDENT (s_hi < kDenseFloorTol:
@@ -108,6 +109,12 @@ constexpr std::size_t kDenseBracketCacheSize = 8;
 constexpr double kDenseMarginalDropEta = 1e2;
 /// R1's certificate reads per point (design rev 2: "bound it at 4 per point").
 constexpr Index kDenseMarginalCertReads = 4;
+
+/// THE GROWN SET'S BOUND (design rev C2, design rev 2 R2): for A with sigma_min(A) >= sigma and a
+/// candidate a at distance d from A's row space over sqrt(1 + ||c||^2) >= s, sigma_min([A; a']) >=
+/// sigma s / hypot(sigma, s) (>= min(sigma, s) / sqrt(2), the bound it replaces; equal to s for an
+/// empty A, sigma = +inf). 0 when either argument is not positive.
+double dense_grow_lo(double sigma_lo, double s_lo);
 
 enum class IndepVerdict : std::uint8_t { kIndependent, kDependent, kNearDependent, kUndecided };
 
@@ -210,8 +217,8 @@ class DenseIndependence {
     /// must be CERTIFIED nonzero with the computed sign -- |c_j| > err for a row, |a_j - b_j'c| >
     /// ||b_j|| err + rounding for a pin (b_j the members on its column) -- so N' is exactly full
     /// rank and the entering multiplier sign-valid; and N' is certified only against
-    /// kDenseFloorTol (the lemma's bound, else the copy's grown-set bound min(sigma_lo, s_lo) /
-    /// sqrt(2), after at most one re-measure of the copy when its bracket binds), with no
+    /// kDenseFloorTol (the lemma's bound, else the copy's grown-set bound dense_grow_lo(sigma_lo,
+    /// s_lo), after at most one re-measure of the copy when its bracket binds), with no
     /// requirement on the candidate's own separation. A certificate refused on a bracket not
     /// measured on this set re-measures it once first (design rev 2 defect 3).
     bool exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver, bool is_ineq,
@@ -219,7 +226,7 @@ class DenseIndependence {
 
     /// THE DEGRADED ADMISSION (design rev C4 E4b), the add site's last exit before the honest end:
     /// the candidate (on the CURRENT factor, sync first) is admitted when it does not read
-    /// DEPENDENT and the grown set's bound min(sigma_lo, s_lo) / sqrt(2) is >= kDenseFloorTol
+    /// DEPENDENT and the grown set's bound dense_grow_lo(sigma_lo, s_lo) is >= kDenseFloorTol
     /// (after at most one re-measure when the bracket binds). Admitted, it is approved like an
     /// INDEPENDENT reading, so sync certifies it under that bound (DEGRADED when below tau).
     bool forced_admission(const QpProblem &qp, bool is_ineq, Index idx, QpCounters &counters);

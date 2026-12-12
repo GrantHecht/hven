@@ -5,7 +5,8 @@
 // 2026-12-qp-independence-test-design.md, section 6 S1 criteria 1-2). Through the
 // dense_independence_seam.h hooks every reading of the walk (QpOptions::metric_free_independence
 // on) is checked against the oracle computed here from the same explicit rows:
-//   - no INDEPENDENT verdict with oracle sigma_min(N) < T / sqrt(2) (T the reading's target: tau,
+//   - no INDEPENDENT verdict with oracle sigma_min(N) < T (design rev 2 R2: the sharp bound; T the
+//   reading's target: tau,
 //     or tau_floor while the factor is DEGRADED), nor below the reading's certified sig_lo (the
 //     minimum of oracle / sig_lo over the admissions is printed, and for every reading the count
 //     of sig_lo above the oracle);
@@ -125,12 +126,18 @@ Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
         const bool above = sn < r.sig_lo * (1 - 1e-9) - 1e-14;
         t.bound_above_oracle += above ? 1 : 0;
         if (r.verdict == IndepVerdict::kIndependent) {
-            if (sn < r.target / std::sqrt(2.0) * (1 - 1e-9) || above) {
+            if (sn < r.target * (1 - 1e-9) || above) { // design rev 2 R2: no sqrt(2) slack
                 ++t.false_independent;
             }
             if (r.sig_lo > 0.0) {
                 t.min_admit_ratio = std::min(t.min_admit_ratio, sn / r.sig_lo);
             }
+        }
+        // A witnessed reading's distance is at most the explicit residual of ANY coefficient
+        // vector: the reading's own c is read too (the pseudo-inverse's c loses ~eps / sigma_min
+        // on an ill-conditioned set -- NET3 d1_m16 at sigma 1.38e-8: 1.4e-9 against 2e-16).
+        if (r.witnessed && r.c.size() == at.cols()) {
+            dist = std::min(dist, (a - at * r.c).norm());
         }
         if (r.verdict == IndepVerdict::kDependent &&
             (sn >= kDenseFloorTol || (r.witnessed && dist > 10.0 * kDenseWitnessTol))) {
@@ -293,16 +300,21 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
     }
     const QpDump net3 = load("Ad_NET3_d1_m16_soc.txt");
     for (const bool on_arm : {false, true}) {
+        // R2 item 1: the forced exchange at s = 1.38e-8 clears the floor under the sharp bound.
         const QpSolution s = check("NET3_d1m16", net3, on_arm, 1e-6);
-        EXPECT_EQ(s.status, QpStatus::kNumericalError) << on_arm;
+        EXPECT_EQ(s.status, QpStatus::kOptimal) << on_arm;
     }
     const QpDump m7 = load("Ad_ACOPP118_m7_main.txt");
     {
-        // R1: the pass-8 release (violation 4e-7, mu 1e-8, |lambda|inf 4e3) is read first; the
-        // certificate holds with the member held, and the point is optimal.
         const QpSolution s = check("ACOPP118_m7", m7, false, 1e-6);
         EXPECT_EQ(s.status, QpStatus::kOptimal);
-        EXPECT_GT(s.counters.indep_marginal_drops, 0);
+    }
+    {
+        // R1 at tau 1e-7: the pass-8 release (violation 4e-7, mu 1e-8, |lambda|inf 4e3) is read
+        // first; the certificate and the walk's gate hold with the member held, and the point is
+        // optimal (released, the walk ended numerical_error).
+        const QpSolution s = check("ACOPP118_m7_t7", m7, false, 1e-7);
+        EXPECT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_GT(s.counters.indep_marginal_cert_holds, 0);
     }
     {
@@ -312,7 +324,8 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
     {
         const QpSolution s = check("BRITGAS_m39", load("Ad_BRITGAS_m39_main.txt"), false, 1e-6);
         EXPECT_EQ(s.status, QpStatus::kNumericalError);
-        EXPECT_GE(s.counters.indep_undecided, 300);
+        // R2: the dead zone [tau, sqrt(2) tau) is closed (338 UNDECIDED before the sharp bound).
+        EXPECT_LT(s.counters.indep_undecided, 30);
     }
 }
 

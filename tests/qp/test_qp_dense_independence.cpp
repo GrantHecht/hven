@@ -306,12 +306,14 @@ TEST(DenseIndependence, DegradedReadingHoldsTheSet) {
 }
 
 TEST(DenseIndependence, UndecidedBandIsNeverIndependent) {
-    // s in [tau, sqrt2 tau): neither bound decides.
+    // The set's sigma (~1.30e-6) and the candidate's s (~1.20e-6) both in [tau, sqrt2 tau): the
+    // grown set's bound sigma s / hypot(sigma, s) ~0.88e-6 < tau, and the measured bracket leaves
+    // nothing to re-measure -- neither bound decides.
     const Index n = 3;
-    Eigen::MatrixXd Ae(1, n);
-    Ae << 1, 0, 0;
+    Eigen::MatrixXd Ae(2, n);
+    Ae << 1, 0, 0, 1, 1.84e-6, 0;
     Eigen::MatrixXd Ai(1, n);
-    Ai << 1, 1.7e-6, 0; // s = rho / sqrt(1 + c^2) ~ 1.2e-6
+    Ai << 1, 0, 1.7e-6; // s = rho / sqrt(1 + c^2) ~ 1.2e-6
     const QpProblem qp = make_qp(n, Ae, Ai);
     WorkingSet ws(n, 1);
     DenseIndependence d(1e-6);
@@ -407,7 +409,9 @@ TEST(DenseIndependence, ReMeasuredBracketIsCachedBySet) {
     Eigen::MatrixXd Ae(1, 4);
     Ae << 1, 0, 0, 0;
     Eigen::MatrixXd Ai(3, 4);
-    Ai << 1, 1.7e-6, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0;
+    // Row 2 = e2 + e3 lies in the set's span; without row 1 (e3) it reads s ~1.2e-6 against a
+    // carried sigma_lo ~1.2e-6 (grown-set bound ~0.85e-6): UNDECIDED, the copy re-measured once.
+    Ai << 1, 1.7e-6, 0, 0, 0, 0, 1, 0, 0, 1, 1, 0;
     const QpProblem qp = make_qp(4, Ae, Ai);
     WorkingSet ws(4, 3);
     ws.add_ineq(0);
@@ -953,6 +957,22 @@ TEST(DenseIndependenceExchange, DegradedExchangeSkipsFloorRefusals) {
     EXPECT_EQ(c.indep_exchange_retest_refusals, kDenseExchangeTries + 1); // p_4 alone
 }
 
+// DESIGN REV 2 R2 (defect 1): the sharp bound. sigma s / hypot(sigma, s) against min(sigma, s) /
+// sqrt(2): a candidate at s = 1.38e-8 on a well-conditioned set clears kDenseFloorTol (the sqrt(2)
+// refused it: 0.98e-8), and the bound never exceeds the smaller argument or falls below the old.
+TEST(DenseIndependence, SharpGrownSetBound) {
+    EXPECT_GE(dense_grow_lo(1.0, 1.38e-8), kDenseFloorTol);
+    EXPECT_LT(std::min(1.0, 1.38e-8) / std::sqrt(2.0), kDenseFloorTol);
+    for (const double a : {1e-9, 1e-6, 1.0}) {
+        for (const double b : {1e-9, 1e-6, 1.0}) {
+            EXPECT_LE(dense_grow_lo(a, b), std::min(a, b));
+            EXPECT_GE(dense_grow_lo(a, b), std::min(a, b) / std::sqrt(2.0) * (1 - 1e-15));
+        }
+    }
+    EXPECT_EQ(dense_grow_lo(std::numeric_limits<double>::infinity(), 3e-7), 3e-7);
+    EXPECT_EQ(dense_grow_lo(0.0, 1.0), 0.0);
+}
+
 // E4a with a PIN leaver: x_0 pinned at its lower bound, W = {pin 0, -e_1}, the candidate a =
 // (-5e-6, 1, 0): -e_1 carries the wrong sign, and the pin's coefficient (the residual on column 0,
 // oriented positive at a lower pin) is 5e-6 ||c||_inf, outside the target exchange's support (no
@@ -1041,23 +1061,43 @@ TEST(DenseIndependence, ForcedAdmissionEntersDegraded) {
 }
 
 // The admission keeps the floor: an exact duplicate (DEPENDENT) is refused, and so is a
-// near-dependency whose s_hi (~1.27e-8) clears the floor but whose certified grown-set bound
-// (~0.9e-8) does not.
+// near-dependency whose s_hi (~1.27e-8) clears the floor but whose certified grown-set bound does
+// not -- on a DEGRADED set at sigma ~1.27e-8 (sigma s / hypot(sigma, s) ~0.9e-8). On a
+// well-conditioned set the same separation is admitted (the sharp bound, design rev 2 R2; the
+// sqrt(2) bound refused it at ~0.9e-8: NET3 d1_m16's defect).
 TEST(DenseIndependence, ForcedAdmissionKeepsTheFloor) {
-    Eigen::MatrixXd Ai(3, 3);
-    Ai << 1, 0, 0, 1, 0, 0, 1, 1.8e-8, 0;
-    const QpProblem qp = make_qp(3, Eigen::MatrixXd(0, 3), Ai);
-    WorkingSet ws(3, 3);
-    ws.add_ineq(0);
-    DenseIndependence d(1e-6);
-    QpCounters c;
-    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(3), QpOptions{}, c).outcome,
-              IndepSetReading::Outcome::kFullRank);
-    EXPECT_FALSE(d.forced_admission(qp, true, 1, c));
-    const IndepReading r = d.test(qp, true, 2, c);
-    ASSERT_EQ(r.verdict, IndepVerdict::kNearDependent);
-    ASSERT_LT(r.sig_lo, kDenseFloorTol);
-    EXPECT_FALSE(d.forced_admission(qp, true, 2, c));
+    {
+        Eigen::MatrixXd Ai(3, 3);
+        Ai << 1, 0, 0, 1, 0, 0, 1, 1.8e-8, 0;
+        const QpProblem qp = make_qp(3, Eigen::MatrixXd(0, 3), Ai);
+        WorkingSet ws(3, 3);
+        ws.add_ineq(0);
+        DenseIndependence d(1e-6);
+        QpCounters c;
+        ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(3), QpOptions{}, c).outcome,
+                  IndepSetReading::Outcome::kFullRank);
+        EXPECT_FALSE(d.forced_admission(qp, true, 1, c));
+        const IndepReading r = d.test(qp, true, 2, c);
+        ASSERT_EQ(r.verdict, IndepVerdict::kNearDependent);
+        EXPECT_GE(r.sig_lo, kDenseFloorTol);
+        EXPECT_TRUE(d.forced_admission(qp, true, 2, c));
+    }
+    {
+        Eigen::MatrixXd Ae(2, 3);
+        Ae << 1, 0, 0, 1, 1.8e-8, 0;
+        Eigen::MatrixXd Ai(1, 3);
+        Ai << 1, 0, 1.8e-8;
+        const QpProblem qp = make_qp(3, Ae, Ai);
+        WorkingSet ws(3, 1);
+        DenseIndependence d(1e-6);
+        QpCounters c;
+        ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(1), QpOptions{}, c).outcome,
+                  IndepSetReading::Outcome::kDegraded);
+        const IndepReading r = d.test(qp, true, 0, c);
+        ASSERT_EQ(r.verdict, IndepVerdict::kNearDependent);
+        ASSERT_LT(r.sig_lo, kDenseFloorTol);
+        EXPECT_FALSE(d.forced_admission(qp, true, 0, c));
+    }
 }
 
 // DepTest conversion: coefficients in the original scaling, pins absorbing the pinned columns.

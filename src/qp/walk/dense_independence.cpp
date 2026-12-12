@@ -315,9 +315,19 @@ IndepReading DenseIndependence::reading(const Vec &a) const {
     return r;
 }
 
+double dense_grow_lo(double sigma_lo, double s_lo) {
+    if (!(sigma_lo > 0.0) || !(s_lo > 0.0)) {
+        return 0.0;
+    }
+    if (std::isinf(sigma_lo)) {
+        return s_lo; // an empty set: the candidate alone
+    }
+    return sigma_lo * s_lo / std::hypot(sigma_lo, s_lo);
+}
+
 void DenseIndependence::classify(IndepReading &r) const {
     r.sig_hi = std::min(sigma_hi_, r.s_hi);
-    r.sig_lo = std::min(sigma_lo_, r.s_lo) / std::sqrt(2.0);
+    r.sig_lo = dense_grow_lo(sigma_lo_, r.s_lo);
     r.witnessed = r.rho + r.phi <= kDenseWitnessTol;
     r.target = target();
     // Design rev 3.4: the verdicts on the candidate's own s_hi (a DEGRADED set's sigma_hi may sit
