@@ -1,14 +1,14 @@
 // Copyright 2026-present Grant R. Hecht. Licensed under the Apache License, Version 2.0
 // (see LICENSE).
 
-// AnalysisTally and SolveTally (symmetric_factor.h): the per-thread stacks of open
+// AnalysisTally and SolveTally (hven/detail/linear/analysis_tally.h): the per-thread stacks of open
 // tallies and the records the adapters call after a completed analysis / solve.
 
 #include <unordered_set>
 
-#include <hven/linear/symmetric_factor.h>
+#include <hven/detail/linear/analysis_tally.h>
 
-namespace hven::linear {
+namespace hven::linear::detail {
 
 struct AnalysisTally::Seen {
     std::unordered_set<std::uint64_t> keys;
@@ -63,4 +63,4 @@ void SolveTally::record(Index rhs_columns, Index refinement_steps) noexcept {
     }
 }
 
-} // namespace hven::linear
+} // namespace hven::linear::detail

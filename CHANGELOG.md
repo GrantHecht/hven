@@ -39,6 +39,12 @@
 - **`QpSolveOverrides` moved to `hven::detail`** (`<hven/detail/qp/qp_solve_overrides.h>`, out of
   `<hven/qp/qp_types.h>`). It is the SQP driver's per-solve plumbing into the QP engines; no public
   entry point accepts it.
+- **The backend-boundary tallies moved to `hven::linear::detail`**
+  (`<hven/detail/linear/analysis_tally.h>`, out of `<hven/linear/symmetric_factor.h>`):
+  `SolveContext`, `kSolveContextCount`, `SolveContextScope`, `SolveTally`, `AnalysisTally`. They are
+  thread-local instrumentation scopes opened only by library internals; the `SqpCounters`
+  `backend_symbolic_*`, `backend_solves_*`, `backend_solve_rhs_*` and `backend_solve_refine_*` fields
+  they feed are unchanged.
 
 ## Unreleased
 

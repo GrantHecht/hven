@@ -11,6 +11,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/linear/block_decode.h>
 #include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/session_id.h>

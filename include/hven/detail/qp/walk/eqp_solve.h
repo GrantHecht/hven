@@ -208,6 +208,7 @@
 #include <hven/detail/core/inf_norm.h>
 #include <hven/detail/kkt/kkt_assembly.h>
 #include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/working_set.h>
 #include <hven/qp/qp_types.h>
@@ -471,7 +472,8 @@ inline Index polish_eqp_core(const KktAssembly &asm_, const Vec &rhs0, const QpO
     if (max_steps <= 0 || y.size() == 0) {
         return 0;
     }
-    const hven::linear::SolveContextScope solve_context(hven::linear::SolveContext::kPolish);
+    const hven::linear::detail::SolveContextScope solve_context(
+        hven::linear::detail::SolveContext::kPolish);
     Vec reg = Vec::Zero(y.size());
     reg.head(n_free).setConstant(opts.primal_regularization);
     reg.segment(n_free, n_rows).setConstant(-opts.dual_regularization);

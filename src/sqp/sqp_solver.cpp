@@ -35,6 +35,7 @@
 #include <fmt/format.h>
 
 #include <hven/core/errors.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
 
 // THE ONE TRANSLATION UNIT THAT COMPLETES THE SINK TYPES (M6 W5 T8.7 fix1, the
@@ -4376,8 +4377,8 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     // THE ANALYSIS TALLY (PF-4): every platform symbolic analysis the body pays,
     // on any factor, the restoration sub-solve's included (its own tally nests
     // inside this one and both see its analyses; nothing is folded up).
-    hven::linear::AnalysisTally analysis_tally;
-    hven::linear::SolveTally solve_tally; // PF-2b: the backend solves, by issuing component
+    hven::linear::detail::AnalysisTally analysis_tally;
+    hven::linear::detail::SolveTally solve_tally; // PF-2b: the backend solves, by issuing component
     // THE REUSE TALLY (PF-5), over the same scope: the analyses retained sessions
     // replaced, which the analysis tally above therefore no longer sees.
     const detail::AnalysisReuseTally reuse_tally;
@@ -4385,7 +4386,7 @@ SqpResult SqpSolverImpl::solve_impl(AssemblyEvalSeam &seam, NlpModelAssembly &br
     out.counters.backend_symbolic_analyses = analysis_tally.analyses();
     out.counters.backend_symbolic_repeats = analysis_tally.repeats();
     {
-        using hven::linear::SolveContext;
+        using hven::linear::detail::SolveContext;
         const auto &t = solve_tally;
         auto &c = out.counters;
         c.backend_solves_ordinary = t.solves(SolveContext::kOrdinary);

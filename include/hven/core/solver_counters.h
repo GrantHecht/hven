@@ -2885,7 +2885,7 @@ struct SqpCounters {
 
     /// @brief Every symbolic analysis the PLATFORM (sparse) backend completed
     ///        during this solve, taken at the factor boundary
-    ///        (hven::linear::AnalysisTally): the walk's border/rebuild factor
+    ///        (hven::linear::detail::AnalysisTally): the walk's border/rebuild factor
     ///        AND every factor the engines build and drop inside one call (the
     ///        elimination path's EQP factors, the SSN's, the IPQP's, the
     ///        equality basis's, the platform-solve retake sessions), the
@@ -2902,7 +2902,7 @@ struct SqpCounters {
     Index backend_symbolic_repeats = 0;
 
     /// @brief THE SOLVE TALLY (M8 PF-2b), taken at the factor boundary
-    ///        (hven::linear::SolveTally) over this solve, the restoration
+    ///        (hven::linear::detail::SolveTally) over this solve, the restoration
     ///        sub-solve included: every backend solve, sparse or dense, full or
     ///        partial, split by the component that issued it. `backend_solves_*`
     ///        counts backend calls (a batched multi-RHS solve is ONE),

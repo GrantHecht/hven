@@ -780,7 +780,7 @@ void release_retained_analyses(KktFactor &k) noexcept;
 
 /// @brief Counts retained-analysis hits (THE RETAINED ANALYSES) on the calling
 /// thread while it is open: every hit on any KktFactor is recorded on every
-/// open tally, innermost to outermost -- the shape of hven::linear::AnalysisTally,
+/// open tally, innermost to outermost -- the shape of hven::linear::detail::AnalysisTally,
 /// so a tally scoped like that one counts the hits that replaced the analyses
 /// that one no longer sees. Observation only.
 class AnalysisReuseTally {

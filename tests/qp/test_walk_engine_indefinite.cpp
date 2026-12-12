@@ -35,6 +35,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/kkt/kkt_assembly.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/walk/ws_independence.h>
@@ -2930,11 +2931,12 @@ struct GreyBandFixture {
 TEST(QpGreyReread, TheReReadSavesTheTestsFirstBackendSolve) {
     const GreyBandFixture fx(3e-4);
     QpCounters counters;
-    hven::linear::SolveTally tally;
+    hven::linear::detail::SolveTally tally;
     const detail::DepTest t = fx.candidate(counters);
     EXPECT_EQ(t.verdict, detail::DepVerdict::kIndependent);
     EXPECT_EQ(counters.dep_grey_rereads, 1);
     EXPECT_FALSE(t.has_first); // never carried out of test_candidate
     // logical solves = the test's + the re-read's; the re-read's first is not a backend call.
-    EXPECT_EQ(counters.dep_test_solves - tally.solves(hven::linear::SolveContext::kDetector), 1);
+    EXPECT_EQ(
+        counters.dep_test_solves - tally.solves(hven::linear::detail::SolveContext::kDetector), 1);
 }

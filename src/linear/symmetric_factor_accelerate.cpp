@@ -37,6 +37,7 @@
 #include <hven/core/pattern_hash.h>
 #include <hven/detail/linear/accelerate_session.h>
 #include <hven/detail/linear/analysis_key.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/linear/dense_session.h>
 #include <hven/detail/linear/fault_injection.h>
 #include <hven/linear/symmetric_factor.h>
@@ -352,7 +353,7 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstMatRef RHS, MatRe
     }
 
     session.solve(rhs_buffer.data(), target, static_cast<Index>(X.cols()));
-    SolveTally::record(static_cast<Index>(X.cols()), 0);
+    detail::SolveTally::record(static_cast<Index>(X.cols()), 0);
 
     if (!x_contiguous) {
         X = scratch;
@@ -381,7 +382,7 @@ SolveInfo run_solve(const detail::FactorSession &session, ConstVecRef rhs, VecRe
 
     Vec rhs_buffer = rhs;
     session.solve(rhs_buffer.data(), x.data(), 1);
-    SolveTally::record(1, 0);
+    detail::SolveTally::record(1, 0);
 
     return SolveInfo{};
 }
@@ -628,7 +629,7 @@ void SymmetricFactor::analyze(const SpMatRM &A) {
     numerics_refused_ = false;
     refused_epoch_ = 0;
     ++counters_.analyze_count;
-    AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
+    detail::AnalysisTally::record(detail::analysis_key(pattern_hash_, A, opts_));
 }
 
 void SymmetricFactor::check_factorize_input(const SpMatRM &A, PatternCheck check,
@@ -955,7 +956,7 @@ SolveInfo SymmetricFactor::solve_partial(SolvePhase phase, ConstVecRef rhs, VecR
     Vec rhs_buffer = rhs;
     backend_call([&] { session_->solve_partial(backend_phase, rhs_buffer.data(), x.data()); });
     ++counters_.partial_solve_count;
-    SolveTally::record(1, 0);
+    detail::SolveTally::record(1, 0);
 
     return SolveInfo{}; // no refinement count to report on this backend
 }

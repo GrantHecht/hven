@@ -29,6 +29,7 @@
 
 #include <hven/core/pattern_hash.h>
 #include <hven/detail/kkt/kkt_factor.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/linear/symmetric_factor.h>
 
 using namespace hven;
@@ -145,7 +146,7 @@ TEST_P(RetainedAnalysesIdentity, AReusedRefactorizationIsBitIdenticalToAFreshAna
             const SpMatRM K =
                 make_kkt(c.n, c.m, p, 100 * p + static_cast<std::uint64_t>(round), c.mu);
             const AnalysisReuseTally reuses;
-            const hven::linear::AnalysisTally analyses;
+            const hven::linear::detail::AnalysisTally analyses;
             const AnalysisDecision decision = analysis_decision(k, K);
             EXPECT_TRUE(decision.needed);
             const FactorizeOutcome o = factorize_checked(k, K, decision);
@@ -205,7 +206,7 @@ TEST(RetainedAnalyses, AnEqualHashOnAnotherPatternIsAMiss) {
     // (The verify check's own fresh analyses run after the counts are read.)
     {
         const AnalysisReuseTally reuses;
-        const hven::linear::AnalysisTally analyses;
+        const hven::linear::detail::AnalysisTally analyses;
         const FactorizeOutcome o = factorize_checked(k, C);
         ASSERT_EQ(o.status, FactorizeOutcome::Status::kOk);
         EXPECT_EQ(reuses.reuses(), 0);
@@ -220,7 +221,7 @@ TEST(RetainedAnalyses, AnEqualHashOnAnotherPatternIsAMiss) {
     // A true hit still hits.
     const SpMatRM B2 = make_kkt(n, m, 22, 5, 1e-8);
     const AnalysisReuseTally reuses;
-    const hven::linear::AnalysisTally analyses;
+    const hven::linear::detail::AnalysisTally analyses;
     const FactorizeOutcome o2 = factorize_checked(k, B2);
     EXPECT_EQ(reuses.reuses(), 1);
     EXPECT_EQ(analyses.analyses(), 0);
@@ -277,7 +278,7 @@ TEST(RetainedAnalyses, TheListHoldsTheCapacitysWorthOfMostRecentlyUsedPatterns) 
     }
     {
         const AnalysisReuseTally reuses;
-        const hven::linear::AnalysisTally analyses;
+        const hven::linear::detail::AnalysisTally analyses;
         ASSERT_EQ(factorize_checked(k, P[0]).status, FactorizeOutcome::Status::kOk);
         EXPECT_EQ(reuses.reuses(), 0);
         EXPECT_EQ(analyses.analyses(), 1);
@@ -310,7 +311,7 @@ TEST(RetainedAnalyses, TheCapacityGrowsOnlyWithDemonstratedReuse) {
         const std::vector<SpMatRM> P = distinct_patterns(cycle, 801);
         Index last_pass_analyses = -1;
         for (int pass = 0; pass < 6; ++pass) {
-            const hven::linear::AnalysisTally analyses;
+            const hven::linear::detail::AnalysisTally analyses;
             for (const SpMatRM &K : P) {
                 ASSERT_EQ(factorize_checked(k, K).status, FactorizeOutcome::Status::kOk);
             }

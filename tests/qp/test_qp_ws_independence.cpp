@@ -13,6 +13,7 @@
 #include <gtest/gtest.h>
 
 #include <hven/detail/kkt/dense_selection.h>
+#include <hven/detail/linear/analysis_tally.h>
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/walk/ws_independence.h>
@@ -728,14 +729,15 @@ TEST(WsIndependenceCalibration, AReReadResumedFromTheTestsFirstSolveEqualsAFresh
             ASSERT_EQ(t.verdict, detail::DepVerdict::kIndependent);
             ASSERT_TRUE(t.has_first);
             EXPECT_EQ(t.solves > 1, c.refines);
-            hven::linear::SolveTally fresh_tally;
+            hven::linear::detail::SolveTally fresh_tally;
             const detail::DepTest fresh = sv.reread(c.a);
-            const Index fresh_solves = fresh_tally.solves(hven::linear::SolveContext::kDetector);
-            hven::linear::SolveTally resumed_tally;
+            const Index fresh_solves =
+                fresh_tally.solves(hven::linear::detail::SolveContext::kDetector);
+            hven::linear::detail::SolveTally resumed_tally;
             const detail::DepTest resumed =
                 detail::certificate_coefficients(sv.qp, sv.ws, sv.view(), c.a, sv.o, &t);
             const Index resumed_solves =
-                resumed_tally.solves(hven::linear::SolveContext::kDetector);
+                resumed_tally.solves(hven::linear::detail::SolveContext::kDetector);
             EXPECT_EQ(resumed.rho, fresh.rho);
             EXPECT_EQ(resumed.solves, fresh.solves);
             EXPECT_EQ(resumed.verdict, fresh.verdict);
