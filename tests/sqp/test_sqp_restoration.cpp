@@ -3920,6 +3920,49 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     }
 #endif
 
+#if !HVEN_TEST_ROUTE_REFERENCE
+    // THE WINDOW IS A REFERENCE-BUILD MEASUREMENT (kCancellationKktTol's banner: swept and
+    // placed on Linux/MKL, per config, and Debug's window is 3.7 % wide with 1.9 % of margin
+    // on each premise). Off the reference build the solve's last digits are the backend's
+    // own, and a 1.9 %-margin premise can simply miss: on Accelerate (Apple M1 Pro,
+    // AppleClang 21) Debug reads proxy = 4.5481722972e-07 against the Debug window's
+    // kkt_tol = 4.475e-07 -- 1.6 % outside, premise 1 missed, while macOS Release (midpoint
+    // 4.88e-07) holds both premises and runs the fixture in full. A missed premise means
+    // the scenario this fixture stages -- the OLD gate would certify, the exact rule
+    // refuses -- CANNOT RUN here; it is measured first and the test SKIPS with the measured
+    // values (auditable, never silent), rather than asserting a window this backend was
+    // never swept for. Nothing below is weakened: on the reference build this block does
+    // not compile, and off it the full fixture still runs whenever the premises hold.
+    {
+        const Vec *x_k_probe =
+            recover_requesting_iterate(model.points, sol.counters.diagnostics.restoration_h_in,
+                                       sol.counters.diagnostics.restoration_f_in, 2.0, 1.999999);
+        if (x_k_probe == nullptr) {
+            GTEST_SKIP() << fmt::format(
+                "premise not met on this backend: no recoverable requesting iterate "
+                "(status={}, restoration_entries={}), so the window (proxy <= kkt_tol={:g} < "
+                "exact residual) cannot be measured",
+                static_cast<int>(sol.status), sol.counters.restoration_entries,
+                opts.common.optimality_tol);
+        }
+        const double proxy_probe = proximity_gradient_inf(kCancellationZeta, sol.x, *x_k_probe);
+        const SubgradientCertificate probe =
+            check_certificate(model, sol, opts.common.feasibility_tol);
+        hven::test_support::record_off_reference_route(
+            "cancellation_sparse",
+            fmt::format("status={} certified={} proxy={:.17g} exact={:.17g} kkt_tol={:g}",
+                        static_cast<int>(sol.status), sol.infeasibility_certified, proxy_probe,
+                        probe.stationarity, opts.common.optimality_tol));
+        if (!(proxy_probe <= opts.common.optimality_tol &&
+              probe.stationarity > opts.common.optimality_tol)) {
+            GTEST_SKIP() << fmt::format(
+                "premise not met on this backend: proxy={:.17g}, exact residual={:.17g}, "
+                "required window: proxy <= kkt_tol={:g} < exact residual",
+                proxy_probe, probe.stationarity, opts.common.optimality_tol);
+        }
+    }
+#endif
+
     ASSERT_EQ(SolveStatus::kInfeasible, sol.status);
     ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
     ASSERT_EQ(1, sol.counters.restoration_entries) << "one measured excursion to read x_k from";

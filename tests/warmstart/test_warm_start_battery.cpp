@@ -1264,6 +1264,11 @@ const FamilyPin kPins[] = {
     // unchanged, on all thirteen. The move is per-minor work inside the same
     // trajectory, not a different trajectory.
     //
+    // SINCE THE MAC DEBUG PORTABILITY PASS (2026-12-12): the border_refine entries on
+    // F3n1000 and F3stress below are the Linux reference readings, kept as the record,
+    // and are RECORDED-NOT-PINNED -- check_pinned_corpus_totals() has the measurement
+    // that forced the conversion and the invariants that replace the pin.
+    //
     //   family    arm         minors  ->        border_refine ->
     //   F3n50     cold          38    -> 57        38 -> 57      (+50 %)
     //   F3n50     warm          23    -> 34        23 -> 34      (+48 %)
@@ -1471,28 +1476,59 @@ void check_pin(const CellStats &c, const Pin &p, const std::string &table,
 void check_pinned_corpus_totals() {
     for (const FamilyPin &fp : kPins) {
         const FamilyCells &f = family(fp.name);
+        // M8 DN-3 flip (declared): F3n50's KKT patterns are below the SQP's kAuto threshold,
+        // so the shipped default factors them on the dense arm, and on MKL border_refine is
+        // NOT stable across processes of one binary there: Release read the warm and hot
+        // cells at 34 in five stand-alone runs and one ctest run and at the pinned 35 in
+        // another ctest run; Debug reads 59 / 36 / 17 / 36 / 59 against 57 / 35 / 16 / 35 /
+        // 57. Recorded, not pinned, on every F3n50 arm on every platform (registered with
+        // the flip; Accelerate's dense-arm reading is UNOBSERVED); every other column of
+        // every cell is still asserted, and the pins stay the sparse arm's readings. This
+        // subsumes M7 WX B1's Accelerate-only exemption (settler C149/C150: F3n50 cold /
+        // cold@pred read 57 on the Accelerate lane's sparse arm against the pinned 58,
+        // macOS run 40905599627; TODO(register M3-8/WX-R6) stays open for that arm).
+        const bool dense_unpinned = std::string(fp.name) == "F3n50";
+        // F3n1000 AND F3stress: border_refine CONVERTED FROM PER-CONFIG PIN TO INVARIANT
+        // (declared, 2026-12-12, the Mac Debug portability pass). M7 W2 BPS already found
+        // that "Release and Debug round those extra steps differently" on these rows -- the
+        // extra steps being the certificate's zero-motion-undecided refinement passes
+        // (bordered_eqp.h) -- and the first Accelerate Debug measurement shows the rounding
+        // is TOOLCHAIN-local, not a property of Debug arithmetic: on Apple M1 Pro /
+        // AppleClang 21 / Accelerate, Debug reads F3n1000 at the RELEASE row exactly
+        // (162/91/32/91/107 against the Linux-Debug 164/93/34/93/109) and F3stress at
+        // 100/42/20/42/100 -- a THIRD rounding, matching NEITHER config's Linux pin
+        // (99/42/23/42/99 Release, 102/43/20/43/102 Debug). A constant that moves with the
+        // toolchain's rounding is a measurement, not an invariant, so on these two families
+        // the column is recorded (the F3n50 convention above) and asserted through what must
+        // hold on every backend instead, below: the refinement steps TRACK the still-pinned
+        // minors from above (open item O-6) by at most one undecided pass per sweep solve,
+        // and the hot arm -- the warm trajectory plus K0 reuse, same run -- reads the same
+        // count as the warm arm. Every other column of every cell is still pinned exactly,
+        // in both configs, including F3stress warm+pred's genuine U0/E4 config split in
+        // majors/minors (which Accelerate Debug reproduces: 7/19).
+        const bool refine_unpinned =
+            std::string(fp.name) == "F3n1000" || std::string(fp.name) == "F3stress";
         for (int a = 0; a < kArmCount; ++a) {
             const CellStats &c = f.cell[0][a];
             const Pin &p = fp.arm[a];
             SCOPED_TRACE(fmt::format("{} / {}", fp.name, arm_name(a)));
-            // M8 DN-3 flip (declared): F3n50's KKT patterns are below the SQP's kAuto threshold,
-            // so the shipped default factors them on the dense arm, and on MKL border_refine is
-            // NOT stable across processes of one binary there: Release read the warm and hot
-            // cells at 34 in five stand-alone runs and one ctest run and at the pinned 35 in
-            // another ctest run; Debug reads 59 / 36 / 17 / 36 / 59 against 57 / 35 / 16 / 35 /
-            // 57. Recorded, not pinned, on every F3n50 arm on every platform (registered with
-            // the flip; Accelerate's dense-arm reading is UNOBSERVED); every other column of
-            // every cell is still asserted, and the pins stay the sparse arm's readings. This
-            // subsumes M7 WX B1's Accelerate-only exemption (settler C149/C150: F3n50 cold /
-            // cold@pred read 57 on the Accelerate lane's sparse arm against the pinned 58,
-            // macOS run 40905599627; TODO(register M3-8/WX-R6) stays open for that arm).
-            const bool dense_unpinned = std::string(fp.name) == "F3n50";
-            if (dense_unpinned) {
+            if (dense_unpinned || refine_unpinned) {
                 ::testing::Test::RecordProperty(
                     fmt::format("{}_{}_border_refine", fp.name, arm_name(a)),
                     static_cast<int>(c.border_refine));
             }
-            check_pin(c, p, corpus_table(), !dense_unpinned);
+            check_pin(c, p, corpus_table(), !(dense_unpinned || refine_unpinned));
+            if (refine_unpinned) {
+                // The backend-independent reading of the unpinned column: every
+                // refinement step follows a QP minor (O-6's tracking, the lower
+                // bound), and the surplus past the minors is the undecided
+                // zero-motion passes -- at most one per solve of the sweep on
+                // every toolchain observed (Linux surplus 0-4, Accelerate 0-3,
+                // against 4-6 solves).
+                EXPECT_GE(c.border_refine, c.minors) << corpus_table();
+                EXPECT_LE(c.border_refine, c.minors + static_cast<Index>(c.steps))
+                    << corpus_table();
+            }
             // NOTHING IN THIS CORPUS REACHES THE SECOND-ORDER CORRECTION OR
             // THE ELIMINATION-PATH EQP REFINEMENT, and that is pinned so a
             // future change routing work through either says so here instead
@@ -1514,6 +1550,15 @@ void check_pinned_corpus_totals() {
             // SqpSolveRecord has no flat copy of either. elastic_activations
             // itself is checked inside check_pin() above, against p.
             EXPECT_EQ(c.restoration_iters, 0);
+        }
+        if (refine_unpinned) {
+            // The exact equality the unpinned column keeps, because both sides
+            // come from THIS run: the hot arm is the warm arm's trajectory with
+            // the K0 reuse on top (section (7) already pins its majors and
+            // factorizations to the warm arm's), and its refinement count must
+            // match the warm arm's step for step.
+            EXPECT_EQ(f.cell[0][kArmHot].border_refine, f.cell[0][kArmWarm].border_refine)
+                << fp.name << corpus_table();
         }
     }
 }
