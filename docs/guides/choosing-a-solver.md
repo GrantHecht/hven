@@ -26,7 +26,7 @@ All figures are from the M7 close artifact (`docs/notes/2026-10-m7-close.md`
 section 3), taken at the close gate's suite v1 leg, on the TRAIN halves of the
 two sets. The holdout halves had not been run. One run per cell. The
 IPOPT column is the harness's own rows for that solver, not figures quoted
-from anywhere else (closed-source solver comparison held privately).
+from anywhere else.
 
 | set | hven IPM | hven SQP (exact Hessian) | IPOPT |
 | --- | --- | --- | --- |
@@ -45,7 +45,8 @@ What the CUTEst row does and does not show:
   chooses between them from the problem's shape alone was found. The M7 close
   records that an adaptive between-solve switch was dropped from M7 for exactly
   that reason, and registers the cross-engine question for later.
-- Three hven Hock-Schittkowski cells end as reference failures: they converge to an
+- Three hven rows on two Hock-Schittkowski problems (hs025 under both engines,
+  hs033 under the SQP engine) end as reference failures: they converge to an
   alternate local optimum and are counted optimal. A solver finding a different
   local solution is a property of non-convex problems, not of an engine.
 - The IPM default (filter acceptance with the monitored barrier governor) was

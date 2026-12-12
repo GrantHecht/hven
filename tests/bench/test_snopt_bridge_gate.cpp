@@ -35,25 +35,25 @@
 // that sentence turn out to be in tension, and this file resolves it the way
 // the instruction's second half directs.
 //
-// AT SNOPT'S OWN RESOLVED DEFAULTS the bridge lands 3.6e-5 from the
-// manufactured optimum -- not 1e-6. That is not a defect and it is not ours:
-// SNOPT's Major optimality tolerance defaults to 2.0e-6 on the installed
-// 7.7.7 (MEASURED from its print file; the 2008 guide says 1.0e-6) and, far
-// more importantly, BOTH major tolerances are RELATIVE where ours are
-// absolute -- guide section 7.7 eq. (7.1) normalizes the feasibility test by
-// ||x|| and eq. (7.2) normalizes the optimality test by ||pi||. At N = 30,
-// ||x|| is order 10, so a 1e-6 relative test simply does not ask for 1e-6 of
-// absolute accuracy.
+// AT SNOPT'S OWN RESOLVED DEFAULTS a 1e-6 ABSOLUTE criterion is not the
+// request being made, and that is not a defect and not ours: BOTH of SNOPT's
+// major tolerances are RELATIVE where ours are absolute -- guide section 7.7
+// eq. (7.1) normalizes the feasibility test by ||x|| and eq. (7.2) normalizes
+// the optimality test by ||pi||. At N = 30, ||x|| is order 10, so a 1e-6
+// relative test simply does not ask for 1e-6 of absolute accuracy. What the
+// defaults actually give on this instance is a closed-source solver's result:
+// the runs record it, this file does not state it, and the second test below
+// bounds it only loosely.
 //
 // THE PROOF THAT IT IS TOLERANCE AND NOT TRANSCRIPTION is the second test
 // below, and it is the most load-bearing assertion in this file: the achieved
-// error TRACKS THE REQUESTED TOLERANCE monotonically across four orders of
-// magnitude (3.6e-5 at the defaults, then 2.5e-6 / 1.4e-7 / 2.3e-10 at
-// 1e-6 / 1e-8 / 1e-10). A mapping defect -- a dropped constant, a shifted
-// row, an off-by-one coordinate -- would put a FLOOR under that sequence,
-// because no amount of extra convergence recovers a constraint that was
-// transcribed wrongly. There is no floor. The bridge solves F7, and it solves
-// it as accurately as it is asked to.
+// error must TRACK THE REQUESTED TOLERANCE, strictly decreasing from the
+// defaults through 1e-6 / 1e-8 / 1e-10 and ending below 1e-8. A mapping
+// defect -- a dropped constant, a shifted row, an off-by-one coordinate --
+// would put a FLOOR under that sequence, because no amount of extra
+// convergence recovers a constraint that was transcribed wrongly. The test
+// asserts there is no floor: the bridge must solve F7 as accurately as it is
+// asked to.
 //
 // So the gate asserts the brief's 1e-6 criterion at a tolerance where 1e-6 is
 // a meaningful request, and separately RECORDS what the defaults give. It
@@ -62,8 +62,8 @@
 //
 // Guide citations throughout are to Gill, Murray and Saunders, "User's Guide
 // for SNOPT Version 7", June 16 2008; the installed library is 7.7.7. See the
-// driver header for why the guide is cited for mechanism and measurement for
-// defaults.
+// driver header for why the guide is cited for mechanism and not for default
+// values.
 
 #ifdef HVEN_SQP_HAVE_SNOPT
 
@@ -162,10 +162,9 @@ TEST(SnoptBridgeGate, ColdSolveLandsOnTheManufacturedOptimum) {
 // strictly, over four orders of magnitude.
 //
 // The default-tolerance solve is included as the first entry and is RECORDED
-// rather than asserted tightly: 3.6e-5 is what SNOPT's own defaults buy on
-// this instance, it is the honest "natural tolerance" datum the first-contact
-// note reports, and pinning it hard would be pinning SNOPT's default, which is
-// not ours to pin.
+// rather than asserted tightly: what SNOPT's own defaults buy on this
+// instance is the "natural tolerance" datum the measurement runs record, and
+// pinning it hard would be pinning SNOPT's default, which is not ours to pin.
 TEST(SnoptBridgeGate, AccuracyTracksTheRequestedToleranceWithNoFloor) {
     F7CollocationChain model(kNodes, 3, 2, kP, 1.0);
 

@@ -17,7 +17,7 @@ not the explanation — the derivative checker passes per cell on YORKNET and
 STEENBRG at three objective scales, and on the three zero-iteration cells
 (`hven-bench/runs/2026-09-m7-h3-cutest/logs/cutest-deriv-inbox.log`,
 `…/cutest-deriv-nan-cells.log`). The models are not the explanation — the
-interior-point lane solves 15 of the same 23 (closed-source solver comparison held privately)
+interior-point lane solves 15 of the same 23 and IPOPT solves 14
 (`runs/2026-09-m7-h4-external/four-lane-table.md`). Nothing here is tuned and
 nothing here is a proposal to tune: every fix below is a change to a rule, with
 the proof it owes.
@@ -125,8 +125,8 @@ separate them.
 `common.threads = 1` and `common.print_level = 10`), `qp_mode = kWalk`,
 `budget_iters = 100` in force, 300 s wall ceiling. Counters are H3's retained
 `run-A`; the **mechanism** column is this page's reading and every one of them is
-cited in §2. `f*` is the best-supported objective any lane reached
-(`four-lane-table.md`).
+cited in §2. `f*` is the best-supported objective the hven and IPOPT lanes reached
+(`four-lane-table.md`); this page uses no closed-source lane's row (those are held privately).
 
 **One correction to the pin table before the rows.** The four-lane README's
 budget table records the `hven-sqp` iteration ceiling as "**500** (`SqpOptions`)"
@@ -168,8 +168,8 @@ bounded quantity is `major_iters + restoration_iters`"
 | `SMBANK` | 117 / 64 | **optimal** | 29 / 334 / 29 | 29 majors, 29 accepted steps, **no rejection, no elastic, no restoration**. Every minor bordered (`border_refine_steps == qp_minor_iters`), one factorization per major | `optimal` (acceptable) −7 129 292 · `optimal` −7 129 292 | what the engine looks like when nothing goes wrong: `n < schur_cap`, no subproblem near its cap |
 | `STEENBRB` | 468 / 108 | **error** `numerical_error` | 3 / 11 277 / 16 582 | **M2.** At the last major before the phase, `f` = 4 547.15 at ‖c_e‖ = **1 999**; 11 restoration iterations later the returned point is `f` = **4.09e+12** at ‖c_e‖ = 2.3e-13 (`raw/STEENBRB-default-b{1,2,0}.log`). `steps_accepted = 0` throughout | `optimal` 9 075.855 · `optimal` 9 075.855 | the IPM and IPOPT lanes agree to ten digits on 9 075.855. Restoration found a feasible point nine orders up the objective and the engine adopted it unjudged |
 | `STEENBRC` | 540 / 126 | **error** `numerical_error` | 4 / 24 524 / 32 137 | **M2**, the same shape and worse: `f` 4 610.23 at ‖c_e‖ **9 999.5** → **1.83e+14** at 9.1e-13, 16 restoration iterations. Major 1's subproblem spends **5 400** minors = `5 × (540 + 0 + 540)`, the derived cap on a problem whose every variable is bounded and whose every row is an equality | `optimal` 28 589.34 · `optimal` 28 519.52 | the IPM and IPOPT lanes are within 0.25 % of each other; the SQP lane is out by ten orders |
-| `STEENBRD` | 468 / 108 | **error** `numerical_error` | 0 / 0 / 0 | **M4**, 2 of 468 components out of box | `dnf_budget` 9 555.66 · `error` | (closed-source solver comparison held privately). This is M4's strongest case |
-| `STEENBRE` | 540 / 126 | **error** `numerical_error` | 0 / 0 / 0 | **M4**, 2 of 540 components out of box | `optimal` (acceptable) 28 744.36 · `error` | as `STEENBRD` |
+| `STEENBRD` | 468 / 108 | **error** `numerical_error` | 0 / 0 / 0 | **M4**, 2 of 468 components out of box | `dnf_budget` 9 555.66 · `error` | neither the IPM nor the IPOPT lane solves it at these defaults; the SQP lane never starts |
+| `STEENBRE` | 540 / 126 | **error** `numerical_error` | 0 / 0 / 0 | **M4**, 2 of 540 components out of box | `optimal` (acceptable) 28 744.36 · `error` | the IPM lane answers it; the SQP lane never starts, as on `STEENBRD` |
 | `STEENBRG` | 540 / 126 | **error** `numerical_error` | 4 / 24 629 / 32 291 | **M2**, byte-identical in outcome to `STEENBRC`: `f` 4 609.92 at ‖c_e‖ 9 999.5 → **1.83e+14** at 9.1e-13, 16 restoration iterations, and the same 5 400-minor first subproblem | `optimal` (acceptable) 27 722.96 · `optimal` 74 465.58 | the lanes disagree about `STEENBRG`'s answer (an open W2 question of H4's), but both are at 2.7e4–7.4e4, not 1.8e14 |
 | `TAX213322` | 1 512 / 570 781 | **dnf_wall** | — | **M3, accumulated.** Major 1 completes, its step is accepted, 2 142 factorizations for 758 minors, `f` −6 747.92 at ‖c_e‖ 0 (`raw/TAX213322-default-b1.log`). The ceiling is many such majors, not one | `dnf_wall` · `dnf_wall` | the IPM and IPOPT lanes DNF too. The largest instance the set admits; not an SQP finding |
 | `TAX53322` | 360 / 32 221 | **dnf_wall** | — | **M3, accumulated.** Major 1 completes cheaply — 414 factorizations, 182 minors, step accepted, `f` −1 607.55 at ‖c_e‖ 0 (`raw/TAX53322-default-b1.log`), already lower than the `f` the IPM lane reaches in 500 iterations (−1 601.51) | `dnf_budget` −1 601.51 · `dnf_budget` | **the one wall cell where the SQP engine looks competitive.** One major reaches a better objective than the IPM lane's 500; it simply never got to stop |
@@ -612,7 +612,8 @@ bounded coordinate strictly inside by construction — and IPOPT's lane adapter
 says it of itself in the round's own artifact ("IPOPT 'should never see those
 points' because it pushes the start point strictly inside the bounds", quoted in
 `hven-bench/runs/2026-09-m7-h4-external/README.md`). **For SNOPT no
-documentation is cited on this page** (closed-source solver comparison held privately). The recommendation below rests
+documentation is cited on this page**, and what our runs of it show is a closed-source result, held
+privately. The recommendation below rests
 on hven's own contract and not on what any other solver does.
 
 **PROJECT OR REFUSE — the argument, both ways.**
@@ -654,8 +655,8 @@ and the corpus suite must come back UNMOVED — that is the whole gate, and it i
 a strong one: a clamp that moved a single pinned cell would be clamping something
 it should not. Plus a new fixture: an out-of-box `x0` on both engines, with the
 clamp counter read. The TRAIN measurement is the three cells producing a solve at
-all; STEENBRD and STEENBRE are the plausible wins, NET3 is not (no hven or
-IPOPT lane solves it).
+all; whether any of them then converges is for that measurement to say (at these
+defaults the IPM lane answers STEENBRE; no hven or IPOPT lane solves STEENBRD or NET3).
 
 **The signal A0 needed.** A count of start-point components clamped, or — if the
 refusal is kept — a status that says "the start point was outside the declared
