@@ -81,7 +81,7 @@ so LICQ fails, and qp39 (m36 of the A + B run) has Ae of rank 255/256. A small d
 stabilization that the stabilized-SQP literature prescribes for non-unique multipliers.
 (ii) Convex, feasible QPs with a rank-deficient Ae defeat the walk at every dual_mu. Clarabel solves
 qp39. The walk ends `kNumericalError` at dual_mu = 1e-8, 1e-10 and 1e-12, and `max_iter` at 0.
-The point being approached (f = 14680.87) is also a worse local point than the reference lanes' best. [closed-source solver result removed from the public tree; held privately]
+The point being approached (f = 14680.87) is also a worse local point than IPOPT's (14239.97).
 
 **QN label (`sqp-qn`).** HEAD: `numerical_error`/1, 375 s. The m0 subproblem fails, the elastic ladder
 runs seven rungs, and restoration starts from major 0 at h = 51,001. The phase takes 65 majors and 46.8k

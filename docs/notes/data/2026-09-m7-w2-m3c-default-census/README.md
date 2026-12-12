@@ -284,7 +284,7 @@ was edited, no leg was re-run, no solver ran, and nothing under `src/` or
    candidate A: four of the 21 selected solves pay ZERO tail factorizations
    (`ACOPP57` solves 3 and 6, `DALLASM` solve 7, `ACOPR57` solve 4, all
    `border_schur`). Candidate C does not exclude `NET3` categorically: that
-   every lane fails it is not a demonstration that start projection cannot get
+   neither hven engine nor IPOPT solves it is not a demonstration that start projection cannot get
    past the immediate NaN, which nothing here tested. Candidate E's
    `drop_tied = 8` is evidence that a tie-break is worth TESTING on `YORKNET`,
    not that another choice escapes the cycle.
@@ -426,9 +426,9 @@ On the `eliminated` rows the walk pays **one full sparse KKT factorization for e
 
 *Would plausibly convert: `STEENBRD`, `STEENBRE`. `NET3` is UNTESTED here rather than excluded (3 cells in the class). Unchanged from pass 1 — pass 2 traced none of them, because they build no subproblem at all.*
 
-**OBSERVED.** All three die at major 0 with `f(x0) = NaN`, an empty ledger and zero factorizations. `STEENBRD` and `STEENBRE` are solved to optimality by hven's OWN IPM engine on the same model through the same bridge, [closed-source solver result removed from the public tree; held privately]; `NET3` is solved by no lane. The option exists, is shipped OFF, and every leg's `OPTIONS` block proves it OFF.
+**OBSERVED.** All three die at major 0 with `f(x0) = NaN`, an empty ledger and zero factorizations. `STEENBRD` and `STEENBRE` are solved to optimality by hven's OWN IPM engine on the same model through the same bridge; `NET3` is solved by neither hven engine nor IPOPT. The option exists, is shipped OFF, and every leg's `OPTIONS` block proves it OFF.
 
-**NOT a categorical exclusion of `NET3`.** That every lane fails `NET3` is a reason to expect less of it; it is NOT a demonstration that projecting the start point cannot get past the immediate NaN, which nothing here tested. The three-step measurement below applies to `NET3` exactly as it does to the other two, and it is the thing that would decide it.
+**NOT a categorical exclusion of `NET3`.** That neither hven engine nor IPOPT solves `NET3` is a reason to expect less of it; it is NOT a demonstration that projecting the start point cannot get past the immediate NaN, which nothing here tested. The three-step measurement below applies to `NET3` exactly as it does to the other two, and it is the thing that would decide it.
 
 **INFERRED, explicitly not established.** That the start point lies outside the declared box and that the projection is what the IPM's interior push supplies. **NOT KNOWN:** which of `f`, `grad`, `cE`, `cI` is non-finite — the driver's gate conjoins all four into one bool. The census's own three-step measurement for this is written out in `tables/census.md`; it is cheap and touches no QP code.
 

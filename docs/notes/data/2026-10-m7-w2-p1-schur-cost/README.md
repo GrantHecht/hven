@@ -6,7 +6,7 @@
 
 ## C10, the census (`REPORT-c10.md`, no commit)
 
-The 8 TRAIN cells hven-sqp did not solve at RE-TAKE 10 (selection criterion: [closed-source solver result removed from the public tree; held privately]) (ACOPP118, BRITGAS, READING8,
+Eight TRAIN cells hven-sqp did not solve at RE-TAKE 10 (ACOPP118, BRITGAS, READING8,
 SAWPATH, STEENBRB, STEENBRD, STEENBRE, YORKNET), traced and profiled.
 - **Common opening:** 6/8 start with a certified TR-infeasible QP at major 0 and enter restoration.
 - **Every non-optimal sub-QP is feasible** (oracle), so every failure is a walk failure.

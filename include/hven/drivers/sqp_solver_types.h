@@ -871,7 +871,7 @@ struct SqpOptions {
     /// engine exactly, byte for byte. 3 is what the CUTEst TRAIN 23 reading
     /// chose over 1 by the M7 rule, on its own arm, run twice:
     /// `docs/notes/data/2026-09-m7-w2-m1-qp-cap/`. One more cell converges
-    /// (`READING6`, to the objective the IPM and SNOPT lanes reach), no new cell
+    /// (`READING6`, to the objective the IPM and IPOPT lanes reach), no new cell
     /// errors, and the only cells whose counters move at all are the nine that
     /// fail a subproblem.
     ///

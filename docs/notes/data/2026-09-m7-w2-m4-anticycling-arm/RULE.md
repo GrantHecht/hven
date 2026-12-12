@@ -499,7 +499,7 @@ arithmetic failed.**
 | 3 | `stalled` | |
 | 4 | `diverging` | |
 | 5 | `budget_exhausted` | |
-| 6 | `infeasible` | ON THESE CELLS this is a claim other lanes contradict — `YORKNET`'s consensus objective exists and IPOPT/hven-ipm reach it [closed-source solver result removed from the public tree; held privately] — so it ranks BELOW admitting defeat. It is not ranked low as a general matter of the enum; it is ranked low ON THIS CELL SET, and the report says which cells it applied to |
+| 6 | `infeasible` | ON THESE CELLS this is a claim other lanes contradict — `YORKNET`'s consensus objective exists and IPOPT and hven-ipm reach it — so it ranks BELOW admitting defeat. It is not ranked low as a general matter of the enum; it is ranked low ON THIS CELL SET, and the report says which cells it applied to |
 | 7 | `numerical_error` | |
 | — | `interrupted` | **NOT RANKED.** `interrupted` here means the 600 s (300 s) callback deadline fired. That is a CENSORING, not a status. A cell whose arm leg fires the deadline is reported `TRUNCATED` for that arm and receives no `CONVERTED`/`HARM` verdict at all |
 
