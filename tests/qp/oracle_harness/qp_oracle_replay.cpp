@@ -284,6 +284,7 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     HVEN_QPR_INDEP(indep_exit_degraded_admission)
     HVEN_QPR_INDEP(indep_exchange_lockouts)
     HVEN_QPR_INDEP(indep_marginal_drops)
+    HVEN_QPR_INDEP(indep_floor_remeasures)
 #undef HVEN_QPR_INDEP
     o.k.emplace_back("row_accuracy_polish_opens", static_cast<double>(c.row_accuracy_polish_opens));
     o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));

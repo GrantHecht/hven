@@ -607,7 +607,7 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
 
 bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver,
                                         bool is_ineq, Index idx, QpCounters &counters, bool floor) {
-    const bool bracketed = m_ > 0 && m_ <= nf_ && sigma_lo_ > 0.0 && std::isfinite(sigma_lo_);
+    bool bracketed = m_ > 0 && m_ <= nf_ && sigma_lo_ > 0.0 && std::isfinite(sigma_lo_);
     Index kj = -1;
     for (Index k = 0; leaver_is_ineq && k < m_; ++k) {
         const WsMember &c = cols_[static_cast<std::size_t>(k)];
@@ -619,34 +619,47 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
     if (floor) {
         // THE DEGRADED EXCHANGE's sign certificate (the header): no certified coefficient, no
         // exchange.
-        if (!bracketed) {
-            return false;
-        }
         const Vec a = candidate(qp, is_ineq, idx);
-        const IndepReading r = reading(a);
-        const double err = r.g_norm / (sigma_lo_ * sigma_lo_) + r.phi;
-        bool certified = false;
-        if (leaver_is_ineq) {
-            certified = kj >= 0 && std::abs(r.c(kj)) - err > 0.0;
-        } else if (fpos_[static_cast<std::size_t>(leaver)] < 0) {
-            // The pin's coefficient: the candidate's residual on its column, a_j - b_j'c.
-            double bsq = 0.0;
-            double bc = 0.0;
-            double babs = 0.0;
-            for (Index k = 0; k < m_; ++k) {
-                const WsMember &c = cols_[static_cast<std::size_t>(k)];
-                const SpMatRM &A = c.kind == WsMember::Kind::kEq ? qp.Ae : qp.Ai;
-                const double b = A.coeff(c.idx, leaver) / cnorm_[static_cast<std::size_t>(k)];
-                bsq += b * b;
-                bc += b * r.c(k);
-                babs += std::abs(b * r.c(k));
+        const auto coefficient_certified = [&]() {
+            if (!bracketed) {
+                return false;
             }
-            const double aj = is_ineq ? qp.Ai.coeff(idx, leaver) / inorm_(idx) : 0.0;
-            const double round =
-                kDenseFloorKappa * static_cast<double>(m_ + 1) * kEps * (std::abs(aj) + babs);
-            certified = std::abs(aj - bc) - std::sqrt(bsq) * err - round > 0.0;
+            const IndepReading r = reading(a);
+            const double err = r.g_norm / (sigma_lo_ * sigma_lo_) + r.phi;
+            bool certified = false;
+            if (leaver_is_ineq) {
+                certified = kj >= 0 && std::abs(r.c(kj)) - err > 0.0;
+            } else if (fpos_[static_cast<std::size_t>(leaver)] < 0) {
+                // The pin's coefficient: the candidate's residual on its column, a_j - b_j'c.
+                double bsq = 0.0;
+                double bc = 0.0;
+                double babs = 0.0;
+                for (Index k = 0; k < m_; ++k) {
+                    const WsMember &c = cols_[static_cast<std::size_t>(k)];
+                    const SpMatRM &A = c.kind == WsMember::Kind::kEq ? qp.Ae : qp.Ai;
+                    const double b = A.coeff(c.idx, leaver) / cnorm_[static_cast<std::size_t>(k)];
+                    bsq += b * b;
+                    bc += b * r.c(k);
+                    babs += std::abs(b * r.c(k));
+                }
+                const double aj = is_ineq ? qp.Ai.coeff(idx, leaver) / inorm_(idx) : 0.0;
+                const double round =
+                    kDenseFloorKappa * static_cast<double>(m_ + 1) * kEps * (std::abs(aj) + babs);
+                certified = std::abs(aj - bc) - std::sqrt(bsq) * err - round > 0.0;
+            }
+            return certified && std::isfinite(err);
+        };
+        bool certified = coefficient_certified();
+        if (!certified && !measured_ && m_ > 0 && m_ <= nf_) {
+            // Design rev 2 (s1i) defect 3: err divides by sigma_lo^2, and a bracket carried
+            // across drops and certified growth decays; a refusal on it is the bracket's, not the
+            // coefficient's. Re-measure once, then certify (QpCounters::indep_floor_remeasures).
+            ++counters.indep_floor_remeasures;
+            remeasure(counters);
+            bracketed = m_ > 0 && m_ <= nf_ && sigma_lo_ > 0.0 && std::isfinite(sigma_lo_);
+            certified = coefficient_certified();
         }
-        if (!certified || !std::isfinite(err)) {
+        if (!certified) {
             return false;
         }
     }

@@ -935,6 +935,10 @@ struct QpCounters {
     /// kDenseMarginalDropEta * mu * max(1, |lambda|inf, |z|inf) (R1's condition).
     Index indep_exchange_lockouts = 0;
     Index indep_marginal_drops = 0;
+    /// Re-measures a floor decision asked for (design rev 2 defect 3: the degraded exchange's
+    /// coefficient certificate on a bracket not measured on this set), served from the cache or
+    /// not.
+    Index indep_floor_remeasures = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;

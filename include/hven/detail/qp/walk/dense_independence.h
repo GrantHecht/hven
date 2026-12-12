@@ -209,7 +209,8 @@ class DenseIndependence {
     /// rank and the entering multiplier sign-valid; and N' is certified only against
     /// kDenseFloorTol (the lemma's bound, else the copy's grown-set bound min(sigma_lo, s_lo) /
     /// sqrt(2), after at most one re-measure of the copy when its bracket binds), with no
-    /// requirement on the candidate's own separation.
+    /// requirement on the candidate's own separation. A certificate refused on a bracket not
+    /// measured on this set re-measures it once first (design rev 2 defect 3).
     bool exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver, bool is_ineq,
                          Index idx, QpCounters &counters, bool floor = false);
 

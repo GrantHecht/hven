@@ -872,6 +872,35 @@ TEST(DenseIndependenceExchange, DegradedExchangeAtTheFloor) {
     expect_factor_consistent(d, f.qp, f.ws);
 }
 
+// DESIGN REV 2 DEFECT 3: the degraded exchange's coefficient certificate divides by sigma_lo^2. W =
+// {e0, e0 + 1e-10 e1, e2} reads sigma_min ~7e-11 (tau_sigma 1e-12: NORMAL); e0 + 1e-10 e1 leaves,
+// and the bracket keeps that lower bound (interlacing) although {e0, e2} is orthonormal. The
+// candidate e2 + 0.5 e0 + 1e-6 e3 names e2 with a coefficient ~0.9: certified only after the
+// re-measure (the decayed err is ~1e2), and the exchanged set {e0, a} clears the floor.
+TEST(DenseIndependenceExchange, DegradedExchangeReMeasuresBeforeCertifying) {
+    const Index n = 4;
+    Eigen::MatrixXd Ai = Eigen::MatrixXd::Zero(4, n);
+    Ai.row(0) = xfix::unit(n, 0);
+    Ai.row(1) = xfix::unit(n, 0) + 1e-10 * xfix::unit(n, 1);
+    Ai.row(2) = xfix::unit(n, 2);
+    Ai.row(3) = xfix::unit(n, 2) + 0.5 * xfix::unit(n, 0) + 1e-6 * xfix::unit(n, 3);
+    const QpProblem qp = make_qp(n, Eigen::MatrixXd(0, n), Ai);
+    WorkingSet ws(n, 4);
+    for (Index r = 0; r < 3; ++r) {
+        ws.add_ineq(r);
+    }
+    DenseIndependence d(1e-12);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(4), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    ws.drop_ineq(1);
+    d.sync(qp, ws, c);
+    ASSERT_LT(d.sigma_lo(), 1e-9); // the decayed bracket of {e0, e2}
+    EXPECT_TRUE(d.exchange_retest(qp, true, 2, true, 3, c, /*floor=*/true));
+    EXPECT_EQ(c.indep_floor_remeasures, 1);
+    EXPECT_GT(d.sigma_lo(), 0.5);
+}
+
 // E4a with a PIN leaver: x_0 pinned at its lower bound, W = {pin 0, -e_1}, the candidate a =
 // (-5e-6, 1, 0): -e_1 carries the wrong sign, and the pin's coefficient (the residual on column 0,
 // oriented positive at a lower pin) is 5e-6 ||c||_inf, outside the target exchange's support (no
