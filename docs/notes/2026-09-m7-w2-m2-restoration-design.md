@@ -842,7 +842,7 @@ settled before this revision; §11 records them as rulings, not questions):
 
 | item | bar | this page's reading |
 |---|---|---|
-| STEENBRB | → `optimal` at **9 075.855**, where the IPM, IPOPT and SNOPT lanes all land | **not predictable from the ladder, and must be measured.** No iterate on STEENBRB's ladder is both inside `feas_tol` and sane, so reaching the bar requires the phase to generate *different* iterates — which only (i) does. It is the bar, not a forecast |
+| STEENBRB | → `optimal` at **9 075.855**, where the IPM and IPOPT lanes land | **not predictable from the ladder, and must be measured.** No iterate on STEENBRB's ladder is both inside `feas_tol` and sane, so reaching the bar requires the phase to generate *different* iterates — which only (i) does. It is the bar, not a forecast |
 | ZAMB2-8 | **unmoved** (`optimal` at `f = −0.15293592733713887`) | the binding constraint on `ζ`'s calibration (§3.5), and — new in this revision — **the bar that (ii) as spelled breaks** (§2.1, §5). Under (i) at member 2 of the corrected candidate set it is admissible by more than an order |
 | READING6 | **unmoved** (`optimal` at −144.65970057279054) | provably unmoved: `restoration_entries = 0`. READING6 is M1's converted control, so a shape that moves it is a shape that broke what M1 fixed |
 | YORKNET | **RULED (4): "unmoved, registered to M5"** — the bar as originally written ("ladder shortened; its `kInfeasible` still uncertified until M5") cannot be met by this task | `dx_inf = 0` at all 18 restoration iterations is conclusive: no M2 shape shortens it (§5). The **phase-level stall exit** is registered as a candidate owned by M5/M3 |

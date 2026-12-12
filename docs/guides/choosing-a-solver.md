@@ -24,14 +24,14 @@ one `solve` call.
 
 All figures are from the M7 close artifact (`docs/notes/2026-10-m7-close.md`
 section 3), taken at the close gate's suite v1 leg, on the TRAIN halves of the
-two sets. The holdout halves had not been run. One run per cell. The SNOPT and
-IPOPT columns are the harness's own rows for those solvers, not figures quoted
-from anywhere else.
+two sets. The holdout halves had not been run. One run per cell. The
+IPOPT column is the harness's own rows for that solver, not figures quoted
+from anywhere else (closed-source solver comparison held privately).
 
-| set | hven IPM | hven SQP (exact Hessian) | IPOPT | SNOPT |
-| --- | --- | --- | --- | --- |
-| Hock-Schittkowski TRAIN (22 problems) | 22 optimal | 22 optimal | 22 optimal | 22 optimal |
-| CUTEst TRAIN (23 problems) | 17 optimal | 16 optimal | 15 optimal | 15 optimal |
+| set | hven IPM | hven SQP (exact Hessian) | IPOPT |
+| --- | --- | --- | --- |
+| Hock-Schittkowski TRAIN (22 problems) | 22 optimal | 22 optimal | 22 optimal |
+| CUTEst TRAIN (23 problems) | 17 optimal | 16 optimal | 15 optimal |
 
 What the CUTEst row does and does not show:
 
@@ -45,7 +45,7 @@ What the CUTEst row does and does not show:
   chooses between them from the problem's shape alone was found. The M7 close
   records that an adaptive between-solve switch was dropped from M7 for exactly
   that reason, and registers the cross-engine question for later.
-- Five Hock-Schittkowski cells end as reference failures: they converge to an
+- Three hven Hock-Schittkowski cells end as reference failures: they converge to an
   alternate local optimum and are counted optimal. A solver finding a different
   local solution is a property of non-convex problems, not of an engine.
 - The IPM default (filter acceptance with the monitored barrier governor) was

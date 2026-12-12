@@ -247,7 +247,7 @@ holds.
 - **Errors** (crash, NaN, harness error rows) are failures, listed by name, never dropped. A campaign
   whose error rows exceed a declared fraction refuses to produce an artifact (fail closed).
 - **Success rows resolved before publishing.** Every row solved under A that fails the referee gate
-  (known cases: YORKNET and DALLASM on the external lanes, HS25 at a non-reference objective) is listed
+  (known cases: external-lane rows, cell names held privately; HS25 at a non-reference objective) is listed
   with its residual and gap, and the external multiplier mapping or the row is resolved before the
   comparison is signed.
 
