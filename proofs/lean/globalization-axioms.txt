@@ -118,3 +118,7 @@
 'GlobalizationProofs.filter_no_cycle_tail' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.T1_after_restart' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.clear_cycle_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.filter_step_class' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.filter_separation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.filter_aug_finite' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.WB_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]

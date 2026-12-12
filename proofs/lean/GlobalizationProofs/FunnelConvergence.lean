@@ -151,9 +151,9 @@ section Runs
 variable {X : Type} (P : FunnelParams) (η : ℝ) (D : LSData X)
 
 /-- The infeasibility, width and objective sequences of a run. -/
-def hSeq (seq : ℕ → St X ℝ) : ℕ → ℝ := fun k => (curM D (seq k)).θ
+def hSeq {S : Type} (seq : ℕ → St X S) : ℕ → ℝ := fun k => (curM D (seq k)).θ
 def τSeq (seq : ℕ → St X ℝ) : ℕ → ℝ := fun k => (seq k).s
-def fSeq (seq : ℕ → St X ℝ) : ℕ → ℝ := fun k => (curM D (seq k)).φ
+def fSeq {S : Type} (seq : ℕ → St X S) : ℕ → ℝ := fun k => (curM D (seq k)).φ
 
 /-- Per-step form of KLV24 Theorem 1's dichotomy (16)/(17) for a reference funnel step from a
 point inside the funnel, given a contraction bound for the width update and an f-type

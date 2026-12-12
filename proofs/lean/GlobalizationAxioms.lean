@@ -99,3 +99,7 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.filter_no_cycle_tail
 #print axioms GlobalizationProofs.T1_after_restart
 #print axioms GlobalizationProofs.clear_cycle_counterexample
+#print axioms GlobalizationProofs.filter_step_class
+#print axioms GlobalizationProofs.filter_separation
+#print axioms GlobalizationProofs.filter_aug_finite
+#print axioms GlobalizationProofs.WB_theorem1
