@@ -1016,6 +1016,26 @@ TEST(DenseIndependence, ReMeasureOnlyWhenTheVerdictWouldChange) {
     EXPECT_EQ(f.c.indep_remeasures, before + 1);
 }
 
+// DESIGN REV 2 R2 item 3: the re-measure budget. The targeted fixture's second reading, with the
+// solve's re-measures already at max(8, minors / 4): refused, the verdict stays UNDECIDED; with the
+// minors grown so the budget admits one more, the re-measure is taken.
+TEST(DenseIndependence, ReMeasureBudget) {
+    TargetedFixture f;
+    f.ws.drop_ineq(1);
+    f.d.sync(f.qp, f.ws, f.c);
+    f.c.indep_remeasures = 8;
+    f.c.minor_iters = 35; // budget max(8, 8) = 8
+    const IndepReading u = f.d.test(f.qp, true, 2, f.c);
+    EXPECT_EQ(u.verdict, IndepVerdict::kUndecided);
+    EXPECT_EQ(f.c.indep_remeasure_budget_refusals, 1);
+    EXPECT_EQ(f.c.indep_remeasures, 8);
+    f.c.minor_iters = 36; // budget 9
+    const IndepReading v = f.d.test(f.qp, true, 2, f.c);
+    EXPECT_EQ(v.verdict, IndepVerdict::kIndependent);
+    EXPECT_EQ(f.c.indep_remeasures, 9);
+    EXPECT_EQ(f.c.indep_remeasure_budget_refusals, 1);
+}
+
 // E4a with a PIN leaver: x_0 pinned at its lower bound, W = {pin 0, -e_1}, the candidate a =
 // (-5e-6, 1, 0): -e_1 carries the wrong sign, and the pin's coefficient (the residual on column 0,
 // oriented positive at a lower pin) is 5e-6 ||c||_inf, outside the target exchange's support (no

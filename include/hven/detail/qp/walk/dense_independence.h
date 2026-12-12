@@ -107,6 +107,11 @@ constexpr std::size_t kDenseBracketCacheSize = 8;
 /// eta * mu * max(1, |lambda|inf, |z|inf), mu the dual regularization (the leak scale of the
 /// regularized solve). A calibration resting on one cell (ACOPP118 d0_m7); not tuned.
 constexpr double kDenseMarginalDropEta = 1e2;
+/// THE RE-MEASURE BUDGET (design rev 2 R2 item 3): the target trigger's re-measures per solve are
+/// at most max(kDenseRemeasureBudgetMin, minors / kDenseRemeasureBudgetDiv); the floor decisions
+/// (the copy test, the forced admission, the coefficient certificate) are exempt.
+constexpr Index kDenseRemeasureBudgetMin = 8;
+constexpr Index kDenseRemeasureBudgetDiv = 4;
 /// R1's certificate reads per point (design rev 2: "bound it at 4 per point").
 constexpr Index kDenseMarginalCertReads = 4;
 

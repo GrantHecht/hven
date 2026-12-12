@@ -410,9 +410,22 @@ IndepReading DenseIndependence::test(const QpProblem &qp, bool is_ineq, Index id
     classify(r);
     if (r.verdict == IndepVerdict::kUndecided && remeasure_changes_verdict(r, false)) {
         // Design rev 2 R2 (2a): re-measure only when the verdict would change were sigma_lo
-        // sigma_hi -- never because sigma_hi is loose in itself.
-        remeasure(counters);
-        reread_after_remeasure(r);
+        // sigma_hi -- never because sigma_hi is loose in itself. R2 item 3: at most
+        // max(kDenseRemeasureBudgetMin, minors / kDenseRemeasureBudgetDiv) re-measures per solve;
+        // past it a set met again is still served from the cache, else the unmeasured verdict
+        // stands (QpCounters::indep_remeasure_budget_refusals).
+        const Index budget = std::max<Index>(kDenseRemeasureBudgetMin,
+                                             counters.minor_iters / kDenseRemeasureBudgetDiv);
+        if (counters.indep_remeasures < budget) {
+            remeasure(counters);
+            reread_after_remeasure(r);
+        } else if (cache_lookup()) {
+            ++counters.indep_remeasure_cache_hits;
+            settle_state(counters);
+            reread_after_remeasure(r);
+        } else {
+            ++counters.indep_remeasure_budget_refusals;
+        }
     }
     ++counters.indep_tests;
     counters.indep_witnessed += r.witnessed ? 1 : 0;

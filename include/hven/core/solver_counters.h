@@ -940,6 +940,10 @@ struct QpCounters {
     /// point), and those that held (the release not taken; the terminal classification follows).
     Index indep_marginal_cert_reads = 0;
     Index indep_marginal_cert_holds = 0;
+    /// Design rev 2 R2 item 3: target-trigger re-measures refused by the per-solve budget
+    /// max(kDenseRemeasureBudgetMin, minors / kDenseRemeasureBudgetDiv) (the set not in the
+    /// cache; the unmeasured verdict stood).
+    Index indep_remeasure_budget_refusals = 0;
     /// Re-measures a floor decision asked for (design rev 2 defect 3: the degraded exchange's
     /// coefficient certificate on a bracket not measured on this set), served from the cache or
     /// not.
