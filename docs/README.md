@@ -10,7 +10,7 @@ an NLP and want a solution, read the first table in order and stop.
 | --- | --- |
 | [getting-started.md](getting-started.md) | Install, the first solve walked through, reading the human trace and the solve summary, callbacks and early stop, warm starts, and where to go next |
 | [guides/choosing-a-solver.md](guides/choosing-a-solver.md) | Interior-point, SQP, or SQP with a quasi-Newton Hessian: which to try first, what the measurements behind that say, and what to do when a solve does not finish |
-| [options-reference.md](options-reference.md) | Every option of both engines with its type, default and range. **Generated** from the options registry; a test fails when it drifts |
+| [options-reference.md](options-reference.md) | Every option of both engines with its type, default, range and complete description (the contract). **Generated** from the options registry; a test fails when it drifts |
 | [trace-schema-v1.md](trace-schema-v1.md) | The machine trace (JSON lines): every record and key; section 8 is the human trace, with the column reference for the console rows |
 | [counters.md](counters.md) | The operation counters in a result and what each one means |
 | [concurrency.md](concurrency.md) | What N solvers on N threads may assume, what they may not share |

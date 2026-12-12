@@ -96,12 +96,18 @@ enum class IpqpBarrierInitialRule { kFixed, kComplementarity };
 /// `qp_mode` stays kWalk by default, so nothing here is reachable until a caller
 /// opts in -- but the fields are VALIDATED UNCONDITIONALLY at every mode, because
 /// a field is out of range whether or not this solve will read it.
+///
+/// Member comments are generated from `HVEN_IPQP_OPTIONS_FIELDS`; edit the table.
 struct IpqpOptions {
+    /// Iteration budget for the tier's Mehrotra loop. Unset derives it from the subproblem's size.
+    ///
     /// Iteration budget for the tier's own Mehrotra loop. Empty (the default)
     /// derives it from the subproblem's size, as `QpOptions::max_iterations` does. An
     /// engaged value must be >= 1.
     std::optional<Index> max_iterations;
 
+    /// The hard cap of last resort, never derived. Per attempt, not per subproblem.
+    ///
     /// The hard cap of LAST RESORT (`IpqpEscape::kBudget`): it fires only when
     /// the early-stall detector should have fired first and did not. Unlike
     /// `max_iterations` it is never derived, so it must be a genuine, positive
@@ -110,6 +116,9 @@ struct IpqpOptions {
     /// abandoned attempt may total up to twice this value.
     Index hard_max_iterations = 60;
 
+    /// Factorization budget for the tier, enforced before every factorization. Unset is 3 times the
+    /// effective iteration budget.
+    ///
     /// Factorization budget for the tier, enforced BEFORE EVERY factorization --
     /// ladder rungs and the final inertia read included, not merely once per
     /// iteration. Empty (the default) is 3 x the tier's EFFECTIVE ITERATION
@@ -119,6 +128,9 @@ struct IpqpOptions {
     /// driver's probe budget either way.
     std::optional<Index> max_factorizations;
 
+    /// The cold starting barrier parameter and the ceiling of the warm-restart mu_0 clamp. Must be
+    /// >= barrier_min.
+    ///
     /// The cold starting barrier parameter, and the ceiling of the warm-restart
     /// clamp `mu_0 = clamp(max(mu_meas, kappa_mu * mu_payload), barrier_min,
     /// barrier_initial)` -- a setting in both readings, never overwritten by payload
@@ -127,11 +139,15 @@ struct IpqpOptions {
     /// inverted.
     double barrier_initial = 1e-2;
 
+    /// The floor of the mu_0 clamp and the tier's barrier-decay floor. Must be <= barrier_initial.
+    ///
     /// The FLOOR of the `mu_0` clamp above, and the tier's own barrier-decay
     /// floor thereafter. Default 1e-12, the interior-point engine's own
     /// `barrier_min`. Must be finite, > 0, and <= `barrier_initial`.
     double barrier_min = 1e-12;
 
+    /// Initial primal regularization rho_0 of the proximal (rho, delta) schedule.
+    ///
     /// The (rho, delta) proximal regularization schedule's INITIAL values:
     /// `rho_0 = primal_regularization_initial`, `delta_0 = dual_regularization_initial`.
     /// `rho`/`delta` themselves enter the regularized KKT matrix's diagonal blocks (`H + rho I` on
@@ -142,6 +158,8 @@ struct IpqpOptions {
     /// regularization_max]`: the starting value of a quantity the ladder only ever
     /// moves within that band must itself start inside it.
     double primal_regularization_initial = 8.0;
+    /// Initial dual regularization delta_0 of the (rho, delta) schedule.
+    ///
     /// The dual-block counterpart of `primal_regularization_initial`, same schedule, on a
     /// RELAXED band: it need only be finite and in `(0, regularization_max]` --
     /// positive, since a non-positive delta would not regularize the dual block
@@ -149,15 +167,21 @@ struct IpqpOptions {
     /// schedule shares. Default 8.0.
     double dual_regularization_initial = 8.0;
 
+    /// The floor the (rho, delta) ladder's gated decrease may never cross.
+    ///
     /// The absolute floor the (rho, delta) ladder's GATED decrease may never
     /// cross (Cipolla-Gondzio eq. 19). Default 1e-10. Must be finite and > 0.
     double regularization_min = 1e-10;
 
+    /// The ceiling the ladder's inertia-demanded growth may never cross.
+    ///
     /// The ceiling the (rho, delta) ladder's inertia-demanded growth may
     /// never cross; the tier inherits SSN's relative cap-slack exhaustion guard
     /// with it. Default 1e6. Must be finite and >= `regularization_min`.
     double regularization_max = 1e6;
 
+    /// The ladder's gated multiplicative decrease factor.
+    ///
     /// The (rho, delta) ladder's GATED decrease factor: applied only after
     /// the regularized residuals have contracted by the required amount
     /// never unconditionally the way `prox_reg_decay`'s geometric
@@ -167,6 +191,8 @@ struct IpqpOptions {
     /// Default 0.1.
     double regularization_decrease = 0.1;
 
+    /// Fraction-to-boundary parameter both the affine and corrector steps are clipped by.
+    ///
     /// The fraction-to-boundary parameter (`tau`/`bfrac`) both the affine
     /// and corrector steps are clipped by. A standard IPM
     /// literature constant, meaningful only strictly inside (0, 1): 0 would
@@ -174,6 +200,8 @@ struct IpqpOptions {
     /// bound. Default 0.995.
     double fraction_to_boundary = 0.995;
 
+    /// The ratio threshold kappa of the face-classification rule (active iff s < kappa z).
+    ///
     /// The RATIO threshold `kappa` of the face-classification rule: row `j` is
     /// active iff `s_j < kappa * z_j` and INACTIVE iff `z_j < kappa * s_j` --
     /// scale-free by construction, which is the point of a ratio rule over an
@@ -183,6 +211,9 @@ struct IpqpOptions {
     /// routing chain's UNCERTAIN class.
     double face_ratio_threshold = 1e-2;
 
+    /// The barrier phase converges to this multiple of the QP layer's relative tolerances; the
+    /// exact refinement owns the last decades.
+    ///
     /// The barrier-phase convergence target's SLACK factor: the tier converges to
     /// `convergence_slack x` the QP layer's own relative tolerances, deliberately LOOSER than the
     /// 1e-10 tier-3 exact refinement owns the last two decades of. Default 100. Must be finite and
@@ -195,6 +226,9 @@ struct IpqpOptions {
     /// quantities either way.
     bool ruiz_equilibration = true;
 
+    /// The warm-seed repair (positivity clamps plus a two-scalar shift) before a warm restart is
+    /// trusted.
+    ///
     /// The warm-seed repair: strict-positivity clamps plus the
     /// two-scalar `(delta_p, delta_d)` shift, applied before a warm restart
     /// is trusted. Default true. Off disables the repair, never the validation:
@@ -202,6 +236,8 @@ struct IpqpOptions {
     /// mode-local and visible in the grade.
     bool warm_repair = true;
 
+    /// The warm-kill rule's iteration budget: a warm start overrunning it restarts cold once.
+    ///
     /// The warm-kill rule's iteration budget: a warm-started solve overrunning
     /// this many iterations is restarted COLD exactly once. The effective budget
     /// IS CLAMPED at `min(max_warm_iterations, effective max_iterations)`, so a
@@ -210,6 +246,8 @@ struct IpqpOptions {
     /// restart is killed on its first iteration).
     Index max_warm_iterations = 15;
 
+    /// kappa_mu in the mu_0 clamp. 0 disables adoption of the payload's barrier value.
+    ///
     /// `kappa_mu` in the `mu_0` clamp rule: `mu_0 =
     /// clamp(max(mu_meas, barrier_adoption_factor * mu_payload), barrier_min,
     /// barrier_initial)`. 0 DISABLES ADOPTION (the clamp then reads only
@@ -218,6 +256,8 @@ struct IpqpOptions {
     /// finite and >= 0.
     double barrier_adoption_factor = 1.0;
 
+    /// The early-stall detector's window width, in accepted iterations.
+    ///
     /// The early-stall detector's window width in ACCEPTED
     /// iterations, an order of magnitude above the local regime so that no
     /// healthy trajectory reaches it. Default 5. Must be
@@ -225,6 +265,9 @@ struct IpqpOptions {
     /// evidence the test is built on.
     Index stall_window = 5;
 
+    /// Consecutive escapes within one SQP solve after which the tier is retired for the remainder
+    /// of that solve.
+    ///
     /// The escape ladder's retirement threshold: after this many
     /// CONSECUTIVE escapes within one SQP solve the tier is retired for the
     /// remainder of that solve; any success resets the count. Default 3.
@@ -233,17 +276,24 @@ struct IpqpOptions {
     /// exist to express.
     Index max_consecutive_escapes = 3;
 
+    /// Farkas corroboration of an infeasible-suspect escape. May arm the evidence block; never
+    /// certifies.
+    ///
     /// Optional Farkas corroboration of an infeasible-suspect
     /// escape: one matvec plus O(m), no factorization. It may ARM the
     /// evidence block; it never certifies. Default true.
     bool farkas_gate = true;
 
+    /// Cross-major symbolic reuse. False forces a fresh symbolic pass every major.
+    ///
     /// Cross-major symbolic reuse kill switch: while true, the
     /// tier hoists its analysis/verify work across majors whose
     /// `AssemblyEvalSeam::epoch()` is unchanged.
     /// Default true; false forces a fresh symbolic pass every major.
     bool hoist_symbolic_analysis = true;
 
+    /// Require the final unregularized inertia read; false downgrades every certificate.
+    ///
     /// The required final unregularized inertia read: when
     /// true, a certifying exit pays one extra
     /// unregularized factorization to confirm the inertia the regularized
@@ -255,6 +305,8 @@ struct IpqpOptions {
     /// SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.
     bool require_final_inertia = true;
 
+    /// How the solve-entry cold start sets mu_0.
+    ///
     /// How the solve-entry cold start sets `mu_0`. kFixed (default): every pair at
     /// `barrier_initial`. kComplementarity: `mu_0` is derived from one affine-scaling solve; it
     /// fires only when the derived value lies in `[barrier_min, barrier_initial]`, on a cold
@@ -262,12 +314,17 @@ struct IpqpOptions {
     /// Counters: `ipqp_mu0_derived`, `ipqp_mu0_fallbacks`.
     IpqpBarrierInitialRule barrier_initial_rule = IpqpBarrierInitialRule::kFixed;
 
+    /// Raise the corrector target to a residual-proportional floor.
+    ///
     /// The residual-proportional `mu` floor. Default false: the corrector
     /// target is `clamp(sigma * mu, barrier_min, barrier_initial)`. True: `sigma * mu` is first
     /// raised to `mu_s * r / max(1, r_s)`, `r` the unregularized relative residual and
     /// `(mu_s, r_s)` the attempt's first iterate. Counter: `ipqp_mu_floor_binds`.
     bool barrier_residual_floor = false;
 
+    /// The inertia ladder's zero trial is skipped once this many consecutive iterations needed a
+    /// modification.
+    ///
     /// The inertia ladder's zero trial is skipped once this many CONSECUTIVE iterations have
     /// needed a modification (after Wachter-Biegler 2006). Once skipped it is not re-offered
     /// within the attempt. Default 3. 0 skips whenever the ladder has a memory; a value above

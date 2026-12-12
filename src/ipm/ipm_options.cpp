@@ -449,3 +449,16 @@ const std::vector<hven::OptionInfo> &hven::ipm_option_info() {
     }();
     return rows;
 }
+
+const std::string &hven::detail::ipm_experimental_member_doc() {
+    static const std::string doc = [] {
+        const IpmOptions defaults;
+        std::string out;
+        detail::for_each_option(defaults, [&out](const detail::OptionMeta &m, const auto &value) {
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, ExperimentalOptions>)
+                out = std::string(m.doc);
+        });
+        return out;
+    }();
+    return doc;
+}

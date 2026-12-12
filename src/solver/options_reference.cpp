@@ -58,6 +58,35 @@ std::string cell(std::string_view text) {
 
 std::string code(std::string_view text) { return "`" + cell(text) + "`"; }
 
+// A description cell: a row's doc keeps its header comment's line structure (lines separated by
+// '\n', paragraphs by an empty line). A table cell is one line, so the lines of a paragraph are
+// joined by one space (each line's leading spaces dropped) and the paragraphs by `<br><br>`.
+std::string doc_cell(std::string_view doc) {
+    std::string out;
+    bool paragraph_break = false;
+    std::size_t start = 0;
+    while (start <= doc.size()) {
+        std::size_t end = doc.find('\n', start);
+        if (end == std::string_view::npos)
+            end = doc.size();
+        std::string_view line = doc.substr(start, end - start);
+        const std::size_t first = line.find_first_not_of(' ');
+        line = first == std::string_view::npos ? std::string_view{} : line.substr(first);
+        if (line.empty()) {
+            paragraph_break = !out.empty();
+        } else {
+            if (paragraph_break)
+                out += "<br><br>";
+            else if (!out.empty())
+                out += ' ';
+            out += line;
+            paragraph_break = false;
+        }
+        start = end + 1;
+    }
+    return cell(out);
+}
+
 void emit(std::ostream &os, const std::string &text) {
     os.write(text.data(), static_cast<std::streamsize>(text.size()));
 }
@@ -82,7 +111,7 @@ void section(std::ostream &os, const std::vector<OptionInfo> &rows, OptionTier t
         if (is_common(o) || o.tier != tier)
             continue;
         emit(os, fmt::format("| {} | {} | {} | {} | {} |\n", code(o.name), code(o.type),
-                             code(o.default_value), cell(o.range), cell(o.doc)));
+                             code(o.default_value), cell(o.range), doc_cell(o.doc)));
     }
     emit(os, "\n");
 }
@@ -96,8 +125,23 @@ constexpr std::string_view kExperimentalPromise =
     "(`options.experimental.set(\"<key>\", \"<value>\")`, the options dump's spelling). Only "
     "explicitly set keys are stored and printed by `dump_options`.\n\n";
 
-void experimental_section(std::ostream &os, const std::vector<OptionInfo> &rows) {
+// The `experimental` member's own doc, as Markdown paragraphs (the cell's paragraph breaks become
+// blank lines).
+std::string doc_paragraphs(std::string_view doc) {
+    std::string text = doc_cell(doc);
+    std::string out;
+    constexpr std::string_view kBreak = "<br><br>";
+    std::size_t start = 0;
+    for (std::size_t at = text.find(kBreak); at != std::string::npos;
+         start = at + kBreak.size(), at = text.find(kBreak, start))
+        out += text.substr(start, at - start) + "\n\n";
+    return out + text.substr(start) + "\n\n";
+}
+
+void experimental_section(std::ostream &os, const std::vector<OptionInfo> &rows,
+                          const std::string &member_doc) {
     emit(os, std::string(kExperimentalPromise));
+    emit(os, "The `experimental` member: " + doc_paragraphs(member_doc));
     bool any = false;
     for (const OptionInfo &o : rows) {
         if (o.tier != OptionTier::kExperimental)
@@ -107,7 +151,7 @@ void experimental_section(std::ostream &os, const std::vector<OptionInfo> &rows)
                      "|---|---|---|---|---|---|\n");
         any = true;
         emit(os, fmt::format("| {} | {} | {} | {} | {} | {} |\n", code(o.name), code(o.type),
-                             code(o.default_value), cell(o.range), cell(o.since), cell(o.doc)));
+                             code(o.default_value), cell(o.range), cell(o.since), doc_cell(o.doc)));
     }
     emit(os, any ? "\n" : "None in this release.\n\n");
 }
@@ -126,8 +170,8 @@ void write_options_reference(std::ostream &os) {
              "is written over. Names are the dumped names (`dump_options`); a nested struct is "
              "flattened under its member name. Defaults are the value-initialized structs'. A "
              "range describes the accepted values; an `optional` field's range describes its "
-             "engaged value and `unset` is always allowed. The one-line descriptions here "
-             "summarize; the header comments on the structs carry the full contract.\n\n"
+             "engaged value and `unset` is always allowed. This page is the contract for every "
+             "option.\n\n"
              "The interior-point options are in `hven/ipm/ipm_options.h`, the SQP options in "
              "`hven/sqp/sqp_options.h`, the shared ones in `hven/solver/common_options.h`, and "
              "the QP-layer ones (`qp.`, `advanced.ipqp.`) in `hven/qp/qp_options.h` and "
@@ -153,8 +197,9 @@ void write_options_reference(std::ostream &os) {
         const std::string ipm_default = threads ? "HVEN_DEFAULT_IPM_THREADS" : a.default_value;
         const std::string range =
             a.range == b->range ? a.range : "IPM: " + a.range + "; SQP: " + b->range;
-        emit(os, fmt::format("| {} | {} | {} | {} | {} | {} |\n", code(a.name), code(a.type),
-                             code(ipm_default), code(b->default_value), cell(range), cell(a.doc)));
+        emit(os,
+             fmt::format("| {} | {} | {} | {} | {} | {} |\n", code(a.name), code(a.type),
+                         code(ipm_default), code(b->default_value), cell(range), doc_cell(a.doc)));
     }
     emit(os, "\n`common.threads` on the interior-point engine defaults to the build's "
              "`HVEN_DEFAULT_IPM_THREADS` (8 for the shipped CMake target).\n\n");
@@ -206,9 +251,9 @@ void write_options_reference(std::ostream &os) {
              "change in any milestone, without a break window.\n\n");
     section(os, sqp, OptionTier::kAdvanced);
     emit(os, "## Interior-point engine: experimental options (`experimental.`)\n\n");
-    experimental_section(os, ipm);
+    experimental_section(os, ipm, detail::ipm_experimental_member_doc());
     emit(os, "## SQP engine: experimental options (`experimental.`)\n\n");
-    experimental_section(os, sqp);
+    experimental_section(os, sqp, detail::sqp_experimental_member_doc());
     emit(os, "## Removed experimental options\n\n"
              "Every experimental key a release removed, graduated or retyped. Naming one is "
              "refused with the replacement below.\n\n");

@@ -86,6 +86,17 @@
   links it to the candidate archive and runs it, then diffs the two manifests. In-tree:
   `PatchSurface.SyntheticRanges`, `PatchSurface.CommentLexer`, `PatchCompat.*` and the
   old-object simulation (`OldConsumer.*`, `NewConsumer.*`, `MixedLink.*`).
+- **The options reference is the contract for every option.** Each option's table row now carries
+  the member's complete header comment, verbatim, after the row's old one-line summary (kept as the
+  lead paragraph where the comment did not already contain it); `docs/options-reference.md` prints
+  that full text (paragraphs separated by `<br><br>` in the table cell) and `OptionInfo::doc` holds
+  it, lines separated by `\n`. The member comments in the option struct headers are now generated
+  from the rows: `hven_options_reference --header-docs <file>` writes them as JSON,
+  `scripts/sync_header_docs.py --write` rewrites the headers (`cmake --build <dir> --target
+  header-docs`), and the new test `HeaderDocs.InSync` fails on any difference, so an option's doc is
+  edited in its row only. Each `experimental` member's doc is printed in its engine's experimental
+  section. Behaviour, defaults and the options dump are unchanged; the text is rewritten to
+  standalone form in a later step.
 
 ## Unreleased
 

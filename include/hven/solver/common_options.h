@@ -62,7 +62,13 @@ enum class ReturnBest {
 ///
 /// "No limit" is an empty `std::optional` on every limit; no numeric sentinel
 /// means "unlimited".
+///
+/// Member comments are generated from `HVEN_COMMON_OPTIONS_FIELDS`; edit the table.
 struct CommonOptions {
+    /// Optimality tolerance: the IPM reads it against its KKT (and, unless
+    /// termination.complementarity_tol is set, barrier) measure, the SQP against its stationarity
+    /// measure and NLP complementarity.
+    ///
     /// Optimality tolerance. The interior-point engine reads it against its KKT
     /// (dual infeasibility) measure and, unless
     /// `IpmOptions::termination.complementarity_tol` is set, its barrier
@@ -72,11 +78,17 @@ struct CommonOptions {
     /// Default 1e-6. Must be finite and > 0.
     double optimality_tol = 1e-6;
 
+    /// Feasibility tolerance on the equality and inequality residuals; the SQP also uses it as the
+    /// bound-activity tolerance of its stationarity measure.
+    ///
     /// Feasibility tolerance: the equality and inequality residuals. The SQP
     /// engine also uses it as the bound-activity tolerance of its stationarity
     /// measure. Default 1e-6. Must be finite and > 0.
     double feasibility_tol = 1e-6;
 
+    /// Iteration cap: per phase of `phases` on the IPM, subproblems solved (restoration included)
+    /// on the SQP. A SolveBudget can only tighten it.
+    ///
     /// Iteration cap. The interior-point engine applies it PER PHASE of
     /// `IpmOptions::phases` (its default is 1000); the SQP engine counts
     /// subproblems solved, restoration majors included (its default is 100). A
@@ -84,6 +96,9 @@ struct CommonOptions {
     /// interior-point engine and >= 0 on the SQP engine.
     Index max_iterations = 100;
 
+    /// Deterministic work ceiling: KKT factorizations over the whole solve. Reaching it ends the
+    /// solve with kWorkLimit. Unset is no ceiling.
+    ///
     /// Deterministic work ceiling: the number of KKT factorizations one solve may
     /// perform, counted over the whole solve (every phase, every restoration).
     /// Read at iteration boundaries, so a solve can exceed it by the
@@ -92,6 +107,9 @@ struct CommonOptions {
     /// is no ceiling. An engaged value must be >= 0.
     std::optional<Index> max_factorizations;
 
+    /// Wall-clock limit in seconds from solve entry, read at iteration boundaries (kTimeLimit). Not
+    /// reproducible. Unset is no limit.
+    ///
     /// Wall-clock limit in seconds, measured from solve entry. Read at iteration
     /// boundaries; reaching it ends the solve with `SolveStatus::kTimeLimit` at
     /// the current iterate. NOT REPRODUCIBLE: the iteration a timed-out solve stops
@@ -101,10 +119,16 @@ struct CommonOptions {
     /// An engaged value must be finite and > 0.
     std::optional<double> time_limit_seconds;
 
+    /// Console output; each rung prints what the one below it prints.
+    ///
     /// Console output. Default `kSilent` on both engines; one line turns output
     /// on: `options.common.verbosity = Verbosity::kIterations;`.
     Verbosity verbosity = Verbosity::kSilent;
 
+    /// Backend thread count for this solver's factorizations. 0 leaves the backend's own default
+    /// alone (the process-wide MKL_NUM_THREADS then governs). Stored and applied to nothing on
+    /// Apple.
+    ///
     /// Backend thread count for this solver's factorizations. 0 leaves the
     /// backend's own default alone (the process-wide MKL_NUM_THREADS then
     /// governs). The SQP default is 0; `IpmOptions` defaults it to
@@ -122,6 +146,8 @@ struct CommonOptions {
     /// separate process-global setting, `detail::set_num_threads`).
     int threads = 0;
 
+    /// The ceiling on how much of an offered warm start a solve will trust; never a floor.
+    ///
     /// The ceiling on how much of an offered warm start a solve will trust. A
     /// ceiling, never a floor, on both engines.
     ///
@@ -140,6 +166,9 @@ struct CommonOptions {
     ///  - `kWarm`, `kHot`: the whole payload -- point, multipliers, polish.
     StartLevel start_level = StartLevel::kWarm;
 
+    /// The magnitude at or beyond which a declared bound is absent. kInfinity means every finite
+    /// value is a real bound.
+    ///
     /// The magnitude at or beyond which a declared bound is ABSENT. Default 1e20
     /// (the Knitro and SNOPT convention; Ipopt's is 1e19). Must be > 0 and not
     /// NaN; `kInfinity` means "every finite value is a real bound".
@@ -176,6 +205,8 @@ struct CommonOptions {
     /// lines, count the finite values the threshold made absent.
     double infinite_bound = 1e20;
 
+    /// Which non-optimal exits hand back the best iterate instead of the last one.
+    ///
     /// Best-iterate substitution; see ReturnBest. Anything but kNever arms
     /// `SolveResult::best_iterate`. Default kNever.
     ReturnBest return_best = ReturnBest::kNever;

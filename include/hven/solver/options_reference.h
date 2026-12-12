@@ -41,7 +41,7 @@ struct OptionInfo {
     /// The accepted values, in words: `finite, > 0`, `(0, 1)`, `one of kA, kB`, `any`. An
     /// optional's range describes its engaged value and says `unset` is allowed.
     std::string range;
-    /// A one-line description.
+    /// The option's complete description: lines separated by `\n`, paragraphs by an empty line.
     std::string doc;
     OptionTier tier;
     /// The release that added an experimental key (`0.2.0`); empty on stable rows.

@@ -530,4 +530,17 @@ const std::vector<OptionInfo> &sqp_option_info() {
     return rows;
 }
 
+const std::string &detail::sqp_experimental_member_doc() {
+    static const std::string doc = [] {
+        const SqpOptions defaults;
+        std::string out;
+        detail::for_each_option(defaults, [&out](const detail::OptionMeta &m, const auto &value) {
+            if constexpr (std::is_same_v<std::remove_cvref_t<decltype(value)>, ExperimentalOptions>)
+                out = std::string(m.doc);
+        });
+        return out;
+    }();
+    return doc;
+}
+
 } // namespace hven

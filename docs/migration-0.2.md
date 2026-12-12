@@ -727,7 +727,10 @@ dump, the new metadata and the generated reference are walks over those tables.
 - Internal, not part of the API: `hven::detail::for_each_option(Options &, F)` walks a (const) `IpmOptions` or
   `SqpOptions` and calls `f(meta, value)` with typed access, for the bindings. There is no string-to-field setter.
 - Adding an options field now means adding a row to its table: a field without a row, or a row out of declaration
-  order, does not compile, and the field's range and one-line doc are stated where it is declared in the table.
+  order, does not compile, and the field's range and doc are stated where it is declared in the table.
+- Since the final API round, a row's doc is the field's complete description: the reference prints it in full, and
+  the member comments in the option struct headers are generated from it (`cmake --build <dir> --target
+  header-docs`; `HeaderDocs.InSync` fails on a hand edit). Edit the row, never the header comment.
 
 Rebuild: nothing changes size or layout.
 

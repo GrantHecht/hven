@@ -109,7 +109,12 @@ enum class SqpTrustRegionGrowth {
 /// THESE FIELDS MAY CHANGE IN ANY MILESTONE, outside the break windows that
 /// govern the rest of the options: the QP-tier ladders (IPQP, SSN, elastic), the
 /// restoration internals, the quasi-Newton internals and the globalization hook.
+///
+/// Member comments are generated from `HVEN_SQP_ADVANCED_OPTIONS_FIELDS`; edit the table.
 struct SqpAdvancedOptions {
+    /// Second-order correction: a rejected trial whose violation increased gets one hot-started
+    /// re-solve before the radius shrinks (the Maratos-effect defense).
+    ///
     /// Second-order correction A/B lever: when ON, a kReject trial whose
     /// constraint violation INCREASED gets one hot-started re-solve rescue
     /// attempt before the radius shrinks (the Maratos-effect defense; this
@@ -118,6 +123,9 @@ struct SqpAdvancedOptions {
     /// described at sqp_solver.h's SECOND-ORDER CORRECTION note.
     bool second_order_correction = true;
 
+    /// Schedule the QP's dual regularization down with the KKT residual instead of leaving it at
+    /// the engine's fixed value.
+    ///
     /// Adaptive dual regularization A/B lever: when on, schedules
     /// QpSolveOverrides::dual_regularization down with the KKT residual instead of leaving
     /// every subproblem at the engine's fixed QpOptions::dual_regularization, which closes
@@ -126,6 +134,8 @@ struct SqpAdvancedOptions {
     /// primal_regularization is NOT scheduled by this lever or by anything else.
     bool adaptive_dual_regularization = true;
 
+    /// Factory for the globalization strategy, called once per solve. Empty means the funnel.
+    ///
     /// Factory for the globalization strategy, called ONCE PER solve() call;
     /// must return a non-null, freshly resettable GlobalizationStrategy
     /// (funnel.h) -- returning nullptr is a caller error and solve()
@@ -134,6 +144,9 @@ struct SqpAdvancedOptions {
     /// globalization. Two solves never share strategy state.
     std::function<std::unique_ptr<detail::GlobalizationStrategy>()> make_strategy;
 
+    /// The full-step-first warm rule: a warm solve begins in the funnel's full-step mode with a
+    /// watchdog.
+    ///
     /// The full-step-first warm rule: when on, a solve whose warm-start level
     /// resolved to kWarm or above -- never a cold one, and never the 2-argument
     /// overload -- begins in funnel.h's full-step mode, with a WATCHDOG
@@ -152,6 +165,9 @@ struct SqpAdvancedOptions {
     /// kOptimal.
     bool warm_full_step = true;
 
+    /// Stop the elastic penalty ladder once an escalation leaves the solution where the previous
+    /// rung left it.
+    ///
     /// The elastic ladder's stall early-exit, opt-in: when on, the rho escalation
     /// ladder stops the moment one escalation leaves the augmented solution within
     /// kElasticStallScale -- a numerical-zero tolerance, not a bit-for-bit test --
@@ -167,6 +183,8 @@ struct SqpAdvancedOptions {
     /// separates the two cases.
     bool elastic_ladder_early_exit = false;
 
+    /// Seed a cold solve's first QP working set from the activity geometry at x0.
+    ///
     /// The crash basis, OPT-IN: when on, a COLD solve seeds its FIRST QP
     /// subproblem's working set from the activity geometry at x0 -- every
     /// inequality row geometrically active there, and every variable sitting on a
@@ -200,6 +218,8 @@ struct SqpAdvancedOptions {
     /// the ladder is reachable in every mode.
     SqpElasticRungEngine elastic_rung_engine = SqpElasticRungEngine::kWalk;
 
+    /// After a disproval, offer the fallback's certified dual blocks to the tier's next entry.
+    ///
     /// On a disproval, the fallback's certified solution seeds the tier's next
     /// entry. The escape drops the tier's cross-major carry; when the elastic
     /// ladder then disproves the suspicion (the relaxation shut, so its answer is
@@ -219,6 +239,8 @@ struct SqpAdvancedOptions {
     /// `SqpSolver::ipqp_options`.
     IpqpOptions ipqp;
 
+    /// Directory the walk's QP dump files are written to. Empty is off.
+    ///
     /// Directory the walk's QP dump files are written to; empty is off, and so is
     /// `qp_dump_policy == kOff`. Each qualifying walk solve -- the major's QP, its SOC re-solve,
     /// its cap retry, the certified fallback's walks and each elastic-ladder rung, restoration's
@@ -227,9 +249,13 @@ struct SqpAdvancedOptions {
     /// written, or a file name that already exists, throws std::runtime_error out of solve().
     std::string qp_dump_directory;
 
+    /// Which walk solves are dumped.
+    ///
     /// Which walk solves are dumped; default `kOff`.
     QpDumpPolicy qp_dump_policy = QpDumpPolicy::kOff;
 
+    /// Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem.
+    ///
     /// Read the proximal carry off an ingested SqpWarmStart.
     ///
     /// It gates one thing: whether the first SSN subproblem of a solve starts its
@@ -239,6 +265,9 @@ struct SqpAdvancedOptions {
     /// `qp_mode == QpMode::kWalk`. Default false.
     bool ssn_proximal_carry = false;
 
+    /// Read the certifying exit's second-order evidence off the face-EQP factorization, saving one
+    /// factorization.
+    ///
     /// Read the certifying exit'S Second-order evidence off the face-EQP
     /// Factorization the tier-3 Refinement already pays for.
     ///
@@ -262,6 +291,8 @@ struct SqpAdvancedOptions {
     /// SqpHessianMode::kLbfgsDamped the PD quasi-Newton B, so this certifies B, not the NLP.
     bool ssn_certify_from_face = false;
 
+    /// The SSN regularization (sigma) rule.
+    ///
     /// The three SSN rule levers. Forwarded verbatim onto the SsnOptions every
     /// subproblem is solved with (sqp_solver.h's `ssn_options`), where each
     /// one's mechanism is derived. All three are inert at
@@ -269,14 +300,21 @@ struct SqpAdvancedOptions {
     /// iteration's own setting.
     SsnSigmaRule ssn_sigma_rule = SsnSigmaRule::kLadder;
 
+    /// How the hinted first SSN step is protected.
+    ///
     /// How the hinted first SSN step is protected; see SsnHintRule. Same
     /// forwarding and same kWalk inertness as ssn_sigma_rule above.
     SsnHintRule ssn_hint_rule = SsnHintRule::kIterationZeroFree;
 
+    /// What turns an SSN infeasibility suspicion into an exit.
+    ///
     /// What turns an SSN infeasibility suspicion into an exit; see
     /// SsnInfeasibilityRule. Same forwarding and same kWalk inertness.
     SsnInfeasibilityRule ssn_infeasibility_rule = SsnInfeasibilityRule::kSymptoms;
 
+    /// Subproblem failures in a row the driver routes at one iterate before the next one ends the
+    /// solve.
+    ///
     /// How many subproblem failures IN A ROW the driver may route at one iterate
     /// (shrink the radius, reseed from the failed solve's working set, continue)
     /// before the next one ends the solve. 1 routes the first failure and ends
@@ -312,6 +350,8 @@ struct SqpAdvancedOptions {
     /// curvature source (docs/counters.md).
     bool qp_iteration_limit_retry = false;
 
+    /// Judge a failed walk subproblem's usable iterate as a trial step.
+    ///
     /// At true, a failed WALK subproblem's usable iterate p != 0 is judged by the
     /// unchanged strategy as a trial step when it predicts a decrease or halves a
     /// violation above `common.feasibility_tol`. Accepted: taken with the
@@ -323,6 +363,9 @@ struct SqpAdvancedOptions {
     /// @see docs/counters.md (the failed-subproblem step group)
     bool qp_failure_step = true;
 
+    /// Restoration proximity weight zeta on 1/2 zeta ||D (x - x_k)||^2. 0 is off. Experimental.
+    /// Refused with kLbfgsDamped when > 0.
+    ///
     /// The restoration proximity weight `zeta`: the coefficient on the
     /// `1/2 zeta ||D (x - x_k)||^2` term in the restoration phase's feasibility
     /// wrapper objective, `D = diag(d_i)`, `d_i = min(1, 1/|x_{k,i}|)`, `x_k` the
@@ -344,6 +387,9 @@ struct SqpAdvancedOptions {
     /// second derivative.
     double restoration_proximity = 0.0;
 
+    /// Split the equality rows into an independent set and a dependent set; every QP carries only
+    /// the independent set.
+    ///
     /// Split the equality rows into an independent set B and a set D dependent on
     /// it on the non-fixed columns (`detail/sqp/equality_basis.h`); every QP
     /// then carries only B with a projected rhs, and multipliers stay full-size.
@@ -352,6 +398,8 @@ struct SqpAdvancedOptions {
     /// linear algebra is the hven::linear backend's.
     bool equality_basis = true;
 
+    /// Start each elastic walk rung at the feasible witness point.
+    ///
     /// The elastic walk's feasible start. True starts each elastic walk
     /// ladder at the witness point (p_ref, |r| / sigma), feasible by construction
     /// (`place_elastic_seed_at_witness`, elastic.h), and keeps rung k's x as rung k+1's
@@ -360,6 +408,8 @@ struct SqpAdvancedOptions {
     /// @see docs/counters.md (elastic tier)
     bool elastic_witness_start = false;
 
+    /// A ladder rung that fails above a solved rung reports the solved rung instead.
+    ///
     /// The last optimal rung. True: a ladder rung that fails above a
     /// solved rung reports the solved rung (an optimal l1-penalty step at the lower
     /// rho) instead of the failure; `SqpCounters::elastic_last_rung_fallbacks`.
@@ -368,6 +418,9 @@ struct SqpAdvancedOptions {
     /// reconciles them.
     bool elastic_last_optimal_rung = false;
 
+    /// Judge a restoration trial refused by the phase funnel's ceiling again with its slacks at
+    /// their closed form.
+    ///
     /// The restoration phase's slack reset (2026-12 restoration speed). True: a trial of the
     /// restoration sub-solve that the phase funnel refuses for its ceiling (Eq. (8): the wrapper's
     /// own rows left violated by the linearization error of the rows the step moved) is judged once
@@ -380,12 +433,17 @@ struct SqpAdvancedOptions {
     /// the refusal stands.
     bool restoration_slack_reset = false;
 
+    /// Request restoration when an elastic step that is the linearized-violation minimizer (the
+    /// ladder's penalty exhausted) at an infeasible iterate cannot pass the funnel's sufficient
+    /// decrease.
+    ///
     /// The elastic step's funnel restoration (2026-12 restoration speed). True: an elastic-tier
     /// step rejected by the funnel's h-type sufficient decrease (Eq. (12)) requests restoration at
     /// once, instead of shrinking the radius, when all of: the iterate is infeasible
     /// (h > feasibility_tol); the elastic ladder is exhausted (`ElasticLadderReport::
     /// weight_exhausted`: it ended at its maximum penalty with the last increase moving the
-    /// violation bound by under 0.1%, in either direction), which reads the step as the linearized-violation minimizer inside the
+    /// violation bound by under 0.1%, in either direction), which reads the step as the
+    /// linearized-violation minimizer inside the
     /// radius; the restoration entry rule would admit the request right now (else the shrink
     /// route runs, as with the lever off); and the step's own linearized violation exceeds
     /// `kFunnelBeta` times the funnel width. The least linearized violation attainable inside the
@@ -395,6 +453,8 @@ struct SqpAdvancedOptions {
     /// the radius toward the floor as any other.
     bool elastic_funnel_restoration = true;
 
+    /// Sufficient-reduction resume fraction of the entry violation. 0 is off.
+    ///
     /// The sufficient-reduction resume, a fraction in [0, 1); 0 = off. Default 0.1 (RF-1).
     /// At k > 0 the restoration phase also resumes at a point with
     /// `h_r <= k * restoration_h_in` and its box held, when the sub-solve certified
@@ -405,6 +465,10 @@ struct SqpAdvancedOptions {
     /// refuses a value outside [0, 1) and a NaN.
     double restoration_resume_reduction = 0.1;
 
+    /// The restoration phase's stall window: the phase ends when its best violation has not fallen
+    /// by 10% over this many factorizations and at least five passes; a window of 0 means after
+    /// five passes.
+    ///
     /// The restoration phase's stall window, in factorizations (RF-1); >= 0, default 5000.
     /// The phase ends when its best parent violation (over every phase iterate) has not fallen
     /// by at least 10% over the last this-many factorizations, measured against a reference at
@@ -415,11 +479,15 @@ struct SqpAdvancedOptions {
     /// The caller's `common.max_factorizations` stays the hard cap on the whole solve.
     Index restoration_stall_factorizations = 5000;
 
+    /// Under kLbfgsDamped, also offer the pair of a rejected trial.
+    ///
     /// Under kLbfgsDamped, also offer the pair of a REJECTED trial (one extra
     /// gradient/Jacobian evaluation per rejection). False (default) offers accepted
     /// pairs only.
     bool lbfgs_update_on_reject = false;
 
+    /// Under kLbfgsDamped, let B act on the nonlinear variables only.
+    ///
     /// Under kLbfgsDamped, let B act on the NONLINEAR variables only -- those the model's
     /// declared Lagrangian-Hessian pattern touches -- with zero curvature on the rest, as
     /// every Lagrangian Hessian has there (Gill, Murray & Saunders, SIAM Review 47 (2005),
@@ -427,6 +495,9 @@ struct SqpAdvancedOptions {
     /// none. Read in no other mode.
     bool lbfgs_nonlinear_only = false;
 
+    /// Under kLbfgsDamped, a full-memory damped BFGS replaces the L-BFGS window at or below this
+    /// dimension. 0 is never.
+    ///
     /// Under kLbfgsDamped, a FULL-MEMORY damped BFGS B (dense, every pair kept) replaces
     /// the L-BFGS window whenever the quasi-Newton dimension -- the nonlinear variables
     /// under `lbfgs_nonlinear_only`, else every structural variable -- is at most this; it
@@ -435,6 +506,8 @@ struct SqpAdvancedOptions {
     /// refuses a negative value.
     Index max_lbfgs_full_memory_dimension = 400;
 
+    /// The curvature the restoration phase's QPs carry.
+    ///
     /// The curvature the restoration phase's QPs carry; see SqpRestorationCurvature.
     ///
     /// The feasibility wrapper minimizes the l1 violation, so its multipliers are
@@ -465,6 +538,8 @@ struct SqpAdvancedOptions {
     /// kModel: that phase's quasi-Newton model is convex by construction.
     SqpRestorationCurvature restoration_curvature = SqpRestorationCurvature::kModelThenRegularized;
 
+    /// Restoration entries allowed per solve. 0 refuses restoration.
+    ///
     /// Restoration entries allowed per SOLVE (the interior-point engine's
     /// `max_restoration_entries` counts per phase). Default 10; must be >= 0; 0
     /// refuses restoration: the first request ends the solve kNumericalError, as
@@ -479,6 +554,8 @@ struct SqpAdvancedOptions {
     /// Algorithm 2).
     Index max_restoration_entries = 10;
 
+    /// Second-order escapes from a refuted restoration certificate allowed per entry.
+    ///
     /// Second-order ESCAPES allowed per restoration entry (ainf-fix, ruling C783). Default 3;
     /// must be >= 0.
     ///
@@ -498,12 +575,16 @@ struct SqpAdvancedOptions {
     /// bounds the escapes of one solve by their product.
     Index max_restoration_escapes = 3;
 
+    /// When an accepted step earns the trust-region radius a larger value.
+    ///
     /// The trust-region growth rule. Default kRatio.
     SqpTrustRegionGrowth trust_region_growth = SqpTrustRegionGrowth::kRatio;
 
     /// SSN Farkas certificate's relative-residual threshold (kFarkasGated only). In (0, 1).
     double ssn_farkas_residual_tol = 1e-6;
 
+    /// SSN uncertain-set entering threshold on |alpha - beta|. 0 disables the set.
+    ///
     /// SSN uncertain-set entering threshold on |alpha - beta|; 0 disables the set. In [0, 1).
     double ssn_uncertain_tol = 0.1;
 
@@ -516,10 +597,14 @@ struct SqpAdvancedOptions {
     /// Offer the elastic ladder's step as a restoration candidate at the ladder-unusable site.
     bool restoration_elastic_seed = true;
 
+    /// Rungs of the penalty ladder the evidence-placed first rung leaves below the ceiling.
+    ///
     /// Escalation headroom, in rungs of the penalty ladder, the evidence-placed first rung leaves
     /// below the ladder ceiling. Integer in [1, 6].
     Index elastic_rho_initial_headroom_rungs = 1;
 
+    /// Ceiling of the adaptive dual-regularization schedule.
+    ///
     /// Ceiling of the adaptive dual-regularization schedule (read when
     /// `adaptive_dual_regularization` is on). Finite, in [1e-12, 1].
     double adaptive_dual_regularization_max = 1e-8;
@@ -534,7 +619,11 @@ struct SqpAdvancedOptions {
 /// `kNumericalError` or `kStalled` when the point it returns passes all four: stationarity and
 /// complementarity as the convergence test measures them, the equality and inequality (box
 /// included) residuals in caller units. Each must be >= its convergence tolerance.
+///
+/// Member comments are generated from `HVEN_SQP_TERMINATION_OPTIONS_FIELDS`; edit the table.
 struct SqpTerminationOptions {
+    /// Acceptable-level stationarity tolerance a failure exit's point is labelled against.
+    ///
     /// Acceptable-level stationarity tolerance. Default 1e-2.
     double acceptable_stationarity_tol = 1.0e-2;
     /// Acceptable-level equality tolerance. Default 1e-3.
@@ -546,7 +635,12 @@ struct SqpTerminationOptions {
 };
 
 /// @brief The SQP engine's factorization settings.
+///
+/// Member comments are generated from `HVEN_SQP_LINEAR_OPTIONS_FIELDS`; edit the table.
 struct SqpLinearOptions {
+    /// When the dense factorization arm is used: kAuto takes it for each analyzed pattern of order
+    /// n <= 105, the sparse backend above, so one solve can use both.
+    ///
     /// When the dense factorization arm is used: `kAuto` (the default; M8 DN-3):
     /// the dense arm for each analyzed pattern of order n <= 105, the library's
     /// threshold for this engine, the sparse backend above it, so one solve can
@@ -582,6 +676,8 @@ struct SqpLinearOptions {
 ///
 /// `qp` is copied into the driver's QP engine at construction, so per-solve
 /// variation goes through the solve's own overrides, never through this struct.
+///
+/// Member comments are generated from `HVEN_SQP_OPTIONS_FIELDS`; edit the table.
 struct SqpOptions {
     /// The shared options, at this engine's defaults: `max_iterations` 100,
     /// `threads` 0 (leave the backend alone).
@@ -590,6 +686,9 @@ struct SqpOptions {
     /// The acceptable tier a failure exit is labelled against; see SqpTerminationOptions.
     SqpTerminationOptions termination;
 
+    /// The l-infinity trust-region radius the first subproblem is given. +inf means no trust
+    /// region.
+    ///
     /// The l-infinity trust-region radius the FIRST subproblem of a solve is
     /// given. Default 1.0. Must be > 0; +inf is legal and means "no trust
     /// region" (QpSolveOverrides' own sentinel), though an indefinite
@@ -597,12 +696,18 @@ struct SqpOptions {
     /// kNumericalError rather than a step. See the TRUST REGION note above.
     double trust_region_initial = 1.0;
 
+    /// Ceiling the growth rule expands the radius toward; the value a +inf initial radius's first
+    /// shrink lands on.
+    ///
     /// Ceiling the growth rule expands the radius toward, and the value a
     /// +inf trust_region_initial's FIRST shrink resolves to (inf/2 is inf, so the shrink
     /// rule needs a finite landing value the first time it fires). Default
     /// 1e10. Must be >= trust_region_initial, unless trust_region_initial is +inf (then exempt).
     double trust_region_max = 1e10;
 
+    /// The radius floor: a shrink below it raises a restoration request. Must be <=
+    /// trust_region_initial and trust_region_max.
+    ///
     /// The radius FLOOR. A shrink that would take the radius below this
     /// value does not clamp and re-solve -- it raises a restoration request
     /// instead (KLV Algorithm 4's "alpha < alpha_min" trigger, in its
@@ -613,6 +718,9 @@ struct SqpOptions {
     /// trust_region_max.
     double trust_region_min = 1e-10;
 
+    /// Caller-unit step limit r: every QP's variable box is narrowed to |dx_j| <= r * (1 + |x_j|).
+    /// 0 is off.
+    ///
     /// The caller-unit step limit r, default 0 = off; SQP-only (the interior-point solver has no
     /// trust region, column layer or walk QP). When > 0, every QP's variable box is narrowed to
     /// |dx_j| <= r * (1 + |x_j|), x_j the iterate in caller units, divided by the column factor
@@ -638,6 +746,9 @@ struct SqpOptions {
 
     // --- Problem scaling ---
 
+    /// The problem-scaling layer: solve a diagonally rescaled problem, results mapped back to
+    /// caller units.
+    ///
     /// The problem-scaling layer, OPT-IN. When on, the engine solves a diagonally
     /// rescaled problem -- the objective and each constraint row put into units
     /// taken from the derivatives at the start point -- and maps every exported
@@ -665,6 +776,8 @@ struct SqpOptions {
     /// engagement of it.
     double scaling_max_gradient = 100.0;
 
+    /// Symmetric clamp on every row-layer factor, to [1/limit, limit].
+    ///
     /// Symmetric clamp on every factor the rule produces: each is confined to
     /// [1/scaling_factor_max, scaling_factor_max]. Default 1e12 -- twelve
     /// orders each way. Must be finite and >= 1. Read when the row layer runs
@@ -677,6 +790,8 @@ struct SqpOptions {
     /// is unbounded.
     double scaling_factor_max = 1e12;
 
+    /// Round each row factor to the nearest power of two.
+    ///
     /// Round each row factor to the nearest power of two after the clamp. Read when the row
     /// layer runs.
     bool row_scaling_power_of_two = false;
@@ -738,6 +853,8 @@ struct SqpOptions {
     /// `amplify_objective`) unless `row_scaling` is on.
     SqpColumnScaling column_scaling = SqpColumnScaling::kAuto;
 
+    /// kAuto's gate: the column factors' max/min spread at which a problem counts as badly scaled.
+    ///
     /// kAuto's gate: the column factors' spread (max d / min d over columns with
     /// Jacobian data) at or above which a problem counts as badly scaled. Default
     /// 2^26 = 1/sqrt(machine epsilon), the spread past which the smaller columns'
@@ -747,6 +864,8 @@ struct SqpOptions {
     /// and >= 1. Read only under kAuto.
     double column_scaling_threshold = 67108864.0;
 
+    /// Symmetric clamp on the column factors under kAlways.
+    ///
     /// Symmetric clamp on the column factors under `kAlways`: each is confined to
     /// [1/column_scaling_factor_max, column_scaling_factor_max]. Default 1024 (2^10), so the
     /// kAlways spread is at most 2^20, below kAuto's default gate 2^26. A column factor also
@@ -773,6 +892,8 @@ struct SqpOptions {
     /// (docs/counters.md).
     bool project_start_point = true;
 
+    /// The curvature source of the subproblems.
+    ///
     /// The curvature source; see SqpHessianMode. Under
     /// kLbfgsDamped the model's eval_hess is never called
     /// (`SqpCounters::eval_hess_calls == 0`), `predicted_decrease` reads B, and every
@@ -781,6 +902,8 @@ struct SqpOptions {
     /// `restoration_proximity > 0` (the exact zeta D^2 + QN split is not shipped).
     SqpHessianMode hessian_mode = SqpHessianMode::kExact;
 
+    /// The L-BFGS window length m under kLbfgsDamped.
+    ///
     /// The L-BFGS window length m (pairs kept) under kLbfgsDamped; read in no other
     /// mode. `validate()` refuses a value below 1.
     Index lbfgs_memory = 10;
@@ -791,6 +914,8 @@ struct SqpOptions {
     /// The research tier. May change in any milestone.
     SqpAdvancedOptions advanced;
 
+    /// Experimental keys (experimental.): may be added, changed or removed in any release.
+    ///
     /// Experimental keys (`experimental.`): options that may be added, changed, given a new
     /// default or removed in any release. Set through `<hven/experimental/options.h>`'s typed
     /// keys or by name; only explicitly set keys are stored. A key of the other engine's scope is
