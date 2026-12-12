@@ -76,14 +76,14 @@ struct BackendSeamArmedFactorize {
 IpmOptions backend_seam_ipm() {
     IpmOptions o;
     o.common.verbosity = Verbosity::kSilent;
-    o.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+    o.linear.dense_policy = hven::linear::DensePolicy::kNever;
     return o;
 }
 
 SqpOptions backend_seam_sqp() {
     SqpOptions o;
     o.common.verbosity = Verbosity::kSilent;
-    o.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+    o.linear.dense_policy = hven::linear::DensePolicy::kNever;
     return o;
 }
 

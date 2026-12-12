@@ -198,7 +198,7 @@ TEST(OptionsDump, EnumsPrintEnumeratorNames) {
     EXPECT_TRUE(has_line(ipm, "advanced.optimize_barrier_mode = kLoqo")) << ipm;
     EXPECT_TRUE(has_line(ipm, "advanced.restoration_mode = kOff")) << ipm;
     // M8 DN-3 flip (declared): the default moved from kNever to kAuto.
-    EXPECT_TRUE(has_line(ipm, "linear.dense_factorization = kAuto")) << ipm;
+    EXPECT_TRUE(has_line(ipm, "linear.dense_policy = kAuto")) << ipm;
     EXPECT_TRUE(has_line(ipm, "common.verbosity = kSilent")) << ipm;
     EXPECT_TRUE(has_line(ipm, "phases = [kOptimize]")) << ipm;
 }

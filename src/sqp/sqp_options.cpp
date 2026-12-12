@@ -434,8 +434,8 @@ void validate(const SqpOptions &opts) {
     // THE DENSE ARM: kNever, kAlways and kAuto (M8 DN-3: the dense arm for each analyzed
     // pattern whose order is at most the library's threshold,
     // detail::kSqpDenseSelectionThreshold). The threshold is not a caller's option yet.
-    enum_in_range(opts.linear.dense_factorization, hven::linear::DensePolicy::kAuto,
-                  "linear.dense_factorization");
+    enum_in_range(opts.linear.dense_policy, hven::linear::DensePolicy::kAuto,
+                  "linear.dense_policy");
     if (opts.linear.max_dense_dimension) {
         throw std::invalid_argument(
             "SqpSolver: linear.max_dense_dimension is reserved: DensePolicy::kAuto uses the "

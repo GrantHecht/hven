@@ -25,6 +25,10 @@
   `ssn_levenberg_marquardt_scale`, `ssn_lm_sigma_exponent` -> `ssn_levenberg_marquardt_exponent`,
   `elastic_rho0_headroom_rungs` -> `elastic_rho_initial_headroom_rungs`. Defaults, ranges and
   behaviour unchanged; the options dump and validation messages use the new names.
+- **`dense_factorization` renamed `dense_policy`** (rule O: a field holding an option enum takes
+  the enum's name): `IpmLinearOptions::dense_policy`, `SqpLinearOptions::dense_policy`
+  (options dump `linear.dense_policy`) and `linear::SymmetricFactor::Options::dense_policy`. Type
+  (`DensePolicy`), default and behaviour unchanged.
 
 ## Unreleased
 

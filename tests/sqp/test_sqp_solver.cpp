@@ -3561,7 +3561,7 @@ TEST(SqpSolverQpFailure, SuspectEscalationsAggregateToTheDriver) {
         // M8 DN-3 flip: the control below reads the platform backend's ratio-test rescue (MKL)
         // or its subspace-clean solves (Accelerate), so the sparse arm on purpose: kNever
         // explicitly. Under kAuto the MKL control spends 10 rungs, as Accelerate's does.
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
         opts.trust_region_initial = 1e13; // must exceed x1's bound -- see the model's note
         opts.trust_region_max = 1e13;
         opts.common.max_iterations = 10;
@@ -6811,7 +6811,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         SqpOptions opts;
         // M8 DN-3 flip: this block's premise was measured on the sparse arm (the default
         // before the flip); kNever explicitly. Under kAuto Debug sees a decade drop.
-        opts.linear.dense_factorization = policy;
+        opts.linear.dense_policy = policy;
         opts.trust_region_initial = 0.01;
         opts.common.optimality_tol = 1e-10;
         opts.common.feasibility_tol = 1e-10;
@@ -13024,7 +13024,7 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
     SqpOptions opts;
     // M8 DN-3 flip: this fixture's route was pinned on the sparse arm (the default before the
     // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
-    opts.linear.dense_factorization = policy;
+    opts.linear.dense_policy = policy;
     opts.qp_mode = QpMode::kIpqp;
     opts.common.max_iterations = 60;
     Index worst = 0;
@@ -13233,7 +13233,7 @@ static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) 
         SqpOptions opts;
         // M8 DN-3 flip: this fixture's route was pinned on the sparse arm (the default before the
         // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
-        opts.linear.dense_factorization = policy;
+        opts.linear.dense_policy = policy;
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
         opts.qp_mode = arm.mode;
@@ -13349,7 +13349,7 @@ static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
         SqpOptions opts;
         // M8 DN-3 flip: this fixture's route was pinned on the sparse arm (the default before the
         // flip); kNever explicitly. Under kAuto the ladder route moves (registered with the flip).
-        opts.linear.dense_factorization = policy;
+        opts.linear.dense_policy = policy;
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
         opts.qp_mode = QpMode::kIpqp;

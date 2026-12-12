@@ -986,8 +986,8 @@ std::shared_ptr<const Factorization> SymmetricFactor::share() {
                                                      pattern_hash_, dense_->epoch());
     }
     return std::make_shared<const Factorization>(
-        Factorization::PrivateTag{}, session_, pattern_hash_, session_->epoch(),
-        opts_.dense_factorization, opts_.max_dense_dimension, opts_.dense_singular_policy);
+        Factorization::PrivateTag{}, session_, pattern_hash_, session_->epoch(), opts_.dense_policy,
+        opts_.max_dense_dimension, opts_.dense_singular_policy);
 }
 
 // The session that took the most recent successful factorization (or, before
@@ -1043,7 +1043,7 @@ SymmetricFactor SymmetricFactor::adopt(std::shared_ptr<const Factorization> hand
 
     // Not in the session's configuration: carried on the handle (a
     // dense-selected pattern's fallback session, or a sparse-selected one).
-    opts.dense_factorization = handle->dense_factorization_;
+    opts.dense_policy = handle->dense_factorization_;
     opts.max_dense_dimension = handle->max_dense_dimension_;
     opts.dense_singular_policy = handle->dense_singular_policy_;
 
@@ -1097,11 +1097,10 @@ void SymmetricFactor::require_solvable(const char *what) const {
 
 Factorization::Factorization(PrivateTag, std::shared_ptr<detail::FactorSession> session,
                              std::uint64_t pattern_hash, std::uint64_t epoch,
-                             DensePolicy dense_factorization,
-                             std::optional<Index> max_dense_dimension,
+                             DensePolicy dense_policy, std::optional<Index> max_dense_dimension,
                              DenseSingularPolicy dense_singular_policy)
     : session_(std::move(session)), pattern_hash_(pattern_hash), epoch_(epoch),
-      dense_factorization_(dense_factorization), max_dense_dimension_(max_dense_dimension),
+      dense_factorization_(dense_policy), max_dense_dimension_(max_dense_dimension),
       dense_singular_policy_(dense_singular_policy) {}
 
 Factorization::Factorization(PrivateTag, std::shared_ptr<detail::DenseSession> dense,

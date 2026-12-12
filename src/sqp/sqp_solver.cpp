@@ -3053,8 +3053,8 @@ void SqpSolverImpl::set_options(SqpOptions o) {
     // (2) BUILD THE REPLACEMENT INTO A TEMPORARY. A throw here -- QpEngine's
     // constructor allocates a BorderState -- leaves the live engine and the live
     // options exactly as they were.
-    auto fresh = std::make_unique<QpEngine>(engine_qp_options(o), o.common.threads,
-                                            o.linear.dense_factorization);
+    auto fresh =
+        std::make_unique<QpEngine>(engine_qp_options(o), o.common.threads, o.linear.dense_policy);
     fresh->set_dump(qp_dump_config(o, dump_solver_id_));
     if (ledger_ != nullptr) {
         fresh->attach_ledger(ledger_, label_prefix_ + "_qp");
@@ -3120,14 +3120,14 @@ const SqpOptions &SqpSolverImpl::validated(const SqpOptions &opts) {
 SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts)
     : opts_(validated(opts)),
       engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_factorization)) {
+                                         opts.linear.dense_policy)) {
     engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
 }
 
 SqpSolverImpl::SqpSolverImpl(const SqpOptions &opts, RestorationSubDriverTag)
     : opts_(validated(opts)),
       engine_(std::make_unique<QpEngine>(engine_qp_options(opts), opts.common.threads,
-                                         opts.linear.dense_factorization)),
+                                         opts.linear.dense_policy)),
       allow_restoration_(false), is_restoration_sub_driver_(true) {
     engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
 }
@@ -9663,7 +9663,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 polished = detail::polish_stationarity_multipliers(
                     mj.kkt, st.ev, st.lambda_e, st.lambda_i, st.x, seam.lower(), seam.upper(),
                     opts_.common.feasibility_tol, kkt_bound_tol_, objf, *column_units_,
-                    opts_.common.threads, opts_.linear.dense_factorization, &polish_factorizations);
+                    opts_.common.threads, opts_.linear.dense_policy, &polish_factorizations);
                 st.out.counters.factorizations += polish_factorizations;
             }
             if (polished) {
@@ -12109,7 +12109,7 @@ SsnEngine &SqpSolverImpl::ssn_engine() {
         // set_options() drops both tiers so a changed count is picked up by the
         // next first use.
         ssn_engine_ = std::make_unique<SsnEngine>(engine_qp_options(opts_), opts_.common.threads,
-                                                  opts_.linear.dense_factorization);
+                                                  opts_.linear.dense_policy);
         ssn_engine_->set_stop_flag(qp_stop_);
     }
     return *ssn_engine_;
@@ -12137,7 +12137,7 @@ IpqpEngine &SqpSolverImpl::ipqp_engine() {
     if (ipqp_engine_ == nullptr) {
         // The thread count reaches this tier too; see ssn_engine() above.
         ipqp_engine_ = std::make_unique<IpqpEngine>(engine_qp_options(opts_), opts_.common.threads,
-                                                    opts_.linear.dense_factorization);
+                                                    opts_.linear.dense_policy);
         // task 8: apply the standing trace attachment (a no-op when unset)
         // now that the engine exists -- `attach_trace` cannot reach an engine
         // that has not been constructed yet.
@@ -12164,7 +12164,7 @@ IpqpEngine &SqpSolverImpl::elastic_ipqp_engine() {
         QpOptions elastic_qp = engine_qp_options(opts_);
         elastic_qp.trust_region_radius = std::numeric_limits<double>::infinity();
         elastic_ipqp_engine_ = std::make_unique<IpqpEngine>(elastic_qp, opts_.common.threads,
-                                                            opts_.linear.dense_factorization);
+                                                            opts_.linear.dense_policy);
         elastic_ipqp_engine_->set_stop_flag(qp_stop_);
         // NO TRACE ATTACHMENT, deliberately. The elastic rungs announce themselves through the
         // ladder's own `qp.mode` line (site `elastic_rung`, mode `ipqp` under this toggle);
@@ -12191,8 +12191,8 @@ QpEngine &SqpSolverImpl::cap_retry_engine(Index cap) {
         // outright over the size-derived default.
         QpOptions retry_qp = engine_qp_options(opts_);
         retry_qp.max_iterations = cap;
-        cap_retry_engine_ = std::make_unique<QpEngine>(retry_qp, opts_.common.threads,
-                                                       opts_.linear.dense_factorization);
+        cap_retry_engine_ =
+            std::make_unique<QpEngine>(retry_qp, opts_.common.threads, opts_.linear.dense_policy);
         cap_retry_engine_cap_ = cap;
         cap_retry_engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
         // NO LEDGER, deliberately, and on the lazy tiers' own precedent: the
@@ -12215,8 +12215,8 @@ QpEngine &SqpSolverImpl::algebra_retry_engine() {
             retry_qp.working_set_algebra == QpWorkingSetAlgebra::kSchurBorder
                 ? QpWorkingSetAlgebra::kRefactorize
                 : QpWorkingSetAlgebra::kSchurBorder;
-        algebra_retry_engine_ = std::make_unique<QpEngine>(retry_qp, opts_.common.threads,
-                                                           opts_.linear.dense_factorization);
+        algebra_retry_engine_ =
+            std::make_unique<QpEngine>(retry_qp, opts_.common.threads, opts_.linear.dense_policy);
         algebra_retry_engine_->set_dump(qp_dump_config(opts_, dump_solver_id_));
         algebra_retry_engine_->set_stop_flag(qp_stop_);
     }
@@ -12856,8 +12856,8 @@ bool SqpSolverImpl::hessian_free_certificate(SolveState &st, const MajorState &m
     };
     auto cand = detail::hessian_free_multipliers(
         st.ev, st.x, seam.lower(), seam.upper(), opts_.common.feasibility_tol, kkt_bound_tol_, objf,
-        d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_factorization,
-        measure, &factorizations);
+        d, opts_.common.feasibility_tol, opts_.common.threads, opts_.linear.dense_policy, measure,
+        &factorizations);
     st.out.counters.factorizations += factorizations;
     if (!cand) {
         return false;

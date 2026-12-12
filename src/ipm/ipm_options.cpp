@@ -245,16 +245,14 @@ void hven::validate(const IpmOptions &o) {
     // pattern's order is at most the library's threshold, detail::kIpmDenseSelectionThreshold).
     // The threshold is not a caller's option yet. CNR is a per-session Pardiso guarantee the
     // dense arm cannot keep.
-    enum_in_range(lin.dense_factorization, hven::linear::DensePolicy::kAuto,
-                  "linear.dense_factorization");
+    enum_in_range(lin.dense_policy, hven::linear::DensePolicy::kAuto, "linear.dense_policy");
     if (lin.max_dense_dimension)
         throw std::invalid_argument(
             "linear.max_dense_dimension is reserved: DensePolicy::kAuto uses the library's "
             "threshold; leave it empty");
-    if (lin.dense_factorization != hven::linear::DensePolicy::kNever &&
-        lin.conditional_reproducibility)
+    if (lin.dense_policy != hven::linear::DensePolicy::kNever && lin.conditional_reproducibility)
         throw std::invalid_argument(
-            "linear.conditional_reproducibility requires linear.dense_factorization = kNever: "
+            "linear.conditional_reproducibility requires linear.dense_policy = kNever: "
             "the dense arm's LAPACK has no per-session reproducibility mode");
 
     // --- Advanced: iteration and attempt budgets ---

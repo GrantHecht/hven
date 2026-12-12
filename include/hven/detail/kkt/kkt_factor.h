@@ -41,7 +41,7 @@ namespace hven::detail {
 /// the SQP deliberately does NOT mirror the IPM's process-wide
 /// accelerate_set_num_threads() call, which is not restored on exit.
 ///
-/// `dense` is SqpOptions::linear.dense_factorization (M8 DN-1); kNever is the
+/// `dense` is SqpOptions::linear.dense_policy (M8 DN-1); kNever is the
 /// configuration this factory produced before the dense arm. Neither
 /// parameter has a default, so every caller states its policy: a factor that
 /// stays on the platform session at kAlways (the warm-start predictor's)
@@ -55,7 +55,7 @@ inline hven::linear::SymmetricFactor::Options sqp_kkt_options(int threads,
     hven::linear::SymmetricFactor::Options o;
     o.decomposition = hven::linear::Decomposition::kLdlt;
     o.threads = threads;
-    o.dense_factorization = dense;
+    o.dense_policy = dense;
     o.max_dense_dimension = dense_selection_threshold(dense, kSqpDenseSelectionThreshold);
     if (dense != hven::linear::DensePolicy::kNever) {
         o.dense_singular_policy = hven::linear::DenseSingularPolicy::kReport;

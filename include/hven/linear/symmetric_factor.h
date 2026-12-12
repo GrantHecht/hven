@@ -654,7 +654,7 @@ class SymmetricFactor {
         // Every Pardiso- or Accelerate-only option above configures that
         // fallback session only. conditional_reproducibility_threads > 0
         // requires kNever.
-        DensePolicy dense_factorization = DensePolicy::kNever;
+        DensePolicy dense_policy = DensePolicy::kNever;
 
         // kAuto's threshold on n; required (>= 1) under kAuto and refused
         // under the other two policies.
@@ -1055,7 +1055,7 @@ class SymmetricFactor {
     // after this factorization was computed, not the count the session was
     // analyzed with.
     //
-    // The dense-arm policy (dense_factorization, max_dense_dimension) is the
+    // The dense-arm policy (dense_policy, max_dense_dimension) is the
     // emitter's on either kind of handle: a dense session stores its Options,
     // and a handle on the platform session carries the emitter's policy. An
     // engine adopted from a platform-session handle whose pattern its policy
@@ -1130,12 +1130,12 @@ class Factorization {
     friend class SymmetricFactor;
 
   public:
-    // A handle on the platform session's numerics. `dense_factorization` and
+    // A handle on the platform session's numerics. `dense_policy` and
     // `max_dense_dimension` are the emitter's dense-arm policy, which adopt()
     // gives the adopter (the platform session's configuration does not hold
     // them).
     Factorization(PrivateTag, std::shared_ptr<detail::FactorSession> session,
-                  std::uint64_t pattern_hash, std::uint64_t epoch, DensePolicy dense_factorization,
+                  std::uint64_t pattern_hash, std::uint64_t epoch, DensePolicy dense_policy,
                   std::optional<Index> max_dense_dimension,
                   DenseSingularPolicy dense_singular_policy);
     // A handle on dense numerics (the dense session stores its Options whole).

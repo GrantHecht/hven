@@ -141,12 +141,12 @@ template <typename Options> void refuses_the_common_values() {
         // M8 DN-3: every policy is accepted; a value past kAuto and an engaged threshold are
         // refused.
         Options o;
-        o.linear.dense_factorization = hven::linear::DensePolicy::kAlways;
+        o.linear.dense_policy = hven::linear::DensePolicy::kAlways;
         EXPECT_NO_THROW(hven::validate(o));
-        o.linear.dense_factorization = hven::linear::DensePolicy::kAuto;
+        o.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         EXPECT_NO_THROW(hven::validate(o));
-        o.linear.dense_factorization = static_cast<hven::linear::DensePolicy>(3);
-        expect_refused(o, "linear.dense_factorization");
+        o.linear.dense_policy = static_cast<hven::linear::DensePolicy>(3);
+        expect_refused(o, "linear.dense_policy");
         Options d;
         d.linear.max_dense_dimension = 50;
         expect_refused(d, "linear.max_dense_dimension");

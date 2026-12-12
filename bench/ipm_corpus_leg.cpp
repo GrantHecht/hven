@@ -575,13 +575,13 @@ void configure_interior_solver(IpmSolver &ipm, IpmFixedVariableTreatment treatme
 
     // THE PRE-FLIP DENSE PIN (M8 DN-3 flip, 2026-11-13), a declared probe and never a
     // product path, the same shape as the pin above. With HVEN_LEG_IPM_PRE_DN3_DEFAULT set
-    // in the environment, linear.dense_factorization is written back to kNever, the value
+    // in the environment, linear.dense_policy is written back to kNever, the value
     // IpmOptions{} carried before the flip to kAuto. The leg's three small fixtures
     // (hs071_x1_fixed, infeas2_spike, infeas2_stationary) are below the IPM's kAuto
     // threshold and move at the default; with the pin every row reproduces the pre-flip
     // CSV. See docs/notes/data/2026-11-m8-dn3/DECLARATION-r5.md.
     if (std::getenv("HVEN_LEG_IPM_PRE_DN3_DEFAULT") != nullptr) {
-        o.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+        o.linear.dense_policy = hven::linear::DensePolicy::kNever;
     }
 
     o.common.infinite_bound = interior_leg_infinite_bound();

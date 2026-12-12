@@ -23,7 +23,7 @@ TEST(SqpBackendAnalysisTally, CoversTheCountedAnalysesOnThePlatformSession) {
     for (const int hs : {14, 43, 76}) {
         SCOPED_TRACE(hs);
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
         opts.common.max_iterations = 60;
         const HsProblem p = make_hs(hs);
         SqpSolver driver(opts);
@@ -37,7 +37,7 @@ TEST(SqpBackendAnalysisTally, CoversTheCountedAnalysesOnThePlatformSession) {
 
 TEST(SqpBackendAnalysisTally, TheDenseArmPaysNoPlatformAnalysis) {
     SqpOptions opts;
-    opts.linear.dense_factorization = hven::linear::DensePolicy::kAlways;
+    opts.linear.dense_policy = hven::linear::DensePolicy::kAlways;
     opts.common.max_iterations = 60;
     const HsProblem p = make_hs(43);
     SqpSolver driver(opts);
@@ -65,7 +65,7 @@ TEST(SqpBackendSolveTally, PartitionsTheSolvesAndEveryComponentIsReachable) {
         Index refine[4] = {0, 0, 0, 0};
         for (const int hs : {14, 43, 76, 79}) {
             SqpOptions opts;
-            opts.linear.dense_factorization = hven::linear::DensePolicy::kNever;
+            opts.linear.dense_policy = hven::linear::DensePolicy::kNever;
             opts.common.max_iterations = 60;
             opts.qp.working_set_algebra = algebra;
             const HsProblem p = make_hs(hs);

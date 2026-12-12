@@ -62,7 +62,7 @@ inline IpmOptions ipm_all_perturbed() {
     o.linear.solve_parallelism = IpmSolveParallelism::kSequential;
     o.linear.conditional_reproducibility = true;
     o.linear.force_analysis = true;
-    o.linear.dense_factorization = linear::DensePolicy::kNever;
+    o.linear.dense_policy = linear::DensePolicy::kNever;
     o.linear.accelerate_zero_tol = 1e-9;
     o.linear.max_dense_dimension = 64;
     o.advanced.acceptance_mode = IpmAcceptanceMode::kMerit;
@@ -142,7 +142,7 @@ inline SqpOptions sqp_all_perturbed() {
     o.project_start_point = false;
     o.hessian_mode = SqpHessianMode::kLbfgsDamped;
     o.lbfgs_memory = 5;
-    o.linear.dense_factorization = linear::DensePolicy::kAlways;
+    o.linear.dense_policy = linear::DensePolicy::kAlways;
     o.linear.max_dense_dimension = 32;
     SqpAdvancedOptions &a = o.advanced;
     a.second_order_correction = false;

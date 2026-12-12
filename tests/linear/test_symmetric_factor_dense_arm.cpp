@@ -53,7 +53,7 @@ using hven::linear::SymmetricFactor;
 
 SymmetricFactor::Options dense_options() {
     SymmetricFactor::Options o;
-    o.dense_factorization = DensePolicy::kAlways;
+    o.dense_policy = DensePolicy::kAlways;
     return o;
 }
 
@@ -596,7 +596,7 @@ TEST(DenseArm, AdoptOfAFallbackHandleKeepsTheDensePolicy) {
     // kAuto with max_dense_dimension = 1: the 2x2 pattern is sparse-selected, and the adopter of
     // its handle selects a 1x1 pattern for the dense arm, as the emitter would.
     SymmetricFactor::Options auto_opts;
-    auto_opts.dense_factorization = DensePolicy::kAuto;
+    auto_opts.dense_policy = DensePolicy::kAuto;
     auto_opts.max_dense_dimension = 1;
     SymmetricFactor e2(auto_opts);
     e2.analyze(G);
@@ -668,7 +668,7 @@ TEST(DenseArm, PartialSolvesAreRefusedOnDenseNumerics) {
 
 TEST(DenseArm, OptionsValidation) {
     SymmetricFactor::Options o;
-    o.dense_factorization = DensePolicy::kAuto;
+    o.dense_policy = DensePolicy::kAuto;
     EXPECT_THROW(SymmetricFactor{o}, std::invalid_argument); // no threshold
     o.max_dense_dimension = 0;
     EXPECT_THROW(SymmetricFactor{o}, std::invalid_argument);
@@ -677,13 +677,13 @@ TEST(DenseArm, OptionsValidation) {
 
     for (DensePolicy p : {DensePolicy::kNever, DensePolicy::kAlways}) {
         SymmetricFactor::Options q;
-        q.dense_factorization = p;
+        q.dense_policy = p;
         q.max_dense_dimension = 4;
         EXPECT_THROW(SymmetricFactor{q}, std::invalid_argument);
     }
 
     SymmetricFactor::Options cnr;
-    cnr.dense_factorization = DensePolicy::kAlways;
+    cnr.dense_policy = DensePolicy::kAlways;
     cnr.conditional_reproducibility_threads = 2;
     cnr.ordering = SymmetricFactor::Options::Ordering::kNestedDissection;
     EXPECT_THROW(SymmetricFactor{cnr}, std::invalid_argument);
@@ -691,7 +691,7 @@ TEST(DenseArm, OptionsValidation) {
 
 TEST(DenseArm, AutoSelectsByDimension) {
     SymmetricFactor::Options o;
-    o.dense_factorization = DensePolicy::kAuto;
+    o.dense_policy = DensePolicy::kAuto;
     o.max_dense_dimension = 3;
     SymmetricFactor f(o);
     const SpMatRM small = upper_csr(Mat::Identity(3, 3));
@@ -794,7 +794,7 @@ TEST(DenseArm, CounterIdentityOnAMixedRun) {
     const SpMatRM L = upper_csr(Mat::Identity(4, 4));
 
     SymmetricFactor::Options o;
-    o.dense_factorization = DensePolicy::kAuto;
+    o.dense_policy = DensePolicy::kAuto;
     o.max_dense_dimension = 2;
     SymmetricFactor f(o);
     f.analyze(G);
@@ -960,7 +960,7 @@ TEST(DenseArmReport, TheEquilibratedRefactorReportsPerturbedPivotsAndSolvesInASp
     bk.analyze(P);
     EXPECT_THROW(bk.factorize_equilibrated(P, 1, ones, 1.0), std::logic_error);
     SymmetricFactor::Options small = report_options();
-    small.dense_factorization = DensePolicy::kAuto;
+    small.dense_policy = DensePolicy::kAuto;
     small.max_dense_dimension = 1;
     SymmetricFactor sparse(small); // n = 2 is sparse-selected
     sparse.analyze(P);

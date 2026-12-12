@@ -57,7 +57,7 @@ SpMatRM laplacian(Index n, bool corner) {
 
 SymmetricFactor::Options platform() {
     SymmetricFactor::Options o;
-    o.dense_factorization = DensePolicy::kNever;
+    o.dense_policy = DensePolicy::kNever;
     return o;
 }
 
@@ -112,7 +112,7 @@ TEST(AnalysisTally, AnOptionThatReachesTheSymbolicPhaseIsPartOfTheKey) {
 
 TEST(AnalysisTally, TheDenseArmRunsNoSymbolicPhaseAndIsNotCounted) {
     SymmetricFactor::Options dense;
-    dense.dense_factorization = DensePolicy::kAlways;
+    dense.dense_policy = DensePolicy::kAlways;
     AnalysisTally tally;
     SymmetricFactor f(dense);
     f.analyze(laplacian(4, false));
@@ -159,7 +159,7 @@ using hven::linear::SolveTally;
 
 SymmetricFactor factored(DensePolicy policy) {
     SymmetricFactor::Options o;
-    o.dense_factorization = policy;
+    o.dense_policy = policy;
     SymmetricFactor f(o);
     const SpMatRM a = laplacian(6, false);
     f.analyze(a);

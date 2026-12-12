@@ -738,7 +738,7 @@ class SsnEngine {
     ///                `QpOptions` deliberately carries no thread
     ///                field: the count is fingerprinted separately
     ///                (qp_types.h's options_fingerprint).
-    /// @param dense   The dense-arm policy for `kkt_` (SqpOptions::linear.dense_factorization,
+    /// @param dense   The dense-arm policy for `kkt_` (SqpOptions::linear.dense_policy,
     ///                M8 DN-1); kNever is the configuration before the arm. Neither
     ///                `threads` nor `dense` has a default (M8 DN-3).
     explicit SsnEngine(const QpOptions &opts, int threads, hven::linear::DensePolicy dense)

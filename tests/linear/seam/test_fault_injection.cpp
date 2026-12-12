@@ -148,7 +148,7 @@ TEST(FailedFactorizeEvidencePin, InertiaReportsNonObservedAfterAFailedFactorize)
 // itself is real: the injector is read on the fallback path only.
 TEST(DenseArmFallbackFault, AFallbackBackendFailureSurfacesAsTheSparseArmsError) {
     SymmetricFactor::Options o;
-    o.dense_factorization = hven::linear::DensePolicy::kAlways;
+    o.dense_policy = hven::linear::DensePolicy::kAlways;
     SymmetricFactor factor{o};
     Mat singular = Mat::Zero(3, 3);
     singular(0, 0) = 1.0;
@@ -185,7 +185,7 @@ TEST(DenseArmFallbackFault, AFallbackBackendFailureSurfacesAsTheSparseArmsError)
 // fork is committed, the same faithful scope as on the public analyze().
 TEST(DenseArmFallbackFault, AFallbackForkWhoseAnalyzeFailsIsReportedNotThrown) {
     SymmetricFactor::Options o;
-    o.dense_factorization = hven::linear::DensePolicy::kAlways;
+    o.dense_policy = hven::linear::DensePolicy::kAlways;
     SymmetricFactor factor{o};
     Mat singular = Mat::Zero(3, 3);
     singular(0, 0) = 1.0;
@@ -228,7 +228,7 @@ TEST(DenseArmFallbackFault, AFallbackForkWhoseAnalyzeFailsIsReportedNotThrown) {
 // faithful scope.
 TEST(DenseArmFallbackFault, AFailedRetakeAfterAFlaggedFactorLeavesNothingSolvable) {
     SymmetricFactor::Options o;
-    o.dense_factorization = hven::linear::DensePolicy::kAlways;
+    o.dense_policy = hven::linear::DensePolicy::kAlways;
     o.dense_singular_policy = hven::linear::DenseSingularPolicy::kReport;
     SymmetricFactor factor{o};
     Mat m(2, 2);

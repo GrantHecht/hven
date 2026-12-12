@@ -1292,7 +1292,7 @@ TEST(SqpLadderSeam, WalkCapARungOffItsRowsIsNotClosed) {
     qp.lower = vec2(-10.0 - 1.0005, -10.0);
     qp.upper = vec2(10.0 - 1.0005, 10.0);
     for (const auto policy :
-         {SqpOptions{}.linear.dense_factorization, hven::linear::DensePolicy::kNever}) {
+         {SqpOptions{}.linear.dense_policy, hven::linear::DensePolicy::kNever}) {
         for (const bool slacks_only : {false, true}) {
             SCOPED_TRACE(::testing::Message() << "policy " << static_cast<int>(policy)
                                               << " slacks_only " << slacks_only);
@@ -1328,11 +1328,11 @@ TEST(SqpLadderSeam, WalkCapARungOffItsRowsIsNotClosed) {
 // short-circuit would commit it unjudged at every major; it is exhaustion, routed to restoration.
 TEST(SqpLadderSeam, WalkCapAZeroElasticStepAtAnInfeasibleIterateIsExhaustion) {
     for (const auto policy :
-         {SqpOptions{}.linear.dense_factorization, hven::linear::DensePolicy::kNever}) {
+         {SqpOptions{}.linear.dense_policy, hven::linear::DensePolicy::kNever}) {
         SCOPED_TRACE(static_cast<int>(policy));
         QpAsNlpModel model = inconsistent_pair_model();
         SqpOptions o = quiet();
-        o.linear.dense_factorization = policy;
+        o.linear.dense_policy = policy;
         o.common.max_iterations = 100;
         o.advanced.equality_basis = false; // QP 0 carries both rows: the elastic tier's own
         Seam::reset();
@@ -1376,7 +1376,7 @@ TEST(SqpLadderSeam, WalkCapARungOffItsRowsDoesNotStopTheEscalation) {
         const SeamReset guard;
         Seam::off_rows_inloop_rungs = forced;
         const SqpOptions o = quiet();
-        QpEngine engine(o.qp, 0, SqpOptions{}.linear.dense_factorization);
+        QpEngine engine(o.qp, 0, SqpOptions{}.linear.dense_policy);
         SqpCounters counters;
         const ElasticLadderReport report = run_elastic_ladder(
             engine, qp, ElasticSeedSource{}, std::numeric_limits<double>::infinity(), o, counters);
@@ -1476,7 +1476,7 @@ TEST(SqpLadderSeam, ZeroStepANoiseStepTheWalkReadsAsNoMotionIsAZeroStepToTheDriv
             SCOPED_TRACE(
                 fmt::format("policy {} mode {}", static_cast<int>(policy), static_cast<int>(mode)));
             SqpOptions o = quiet();
-            o.linear.dense_factorization = policy;
+            o.linear.dense_policy = policy;
             o.advanced.equality_basis = false;
             o.qp_mode = mode;
             o.common.max_iterations = 60;

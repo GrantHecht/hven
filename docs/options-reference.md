@@ -62,9 +62,9 @@ Documented and stable between break windows.
 | `linear.pivot_perturbation_exponent` | `int` | `8` | >= 0 | Pivot perturbation exponent: a pivot below 10^-k times the matrix norm is perturbed. |
 | `linear.max_refinement_steps` | `int` | `0` | >= 0 | Iterative refinement steps per solve. Must be 0 on Accelerate, which performs none. |
 | `linear.solve_parallelism` | `IpmSolveParallelism` | `kAdaptivePartitioning` | one of kAdaptivePartitioning, kSequential | Parallelism of the solve phase. Pardiso only. |
-| `linear.conditional_reproducibility` | `bool` | `false` | true or false | Conditional numerical reproducibility: bit-reproducible factorization across thread counts. Pardiso only; requires dense_factorization = kNever. |
+| `linear.conditional_reproducibility` | `bool` | `false` | true or false | Conditional numerical reproducibility: bit-reproducible factorization across thread counts. Pardiso only; requires dense_policy = kNever. |
 | `linear.force_analysis` | `bool` | `false` | true or false | Force a fresh symbolic analysis on every solve instead of once per solver. |
-| `linear.dense_factorization` | `DensePolicy` | `kAuto` | one of kNever, kAlways, kAuto | When the dense factorization arm is used: kAuto takes it for a KKT pattern of order n_kkt <= 167, the sparse backend above. |
+| `linear.dense_policy` | `DensePolicy` | `kAuto` | one of kNever, kAlways, kAuto | When the dense factorization arm is used: kAuto takes it for a KKT pattern of order n_kkt <= 167, the sparse backend above. |
 | `linear.accelerate_zero_tol` | `double` | `2.2204460492503132e-20` | finite, > 0 | Accelerate's zero (drop) tolerance. Ignored on MKL, validated on every backend. |
 | `linear.max_dense_dimension` | `optional<Index>` | `unset` | unset (reserved) | Reserved for a caller's kAuto threshold; only the empty value is accepted. |
 
@@ -143,7 +143,7 @@ Documented and stable between break windows; includes the `qp.` block.
 | `project_start_point` | `bool` | `true` | true or false | Project the start point onto the declared box, or take it verbatim. |
 | `hessian_mode` | `SqpHessianMode` | `kExact` | one of kExact, kLbfgsDamped | The curvature source of the subproblems. |
 | `lbfgs_memory` | `Index` | `10` | >= 1 | The L-BFGS window length m under kLbfgsDamped. |
-| `linear.dense_factorization` | `DensePolicy` | `kAuto` | one of kNever, kAlways, kAuto | When the dense factorization arm is used: kAuto takes it for each analyzed pattern of order n <= 105, the sparse backend above, so one solve can use both. |
+| `linear.dense_policy` | `DensePolicy` | `kAuto` | one of kNever, kAlways, kAuto | When the dense factorization arm is used: kAuto takes it for each analyzed pattern of order n <= 105, the sparse backend above, so one solve can use both. |
 | `linear.max_dense_dimension` | `optional<Index>` | `unset` | unset (reserved) | Reserved for a caller's kAuto threshold; only the empty value is accepted. |
 
 ## SQP engine: advanced options

@@ -115,7 +115,7 @@ hven::IpmResult ipm_solve(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
                           const Eigen::VectorXd &x0) {
     hven::IpmOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
-    o.linear.dense_factorization = policy;
+    o.linear.dense_policy = policy;
     hven::IpmSolver solver(o);
     hven::Problem problem(std::move(nlp));
     return solver.solve(problem, x0);
@@ -125,7 +125,7 @@ hven::SqpResult sqp_solve(DensePolicy policy, std::shared_ptr<hven::Nlp> nlp,
                           const Eigen::VectorXd &x0) {
     hven::SqpOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
-    o.linear.dense_factorization = policy;
+    o.linear.dense_policy = policy;
     hven::SqpSolver solver(o);
     hven::Problem problem(std::move(nlp));
     return solver.solve(problem, x0);
@@ -275,7 +275,7 @@ TEST(DenseAuto, IpmCountsTheDenseArmsFactorizations) {
 TEST(DenseAuto, IpmCountsPerCall) {
     hven::IpmOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
-    o.linear.dense_factorization = DensePolicy::kAuto;
+    o.linear.dense_policy = DensePolicy::kAuto;
     hven::IpmSolver solver(o);
     hven::Problem problem(std::make_shared<hven_model_tests::Hs071Problem>());
     const hven::IpmResult first = solver.solve(problem, hven_model_tests::hs071_start());

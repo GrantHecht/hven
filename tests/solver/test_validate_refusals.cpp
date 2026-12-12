@@ -53,8 +53,8 @@ template <class Opts> void run_rows(const std::vector<Row<Opts>> &rows) {
 TEST(ValidateRefusals, IpmEveryRefusablePath) {
     run_rows<IpmOptions>({
         {"empty phases", [](IpmOptions &o) { o.phases.clear(); }, "phases"},
-        {"phase out of range",
-         [](IpmOptions &o) { o.phases = {static_cast<hven::IpmPhase>(99)}; }, "phases[i]"},
+        {"phase out of range", [](IpmOptions &o) { o.phases = {static_cast<hven::IpmPhase>(99)}; },
+         "phases[i]"},
         {"optimality_tol inf", [](IpmOptions &o) { o.common.optimality_tol = kInf; },
          "common.optimality_tol"},
         {"feasibility_tol zero", [](IpmOptions &o) { o.common.feasibility_tol = 0.0; },
@@ -79,7 +79,8 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
         {"complementarity_tol nonpositive",
          [](IpmOptions &o) { o.termination.complementarity_tol = -1.0; },
          "termination.complementarity_tol"},
-        {"acceptable_iterations zero", [](IpmOptions &o) { o.termination.acceptable_iterations = 0; },
+        {"acceptable_iterations zero",
+         [](IpmOptions &o) { o.termination.acceptable_iterations = 0; },
          "termination.acceptable_iterations"},
         {"acceptable_stationarity_tol nan",
          [](IpmOptions &o) { o.termination.acceptable_stationarity_tol = kNaN; },
@@ -153,8 +154,7 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
              o.bound_relax_factor = 0.0;
          },
          "kRelaxBounds"},
-        {"objective_scale nan", [](IpmOptions &o) { o.objective_scale = kNaN; },
-         "objective_scale"},
+        {"objective_scale nan", [](IpmOptions &o) { o.objective_scale = kNaN; }, "objective_scale"},
         {"linear.ordering range",
          [](IpmOptions &o) { o.linear.ordering = static_cast<hven::IpmOrdering>(77); },
          "linear.ordering"},
@@ -171,16 +171,14 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
          "linear.solve_parallelism"},
         {"accelerate_zero_tol nonpositive",
          [](IpmOptions &o) { o.linear.accelerate_zero_tol = 0.0; }, "linear.accelerate_zero_tol"},
-        {"dense_factorization range",
-         [](IpmOptions &o) {
-             o.linear.dense_factorization = static_cast<hven::linear::DensePolicy>(77);
-         },
-         "linear.dense_factorization"},
-        {"max_dense_dimension reserved",
-         [](IpmOptions &o) { o.linear.max_dense_dimension = 10; }, "reserved"},
+        {"dense_policy range",
+         [](IpmOptions &o) { o.linear.dense_policy = static_cast<hven::linear::DensePolicy>(77); },
+         "linear.dense_policy"},
+        {"max_dense_dimension reserved", [](IpmOptions &o) { o.linear.max_dense_dimension = 10; },
+         "reserved"},
         {"CNR with the dense arm",
          [](IpmOptions &o) {
-             o.linear.dense_factorization = hven::linear::DensePolicy::kAlways;
+             o.linear.dense_policy = hven::linear::DensePolicy::kAlways;
              o.linear.conditional_reproducibility = true;
          },
          "conditional_reproducibility"},
@@ -230,7 +228,9 @@ TEST(ValidateRefusals, IpmEveryRefusablePath) {
          },
          "advanced.optimize_barrier_mode"},
         {"solve_barrier_mode range",
-         [](IpmOptions &o) { o.advanced.solve_barrier_mode = static_cast<hven::IpmBarrierMode>(77); },
+         [](IpmOptions &o) {
+             o.advanced.solve_barrier_mode = static_cast<hven::IpmBarrierMode>(77);
+         },
          "advanced.solve_barrier_mode"},
         {"optimize_line_search_mode range",
          [](IpmOptions &o) {

@@ -1424,7 +1424,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         InfeasibleCircleLineModel model;
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kNever; // DN-3 flip
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // DN-3 flip
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
         // M7 W2 E2 (S7): the two algebras' different points on the face belong
@@ -1514,7 +1514,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimum) {
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel model(2.0, 1.999999);
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kNever; // DN-3 flip
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // DN-3 flip
         // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
         opts.advanced.equality_basis = false;
         opts.common.max_iterations = 200;
@@ -1960,7 +1960,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModel) {
         SCOPED_TRACE(fmt::format("trust_region_min {:g}", run.tr_min));
         InfeasibleCircleLineModel model(1.0, 0.0);
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kNever; // DN-3 flip
+        opts.linear.dense_policy = hven::linear::DensePolicy::kNever; // DN-3 flip
         opts.trust_region_min = run.tr_min;
         FunnelLog log;
         record_funnel_into(opts, &log);
@@ -2417,7 +2417,7 @@ static void run_the_offered_candidate_no_longer_measures_better_and_is_not_taken
     (void)want_seeded; // read on the reference build only
     InfeasibleCircleLineModel model(2.0, 1.999999);
     SqpOptions opts;
-    opts.linear.dense_factorization = policy;
+    opts.linear.dense_policy = policy;
     // M7 W2 E2 (S7): the taken candidate belongs to the pre-E2 walk (Release takes none with it
     // on).
     opts.qp.independent_working_set = false;
@@ -2501,7 +2501,7 @@ static void run_the_seed_offer_is_not_gated_on_the_qp_mode_and_is_refused_in_eve
         InfeasibleCircleLineModel model;
         SqpOptions opts;
         opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
-        opts.linear.dense_factorization = policy;
+        opts.linear.dense_policy = policy;
         opts.qp.independent_working_set = dense;
         opts.common.max_iterations = 200;
         opts.qp_mode = mode;
@@ -2577,7 +2577,7 @@ static void run_the_exhausted_ladder_site_offers_its_own_step_and_the_guard_refu
         SCOPED_TRACE(seed_mode_name(mode));
         InfeasibleCircleLineModel model(2.0, 1.999999);
         SqpOptions opts;
-        opts.linear.dense_factorization = policy;
+        opts.linear.dense_policy = policy;
         // M7 W2 E2 (S7): the taken seed on this knife-edge model belongs to the
         // pre-E2 walk's trajectory (the ipm mode takes none with the option on).
         opts.qp.independent_working_set = false;
@@ -2744,7 +2744,7 @@ run_a_jacobian_poisoned_candidate_is_refused_not_taken(hven::linear::DensePolicy
         SCOPED_TRACE(fmt::format("k = {}", k));
         JacobianPoisonedAtOrdinalModel model(k);
         SqpOptions opts;
-        opts.linear.dense_factorization = policy;
+        opts.linear.dense_policy = policy;
         // M7 W2 E2: the entry repair releases a seed pin dependent on the
         // equalities on this knife-edge model, and the candidate premise below
         // belongs to the pre-E2 walk's trajectory (answer unchanged either way).
@@ -2867,7 +2867,7 @@ static void run_the_off_diagonal_start_offers_the_ladder_step_and_the_guard_refu
     InfeasibleCircleLineModel model(1.0, 0.0);
     SqpOptions opts;
     opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
-    opts.linear.dense_factorization = policy;
+    opts.linear.dense_policy = policy;
     opts.trust_region_min = 1e-5;
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
@@ -3012,7 +3012,7 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     SeedCountingModel model(2.0, 2.0);
     SqpOptions opts;
     opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
-    opts.linear.dense_factorization = policy;
+    opts.linear.dense_policy = policy;
     // M7 W2 E2: the entry repair releases a seed pin dependent on the
     // equalities on this knife-edge model, and the candidate premise below
     // belongs to the pre-E2 walk's trajectory (answer unchanged either way).
@@ -3336,7 +3336,7 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
     InfeasibleCircleLineModel model;
 
     SqpOptions roomy;
-    roomy.linear.dense_factorization = policy;
+    roomy.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     roomy.advanced.equality_basis = false;
     roomy.common.max_iterations = 200;
@@ -3364,7 +3364,7 @@ run_the_sub_status_tells_a_cut_off_sub_solve_from_a_converged_one(hven::linear::
 #endif
 
     SqpOptions cramped;
-    cramped.linear.dense_factorization = policy;
+    cramped.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     cramped.advanced.equality_basis = false;
     // CONFIG-SPLIT SINCE M7 W2 E4 FIX ROUND 2, for the reason
@@ -3476,7 +3476,7 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
     // ARM 1 -- requested, refused for budget, NEVER RAN.
     RunawayValleyModel valley_refused;
     SqpOptions refused;
-    refused.linear.dense_factorization = policy;
+    refused.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     refused.advanced.equality_basis = false;
     refused.trust_region_initial = 8.0;
@@ -3517,7 +3517,7 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
     // as arm 1.
     RunawayValleyModel valley_resumed;
     SqpOptions resumed;
-    resumed.linear.dense_factorization = policy;
+    resumed.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     resumed.advanced.equality_basis = false;
     resumed.trust_region_initial = 8.0;
@@ -3549,7 +3549,7 @@ static void run_the_sub_status_discriminates_at_one_parent_status(hven::linear::
     // feas_tol, so the parent reports that status as its own.
     InfeasibleCircleLineModel circle;
     SqpOptions cramped;
-    cramped.linear.dense_factorization = policy;
+    cramped.linear.dense_policy = policy;
     // The fixture's inconsistency is a dependent row pair; the equality basis removes it.
     cramped.advanced.equality_basis = false;
     // THE BUDGET IS CONFIG-SPLIT SINCE M7 W2 E4 FIX ROUND 2 (declared), so that the
@@ -3874,7 +3874,7 @@ run_the_proxy_would_certify_where_the_exact_residual_refuses(hven::linear::Dense
     WatchedCircleLineModel model(2.0, 1.999999);
     SqpOptions opts;
     opts.advanced.elastic_funnel_restoration = false; // resto-slow: pins the exhaustion route
-    opts.linear.dense_factorization = policy;
+    opts.linear.dense_policy = policy;
     // M7 W2 E2: in Debug the E2 walk's end point satisfies the exact residual
     // (5.5e-7 < 6.3e-7) and is then rightly certified; premise 2 belongs to the
     // pre-E2 walk's trajectory.
@@ -3978,7 +3978,7 @@ run_the_seed_guard_fires_and_the_start_objective_is_h_plus_p(hven::linear::Dense
     (void)want_seeded; // read on the reference build only
     WatchedCircleLineModel model(2.0, 1.999999);
     SqpOptions opts;
-    opts.linear.dense_factorization = policy;
+    opts.linear.dense_policy = policy;
     // M7 W2 E2 (S7): the taken candidate belongs to the pre-E2 walk (Release takes none with it
     // on).
     opts.qp.independent_working_set = false;
@@ -4838,7 +4838,7 @@ static void run_a_second_request_after_progress_is_serviced_only_above_a_cap_of_
         SCOPED_TRACE(fmt::format("max_restoration_entries = {}", cap));
         RunawayValleyModel model;
         SqpOptions opts;
-        opts.linear.dense_factorization = policy;
+        opts.linear.dense_policy = policy;
         opts.trust_region_initial = 8.0;
         opts.common.max_iterations = 200;
         opts.advanced.max_restoration_entries = cap;
@@ -5156,7 +5156,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimumDen
          {QpWorkingSetAlgebra::kSchurBorder, QpWorkingSetAlgebra::kRefactorize}) {
         InfeasibleCircleLineModel model;
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kAuto;
+        opts.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         opts.advanced.equality_basis = false;
         opts.qp.independent_working_set = false;
         opts.common.max_iterations = 2;
@@ -5200,7 +5200,7 @@ TEST(SqpSolverRestoration, AlgebraModeDivergenceIsANonUniqueSubproblemOptimumDen
         SCOPED_TRACE(algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize");
         InfeasibleCircleLineModel model(2.0, 1.999999);
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kAuto;
+        opts.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         opts.advanced.equality_basis = false;
         opts.common.max_iterations = 200;
         opts.qp.working_set_algebra = algebra;
@@ -5235,7 +5235,7 @@ TEST(SqpSolverRadius, TheElasticExhaustionPreemptsTheRadiusFloorOnThisModelDense
         SCOPED_TRACE(fmt::format("trust_region_min {:g}", run.tr_min));
         InfeasibleCircleLineModel model(1.0, 0.0);
         SqpOptions opts;
-        opts.linear.dense_factorization = hven::linear::DensePolicy::kAuto;
+        opts.linear.dense_policy = hven::linear::DensePolicy::kAuto;
         opts.trust_region_min = run.tr_min;
         FunnelLog log;
         record_funnel_into(opts, &log);

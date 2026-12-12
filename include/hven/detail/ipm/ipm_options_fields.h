@@ -33,10 +33,10 @@
     X(solve_parallelism, r_any(), "Parallelism of the solve phase. Pardiso only.")                 \
     X(conditional_reproducibility, r_any(),                                                        \
       "Conditional numerical reproducibility: bit-reproducible factorization across thread "       \
-      "counts. Pardiso only; requires dense_factorization = kNever.")                              \
+      "counts. Pardiso only; requires dense_policy = kNever.")                                     \
     X(force_analysis, r_any(),                                                                     \
       "Force a fresh symbolic analysis on every solve instead of once per solver.")                \
-    X(dense_factorization, r_any(),                                                                \
+    X(dense_policy, r_any(),                                                                       \
       "When the dense factorization arm is used: kAuto takes it for a KKT pattern of order "       \
       "n_kkt <= 167, the sparse backend above.")                                                   \
     X(accelerate_zero_tol, r_gt(0.0),                                                              \

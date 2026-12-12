@@ -551,14 +551,14 @@ struct SqpLinearOptions {
     /// threshold for this engine, the sparse backend above it, so one solve can
     /// use both; `kNever`: the sparse backend always; or `kAlways`, which
     /// allocates 8*n^2 bytes per analyzed KKT pattern (see
-    /// `SymmetricFactor::Options::dense_factorization`). The
+    /// `SymmetricFactor::Options::dense_policy`). The
     /// dense arm runs single-threaded on MKL (Accelerate: its default threading).
     /// `SqpCounters::dense_factorizations` counts what it took. It reaches the
     /// QP walk's, the SSN tier's and the IPQP subproblem's KKT factors and the
     /// rank repair's Gram factor; the
     /// warm-start predictor's factor and the equality-basis Gram and
     /// certificate factors stay on the platform session at every value.
-    hven::linear::DensePolicy dense_factorization = hven::linear::DensePolicy::kAuto;
+    hven::linear::DensePolicy dense_policy = hven::linear::DensePolicy::kAuto;
     /// RESERVED for a caller's `DensePolicy::kAuto` threshold: `validate()`
     /// accepts only the empty value, which uses the library's (105).
     std::optional<Index> max_dense_dimension;

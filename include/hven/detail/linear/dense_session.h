@@ -6,7 +6,7 @@
 // The dense arm behind SymmetricFactor: LAPACK Bunch-Kaufman (dsytrf/dsytrs,
 // uplo 'U'; rook, dsytrf_rook/dsytrs_rook, under DenseSingularPolicy::kReport)
 // on the densified upper triangle, selected per analyzed pattern by
-// SymmetricFactor::Options::dense_factorization. Internal: the platform
+// SymmetricFactor::Options::dense_policy. Internal: the platform
 // adapters (symmetric_factor_mkl.cpp, symmetric_factor_accelerate.cpp) drive
 // it; no public header includes this one.
 //

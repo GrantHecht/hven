@@ -1118,7 +1118,7 @@ void check_full_step_lever_on_the_sound_warm_arms() {
     // engagement to report -- and HS26/HS40/HS77 are UNCHANGED, which is the
     // control saying the repair did not disturb the equality-only third.
     // RE-DERIVED, M8 DN-3 flip (a DECLARED default event, docs/notes/data/2026-11-m8-dn3/
-    // DECLARATION-r4.md): SqpLinearOptions::dense_factorization moved kNever -> kAuto, so
+    // DECLARATION-r4.md): SqpLinearOptions::dense_policy moved kNever -> kAuto, so
     // every HS factor is now on the dense arm. HS10's warm arm is CONFIG-SPLIT from here:
     // Release reads 28 / 42 (was 26 / 40), Debug holds at 26 / 40.
     // macOS (Accelerate) Release reads the Debug column here: 26 / 40, observed on CI run

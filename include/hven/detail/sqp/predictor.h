@@ -622,7 +622,7 @@ inline detail::SqpWarmState predict(ParametricNlpModel &model, const detail::Sqp
 
         Vec dx = Vec::Zero(n);
 
-        // On the platform session at every SqpLinearOptions::dense_factorization:
+        // On the platform session at every SqpLinearOptions::dense_policy:
         // the predictor's one factorization stays sparse in M8 DN-1 (the
         // dense-arm plumbing reaches the walk/SSN/IPQP factors only).
         detail::KktFactor kkt(threads, hven::linear::DensePolicy::kNever);

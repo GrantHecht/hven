@@ -685,13 +685,12 @@ TEST(SqpEqualityBasis, F9ZeroStepAtAnInconsistencyHandsOffToTheLadder) {
     // 1e6 returned a false kOptimal at s = 0 (the uncapped footprint excuse) and the driver
     // committed the zero step unjudged 98 times. With the excuse capped both arms end
     // kInfeasible, so the default arm is the test again and kNever stays as the second arm.
-    for (const auto policy :
-         {SqpOptions{}.linear.dense_factorization, hven::linear::DensePolicy::kNever})
+    for (const auto policy : {SqpOptions{}.linear.dense_policy, hven::linear::DensePolicy::kNever})
         for (const QpMode mode : {QpMode::kWalk, QpMode::kSsn, QpMode::kIpqp}) {
             SCOPED_TRACE(static_cast<int>(mode));
             SCOPED_TRACE(static_cast<int>(policy));
             SqpOptions o = opts_for(mode);
-            o.linear.dense_factorization = policy;
+            o.linear.dense_policy = policy;
             SqpSolver solver(o);
             const SqpResult res =
                 solver.solve(hven::detail::problem_ref(model), (model).start_point());

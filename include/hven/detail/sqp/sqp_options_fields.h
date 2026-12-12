@@ -22,7 +22,7 @@
 
 // clang-format off
 #define HVEN_SQP_LINEAR_OPTIONS_FIELDS(X)                                                          \
-    X(dense_factorization, r_any(),                                                                \
+    X(dense_policy, r_any(),                                                                       \
       "When the dense factorization arm is used: kAuto takes it for each analyzed pattern of "     \
       "order n <= 105, the sparse backend above, so one solve can use both.")                      \
     X(max_dense_dimension, r_text("unset (reserved)"),                                             \

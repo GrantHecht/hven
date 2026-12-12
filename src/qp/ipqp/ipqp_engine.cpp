@@ -723,7 +723,7 @@ IpqpEngine::IpqpEngine(const QpOptions &opts, int threads, hven::linear::DensePo
     if (dense != hven::linear::DensePolicy::kNever) {
         KktFactorization::Options o;
         o.threads = threads;
-        o.dense_factorization = dense;
+        o.dense_policy = dense;
         // kAuto's threshold is the SQP's, as sqp_kkt_options sets it (M8 DN-3).
         o.max_dense_dimension =
             detail::dense_selection_threshold(dense, detail::kSqpDenseSelectionThreshold);
