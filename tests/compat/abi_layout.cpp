@@ -102,7 +102,6 @@ int main() {
 #define HVEN_ABI_SSN(f, absent, doc) HVEN_ABI_OFFSET(SsnCounters, f)
 #define HVEN_ABI_IPQP(f, absent, doc) HVEN_ABI_OFFSET(IpqpCounters, f)
 #define HVEN_ABI_QPD(f, absent, doc) HVEN_ABI_OFFSET(QpdCounters, f)
-#define HVEN_ABI_WITNESS(f, absent, doc) HVEN_ABI_OFFSET(StationarityWitnessCounters, f)
 #define HVEN_ABI_CERT(f, absent, doc) HVEN_ABI_OFFSET(TerminalCertificateCounters, f)
     HVEN_SQP_COUNTERS_FIELDS(HVEN_ABI_SQP)
     HVEN_ABI_OFFSET(SqpCounters, diagnostics)
@@ -110,14 +109,12 @@ int main() {
     HVEN_ABI_OFFSET(SqpDiagnosticCounters, ssn)
     HVEN_ABI_OFFSET(SqpDiagnosticCounters, ipqp)
     HVEN_ABI_OFFSET(SqpDiagnosticCounters, qpd)
-    HVEN_ABI_OFFSET(SqpDiagnosticCounters, witness)
     HVEN_ABI_OFFSET(SqpDiagnosticCounters, terminal_certificate)
     HVEN_ABI_OFFSET(SqpDiagnosticCounters, experimental)
     HVEN_QP_COUNTERS_FIELDS(HVEN_ABI_QP)
     HVEN_ABI_OFFSET(QpCounters, diagnostics)
     HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_ABI_QP_DIAG)
     HVEN_ABI_OFFSET(QpDiagnosticCounters, terminal_certificate)
-    HVEN_ABI_OFFSET(QpDiagnosticCounters, witness)
     HVEN_ABI_OFFSET(QpDiagnosticCounters, experimental)
     HVEN_IPM_COUNTERS_FIELDS(HVEN_ABI_IPM)
     HVEN_ABI_OFFSET(IpmCounters, diagnostics)
@@ -125,10 +122,8 @@ int main() {
     HVEN_SSN_COUNTERS_FIELDS(HVEN_ABI_SSN)
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_ABI_IPQP)
     HVEN_QPD_COUNTERS_FIELDS(HVEN_ABI_QPD)
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_ABI_WITNESS)
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_ABI_CERT)
 #undef HVEN_ABI_CERT
-#undef HVEN_ABI_WITNESS
 #undef HVEN_ABI_QPD
 #undef HVEN_ABI_IPQP
 #undef HVEN_ABI_SSN

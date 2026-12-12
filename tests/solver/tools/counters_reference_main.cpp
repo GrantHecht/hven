@@ -63,7 +63,7 @@ struct Row {
 
 // Section 8.2 item 5, from the fold tables: the SQP groups the solver folds by expanding a counter
 // table over each QP solve's counters (detail::accumulate_qpd_counters,
-// accumulate_witness_counters, accumulate_terminal_certificate_counters).
+// accumulate_terminal_certificate_counters).
 enum class Fold {
     kNone,
     kFromQpDiagnostics, // QpdCounters: the SQP field `diagnostics.qpd.<f>` sums the QP field
@@ -109,7 +109,6 @@ std::vector<Table> tables() {
 #define HVEN_REF_SSN(f, a, d) HVEN_REF_ENTRY(SsnCounters, f, a, d)
 #define HVEN_REF_IPQP(f, a, d) HVEN_REF_ENTRY(IpqpCounters, f, a, d)
 #define HVEN_REF_QPD(f, a, d) HVEN_REF_ENTRY(QpdCounters, f, a, d)
-#define HVEN_REF_WIT(f, a, d) HVEN_REF_ENTRY(StationarityWitnessCounters, f, a, d)
 #define HVEN_REF_TC(f, a, d) HVEN_REF_ENTRY(TerminalCertificateCounters, f, a, d)
 #define HVEN_REF_QP(f, a, d) HVEN_REF_ENTRY(QpCounters, f, a, d)
 #define HVEN_REF_QPDIAG(f, a, d) HVEN_REF_ENTRY(QpDiagnosticCounters, f, a, d)
@@ -186,15 +185,6 @@ std::vector<Table> tables() {
                  "qp",
                  Fold::kNone,
                  {HVEN_QP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_REF_QPDIAG)}});
-    t.push_back({"Diagnostics: the stationarity witness (`StationarityWitnessCounters`)",
-                 "diagnostics",
-                 "StationarityWitnessCounters",
-                 "HVEN_WITNESS_COUNTERS_FIELDS",
-                 "diagnostics.witness.",
-                 "SQP and the per-QP-solve ledger record (`SolveRecord`)",
-                 "sqp-qp",
-                 Fold::kSameStruct,
-                 {HVEN_WITNESS_COUNTERS_FIELDS(HVEN_REF_WIT)}});
     t.push_back({"Diagnostics: the terminal certificate (`TerminalCertificateCounters`)",
                  "diagnostics",
                  "TerminalCertificateCounters",

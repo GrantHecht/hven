@@ -16,6 +16,8 @@
 
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/witness_view.h"
+
 using namespace hven;
 using namespace hven::detail;
 using hven::Index;
@@ -171,24 +173,30 @@ TEST(Witness, ScaffoldingIsNeutral) {
     // multipliers the walk exports already meet the stationarity residual, so no search runs.
     const QpProblem qp = active_row_qp();
     QpOptions off;
-    QpOptions on;
+    hven::detail::QpExperimental on;
     on.stationarity_witness_reading = true;
     QpSolution a =
         QpEngine(off, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
             .solve(qp);
-    QpSolution b =
-        QpEngine(on, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{})
-            .solve(qp);
+    QpSolution b = QpEngine(off, 0, hven::linear::DensePolicy::kNever, on).solve(qp);
     ASSERT_EQ(a.status, QpStatus::kOptimal);
     EXPECT_EQ(a.status, b.status);
-    EXPECT_EQ(a.counters.diagnostics.witness, StationarityWitnessCounters{});
-    EXPECT_EQ(b.counters.diagnostics.witness.witness_reads, 1);
-    EXPECT_EQ(b.counters.diagnostics.witness.witness_column_local_passes, 1);
-    EXPECT_EQ(b.counters.diagnostics.witness.witness_contract_errors, 0);
-    EXPECT_EQ(b.counters.diagnostics.witness.witness_exit_data_half_refusals,
+    EXPECT_EQ(hven::test::witness_view(a.counters.diagnostics.experimental),
+              hven::test::WitnessView{});
+    EXPECT_EQ(hven::test::witness_written_count(a.counters.diagnostics.experimental), 0);
+    EXPECT_EQ(hven::test::witness_written_count(b.counters.diagnostics.experimental),
+              hven::test::kWitnessCounterCount);
+    EXPECT_EQ(hven::test::witness_view(b.counters.diagnostics.experimental).witness_reads, 1);
+    EXPECT_EQ(
+        hven::test::witness_view(b.counters.diagnostics.experimental).witness_column_local_passes,
+        1);
+    EXPECT_EQ(hven::test::witness_view(b.counters.diagnostics.experimental).witness_contract_errors,
+              0);
+    EXPECT_EQ(hven::test::witness_view(b.counters.diagnostics.experimental)
+                  .witness_exit_data_half_refusals,
               0); // the exact point holds
-    a.counters.diagnostics.witness = {};
-    b.counters.diagnostics.witness = {};
+    a.counters.diagnostics.experimental = ExperimentalCounters{};
+    b.counters.diagnostics.experimental = ExperimentalCounters{};
     EXPECT_TRUE(a.counters == b.counters);
     EXPECT_EQ((a.x - b.x).lpNorm<Eigen::Infinity>(), 0.0);
 }

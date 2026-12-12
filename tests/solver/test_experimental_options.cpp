@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -99,14 +100,21 @@ TEST(ExperimentalOptions, TheDefaultOptionsDumpPrintsNoExperimentalLine) {
     EXPECT_EQ(sqp.str().find("experimental"), std::string::npos);
 }
 
-TEST(ExperimentalOptions, NoExperimentalInfoRowOrTombstoneAtThisRelease) {
+TEST(ExperimentalOptions, TheExperimentalInfoRowsAreTheRegistrysAndNoTombstoneExists) {
+    std::vector<std::string> ipm_exp, sqp_exp;
     for (const auto *rows : {&hven::ipm_option_info(), &hven::sqp_option_info()}) {
         for (const hven::OptionInfo &r : *rows) {
-            EXPECT_NE(r.tier, hven::OptionTier::kExperimental) << r.name;
-            EXPECT_TRUE(r.since.empty()) << r.name;
             EXPECT_NE(r.name, "experimental") << "the container row is not an info row";
+            if (r.tier != hven::OptionTier::kExperimental) {
+                EXPECT_TRUE(r.since.empty()) << r.name;
+                continue;
+            }
+            EXPECT_EQ(r.since, "0.2.0") << r.name;
+            (rows == &hven::ipm_option_info() ? ipm_exp : sqp_exp).push_back(r.name);
         }
     }
+    EXPECT_TRUE(ipm_exp.empty());
+    EXPECT_EQ(sqp_exp, std::vector<std::string>{"experimental.qp.stationarity_witness_reading"});
     EXPECT_TRUE(hven::removed_experimental_options().empty());
     EXPECT_TRUE(hven::removed_experimental_counters().empty());
 }

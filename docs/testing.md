@@ -1243,10 +1243,13 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
   five sites, and the only observation that sees every walk solve whatever site ran it is the walk's own exit, so
   the fixtures attribute exit-seam reads to sites through the `qp.mode` trace event and compare folded totals
   against `gate_reads`; forced refusals drive the cap-retry, elastic and restoration sites.
-  Its second knob, `stamp_witness` and the hook `qp_certificate_stamp_witness(counters.witness)` in the same block,
-  adds 1 to every `StationarityWitnessCounters` field at every exit-seam verdict, whether or not the reading's
-  option is on (M8 QPC-S): the fold fixtures run with the option OFF, so every witness field they see is pure
-  stamp, and they assert each folded field equals `gate_reads` at all five sites together.
+  Its second knob, `stamp_witness` and the hook
+  `qp_certificate_stamp_witness(counters.diagnostics.experimental)` in the same block, adds 1 to every
+  `qp.witness_*` experimental counter (and marks it written) at every exit-seam verdict, whether or not the
+  reading's key is on (M8 QPC-S): the fold fixtures run with the key OFF, so every witness counter they see is
+  pure stamp, and they assert each folded counter equals `gate_reads` at all five sites together. Since step 9a
+  the five folds are the experimental store's `+=`, so these fixtures are also what catches a dropped
+  QP -> SQP experimental fold.
   `tests/qp/seam/test_qp_witness_seams.cpp` (`hven_qp_seam_tests`, `QpWitnessSeam.*`) holds the walk-level
   fixtures on the same seams: the C2 guard (a point the reverted data half refused is certified kOptimal).
 
@@ -1254,14 +1257,15 @@ The same header carries two QPC extensions, on the same terms (`HVEN_TESTING` on
 
 `tests/qp/test_stationarity_witness.cpp` (in `hven_qp_tests`, ordinary build, no seam) holds the reading's
 fixtures: reading-level ones hand a hand-built exported point to `detail::stationarity_witness_reading` and
-read the tier; engine-level ones run `QpEngine` with `QpOptions::stationarity_witness_reading` on and read
-`QpCounters::witness` (F18 pins neutrality: the `QpSolution` bitwise equal and `QpCounters` equal with `.witness`
-zeroed, over both algebras). The partition identity over the HS battery is
+read the tier; engine-level ones run `QpEngine` with the experimental key `qp.stationarity_witness_reading` on
+(`QpExperimental`) and read the `qp.witness_*` experimental counters through `tests/qp/support/witness_view.h`
+(F18 pins neutrality: the `QpSolution` bitwise equal and `QpCounters` equal with `.diagnostics.experimental`
+cleared, over both algebras). The partition identity over the HS battery is
 `HsBattery.WitnessReadingPartitionIdentityAndNeutrality`. The seam counter
 `QpCertificateGateSeam::witness_reads` (HVEN_TESTING) is incremented at the call site, so a seam fixture
 (`QpWitnessSeam.WitnessReadsAnchorTheExitSeamCounts`) asserts `witness_reads == gate_reads` and `gate_refusals == 0`
 over a run whose every walk had the option on and no forced refusal, and that a forced refusal is read;
-`QpWitnessSeam.OptionOffTakesNoReading` asserts the option-off walk takes no reading. The exit data-half reading's
+`QpWitnessSeam.OptionOffTakesNoReading` asserts the key-off walk takes no reading and writes no witness counter. The exit data-half reading's
 fixtures are FX1-FX6 (FX3, engine level, in `tests/qp/seam/test_qp_witness_seams.cpp`).
 
 `tests/qp/witness_mutations/run_mutations.py <build dir>` is the mutation dry run: each mutation is a list of exact
@@ -1586,7 +1590,9 @@ exactly one definition of every type because the library defines no tag. Experim
 take part the same way: the counter registry (`detail/core/experimental_counter_registry.h`)
 carries test-only rows under the same guard (`HVEN_DETAIL_EXPERIMENTAL_TEST_COUNTER_KEYS`,
 `_TEST_COUNTERS`, `_TEST_REMOVED_COUNTERS`): `test.probe_counter_live` (unowned, on a layer no
-engine activates), `test.probe_counter_owned` (owned by `test.probe`), `qp.test_probe_counter`
+engine activates), `test.probe_counter_owned` (owned by `test.probe`, on the SQP layer only; the
+testing build's `SqpSolver` counts it once per solve body while `test.probe` is on, so removing
+the SQP-level activation is caught by a test), `qp.test_probe_counter`
 (owned by `qp.test_probe_counting`, a QP-layer test key whose default is false, so no default solve
 of the testing build writes a test-only counter; on the QP and SQP layers) and the tombstoned
 `test.probe_counter_removed`, in the top slots so no production slot is shadowed. The old TU reads

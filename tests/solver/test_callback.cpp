@@ -3001,7 +3001,7 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // (`converged_refinement_arms`, `certificate_gate_refusals`); 1568 -> 1632 at ainf-fix (the
     // eight `restoration_second_order_*`); 1632 -> 1744 at M8 QPD (the nested `QpdCounters qpd`,
     // fourteen `Index`); 1744 -> 1952 at M8 QPC-S (the nested
-    // `StationarityWitnessCounters witness`, 26 `Index`, declared after `qpd`); 1952 -> 1968 at
+    // `hven::test::WitnessView witness`, 26 `Index`, declared after `qpd`); 1952 -> 1968 at
     // stat-guard (`stationarity_polishes`, `stationarity_polish_adoptions`); 1968 -> 2120 at
     // qp-cert-contract (the nested `TerminalCertificateCounters terminal_certificate`, 19 `Index`,
     // declared last); 2120 -> 2216 at qp-cert-contract's contract (`inexact` in the nested group
@@ -3009,8 +3009,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // three cycle-proof `Index` in `qpd`, and `hessian_free_kkt_tests`,
     // `hessian_free_certifications` declared last); 2256 -> 3296 at M8 step 8c (the core /
     // diagnostics split moves no byte of a counter; the 1040-byte `ExperimentalCounters` store
-    // nested last in `diagnostics` is the whole growth).
-    static_assert(sizeof(hven::SqpCounters) == 3296,
+    // nested last in `diagnostics` is the whole growth); 3296 -> 3088 at M8 step 9a (the 26-word
+    // stationarity-witness group left for the experimental store).
+    static_assert(sizeof(hven::SqpCounters) == 3088,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");
@@ -3020,8 +3021,6 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
                   "IpqpCounters moved -- extend HVEN_T2_IPQP_COUNTER_FIELDS");
     static_assert(sizeof(hven::QpdCounters) == 136,
                   "QpdCounters moved -- HVEN_QPD_COUNTERS_FIELDS is the mask");
-    static_assert(sizeof(hven::StationarityWitnessCounters) == 208,
-                  "StationarityWitnessCounters moved -- HVEN_WITNESS_COUNTERS_FIELDS is the mask");
     static_assert(sizeof(hven::TerminalCertificateCounters) == 160,
                   "TerminalCertificateCounters moved -- HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS "
                   "is the mask");
@@ -3047,11 +3046,8 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     EXPECT_EQ(a.diagnostics.qpd.field, b.diagnostics.qpd.field) << "qpd." #field;
     HVEN_QPD_COUNTERS_FIELDS(X)
 #undef X
-    // The stationarity-witness nested group (M8 QPC-S), declared after `qpd`, likewise.
-#define X(field, absent, doc)                                                                      \
-    EXPECT_EQ(a.diagnostics.witness.field, b.diagnostics.witness.field) << "witness." #field;
-    HVEN_WITNESS_COUNTERS_FIELDS(X)
-#undef X
+    // (The stationarity-witness group left at step 9a: its counters are experimental, compared
+    // with the store above.)
     // The terminal certificate nested group (qp-cert-contract), declared last, likewise.
 #define X(field, absent, doc)                                                                      \
     EXPECT_EQ(a.diagnostics.terminal_certificate.field, b.diagnostics.terminal_certificate.field)  \

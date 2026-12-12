@@ -95,7 +95,7 @@ grep -rn "CURVATURE SOURCE:\|EXACT-HESSIAN-SPECIFIC" include/ src/
 CORE (changes only in a minor release, with a migration entry) and a nested `diagnostics` block with
 no compatibility promise: `counters.major_iters` is core, `counters.diagnostics.soc_applied` is not.
 The trace's `counters` object and `dump_counters` follow the same split: `{core..., "diagnostics":
-{direct..., "ssn", "ipqp", "qpd", "witness", "terminal_certificate", "experimental"}}` and
+{direct..., "ssn", "ipqp", "qpd", "terminal_certificate", "experimental"}}` and
 `diagnostics.<name>`, `diagnostics.ssn.<name>`, .... Each diagnostics block ends with the
 experimental counter store (`ExperimentalCounters`), of which only the counters a solve wrote are
 emitted. The diagnostics block is a nested value member, not a pointer: no access pays an
@@ -118,7 +118,7 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 | `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
 | `QpdCounters` | `core/solver_counters.h:1697-1719` | 17 | the QPD totals, nested as `SqpCounters::diagnostics.qpd`: the walk's seventeen QPD fields (M8 QPD's fourteen and qp-degen's three cycle-proof counters) summed over every QP solve of an SQP solve |
-| `StationarityWitnessCounters` | `core/solver_counters.h:40-98` | 26 | the walk's stationarity-witness reading (M8 QPC-S), nested as `QpCounters::diagnostics.witness` and `SqpCounters::diagnostics.witness`; all 0 until the reading exists and its option is on |
+| (the 26 `qp.witness_*` experimental counters) | `experimental/counter_list.h`, registry `detail/core/experimental_counter_registry.h` | 26 | the walk's stationarity-witness reading (M8 QPC-S); until step 9a of the final API round the nested `StationarityWitnessCounters` (`diagnostics.witness`). Owned by the experimental key `qp.stationarity_witness_reading`: written (and emitted under `diagnostics.experimental`) only when it is on |
 | `TerminalCertificateCounters` | `core/solver_counters.h` (declared above `QpCounters`; its table after the witness table) | 20 | the terminal certificate readings (qp-terminal-cert, qp-cert-contract), nested as `QpCounters::diagnostics.terminal_certificate` (one QP solve) and `SqpCounters::diagnostics.terminal_certificate` (summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s) |
 | `SqpDiagnosticCounters` | `core/solver_counters.h` (declared above `SqpCounters`) | 133 table entries (`HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; 137 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness`, `terminal_certificate` and `experimental`; nested as `SqpCounters::diagnostics` | the SQP driver, `sqp/` |
 | `SqpCounters` | `core/solver_counters.h` | 21 core table entries (`HVEN_SQP_COUNTERS_FIELDS`), plus `diagnostics` | the SQP driver, `sqp/` |

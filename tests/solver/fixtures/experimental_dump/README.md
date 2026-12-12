@@ -6,9 +6,8 @@
 compares the dump's `experimental.` lines with `sqp_experimental_perturbed.txt` here, and fails
 when a live key has no line in the helper or in the file.
 
-- **No file yet.** hven 0.2.0's registry has no live SQP-scope key at this point, so the helper sets
-  nothing, the dump prints no `experimental.` line, and the test reads a missing file as empty. The
-  file is created with the first key.
+- **The file** was created with the first key (`qp.stationarity_witness_reading`, step 9a of the
+  final API round); before it the helper set nothing and the test read a missing file as empty.
 - **Adding a key** (any release, a patch included; `docs/stability.md`): set it in the helper, and
   add its line, `experimental.<name> = <value>` in the options dump's spelling, in id order. This
   directory sits outside `options_dump/` on purpose: the stable fixtures there never change in a

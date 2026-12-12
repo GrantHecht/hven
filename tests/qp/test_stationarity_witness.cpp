@@ -5,9 +5,9 @@
 //
 // Two levels. The READING-LEVEL fixtures hand a hand-built exported point to
 // detail::stationarity_witness_reading and read the tier it lands in; the ENGINE-LEVEL fixtures
-// run QpEngine with QpOptions::stationarity_witness_reading on and read
-// QpCounters::diagnostics.witness. The reading is non-enforcing: no fixture here moves a status,
-// and the neutrality ones (F18) pin that.
+// run QpEngine with the experimental key qp.stationarity_witness_reading on (QpExperimental) and
+// read the qp.witness_* experimental counters (qp/support/witness_view.h). The reading is
+// non-enforcing: no fixture here moves a status, and the neutrality ones (F18) pin that.
 //
 // Every expected outcome below was derived by hand from the design (v3 delta section 1, as
 // amended); the derivation sits above the fixture. A fixture marked MUTATION KILLER names the
@@ -34,6 +34,7 @@
 #define HVEN_WITNESS_TEST_HAS_MKL 1
 #endif
 
+#include "qp/support/witness_view.h"
 #include "support/mkl_threading.h"
 
 using namespace hven;
@@ -166,11 +167,7 @@ Vec vec(std::initializer_list<double> v) {
 
 Trip trip(Index r, Index c, double v) { return Trip(static_cast<int>(r), static_cast<int>(c), v); }
 
-QpOptions on() {
-    QpOptions o;
-    o.stationarity_witness_reading = true;
-    return o;
-}
+QpOptions on() { return QpOptions{}; }
 
 // ---- the problems of the design's probes ----------------------------------------------------
 
@@ -194,19 +191,30 @@ Pt probe_w_point(const QpProblem &qp, double le0) {
 
 // ---- engine-level helpers --------------------------------------------------------------------
 
-QpOptions engine_opts(bool witness, QpWorkingSetAlgebra alg) {
+struct EngineOpts {
     QpOptions o;
-    o.working_set_algebra = alg;
-    o.stationarity_witness_reading = witness;
-    return o;
+    bool witness = false; // the experimental key qp.stationarity_witness_reading
+};
+
+EngineOpts engine_opts(bool witness, QpWorkingSetAlgebra alg) {
+    EngineOpts e;
+    e.o.working_set_algebra = alg;
+    e.witness = witness;
+    return e;
 }
 
 constexpr QpWorkingSetAlgebra kAlgebras[] = {QpWorkingSetAlgebra::kRefactorize,
                                              QpWorkingSetAlgebra::kSchurBorder};
 
-QpSolution solve_with(const QpProblem &qp, const QpOptions &o) {
-    QpEngine engine{o, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
+QpSolution solve_with(const QpProblem &qp, const EngineOpts &e) {
+    hven::detail::QpExperimental x;
+    x.stationarity_witness_reading = e.witness;
+    QpEngine engine{e.o, 0, hven::linear::DensePolicy::kNever, x};
     return engine.solve(qp);
+}
+
+QpSolution solve_with(const QpProblem &qp, const QpOptions &o) {
+    return solve_with(qp, EngineOpts{o, false});
 }
 
 /// ineq_line_qp(c) plus x2 in [0, 10] with g2 = big (the pinned decoupled column): the
@@ -227,7 +235,7 @@ QpProblem decoupled_ineq_qp(double c, double big) {
     return qp;
 }
 
-Index tier_sum(const StationarityWitnessCounters &w) {
+Index tier_sum(const hven::test::WitnessView &w) {
     return w.witness_column_local_passes + w.witness_exact_passes + w.witness_floor_passes +
            w.witness_component_only_k4 + w.witness_component_only_k8 +
            w.witness_component_only_k16 + w.witness_component_only_kinf +
@@ -603,7 +611,7 @@ TEST(StationarityWitness, F14_OverflowAndNaNAreNumericalSkips) {
 // A skip folds as a skip, never as a pass (MUTATION KILLER M10; F13, F14, F19).
 TEST(StationarityWitness, SkipsFoldAsSkipsNeverPasses) {
     const QpProblem big = chain_qp(751, 750, 1.0);
-    StationarityWitnessCounters w;
+    hven::test::WitnessView w;
     fold_witness_reading(w, read(big, point(big)));
     EXPECT_EQ(w.witness_size_skips, 1);
     const QpProblem qp =
@@ -797,7 +805,8 @@ TEST(StationarityWitness, F21_ProbeV6_EngineLevel) {
         const QpSolution s = solve_with(probe_v6(1e-10), engine_opts(true, alg));
         ASSERT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_EQ(s.x(0), 0.0); // H's pinned, documented false certificate
-        const StationarityWitnessCounters &w = s.counters.diagnostics.witness;
+        const hven::test::WitnessView &w =
+            hven::test::witness_view(s.counters.diagnostics.experimental);
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_rowless_refusals, 1);
         EXPECT_EQ(w.witness_scale_floor_binds, 1);
@@ -818,7 +827,8 @@ TEST(StationarityWitness, F1_ProbeW_EngineLevel) {
         const QpSolution s = solve_with(probe_w(1.0), engine_opts(true, alg));
         ASSERT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_EQ(s.x.lpNorm<Eigen::Infinity>(), 0.0);
-        const StationarityWitnessCounters &w = s.counters.diagnostics.witness;
+        const hven::test::WitnessView &w =
+            hven::test::witness_view(s.counters.diagnostics.experimental);
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_column_local_passes + w.witness_exact_passes + w.witness_floor_passes,
                   0);
@@ -843,8 +853,11 @@ TEST(StationarityWitness, EngineLevel_DecoupledProbesReadRowless) {
             SCOPED_TRACE(c);
             const QpSolution s = solve_with(decoupled_ineq_qp(c, big), engine_opts(true, alg));
             ASSERT_EQ(s.status, QpStatus::kOptimal);
-            EXPECT_EQ(s.counters.diagnostics.witness.witness_reads, 1);
-            EXPECT_EQ(s.counters.diagnostics.witness.witness_rowless_refusals, 1);
+            EXPECT_EQ(hven::test::witness_view(s.counters.diagnostics.experimental).witness_reads,
+                      1);
+            EXPECT_EQ(hven::test::witness_view(s.counters.diagnostics.experimental)
+                          .witness_rowless_refusals,
+                      1);
         }
     }
 }
@@ -893,21 +906,31 @@ TEST(StationarityWitness, F18_ReadingIsNeutral) {
             const QpSolution off = solve_with(qp, engine_opts(false, alg));
             const QpSolution onn = solve_with(qp, engine_opts(true, alg));
             EXPECT_TRUE(same_solution(off, onn));
-            EXPECT_EQ(off.counters.diagnostics.witness, StationarityWitnessCounters{});
+            EXPECT_EQ(hven::test::witness_view(off.counters.diagnostics.experimental),
+                      hven::test::WitnessView{});
             QpCounters a = off.counters, b = onn.counters;
             if (onn.status == QpStatus::kOptimal) {
-                EXPECT_EQ(onn.counters.diagnostics.witness.witness_reads, 1);
+                EXPECT_EQ(
+                    hven::test::witness_view(onn.counters.diagnostics.experimental).witness_reads,
+                    1);
             }
-            EXPECT_EQ(tier_sum(onn.counters.diagnostics.witness) +
-                          onn.counters.diagnostics.witness.witness_contract_errors,
-                      onn.counters.diagnostics.witness.witness_reads);
-            EXPECT_EQ(onn.counters.diagnostics.witness.witness_contract_errors, 0);
+            EXPECT_EQ(
+                tier_sum(hven::test::witness_view(onn.counters.diagnostics.experimental)) +
+                    hven::test::witness_view(onn.counters.diagnostics.experimental)
+                        .witness_contract_errors,
+                hven::test::witness_view(onn.counters.diagnostics.experimental).witness_reads);
+            EXPECT_EQ(hven::test::witness_view(onn.counters.diagnostics.experimental)
+                          .witness_contract_errors,
+                      0);
             // The exit identity (AMENDMENT-QPCS-M8 section 3.2).
-            EXPECT_LE(onn.counters.diagnostics.witness.witness_exit_data_half_refusals,
-                      onn.counters.diagnostics.witness.witness_reads -
-                          onn.counters.diagnostics.witness.witness_contract_errors);
-            a.diagnostics.witness = StationarityWitnessCounters{};
-            b.diagnostics.witness = StationarityWitnessCounters{};
+            EXPECT_LE(
+                hven::test::witness_view(onn.counters.diagnostics.experimental)
+                    .witness_exit_data_half_refusals,
+                hven::test::witness_view(onn.counters.diagnostics.experimental).witness_reads -
+                    hven::test::witness_view(onn.counters.diagnostics.experimental)
+                        .witness_contract_errors);
+            a.diagnostics.experimental = ExperimentalCounters{};
+            b.diagnostics.experimental = ExperimentalCounters{};
             EXPECT_TRUE(a == b);
         }
     }
@@ -915,9 +938,10 @@ TEST(StationarityWitness, F18_ReadingIsNeutral) {
 
 // The option is default OFF, so the production default path reads nothing.
 TEST(StationarityWitness, OptionIsOffByDefault) {
-    EXPECT_FALSE(QpOptions{}.stationarity_witness_reading);
+    EXPECT_FALSE(hven::detail::QpExperimental{}.stationarity_witness_reading);
     const QpSolution s = solve_with(decoupled_ineq_qp(1.0, 1e9), QpOptions{});
-    EXPECT_EQ(s.counters.diagnostics.witness, StationarityWitnessCounters{});
+    EXPECT_EQ(hven::test::witness_view(s.counters.diagnostics.experimental),
+              hven::test::WitnessView{});
 }
 
 // =============================================================================================
@@ -1009,7 +1033,7 @@ TEST(StationarityWitness, ShapeMismatchIsAContractErrorNotASkip) {
     const StationarityWitnessReading r =
         stationarity_witness_reading(qp, ws, p.x, p.le, p.li, p.z, QpOptions{});
     EXPECT_EQ(r.tier, WitnessTier::kContractError);
-    StationarityWitnessCounters w;
+    hven::test::WitnessView w;
     fold_witness_reading(w, r);
     EXPECT_EQ(w.witness_contract_errors, 1);
     EXPECT_EQ(w.witness_numerical_skips, 0);
@@ -1036,7 +1060,7 @@ TEST(StationarityWitness, FoldWritesExactlyOneTierPerReading) {
     Pt p = point(qp);
     p.bs[1] = BoundState::kAtLower;
     p.z = vec({0.0, 1.0});
-    StationarityWitnessCounters w;
+    hven::test::WitnessView w;
     fold_witness_reading(w, read(qp, p));
     EXPECT_EQ(tier_sum(w), 1);
     EXPECT_EQ(w.witness_exact_passes, 1);
@@ -1571,7 +1595,7 @@ TEST(StationarityWitness, FX4_ContractErrorCountsNoExitRefusal) {
     const StationarityWitnessReading r = read(qp, p, opts);
     EXPECT_EQ(r.tier, WitnessTier::kContractError);
     EXPECT_FALSE(r.exit_data_half_refusal);
-    StationarityWitnessCounters w;
+    hven::test::WitnessView w;
     fold_witness_reading(w, r);
     EXPECT_EQ(w.witness_contract_errors, 1);
     EXPECT_EQ(w.witness_exit_data_half_refusals, 0);

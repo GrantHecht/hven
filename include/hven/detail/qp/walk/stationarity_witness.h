@@ -5,13 +5,13 @@
 
 /// @file
 /// @brief The stationarity-witness READING (M8 QPC-S): a non-enforcing read of the walk's exported
-///        kOptimal point, counted in `StationarityWitnessCounters` and nothing else.
+///        kOptimal point, counted in the `qp.witness_*` experimental counters and nothing else.
 ///
 /// WHAT IT ASKS. At an exported point (x, lambda_e, lambda_i, z), at every kOptimal exit of the
 /// walk (m8 enforces no data half), is there a multiplier vector under which EVERY free column's
 /// stationarity equation holds at tau times its own scale, beyond the evaluation rounding of the
 /// multipliers it is evaluated with? It never changes a verdict, a point or a counter other than
-/// `counters.witness`.
+/// the `qp.witness_*` experimental counters (owned by the key `qp.stationarity_witness_reading`).
 ///
 /// THE EXIT DATA-HALF READING (AMENDMENT-QPCS-M8 section 3). Every reading that does not end in
 /// a contract error, whatever its tier, also reads the certificate's data half
@@ -95,8 +95,10 @@
 
 #include <cstdint>
 
+#include <hven/core/experimental_counters.h>
 #include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
+#include <hven/detail/core/experimental_counter_registry.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/working_set.h>
 #include <hven/qp/qp_types.h>
@@ -191,9 +193,10 @@ StationarityWitnessReading stationarity_witness_reading(const QpProblem &qp, con
                                                         const Vec &lambda_i, const Vec &z,
                                                         const QpOptions &opts);
 
-/// @brief Folds one reading into the counters (everything except `witness_reads`, which the call
-///        site increments independently of the tiers).
-void fold_witness_reading(StationarityWitnessCounters &w, const StationarityWitnessReading &r);
+/// @brief Folds one reading into the `qp.witness_*` experimental counters of @p s (everything
+///        except `qp.witness_reads`, which the call site increments independently of the tiers).
+///        The caller has activated @p s with `qp.stationarity_witness_reading` on.
+void fold_witness_reading(ExperimentalCounters &s, const StationarityWitnessReading &r);
 
 /// @brief S_rel = max(||Hx||inf, ||g||inf, ||Ae'le||inf, ||Ai'li||inf): no 1 in it, NaN-sticky
 ///        (the scale-floor readings' relative-only scale; the enforcing round's S4 reads the

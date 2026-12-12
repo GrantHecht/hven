@@ -666,7 +666,7 @@ TEST(DenseArmEngines, TheSsnAcceptsABackwardStableUnshiftedDenseNewtonStep) {
             EXPECT_EQ(res.dense_shifted_solve_refusals, 0);
             EXPECT_EQ(refusals, 0);
             // Carried to the QP solution's counters and the SQP fold as the shifted count is.
-            EXPECT_EQ(hven::detail::ssn_result_to_qp_solution(res)
+            EXPECT_EQ(hven::detail::ssn_result_to_qp_solution(res, hven::detail::QpExperimental{})
                           .counters.diagnostics.dense_solve_residual_refusals,
                       refusals);
             hven::SqpCounters total;

@@ -35,8 +35,10 @@
 
 #include <fmt/format.h>
 
+#include <hven/core/experimental_counters.h>
 #include <hven/core/solver_counters.h>
 #include <hven/core/types.h>
+#include <hven/detail/core/experimental_counter_registry.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/qp/qp_types.h>
 
@@ -128,9 +130,9 @@ struct QpCertificateGateSeam {
     static inline thread_local Index refuse_to = 0;
     static inline thread_local Index gate_reads = 0;
     static inline thread_local Index gate_refusals = 0;
-    /// Armed, every certified-exit verdict also adds 1 to every field of the exit's
-    /// QpCounters::diagnostics.witness (qp_certificate_stamp_witness), whether or not the witness
-    /// reading's option is on: the SQP fold fixtures' way to put a known nonzero value into every
+    /// Armed, every certified-exit verdict also adds 1 to every `qp.witness_*` experimental
+    /// counter of the exit's QpCounters (qp_certificate_stamp_witness), whether or not the witness
+    /// reading's key is on: the SQP fold fixtures' way to put a known nonzero value into every
     /// witness counter, so a fold dropped at a driver site shows as a field short of the read
     /// count.
     static inline thread_local bool stamp_witness = false;
@@ -167,15 +169,20 @@ inline bool qp_certificate_gate_verdict(bool holds) {
 /// Counts one witness reading at the call site (inside the option-on branch).
 inline void qp_certificate_note_witness_read() { ++QpCertificateGateSeam::witness_reads; }
 
-/// The hook beside the verdict's, called at every certified exit: adds 1 to every witness counter
-/// when stamping is armed.
-inline void qp_certificate_stamp_witness(StationarityWitnessCounters &w) {
+/// The hook beside the verdict's, called at every certified exit: adds 1 to every `qp.witness_*`
+/// experimental counter, and marks it written, when stamping is armed (the key itself is off in
+/// the stamping fixtures, so the stamp is the counters' only writer).
+inline void qp_certificate_stamp_witness(ExperimentalCounters &s) {
     if (!QpCertificateGateSeam::stamp_witness) {
         return;
     }
-#define HVEN_WITNESS_STAMP(f, absent, doc) ++w.f;
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_STAMP)
-#undef HVEN_WITNESS_STAMP
+    for (std::size_t k = 1; k < std::size(kExperimentalCounterRows); ++k) {
+        const ExperimentalCounterRow &r = kExperimentalCounterRows[k];
+        if (r.name.starts_with("qp.witness_")) {
+            ExperimentalCounterAccess::mark_written(s, r.slot);
+            ++ExperimentalCounterAccess::slot(s, r.slot);
+        }
+    }
 }
 
 /// KOPT-1X R2: a REPAIR-PATH injector. Armed, it moves the iterate along one equality row's

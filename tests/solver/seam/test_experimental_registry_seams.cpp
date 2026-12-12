@@ -28,6 +28,7 @@
 #include <hven/detail/core/experimental_counter_registry.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/solver/experimental_resolved.h>
+#include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/experimental/counters.h>
 #include <hven/experimental/options.h>
 #include <hven/hven.h>
@@ -421,7 +422,9 @@ TEST(ExperimentalCountersSeam, ARemovedCounterRefusesByIdAndByName) {
 }
 
 TEST(ExperimentalCountersSeam, TheProbeRowsTakeTheTopSlots) {
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 3U);
+    // The three probe rows after the 26 production counters (qp.witness_*, slots 0-25).
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 26U + 3U);
+    EXPECT_EQ(hven::detail::experimental_counter_slot(26u), 25U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967270u), 127U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967271u), 126U);
     EXPECT_EQ(hven::detail::experimental_counter_slot(4294967272u), 125U);
@@ -477,11 +480,13 @@ struct ProbeSqpRun {
     std::string trace;
 };
 
-ProbeSqpRun probe_sqp_solve(bool counting) {
+ProbeSqpRun probe_sqp_solve(bool counting, bool sqp_probe = false) {
     hven::SqpOptions o;
     o.common.verbosity = hven::Verbosity::kSilent;
     if (counting)
         o.experimental.set<probe::QpProbeCounting>(true);
+    if (sqp_probe)
+        o.experimental.set<probe::TestProbe>(true);
     hven::SqpSolver solver(o);
     std::ostringstream trace;
     hven::JsonLinesTraceSink sink(trace);
@@ -531,6 +536,44 @@ TEST(ExperimentalCountersSeam, TheOwnerOnMakesTheSqpSolveWriteTheProbeCounter) {
     EXPECT_NE(run.dump.find("diagnostics.experimental.qp.test_probe_counter"), std::string::npos)
         << run.dump;
     EXPECT_NE(run.trace.find("\"experimental\":{\"qp.test_probe_counter\":0}"), std::string::npos);
+}
+
+// The SQP layer's own probe counter (test.probe_counter_owned, owner test.probe, SQP layer only):
+// the testing build's SqpSolver counts it once per solve body, so nothing but the SQP-level
+// activation marks it written -- no QP fold carries it.
+TEST(ExperimentalCountersSeam, TheSqpOnlyProbeCounterIsWrittenAndCountedBySqpActivation) {
+    const ProbeSqpRun run = probe_sqp_solve(false, true);
+    EXPECT_EQ(run.result.status, hven::SolveStatus::kOptimal);
+    const hven::ExperimentalCounters &c = run.result.counters.diagnostics.experimental;
+    ASSERT_EQ(c.written().size(), 1U);
+    EXPECT_EQ(c.written()[0], (std::pair<std::string, hven::Index>{"test.probe_counter_owned", 1}));
+    EXPECT_NE(run.trace.find("\"experimental\":{\"test.probe_counter_owned\":1}"),
+              std::string::npos);
+    const ProbeSqpRun off = probe_sqp_solve(false, false);
+    EXPECT_FALSE(off.result.counters.diagnostics.experimental.written("test.probe_counter_owned"));
+    EXPECT_EQ(off.result.counters.diagnostics.experimental.get("test.probe_counter_owned"), 0);
+}
+
+// The SSN and IPQP tiers' answers are QP solves too: their stores are activated with the solve's
+// resolved QP configuration (written counters read 0: those tiers write none).
+TEST(ExperimentalCountersSeam, TheSsnAndIpqpAnswersAreActivatedLikeEveryQpSolve) {
+    hven::detail::QpExperimental counting;
+    counting.test_probe_counting = true;
+    const hven::detail::QpSolution s_on =
+        hven::detail::ssn_result_to_qp_solution(hven::detail::SsnResult{}, counting);
+    const hven::detail::QpSolution i_on =
+        hven::detail::ipqp_result_to_qp_solution(hven::detail::IpqpResult{}, counting);
+    for (const hven::detail::QpSolution *q : {&s_on, &i_on}) {
+        const hven::ExperimentalCounters &c = q->counters.diagnostics.experimental;
+        EXPECT_EQ(c.written(),
+                  (std::vector<std::pair<std::string, hven::Index>>{{"qp.test_probe_counter", 0}}));
+    }
+    const hven::detail::QpSolution s_off =
+        hven::detail::ssn_result_to_qp_solution(hven::detail::SsnResult{}, {});
+    const hven::detail::QpSolution i_off =
+        hven::detail::ipqp_result_to_qp_solution(hven::detail::IpqpResult{}, {});
+    EXPECT_TRUE(s_off.counters.diagnostics.experimental.written().empty());
+    EXPECT_TRUE(i_off.counters.diagnostics.experimental.written().empty());
 }
 
 } // namespace

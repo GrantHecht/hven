@@ -9,12 +9,12 @@
 //
 // THE INVARIANT. The exit seam numbers every certified-exit verdict of every walk solve on this
 // thread (`gate_reads`), whichever driver site ran the solve, and with `stamp_witness` armed it
-// adds 1 to every field of that walk's QpCounters::diagnostics.witness at each verdict. The option
-// `stationarity_witness_reading` is OFF here, so no reading writes a witness counter: every
-// witness field the driver reports is pure stamp. The driver folds each solve's QpCounters into
-// SqpCounters at five sites, so after one SqpSolver::solve
+// adds 1 to every qp.witness_* experimental counter of that walk's QpCounters (and marks it
+// written) at each verdict. The key `qp.stationarity_witness_reading` is OFF here, so no reading
+// writes a witness counter: every witness counter the driver reports is pure stamp. The driver
+// folds each solve's QpCounters into SqpCounters at five sites, so after one SqpSolver::solve
 //
-//     result.counters.witness.<every field> == QpCertificateGateSeam::gate_reads,
+//     result qp.witness_<every counter> == QpCertificateGateSeam::gate_reads,
 //
 // the TOTAL number of exit-seam verdicts across every walk solve at every site together; a fold
 // dropped at a site that ran a certified exit leaves every field short. Forced refusals through
@@ -58,8 +58,11 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/walk/walk_trace.h> // opens certificate_seam.h under HVEN_TESTING
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 #include <hven/trace/trace.h>
+
+#include "qp/support/witness_view.h"
 
 namespace hven {
 namespace {
@@ -144,7 +147,7 @@ struct FoldRun {
 /// One solve with the seam reset and stamping, armed on [from, to) when `refuse` is engaged.
 FoldRun solve_once(const NlpModel &model, const SqpOptions &opts, const Vec &x0,
                    std::optional<std::pair<Index, Index>> refuse) {
-    EXPECT_FALSE(opts.qp.stationarity_witness_reading)
+    EXPECT_FALSE(opts.experimental.get<hven::experimental::QpStationarityWitnessReading>())
         << "the fold fixtures run with the option off";
     ExitSeam::reset();
     ExitSeam::stamp_witness = true;
@@ -168,12 +171,16 @@ FoldRun solve_once(const NlpModel &model, const SqpOptions &opts, const Vec &x0,
 /// THE INVARIANT on one run: (a) every witness field is the total exit-seam read count; (c) no
 /// certificate_gate_refusals; (d) every read is attributed to a site.
 void expect_folded(const FoldRun &r, const std::string &what) {
-    const StationarityWitnessCounters &w = r.result.counters.diagnostics.witness;
+    const hven::ExperimentalCounters &e = r.result.counters.diagnostics.experimental;
+    const hven::test::WitnessView w = hven::test::witness_view(e);
+    EXPECT_EQ(hven::test::witness_written_count(e),
+              r.reads > 0 ? hven::test::kWitnessCounterCount : 0)
+        << what << ": the folds OR the stamped counters' written bits into the SQP store";
 #define HVEN_CHECK_WITNESS(f, absent, doc)                                                         \
-    EXPECT_EQ(w.f, r.reads) << what << ": SqpCounters::diagnostics.witness." #f                    \
+    EXPECT_EQ(w.f, r.reads) << what << ": SqpCounters qp." #f                                      \
                             << " is not the walks' exit-seam read count (" << r.tally.str()        \
                             << ")";
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_CHECK_WITNESS)
+    HVEN_TEST_WITNESS_VIEW(HVEN_CHECK_WITNESS)
 #undef HVEN_CHECK_WITNESS
     EXPECT_EQ(r.result.counters.diagnostics.certificate_gate_refusals, 0)
         << what << ": a forced exit-seam refusal wrote certificate_gate_refusals";

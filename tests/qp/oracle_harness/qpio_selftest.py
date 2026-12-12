@@ -2,8 +2,8 @@
 needs neither numpy nor scipy): the Python twin of
 tests/qp/test_qp_dump.cpp and seam/test_qp_dump_seams.cpp. Every checked-in fixture parses under
 the frozen version-1 grammar with its status read; synthetic dumps outside either version's grammar
-refuse; version 2's `experimental` line is read against a synthetic key table (the library has no
-live QP-layer key yet), which reaches the absent, kNoAbsent and tombstone rules.
+refuse; version 2's `experimental` line is read against a synthetic key table (the library's own
+keys have no kNoAbsent or tombstoned entry), which reaches the absent, kNoAbsent and tombstone rules.
 
 Usage: python3 -I qpio_selftest.py <tests/qp/fixtures>"""
 import importlib.util
@@ -58,11 +58,15 @@ root = sys.argv[1]
 files = sorted(os.path.join(d, f) for d, _, fs in os.walk(root) for f in fs
                if f.endswith('.txt') and f != 'FORMAT.txt')
 check(len(files) == 88, f'{len(files)} fixtures, expected 88')
+ABSENT = {n: v[1] for n, v in qpio.QP_EXPERIMENTAL_KEYS.items()}
 for f in files:
     try:
         q = qpio.parse_dump(f)
         check(q.version == 1, f'{f}: version {q.version}')
-        check(q.experimental == {}, f'{f}: experimental {q.experimental}')
+        # a version-1 dump predates every key: each live key takes its absent value (an external
+        # dump, which no hven solve wrote, takes the defaults and records none)
+        want = {} if q.external else ABSENT
+        check(q.experimental == want, f'{f}: experimental {q.experimental}')
     except qpio.DumpError as e:
         FAILS.append(f'fixture refused: {e}')
 

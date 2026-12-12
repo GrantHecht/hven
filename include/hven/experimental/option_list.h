@@ -15,5 +15,6 @@
 /// with a new id AND a new tag name. Tag names are never reused.
 
 // clang-format off
-#define HVEN_EXPERIMENTAL_OPTION_KEYS(X) /* empty at v0.2.0's step 7: keys arrive in step 9 */
+#define HVEN_EXPERIMENTAL_OPTION_KEYS(X)                                                           \
+    X(QpStationarityWitnessReading, 1, "qp.stationarity_witness_reading", bool)
 // clang-format on

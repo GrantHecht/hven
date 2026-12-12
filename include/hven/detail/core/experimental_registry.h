@@ -32,7 +32,14 @@
 #include <hven/experimental/option_list.h>
 
 // clang-format off
-#define HVEN_EXPERIMENTAL_QP_OPTIONS(X)  /* empty at v0.2.0's step 7 */
+#define HVEN_EXPERIMENTAL_QP_OPTIONS(X)                                                            \
+    X(1, stationarity_witness_reading, false, false, r_any(), "0.2.0",                            \
+      "Read the stationarity witness at the walk's kOptimal exit and count the outcome in the "   \
+      "26 qp.witness_* experimental counters, which this key owns. Non-enforcing: status, "       \
+      "point, multipliers and every other counter are unchanged. Off (the default) reads "        \
+      "nothing, costs nothing and writes no witness counter. Only the walk reads; the SSN and "   \
+      "IPQP tiers take no reading. The reading is detail::stationarity_witness_reading "          \
+      "(detail/qp/walk/stationarity_witness.h).")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X) /* empty at v0.2.0's step 7 */
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */

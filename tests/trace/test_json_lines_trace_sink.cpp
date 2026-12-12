@@ -1232,25 +1232,16 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
         s.on_ipm_phase_exit(IpmPhaseExitTraceEvent{report, row});
         EXPECT_EQ(raw_field(os.str(), "stop_reason"), spec_spelling(v));
     };
-    for (const StopReason v : {StopReason::kNone,
-                               StopReason::kCallbackStop,
-                               StopReason::kStopRequested,
-                               StopReason::kException,
-                               StopReason::kNonFiniteStart,
-                               StopReason::kNonFiniteIterate,
-                               StopReason::kEvaluationFailure,
-                               StopReason::kStageStalled,
-                               StopReason::kRestorationLocallyInfeasible,
-                               StopReason::kSubproblemFailure,
-                               StopReason::kRestorationRefused,
-                               StopReason::kRestorationNonFinite,
-                               StopReason::kRestorationNoClaim,
-                               StopReason::kRestorationFailed,
-                               StopReason::kSubproblemIterationLimit,
-                               StopReason::kTrustRegionFloor,
-                               StopReason::kRestorationStalled,
-                               StopReason::kRestorationSecondOrderRefuted,
-                               StopReason::kCallerStationarityStalled}) {
+    for (const StopReason v :
+         {StopReason::kNone, StopReason::kCallbackStop, StopReason::kStopRequested,
+          StopReason::kException, StopReason::kNonFiniteStart, StopReason::kNonFiniteIterate,
+          StopReason::kEvaluationFailure, StopReason::kStageStalled,
+          StopReason::kRestorationLocallyInfeasible, StopReason::kSubproblemFailure,
+          StopReason::kRestorationRefused, StopReason::kRestorationNonFinite,
+          StopReason::kRestorationNoClaim, StopReason::kRestorationFailed,
+          StopReason::kSubproblemIterationLimit, StopReason::kTrustRegionFloor,
+          StopReason::kRestorationStalled, StopReason::kRestorationSecondOrderRefuted,
+          StopReason::kCallerStationarityStalled}) {
         stop_reason(v);
     }
 
@@ -1776,10 +1767,6 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << "qpd." #f;
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
-#undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent, doc)                                                             \
-    EXPECT_EQ(a.diagnostics.witness.f, b.diagnostics.witness.f) << #f;
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f) << #f;
@@ -3263,21 +3250,18 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     EXPECT_EQ(::hven::detail::kAggregateArity<IpqpCounters>, kIpqpCountersFieldCount);
     EXPECT_EQ(kQpdCountersFieldCount, 17u); // 14 -> 17 at qp-degen D2 (the cycle-proof three)
     EXPECT_EQ(::hven::detail::kAggregateArity<QpdCounters>, kQpdCountersFieldCount);
-    EXPECT_EQ(::hven::detail::kAggregateArity<StationarityWitnessCounters>,
-              kWitnessCountersFieldCount);
-    EXPECT_EQ(kWitnessCountersFieldCount, 26u);
     EXPECT_EQ(::hven::detail::kAggregateArity<TerminalCertificateCounters>,
               kTerminalCertificateCountersFieldCount);
     EXPECT_EQ(kTerminalCertificateCountersFieldCount, 20u);
-    // PLUS SIX: `ssn`, `ipqp`, `qpd`, (M8 QPC-S) `witness`, (qp-cert-contract)
-    // `terminal_certificate` and (M8 step 8c) `experimental` are nested in the diagnostics block,
+    // PLUS FIVE: `ssn`, `ipqp`, `qpd`, (qp-cert-contract) `terminal_certificate` and (M8 step
+    // 8c) `experimental` are nested in the diagnostics block (M8 QPC-S's `witness` left at 9a),
     // one initializer each; the core takes `diagnostics` as its PLUS ONE.
     EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 1);
     EXPECT_EQ(::hven::detail::kAggregateArity<hven::SqpDiagnosticCounters>,
-              kSqpDiagnosticCountersFieldCount + 6);
+              kSqpDiagnosticCountersFieldCount + 5);
     EXPECT_EQ(::hven::detail::kAggregateArity<QpCounters>, kQpCountersFieldCount + 1);
     EXPECT_EQ(::hven::detail::kAggregateArity<hven::QpDiagnosticCounters>,
-              kQpDiagnosticCountersFieldCount + 3);
+              kQpDiagnosticCountersFieldCount + 2);
 }
 
 // ===========================================================================
@@ -3342,10 +3326,6 @@ void expect_end_line_counters(const std::string &line, const SqpCounters &c) {
 #define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(line, #f, c.diagnostics.qpd.f, absent(c.diagnostics.qpd.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
-#undef HVEN_TEST_CHECK_FIELD
-#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
-    expect_counter_field(line, #f, c.diagnostics.witness.f, absent(c.diagnostics.witness.f));
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
     // The group's bare names (`stationarity`, `sign`, ...) recur elsewhere on the line (the
     // convergence block): read them inside the group's own object.
@@ -3849,9 +3829,6 @@ SqpCounters distinct_counters() {
 #define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.qpd.f, next);
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.witness.f, next);
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_FILL)
-#undef HVEN_TEST_FILL
 #define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.terminal_certificate.f, next);
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
@@ -3999,24 +3976,13 @@ std::string distinct_counters_json() {
            "\"band_pin_shift_admits\":225,\"band_flag_extra_passes\":226,\"band_closing_passes\""
            ":227,\"band_budget_exhausted\":228,\"exchange_band_repicks\":229,\"exchange_leaver_r"
            "esidual_drops\":230,\"perturb_activations\":231,\"perturb_resets\":232,\"perturb_res"
-           "umes\":233,\"cycle_events\":234,\"cycle_stops\":235,\"point_memory_holds\":236},\"wi"
-           "tness\":{\"witness_column_local_passes\":237,\"witness_exact_passes\":238,\"witness_"
-           "floor_passes\":239,\"witness_component_only_k4\":240,\"witness_component_only_k8\":2"
-           "41,\"witness_component_only_k16\":242,\"witness_component_only_kinf\":243,\"witness_"
-           "rowless_refusals\":244,\"witness_refusals\":245,\"witness_size_skips\":246,\"witness"
-           "_numerical_skips\":247,\"witness_sign_refusals\":248,\"witness_bound_sign_flips\":24"
-           "9,\"witness_data_half_refusals\":250,\"witness_scale_floor_binds\":251,\"witness_sca"
-           "le_relative_stationarity_refusals\":252,\"witness_scale_relative_sign_refusals\":253"
-           ",\"witness_scale_relative_witnessed\":254,\"witness_factorizations\":255,\"witness_f"
-           "actorization_work\":256,\"witness_reads\":257,\"witness_rounding_excused_passes\":25"
-           "8,\"witness_magnitude_dependent_passes\":259,\"witness_clean_passes\":260,\"witness_"
-           "contract_errors\":261,\"witness_exit_data_half_refusals\":262},\"terminal_certificat"
-           "e\":{\"reads\":263,\"row_structural\":264,\"row_feasibility\":265,\"bound\":266,\"ca"
-           "p\":267,\"sign\":268,\"stationarity\":269,\"complementarity\":270,\"second_order\":2"
-           "71,\"weakly_active\":272,\"reprices\":273,\"resolves\":274,\"resolve_adoptions\":275"
-           ",\"gray_returns\":276,\"releases\":277,\"inertia_rereads\":278,\"inertia_reread_flip"
-           "s\":279,\"refusals\":280,\"bound_exports\":281,\"inexact\":282},\"experimental\":{}}"
-           "}";
+           "umes\":233,\"cycle_events\":234,\"cycle_stops\":235,\"point_memory_holds\":236},\"te"
+           "rminal_certificate\":{\"reads\":237,\"row_structural\":238,\"row_feasibility\":239,"
+           "\"bound\":240,\"cap\":241,\"sign\":242,\"stationarity\":243,\"complementarity\":244,"
+           "\"second_order\":245,\"weakly_active\":246,\"reprices\":247,\"resolves\":248,\"resol"
+           "ve_adoptions\":249,\"gray_returns\":250,\"releases\":251,\"inertia_rereads\":252,\"i"
+           "nertia_reread_flips\":253,\"refusals\":254,\"bound_exports\":255,\"inexact\":256},\""
+           "experimental\":{}}}";
 }
 
 /// The `counters` object for a default-constructed `SqpCounters`.
@@ -4098,22 +4064,12 @@ std::string default_counters_json() {
            "icks\":0,\"band_pin_shift_admits\":0,\"band_flag_extra_passes\":0,\"band_closing_pas"
            "ses\":0,\"band_budget_exhausted\":0,\"exchange_band_repicks\":0,\"exchange_leaver_re"
            "sidual_drops\":0,\"perturb_activations\":0,\"perturb_resets\":0,\"perturb_resumes\":"
-           "0,\"cycle_events\":0,\"cycle_stops\":0,\"point_memory_holds\":0},\"witness\":{\"witn"
-           "ess_column_local_passes\":0,\"witness_exact_passes\":0,\"witness_floor_passes\":0,\""
-           "witness_component_only_k4\":0,\"witness_component_only_k8\":0,\"witness_component_on"
-           "ly_k16\":0,\"witness_component_only_kinf\":0,\"witness_rowless_refusals\":0,\"witnes"
-           "s_refusals\":0,\"witness_size_skips\":0,\"witness_numerical_skips\":0,\"witness_sign"
-           "_refusals\":0,\"witness_bound_sign_flips\":0,\"witness_data_half_refusals\":0,\"witn"
-           "ess_scale_floor_binds\":0,\"witness_scale_relative_stationarity_refusals\":0,\"witne"
-           "ss_scale_relative_sign_refusals\":0,\"witness_scale_relative_witnessed\":0,\"witness"
-           "_factorizations\":0,\"witness_factorization_work\":0,\"witness_reads\":0,\"witness_r"
-           "ounding_excused_passes\":0,\"witness_magnitude_dependent_passes\":0,\"witness_clean_"
-           "passes\":0,\"witness_contract_errors\":0,\"witness_exit_data_half_refusals\":0},\"te"
-           "rminal_certificate\":{\"reads\":0,\"row_structural\":0,\"row_feasibility\":0,\"bound"
-           "\":0,\"cap\":0,\"sign\":0,\"stationarity\":0,\"complementarity\":0,\"second_order\":"
-           "0,\"weakly_active\":0,\"reprices\":0,\"resolves\":0,\"resolve_adoptions\":0,\"gray_r"
-           "eturns\":0,\"releases\":0,\"inertia_rereads\":0,\"inertia_reread_flips\":0,\"refusal"
-           "s\":0,\"bound_exports\":0,\"inexact\":0},\"experimental\":{}}}";
+           "0,\"cycle_events\":0,\"cycle_stops\":0,\"point_memory_holds\":0},\"terminal_certific"
+           "ate\":{\"reads\":0,\"row_structural\":0,\"row_feasibility\":0,\"bound\":0,\"cap\":0,"
+           "\"sign\":0,\"stationarity\":0,\"complementarity\":0,\"second_order\":0,\"weakly_acti"
+           "ve\":0,\"reprices\":0,\"resolves\":0,\"resolve_adoptions\":0,\"gray_returns\":0,\"re"
+           "leases\":0,\"inertia_rereads\":0,\"inertia_reread_flips\":0,\"refusals\":0,\"bound_e"
+           "xports\":0,\"inexact\":0},\"experimental\":{}}}";
 }
 
 TEST(JsonLinesTraceSink, GoldenLineSolveEndSqpBlockWithEveryCounterDistinct) {
@@ -4212,19 +4168,18 @@ TEST(JsonLinesTraceSink, SqpSolveEndKeysAreExactlyTheTablesAndAllDistinct) {
     JsonLinesTraceSink sink(os);
     sink.on_solve_end(default_sqp_end(c));
     const std::vector<std::string> keys = counters_keys(os.str());
-    // The seven nesting keys (`diagnostics` and, inside it, `ssn`, `ipqp`, `qpd`, `witness`,
+    // The six nesting keys (`diagnostics` and, inside it, `ssn`, `ipqp`, `qpd`,
     // `terminal_certificate` and the empty `experimental`) are the tables' own structure, not
     // fields.
     EXPECT_EQ(keys.size(), kSqpCountersFieldCount + kSqpDiagnosticCountersFieldCount +
                                kSsnCountersFieldCount + kIpqpCountersFieldCount +
-                               kQpdCountersFieldCount + kWitnessCountersFieldCount +
-                               kTerminalCertificateCountersFieldCount + 7);
+                               kQpdCountersFieldCount + kTerminalCertificateCountersFieldCount + 6);
     const std::set<std::string> unique(keys.begin(), keys.end());
     EXPECT_EQ(unique.size(), keys.size()) << "a key is emitted twice";
     EXPECT_EQ(unique.count("ssn"), 1u);
     EXPECT_EQ(unique.count("ipqp"), 1u);
     EXPECT_EQ(unique.count("qpd"), 1u);
-    EXPECT_EQ(unique.count("witness"), 1u);
+    EXPECT_EQ(unique.count("witness"), 0u);
     EXPECT_EQ(unique.count("terminal_certificate"), 1u);
 }
 

@@ -2462,9 +2462,10 @@ struct TerminalGateVerdict {
 /// EVERY FIELD OF QpOptions IS COVERED -- all twelve (primal_regularization,
 /// dual_regularization, feasibility_tol, optimality_tol, max_iterations,
 /// max_schur_border_dimension, schur_condition_max, working_set_algebra,
-/// trust_region_radius, independent_working_set, hessian_known_convex,
-/// stationarity_witness_reading; the last two are folded only when set, so a default
-/// value hashes as it did before either field existed), and every later field the same way
+/// trust_region_radius, independent_working_set, hessian_known_convex; the last is folded only
+/// when set, so a default value hashes as it did before the field existed; the witness reading's
+/// switch, folded the same way until step 9a, is now an experimental key and is folded with every
+/// resolved experimental member), and every later field the same way
 /// (the QPD degeneracy switches and walk-degen's converged_refinement and
 /// strict_row_certificate, each when set)
 /// -- because a field left out is a hole of exactly the kind above.

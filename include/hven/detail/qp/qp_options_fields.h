@@ -260,22 +260,7 @@
       "decides; optimal_row_gray_exits counts that exit either way (kInexact under this "          \
       "option,\n"                                                                                  \
       "certified without it). False is the one-sided reading and the gray certificate.")           \
-    X(stationarity_witness_reading, r_any(),                                                       \
-      "Read the stationarity witness at the walk's kOptimal exit and count the outcome in the "    \
-      "witness counters. Non-enforcing: status, point and every other counter are unchanged. "     \
-      "Off reads nothing.\n"                                                                       \
-      "\n"                                                                                         \
-      "M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the "         \
-      "outcome\n"                                                                                  \
-      "in QpCounters::diagnostics.witness (core/solver_counters.h). A non-enforcing reading: with this on "    \
-      "the\n"                                                                                      \
-      "walk reads the exported point once more at every kOptimal exit, writes\n"                   \
-      "only `counters.witness`, and returns exactly the status, point, multipliers and every "     \
-      "other\n"                                                                                    \
-      "counter it returns with this off. The default (false) reads nothing and costs nothing. "    \
-      "The\n"                                                                                      \
-      "reading is `detail::stationarity_witness_reading` "                                         \
-      "(detail/qp/walk/stationarity_witness.h).")
+
 
 #define HVEN_IPQP_OPTIONS_FIELDS(X)                                                                \
     X(max_iterations, r_ge(1.0),                                                                   \

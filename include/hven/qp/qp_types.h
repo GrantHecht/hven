@@ -304,19 +304,6 @@ struct QpOptions {
     /// decides; optimal_row_gray_exits counts that exit either way (kInexact under this option,
     /// certified without it). False is the one-sided reading and the gray certificate.
     bool strict_row_certificate = false;
-
-    /// Read the stationarity witness at the walk's kOptimal exit and count the outcome in the
-    /// witness counters. Non-enforcing: status, point and every other counter are unchanged. Off
-    /// reads nothing.
-    ///
-    /// M8 QPC-S: read the stationarity witness at the walk's kOptimal exit and COUNT the outcome
-    /// in QpCounters::diagnostics.witness (core/solver_counters.h). A non-enforcing reading: with
-    /// this on the
-    /// walk reads the exported point once more at every kOptimal exit, writes
-    /// only `counters.witness`, and returns exactly the status, point, multipliers and every other
-    /// counter it returns with this off. The default (false) reads nothing and costs nothing. The
-    /// reading is `detail::stationarity_witness_reading` (detail/qp/walk/stationarity_witness.h).
-    bool stationarity_witness_reading = false;
 };
 
 } // namespace hven

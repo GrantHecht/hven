@@ -11,7 +11,7 @@
 // usage: hven_qp_oracle_replay DUMP OUTDIR ARM[,ARM...]
 //
 // Arms (each a fresh engine; the dump's own QpOptions, seed and overrides unless stated):
-//   base   the walk as dumped                 wit  base + stationarity_witness_reading
+//   base   the walk as dumped                 wit  base + qp.stationarity_witness_reading
 //   rk db rb eb pt   base + ONE degeneracy option (repair_key, drop_band, ratio_band,
 //                    exchange_band, perturbation)
 //   on     base with walk-degen's converged_refinement and strict_row_certificate both on;
@@ -264,10 +264,10 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
 #define HVEN_QPH_PUT(f, absent, doc) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_QPH_PUT)
 #undef HVEN_QPH_PUT
-#define HVEN_QPH_PUT(f, absent, doc)                                                               \
-    o.k.emplace_back(#f, static_cast<double>(c.diagnostics.witness.f));
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_QPH_PUT)
-#undef HVEN_QPH_PUT
+    // The experimental counters the solve wrote (none on the base arm), by name.
+    for (const auto &[name, value] : c.diagnostics.experimental.written()) {
+        o.k.emplace_back(name, static_cast<double>(value));
+    }
 }
 
 // qp-terminal-cert: the walk's own terminal certificate reading at its kOptimal exit
@@ -326,12 +326,16 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
 #undef HVEN_QPH_CERT
 }
 
-ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts) {
+ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts, bool witness = false) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
+    hven::detail::QpExperimental experimental =
+        d.external ? hven::detail::QpExperimental{} : d.experimental;
+    if (witness) {
+        experimental.stationarity_witness_reading = true;
+    }
     const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                        d.external ? hven::detail::QpExperimental{}
-                                                   : d.experimental);
+                                        experimental);
     const QpSolution s =
         d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -434,8 +438,7 @@ int main(int argc, char **argv) {
             if (arm == "base") {
                 o = run_walk(d, opts);
             } else if (arm == "wit") {
-                opts.stationarity_witness_reading = true;
-                o = run_walk(d, opts);
+                o = run_walk(d, opts, /*witness=*/true);
             } else if (arm == "rk") {
                 opts.degeneracy_repair_key = true;
                 o = run_walk(d, opts);

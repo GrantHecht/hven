@@ -1010,7 +1010,7 @@ IpqpResult make_finished_result() {
 // here would silently hand tier 3 a different face than the one the tier solved.
 TEST(IpqpDispatch, TheQpSolutionMappingCarriesTheWholeFaceIncludingTrActive) {
     const IpqpResult r = make_finished_result();
-    const QpSolution qs = ipqp_result_to_qp_solution(r);
+    const QpSolution qs = ipqp_result_to_qp_solution(r, hven::detail::QpExperimental{});
 
     EXPECT_EQ(qs.status, QpStatus::kOptimal)
         << "forced, exactly as the SSN mapping forces it: the caller has already judged the exit "

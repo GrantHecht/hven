@@ -140,11 +140,8 @@ std::uint64_t detail::options_fingerprint(const QpOptions &opts, const QpExperim
     if (opts.degeneracy_perturbation) {
         fold(6);
     }
-    // Likewise (M8 QPC-S): a reading-only option, folded only when set. Its tag is 7, after
-    // the QPD options' 2..6, so no two options share a tag.
-    if (opts.stationarity_witness_reading) {
-        fold(7);
-    }
+    // Tag 7 was the stationarity-witness reading's (M8 QPC-S), now the experimental key
+    // `qp.stationarity_witness_reading`, folded with every resolved member below; 7 is not reused.
     // walk-degen: the two experimental switches (default false), folded only when SET (tags 8, 9),
     // so the default options hash as they did before the fields existed.
     if (opts.converged_refinement) {
@@ -2429,18 +2426,21 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // M8 QPC-S: the stationarity-witness reading, NON-ENFORCING, at every
                             // kOptimal exit (kind == kNone). Read before the status and before the
                             // testing exit seam can force a refusal, so a forced refusal is still
-                            // read; written only to counters.witness. With the option off nothing
-                            // below runs: no reading, no allocation, no witness counter.
-                            // witness_reads is counted here, apart from the tiers it audits.
-                            if (eff_opts.stationarity_witness_reading) {
-                                ++counters.diagnostics.witness.witness_reads;
+                            // read; written only to the qp.witness_* experimental counters. With
+                            // the key off nothing below runs: no reading, no allocation, no witness
+                            // counter. qp.witness_reads is counted here, apart from the tiers it
+                            // audits.
+                            if (experimental_.stationarity_witness_reading) {
+                                ++detail::exp_slot(counters.diagnostics.experimental,
+                                                   detail::kExpSlotQpWitnessReads);
 #ifdef HVEN_TESTING
                                 detail::testing::qp_certificate_note_witness_read();
 #endif
                                 const detail::StationarityWitnessReading reading =
                                     detail::stationarity_witness_reading(qp, ws, x, lambda_e,
                                                                          lambda_i, z, eff_opts);
-                                detail::fold_witness_reading(counters.diagnostics.witness, reading);
+                                detail::fold_witness_reading(counters.diagnostics.experimental,
+                                                             reading);
                             }
                             // THE TERMINAL CERTIFICATE, ENFORCED (stage B; terminal_certificate.h,
                             // enforce_terminal_certificate): the gate above held, and that alone no
@@ -2556,7 +2556,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             // armed, counts every certified-exit verdict, and an armed fixture
                             // forces a refusal. The forced refusal writes no counter.
                             detail::testing::qp_certificate_stamp_witness(
-                                counters.diagnostics.witness);
+                                counters.diagnostics.experimental);
                             if (!detail::testing::qp_certificate_gate_verdict(true)) {
                                 status = QpStatus::kNumericalError;
                             }

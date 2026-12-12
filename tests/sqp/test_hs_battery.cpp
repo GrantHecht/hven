@@ -77,9 +77,11 @@
 #include <hven/detail/model/problem_access.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/sqp/sqp_solver_impl.h>
+#include <hven/experimental/options.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs_problems.h"
+#include "qp/support/witness_view.h"
 #include "sqp/support/nlp_kkt_check.h"
 
 using namespace hven;
@@ -424,12 +426,13 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
             const HsProblem p = make_hs(e.number);
             SqpOptions off = options_for(e, alg);
             SqpOptions onn = off;
-            onn.qp.stationarity_witness_reading = true;
+            onn.experimental.set<hven::experimental::QpStationarityWitnessReading>(true);
             const SqpResult a =
                 SqpSolver(off).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
             const SqpResult b =
                 SqpSolver(onn).solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-            EXPECT_EQ(a.counters.diagnostics.witness, hven::StationarityWitnessCounters{});
+            EXPECT_EQ(hven::test::witness_view(a.counters.diagnostics.experimental),
+                      hven::test::WitnessView{});
             EXPECT_EQ(a.status, b.status);
             // f: byte equal, or the suite's calibrated near-ulp gate (CLAUDE.md section 7;
             // |a - b| <= max(1e-5 max(|a|,|b|), 1e-13), the rule of residual_columns_agree in
@@ -445,7 +448,8 @@ TEST(HsBattery, WitnessReadingPartitionIdentityAndNeutrality) {
             EXPECT_EQ(a.counters.factorizations, b.counters.factorizations);
             EXPECT_EQ(a.counters.diagnostics.certificate_gate_refusals,
                       b.counters.diagnostics.certificate_gate_refusals);
-            const hven::StationarityWitnessCounters &w = b.counters.diagnostics.witness;
+            const hven::test::WitnessView &w =
+                hven::test::witness_view(b.counters.diagnostics.experimental);
             const Index tiers = w.witness_column_local_passes + w.witness_exact_passes +
                                 w.witness_floor_passes + w.witness_component_only_k4 +
                                 w.witness_component_only_k8 + w.witness_component_only_k16 +

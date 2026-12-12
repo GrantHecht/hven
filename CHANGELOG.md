@@ -158,6 +158,20 @@
   verbatim to `docs/notes/2026-12-counters-history.md`. Values, the trace and the dump are
   unchanged; the text is rewritten to standalone form in a later step.
 
+- **The stationarity-witness reading moves behind the experimental interface** (API; the default
+  path is unchanged). `QpOptions::stationarity_witness_reading` is now the experimental key
+  `qp.stationarity_witness_reading` (default false; `SqpOptions::experimental`, or
+  `QpExperimental` for a `QpEngine`), and the 26 `StationarityWitnessCounters` fields are the
+  experimental counters `qp.witness_<name>` (same words, same values), owned by that key: written,
+  and emitted under `counters.diagnostics.experimental`, only when it is on.
+  `StationarityWitnessCounters`, `QpCounters::diagnostics.witness`,
+  `SqpCounters::diagnostics.witness`, `HVEN_WITNESS_COUNTERS_FIELDS` and
+  `detail::accumulate_witness_counters` are removed (the experimental store's fold carries the
+  counters). The trace's `counters.diagnostics.witness` object and `dump_counters`'
+  `diagnostics.witness.*` lines are gone; the options dump loses `qp.stationarity_witness_reading`
+  and prints `experimental.qp.stationarity_witness_reading = true` when it is set. The SSN and
+  IPQP tiers' answers now carry activated experimental stores like every other QP solve.
+
 ## Unreleased
 
 - **QP walk: the exact-step path's one-step fallback walk is removed (EXPERIMENTAL

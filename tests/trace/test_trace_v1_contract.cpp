@@ -32,6 +32,7 @@
 #include <hven/sqp/sqp_solver.h>
 #include <hven/trace/json_lines_trace_sink.h>
 
+#include "qp/support/witness_view.h"
 #include "support/console_capture.h"
 #include "trace/support/trace_battery.h"
 
@@ -149,8 +150,10 @@ template <> void expect_same_counters<SqpCounters>(const SqpCounters &a, const S
     HVEN_QPD_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
 #define HVEN_CMP(f, absent, doc)                                                                   \
-    EXPECT_EQ(a.diagnostics.witness.f, b.diagnostics.witness.f) << "witness." #f;
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_CMP)
+    EXPECT_EQ(hven::test::witness_view(a.diagnostics.experimental).f,                              \
+              hven::test::witness_view(b.diagnostics.experimental).f)                              \
+        << "witness." #f;
+    HVEN_TEST_WITNESS_VIEW(HVEN_CMP)
 #undef HVEN_CMP
 #define HVEN_CMP(f, absent, doc)                                                                   \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \

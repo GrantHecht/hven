@@ -728,7 +728,7 @@ bool ssn_exit_is_a_usable_step(const SsnResult &res, double fb_tol);
 /// @param res A usable SSN exit (see ssn_exit_is_a_usable_step).
 /// @return The equivalent QpSolution, status kOptimal, with the activity
 ///         export carried across verbatim.
-QpSolution ssn_result_to_qp_solution(const SsnResult &res);
+QpSolution ssn_result_to_qp_solution(const SsnResult &res, const QpExperimental &experimental);
 
 /// @brief Clamp every strictly negative exported inequality price to 0.
 /// @param lambda_i The exported inequality prices, swept IN PLACE.
@@ -856,14 +856,6 @@ void accumulate_qpd_counters(QpdCounters &total, const QpCounters &one);
 ///        sum over that sub-solve's QP solves.
 void accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one);
 
-/// @brief Folds one walk subproblem's stationarity-witness counters (M8 QPC-S) into a solve's
-///        running total.
-/// @param total The running total, updated in place.
-/// @param one   The subproblem's counters. Every field sums (generated from
-///              `HVEN_WITNESS_COUNTERS_FIELDS`, so a new field cannot be left unfolded).
-void accumulate_witness_counters(StationarityWitnessCounters &total,
-                                 const StationarityWitnessCounters &one);
-
 /// @brief Folds one QP solve's terminal certificate counters (qp-cert-contract) into a solve's
 ///        running total.
 /// @param total The running total (`SqpCounters::diagnostics.terminal_certificate`), updated in
@@ -899,7 +891,7 @@ bool ipqp_exit_is_a_usable_step(const IpqpResult &res, const QpOptions &opts,
 
 /// @brief Maps a usable tier exit onto the QpSolution the driver routes.
 /// @param res The tier's result, already judged usable.
-QpSolution ipqp_result_to_qp_solution(const IpqpResult &res);
+QpSolution ipqp_result_to_qp_solution(const IpqpResult &res, const QpExperimental &experimental);
 
 /// @brief Charges an abandoned tier subproblem's factorization cost.
 /// @param total The solve's running counters, updated in place.

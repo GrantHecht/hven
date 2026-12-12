@@ -5952,293 +5952,6 @@ at which the mandatory rows' l1 residual exceeded QpSolveOverrides::row_accuracy
 opened the terminal polish as a row-triggered entry (whether or not the polish then
 adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.
 
-## Diagnostics: the stationarity witness (`StationarityWitnessCounters`)
-
-Tier: diagnostics. Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`). Table: `HVEN_WITNESS_COUNTERS_FIELDS`.
-
-### `diagnostics.witness.witness_column_local_passes`
-
-<a id="sqp-qp-diagnostics.witness.witness_column_local_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Column-local stationarity test passed at the exported multipliers; no search.
-
-### `diagnostics.witness.witness_exact_passes`
-
-<a id="sqp-qp-diagnostics.witness.witness_exact_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-A multiplier vector found whose from-scratch residual meets every free column's
-threshold, with no floor.
-
-### `diagnostics.witness.witness_floor_passes`
-
-<a id="sqp-qp-diagnostics.witness.witness_floor_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-A vector found that passes only under the column-local witness rounding floor.
-
-### `diagnostics.witness.witness_component_only_k4`
-
-<a id="sqp-qp-diagnostics.witness.witness_component_only_k4"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Passes only under the diagnostic component floor, bucketed by the rounding multiple
-required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
-
-### `diagnostics.witness.witness_component_only_k8`
-
-<a id="sqp-qp-diagnostics.witness.witness_component_only_k8"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Passes only under the diagnostic component floor, bucketed by the rounding multiple
-required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
-
-### `diagnostics.witness.witness_component_only_k16`
-
-<a id="sqp-qp-diagnostics.witness.witness_component_only_k16"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Passes only under the diagnostic component floor, bucketed by the rounding multiple
-required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
-
-### `diagnostics.witness.witness_component_only_kinf`
-
-<a id="sqp-qp-diagnostics.witness.witness_component_only_kinf"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Passes only under the diagnostic component floor, bucketed by the rounding multiple
-required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
-
-### `diagnostics.witness.witness_rowless_refusals`
-
-<a id="sqp-qp-diagnostics.witness.witness_rowless_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Refusals with no working row in the failing component (no multiplier can help).
-
-### `diagnostics.witness.witness_refusals`
-
-<a id="sqp-qp-diagnostics.witness.witness_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Every other refusal.
-
-### `diagnostics.witness.witness_size_skips`
-
-<a id="sqp-qp-diagnostics.witness.witness_size_skips"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-Component too large for the dense search (N > 1500); never a pass.
-
-### `diagnostics.witness.witness_numerical_skips`
-
-<a id="sqp-qp-diagnostics.witness.witness_numerical_skips"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the tier partition ---
-
-A non-finite input or iterate, or a failed factorization or solve; never a pass.
-
-### `diagnostics.witness.witness_sign_refusals`
-
-<a id="sqp-qp-diagnostics.witness.witness_sign_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- witness readings (exact and floor tiers only) ---
-
-### `diagnostics.witness.witness_bound_sign_flips`
-
-<a id="sqp-qp-diagnostics.witness.witness_bound_sign_flips"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- witness readings (exact and floor tiers only) ---
-
-### `diagnostics.witness.witness_data_half_refusals`
-
-<a id="sqp-qp-diagnostics.witness.witness_data_half_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- witness readings (exact and floor tiers only) ---
-
-### `diagnostics.witness.witness_scale_floor_binds`
-
-<a id="sqp-qp-diagnostics.witness.witness_scale_floor_binds"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- scale-floor readings (every certified exit) ---
-
-### `diagnostics.witness.witness_scale_relative_stationarity_refusals`
-
-<a id="sqp-qp-diagnostics.witness.witness_scale_relative_stationarity_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- scale-floor readings (every certified exit) ---
-
-### `diagnostics.witness.witness_scale_relative_sign_refusals`
-
-<a id="sqp-qp-diagnostics.witness.witness_scale_relative_sign_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- scale-floor readings (every certified exit) ---
-
-### `diagnostics.witness.witness_scale_relative_witnessed`
-
-<a id="sqp-qp-diagnostics.witness.witness_scale_relative_witnessed"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- scale-floor readings (every certified exit) ---
-
-### `diagnostics.witness.witness_factorizations`
-
-<a id="sqp-qp-diagnostics.witness.witness_factorizations"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- cost ---
-
-Dense factorizations the search spent.
-
-### `diagnostics.witness.witness_factorization_work`
-
-<a id="sqp-qp-diagnostics.witness.witness_factorization_work"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- cost ---
-
-Sum of ceil(N^3 / 3) over those factorizations.
-
-### `diagnostics.witness.witness_reads`
-
-<a id="sqp-qp-diagnostics.witness.witness_reads"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- amendments (settler C601; semantics defined by the reading that writes them) ---
-
-Read verdicts, incremented at the call site independently of the tiers, so the tier
-partition can be audited against it.
-
-### `diagnostics.witness.witness_rounding_excused_passes`
-
-<a id="sqp-qp-diagnostics.witness.witness_rounding_excused_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- amendments (settler C601; semantics defined by the reading that writes them) ---
-
-Read verdicts, incremented at the call site independently of the tiers, so the tier
-partition can be audited against it.
-
-### `diagnostics.witness.witness_magnitude_dependent_passes`
-
-<a id="sqp-qp-diagnostics.witness.witness_magnitude_dependent_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- amendments (settler C601; semantics defined by the reading that writes them) ---
-
-Read verdicts, incremented at the call site independently of the tiers, so the tier
-partition can be audited against it.
-
-### `diagnostics.witness.witness_clean_passes`
-
-<a id="sqp-qp-diagnostics.witness.witness_clean_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- amendments (settler C601; semantics defined by the reading that writes them) ---
-
-Read verdicts, incremented at the call site independently of the tiers, so the tier
-partition can be audited against it.
-
-### `diagnostics.witness.witness_contract_errors`
-
-<a id="sqp-qp-diagnostics.witness.witness_contract_errors"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- amendments (settler C601; semantics defined by the reading that writes them) ---
-
-Reading-internal contract violations (never a pass).
-
-### `diagnostics.witness.witness_exit_data_half_refusals`
-
-<a id="sqp-qp-diagnostics.witness.witness_exit_data_half_refusals"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from this field of each QP solve.
-
---- the exit data-half reading (AMENDMENT-QPCS-M8 section 3; appended last) ---
-
-Readings whose EXPORTED point and multipliers fail the certificate's data half
-(non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;
-<= witness_reads - witness_contract_errors.
-
 ## Diagnostics: the terminal certificate (`TerminalCertificateCounters`)
 
 Tier: diagnostics. Appears in: SQP and the per-QP-solve ledger record (`SolveRecord`). Table: `HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS`.
@@ -6609,4 +6322,208 @@ bound, the row-accuracy cap).
 
 ## Experimental counters
 
-No experimental counter exists in this release.
+### `diagnostics.experimental.qp.witness_column_local_passes`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Column-local stationarity test passed at the exported multipliers; no search.
+
+### `diagnostics.experimental.qp.witness_exact_passes`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+A multiplier vector found whose from-scratch residual meets every free column's
+threshold, with no floor.
+
+### `diagnostics.experimental.qp.witness_floor_passes`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+A vector found that passes only under the column-local witness rounding floor.
+
+### `diagnostics.experimental.qp.witness_component_only_k4`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Passes only under the diagnostic component floor, bucketed by the rounding multiple
+required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
+
+### `diagnostics.experimental.qp.witness_component_only_k8`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Passes only under the diagnostic component floor, bucketed by the rounding multiple
+required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
+
+### `diagnostics.experimental.qp.witness_component_only_k16`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Passes only under the diagnostic component floor, bucketed by the rounding multiple
+required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
+
+### `diagnostics.experimental.qp.witness_component_only_kinf`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Passes only under the diagnostic component floor, bucketed by the rounding multiple
+required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a pass.
+
+### `diagnostics.experimental.qp.witness_rowless_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Refusals with no working row in the failing component (no multiplier can help).
+
+### `diagnostics.experimental.qp.witness_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Every other refusal.
+
+### `diagnostics.experimental.qp.witness_size_skips`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+Component too large for the dense search (N > 1500); never a pass.
+
+### `diagnostics.experimental.qp.witness_numerical_skips`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the tier partition ---
+
+A non-finite input or iterate, or a failed factorization or solve; never a pass.
+
+### `diagnostics.experimental.qp.witness_sign_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- witness readings (exact and floor tiers only) ---
+
+### `diagnostics.experimental.qp.witness_bound_sign_flips`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- witness readings (exact and floor tiers only) ---
+
+### `diagnostics.experimental.qp.witness_data_half_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- witness readings (exact and floor tiers only) ---
+
+### `diagnostics.experimental.qp.witness_scale_floor_binds`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- scale-floor readings (every certified exit) ---
+
+### `diagnostics.experimental.qp.witness_scale_relative_stationarity_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- scale-floor readings (every certified exit) ---
+
+### `diagnostics.experimental.qp.witness_scale_relative_sign_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- scale-floor readings (every certified exit) ---
+
+### `diagnostics.experimental.qp.witness_scale_relative_witnessed`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- scale-floor readings (every certified exit) ---
+
+### `diagnostics.experimental.qp.witness_factorizations`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- cost ---
+
+Dense factorizations the search spent.
+
+### `diagnostics.experimental.qp.witness_factorization_work`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- cost ---
+
+Sum of ceil(N^3 / 3) over those factorizations.
+
+### `diagnostics.experimental.qp.witness_reads`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- amendments (settler C601; semantics defined by the reading that writes them) ---
+
+Read verdicts, incremented at the call site independently of the tiers, so the tier
+partition can be audited against it.
+
+### `diagnostics.experimental.qp.witness_rounding_excused_passes`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- amendments (settler C601; semantics defined by the reading that writes them) ---
+
+Read verdicts, incremented at the call site independently of the tiers, so the tier
+partition can be audited against it.
+
+### `diagnostics.experimental.qp.witness_magnitude_dependent_passes`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- amendments (settler C601; semantics defined by the reading that writes them) ---
+
+Read verdicts, incremented at the call site independently of the tiers, so the tier
+partition can be audited against it.
+
+### `diagnostics.experimental.qp.witness_clean_passes`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- amendments (settler C601; semantics defined by the reading that writes them) ---
+
+Read verdicts, incremented at the call site independently of the tiers, so the tier
+partition can be audited against it.
+
+### `diagnostics.experimental.qp.witness_contract_errors`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- amendments (settler C601; semantics defined by the reading that writes them) ---
+
+Reading-internal contract violations (never a pass).
+
+### `diagnostics.experimental.qp.witness_exit_data_half_refusals`
+
+Tier: experimental | Since: 0.2.0 | Owner: `qp.stationarity_witness_reading` | Written only when `qp.stationarity_witness_reading` is true
+
+--- the exit data-half reading (AMENDMENT-QPCS-M8 section 3; appended last) ---
+
+Readings whose EXPORTED point and multipliers fail the certificate's data half
+(non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;
+<= witness_reads - witness_contract_errors.
+

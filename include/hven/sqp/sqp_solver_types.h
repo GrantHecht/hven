@@ -355,7 +355,7 @@ struct SqpResult : SolveResult {
 ///
 /// Lines, in order: the core `SqpCounters` fields in table order, the diagnostics block's direct
 /// fields under `diagnostics.`, its nested groups under `diagnostics.ssn.`, `diagnostics.ipqp.`,
-/// `diagnostics.qpd.`, `diagnostics.witness.` and `diagnostics.terminal_certificate.`, then the
+/// `diagnostics.qpd.` and `diagnostics.terminal_certificate.`, then the
 /// written experimental counters under `diagnostics.experimental.`. The text format is the one
 /// stated at `dump_counters(const IpmResult &, std::ostream &)` (ipm/ipm_solver_types.h).
 ///

@@ -931,62 +931,64 @@ StationarityWitnessReading stationarity_witness_reading(const QpProblem &qp, con
     return out;
 }
 
-void fold_witness_reading(StationarityWitnessCounters &w, const StationarityWitnessReading &r) {
-    w.witness_factorizations += r.factorizations;
-    w.witness_factorization_work += r.factorization_work;
+void fold_witness_reading(ExperimentalCounters &s, const StationarityWitnessReading &r) {
+    exp_slot(s, kExpSlotQpWitnessFactorizations) += r.factorizations;
+    exp_slot(s, kExpSlotQpWitnessFactorizationWork) += r.factorization_work;
     switch (r.tier) {
     case WitnessTier::kColumnLocal:
-        ++w.witness_column_local_passes;
+        ++exp_slot(s, kExpSlotQpWitnessColumnLocalPasses);
         break;
     case WitnessTier::kExact:
-        ++w.witness_exact_passes;
+        ++exp_slot(s, kExpSlotQpWitnessExactPasses);
         break;
     case WitnessTier::kFloor:
-        ++w.witness_floor_passes;
+        ++exp_slot(s, kExpSlotQpWitnessFloorPasses);
         break;
     case WitnessTier::kComponentOnly:
         switch (r.bucket) {
         case 0:
-            ++w.witness_component_only_k4;
+            ++exp_slot(s, kExpSlotQpWitnessComponentOnlyK4);
             break;
         case 1:
-            ++w.witness_component_only_k8;
+            ++exp_slot(s, kExpSlotQpWitnessComponentOnlyK8);
             break;
         case 2:
-            ++w.witness_component_only_k16;
+            ++exp_slot(s, kExpSlotQpWitnessComponentOnlyK16);
             break;
         default:
-            ++w.witness_component_only_kinf;
+            ++exp_slot(s, kExpSlotQpWitnessComponentOnlyKinf);
             break;
         }
         break;
     case WitnessTier::kRowless:
-        ++w.witness_rowless_refusals;
+        ++exp_slot(s, kExpSlotQpWitnessRowlessRefusals);
         break;
     case WitnessTier::kRefusal:
-        ++w.witness_refusals;
+        ++exp_slot(s, kExpSlotQpWitnessRefusals);
         break;
     case WitnessTier::kSizeSkip:
-        ++w.witness_size_skips;
+        ++exp_slot(s, kExpSlotQpWitnessSizeSkips);
         break;
     case WitnessTier::kNumericalSkip:
-        ++w.witness_numerical_skips;
+        ++exp_slot(s, kExpSlotQpWitnessNumericalSkips);
         break;
     case WitnessTier::kContractError:
-        ++w.witness_contract_errors;
+        ++exp_slot(s, kExpSlotQpWitnessContractErrors);
         return; // no other reading survives a contract error
     }
-    w.witness_sign_refusals += r.sign_refusal ? 1 : 0;
-    w.witness_bound_sign_flips += r.bound_sign_flip ? 1 : 0;
-    w.witness_data_half_refusals += r.data_half_refusal ? 1 : 0;
-    w.witness_rounding_excused_passes += r.rounding_excused ? 1 : 0;
-    w.witness_magnitude_dependent_passes += r.magnitude_dependent ? 1 : 0;
-    w.witness_clean_passes += r.clean ? 1 : 0;
-    w.witness_scale_floor_binds += r.scale_floor_binds ? 1 : 0;
-    w.witness_scale_relative_stationarity_refusals += r.scale_relative_stationarity_refusal ? 1 : 0;
-    w.witness_scale_relative_sign_refusals += r.scale_relative_sign_refusal ? 1 : 0;
-    w.witness_scale_relative_witnessed += r.scale_relative_witnessed ? 1 : 0;
-    w.witness_exit_data_half_refusals += r.exit_data_half_refusal ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessSignRefusals) += r.sign_refusal ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessBoundSignFlips) += r.bound_sign_flip ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessDataHalfRefusals) += r.data_half_refusal ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessRoundingExcusedPasses) += r.rounding_excused ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessMagnitudeDependentPasses) += r.magnitude_dependent ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessCleanPasses) += r.clean ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessScaleFloorBinds) += r.scale_floor_binds ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessScaleRelativeStationarityRefusals) +=
+        r.scale_relative_stationarity_refusal ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessScaleRelativeSignRefusals) +=
+        r.scale_relative_sign_refusal ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessScaleRelativeWitnessed) += r.scale_relative_witnessed ? 1 : 0;
+    exp_slot(s, kExpSlotQpWitnessExitDataHalfRefusals) += r.exit_data_half_refusal ? 1 : 0;
 }
 
 } // namespace hven::detail

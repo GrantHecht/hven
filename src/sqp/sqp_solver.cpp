@@ -1408,8 +1408,12 @@ bool detail::ssn_exit_is_a_usable_step(const SsnResult &res, double fb_tol) {
     return res.tr_violation <= kSsnTrViolationFactor * fb_tol;
 }
 
-QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res) {
+QpSolution detail::ssn_result_to_qp_solution(const SsnResult &res,
+                                             const QpExperimental &experimental) {
     QpSolution qs;
+    // The answer's experimental counters, activated as every QP solve's store is (the SSN tier
+    // writes none of them: a written counter reads 0).
+    activate_experimental_counters(qs.counters.diagnostics.experimental, experimental);
     qs.status = QpStatus::kOptimal;
     qs.x = res.x;
     qs.lambda_e = res.lambda_e;
@@ -1594,13 +1598,6 @@ void detail::accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one)
 #undef HVEN_QPD_SUM
 }
 
-void detail::accumulate_witness_counters(StationarityWitnessCounters &total,
-                                         const StationarityWitnessCounters &one) {
-#define HVEN_WITNESS_SUM(f, absent, doc) total.f += one.f;
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_WITNESS_SUM)
-#undef HVEN_WITNESS_SUM
-}
-
 void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
                                                       const QpCounters &one) {
 #define HVEN_TERMINAL_CERTIFICATE_SUM(f, absent, doc)                                              \
@@ -1751,8 +1748,11 @@ void assert_ipqp_hand_off_window(const IpqpBox &driver_box, const IpqpResult &re
 // `ssn_result_to_qp_solution`'s counterpart, field for field. `status` IS FORCED TO kOptimal
 // as the SSN mapping forces it: the caller has already judged the exit usable, and the
 // routing reads `IpqpResult::certificate_downgraded`, never the tier's own `status`.
-QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res) {
+QpSolution detail::ipqp_result_to_qp_solution(const IpqpResult &res,
+                                              const QpExperimental &experimental) {
     QpSolution qs;
+    // As ssn_result_to_qp_solution: activated, never written by the IPQP tier.
+    activate_experimental_counters(qs.counters.diagnostics.experimental, experimental);
     qs.status = QpStatus::kOptimal;
     qs.x = res.x;
     qs.lambda_e = res.lambda_e;
@@ -2129,8 +2129,6 @@ ElasticLadderReport detail::run_elastic_ladder(
         out.diagnostics.certificate_gate_refusals +=
             qs_e.counters.diagnostics.certificate_gate_refusals;
         detail::accumulate_qpd_counters(out.diagnostics.qpd, qs_e.counters);
-        detail::accumulate_witness_counters(out.diagnostics.witness,
-                                            qs_e.counters.diagnostics.witness);
         out.diagnostics.experimental += qs_e.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(out.diagnostics.terminal_certificate,
                                                          qs_e.counters);
@@ -5580,6 +5578,15 @@ void SqpSolverImpl::prepare_solve(SolveState &st, AssemblyEvalSeam &seam, const 
     // The experimental counters this solve's configuration owns (restoration's sub-driver solves
     // through the same body, so its store is activated by its own configuration).
     detail::activate_experimental_counters(out.counters.diagnostics.experimental, experimental_);
+#ifdef HVEN_TESTING
+    // The SQP-layer probe counter (docs/testing.md, "the registry probe"): one count per solve
+    // body under its owner `test.probe`, so a test sees an SQP-only counter a solve writes, and
+    // the activation above is the only thing that marks it written.
+    if (experimental_.probe) {
+        ++detail::exp_slot(out.counters.diagnostics.experimental,
+                           detail::experimental_counter_slot(4294967271u));
+    }
+#endif
     detail::ProblemScaling &solve_scaling = st.solve_scaling;
     StartLevel &resolved_level = st.resolved_level;
     Vec &x = st.x;
@@ -6196,7 +6203,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
     bool r5_took = false;
     if (sres.certification_deferred) {
         if (ssn_exit_is_a_usable_step(sres, sopts.fb_tol)) {
-            const QpSolution r5_face = ssn_result_to_qp_solution(sres);
+            const QpSolution r5_face = ssn_result_to_qp_solution(sres, experimental_.qp);
             // qp-cert-contract: an inexact face answer is taken iff the driver's rule accepts it.
             // trace: qp.mode silent -- the tier-3 face EQP on a face the SSN
             // already produced, not a kernel the dispatch chooses between.
@@ -6272,7 +6279,7 @@ void SqpSolverImpl::route_through_ssn_tier(SolveState &st, MajorState &mj) {
                 ++eq_prox_lift_failures_;
             }
         }
-        qs = ssn_result_to_qp_solution(sres);
+        qs = ssn_result_to_qp_solution(sres, experimental_.qp);
         // --- TIER 3: THE STABLE-FACE REFINEMENT ----------------
         // See this header's THE SEMISMOOTH-NEWTON TIER note and
         // QpEngine::refine_on_face's own contract for the design;
@@ -6655,7 +6662,7 @@ void SqpSolverImpl::route_through_ipqp_tier(SolveState &st, MajorState &mj, Asse
         // THE SAME SHARED POLISH STEP THE SSN ARM RUNS, not a fourth engine
         // (Amendment A). Its accepted-path inertia gate (n_f, m_f, 0) is ALSO a
         // certificate, which is why a downgraded tier certificate routes here.
-        QpSolution face = ipqp_result_to_qp_solution(ires);
+        QpSolution face = ipqp_result_to_qp_solution(ires, experimental_.qp);
         // THE HAND-OFF ASSERTION (T4.a's contract, plan ruling 2).
         assert_ipqp_hand_off_window(ipqp_box, ires);
         // THE REFINEMENT IS A ROUTING DESTINATION, and counting it is what closes the
@@ -7504,8 +7511,6 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd,
                                         phase.counters.diagnostics.qpd);
-        detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
-                                            phase.counters.diagnostics.witness);
         st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate,
@@ -10251,8 +10256,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     st.out.counters.diagnostics.certificate_gate_refusals +=
         mj.qs.counters.diagnostics.certificate_gate_refusals;
     detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs.counters);
-    detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
-                                        mj.qs.counters.diagnostics.witness);
     st.out.counters.diagnostics.experimental += mj.qs.counters.diagnostics.experimental;
     detail::accumulate_terminal_certificate_counters(
         st.out.counters.diagnostics.terminal_certificate, mj.qs.counters);
@@ -10402,8 +10405,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.diagnostics.certificate_gate_refusals +=
             retried.counters.diagnostics.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, retried.counters);
-        detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
-                                            retried.counters.diagnostics.witness);
         st.out.counters.diagnostics.experimental += retried.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate, retried.counters);
@@ -11398,8 +11399,6 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         st.out.counters.diagnostics.certificate_gate_refusals +=
             mj.qs_soc.counters.diagnostics.certificate_gate_refusals;
         detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs_soc.counters);
-        detail::accumulate_witness_counters(st.out.counters.diagnostics.witness,
-                                            mj.qs_soc.counters.diagnostics.witness);
         st.out.counters.diagnostics.experimental += mj.qs_soc.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate, mj.qs_soc.counters);
@@ -12434,7 +12433,7 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
     // The warm grade, through the SAME seeding function the kSsn arm uses on a
     // previous major's QpSolution: duals, bound prices and the binary activity
     // both halves.
-    const QpSolution grade = ipqp_result_to_qp_solution(ires);
+    const QpSolution grade = ipqp_result_to_qp_solution(ires, experimental_.qp);
     SsnStart start = ssn_start_from_qp_seed(&grade, qp);
     // THE IPQP TIER EXPORTS SIGN-CONSISTENT PRICES (ipqp_engine.cpp: zl at kAtLower, zu at
     // kAtUpper, each only on a side `qp` has), so the projection must leave them untouched
@@ -12506,7 +12505,7 @@ bool SqpSolverImpl::route_through_ssn_warm_grade(const QpProblem &qp, const Ipqp
             ++eq_prox_lift_failures_;
         }
     }
-    qs = ssn_result_to_qp_solution(sres);
+    qs = ssn_result_to_qp_solution(sres, experimental_.qp);
     // --- TIER 3, ON THE SSN's OWN FACE -------------------------------------
     // PARITY WITH THE kSsn ARM IS THE RULE (settler ruling, fix round 1): that arm refines
     // EVERY certifying SSN exit, and reaching SSN through the IPQP chain does not stop

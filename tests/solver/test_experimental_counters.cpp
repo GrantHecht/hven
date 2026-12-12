@@ -28,13 +28,14 @@ std::string refusal(const std::function<void()> &call) {
     return "<no throw>";
 }
 
-HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(Unknown, 7u, "qp.not_a_counter")
+HVEN_DETAIL_EXPERIMENTAL_COUNTER_TAG(Unknown, 999999u, "qp.not_a_counter")
 
 TEST(ExperimentalCounters, AnUnknownIdOrNameRefusesNamingIt) {
     const ExperimentalCounters c;
     for (const std::string &m :
          {refusal([&] { (void)c.get<Unknown>(); }), refusal([&] { (void)c.written<Unknown>(); })})
-        EXPECT_NE(m.find("experimental counter id 7 is not known to hven"), std::string::npos) << m;
+        EXPECT_NE(m.find("experimental counter id 999999 is not known to hven"), std::string::npos)
+            << m;
     for (const std::string &m : {refusal([&] { (void)c.get("qp.not_a_counter"); }),
                                  refusal([&] { (void)c.written("qp.not_a_counter"); })})
         EXPECT_NE(m.find("experimental counter 'qp.not_a_counter' is not known to hven"),
@@ -42,8 +43,12 @@ TEST(ExperimentalCounters, AnUnknownIdOrNameRefusesNamingIt) {
             << m;
 }
 
-TEST(ExperimentalCounters, NothingIsWrittenAtThisRelease) {
-    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 0U);
+TEST(ExperimentalCounters, OnlyTheWitnessCountersAreLiveAndNoneIsWrittenByDefault) {
+    // v0.2.0's live counters: the 26 qp.witness_* (step 9a), owned by a key whose default is off.
+    EXPECT_EQ(hven::detail::kExperimentalCounterCount, 26U);
+    for (std::size_t k = 1; k <= hven::detail::kExperimentalCounterCount; ++k)
+        EXPECT_EQ(hven::detail::kExperimentalCounterRows[k].name.rfind("qp.witness_", 0), 0U)
+            << hven::detail::kExperimentalCounterRows[k].name;
     EXPECT_EQ(hven::detail::kExperimentalCounterTombstoneCount, 0U);
     EXPECT_TRUE(ExperimentalCounters{}.written().empty());
     EXPECT_TRUE(hven::removed_experimental_counters().empty());

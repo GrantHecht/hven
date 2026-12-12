@@ -125,7 +125,12 @@ std::vector<std::pair<std::string, std::string>> dump_pairs(const std::string &t
     return out;
 }
 
-void expect_rows_match_the_dump(const std::vector<OptionInfo> &rows, const std::string &dump) {
+void expect_rows_match_the_dump(const std::vector<OptionInfo> &all, const std::string &dump) {
+    // The experimental rows are the registry's; a default dump prints no unset experimental key.
+    std::vector<OptionInfo> rows;
+    for (const OptionInfo &r : all)
+        if (r.tier != hven::OptionTier::kExperimental)
+            rows.push_back(r);
     const auto pairs = dump_pairs(dump);
     ASSERT_EQ(rows.size(), pairs.size());
     for (std::size_t i = 0; i < rows.size(); ++i) {

@@ -62,8 +62,17 @@ bool has(const std::string &text, const std::string &part) {
     return text.find(part) != std::string::npos;
 }
 
+/// The test-only QP-layer keys among the live ones (the production keys precede them by id).
+std::vector<hven::detail::QpDumpKey> probe_keys() {
+    std::vector<hven::detail::QpDumpKey> out;
+    for (const hven::detail::QpDumpKey &k : hven::detail::qp_dump_keys())
+        if (k.name.rfind("qp.test_", 0) == 0)
+            out.push_back(k);
+    return out;
+}
+
 TEST(QpDumpSeam, TheProbeIsALiveQpLayerKeyWithAnAbsentValue) {
-    const auto keys = hven::detail::qp_dump_keys();
+    const auto keys = probe_keys();
     ASSERT_EQ(keys.size(), 2U);
     EXPECT_EQ(keys[0].name, "qp.test_probe");
     EXPECT_TRUE(keys[0].has_absent);
@@ -109,7 +118,7 @@ TEST(QpDumpSeam, ATombstonedOrUnknownOrForeignNameRefuses) {
 }
 
 TEST(QpDumpSeam, AKeyWithoutAnAbsentValueRefusesADumpThatPredatesIt) {
-    std::vector<hven::detail::QpDumpKey> keys = hven::detail::qp_dump_keys();
+    std::vector<hven::detail::QpDumpKey> keys = probe_keys();
     ASSERT_EQ(keys.size(), 2U);
     keys[0].has_absent = false; // the key as `kNoAbsent`
     const std::string why = "the dump predates experimental option 'qp.test_probe'";

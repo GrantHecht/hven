@@ -129,7 +129,6 @@ inline SqpOptions sqp_all_perturbed() {
     o.qp.degeneracy_perturbation = true;
     o.qp.converged_refinement = true;
     o.qp.strict_row_certificate = true;
-    o.qp.stationarity_witness_reading = true;
     o.qp_mode = QpMode::kIpqp;
     o.row_scaling = true;
     o.scaling_max_gradient = 50.0;
@@ -214,10 +213,11 @@ inline SqpOptions sqp_all_perturbed() {
 // An SqpOptions with EVERY live SQP-scope experimental key set to a value other than its default
 // (by name, in the options dump's spelling), for
 // tests/solver/fixtures/experimental_dump/sqp_experimental_perturbed.txt.
-// OptionsDump.ExperimentalPerturbed names a live key this sets nothing for. No SQP-scope key is
-// live yet, so it sets nothing; each key added to the registry adds its line here.
+// OptionsDump.ExperimentalPerturbed names a live key this sets nothing for. Each key added to the
+// registry adds its line here.
 inline SqpOptions sqp_experimental_perturbed() {
     SqpOptions o;
+    o.experimental.set("qp.stationarity_witness_reading", "true");
     return o;
 }
 

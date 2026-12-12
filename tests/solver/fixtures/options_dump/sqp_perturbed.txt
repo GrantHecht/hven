@@ -34,7 +34,6 @@ qp.degeneracy_exchange_band = true
 qp.degeneracy_perturbation = true
 qp.converged_refinement = true
 qp.strict_row_certificate = true
-qp.stationarity_witness_reading = true
 qp_mode = kIpqp
 row_scaling = true
 scaling_max_gradient = 50

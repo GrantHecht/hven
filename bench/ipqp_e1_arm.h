@@ -529,8 +529,10 @@ inline SolveRow solve(const Cell &cell, const IpqpOptions &iopts) {
         QpSolution refined;
         // A certified face answer only (qp-cert-contract: refine_on_face returns a QpStatus; a
         // kInexact answer is not a polish this probe counts).
-        row.e2e_polished = polish.refine_on_face(cell.qp, ipqp_result_to_qp_solution(r),
-                                                 QpSolveOverrides{}, refined) == QpStatus::kOptimal;
+        row.e2e_polished =
+            polish.refine_on_face(cell.qp,
+                                  ipqp_result_to_qp_solution(r, hven::detail::QpExperimental{}),
+                                  QpSolveOverrides{}, refined) == QpStatus::kOptimal;
         row.e2e_factorizations += refined.counters.factorizations;
         if (row.e2e_polished) {
             x_end = refined.x;

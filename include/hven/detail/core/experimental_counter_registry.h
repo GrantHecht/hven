@@ -48,7 +48,114 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
 } // namespace hven::detail
 
 // clang-format off
-#define HVEN_EXPERIMENTAL_COUNTERS(X) /* empty at v0.2.0's step 8: counters arrive in step 9 */
+// The 26 stationarity-witness counters (M8 QPC-S), owned by qp.stationarity_witness_reading
+// (id 1), on the QP layer and, through the folds, the SQP layer. Slots 0-25.
+#define HVEN_EXPERIMENTAL_COUNTERS(X)                                                              \
+    X(1u, 0, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Column-local stationarity test passed at the exported multipliers; no search.") \
+    X(2u, 1, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "A multiplier vector found whose from-scratch residual meets every free column's\n" \
+      "threshold, with no floor.") \
+    X(3u, 2, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "A vector found that passes only under the column-local witness rounding floor.") \
+    X(4u, 3, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Passes only under the diagnostic component floor, bucketed by the rounding multiple\n" \
+      "required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a " \
+      "pass.") \
+    X(5u, 4, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Passes only under the diagnostic component floor, bucketed by the rounding multiple\n" \
+      "required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a " \
+      "pass.") \
+    X(6u, 5, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Passes only under the diagnostic component floor, bucketed by the rounding multiple\n" \
+      "required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a " \
+      "pass.") \
+    X(7u, 6, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Passes only under the diagnostic component floor, bucketed by the rounding multiple\n" \
+      "required: (1e2, 1e4], (1e4, 1e8], (1e8, 1e16], and above 1e16 or unbounded. Never a " \
+      "pass.") \
+    X(8u, 7, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Refusals with no working row in the failing component (no multiplier can help).") \
+    X(9u, 8, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Every other refusal.") \
+    X(10u, 9, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "Component too large for the dense search (N > 1500); never a pass.") \
+    X(11u, 10, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the tier partition ---\n" \
+      "\n" \
+      "A non-finite input or iterate, or a failed factorization or solve; never a pass.") \
+    X(12u, 11, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- witness readings (exact and floor tiers only) ---") \
+    X(13u, 12, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- witness readings (exact and floor tiers only) ---") \
+    X(14u, 13, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- witness readings (exact and floor tiers only) ---") \
+    X(15u, 14, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- scale-floor readings (every certified exit) ---") \
+    X(16u, 15, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- scale-floor readings (every certified exit) ---") \
+    X(17u, 16, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- scale-floor readings (every certified exit) ---") \
+    X(18u, 17, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- scale-floor readings (every certified exit) ---") \
+    X(19u, 18, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- cost ---\n" \
+      "\n" \
+      "Dense factorizations the search spent.") \
+    X(20u, 19, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- cost ---\n" \
+      "\n" \
+      "Sum of ceil(N^3 / 3) over those factorizations.") \
+    X(21u, 20, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "\n" \
+      "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
+      "partition can be audited against it.") \
+    X(22u, 21, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "\n" \
+      "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
+      "partition can be audited against it.") \
+    X(23u, 22, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "\n" \
+      "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
+      "partition can be audited against it.") \
+    X(24u, 23, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "\n" \
+      "Read verdicts, incremented at the call site independently of the tiers, so the tier\n" \
+      "partition can be audited against it.") \
+    X(25u, 24, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- amendments (settler C601; semantics defined by the reading that writes them) ---\n" \
+      "\n" \
+      "Reading-internal contract violations (never a pass).") \
+    X(26u, 25, 1u, ::hven::detail::kCounterLayerQp | ::hven::detail::kCounterLayerSqp, "0.2.0", \
+      "--- the exit data-half reading (AMENDMENT-QPCS-M8 section 3; appended last) ---\n" \
+      "\n" \
+      "Readings whose EXPORTED point and multipliers fail the certificate's data half\n" \
+      "(non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;\n" \
+      "<= witness_reads - witness_contract_errors.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)
@@ -255,6 +362,12 @@ consteval std::size_t experimental_counter_slot(std::uint32_t id) {
 }
 
 /// The library's access to the store's storage.
+/// `kExpSlot<Tag>`: the slot of every live counter, for the hot path's `exp_slot(store, k)`.
+#define HVEN_DETAIL_COUNTER_SLOT_CONSTANT(T, i, n)                                                 \
+    inline constexpr std::size_t kExpSlot##T = experimental_counter_slot(i);
+HVEN_EXPERIMENTAL_COUNTER_KEYS(HVEN_DETAIL_COUNTER_SLOT_CONSTANT)
+#undef HVEN_DETAIL_COUNTER_SLOT_CONSTANT
+
 struct ExperimentalCounterAccess {
     static Index &slot(ExperimentalCounters &s, std::size_t k) { return s.slots_[k]; }
     static Index slot(const ExperimentalCounters &s, std::size_t k) { return s.slots_[k]; }

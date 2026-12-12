@@ -112,6 +112,7 @@
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "model/support/hs_problems.h"
+#include "qp/support/witness_view.h"
 #include "solver/support/iteration_record_eq.h"
 #include "support/mkl_threading.h"
 
@@ -126,7 +127,6 @@ using hven::Index;
 using hven::IpqpCounters;
 using hven::IterationRecord;
 using hven::kQpdCountersFieldCount;
-using hven::kWitnessCountersFieldCount;
 using hven::QpdCounters;
 using hven::QpMode;
 using hven::QpOptions;
@@ -139,7 +139,6 @@ using hven::SqpResult;
 using hven::SqpSolver;
 using hven::SsnCounters;
 using hven::StartLevel;
-using hven::StationarityWitnessCounters;
 using hven::Vec;
 using hven::detail::IpqpEngine;
 using hven::detail::NlpModel;
@@ -148,6 +147,7 @@ using hven::detail::QpProblem;
 using hven::detail::QpSolution;
 using hven::detail::QpSolveOverrides;
 using hven::detail::SsnEngine;
+using hven::test::WitnessView;
 
 constexpr double kInfBound = std::numeric_limits<double>::infinity();
 
@@ -359,12 +359,12 @@ void expect_rows_identical(const IterationRecord &a, const IterationRecord &b, i
 
 // EVERY field of the stationarity-witness nested counters (M8 QPC-S), through its own X-macro
 // table (a field without a table entry cannot reach the trace either).
-void expect_witness_counters_identical(const StationarityWitnessCounters &a,
-                                       const StationarityWitnessCounters &b) {
-    static_assert(sizeof(StationarityWitnessCounters) == kWitnessCountersFieldCount * 8,
-                  "StationarityWitnessCounters changed size: give the new field a table entry.");
+void expect_witness_counters_identical(const hven::test::WitnessView &a,
+                                       const hven::test::WitnessView &b) {
+    static_assert(sizeof(hven::test::WitnessView) == hven::test::kWitnessCounterCount * 8,
+                  "hven::test::WitnessView changed size: give the new counter a view entry.");
 #define HVEN_EXPECT_WITNESS(f, absent, doc) HVEN_EXPECT_SAME(a, b, f);
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_EXPECT_WITNESS)
+    HVEN_TEST_WITNESS_VIEW(HVEN_EXPECT_WITNESS)
 #undef HVEN_EXPECT_WITNESS
 }
 
@@ -500,7 +500,7 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // appended `converged_refinement_arms` and `certificate_gate_refusals`; 143 since ainf-fix
 // appended the eight `restoration_second_order_*`; 145 since stat-guard appended
 // `stationarity_polishes` and `stationarity_polish_adoptions`; plus the nested `QpdCounters` since
-// M8 QPD, the nested `StationarityWitnessCounters` since M8 QPC-S and the nested
+// M8 QPD, the nested `hven::test::WitnessView` since M8 QPC-S and the nested
 // `TerminalCertificateCounters` since qp-cert-contract; 156 since qp-cert-contract appended the
 // eleven `qp_inexact_*` after it; 158 since qp-degen D2 appended `hessian_free_kkt_tests` and
 // `hessian_free_certifications`.)
@@ -510,7 +510,6 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
                   "and update this assertion.");
     static_assert(sizeof(hven::SqpDiagnosticCounters) ==
                       137 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
-                          sizeof(StationarityWitnessCounters) +
                           sizeof(hven::TerminalCertificateCounters) +
                           sizeof(hven::ExperimentalCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
@@ -672,7 +671,8 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     expect_ssn_counters_identical(a.diagnostics.ssn, b.diagnostics.ssn);
     expect_ipqp_counters_identical(a.diagnostics.ipqp, b.diagnostics.ipqp);
     expect_qpd_counters_identical(a.diagnostics.qpd, b.diagnostics.qpd);
-    expect_witness_counters_identical(a.diagnostics.witness, b.diagnostics.witness);
+    expect_witness_counters_identical(hven::test::witness_view(a.diagnostics.experimental),
+                                      hven::test::witness_view(b.diagnostics.experimental));
     expect_terminal_certificate_counters_identical(a.diagnostics.terminal_certificate,
                                                    b.diagnostics.terminal_certificate);
     EXPECT_EQ(a.diagnostics.experimental, b.diagnostics.experimental) << "experimental";

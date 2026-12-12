@@ -132,6 +132,7 @@
 #include "model/support/hs_problems.h"
 #include "model/support/hs_sweeps.h"
 #include "qp/support/ipqp_test_support.h"
+#include "qp/support/witness_view.h"
 #include "sqp/support/nlp_kkt_check.h"
 #include "support/console_capture.h"
 #include "support/route_reference.h"
@@ -8946,7 +8947,7 @@ TEST(SqpSolverSsnMode, AnIpqpResultsPricesAreSignConsistentSoTheSsnStartLeavesTh
                     EXPECT_TRUE(p->has_upper(j));
                 }
             }
-            const QpSolution grade = ipqp_result_to_qp_solution(r);
+            const QpSolution grade = ipqp_result_to_qp_solution(r, hven::detail::QpExperimental{});
             const SsnStart start = ssn_start_from_qp_seed(&grade, *p);
             EXPECT_EQ(start.z, r.z) << "the projection fired on an IPQP export, radius " << radius;
             if (r.z.cwiseAbs().maxCoeff() > 0.0) {
@@ -10798,10 +10799,10 @@ void w2_expect_same_qpd_counters(const QpdCounters &a, const QpdCounters &b,
 #undef HVEN_TEST_SAME
 }
 
-void w2_expect_same_witness_counters(const StationarityWitnessCounters &a,
-                                     const StationarityWitnessCounters &b, const std::string &tag) {
+void w2_expect_same_witness_counters(const hven::test::WitnessView &a,
+                                     const hven::test::WitnessView &b, const std::string &tag) {
 #define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
+    HVEN_TEST_WITNESS_VIEW(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 
@@ -10816,7 +10817,8 @@ void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
     w2_expect_same_ssn_counters(a.diagnostics.ssn, b.diagnostics.ssn, tag);
     w2_expect_same_ipqp_counters(a.diagnostics.ipqp, b.diagnostics.ipqp, tag);
     w2_expect_same_qpd_counters(a.diagnostics.qpd, b.diagnostics.qpd, tag);
-    w2_expect_same_witness_counters(a.diagnostics.witness, b.diagnostics.witness, tag);
+    w2_expect_same_witness_counters(hven::test::witness_view(a.diagnostics.experimental),
+                                    hven::test::witness_view(b.diagnostics.experimental), tag);
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \
         << tag << " " #f;

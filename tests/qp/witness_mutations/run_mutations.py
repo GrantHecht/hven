@@ -348,15 +348,16 @@ mut("ME5", "an exit refusal counted on contract errors",
       "        ++w.witness_contract_errors;\n        ++w.witness_exit_data_half_refusals;\n        return;")],
     ["FX4_ContractErrorCountsNoExitRefusal"])
 
-# ---- the five fold-drop mutants (AMENDMENT-QPCS-M8 section 5 row 8): `accumulate_witness_counters`
-# dropped at SQP fold site k, killed by the SqpWitnessFold test of site k.
-FOLD = "detail::accumulate_witness_counters(%s);"
+# ---- the five fold-drop mutants (AMENDMENT-QPCS-M8 section 5 row 8): the experimental store's fold
+# (`+=`, which carries the qp.witness_* counters since step 9a of the final API round) dropped at SQP
+# fold site k, killed by the SqpWitnessFold test of site k.
+FOLD = "%s.diagnostics.experimental += %s.counters.diagnostics.experimental;"
 for _mid, _args, _killer, _site in (
-        ("MF1", "st.out.counters.witness, mj.qs.counters.witness", "MainSubproblemReadsAreFolded", "main subproblem"),
-        ("MF2", "st.out.counters.witness, mj.qs_soc.counters.witness", "SocResolveReadsAreFolded", "SOC resolve"),
-        ("MF3", "st.out.counters.witness, retried.counters.witness", "CapRetryReadsAreFolded", "cap retry"),
-        ("MF4", "out.witness, qs_e.counters.witness", "ElasticRungReadsAreFolded", "elastic rung"),
-        ("MF5", "st.out.counters.witness, phase.counters.witness", "RestorationPhaseReadsAreFolded", "restoration phase")):
+        ("MF1", ("st.out.counters", "mj.qs"), "MainSubproblemReadsAreFolded", "main subproblem"),
+        ("MF2", ("st.out.counters", "mj.qs_soc"), "SocResolveReadsAreFolded", "SOC resolve"),
+        ("MF3", ("st.out.counters", "retried"), "CapRetryReadsAreFolded", "cap retry"),
+        ("MF4", ("out", "qs_e"), "ElasticRungReadsAreFolded", "elastic rung"),
+        ("MF5", ("st.out.counters", "phase"), "RestorationPhaseReadsAreFolded", "restoration phase")):
     mut(_mid, "the witness fold dropped at the %s site" % _site, [(FOLD % _args, "(void)0;")],
         ["SqpWitnessFold." + _killer], file=SQP)
 

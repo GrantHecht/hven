@@ -193,8 +193,7 @@ TEST(DumpCounters, SqpDumpIsTheTraceCountersTablesOnARealSolve) {
     const Dump d = parse(os.str());
     EXPECT_EQ(d.keys.size(), kSqpCountersFieldCount + kSqpDiagnosticCountersFieldCount +
                                  kSsnCountersFieldCount + kIpqpCountersFieldCount +
-                                 kQpdCountersFieldCount + kWitnessCountersFieldCount +
-                                 kTerminalCertificateCountersFieldCount);
+                                 kQpdCountersFieldCount + kTerminalCertificateCountersFieldCount);
     EXPECT_EQ(d.keys.front(), "major_iters");
     expect_matches_trace(d, trace_counters(json.str()), {});
     EXPECT_EQ(d.values.at("factorizations"), std::to_string(r.counters.factorizations));

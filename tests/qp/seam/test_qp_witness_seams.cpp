@@ -29,6 +29,8 @@
 #include <hven/core/solver_counters.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/witness_view.h"
+
 using namespace hven;
 using namespace hven::detail;
 using hven::Index;
@@ -95,7 +97,7 @@ QpProblem decoupled_ineq_qp(double c, double big) {
 constexpr std::pair<double, double> kDecoupledCases[] = {{1.0, 1e9}, {1.0, 1e8}, {0.5, 0.0}};
 
 /// The 11 tier counters plus witness_contract_errors: one per read verdict.
-Index tier_sum(const StationarityWitnessCounters &w) {
+Index tier_sum(const hven::test::WitnessView &w) {
     return w.witness_column_local_passes + w.witness_exact_passes + w.witness_floor_passes +
            w.witness_component_only_k4 + w.witness_component_only_k8 +
            w.witness_component_only_k16 + w.witness_component_only_kinf +
@@ -122,8 +124,9 @@ QpSolution solve_presented(QpWorkingSetAlgebra alg, bool witness_on) {
     Cert::armed = true;
     QpOptions opts;
     opts.working_set_algebra = alg;
-    opts.stationarity_witness_reading = witness_on;
-    QpEngine engine(opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{});
+    hven::detail::QpExperimental x;
+    x.stationarity_witness_reading = witness_on;
+    QpEngine engine(opts, 0, hven::linear::DensePolicy::kNever, x);
     QpSolution s = engine.solve(line_qp(1.0));
     Cert::armed = false;
     return s;
@@ -150,7 +153,8 @@ TEST(QpWitnessSeam, C2Guard_DataHalfFailingPointCertifiesKOptimal) {
         EXPECT_NEAR(s.x(0), 0.5, 1e-14);
         EXPECT_NEAR(s.x(1), 0.5, 1e-14);
         EXPECT_EQ(s.counters.diagnostics.terminal_certificate.resolve_adoptions, 1);
-        EXPECT_EQ(s.counters.diagnostics.witness, StationarityWitnessCounters{});
+        EXPECT_EQ(hven::test::witness_view(s.counters.diagnostics.experimental),
+                  hven::test::WitnessView{});
     }
 }
 
@@ -159,16 +163,16 @@ TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
         SCOPED_TRACE(static_cast<int>(alg));
         QpOptions opts;
         opts.working_set_algebra = alg;
-        opts.stationarity_witness_reading = true;
+        hven::detail::QpExperimental x;
+        x.stationarity_witness_reading = true;
         SeamGuard guard;
         Index reads = 0, tiers = 0;
         for (const auto &[c, big] : kDecoupledCases) {
-            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever,
-                            hven::detail::QpExperimental{}};
+            QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever, x};
             const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
             ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-            reads += s.counters.diagnostics.witness.witness_reads;
-            tiers += tier_sum(s.counters.diagnostics.witness);
+            reads += hven::test::witness_view(s.counters.diagnostics.experimental).witness_reads;
+            tiers += tier_sum(hven::test::witness_view(s.counters.diagnostics.experimental));
         }
         EXPECT_GT(reads, 0);
         EXPECT_EQ(tiers, reads);
@@ -181,13 +185,13 @@ TEST(QpWitnessSeam, WitnessReadsAnchorTheExitSeamCounts) {
         ExitSeam::armed = true;
         ExitSeam::refuse_from = 0;
         ExitSeam::refuse_to = 1;
-        QpEngine forced{opts, 0, hven::linear::DensePolicy::kNever, hven::detail::QpExperimental{}};
+        QpEngine forced{opts, 0, hven::linear::DensePolicy::kNever, x};
         const QpSolution s = forced.solve(decoupled_ineq_qp(1.0, 1e8));
         ExitSeam::armed = false;
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
         EXPECT_EQ(ExitSeam::gate_refusals, 1);
-        EXPECT_EQ(s.counters.diagnostics.witness.witness_reads, 1);
-        EXPECT_EQ(tier_sum(s.counters.diagnostics.witness), 1);
+        EXPECT_EQ(hven::test::witness_view(s.counters.diagnostics.experimental).witness_reads, 1);
+        EXPECT_EQ(tier_sum(hven::test::witness_view(s.counters.diagnostics.experimental)), 1);
         EXPECT_EQ(ExitSeam::witness_reads, 1);
         EXPECT_EQ(ExitSeam::witness_reads, ExitSeam::gate_reads - ExitSeam::gate_refusals + 1);
         EXPECT_EQ(s.counters.diagnostics.certificate_gate_refusals, 0);
@@ -199,17 +203,21 @@ TEST(QpWitnessSeam, OptionOffTakesNoReading) {
         SCOPED_TRACE(static_cast<int>(alg));
         QpOptions opts;
         opts.working_set_algebra = alg;
-        ASSERT_FALSE(opts.stationarity_witness_reading);
+        ASSERT_FALSE(hven::detail::QpExperimental{}.stationarity_witness_reading);
         SeamGuard guard;
         for (const auto &[c, big] : kDecoupledCases) {
             QpEngine engine{opts, 0, hven::linear::DensePolicy::kNever,
                             hven::detail::QpExperimental{}};
             const QpSolution s = engine.solve(decoupled_ineq_qp(c, big));
-            EXPECT_EQ(s.counters.diagnostics.witness, StationarityWitnessCounters{})
+            EXPECT_EQ(hven::test::witness_view(s.counters.diagnostics.experimental),
+                      hven::test::WitnessView{})
                 << c << " " << big;
+            EXPECT_EQ(hven::test::witness_written_count(s.counters.diagnostics.experimental), 0)
+                << "the key off writes no witness counter: " << c << " " << big;
         }
         const QpSolution p = solve_presented(alg, /*witness_on=*/false);
-        EXPECT_EQ(p.counters.diagnostics.witness, StationarityWitnessCounters{});
+        EXPECT_EQ(hven::test::witness_view(p.counters.diagnostics.experimental),
+                  hven::test::WitnessView{});
         EXPECT_EQ(ExitSeam::witness_reads, 0);
         EXPECT_GT(ExitSeam::gate_reads, 0);
     }
@@ -240,7 +248,8 @@ TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
         EXPECT_NEAR(s.x(0), 0.5, 1e-14);
         EXPECT_NEAR(s.x(1), 0.5, 1e-14);
         EXPECT_EQ(s.counters.diagnostics.terminal_certificate.resolve_adoptions, 1);
-        const StationarityWitnessCounters &w = s.counters.diagnostics.witness;
+        const hven::test::WitnessView &w =
+            hven::test::witness_view(s.counters.diagnostics.experimental);
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_refusals, 1);
         EXPECT_EQ(w.witness_column_local_passes, 0);

@@ -40,6 +40,8 @@
 #include <hven/detail/sqp/sqp_solver_impl.h>
 #include <hven/detail/warmstart/sqp_warm_access.h>
 
+#include "qp/support/witness_view.h"
+
 using namespace hven::detail;
 
 namespace {
@@ -136,8 +138,10 @@ void expect_same_counters(const SqpCounters &a, const SqpCounters &b, const char
     HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \
-    EXPECT_EQ(a.diagnostics.witness.f, b.diagnostics.witness.f) << tag << " witness." #f;
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
+    EXPECT_EQ(hven::test::witness_view(a.diagnostics.experimental).f,                              \
+              hven::test::witness_view(b.diagnostics.experimental).f)                              \
+        << tag << " witness." #f;
+    HVEN_TEST_WITNESS_VIEW(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f)          \

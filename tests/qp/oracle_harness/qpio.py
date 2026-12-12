@@ -53,6 +53,7 @@ _SWITCHES = frozenset({'rk', 'db', 'rb', 'eb', 'pt', 'cr'})
 # against the library; a key added there is added here in the same commit.
 # BEGIN QP_EXPERIMENTAL_KEYS
 QP_EXPERIMENTAL_KEYS = {
+    'qp.stationarity_witness_reading': ('bool', 'false'),
 }
 # END QP_EXPERIMENTAL_KEYS
 # The tombstoned QP-layer names: name -> '<kind> in <release> (<replacement>)'.

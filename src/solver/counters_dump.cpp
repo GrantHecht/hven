@@ -130,10 +130,6 @@ void dump_counters(const SqpResult &r, std::ostream &os) {
 #define HVEN_DUMP_FIELD(f, absent, doc) put(out, qpd, #f, d.qpd.f, absent(d.qpd.f));
     HVEN_QPD_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
 #undef HVEN_DUMP_FIELD
-    const std::string witness = "diagnostics.witness.";
-#define HVEN_DUMP_FIELD(f, absent, doc) put(out, witness, #f, d.witness.f, absent(d.witness.f));
-    HVEN_WITNESS_COUNTERS_FIELDS(HVEN_DUMP_FIELD)
-#undef HVEN_DUMP_FIELD
     const std::string terminal_certificate = "diagnostics.terminal_certificate.";
 #define HVEN_DUMP_FIELD(f, absent, doc)                                                            \
     put(out, terminal_certificate, #f, d.terminal_certificate.f, absent(d.terminal_certificate.f));
