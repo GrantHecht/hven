@@ -62,10 +62,11 @@ using hven::SqpOptions;
 // produces others, which is why the asserts are gated. Apple and Windows values
 // are UNOBSERVED and deliberately not guessed. IpmOptions re-observed at the M8 AP-5 G-RB rider
 // (472, one enum removed); SqpOptions at M8 RF-1 (760, `termination` added); SqpOptions and
-// SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added); QpOptions at
-// qp-indep S1 (112, the EXPERIMENTAL `metric_free_independence` / `independence_sigma_tol` added).
-// All other values re-observed at M8 AP-2 B3, which re-laid every options struct (the history of
-// earlier values is in docs/notes and in git).
+// SqpAdvancedOptions at ainf-fix (776 / 448, `max_restoration_escapes` added); QpOptions and
+// SqpOptions (which holds one) at qp-indep S1 (112 / 800, the EXPERIMENTAL
+// `metric_free_independence` / `independence_sigma_tol` added). All other values re-observed at M8
+// AP-2 B3, which re-laid every options struct (the history of earlier values is in docs/notes and
+// in git).
 // ---------------------------------------------------------------------------
 #if defined(__linux__) && defined(__x86_64__)
 static_assert(sizeof(IpmOptions) == 472, "IpmOptions' layout moved on Linux x86-64. If a field "
@@ -78,7 +79,7 @@ static_assert(sizeof(hven::IpmTerminationOptions) == 88,
               "IpmTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::IpmAdvancedOptions) == 144,
               "IpmAdvancedOptions' layout moved on Linux x86-64.");
-static_assert(sizeof(SqpOptions) == 784, "SqpOptions' layout moved on Linux x86-64.");
+static_assert(sizeof(SqpOptions) == 800, "SqpOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpTerminationOptions) == 32,
               "SqpTerminationOptions' layout moved on Linux x86-64.");
 static_assert(sizeof(hven::SqpLinearOptions) == 24,
