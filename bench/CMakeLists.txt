@@ -74,6 +74,16 @@ endif()
 # assertion that has to call the leg's own functions to make its point.
 add_executable(hven_sqp_corpus bench_corpus.cpp ipm_corpus_leg.cpp)
 target_link_libraries(hven_sqp_corpus PRIVATE hven::hven)
+
+# hven_ipm_probe_battery — the mac/ipm-probes battery driver (probe branch
+# only): drives the interior-point engine over the HS-27 models and the
+# dual-bindable F7 corpus cells with an independent model-level KKT gate per
+# row. NOT ctest-registered; a measurement instrument, same standing as
+# hven_sqp_corpus.
+add_executable(hven_ipm_probe_battery ipm_probe_battery.cpp)
+target_link_libraries(hven_ipm_probe_battery PRIVATE hven::hven)
+target_compile_options(hven_ipm_probe_battery PRIVATE ${COMPILE_FLAGS})
+target_include_directories(hven_ipm_probe_battery PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests")
 target_compile_options(hven_sqp_corpus PRIVATE ${COMPILE_FLAGS})
 target_include_directories(hven_sqp_corpus PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../tests")
 

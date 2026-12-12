@@ -42,5 +42,8 @@
     X(QpWitnessMagnitudeDependentPasses, 23, "qp.witness_magnitude_dependent_passes") \
     X(QpWitnessCleanPasses, 24, "qp.witness_clean_passes") \
     X(QpWitnessContractErrors, 25, "qp.witness_contract_errors") \
-    X(QpWitnessExitDataHalfRefusals, 26, "qp.witness_exit_data_half_refusals")
+    X(QpWitnessExitDataHalfRefusals, 26, "qp.witness_exit_data_half_refusals") \
+    X(IpmCommittedRejectedSteps, 27, "ipm.committed_rejected_steps") \
+    X(IpmLineSearchTrials, 28, "ipm.line_search_trials") \
+    X(IpmNeverCommitTerminations, 29, "ipm.never_commit_terminations")
 // clang-format on

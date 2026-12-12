@@ -4952,6 +4952,17 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             Citer.step_norm = (alpha * DXSL.head(this->primal_vars_)).lpNorm<Eigen::Infinity>();
         }
         Citer.factorizations = this->lifetime_factorize_count() - this->factorizations_at_entry_;
+        // PROBE INSTRUMENTATION (mac/ipm-probes, shared across every arm): the
+        // line-search trial evaluations this iteration attempted, read off the
+        // backtracking convention ls_iters carries on the generic and classic
+        // paths alike (accepted at trial j => ls_iters == j, so j+1 evaluations;
+        // every trial rejected => ls_iters == the trial count). kNone mode runs
+        // no trial and is excluded.
+        if (lsmode != IpmLineSearchMode::kNone) {
+            detail::exp_slot(this->result_.counters.diagnostics.experimental,
+                             detail::kExpSlotIpmLineSearchTrials) +=
+                Citer.accepted ? Citer.ls_iters + 1 : Citer.ls_iters;
+        }
         this->fill_iter_info(v_xsl, v_rhs, prim_obj, barr_obj, mu, Citer);
         iters.push_back(Citer);
 
@@ -5118,6 +5129,15 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // The cap stays in force until the point this step reaches is screened
         // clean; an alpha = 0 iteration does not spend it.
         cap_reset_pending = alpha > 0.0;
+
+        // PROBE INSTRUMENTATION (mac/ipm-probes, shared across every arm): a
+        // step about to be committed although the acceptance test rejected it
+        // (the recovery chain's accept-as-is outcome on the default NoopRecovery
+        // path; every alpha = 0 recovery outcome is excluded by the guard).
+        if (alpha > 0.0 && !Citer.accepted) {
+            detail::exp_slot(this->result_.counters.diagnostics.experimental,
+                             detail::kExpSlotIpmCommittedRejectedSteps)++;
+        }
 
         // Apply step
         XSL += alpha * DXSL;

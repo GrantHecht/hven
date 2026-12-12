@@ -155,7 +155,26 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "\n" \
       "Readings whose EXPORTED point and multipliers fail the certificate's data half\n" \
       "(non-enforcing: m8 enforces no data half). Not a tier and not a term of `clean`;\n" \
-      "<= witness_reads - witness_contract_errors.")
+      "<= witness_reads - witness_contract_errors.") \
+    X(27u, 26, 0u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "--- interior-point line-search probes (mac/ipm-probes instrumentation) ---\n" \
+      "\n" \
+      "Steps the iterate commit applied after the acceptance test rejected every line-search\n" \
+      "trial (alpha > 0 with the iterate un-accepted at the commit): the accept-as-is path's\n" \
+      "committed-rejected steps. Unowned; written by every interior-point solve.") \
+    X(28u, 27, 0u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "--- interior-point line-search probes (mac/ipm-probes instrumentation) ---\n" \
+      "\n" \
+      "Line-search trial evaluations attempted (un-evaluable trials included), summed over\n" \
+      "the backtracking line searches of the solve. Counted from IpmIterate::ls_iters at the\n" \
+      "iterate record, so a recovery link's own re-trials are not double-counted. Unowned;\n" \
+      "written by every interior-point solve.") \
+    X(29u, 28, 0u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "--- interior-point line-search probes (mac/ipm-probes instrumentation) ---\n" \
+      "\n" \
+      "Terminations by the probe arm2 never-commit rule (a line search that rejected every\n" \
+      "trial left nothing to commit and the phase ended instead of committing). Always 0 on\n" \
+      "an unpatched build; the counter exists in every arm so the stores stay identical.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)
