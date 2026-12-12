@@ -939,6 +939,9 @@ struct QpCounters {
     /// coefficient certificate on a bracket not measured on this set), served from the cache or
     /// not.
     Index indep_floor_remeasures = 0;
+    /// Leavers the degraded exchange skipped because the target exchange already refused them at
+    /// the floor on the same set and bracket (design rev 2 defect 4), counted at its first try.
+    Index indep_e4a_excluded = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;

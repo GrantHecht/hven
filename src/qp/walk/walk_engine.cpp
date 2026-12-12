@@ -7054,7 +7054,18 @@ QpEngine::ExchangePick QpEngine::select_supported_exchange(
     if (lambda_i.size() > 0) {
         lam_inf = std::max(lam_inf, lambda_i.lpNorm<Eigen::Infinity>());
     }
+    std::vector<std::pair<bool, Index>> tried;
     for (Index tries = 0;;) {
+        if (degraded) {
+            // Design rev 2 defect 4: the leavers the target exchange already refused at the floor
+            // on this set and bracket (DenseIndependence::floor_refused_leavers), re-read each try
+            // (a re-measure by a certificate retires them).
+            lf.excluded = tried;
+            const Index skipped = dense.floor_refused_leavers(is_ineq, idx, lf.excluded);
+            if (tries == 0) {
+                counters.indep_e4a_excluded += skipped;
+            }
+        }
         ExchangePick pk = select_exchange(qp, ws, shift, seen, t, is_ineq, idx, side, lambda_e,
                                           lambda_i, z, moves, unlock, xb, &lf);
         if (!pk.found) {
@@ -7113,6 +7124,7 @@ QpEngine::ExchangePick QpEngine::select_supported_exchange(
             return pk;
         }
         lf.excluded.emplace_back(pk.j_is_ineq, pk.j);
+        tried.emplace_back(pk.j_is_ineq, pk.j);
     }
 }
 

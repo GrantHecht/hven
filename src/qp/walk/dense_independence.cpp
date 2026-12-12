@@ -664,6 +664,7 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
         }
     }
     const double t_x = floor ? kDenseFloorTol : tau_;
+    double lemma_lo = 0.0; // the lemma's bound on N' when it was read (defect 4's memo)
     // THE EXCHANGE LEMMA (design rev C4 E2(i); the header): a row leaver, before any copy.
     if (bracketed && kj >= 0) {
         const Vec a = candidate(qp, is_ineq, idx);
@@ -673,6 +674,7 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
         if (cj > 0.0 && std::isfinite(cj)) {
             const double ce = r.c_norm + err;
             const double lo = sigma_lo_ * cj / std::sqrt(1.0 + ce * ce);
+            lemma_lo = lo;
             if (lo >= t_x) {
                 ++counters.indep_exchange_lemma_passes;
                 approved_.push_back({is_ineq, idx, lo, 1.0, fingerprint_without_row(leaver)});
@@ -740,10 +742,45 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
     cache_ = std::move(copy.cache_);
     cache_next_ = copy.cache_next_;
     if (!pass) {
+        // Design rev 2 defect 4: a target refusal the floor mode would repeat on this set and
+        // bracket (the same copy reading; its re-measure condition already spent or false; no lemma
+        // bound at the floor) is remembered, and the degraded exchange skips the leaver.
+        const bool floor_final =
+            !floor && !(lemma_lo >= kDenseFloorTol) &&
+            (r.verdict == IndepVerdict::kDependent ||
+             (!(r.sig_lo >= kDenseFloorTol) &&
+              (copy.measured_ || !(copy.sigma_lo_ / std::sqrt(2.0) < kDenseFloorTol))));
+        if (floor_final) {
+            if (floor_refused_.size() >= 64) {
+                floor_refused_.clear();
+            }
+            floor_refused_.push_back(
+                {fingerprint(), sigma_lo_, leaver_is_ineq, leaver, is_ineq, idx});
+        }
         return false;
     }
     approved_.push_back({is_ineq, idx, r.sig_lo, r.sig_hi, copy.fingerprint()});
     return true;
+}
+
+Index DenseIndependence::floor_refused_leavers(bool is_ineq, Index idx,
+                                               std::vector<std::pair<bool, Index>> &out) const {
+    Index added = 0;
+    if (floor_refused_.empty()) {
+        return added;
+    }
+    const std::uint64_t fp = fingerprint();
+    for (const FloorRefusal &f : floor_refused_) {
+        if (f.fp != fp || f.sigma_lo != sigma_lo_ || f.is_ineq != is_ineq || f.idx != idx) {
+            continue; // another set, a re-measured bracket, or another candidate
+        }
+        const std::pair<bool, Index> key{f.leaver_is_ineq, f.leaver};
+        if (std::find(out.begin(), out.end(), key) == out.end()) {
+            out.push_back(key);
+            ++added;
+        }
+    }
+    return added;
 }
 
 bool DenseIndependence::forced_admission(const QpProblem &qp, bool is_ineq, Index idx,

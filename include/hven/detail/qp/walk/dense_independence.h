@@ -64,6 +64,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include <hven/core/solver_counters.h>
@@ -221,6 +222,15 @@ class DenseIndependence {
     /// INDEPENDENT reading, so sync certifies it under that bound (DEGRADED when below tau).
     bool forced_admission(const QpProblem &qp, bool is_ineq, Index idx, QpCounters &counters);
 
+    /// Design rev 2 (s1i) defect 4, the degraded exchange's exclusions (design rev C4 E4a:
+    /// "excluding those E2 already refused at tau_floor"): appends to `out` (once each) the leavers
+    /// a target exchange_retest of candidate (is_ineq, idx) refused AT THE FLOOR on the current set
+    /// and bracket -- its copy read DEPENDENT, or a grown-set bound below kDenseFloorTol that no
+    /// re-measure of the floor mode could raise, and no lemma bound at the floor -- so the floor
+    /// mode would refuse each again on this factor. Returns the number appended.
+    Index floor_refused_leavers(bool is_ineq, Index idx,
+                                std::vector<std::pair<bool, Index>> &out) const;
+
     /// The reading in dependency_test's convention for `ws` (the factor's set): v_e, v_w in
     /// ws.active_ineq() order, v_pin at the pinned columns (fixed ones included: the unscaled
     /// residual there), rho in the candidate's FULL-column units (||a - sum v_k a_k|| on F over
@@ -293,6 +303,15 @@ class DenseIndependence {
     };
     std::vector<std::uint64_t> set_key() const;
     std::vector<CachedBracket> cache_; // ring, kDenseBracketCacheSize
+    struct FloorRefusal {
+        std::uint64_t fp = 0;  // fingerprint() of the set
+        double sigma_lo = 0.0; // its bracket when refused
+        bool leaver_is_ineq = false;
+        Index leaver = -1;
+        bool is_ineq = false;
+        Index idx = -1;
+    };
+    std::vector<FloorRefusal> floor_refused_; // defect 4's memo (floor_refused_leavers)
     std::size_t cache_next_ = 0;
 };
 

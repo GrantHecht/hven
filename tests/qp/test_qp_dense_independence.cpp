@@ -901,6 +901,58 @@ TEST(DenseIndependenceExchange, DegradedExchangeReMeasuresBeforeCertifying) {
     EXPECT_GT(d.sigma_lo(), 0.5);
 }
 
+// DESIGN REV 2 DEFECT 4: five pairs (p_k = e_2k, q_k = e_2k + 1e-6 e_2k+1), e_big, and the
+// candidate 100 e_big + 0.5 sum_k e_2k + 1e-8 e_last (tau_sigma 1e-7). Each p_k is in the support
+// (5e-3
+// ||c||_inf) at ratio 0, and N' = W - p_k + a sits at ~5e-9, below the floor (DEPENDENT on the
+// copy). The target exchange spends its four re-tests on p_0..p_3. The degraded exchange skips
+// those four (refused at the floor on this set), refuses p_4 itself, and takes e_big; without the
+// exclusions it repeated p_0..p_3 and gave up at the same cap.
+TEST(DenseIndependenceExchange, DegradedExchangeSkipsFloorRefusals) {
+    const Index pairs = 5;
+    const Index n = 2 * pairs + 2;
+    const Index mi = 2 * pairs + 2;
+    Eigen::MatrixXd Ai = Eigen::MatrixXd::Zero(mi, n);
+    for (Index k = 0; k < pairs; ++k) {
+        Ai.row(2 * k) = xfix::unit(n, 2 * k);
+        Ai.row(2 * k + 1) = xfix::unit(n, 2 * k) + 1e-6 * xfix::unit(n, 2 * k + 1);
+    }
+    const Index big = 2 * pairs;
+    const Index cand = 2 * pairs + 1;
+    Ai.row(big) = xfix::unit(n, big);
+    Ai.row(cand) = 100.0 * xfix::unit(n, big) + 1e-8 * xfix::unit(n, n - 1);
+    for (Index k = 0; k < pairs; ++k) {
+        Ai(cand, 2 * k) = 0.5;
+    }
+    const QpProblem qp = make_qp(n, Eigen::MatrixXd(0, n), Ai);
+    WorkingSet ws(n, mi);
+    for (Index r = 0; r < cand; ++r) {
+        ws.add_ineq(r);
+    }
+    Vec lambda_i = Vec::Zero(mi);
+    lambda_i(big) = 1.0;
+    DenseIndependence d(1e-7);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(mi), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    const IndepReading r = d.test(qp, true, cand, c);
+    ASSERT_NE(r.verdict, IndepVerdict::kIndependent);
+    const DepTest t = d.to_dep_test(qp, ws, r, true, cand);
+    const auto pick = [&](bool degraded) {
+        return QpEngineTestAccess::supported_exchange(qp, ws, Vec::Zero(mi), t, true, cand,
+                                                      BoundState::kFree, Vec::Zero(0), lambda_i,
+                                                      Vec::Zero(n), d, c, degraded);
+    };
+    EXPECT_FALSE(pick(false).found);
+    EXPECT_EQ(c.indep_exchange_retest_refusals, kDenseExchangeTries);
+    const QpEngineTestAccess::Pick e4 = pick(true);
+    EXPECT_EQ(c.indep_e4a_excluded, 4);
+    ASSERT_TRUE(e4.found);
+    EXPECT_TRUE(e4.j_is_ineq);
+    EXPECT_EQ(e4.j, big);
+    EXPECT_EQ(c.indep_exchange_retest_refusals, kDenseExchangeTries + 1); // p_4 alone
+}
+
 // E4a with a PIN leaver: x_0 pinned at its lower bound, W = {pin 0, -e_1}, the candidate a =
 // (-5e-6, 1, 0): -e_1 carries the wrong sign, and the pin's coefficient (the residual on column 0,
 // oriented positive at a lower pin) is 5e-6 ||c||_inf, outside the target exchange's support (no
