@@ -10792,13 +10792,6 @@ void w2_expect_same_ipqp_counters(const IpqpCounters &a, const IpqpCounters &b,
 #undef HVEN_TEST_SAME
 }
 
-void w2_expect_same_qpd_counters(const QpdCounters &a, const QpdCounters &b,
-                                 const std::string &tag) {
-#define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
-#undef HVEN_TEST_SAME
-}
-
 void w2_expect_same_witness_counters(const hven::test::WitnessView &a,
                                      const hven::test::WitnessView &b, const std::string &tag) {
 #define HVEN_TEST_SAME(f, absent, doc) EXPECT_EQ(a.f, b.f) << tag << " " #f;
@@ -10816,7 +10809,6 @@ void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
 #undef HVEN_TEST_SAME
     w2_expect_same_ssn_counters(a.diagnostics.ssn, b.diagnostics.ssn, tag);
     w2_expect_same_ipqp_counters(a.diagnostics.ipqp, b.diagnostics.ipqp, tag);
-    w2_expect_same_qpd_counters(a.diagnostics.qpd, b.diagnostics.qpd, tag);
     w2_expect_same_witness_counters(hven::test::witness_view(a.diagnostics.experimental),
                                     hven::test::witness_view(b.diagnostics.experimental), tag);
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \

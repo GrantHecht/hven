@@ -118,18 +118,7 @@ QpDump legacy_load_qp_dump(const std::string &path) {
                 if (tok.rfind("hkc=", 0) == 0) {
                     d.opts.hessian_known_convex = tok == "hkc=1";
                 }
-                // The QPD switches (rk, db, rb, eb, pt; absent: false).
-                if (tok == "rk=1") {
-                    d.opts.degeneracy_repair_key = true;
-                } else if (tok == "db=1") {
-                    d.opts.degeneracy_drop_band = true;
-                } else if (tok == "rb=1") {
-                    d.opts.degeneracy_ratio_band = true;
-                } else if (tok == "eb=1") {
-                    d.opts.degeneracy_exchange_band = true;
-                } else if (tok == "pt=1") {
-                    d.opts.degeneracy_perturbation = true;
-                } else if (tok == "cr=1") { // walk-degen's experimental switches (absent: false)
+                if (tok == "cr=1") { // walk-degen's experimental switches (absent: false)
                     d.experimental.converged_refinement = true;
                 } else if (tok == "src=1") {
                     d.experimental.strict_row_certificate = true;
@@ -323,11 +312,7 @@ TEST(QpDump, VersionOneReadsItsThreeResultForms) {
     EXPECT_TRUE(e.external);
     EXPECT_FALSE(e.experimental.strict_row_certificate);
     // The writer's switches, each only when set (absent: false), and its outcome token.
-    const QpDump s =
-        parse(dump_text(1, std::string(kV1Result) + " rk=1 db=1 rb=1 eb=1 pt=1 cr=1 src=1 tcr=6"));
-    EXPECT_TRUE(s.opts.degeneracy_repair_key && s.opts.degeneracy_drop_band &&
-                s.opts.degeneracy_ratio_band && s.opts.degeneracy_exchange_band &&
-                s.opts.degeneracy_perturbation);
+    const QpDump s = parse(dump_text(1, std::string(kV1Result) + " cr=1 src=1 tcr=6"));
     EXPECT_TRUE(s.experimental.converged_refinement && s.experimental.strict_row_certificate);
     EXPECT_FALSE(s.external);
     EXPECT_TRUE(parse(dump_text(1, "result status=3 minors=48 facts=20 hkc=1 maxiter=500"))
@@ -386,6 +371,17 @@ TEST(QpDump, VersionTwoReadsHandWrittenText) {
     const QpDump e = parse(dump_text(2, "result status=-1 minors=0 facts=0 hkc=0 maxiter=0 "
                                         "src=external mm=QSCFXM2"));
     EXPECT_TRUE(e.external);
+}
+
+// M8 step 9b: the five QPD degeneracy arms were removed, so a version-1 dump that recorded a solve
+// under one of them cannot replay what it recorded: each switch token refuses, naming the removal.
+TEST(QpDump, VersionOneRefusesARemovedDegeneracyArm) {
+    for (const char *tok : {"rk=1", "db=1", "rb=1", "eb=1", "pt=1"}) {
+        const std::string r = refusal(dump_text(1, std::string(kV1Result) + " " + tok));
+        EXPECT_TRUE(has(r, "names a QPD degeneracy arm")) << r;
+        EXPECT_TRUE(has(r, "the degeneracy arms were removed in 0.2.0")) << r;
+        EXPECT_TRUE(has(r, tok)) << r;
+    }
 }
 
 TEST(QpDump, VersionTwoRefusesOutsideItsGrammar) {

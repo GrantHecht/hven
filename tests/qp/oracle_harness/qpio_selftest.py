@@ -75,8 +75,10 @@ check(load(text(1, R)).incell_status == 0, 'v1 form 1')
 load(text(1, 'result entry solve=9'))
 load(text(1, qpio.V1_PROSE_RESULT))
 check(load(text(1, EXT)).external, 'v1 external')
-check(load(text(1, R + ' rk=1 db=1 rb=1 eb=1 pt=1 cr=1 src=1 tcr=6')).result_tokens['src'] == '1',
-      'v1 switches')
+check(load(text(1, R + ' cr=1 src=1 tcr=6')).result_tokens['src'] == '1', 'v1 switches')
+for tok in ('rk=1', 'db=1', 'rb=1', 'eb=1', 'pt=1'):
+    r = refusal(text(1, R + ' ' + tok))
+    check('degeneracy arms were removed in 0.2.0' in r, f'v1 removed arm {tok}: {r}')
 check("'zz' is not a version-1 key" in refusal(text(1, R + ' zz=1')), 'v1 unknown key')
 check("'stray' is not a key=value token" in refusal(text(1, R + ' stray')), 'v1 bare word')
 check('not a key=value token' in refusal(text(1, qpio.V1_PROSE_RESULT.replace('pass 42', 'pass 43'))),

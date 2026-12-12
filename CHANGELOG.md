@@ -158,6 +158,33 @@
   verbatim to `docs/notes/2026-12-counters-history.md`. Values, the trace and the dump are
   unchanged; the text is rewritten to standalone form in a later step.
 
+- **The five QPD degeneracy arms are removed** (OPT-IN REMOVAL; the default path is unchanged).
+  `QpOptions::degeneracy_repair_key`, `degeneracy_drop_band`, `degeneracy_ratio_band`,
+  `degeneracy_exchange_band` and `degeneracy_perturbation` (options dump `qp.degeneracy_*`) are gone
+  with the code paths only they reached (R1a's two-pass ratio test, closing flag and lifetime budget,
+  R1b's angle band, R1c's exchange band, R1d's fixed repair key, and the option's own arming of the
+  QPD-P perturbation). They had not been evaluated as defaults; a caller that set one now gets the
+  default walk, which already handles degenerate cycling with the cycle-proof memory; naming a field
+  is a compile error. Eleven counters that only the arms wrote are removed: `repair_order_snaps`,
+  `drop_band_repicks`, `ratio_band_ties`, `ratio_band_repicks`, `band_closing_repicks`,
+  `band_pin_shift_admits`, `band_flag_extra_passes`, `band_closing_passes`,
+  `band_budget_exhausted`, `exchange_band_repicks`, `exchange_leaver_residual_drops` (QP diagnostics
+  fields and their SQP totals). `QpdCounters`, `SqpCounters::diagnostics.qpd`,
+  `HVEN_QPD_COUNTERS_FIELDS` and `detail::accumulate_qpd_counters` are removed: the six survivors
+  are plain `SqpCounters::diagnostics` fields with the same names (trace
+  `counters.diagnostics.<name>`, `dump_counters` `diagnostics.<name>`, formerly under `qpd`):
+  `perturb_activations`, `perturb_resets`, `perturb_resumes` (the QPD-P perturbation, which the
+  cycle-proof memory's first cycle event arms on the default path, so these are not zero by
+  construction; their documentation now says so) and `cycle_events`, `cycle_stops`,
+  `point_memory_holds`, summed over every QP solve (`detail::accumulate_cycle_proof_counters`). A
+  version-1 QP dump whose `result` line carries `rk=1`, `db=1`, `rb=1`, `eb=1` or `pt=1` now
+  refuses to load, naming the removal (`qp_dump.h`, `qpio.py`); the writer no longer writes those
+  tokens. The replay tools lose their `rk`/`db`/`rb`/`eb`/`pt` arms. See docs/migration-0.2.md.
+- **The bordered EQP path's rate rule is tested**: a new test runs
+  `refine_bordered_solve_iterated` under the converged refinement with and without the rate rule
+  (`qp.converged_refinement` passes it) and requires the rule to stop earlier on a slowly
+  contracting face (the M8 9c review found no test reaching it on that path).
+
 - **Exact face steps and the strict row certificate move behind the experimental interface**
   (API; the default path is unchanged). `QpOptions::converged_refinement` and
   `QpOptions::strict_row_certificate` are now the experimental keys `qp.converged_refinement` and

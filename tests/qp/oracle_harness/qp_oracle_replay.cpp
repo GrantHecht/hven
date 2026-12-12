@@ -12,8 +12,6 @@
 //
 // Arms (each a fresh engine; the dump's own QpOptions, seed and overrides unless stated):
 //   base   the walk as dumped                 wit  base + qp.stationarity_witness_reading
-//   rk db rb eb pt   base + ONE degeneracy option (repair_key, drop_band, ratio_band,
-//                    exchange_band, perturbation)
 //   on     base with walk-degen's converged_refinement and strict_row_certificate both on;
 //          off both off; cr / src only that one of the two on
 //   ipqp   detail::IpqpEngine, default IpqpOptions, the trust region folded into the box
@@ -24,9 +22,10 @@
 //
 // Result file OUTDIR/<arm>.res, text:
 //   QPRES 1 / arm A / status S / wall_s W / then `k <name> <value>` counter lines (minors, facts,
-//   the QPD and witness tables, the terminal certificate gate's reading on the exported point:
-//   gate_holds, gate_kind, gate_bound_worst, gate_signs_hold, gate_row_gray), then the vectors
-//   `x n`, `lambda_e me`, `lambda_i mi`, `z n`, `tr_active n` (one value per line, %.17g).
+//   the perturbation and cycle-proof counters, the witness counters, the terminal certificate
+//   gate's reading on the exported point: gate_holds, gate_kind, gate_bound_worst, gate_signs_hold,
+//   gate_row_gray), then the vectors `x n`, `lambda_e me`, `lambda_i mi`, `z n`, `tr_active n` (one
+//   value per line, %.17g).
 // An arm that throws writes `status threw` and the message on a `what` line, no vectors.
 
 #include <algorithm>
@@ -252,8 +251,16 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     o.k.emplace_back("zero_motion_cap_hits",
                      static_cast<double>(c.diagnostics.zero_motion_cap_hits));
     o.k.emplace_back("symbolic_analyses", static_cast<double>(c.symbolic_analyses));
-#define HVEN_QPH_PUT(f, absent, doc) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.f));
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPH_PUT)
+    // The QPD-P perturbation (armed by the cycle-proof memory) and the cycle-proof memory again,
+    // in the order the removed QPD table printed them (the QPD arms' counters were removed in
+    // 0.2.0).
+#define HVEN_QPH_PUT(f) o.k.emplace_back(#f, static_cast<double>(c.diagnostics.f));
+    HVEN_QPH_PUT(perturb_activations)
+    HVEN_QPH_PUT(perturb_resets)
+    HVEN_QPH_PUT(perturb_resumes)
+    HVEN_QPH_PUT(cycle_events)
+    HVEN_QPH_PUT(cycle_stops)
+    HVEN_QPH_PUT(point_memory_holds)
 #undef HVEN_QPH_PUT
     // The experimental counters the solve wrote (none on the base arm), by name.
     for (const auto &[name, value] : c.diagnostics.experimental.written()) {
@@ -433,21 +440,6 @@ int main(int argc, char **argv) {
                 hven::detail::QpExperimental exp = dump_experimental(d);
                 exp.stationarity_witness_reading = true;
                 o = run_walk(d, opts, exp);
-            } else if (arm == "rk") {
-                opts.degeneracy_repair_key = true;
-                o = run_walk(d, opts, dump_experimental(d));
-            } else if (arm == "db") {
-                opts.degeneracy_drop_band = true;
-                o = run_walk(d, opts, dump_experimental(d));
-            } else if (arm == "rb") {
-                opts.degeneracy_ratio_band = true;
-                o = run_walk(d, opts, dump_experimental(d));
-            } else if (arm == "eb") {
-                opts.degeneracy_exchange_band = true;
-                o = run_walk(d, opts, dump_experimental(d));
-            } else if (arm == "pt") {
-                opts.degeneracy_perturbation = true;
-                o = run_walk(d, opts, dump_experimental(d));
             } else if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
                 // walk-degen's experimental keys, set explicitly whatever the dump carries:
                 // on both, off neither, cr / src only that one.

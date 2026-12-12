@@ -1116,3 +1116,24 @@ headers needs a rebuild. Aggregate initializers of `SqpCounters` take five neste
   `stationarity_polish_adoptions`). `terminal_cert_refusals` now counts only `kNumericalError` exits.
 
 Rebuild: `QpCounters` and `SqpCounters` change size (`SqpCounters` 2120 -> 2216 bytes).
+
+## The QPD degeneracy arms are removed (M8 final API round, step 9b)
+
+The five opt-in degeneracy arms of the walk QP are removed. They were never evaluated as defaults,
+and the default walk handles degenerate cycling with the cycle-proof memory.
+
+| before | after |
+|---|---|
+| `QpOptions::degeneracy_repair_key`, `degeneracy_drop_band`, `degeneracy_ratio_band`, `degeneracy_exchange_band`, `degeneracy_perturbation` (options dump `qp.degeneracy_*`) | removed: naming one is a compile error; delete the assignment. The solve then runs the default walk, which is what every caller that left them `false` (the default) already ran. |
+| `QpdCounters`, `SqpCounters::diagnostics.qpd`, `HVEN_QPD_COUNTERS_FIELDS`, `detail::accumulate_qpd_counters` | removed |
+| `diagnostics.qpd.perturb_activations`, `perturb_resets`, `perturb_resumes`, `cycle_events`, `cycle_stops`, `point_memory_holds` (C++, trace, `dump_counters`) | `SqpCounters::diagnostics.<same name>` (trace `counters.diagnostics.<name>`, `dump_counters` `diagnostics.<name>`); same values. `QpCounters::diagnostics.<name>` unchanged. |
+| the eleven arm counters `repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`, `ratio_band_repicks`, `band_closing_repicks`, `band_pin_shift_admits`, `band_flag_extra_passes`, `band_closing_passes`, `band_budget_exhausted`, `exchange_band_repicks`, `exchange_leaver_residual_drops` (QP diagnostics and SQP `qpd`) | removed (each was 0 on every solve with the arms off) |
+| a version-1 QP dump with `rk=1`, `db=1`, `rb=1`, `eb=1` or `pt=1` on its `result` line | refuses to load, naming the removal: it recorded a solve under an arm that no longer exists |
+| the QP replay tools' `rk`, `db`, `rb`, `eb`, `pt` arms | removed |
+
+`perturb_activations`, `perturb_resets` and `perturb_resumes` are not zero by construction: the
+cycle-proof memory's first cycle event arms the QPD-P perturbation on the default path.
+
+Rebuild: `QpOptions`, `SqpOptions`, `QpCounters` and `SqpCounters` change size; code built against the
+old headers needs a rebuild. Aggregate initializers of `SqpDiagnosticCounters` take four nested
+aggregates now (`ssn`, `ipqp`, `terminal_certificate`, `experimental`).

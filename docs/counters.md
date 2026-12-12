@@ -95,20 +95,20 @@ grep -rn "CURVATURE SOURCE:\|EXACT-HESSIAN-SPECIFIC" include/ src/
 CORE (changes only in a minor release, with a migration entry) and a nested `diagnostics` block with
 no compatibility promise: `counters.major_iters` is core, `counters.diagnostics.soc_applied` is not.
 The trace's `counters` object and `dump_counters` follow the same split: `{core..., "diagnostics":
-{direct..., "ssn", "ipqp", "qpd", "terminal_certificate", "experimental"}}` and
+{direct..., "ssn", "ipqp", "terminal_certificate", "experimental"}}` and
 `diagnostics.<name>`, `diagnostics.ssn.<name>`, .... Each diagnostics block ends with the
 experimental counter store (`ExperimentalCounters`), of which only the counters a solve wrote are
 emitted. The diagnostics block is a nested value member, not a pointer: no access pays an
 indirection. `SqpSolveRecord`'s flat duplicates of diagnostics fields keep their names and are
 diagnostics-tier.
 
-Five counter GROUPS live in `include/hven/core/solver_counters.h` (with `QpdCounters` nested in
-`SqpCounters`), plus one in the linear layer. Each is an aggregate of `Index` fields, with a few
+Counter GROUPS live in `include/hven/core/solver_counters.h` (`QpdCounters`, nested in
+`SqpCounters` until step 9b of the final API round, is gone), plus one in the linear layer. Each is an aggregate of `Index` fields, with a few
 exceptions named below, and **the per-field documentation lives in the header, at the field** — the
 rules above require it there, and repeating it here would give a reader two places to believe. This
 table says only what exists, where, and how many. Counts were re-derived at this head from the
 headers: the `X()` tables' entry counts (`kSsnCountersFieldCount`, `kIpqpCountersFieldCount`,
-`kQpdCountersFieldCount`, `kSqpCountersFieldCount`, `kIpmCountersFieldCount`), and `sizeof / 8` of
+`kSqpCountersFieldCount`, `kIpmCountersFieldCount`), and `sizeof / 8` of
 each struct. `QpCounters` has no table, so its count is its declared fields.
 
 | group | header, line range | fields | produced by |
@@ -117,10 +117,9 @@ each struct. `QpCounters` has no table, so its count is its declared fields.
 | `QpCounters` | `core/solver_counters.h` | 4 core table entries (`HVEN_QP_COUNTERS_FIELDS`: `minor_iters`, `factorizations`, `symbolic_analyses`, `dense_factorizations`), plus `diagnostics` | the walk (active-set) QP tier, `qp/` |
 | `SsnCounters` | `core/solver_counters.h:812-950` | 18 | the SSN QP tier, `qp/` |
 | `IpqpCounters` | `core/solver_counters.h:1069-1520` | 43 | the IPQP QP tier, `qp/` |
-| `QpdCounters` | `core/solver_counters.h:1697-1719` | 17 | the QPD totals, nested as `SqpCounters::diagnostics.qpd`: the walk's seventeen QPD fields (M8 QPD's fourteen and qp-degen's three cycle-proof counters) summed over every QP solve of an SQP solve |
 | (the 26 `qp.witness_*` experimental counters) | `experimental/counter_list.h`, registry `detail/core/experimental_counter_registry.h` | 26 | the walk's stationarity-witness reading (M8 QPC-S); until step 9a of the final API round the nested `StationarityWitnessCounters` (`diagnostics.witness`). Owned by the experimental key `qp.stationarity_witness_reading`: written (and emitted under `diagnostics.experimental`) only when it is on |
 | `TerminalCertificateCounters` | `core/solver_counters.h` (declared above `QpCounters`; its table after the witness table) | 20 | the terminal certificate readings (qp-terminal-cert, qp-cert-contract), nested as `QpCounters::diagnostics.terminal_certificate` (one QP solve) and `SqpCounters::diagnostics.terminal_certificate` (summed over every reading of an SQP solve's subproblems, the walk's and `refine_on_face`'s) |
-| `SqpDiagnosticCounters` | `core/solver_counters.h` (declared above `SqpCounters`) | 133 table entries (`HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; 137 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `qpd`, `witness`, `terminal_certificate` and `experimental`; nested as `SqpCounters::diagnostics` | the SQP driver, `sqp/` |
+| `SqpDiagnosticCounters` | `core/solver_counters.h` (declared above `SqpCounters`) | 133 table entries (`HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS`; 137 eight-byte words: `rejection_run_histogram` is one entry, an array of five), plus the nested `ssn`, `ipqp`, `terminal_certificate` and `experimental` (`qpd` until step 9b and `witness` until step 9a of the final API round); nested as `SqpCounters::diagnostics` | the SQP driver, `sqp/` |
 | `SqpCounters` | `core/solver_counters.h` | 21 core table entries (`HVEN_SQP_COUNTERS_FIELDS`), plus `diagnostics` | the SQP driver, `sqp/` |
 | `IpmCounters` | `core/solver_counters.h:3034-3066` | 14 table entries (18 words: `recovery_depth_histogram` is one entry, an array of five), plus `diagnostics` (`IpmDiagnosticCounters`, which holds only `experimental` at 0.2.0; its table `HVEN_IPM_DIAGNOSTIC_COUNTERS_FIELDS` is empty) | the interior-point driver |
 | `SymmetricFactor::Counters` | `linear/symmetric_factor.h:728-796` | 13 | every sparse symmetric factor, `linear/` |
@@ -154,16 +153,16 @@ terminal status at the last measured entry, the block's second enum after
 table's growth from 50 to 139 is in the comment above `expect_counters_identical` in
 `tests/solver/test_threads.cpp`.)
 
-QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appends to the end of
-`QpCounters`, one group per mechanism, each 0 wherever its `QpOptions::degeneracy_*` field is off:
-
-- R1d (`degeneracy_repair_key`): `repair_order_snaps`.
-- R1b (`degeneracy_drop_band`): `drop_band_repicks`.
-- R1a (`degeneracy_ratio_band`): `ratio_band_ties`, `ratio_band_repicks`, `band_closing_repicks`,
-  `band_pin_shift_admits`, `band_flag_extra_passes`, `band_closing_passes`, `band_budget_exhausted`.
-- R1c (`degeneracy_exchange_band`): `exchange_band_repicks`, `exchange_leaver_residual_drops`; its
-  closing exchanges also count in `band_closing_repicks` and share R1a's budget and flag.
-- QPD-P (`degeneracy_perturbation`): `perturb_activations`, `perturb_resets`, `perturb_resumes`.
+QPD-P (the walk's lazy data perturbation, `detail/qp/walk/degeneracy_band.h`) counts in three
+`QpCounters` diagnostics fields: `perturb_activations` (constraints relaxed), `perturb_resets`
+(restorations of the exact data with shifts active) and `perturb_resumes` (restorations the walk
+resumed after). The perturbation has no option: THE CYCLE-PROOF MEMORY's first cycle event arms it
+on the default path (below), so the three are 0 on any walk with no cycle event. The QPD arms R1a-R1d
+and the perturbation's own option (`QpOptions::degeneracy_*`) were removed in step 9b of the final
+API round with their eleven counters (`repair_order_snaps`, `drop_band_repicks`, `ratio_band_ties`,
+`ratio_band_repicks`, `band_closing_repicks`, `band_pin_shift_admits`, `band_flag_extra_passes`,
+`band_closing_passes`, `band_budget_exhausted`, `exchange_band_repicks`,
+`exchange_leaver_residual_drops`); docs/migration-0.2.md lists them.
 
 walk-degen (the walk on degenerate faces; `docs/notes/2026-12-walk-degenerate-faces.md`) appends
 six more `QpCounters` fields after the QPD group, all `Index` (eight when it landed; the one-step
@@ -274,9 +273,10 @@ not progress over the lowest level it was left at. `cycle_stops` -- walks ended 
 before the minor cap by `detail::kCycleEventBudget` = 2 such events with no progress of the best
 level between them, at the best iterate (0 or 1). `point_memory_holds` -- moving steps whose level
 did not progress, which kept the point memory's release/re-entry count (the zero-motion cap's) and
-cleared its per-point marks. All three are folded into `SqpCounters::diagnostics.qpd` (the trace's
-`counters.qpd` object) under the same names, summed over every QP solve the SQP performs like the
-QPD group (qp-degen D2); a walk a cycle stop ended reaches the SQP as any `kIterationLimit`
+cleared its per-point marks. All three, and the three `perturb_*` fields, are folded into
+`SqpCounters::diagnostics` fields of the same names (the trace's `counters.diagnostics.<name>`),
+summed over every QP solve the SQP performs (qp-degen D2; until step 9b they were the nested
+`qpd` group); a walk a cycle stop ended reaches the SQP as any `kIterationLimit`
 (`qp_maxiter_exits`).
 
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
@@ -285,25 +285,18 @@ read and the walk returns `kInexact` with reason `row_gray` (the reading's own f
 failed on its own), for the SQP's inexact acceptance rule. None of the six is folded into `SqpCounters`; a consumer reads them through the ledger's
 per-subproblem `QpCounters`.
 
-Amendment to design v3.1 section 2.1 (R1a's closing flag, declared at review): the flag's tracked
-members are pruned when they leave the working set, at the top of every pass and again before the
-pass-end event test; a flag with no member left clears, and a full step clears the members tracked
-at the pass's entry (never one a closing commit of that same pass added, and never on a ride's
-uncapped step). The design text read "all tracked members out of W" and "all in W", neither of which
-a set partly out of W ever satisfies, and an equality row never leaves W.
-
-**THE QPD GROUP FOLDS WHOLE, INTO ITS OWN NESTED STRUCT** (M8 QPD, settler ruling C620 A-2).
-`QpdCounters` (14 fields; `HVEN_QPD_COUNTERS_FIELDS`) is nested as `SqpCounters::diagnostics.qpd`, declared
-last so every earlier offset is unmoved. Each field has the name of the `QpCounters` field it sums,
-so a field added to one struct without the other fails to compile at the fold. It is summed by
-`detail::accumulate_qpd_counters` over EVERY QP solve the SQP solver performs: the primary solve,
-the retry re-solve, the second-order-correction re-solve, each elastic-ladder rung, and each
-restoration sub-solve (which folds its own `qpd`). The per-subproblem ledger (`SolveRecord::counters`
-in `core/ledger.h`, a whole `QpCounters`, flat as before) sees only the primary engine's solves, so
-its sum is a lower bound on `SqpCounters::diagnostics.qpd`; the difference is the SOC, elastic and restoration
-QPs. The face-refinement solves (`refine_on_face`) run no walk and contribute 0. The other walk
-groups (`zero_motion_*`, `dep_*`, `ride_*`) are not folded and still reach a consumer through the
-ledger alone. `QpCounters` is unchanged.
+**THE PERTURBATION AND CYCLE-PROOF COUNTERS FOLD BY NAME** (M8 QPD, settler ruling C620 A-2; flat
+since step 9b of the final API round). The six (`perturb_activations`, `perturb_resets`,
+`perturb_resumes`, `cycle_events`, `cycle_stops`, `point_memory_holds`) are direct
+`SqpCounters::diagnostics` fields, each with the name of the `QpCounters` field it sums, so a field
+renamed on one side fails to compile at the fold. They are summed by
+`detail::accumulate_cycle_proof_counters` over EVERY QP solve the SQP solver performs: the primary
+solve, the retry re-solve, the second-order-correction re-solve, each elastic-ladder rung, and each
+restoration sub-solve (which folds its own). The per-subproblem ledger (`SolveRecord::counters` in
+`core/ledger.h`, a whole `QpCounters`) sees only the primary engine's solves, so its sum is a lower
+bound on the SQP field; the difference is the SOC, elastic and restoration QPs. The face-refinement
+solves (`refine_on_face`) run no walk and contribute 0. The other walk groups (`zero_motion_*`,
+`dep_*`, `ride_*`) are not folded and still reach a consumer through the ledger alone.
 
 **The aggregate is no longer "`Index` fields (and one `bool`)" alone**, and has
 not been since M7 W2 M2: `SqpCounters` carries four `double`s and, since M7 W2
@@ -335,7 +328,7 @@ and the only trace byte that changes is this key's own value on a solve that
 never restored, which now reads `"not_run"` instead of `"optimal"`.)
 
 FOUR OF THESE ARE PINNED AGAINST A MACRO TABLE, not merely declared:
-`SsnCounters`, `IpqpCounters`, `QpdCounters` and `SqpCounters` each carry an `X()` list used to
+`SsnCounters`, `IpqpCounters` and `SqpCounters` (and, until step 9b, `QpdCounters`) each carry an `X()` list used to
 serialize them, and an aggregate-arity `static_assert` beside it fails to
 compile if a field is added without an entry in its declaration position
 (`detail/core/aggregate_arity.h`; the arity pins are in `src/trace/json_lines_trace_sink.cpp`, and the offset-order asserts

@@ -1304,8 +1304,8 @@ numbering with `#line`). Against the same source with the macro replaced by `(de
 are byte-identical and only four `.debug_line` column entries on the cap's own line differ (the macro call's column);
 `nm` of the library shows no seam symbol. Why it exists: once the cap was sized correctly (design amendment QPD-A2, section 2.5) it is
 reached only by rare search QPs whose walks differ between the Release and Debug floating-point regimes, so the
-cap's ending of the solve had no fixture that holds in every build. What it pins: `QpdWalkSeam.ZeroMotionCapEndsTheSolve`
-(mutant M-N4-4). What it does NOT pin: the cap's size, which `QpdWalkSeam.ZeroMotionCapCountsRepairReReleases` pins
+cap's ending of the solve had no fixture that holds in every build. What it pins: `QpZeroMotionCap.EndsTheSolve`
+(mutant M-N4-4). What it does NOT pin: the cap's size, which `QpZeroMotionCap.CountsRepairReReleases` pins
 on a natural walk (mutants M-N4-1, M-N4-2).
 
 ## A fifth seam, in the SQP driver: the equality basis (M7 W2 E1b)

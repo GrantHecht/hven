@@ -288,6 +288,46 @@ TEST(EqpConvergedRefinement, UnborderedBorderedPathConvergesLikeTheEliminatedOne
     EXPECT_LT((e.x - yc.head(2)).lpNorm<Eigen::Infinity>(), 1e-6);
 }
 
+// THE RATE RULE on the BORDERED path (qp.converged_refinement passes rate_rule = true to
+// refine_bordered_solve_iterated; the M8 9c review found no test that reaches it there). Over a
+// family of near-dependent faces, the rule never keeps MORE steps than the loop without it, and on
+// at least one face (a slowly contracting refinement) it stops strictly earlier: a bordered path
+// that dropped the flag would keep the same steps on every face.
+TEST(EqpConvergedRefinement, TheBorderedPathAppliesTheRateRule) {
+    const QpOptions opts;
+    const std::vector<Vec> no_v;
+    const std::vector<double> no_d;
+    int stopped_earlier = 0;
+    for (const double eps : {1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8}) {
+        const QpProblem qp = near_dependent_face(eps);
+        const WorkingSet ws(2, 0);
+        const KktAssembly asm_ = assemble_kkt(qp, ws, opts);
+        detail::KktFactor k(0, hven::linear::DensePolicy::kNever);
+        (void)detail::factorize_checked(k, asm_.K, detail::DenseShiftSite{2});
+        SchurComplement schur(k, opts);
+        ASSERT_EQ(schur.dim(), 0);
+        Vec rhs(4);
+        rhs << 0.0, 0.0, qp.be(0), qp.be(1);
+        const Vec sol = schur.solve(rhs);
+        Index s_off = 0;
+        Index s_on = 0;
+        (void)refine_bordered_solve_iterated(asm_.K, 2, no_v, no_d, schur, rhs, sol, opts, &s_off,
+                                             nullptr, nullptr, false, EqpRefinement::kConverged,
+                                             /*rate_rule=*/false);
+        (void)refine_bordered_solve_iterated(asm_.K, 2, no_v, no_d, schur, rhs, sol, opts, &s_on,
+                                             nullptr, nullptr, false, EqpRefinement::kConverged,
+                                             /*rate_rule=*/true);
+        std::printf("[ rate-rule ] bordered eps %.0e: steps without the rule %ld, with it %ld\n",
+                    eps, static_cast<long>(s_off), static_cast<long>(s_on));
+        EXPECT_LE(s_on, s_off) << "eps " << eps;
+        EXPECT_GE(s_on, 1) << "eps " << eps;
+        if (s_on < s_off) {
+            ++stopped_earlier;
+        }
+    }
+    EXPECT_GE(stopped_earlier, 1);
+}
+
 // THE KEEP RULE of the converged loop (M8 QPC; pre-freeze review: the strict-decrease rule is
 // a guard a ten-line unit test reaches, not an argued survivor). Scalar residual r(y) = 1 - y
 // with three solves: a contracting one keeps every step to the floor; a DIVERGING one (it

@@ -277,7 +277,7 @@ std::string counters_object(const IpmCounters &c) {
            "}}";
 }
 
-// `{core..., "diagnostics": {direct..., "ssn", "ipqp", "qpd", "terminal_certificate",
+// `{core..., "diagnostics": {direct..., "ssn", "ipqp", "terminal_certificate",
 // "experimental"}}`: the stable core, then the diagnostics block in its declaration order.
 std::string counters_object(const SqpCounters &c) {
     std::string b;
@@ -307,13 +307,6 @@ std::string counters_object(const SqpCounters &c) {
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
-    std::string qpd;
-    bool qpd_first = true;
-#define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
-    key_value(qpd, qpd_first, #f, d.qpd.f, absent(d.qpd.f));
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
-#undef HVEN_TRACE_WRITE_FIELD
-
     std::string terminal_certificate;
     bool terminal_certificate_first = true;
 #define HVEN_TRACE_WRITE_FIELD(f, absent, doc)                                                     \
@@ -323,7 +316,7 @@ std::string counters_object(const SqpCounters &c) {
 #undef HVEN_TRACE_WRITE_FIELD
 
     return "{" + b + ",\"diagnostics\":{" + diag + ",\"ssn\":{" + ssn + "},\"ipqp\":{" + ipqp +
-           "},\"qpd\":{" + qpd + "},\"terminal_certificate\":{" + terminal_certificate +
+           "},\"terminal_certificate\":{" + terminal_certificate +
            "},\"experimental\":" + experimental_object(d.experimental) + "}}";
 }
 
@@ -385,10 +378,6 @@ static_assert(::hven::detail::kAggregateArity<IpqpCounters> == kIpqpCountersFiel
               "IpqpCounters and HVEN_IPQP_COUNTERS_FIELDS disagree: give the new field an X() "
               "entry in its declaration position (and the trace's golden line moves with it).");
 
-static_assert(::hven::detail::kAggregateArity<QpdCounters> == kQpdCountersFieldCount,
-              "QpdCounters and HVEN_QPD_COUNTERS_FIELDS disagree: give the new field an X() entry "
-              "in its declaration position (and the trace's golden line moves with it).");
-
 static_assert(::hven::detail::kAggregateArity<TerminalCertificateCounters> ==
                   kTerminalCertificateCountersFieldCount,
               "TerminalCertificateCounters and HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS disagree: "
@@ -396,12 +385,13 @@ static_assert(::hven::detail::kAggregateArity<TerminalCertificateCounters> ==
               "field an X() entry in its declaration position (and the trace's golden line moves "
               "with it).");
 
-// PLUS FOUR: `ssn`, `ipqp`, (since M8 QPD) `qpd` and (since qp-cert-contract)
-// `terminal_certificate` are nested aggregates, each counted as ONE initializer by the arity trick
-// and serialized through its own table above, so the table holds the direct fields and the struct
-// takes four more initializers. (M8 QPC-S's `witness` was a fifth until step 9a moved its
-// counters to the experimental store.) (The history below was written at PLUS TWO.)
-// (37 -> 38 at M6 W5 T8.5, which appended `polish_ignored` after both nested
+// PLUS FOUR: `ssn`, `ipqp`, (since qp-cert-contract) `terminal_certificate` and `experimental`
+// are nested aggregates, each counted as ONE initializer by the arity trick and serialized through
+// its own table above (or, for `experimental`, its written list), so the table holds the direct
+// fields and the struct takes four more initializers. (M8 QPC-S's `witness` was one more until
+// step 9a moved its counters to the experimental store, and M8 QPD's `qpd` one more until step 9b
+// removed the QPD arms and made its surviving six counters direct fields.) (The history below was
+// written at PLUS TWO.) (37 -> 38 at M6 W5 T8.5, which appended `polish_ignored` after both nested
 // aggregates -- last in declaration order, so the table order below is still
 // the struct's and every pre-existing offset is unmoved. 38 -> 39 at M7 W2 M4,
 // which appended `start_point_clamps` the same way and for the same reason.
@@ -448,7 +438,7 @@ static_assert(::hven::detail::kAggregateArity<SqpCounters> == kSqpCountersFieldC
               "SqpCounters and HVEN_SQP_COUNTERS_FIELDS disagree: give the new core field an X() "
               "entry in its declaration position (`diagnostics` is the + 1).");
 static_assert(
-    ::hven::detail::kAggregateArity<SqpDiagnosticCounters> == kSqpDiagnosticCountersFieldCount + 5,
+    ::hven::detail::kAggregateArity<SqpDiagnosticCounters> == kSqpDiagnosticCountersFieldCount + 4,
     "SqpDiagnosticCounters and HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS disagree: give the new "
     "field an X() entry in its declaration position, or -- if it is a new NESTED "
     "aggregate -- give it a table of its own and raise the + 5 here.");

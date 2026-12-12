@@ -32,8 +32,8 @@ list(APPEND _hven_sqp_sources
     test_qp_lift_oracle.cpp
     test_qp_mode_sites.cpp
     test_qp_inexact_acceptance.cpp
-    test_qpd_counter_fold.cpp
     test_terminal_certificate_counter_fold.cpp
+    test_cycle_proof_counter_fold.cpp
     test_restoration_second_order.cpp
     test_restoration_speed.cpp
     test_scale_smoke.cpp

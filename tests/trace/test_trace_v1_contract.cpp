@@ -146,9 +146,6 @@ template <> void expect_same_counters<SqpCounters>(const SqpCounters &a, const S
     EXPECT_EQ(a.diagnostics.ipqp.f, b.diagnostics.ipqp.f) << "ipqp." #f;
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
-#define HVEN_CMP(f, absent, doc) EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << "qpd." #f;
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_CMP)
-#undef HVEN_CMP
 #define HVEN_CMP(f, absent, doc)                                                                   \
     EXPECT_EQ(hven::test::witness_view(a.diagnostics.experimental).f,                              \
               hven::test::witness_view(b.diagnostics.experimental).f)                              \

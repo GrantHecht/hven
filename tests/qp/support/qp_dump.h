@@ -361,16 +361,14 @@ inline QpDump parse_qp_dump(std::istream &in, const std::string &origin,
                     d.opts.hessian_known_convex = value == "1";
                 } else if (key == "src" && value == "external") {
                     d.external = true;
-                } else if (key == "rk") { // the QPD switches (version 1; absent: false)
-                    d.opts.degeneracy_repair_key = true;
-                } else if (key == "db") {
-                    d.opts.degeneracy_drop_band = true;
-                } else if (key == "rb") {
-                    d.opts.degeneracy_ratio_band = true;
-                } else if (key == "eb") {
-                    d.opts.degeneracy_exchange_band = true;
-                } else if (key == "pt") {
-                    d.opts.degeneracy_perturbation = true;
+                } else if (key == "rk" || key == "db" || key == "rb" || key == "eb" ||
+                           key == "pt") {
+                    // The QPD switches (version 1): the dump recorded a solve under an arm that no
+                    // longer exists, so it cannot replay what it recorded.
+                    refuse(origin, i,
+                           "result token '" + t[k] +
+                               "' names a QPD degeneracy arm; the degeneracy arms were removed "
+                               "in 0.2.0 (the walk now always runs the default path)");
                 } else if (key == "cr") { // walk-degen's switches (version 1; absent: false)
                     v1_cr = true;
                 } else if (key == "src") {

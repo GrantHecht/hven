@@ -2187,7 +2187,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.restoration_second_order_passed`
 
@@ -2214,7 +2214,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.restoration_second_order_limited`
 
@@ -2241,7 +2241,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.restoration_second_order_escapes`
 
@@ -2268,7 +2268,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.restoration_second_order_refuted_stops`
 
@@ -2295,7 +2295,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.restoration_second_order_limit_stops`
 
@@ -2322,7 +2322,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.restoration_second_order_factorizations`
 
@@ -2349,7 +2349,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.restoration_second_order_jacobian_evals`
 
@@ -2376,7 +2376,7 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        evaluations are charged to evals_full (the escape point's evaluation), evals_values
        (probes and the escape search) and eval_hess_calls, each attempted call counted
        before it is made. Appended last among the direct fields (the nested
-       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+       groups follow); not folded (the sub-solve never runs it).
 
 ### `diagnostics.stationarity_polishes`
 
@@ -2697,6 +2697,48 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        only (the restoration sub-driver never enters), so not folded.
 
        DECLARED LAST, after the qp-cert-contract fields, so every field offset is unmoved.
+
+### `diagnostics.perturb_activations`
+
+<a id="sqp-diagnostics.perturb_activations"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The solve's total of `QpCounters::diagnostics.perturb_activations`, summed over every QP solve this SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
+
+### `diagnostics.perturb_resets`
+
+<a id="sqp-diagnostics.perturb_resets"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The solve's total of `QpCounters::diagnostics.perturb_resets`, summed over every QP solve this SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
+
+### `diagnostics.perturb_resumes`
+
+<a id="sqp-diagnostics.perturb_resumes"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The solve's total of `QpCounters::diagnostics.perturb_resumes`, summed over every QP solve this SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
+
+### `diagnostics.cycle_events`
+
+<a id="sqp-diagnostics.cycle_events"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The solve's total of `QpCounters::diagnostics.cycle_events`, summed over every QP solve this SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
+
+### `diagnostics.cycle_stops`
+
+<a id="sqp-diagnostics.cycle_stops"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The solve's total of `QpCounters::diagnostics.cycle_stops`, summed over every QP solve this SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
+
+### `diagnostics.point_memory_holds`
+
+<a id="sqp-diagnostics.point_memory_holds"></a>
+Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
+
+The solve's total of `QpCounters::diagnostics.point_memory_holds`, summed over every QP solve this SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
 
 ## SQP diagnostics: the SSN tier (`SsnCounters`)
 
@@ -3678,166 +3720,6 @@ Non-zero at the default on a nonconvex subproblem; structurally 0 on a convex on
 fold. Design: docs/notes/2026-10-m7-w2-a3-ipqp-levers-design.md section 3.2. CURVATURE
 SOURCE: the subproblem Hessian -- the exact model Hessian, or a caller-asserted convex B, in
 which case this reads B, not the NLP.
-
-## SQP diagnostics: degeneracy handling (`QpdCounters`)
-
-Tier: diagnostics. Appears in: SQP. Table: `HVEN_QPD_COUNTERS_FIELDS`.
-
-### `diagnostics.qpd.repair_order_snaps`
-
-<a id="sqp-diagnostics.qpd.repair_order_snaps"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.repair_order_snaps`](#qp-diagnostics.repair_order_snaps).
-
-The solve's total of `QpCounters::diagnostics.repair_order_snaps`, summed over every QP solve.
-
-### `diagnostics.qpd.drop_band_repicks`
-
-<a id="sqp-diagnostics.qpd.drop_band_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.drop_band_repicks`](#qp-diagnostics.drop_band_repicks).
-
-The solve's total of `QpCounters::diagnostics.drop_band_repicks`, summed over every QP solve.
-
-### `diagnostics.qpd.ratio_band_ties`
-
-<a id="sqp-diagnostics.qpd.ratio_band_ties"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.ratio_band_ties`](#qp-diagnostics.ratio_band_ties).
-
-The solve's total of `QpCounters::diagnostics.ratio_band_ties`, summed over every QP solve.
-
-### `diagnostics.qpd.ratio_band_repicks`
-
-<a id="sqp-diagnostics.qpd.ratio_band_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.ratio_band_repicks`](#qp-diagnostics.ratio_band_repicks).
-
-The solve's total of `QpCounters::diagnostics.ratio_band_repicks`, summed over every QP solve.
-
-### `diagnostics.qpd.band_closing_repicks`
-
-<a id="sqp-diagnostics.qpd.band_closing_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.band_closing_repicks`](#qp-diagnostics.band_closing_repicks).
-
-The solve's total of `QpCounters::diagnostics.band_closing_repicks`, summed over every QP solve.
-
-### `diagnostics.qpd.band_pin_shift_admits`
-
-<a id="sqp-diagnostics.qpd.band_pin_shift_admits"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.band_pin_shift_admits`](#qp-diagnostics.band_pin_shift_admits).
-
-The solve's total of `QpCounters::diagnostics.band_pin_shift_admits`, summed over every QP solve.
-
-### `diagnostics.qpd.band_flag_extra_passes`
-
-<a id="sqp-diagnostics.qpd.band_flag_extra_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.band_flag_extra_passes`](#qp-diagnostics.band_flag_extra_passes).
-
-The solve's total of `QpCounters::diagnostics.band_flag_extra_passes`, summed over every QP solve.
-
-### `diagnostics.qpd.band_closing_passes`
-
-<a id="sqp-diagnostics.qpd.band_closing_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.band_closing_passes`](#qp-diagnostics.band_closing_passes).
-
-The solve's total of `QpCounters::diagnostics.band_closing_passes`, summed over every QP solve.
-
-### `diagnostics.qpd.band_budget_exhausted`
-
-<a id="sqp-diagnostics.qpd.band_budget_exhausted"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.band_budget_exhausted`](#qp-diagnostics.band_budget_exhausted).
-
-The solve's total of `QpCounters::diagnostics.band_budget_exhausted`, summed over every QP solve.
-
-### `diagnostics.qpd.exchange_band_repicks`
-
-<a id="sqp-diagnostics.qpd.exchange_band_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.exchange_band_repicks`](#qp-diagnostics.exchange_band_repicks).
-
-The solve's total of `QpCounters::diagnostics.exchange_band_repicks`, summed over every QP solve.
-
-### `diagnostics.qpd.exchange_leaver_residual_drops`
-
-<a id="sqp-diagnostics.qpd.exchange_leaver_residual_drops"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.exchange_leaver_residual_drops`](#qp-diagnostics.exchange_leaver_residual_drops).
-
-The solve's total of `QpCounters::diagnostics.exchange_leaver_residual_drops`, summed over every QP solve.
-
-### `diagnostics.qpd.perturb_activations`
-
-<a id="sqp-diagnostics.qpd.perturb_activations"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.perturb_activations`](#qp-diagnostics.perturb_activations).
-
-The solve's total of `QpCounters::diagnostics.perturb_activations`, summed over every QP solve.
-
-### `diagnostics.qpd.perturb_resets`
-
-<a id="sqp-diagnostics.qpd.perturb_resets"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.perturb_resets`](#qp-diagnostics.perturb_resets).
-
-The solve's total of `QpCounters::diagnostics.perturb_resets`, summed over every QP solve.
-
-### `diagnostics.qpd.perturb_resumes`
-
-<a id="sqp-diagnostics.qpd.perturb_resumes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.perturb_resumes`](#qp-diagnostics.perturb_resumes).
-
-The solve's total of `QpCounters::diagnostics.perturb_resumes`, summed over every QP solve.
-
-### `diagnostics.qpd.cycle_events`
-
-<a id="sqp-diagnostics.qpd.cycle_events"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.cycle_events`](#qp-diagnostics.cycle_events).
-
-THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs
-independent_working_set without QPD R1a, i.e. the default path).
-
-### `diagnostics.qpd.cycle_stops`
-
-<a id="sqp-diagnostics.qpd.cycle_stops"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.cycle_stops`](#qp-diagnostics.cycle_stops).
-
-THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs
-independent_working_set without QPD R1a, i.e. the default path).
-
-### `diagnostics.qpd.point_memory_holds`
-
-<a id="sqp-diagnostics.qpd.point_memory_holds"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
-
-Folding (SQP): Summed over every QP subproblem of the solve (main, retry, second-order correction, elastic rungs, face refinement) and over restoration's, from the QP field [`diagnostics.point_memory_holds`](#qp-diagnostics.point_memory_holds).
-
-THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs
-independent_working_set without QPD R1a, i.e. the default path).
 
 ## QP diagnostics (`QpDiagnosticCounters`)
 
@@ -5664,184 +5546,37 @@ M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).
 `converged_refinement_arms`: walks that re-admitted a released row and from then on
 converged every EQP solve's mu-free refinement (0 or 1 per walk).
 
-### `diagnostics.repair_order_snaps`
-
-<a id="qp-diagnostics.repair_order_snaps"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1d: free candidates whose nonzero Hessian diagonal the repair's fixed key snapped to zero
-(rounding noise next to the Hessian's scale), summed over the solve's repairs.
-
-### `diagnostics.drop_band_repicks`
-
-<a id="qp-diagnostics.drop_band_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1b: drops whose pick the angle band changed from production's first-of-largest-angle.
-
-### `diagnostics.ratio_band_ties`
-
-<a id="qp-diagnostics.ratio_band_ties"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1a: ratio tests whose near-tie set held more than the first pass's own pick, and the picks
-of that second pass that differed from it (the step is the same either way).
-
-### `diagnostics.ratio_band_repicks`
-
-<a id="qp-diagnostics.ratio_band_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1a: ratio tests whose near-tie set held more than the first pass's own pick, and the picks
-of that second pass that differed from it (the step is the same either way).
-
-### `diagnostics.band_closing_repicks`
-
-<a id="qp-diagnostics.band_closing_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-
-### `diagnostics.band_pin_shift_admits`
-
-<a id="qp-diagnostics.band_pin_shift_admits"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-
-### `diagnostics.band_flag_extra_passes`
-
-<a id="qp-diagnostics.band_flag_extra_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-
-### `diagnostics.band_closing_passes`
-
-<a id="qp-diagnostics.band_closing_passes"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-
-### `diagnostics.band_budget_exhausted`
-
-<a id="qp-diagnostics.band_budget_exhausted"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-
-### `diagnostics.exchange_band_repicks`
-
-<a id="qp-diagnostics.exchange_band_repicks"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1c: exchanges whose leaver the band changed from production's, and leavers dropped with a
-residual multiplier past rounding (each a closing re-pick, counted in band_closing_repicks
-too, tracking the entering member).
-
-### `diagnostics.exchange_leaver_residual_drops`
-
-<a id="qp-diagnostics.exchange_leaver_residual_drops"></a>
-Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-
-R1c: exchanges whose leaver the band changed from production's, and leavers dropped with a
-residual multiplier past rounding (each a closing re-pick, counted in band_closing_repicks
-too, tracking the entering member).
-
 ### `diagnostics.perturb_activations`
 
 <a id="qp-diagnostics.perturb_activations"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
 
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
+QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. Not an option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default path (independent_working_set; walk_engine.h section 4), so it is 0 on any walk with no cycle event.
 
-QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a KKT
-point reached with a shift active, at an infeasibility verdict reached so, or at an exit
-with shifts left), and the restorations the walk resumed after (activation off for the
-rest).
+Constraints the perturbation relaxed (each at most once).
 
 ### `diagnostics.perturb_resets`
 
 <a id="qp-diagnostics.perturb_resets"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
 
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
+QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. Not an option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default path (independent_working_set; walk_engine.h section 4), so it is 0 on any walk with no cycle event.
 
-QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a KKT
-point reached with a shift active, at an infeasibility verdict reached so, or at an exit
-with shifts left), and the restorations the walk resumed after (activation off for the
-rest).
+Restorations of the exact data with shifts active: at a KKT point reached on perturbed data, at an infeasibility verdict reached so, at the cycle stop's return to its best iterate, or at the walk's exit.
 
 ### `diagnostics.perturb_resumes`
 
 <a id="qp-diagnostics.perturb_resumes"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
 
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
+QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. Not an option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default path (independent_working_set; walk_engine.h section 4), so it is 0 on any walk with no cycle event.
 
-QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a KKT
-point reached with a shift active, at an infeasibility verdict reached so, or at an exit
-with shifts left), and the restorations the walk resumed after (activation off for the
-rest).
+Restorations after which the walk resumed (at a KKT point or an infeasibility verdict reached on perturbed data), with activation off for the rest of the solve.
 
 ### `diagnostics.farkas_rounding_refusals`
 
 <a id="qp-diagnostics.farkas_rounding_refusals"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: the per-QP-solve ledger record (`SolveRecord`) | Type: count (`Index`) | Presence: always present
-
-QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
 
 walk-degen: THE ROUNDING CHECK (walk_engine.cpp, the add site) -- add-site Farkas
 certificates verify_farkas accepted as exact whose second reading as a row-half

@@ -869,16 +869,15 @@
 // point; a QPD-P activation
 // starts a new data epoch (the history is cleared: levels on different data are not comparable).
 // Re-entries with no motion in between are the point memory's (bounded by the cap) and are not
-// events. The first cycle event of a solve arms the QPD-P perturbation (unless QPD R1a owns the
-// ratio test) and the least-index drop (the eligible member of smallest index, rows before bounds,
-// replaces Dantzig's pick) and restarts the history, so the armed walk is ended only by a cycle of
-// its own. kCycleEventBudget events with no progress of the best level between them end the walk
-// kIterationLimit -- the minor cap's status, reached early -- at the best iterate (the lowest level
-// any pass started from; its working set and that pass's multipliers), or at the current iterate
-// when the best does not progress over it.
-// It certifies nothing: its outcomes are the cap's status or the ordinary walk on perturbed ties.
-// Termination: within one data epoch and between restarts a working set is re-entered after motion
-// only at a level that progresses over the lowest it was left at (no progress chain closes,
+// events. The first cycle event of a solve arms the QPD-P perturbation and the least-index drop
+// (the eligible member of smallest index, rows before bounds, replaces Dantzig's pick) and restarts
+// the history, so the armed walk is ended only by a cycle of its own. kCycleEventBudget events with
+// no progress of the best level between them end the walk kIterationLimit -- the minor cap's
+// status, reached early -- at the best iterate (the lowest level any pass started from; its working
+// set and that pass's multipliers), or at the current iterate when the best does not progress over
+// it. It certifies nothing: its outcomes are the cap's status or the ordinary walk on perturbed
+// ties. Termination: within one data epoch and between restarts a working set is re-entered after
+// motion only at a level that progresses over the lowest it was left at (no progress chain closes,
 // finitely many working sets), motion-free runs are bounded by the cap, cycle events are budgeted
 // between progresses of the best level, of which a progress chain has finitely many, and a solve
 // has at most 2 + mi + 2n epochs (an arming, one per member relaxed, a restore that disables
@@ -2465,9 +2464,9 @@ struct TerminalGateVerdict {
 /// trust_region_radius, independent_working_set, hessian_known_convex; the last is folded only
 /// when set, so a default value hashes as it did before the field existed; the witness reading's
 /// switch, folded the same way until step 9a, is now an experimental key and is folded with every
-/// resolved experimental member), and every later field the same way
-/// (the QPD degeneracy switches and walk-degen's converged_refinement and
-/// strict_row_certificate, each when set)
+/// resolved experimental member; the five QPD degeneracy switches, folded the same way until step
+/// 9b removed them, and walk-degen's converged_refinement and strict_row_certificate, folded so
+/// until they became experimental keys)
 /// -- because a field left out is a hole of exactly the kind above.
 /// Add a field to QpOptions and you add it here; the field-coverage test in
 /// tests/solver/test_options.cpp flips each one alone and requires the hash to
@@ -2906,12 +2905,11 @@ class QpEngine {
         std::vector<Index> pt_touched;
         Index pt_events = 0;
         Index pt_repair_rereleases = 0;
-        // QPD R1a (degeneracy_band.h): the lifetime budget, the closing flag and the ratio test's
-        // note on its last pick. Inert (enabled == false) unless QpOptions::degeneracy_ratio_band.
+        // QPD-P's near-tie inputs (degeneracy_band.h), set when THE CYCLE-PROOF MEMORY's first
+        // cycle event arms the perturbation.
         detail::BandState band;
-        // QPD-P (degeneracy_band.h): the lazily perturbed data. Inert unless
-        // QpOptions::degeneracy_perturbation, or armed by THE CYCLE-PROOF MEMORY's first cycle
-        // event.
+        // QPD-P (degeneracy_band.h): the lazily perturbed data. Inert until armed by THE
+        // CYCLE-PROOF MEMORY's first cycle event.
         detail::PerturbState perturb;
         // THE CYCLE-PROOF MEMORY (section 4): the level (objective, row level) the point memory
         // was last cleared at (+inf: the next moving step clears it), the moving steps taken so far
@@ -3585,26 +3583,15 @@ class QpEngine {
         double sigma = 0.0;
         double sign = 1.0; // the blocker's orientation: c_r = sign * (a_r or e_r)
         double g = 0.0;    // sum_k v_k d_k + v_e^T be - d_r
-        // QPD R1c: the band's leaver differs from production's, and the residual multiplier e it is
-        // dropped with (its rounding floor phi); 0 without the band.
-        bool band_repicked = false;
-        double leaver_e = 0.0;
-        double leaver_phi = 0.0;
-        Vec v_e;   // oriented, per equality row
-        Vec v_w;   // oriented, per ws.active_ineq() entry
-        Vec v_pin; // oriented by each pin's side (kFixed as +e_i)
+        Vec v_e;           // oriented, per equality row
+        Vec v_w;           // oriented, per ws.active_ineq() entry
+        Vec v_pin;         // oriented by each pin's side (kFixed as +e_i)
     };
     static ExchangePick select_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
                                         const WalkSeen &seen, const detail::DepTest &t,
                                         bool is_ineq, Index idx, BoundState side,
                                         const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
-                                        bool moves, bool unlock,
-                                        const detail::ExchangeBand *xb = nullptr);
-    // QPD R1c: the closing exchange's commit. A leaver dropped with a residual past rounding is a
-    // closing re-pick tracking the ENTERING blocker (kind, block_idx) -- never the leaver, which
-    // is out of W after the exchange.
-    static void commit_exchange_band(detail::BandState &band, QpCounters &counters,
-                                     const ExchangePick &pick, BlockKind kind, Index block_idx);
+                                        bool moves, bool unlock);
 
     // THE IMPLIED BLOCKER (M7 W2 QC-8), asked at the add site before the
     // exchange, on an ORDINARY step only (x_face = x + p, alpha <= 1). The
@@ -3729,8 +3716,7 @@ class QpEngine {
     class PassOverScan {
       public:
         PassOverScan(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
-                     const Vec &p, const detail::BandCtx *band = nullptr,
-                     QpCounters *counters = nullptr);
+                     const Vec &p);
         // Excludes a constraint from every later `next`.
         void pass(bool is_ineq, Index idx);
         // The smallest unpassed ratio and its constraint, capped at the unit
@@ -3744,22 +3730,7 @@ class QpEngine {
             double ratio;
             bool bound;
             Index idx;
-            // R1a's band data (filled only with a band context): the slack, the rate, the pivot
-            // and the near-tie width.
-            double slack = 0.0;
-            double rate = 0.0;
-            double pivot = 0.0;
-            double delta = 0.0;
-            // QPD-A1's closing-floor magnitudes: a row's sum |a||x|, sum |a||p| and stored nnz;
-            // a bound's value.
-            double abs_ax = 0.0;
-            double abs_ap = 0.0;
-            Index nnz = 0;
-            double bound_value = 0.0;
         };
-        detail::BandCtx band_{};
-        QpCounters *band_counters_ = nullptr;
-        double band_gap_max_ = 0.0; // max delta / rate over the candidates: the scan's stop bound
         bool passed(const Candidate &c) const {
             return (c.bound ? passed_bound_ : passed_ineq_)[static_cast<std::size_t>(c.idx)] != 0;
         }
@@ -3890,23 +3861,18 @@ class QpEngine {
     // every exact equality leaves it equal to the true multiplicity, with no
     // second pass and no tolerance. SELECTION IS UNTOUCHED by it.
     //
-    // QPD R1a: with a `band` context (not read-only, budget left) the pick is re-decided by the
-    // second pass `band_repick` after this scan, the STEP never: `alpha` and the cap stay the
-    // unrelaxed minimum's. A null context is production's ratio test exactly.
     static double ratio_test(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
                              const Vec &Aix, const Vec &p, BlockKind &kind, Index &block_idx,
-                             BoundState &block_state, bool cap_at_unit, QpCounters &counters,
-                             const detail::BandCtx *band = nullptr);
+                             BoundState &block_state, bool cap_at_unit, QpCounters &counters);
 
-    // R1a's second pass over the candidates of a first pass whose minimum `alpha_min` is held by
-    // (kind, block_idx): the near-tie set, the pivot band and the minimum fixed key. Rewrites
-    // (kind, block_idx, block_state) and leaves the step alone. `Aip` is the first pass's A_i p.
-    static void band_repick(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
-                            const Vec &p, const Vec &Aip, double alpha_min,
-                            const detail::BandCtx &ctx, BlockKind &kind, Index &block_idx,
-                            BoundState &block_state, QpCounters &counters,
-                            std::vector<detail::PerturbMember> *collect = nullptr);
-    // With `collect`, band_repick only REPORTS the near-tie set (QPD-P) and changes nothing.
+    // QPD-P's near-tie set (degeneracy_band.h): the candidates of a ratio test whose minimum
+    // `alpha_min` is held by (kind, block_idx) that lie within the bound-band width of it, the
+    // minimum's own constraint always included, rows ascending then bounds ascending, appended to
+    // `collect`. `Aip` is the ratio test's A_i p; `x_inf` is ||x||_inf. Changes nothing else.
+    static void perturb_near_ties(const QpProblem &qp, const WorkingSet &ws, const Vec &x,
+                                  const Vec &Aix, const Vec &p, const Vec &Aip, double alpha_min,
+                                  double x_inf, const detail::BandState &st, BlockKind kind,
+                                  Index block_idx, std::vector<detail::PerturbMember> &collect);
 
     // const: nothing may mutate opts_ after construction; every field it holds
     // is this engine instance's DEFAULT for that field, resolved against a

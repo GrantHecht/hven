@@ -42,7 +42,7 @@ infinite_bound v
 opts primal_delta dual_mu feas_tol opt_tol max_iter schur_cap schur_cond_max ws_algebra tr_radius independent threads
 overrides tr_radius primal_delta dual_mu [row_accuracy_cap row_accuracy_eq_rows]
 warm W seed S hot H k0_reused K
-result status=S minors=M facts=F hkc=C maxiter=I [rk=1] [db=1] [rb=1] [eb=1] [pt=1] [cr=1] [src=1] [tcr=R]
+result status=S minors=M facts=F hkc=C maxiter=I [cr=1] [src=1] [tcr=R]
 H rows cols nnz        then nnz lines "i j v"
 g n                    then n lines
 Ae rows cols nnz       then nnz lines "i j v"
@@ -68,10 +68,12 @@ x_final n              then n lines
   solve's counter.
 - `result`: QpStatus `status` (0 optimal, 1 iteration limit, 2 infeasible, 3 numerical error),
   `minors` and `facts` (the solve's minor iterations and factorizations), `hkc`
-  (`QpOptions::hessian_known_convex`, 0/1) and `maxiter` (the cap again). The QPD switches follow,
-  each present only when set (an absent token reads as false): `rk` `degeneracy_repair_key`, `db`
-  `degeneracy_drop_band`, `rb` `degeneracy_ratio_band`, `eb` `degeneracy_exchange_band`, `pt`
-  `degeneracy_perturbation`, and walk-degen's two experimental switches the same way: `cr`
+  (`QpOptions::hessian_known_convex`, 0/1) and `maxiter` (the cap again). The QPD switches `rk`,
+  `db`, `rb`, `eb` and `pt` (the five degeneracy arms) followed until step 9b of the final API round
+  removed the arms: the writer no longer writes them, and a reader REFUSES a dump that carries one
+  (`rk=1` and the others), naming the removal, since it recorded a solve under an arm that no longer
+  exists. Walk-degen's two experimental switches follow, each present only when set (an absent
+  token reads as false): `cr`
   `converged_refinement`, `src` `strict_row_certificate`. A dump written before they existed
   carries neither token and replays under neither, as it was solved. `tcr=R` (qp-terminal-cert) is
   an OUTCOME token, not a switch: present only when the solve's last would-be `kOptimal` exit read a

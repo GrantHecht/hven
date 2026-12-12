@@ -8,7 +8,7 @@
 // Nothing here classifies or decides.
 //
 // usage: hven_qp_trace_replay DUMP ARM
-//   ARM: base | rk | db | rb | eb | pt | on | off | cr | src   (as in qp_oracle_replay)
+//   ARM: base | on | off | cr | src   (as in qp_oracle_replay)
 
 #include <cmath>
 #include <cstdio>
@@ -161,17 +161,6 @@ void print_counters(const hven::QpCounters &c) {
     HVEN_QPT_DIAG(sparse_retake_refusals)
     HVEN_QPT_DIAG(symbolic_analysis_reuses)
     HVEN_QPT_DIAG(converged_refinement_arms)
-    HVEN_QPT_DIAG(repair_order_snaps)
-    HVEN_QPT_DIAG(drop_band_repicks)
-    HVEN_QPT_DIAG(ratio_band_ties)
-    HVEN_QPT_DIAG(ratio_band_repicks)
-    HVEN_QPT_DIAG(band_closing_repicks)
-    HVEN_QPT_DIAG(band_pin_shift_admits)
-    HVEN_QPT_DIAG(band_flag_extra_passes)
-    HVEN_QPT_DIAG(band_closing_passes)
-    HVEN_QPT_DIAG(band_budget_exhausted)
-    HVEN_QPT_DIAG(exchange_band_repicks)
-    HVEN_QPT_DIAG(exchange_leaver_residual_drops)
     HVEN_QPT_DIAG(perturb_activations)
     HVEN_QPT_DIAG(perturb_resets)
     HVEN_QPT_DIAG(perturb_resumes)
@@ -238,17 +227,7 @@ int main(int argc, char **argv) {
     if (d.external) {
         opts = hven::QpOptions{};
     }
-    if (arm == "rk") {
-        opts.degeneracy_repair_key = true;
-    } else if (arm == "db") {
-        opts.degeneracy_drop_band = true;
-    } else if (arm == "rb") {
-        opts.degeneracy_ratio_band = true;
-    } else if (arm == "eb") {
-        opts.degeneracy_exchange_band = true;
-    } else if (arm == "pt") {
-        opts.degeneracy_perturbation = true;
-    } else if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
+    if (arm == "on" || arm == "off" || arm == "cr" || arm == "src") {
         experimental.converged_refinement = arm == "on" || arm == "cr";
         experimental.strict_row_certificate = arm == "on" || arm == "src";
     } else if (arm != "base") {

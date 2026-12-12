@@ -105,42 +105,28 @@ std::string write_qp_dump(const QpDumpConfig &cfg, const QpDumpTag &tag, const Q
     o += fmt::format("warm {} seed {} hot {} k0_reused {}\n", s.warm ? 1 : 0,
                      s.seed != nullptr ? 1 : 0, s.hot ? 1 : 0,
                      static_cast<long>(c.diagnostics.k0_reused));
-    // The QPD switches follow `maxiter`, each only when set: an absent token reads as false, so a
-    // dump of an all-default solve is byte-identical to one written before they existed.
-    std::string qpd;
-    if (op.degeneracy_repair_key) {
-        qpd += " rk=1";
-    }
-    if (op.degeneracy_drop_band) {
-        qpd += " db=1";
-    }
-    if (op.degeneracy_ratio_band) {
-        qpd += " rb=1";
-    }
-    if (op.degeneracy_exchange_band) {
-        qpd += " eb=1";
-    }
-    if (op.degeneracy_perturbation) {
-        qpd += " pt=1";
-    }
+    // The switch tokens follow `maxiter`, each only when set: an absent token reads as false, so a
+    // dump of an all-default solve is byte-identical to one written before they existed. The five
+    // QPD arms' tokens (rk, db, rb, eb, pt) were removed with the arms in 0.2.0.
+    std::string switches;
     // walk-degen's two switches, now the experimental keys qp.converged_refinement and
     // qp.strict_row_certificate, read from the engine's resolved configuration; each written only
     // when set (version 1: an absent token reads as false).
     if (s.experimental != nullptr && s.experimental->converged_refinement) {
-        qpd += " cr=1";
+        switches += " cr=1";
     }
     if (s.experimental != nullptr && s.experimental->strict_row_certificate) {
-        qpd += " src=1";
+        switches += " src=1";
     }
     // qp-terminal-cert: a FAILED terminal certificate reading, by its reason code (absent: no
     // reading, or one that held).
     if (s.certificate != nullptr && s.certificate->read && !s.certificate->holds) {
-        qpd += fmt::format(" tcr={}", static_cast<int>(s.certificate->reason));
+        switches += fmt::format(" tcr={}", static_cast<int>(s.certificate->reason));
     }
     o += fmt::format("result status={} minors={} facts={} hkc={} maxiter={}{}\n",
                      static_cast<int>(s.status), static_cast<long>(c.minor_iters),
                      static_cast<long>(c.factorizations), op.hessian_known_convex ? 1 : 0,
-                     s.max_iter, qpd);
+                     s.max_iter, switches);
     put_mat(o, "H", qp.H);
     put_vec(o, "g", qp.g);
     put_mat(o, "Ae", qp.Ae);

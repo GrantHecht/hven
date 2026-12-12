@@ -2886,7 +2886,13 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(qp_inexact_refused_reading)                                                                  \
     X(qp_inexact_refused_curvature)                                                                \
     X(hessian_free_kkt_tests)                                                                      \
-    X(hessian_free_certifications)
+    X(hessian_free_certifications)                                                                 \
+    X(perturb_activations)                                                                         \
+    X(perturb_resets)                                                                              \
+    X(perturb_resumes)                                                                             \
+    X(cycle_events)                                                                                \
+    X(cycle_stops)                                                                                 \
+    X(point_memory_holds)
 
 // The 18 fields of SsnCounters and the 42 of IpqpCounters (39 until M7 W2 A2), the two nested
 // groups SqpCounters carries.
@@ -3010,8 +3016,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // diagnostics split moves no byte of a counter; the 1040-byte `ExperimentalCounters` store
     // nested last in `diagnostics` is the whole growth); 3296 -> 3088 at M8 step 9a (the 26-word
     // stationarity-witness group left for the experimental store); 3088 -> 3080 at M8 step 9c
-    // (`certificate_gate_refusals`, never written, removed).
-    static_assert(sizeof(hven::SqpCounters) == 3080,
+    // (`certificate_gate_refusals`, never written, removed); 3080 -> 2992 at M8 step 9b
+    // (the 17-word nested `qpd` dissolved: eleven arm counters removed, six direct `Index`).
+    static_assert(sizeof(hven::SqpCounters) == 2992,
                   "SqpCounters gained or lost a field -- extend "
                   "HVEN_T2_SQP_COUNTER_FIELDS so the mask comparison still "
                   "covers every counter");
@@ -3019,8 +3026,6 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
                   "SsnCounters moved -- extend HVEN_T2_SSN_COUNTER_FIELDS");
     static_assert(sizeof(hven::IpqpCounters) == 344,
                   "IpqpCounters moved -- extend HVEN_T2_IPQP_COUNTER_FIELDS");
-    static_assert(sizeof(hven::QpdCounters) == 136,
-                  "QpdCounters moved -- HVEN_QPD_COUNTERS_FIELDS is the mask");
     static_assert(sizeof(hven::TerminalCertificateCounters) == 160,
                   "TerminalCertificateCounters moved -- HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS "
                   "is the mask");
@@ -3039,12 +3044,6 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
 #undef X
 #define X(field) EXPECT_EQ(a.diagnostics.ipqp.field, b.diagnostics.ipqp.field) << "ipqp." #field;
     HVEN_T2_IPQP_COUNTER_FIELDS(X)
-#undef X
-    // The fourth nested group (M8 QPD), compared through the library's own field table so the mask
-    // cannot drift from the struct.
-#define X(field, absent, doc)                                                                      \
-    EXPECT_EQ(a.diagnostics.qpd.field, b.diagnostics.qpd.field) << "qpd." #field;
-    HVEN_QPD_COUNTERS_FIELDS(X)
 #undef X
     // (The stationarity-witness group left at step 9a: its counters are experimental, compared
     // with the store above.)

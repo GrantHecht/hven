@@ -18,7 +18,7 @@ import sys
 CLASSES = ['correct_optimal', 'FALSE_OPTIMAL', 'tolerance_band', 'optimal_saddle', 'correct_infeasible', 'FALSE_INFEASIBLE',
            'infeasible_unverified', 'honest_failure']
 TOL = 1e-6
-ARM_ORDER = ['base', 'wit', 'rk', 'db', 'rb', 'eb', 'pt', 'ipqp', 'ssn']
+ARM_ORDER = ['base', 'wit', 'ipqp', 'ssn']
 
 
 def f(x):

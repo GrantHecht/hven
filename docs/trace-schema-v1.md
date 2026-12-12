@@ -199,8 +199,8 @@ The declared problem's census, verbatim `ProblemStatistics`, then the options in
 `feasibility`, `complementarity`, `kkt_residual`); `work` = `{objective_evals, gradient_evals,
 constraint_evals, jacobian_evals, hessian_evals, factorizations}`; `counters` (the engine counter tree,
 generated from `HVEN_IPM_COUNTERS_FIELDS` / `HVEN_SQP_COUNTERS_FIELDS`, the stable core, then a
-`diagnostics` object: for the SQP, `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS` then `ssn`, `ipqp`, `qpd`,
-`witness`, `terminal_certificate` and `experimental` (the written experimental counters only, by
+`diagnostics` object: for the SQP, `HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS` then `ssn`, `ipqp`,
+`terminal_certificate` and `experimental` (the written experimental counters only, by
 name); for the IPM, `experimental` alone; v0 section 5 describes the SQP tree's fields;
 `recovery_depth_histogram` is a 5-integer array); `wall_s`.
 

@@ -1765,10 +1765,6 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \
-    EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << "qpd." #f;
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
-#undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(a.diagnostics.terminal_certificate.f, b.diagnostics.terminal_certificate.f) << #f;
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
@@ -3245,22 +3241,20 @@ TEST(SqpCountersFieldTables, EachTableEnumeratesItsWholeStruct) {
     // (`certificate_gate_refusals` removed from both; the six qp.converged_refinement counters
     // moved to the experimental store).
     EXPECT_EQ(kSqpCountersFieldCount, 21u);
-    EXPECT_EQ(kSqpDiagnosticCountersFieldCount, 132u);
+    EXPECT_EQ(kSqpDiagnosticCountersFieldCount, 138u); // 132 -> 138 at M8 step 9b
     EXPECT_EQ(kQpCountersFieldCount, 4u);
-    EXPECT_EQ(kQpDiagnosticCountersFieldCount, 136u);
+    EXPECT_EQ(kQpDiagnosticCountersFieldCount, 125u); // 136 -> 125 at M8 step 9b
     EXPECT_EQ(::hven::detail::kAggregateArity<SsnCounters>, kSsnCountersFieldCount);
     EXPECT_EQ(::hven::detail::kAggregateArity<IpqpCounters>, kIpqpCountersFieldCount);
-    EXPECT_EQ(kQpdCountersFieldCount, 17u); // 14 -> 17 at qp-degen D2 (the cycle-proof three)
-    EXPECT_EQ(::hven::detail::kAggregateArity<QpdCounters>, kQpdCountersFieldCount);
     EXPECT_EQ(::hven::detail::kAggregateArity<TerminalCertificateCounters>,
               kTerminalCertificateCountersFieldCount);
     EXPECT_EQ(kTerminalCertificateCountersFieldCount, 20u);
-    // PLUS FIVE: `ssn`, `ipqp`, `qpd`, (qp-cert-contract) `terminal_certificate` and (M8 step
-    // 8c) `experimental` are nested in the diagnostics block (M8 QPC-S's `witness` left at 9a),
-    // one initializer each; the core takes `diagnostics` as its PLUS ONE.
+    // PLUS FOUR: `ssn`, `ipqp`, (qp-cert-contract) `terminal_certificate` and (M8 step 8c)
+    // `experimental` are nested in the diagnostics block (M8 QPC-S's `witness` left at 9a, M8
+    // QPD's `qpd` at 9b), one initializer each; the core takes `diagnostics` as its PLUS ONE.
     EXPECT_EQ(::hven::detail::kAggregateArity<SqpCounters>, kSqpCountersFieldCount + 1);
     EXPECT_EQ(::hven::detail::kAggregateArity<hven::SqpDiagnosticCounters>,
-              kSqpDiagnosticCountersFieldCount + 5);
+              kSqpDiagnosticCountersFieldCount + 4);
     EXPECT_EQ(::hven::detail::kAggregateArity<QpCounters>, kQpCountersFieldCount + 1);
     EXPECT_EQ(::hven::detail::kAggregateArity<hven::QpDiagnosticCounters>,
               kQpDiagnosticCountersFieldCount + 2);
@@ -3324,10 +3318,6 @@ void expect_end_line_counters(const std::string &line, const SqpCounters &c) {
 #define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
     expect_counter_field(line, #f, c.diagnostics.ipqp.f, absent(c.diagnostics.ipqp.f));
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
-#undef HVEN_TEST_CHECK_FIELD
-#define HVEN_TEST_CHECK_FIELD(f, absent, doc)                                                      \
-    expect_counter_field(line, #f, c.diagnostics.qpd.f, absent(c.diagnostics.qpd.f));
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_CHECK_FIELD)
 #undef HVEN_TEST_CHECK_FIELD
     // The group's bare names (`stationarity`, `sign`, ...) recur elsewhere on the line (the
     // convergence block): read them inside the group's own object.
@@ -3828,9 +3818,6 @@ SqpCounters distinct_counters() {
 #define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.ipqp.f, next);
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
-#define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.qpd.f, next);
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_FILL)
-#undef HVEN_TEST_FILL
 #define HVEN_TEST_FILL(f, absent, doc) assign_distinct(c.diagnostics.terminal_certificate.f, next);
     HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_FILL)
 #undef HVEN_TEST_FILL
@@ -3951,39 +3938,35 @@ std::string distinct_counters_json() {
            "order\":148,\"qp_inexact_accepted_main\":149,\"qp_inexact_accepted_soc\":150,\"qp_in"
            "exact_accepted_elastic\":151,\"qp_inexact_accepted_face\":152,\"qp_inexact_refused_s"
            "ign\":153,\"qp_inexact_refused_reading\":154,\"qp_inexact_refused_curvature\":155,\""
-           "hessian_free_kkt_tests\":156,\"hessian_free_certifications\":157,\"ssn\":{\"ssn_iter"
-           "s\":158,\"ssn_bulk_flips\":159,\"ssn_backtracks\":160,\"ssn_prox_updates\":161,\"ssn"
-           "_escapes\":162,\"ssn_uncertain_peak\":163,\"ssn_refinements\":164,\"ssn_refine_refus"
-           "ed\":165,\"ssn_refine_factorizations\":166,\"ssn_refine_neg_duals\":167,\"ssn_sign_s"
-           "wept\":168,\"ssn_sign_sweep_max\":169,\"ssn_escape_budget\":170,\"ssn_escape_singula"
-           "r\":171,\"ssn_escape_no_contraction\":172,\"ssn_escape_infeasible_suspect\":173,\"ss"
-           "n_escape_indefinite\":174,\"ssn_escape_gate_refused\":175},\"ipqp\":{\"ipqp_iters\":"
-           "176,\"ipqp_factorizations\":177,\"ipqp_symbolic_analyses\":178,\"ipqp_solves\":179,"
-           "\"ipqp_pattern_verifies\":180,\"ipqp_rho_demanded_max\":181,\"ipqp_rho_demanded_last"
-           "\":182,\"ipqp_inertia_retries\":183,\"ipqp_iters_at_elevated_rho\":184,\"ipqp_ladder"
-           "_reclimbs\":185,\"ipqp_pivot_reroute_primal\":186,\"ipqp_pivot_reroute_dual_fallback"
-           "\":187,\"ipqp_iters_ladder_armed_no_advance\":188,\"ipqp_final_inertia_read\":189,\""
-           "ipqp_reg_decreases\":190,\"ipqp_reg_increases\":191,\"ipqp_prox_center_updates\":192"
-           ",\"ipqp_restart_repairs\":193,\"ipqp_restart_shift_max\":194,\"ipqp_mu_adopted\":195"
-           ",\"ipqp_warm_restart_abandoned\":196,\"ipqp_declined_pinned\":197,\"ipqp_tier_retire"
-           "d_after\":198,\"ipqp_face_uncertain\":199,\"ipqp_refine_accepted\":200,\"ipqp_refine"
-           "_refused\":201,\"ipqp_to_refine\":202,\"ipqp_to_ssn\":203,\"ipqp_to_walk\":204,\"ipq"
-           "p_escapes\":205,\"ipqp_escape_budget\":206,\"ipqp_escape_stall\":207,\"ipqp_escape_i"
-           "ndefinite\":208,\"ipqp_escape_numerical\":209,\"ipqp_escape_infeasible_suspect\":210"
-           ",\"ipqp_alpha_p_min\":211,\"ipqp_alpha_d_min\":212,\"ipqp_read_kept_tight_sides\":21"
-           "3,\"ipqp_read_barrier_noise_sides\":214,\"ipqp_mu0_derived\":215,\"ipqp_mu0_fallback"
-           "s\":216,\"ipqp_mu_floor_binds\":217,\"ipqp_ladder_zero_trial_skips\":218},\"qpd\":{"
-           "\"repair_order_snaps\":219,\"drop_band_repicks\":220,\"ratio_band_ties\":221,\"ratio"
-           "_band_repicks\":222,\"band_closing_repicks\":223,\"band_pin_shift_admits\":224,\"ban"
-           "d_flag_extra_passes\":225,\"band_closing_passes\":226,\"band_budget_exhausted\":227,"
-           "\"exchange_band_repicks\":228,\"exchange_leaver_residual_drops\":229,\"perturb_activ"
-           "ations\":230,\"perturb_resets\":231,\"perturb_resumes\":232,\"cycle_events\":233,\"c"
-           "ycle_stops\":234,\"point_memory_holds\":235},\"terminal_certificate\":{\"reads\":236"
-           ",\"row_structural\":237,\"row_feasibility\":238,\"bound\":239,\"cap\":240,\"sign\":2"
-           "41,\"stationarity\":242,\"complementarity\":243,\"second_order\":244,\"weakly_active"
-           "\":245,\"reprices\":246,\"resolves\":247,\"resolve_adoptions\":248,\"gray_returns\":"
-           "249,\"releases\":250,\"inertia_rereads\":251,\"inertia_reread_flips\":252,\"refusals"
-           "\":253,\"bound_exports\":254,\"inexact\":255},\"experimental\":{}}}";
+           "hessian_free_kkt_tests\":156,\"hessian_free_certifications\":157,\"perturb_activatio"
+           "ns\":158,\"perturb_resets\":159,\"perturb_resumes\":160,\"cycle_events\":161,\"cycle"
+           "_stops\":162,\"point_memory_holds\":163,\"ssn\":{\"ssn_iters\":164,\"ssn_bulk_flips"
+           "\":165,\"ssn_backtracks\":166,\"ssn_prox_updates\":167,\"ssn_escapes\":168,\"ssn_unc"
+           "ertain_peak\":169,\"ssn_refinements\":170,\"ssn_refine_refused\":171,\"ssn_refine_fa"
+           "ctorizations\":172,\"ssn_refine_neg_duals\":173,\"ssn_sign_swept\":174,\"ssn_sign_sw"
+           "eep_max\":175,\"ssn_escape_budget\":176,\"ssn_escape_singular\":177,\"ssn_escape_no_"
+           "contraction\":178,\"ssn_escape_infeasible_suspect\":179,\"ssn_escape_indefinite\":18"
+           "0,\"ssn_escape_gate_refused\":181},\"ipqp\":{\"ipqp_iters\":182,\"ipqp_factorization"
+           "s\":183,\"ipqp_symbolic_analyses\":184,\"ipqp_solves\":185,\"ipqp_pattern_verifies\""
+           ":186,\"ipqp_rho_demanded_max\":187,\"ipqp_rho_demanded_last\":188,\"ipqp_inertia_ret"
+           "ries\":189,\"ipqp_iters_at_elevated_rho\":190,\"ipqp_ladder_reclimbs\":191,\"ipqp_pi"
+           "vot_reroute_primal\":192,\"ipqp_pivot_reroute_dual_fallback\":193,\"ipqp_iters_ladde"
+           "r_armed_no_advance\":194,\"ipqp_final_inertia_read\":195,\"ipqp_reg_decreases\":196,"
+           "\"ipqp_reg_increases\":197,\"ipqp_prox_center_updates\":198,\"ipqp_restart_repairs\""
+           ":199,\"ipqp_restart_shift_max\":200,\"ipqp_mu_adopted\":201,\"ipqp_warm_restart_aban"
+           "doned\":202,\"ipqp_declined_pinned\":203,\"ipqp_tier_retired_after\":204,\"ipqp_face"
+           "_uncertain\":205,\"ipqp_refine_accepted\":206,\"ipqp_refine_refused\":207,\"ipqp_to_"
+           "refine\":208,\"ipqp_to_ssn\":209,\"ipqp_to_walk\":210,\"ipqp_escapes\":211,\"ipqp_es"
+           "cape_budget\":212,\"ipqp_escape_stall\":213,\"ipqp_escape_indefinite\":214,\"ipqp_es"
+           "cape_numerical\":215,\"ipqp_escape_infeasible_suspect\":216,\"ipqp_alpha_p_min\":217"
+           ",\"ipqp_alpha_d_min\":218,\"ipqp_read_kept_tight_sides\":219,\"ipqp_read_barrier_noi"
+           "se_sides\":220,\"ipqp_mu0_derived\":221,\"ipqp_mu0_fallbacks\":222,\"ipqp_mu_floor_b"
+           "inds\":223,\"ipqp_ladder_zero_trial_skips\":224},\"terminal_certificate\":{\"reads\""
+           ":225,\"row_structural\":226,\"row_feasibility\":227,\"bound\":228,\"cap\":229,\"sign"
+           "\":230,\"stationarity\":231,\"complementarity\":232,\"second_order\":233,\"weakly_ac"
+           "tive\":234,\"reprices\":235,\"resolves\":236,\"resolve_adoptions\":237,\"gray_return"
+           "s\":238,\"releases\":239,\"inertia_rereads\":240,\"inertia_reread_flips\":241,\"refu"
+           "sals\":242,\"bound_exports\":243,\"inexact\":244},\"experimental\":{}}}";
 }
 
 /// The `counters` object for a default-constructed `SqpCounters`.
@@ -4040,37 +4023,33 @@ std::string default_counters_json() {
            "inexact_accepted_main\":0,\"qp_inexact_accepted_soc\":0,\"qp_inexact_accepted_elasti"
            "c\":0,\"qp_inexact_accepted_face\":0,\"qp_inexact_refused_sign\":0,\"qp_inexact_refu"
            "sed_reading\":0,\"qp_inexact_refused_curvature\":0,\"hessian_free_kkt_tests\":0,\"he"
-           "ssian_free_certifications\":0,\"ssn\":{\"ssn_iters\":0,\"ssn_bulk_flips\":0,\"ssn_ba"
-           "cktracks\":0,\"ssn_prox_updates\":0,\"ssn_escapes\":0,\"ssn_uncertain_peak\":0,\"ssn"
-           "_refinements\":0,\"ssn_refine_refused\":0,\"ssn_refine_factorizations\":0,\"ssn_refi"
-           "ne_neg_duals\":0,\"ssn_sign_swept\":0,\"ssn_sign_sweep_max\":0,\"ssn_escape_budget\""
-           ":0,\"ssn_escape_singular\":0,\"ssn_escape_no_contraction\":0,\"ssn_escape_infeasible"
-           "_suspect\":0,\"ssn_escape_indefinite\":0,\"ssn_escape_gate_refused\":0},\"ipqp\":{\""
-           "ipqp_iters\":0,\"ipqp_factorizations\":0,\"ipqp_symbolic_analyses\":0,\"ipqp_solves"
-           "\":0,\"ipqp_pattern_verifies\":0,\"ipqp_rho_demanded_max\":0,\"ipqp_rho_demanded_las"
-           "t\":0,\"ipqp_inertia_retries\":0,\"ipqp_iters_at_elevated_rho\":0,\"ipqp_ladder_recl"
-           "imbs\":0,\"ipqp_pivot_reroute_primal\":0,\"ipqp_pivot_reroute_dual_fallback\":0,\"ip"
-           "qp_iters_ladder_armed_no_advance\":0,\"ipqp_final_inertia_read\":0,\"ipqp_reg_decrea"
-           "ses\":0,\"ipqp_reg_increases\":0,\"ipqp_prox_center_updates\":0,\"ipqp_restart_repai"
-           "rs\":0,\"ipqp_restart_shift_max\":0,\"ipqp_mu_adopted\":0,\"ipqp_warm_restart_abando"
-           "ned\":0,\"ipqp_declined_pinned\":0,\"ipqp_tier_retired_after\":null,\"ipqp_face_unce"
-           "rtain\":0,\"ipqp_refine_accepted\":0,\"ipqp_refine_refused\":0,\"ipqp_to_refine\":0,"
-           "\"ipqp_to_ssn\":0,\"ipqp_to_walk\":0,\"ipqp_escapes\":0,\"ipqp_escape_budget\":0,\"i"
-           "pqp_escape_stall\":0,\"ipqp_escape_indefinite\":0,\"ipqp_escape_numerical\":0,\"ipqp"
-           "_escape_infeasible_suspect\":0,\"ipqp_alpha_p_min\":null,\"ipqp_alpha_d_min\":null,"
-           "\"ipqp_read_kept_tight_sides\":0,\"ipqp_read_barrier_noise_sides\":0,\"ipqp_mu0_deri"
-           "ved\":0,\"ipqp_mu0_fallbacks\":0,\"ipqp_mu_floor_binds\":0,\"ipqp_ladder_zero_trial_"
-           "skips\":0},\"qpd\":{\"repair_order_snaps\":0,\"drop_band_repicks\":0,\"ratio_band_ti"
-           "es\":0,\"ratio_band_repicks\":0,\"band_closing_repicks\":0,\"band_pin_shift_admits\""
-           ":0,\"band_flag_extra_passes\":0,\"band_closing_passes\":0,\"band_budget_exhausted\":"
-           "0,\"exchange_band_repicks\":0,\"exchange_leaver_residual_drops\":0,\"perturb_activat"
-           "ions\":0,\"perturb_resets\":0,\"perturb_resumes\":0,\"cycle_events\":0,\"cycle_stops"
-           "\":0,\"point_memory_holds\":0},\"terminal_certificate\":{\"reads\":0,\"row_structura"
-           "l\":0,\"row_feasibility\":0,\"bound\":0,\"cap\":0,\"sign\":0,\"stationarity\":0,\"co"
-           "mplementarity\":0,\"second_order\":0,\"weakly_active\":0,\"reprices\":0,\"resolves\""
-           ":0,\"resolve_adoptions\":0,\"gray_returns\":0,\"releases\":0,\"inertia_rereads\":0,"
-           "\"inertia_reread_flips\":0,\"refusals\":0,\"bound_exports\":0,\"inexact\":0},\"exper"
-           "imental\":{}}}";
+           "ssian_free_certifications\":0,\"perturb_activations\":0,\"perturb_resets\":0,\"pertu"
+           "rb_resumes\":0,\"cycle_events\":0,\"cycle_stops\":0,\"point_memory_holds\":0,\"ssn\""
+           ":{\"ssn_iters\":0,\"ssn_bulk_flips\":0,\"ssn_backtracks\":0,\"ssn_prox_updates\":0,"
+           "\"ssn_escapes\":0,\"ssn_uncertain_peak\":0,\"ssn_refinements\":0,\"ssn_refine_refuse"
+           "d\":0,\"ssn_refine_factorizations\":0,\"ssn_refine_neg_duals\":0,\"ssn_sign_swept\":"
+           "0,\"ssn_sign_sweep_max\":0,\"ssn_escape_budget\":0,\"ssn_escape_singular\":0,\"ssn_e"
+           "scape_no_contraction\":0,\"ssn_escape_infeasible_suspect\":0,\"ssn_escape_indefinite"
+           "\":0,\"ssn_escape_gate_refused\":0},\"ipqp\":{\"ipqp_iters\":0,\"ipqp_factorizations"
+           "\":0,\"ipqp_symbolic_analyses\":0,\"ipqp_solves\":0,\"ipqp_pattern_verifies\":0,\"ip"
+           "qp_rho_demanded_max\":0,\"ipqp_rho_demanded_last\":0,\"ipqp_inertia_retries\":0,\"ip"
+           "qp_iters_at_elevated_rho\":0,\"ipqp_ladder_reclimbs\":0,\"ipqp_pivot_reroute_primal"
+           "\":0,\"ipqp_pivot_reroute_dual_fallback\":0,\"ipqp_iters_ladder_armed_no_advance\":0"
+           ",\"ipqp_final_inertia_read\":0,\"ipqp_reg_decreases\":0,\"ipqp_reg_increases\":0,\"i"
+           "pqp_prox_center_updates\":0,\"ipqp_restart_repairs\":0,\"ipqp_restart_shift_max\":0,"
+           "\"ipqp_mu_adopted\":0,\"ipqp_warm_restart_abandoned\":0,\"ipqp_declined_pinned\":0,"
+           "\"ipqp_tier_retired_after\":null,\"ipqp_face_uncertain\":0,\"ipqp_refine_accepted\":"
+           "0,\"ipqp_refine_refused\":0,\"ipqp_to_refine\":0,\"ipqp_to_ssn\":0,\"ipqp_to_walk\":"
+           "0,\"ipqp_escapes\":0,\"ipqp_escape_budget\":0,\"ipqp_escape_stall\":0,\"ipqp_escape_"
+           "indefinite\":0,\"ipqp_escape_numerical\":0,\"ipqp_escape_infeasible_suspect\":0,\"ip"
+           "qp_alpha_p_min\":null,\"ipqp_alpha_d_min\":null,\"ipqp_read_kept_tight_sides\":0,\"i"
+           "pqp_read_barrier_noise_sides\":0,\"ipqp_mu0_derived\":0,\"ipqp_mu0_fallbacks\":0,\"i"
+           "pqp_mu_floor_binds\":0,\"ipqp_ladder_zero_trial_skips\":0},\"terminal_certificate\":"
+           "{\"reads\":0,\"row_structural\":0,\"row_feasibility\":0,\"bound\":0,\"cap\":0,\"sign"
+           "\":0,\"stationarity\":0,\"complementarity\":0,\"second_order\":0,\"weakly_active\":0"
+           ",\"reprices\":0,\"resolves\":0,\"resolve_adoptions\":0,\"gray_returns\":0,\"releases"
+           "\":0,\"inertia_rereads\":0,\"inertia_reread_flips\":0,\"refusals\":0,\"bound_exports"
+           "\":0,\"inexact\":0},\"experimental\":{}}}";
 }
 
 TEST(JsonLinesTraceSink, GoldenLineSolveEndSqpBlockWithEveryCounterDistinct) {
@@ -4169,17 +4148,16 @@ TEST(JsonLinesTraceSink, SqpSolveEndKeysAreExactlyTheTablesAndAllDistinct) {
     JsonLinesTraceSink sink(os);
     sink.on_solve_end(default_sqp_end(c));
     const std::vector<std::string> keys = counters_keys(os.str());
-    // The six nesting keys (`diagnostics` and, inside it, `ssn`, `ipqp`, `qpd`,
-    // `terminal_certificate` and the empty `experimental`) are the tables' own structure, not
-    // fields.
+    // The five nesting keys (`diagnostics` and, inside it, `ssn`, `ipqp`, `terminal_certificate`
+    // and the empty `experimental`) are the tables' own structure, not fields.
     EXPECT_EQ(keys.size(), kSqpCountersFieldCount + kSqpDiagnosticCountersFieldCount +
                                kSsnCountersFieldCount + kIpqpCountersFieldCount +
-                               kQpdCountersFieldCount + kTerminalCertificateCountersFieldCount + 6);
+                               kTerminalCertificateCountersFieldCount + 5);
     const std::set<std::string> unique(keys.begin(), keys.end());
     EXPECT_EQ(unique.size(), keys.size()) << "a key is emitted twice";
     EXPECT_EQ(unique.count("ssn"), 1u);
     EXPECT_EQ(unique.count("ipqp"), 1u);
-    EXPECT_EQ(unique.count("qpd"), 1u);
+    EXPECT_EQ(unique.count("qpd"), 0u); // dissolved at M8 step 9b
     EXPECT_EQ(unique.count("witness"), 0u);
     EXPECT_EQ(unique.count("terminal_certificate"), 1u);
 }

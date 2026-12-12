@@ -51,7 +51,7 @@ python mm_convert.py $HVB_DATA/qp-corpus/B/raw $HVB_DATA/qp-corpus/B/mm 20000
 box-lane -- setsid -w python3 corpus_a.py <hven_bench_cell> <stage> $HVB_DATA/qp-corpus/A default,sqp-qn <train.txt> [skip.txt]
 # a pass (any list of ids, any arms):
 cut -f1 $HVB_DATA/qp-corpus/A/manifest-default.tsv > list.txt
-box-lane -- setsid -w run_corpus.sh m8-A-default list.txt base,wit,rk,db,rb,eb,pt,ipqp,ssn $HVB_DATA/qp-corpus/A/manifest-default.tsv
+box-lane -- setsid -w run_corpus.sh m8-A-default list.txt base,wit,ipqp,ssn $HVB_DATA/qp-corpus/A/manifest-default.tsv
 ```
 `QPH_PER_ARM=1 run_pool.py replay ...` runs one process and one cap per arm (for QPs where a slow arm would starve the others). `QPH_REPLAY` names the replay binary; `QPH_REPLAY_CAP` / `QPH_ORACLE_CAP` the per-QP caps (s). A pass is
 re-runnable: a QP whose outputs exist is skipped. The oracle is computed once per QP and shared by every pass.

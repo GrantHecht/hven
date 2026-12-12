@@ -28,7 +28,7 @@ namespace hven {
 ///        by `detail::accumulate_terminal_certificate_counters`.
 ///
 /// One table (HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS) names the field on both sides of the
-/// fold, as HVEN_QPD_COUNTERS_FIELDS does for QpdCounters.
+/// fold.
 ///
 /// Member comments are generated from `HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS`; edit the table.
 struct TerminalCertificateCounters {
@@ -1532,110 +1532,30 @@ struct QpDiagnosticCounters {
     /// converged every EQP solve's mu-free refinement (0 or 1 per walk).
     Index converged_refinement_arms = 0;
 
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
+    /// QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. Not an
+    /// option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default path
+    /// (independent_working_set; walk_engine.h section 4), so it is 0 on any walk with no cycle
+    /// event.
     ///
-    /// R1d: free candidates whose nonzero Hessian diagonal the repair's fixed key snapped to zero
-    /// (rounding noise next to the Hessian's scale), summed over the solve's repairs.
-    Index repair_order_snaps = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1b: drops whose pick the angle band changed from production's first-of-largest-angle.
-    Index drop_band_repicks = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1a: ratio tests whose near-tie set held more than the first pass's own pick, and the picks
-    /// of that second pass that differed from it (the step is the same either way).
-    Index ratio_band_ties = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1a: ratio tests whose near-tie set held more than the first pass's own pick, and the picks
-    /// of that second pass that differed from it (the step is the same either way).
-    Index ratio_band_repicks = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-    /// flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-    /// flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-    /// while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-    Index band_closing_repicks = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-    /// flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-    /// flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-    /// while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-    Index band_pin_shift_admits = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-    /// flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-    /// flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-    /// while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-    Index band_flag_extra_passes = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-    /// flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-    /// flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-    /// while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-    Index band_closing_passes = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1a: committed re-picks whose residual exceeded the rounding floor and that set the closing
-    /// flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or not);
-    /// flagged passes after the first (each one lifetime budget unit); ordinary steps that moved
-    /// while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).
-    Index band_budget_exhausted = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1c: exchanges whose leaver the band changed from production's, and leavers dropped with a
-    /// residual multiplier past rounding (each a closing re-pick, counted in band_closing_repicks
-    /// too, tracking the entering member).
-    Index exchange_band_repicks = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// R1c: exchanges whose leaver the band changed from production's, and leavers dropped with a
-    /// residual multiplier past rounding (each a closing re-pick, counted in band_closing_repicks
-    /// too, tracking the entering member).
-    Index exchange_leaver_residual_drops = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
-    /// QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a KKT
-    /// point reached with a shift active, at an infeasibility verdict reached so, or at an exit
-    /// with shifts left), and the restorations the walk resumed after (activation off for the
-    /// rest).
+    /// Constraints the perturbation relaxed (each at most once).
     Index perturb_activations = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
+    /// QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. Not an
+    /// option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default path
+    /// (independent_working_set; walk_engine.h section 4), so it is 0 on any walk with no cycle
+    /// event.
     ///
-    /// QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a KKT
-    /// point reached with a shift active, at an infeasibility verdict reached so, or at an exit
-    /// with shifts left), and the restorations the walk resumed after (activation off for the
-    /// rest).
+    /// Restorations of the exact data with shifts active: at a KKT point reached on perturbed data,
+    /// at an infeasibility verdict reached so, at the cycle stop's return to its best iterate, or
+    /// at the walk's exit.
     Index perturb_resets = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
+    /// QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. Not an
+    /// option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default path
+    /// (independent_working_set; walk_engine.h section 4), so it is 0 on any walk with no cycle
+    /// event.
     ///
-    /// QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a KKT
-    /// point reached with a shift active, at an infeasibility verdict reached so, or at an exit
-    /// with shifts left), and the restorations the walk resumed after (activation off for the
-    /// rest).
+    /// Restorations after which the walk resumed (at a KKT point or an infeasibility verdict
+    /// reached on perturbed data), with activation off for the rest of the solve.
     Index perturb_resumes = 0;
-    /// QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its mechanism and
-    /// is 0 wherever the mechanism's QpOptions field is off. Appended at the end.
-    ///
     /// walk-degen: THE ROUNDING CHECK (walk_engine.cpp, the add site) -- add-site Farkas
     /// certificates verify_farkas accepted as exact whose second reading as a row-half
     /// certificate (with its rounding floor) failed: ended kNumericalError (toleranced), never
@@ -3263,142 +3183,6 @@ static_assert(counters_offsets_increase(kOffsetsIpqpCounters, kIpqpCountersField
               "declaration position. The JSON key order is the table's, so this must be the "
               "struct's.");
 
-/// @brief The QPD counters summed over EVERY QP solve an SQP solve performs (M8 QPD).
-///
-/// `QpCounters` carries the fourteen QPD fields flat (one walk; they reach a row's per-subproblem
-/// ledger as before). This struct is the SqpCounters-side total: `SqpCounters::diagnostics.qpd`,
-/// summed by `detail::accumulate_qpd_counters` over the primary solve, the retry ladder's re-solve,
-/// the second-order-correction re-solve, every elastic rung and the restoration phase's sub-solves
-/// -- the solves the per-subproblem ledger does not see. A field here has the SAME NAME as the
-/// QpCounters field it sums, so a field added to one without the other fails to compile at the
-/// fold. Every field is 0 wherever its mechanism's QpOptions field is off (the three cycle-proof
-/// counters have no option: 0 wherever the walk does not run the cycle-proof memory).
-///
-/// Field meanings are QpCounters' (see the QPD group there).
-///
-/// Member comments are generated from `HVEN_QPD_COUNTERS_FIELDS`; edit the table.
-struct QpdCounters {
-    /// The solve's total of `QpCounters::diagnostics.repair_order_snaps`, summed over every QP
-    /// solve.
-    Index repair_order_snaps = 0;
-    /// The solve's total of `QpCounters::diagnostics.drop_band_repicks`, summed over every QP
-    /// solve.
-    Index drop_band_repicks = 0;
-    /// The solve's total of `QpCounters::diagnostics.ratio_band_ties`, summed over every QP solve.
-    Index ratio_band_ties = 0;
-    /// The solve's total of `QpCounters::diagnostics.ratio_band_repicks`, summed over every QP
-    /// solve.
-    Index ratio_band_repicks = 0;
-    /// The solve's total of `QpCounters::diagnostics.band_closing_repicks`, summed over every QP
-    /// solve.
-    Index band_closing_repicks = 0;
-    /// The solve's total of `QpCounters::diagnostics.band_pin_shift_admits`, summed over every QP
-    /// solve.
-    Index band_pin_shift_admits = 0;
-    /// The solve's total of `QpCounters::diagnostics.band_flag_extra_passes`, summed over every QP
-    /// solve.
-    Index band_flag_extra_passes = 0;
-    /// The solve's total of `QpCounters::diagnostics.band_closing_passes`, summed over every QP
-    /// solve.
-    Index band_closing_passes = 0;
-    /// The solve's total of `QpCounters::diagnostics.band_budget_exhausted`, summed over every QP
-    /// solve.
-    Index band_budget_exhausted = 0;
-    /// The solve's total of `QpCounters::diagnostics.exchange_band_repicks`, summed over every QP
-    /// solve.
-    Index exchange_band_repicks = 0;
-    /// The solve's total of `QpCounters::diagnostics.exchange_leaver_residual_drops`, summed over
-    /// every QP solve.
-    Index exchange_leaver_residual_drops = 0;
-    /// The solve's total of `QpCounters::diagnostics.perturb_activations`, summed over every QP
-    /// solve.
-    Index perturb_activations = 0;
-    /// The solve's total of `QpCounters::diagnostics.perturb_resets`, summed over every QP solve.
-    Index perturb_resets = 0;
-    /// The solve's total of `QpCounters::diagnostics.perturb_resumes`, summed over every QP solve.
-    Index perturb_resumes = 0;
-    /// THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs
-    /// independent_working_set without QPD R1a, i.e. the default path).
-    Index cycle_events = 0;
-    /// THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs
-    /// independent_working_set without QPD R1a, i.e. the default path).
-    Index cycle_stops = 0;
-    /// THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs
-    /// independent_working_set without QPD R1a, i.e. the default path).
-    Index point_memory_holds = 0;
-
-    bool operator==(const QpdCounters &) const = default;
-};
-
-#define HVEN_QPD_COUNTERS_FIELDS(X)                                                                \
-    X(repair_order_snaps, counter_never_absent,                                                    \
-      "The solve's total of `QpCounters::diagnostics.repair_order_snaps`, summed over every QP "   \
-      "solve.")                                                                                    \
-    X(drop_band_repicks, counter_never_absent,                                                     \
-      "The solve's total of `QpCounters::diagnostics.drop_band_repicks`, summed over every QP "    \
-      "solve.")                                                                                    \
-    X(ratio_band_ties, counter_never_absent,                                                       \
-      "The solve's total of `QpCounters::diagnostics.ratio_band_ties`, summed over every QP "      \
-      "solve.")                                                                                    \
-    X(ratio_band_repicks, counter_never_absent,                                                    \
-      "The solve's total of `QpCounters::diagnostics.ratio_band_repicks`, summed over every QP "   \
-      "solve.")                                                                                    \
-    X(band_closing_repicks, counter_never_absent,                                                  \
-      "The solve's total of `QpCounters::diagnostics.band_closing_repicks`, summed over every "    \
-      "QP solve.")                                                                                 \
-    X(band_pin_shift_admits, counter_never_absent,                                                 \
-      "The solve's total of `QpCounters::diagnostics.band_pin_shift_admits`, summed over every "   \
-      "QP solve.")                                                                                 \
-    X(band_flag_extra_passes, counter_never_absent,                                                \
-      "The solve's total of `QpCounters::diagnostics.band_flag_extra_passes`, summed over "        \
-      "every QP solve.")                                                                           \
-    X(band_closing_passes, counter_never_absent,                                                   \
-      "The solve's total of `QpCounters::diagnostics.band_closing_passes`, summed over every "     \
-      "QP solve.")                                                                                 \
-    X(band_budget_exhausted, counter_never_absent,                                                 \
-      "The solve's total of `QpCounters::diagnostics.band_budget_exhausted`, summed over every "   \
-      "QP solve.")                                                                                 \
-    X(exchange_band_repicks, counter_never_absent,                                                 \
-      "The solve's total of `QpCounters::diagnostics.exchange_band_repicks`, summed over every "   \
-      "QP solve.")                                                                                 \
-    X(exchange_leaver_residual_drops, counter_never_absent,                                        \
-      "The solve's total of `QpCounters::diagnostics.exchange_leaver_residual_drops`, summed "     \
-      "over every QP solve.")                                                                      \
-    X(perturb_activations, counter_never_absent,                                                   \
-      "The solve's total of `QpCounters::diagnostics.perturb_activations`, summed over every "     \
-      "QP solve.")                                                                                 \
-    X(perturb_resets, counter_never_absent,                                                        \
-      "The solve's total of `QpCounters::diagnostics.perturb_resets`, summed over every QP "       \
-      "solve.")                                                                                    \
-    X(perturb_resumes, counter_never_absent,                                                       \
-      "The solve's total of `QpCounters::diagnostics.perturb_resumes`, summed over every QP "      \
-      "solve.")                                                                                    \
-    X(cycle_events, counter_never_absent,                                                          \
-      "THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs\n"            \
-      "independent_working_set without QPD R1a, i.e. the default path).")                          \
-    X(cycle_stops, counter_never_absent,                                                           \
-      "THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs\n"            \
-      "independent_working_set without QPD R1a, i.e. the default path).")                          \
-    X(point_memory_holds, counter_never_absent,                                                    \
-      "THE CYCLE-PROOF MEMORY (qp-degen D1; not an option: on wherever the walk runs\n"            \
-      "independent_working_set without QPD R1a, i.e. the default path).")
-
-/// @brief `HVEN_QPD_COUNTERS_FIELDS`' entry count.
-inline constexpr std::size_t kQpdCountersFieldCount =
-    0 HVEN_QPD_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
-
-static_assert(std::is_standard_layout_v<QpdCounters>,
-              "QpdCounters must stay standard-layout for the offsetof order check below.");
-inline constexpr std::size_t kOffsetsQpdCounters[] = {
-#define HVEN_COUNTERS_OFFSET_ONE(f, absent, doc) offsetof(QpdCounters, f),
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_COUNTERS_OFFSET_ONE)
-#undef HVEN_COUNTERS_OFFSET_ONE
-};
-static_assert(counters_offsets_increase(kOffsetsQpdCounters, kQpdCountersFieldCount),
-              "QpdCounters and HVEN_QPD_COUNTERS_FIELDS disagree about ORDER: an entry is out of "
-              "declaration position. The JSON key order is the table's, so this must be the "
-              "struct's.");
-
 #define HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(X)                                               \
     X(reads, counter_never_absent,                                                                 \
       "qp-terminal-cert: THE TERMINAL CERTIFICATE READING "                                        \
@@ -4898,7 +4682,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_checks = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
@@ -4920,7 +4704,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_passed = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
@@ -4942,7 +4726,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_limited = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
@@ -4964,7 +4748,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_escapes = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
@@ -4986,7 +4770,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_refuted_stops = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
@@ -5008,7 +4792,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_limit_stops = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
@@ -5030,7 +4814,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_factorizations = 0;
     /// @brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;
     ///        detail/sqp/globalization/second_order_certificate.h). Counted at the would-be
@@ -5052,7 +4836,7 @@ struct SqpDiagnosticCounters {
     ///        evaluations are charged to evals_full (the escape point's evaluation), evals_values
     ///        (probes and the escape search) and eval_hess_calls, each attempted call counted
     ///        before it is made. Appended last among the direct fields (the nested
-    ///        `QpdCounters qpd` follows); not folded (the sub-solve never runs it).
+    ///        groups follow); not folded (the sub-solve never runs it).
     Index restoration_second_order_jacobian_evals = 0;
 
     /// @brief THE MULTIPLIER POLISH (stat-guard, 2026-12): `stationarity_polishes` counts the
@@ -5302,6 +5086,28 @@ struct SqpDiagnosticCounters {
     ///
     ///        DECLARED LAST, after the qp-cert-contract fields, so every field offset is unmoved.
     Index hessian_free_certifications = 0;
+    /// The solve's total of `QpCounters::diagnostics.perturb_activations`, summed over every QP
+    /// solve this SQP solve performs (primary, retry, second-order correction, elastic rungs,
+    /// restoration).
+    Index perturb_activations = 0;
+    /// The solve's total of `QpCounters::diagnostics.perturb_resets`, summed over every QP solve
+    /// this SQP solve performs (primary, retry, second-order correction, elastic rungs,
+    /// restoration).
+    Index perturb_resets = 0;
+    /// The solve's total of `QpCounters::diagnostics.perturb_resumes`, summed over every QP solve
+    /// this SQP solve performs (primary, retry, second-order correction, elastic rungs,
+    /// restoration).
+    Index perturb_resumes = 0;
+    /// The solve's total of `QpCounters::diagnostics.cycle_events`, summed over every QP solve this
+    /// SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
+    Index cycle_events = 0;
+    /// The solve's total of `QpCounters::diagnostics.cycle_stops`, summed over every QP solve this
+    /// SQP solve performs (primary, retry, second-order correction, elastic rungs, restoration).
+    Index cycle_stops = 0;
+    /// The solve's total of `QpCounters::diagnostics.point_memory_holds`, summed over every QP
+    /// solve this SQP solve performs (primary, retry, second-order correction, elastic rungs,
+    /// restoration).
+    Index point_memory_holds = 0;
 
     /// The semismooth-Newton kernel's work, summed over every subproblem of
     /// this solve -- the same aggregation set qp_minor_iters and
@@ -5325,16 +5131,6 @@ struct SqpDiagnosticCounters {
     /// are DRIVER-SCALE and have no per-subproblem contribution at all
     /// (`ipqp_tier_retired_after`, `ipqp_declined_pinned`).
     IpqpCounters ipqp;
-    /// M8 QPD: the QPD counters (QpCounters' fields of the same names; fourteen, plus qp-degen D1's
-    /// three cycle-proof counters) summed over every
-    /// QP solve this SQP solve performs -- primary, retry, SOC, elastic rungs, restoration -- by
-    /// `detail::accumulate_qpd_counters`. A fourth nested aggregate, serialized through its own
-    /// table (HVEN_QPD_COUNTERS_FIELDS). Zero wherever the QPD options are off.
-    ///
-    /// DECLARED after the direct fields, so every field offset this struct already had (the eight
-    /// `restoration_second_order_*` included) is unmoved. Only the two stat-guard direct fields
-    /// declared after it follow.
-    QpdCounters qpd;
 
     /// qp-cert-contract: THE TERMINAL CERTIFICATE COUNTERS (TerminalCertificateCounters),
     /// QpCounters:: terminal_certificate summed over every reading of this solve's subproblems --
@@ -6724,154 +6520,26 @@ struct SqpDiagnosticCounters {
       "M8 QPC (walk_engine.h, THE RELEASE RE-ADMISSION and section 5).\n"                          \
       "`converged_refinement_arms`: walks that re-admitted a released row and from then on\n"      \
       "converged every EQP solve's mu-free refinement (0 or 1 per walk).")                         \
-    X(repair_order_snaps, counter_never_absent,                                                    \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1d: free candidates whose nonzero Hessian diagonal the repair's fixed key snapped to "     \
-      "zero\n"                                                                                     \
-      "(rounding noise next to the Hessian's scale), summed over the solve's repairs.")            \
-    X(drop_band_repicks, counter_never_absent,                                                     \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1b: drops whose pick the angle band changed from production's first-of-largest-angle.")    \
-    X(ratio_band_ties, counter_never_absent,                                                       \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1a: ratio tests whose near-tie set held more than the first pass's own pick, and the "     \
-      "picks\n"                                                                                    \
-      "of that second pass that differed from it (the step is the same either way).")              \
-    X(ratio_band_repicks, counter_never_absent,                                                    \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1a: ratio tests whose near-tie set held more than the first pass's own pick, and the "     \
-      "picks\n"                                                                                    \
-      "of that second pass that differed from it (the step is the same either way).")              \
-    X(band_closing_repicks, counter_never_absent,                                                  \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1a: committed re-picks whose residual exceeded the rounding floor and that set the "       \
-      "closing\n"                                                                                  \
-      "flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or "      \
-      "not);\n"                                                                                    \
-      "flagged passes after the first (each one lifetime budget unit); ordinary steps that "       \
-      "moved\n"                                                                                    \
-      "while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).")  \
-    X(band_pin_shift_admits, counter_never_absent,                                                 \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1a: committed re-picks whose residual exceeded the rounding floor and that set the "       \
-      "closing\n"                                                                                  \
-      "flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or "      \
-      "not);\n"                                                                                    \
-      "flagged passes after the first (each one lifetime budget unit); ordinary steps that "       \
-      "moved\n"                                                                                    \
-      "while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).")  \
-    X(band_flag_extra_passes, counter_never_absent,                                                \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1a: committed re-picks whose residual exceeded the rounding floor and that set the "       \
-      "closing\n"                                                                                  \
-      "flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or "      \
-      "not);\n"                                                                                    \
-      "flagged passes after the first (each one lifetime budget unit); ordinary steps that "       \
-      "moved\n"                                                                                    \
-      "while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).")  \
-    X(band_closing_passes, counter_never_absent,                                                   \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1a: committed re-picks whose residual exceeded the rounding floor and that set the "       \
-      "closing\n"                                                                                  \
-      "flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or "      \
-      "not);\n"                                                                                    \
-      "flagged passes after the first (each one lifetime budget unit); ordinary steps that "       \
-      "moved\n"                                                                                    \
-      "while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).")  \
-    X(band_budget_exhausted, counter_never_absent,                                                 \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1a: committed re-picks whose residual exceeded the rounding floor and that set the "       \
-      "closing\n"                                                                                  \
-      "flag; of them, bound pins (pins that displaced x_i by more than rounding, flagged or "      \
-      "not);\n"                                                                                    \
-      "flagged passes after the first (each one lifetime budget unit); ordinary steps that "       \
-      "moved\n"                                                                                    \
-      "while the flag held; and the budget reaching 0 (R1a reverts to production for the rest).")  \
-    X(exchange_band_repicks, counter_never_absent,                                                 \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1c: exchanges whose leaver the band changed from production's, and leavers dropped "       \
-      "with a\n"                                                                                   \
-      "residual multiplier past rounding (each a closing re-pick, counted in "                     \
-      "band_closing_repicks\n"                                                                     \
-      "too, tracking the entering member).")                                                       \
-    X(exchange_leaver_residual_drops, counter_never_absent,                                        \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "R1c: exchanges whose leaver the band changed from production's, and leavers dropped "       \
-      "with a\n"                                                                                   \
-      "residual multiplier past rounding (each a closing re-pick, counted in "                     \
-      "band_closing_repicks\n"                                                                     \
-      "too, tracking the entering member).")                                                       \
     X(perturb_activations, counter_never_absent,                                                   \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a "      \
-      "KKT\n"                                                                                      \
-      "point reached with a shift active, at an infeasibility verdict reached so, or at an "       \
-      "exit\n"                                                                                     \
-      "with shifts left), and the restorations the walk resumed after (activation off for the\n"   \
-      "rest).")                                                                                    \
+      "QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. "        \
+      "Not an option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default "          \
+      "path (independent_working_set; walk_engine.h section 4), so it is 0 on any walk "           \
+      "with no cycle event.\n\nConstraints the perturbation relaxed (each at most once).")         \
     X(perturb_resets, counter_never_absent,                                                        \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a "      \
-      "KKT\n"                                                                                      \
-      "point reached with a shift active, at an infeasibility verdict reached so, or at an "       \
-      "exit\n"                                                                                     \
-      "with shifts left), and the restorations the walk resumed after (activation off for the\n"   \
-      "rest).")                                                                                    \
+      "QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. "        \
+      "Not an option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default "          \
+      "path (independent_working_set; walk_engine.h section 4), so it is 0 on any walk "           \
+      "with no cycle event.\n\nRestorations of the exact data with shifts active: at a KKT "       \
+      "point reached on perturbed data, at an infeasibility verdict reached so, at the "           \
+      "cycle stop's return to its best iterate, or at the walk's exit.")                           \
     X(perturb_resumes, counter_never_absent,                                                       \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
-      "QPD-P: constraints relaxed (each at most once), restorations of the exact data (at a "      \
-      "KKT\n"                                                                                      \
-      "point reached with a shift active, at an infeasibility verdict reached so, or at an "       \
-      "exit\n"                                                                                     \
-      "with shifts left), and the restorations the walk resumed after (activation off for the\n"   \
-      "rest).")                                                                                    \
+      "QPD-P (include/hven/detail/qp/walk/degeneracy_band.h), the lazy data perturbation. "        \
+      "Not an option: THE CYCLE-PROOF MEMORY's first cycle event arms it on the default "          \
+      "path (independent_working_set; walk_engine.h section 4), so it is 0 on any walk "           \
+      "with no cycle event.\n\nRestorations after which the walk resumed (at a KKT point "         \
+      "or an infeasibility verdict reached on perturbed data), with activation off for the "       \
+      "rest of the solve.")                                                                        \
     X(farkas_rounding_refusals, counter_never_absent,                                              \
-      "QPD (include/hven/detail/qp/walk/degeneracy_band.h). Each counts events of its "            \
-      "mechanism and\n"                                                                            \
-      "is 0 wherever the mechanism's QpOptions field is off. Appended at the end.\n"               \
-      "\n"                                                                                         \
       "walk-degen: THE ROUNDING CHECK (walk_engine.cpp, the add site) -- add-site Farkas\n"        \
       "certificates verify_farkas accepted as exact whose second reading as a row-half\n"          \
       "certificate (with its rounding floor) failed: ended kNumericalError (toleranced), "         \
@@ -8669,7 +8337,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(restoration_second_order_passed, counter_never_absent,                                       \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \
@@ -8699,7 +8367,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(restoration_second_order_limited, counter_never_absent,                                      \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \
@@ -8729,7 +8397,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(restoration_second_order_escapes, counter_never_absent,                                      \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \
@@ -8759,7 +8427,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(restoration_second_order_refuted_stops, counter_never_absent,                                \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \
@@ -8789,7 +8457,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(restoration_second_order_limit_stops, counter_never_absent,                                  \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \
@@ -8819,7 +8487,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(restoration_second_order_factorizations, counter_never_absent,                               \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \
@@ -8849,7 +8517,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(restoration_second_order_jacobian_evals, counter_never_absent,                               \
       "@brief THE RESTORATION CERTIFICATE'S SECOND-ORDER CHECK (ainf-fix design v2;\n"             \
       "       detail/sqp/globalization/second_order_certificate.h). Counted at the would-be\n"     \
@@ -8879,7 +8547,7 @@ struct SqpCounters {
       "evals_values\n"                                                                             \
       "       (probes and the escape search) and eval_hess_calls, each attempted call counted\n"   \
       "       before it is made. Appended last among the direct fields (the nested\n"              \
-      "       `QpdCounters qpd` follows); not folded (the sub-solve never runs it).")              \
+      "       groups follow); not folded (the sub-solve never runs it).")                          \
     X(stationarity_polishes, counter_never_absent,                                                 \
       "@brief THE MULTIPLIER POLISH (stat-guard, 2026-12): `stationarity_polishes` counts the\n"   \
       "       least-squares re-estimates of the row prices that the solve ENTERED at a\n"          \
@@ -9250,7 +8918,31 @@ struct SqpCounters {
       "       only (the restoration sub-driver never enters), so not folded.\n"                    \
       "\n"                                                                                         \
       "       DECLARED LAST, after the qp-cert-contract fields, so every field offset is "         \
-      "unmoved.")
+      "unmoved.")                                                                                  \
+    X(perturb_activations, counter_never_absent,                                                   \
+      "The solve's total of `QpCounters::diagnostics.perturb_activations`, summed over "           \
+      "every QP solve this SQP solve performs (primary, retry, second-order correction, "          \
+      "elastic rungs, restoration).")                                                              \
+    X(perturb_resets, counter_never_absent,                                                        \
+      "The solve's total of `QpCounters::diagnostics.perturb_resets`, summed over every QP "       \
+      "solve this SQP solve performs (primary, retry, second-order correction, elastic "           \
+      "rungs, restoration).")                                                                      \
+    X(perturb_resumes, counter_never_absent,                                                       \
+      "The solve's total of `QpCounters::diagnostics.perturb_resumes`, summed over every "         \
+      "QP solve this SQP solve performs (primary, retry, second-order correction, elastic "        \
+      "rungs, restoration).")                                                                      \
+    X(cycle_events, counter_never_absent,                                                          \
+      "The solve's total of `QpCounters::diagnostics.cycle_events`, summed over every QP "         \
+      "solve this SQP solve performs (primary, retry, second-order correction, elastic "           \
+      "rungs, restoration).")                                                                      \
+    X(cycle_stops, counter_never_absent,                                                           \
+      "The solve's total of `QpCounters::diagnostics.cycle_stops`, summed over every QP "          \
+      "solve this SQP solve performs (primary, retry, second-order correction, elastic "           \
+      "rungs, restoration).")                                                                      \
+    X(point_memory_holds, counter_never_absent,                                                    \
+      "The solve's total of `QpCounters::diagnostics.point_memory_holds`, summed over "            \
+      "every QP solve this SQP solve performs (primary, retry, second-order correction, "          \
+      "elastic rungs, restoration).")
 
 /// @brief `HVEN_SQP_COUNTERS_FIELDS`' entry count: the stable core.
 inline constexpr std::size_t kSqpCountersFieldCount =
@@ -9261,10 +8953,10 @@ inline constexpr std::size_t kSqpDiagnosticCountersFieldCount =
     0 HVEN_SQP_DIAGNOSTIC_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
 #undef HVEN_COUNTERS_COUNT_ONE
 
-// PLUS ONE / PLUS SIX: `SqpCounters` takes `kSqpCountersFieldCount + 1` initializers (the core
-// and `diagnostics`), and `SqpDiagnosticCounters` takes `kSqpDiagnosticCountersFieldCount + 6`
-// (its direct fields, then `ssn`, `ipqp`, `qpd`, `witness`, `terminal_certificate` and
-// `experimental`, each nested aggregate counted as ONE initializer by the arity trick and
+// PLUS ONE / PLUS FOUR: `SqpCounters` takes `kSqpCountersFieldCount + 1` initializers (the core
+// and `diagnostics`), and `SqpDiagnosticCounters` takes `kSqpDiagnosticCountersFieldCount + 4`
+// (its direct fields, then `ssn`, `ipqp`, `terminal_certificate` and `experimental`, each nested
+// aggregate counted as ONE initializer by the arity trick and
 // serialized through its own table, or, for `experimental`, its written list).
 //
 // The arity pins live in src/trace/json_lines_trace_sink.cpp, which already includes this

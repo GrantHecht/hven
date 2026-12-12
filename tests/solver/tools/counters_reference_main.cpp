@@ -62,14 +62,11 @@ struct Row {
 };
 
 // Section 8.2 item 5, from the fold tables: the SQP groups the solver folds by expanding a counter
-// table over each QP solve's counters (detail::accumulate_qpd_counters,
-// accumulate_terminal_certificate_counters).
+// table over each QP solve's counters (detail::accumulate_terminal_certificate_counters).
 enum class Fold {
     kNone,
-    kFromQpDiagnostics, // QpdCounters: the SQP field `diagnostics.qpd.<f>` sums the QP field
-                        // `diagnostics.<f>`, linked
-    kSameStruct,        // one table on both sides: the SQP value sums the same field of each QP
-                        // solve
+    kSameStruct, // one table on both sides: the SQP value sums the same field of each QP
+                 // solve
 };
 
 struct Table {
@@ -108,7 +105,6 @@ std::vector<Table> tables() {
 #define HVEN_REF_SQPD(f, a, d) HVEN_REF_ENTRY(SqpDiagnosticCounters, f, a, d)
 #define HVEN_REF_SSN(f, a, d) HVEN_REF_ENTRY(SsnCounters, f, a, d)
 #define HVEN_REF_IPQP(f, a, d) HVEN_REF_ENTRY(IpqpCounters, f, a, d)
-#define HVEN_REF_QPD(f, a, d) HVEN_REF_ENTRY(QpdCounters, f, a, d)
 #define HVEN_REF_TC(f, a, d) HVEN_REF_ENTRY(TerminalCertificateCounters, f, a, d)
 #define HVEN_REF_QP(f, a, d) HVEN_REF_ENTRY(QpCounters, f, a, d)
 #define HVEN_REF_QPDIAG(f, a, d) HVEN_REF_ENTRY(QpDiagnosticCounters, f, a, d)
@@ -167,15 +163,6 @@ std::vector<Table> tables() {
                  "sqp",
                  Fold::kNone,
                  {HVEN_IPQP_COUNTERS_FIELDS(HVEN_REF_IPQP)}});
-    t.push_back({"SQP diagnostics: degeneracy handling (`QpdCounters`)",
-                 "diagnostics",
-                 "QpdCounters",
-                 "HVEN_QPD_COUNTERS_FIELDS",
-                 "diagnostics.qpd.",
-                 "SQP",
-                 "sqp",
-                 Fold::kFromQpDiagnostics,
-                 {HVEN_QPD_COUNTERS_FIELDS(HVEN_REF_QPD)}});
     t.push_back({"QP diagnostics (`QpDiagnosticCounters`)",
                  "diagnostics",
                  "QpDiagnosticCounters",
@@ -272,10 +259,7 @@ std::string reference() {
             os << "<a id=\"" << t.anchor << "-" << t.prefix << r.member << "\"></a>\n";
             os << "Tier: " << t.tier << " | Since: " << kSince << " | Appears in: " << t.carried
                << " | Type: " << r.type << " | Presence: " << presence(r.absent) << "\n\n";
-            if (t.fold == Fold::kFromQpDiagnostics)
-                os << "Folding (SQP): " << kSqpFold << ", from the QP field [`diagnostics."
-                   << r.member << "`](#qp-diagnostics." << r.member << ").\n\n";
-            else if (t.fold == Fold::kSameStruct)
+            if (t.fold == Fold::kSameStruct)
                 os << "Folding (SQP): " << kSqpFold << ", from this field of each QP solve.\n\n";
             os << r.doc << "\n\n";
         }

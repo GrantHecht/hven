@@ -126,8 +126,6 @@ using hven::BoundState;
 using hven::Index;
 using hven::IpqpCounters;
 using hven::IterationRecord;
-using hven::kQpdCountersFieldCount;
-using hven::QpdCounters;
 using hven::QpMode;
 using hven::QpOptions;
 using hven::QpStatus;
@@ -405,15 +403,6 @@ void expect_ssn_counters_identical(const SsnCounters &a, const SsnCounters &b) {
     HVEN_EXPECT_SAME(a, b, ssn_escape_gate_refused);
 }
 
-// EVERY field of the QPD nested counters (M8 QPD), through its own X-macro table.
-void expect_qpd_counters_identical(const QpdCounters &a, const QpdCounters &b) {
-    static_assert(sizeof(QpdCounters) == kQpdCountersFieldCount * 8,
-                  "QpdCounters changed size: give the new field a table entry.");
-#define HVEN_EXPECT_QPD(f, absent, doc) HVEN_EXPECT_SAME(a, b, f);
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_EXPECT_QPD)
-#undef HVEN_EXPECT_QPD
-}
-
 // EVERY field of the IPQP tier's nested counters -- all 43 (42 until M7 W2 A3, 39 until A2).
 void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b) {
     static_assert(sizeof(IpqpCounters) == 43 * 8,
@@ -504,13 +493,14 @@ void expect_ipqp_counters_identical(const IpqpCounters &a, const IpqpCounters &b
 // `TerminalCertificateCounters` since qp-cert-contract; 156 since qp-cert-contract appended the
 // eleven `qp_inexact_*` after it; 158 since qp-degen D2 appended `hessian_free_kkt_tests` and
 // `hessian_free_certifications`; 137 diagnostics words since M8 step 9c removed
-// `certificate_gate_refusals`.)
+// `certificate_gate_refusals`; 142 direct words and no nested `QpdCounters` since M8 step 9b,
+// which removed the QPD arms' eleven counters and made the surviving six direct fields.)
 void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     static_assert(sizeof(SqpCounters) == 21 * 8 + sizeof(hven::SqpDiagnosticCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
                   "and update this assertion.");
     static_assert(sizeof(hven::SqpDiagnosticCounters) ==
-                      136 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) + sizeof(QpdCounters) +
+                      142 * 8 + sizeof(SsnCounters) + sizeof(IpqpCounters) +
                           sizeof(hven::TerminalCertificateCounters) +
                           sizeof(hven::ExperimentalCounters),
                   "SqpCounters changed size: add the new field to expect_counters_identical "
@@ -668,9 +658,14 @@ void expect_counters_identical(const SqpCounters &a, const SqpCounters &b) {
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, qp_inexact_refused_curvature);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, hessian_free_kkt_tests);
     HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, hessian_free_certifications);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, perturb_activations);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, perturb_resets);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, perturb_resumes);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, cycle_events);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, cycle_stops);
+    HVEN_EXPECT_SAME(a.diagnostics, b.diagnostics, point_memory_holds);
     expect_ssn_counters_identical(a.diagnostics.ssn, b.diagnostics.ssn);
     expect_ipqp_counters_identical(a.diagnostics.ipqp, b.diagnostics.ipqp);
-    expect_qpd_counters_identical(a.diagnostics.qpd, b.diagnostics.qpd);
     expect_witness_counters_identical(hven::test::witness_view(a.diagnostics.experimental),
                                       hven::test::witness_view(b.diagnostics.experimental));
     expect_terminal_certificate_counters_identical(a.diagnostics.terminal_certificate,

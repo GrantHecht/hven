@@ -134,10 +134,6 @@ void expect_same_counters(const SqpCounters &a, const SqpCounters &b, const char
     HVEN_IPQP_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 #define HVEN_TEST_SAME(f, absent, doc)                                                             \
-    EXPECT_EQ(a.diagnostics.qpd.f, b.diagnostics.qpd.f) << tag << " qpd." #f;
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_TEST_SAME)
-#undef HVEN_TEST_SAME
-#define HVEN_TEST_SAME(f, absent, doc)                                                             \
     EXPECT_EQ(hven::test::witness_view(a.diagnostics.experimental).f,                              \
               hven::test::witness_view(b.diagnostics.experimental).f)                              \
         << tag << " witness." #f;

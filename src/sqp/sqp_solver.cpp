@@ -1586,17 +1586,29 @@ void detail::charge_refused_face_refinement(SqpCounters &total, const QpSolution
     ssn_budget_charge += refined.counters.factorizations;
 }
 
-void detail::accumulate_qpd_counters(QpdCounters &total, const QpCounters &one) {
-#define HVEN_QPD_SUM(f, absent, doc) total.f += one.diagnostics.f;
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
-#undef HVEN_QPD_SUM
+// The six fields share their names on both sides of the fold, so a rename on either side fails
+// to compile here.
+#define HVEN_CYCLE_PROOF_FOLD(X)                                                                   \
+    X(perturb_activations)                                                                         \
+    X(perturb_resets)                                                                              \
+    X(perturb_resumes)                                                                             \
+    X(cycle_events)                                                                                \
+    X(cycle_stops)                                                                                 \
+    X(point_memory_holds)
+
+void detail::accumulate_cycle_proof_counters(SqpDiagnosticCounters &total, const QpCounters &one) {
+#define HVEN_CYCLE_PROOF_SUM(f) total.f += one.diagnostics.f;
+    HVEN_CYCLE_PROOF_FOLD(HVEN_CYCLE_PROOF_SUM)
+#undef HVEN_CYCLE_PROOF_SUM
 }
 
-void detail::accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one) {
-#define HVEN_QPD_SUM(f, absent, doc) total.f += one.f;
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
-#undef HVEN_QPD_SUM
+void detail::accumulate_cycle_proof_counters(SqpDiagnosticCounters &total,
+                                             const SqpDiagnosticCounters &one) {
+#define HVEN_CYCLE_PROOF_SUM(f) total.f += one.f;
+    HVEN_CYCLE_PROOF_FOLD(HVEN_CYCLE_PROOF_SUM)
+#undef HVEN_CYCLE_PROOF_SUM
 }
+#undef HVEN_CYCLE_PROOF_FOLD
 
 void detail::accumulate_terminal_certificate_counters(TerminalCertificateCounters &total,
                                                       const QpCounters &one) {
@@ -2126,7 +2138,7 @@ ElasticLadderReport detail::run_elastic_ladder(
         out.diagnostics.eqp_row_drift_refusals += qs_e.counters.diagnostics.eqp_row_drift_refusals;
         out.diagnostics.converged_refinement_arms +=
             qs_e.counters.diagnostics.converged_refinement_arms;
-        detail::accumulate_qpd_counters(out.diagnostics.qpd, qs_e.counters);
+        detail::accumulate_cycle_proof_counters(out.diagnostics, qs_e.counters);
         out.diagnostics.experimental += qs_e.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(out.diagnostics.terminal_certificate,
                                                          qs_e.counters);
@@ -7505,8 +7517,8 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         st.out.counters.diagnostics.converged_refinement_arms +=
             phase.counters.diagnostics.converged_refinement_arms;
         detail::fold_qp_inexact_counters(st.out.counters, phase.counters);
-        detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd,
-                                        phase.counters.diagnostics.qpd);
+        detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics,
+                                                phase.counters.diagnostics);
         st.out.counters.diagnostics.experimental += phase.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate,
@@ -10249,7 +10261,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.qs.counters.diagnostics.eqp_row_drift_refusals;
     st.out.counters.diagnostics.converged_refinement_arms +=
         mj.qs.counters.diagnostics.converged_refinement_arms;
-    detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs.counters);
+    detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics, mj.qs.counters);
     st.out.counters.diagnostics.experimental += mj.qs.counters.diagnostics.experimental;
     detail::accumulate_terminal_certificate_counters(
         st.out.counters.diagnostics.terminal_certificate, mj.qs.counters);
@@ -10396,7 +10408,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             retried.counters.diagnostics.eqp_row_drift_refusals;
         st.out.counters.diagnostics.converged_refinement_arms +=
             retried.counters.diagnostics.converged_refinement_arms;
-        detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, retried.counters);
+        detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics, retried.counters);
         st.out.counters.diagnostics.experimental += retried.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate, retried.counters);
@@ -11388,7 +11400,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.qs_soc.counters.diagnostics.eqp_row_drift_refusals;
         st.out.counters.diagnostics.converged_refinement_arms +=
             mj.qs_soc.counters.diagnostics.converged_refinement_arms;
-        detail::accumulate_qpd_counters(st.out.counters.diagnostics.qpd, mj.qs_soc.counters);
+        detail::accumulate_cycle_proof_counters(st.out.counters.diagnostics, mj.qs_soc.counters);
         st.out.counters.diagnostics.experimental += mj.qs_soc.counters.diagnostics.experimental;
         detail::accumulate_terminal_certificate_counters(
             st.out.counters.diagnostics.terminal_certificate, mj.qs_soc.counters);

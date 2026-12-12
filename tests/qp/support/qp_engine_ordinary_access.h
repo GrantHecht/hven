@@ -53,7 +53,7 @@ struct QpEngineTestAccess {
                                      QpCounters &counters, const QpOptions &opts) {
         return QpEngine::test_candidate(qp, ws, view, is_ineq, idx, counters, opts);
     }
-    // QPD R1a: one ratio test, the blocker read back as plain values.
+    // One ratio test, the blocker read back as plain values.
     struct RatioOut {
         double alpha = 0.0;
         int kind = 0; // 0 none, 1 row, 2 bound
@@ -61,41 +61,23 @@ struct QpEngineTestAccess {
         BoundState state = BoundState::kFree;
     };
     static RatioOut ratio(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
-                          const Vec &p, bool cap_at_unit, QpCounters &counters,
-                          const BandCtx *band) {
+                          const Vec &p, bool cap_at_unit, QpCounters &counters) {
         QpEngine::BlockKind k = QpEngine::BlockKind::kNone;
         RatioOut out;
-        out.alpha = QpEngine::ratio_test(qp, ws, x, Aix, p, k, out.idx, out.state, cap_at_unit,
-                                         counters, band);
+        out.alpha =
+            QpEngine::ratio_test(qp, ws, x, Aix, p, k, out.idx, out.state, cap_at_unit, counters);
         out.kind = k == QpEngine::BlockKind::kNone ? 0 : (k == QpEngine::BlockKind::kIneq ? 1 : 2);
         return out;
     }
-    // QPD R1c: the exchange's selection, on hand-built dependency coefficients (the point memory
-    // empty), and the closing exchange's commit.
-    using Pick = QpEngine::ExchangePick;
-    static Pick select_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
-                                const DepTest &t, bool is_ineq, Index idx, BoundState side,
-                                const Vec &lambda_e, const Vec &lambda_i, const Vec &z, bool moves,
-                                bool unlock, const ExchangeBand *xb) {
-        const QpEngine::WalkSeen seen{};
-        return QpEngine::select_exchange(qp, ws, shift, seen, t, is_ineq, idx, side, lambda_e,
-                                         lambda_i, z, moves, unlock, xb);
-    }
-    static void commit_exchange_band(BandState &band, QpCounters &counters, const Pick &pick,
-                                     bool entering_is_ineq, Index entering_idx) {
-        QpEngine::commit_exchange_band(band, counters, pick,
-                                       entering_is_ineq ? QpEngine::BlockKind::kIneq
-                                                        : QpEngine::BlockKind::kBound,
-                                       entering_idx);
-    }
-    // QPD R1a: the pass-over scan (shared band decision), built once and asked repeatedly.
-    using Scan = QpEngine::PassOverScan;
-    static RatioOut scan_next(Scan &scan, const Vec &p, bool cap_at_unit) {
-        QpEngine::BlockKind k = QpEngine::BlockKind::kNone;
-        RatioOut out;
-        out.alpha = scan.next(p, k, out.idx, out.state, cap_at_unit);
-        out.kind = k == QpEngine::BlockKind::kNone ? 0 : (k == QpEngine::BlockKind::kIneq ? 1 : 2);
-        return out;
+    // QPD-P's near-tie set for a ratio test whose minimum (a row when `is_ineq`, else a bound) is
+    // `idx` at `alpha_min`.
+    static void near_ties(const QpProblem &qp, const WorkingSet &ws, const Vec &x, const Vec &Aix,
+                          const Vec &p, const Vec &Aip, double alpha_min, double x_inf,
+                          const BandState &st, bool is_ineq, Index idx,
+                          std::vector<PerturbMember> &collect) {
+        QpEngine::perturb_near_ties(
+            qp, ws, x, Aix, p, Aip, alpha_min, x_inf, st,
+            is_ineq ? QpEngine::BlockKind::kIneq : QpEngine::BlockKind::kBound, idx, collect);
     }
     // qp-terminal-cert stage B: the enforced certificate's decision at one exit, read directly.
     static TerminalCertOutcome enforce_cert(const QpEngine &eng, const QpProblem &qp,

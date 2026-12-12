@@ -217,6 +217,11 @@ def parse_dump(path, keys=None, removed=None):
     else:
         tokens = _result_tokens(t[1:], V1_RESULT_KEYS if ver == 1 else V2_RESULT_KEYS, ver, refuse)
     q.result_tokens = tokens
+    for arm in ('rk', 'db', 'rb', 'eb', 'pt'):
+        if arm in tokens:
+            # The QPD switches (version 1): the arm the dump recorded no longer exists.
+            refuse(f"result token '{arm}={tokens[arm]}' names a QPD degeneracy arm; the degeneracy "
+                   'arms were removed in 0.2.0 (the walk now always runs the default path)')
     q.external = tokens.get('src') == 'external'
     named = []
     if ver == 2:

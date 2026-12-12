@@ -843,18 +843,20 @@ void accumulate_ssn_counters(SsnCounters &total, const SsnCounters &one);
 ///              overwritten, and every other field sums.
 void accumulate_ipqp_counters(IpqpCounters &total, const IpqpCounters &one);
 
-/// @brief Folds one walk QP solve's QPD counters (M8 QPD) into a solve's running total.
-/// @param total The running total (`SqpCounters::diagnostics.qpd`), updated in place.
-/// @param one   The QP solve's counters; each QpdCounters field sums the QpCounters field of the
-///              same name (generated from `HVEN_QPD_COUNTERS_FIELDS`, so a new field cannot be
-///              left unfolded). Called at every site that folds a walk QP solve: the primary, the
-///              retry re-solve, the SOC re-solve, each elastic rung, each restoration sub-solve.
-void accumulate_qpd_counters(QpdCounters &total, const QpCounters &one);
+/// @brief Folds one walk QP solve's QPD-P perturbation and cycle-proof memory counters
+///        (`perturb_activations`, `perturb_resets`, `perturb_resumes`, `cycle_events`,
+///        `cycle_stops`, `point_memory_holds`) into the SQP solve's diagnostics fields of the same
+///        names.
+/// @param total The running total (`SqpCounters::diagnostics`), updated in place.
+/// @param one   The QP solve's counters. Called at every site that folds a walk QP solve: the
+///              primary, the retry re-solve, the SOC re-solve, each elastic rung, each restoration
+///              sub-solve.
+void accumulate_cycle_proof_counters(SqpDiagnosticCounters &total, const QpCounters &one);
 
-/// @brief The same fold for a restoration sub-solve, whose own `SqpCounters::diagnostics.qpd` is
-/// already the
+/// @brief The same fold for a restoration sub-solve, whose own diagnostics fields are already the
 ///        sum over that sub-solve's QP solves.
-void accumulate_qpd_counters(QpdCounters &total, const QpdCounters &one);
+void accumulate_cycle_proof_counters(SqpDiagnosticCounters &total,
+                                     const SqpDiagnosticCounters &one);
 
 /// @brief Folds one QP solve's terminal certificate counters (qp-cert-contract) into a solve's
 ///        running total.
