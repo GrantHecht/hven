@@ -66,6 +66,12 @@ constexpr Index kDenseIndependenceRefresh = 128;
 constexpr double kDenseCoeffEpsFactor = 1e3;
 /// The exchange guard on the multiplier jump (design 4.5, qpOASES's maxDualJump).
 constexpr double kDenseDualJumpCap = 1e8;
+/// The exchange's leaver support (design 4.5): a member may leave only if its scaled dependency
+/// coefficient is >= kappa * ||c||_inf. MEASURED (qp-indep S1b, the 21-QP set): every leaver the
+/// re-test refused carried <= 5.1e-4 ||c||_inf, every one it passed >= 5.5e-3.
+constexpr double kDenseLeaverSupportKappa = 1e-3;
+/// Re-tests one exchange exit may spend on the support's members, in ratio order.
+constexpr Index kDenseExchangeTries = 4;
 
 enum class IndepVerdict : std::uint8_t { kIndependent, kDependent, kNearDependent, kUndecided };
 

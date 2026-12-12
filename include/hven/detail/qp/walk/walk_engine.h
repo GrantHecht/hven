@@ -3542,12 +3542,42 @@ class QpEngine {
         Vec v_w;   // oriented, per ws.active_ineq() entry
         Vec v_pin; // oriented by each pin's side (kFixed as +e_i)
     };
+    // THE LEAVER FILTER (metric-free test only; design 4.5): a member is admissible only if its
+    // scaled coefficient is >= kappa * max_l |v_l| ||c_l|| (the SUPPORT of the dependency, every
+    // member's coefficient counted in the max, mandatory ones included) and it is not in
+    // `excluded` (a leaver this exit already tried). Admissibility and the ratio order are
+    // otherwise select_exchange's own; cond1, g and the coefficients are unchanged by it.
+    struct LeaverFilter {
+        double kappa = 0.0;
+        std::vector<std::pair<bool, Index>> excluded; // (row, member)
+    };
     static ExchangePick select_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
                                         const WalkSeen &seen, const detail::DepTest &t,
                                         bool is_ineq, Index idx, BoundState side,
                                         const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
                                         bool moves, bool unlock,
-                                        const detail::ExchangeBand *xb = nullptr);
+                                        const detail::ExchangeBand *xb = nullptr,
+                                        const LeaverFilter *lf = nullptr);
+    // THE METRIC-FREE EXCHANGE (QpOptions::metric_free_independence; design 4.5, exit 2): the
+    // leaver comes from the SUPPORT of the dependency -- members whose scaled coefficient is >=
+    // detail::kDenseLeaverSupportKappa times the largest (qpOASES's epsDen guard on the ratio
+    // test's denominator; in Goldfarb-Idnani the drop is taken from the dependency vector's
+    // positive entries by construction). The admissible support members are tried in
+    // select_exchange's ratio order, each under the dual-jump cap and the re-test (the exchanged
+    // set must read INDEPENDENT on `dense`), at most detail::kDenseExchangeTries re-tests; the
+    // first that passes is returned. None passing: `found` false, and the add site's pass-over and
+    // honest end follow. A support carried by mandatory members alone (equality rows, kFixed
+    // pins) names no leaver: the candidate is implied or inconsistent, and the add site's implied
+    // test and Farkas path read it (indep_exchange_no_leaver). A leaver taken after a
+    // refused one is not the minimum ratio, so sigma = its own ratio drives the refused members'
+    // multipliers negative by sigma v_k: the walk releases them as it releases any negative
+    // multiplier.
+    static ExchangePick
+    select_supported_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
+                              const WalkSeen &seen, const detail::DepTest &t, bool is_ineq,
+                              Index idx, BoundState side, const Vec &lambda_e, const Vec &lambda_i,
+                              const Vec &z, bool moves, bool unlock, const detail::ExchangeBand *xb,
+                              detail::DenseIndependence &dense, QpCounters &counters);
     // QPD R1c: the closing exchange's commit. A leaver dropped with a residual past rounding is a
     // closing re-pick tracking the ENTERING blocker (kind, block_idx) -- never the leaver, which
     // is out of W after the exchange.

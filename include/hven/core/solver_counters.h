@@ -923,15 +923,27 @@ struct QpCounters {
     Index indep_reading_fallbacks = 0;
     /// Passes over kDenseIndependenceCap free columns (the default test decided there).
     Index indep_cap_passes = 0;
-    /// The exits of a non-INDEPENDENT add-site candidate (design 4.5): the implied pass-over, the
-    /// exchange (after its re-test), the pass-over, the honest end; exchanges the re-test or the
-    /// dual-jump cap refused.
+    /// The exits of a non-INDEPENDENT add-site candidate (design 4.5), each counted only when it
+    /// STANDS (the pass's step is taken with it): the implied pass-over, the exchange (after its
+    /// re-test), the pass-over (a pass-over a later restore or re-solve undoes is not counted).
     Index indep_exit_implied = 0;
     Index indep_exit_exchange = 0;
     Index indep_exit_passover = 0;
+    /// The honest end: the add site ended the solve kNumericalError (a proved kInfeasible is not
+    /// counted here).
     Index indep_exit_end = 0;
+    /// Exchange leavers the re-test refused (every one tried, kDenseExchangeTries at most per
+    /// selection; the add site may select twice for one candidate, the locked and the unlocked
+    /// scan); of the re-tests, those after a refused one (the support's next member in ratio
+    /// order); selections whose dual-jump cap refused the leaver.
     Index indep_exchange_retest_refusals = 0;
+    Index indep_exchange_retries = 0;
     Index indep_dual_jump_refusals = 0;
+    /// Exchange selections whose dependency support names no leaver by construction: every member
+    /// in it is mandatory (an equality row, a kFixed pin) or carries a coefficient of the wrong
+    /// sign (the candidate is implied or inconsistent along the dependency; the implied test and
+    /// the Farkas path read it). Members locked by the point memory are not counted here.
+    Index indep_exchange_no_leaver = 0;
 
     /// Whole-struct equality (every field, `witness` included): a neutrality check compares two
     /// QpCounters with `.witness` zeroed on both, never a hand-listed field set.

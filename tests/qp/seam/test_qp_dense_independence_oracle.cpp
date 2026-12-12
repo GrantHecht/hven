@@ -190,27 +190,29 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
     QpSolution s;
     const Tally t = run_checked(d, o, s);
     const QpCounters &c = s.counters;
-    std::printf("INDEP %s %s tau=%.0e status=%s minors=%ld facts=%ld tests=%ld skipped=%ld "
-                "falseI=%ld falseD=%ld falseN=%ld passes=%ld pass_skipped=%ld deficient=%ld "
-                "worst_sigma=%.3e I=%ld D=%ld N=%ld U=%ld remeasure=%ld qr_upd=%ld refresh=%ld "
-                "ungated=%ld readings=%ld releases=%ld stuck=%ld fixed=%ld fallbacks=%ld cap=%ld "
-                "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld jump_ref=%ld\n",
-                id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
-                static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests,
-                t.skipped, t.false_independent, t.false_dependent, t.false_near, t.passes,
-                t.passes_skipped, t.deficient_passes, t.worst_pass_sigma,
-                static_cast<long>(c.indep_independent), static_cast<long>(c.indep_dependent),
-                static_cast<long>(c.indep_near_dependent), static_cast<long>(c.indep_undecided),
-                static_cast<long>(c.indep_remeasures), static_cast<long>(c.indep_qr_updates),
-                static_cast<long>(c.indep_qr_refreshes), static_cast<long>(c.indep_ungated_growth),
-                static_cast<long>(c.indep_readings), static_cast<long>(c.indep_reading_releases),
-                static_cast<long>(c.indep_reading_stuck),
-                static_cast<long>(c.indep_fixed_part_readings),
-                static_cast<long>(c.indep_reading_fallbacks), static_cast<long>(c.indep_cap_passes),
-                static_cast<long>(c.indep_exit_implied), static_cast<long>(c.indep_exit_exchange),
-                static_cast<long>(c.indep_exit_passover), static_cast<long>(c.indep_exit_end),
-                static_cast<long>(c.indep_exchange_retest_refusals),
-                static_cast<long>(c.indep_dual_jump_refusals));
+    std::printf(
+        "INDEP %s %s tau=%.0e status=%s minors=%ld facts=%ld tests=%ld skipped=%ld "
+        "falseI=%ld falseD=%ld falseN=%ld passes=%ld pass_skipped=%ld deficient=%ld "
+        "worst_sigma=%.3e I=%ld D=%ld N=%ld U=%ld remeasure=%ld qr_upd=%ld refresh=%ld "
+        "ungated=%ld readings=%ld releases=%ld stuck=%ld fixed=%ld fallbacks=%ld cap=%ld "
+        "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
+        "mand=%ld\n",
+        id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
+        static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
+        t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
+        t.deficient_passes, t.worst_pass_sigma, static_cast<long>(c.indep_independent),
+        static_cast<long>(c.indep_dependent), static_cast<long>(c.indep_near_dependent),
+        static_cast<long>(c.indep_undecided), static_cast<long>(c.indep_remeasures),
+        static_cast<long>(c.indep_qr_updates), static_cast<long>(c.indep_qr_refreshes),
+        static_cast<long>(c.indep_ungated_growth), static_cast<long>(c.indep_readings),
+        static_cast<long>(c.indep_reading_releases), static_cast<long>(c.indep_reading_stuck),
+        static_cast<long>(c.indep_fixed_part_readings),
+        static_cast<long>(c.indep_reading_fallbacks), static_cast<long>(c.indep_cap_passes),
+        static_cast<long>(c.indep_exit_implied), static_cast<long>(c.indep_exit_exchange),
+        static_cast<long>(c.indep_exit_passover), static_cast<long>(c.indep_exit_end),
+        static_cast<long>(c.indep_exchange_retest_refusals),
+        static_cast<long>(c.indep_exchange_retries), static_cast<long>(c.indep_dual_jump_refusals),
+        static_cast<long>(c.indep_exchange_no_leaver));
     std::fflush(stdout);
     EXPECT_EQ(t.false_independent, 0) << id;
     EXPECT_EQ(t.false_dependent, 0) << id;

@@ -12,6 +12,7 @@
 #include <memory>
 
 #include <hven/detail/qp/walk/degeneracy_band.h>
+#include <hven/detail/qp/walk/dense_independence.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 #include <hven/detail/qp/walk/ws_independence.h>
 
@@ -80,6 +81,17 @@ struct QpEngineTestAccess {
         const QpEngine::WalkSeen seen{};
         return QpEngine::select_exchange(qp, ws, shift, seen, t, is_ineq, idx, side, lambda_e,
                                          lambda_i, z, moves, unlock, xb);
+    }
+    // qp-indep S1b: the metric-free exchange (leaver from the dependency's support, re-tested in
+    // ratio order), on the point memory empty and no band.
+    static Pick supported_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
+                                   const DepTest &t, bool is_ineq, Index idx, BoundState side,
+                                   const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                                   DenseIndependence &dense, QpCounters &counters) {
+        const QpEngine::WalkSeen seen{};
+        return QpEngine::select_supported_exchange(qp, ws, shift, seen, t, is_ineq, idx, side,
+                                                   lambda_e, lambda_i, z, /*moves=*/true,
+                                                   /*unlock=*/false, nullptr, dense, counters);
     }
     static void commit_exchange_band(BandState &band, QpCounters &counters, const Pick &pick,
                                      bool entering_is_ineq, Index entering_idx) {

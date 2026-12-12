@@ -18,6 +18,8 @@
 #include <hven/detail/qp/walk/dense_independence.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/qp_engine_ordinary_access.h"
+
 using namespace hven;
 using namespace hven::detail;
 
@@ -412,6 +414,163 @@ TEST(DenseIndependence, ExchangeRetest) {
     EXPECT_EQ(c.indep_ungated_growth, 0);
     EXPECT_FALSE(d.unread());
     EXPECT_GE(d.sigma_lo(), 1e-6);
+}
+
+// THE EXCHANGE'S LEAVER (design 4.5, qp-indep S1b ruling): the leaver comes from the SUPPORT of
+// the dependency (scaled coefficient >= kDenseLeaverSupportKappa * ||c||_inf), the support's
+// admissible members are re-tested in ratio order, at most kDenseExchangeTries re-tests. The
+// fixtures: an internal near-dependency of the working set (a row p = e_k and its near-twin
+// q = (e_k + eta e_{k+1}) / norm, sigma_min ~ eta / 2 = 1e-5, well above tau = 1e-6) makes p a
+// leaver the re-test must refuse whenever its coefficient is small against ||c||: removing p
+// leaves the candidate's e_k component to q, at distance ~ eta |c_p|. A row e_big orthogonal to
+// everything, coefficient 100, is a leaver the re-test passes.
+namespace xfix {
+constexpr double kEta = 2e-5;
+constexpr double kEps = 1e-8; // the candidate's distance from the span: NEAR-DEPENDENT
+
+Eigen::RowVectorXd unit(Index n, Index j) {
+    Eigen::RowVectorXd r = Eigen::RowVectorXd::Zero(n);
+    r(j) = 1.0;
+    return r;
+}
+
+// `pairs` (p, q) pairs on columns (2k, 2k+1), then e_big at column 2 * pairs; the candidate (the
+// last Ai row) is 100 e_big + sum_k cp[k] e_{2k} + kEps e_last. Rows 2k = p_k, 2k+1 = q_k,
+// 2 pairs = e_big; their multipliers: p_k 0 (ratio 0: tried first, ascending), e_big 1.
+struct Fixture {
+    QpProblem qp;
+    WorkingSet ws;
+    Index cand = -1;
+    Index big = -1;
+    Vec lambda_i;
+    Fixture(Index pairs, const std::vector<double> &cp, const Eigen::MatrixXd &Ae)
+        : ws(2 * pairs + 2, 2 * pairs + 2) {
+        const Index n = 2 * pairs + 2;
+        const Index mi = 2 * pairs + 2;
+        Eigen::MatrixXd Ai = Eigen::MatrixXd::Zero(mi, n);
+        for (Index k = 0; k < pairs; ++k) {
+            Ai.row(2 * k) = unit(n, 2 * k);
+            Ai.row(2 * k + 1) = unit(n, 2 * k) + kEta * unit(n, 2 * k + 1);
+        }
+        big = 2 * pairs;
+        cand = 2 * pairs + 1;
+        Ai.row(big) = unit(n, 2 * pairs);
+        Ai.row(cand) = 100.0 * unit(n, 2 * pairs) + kEps * unit(n, n - 1);
+        for (Index k = 0; k < pairs; ++k) {
+            Ai(cand, 2 * k) = cp[static_cast<std::size_t>(k)];
+        }
+        qp = make_qp(n, Ae.cols() == n ? Ae : Eigen::MatrixXd(0, n), Ai);
+        ws = WorkingSet(n, mi);
+        for (Index r = 0; r < cand; ++r) {
+            ws.add_ineq(r);
+        }
+        lambda_i = Vec::Zero(mi);
+        lambda_i(big) = 1.0;
+    }
+};
+
+struct Run {
+    QpEngineTestAccess::Pick pick;
+    QpCounters c;
+};
+
+Run run(Fixture &f) {
+    DenseIndependence d(1e-6);
+    Run out;
+    const IndepSetReading rs = d.read_set(f.qp, f.ws, Vec::Zero(f.qp.mi()), QpOptions{}, out.c);
+    EXPECT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
+    EXPECT_GE(rs.sigma_min, 5e-6);
+    const IndepReading r = d.test(f.qp, true, f.cand, out.c);
+    EXPECT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    const DepTest t = d.to_dep_test(f.qp, f.ws, r, true, f.cand);
+    const Index before = out.c.indep_exchange_retest_refusals;
+    EXPECT_EQ(before, 0);
+    out.pick = QpEngineTestAccess::supported_exchange(
+        f.qp, f.ws, Vec::Zero(f.qp.mi()), t, true, f.cand, BoundState::kFree, Vec::Zero(f.qp.me()),
+        f.lambda_i, Vec::Zero(f.qp.n()), d, out.c);
+    return out;
+}
+} // namespace xfix
+
+// A member outside the support is never the leaver, even at the minimum ratio: p_0's coefficient
+// is 5e-4 ||c||_inf (above the old kDepCoeffTol * max, so select_exchange alone takes it at ratio
+// 0, and the re-test refuses it); the support's e_big is chosen and passes, no re-test refused.
+TEST(DenseIndependenceExchange, LeaverRestrictedToTheSupport) {
+    xfix::Fixture f(1, {0.05}, Eigen::MatrixXd(0, 0));
+    const xfix::Run r = xfix::run(f);
+    ASSERT_TRUE(r.pick.found);
+    EXPECT_TRUE(r.pick.j_is_ineq);
+    EXPECT_EQ(r.pick.j, f.big);
+    EXPECT_EQ(r.c.indep_exchange_retest_refusals, 0);
+    EXPECT_EQ(r.c.indep_exchange_retries, 0);
+    EXPECT_EQ(r.c.indep_exchange_no_leaver, 0);
+}
+
+// The support's members are re-tested in ratio order: p_0 (coefficient 1e-2 ||c||_inf, in the
+// support, ratio 0) is refused by the re-test; the next, e_big, passes.
+TEST(DenseIndependenceExchange, OrderedRetries) {
+    xfix::Fixture f(1, {1.0}, Eigen::MatrixXd(0, 0));
+    const xfix::Run r = xfix::run(f);
+    ASSERT_TRUE(r.pick.found);
+    EXPECT_EQ(r.pick.j, f.big);
+    EXPECT_EQ(r.c.indep_exchange_retest_refusals, 1);
+    EXPECT_EQ(r.c.indep_exchange_retries, 1);
+    // sigma is the chosen leaver's own ratio (m / v of e_big), not the refused member's 0.
+    EXPECT_GT(r.pick.sigma, 0.0);
+}
+
+// The bound: five support members the re-test refuses ahead of e_big in ratio order; after
+// kDenseExchangeTries re-tests the exit gives up (no leaver), e_big never reached.
+TEST(DenseIndependenceExchange, RetriesAreBounded) {
+    static_assert(kDenseExchangeTries == 4, "the fixture holds kDenseExchangeTries + 1 refusals");
+    xfix::Fixture f(5, {1.0, 1.0, 1.0, 1.0, 1.0}, Eigen::MatrixXd(0, 0));
+    const xfix::Run r = xfix::run(f);
+    EXPECT_FALSE(r.pick.found);
+    EXPECT_EQ(r.c.indep_exchange_retest_refusals, 4);
+    EXPECT_EQ(r.c.indep_exchange_retries, 3);
+}
+
+// A support with no admissible leaver by construction: no re-test is spent, the exit is counted as
+// no-leaver, and the add site's implied test / Farkas path read the candidate. p_0's positive
+// coefficient is outside the support (5e-4 ||c||_inf) in both cases.
+namespace xfix {
+Run run_no_leaver(Fixture &f) {
+    DenseIndependence d(1e-6);
+    Run out;
+    const IndepSetReading rs = d.read_set(f.qp, f.ws, Vec::Zero(f.qp.mi()), QpOptions{}, out.c);
+    EXPECT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
+    const IndepReading r = d.test(f.qp, true, f.cand, out.c);
+    EXPECT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    const DepTest t = d.to_dep_test(f.qp, f.ws, r, true, f.cand);
+    out.pick = QpEngineTestAccess::supported_exchange(
+        f.qp, f.ws, Vec::Zero(f.qp.mi()), t, true, f.cand, BoundState::kFree, Vec::Zero(f.qp.me()),
+        f.lambda_i, Vec::Zero(f.qp.n()), d, out.c);
+    return out;
+}
+} // namespace xfix
+
+// (a) Mandatory: the candidate's 100 e2 is carried by an equality row (e_big left out of W).
+TEST(DenseIndependenceExchange, MandatorySupportNamesNoLeaver) {
+    Eigen::MatrixXd Ae(1, 4);
+    Ae << 0, 0, 1, 0;
+    xfix::Fixture f(1, {0.05}, Ae);
+    f.ws.drop_ineq(f.big);
+    const xfix::Run r = xfix::run_no_leaver(f);
+    EXPECT_FALSE(r.pick.found);
+    EXPECT_EQ(r.c.indep_exchange_retest_refusals, 0);
+    EXPECT_EQ(r.c.indep_exchange_no_leaver, 1);
+}
+
+// (b) Wrong sign: e_big's row is -e2, so the candidate's 100 e2 reads coefficient -100 on it.
+TEST(DenseIndependenceExchange, WrongSignSupportNamesNoLeaver) {
+    xfix::Fixture f(1, {0.05}, Eigen::MatrixXd(0, 0));
+    Eigen::MatrixXd Ai = Eigen::MatrixXd(f.qp.Ai);
+    Ai.row(f.big) = -xfix::unit(4, 2);
+    f.qp.Ai = SpMatRM(Ai.sparseView());
+    const xfix::Run r = xfix::run_no_leaver(f);
+    EXPECT_FALSE(r.pick.found);
+    EXPECT_EQ(r.c.indep_exchange_retest_refusals, 0);
+    EXPECT_EQ(r.c.indep_exchange_no_leaver, 1);
 }
 
 // DepTest conversion: coefficients in the original scaling, pins absorbing the pinned columns.

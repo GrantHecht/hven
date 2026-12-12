@@ -3316,31 +3316,23 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         // feas_tol * row_scale (the next blocker goes through this same rule), else (N3) the solve
         // ends kNumericalError at the current iterate -- never a step past it.
         ExchangePick xpick;
-        // THE METRIC-FREE EXCHANGE GUARDS (design 4.5): the multiplier-jump cap, then the re-test
-        // -- the exchanged set must itself certify sigma_min >= tau_sigma. A refused pick is
-        // not found: the pass-over and the end follow as for no admissible member.
-        const auto dense_exchange_guard = [&](ExchangePick &pick, bool cand_ineq, Index cand) {
-            if (pass_view.dense == nullptr || !pick.found) {
-                return;
+        // THE METRIC-FREE EXCHANGE (design 4.5; select_supported_exchange): with the dense rule on,
+        // the leaver comes from the dependency's support, re-tested in ratio order; else
+        // select_exchange as before.
+        const auto pick_exchange = [&](const detail::DepTest &dt, bool cand_ineq, Index cand,
+                                       BoundState cand_state, bool mv, bool unlock) {
+            if (pass_view.dense != nullptr) {
+                return select_supported_exchange(qp, ws, shift, seen, dt, cand_ineq, cand,
+                                                 cand_state, lambda_e, lambda_i, z, mv, unlock,
+                                                 exch_band_ptr, *pass_view.dense, counters);
             }
-            double lam_inf = std::max(1.0, z.lpNorm<Eigen::Infinity>());
-            if (lambda_e.size() > 0) {
-                lam_inf = std::max(lam_inf, lambda_e.lpNorm<Eigen::Infinity>());
-            }
-            if (lambda_i.size() > 0) {
-                lam_inf = std::max(lam_inf, lambda_i.lpNorm<Eigen::Infinity>());
-            }
-            if (!(std::abs(pick.sigma) <= detail::kDenseDualJumpCap * lam_inf)) {
-                pick.found = false;
-                ++counters.indep_dual_jump_refusals;
-                return;
-            }
-            if (!pass_view.dense->exchange_retest(qp, pick.j_is_ineq, pick.j, cand_ineq, cand,
-                                                  counters)) {
-                pick.found = false;
-                ++counters.indep_exchange_retest_refusals;
-            }
+            return select_exchange(qp, ws, shift, seen, dt, cand_ineq, cand, cand_state, lambda_e,
+                                   lambda_i, z, mv, unlock, exch_band_ptr);
         };
+        // The metric-free exits counted when they stand (QpCounters::indep_exit_*): this pass's
+        // pass-overs, committed with its step.
+        Index indep_passovers = 0;
+        Index indep_implied = 0;
         if (eff_opts.independent_working_set) {
             enum class AddExit { kNone, kInfeasible, kToleranced, kRejected, kTerminate };
             AddExit add_exit = AddExit::kNone;
@@ -3358,6 +3350,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 ExchangePick pick;
                 Index passovers;         // the counters before this sequence's pass-overs
                 Index implied_passovers; // that the restore puts back
+                Index indep_passovers;   // and the metric-free exits' own (pass-local)
+                Index indep_implied;
             };
             std::optional<SetAside> set_aside;
             std::optional<PassOverScan> pass_scan; // built at the sequence's first pass-over
@@ -3389,6 +3383,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 double alpha;
                 Index passovers;         // the counters before this sequence's pass-overs
                 Index implied_passovers; // that the exchange puts back
+                Index indep_passovers;   // and the metric-free exits' own (pass-local)
+                Index indep_implied;
             };
             std::optional<RefusedBlocker> first_refused;
             const Index dep_passovers_in = counters.dep_passovers;
@@ -3448,7 +3444,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                        block_state,
                                                        alpha,
                                                        counters.dep_passovers,
-                                                       counters.dep_implied_passovers};
+                                                       counters.dep_implied_passovers,
+                                                       indep_passovers,
+                                                       indep_implied};
                     }
                 } else if (t.verdict == detail::DepVerdict::kUndecidable) {
                     // Screen-negative and unresolved -- a refinement that
@@ -3474,10 +3472,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     // step: the re-entry rule guards zero-motion cycles, and a
                     // step that moves clears the point memory before the
                     // exchange mutates.
-                    xpick = select_exchange(qp, ws, shift, seen, t, is_ineq, block_idx, block_state,
-                                            lambda_e, lambda_i, z, moves_lock,
-                                            /*unlock=*/false, exch_band_ptr);
-                    dense_exchange_guard(xpick, is_ineq, block_idx);
+                    xpick = pick_exchange(t, is_ineq, block_idx, block_state, moves_lock,
+                                          /*unlock=*/false);
                     // THE IMPLIED BLOCKER (ExchangePick's header), before any
                     // exchange: on an ordinary step a proved dependent blocker
                     // the face satisfies is passed over, its rate the leak.
@@ -3495,7 +3491,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                                  alpha,
                                                  std::move(xpick),
                                                  counters.dep_passovers,
-                                                 counters.dep_implied_passovers};
+                                                 counters.dep_implied_passovers,
+                                                 indep_passovers,
+                                                 indep_implied};
                         }
                         xpick = ExchangePick{};
                     } else if (xpick.found) {
@@ -3614,14 +3612,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         // The pass-overs taken since the set-aside are undone with it.
                         counters.dep_passovers = set_aside->passovers;
                         counters.dep_implied_passovers = set_aside->implied_passovers;
+                        indep_passovers = set_aside->indep_passovers;
+                        indep_implied = set_aside->indep_implied;
                         break; // the exchange
                     }
                     if (!refused && !moves_lock && pass_view.schur == nullptr) {
-                        ExchangePick u =
-                            select_exchange(qp, ws, shift, seen, t, is_ineq, block_idx, block_state,
-                                            lambda_e, lambda_i, z, moves_lock,
-                                            /*unlock=*/true, exch_band_ptr);
-                        dense_exchange_guard(u, is_ineq, block_idx);
+                        ExchangePick u = pick_exchange(t, is_ineq, block_idx, block_state,
+                                                       moves_lock, /*unlock=*/true);
                         if (u.found) {
                             xpick = std::move(u);
                             break; // the exchange
@@ -3636,7 +3633,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     ++counters.dep_passovers;
                 }
                 if (pass_view.dense != nullptr) {
-                    ++(implied ? counters.indep_exit_implied : counters.indep_exit_passover);
+                    ++(implied ? indep_implied : indep_passovers);
                 }
                 kind = k2;
                 block_idx = i2;
@@ -3774,15 +3771,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 ExchangePick fx;
                 if (ct_decided) {
-                    fx = select_exchange(qp, ws, shift, seen, ct, fr_ineq, first_refused->idx,
-                                         first_refused->state, lambda_e, lambda_i, z,
-                                         /*moves=*/false, /*unlock=*/false, exch_band_ptr);
-                    dense_exchange_guard(fx, fr_ineq, first_refused->idx);
+                    fx = pick_exchange(ct, fr_ineq, first_refused->idx, first_refused->state,
+                                       /*moves=*/false, /*unlock=*/false);
                     if (!fx.found) {
-                        fx = select_exchange(qp, ws, shift, seen, ct, fr_ineq, first_refused->idx,
-                                             first_refused->state, lambda_e, lambda_i, z,
-                                             /*moves=*/false, /*unlock=*/true, exch_band_ptr);
-                        dense_exchange_guard(fx, fr_ineq, first_refused->idx);
+                        fx = pick_exchange(ct, fr_ineq, first_refused->idx, first_refused->state,
+                                           /*moves=*/false, /*unlock=*/true);
                     }
                 }
                 if (fx.found) {
@@ -3795,6 +3788,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     assert(first_refused->alpha * sdir.lpNorm<Eigen::Infinity>() <= step_tol);
                     counters.dep_passovers = first_refused->passovers;
                     counters.dep_implied_passovers = first_refused->implied_passovers;
+                    indep_passovers = first_refused->indep_passovers;
+                    indep_implied = first_refused->indep_implied;
                     xpick = std::move(fx);
                     add_exit = AddExit::kNone;
                     ++counters.dep_refused_exchanges;
@@ -3836,9 +3831,6 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
             }
             if (add_exit != AddExit::kNone) {
-                if (pass_view.dense != nullptr) {
-                    ++counters.indep_exit_end;
-                }
                 // The iterate the walk stands on: no step past the blocker.
                 if (add_exit == AddExit::kInfeasible) {
                     ++counters.dep_infeasible_certificates;
@@ -3857,6 +3849,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     ++counters.dead_end_farkas_certificates;
                     status = QpStatus::kInfeasible;
                     farkas = QpFarkasCertificate{}; // blocker-shaped; this one is not (as terminal)
+                }
+                if (pass_view.dense != nullptr && status == QpStatus::kNumericalError) {
+                    ++counters.indep_exit_end;
                 }
 #ifdef HVEN_TESTING
                 walk_obs.record().action = detail::testing::QpWalkAction::kTerminal;
@@ -4027,6 +4022,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
                 pt_moved(x); // the iterate moved
             }
+            counters.indep_exit_passover += indep_passovers;
+            counters.indep_exit_implied += indep_implied;
             if (xpick.found) {
                 if (pass_view.dense != nullptr) {
                     ++counters.indep_exit_exchange;
@@ -6762,7 +6759,8 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
                                                  const detail::DepTest &t, bool is_ineq, Index idx,
                                                  BoundState side, const Vec &lambda_e,
                                                  const Vec &lambda_i, const Vec &z, bool moves,
-                                                 bool unlock, const detail::ExchangeBand *xb) {
+                                                 bool unlock, const detail::ExchangeBand *xb,
+                                                 const LeaverFilter *lf) {
     (void)lambda_e;
     const Index n = qp.n();
     const std::vector<Index> &aw = ws.active_ineq();
@@ -6830,6 +6828,11 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
             return;
         }
         pk.cond1 = false; // a sign-constrained member carries a positive coefficient
+        if (lf != nullptr && (!(scaled >= lf->kappa * vmax) ||
+                              std::find(lf->excluded.begin(), lf->excluded.end(),
+                                        std::pair{row, member}) != lf->excluded.end())) {
+            removable = false; // outside the support, or a leaver this exit already tried
+        }
         if (!removable) {
             return;
         }
@@ -6928,6 +6931,80 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     assert(!pk.j_shifted || !unshifted_admissible);
     (void)unshifted_admissible;
     return pk;
+}
+
+QpEngine::ExchangePick QpEngine::select_supported_exchange(
+    const QpProblem &qp, const WorkingSet &ws, const Vec &shift, const WalkSeen &seen,
+    const detail::DepTest &t, bool is_ineq, Index idx, BoundState side, const Vec &lambda_e,
+    const Vec &lambda_i, const Vec &z, bool moves, bool unlock, const detail::ExchangeBand *xb,
+    detail::DenseIndependence &dense, QpCounters &counters) {
+    LeaverFilter lf;
+    lf.kappa = detail::kDenseLeaverSupportKappa;
+    double lam_inf = std::max(1.0, z.size() > 0 ? z.lpNorm<Eigen::Infinity>() : 0.0);
+    if (lambda_e.size() > 0) {
+        lam_inf = std::max(lam_inf, lambda_e.lpNorm<Eigen::Infinity>());
+    }
+    if (lambda_i.size() > 0) {
+        lam_inf = std::max(lam_inf, lambda_i.lpNorm<Eigen::Infinity>());
+    }
+    for (Index tries = 0;;) {
+        ExchangePick pk = select_exchange(qp, ws, shift, seen, t, is_ineq, idx, side, lambda_e,
+                                          lambda_i, z, moves, unlock, xb, &lf);
+        if (!pk.found) {
+            if (tries == 0) {
+                // Does the support name no leaver by construction (mandatory members, and
+                // optional ones of the wrong sign only)? The same scaled coefficients and max as
+                // select_exchange's.
+                const std::vector<Index> &aw = ws.active_ineq();
+                const std::vector<BoundState> &bs = ws.bound_state();
+                double vmax = 0.0;
+                for (Index r = 0; r < qp.me(); ++r) {
+                    vmax = std::max(vmax, std::abs(pk.v_e(r)) * qp.Ae.row(r).norm());
+                }
+                std::vector<double> optional_scaled; // signed
+                for (std::size_t k = 0; k < aw.size(); ++k) {
+                    optional_scaled.push_back(pk.v_w(static_cast<Index>(k)) *
+                                              qp.Ai.row(aw[k]).norm());
+                }
+                for (Index i = 0; i < qp.n(); ++i) {
+                    const BoundState st = bs[static_cast<std::size_t>(i)];
+                    if (st == BoundState::kFixed) {
+                        vmax = std::max(vmax, std::abs(pk.v_pin(i)));
+                    } else if (st != BoundState::kFree) {
+                        optional_scaled.push_back(pk.v_pin(i));
+                    }
+                }
+                for (const double v : optional_scaled) {
+                    vmax = std::max(vmax, std::abs(v));
+                }
+                const bool signed_in_support =
+                    std::any_of(optional_scaled.begin(), optional_scaled.end(),
+                                [&](double v) { return v > 0.0 && v >= lf.kappa * vmax; });
+                if (vmax > 0.0 && !signed_in_support) {
+                    ++counters.indep_exchange_no_leaver;
+                }
+            }
+            return pk;
+        }
+        if (!(std::abs(pk.sigma) <= detail::kDenseDualJumpCap * lam_inf)) {
+            // Later members in ratio order carry larger ratios: the cap refuses them too.
+            ++counters.indep_dual_jump_refusals;
+            pk.found = false;
+            return pk;
+        }
+        if (tries > 0) {
+            ++counters.indep_exchange_retries;
+        }
+        if (dense.exchange_retest(qp, pk.j_is_ineq, pk.j, is_ineq, idx, counters)) {
+            return pk;
+        }
+        ++counters.indep_exchange_retest_refusals;
+        if (++tries >= detail::kDenseExchangeTries) {
+            pk.found = false;
+            return pk;
+        }
+        lf.excluded.emplace_back(pk.j_is_ineq, pk.j);
+    }
 }
 
 void QpEngine::commit_exchange_band(detail::BandState &band, QpCounters &counters,
