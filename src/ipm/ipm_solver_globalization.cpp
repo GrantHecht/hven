@@ -949,10 +949,6 @@ void BacktrackingLineSearch::max_primal_dual_step(Eigen::VectorXd &XSL, Eigen::V
         double step = std::max(Smax, Lmax);
         eqmultstep = step;
     }
-    // PROBE ARM3 (mac/ipm-probes): record the primal/slack block scale (equal
-    // under every step-length rule) for the directional-derivative correction.
-    this->probe_primal_fraction_ = primstep;
-
     dxsl.primals() *= primstep;
     if (ctx.inequal_cons_ > 0)
         dxsl.slacks() *= slackstep;
@@ -985,9 +981,6 @@ double BacktrackingLineSearch::compute_step(
     // are provably false on the default path — ctx.bounds_ is null unless a
     // bound set was configured, ctx.restoration_ unless a restoration mode was
     // selected — so the guard is byte-identical off.
-    // PROBE ARM3 (mac/ipm-probes): a direction the guard below leaves unscaled
-    // carries the unit primal fraction.
-    this->probe_primal_fraction_ = 1.0;
     if (ctx.inequal_cons_ > 0 || ctx.bounds_ ||
         (ctx.restoration_ && ctx.restoration_->is_active() && ctx.restoration_->is_nested()))
         this->max_primal_dual_step(XSL, DXSL, ctx.opts_.fraction_to_boundary, alphap, alphad, ctx);
@@ -1048,25 +1041,10 @@ double BacktrackingLineSearch::generic_line_search(
     current.objective = prim_obj;
     current.auxiliary = barr_obj;
 
-    // PROBE ARM3 (mac/ipm-probes): the predicted reduction fed to the
-    // switching/Armijo tests is the BARRIER-objective directional derivative
-    // ∇ϕ_μᵀd. The raw dot product below is the LAGRANGIAN directional
-    // derivative — during the line search the staged RHS primal block holds
-    // grad f + J'λ (+ μ-form bound terms) and the slack block λ − μ/s — and
-    // the Newton linearization on the already-fraction-to-boundary-scaled
-    // direction gives
-    //     raw = ∇ϕ_μᵀd − α_p (λ_eᵀ c_e + λ_iᵀ r_i),
-    // with (c_e, r_i) the residual blocks already present in this same KKT
-    // vector (r_i the slack-reset inequality residual). ∇ϕ_μᵀd is recovered by
-    // adding α_p times the multiplier-weighted residuals back.
-    KktVector v_xsl_probe = kkt_view(XSL, ctx);
-    double probe_mult_residual = 0.0;
-    if (ctx.equal_cons_ > 0)
-        probe_mult_residual += v_xsl_probe.eq_lmults().dot(v_rhs.eq_cons());
-    if (ctx.inequal_cons_ > 0)
-        probe_mult_residual += v_xsl_probe.iq_lmults().dot(v_rhs.iq_cons());
-    const double dirderiv = v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks()) +
-                            this->probe_primal_fraction_ * probe_mult_residual;
+    // Directional derivative of the smooth objective ϕ_μ along the (already
+    // fraction-to-boundary-scaled) step: ∇ϕ_μ(z_k)ᵀd = RHS.prim_dual_grad ·
+    // DXSL.primals_slacks — the exact quantity ls_l1/ls_auglang call `vv`.
+    const double dirderiv = v_rhs.prim_dual_grad().dot(v_dxsl.primals_slacks());
 
     double alpha = 1.0;
     for (int j = 0; j < ctx.opts_.advanced.max_line_search_backtracks; j++) {
