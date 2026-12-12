@@ -1255,7 +1255,7 @@ void expect_certificate_verdict(const QpProblem &qp, const QpOptions &opts, Cert
         for (Index i = 0; i < x.size(); ++i) {
             EXPECT_NEAR(s.x(i), i == moved ? 0.0 : x(i), 1e-12) << "x(" << i << ")";
         }
-        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
+        EXPECT_EQ(s.counters.terminal_certificate.resolve_adoptions, 1);
     }
     if (want_refused) {
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));

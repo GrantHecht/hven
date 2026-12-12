@@ -292,15 +292,17 @@ std::string counters_object(const SqpCounters &c) {
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
-    std::string terminal_cert;
-    bool terminal_cert_first = true;
+    std::string terminal_certificate;
+    bool terminal_certificate_first = true;
 #define HVEN_TRACE_WRITE_FIELD(f, absent)                                                          \
-    key_value(terminal_cert, terminal_cert_first, #f, c.terminal_cert.f, absent(c.terminal_cert.f));
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
+    key_value(terminal_certificate, terminal_certificate_first, #f, c.terminal_certificate.f,      \
+              absent(c.terminal_certificate.f));
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TRACE_WRITE_FIELD)
 #undef HVEN_TRACE_WRITE_FIELD
 
     return "{" + b + ",\"ssn\":{" + ssn + "},\"ipqp\":{" + ipqp + "},\"qpd\":{" + qpd +
-           "},\"witness\":{" + witness + "},\"terminal_cert\":{" + terminal_cert + "}}";
+           "},\"witness\":{" + witness + "},\"terminal_certificate\":{" + terminal_certificate +
+           "}}";
 }
 
 // --- rule 4/5: the escape event's one nested object ------------------------
@@ -371,17 +373,17 @@ static_assert(::hven::detail::kAggregateArity<StationarityWitnessCounters> ==
               "new field an X() entry in its declaration position (and the trace's golden line "
               "moves with it).");
 
-static_assert(::hven::detail::kAggregateArity<TerminalCertCounters> ==
-                  kTerminalCertCountersFieldCount,
-              "TerminalCertCounters and HVEN_TERMINAL_CERT_COUNTERS_FIELDS disagree: give the new "
+static_assert(::hven::detail::kAggregateArity<TerminalCertificateCounters> ==
+                  kTerminalCertificateCountersFieldCount,
+              "TerminalCertificateCounters and HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS disagree: "
+              "give the new "
               "field an X() entry in its declaration position (and the trace's golden line moves "
               "with it).");
 
 // PLUS FIVE: `ssn`, `ipqp`, (since M8 QPD) `qpd`, (since M8 QPC-S) `witness` and (since
-// qp-cert-contract) `terminal_cert` are nested aggregates, each counted as ONE initializer by the
-// arity trick and serialized through its own table above, so
-// the table holds the direct fields and the struct takes five more initializers.
-// (The history below was written at PLUS TWO.)
+// qp-cert-contract) `terminal_certificate` are nested aggregates, each counted as ONE initializer
+// by the arity trick and serialized through its own table above, so the table holds the direct
+// fields and the struct takes five more initializers. (The history below was written at PLUS TWO.)
 // (37 -> 38 at M6 W5 T8.5, which appended `polish_ignored` after both nested
 // aggregates -- last in declaration order, so the table order below is still
 // the struct's and every pre-existing offset is unmoved. 38 -> 39 at M7 W2 M4,

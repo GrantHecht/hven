@@ -368,39 +368,39 @@ void count_terminal_certificate(QpCounters &counters, const TerminalCertificate 
     if (!cert.read) {
         return;
     }
-    ++counters.terminal_cert_reads;
+    ++counters.terminal_certificate.reads;
     if (cert.weakly_active > 0) {
-        ++counters.terminal_cert_weakly_active;
+        ++counters.terminal_certificate.weakly_active;
     }
     if (cert.repriced > 0) {
-        ++counters.terminal_cert_reprices;
+        ++counters.terminal_certificate.reprices;
     }
     switch (cert.reason) {
     case QpCertificateRefusal::kNone:
         break;
     case QpCertificateRefusal::kRowStructural:
-        ++counters.terminal_cert_row_structural;
+        ++counters.terminal_certificate.row_structural;
         break;
     case QpCertificateRefusal::kRowGray:
-        ++counters.terminal_cert_row_gray;
+        ++counters.terminal_certificate.row_feasibility;
         break;
     case QpCertificateRefusal::kBound:
-        ++counters.terminal_cert_bound;
+        ++counters.terminal_certificate.bound;
         break;
     case QpCertificateRefusal::kRowAccuracyCap:
-        ++counters.terminal_cert_cap;
+        ++counters.terminal_certificate.cap;
         break;
     case QpCertificateRefusal::kSign:
-        ++counters.terminal_cert_sign;
+        ++counters.terminal_certificate.sign;
         break;
     case QpCertificateRefusal::kStationarity:
-        ++counters.terminal_cert_stationarity;
+        ++counters.terminal_certificate.stationarity;
         break;
     case QpCertificateRefusal::kComplementarity:
-        ++counters.terminal_cert_complementarity;
+        ++counters.terminal_certificate.complementarity;
         break;
     case QpCertificateRefusal::kSecondOrderUnverified:
-        ++counters.terminal_cert_second_order;
+        ++counters.terminal_certificate.second_order;
         break;
     }
 }

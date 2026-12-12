@@ -128,7 +128,7 @@ TEST(FarkasUnbounded, TheFeasibleQpIsNeverDeclaredInfeasible) {
         EXPECT_NE(s.status, QpStatus::kInfeasible)
             << "converged_refinement=" << cr
             << " dead_end_cert=" << s.counters.dead_end_farkas_certificates
-            << " terminal_cert=" << s.counters.terminal_farkas_certificates
+            << " terminal_certificate=" << s.counters.terminal_farkas_certificates
             << " rounding_refusals=" << s.counters.farkas_rounding_refusals;
     }
 }
@@ -259,7 +259,7 @@ TEST(FarkasUnbounded, AnUnderflowedCoefficientIsNotDeclaredInfeasibleEndToEnd) {
     const QpSolution s = eng.solve(qp);
     EXPECT_NE(s.status, QpStatus::kInfeasible)
         << "dead_end_cert=" << s.counters.dead_end_farkas_certificates
-        << " terminal_cert=" << s.counters.terminal_farkas_certificates;
+        << " terminal_certificate=" << s.counters.terminal_farkas_certificates;
 }
 
 // Refusal (a product below 2^-960) on a column with ONE unbounded side rejects, on an inequality

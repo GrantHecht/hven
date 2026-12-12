@@ -149,7 +149,7 @@ TEST(QpWitnessSeam, C2Guard_DataHalfFailingPointCertifiesKOptimal) {
         // gate certified.
         EXPECT_NEAR(s.x(0), 0.5, 1e-14);
         EXPECT_NEAR(s.x(1), 0.5, 1e-14);
-        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
+        EXPECT_EQ(s.counters.terminal_certificate.resolve_adoptions, 1);
         EXPECT_EQ(s.counters.witness, StationarityWitnessCounters{});
     }
 }
@@ -238,7 +238,7 @@ TEST(QpWitnessSeam, FX3_KnownC2RefusalIsReadAndCountedOnBothAlgebras) {
         // gate certified.
         EXPECT_NEAR(s.x(0), 0.5, 1e-14);
         EXPECT_NEAR(s.x(1), 0.5, 1e-14);
-        EXPECT_EQ(s.counters.terminal_cert_resolve_adoptions, 1);
+        EXPECT_EQ(s.counters.terminal_certificate.resolve_adoptions, 1);
         const StationarityWitnessCounters &w = s.counters.witness;
         EXPECT_EQ(w.witness_reads, 1);
         EXPECT_EQ(w.witness_refusals, 1);

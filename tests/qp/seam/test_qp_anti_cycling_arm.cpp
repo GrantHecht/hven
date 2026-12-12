@@ -2314,7 +2314,7 @@ TEST(QpE2WorkingSet, AGreyReReadSolvesTheAcopr57RestorationQp) {
         }
 #if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_NEAR(hven::test_support::qp_dump_objective(d, s.x), -18.3950535, 1e-6);
-        EXPECT_GE(s.counters.dep_grey_reread_dependent, 1);
+        EXPECT_GE(s.counters.dep_gray_reread_dependent, 1);
 #else
         // The restoration QP is nonconvex: the strict local minimum's value and the grey
         // re-read count are the reference route; a certified answer here is held to the KKT
@@ -2342,8 +2342,8 @@ TEST(QpE2WorkingSet, AConvergedGreyPinOnDallasmIsReReadDependent) {
         if (s.status == QpStatus::kOptimal) {
             expect_e2d4_kkt(d, s); // a kOptimal here must be a true one
         }
-        EXPECT_GE(s.counters.dep_grey_rereads, 1);
-        EXPECT_EQ(s.counters.dep_grey_reread_dependent, s.counters.dep_grey_rereads);
+        EXPECT_GE(s.counters.dep_gray_rereads, 1);
+        EXPECT_EQ(s.counters.dep_gray_reread_dependent, s.counters.dep_gray_rereads);
     }
 }
 
@@ -2386,8 +2386,8 @@ TEST(QpE2WorkingSet, AGreyPinOnYorknetThatIsIndependentStaysIndependent) {
     for (const QpWorkingSetAlgebra alg : kE2Algebras) {
         SCOPED_TRACE(e2_name(alg));
         const QpSolution s = e2d4_solve(d, alg);
-        EXPECT_EQ(s.counters.dep_grey_rereads, 1);
-        EXPECT_EQ(s.counters.dep_grey_reread_dependent, 0);
+        EXPECT_EQ(s.counters.dep_gray_rereads, 1);
+        EXPECT_EQ(s.counters.dep_gray_reread_dependent, 0);
     }
 }
 

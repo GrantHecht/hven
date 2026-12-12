@@ -263,7 +263,7 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
 
 // qp-terminal-cert: the walk's own terminal certificate reading at its kOptimal exit
 // (QpSolution::certificate; detail/qp/walk/terminal_certificate.h), as the walk took it, and the
-// terminal_cert_* counters. cert_read = 0 where no kOptimal exit was reached.
+// QpCounters::terminal_certificate counters. cert_read = 0 where no kOptimal exit was reached.
 void cert_reading(const QpSolution &s, ArmOut &o) {
     const auto &c = s.certificate;
     o.k.emplace_back("cert_read", c.read ? 1.0 : 0.0);
@@ -291,26 +291,27 @@ void cert_reading(const QpSolution &s, ArmOut &o) {
     o.k.emplace_back("cert_resolve_sign", c.resolve_sign);
     o.k.emplace_back("cert_resolve_compl", c.resolve_complementarity);
     const hven::QpCounters &k = s.counters;
-#define HVEN_QPH_CERT(f) o.k.emplace_back(#f, static_cast<double>(k.f));
-    HVEN_QPH_CERT(terminal_cert_reads)
-    HVEN_QPH_CERT(terminal_cert_row_structural)
-    HVEN_QPH_CERT(terminal_cert_row_gray)
-    HVEN_QPH_CERT(terminal_cert_bound)
-    HVEN_QPH_CERT(terminal_cert_cap)
-    HVEN_QPH_CERT(terminal_cert_sign)
-    HVEN_QPH_CERT(terminal_cert_stationarity)
-    HVEN_QPH_CERT(terminal_cert_complementarity)
-    HVEN_QPH_CERT(terminal_cert_second_order)
-    HVEN_QPH_CERT(terminal_cert_weakly_active)
-    HVEN_QPH_CERT(terminal_cert_reprices)
-    HVEN_QPH_CERT(terminal_cert_resolves)
-    HVEN_QPH_CERT(terminal_cert_resolve_adoptions)
-    HVEN_QPH_CERT(terminal_cert_gray_returns)
-    HVEN_QPH_CERT(terminal_cert_releases)
-    HVEN_QPH_CERT(terminal_cert_inertia_rereads)
-    HVEN_QPH_CERT(terminal_cert_inertia_reread_flips)
-    HVEN_QPH_CERT(terminal_cert_refusals)
-    HVEN_QPH_CERT(terminal_cert_bound_exports)
+#define HVEN_QPH_CERT(f)                                                                           \
+    o.k.emplace_back("terminal_certificate." #f, static_cast<double>(k.terminal_certificate.f));
+    HVEN_QPH_CERT(reads)
+    HVEN_QPH_CERT(row_structural)
+    HVEN_QPH_CERT(row_feasibility)
+    HVEN_QPH_CERT(bound)
+    HVEN_QPH_CERT(cap)
+    HVEN_QPH_CERT(sign)
+    HVEN_QPH_CERT(stationarity)
+    HVEN_QPH_CERT(complementarity)
+    HVEN_QPH_CERT(second_order)
+    HVEN_QPH_CERT(weakly_active)
+    HVEN_QPH_CERT(reprices)
+    HVEN_QPH_CERT(resolves)
+    HVEN_QPH_CERT(resolve_adoptions)
+    HVEN_QPH_CERT(gray_returns)
+    HVEN_QPH_CERT(releases)
+    HVEN_QPH_CERT(inertia_rereads)
+    HVEN_QPH_CERT(inertia_reread_flips)
+    HVEN_QPH_CERT(refusals)
+    HVEN_QPH_CERT(bound_exports)
 #undef HVEN_QPH_CERT
 }
 

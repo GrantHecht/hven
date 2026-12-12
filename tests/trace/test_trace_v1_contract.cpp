@@ -146,8 +146,9 @@ template <> void expect_same_counters<SqpCounters>(const SqpCounters &a, const S
 #define HVEN_CMP(f, absent) EXPECT_EQ(a.witness.f, b.witness.f) << "witness." #f;
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
-#define HVEN_CMP(f, absent) EXPECT_EQ(a.terminal_cert.f, b.terminal_cert.f) << "terminal_cert." #f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_CMP)
+#define HVEN_CMP(f, absent)                                                                        \
+    EXPECT_EQ(a.terminal_certificate.f, b.terminal_certificate.f) << "terminal_certificate." #f;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_CMP)
 #undef HVEN_CMP
 }
 

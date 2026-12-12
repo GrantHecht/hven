@@ -389,10 +389,10 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     QpStatus outcome = QpStatus::kOptimal;
     if (!out.certificate.holds) {
         if (!detail::certificate_reason_is_inexact(out.certificate.reason)) {
-            ++out.counters.terminal_cert_refusals;
+            ++out.counters.terminal_certificate.refusals;
             return QpStatus::kNumericalError;
         }
-        ++out.counters.terminal_cert_inexact;
+        ++out.counters.terminal_certificate.inexact;
         outcome = QpStatus::kInexact;
     }
     // Ruling 4: the exported multipliers are the ones the certificate read. Ruling 5: a column the
@@ -404,7 +404,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
         // The local face's states (TR pins fixed) decide which columns are free; the caller's
         // view is updated only where the helper reported a column at its bound.
         std::vector<BoundState> local = ws.bound_state();
-        out.counters.terminal_cert_bound_exports +=
+        out.counters.terminal_certificate.bound_exports +=
             detail::certified_bound_export(qp, eqp.x, z, local);
         for (Index i = 0; i < n; ++i) {
             const auto si = static_cast<std::size_t>(i);
@@ -679,7 +679,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const bool tr_enabled = std::isfinite(eff_opts.trust_region_radius) && !crossed_bounds;
     // THE TERMINAL CERTIFICATE READING (terminal_certificate.h): taken at the kOptimal site below
     // and exported on QpSolution::certificate. A reading: nothing in this function reads it back.
-    detail::TerminalCertificate terminal_cert;
+    detail::TerminalCertificate terminal_certificate;
     if (tr_enabled) {
         // TODO(perf): this deep-copies H/Ae/Ai/g/be/bi every solve purely
         // to get a place to put lo_eff/up_eff, none of which ever differ
@@ -2455,28 +2455,30 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                     gray_returns_left > 0 && gray_return_progress &&
                                         iter + 1 < eff_max_iter,
                                     iter + 1 < eff_max_iter, cert_budget, counters);
-                            terminal_cert = cert_out.cert;
+                            terminal_certificate = cert_out.cert;
                             if (strict_gray) {
                                 // The strict reading's failure is recorded on the reading; a
                                 // reading that held now names row_gray, one that failed keeps
                                 // its own first reason (and decides the action below).
-                                terminal_cert.failed |= 1u << static_cast<unsigned>(
-                                                            detail::QpCertificateRefusal::kRowGray);
-                                if (terminal_cert.holds) {
-                                    terminal_cert.holds = false;
-                                    terminal_cert.reason = detail::QpCertificateRefusal::kRowGray;
+                                terminal_certificate.failed |=
+                                    1u << static_cast<unsigned>(
+                                        detail::QpCertificateRefusal::kRowGray);
+                                if (terminal_certificate.holds) {
+                                    terminal_certificate.holds = false;
+                                    terminal_certificate.reason =
+                                        detail::QpCertificateRefusal::kRowGray;
                                 }
                             }
-                            detail::count_terminal_certificate(counters, terminal_cert);
+                            detail::count_terminal_certificate(counters, terminal_certificate);
                             if (strict_gray &&
                                 cert_out.action == detail::TerminalCertAction::kCertified) {
-                                ++counters.terminal_cert_inexact;
+                                ++counters.terminal_certificate.inexact;
                                 status = QpStatus::kInexact;
                                 break;
                             }
                             if (cert_out.action == detail::TerminalCertAction::kReturnGray) {
                                 // As the row contract's own gray return (shared budget).
-                                ++counters.terminal_cert_gray_returns;
+                                ++counters.terminal_certificate.gray_returns;
                                 --gray_returns_left;
                                 gray_return_pending = true;
                                 gray_return_progress = false;
@@ -2488,7 +2490,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             if (cert_out.action == detail::TerminalCertAction::kRelease) {
                                 // The member the failing condition names leaves the working set,
                                 // as a drop: the walk resumes from this point without it.
-                                ++counters.terminal_cert_releases;
+                                ++counters.terminal_certificate.releases;
                                 ++counters.ws_drops;
                                 const Index k = cert_out.release_idx;
                                 last_drop = DropRecord{};
@@ -2518,7 +2520,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                             if (cert_out.action == detail::TerminalCertAction::kInexact) {
                                 // The walk's own answer, uncertified (qp-cert-contract): kept with
                                 // its multipliers, the reason on QpSolution::certificate.
-                                ++counters.terminal_cert_inexact;
+                                ++counters.terminal_certificate.inexact;
                                 status = QpStatus::kInexact;
                                 break;
                             }
@@ -2527,8 +2529,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                 // a structural row (elastic) and a bound; the cap takes the plain
                                 // kNumericalError path (the retry ladder). Every other reason
                                 // exits kInexact above.
-                                ++counters.terminal_cert_refusals;
-                                switch (terminal_cert.reason) {
+                                ++counters.terminal_certificate.refusals;
+                                switch (terminal_certificate.reason) {
                                 case detail::QpCertificateRefusal::kRowStructural:
                                     ++counters.certificate_row_refusals;
                                     break;
@@ -4109,7 +4111,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     std::vector<BoundState> reported_bound_state = ws.bound_state();
     std::vector<Index> bound_exports;
     if (status == QpStatus::kOptimal || status == QpStatus::kInexact) {
-        counters.terminal_cert_bound_exports +=
+        counters.terminal_certificate.bound_exports +=
             detail::certified_bound_export(qp, x, z, reported_bound_state);
         for (Index i = 0; i < n; ++i) {
             const auto si = static_cast<std::size_t>(i);
@@ -4160,7 +4162,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         out.ineq_active[static_cast<std::size_t>(row)] = true;
     }
     out.counters = counters;
-    out.certificate = terminal_cert;
+    out.certificate = terminal_certificate;
     out.bound_exports = std::move(bound_exports);
     // A kInexact exit carries it as a refusal did (qp-cert-contract): a caller that refuses the
     // answer reads what it read before.
@@ -4506,10 +4508,10 @@ bool QpEngine::certificate_face_resolve(const QpProblem &qp, const WorkingSet &w
     // decrease). A variant that keeps the pass's dual_mu in the factor and refines for ten steps
     // (OSQP's polish, ProxQP's refinement) was measured on the stage-A refusals and recovers a
     // different, not a larger, set (docs/notes/2026-12-qp-terminal-certificate.md section 9).
-    // Charged to terminal_cert_resolves, not `factorizations` (the polish's argument: it
+    // Charged to resolves, not `factorizations` (the polish's argument: it
     // searches nothing and reuses nothing); the EQP-level fields the local solve moves are
     // folded back, as the polish folds them.
-    ++counters.terminal_cert_resolves;
+    ++counters.terminal_certificate.resolves;
     QpOptions o = opts;
     o.dual_regularization = 0.0;
     detail::KktFactor local(threads_, dense_policy_);
@@ -4546,7 +4548,7 @@ detail::InertiaVerdict QpEngine::certificate_inertia_reread(const QpProblem &qp,
                                                             const WorkingSet &ws, const Vec &x,
                                                             QpCounters &counters,
                                                             const QpOptions &opts) const {
-    ++counters.terminal_cert_inertia_rereads;
+    ++counters.terminal_certificate.inertia_rereads;
     detail::KktFactor local(threads_, dense_policy_);
     EliminatedFace local_face;
     detail::InertiaVerdict v = detail::InertiaVerdict::kSuspect;
@@ -4562,7 +4564,7 @@ detail::InertiaVerdict QpEngine::certificate_inertia_reread(const QpProblem &qp,
     counters.sparse_scaled_retakes += lc.sparse_scaled_retakes;
     counters.sparse_matched_retakes += lc.sparse_matched_retakes;
     if (v == detail::InertiaVerdict::kOk) {
-        ++counters.terminal_cert_inertia_reread_flips;
+        ++counters.terminal_certificate.inertia_reread_flips;
     }
     return v;
 }
@@ -4605,7 +4607,7 @@ detail::TerminalCertOutcome QpEngine::enforce_terminal_certificate(
             const detail::TerminalCertificate cc = read(r.x, le, li, zz, trusted, zr_c);
             resolve_cert = cc;
             if (first_order_holds(cc)) {
-                ++counters.terminal_cert_resolve_adoptions;
+                ++counters.terminal_certificate.resolve_adoptions;
                 x = r.x;
                 lambda_e = std::move(le);
                 lambda_i = std::move(li);
@@ -6376,7 +6378,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
     // dependent with the re-read's coefficients (walk_engine.h, Degeneracy).
     if (t.verdict == detail::DepVerdict::kIndependent && !t.stall_admit &&
         t.rho < detail::kDepUndecidable) {
-        ++counters.dep_grey_rereads;
+        ++counters.dep_gray_rereads;
         detail::DepTest r = detail::certificate_coefficients(qp, ws, view, a, opts, &t);
         const Index solves = t.solves + r.solves;
         const double rho_floor =
@@ -6385,7 +6387,7 @@ detail::DepTest QpEngine::test_candidate(const QpProblem &qp, const WorkingSet &
             t = std::move(r);
             t.verdict = detail::DepVerdict::kDependent;
             t.stall_admit = false;
-            ++counters.dep_grey_reread_dependent;
+            ++counters.dep_gray_reread_dependent;
         }
         t.solves = solves;
     }

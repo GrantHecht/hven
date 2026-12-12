@@ -133,8 +133,9 @@ void expect_same_counters(const SqpCounters &a, const SqpCounters &b, const char
     HVEN_WITNESS_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 #define HVEN_TEST_SAME(f, absent)                                                                  \
-    EXPECT_EQ(a.terminal_cert.f, b.terminal_cert.f) << tag << " terminal_cert." #f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TEST_SAME)
+    EXPECT_EQ(a.terminal_certificate.f, b.terminal_certificate.f)                                  \
+        << tag << " terminal_certificate." #f;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 

@@ -83,6 +83,14 @@
   removed counter throws `std::invalid_argument` naming it. `removed_experimental_counters()` now
   lists the counter tombstones. The registry is empty: the store is nested into the counters
   objects by the core / diagnostics split, and counters arrive with the moves of later steps.
+- **Terminal-certificate and dependency counters renamed** (one spelling, Rule O). `TerminalCertCounters`
+  is now `TerminalCertificateCounters` and its 20 fields lose the `terminal_cert_` prefix
+  (`terminal_cert_row_gray` becomes `row_feasibility`). `QpCounters`' 20 flat `terminal_cert_*`
+  fields become the nested `QpCounters::terminal_certificate` (same bytes, same offsets),
+  `SqpCounters::terminal_cert` is `SqpCounters::terminal_certificate`, and
+  `dep_grey_rereads` / `dep_grey_reread_dependent` are `dep_gray_*`. Trace: the `counters`
+  sub-object `"terminal_cert": {"terminal_cert_reads": ...}` is `"terminal_certificate": {"reads": ...}`;
+  `dump_counters` prints `terminal_certificate.<name>`. Values are unchanged.
 - **Patch-compatibility tooling** (release tooling and tests; the library is unchanged). A patch
   release must be source compatible and keep an object compiled against the earlier release's
   headers working when linked with the new `libhven.a`. `scripts/check_patch_surface.sh BASE HEAD`

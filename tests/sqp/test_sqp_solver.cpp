@@ -10768,8 +10768,9 @@ void w2_expect_same_sqp_counters(const SqpCounters &a, const SqpCounters &b,
     w2_expect_same_ipqp_counters(a.ipqp, b.ipqp, tag);
     w2_expect_same_qpd_counters(a.qpd, b.qpd, tag);
     w2_expect_same_witness_counters(a.witness, b.witness, tag);
-#define HVEN_TEST_SAME(f, absent) EXPECT_EQ(a.terminal_cert.f, b.terminal_cert.f) << tag << " " #f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TEST_SAME)
+#define HVEN_TEST_SAME(f, absent)                                                                  \
+    EXPECT_EQ(a.terminal_certificate.f, b.terminal_certificate.f) << tag << " " #f;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_TEST_SAME)
 #undef HVEN_TEST_SAME
 }
 

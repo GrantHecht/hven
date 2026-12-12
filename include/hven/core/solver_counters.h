@@ -97,6 +97,68 @@ struct StationarityWitnessCounters {
     bool operator==(const StationarityWitnessCounters &) const = default;
 };
 
+/// @brief THE TERMINAL CERTIFICATE COUNTERS (qp-terminal-cert, qp-cert-contract), nested as
+///        `QpCounters::terminal_certificate` (one QP solve's readings) and as
+///        `SqpCounters::terminal_certificate`, summed over EVERY reading this SQP solve's
+///        subproblems took -- the walk's (primary, retry, SOC, elastic rungs, restoration
+///        sub-solves) AND QpEngine::refine_on_face's (the SSN tier-3 refinement, its hoisted R5
+///        form, the IPQP tier-3 refinement and the SSN warm grade), accepted or refused. Folded
+///        by `detail::accumulate_terminal_certificate_counters`.
+///
+/// One table (HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS) names the field on both sides of the
+/// fold, as HVEN_QPD_COUNTERS_FIELDS does for QpdCounters.
+struct TerminalCertificateCounters {
+    /// qp-terminal-cert: THE TERMINAL CERTIFICATE READING (detail/qp/walk/terminal_certificate.h;
+    /// docs/notes/2026-12-qp-terminal-certificate.md). Taken at every would-be kOptimal exit of
+    /// the walk and of refine_on_face; ENFORCED since stage B (below). `reads` counts
+    /// the readings (one per exit reached, a return's included; the reason fields read the final
+    /// verdict after the repairs); each reason field counts readings that FAILED with that first
+    /// reason (rows past the structural margin, gray rows, bounds, the row-accuracy cap, signs,
+    /// stationarity, complementarity, an unverified second order); `weakly_active`
+    /// readings with a weakly active working member; `reprices` readings whose bound
+    /// re-price moved a pinned z past rounding. Folded into SqpCounters::terminal_certificate
+    /// (every walk and refine_on_face of the solve, restoration's included).
+    Index reads = 0;
+    Index row_structural = 0;
+    Index row_feasibility = 0;
+    Index bound = 0;
+    Index cap = 0;
+    Index sign = 0;
+    Index stationarity = 0;
+    Index complementarity = 0;
+    Index second_order = 0;
+    Index weakly_active = 0;
+    Index reprices = 0;
+    /// qp-terminal-cert stage B: THE CERTIFICATE ENFORCED (every kOptimal passes it). Per solve:
+    /// `resolves` unregularized face re-solves a failed certificate spent (each one
+    /// factorization, NOT in `factorizations`, as terminal_polish_solves) and
+    /// `resolve_adoptions` those whose candidate the certificate accepted;
+    /// `gray_returns` returns to the walk on a gray row and
+    /// `releases` on a sign or complementarity failure (a member released);
+    /// `inertia_rereads` second-order re-reads (one fresh factorization each, not
+    /// in `factorizations`) and `inertia_reread_flips` those that read a trusted kOk;
+    /// `refusals` exits refused (kNumericalError; the reason on
+    /// QpSolution::certificate); `bound_exports` columns the working set left free,
+    /// exactly on a bound with a non-negligible admissible multiplier, exported at that bound.
+    Index resolves = 0;
+    Index resolve_adoptions = 0;
+    Index gray_returns = 0;
+    Index releases = 0;
+    Index inertia_rereads = 0;
+    Index inertia_reread_flips = 0;
+    Index refusals = 0;
+    Index bound_exports = 0;
+    /// qp-cert-contract: exits returned QpStatus::kInexact -- the walk's (or refine_on_face's)
+    /// own answer, kept with its re-priced multipliers, whose certificate still fails after the
+    /// repairs on a gray row, a sign, stationarity, complementarity or an unverified second
+    /// order (the reason on QpSolution::certificate). Disjoint from refusals,
+    /// which since qp-cert-contract counts only the kNumericalError exits (a structural row, a
+    /// bound, the row-accuracy cap).
+    Index inexact = 0;
+
+    bool operator==(const TerminalCertificateCounters &) const = default;
+};
+
 /// @brief QP solver performance counters.
 ///
 /// The two EQP refinement counters below count different things: border_refine_steps
@@ -580,8 +642,8 @@ struct QpCounters {
     // its end on the same factor (no factorization; the solves in
     // dep_test_solves), and how many of those the re-read certified DEPENDENT
     // (rho' + its rounding floor <= kDepTol).
-    Index dep_grey_rereads = 0;
-    Index dep_grey_reread_dependent = 0;
+    Index dep_gray_rereads = 0;
+    Index dep_gray_reread_dependent = 0;
 
     // (walk_engine.h, refine_terminal_mu_free) Terminal points that
     // would read kInfeasible by a structural violation while a working row's
@@ -839,53 +901,11 @@ struct QpCounters {
     /// opened the terminal polish as a row-triggered entry (whether or not the polish then
     /// adopted). Under QpOptions::converged_refinement with a finite cap only; 0 otherwise.
     Index row_accuracy_polish_opens = 0;
-    /// qp-terminal-cert: THE TERMINAL CERTIFICATE READING (detail/qp/walk/terminal_certificate.h;
-    /// docs/notes/2026-12-qp-terminal-certificate.md). Taken at every would-be kOptimal exit of
-    /// the walk and of refine_on_face; ENFORCED since stage B (below). `terminal_cert_reads` counts
-    /// the readings (one per exit reached, a return's included; the reason fields read the final
-    /// verdict after the repairs); each reason field counts readings that FAILED with that first
-    /// reason (rows past the structural margin, gray rows, bounds, the row-accuracy cap, signs,
-    /// stationarity, complementarity, an unverified second order); `terminal_cert_weakly_active`
-    /// readings with a weakly active working member; `terminal_cert_reprices` readings whose bound
-    /// re-price moved a pinned z past rounding. Folded into SqpCounters::terminal_cert (every
-    /// walk and refine_on_face of the solve, restoration's included).
-    Index terminal_cert_reads = 0;
-    Index terminal_cert_row_structural = 0;
-    Index terminal_cert_row_gray = 0;
-    Index terminal_cert_bound = 0;
-    Index terminal_cert_cap = 0;
-    Index terminal_cert_sign = 0;
-    Index terminal_cert_stationarity = 0;
-    Index terminal_cert_complementarity = 0;
-    Index terminal_cert_second_order = 0;
-    Index terminal_cert_weakly_active = 0;
-    Index terminal_cert_reprices = 0;
-    /// qp-terminal-cert stage B: THE CERTIFICATE ENFORCED (every kOptimal passes it). Per solve:
-    /// `terminal_cert_resolves` unregularized face re-solves a failed certificate spent (each one
-    /// factorization, NOT in `factorizations`, as terminal_polish_solves) and
-    /// `terminal_cert_resolve_adoptions` those whose candidate the certificate accepted;
-    /// `terminal_cert_gray_returns` returns to the walk on a gray row and
-    /// `terminal_cert_releases` on a sign or complementarity failure (a member released);
-    /// `terminal_cert_inertia_rereads` second-order re-reads (one fresh factorization each, not
-    /// in `factorizations`) and `terminal_cert_inertia_reread_flips` those that read a trusted kOk;
-    /// `terminal_cert_refusals` exits refused (kNumericalError; the reason on
-    /// QpSolution::certificate); `terminal_cert_bound_exports` columns the working set left free,
-    /// exactly on a bound with a non-negligible admissible multiplier, exported at that bound.
-    Index terminal_cert_resolves = 0;
-    Index terminal_cert_resolve_adoptions = 0;
-    Index terminal_cert_gray_returns = 0;
-    Index terminal_cert_releases = 0;
-    Index terminal_cert_inertia_rereads = 0;
-    Index terminal_cert_inertia_reread_flips = 0;
-    Index terminal_cert_refusals = 0;
-    Index terminal_cert_bound_exports = 0;
-    /// qp-cert-contract: exits returned QpStatus::kInexact -- the walk's (or refine_on_face's)
-    /// own answer, kept with its re-priced multipliers, whose certificate still fails after the
-    /// repairs on a gray row, a sign, stationarity, complementarity or an unverified second
-    /// order (the reason on QpSolution::certificate). Disjoint from terminal_cert_refusals,
-    /// which since qp-cert-contract counts only the kNumericalError exits (a structural row, a
-    /// bound, the row-accuracy cap).
-    Index terminal_cert_inexact = 0;
+    /// qp-terminal-cert / qp-cert-contract: THE TERMINAL CERTIFICATE READINGS of this solve
+    /// (TerminalCertificateCounters, each field documented there). Folded into
+    /// SqpCounters::terminal_certificate (every walk and refine_on_face of the solve,
+    /// restoration's included).
+    TerminalCertificateCounters terminal_certificate;
 
     // M8 QPC-S: the stationarity-witness reading (non-enforcing; all 0 with the option off).
     // The first NESTED group in QpCounters.
@@ -1801,77 +1821,44 @@ static_assert(counters_offsets_increase(kOffsetsWitnessCounters, kWitnessCounter
               "an entry is out of declaration position. The JSON key order is the table's, so "
               "this must be the struct's.");
 
-/// @brief THE TERMINAL CERTIFICATE COUNTERS at the SQP scale (qp-cert-contract): the QpCounters
-///        fields of the same names (terminal_cert_*, see QpCounters for each one's meaning)
-///        summed over EVERY reading this SQP solve's subproblems took -- the walk's (primary,
-///        retry, SOC, elastic rungs, restoration sub-solves) AND QpEngine::refine_on_face's (the
-///        SSN tier-3 refinement, its hoisted R5 form, the IPQP tier-3 refinement and the SSN
-///        warm grade), accepted or refused. Folded by `detail::accumulate_terminal_cert_counters`.
-///
-/// Members are bare snake_case and keep QpCounters' own `terminal_cert_` names, so one table
-/// (HVEN_TERMINAL_CERT_COUNTERS_FIELDS) names the field on both sides of the fold, as
-/// HVEN_QPD_COUNTERS_FIELDS does for QpdCounters.
-struct TerminalCertCounters {
-    Index terminal_cert_reads = 0;
-    Index terminal_cert_row_structural = 0;
-    Index terminal_cert_row_gray = 0;
-    Index terminal_cert_bound = 0;
-    Index terminal_cert_cap = 0;
-    Index terminal_cert_sign = 0;
-    Index terminal_cert_stationarity = 0;
-    Index terminal_cert_complementarity = 0;
-    Index terminal_cert_second_order = 0;
-    Index terminal_cert_weakly_active = 0;
-    Index terminal_cert_reprices = 0;
-    Index terminal_cert_resolves = 0;
-    Index terminal_cert_resolve_adoptions = 0;
-    Index terminal_cert_gray_returns = 0;
-    Index terminal_cert_releases = 0;
-    Index terminal_cert_inertia_rereads = 0;
-    Index terminal_cert_inertia_reread_flips = 0;
-    Index terminal_cert_refusals = 0;
-    Index terminal_cert_bound_exports = 0;
-    Index terminal_cert_inexact = 0;
+#define HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(X)                                               \
+    X(reads, counter_never_absent)                                                                 \
+    X(row_structural, counter_never_absent)                                                        \
+    X(row_feasibility, counter_never_absent)                                                       \
+    X(bound, counter_never_absent)                                                                 \
+    X(cap, counter_never_absent)                                                                   \
+    X(sign, counter_never_absent)                                                                  \
+    X(stationarity, counter_never_absent)                                                          \
+    X(complementarity, counter_never_absent)                                                       \
+    X(second_order, counter_never_absent)                                                          \
+    X(weakly_active, counter_never_absent)                                                         \
+    X(reprices, counter_never_absent)                                                              \
+    X(resolves, counter_never_absent)                                                              \
+    X(resolve_adoptions, counter_never_absent)                                                     \
+    X(gray_returns, counter_never_absent)                                                          \
+    X(releases, counter_never_absent)                                                              \
+    X(inertia_rereads, counter_never_absent)                                                       \
+    X(inertia_reread_flips, counter_never_absent)                                                  \
+    X(refusals, counter_never_absent)                                                              \
+    X(bound_exports, counter_never_absent)                                                         \
+    X(inexact, counter_never_absent)
 
-    bool operator==(const TerminalCertCounters &) const = default;
-};
+/// @brief `HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS`' entry count.
+inline constexpr std::size_t kTerminalCertificateCountersFieldCount =
+    0 HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
 
-#define HVEN_TERMINAL_CERT_COUNTERS_FIELDS(X)                                                      \
-    X(terminal_cert_reads, counter_never_absent)                                                   \
-    X(terminal_cert_row_structural, counter_never_absent)                                          \
-    X(terminal_cert_row_gray, counter_never_absent)                                                \
-    X(terminal_cert_bound, counter_never_absent)                                                   \
-    X(terminal_cert_cap, counter_never_absent)                                                     \
-    X(terminal_cert_sign, counter_never_absent)                                                    \
-    X(terminal_cert_stationarity, counter_never_absent)                                            \
-    X(terminal_cert_complementarity, counter_never_absent)                                         \
-    X(terminal_cert_second_order, counter_never_absent)                                            \
-    X(terminal_cert_weakly_active, counter_never_absent)                                           \
-    X(terminal_cert_reprices, counter_never_absent)                                                \
-    X(terminal_cert_resolves, counter_never_absent)                                                \
-    X(terminal_cert_resolve_adoptions, counter_never_absent)                                       \
-    X(terminal_cert_gray_returns, counter_never_absent)                                            \
-    X(terminal_cert_releases, counter_never_absent)                                                \
-    X(terminal_cert_inertia_rereads, counter_never_absent)                                         \
-    X(terminal_cert_inertia_reread_flips, counter_never_absent)                                    \
-    X(terminal_cert_refusals, counter_never_absent)                                                \
-    X(terminal_cert_bound_exports, counter_never_absent)                                           \
-    X(terminal_cert_inexact, counter_never_absent)
-
-/// @brief `HVEN_TERMINAL_CERT_COUNTERS_FIELDS`' entry count.
-inline constexpr std::size_t kTerminalCertCountersFieldCount =
-    0 HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_COUNTERS_COUNT_ONE);
-
-static_assert(std::is_standard_layout_v<TerminalCertCounters>,
-              "TerminalCertCounters must stay standard-layout for the offsetof order check below.");
-inline constexpr std::size_t kOffsetsTerminalCertCounters[] = {
-#define HVEN_COUNTERS_OFFSET_ONE(f, absent) offsetof(TerminalCertCounters, f),
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_COUNTERS_OFFSET_ONE)
+static_assert(
+    std::is_standard_layout_v<TerminalCertificateCounters>,
+    "TerminalCertificateCounters must stay standard-layout for the offsetof order check below.");
+inline constexpr std::size_t kOffsetsTerminalCertificateCounters[] = {
+#define HVEN_COUNTERS_OFFSET_ONE(f, absent) offsetof(TerminalCertificateCounters, f),
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(HVEN_COUNTERS_OFFSET_ONE)
 #undef HVEN_COUNTERS_OFFSET_ONE
 };
-static_assert(counters_offsets_increase(kOffsetsTerminalCertCounters,
-                                        kTerminalCertCountersFieldCount),
-              "TerminalCertCounters and HVEN_TERMINAL_CERT_COUNTERS_FIELDS disagree about ORDER: "
+static_assert(counters_offsets_increase(kOffsetsTerminalCertificateCounters,
+                                        kTerminalCertificateCountersFieldCount),
+              "TerminalCertificateCounters and HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS disagree "
+              "about ORDER: "
               "an entry is out of declaration position. The JSON key order is the table's, so "
               "this must be the struct's.");
 
@@ -3072,15 +3059,15 @@ struct SqpCounters {
     Index stationarity_polishes = 0;
     Index stationarity_polish_adoptions = 0;
 
-    /// qp-cert-contract: THE TERMINAL CERTIFICATE COUNTERS (TerminalCertCounters), QpCounters'
-    /// terminal_cert_* fields summed over every reading of this solve's subproblems -- the walk's
-    /// at the five sites that fold `certificate_gate_refusals`, and refine_on_face's at its four
-    /// SQP call sites, whose readings no other counter carried. A nested aggregate serialized
-    /// through its own table (HVEN_TERMINAL_CERT_COUNTERS_FIELDS).
+    /// qp-cert-contract: THE TERMINAL CERTIFICATE COUNTERS (TerminalCertificateCounters),
+    /// QpCounters:: terminal_certificate summed over every reading of this solve's subproblems --
+    /// the walk's at the five sites that fold `certificate_gate_refusals`, and refine_on_face's at
+    /// its four SQP call sites, whose readings no other counter carried. A nested aggregate
+    /// serialized through its own table (HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS).
     ///
     /// DECLARED LAST, after the stat-guard direct fields, so every field offset this struct
     /// already had is unmoved; the JSON puts it after `witness` with the other nested groups.
-    TerminalCertCounters terminal_cert;
+    TerminalCertificateCounters terminal_certificate;
 
     /// @brief qp-cert-contract: THE DRIVER'S DECISIONS ON kInexact QP ANSWERS
     ///        (detail::qp_inexact_verdict, detail/sqp/qp_inexact_acceptance.h). An answer is
@@ -3095,8 +3082,9 @@ struct SqpCounters {
     ///        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
     ///        answer leaves the tier's own answer standing. Summed over the restoration phase.
     ///
-    ///        DECLARED LAST, after `terminal_cert`; direct fields, listed last among the direct
-    ///        entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested groups).
+    ///        DECLARED LAST, after `terminal_certificate`; direct fields, listed last among the
+    ///        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
+    ///        groups).
     Index qp_inexact_accepted_row_gray = 0;
     Index qp_inexact_accepted_stationarity = 0;
     Index qp_inexact_accepted_complementarity = 0;

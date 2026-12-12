@@ -2935,7 +2935,7 @@ TEST(QpEngineIndefinite, KnownConvexFlagStandsInForTheStructuralConvexTest) {
 // ===========================================================================
 // PF-2d L1 end to end: QpEngine::test_candidate's grey re-read resumes from the test's own first
 // solve. Working row (1, 0, 0); the candidate row (1, e, 0) has rho = e / sqrt(1 + e^2) and the
-// test converges at its first solve. e = 3e-4 is a grey reading (re-read: dep_grey_rereads 1), and
+// test converges at its first solve. e = 3e-4 is a grey reading (re-read: dep_gray_rereads 1), and
 // the backend detector solves are the logical `dep_test_solves` minus the one reused solve.
 // ===========================================================================
 namespace {
@@ -2976,7 +2976,7 @@ TEST(QpGreyReread, TheReReadSavesTheTestsFirstBackendSolve) {
     hven::linear::detail::SolveTally tally;
     const detail::DepTest t = fx.candidate(counters);
     EXPECT_EQ(t.verdict, detail::DepVerdict::kIndependent);
-    EXPECT_EQ(counters.dep_grey_rereads, 1);
+    EXPECT_EQ(counters.dep_gray_rereads, 1);
     EXPECT_FALSE(t.has_first); // never carried out of test_candidate
     // logical solves = the test's + the re-read's; the re-read's first is not a backend call.
     EXPECT_EQ(

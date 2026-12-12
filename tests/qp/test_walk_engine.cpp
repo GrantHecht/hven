@@ -882,7 +882,7 @@ void expect_objective_inflated_1e3_cell(const QpOptions &base) {
     EXPECT_EQ(s.status, QpStatus::kInfeasible);
     ASSERT_TRUE(s.farkas.present);
     EXPECT_LE(s.farkas.residual, s.farkas.exact_tol);
-    EXPECT_GE(s.counters.dep_grey_reread_dependent, 1);
+    EXPECT_GE(s.counters.dep_gray_reread_dependent, 1);
     QpOptions off = base;
     off.independent_working_set = false;
     // The footprint miss, TRUSTWORTHY RANGE (ii): the violation route was kOptimal, which is

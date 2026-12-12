@@ -769,7 +769,7 @@
 // by running the refinement to its end on the same factor (certificate_coefficients: no
 // factorization, at most kDepRefineSteps steps); rho' plus its rounding floor
 // (kDepRereadKappa) <= kDepTol makes it DEPENDENT with the re-read coefficients, else the
-// "independent" stands (dep_grey_rereads / dep_grey_reread_dependent). Stall, undecidable,
+// "independent" stands (dep_gray_rereads / dep_gray_reread_dependent). Stall, undecidable,
 // screen and R-A verdicts are never touched. THEOREM (the safe direction): for every v,
 // rho(v) = ||(a - A_W^T v)_free|| / ||a|| >= dist(a_free, span A_W,free) / ||a||, since A_W^T v
 // is a point of that span; so a dependent verdict is CERTIFIED at the contract's own kDepTol
@@ -1472,7 +1472,7 @@ constexpr Index kGrayReturnBudget = 16;
 // THE TERMINAL CERTIFICATE'S REPAIRS (stage B; terminal_certificate.h,
 // docs/notes/2026-12-qp-terminal-certificate.md section 9). Per solve: the unregularized face
 // re-solves a failed certificate may spend (each one factorization, charged to
-// terminal_cert_resolves and not to `factorizations`, as the terminal polish's is), and the
+// resolves and not to `factorizations`, as the terminal polish's is), and the
 // returns to the walk a sign or complementarity failure may take (each a release of the member
 // the failing condition names). A gray-row failure returns under kGrayReturnBudget, shared with
 // the row contract's own returns. A second-order failure gets one fresh inertia read of the

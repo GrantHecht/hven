@@ -2998,10 +2998,10 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
     // fourteen `Index`); 1744 -> 1952 at M8 QPC-S (the nested
     // `StationarityWitnessCounters witness`, 26 `Index`, declared after `qpd`); 1952 -> 1968 at
     // stat-guard (`stationarity_polishes`, `stationarity_polish_adoptions`); 1968 -> 2120 at
-    // qp-cert-contract (the nested `TerminalCertCounters terminal_cert`, 19 `Index`, declared
-    // last); 2120 -> 2216 at qp-cert-contract's contract (`terminal_cert_inexact` in the nested
-    // group and the eleven direct `qp_inexact_*` declared after it); 2216 -> 2256 at qp-degen D2
-    // (the three cycle-proof `Index` in `qpd`, and `hessian_free_kkt_tests`,
+    // qp-cert-contract (the nested `TerminalCertificateCounters terminal_certificate`, 19 `Index`,
+    // declared last); 2120 -> 2216 at qp-cert-contract's contract (`inexact` in the nested group
+    // and the eleven direct `qp_inexact_*` declared after it); 2216 -> 2256 at qp-degen D2 (the
+    // three cycle-proof `Index` in `qpd`, and `hessian_free_kkt_tests`,
     // `hessian_free_certifications` declared last).
     static_assert(sizeof(hven::SqpCounters) == 2256,
                   "SqpCounters gained or lost a field -- extend "
@@ -3015,8 +3015,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
                   "QpdCounters moved -- HVEN_QPD_COUNTERS_FIELDS is the mask");
     static_assert(sizeof(hven::StationarityWitnessCounters) == 208,
                   "StationarityWitnessCounters moved -- HVEN_WITNESS_COUNTERS_FIELDS is the mask");
-    static_assert(sizeof(hven::TerminalCertCounters) == 160,
-                  "TerminalCertCounters moved -- HVEN_TERMINAL_CERT_COUNTERS_FIELDS is the mask");
+    static_assert(sizeof(hven::TerminalCertificateCounters) == 160,
+                  "TerminalCertificateCounters moved -- HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS "
+                  "is the mask");
 #endif
 #define X(field) EXPECT_EQ(a.field, b.field) << #field;
     HVEN_T2_SQP_COUNTER_FIELDS(X)
@@ -3040,8 +3041,9 @@ void expect_same_counters(const hven::SqpCounters &a, const hven::SqpCounters &b
 #undef X
     // The terminal certificate nested group (qp-cert-contract), declared last, likewise.
 #define X(field, absent)                                                                           \
-    EXPECT_EQ(a.terminal_cert.field, b.terminal_cert.field) << "terminal_cert." #field;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(X)
+    EXPECT_EQ(a.terminal_certificate.field, b.terminal_certificate.field)                          \
+        << "terminal_certificate." #field;
+    HVEN_TERMINAL_CERTIFICATE_COUNTERS_FIELDS(X)
 #undef X
 }
 
