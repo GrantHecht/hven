@@ -45,5 +45,7 @@
     X(QpWitnessExitDataHalfRefusals, 26, "qp.witness_exit_data_half_refusals") \
     X(IpmCommittedRejectedSteps, 27, "ipm.committed_rejected_steps") \
     X(IpmLineSearchTrials, 28, "ipm.line_search_trials") \
-    X(IpmNeverCommitTerminations, 29, "ipm.never_commit_terminations")
+    X(IpmNeverCommitTerminations, 29, "ipm.never_commit_terminations") \
+    X(IpmInvariantViolations, 30, "ipm.invariant_violations") \
+    X(IpmInvariantViolationsAfterCommit, 31, "ipm.invariant_violations_after_commit")
 // clang-format on

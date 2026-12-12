@@ -226,3 +226,60 @@ VECLIB_MAXIMUM_THREADS=1 ./build-armN/bench/hven_ipm_probe_battery \
 
 This file is evidence for ranking, not a decision: no default change is
 proposed here.
+
+## Addendum (2026-12-12, follow-up): strategy-invariant violations observed on real solves
+
+The Lean work proved the committed-rejected hole makes invariant violations
+REACHABLE; this addendum turns reachable into observed-or-not-observed on the
+same 51-problem battery.
+
+**Instrumentation extension** (commit on top of the results commit; shared
+instrumentation, identical semantics in every arm): at the TOP of every IPM
+iteration the committed point is checked against the active strategy's
+invariant, with exactly the measures the line search uses as its current point
+(θ = L1 of the residual blocks, φ = prim_obj + barr_obj at the step μ) and
+against the strategy state the search will consult (after the μ-event filter
+reset). Filter mode: `Filter`-membership over the stored margined pairs
+(via the class's public diagnostics accessors) AND the θ_max ceiling
+(`theta_max() == 0` = lazy init not yet run = no invariant to violate). Funnel
+mode: θ ≤ current funnel width (`funnel_width()`, +inf sentinel before init
+holds trivially). Classic/merit paths carry no such invariant and read −1/not
+applicable. Two new unowned IPM-layer experimental counters:
+`ipm.invariant_violations` (iteration tops where the check fails) and
+`ipm.invariant_violations_after_commit` (the subset whose point was reached by
+a committed-rejected step, tracked by a flag set at the
+`ipm.committed_rejected_steps` commit site; an α = 0 iteration moves no point
+and leaves the flag unchanged). Counters only; no control flow reads the
+check.
+
+**Runs:** baseline arm0 only, both strategies, same battery, same protocol
+(sequential, `VECLIB_MAXIMUM_THREADS=1`, threads=1). The rerun's shared
+columns (status, iters, factorizations, trials, committed-rejected, f) are
+identical to the original arm0 CSVs — the extension is trajectory-neutral.
+CSVs: `arm0-{filter,funnel}-invariant.csv` beside the earlier artifacts.
+**Arms 1–4 were not rerun; their builds and CSVs predate the two new counters
+(those CSVs carry no invariant columns).**
+
+| strategy | invariant violations | violations after commit | cells with any violation | violations WITHOUT a preceding committed-rejected step |
+|---|---|---|---|---|
+| filter | 0 | 0 | — | none |
+| funnel | 23 | 23 | hs006 (2), hs012 (21) | none |
+
+Readings:
+
+- **Every observed violation follows a committed-rejected step** — none
+  occurred without one, in either strategy. No new finding beyond the
+  committed-rejected mechanism.
+- **Funnel:** 23 of the baseline's 32 committed-rejected steps left the
+  committed point OUTSIDE the funnel (θ > τ), concentrated on hs006 (2 of 2)
+  and hs012 (21 of 21). The other five committed-rejected cells (hs001,
+  hs026, hs038, hs039, hs043) committed points that happened to stay inside
+  the width. This is the funnel header's disclosed edge
+  (`funnel_acceptance.h:60-68`) observed live on real solves, 21 consecutive
+  times on one cell.
+- **Filter:** zero violations despite 9 committed-rejected steps — on this
+  battery every filter-mode committed-rejected point was still
+  filter-acceptable (membership + ceiling), i.e. those rejections came from
+  the current-iterate comparison (H-type margins) or the Armijo test, not
+  from filter membership. The filter's invariant was never observed violated
+  here; the funnel's was, repeatedly.

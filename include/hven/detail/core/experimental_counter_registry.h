@@ -174,7 +174,20 @@ inline constexpr std::uint8_t kCounterLayerTest = 8;
       "\n" \
       "Terminations by the probe arm2 never-commit rule (a line search that rejected every\n" \
       "trial left nothing to commit and the phase ended instead of committing). Always 0 on\n" \
-      "an unpatched build; the counter exists in every arm so the stores stay identical.")
+      "an unpatched build; the counter exists in every arm so the stores stay identical.") \
+    X(30u, 29, 0u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "--- interior-point line-search probes (mac/ipm-probes instrumentation) ---\n" \
+      "\n" \
+      "Iteration tops where the committed point violates the active strategy's invariant:\n" \
+      "filter mode, not acceptable to the current filter or above the theta_max ceiling;\n" \
+      "funnel mode, theta above the current funnel width. Measured with the same (theta,\n" \
+      "phi) measures the line search uses; 0 under the classic-merit path (no invariant).") \
+    X(31u, 30, 0u, ::hven::detail::kCounterLayerIpm, "0.2.1", \
+      "--- interior-point line-search probes (mac/ipm-probes instrumentation) ---\n" \
+      "\n" \
+      "The subset of ipm.invariant_violations whose point was reached by a committed\n" \
+      "rejected step (the ipm.committed_rejected_steps site): correlates the violation with\n" \
+      "the accept-as-is commit that produced it.")
 #define HVEN_EXPERIMENTAL_REMOVED_COUNTERS(X) /* empty at v0.2.0 */
 
 #if defined(HVEN_TESTING)

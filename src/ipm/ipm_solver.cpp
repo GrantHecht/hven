@@ -3126,6 +3126,13 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     this->reached_step_info_ = IpmIterationInfo{};
 
     Runtimer.start();
+    // PROBE INSTRUMENTATION (mac/ipm-probes, shared across every arm): whether
+    // the most recent XSL-moving commit was a committed-rejected step (the
+    // ipm.committed_rejected_steps site). Read by the invariant check at the
+    // top of the next iteration; an alpha = 0 iteration moves no point and
+    // leaves it unchanged. False at the phase's first iterate.
+    bool probe_prev_commit_rejected = false;
+
     // The loop index is hoisted so the post-loop cap door below can tell
     // EXHAUSTION (i == max_iters_) from any of the three outer breaks, which all
     // leave with i <= max_iters_ - 1. Nothing else after the loop reads it.
@@ -4417,6 +4424,46 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->acceptance_->reset();
         }
 
+        // PROBE INSTRUMENTATION (mac/ipm-probes, shared across every arm): the
+        // strategy-invariant check on the COMMITTED point, taken with exactly
+        // the measures the line search below will use as its CURRENT point
+        // (theta = L1 of the residual blocks, phi = prim_obj + barr_obj at the
+        // step mu) and against the strategy state the search will consult
+        // (after the mu_event reset above). Filter mode: Filter-membership
+        // (the stored margined pairs, via the public diagnostics accessors)
+        // AND the theta_max ceiling (theta_max() == 0 means the lazy per-phase
+        // init has not run yet: no invariant exists to violate). Funnel mode:
+        // theta <= current width (the +inf sentinel before init holds
+        // trivially). Classic/merit paths carry no such invariant and are
+        // skipped. Counters only; no control flow depends on this block.
+        {
+            const double probe_theta = v_rhs.all_cons().template lpNorm<1>();
+            const double probe_phi = prim_obj + barr_obj;
+            int violated = -1; // -1: no invariant applicable
+            if (const auto *fil = dynamic_cast<const FilterAcceptance *>(acceptance_.get())) {
+                bool ok = true;
+                if (fil->theta_max() > 0.0 && probe_theta > fil->theta_max())
+                    ok = false;
+                for (std::size_t k = 0; ok && k < fil->filter_size(); ++k) {
+                    const auto [phi_k, theta_k] = fil->filter_entry(k);
+                    if (probe_phi > phi_k && probe_theta > theta_k)
+                        ok = false;
+                }
+                violated = ok ? 0 : 1;
+            } else if (const auto *fun =
+                           dynamic_cast<const FunnelAcceptance *>(acceptance_.get())) {
+                violated = probe_theta <= fun->funnel_width() ? 0 : 1;
+            }
+            if (violated == 1) {
+                detail::exp_slot(this->result_.counters.diagnostics.experimental,
+                                 detail::kExpSlotIpmInvariantViolations)++;
+                if (probe_prev_commit_rejected) {
+                    detail::exp_slot(this->result_.counters.diagnostics.experimental,
+                                     detail::kExpSlotIpmInvariantViolationsAfterCommit)++;
+                }
+            }
+        }
+
         // [NEWTON FORM IN] Install the mu-form variable-bound terms on the primal
         // right-hand side for the corrector solve (see the staging comment above
         // the convergence check). The block is snapshotted first so the restore
@@ -5133,10 +5180,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // PROBE INSTRUMENTATION (mac/ipm-probes, shared across every arm): a
         // step about to be committed although the acceptance test rejected it
         // (the recovery chain's accept-as-is outcome on the default NoopRecovery
-        // path; every alpha = 0 recovery outcome is excluded by the guard).
-        if (alpha > 0.0 && !Citer.accepted) {
-            detail::exp_slot(this->result_.counters.diagnostics.experimental,
-                             detail::kExpSlotIpmCommittedRejectedSteps)++;
+        // path; every alpha = 0 recovery outcome is excluded by the guard). The
+        // flag records what kind of commit reached the NEXT iteration's point,
+        // for the invariant check at the top of the loop; an alpha = 0
+        // iteration moves no point and leaves it unchanged.
+        if (alpha > 0.0) {
+            probe_prev_commit_rejected = !Citer.accepted;
+            if (!Citer.accepted) {
+                detail::exp_slot(this->result_.counters.diagnostics.experimental,
+                                 detail::kExpSlotIpmCommittedRejectedSteps)++;
+            }
         }
 
         // Apply step

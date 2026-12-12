@@ -281,13 +281,15 @@ RowResult run_one(const std::string &name, const std::shared_ptr<hven::Nlp> &dec
             out.f_ok = f_ok;
         }
         out.csv = fmt::format(
-            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.9e},{},{},{:.3e},{:.3e},"
+            "{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{:.9e},{},{},{:.3e},{:.3e},"
             "{:.3e},{:.3e},{:.3e},{:.3e},{},{},{:.3f}\n",
             name, out.status, hven::to_string(res.stop_reason), res.iterations,
             res.counters.factorizations, res.counters.inertia_corrections,
             exp_counter(res, "ipm.line_search_trials"),
             exp_counter(res, "ipm.committed_rejected_steps"),
             exp_counter(res, "ipm.never_commit_terminations"),
+            exp_counter(res, "ipm.invariant_violations"),
+            exp_counter(res, "ipm.invariant_violations_after_commit"),
             res.counters.nonfinite_step_rollbacks, res.counters.soc_steps,
             res.counters.restoration_entries, counting->n_f, counting->n_g, counting->n_grad,
             counting->n_jac, counting->n_hess, res.f,
@@ -301,8 +303,8 @@ RowResult run_one(const std::string &name, const std::shared_ptr<hven::Nlp> &dec
         std::string what = e.what();
         std::replace(what.begin(), what.end(), ',', ';');
         std::replace(what.begin(), what.end(), '\n', ' ');
-        out.csv = fmt::format("{},exception,{},-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,nan,nan,"
-                              "unchecked,nan,nan,nan,nan,nan,nan,unchecked,unchecked,0.0\n",
+        out.csv = fmt::format("{},exception,{},-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,nan,"
+                              "nan,unchecked,nan,nan,nan,nan,nan,nan,unchecked,unchecked,0.0\n",
                               name, what);
     }
     return out;
@@ -310,7 +312,8 @@ RowResult run_one(const std::string &name, const std::shared_ptr<hven::Nlp> &dec
 
 const char *kCsvHeader =
     "problem,status,stop_reason,iters,factorizations,inertia_corrections,ls_trials,"
-    "committed_rejected,never_commit_terms,nonfinite_rollbacks,soc_steps,restoration_entries,"
+    "committed_rejected,never_commit_terms,invariant_violations,invariant_violations_after_commit,"
+    "nonfinite_rollbacks,soc_steps,restoration_entries,"
     "evals_f,evals_g,evals_grad,evals_jac,evals_hess,f,f_star,f_check,kkt_stationarity,"
     "kkt_primal,kkt_complementarity,kkt_dual_sign,dual_scale,x_scale,gate_koptimal,"
     "gate_kacceptable,wall_s_informational\n";
