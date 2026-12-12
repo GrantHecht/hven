@@ -108,9 +108,10 @@ HVEN_DETAIL_META_ROW(kTest)
 constexpr KeyMeta kMetaRows[] = {
     KeyMeta{0, Layer::kTest, "", 0.0, {}, r_any(), "", ""}, // sentinel
     HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_QP_ROW)
-        HVEN_EXPERIMENTAL_SQP_OPTIONS(HVEN_DETAIL_SQP_ROW)
-            HVEN_EXPERIMENTAL_IPM_OPTIONS(HVEN_DETAIL_IPM_ROW)
-                HVEN_DETAIL_EXPERIMENTAL_TEST_OPTIONS(HVEN_DETAIL_TEST_ROW)};
+        HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS(HVEN_DETAIL_QP_ROW)
+            HVEN_EXPERIMENTAL_SQP_OPTIONS(HVEN_DETAIL_SQP_ROW)
+                HVEN_EXPERIMENTAL_IPM_OPTIONS(HVEN_DETAIL_IPM_ROW)
+                    HVEN_DETAIL_EXPERIMENTAL_TEST_OPTIONS(HVEN_DETAIL_TEST_ROW)};
 #undef HVEN_DETAIL_QP_ROW
 #undef HVEN_DETAIL_SQP_ROW
 #undef HVEN_DETAIL_IPM_ROW
@@ -548,6 +549,7 @@ SqpExperimental resolve_sqp_experimental(const ExperimentalOptions &o) {
         out.m = from_value_as<ExperimentalKeyValueType<i>::type>(v);                               \
         break;
             HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_RESOLVE_QP)
+            HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS(HVEN_DETAIL_RESOLVE_QP)
             HVEN_EXPERIMENTAL_SQP_OPTIONS(HVEN_DETAIL_RESOLVE_SQP)
             HVEN_DETAIL_EXPERIMENTAL_TEST_OPTIONS(HVEN_DETAIL_RESOLVE_SQP)
 #undef HVEN_DETAIL_RESOLVE_QP
@@ -582,6 +584,26 @@ std::string experimental_dump_lines(const ExperimentalOptions &o) {
     std::string out;
     for (const auto &[name, value] : o.entries())
         out += "experimental." + name + " = " + value + "\n";
+    return out;
+}
+
+std::vector<QpDumpKey> qp_dump_keys() {
+    std::vector<QpDumpKey> out;
+    for (const Key &k : live_keys()) {
+        if (k.meta.layer != Layer::kQp)
+            continue;
+        QpDumpKey row;
+        row.name = std::string(k.identity.name);
+        row.has_absent = k.meta.absent.has;
+        if (row.has_absent) {
+            KeyMeta m = k.meta;
+            m.default_value = k.meta.absent.value;
+            row.absent = spell(default_of(Key{k.identity, m}));
+        }
+        out.push_back(std::move(row));
+    }
+    std::sort(out.begin(), out.end(),
+              [](const QpDumpKey &x, const QpDumpKey &y) { return x.name < y.name; });
     return out;
 }
 

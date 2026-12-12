@@ -50,6 +50,19 @@ void validate_experimental(const ExperimentalOptions &o, OptionEngine engine,
 /// The dump lines of the set entries, in id order: `experimental.<name> = <value>\n`.
 std::string experimental_dump_lines(const ExperimentalOptions &o);
 
+/// One live QP-layer key (`qp.`, `ipqp.`, `ssn.`) as the QP dump records it
+/// (docs/qp-dump-format.md, version 2): its name and its immutable `absent` value in dump
+/// spelling, the value a dump that predates the key replays at (`has_absent` false: `kNoAbsent`,
+/// and such a dump refuses).
+struct QpDumpKey {
+    std::string name;
+    bool has_absent = false;
+    std::string absent;
+};
+
+/// The live QP-layer keys of THIS library, ascending by name (the dump readers' key list).
+std::vector<QpDumpKey> qp_dump_keys();
+
 /// One `OptionInfo` row per live key of @p engine's scope, in id order (tier kExperimental).
 std::vector<OptionInfo> experimental_option_info(OptionEngine engine);
 

@@ -39,6 +39,7 @@ hven_add_test_executable(hven_solver_tests
     DEFINITIONS
         HVEN_SRC_ROOT="${HVEN_REPO_ROOT}/src"
         HVEN_OPTIONS_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/options_dump"
+        HVEN_EXPERIMENTAL_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/experimental_dump"
         HVEN_SOURCE_DIR="${HVEN_REPO_ROOT}")
 
 ################################################################################

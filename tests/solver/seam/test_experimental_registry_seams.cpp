@@ -283,12 +283,13 @@ TEST(ExperimentalRegistrySeam, InfoRowsAndTombstonesComeFromTheRegistry) {
     for (const hven::OptionInfo &r : hven::ipm_option_info())
         EXPECT_NE(r.tier, hven::OptionTier::kExperimental) << r.name << " is SQP-scope";
     const auto &dead = hven::removed_experimental_options();
-    ASSERT_EQ(dead.size(), 2U);
+    ASSERT_EQ(dead.size(), 3U);
     EXPECT_EQ(dead[0].id, 4294967281u);
     EXPECT_EQ(dead[0].tag, "ProbeRetyped");
     EXPECT_EQ(dead[0].kind, "retyped");
     EXPECT_EQ(dead[1].tag, "ProbeRemoved");
     EXPECT_EQ(dead[1].kind, "removed");
+    EXPECT_EQ(dead[2].tag, "QpProbeRemoved");
 }
 
 } // namespace

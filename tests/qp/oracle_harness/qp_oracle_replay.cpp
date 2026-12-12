@@ -211,7 +211,8 @@ void gate_reading(const QpDump &d, const hven::QpOptions &opts, const QpSolution
     }
     try {
         const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                            hven::detail::QpExperimental{});
+                                            d.external ? hven::detail::QpExperimental{}
+                                                       : d.experimental);
         const auto v = engine.terminal_certificate_gate(q, ws, s.x, s.lambda_e, s.lambda_i, z, ai1,
                                                         ae1, false, eff);
         o.k.emplace_back("gate_holds", v.holds ? 1.0 : 0.0);
@@ -317,7 +318,8 @@ ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts) {
     ArmOut o;
     const auto t0 = std::chrono::steady_clock::now();
     const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                        hven::detail::QpExperimental{});
+                                        d.external ? hven::detail::QpExperimental{}
+                                                   : d.experimental);
     const QpSolution s =
         d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
@@ -408,7 +410,7 @@ int main(int argc, char **argv) {
         return 3;
     }
     hven::QpOptions base = d.opts;
-    if (d.result.find("src=external") != std::string::npos) {
+    if (d.external) {
         base = hven::QpOptions{};
     }
     std::filesystem::create_directories(outdir);

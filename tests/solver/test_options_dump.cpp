@@ -42,6 +42,7 @@
 #include <hven/ipm/ipm_solver_types.h>
 #include <hven/qp/qp_types.h>
 #include <hven/solver/common_options.h>
+#include <hven/solver/options_reference.h>
 #include <hven/sqp/sqp_solver_types.h>
 
 #include "solver/support/options_perturbed.h"
@@ -455,6 +456,38 @@ TEST(OptionsDumpFixtures, NoLineOfAPerturbedDumpEqualsTheDefaultsLine) {
     };
     check(dump_to_string(hven::test::ipm_all_perturbed()), dump_to_string(IpmOptions{}));
     check(dump_to_string(hven::test::sqp_all_perturbed()), dump_to_string(SqpOptions{}));
+}
+
+// THE EXPERIMENTAL DUMP (tests/solver/fixtures/experimental_dump/README.md): every live SQP-scope
+// key set to a non-default value prints its line after the stable lines, and the lines match the
+// fixture, which may change in any release (a key added, removed or retyped). A missing fixture
+// reads as empty: no SQP-scope key is live yet.
+TEST(OptionsDump, ExperimentalPerturbed) {
+    const SqpOptions p = hven::test::sqp_experimental_perturbed();
+    std::string lines;
+    for (const std::string &l : split_lines(dump_to_string(p))) {
+        if (l.rfind("experimental.", 0) == 0) {
+            lines += l + "\n";
+        }
+    }
+    const std::string path =
+        std::string(HVEN_EXPERIMENTAL_FIXTURE_DIR) + "/sqp_experimental_perturbed.txt";
+    std::string fixture;
+    if (std::ifstream in(path, std::ios::binary); in.good()) {
+        std::ostringstream buf;
+        buf << in.rdbuf();
+        fixture = buf.str();
+    }
+    EXPECT_EQ(lines, fixture);
+    for (const hven::OptionInfo &r : hven::sqp_option_info()) {
+        if (r.tier != hven::OptionTier::kExperimental) {
+            continue;
+        }
+        const std::string key = r.name.substr(std::string("experimental.").size());
+        EXPECT_TRUE(p.experimental.is_set(key)) << "live key not perturbed: " << key;
+        EXPECT_NE(p.experimental.get(key), r.default_value) << "perturbed to its default: " << key;
+        EXPECT_NE(fixture.find(r.name + " = "), std::string::npos) << "no fixture line: " << key;
+    }
 }
 
 } // namespace

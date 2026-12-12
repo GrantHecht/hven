@@ -1560,6 +1560,16 @@ the production literals and the default options dumps equal the production fixtu
 byte. This is a test-seam USE in an Apache-2.0 file, not an inside-the-session-file deviation, and
 it costs the production build nothing: without `HVEN_TESTING` the three macros expand to nothing.
 
+A QP-layer probe (`qp.test_probe`, bool, default true, absent false, in the QP table through
+`HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS`, and the tombstone `qp.test_probe_removed`) does the
+same for the QP dump's version-2 `experimental` line (`tests/qp/seam/test_qp_dump_seams.cpp`, in
+`hven_qp_seam_tests`): a recorded key is read by name, a key the dump does not name takes its
+`absent` value and not its default, and a tombstoned, unknown or other-layer name refuses. Every
+`hven_testing_library` executable sees the probe as a member of `detail::QpExperimental`; the
+engines never read it. The `kNoAbsent` rule is reached by handing the reader the library's key
+list with the probe's absent value withdrawn (the reader's key-list parameter), because a live
+`kNoAbsent` QP-layer row would make every checked-in version-1 fixture refuse in those executables.
+
 ## The linear injectors through the public handles (M8 B5 riders)
 
 No new seam: `tests/solver/seam/test_backend_error_seams.cpp` (`BackendErrorSeam.*`),

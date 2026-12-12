@@ -66,6 +66,14 @@
   const detail::QpExperimental &, int threads)`: the hot-handle reuse key now folds the engine's
   resolved experimental configuration too. It is compared only between engines of one process, so
   no caller's results change.
+- **QP dump readers by version** (tests and tools only; the library's writer still writes
+  `D4QP 1`). `tests/qp/support/qp_dump.h` and `tests/qp/oracle_harness/qpio.py` select a parser by
+  the header line: version 1, whose grammar is frozen (inventoried from the 88 checked-in fixtures
+  and the version-1 writer) and now refused outside it instead of skipped, and version 2
+  (`D4QP 2`), which records every live QP-layer experimental key by name on an `experimental` line
+  and drops the switch tokens from `result`. A key a dump does not record takes its registry
+  `absent` value. `docs/qp-dump-format.md` documents both. `qpio.load_dump` raises `DumpError` on
+  a malformed dump; its grammar half, `parse_dump`, needs neither numpy nor scipy.
 
 ## Unreleased
 

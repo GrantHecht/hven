@@ -211,4 +211,14 @@ inline SqpOptions sqp_all_perturbed() {
     return o;
 }
 
+// An SqpOptions with EVERY live SQP-scope experimental key set to a value other than its default
+// (by name, in the options dump's spelling), for
+// tests/solver/fixtures/experimental_dump/sqp_experimental_perturbed.txt.
+// OptionsDump.ExperimentalPerturbed names a live key this sets nothing for. No SQP-scope key is
+// live yet, so it sets nothing; each key added to the registry adds its line here.
+inline SqpOptions sqp_experimental_perturbed() {
+    SqpOptions o;
+    return o;
+}
+
 } // namespace hven::test

@@ -18,6 +18,7 @@ namespace hven::detail {
 
 struct QpExperimental {
     HVEN_EXPERIMENTAL_QP_OPTIONS(HVEN_DETAIL_EXPERIMENTAL_MEMBER)
+    HVEN_DETAIL_EXPERIMENTAL_TEST_QP_OPTIONS(HVEN_DETAIL_EXPERIMENTAL_MEMBER)
     bool operator==(const QpExperimental &) const = default;
 };
 

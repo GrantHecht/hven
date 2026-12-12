@@ -231,7 +231,7 @@ int main(int argc, char **argv) {
         return 3;
     }
     hven::QpOptions opts = d.opts;
-    if (d.result.find("src=external") != std::string::npos) {
+    if (d.external) {
         opts = hven::QpOptions{};
     }
     if (arm == "rk") {
@@ -256,7 +256,8 @@ int main(int argc, char **argv) {
     QpWalkObserver::capture_solve = 0;
     try {
         const hven::detail::QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever,
-                                            hven::detail::QpExperimental{});
+                                            d.external ? hven::detail::QpExperimental{}
+                                                       : d.experimental);
         const hven::detail::QpSolution s =
             d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
         std::printf("status %d\nn %ld me %ld mi %ld max_iter %ld warm %d\n",
