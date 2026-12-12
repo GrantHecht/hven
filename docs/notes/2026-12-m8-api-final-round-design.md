@@ -4,9 +4,8 @@ Status: DESIGN for the final API round before v0.2.0. Nothing in this note chang
 `origin/m8` at `f5a55bc7e`. Input: `docs/notes/2026-12-m8-api-final-round-inventory.md` (the
 inventory, at `4e4100ac7`), refreshed in section 1. Every owner decision this note implements is
 already made (O1-O5 and the versioning rule, section 0); the decisions that are still open are
-in section 12, each with a recommendation. One pending ruling (whether the two QP options flip
-their default in M8) is carried as two branches, A and B, written out where they differ
-(section 10).
+in section 12, each with a recommendation. The flip ruling is made: the two QP options keep
+default `false` in v0.2.0 and flip in v0.2.1 (section 10).
 
 The note is written so an implementer can execute it without making a design decision. Where a
 choice was available, the note makes it and gives the reason in one line.
@@ -19,6 +18,9 @@ configuration (2.8); the experimental counter store carries its own written-bitm
 inexact reason is kept from the raw QP answer, with an explicit disposition (3); the generated
 references become the complete user contract (8); the commit plan states every fixture and pin
 change and labels each step honestly (11).
+
+**Revision 3 (2026-12-12).** Applies the scoped re-review of revision 2 and the flip ruling
+(section 14.1).
 
 ---
 
@@ -38,8 +40,8 @@ change and labels each step honestly (11).
   separate diagnostics member. The shape is the same for IPM and SQP.
 - **Versioning.** M8 ships as v0.2.0. A minor release may change the API; a patch release may not.
   v0.2.1 must be able to add experimental options with no public API change. The examples are the
-  QP pair `metric_free_independence` / `independence_sigma_tol` (branch `qp-indep`), and possibly
-  `converged_refinement` / `strict_row_certificate` if their default flip is deferred. **Hard
+  QP pair `metric_free_independence` / `independence_sigma_tol` (branch `qp-indep`), and the
+  default flip of `converged_refinement` / `strict_row_certificate` (ruled: v0.2.1). **Hard
   requirement:** adding, changing or removing an experimental option must not change the stable
   API surface, the stable ABI, or the layout of the stable option structs.
 - **Patch compatibility, defined** (coordinator ruling on the review). A patch release is
@@ -106,7 +108,7 @@ does not touch `QpOptions` or `QpCounters`.
 | B12c `row_scaling_power_of_two` | move to the advanced tier | **experimental key** `sqp.row_scaling_power_of_two` (section 2.12) |
 | B15b `restoration_slack_reset` | owner O2 | **experimental key** `sqp.restoration_slack_reset` |
 | B17 / C9 QPD arms | remove | **remove** (open question Q1 offers the experimental alternative) |
-| B18 `converged_refinement`, `strict_row_certificate` | move to a `detail` testing struct | **experimental keys**. The default depends on the flip ruling (section 10). |
+| B18 `converged_refinement`, `strict_row_certificate` | move to a `detail` testing struct | **experimental keys**, default `false` in v0.2.0; the flip is v0.2.1 (section 10). |
 | B19 / C10 witness reading and its 26 counters | move to `detail` | **experimental key** plus 26 **experimental counters** |
 | C3 PF-2b backend-solve counters | diagnostics | diagnostics (O3). Names kept. |
 | C11 terminal-certificate counters | owner O3 | diagnostics, nested as `terminal_certificate` (section 4) |
@@ -214,7 +216,7 @@ listed project was read.
 | E8 | Experimental counters live in a fixed-capacity slot store, `ExperimentalCounters`, inside each counters struct's diagnostics block. The store carries a written-bitmap beside its slots. A counter has an immutable `id` (its identity) and a library-internal slot (its storage). | Adding a counter uses a slot and moves no layout (section 2.9). The bitmap lets the store answer "was this counter written" without the options. |
 | E9 | The stability promise is: an experimental key may change or be removed in any release, a patch included. A removed key stays as a tombstone until 1.0. | Patch releases can carry research, and users get a clear error rather than a silent drop. |
 | E10 | **Every typed operation is out of line.** The inline template members only pass `(K::id, type code of K::value_type)` and the value to functions defined in `src/solver/experimental_options.cpp`, which check the id against the library's registry (live, tombstoned, retyped, unknown) and the type code against the row, and supply the default and range. The library never includes the tag-generating headers and never instantiates a tag type. | R7 (an old object sees the current defaults and refusals). It also avoids two definitions of one tag type in a program: no tag type is defined in the library at all. |
-| E11 | An id means one `(name, type)` pair forever. Changing a key's type gives it a new id (the name may stay); the old id becomes a tombstone of kind "retyped". Ids are never reused. | An old object's typed call carries the old id, so it is refused with a message naming the new type, never reinterpreted. |
+| E11 | An id and a C++ tag name each mean one `(name, type)` pair forever. Changing a key's type gives it a new id **and a new tag name** (`QpFoo` → `QpFooV2`; the dump name may stay); the old id becomes a tombstone of kind "retyped", and the old tag name is retired. Ids and tag names are never reused. An experimental enum's definition never changes: a different value set is a retype to a newly named enum and tag (`QpFooMode` → `QpFooModeV2`). | An old object's typed call carries the old id, so it is refused with a message naming the new type, never reinterpreted. Because no tag or enum name is ever given a second definition, a program that mixes TUs built against two releases' headers has one definition of every type it names (no ODR violation). A fixed-underlying integer with a never-changing definition was the alternative for enums; it was rejected because it loses the typed enumerator names that are the point of a typed key. |
 
 ### 2.4 Public shape
 
@@ -322,7 +324,8 @@ defines nothing else, so library TUs can expand it without defining a tag type:
 ```cpp
 // X(Tag, id, "name", Type)
 // ids are append-only and never reused. A removed key's row is deleted here and its id moves to
-// the library's tombstone table; a retyped key gets a new row with a new id (E11).
+// the library's tombstone table; a retyped key gets a new row with a new id AND a new tag name
+// (E11). Tag names are never reused.
 #define HVEN_EXPERIMENTAL_OPTION_KEYS(X)                                                           \
     X(QpStationarityWitnessReading, 1, "qp.stationarity_witness_reading", bool)                   \
     X(QpConvergedRefinement,        2, "qp.converged_refinement",        bool)                    \
@@ -354,8 +357,9 @@ HVEN_EXPERIMENTAL_OPTION_KEYS(HVEN_DETAIL_EXPERIMENTAL_TAG)
 `qp-indep` (v0.2.1) appends ids 7 and 8: `QpMetricFreeIndependence` and
 `QpIndependenceSigmaTol`. An enum-typed key declares its enum in `option_list.h` too (an
 experimental enum is part of the experimental surface), and gets its `EnumTraits` specialization
-in `detail`, as the option enums do today. Adding an enumerator is a range change of that key; a
-different enum type is a retype (E11).
+in `detail`, as the option enums do today. An experimental enum's definition is frozen once
+released: adding, removing or renumbering an enumerator is a retype to a newly named enum and tag
+(E11), never an edit of the existing enum.
 
 **The rule that keeps the library tag-free.** No file under `src/` or `include/hven/` (other than
 `include/hven/experimental/options.h` and `counters.h` themselves) includes
@@ -389,16 +393,16 @@ by id. The library is the only reader. Each row reuses the existing `OptionRange
 //   doc:     the complete user contract (section 8); the reference and nothing else prints it
 #define HVEN_EXPERIMENTAL_QP_OPTIONS(X)                                                            \
     X(1, stationarity_witness_reading, false, false, r_any(), "0.2.0", "...")                      \
-    X(2, converged_refinement, <A: true | B: false>, false, r_any(), "0.2.0", "...")               \
-    X(3, strict_row_certificate, <A: true | B: false>, false, r_any(), "0.2.0", "...")
+    X(2, converged_refinement, false, false, r_any(), "0.2.0", "...")                              \
+    X(3, strict_row_certificate, false, false, r_any(), "0.2.0", "...")
 #define HVEN_EXPERIMENTAL_SQP_OPTIONS(X)                                                           \
     X(4, restoration_slack_reset, false, false, r_any(), "0.2.0", "...")                           \
     X(5, restoration_proximity, 0.0, 0.0, r_ge(0.0), "0.2.0", "...")                               \
     X(6, row_scaling_power_of_two, false, false, r_any(), "0.2.0", "...")
 #define HVEN_EXPERIMENTAL_IPM_OPTIONS(X) /* empty at v0.2.0 */
 
-// The tombstones: X(id, "name", kind, "in", "replacement or remaining behaviour"), kind one of
-// kRemoved, kGraduated, kRetyped. Never deleted before 1.0.
+// The tombstones: X(id, Tag, "name", kind, "in", "replacement or remaining behaviour"), kind one
+// of kRemoved, kGraduated, kRetyped; Tag is the retired C++ tag name. Never deleted before 1.0.
 #define HVEN_EXPERIMENTAL_REMOVED_OPTIONS(X) /* empty at v0.2.0 */
 ```
 
@@ -419,6 +423,7 @@ by id. The library is the only reader. Each row reuses the existing `OptionRange
     row's id is in it;
   - ids are unique, and no tombstone id equals a live id;
   - a live name appears once; a tombstoned name may equal a live name only for kind `kRetyped`;
+  - no live tag name (or experimental enum name) equals a retired one;
   - the name's layer prefix matches its table;
   - every `default` and `absent` value is of the key's type and inside its range.
 - **The range check.** One function, `detail::range_admits(const OptionRange &, double)`, is
@@ -462,7 +467,9 @@ have made, for example an engine-scope rule.
   empty on stable rows. `ipm_option_info()` / `sqp_option_info()` append one row per live key
   of that engine: name `experimental.<key>`, the default, range, doc, tier `kExperimental`.
   `options_reference.h` gains `const std::vector<RemovedExperimentalOption> &removed_experimental_options();`
-  with `struct RemovedExperimentalOption { std::string name; std::string kind; std::string removed_in; std::string replacement; };`.
+  with `struct RemovedExperimentalOption { std::uint32_t id; std::string tag; std::string name; std::string kind; std::string removed_in; std::string replacement; };`,
+  and likewise `removed_experimental_counters()` over the same struct. The `id` and `tag` members
+  exist from v0.2.0, because the frozen compat consumer reads them (section 2.11).
 - **`write_options_reference`** gains, per engine, an "Experimental options (`experimental.`)"
   section:
   - the stability paragraph (section 2.10);
@@ -477,7 +484,7 @@ have made, for example an engine-scope rule.
   counter description containing `docs/notes/`, a source path (`.h`, `.cpp`), a round codename, or
   a `detail::` name. Matching is a pattern plus an allowlist. The codename pattern is
   parenthesized or bare uppercase-and-digit tokens such as `(QPD R1a)`, `(QPD-P)`, `TU-0`, `RF-1`,
-  `M8 QPC`. Today the five `qp.degeneracy_*` rows fail it; they are removed in step 9b.
+  `M8 QPC`. It is switched on per tier when that tier's standalone rewrite lands (section 8.1).
 - **Python bindings** (not built yet; `bindings/` is empty). The binding milestone exposes:
   - `SqpOptions.experimental` as a mapping: `o.experimental["qp.converged_refinement"] = True`,
     `del o.experimental[k]`, `k in o.experimental`, `o.experimental.items()`.
@@ -528,8 +535,13 @@ have made, for example an engine-scope rule.
   - Callers today: `walk_engine.h:2490`, `tests/qp/seam/test_qp_walk_degen.cpp:97-108`,
     `tests/solver/test_dense_auto.cpp:225`, `tests/solver/test_options.cpp:773-778`. No bench,
     example, tycho or hven-bench code calls it (checked with `git grep` in both repositories).
-- **QP dump: version 2 (`D4QP 2`).** The writer (`src/qp/qp_dump_writer.cpp`) writes version 2
-  only. Version 2 is version 1 with three changes:
+- **QP dump: version 2 (`D4QP 2`).** **When the writer changes.** Through steps 7-9c the writer
+  (`src/qp/qp_dump_writer.cpp`) stays at version 1, so no step drops an enabled setting from a
+  dump: until 9b it writes `rk`/`db`/`rb`/`eb`/`pt` from `QpOptions` as today; from 9c it writes
+  `cr`/`src` from the engine's resolved `QpExperimental`. The version-2 writer lands in step 9e,
+  after every QP-layer move and removal, when the registry holds the complete QP experimental
+  configuration; from then on the writer writes version 2 only. Both parsers land earlier (step 7).
+  Version 2 is version 1 with three changes:
   1. The `result` line no longer carries the switch tokens `rk`, `db`, `rb`, `eb`, `pt`, `cr`,
      `src`. It keeps its outcome and information tokens (`status`, `minors`, `facts`, `hkc`,
      `maxiter`, `tcr`) and the producer notes `src=external` and `mm=<name>`.
@@ -552,17 +564,33 @@ have made, for example an engine-scope rule.
     version 1's historical rule: an absent switch token means false. `cr=1` maps to
     `qp.converged_refinement`, `src=1` to `qp.strict_row_certificate`. `rk=1`, `db=1`, `rb=1`,
     `eb=1` and `pt=1` refuse after step 9b, naming the removal ("the degeneracy arms were removed
-    in 0.2.0"); none of the 88 fixtures carries one (checked: the fixtures' `result` lines carry
-    only `hkc=` (24) and `src=external` (2)). Live keys version 1 never recorded
-    (`qp.stationarity_witness_reading`, and every later key) take their `absent` value. Version 1's
-    informational tokens are an explicit allowlist: the outcome tokens above, `src=external`,
-    `mm=<name>`, and the scratch tokens `docs/qp-dump-format.md` lists under "Not recorded". Any
-    other token refuses. The allowlist is fixed by reading all 88 fixtures in the step-7 commit.
+    in 0.2.0"). No fixture carries a switch token (checked). Live keys version 1 never recorded
+    (`qp.stationarity_witness_reading`, and every later key) take their `absent` value.
+
+    **The frozen version-1 `result` grammar** (inventoried from all 88 fixtures' line 6 at
+    `2e26c032b`, plus the tokens the version-1 writer can emit). A `result` line is one of:
+    1. `result` followed by `key=value` tokens whose keys are in this closed set: the writer's
+       `status`, `minors`, `facts`, `hkc`, `maxiter`, `tcr`, `rk`, `db`, `rb`, `eb`, `pt`, `cr`,
+       `src`; the producer notes `src` (value `external`) and `mm`; the e2-d4 scratch keys
+       `blk_term`, `cert`, `cert_rej`, `zmcap`, `zmexh`, `retreats`, `exch`, `deferred`, `undec`,
+       `site`, `solve`; and the platform-retake keys `scaled`, `matched`, `retake_refusals`
+       (`e2-d4/SEQ4_LAKES_qp0.txt:6`). 85 fixtures use this form. `status` values seen: -1, 0, 1,
+       2, 3.
+    2. `result entry solve=<integer>` (`e2-d4/BPS_ACOPP57_entry1.txt:6`,
+       `BPS_ACOPR118_entry9.txt:6`).
+    3. The one prose line of `e2-d4/YRK_YORKNET_qp26_m42.txt:6`, matched exactly:
+       `result derived from YRK_YORKNET_qp26.txt: warm seed = the walk state at the top of pass 42 under the sparse-equil-v2 matched arm M (trust region baked into the bounds)`.
+
+    Anything else refuses: a `key=value` token with a key outside the set, a bare word in form 1,
+    and any prose not equal to form 3. The grammar is frozen: version 1 is never written again
+    after step 9e, so it never grows. **Acceptance:** all 88 fixtures parse, and synthetic dumps
+    with an unknown key, an extra bare word, and altered prose each refuse (`QpDump.*`). The
+    grammar is also written into `docs/qp-dump-format.md`'s version-1 section.
   - **External dumps** (`src=external` on the `result` line, written by `qpio.write_dump` and
     `mm_convert.py`). An external dump is a problem, not a recorded solve. It runs on the replaying
     library's default `QpOptions` and default experimental configuration, as version 1's external
     dumps run on default `QpOptions` today. It carries no `experimental` line. The Python producer
-    writes `D4QP 2` from step 7 on.
+    switches to `D4QP 2` with the C++ writer, in step 9e.
   - `docs/qp-dump-format.md` documents both versions. A new QP-layer key needs no format change:
     it appears on the `experimental` line by name.
 - **Cost.** One resolution per construction (fewer than 10 entries); zero per iteration.
@@ -682,7 +710,7 @@ This text goes verbatim into `docs/stability.md` (new) and the reference's exper
 | **add** | any release | an `option_list.h` row (next id, name, type), a registry row (default, absent, range, since, full doc), the resolved member, the read site, its counters (owned, section 2.9), a line in the experimental perturbation helper and its fixture (section 2.11), a CHANGELOG line, regenerate the reference |
 | **change range / meaning** | any release | the registry row, a CHANGELOG line with evidence when behaviour moves, regenerate |
 | **flip default** | any release | the registry row's `default` (never `absent`), a CHANGELOG line with the measurement that justifies it, regenerate the reference and any goldens the default path moves (a declared re-derivation per CLAUDE.md §7). Old objects see the new default with no rebuild. |
-| **retype** | any release | a new `option_list.h` row (new id; the name may stay), its registry row, a `kRetyped` tombstone for the old id naming the new type, a CHANGELOG line |
+| **retype** | any release | a new `option_list.h` row (new id and new tag name; the dump name may stay; an enum change also gets a newly named enum), its registry row, a `kRetyped` tombstone for the old id and tag naming the new type, a CHANGELOG line |
 | **graduate** | minor release only | (1) evidence, as for any default; (2) a field with the same words in the right stable struct and tier; (3) the key and its counters are deleted, and a `kGraduated` tombstone `"graduated in 0.x.0 to <dump name>"` is added; (4) owned counters become diagnostics or core fields with the same words; (5) a migration entry and a CHANGELOG line |
 | **remove** | any release | delete the rows and the code path; add a `kRemoved` tombstone with the behaviour that remains; add a CHANGELOG line. A QP dump that recorded the key then refuses to replay, by name. |
 
@@ -698,11 +726,11 @@ replacement, so the fix is one line.
 | `OptionsDump.*` | **Stable fixtures are unchanged by any key addition.** `sqp_default.txt`, `ipm_default.txt`, the five IPM preset fixtures and both `*_perturbed.txt` fixtures cover stable lines only: `ipm_all_perturbed()` / `sqp_all_perturbed()` leave `experimental` empty, `table_rows<T>()` skips the `experimental` row, and the "every field perturbed" test compares stable lines. New: `ExperimentalEntriesPrintAfterTheStableLines`; and `ExperimentalPerturbed`, which compares a new helper, `sqp_experimental_perturbed()` (every live SQP-scope key set to a non-default value), against `tests/solver/fixtures/experimental_dump/sqp_experimental_perturbed.txt` and fails when a live key has no line there. That fixture changes when a key is added, which a patch may do (it sits outside `options_dump/`). An IPM twin appears with the first IPM key. |
 | sizeof pins (`test_options_dump.cpp`, axis 2) | Every value the round moves is re-observed in the step that moves it, and only there (section 11 lists each one). New pins: `static_assert(sizeof(ExperimentalOptions) == 24)` and `static_assert(sizeof(ExperimentalCounters) == 1040)` (Linux x86-64) |
 | **the registry probe** (new, in the existing `HVEN_TESTING` seam executable that recompiles library TUs, `docs/testing.md`) | Under `HVEN_TESTING` the key list gains one probe row, `TestProbe` (`test.probe`, id 4294967295). In that executable the test asserts: the four option sizeof values equal the production literals; the default SQP and IPM dumps equal the production fixtures byte for byte; the probe can be set, dumped, resolved and refused on the wrong engine. This proves that an **addition** moves nothing stable. The probe row is test-only and never in a production object. It is recorded as a test-seam use, not a session-file deviation. |
-| **the old-object simulation** (new, `hven_compat_tests`: a standalone executable built like the seam executable, recompiling the library TUs with `HVEN_TESTING` and not linking `hven::hven`) | It proves R7 in-tree, before any second release exists. A consumer TU, `tests/compat/old_consumer.cpp`, defines its own "old header" tags with the production tag macro: `ProbeDefault` (bool), `ProbeRetyped` (bool), `ProbeRemoved` (bool), and counter tags `ProbeCounterLive` and `ProbeCounterRemoved`. The library side of the same executable carries test-only registry rows that describe a **later** release: `ProbeDefault` live with default `true`; `ProbeRetyped`'s id tombstoned `kRetyped`, with the name live again as a `double` under a new id; `ProbeRemoved` and `ProbeCounterRemoved` tombstoned. The consumer asserts: `get<ProbeDefault>()` returns `true` (the library's default; the consumer's header has none); every typed call on `ProbeRetyped` throws a message naming "retyped" and "double", while `set("test.retyped", "0.5")` succeeds; every typed call on `ProbeRemoved` throws the removal message; `get<ProbeCounterRemoved>()` throws and `ProbeCounterLive` reads its written value; an `SqpOptions` built and copied in the consumer TU validates, resolves and destroys correctly in the library TUs. The library TUs define no tag type (the tag-free rule, section 2.4), so the program has one definition of each tag. |
-| `scripts/check_patch_compat.sh BASE_TAG BUILD_DIR` (new) | The release-time proof of section 0's object rule, run before every patch tag. (1) It installs `BASE_TAG`'s headers from a temporary `git worktree` of the tag. (2) It compiles the **tag's** `tests/compat/consumer.cpp` against them, with the flags an installed consumer uses (`-DEIGEN_MAX_ALIGN_BYTES=32` included). (3) It links that object against `BUILD_DIR`'s `libhven.a` and runs it. The consumer is committed in this round and frozen at each tag. It constructs, copies and destroys every stable options, counters and result struct; runs one SQP and one IPM solve on the example problems and checks their statuses; sets and reads every experimental key and counter its tag knew, through the typed API, checking `get<K>()` against the running library's `sqp_option_info()` default; and exits non-zero on any failure. (4) It regenerates the ABI manifest (next row) and diffs it against the tag's. |
-| the ABI manifest (`scripts/abi_manifest.sh BUILD_DIR`, new) | A text file of every public type's `sizeof` / `alignof`, every option and counter member's `offsetof` (generated from the field tables), a hand-listed set for the result and record structs, and the demangled defined symbols of `libhven.a` outside any `detail` namespace. The v0.2.0 manifest is committed at `tests/compat/manifest/v0.2.0.txt` in step 15. A patch must reproduce every layout line exactly and keep every symbol line (new symbols are allowed). |
+| **the old-object simulation** (new, `hven_compat_tests`: a standalone executable built like the seam executable, recompiling the library TUs with `HVEN_TESTING` and not linking `hven::hven`) | It proves R7 in-tree, before any second release exists. The library side carries test-only registry rows that describe a **later** release: `ProbeDefault` live with default `true`; `ProbeRetyped`'s id tombstoned `kRetyped`, with the dump name live again as a `double` under a new id and the new tag name `ProbeRetypedV2`; `ProbeRemoved` and `ProbeCounterRemoved` tombstoned. Two consumer TUs are linked into the one executable. **`tests/compat/old_consumer.cpp`** defines the "old header" tag list with the production tag macro (`ProbeDefault` bool, `ProbeRetyped` bool, `ProbeRemoved` bool, counter tags `ProbeCounterLive`, `ProbeCounterRemoved`) and asserts: `get<ProbeDefault>()` returns `true` (the library's default; its header has none); every typed call on `ProbeRetyped` throws a message naming "retyped" and "double"; every typed call on `ProbeRemoved` throws the removal message; `get<ProbeCounterRemoved>()` throws and `ProbeCounterLive` reads its written value; an `SqpOptions` built and copied there validates, resolves and destroys correctly in the library TUs. **`tests/compat/new_consumer.cpp`** defines the "new header" list (`ProbeDefault`, `ProbeRetypedV2` double, `ProbeCounterLive`) and asserts the typed `ProbeRetypedV2` round-trips 0.5 and that `ProbeDefault` reads `true`. `main` runs both, and passes an `SqpOptions` built in one TU to the other. This is the **mixed old-header / new-header link-and-run case**: the shared tags (`ProbeDefault`, `ProbeCounterLive`) have identical definitions in both TUs, the retyped key has two distinct tag names, and the library TUs define no tag type (the tag-free rule, section 2.4), so the program has exactly one definition of every type. |
+| `scripts/check_patch_compat.sh BASE_TAG BUILD_DIR` (new) | The release-time proof of section 0's object rule, run before every patch tag. (1) It installs `BASE_TAG`'s headers from a temporary `git worktree` of the tag. (2) It compiles the **tag's** `tests/compat/consumer.cpp` against them. (3) It links that object against `BUILD_DIR`'s `libhven.a` and runs it. (4) It regenerates the ABI manifest (next row) and diffs it against the tag's. **Pinned conditions** (written in the manifest's header and refused on mismatch): the compiler (the `clang++ --version` first line of the tag's build), Release build mode, and the consumer flags `-std=c++20 -O2 -DNDEBUG -DEIGEN_MAX_ALIGN_BYTES=32` plus the include path of the installed package. **The consumer derives every expectation at run time, never from a frozen list.** It is committed in this round and frozen at each tag. It constructs, copies and destroys every stable options, counters and result struct; runs one SQP and one IPM solve on the example problems and checks their statuses. For each experimental key its tag knew, it looks the key's id up in `removed_experimental_options()`: if the id is tombstoned, every typed call must throw a message containing the tombstone's kind and the key's name; otherwise `get<K>()` must equal the running library's default for that key, read from `sqp_option_info()` or, for an `ipm.` key, `ipm_option_info()`, and a `set<K>` of that default must succeed. Counters are checked the same way against `removed_experimental_counters()`. Any other outcome exits non-zero. So a patch that removes, retypes or flips a key passes, and one that silently changes what an old id means fails. |
+| the ABI manifest (`scripts/abi_manifest.sh BUILD_DIR`, new) | A text file covering **only the stable surface plus the two fixed containers** (`ExperimentalOptions`, `ExperimentalCounters`, with `ExperimentalValue`, `ExperimentalType`, `ExperimentalKeyState`): each type's `sizeof` / `alignof`, every option and counter member's `offsetof` (generated from the field tables), a hand-listed set for the result and record structs, and the symbol list. Excluded: everything in a `detail` namespace, the per-key tags, and experimental enums, which a patch may retire. **Symbol filtering, pinned:** `nm -C --defined-only --extern-only libhven.a`, keep strong symbols only (`T`, `D`, `B`, `R`; weak inline and template instantiations are dropped), keep names beginning `hven::`, drop any containing `::detail::` or `hven::experimental::`, `sort -u`. The v0.2.0 manifest is committed at `tests/compat/manifest/v0.2.0.txt` in step 15. A patch must reproduce every layout line exactly and keep every symbol line (new symbols are allowed). |
 | `scripts/check_patch_surface.sh BASE HEAD` (new) and its self-test `PatchSurface.SyntheticRanges` (new ctest, `tests/compat/test_patch_surface.sh`) | The script fails a patch range when it changes: a header under `include/hven/` outside `experimental/` and `detail/` (comment-only changes are allowed; the comparison strips comments with `clang -fpreprocessed -dD -E -P`, so generated header docs may improve in a patch); anything under `tests/solver/fixtures/options_dump/`; a sizeof pin line; or `tests/compat/manifest/`. The self-test builds throw-away repositories with one synthetic commit per rule, each expected to pass or fail: an experimental key appended, a `detail/` change, a `src/` change, a comment-only stable-header change, a regenerated reference, an `experimental_dump/` fixture change (all pass); a stable-header token change, an `options_dump/` fixture change, a sizeof pin change, a manifest change (all fail). Real ranges: step 9a's commit range is run once and must **fail**, naming the stable lines it moved (recorded in the commit message); the `qp-indep` landing's `v0.2.0..HEAD` must pass. |
-| `QpDump.*` (new, `tests/qp/test_qp_dump.cpp`, plus seam cases) | The version-1 parser reads all 88 checked-in fixtures with no refusal, and yields the same `QpOptions` and the same effective experimental configuration as today's parser (checked at the step-7 commit against its parent); `rk=1` and the other removed tokens refuse with the removal message (synthetic dumps); an unknown version-1 token refuses; version 2 round-trips writer to reader; on the seam executable, a tombstoned or unknown name on the `experimental` line refuses, a missing live key takes its `absent` value, and a `kNoAbsent` key refuses. `tests/qp/oracle_harness/qpio_selftest.py` (run by ctest under `python3 -I` when Python is found) does the same for `qpio.py`. |
+| `QpDump.*` (new, `tests/qp/test_qp_dump.cpp`, plus seam cases) | The version-1 parser reads all 88 checked-in fixtures with no refusal, and yields the same `QpOptions` and the same effective experimental configuration as today's parser (checked at the step-7 commit against its parent); `rk=1` and the other removed tokens refuse with the removal message (synthetic dumps); an unknown version-1 key, an extra bare word and altered prose each refuse (the frozen grammar, section 2.8); version 2 parses hand-written text from step 7 and round-trips writer to reader from step 9e; on the seam executable, a tombstoned or unknown name on the `experimental` line refuses, a missing live key takes its `absent` value, and a `kNoAbsent` key refuses. `tests/qp/oracle_harness/qpio_selftest.py` (run by ctest under `python3 -I` when Python is found) does the same for `qpio.py`. |
 | `ExperimentalCounters.*` (new) | activation sets exactly the unowned and effectively-owned bits per layer; `+=` sums slots and ORs bits; an unwritten counter is not emitted by `written()`, `dump_counters` or the trace; a removed counter (seam probe) throws by id and by name |
 | `OptionsReference.*` | the regenerated file matches; experimental rows carry `kExperimental` and a non-empty `since`; the description lint |
 | `HeaderDocs.InSync` (new, section 8) | the header comments generated from the field tables match the headers |
@@ -714,8 +742,8 @@ replacement, so the fix is one line.
 | switch today | key | default | evidence that it is experimental |
 |---|---|---|---|
 | `QpOptions::stationarity_witness_reading` + `StationarityWitnessCounters` (26) | `qp.stationarity_witness_reading` + 26 counters `qp.witness_*` | false | A measurement read. The header says "Non-enforcing: status, point and every other counter are unchanged". CHANGELOG QPC-S: "It has not been evaluated as a default". All 26 counters are 0 unless it is set. Only tests and hven-bench arms read them (inventory §3.2). |
-| `QpOptions::converged_refinement` | `qp.converged_refinement` | **A: true / B: false** | The header says "EXPERIMENTAL". Walk-degenerate-faces note §7: three TRAIN cells lost, large QPs cost about 1.5-2x. The flip is pending (section 10). |
-| `QpOptions::strict_row_certificate` | `qp.strict_row_certificate` | **A: true / B: false** | The header says "EXPERIMENTAL". It is paired with the above in every measurement. |
+| `QpOptions::converged_refinement` | `qp.converged_refinement` | false (true in v0.2.1, section 10) | The header says "EXPERIMENTAL". Walk-degenerate-faces note §7: three TRAIN cells lost, large QPs cost about 1.5-2x. The flip is pending (section 10). |
+| `QpOptions::strict_row_certificate` | `qp.strict_row_certificate` | false (true in v0.2.1) | The header says "EXPERIMENTAL". It is paired with the above in every measurement. |
 | the six counters section 2.12.1 lists as owned | owned counters `qp.<name>` | — | Each is written only under a guard on `QpOptions::converged_refinement`, audited at the write site (2.12.1). |
 | `SqpAdvancedOptions::restoration_slack_reset` | `sqp.restoration_slack_reset` | false | The header says "False (the default, pending a ruling on the data in docs/notes/2026-12-restoration-speed.md section 5)". §5.2 shows real but partial gains (LAKES phases reach 5.8e3..8.9e3 and six end `numerical_error`). |
 | `SqpAdvancedOptions::restoration_proximity` | `sqp.restoration_proximity` | 0.0 | The header says "EXPERIMENTAL and uncalibrated: no value is recommended". It is refused with `kLbfgsDamped`, and that cross-field rule moves to the key's `validate`. |
@@ -1178,6 +1206,28 @@ the field:
    A hand edit to a generated comment therefore fails the build's tests, which makes "generated,
    never hand-edited" enforced.
 
+**Migration comes before synchronization, per table** (review r2-7). Today the option tables hold
+one-line summaries and the headers hold the full contract (`sqp_options_fields.h:9`; compare the
+row at `:40` with `sqp_options.h:112`). Turning the sync on first would overwrite the full text
+with the summaries. So each table's sync is switched on only in the commit that first moves that
+table's **complete** header text into its rows:
+
+- **Options: step 7.** Every option row's doc string becomes the member's full current header
+  comment, verbatim (plus the old one-line summary where it said something the comment did not).
+  Then `sync_header_docs.py --write` runs, and `HeaderDocs.InSync` is enabled for the option
+  tables.
+- **Counters: step 8.** The same for every counter table. A `//` group comment that covers several
+  members is copied whole into each member's row, so every member keeps all the text that applied
+  to it.
+- **Proof that nothing was lost**, run once in each of those commits with its output in the commit
+  message: a one-off script compares, member by member, the old header's comment (the member's own
+  block plus any group comment above it) with the generated comment, after normalizing whitespace.
+  Every old sentence must appear in the new comment. The commit fails review otherwise.
+- **The rewrite to standalone text is a later, separate step** (step 13 for options and for core
+  and experimental counters; diagnostics per Q4). It edits rows only, the sync regenerates the
+  headers, and the description lint is switched on for each tier when its rewrite lands. Until
+  then the rows carry the old text, codenames included, and nothing has been lost.
+
 Experimental keys and experimental counters follow the same rule through their registry rows
 (sections 2.5, 2.9). Their tags are generated by a macro, so they carry no comment of their own;
 `option_list.h` and `counter_list.h` point to the reference.
@@ -1191,8 +1241,8 @@ Experimental keys and experimental counters follow the same rule through their r
   `qp_mode = kWalk`").
 - **Counters.** The rules are in the next subsection.
 - **All rows.** No `docs/notes/` path, no source path, no `detail::` name, no round codename. The
-  description lint (`OptionsReference.DescriptionsStandAlone`, section 2.7) runs over every
-  option and counter row.
+  description lint (`OptionsReference.DescriptionsStandAlone`, section 2.7) runs over each
+  tier's rows from the step that rewrites them (8.1).
 
 ### 8.2 What `docs/counters-reference.md` says about each counter
 
@@ -1235,6 +1285,7 @@ shipped IPM default makes live" section are engineering history. They move verba
 |---|---|---|
 | `docs/stability.md` | new | section 2.10's text, plus the patch / minor / 1.0 rules, plus "how to read the options reference's tiers" |
 | `docs/qp-subproblems.md` | new | section 3, including the acceptance rule in full |
+| `docs/statuses.md` | new | every status and result enum, each enumerator with its meaning (8.4) |
 | `docs/options-reference.md` | generated | every option's full contract (8.1); the experimental sections, tombstones and experimental counters; the renamed and removed rows |
 | `docs/counters-reference.md` | new, generated | 8.2 |
 | `docs/counters.md` | rewritten | 8.2's concepts page |
@@ -1242,37 +1293,45 @@ shipped IPM default makes live" section are engineering history. They move verba
 | `docs/qp-dump-format.md` | amended | version 2 and version 1, each with its reading rule (section 2.8) |
 | `docs/migration-0.2.md` | new sections | "Experimental options" (the six keys and how to set them), "Counters: core and diagnostics" (a before/after for `counters.x` → `counters.diagnostics.x`), "Iteration records" (O5), "Trace keys" (§5's table), "Renamed and removed options" (§7), "The QP dump" (version 2) |
 | `docs/getting-started.md`, `examples/08`, `09`, `10` | updated | `examples/08_results_trace_options.cpp` sets one experimental key and prints the dump line, so the reference program covers the interface |
-| `docs/README.md` | updated | adds `stability.md`, `qp-subproblems.md` and `counters-reference.md` |
+| `docs/README.md` | updated | adds `stability.md`, `qp-subproblems.md`, `statuses.md` and `counters-reference.md` |
 | `docs/testing.md` | amended | the registry probe and the old-object simulation (§2.11) as uses of the `HVEN_TESTING` convention. Neither is a session-file deviation, so the "two sanctioned deviations" count is unchanged. |
 
-### 8.4 Scope: what this round does, and what waits
+### 8.4 Scope: the v0.2.0 deliverable, and two owner questions
 
-**In this round, and blocking the tag:**
+**The v0.2.0 documentation deliverable** (tag-blocking):
 
-- the generators, `sync_header_docs.py`, `HeaderDocs.InSync`, the lint over every row;
-- the full contract text for every option row (about 170 rows; most need today's header comment
-  merged into the row and any codename or source reference rewritten);
-- the full contract text for every core and experimental counter, and the generated entry
-  structure (8.2) for every diagnostics counter;
-- the pages in 8.3.
+- standalone generated references for **all options** (`docs/options-reference.md`, about 170
+  stable rows plus the experimental keys) and for the **core and experimental counters**
+  (`docs/counters-reference.md`);
+- standalone pages for the statuses and result enums (`docs/statuses.md`, new: `SolveStatus`,
+  `StopReason`, `QpStatus`, `QpInexactReason`, `QpInexactDisposition`, `StepVerdict`,
+  `StartLevel`, `MessageKind`, `MessageSeverity`; a test, `StatusesDoc.EveryEnumeratorDocumented`,
+  fails when an enumerator listed in `src/core/enum_names.cpp` is not on the page) and for QP
+  subproblems (`docs/qp-subproblems.md`);
+- the stability page (`docs/stability.md`);
+- the generators, `sync_header_docs.py`, `HeaderDocs.InSync`, and the description lint over the
+  option rows and the core and experimental counter rows.
 
-**Diagnostics counter text: an owner question (Q4, section 12).** There are about 400 diagnostics
-fields after the round (`QpCounters`' 169, `SqpCounters`' 154 less the core, the SSN, IPQP and
-terminal-certificate groups). Most of today's comments cite source files, design notes or round
-codenames, so each needs rewriting, not just moving. The work is mechanical and editorial, and it
-parallelizes by struct. The recommendation is to finish it in the round. Text-only changes are
-patch-safe (the patch-surface check strips comments), so if the tag date presses, the
-diagnostics text can land as v0.2.1 without any API effect.
+Two further items are owner scope decisions, recorded as Q4 and Q5 in section 12 with both
+branches costed. This note does not decide them.
 
-**Waits for the docs-site milestone, with the reason:** a generated API reference for the
-classes and functions (`SqpSolver`, `IpmSolver`, the problem contract, warm start, the linear
-layer). For those declarations the header comments stay the only complete description until then,
-so the principle is not yet met there. The reason to wait is that the reference is produced by the
-site's own extraction tool from those header comments, and choosing that tool is part of building
-the site. Registered with that milestone: run the description lint over every public header's
-`///` comments outside `detail/`, and rewrite what fails, so the text the site lifts stands alone.
-Today many of those comments cite notes and codenames, so that rewrite is the same kind of work as
-the diagnostics text, at a larger size.
+- **Q4, per-field text for the diagnostics counters.** About 400 fields after the round
+  (`QpCounters`' 169, `SqpCounters`' 154 less the core, the SSN 18, IPQP 43 and
+  terminal-certificate 20 groups; shared names reduce the distinct texts to roughly 300). Their
+  existing header text is migrated **verbatim** in step 8 either way (8.1), so nothing is lost.
+  The open question is the rewrite to standalone text and switching the lint on for them.
+- **Q5, standalone reference pages for the public classes and functions** (`SqpSolver`,
+  `IpmSolver`, the problem contract, warm start, the linear layer, the trace sinks, the ledger).
+  Rough size, counted from the 57 public headers outside `detail/` at `2e26c032b`: about 30
+  classes, about 120 structs, about 80 enums, about 220 member-function declarations and about
+  60 free functions, and about 1,500 data-member declarations. Of those members, the option and
+  counter fields (about 630) are already covered by the generated references, which leaves about
+  850 fields of result, record, trace and model structs. Today those declarations are described
+  only in header comments.
+
+What does not wait on Q4: the generated counters reference lists **every**
+counter (key, tier, engines, type, folding, presence) from step 8, whatever Q4 decides; only the
+per-field prose is in question.
 
 ---
 
@@ -1293,7 +1352,7 @@ Entries the round adds:
   compiled against an older patch, is linked. The `sizeof` values of the option structs change
   (declared, section 11).
 - **Moved to experimental** (each a before/after line): `qp.converged_refinement`,
-  `qp.strict_row_certificate` (with the default per the flip branch), `qp.stationarity_witness_reading`
+  `qp.strict_row_certificate` (default false; the flip is announced for 0.2.1), `qp.stationarity_witness_reading`
   + 26 `witness_*` counters → `diagnostics.experimental` `qp.witness_*`,
   `advanced.restoration_slack_reset`, `advanced.restoration_proximity`, `row_scaling_power_of_two`,
   and the six counters only `qp.converged_refinement` writes (section 2.12.1, each named).
@@ -1319,26 +1378,33 @@ Entries the round adds:
 
 ---
 
-## 10. The pending ruling: do the two QP options flip in M8?
+## 10. The flip ruling: deferred to v0.2.1 (ruled)
 
-The interface, the key names and every step in section 11 are **the same in both branches**. That
-is deliberate: the stable surface does not depend on the ruling. Only the default, the goldens and
-one declared behaviour commit differ.
+The coordinator relayed the ruling: in v0.2.0, `qp.converged_refinement` and
+`qp.strict_row_certificate` are experimental keys with default `false`; their default flips in
+v0.2.1. Revision 2's Branch A and its step 14 are deleted. In v0.2.0 both keys are opt-ins; their
+owned counters are written only when set; `QpSolveOverrides::row_accuracy_cap` (now `detail`) is
+inert unless `qp.converged_refinement` is set.
 
-| | **Branch A: flip in M8** | **Branch B: flip deferred (v0.2.1 or later)** |
-|---|---|---|
-| key defaults at v0.2.0 | `qp.converged_refinement = true`, `qp.strict_row_certificate = true` | both `false` |
-| what the key is | a kill switch for the now-default path, kept until the post-flip HOLDOUT measurement; then removed by tombstone ("the walk always converges its refinement") in any release | an opt-in; flipping it later is a default change of an experimental key, allowed in a patch (v0.2.1, inside the M8.5 comparison freeze per cp1-v3), with its evidence |
-| owned counters | written by default (owner effective value true) | written only when set |
-| step 14 (section 11) | **one separate declared behaviour commit**: flip the two registry rows' `default` (never their `absent`), regenerate the options reference, re-derive every golden and pin the default path moves (`HVEN_REGEN_GOLDENS=1`, declared per CLAUDE.md §7), cite the TRAIN/HOLDOUT evidence the ruling rests on, CHANGELOG line | none |
-| `QpSolveOverrides::row_accuracy_cap` (now `detail`) | live on the default path | inert unless set |
-| docs | `qp-subproblems.md` and `stability.md` mention the switch as off-for-diagnosis only | the reference describes the keys as opt-in |
+Steps 1-13 leave the default path numerically unchanged, and each is verified by identity. They
+are not all behaviour-neutral for every caller: step 9b removes live opt-in mechanisms (section
+11 labels each step).
 
-In both branches the API commits (steps 1-13) land with the defaults **false**, so the **default
-path** is numerically unchanged by them and each is verified by identity. They are not all
-behaviour-neutral for every caller: step 9b removes live opt-in mechanisms (section 11 labels each
-step). Branch A's flip is step 14, alone, so a default-path behaviour change is never mixed with
-an API move (CLAUDE.md §5's "move first, then change" applied to the round).
+### 10.1 The v0.2.1 flip (one behaviour commit, after the tag)
+
+- **Changes only** the two registry rows' `default` (`false` → `true`). Their `absent` stays
+  `false`, so version-1 dumps and pre-key version-2 dumps replay as solved. Nothing in
+  `option_list.h`, no stable header and no stable fixture changes.
+- Regenerates `docs/options-reference.md` and re-derives, as a declared re-derivation per CLAUDE.md
+  §7, every golden and pin the default path moves (`HVEN_REGEN_GOLDENS=1`). The experimental
+  perturbed fixture does not move (it sets `true` explicitly).
+- CHANGELOG line citing the TRAIN/HOLDOUT evidence the flip rests on. Docs: `qp-subproblems.md` and
+  the reference describe the keys as kill switches for the default path.
+- Both patch checks pass on the release range: `scripts/check_patch_surface.sh v0.2.0..HEAD` and
+  `scripts/check_patch_compat.sh v0.2.0 <build>`. The compat consumer must then read `true` from
+  `get<QpConvergedRefinement>()`, which it learns from the running registry (section 2.11).
+- Full `ctest` Debug and Release. This commit carries no other change; it can share the release
+  with `qp-indep` but not a commit.
 
 ---
 
@@ -1401,12 +1467,12 @@ an API move (CLAUDE.md §5's "move first, then change" applied to the round).
 - **OPT-IN REMOVAL**: removes a mechanism a caller could switch on. The default path is
   numerically unchanged (identity), but **a caller who had enabled it gets different behaviour
   or a refusal**. Refusal tests are part of the step.
-- **BEHAVIOUR**: changes the default path (step 14 only).
+- **BEHAVIOUR**: changes the default path. No v0.2.0 step has this label; the flip is v0.2.1's (section 10.1).
 
 | step | label | commit | fixtures and pins | verification |
 |---|---|---|---|---|
-| 0 | — | Owner answers on Q1-Q4 (section 12). The flip ruling may stay pending; the sequence does not wait for it. | — | — |
-| 1 | API (+FORMAT if a golden carries the string) | B3: `kRestorationStalled` and its string | none | build; `ctest -R 'StopReason\|Sqp.*Restoration\|TraceV1\|ResultMessage'`; trace goldens regenerated **only if** a golden carries the string (declared); absence gate `rg 'kRestorationWorkLimit\|restoration_work_limit'`; CHANGELOG line |
+| 0 | — | Owner answers on Q1-Q5 (section 12). The flip ruling is made (section 10). Q4 and Q5 change only step 13's scope (section 12 costs each branch); the other steps do not wait for them. | — | — |
+| 1 | API (+FORMAT if a golden carries the string) | B3: `kRestorationStalled` and its string; the result message for this exit (`src/solver/result_message.cpp:194-196`) is corrected: it says the phase "spent its own factorization budget", but the exit is the no-progress stall (`solver_status.h:228-232`: the best violation did not fall by 10% over the stall window). New text: "stalled: the restoration phase made no progress over its stall window and handed back a point the resume tests refused" | none | build; `ctest -R 'StopReason\|Sqp.*Restoration\|TraceV1\|ResultMessage'` (a `ResultMessage` case pins the new text); trace goldens regenerated **only if** a golden carries the string (declared); absence gate `rg 'kRestorationWorkLimit\|restoration_work_limit'`; CHANGELOG line |
 | 2 | API-dead | B6: remove `StopReason::kInconsistentEqualities` (retired: no engine produces it), renumber | none | build; `ctest -R 'StopReason\|EnumNames\|ResultMessage'`; identity; absence gate `rg 'StopReason::kInconsistentEqualities'` (`MessageKind::kInconsistentEqualities` stays) |
 | 3 | API + FORMAT | B24: `kStopSkippingPhases{s}` | none | build; `ctest -R 'Message\|Stop\|TraceV1\|HumanTrace'`; goldens regenerated if a golden carries the kind (declared); absence gate `rg 'InterruptSkippingPhases\|StopRequestedSkippingPhases\|interrupt_skipping_phases\|stop_requested_skipping_phases'` |
 | 4 | API | B9: the `Sqp` prefix on the elastic ladder types | none | build; `ctest -R 'Elastic\|TraceV1'`; identity (JSON keys unchanged) |
@@ -1415,17 +1481,17 @@ an API move (CLAUDE.md §5's "move first, then change" applied to the round).
 | 5c | API-dead | remove the two engine `linear.max_dense_dimension` fields (`linear::SymmetricFactor::Options::max_dense_dimension` stays) | `linear.max_dense_dimension` line deleted from all 9 fixtures (7 IPM line 42, 2 SQP line 50). Pins that may move: `IpmLinearOptions` (56), `IpmOptions` (472), `SqpLinearOptions` (24), `SqpOptions` (784). | the same as 5a; absence gate `rg 'max_dense_dimension' include/hven/ipm include/hven/sqp include/hven/detail/ipm include/hven/detail/sqp src/ipm src/sqp tests/solver` |
 | 6a | API | B20: `QpSolveOverrides` → `detail` | none | build; full `ctest` (31 test files touch it); install smoke (`scripts/check_install_smoke.sh`) |
 | 6b | API | B23: the solve-context tallies → `linear::detail` | none | build; `ctest -R 'Counters\|Linear\|Backend'`; install smoke |
-| **7** | API + FORMAT (QP dump) | **The experimental-options interface, empty** (no keys): sections 2.4-2.8 and the 2.11 rows for options; `OptionTier::kExperimental`, `OptionInfo::since`; dump, info and reference sections; the registry with its tombstone and `absent` machinery; `range_admits` plus the disassembly-pin extension; `IpmOptions::experimental` and `SqpOptions::experimental`; `QpEngine(…, const QpExperimental &)` threaded through every construction site, bench probes and replay tools included; `options_fingerprint` → `detail` with the `(id, type, value)` fold; QP dump version 2 (writer, both C++ parsers by version, `qpio.py` reader and producer, `qpio_selftest.py`); the registry probe and the old-object simulation; `tests/compat/consumer.cpp`, `scripts/check_patch_compat.sh`, `scripts/abi_manifest.sh`, `scripts/check_patch_surface.sh` and its self-test. **Repository-structure changes in the same commit** (finding 11): `include/hven/experimental/` added to `KNOWN_PUBLIC_DIRS` in `scripts/check_export_contract.sh`; the umbrella check changed to "every public header outside `experimental/`" plus a new check that `hven.h` includes **no** header under `experimental/`; the tag-free rule (section 2.4) added to the same script; `tests/core/test_layering.cpp`'s `classify()` places `experimental` at `kCore` (its headers include only `core/types.h`, the standard library and, for `options.h` / `counters.h`, the stable containers); the repository's `CLAUDE.md` structure block and its "the umbrella: includes every public header" line amended to "every public header outside `experimental/`, whose headers are the explicit opt-in to unstable keys". The self-containment test and the install rule already cover every header by glob (`tests/CMakeLists.txt:600-614`, `CMakeLists.txt:665`), so they need no edit; the install smoke checks that `include/hven/experimental/*.h` is installed. | Stable options-dump fixtures: none change (the `experimental` row prints nothing when empty). Pins that move: `IpmOptions`, `SqpOptions` (one `std::vector`-sized member each). New pins: `sizeof(ExperimentalOptions) == 24`. `tests/solver/fixtures/experimental_dump/` is created empty, with a README. | build Debug and Release; full `ctest`; `ExperimentalOptions.*`, `QpDump.*`, `PatchSurface.*`; the registry probe and the old-object simulation; options reference regenerated (new empty sections only); identity (the QP replay reads the 88 fixtures through the version-1 parser); install smoke; `scripts/check_export_contract.sh` |
-| **8** | API + FORMAT (counters object) | **O3: core and diagnostics** (section 4), with `ExperimentalCounters` (empty registry, written-bitmap, activation calls) in each diagnostics block; the `QpCounters` tables; the doc column on every counter table; `hven_counters_reference` and `docs/counters-reference.md`; `sync_header_docs.py` and `HeaderDocs.InSync`; `TerminalCertificateCounters` nesting; `dep_gray_*`; the `qp_inexact_*` renames wait for step 10 | No options-dump fixture changes. Pins: `IpmCounters`' static_assert rewritten (section 4); new pin `sizeof(ExperimentalCounters) == 1040`; every counters table's arity and `offsetof` pins re-derived per table. | build; full `ctest`; trace goldens regenerated (declared: the counters object only; the review checks no `iter` line moved); `dump_counters` tests; `CountersReference.*`, `HeaderDocs.*`; absence gate `rg 'TerminalCertCounters\|terminal_cert_\|dep_grey'` (frozen CSV headers excepted); the in-repo bench readers (`bench/corpus_cells.h` and the benches that read `counters.*`) compile under the coverage configuration |
+| **7** | API + FORMAT (QP dump) | **The experimental-options interface, empty** (no keys): sections 2.4-2.8 and the 2.11 rows for options; `OptionTier::kExperimental`, `OptionInfo::since`; dump, info and reference sections; the registry with its tombstone and `absent` machinery; `range_admits` plus the disassembly-pin extension; `IpmOptions::experimental` and `SqpOptions::experimental`; `QpEngine(…, const QpExperimental &)` threaded through every construction site, bench probes and replay tools included; `options_fingerprint` → `detail` with the `(id, type, value)` fold; the QP dump **parsers** by version (the frozen version-1 grammar and version 2, in `qp_dump.h` and `qpio.py`; `qpio_selftest.py`), the **writer staying at version 1**; the registry probe and the old-object simulation; `tests/compat/old_consumer.cpp`, `new_consumer.cpp`, `consumer.cpp`, `removed_experimental_options()` / `removed_experimental_counters()` with `id` and `tag`, `scripts/check_patch_compat.sh`, `scripts/abi_manifest.sh`, `scripts/check_patch_surface.sh` and its self-test; `hven_counters_reference` is not yet built, but `sync_header_docs.py` and `HeaderDocs.InSync` are, enabled for the **option tables only**, after every option row receives its member's complete header text verbatim and the no-loss script passes (section 8.1). **Repository-structure changes in the same commit** (finding 11): `include/hven/experimental/` added to `KNOWN_PUBLIC_DIRS` in `scripts/check_export_contract.sh`; the umbrella check changed to "every public header outside `experimental/`" plus a new check that `hven.h` includes **no** header under `experimental/`; the tag-free rule (section 2.4) added to the same script; `tests/core/test_layering.cpp`'s `classify()` places `experimental` at `kCore` (its headers include only `core/types.h`, the standard library and, for `options.h` / `counters.h`, the stable containers); the repository's `CLAUDE.md` structure block and its "the umbrella: includes every public header" line amended to "every public header outside `experimental/`, whose headers are the explicit opt-in to unstable keys". The self-containment test and the install rule already cover every header by glob (`tests/CMakeLists.txt:600-614`, `CMakeLists.txt:665`), so they need no edit; the install smoke checks that `include/hven/experimental/*.h` is installed. | Stable options-dump fixtures: none change (the `experimental` row prints nothing when empty). Pins that move: `IpmOptions`, `SqpOptions` (one `std::vector`-sized member each). New pins: `sizeof(ExperimentalOptions) == 24`. `tests/solver/fixtures/experimental_dump/` is created empty, with a README. | build Debug and Release; full `ctest`; `ExperimentalOptions.*`, `QpDump.*`, `PatchSurface.*`; the registry probe and the old-object simulation; options reference regenerated (each option row now prints its full migrated text; the experimental sections are empty); `HeaderDocs.InSync` for the option tables, with the no-loss script's output in the commit message; identity (the QP replay reads the 88 fixtures through the version-1 parser); install smoke; `scripts/check_export_contract.sh` |
+| **8** | API + FORMAT (counters object) | **O3: core and diagnostics** (section 4), with `ExperimentalCounters` (empty registry, written-bitmap, activation calls) in each diagnostics block; the `QpCounters` tables; the doc column on every counter table, filled with each member's complete header text verbatim (group comments copied to every member they cover) and checked by the no-loss script; then `hven_counters_reference`, `docs/counters-reference.md`, and `HeaderDocs.InSync` enabled for the counter tables (section 8.1); `TerminalCertificateCounters` nesting; `dep_gray_*`; the `qp_inexact_*` renames wait for step 10 | No options-dump fixture changes. Pins: `IpmCounters`' static_assert rewritten (section 4); new pin `sizeof(ExperimentalCounters) == 1040`; every counters table's arity and `offsetof` pins re-derived per table. | build; full `ctest`; trace goldens regenerated (declared: the counters object only; the review checks no `iter` line moved); `dump_counters` tests; `CountersReference.*`, `HeaderDocs.*`; absence gate `rg 'TerminalCertCounters\|terminal_cert_\|dep_grey'` (frozen CSV headers excepted); the in-repo bench readers (`bench/corpus_cells.h` and the benches that read `counters.*`) compile under the coverage configuration |
 | 9a | API (opt-in path unchanged) | `qp.stationarity_witness_reading` + 26 witness counters → experimental key and owned counters; `StationarityWitnessCounters` deleted; the bench override and the oracle replay's `wit` arm (`qp_oracle_replay.cpp:421`) set the key | `sqp_default.txt`, `sqp_perturbed.txt`: line 37 (`qp.stationarity_witness_reading`) deleted. `experimental_dump/sqp_experimental_perturbed.txt` created with `experimental.qp.stationarity_witness_reading = true`. Pins that may move: `QpOptions` (96), `SqpOptions`. `QpCounters` and `SqpCounters` lose the nested `witness` struct (their table pins move). | build; `ctest -R 'Witness\|Options\|Counters'`; identity; the witness tests set the key and expect the same counts under the new names; absence gate `rg 'StationarityWitnessCounters\|counters\.witness\|\.witness\.'`; `scripts/check_patch_surface.sh` run on this step's range, expected to **fail** (recorded) |
-| 9b | **OPT-IN REMOVAL** | Remove the QPD arms: the 5 options, the 14 counters, `QpdCounters` / `SqpCounters::qpd`. The 3 cycle-proof counters stay as plain diagnostics fields, and the default-path cycle-proof memory stays. **Procedure for the code:** treat each of the five options as `false` at its read sites, delete every branch that becomes unreachable, then delete every function, constant and header section left unreferenced (`-Wunused-function` and a grep for each name confirm it). Code the default path still calls (in `degeneracy_band.h` or elsewhere) stays with its tests. **Everything that names the arms:** the five `QpOptions` fields and their table rows; `walk_engine.cpp` / `walk_engine.h` arm code; `counters_dump.cpp`, `json_lines_trace_sink.cpp`, `sqp_solver.cpp`, `sqp_solver_impl.h` folds and emission; the QP dump writer's tokens; the version-1 parser's tokens (now refusals); `qp_oracle_replay.cpp`'s `rk`/`db`/`rb`/`eb`/`pt` arms and `qp_trace_replay.cpp`; `tests/qp/qpd_mutations.py` (mutations of deleted code removed; if none survive, the script is deleted and the oracle harness README's mention with it); `tests/qp/support/qpd_scenarios.h`; `tests/qp/seam/test_qpd_walk_seam.cpp` and `tests/sqp/test_qpd_counter_fold.cpp` (deleted, with their `CMakeLists.txt` entries, `tests/qp/CMakeLists.txt:106`, `tests/sqp/CMakeLists.txt:35`); `tests/qp/test_degeneracy_bands.cpp` (tests of deleted functions removed; tests of surviving functions kept; the file and its `tests/qp/CMakeLists.txt:15` entry deleted only if none survive); the arm cases in `test_options.cpp`, `test_threads.cpp`, `test_callback.cpp`, `test_counters_dump.cpp`, `test_sqp_solver.cpp`, `test_start_point_projection.cpp`, `test_json_lines_trace_sink.cpp`, `test_trace_v1_contract.cpp`; `options_perturbed.h`. **Refusal tests:** a version-1 QP dump carrying `rk=1` (and each of the other four) refuses naming the removal; the CHANGELOG and migration entries say what a caller who set an arm gets now (the default path). | `sqp_default.txt`, `sqp_perturbed.txt`: lines 30-34 (`qp.degeneracy_*`) deleted. Pins that may move: `QpOptions`, `SqpOptions`. The counters tables lose the QPD table and the 14 rows. | build; `ctest --no-tests=error -R 'QpCycleProof\|QpWalkDegen\|Options\|QpDump'` and the full `ctest`; identity; options reference and counters reference regenerated; the description lint passes; absence gate `rg 'degeneracy_(repair_key\|drop_band\|ratio_band\|exchange_band\|perturbation)\|QpdCounters\|counters\.qpd\|\bqpd\.'` (declared survivors: the version-1 token table in `docs/qp-dump-format.md`, the migration entry); the deleted test names are listed in the commit message |
-| 9c | API (opt-in path unchanged) + API-dead | `qp.converged_refinement`, `qp.strict_row_certificate` and the six owned counters (section 2.12.1) → experimental, **default false in both branches**; `converged_refinement_arms`, `farkas_rounding_refusals`, `optimal_row_gray_exits` stay diagnostics fields; `certificate_gate_refusals` removed (QP field, SQP field, five folds, three seam asserts, the bench QPC side file's column at `bench/corpus_cells.h:1733`); the guards of 2.12.1 re-read at this step's base first | `sqp_default.txt`, `sqp_perturbed.txt`: lines 35-36 deleted. `sqp_experimental_perturbed.txt` gains `experimental.qp.converged_refinement = true` and `experimental.qp.strict_row_certificate = true`. Pins that may move: `QpOptions`, `SqpOptions`; counters table pins move. | build; full `ctest` (the walk-degen tests move to `QpExperimental{...}`, same expectations); identity; references regenerated; absence gate `rg 'certificate_gate_refusals\|\.converged_refinement\b\|\.strict_row_certificate\b'` outside the resolved struct and the registry |
+| 9b | **OPT-IN REMOVAL** | Remove the QPD arms: the 5 options, the 14 counters, `QpdCounters` / `SqpCounters::qpd`. The 3 cycle-proof counters stay as plain diagnostics fields, and the default-path cycle-proof memory stays. **Procedure for the code:** treat each of the five options as `false` at its read sites, delete every branch that becomes unreachable, then delete every function, constant and header section left unreferenced (`-Wunused-function` and a grep for each name confirm it). Code the default path still calls (in `degeneracy_band.h` or elsewhere) stays with its tests. **Everything that names the arms:** the five `QpOptions` fields and their table rows; `walk_engine.cpp` / `walk_engine.h` arm code; `counters_dump.cpp`, `json_lines_trace_sink.cpp`, `sqp_solver.cpp`, `sqp_solver_impl.h` folds and emission; the version-1 QP dump writer's five tokens; the version-1 parser's tokens (now refusals); `qp_oracle_replay.cpp`'s `rk`/`db`/`rb`/`eb`/`pt` arms and `qp_trace_replay.cpp`; `tests/qp/qpd_mutations.py` (mutations of deleted code removed; if none survive, the script is deleted and the oracle harness README's mention with it); `tests/qp/support/qpd_scenarios.h`; `tests/qp/seam/test_qpd_walk_seam.cpp` and `tests/sqp/test_qpd_counter_fold.cpp` (deleted, with their `CMakeLists.txt` entries, `tests/qp/CMakeLists.txt:106`, `tests/sqp/CMakeLists.txt:35`); `tests/qp/test_degeneracy_bands.cpp` (tests of deleted functions removed; tests of surviving functions kept; the file and its `tests/qp/CMakeLists.txt:15` entry deleted only if none survive); the arm cases in `test_options.cpp`, `test_threads.cpp`, `test_callback.cpp`, `test_counters_dump.cpp`, `test_sqp_solver.cpp`, `test_start_point_projection.cpp`, `test_json_lines_trace_sink.cpp`, `test_trace_v1_contract.cpp`; `options_perturbed.h`. **Refusal tests:** a version-1 QP dump carrying `rk=1` (and each of the other four) refuses naming the removal; the CHANGELOG and migration entries say what a caller who set an arm gets now (the default path). | `sqp_default.txt`, `sqp_perturbed.txt`: lines 30-34 (`qp.degeneracy_*`) deleted. Pins that may move: `QpOptions`, `SqpOptions`. The counters tables lose the QPD table and the 14 rows. | build; `ctest --no-tests=error -R 'QpCycleProof\|QpWalkDegen\|Options\|QpDump'` and the full `ctest`; identity; options reference and counters reference regenerated; the description lint passes; absence gate `rg 'degeneracy_(repair_key\|drop_band\|ratio_band\|exchange_band\|perturbation)\|QpdCounters\|counters\.qpd\|\bqpd\.'` (declared survivors: the version-1 token table in `docs/qp-dump-format.md`, the migration entry); the deleted test names are listed in the commit message |
+| 9c | API (opt-in path unchanged) + API-dead | `qp.converged_refinement`, `qp.strict_row_certificate` and the six owned counters (section 2.12.1) → experimental, **default false** (section 10); `converged_refinement_arms`, `farkas_rounding_refusals`, `optimal_row_gray_exits` stay diagnostics fields; `certificate_gate_refusals` removed (QP field, SQP field, five folds, three seam asserts, the bench QPC side file's column at `bench/corpus_cells.h:1733`); the guards of 2.12.1 re-read at this step's base first; the version-1 writer now writes `cr`/`src` from the resolved `QpExperimental` | `sqp_default.txt`, `sqp_perturbed.txt`: lines 35-36 deleted. `sqp_experimental_perturbed.txt` gains `experimental.qp.converged_refinement = true` and `experimental.qp.strict_row_certificate = true`. Pins that may move: `QpOptions`, `SqpOptions`; counters table pins move. | build; full `ctest` (the walk-degen tests move to `QpExperimental{...}`, same expectations); identity; references regenerated; absence gate `rg 'certificate_gate_refusals\|\.converged_refinement\b\|\.strict_row_certificate\b'` outside the resolved struct and the registry |
 | 9d | API (opt-in path unchanged) | `sqp.restoration_slack_reset`, `sqp.restoration_proximity` (its `kLbfgsDamped` refusal moves with it), `sqp.row_scaling_power_of_two` | `sqp_default.txt`, `sqp_perturbed.txt`: 3 lines deleted (42 `row_scaling_power_of_two`, 94 `advanced.restoration_proximity`, 98 `advanced.restoration_slack_reset`). `sqp_experimental_perturbed.txt` gains 3 lines. Pins that may move: `SqpOptions`, `SqpAdvancedOptions` (448). | build; `ctest -R 'Options\|Validate\|Restoration\|Scaling'`; identity; options reference regenerated; absence gate on the three old member spellings |
+| 9e | FORMAT (QP dump) | The QP dump writer switches to version 2 (section 2.8): the `experimental` line lists every live QP-layer key's effective value, the seven switch tokens are no longer written, and `qpio.write_dump` / `mm_convert.py` write `D4QP 2`. It lands here because only now does the registry hold the complete QP experimental configuration. | none | build; `QpDump.*` (writer-to-reader round trip over every live QP key set and unset); identity (the 88 version-1 fixtures still replay byte-identically); a dump written with `qp.converged_refinement` set replays with it set; `docs/qp-dump-format.md` updated |
 | 10 | API + FORMAT | O1: `QpInexactReason`, `QpInexactDisposition`, the carriers, the raw-reason plumbing through `QpSolution` and the row (section 3), the `QpStatus` doc rewrite, `docs/qp-subproblems.md`, the counter renames, `QpSubproblemsDoc.ConstantsMatch` | none | build; `ctest -R 'QpInexact\|Certificate\|Ledger\|Callback\|QpSubproblemsDoc'`; a mapping test for both enums; the four identities of section 3 asserted on every SQP trace row the suite produces; identity; trace goldens regenerated (declared: two new `iter.sqp` keys and the counter renames) |
 | 11 | API + FORMAT | O5: the iteration shape (section 6); examples 09 and 10 | none | build; full `ctest`; trace goldens regenerated (declared: the `iter` structure); **`HumanTraceGoldens.*` must pass without regeneration** |
 | 12 | FORMAT | O4: the trace key renames (section 5) and the schema doc, with the two extensible regions; `TraceSchemaDoc.EveryKeyDocumented` | none | build; `ctest -R 'TraceV1\|HumanTrace\|JsonLines\|TraceSchemaDoc'`; goldens regenerated (declared: keys only, values byte-identical after a key-map normalization) |
-| 13 | docs | `stability.md`, `migration-0.2.md` sections, `counters.md` rewrite and the history move, `README.md`, `getting-started.md`, example 08; every option and counter row's full text (section 8.4); CHANGELOG consolidation (section 9) | none | `ctest -R 'OptionsReference\|CountersReference\|HeaderDocs'`; examples build and run |
-| 14 | **BEHAVIOUR** (Branch A only) | the flip (section 10) | Goldens and pins re-derived (declared); `sqp_experimental_perturbed.txt` unchanged (it sets `true` explicitly) | full `ctest` Debug and Release; evidence cited |
+| 13 | docs | `stability.md`, `statuses.md` with `StatusesDoc.EveryEnumeratorDocumented`, `migration-0.2.md` sections, `counters.md` rewrite and the history move, `README.md`, `getting-started.md`, example 08; the **standalone rewrite** of every option row and every core and experimental counter row, with the description lint switched on for those tiers (section 8.1); per Q4 and Q5 (section 12), the diagnostics rows' rewrite and the class/function reference pages; CHANGELOG consolidation (section 9) | none | `ctest -R 'OptionsReference\|CountersReference\|HeaderDocs'`; examples build and run |
 | 15 | — | Re-run the inventory's §6 method from `f5a55bc7e` to the head; confirm every row of §7 is done; generate and commit `tests/compat/manifest/v0.2.0.txt`; run `scripts/check_patch_compat.sh` with the head as its own base (the consumer, built against the head's installed headers, linked to the head's archive) to prove the release check runs end to end | — | — (the owner tags v0.2.0 and merges) |
 
 **Outside this repository, owned by the round** (finding 10). hven-bench's
@@ -1447,10 +1513,21 @@ After the tag: `qp-indep` rebases onto v0.2.0, re-plumbs onto the experimental k
 v0.2.0..HEAD` and `scripts/check_patch_compat.sh v0.2.0 <build>` must pass. This is the first real
 positive use of each.
 
-**Measurement note.** Every step but 14 leaves the default path numerically unchanged, and each is
+**Measurement note.** Every v0.2.0 step leaves the default path numerically unchanged, and each is
 verified by counters and identity only. Step 9b changes behaviour for callers who had enabled a QPD
 arm, and its refusal tests and migration entry are its evidence. No timing is taken or quoted.
-Step 14 carries the flip's own evidence.
+The v0.2.1 flip (section 10.1) carries its own evidence.
+
+**Schedule.** The schedule risk is in three steps. Step 7 carries the compatibility tooling, the
+dump parsers and the option-text migration. Step 8 carries the counter split, about 260 test
+references and the counter-text migration. Step 13 carries the standalone rewrites. Everything else
+is mechanical and small. What could move to v0.2.1 without breaking the patch rule (section 0):
+text-only documentation (the diagnostics prose of Q4 and the class/function pages of Q5, because
+the patch-surface check strips comments and docs are outside the API); the two default flips
+(already ruled for v0.2.1); and the `qp-indep` landing (designed for v0.2.1). What cannot move,
+because each changes the stable API, a stable layout or the frozen trace: the API renames and
+moves (steps 1-6, 9a-9d), the experimental interface itself (7), the counter split (8), the inexact
+reason and disposition (10), the iteration shape (11), and the trace key renames and freeze (12).
 
 ---
 
@@ -1470,17 +1547,45 @@ Step 14 carries the flip's own evidence.
    hven-bench's headline columns, and anything missed can be promoted from diagnostics in a minor
    release, while demoting a core field costs a migration entry.
 
-4. **Q4. Per-field text for the diagnostics counters: tag-blocking, or allowed to follow in
-   v0.2.1?** (New in revision 2; section 8.4.) Your principle makes the generated counters
-   reference the contract, so every counter needs standalone text. The core and experimental
-   counters, and every option, are tag-blocking in this design. About 400 diagnostics counters
-   remain, and most of their current comments cite source files or design notes, so each needs
-   rewriting. Text changes cannot change the API, so they are allowed in a patch.
-   **Recommendation: tag-blocking.** The work splits by struct and runs in parallel. Diagnostics
-   are in every trace a user reads, so they need the same standard. Choose "may follow in
-   v0.2.1" only if the tag date has to hold and the text is not done.
+4. **Q4. Per-field text for the about 400 diagnostics counters: before the tag, or in v0.2.1?**
+   (Section 8.4.) Your principle makes the generated counters reference the contract. Options and
+   the core and experimental counters are tag-blocking in this design. The diagnostics fields'
+   existing header text is moved verbatim into the tables in step 8 either way, and the reference
+   lists every diagnostics counter's key, tier, type, folding and presence either way. What is
+   open is the rewrite of their prose into standalone text (most of it cites source files, design
+   notes or codenames today; roughly 300 distinct texts after shared names) and switching the lint
+   on for them.
+   - **Branch "before the tag":** step 13 also rewrites the diagnostics rows and turns the lint on
+     for them. That is the largest single piece of step 13; it splits by struct (QP, SQP, SSN,
+     IPQP, terminal certificate) into about five parallel pieces.
+   - **Branch "v0.2.1":** step 13 leaves the diagnostics rows as migrated. One text-only commit in
+     v0.2.1 does the rewrite and turns the lint on; the patch-surface check allows it because it
+     changes comments and docs only. Until then the diagnostics part of the reference is
+     complete but not standalone.
 
-(The flip ruling is not asked again here; section 10 carries both branches.)
+   **Recommendation: before the tag**, since diagnostics appear in every trace a user reads;
+   "v0.2.1" if the tag date has to hold.
+5. **Q5. Standalone reference pages for the public classes and functions: before the tag, or with
+   the docs-site milestone?** (New; section 8.4.) Size, from the 57 public headers outside
+   `detail/`: about 30 classes, 120 structs, 80 enums, 220 member-function declarations, 60 free
+   functions, and about 850 result, record, trace and model struct fields (beyond the about 630
+   option and counter fields the generated references already cover). Today these are described
+   only in header comments.
+   - **Branch "before the tag":** a new step 13b writes curated per-component pages under
+     `docs/api/` (about ten pages: solvers, problem contract, results and records, callbacks and
+     iteration records, trace and sinks, warm start, linear layer, ledger, errors, version), each
+     documenting every public name in its component, plus a test,
+     `ApiDocs.EveryPublicNameDocumented`, that fails when a class, struct, enum or free function
+     named in the ABI manifest's type and symbol lists does not appear on a page. It is the
+     largest documentation item of the round, of the same order as the step-13 option rewrite,
+     and it splits by component.
+   - **Branch "docs-site milestone":** no step in this round. Header comments stay the contract
+     for these declarations until the site generates pages from them. A docs-only v0.2.x patch
+     may also land them earlier, because pages change no API.
+
+   No recommendation: the coordinator is taking this to you directly.
+
+(The flip ruling is made; section 10.)
 
 ---
 
@@ -1548,3 +1653,22 @@ option moves and the dense-limit removals.
 `QpInexactDisposition`, QP dump version 2, `options_fingerprint` moving to `detail`, the
 `certificate_gate_refusals` removal) follow directly from decisions already made, and this note
 makes them.
+
+### 14.1 Scoped re-review of revision 2 (Codex), and revision 3
+
+Nine of the 13 findings were judged resolved. The re-review raised seven items; the coordinator
+ruled on them (r2-5 goes to the owner, r2-6 was ruled by the owner). Each was checked against the
+code or the note before it was applied.
+
+| # | item | checked against | disposition | where |
+|---|---|---|---|---|
+| r2-1 | Retyping under the same tag name, or changing an enum in place, still gives two definitions of one type in a mixed-header program | revision 2's E11 and §2.4 enum paragraph | **Accepted.** Every retype takes a new id **and** a new tag name; tag names are never reused; an experimental enum's definition is frozen, and a changed value set is a retype to a newly named enum and tag. That choice was made over a fixed-underlying integer, which would lose the typed enumerator names. A static check refuses a live tag name that equals a retired one. The compatibility test gains a mixed old-header / new-header two-TU link-and-run case. | E11, §2.4, §2.5, §2.10 lifecycle, §2.11 |
+| r2-2 | Step 7 switched the writer to version 2 while the registry was still empty, so enabled switches would drop out of new dumps | `qp_dump_writer.cpp:107-130`; steps 7-9c | **Accepted.** The writer stays at version 1 through 9c (from 9c it reads `cr`/`src` from `QpExperimental`); a new step 9e switches the writer and the Python producer to version 2. Parsers land in step 7. | §2.8, §2.11, §11 steps 7, 9b, 9c, 9e |
+| r2-3 | The version-1 allowlist rejected real fixtures (`scaled`, `matched`, `retake_refusals`, and three non-`key=value` lines) | line 6 of all 88 fixtures: 85 `key=value` lines over 21 keys, two `result entry solve=N` lines, one prose line | **Accepted.** The complete version-1 grammar is written out and frozen (three forms; a closed key set); anything else refuses. Acceptance is all 88 fixtures plus synthetic unknown-key, bare-word and altered-prose cases. | §2.8, §2.11 `QpDump.*` |
+| r2-4 | The frozen compat consumer would fail a lawful patch that removes or retypes a key, and the manifest would have frozen per-key tags | revision 2's §2.11 rows vs the §2.10 lifecycle | **Accepted.** The consumer derives expectations at run time by id: a tombstoned id must throw a message with the tombstone's kind and the key's name, and a live one must read the running library's default from the right engine's info rows. `removed_experimental_options()` / `removed_experimental_counters()` carry `id` and `tag` from v0.2.0. The manifest covers the stable surface plus the two fixed containers only. Compiler, build mode, consumer flags and symbol filtering are pinned. | §2.7, §2.11, §11 step 7 |
+| r2-5 | Class and function documentation before v0.2.0 | §8.4; header counts | **Not decided here** (an owner decision). The v0.2.0 deliverable is stated as ruled: generated references for all options and for the core and experimental counters, the statuses page (new `docs/statuses.md`), the QP-subproblems page and the stability page. Q4 (diagnostics prose) and Q5 (class/function pages) are recorded with both branches costed and sized. | §8.3, §8.4, §11 step 13, §12 Q4 and Q5 |
+| r2-6 | The flip ruling | owner ruling relayed by the coordinator | **Applied.** Branch A and step 14 are deleted; both keys default `false` in v0.2.0. Section 10.1 specifies the single v0.2.1 behaviour commit. Added from the flip evidence: step 1 corrects the restoration-stall result message (`src/solver/result_message.cpp:194-196` said "spent its own factorization budget"; the exit is the no-progress stall, `solver_status.h:228-232`). | §0, §1.3, §2.5, §2.12, §9, §10, §11 steps 0, 1, 9c |
+| r2-7 | Enabling `HeaderDocs.InSync` before the tables held the full text would replace full header comments with one-line summaries | `sqp_options_fields.h:9, 40` vs `sqp_options.h:112` | **Accepted** (migrate first). Options' complete header text moves verbatim into their rows in step 7, and counters' in step 8 (group comments copied to every member they cover). A no-loss script must pass before the sync is enabled for that table. The standalone rewrite is a later, rows-only step, and the lint switches on per tier when its rewrite lands. | §2.7, §8.1, §11 steps 7, 8, 13 |
+
+Also added: a **Schedule** paragraph (section 11) naming steps 7, 8 and 13 as the schedule risk,
+what may move to v0.2.1 under the patch rule, and what may not.
