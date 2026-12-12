@@ -163,7 +163,10 @@ struct SqpAdvancedOptions {
     /// the mode is that class's own state. Nor does it ever CERTIFY anything: it
     /// changes which trials are accepted, never the KKT test that decides
     /// kOptimal.
-    bool warm_full_step = true;
+    // ARM S3 (mac/sqp-probes, probe branch only): shipped default true; this
+    // arm runs every warm solve fully globalized (the option's own documented
+    // exact off-behavior equivalence).
+    bool warm_full_step = false;
 
     /// Stop the elastic penalty ladder once an escalation leaves the solution where the previous
     /// rung left it.

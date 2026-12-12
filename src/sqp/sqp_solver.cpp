@@ -11047,20 +11047,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             const double h_trial = constraint_violation_l1(mj.ev_trial);
             // The violation arm needs a violation to reduce: at h <= feas_tol it
             // would admit any step that stays feasible, an ascent step included.
-            //
-            // ARM S2b (mac/sqp-probes): refuse F-TYPE failure steps that raise
-            // h above a small multiple of the current state -- the offer is
-            // withdrawn when h_trial > 10 * max(h_current, feas_tol). Only the
-            // pred > 0 arm can reach such a trial (the violation arm requires
-            // h_trial <= 0.5 * h_current by construction), so this caps
-            // exactly the f-type excursions (the SPANHYD shape: h 1e-12 ->
-            // O(1) on an accepted failure step). A refused offer takes the
-            // existing routing.
-            const bool arm_s2b_h_ok =
-                h_trial <= 10.0 * std::max(mj.row.violation_l1, opts_.common.feasibility_tol);
-            if (arm_s2b_h_ok &&
-                (pred > 0.0 || (mj.row.violation_l1 > opts_.common.feasibility_tol &&
-                                h_trial <= kFailureStepViolationFactor * mj.row.violation_l1))) {
+            if (pred > 0.0 || (mj.row.violation_l1 > opts_.common.feasibility_tol &&
+                               h_trial <= kFailureStepViolationFactor * mj.row.violation_l1)) {
                 mj.ctx.f_old = st.ev.f;
                 mj.ctx.f_new = mj.ev_trial.f;
                 mj.ctx.h_old = mj.row.violation_l1;
