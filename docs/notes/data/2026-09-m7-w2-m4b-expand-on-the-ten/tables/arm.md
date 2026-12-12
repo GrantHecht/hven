@@ -24,30 +24,33 @@ consensus exists.
 | DALLASM | `numerical_error` → `numerical_error` | 5 → 5 | 10583 → 10720 | **1.0129** | 4 → 4 | 2 → 2 | 5285 | 5285 | 1908 | 0 | 2.431e-04 | 1.287e+03 | none |
 | STEENBRB | `numerical_error` → `numerical_error` | 5 → 5 | 20637 → 20470 | **0.9919** | 4 → 4 | 11 → 11 | 9508 | 9401 | 3110 | 0 | 2.834e-01 | 3.230e+08 | none |
 | ACOPP118 | `numerical_error` → `numerical_error` | 7 → 7 | 19917 → 19842 | **0.9962** | 4 → 4 | 0 → 0 | 9229 | 9229 | 14 | 0 | 0.000e+00 | 9.506e-05 | none |
-| ACOPR57 | `numerical_error` → `numerical_error` | 15 → 15 | 13874 → 13857 | **0.9988** | 5 → 5 | 0 → 0 | 3000 | 3000 | 28 | 0 | 2.441e-15 | 3.613e-07 | none |
-| STEENBRC | `numerical_error` → `numerical_error` | 6 → 5 | 35324 → 29498 | **0.8351** | 5 → 4 | 16 → 14 | 12936 | 12783 | 8335 | 0 | 6.900e-01 | ABSENT (no consensus) | none |
-| STEENBRG | `numerical_error` → `numerical_error` | 6 → 6 | 35429 → 30084 | **0.8491** | 5 → 4 | 16 → 14 | 13998 | 13819 | 6740 | 0 | 8.256e-01 | ABSENT (no consensus) | none |
+| ACOPR57 | `numerical_error` → `numerical_error` | 15 → 15 | 13874 → 13857 | **0.9988** | 5 → 5 | 0 → 0 | 3000 | 3000 | 28 | 0 | 2.441e-15 | held privately (needs the closed-source lane) | none |
+| STEENBRC | `numerical_error` → `numerical_error` | 6 → 5 | 35324 → 29498 | **0.8351** | 5 → 4 | 16 → 14 | 12936 | 12783 | 8335 | 0 | 6.900e-01 | held privately (needs the closed-source lane) | none |
+| STEENBRG | `numerical_error` → `numerical_error` | 6 → 6 | 35429 → 30084 | **0.8491** | 5 → 4 | 16 → 14 | 13998 | 13819 | 6740 | 0 | 8.256e-01 | held privately (needs the closed-source lane) | none |
 | YORKNET | `infeasible` → `infeasible` | 1 → 1 | 50241 → 67259 | **1.3387** | 0 → 0 | 18 → 34 | 24993 | 24230 | 20409 | 0 | 0.000e+00 | 6.772e+00 | none |
-| SAWPATH | `interrupted` → `interrupted` | 1 → 1 | 77037 → 59600 | **0.7737** | 4 → 3 | 4 → 3 | 24088 | 24088 | 1946 | 3 | 0.000e+00 | 9.764e-01 | **TRUNCATED** |
-| BRITGAS | `numerical_error` → `numerical_error` | 4 → 4 | 92309 → 70436 | **0.7630** | 9 → 7 | 7 → 6 | 29897 | 29862 | 1288 | 4 | 2.732e-01 | 3.487e-01 | none |
+| SAWPATH | `interrupted` → `interrupted` | 1 → 1 | 77037 → 59600 | **0.7737** | 4 → 3 | 4 → 3 | 24088 | 24088 | 1946 | 3 | 0.000e+00 | held privately (needs the closed-source lane) | **TRUNCATED** |
+| BRITGAS | `numerical_error` → `numerical_error` | 4 → 4 | 92309 → 70436 | **0.7630** | 9 → 7 | 7 → 6 | 29897 | 29862 | 1288 | 4 | 2.732e-01 | held privately (needs the closed-source lane) | none |
 
 The `verdict` column is `verdict.txt`'s, applied here by the same
 rank order (M4 `RULE.md` §7.2) so the table and the verdict file cannot
 drift. `none` means rank(E) == rank(OFF): not `CONVERTED`, not `HARM`,
 not `improved, unverified`.
 
-The consensus strings, verbatim from M3c's census:
+The consensus strings, from M3c's census. M3c's consensus is a three-lane one that counts a closed-source
+lane (redaction of 2026-12-12): each line below names only the hven and IPOPT lanes, and a cell whose
+consensus string cannot be reproduced from those two lanes alone has its string, and its `f vs consensus`
+cell above, held privately:
 
-* `ACOPP57` — consensus 4.17378e+04 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `DALLASM` — consensus -4.81982e+04 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `STEENBRB` — consensus 9.07586e+03 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `ACOPP118` — consensus 1.29661e+05 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `ACOPR57` — consensus 4.17378e+04 (6 significant digits): lanes ipopt, snopt
-* `STEENBRC` — ABSENT (no consensus): counted lanes hven-ipm=2.84286e+04, ipopt=2.85195e+04 agree nowhere to 6 significant digits
-* `STEENBRG` — ABSENT (no consensus): counted lanes hven-ipm=2.82230e+04, ipopt=7.44656e+04 agree nowhere to 6 significant digits
+* `ACOPP57` — consensus 4.17378e+04 (6 significant digits): lanes hven-ipm, ipopt
+* `DALLASM` — consensus -4.81982e+04 (6 significant digits): lanes hven-ipm, ipopt
+* `STEENBRB` — consensus 9.07586e+03 (6 significant digits): lanes hven-ipm, ipopt
+* `ACOPP118` — consensus 1.29661e+05 (6 significant digits): lanes hven-ipm, ipopt
+* `ACOPR57` — held privately
+* `STEENBRC` — held privately (hven-ipm = 2.84286e+04 and ipopt = 2.85195e+04 do not agree to 6 significant digits)
+* `STEENBRG` — held privately (hven-ipm = 2.82230e+04 and ipopt = 7.44656e+04 do not agree to 6 significant digits)
 * `YORKNET` — consensus 1.42400e+04 (6 significant digits): lanes hven-ipm, ipopt
-* `SAWPATH` — consensus 7.50459e+02 (6 significant digits): lanes hven-ipm, snopt
-* `BRITGAS` — consensus 0 (the |f| <= 1e-06 arm): lanes hven-ipm, snopt
+* `SAWPATH` — held privately
+* `BRITGAS` — held privately
 
 ## 2. Every M4 §7.1 field, plus §6.6's arm counters, per cell
 

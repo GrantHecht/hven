@@ -70,8 +70,8 @@ WRAPPER_EXIT=1  (log /home/ghecht/Projects/hven/.claude/worktrees/m7-close-gate/
 STEP_OK sv1-hs 2026-10-30T12:49:50Z
 STEP_START sv1-cutest 2026-10-30T12:49:50Z
 WRAPPER_EXIT=0  (log /home/ghecht/Projects/hven/.claude/worktrees/m7-close-gate/.scratch/m7-close/logs/leg-sv1-cutest.log)
-SUITEV1 hs: 88 rows; outcomes by lane {"hven-ipm": {"optimal": 22}, "hven-sqp": {"optimal": 22}, "ipopt": {"optimal": 22}, "snopt": {"optimal": 22}}
-SUITEV1 cutest: 92 rows; outcomes by lane {"hven-ipm": {"dnf_budget": 4, "dnf_wall": 2, "optimal": 17}, "hven-sqp": {"dnf_wall": 6, "error": 1, "optimal": 16}, "ipopt": {"dnf_budget": 3, "dnf_wall": 3, "error": 2, "optimal": 15}, "snopt": {"dnf_budget": 4, "dnf_wall": 1, "error": 3, "optimal": 15}}
+SUITEV1 hs: 88 rows; outcomes by lane {"hven-ipm": {"optimal": 22}, "hven-sqp": {"optimal": 22}, "ipopt": {"optimal": 22}} [snopt lane entry removed 2026-12-12; held privately]
+SUITEV1 cutest: 92 rows; outcomes by lane {"hven-ipm": {"dnf_budget": 4, "dnf_wall": 2, "optimal": 17}, "hven-sqp": {"dnf_wall": 6, "error": 1, "optimal": 16}, "ipopt": {"dnf_budget": 3, "dnf_wall": 3, "error": 2, "optimal": 15}} [snopt lane entry removed 2026-12-12; held privately]
 CHECK_SUITEV1_RC=0
 STEP_OK sv1-cutest 2026-10-30T14:13:24Z
 STEP_START census 2026-10-30T14:13:24Z

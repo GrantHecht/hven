@@ -21,7 +21,7 @@ All four clauses are built and measured, and three of them do exactly what E3 pr
 would. **On the 51-dump corpus the pair converts THIRTEEN cells to `kOptimal` on the
 eliminated path and TWELVE on the border path, loses NO certified cell on the eliminated
 path, produces NO NaN anywhere, and holds the T7 feasible census at 120/120.** The
-conversions are the SNOPT-set carriers: `A0_YORKNET` qp1–qp6 **all six**, `Cs_STEENBRB`
+conversions: `A0_YORKNET` qp1–qp6 **all six**, `Cs_STEENBRB`
 qp1/qp3/qp5/qp6 at the Clarabel optimum, `STEENBRB_def/qp2` — one of E3's two NaN cells —
 `kMaxIter` → `kOptimal` at 392 minors with a finite, better objective, plus
 `Hj_STEENBRD/qp4`, `YORKNET_def/qp1` and `ACOPR57_def/qp3`. The equality drift falls with

@@ -118,9 +118,8 @@ and **none of them converges**:
 
 The `f` at ON on all three is the value the H3 addendum predicted for a clamped
 start (NET3's 218 961.90 is that log's number to the digit), so the projection
-is arithmetically right. **What it is not is a win.** The A-SQP read's
-expectation was "STEENBRD and STEENBRE are the plausible wins, because SNOPT
-solves both from the same declaration"; on this engine, past iteration 0, both
+is arithmetically right. **What it is not is a win.** The A-SQP read named
+STEENBRD and STEENBRE as the plausible wins; on this engine, past iteration 0, both
 fail for a reason M4 does not address — the same reason STEENBRB, STEENBRC and
 STEENBRG already fail from in-box starts. **The out-of-box start was not the
 only thing wrong with those cells, and the read could not have known that,

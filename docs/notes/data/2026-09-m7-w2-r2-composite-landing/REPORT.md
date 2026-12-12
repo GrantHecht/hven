@@ -27,7 +27,7 @@ Pin: hven m7 `cef86073` (sources `5732a1f3`, NC1 landed). Baseline rows: hven-be
      | STEENBRE | lands at f 8.1e12 (Arm 0's landing), then ends `numerical_error` |
      | STEENBRB, STEENBRC | f reaches 1e14–5e14; the ω·∇f term then turns the QP step against the violation, and the guard rejects every step; never feasible |
 
-   - **Objective check for D (observed):** 9144.7249 against 9030.082 for the committed SNOPT and interior-point lanes. That is a different local minimum, 1.3 % higher, with harness stationarity 1.7e-8 and h 4.7e-15. IPOPT's committed row ends in error at 15 039.
+   - **Objective check for D (observed):** 9144.7249 against 9030.082 for the committed hven-ipm lane. That is a different local minimum, 1.3 % higher, with harness stationarity 1.7e-8 and h 4.7e-15. IPOPT's committed row ends in error at 15 039.
 3. **Q3 — YORKNET's restoration QPs are feasible and nonconvex, and they fail on flat faces (observed).**
    - H has 80 negative and 632–653 zero eigenvalues. Z'HZ on null(Ae) has λmin −0.35.
    - Every E2-on capped walk ends on a face where Z'HZ ≡ 0.

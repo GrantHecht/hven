@@ -1,6 +1,6 @@
 > Copied verbatim from `.superpowers/` (the round's own report/review) on 2026-10-01; nothing below this preamble is edited.
 
-# M7 W2 C10 — failure census of the SNOPT-only set (8 cells) — PARTIAL-MEASUREMENTS-COMPLETE
+# M7 W2 C10 — failure census of eight unsolved TRAIN cells — PARTIAL-MEASUREMENTS-COMPLETE
 
 **Status: PARTIAL-MEASUREMENTS-COMPLETE. No SIGNOFF line; the settler writes the ranking.** All measurements were taken in
 worktree `e2fix8` (`.claude/worktrees/agent-a69f46e11796560b9`, HEAD `8cfc12ed`, same sources as m7 `1f8d3118`), scratch

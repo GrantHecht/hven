@@ -16,18 +16,22 @@ Produced 2026-10-30. The code tree under test is the pin `d4b8e84b` (the declara
 | 3 | install smoke + export contract | PASS -- smoke PASSED, both solvers converged through one generic consumer, 19 standalone-include TUs; export `OK ... align=32` (align read from the smoke's own configure log) |
 | 4 | golden rig, three seams | PASS (as declared) -- configure printed both seam pin lines (tycho consumed tree `bfb7d30c`, tycho_sqp `phase-7-close` = `4faa1df1`); scoped **1 failed of 84** and whole **1 failed of 3267** (inventory 3269 = Release 3234 + the M6 delta 35), the failure being exactly `Arms/InteriorPointTrace.P5_InertiaBeforeFactorizationIsAnExplicitState/sqp-old@mkl`; the 3 `FailByDesignControl` tests pass |
 | 5 | 27-cell replay, 3 engines | PASS -- gated (1e-5) vs the WX2 record: **0 / 0 / 0** differences; EXACT vs the WX2 record: **0 / 0 / 0** (27 cells x 75 columns each); gated vs the M6 pin: the measured difference set EQUALS the declared 43-set (walk 17 / ssn 13 / ipm 13) by coordinate |
-| 6 | suite v1 end-to-end | PASS -- hs 88 rows (22 TRAIN x 4 lanes), cutest 92 rows (23 x 4); schema v1 with split / `hessian_provenance` / stamp (`hven.pin.sha` = the pin, harness `451b51b`); no HOLDOUT cell run. hs run rc 1 = five `REFERENCE FAILURE` rows with all rows written (hs025 x hven-ipm, hven-sqp, snopt; hs033 x hven-sqp, snopt); cutest rc 0. See `suitev1/` and the table below |
+| 6 | suite v1 end-to-end | PASS -- hs 88 rows (22 TRAIN x 4 lanes), cutest 92 rows (23 x 4); schema v1 with split / `hessian_provenance` / stamp (`hven.pin.sha` = the pin, harness `451b51b`); no HOLDOUT cell run. hs run rc 1 = `REFERENCE FAILURE` rows with all rows written (the hven rows: hs025 x hven-ipm, hven-sqp; hs033 x hven-sqp; no IPOPT row; any closed-source-lane rows held privately); cutest rc 0. See `suitev1/` and the table below |
 | 7 | 57-cell census | **FAIL** -- see below |
 
 ## Run history (declared, not hidden)
 * r1 chain (`0de4ae7f`): legs 1-5 + suite v1 pin build + harness build GREEN, then **STOPPED at `sv1-guards`**: `schema/set_pin.py --verify` and two unit tests failed because hven-bench's committed `sets/hs-27.json` names the H2 pin `3904a477` (never regenerated across sixteen re-pins) -- independent of hven's code. Logs: `suitev1/guard-*.log`, `chain.txt`.
 * r2 (`b9ccfaa6`, successor declaration): the guards leg replaced by assertions that the set pin differs in EXACTLY `hven_pin_sha` and the unit-test failing set is EXACTLY the two stale-pin tests (`suitev1/r2-*`); suite v1 and the census then ran. The frozen r1 files were not edited.
 
-## Suite v1 (leg 6): per-lane TRAIN outcomes (hven-bench `runs`-style CSVs in `suitev1/run-{hs,cutest}/results.csv`)
-| set | hven-ipm | hven-sqp | ipopt | snopt |
-|---|---|---|---|---|
-| hs (22, ceiling 600 s) | 22 optimal | 22 optimal | 22 optimal | 22 optimal |
-| cutest (23, ceiling 300 s) | 17 optimal (14 status `optimal`, 3 `acceptable`), 4 dnf_budget (ACOPR57, MSS2, NET3, TAX53322), 2 dnf_wall (MSS3, TAX213322) | 16 optimal, 6 dnf_wall, 1 error | 15 optimal, 3 dnf_budget, 3 dnf_wall, 2 error | 15 optimal, 4 dnf_budget, 1 dnf_wall, 3 error |
+## Suite v1 (leg 6): per-lane TRAIN outcomes (hven-bench `runs`-style CSVs, formerly `suitev1/run-{hs,cutest}/results.csv`)
+The SNOPT lane outputs of this leg (`counters-snopt.csv`, `options/*-snopt.txt`) and the files that mix SNOPT rows with other lanes' (the `results.csv` files, `logs/leg-sv1-{hs,cutest}.log` and `logs/check-suitev1.txt`) were removed from the public tree and are held privately with the project's evidence archive; the hven-lane and IPOPT-lane files remain (`counters-ipopt.csv`, `options/*-ipopt.txt`).
+
+| set | hven-ipm | hven-sqp | ipopt |
+|---|---|---|---|
+| hs (22, ceiling 600 s) | 22 optimal | 22 optimal | 22 optimal |
+| cutest (23, ceiling 300 s) | 17 optimal (14 status `optimal`, 3 `acceptable`), 4 dnf_budget (ACOPR57, MSS2, NET3, TAX53322), 2 dnf_wall (MSS3, TAX213322) | 16 optimal, 6 dnf_wall, 1 error | 15 optimal, 3 dnf_budget, 3 dnf_wall, 2 error |
+
+(The SNOPT column of this table was removed: [closed-source solver result removed from the public tree; held privately].)
 
 hven-ipm cutest `acceptable` rows: ACOPR118 (977 iterations), SAWPATH (70), STEENBRC (208). hven-ipm iteration budget: the lane default `max_iters = 1000`. REFERENCE FAILUREs are recorded by the runner (the evidence of a wrong answer is evidence); they are rows, not missing rows.
 

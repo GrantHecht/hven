@@ -99,7 +99,8 @@ The first post-resume QPs after the Cs landing on STEENBRB are dumps `qp3`–`qp
 - Conversion after the QP fix. Probably not from that fix alone, since the E2-off probe caps at larger radii (inferred).
 - Why Cs's radius stalls on STEENBRC/D/E/G. Why STEENBRC's first restoration QPs cap under Cs.
 - The L9 capped QP (no dump on that leg).
-- IPOPT/SNOPT agreement: nothing to check. Committed objectives: STEENBRB 9075.855, STEENBRD 9030.082, SNOPT STEENBRE 27458.82.
+- Committed hven-ipm objectives: STEENBRB 9075.855 (IPOPT's row agrees), STEENBRD 9030.082. The
+  closed-source lane's rows are held privately.
 
 ## 8. Layout
 

@@ -1,4 +1,4 @@
-# M7 W2 round C10 (the SNOPT-only failure census) + round P1 (the incremental Schur complement) — the task record
+# M7 W2 round C10 (a failure census of 8 TRAIN cells) + round P1 (the incremental Schur complement) — the task record
 
 > P1: base `baddb728` (its sources equal fix 9's gated head `1f8d3118`) → head **`1f46e34d`**, one
 > code commit (cherry-pick of worktree `904350e2`, same tree). Declaration **`96012fdc`**; gates
@@ -6,7 +6,7 @@
 
 ## C10, the census (`REPORT-c10.md`, no commit)
 
-The 8 TRAIN cells SNOPT solves and hven-sqp did not at RE-TAKE 10 (ACOPP118, BRITGAS, READING8,
+Eight TRAIN cells hven-sqp did not solve at RE-TAKE 10 (ACOPP118, BRITGAS, READING8,
 SAWPATH, STEENBRB, STEENBRD, STEENBRE, YORKNET), traced and profiled.
 - **Common opening:** 6/8 start with a certified TR-infeasible QP at major 0 and enter restoration.
 - **Every non-optimal sub-QP is feasible** (oracle), so every failure is a walk failure.
