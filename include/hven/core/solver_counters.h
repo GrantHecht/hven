@@ -917,6 +917,9 @@ struct QpCounters {
     Index indep_degraded_readings = 0;
     Index indep_degraded_passes = 0;
     Index indep_normal_returns = 0;
+    /// Exchange re-tests passed by the exchange lemma (design rev C4 E2(i), a row leaver): no
+    /// copy of the factor, no SVD.
+    Index indep_exchange_lemma_passes = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;

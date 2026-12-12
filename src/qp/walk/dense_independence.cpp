@@ -116,6 +116,22 @@ std::uint64_t DenseIndependence::fingerprint() const {
     return h;
 }
 
+// fingerprint() of the set with the working row `leaver` dropped (the same additive hash).
+std::uint64_t DenseIndependence::fingerprint_without_row(Index leaver) const {
+    std::uint64_t h = mix64(static_cast<std::uint64_t>(m_ - 1) * 1000003ULL + nf_);
+    for (const WsMember &c : cols_) {
+        if (c.kind == WsMember::Kind::kRow && c.idx == leaver) {
+            continue;
+        }
+        h += mix64((static_cast<std::uint64_t>(c.idx) << 2) |
+                   (c.kind == WsMember::Kind::kEq ? 1 : 2));
+    }
+    for (const Index j : frow_) {
+        h += mix64((static_cast<std::uint64_t>(j) << 2) | 3);
+    }
+    return h;
+}
+
 std::vector<std::uint64_t> DenseIndependence::set_key() const {
     std::vector<std::uint64_t> key;
     key.reserve(cols_.size() + frow_.size());
@@ -291,6 +307,7 @@ IndepReading DenseIndependence::reading(const Vec &a) const {
         }
     }
     r.s_lo = std::max(0.0, d_lo) / std::sqrt(1.0 + c_hi * c_hi);
+    r.g_norm = gn;
     if (m_ >= nf_ && m_ > 0) {
         r.s_hi = 0.0; // m + 1 > n_F rows: sigma_min of the grown set is 0
         r.s_lo = 0.0;
@@ -586,6 +603,44 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
 
 bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver,
                                         bool is_ineq, Index idx, QpCounters &counters) {
+    // THE EXCHANGE LEMMA (design rev C4 E2(i); the header): a row leaver, before any copy.
+    if (leaver_is_ineq && m_ > 0 && m_ <= nf_ && sigma_lo_ > 0.0 && std::isfinite(sigma_lo_)) {
+        Index kj = -1;
+        for (Index k = 0; k < m_; ++k) {
+            const WsMember &c = cols_[static_cast<std::size_t>(k)];
+            if (c.kind == WsMember::Kind::kRow && c.idx == leaver) {
+                kj = k;
+                break;
+            }
+        }
+        if (kj >= 0) {
+            const Vec a = candidate(qp, is_ineq, idx);
+            const IndepReading r = reading(a);
+            const double err = r.g_norm / (sigma_lo_ * sigma_lo_) + r.phi;
+            const double cj = std::abs(r.c(kj)) - err;
+            if (cj > 0.0 && std::isfinite(cj)) {
+                const double ce = r.c_norm + err;
+                const double lo = sigma_lo_ * cj / std::sqrt(1.0 + ce * ce);
+                if (lo >= tau_) {
+                    ++counters.indep_exchange_lemma_passes;
+                    approved_.push_back({is_ineq, idx, lo, 1.0, fingerprint_without_row(leaver)});
+#ifdef HVEN_TESTING
+                    if (testing::QpIndepSeam::on_test) {
+                        // The oracle reads N' itself: A' without the leaver, the candidate, and
+                        // the certified bound as an INDEPENDENT reading against tau.
+                        IndepReading lr = r;
+                        lr.verdict = IndepVerdict::kIndependent;
+                        lr.sig_lo = lo;
+                        lr.sig_hi = 1.0;
+                        lr.target = tau_;
+                        testing::QpIndepSeam::on_test(remove_row_col(at_, -1, kj), a, lr);
+                    }
+#endif
+                    return true;
+                }
+            }
+        }
+    }
     DenseIndependence copy = *this;
     copy.approved_.clear();
     if (leaver_is_ineq) {

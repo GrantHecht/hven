@@ -637,6 +637,41 @@ TEST(DenseIndependence, ExchangeRetest) {
     EXPECT_GE(d.sigma_lo(), 1e-6);
 }
 
+// DESIGN REV C4 E2(i), THE EXCHANGE LEMMA: on W = {e1, e2, e3} (sigma = 1), replacing the working
+// row e1 by a = (0.5, 10, 0) / norm (c = (0.05, 0.9988, 0)) passes the re-test with no copy, and
+// the bracket it certifies for N' = {a, e2, e3} is a lower bound on the oracle -- nearly tight
+// here: sigma_A |c_1| / sqrt(1 + ||c||^2) = 0.05 / sqrt(2) = 0.035355 against the true 0.035366.
+// e3's coefficient (0) is not certified nonzero: no lemma, and the copy refuses (a lies in
+// span{e1, e2}).
+TEST(DenseIndependence, ExchangeLemmaCertifiesTheExchangedSet) {
+    Eigen::MatrixXd Ai(4, 3);
+    Ai << 1, 0, 0, 0, 1, 0, 0.5, 10, 0, 0, 0, 1;
+    const QpProblem qp = make_qp(3, Eigen::MatrixXd(0, 3), Ai);
+    WorkingSet ws(3, 4);
+    ws.add_ineq(0);
+    ws.add_ineq(1);
+    ws.add_ineq(3);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(4), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    EXPECT_FALSE(d.exchange_retest(qp, true, 3, true, 2, c));
+    EXPECT_EQ(c.indep_exchange_lemma_passes, 0);
+    EXPECT_TRUE(d.exchange_retest(qp, true, 0, true, 2, c));
+    EXPECT_EQ(c.indep_exchange_lemma_passes, 1);
+    const Index remeasures = c.indep_remeasures;
+    ws.drop_ineq(0);
+    ws.add_ineq(2);
+    d.sync(qp, ws, c);
+    EXPECT_EQ(c.indep_ungated_growth, 0); // the approval's base is the set after the drop
+    EXPECT_FALSE(d.unread());
+    EXPECT_EQ(c.indep_remeasures, remeasures); // no SVD spent
+    const double oracle = sigma_min_rows(oracle_rows(qp, ws));
+    EXPECT_GT(d.sigma_lo(), 0.035);
+    EXPECT_LE(d.sigma_lo(), oracle * (1.0 + 1e-12));
+    expect_factor_consistent(d, qp, ws);
+}
+
 // THE EXCHANGE'S LEAVER (design 4.5, qp-indep S1b ruling): the leaver comes from the SUPPORT of
 // the dependency (scaled coefficient >= kDenseLeaverSupportKappa * ||c||_inf), the support's
 // admissible members are re-tested in ratio order, at most kDenseExchangeTries re-tests. The

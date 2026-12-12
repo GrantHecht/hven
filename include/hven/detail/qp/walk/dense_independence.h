@@ -112,6 +112,7 @@ struct IndepReading {
     double s_lo = 0.0;
     double sig_hi = 0.0; // the grown set's certified bracket on sigma_min
     double sig_lo = 0.0;
+    double g_norm = 0.0; // ||A r|| with its rounding floor (the orthogonality defect of c)
     bool remeasured = false;
     bool witnessed = false; // rho + phi <= kDenseWitnessTol (dependent at rounding)
     double target = 0.0;    // T: tau (NORMAL) or kDenseFloorTol (DEGRADED) at the reading
@@ -185,9 +186,15 @@ class DenseIndependence {
     /// for this candidate (sync then admits it under the reading's bracket).
     IndepReading test(const QpProblem &qp, bool is_ineq, Index idx, QpCounters &counters);
 
-    /// The design's exchange re-test: on a copy of the factor with the leaver (`leaver_is_ineq`,
-    /// `leaver`) released, the candidate must read INDEPENDENT (approved on this factor when so).
-    /// The copy's measured brackets return to this factor's cache.
+    /// The design's exchange re-test. A ROW leaver is first offered THE EXCHANGE LEMMA (design rev
+    /// C4 E2(i)): for A (full row rank, sigma_min >= sigma_lo) and a = A'c + r, replacing row j by
+    /// a gives sigma_min(N') >= sigma_min(A) |c_j| / sqrt(1 + ||c||^2); with the computed c, err =
+    /// ||A r|| / sigma_lo^2 (+ phi) bounds its error, so sigma_lo (|c_j| - err) / sqrt(1 + (||c||
+    /// + err)^2) >= tau certifies N' with no copy and no SVD (QpCounters::
+    /// indep_exchange_lemma_passes; >= tau also certifies the candidate's own separation). Else
+    /// (and for a pin leaver, whose lemma matrix is the pins-as-rows one sigma_lo does not bound):
+    /// on a copy of the factor with the leaver released, the candidate must read INDEPENDENT. A
+    /// pass is approved on this factor; the copy's measured brackets return to its cache.
     bool exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver, bool is_ineq,
                          Index idx, QpCounters &counters);
 
@@ -216,6 +223,7 @@ class DenseIndependence {
         std::uint64_t base = 0; // fingerprint() of the set the reading was taken on
     };
     std::uint64_t fingerprint() const;
+    std::uint64_t fingerprint_without_row(Index leaver) const;
     Vec candidate(const QpProblem &qp, bool is_ineq, Index idx) const;
     IndepReading reading(const Vec &a) const;
     void classify(IndepReading &r) const;
