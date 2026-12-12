@@ -1,3 +1,0 @@
-walk 0
-ssn 0
-ipm 0

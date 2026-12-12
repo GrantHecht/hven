@@ -1,2 +1,0 @@
-QpGreyRereadBand.TheBandEdgesAreHalfOpenAtKDepTolAndTheTop
-QpGreyReread.TheReReadSavesTheTestsFirstBackendSolve

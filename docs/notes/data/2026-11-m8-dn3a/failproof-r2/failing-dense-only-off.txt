@@ -1,2 +1,0 @@
-DenseArmEngines.TheSsnRefusesAnUnshiftedDenseNewtonStepThatMissesK
-DenseSolveCheck.OnlyUnshiftedDenseNumericsAreChecked

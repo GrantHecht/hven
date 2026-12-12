@@ -1,2 +1,0 @@
-QpWa1AscentFootprint.YorknetQp26MatchedFaceBorder
-QpWa1AscentFootprint.YorknetQp26MatchedFaceRefactorize

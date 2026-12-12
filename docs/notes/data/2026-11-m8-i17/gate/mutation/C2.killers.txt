@@ -1,2 +1,0 @@
-ColumnScalingFactorMax.ClampsTheColumnFactorsAndLeavesTheRowCapAlone
-ScaledConvergenceGuard.ABoxViolationAColumnFactorHidIsRefused

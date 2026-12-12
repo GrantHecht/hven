@@ -48,11 +48,10 @@
 // encodes, how the A/G split works, what the tolerances test) because those
 // are interface contracts that 7.7.7 still honours -- verified by this
 // bridge's own gate test. It is NOT authoritative for DEFAULT VALUES: 7.7.7's
-// resolved defaults are read off the print file's own parameter listing and
-// differ from the guide in at least three places (Major optimality tolerance
-// 2.0e-6 not 1.0e-6; Unbounded objective 1.0e+10 not 1.0e+15; Iterations
-// limit 10000). Where a default matters to a measurement, the note pins the
-// MEASURED value and says so.
+// resolved defaults are read off the print file's own parameter listing, and
+// a value known only from running the closed-source library is not restated
+// in this file. Where a default matters to a measurement, the run's print
+// file records the resolved value.
 //
 // =====================================================================
 // WHY snOptA AND NOT snOptB/C. snOptA (guide section 3) takes the problem as
@@ -177,9 +176,9 @@
 //     majors = max nMajor over the calls,   minors = max itn over the calls.
 //
 // THE TWO ROUTES AGREE, and that is asserted rather than assumed: on the
-// two-variable calibration problem snSTOP reports maxMajor = 3, maxItn = 3
-// against a print file reading "No. of iterations 3 / No. of major
-// iterations 3", and the gate test repeats the comparison on F7 itself.
+// two-variable calibration problem snSTOP's maxMajor and maxItn equal the
+// print file's "No. of major iterations" and "No. of iterations", and the
+// gate test repeats the comparison on F7 itself.
 //
 // SEMANTICS, WHICH ARE NOT OURS: "No. of iterations" is SNOPT's TOTAL QP
 // (minor) iteration count and "No. of major iterations" its SQP major count.
@@ -293,8 +292,7 @@ struct SnoptOptions {
     long long superbasics_limit = -1;   // "Superbasics limit"
     long long reduced_hessian_dim = -1; // "Reduced Hessian dimension"
     int verify_level = -1;              // "Verify level" (>=0 sets it)
-    // "Time limit (secs)", whose resolved default on the installed 7.7.7 is
-    // 9999999.0 (MEASURED from the print file's parameter listing). Set so a
+    // "Time limit (secs)". Set so a
     // bounded measurement campaign ends INSIDE SNOPT, returning a resource
     // limit that becomes an honest CSV row, rather than being killed from the
     // shell -- which would lose the row entirely and leave a gap that looks

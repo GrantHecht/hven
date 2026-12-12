@@ -92,12 +92,12 @@ All A4 rows are at pin `3904a477` (2026-09-17/18).
    |---|---:|---|
    | ipm @`aeebdccc` | 17 | — |
    | sqp @`6a2a58c7` | 16 | — |
-   | ipm only | 3 | BRITGAS, READING8 (−1938.9; SNOPT −2290.5, IPOPT −2179.7), YORKNET |
+   | ipm only | 3 | BRITGAS, READING8 (−1938.9; IPOPT −2179.7), YORKNET |
    | sqp only | 2 | ACOPR57, NET3 |
    | neither | 4 | MSS2, MSS3, TAX213322, TAX53322 |
-   | per-cell oracle (union) | 19 | SNOPT 15, IPOPT 14 on the same rows |
+   | per-cell oracle (union) | 19 | IPOPT 14 on the same rows (closed-source solver comparison held privately) |
 
-   HS: all lanes 22/22 (H-REPIN, `m7:903`), so there is no headroom on `hs`. Where both
+   HS: the hven and IPOPT lanes 22/22 (H-REPIN, `m7:903`), so there is no headroom on `hs`. Where both
    engines are `optimal` on STEENBRC/E/G the SQP lane reaches lower objectives (27504.9 vs
    28428.6 on STEENBRC). **The 19 is a hindsight oracle bound**, not a measured rule: no
    trigger chooses those cells, it prices neither solve's cost, and it is a cold re-solve,

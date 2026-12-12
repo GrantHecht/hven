@@ -1,3 +1,0 @@
-Rf1RestorationSeam.ThePhaseHandsBackItsBestPointNotItsLast
-Rf1RestorationSeam.TheStallExitTakesTheReductionResume
-SqpLadderSeam.TheReductionResumeTakesTheNoClaimPointAndCountsIt

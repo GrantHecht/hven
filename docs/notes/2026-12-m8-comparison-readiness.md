@@ -1,5 +1,7 @@
 # M8 comparison readiness: inventory, protocol draft, gaps, decisions
 
+**Amended 2026-12-12: owner rule on closed-source results.** Closed-source lanes (SNOPT) are still run, but their rows, tables, timings and any value derived from them stay in the private bench repository; the published comparison covers the open-source solvers we run and results third parties have published, cited as theirs.
+
 Date: 2026-12-11. Status: RULED (owner decisions of 2026-12-11, recorded below and against each
 decision in §4); the governing rule is now `cp1-v3`, `docs/notes/2026-11-m8-cp1-accuracy-rule.md`.
 The body below is kept as the record of the analysis; recommendations the owner overrode are marked
@@ -21,7 +23,8 @@ read; SNOPT facts come from the SIAM Review paper and hven-bench `docs/lanes.md`
 - D3: no Knitro licence; Knitro is a named gap in the same-machine comparison. **Approved in addition:**
   an indirect comparison against Mittelmann's AMPL-NLP table as a separate, clearly labelled table
   (hven's two engines plus local IPOPT and SNOPT on his exact 47 instances on our machine, IPOPT and
-  SNOPT as anchors), never merged into same-machine standings, with caveats stated. Its `.nl` files are
+  SNOPT as anchors; amended 2026-12-12: the published table carries IPOPT as the only local anchor and
+  our SNOPT rows stay private, while his published SNOPT column is cited as his), never merged into same-machine standings, with caveats stated. Its `.nl` files are
   generated from his AMPL sources with AMPL Community Edition when the owner renews the licence.
   Approximating his instances from CUTEst names stays rejected. (`cp1-v3` §11.)
 - D9: the "within 2x of IPOPT" band is an internal goal only; the publication shows relative
@@ -115,7 +118,7 @@ Marked **UNVERIFIED** where I read a claim in a document but did not check the o
 |---|---|---|
 | M8 brief (scope, CP-1/2/3, HB-1..5, TU-1..4, exit criteria 7, 10, 11) | hven `docs/notes/2026-11-m8-brief.md` | on `m8`; still says "DRAFT for owner review" in its header |
 | Roadmap M8 entry; the 2026-08-31 amendment (scope is "second derivatives available"; accuracy rule defined once; M9b set is a subset) | hven `docs/notes/2026-08-26-roadmap-m6-m8-draft.md` `:242-301`, `:363-370` | on `m8` |
-| M7 close: suite v1 figures, engine selection guidance | hven `docs/notes/2026-10-m7-close.md` §3 | on `m8`. CUTEst TRAIN optimal counts at the close gate: hven-ipm 17, hven-sqp 16, IPOPT 15, SNOPT 15 (HS 22/22 on all four) |
+| M7 close: suite v1 figures, engine selection guidance | hven `docs/notes/2026-10-m7-close.md` §3 | on `m8`. CUTEst TRAIN optimal counts at the close gate: hven-ipm 17, hven-sqp 16, IPOPT 15 (HS 22/22 on the hven and IPOPT lanes) (closed-source solver comparison held privately) |
 | CP-1 accuracy and comparison rule, `cp1-v2` | hven `origin/cp1` `4c98c694c`, `docs/notes/2026-11-m8-cp1-accuracy-rule.md` | **not on `m8`**; header says "DRAFT for owner review", body applies owner rulings C528 (2026-11-24) |
 | CP-2 holdout declaration template (108 cells; one campaign; abort protocol; leakage disclosure) | hven `origin/cp1`, `docs/notes/2026-11-m8-cp2-holdout-declaration.TEMPLATE.md` | **not on `m8`**; unfilled |
 | TU-1 declaration (TRAIN families, folds, K1-K5 classes, adoption rule) | hven `docs/notes/data/2026-11-m8-tu/DECLARATION-TU-1.md` (pin `0ee37c2c`) | on `m8` |
@@ -182,7 +185,7 @@ gap (G7).
 
 | artifact | content | pins |
 |---|---|---|
-| hven-bench `runs/2026-09-m7-h4-external/` | IPOPT and SNOPT on 45 TRAIN problems, run twice; 88/90 byte-identical (the two exceptions are wall-terminated TAX213322 rows) | hven `3904a477` (referee), IPOPT rows harness `42d50c6`, SNOPT rows `c5262ab` |
+| hven-bench `runs/2026-09-m7-h4-external/` | IPOPT and SNOPT on 45 TRAIN problems, run twice; IPOPT's 45 rows byte-identical across the runs (the closed-source lane's determinism record held privately) | hven `3904a477` (referee), IPOPT rows harness `42d50c6`, SNOPT rows `c5262ab` |
 | hven `docs/notes/data/2026-10-m7-close-gate/gates/suitev1/` | suite v1, four lanes, TRAIN only | M7 close |
 | hven `bench/baselines/2026-10-m7-close-corpus/` | the 57-cell census baseline (CEN-R3) | M7 close |
 | hven-bench `runs/2026-11-m8-*` | adapter port, co-run equivalence, PF-1 TRAIN, pin bump to `48e1eeae`, TU-1 pilot | various M8 pins |
@@ -323,8 +326,8 @@ Adopt `cp1-v2` §2.1-2.4 unchanged:
   convention. It is context only: it changes no standing (D6).
 - **Resolution before signing** (`cp1-v2` §6 fix 3): every row solved under A and failing B is
   listed with its residual. The external multiplier mapping or the row is resolved before
-  publication. The known cases from the dry run are YORKNET and DALLASM on the external lanes,
-  and HS25 at a non-reference objective.
+  publication. The known cases from the dry run are DALLASM on the IPOPT lane
+  and HS25 at a non-reference objective; any closed-source-lane cases are held privately.
 
 ### 2.5 Metrics
 
@@ -417,13 +420,14 @@ same-algorithm comparison and may be taken under co-run.
 
 - **SUPERSEDED by D9** (the band is internal; the artifact names no carrying lane; `cp1-v3` §8).
 - **Headline**: hven's two default lanes (IPM; SQP with exact Hessian), each paired against IPOPT
-  and SNOPT. The band of `cp1-v2` §4 (coverage at least IPOPT's, and a shifted-mean solve time at
+  and SNOPT (amended 2026-12-12: the SNOPT pairing is internal only). The band of `cp1-v2` §4 (coverage at least IPOPT's, and a shifted-mean solve time at
   most 2x IPOPT's, on the full set and on the commonly solved subset) is assessed for **the one
   lane the manifest names as hven's default**. Recommendation: name the lane the M7 selection
   guidance and the freeze-time TRAIN rows support, decided **before** the final rows (D9). At the
   M7 close that was the IPM lane on count.
 - **Secondary, labelled context, no standing:** `sqp-qn` (damped L-BFGS, no `eval_hess`) beside
-  SNOPT, which also runs without a Hessian. That is the only like-for-like pairing in M8.
+  SNOPT, which also runs without a Hessian. That is the only like-for-like pairing in M8 (amended
+  2026-12-12: internal only, since it carries SNOPT rows).
   **Not a "beat SNOPT" claim**: the first-order mode is M9 (roadmap amendment). `sqp-ipm` and
   `sqp-ssn` (the QP-mode labels) go in an appendix table with counts only.
 - **Engine complementarity** (the union of what the two engines solve) is printed as a count with
@@ -441,8 +445,9 @@ same-algorithm comparison and may be taken under co-run.
   committed rows by `cp3.py` and `summaries.verify_artifact`.
 - **Publication form.** The artifact directory (`comparison.md` plus the CSVs it cites) is
   committed to hven-bench. A copy of the artifact and the store manifest goes into
-  `docs/notes/data/` in hven. The SNOPT rows stay as committed harness rows. No SNOPT number is
-  quoted from anywhere else (brief §0).
+  `docs/notes/data/` in hven. Amended 2026-12-12: the SNOPT rows stay in the private bench
+  repository and enter neither the published artifact nor hven's tree (previously: "stay as
+  committed harness rows", brief §0).
 - **Re-derivation**: any later change to a definition is `cp1-v3`. M8's artifact stays readable
   under `cp1-v2` (`cp1-v2` §9).
 
@@ -628,8 +633,9 @@ note does not change CLAUDE.md):
 > serial rule above applies unchanged.
 
 **(c) Box-time estimates for the timing phase.** These are estimates from committed rows, not
-measurements. Inputs: the M7 H4 external run (IPOPT about 27 min and SNOPT about 9 min per pass over
-the 45 TRAIN problems, `runs/2026-09-m7-h4-external/README.md`). Kit PLAN §0 item 4: one member of
+measurements. Inputs: the M7 H4 external run (IPOPT about 27 min per pass over
+the 45 TRAIN problems, `runs/2026-09-m7-h4-external/README.md`; the four-lane totals below also
+cover the internal closed-source lane, whose own time is not stated here). Kit PLAN §0 item 4: one member of
 NLP-46 (hven-sqp, two labels, 46 cells) costs 3,928 s, of which 3,001 s are ten cells at the 300 s
 wall, so about 33 min per single label. hven-ipm CUTEst is assumed at about 15 min, with two
 `dnf_wall` cells at the M7 close (UNVERIFIED at today's head). Small-dense: 238 hven-sqp cells
@@ -642,7 +648,7 @@ the 300 s wall**.
 | calibration experiment | — (optional, 1.5 h as evidence) | **~1.5 h** exclusive (48 cells × 3 arms × 5 repetitions; alone pass about 50 min, w2 about 25, w4 about 13, plus interleave overhead) |
 | TRAIN phase 1 (status) | folded into phase 2/3 (the serial pass *is* the sweep): **1.7 h** | ~0.5 h (1.7 h / 4 × ~1.15 contention) |
 | TRAIN phase 2 (time successes ×3) | 2 more repetitions of the successful cells: **~1.4 h** | ratios from co-run at width 4: **~0.5 h**; sub-0.05 s cells alone (minutes) |
-| TRAIN phase 3 (wall confirmation) | included in the first pass | **~1 h** (about 12 walling cells × 300 s, alone) |
+| TRAIN phase 3 (wall confirmation) | included in the first pass | **~1 h** (about a dozen walling cells × 300 s, alone) |
 | HOLDOUT (60 problems; 12 large CUTEst incl. TAXR213322 at m = 570,781) | **~2-2.5 h** (one full pass about 1.2 h + 2 repetitions of successes) | **~1.5 h** (co-run status + timing, walling cells alone) |
 | **timing phase total** | **~5-5.5 h** | **~3.5 h + 1.5 h calibration ≈ 5 h** |
 | rehearsal (G10, one pass, informational) | ~1.7 h | ~0.5 h co-run (statuses only) |
@@ -687,7 +693,7 @@ Box time is estimated, not measured.
 | G5 | **Timing instrument.** System-state preflight (governor, boost, load, lock ancestry), 3-repetition median with byte-equality of counters and statuses, a 10 % repeat rule, and fail-closed on error rows. Either kit phase 6 or the same features in `run_serial.py` | M | G1 (D4) | recommendation: extend `run_serial.py`, since `cp3.py` reads its CSVs; port to the kit later |
 | G6 | **CP-3 generator updates** for the additions: small-dense set pin and classes (D1), the 10 s shift row (D5), the eq.-38 sensitivity profile (D6), harness-counted evaluations (D7), the timer-floor bucket, the BIGBANK with/without row (D8), the extension-leg table (D2), a false-infeasibility count, repetition columns | M | G1, G3 | each item is small; together about 3 days with self-tests |
 | G7 | **The approved-HOLDOUT run path.** Today every runner refuses HOLDOUT unconditionally. A `--holdout-declaration` path is needed that admits HOLDOUT only with the committed, approved declaration (the same check as `cp3.py`'s `holdout_gate`), writes a viewing log, and refuses a second run under the same declaration. The small-dense HOLDOUT SIFs also need a fetch and decode path (deliberately absent today) | M | G1, D1 | must be built and tested **on fixtures only**, never against HOLDOUT problems |
-| G8 | **Referee resolution** before signing (`cp1-v2` §6 fix 3): YORKNET and DALLASM external rows solved under A but failing B; HS25. Diagnose the multiplier mapping or document the row | M | G3 | from TRAIN rows; it may move the SNOPT/IPOPT mapping, which is a declared lane event |
+| G8 | **Referee resolution** before signing (`cp1-v2` §6 fix 3): DALLASM on the IPOPT lane, solved under A but failing B (any closed-source-lane cases held privately); HS25. Diagnose the multiplier mapping or document the row | M | G3 | from TRAIN rows; it may move the SNOPT/IPOPT mapping, which is a declared lane event |
 | G9 | **Uniform evaluation counts.** Confirm that every lane emits harness-side model-call counts (IPOPT does, in the side file; UNVERIFIED for SNOPT and the hven lanes) and promote them to the companion column | S | G3 | |
 | G10 | **TRAIN rehearsal at the current head.** One full four-lane TRAIN pass, 142 problems, serial, dry-run mode, through G2-G9. It reads readiness only, finds harness defects, and calibrates campaign duration. Its rows are **not** comparison rows | M (box: about 2-3 exclusive hours for one repetition, estimate) | G2, G3, G5, G6 | first real reading of where hven stands against IPOPT under `cp1-v2`; it can shape D9 |
 | G11 | **The solver freeze (TU-4).** A declaration fixing the code pin, defaults, labels (none) and the comparison lane options | S to write; **L to reach** | §3.1 | the critical path |

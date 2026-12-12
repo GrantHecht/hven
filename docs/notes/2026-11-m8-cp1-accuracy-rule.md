@@ -1,5 +1,7 @@
 # CP-1: the accuracy-matching and comparison rule
 
+**Amended 2026-12-12: owner rule on closed-source results.** Closed-source lanes (SNOPT) are still run, but their rows, tables, timings and any value derived from them stay in the private bench repository; the published comparison covers the open-source solvers we run and results third parties have published, cited as theirs.
+
 Date: 2026-12-11. Rule id: `cp1-v3`. Status: RATIFIED (owner, 2026-12-11) as the governing rule for the
 published comparison (CP-3) and its held-out read (CP-2). Nothing here has been measured.
 
@@ -146,7 +148,7 @@ Per problem, from the frozen store only. Every cell prints which tier supplied i
 
 - **R1: the pinned published optimum** (`f_star` in the set pin; hs-27 has one).
 - **R2: the pool minimum.** Otherwise the minimum objective over the problem's rows, across all lanes
-  in the store, that are solved under reading A and pass the primal gate. A flag
+  in the store (in the published artifact, the published lanes only; amended 2026-12-12), that are solved under reading A and pass the primal gate. A flag
   `ref_stationarity_certified` says whether the supplying row also passes the stationarity gate (ties
   broken in favour of a certified row).
 - **R4: none.** No row passes: the gap is `UNOBSERVED`.
@@ -247,7 +249,7 @@ holds.
 - **Errors** (crash, NaN, harness error rows) are failures, listed by name, never dropped. A campaign
   whose error rows exceed a declared fraction refuses to produce an artifact (fail closed).
 - **Success rows resolved before publishing.** Every row solved under A that fails the referee gate
-  (known cases: YORKNET and DALLASM on the external lanes, HS25 at a non-reference objective) is listed
+  (known cases: DALLASM on the IPOPT lane; HS25 at a non-reference objective; any closed-source-lane cases held privately) is listed
   with its residual and gap, and the external multiplier mapping or the row is resolved before the
   comparison is signed.
 
@@ -260,10 +262,10 @@ re-defaulting on anything a HOLDOUT read shows.
 ## 8. What is reported about hven's own configurations
 
 - **Headline**: both hven default lanes (IPM; SQP with exact Hessian), each paired against IPOPT and
-  SNOPT. The artifact presents relative performance; it names no lane as hven's representative and
+  SNOPT (amended 2026-12-12: the SNOPT pairing is internal only). The artifact presents relative performance; it names no lane as hven's representative and
   states no pass/fail band (D9).
 - **Secondary, labelled context**: `sqp-qn` (damped L-BFGS, no `eval_hess`) beside SNOPT, which also
-  runs without a Hessian. Not a "beat SNOPT" claim (the first-order mode is M9). The QP-mode labels
+  runs without a Hessian; internal only since 2026-12-12 (it carries SNOPT rows). Not a "beat SNOPT" claim (the first-order mode is M9). The QP-mode labels
   go in an appendix table with counts only.
 - **Engine complementarity** (the union of what the two engines solve) is printed as a count, with
   the note that no engine switching ships. It never enters a profile.
@@ -339,13 +341,14 @@ solvers that are both in his table and run locally.
   committed, with the AMPL version and the exact command. Approximating his instances by CUTEst names
   or by hand-restating models is rejected: it would not be the same instance, and the anchor could not
   calibrate it.
-- **Lanes**: `hven-ipm`, `hven-sqp`, IPOPT and SNOPT, at the freeze pin, built and run exactly as in
+- **Lanes**: `hven-ipm`, `hven-sqp`, IPOPT and SNOPT (our SNOPT rows internal only; amended 2026-12-12), at the freeze pin, built and run exactly as in
   the same-machine comparison (sections 3, 5, 6), with one difference: the wall ceiling is **1,800 s**
   per cell (owner ruling 2026-12-11). His limit is 2 h, so the leg is **censored at 1,800 s on both
   sides**: any of his times above 1,800 s and any of ours that end at the ceiling are reported as
   censored at 1,800 s in the placement tables, with his original value (time or failure code) shown
   alongside. The censoring is stated in the leg's heading.
-- **Anchors**: IPOPT and SNOPT appear in both tables. For each anchor `a` and each column `s` of his
+- **Anchors**: IPOPT and SNOPT appear in both tables. Amended 2026-12-12: the published leg anchors on
+  IPOPT only, since a SNOPT anchor needs our own SNOPT times; the SNOPT-anchored placement is internal. For each anchor `a` and each column `s` of his
   table, the indirect ratio is
 
   `(our hven lane / our a) x (his a / his s)`,
@@ -436,7 +439,9 @@ statuses and counters alone.
 - **One store manifest** names every input CSV by sha256. The artifact is regenerable from the
   committed rows.
 - The artifact directory is committed to hven-bench; a copy of the artifact and its store manifest goes
-  into `docs/notes/data/` in hven. SNOPT figures are quoted only from committed harness rows.
+  into `docs/notes/data/` in hven. Amended 2026-12-12: SNOPT rows stay in the private bench repository
+  and enter neither the published artifact nor hven's tree (previously: quoted only from committed
+  harness rows).
 - **Sequenced workloads** (HB-5) are a separate section from the cold comparison: rows taken once at
   the freeze pin, TRAIN only, not in the HOLDOUT read. If they run long, the cold comparison ships
   alone with the sequenced claim as a named gap.

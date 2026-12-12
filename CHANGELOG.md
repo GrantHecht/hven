@@ -174,6 +174,12 @@
 
 ## Unreleased
 
+- **Repository: the measurement evidence left the tree** (`docs/notes/data/`: 176 directories,
+  299,917 files, 11.49 GB). Each directory is archived and recorded in `docs/evidence/MANIFEST.tsv`
+  (git tree id, counts, archive sha256, public/private class); `docs/evidence/README.md` says how
+  a row is verified. Citations of `docs/notes/data/<dir>/...` name manifest rows. New evidence goes
+  to the archive, never into the tree. No build, test or installed file changes.
+- **Tests: the two A4 gate CSVs `IpqpAcceptanceA4` reads are test fixtures now** (`tests/qp/fixtures/a4-gate/`, moved byte for byte from `docs/notes/data/2026-08-m6-w1-acceptance/`; sha256 unchanged). No test changes.
 - **QP walk: the exact-step path's one-step fallback walk is removed (EXPERIMENTAL
   `QpOptions::converged_refinement` only; the default path is unchanged).** Under that option a
   failed walk was redone once by a second complete walk with the option off and that walk's verdict
