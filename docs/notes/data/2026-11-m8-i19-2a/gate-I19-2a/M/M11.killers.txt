@@ -1,2 +1,0 @@
-I19GrowthRule.ShrinkToStepFloorTestReadsTheShrunkRadius
-I19RadiusCycle.ARejectionCrossingTheRadiusFloorIsNotAShrinkToTheStep

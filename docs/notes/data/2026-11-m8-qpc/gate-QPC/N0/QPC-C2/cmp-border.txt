@@ -1,1 +1,0 @@
-N0 cells=67 movers=0 differences=0

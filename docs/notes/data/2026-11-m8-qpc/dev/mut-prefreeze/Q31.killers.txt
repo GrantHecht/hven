@@ -1,3 +1,0 @@
-QpCertificateData.ANanExportedMultiplierIsRefusedByTheDataHalf
-QpCertificateData.TheReadingKeepsANanInTheProblemData
-QpCertificateData.TheVerdictRefusesNanAndReadsEveryBoundInclusively

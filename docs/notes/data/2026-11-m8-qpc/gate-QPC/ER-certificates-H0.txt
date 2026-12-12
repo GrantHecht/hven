@@ -1,2 +1,0 @@
-H0 certificate rows 287 {'STATIONARY': 286, 'APPROXIMATELY STATIONARY': 1}
-not reproduced 0

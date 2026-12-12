@@ -1,2 +1,0 @@
-QpCertificateData.AnOffStationaryExportedPointIsRefused
-QpCertificateData.TheVerdictRefusesNanAndReadsEveryBoundInclusively

@@ -1,2 +1,0 @@
-EqpConvergedRefinement.EliminatedPathConvergesWhereTheModelStepLeavesTheFootprint
-EqpConvergedRefinement.UnborderedBorderedPathConvergesLikeTheEliminatedOne
