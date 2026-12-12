@@ -33,12 +33,15 @@ variable {X : Type} (P : FilterParams) (η : ℝ) (D : LSData X)
 /-- Per-step classification of a reference filter step: an f-type step keeps the filter and
 certifies W&B05 (31), `φ_k − φ_{k+1} ≥ c θ_k^{s_θ}` with `c = η δ M^{1−s_f}`; otherwise the filter
 is augmented by the current iterate's region (W&B05 (13); restoration included). -/
-theorem filter_step_class (hη : 0 < η) {M : ℝ} (hM : 0 < M) {st st' : St X (Set (ℝ × ℝ))}
-    (hs : |D.slope st.x| ≤ M) (h : FilterRef P η D st st') :
+theorem filter_step_class (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.Linear s)
+    {st st' : St X (Set (ℝ × ℝ))} (hs : |s st.x| ≤ M) (h : FilterRef P η D st st') :
     η * P.δ / M ^ (P.sφ - 1) * (curM D st).θ ^ P.sθ ≤ (curM D st).φ - (curM D st').φ ∨
       st'.s = st.s ∪ P.openRegion (curM D st) := by
   cases h with
-  | f α hα hf => exact Or.inl (wb_cert P hη hM _ _ hα hs hf.2.1 hf.2.2)
+  | f α hα hf =>
+    have h1 := hf.2.1; have h2 := hf.2.2
+    rw [hlin] at h1 h2
+    exact Or.inl (wb_cert P hη hM _ _ hα hs h1 h2)
   | h α _ _ => exact Or.inr rfl
   | restore y _ _ _ => exact Or.inr rfl
 
@@ -112,17 +115,19 @@ theorem filter_aug_finite {seq : ℕ → St X (Set (ℝ × ℝ))}
 /-- **W&B05 Theorem 1 (the feasibility half of the filter method's global convergence).** Along
 every run of the reference filter relation (W&B05 Algorithm I with the open region (13),
 over-approximated per `RefStep`, restoration as the augmenting oracle) from `F_0`, with `η > 0`,
-`φ` bounded below along the run and the model slope bounded, `|g_kᵀd_k| ≤ M`: `θ(x_k) → 0`. -/
-theorem WB_theorem1 (hη : 0 < η) {M : ℝ} (hM : 0 < M) {seq : ℕ → St X (Set (ℝ × ℝ))}
+`φ` bounded below along the run, the model LINEAR (W&B05 (10), `D.Linear s`) and its slope
+bounded, `|g_kᵀd_k| ≤ M`: `θ(x_k) → 0`. -/
+theorem WB_theorem1 (hη : 0 < η) {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.Linear s)
+    {seq : ℕ → St X (Set (ℝ × ℝ))}
     (hrun : IsRun (FilterRef P η D) seq) (h0 : FilterInit P D (seq 0))
-    (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |D.slope (seq k).x| ≤ M) :
+    (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |s (seq k).x| ≤ M) :
     Tendsto (hSeq D seq) atTop (𝓝 0) := by
   classical
   obtain ⟨L, hL⟩ := hbdd
   set c := η * P.δ / M ^ (P.sφ - 1) with hcdef
   have hc : 0 < c := div_pos (mul_pos hη P.hδ) (Real.rpow_pos_of_pos hM _)
   have hsθ : 0 < P.sθ := by linarith [P.hsθ]
-  have hcls := fun k => filter_step_class P η D hη hM (hslope k) (hrun k)
+  have hcls := fun k => filter_step_class P η D hη hM hlin (hslope k) (hrun k)
   set Aug : ℕ → Prop := fun k => (seq (k + 1)).s = (seq k).s ∪ P.openRegion (curM D (seq k))
   have hθlt : ∀ k, (curM D (seq k)).θ < P.θmax :=
     fun k => (T1_filter_invariant P η D hrun h0 k).2.2.2

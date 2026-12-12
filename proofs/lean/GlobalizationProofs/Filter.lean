@@ -72,8 +72,11 @@ def strategy (region : Meas → Set (ℝ × ℝ)) : Strategy (Set (ℝ × ℝ)) 
 printed (closed, `≥`) and (8) as printed (`≤`), the note "steps 4.3 and 4.4.2 ensure
 (θ(x_{k+1}), f(x_{k+1})) ∉ F_{k+1}" fails on the boundary: a trial with
 `θ = (1−γ_θ)θ_k` exactly passes (8a) and lies in the added region. So the printed strategy is not
-`Lawful`. The defect is a measure-zero boundary case, cured by the open region (or by strict
-inequalities in (8)); the convergence analysis does not depend on it. -/
+`Lawful`. The defect is a boundary inconsistency between (8) and (13), cured by compatible
+strictness: the open region (hven's strict blocking comparison, `filter_acceptance.h:38-57`) or
+strict inequalities in (8). Deterministic and floating-point arithmetic can hit the boundary
+exactly, so it is not dismissed as negligible; the convergence analysis does not otherwise
+depend on it. -/
 theorem T0_closed_region_not_lawful : ¬ (P.strategy P.closedRegion).Lawful := by
   intro hL
   let cur : Meas := ⟨1, 0, zero_le_one⟩
@@ -170,16 +173,17 @@ theorem T1_filter_invariant {seq : ℕ → St X (Set (ℝ × ℝ))} (hrun : IsRu
 /-- Each filter reference step either strictly decreases `φ` (an f-type step: (9) gives `m < 0`,
 then (11) with `η > 0`), or augments the filter by the open region of a point with `θ > 0`. The
 second alternative uses the conclusion (28) of W&B05 Lemma 4 at the current iterate
-(`θ_k = 0 ⇒ m_k(α) < 0`, which makes (9) hold, so an h-type step needs `θ_k > 0`); W&B prove (28)
-from Assumptions G, here it is a hypothesis. -/
+(`θ_k = 0 ⇒ m_k(α) < 0` for every `α > 0`, which makes (9) hold, so an h-type step needs
+`θ_k > 0`); W&B prove (28) from Assumptions G, here it is a hypothesis. It is stated on the model
+value, so no linearity of the model is used. -/
 theorem filter_step_cases (hη : 0 < η) {st st' : St X (Set (ℝ × ℝ))}
-    (hL4 : (curM D st).θ = 0 → D.slope st.x < 0) (h : FilterRef P η D st st') :
+    (hL4 : (curM D st).θ = 0 → ∀ α, 0 < α → D.model st.x α < 0) (h : FilterRef P η D st st') :
     (curM D st').φ < (curM D st).φ ∨
       (0 < (curM D st).θ ∧ st'.s = st.s ∪ P.openRegion (curM D st)) := by
   cases h with
   | f α _ hf =>
     left
-    have hm : α * D.slope st.x < 0 := hf.2.1.1
+    have hm : D.model st.x α < 0 := hf.2.1.1
     have harm := hf.2.2
     unfold armijo at harm
     show (trialM D st α).φ < (curM D st).φ
@@ -191,8 +195,8 @@ theorem filter_step_cases (hη : 0 < η) {st st' : St X (Set (ℝ × ℝ))}
     · exact hpos
     · exfalso
       apply hh.2.1
-      have hs := hL4 hzero.symm
-      have hm : 0 < -(α * D.slope st.x) := by nlinarith
+      have hs := hL4 hzero.symm α hα
+      have hm : 0 < -(D.model st.x α) := by linarith
       refine ⟨by linarith, ?_⟩
       rw [← hzero, Real.zero_rpow (by linarith [P.hsθ]), mul_zero]
       exact mul_pos (Real.rpow_pos_of_pos hm _) (Real.rpow_pos_of_pos hα _)
@@ -204,7 +208,7 @@ period `p > 0` with `(θ, φ)(x_{k+p}) = (θ, φ)(x_k)` for all `k ≥ K`. Hypot
 W&B05 Lemma 4's conclusion (28) at the iterates of the run. -/
 theorem filter_no_cycle (hη : 0 < η) {seq : ℕ → St X (Set (ℝ × ℝ))}
     (hrun : IsRun (FilterRef P η D) seq) (h0 : FilterInit P D (seq 0))
-    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → D.slope (seq k).x < 0) :
+    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
     ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair := by
   rintro ⟨K, p, hp, hper⟩
   have hcase := fun k => filter_step_cases P η D hη (hL4 k) (hrun k)

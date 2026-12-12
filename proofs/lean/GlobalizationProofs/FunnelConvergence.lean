@@ -18,14 +18,18 @@ inner loop terminates; for the line search "because we switch to a restoration p
 1. The standing hypothesis `h(k+n) ≤ βτ(k)` for all `k, n` is NOT a property of the algorithm's
    runs: an f-type step only requires `h ≤ τ` (KLV24 (8)), so `h(k+1) ∈ (βτ(k), τ(k)]` is
    allowed. The proof needs only `h(k) ≤ τ(k)` (the funnel invariant, `F1_funnel_invariant`), and
-   that is what the theorems here assume. As printed the theorem is true but its hypothesis can
-   fail on legitimate runs, so it does not apply to them as stated.
-2. (17)'s `f(k) − f(k+1) ≥ σδ(h(k))²` follows from (10)+(11) only if the switching test and Armijo
-   use the predicted reduction of the SAME step. The proof's line-search remark (`Δf ≥ ασΔm_f(d) >
+   that is what the theorems here assume. A defect in applicability: the printed conditional
+   theorem is not false, but its hypothesis can fail on legitimate runs, so it does not apply to
+   them as stated.
+2. In Algorithm 2 (10) and (11) read the same `Δm_f(d)`, and (17) follows directly. The
+   ambiguity is confined to the LINE-SEARCH reading (model scaling along `α`): (17)'s
+   `f(k) − f(k+1) ≥ σδ(h(k))²` follows from (10)+(11) when both read the predicted reduction of the
+   SAME trial step. The proof's line-search remark (`Δf ≥ ασΔm_f(d) >
    α_min σΔm_f(d)`) reads (10) at the full step `d` and needs every accepted f-type `α ≥ α_min >
    0`. The reading formalized here (switching at the trial step `αd`, as Uno's
    `SwitchingMethod::switching_condition` does at commit a51dab43 with exponent 1) needs no
-   `α_min`.
+   `α_min`. It needs no linearity either: `klv_cert` reads one model value, so it holds for
+   KLV24's quadratic (5b)/(6b) model (`LSData.Quadratic`) as for a linear one.
 3. The restoration phase is outside (16)/(17): restoration iterates are accepted on an Armijo
    condition on `h` and may increase `f`. The theorem therefore concerns the optimality-phase
    sequence with each restoration phase collapsed into one step whose exit satisfies (16)
@@ -79,7 +83,8 @@ end FunnelParams
 
 /-- **The f-type certificate under the W&B05 (9) switching form (IPM audit C.9a, bounded-slope
 form).** If the model slope is bounded, `|gᵀd| ≤ M` (W&B05 Lemma 1's consequence of Assumptions
-G; for hven's Lagrangian model it needs bounded multipliers, `T4_lemma1`), an f-type step
+G; for hven's Lagrangian model it needs a bound on the true objective slope AND bounded
+multipliers, `T4_lemma1`), an f-type step
 (switching (9) at `α > 0` plus Armijo) decreases the merit function by at least
 `η δ M^{1−s_f} θ_k^{s_θ}`. Proof: `α^{1−s_f}(−m)^{s_f} = (−m)·(−m/α)^{s_f−1} ≤ (−m) M^{s_f−1}`. -/
 theorem wb_cert (Q : FilterParams) {η M : ℝ} (hη : 0 < η) (hM : 0 < M) (cur t : Meas) {α s : ℝ}
@@ -161,8 +166,8 @@ certificate for the switching condition. -/
 theorem refStep_class {sw : Meas → ℝ → ℝ → Prop} {upd : ℝ → Meas → Meas → ℝ} {ρ c p : ℝ}
     (hcon : ∀ τ cur t, cur.θ ≤ τ → t.θ ≤ P.β * τ → upd τ cur t ≤ ρ * τ)
     {st st' : St X ℝ} (hm : (curM D st).θ ≤ st.s)
-    (hcert : ∀ α, 0 < α → sw (curM D st) (α * D.slope st.x) α →
-      armijo η (curM D st) (trialM D st α) (α * D.slope st.x) →
+    (hcert : ∀ α, 0 < α → sw (curM D st) (D.model st.x α) α →
+      armijo η (curM D st) (trialM D st α) (D.model st.x α) →
       c * (curM D st).θ ^ p ≤ (curM D st).φ - (trialM D st α).φ)
     (h : RefStep (P.strategyS sw upd) η D st st') :
     st'.s ≤ ρ * st.s ∨ (st'.s ≤ st.s ∧ c * (curM D st).θ ^ p ≤ (curM D st).φ - (curM D st').φ) := by
@@ -173,8 +178,8 @@ theorem refStep_class {sw : Meas → ℝ → ℝ → Prop} {upd : ℝ → Meas �
 
 /-- The f-type certificate along a run, as a hypothesis on each iterate. -/
 def RunCert (sw : Meas → ℝ → ℝ → Prop) (c p : ℝ) (seq : ℕ → St X ℝ) : Prop :=
-  ∀ k α, 0 < α → sw (curM D (seq k)) (α * D.slope (seq k).x) α →
-    armijo η (curM D (seq k)) (trialM D (seq k) α) (α * D.slope (seq k).x) →
+  ∀ k α, 0 < α → sw (curM D (seq k)) (D.model (seq k).x α) α →
+    armijo η (curM D (seq k)) (trialM D (seq k) α) (D.model (seq k).x α) →
     c * (curM D (seq k)).θ ^ p ≤ (curM D (seq k)).φ - (trialM D (seq k) α).φ
 
 /-- **Generic funnel feasibility theorem, runs with stays.** For any lawful funnel strategy whose
@@ -246,8 +251,9 @@ theorem max_theorem1 (hη : 0 < η) {seq : ℕ → St X ℝ}
     (fun k α _ hsw harm => P.klv_cert hη _ _ _ α hsw harm)
 
 /-- **G3(a), capped line search under a SOUND fallback** (restoration or stay; `FallbackSound`).
-For either width update and any cap `N`: `h(x_k) → 0`, or from some index on the run never moves
-again (a stop). With hven's commit fallback the premise fails (`F2_commit_not_sound`). -/
+For either width update and any cap `N`: `h(x_k) → 0`, or from some index on the three modelled
+measures `h`, `τ`, `f` stay constant (`SeqStay`; this does not say the points or the solver state
+stop changing). With hven's commit fallback the premise fails (`F2_commit_not_sound`). -/
 theorem cap_theorem1 (upd : ℝ → Meas → Meas → ℝ) (hL : (P.strategy upd).Lawful)
     (hcon : ∀ τ cur t, cur.θ ≤ τ → t.θ ≤ P.β * τ → upd τ cur t ≤ P.ρ * τ) (hη : 0 < η)
     {N : ℕ} {r : ℝ} (hr : 0 < r) {Fb : St X ℝ → St X ℝ → Prop}
@@ -263,29 +269,37 @@ theorem cap_theorem1 (upd : ℝ → Meas → Meas → ℝ) (hL : (P.strategy upd
 
 /-- **G3(b): the W&B05-form switching condition (9) in place of KLV24 (10)** (hven IPM's funnel
 inherits it from the shared switching skeleton), either width update with a contraction bound.
-Preserved UNDER the extra hypothesis that the model slope is bounded along the run,
-`|g_kᵀd_k| ≤ M` (W&B05 Lemma 1; for hven's Lagrangian model, bounded multipliers suffice,
-`T4_lemma1`). The certificate becomes `η δ M^{1−s_f} h_k^{s_θ}`. Without the hypothesis the
-conclusion fails: `FunnelVariants.wb_unbounded_slope_counterexample`. -/
+Preserved UNDER the extra hypotheses that the model is linear (W&B05 (10), as hven's IPM
+`dirderiv` model is) and its slope is bounded along the run, `|g_kᵀd_k| ≤ M` (W&B05 Lemma 1; for
+hven's Lagrangian model `T4_lemma1` derives it from a bound on the TRUE objective slope `|∇φᵀd|`
+TOGETHER WITH bounded multipliers — bounded multipliers alone control only the `λᵀc` term). The
+certificate becomes `η δ M^{1−s_f} h_k^{s_θ}`. A slope bound is sufficient, not the only route: a
+positive floor on accepted f-type step sizes also gives a certificate (`wb_cert_alphaMin`), and a
+capped ladder `r^j, j < N`, under a sound fallback supplies such a floor (`r^{N−1}`). Without either,
+the conclusion fails for the unrestricted relation: `FunnelVariants.wb_unbounded_slope_counterexample`
+(a run with `α_k → 0`, which hven's capped ladder cannot produce). -/
 theorem wb_theorem1 (Q : FilterParams) (upd : ℝ → Meas → Meas → ℝ)
     (hL : (P.strategy upd).Lawful)
     (hcon : ∀ τ cur t, cur.θ ≤ τ → t.θ ≤ P.β * τ → upd τ cur t ≤ P.ρ * τ) (hη : 0 < η)
-    {M : ℝ} (hM : 0 < M) {seq : ℕ → St X ℝ}
+    {M : ℝ} (hM : 0 < M) {s : X → ℝ} (hlin : D.Linear s) {seq : ℕ → St X ℝ}
     (hrun : IsRun (RefStep (P.strategyS Q.switching upd) η D) seq) (h0 : FunnelInit P D (seq 0))
-    (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |D.slope (seq k).x| ≤ M) :
+    (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) (hslope : ∀ k, |s (seq k).x| ≤ M) :
     Tendsto (hSeq D seq) atTop (𝓝 0) := by
   obtain ⟨L, hLb⟩ := hbdd
   exact funnel_run_feasible P η D (P.strategyS_lawful _ _ hL) P.ρ_lt_one
     (div_pos (mul_pos hη Q.hδ) (Real.rpow_pos_of_pos hM _)) (by linarith [Q.hsθ]) hcon hrun
     (funnel_init_member P D h0) hLb
-    (fun k α hα hsw harm => wb_cert Q hη hM _ _ hα (hslope k) hsw harm)
+    (fun k α hα hsw harm => wb_cert Q hη hM _ _ hα (hslope k) (by rwa [hlin] at hsw) (by rwa [hlin] at harm))
 
 /-- **G3(c): width wipes (hven IPM's μ-event `reset_bounds`), positive half.** Runs whose steps are
 reference steps or WIPES — a wipe may move the width anywhere at most `ω_k` provided the current
 point is inside the new funnel (hven re-derives `τ` by (9) from the current `θ`, so membership
 holds) — keep `h → 0` provided the wipe bound tends to zero, `ω_k → 0`. With finitely many wipes
-the bound is irrelevant. hven's wipe bound is `max(τ̄, κ̄θ) ≥ τ̄ = 1`, which does not tend to zero;
-for that rule the conclusion fails: `FunnelVariants.wipe_floor_counterexample`. -/
+the bound is irrelevant. This is a SUFFICIENT condition in the abstract wipe relation, which has
+no μ-event trigger, no θ–μ coupling at an event, no μ schedule and a single objective `f`. hven's
+wipe value is `max(τ̄, κ̄θ) ≥ τ̄ = 1`; the abstract relation with that floor admits a non-convergent
+run (`FunnelVariants.wipe_floor_counterexample`), but whether hven's monitored μ-event schedule
+admits such a run is not decided here (see the README's model–code list). -/
 theorem wipe_theorem1 (upd : ℝ → Meas → Meas → ℝ) (hL : (P.strategy upd).Lawful)
     (hcon : ∀ τ cur t, cur.θ ≤ τ → t.θ ≤ P.β * τ → upd τ cur t ≤ P.ρ * τ) (hη : 0 < η)
     {ω : ℕ → ℝ} (hω : Tendsto ω atTop (𝓝 0)) {seq : ℕ → St X ℝ}
@@ -327,8 +341,11 @@ theorem klv_refStep_member {sw : Meas → ℝ → ℝ → Prop} {st st' : St X �
 some index on every step is a reference step of the published funnel (hven SQP: update (13),
 switching (10)), then `h → 0` — no membership hypothesis at that index: a resume may have left the
 point outside a widened funnel, and the first ordinary step repairs it (`klv_refStep_member`,
-`klv_update_le_any`). So the SQP resume can break the guarantee only by recurring infinitely
-often. -/
+`klv_update_le_any`). This is the theorem that applies to hven SQP AS SHIPPED: restoration
+entries are capped per solve (`max_restoration_entries`, default 10, `include/hven/sqp/sqp_options.h:541-555`;
+admission `restoration.h:129-132`, applied `sqp_solver.cpp:7122-7130`; a refused request ends the
+solve, `sqp_solver.cpp:7134-7157`), so a continuing run has a last resume and an ordinary tail;
+see `SqpResume.sqp_shipped_resume_outcome`. -/
 theorem resume_finite_theorem1 (hη : 0 < η) {seq : ℕ → St X ℝ} {K : ℕ}
     (hstep : ∀ k ≥ K, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)))
     (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) : Tendsto (hSeq D seq) atTop (𝓝 0) := by
@@ -348,7 +365,10 @@ steps are reference steps of the published funnel or resumes that land inside th
 contract the width by some `ρ' < 1` keep `h → 0`. Repair 2 (KLV24's exit test `h_r ≤ β·min(τ,
 h_entry)` with the (13) re-base) qualifies with `ρ' = ρ` (`klvExit`); repair 3 (FL02's cut) only
 together with `h_r ≤ βτ` (`flCut_contract`); the clamp and FL02's cut under its own guard do not
-(`clamp_no_contraction`, `flCut_no_rate`, and the run in `FunnelVariants`). -/
+(`clamp_no_contraction`, `flCut_no_rate`, and the candidate-relative run in `FunnelVariants`).
+hven SQP's ACTUAL reduction gate `h_r ≤ κ_r·h(requesting iterate)` qualifies with
+`ρ' = κ + (1−κ)κ_r` (`SqpResume.reduction_theorem1`). A RULE-LEVEL result: infinitely many resumes
+are not reachable in one shipped hven solve (restoration-entry cap). -/
 theorem resume_contractive_theorem1 (hη : 0 < η) {ρ' : ℝ} (hρ' : ρ' < 1) {seq : ℕ → St X ℝ}
     (hstep : ∀ k, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)) ∨
       ((curM D (seq (k + 1))).θ ≤ (seq (k + 1)).s ∧ (seq (k + 1)).s ≤ ρ' * (seq k).s))
@@ -384,15 +404,19 @@ theorem klvResume_contractive {st st' : St X ℝ}
 
 /-- **hven's IPM funnel with a sound fallback** (G3(a)+(b) together): the max-form update, the
 W&B05 (9) switching form, any cap `N`, any sound fallback (restoration or stay), the model slope
-bounded along the run. Then `h → 0`, or the run eventually stops moving. The two hypotheses hven's
-code does not currently satisfy or establish: the fallback must be sound (the shipped commit is
-not, `F2_commit_not_sound`), and the slope bound needs bounded multipliers (`T4_lemma1`). -/
+bounded along the run. Then `h → 0`, or from some index on the three modelled measures `h`, `τ`,
+`f` stay constant (`SeqStay`: a statement about the measures only, not that points, directions,
+multipliers or the solver state stop changing). The two hypotheses hven's code does not
+currently satisfy or establish: the fallback must be sound (the shipped commit is not,
+`F2_commit_not_sound`), and the slope bound needs a bound on the true objective slope together
+with bounded multipliers (`T4_lemma1`). The slope bound is sufficient, stronger than needed for
+the capped ladder (whose smallest rung `r^{N−1}` is a positive step floor, `wb_cert_alphaMin`). -/
 theorem ipm_cap_theorem1 (Q : FilterParams) (hη : 0 < η) {M : ℝ} (hM : 0 < M) {N : ℕ} {r : ℝ}
     (hr : 0 < r) {Fb : St X ℝ → St X ℝ → Prop}
     (hFb : FallbackSound (P.strategyS Q.switching P.maxUpdate) η D Fb) {seq : ℕ → St X ℝ}
     (hrun : IsRun (CapStep (P.strategyS Q.switching P.maxUpdate) η D N r Fb) seq)
     (h0 : FunnelInit P D (seq 0)) (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ)
-    (hslope : ∀ k, |D.slope (seq k).x| ≤ M) :
+    {s : X → ℝ} (hlin : D.Linear s) (hslope : ∀ k, |s (seq k).x| ≤ M) :
     Tendsto (hSeq D seq) atTop (𝓝 0) ∨
       ∃ N, ∀ k ≥ N, SeqStay (hSeq D seq) (τSeq seq) (fSeq D seq) k := by
   obtain ⟨L, hLb⟩ := hbdd
@@ -400,7 +424,7 @@ theorem ipm_cap_theorem1 (Q : FilterParams) (hη : 0 < η) {M : ℝ} (hM : 0 < M
     (div_pos (mul_pos hη Q.hδ) (Real.rpow_pos_of_pos hM _)) (by linarith [Q.hsθ])
     (fun τ cur t hc hp => P.max_contract τ cur t hc hp)
     (fun k => capStep_ref_or_stay hr hFb (hrun k)) (funnel_init_member P D h0) hLb
-    (fun k α hα hsw harm => wb_cert Q hη hM _ _ hα (hslope k) hsw harm)
+    (fun k α hα hsw harm => wb_cert Q hη hM _ _ hα (hslope k) (by rwa [hlin] at hsw) (by rwa [hlin] at harm))
 
 end Runs
 

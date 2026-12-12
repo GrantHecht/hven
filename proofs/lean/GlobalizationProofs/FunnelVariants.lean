@@ -36,7 +36,7 @@ theorem not_tendsto_of_ge {u : ℕ → ℝ} {a : ℝ} (ha : 0 < a) (h : ∀ k, a
 def wipeD : LSData ℕ where
   meas _ := ⟨P.β * P.τbar, 0, (mul_pos P.hβ0 P.hτbar).le⟩
   trial x _ := x + 1
-  slope _ := 0
+  model _ α := α * 0
 
 /-- hven's wipe value: `τ` re-derived by (9) from the current `θ` (`FunnelAcceptance::reset_bounds`). -/
 def wipeW : ℝ := P.initWidth (P.β * P.τbar)
@@ -45,11 +45,19 @@ def wipeW : ℝ := P.initWidth (P.β * P.τbar)
 def wipeSeq (upd : ℝ → Meas → Meas → ℝ) (k : ℕ) : St ℕ ℝ :=
   ⟨(k + 1) / 2, if k % 2 = 0 then wipeW P else upd (wipeW P) ((wipeD P).meas 0) ((wipeD P).meas 0)⟩
 
-/-- **G3(c), counterexample: infinitely many wipes to a value ≥ a floor.** For every width update
-`upd`, there is a run whose steps alternate between an accepted h-type reference step and a wipe
-that keeps the point and re-derives `τ = max(τ̄, κ̄h)` (hven's rule), starting from (9), with
-`f ≡ 0`, along which `h ≡ βτ̄ > 0`. So with infinitely many wipes and a positive floor KLV24
-Theorem 1 fails; `wipe_theorem1` shows a vanishing wipe bound (or finitely many wipes) suffices. -/
+/-- **G3(c), counterexample in the ABSTRACT wipe relation: infinitely many wipes to a value ≥ a
+floor.** For every width update `upd`, there is a run whose steps alternate between an accepted
+h-type reference step and a wipe that keeps the point and re-derives `τ = max(τ̄, κ̄h)` (the
+formula of hven's IPM `FunnelAcceptance::reset_bounds` + next capture,
+`src/ipm/ipm_solver_globalization.cpp:1904-1921`), starting from (9), with `f ≡ 0`, along which
+`h ≡ βτ̄ > 0`. So in the abstract relation with a positive floor KLV24 Theorem 1 fails;
+`wipe_theorem1` shows a vanishing wipe bound (or finitely many wipes) suffices there.
+NOT an hven execution: the relation allows a wipe after every step, while hven wipes only at a
+μ-event (`src/ipm/ipm_solver.cpp:4416-4418`) under its governor's schedule; at a monotone-advance
+event the gate `sub_err ≤ 10μ` holds (`src/ipm/ipm_solver_globalization.cpp:1297`, `:2389`), and
+`φ_μ` changes across events where this instance keeps `f` fixed. Reachability in one solve: the
+number of μ-events is bounded only by the iteration budget (`max_iterations`), so "infinitely many
+wipes" is a statement about the budget-free idealization, not about one shipped solve. -/
 theorem wipe_floor_counterexample (upd : ℝ → Meas → Meas → ℝ) (η : ℝ) :
     FunnelInit P (wipeD P) (wipeSeq P upd 0) ∧
     (∀ k, RefStep (P.strategy upd) η (wipeD P) (wipeSeq P upd k) (wipeSeq P upd (k + 1)) ∨
@@ -87,14 +95,22 @@ theorem wipe_floor_counterexample (upd : ℝ → Meas → Meas → ℝ) (η : �
       ↓reduceIte, curM, wipeD]
     exact ⟨trivial, hθW, rfl⟩
 
-/-! ## (d) The SQP restoration resume (reduction arm) -/
+/-! ## (d) A HYPOTHETICAL candidate-relative resume gate (not hven's)
 
-/-- hven SQP's REDUCTION-ARM restoration resume (`sqp_solver.cpp:8328-8412`, audit entry 31), with
-restoration entered from a REJECTED trial at `α` (a candidate start, which the code allows): adopt
-any `y` with `h(y) ≤ (1/10)·h(entry)` and re-base the width by the rule `R`. The extra conjunct
-`h(y) < τ` is FL02's guard (`ĥ < u`), which hven does NOT require; including it makes the
-relation smaller, so a counterexample for it is a counterexample for the shipped gate too. -/
-def ReductionResume {X : Type} (σ : Strategy ℝ) (η : ℝ) (D : LSData X) (R : ℝ → ℝ → ℝ)
+The relation below measures restoration progress against a REJECTED TRIAL. hven does not: its
+reduction gate reads the violation at the REQUESTING iterate (`SqpResume.HvenResume`, and
+`sqp_solver.cpp:7265-7268`), and a rejected trial only ever seeds the phase's start point, and only
+if its violation is below the requesting iterate's (`sqp_solver.cpp:7270-7301`), which the large
+candidate `c` of the run below would fail. The counterexamples in this section are therefore
+statements about a hypothetical candidate-relative, uncapped rule. They were stated in an earlier
+revision as statements about hven; an independent review found that attribution wrong, and it is
+withdrawn. Under hven's actual gate the re-base, the clamp and FL02's cut all contract from a
+point inside the funnel (`SqpResume`). -/
+
+/-- A HYPOTHETICAL reduction resume whose progress test is relative to a rejected trial at `α`:
+adopt any `y` with `h(y) ≤ (1/10)·h(trial)` and `h(y) < τ` (FL02's guard), and re-base by `R`.
+Not hven's gate (see the section note). -/
+def CandidateRelativeResume {X : Type} (σ : Strategy ℝ) (η : ℝ) (D : LSData X) (R : ℝ → ℝ → ℝ)
     (st st' : St X ℝ) : Prop :=
   ∃ y α, 0 < α ∧ ¬ Acceptable σ η D st α ∧ (D.meas y).θ ≤ (1 / 10) * (trialM D st α).θ ∧
     (D.meas y).θ < st.s ∧ st' = ⟨y, R st.s (D.meas y).θ⟩
@@ -123,6 +139,11 @@ def TT (R : ℝ → ℝ → ℝ) : ℕ → ℝ
 /-- The candidate's violation, larger than every width of the run. -/
 def Θc (R : ℝ → ℝ → ℝ) : ℝ := 10 * |TT P R 0| + 20
 
+/-- Slope of the linear model at each point of the run. -/
+def resSlope : Pt → ℝ
+  | .a j => -(P.δ * tt j ^ 2)
+  | _ => 0
+
 def resD (R : ℝ → ℝ → ℝ) : LSData Pt where
   meas
     | .a j => ⟨tt j, 0, by linarith [tt_ge j]⟩
@@ -132,24 +153,24 @@ def resD (R : ℝ → ℝ → ℝ) : LSData Pt where
     | .a j, _ => .b j
     | .b _, _ => .c
     | .c, _ => .c
-  slope
-    | .a j => -(P.δ * tt j ^ 2)
-    | _ => 0
+  model x α := α * resSlope P x
 
 def resSeq (R : ℝ → ℝ → ℝ) (k : ℕ) : St Pt ℝ :=
   if k % 2 = 0 then ⟨.a (k / 2), TT P R (k / 2)⟩ else ⟨.b (k / 2), TT P R (k / 2)⟩
 
-/-- **G3(d), counterexample: the resume without a contraction requirement.** For every re-base rule
-`R` that keeps the resumed point inside a non-widened funnel when `1 ≤ h_r < τ` — hven SQP's
-unclamped Eq. (13) re-base, the clamp (repair 1) and FL02's cut under its own guard (repair 3)
-all do (`resume_shipped_counterexample` etc.) — and every Armijo constant `η ∈ (0, 1]`, there is a
-run alternating an f-type reference step of the published funnel (KLV24 (10), (11), (13)) with a
-reduction-arm resume, from (9), with `f ≥ −4δ`, along which `h ≥ 1` forever. -/
-theorem resume_counterexample (R : ℝ → ℝ → ℝ)
+/-- **Counterexample for the HYPOTHETICAL candidate-relative, uncapped resume rule.** For every
+re-base rule `R` that keeps the resumed point inside a non-widened funnel when `1 ≤ h_r < τ` (the
+Eq. (13) re-base, the clamp and FL02's cut under its own guard all do) and every Armijo constant
+`η ∈ (0, 1]`, there is a run alternating an f-type reference step of the published funnel with a
+`CandidateRelativeResume`, from (9), with `f ≥ −4δ`, along which `h ≥ 1` forever. It needs the
+gate to be relative to a large rejected trial and the resumes to recur without bound; hven's gate
+is relative to the requesting iterate and its resumes are capped per solve, so this is not an
+hven run. -/
+theorem candResume_counterexample (R : ℝ → ℝ → ℝ)
     (hR : ∀ τ h, 1 ≤ h → h < τ → h ≤ R τ h ∧ R τ h ≤ τ) {η : ℝ} (hη1 : η ≤ 1) :
     FunnelInit P (resD P R) (resSeq P R 0) ∧
     (∀ k, RefStep (P.strategy P.klvUpdate) η (resD P R) (resSeq P R k) (resSeq P R (k + 1)) ∨
-      ReductionResume (P.strategy P.klvUpdate) η (resD P R) R (resSeq P R k) (resSeq P R (k + 1))) ∧
+      CandidateRelativeResume (P.strategy P.klvUpdate) η (resD P R) R (resSeq P R k) (resSeq P R (k + 1))) ∧
     (∀ k, -(4 * P.δ) ≤ (curM (resD P R) (resSeq P R k)).φ) ∧
     (∀ k, 1 ≤ (curM (resD P R) (resSeq P R k)).θ) ∧
     ¬ Tendsto (hSeq (resD P R) (resSeq P R)) atTop (𝓝 0) := by
@@ -212,37 +233,37 @@ theorem resume_counterexample (R : ℝ → ℝ → ℝ)
     · have h4 : tt j ^ 2 ≤ 4 := by nlinarith [tt_le j, tt_ge j]
       rw [h]; nlinarith [mul_le_mul_of_nonneg_left h4 hδ.le]
 
-/-- hven SQP as shipped (unclamped Eq. (13) re-base, `funnel.cpp:129`) on the reduction arm. -/
-theorem resume_shipped_counterexample {η : ℝ} (hη1 : η ≤ 1) :
+/-- The candidate-relative rule with the Eq. (13) re-base (hypothetical; not hven's gate). -/
+theorem candResume_rebase_counterexample {η : ℝ} (hη1 : η ≤ 1) :
     ¬ Tendsto (hSeq (resD P P.rebase) (resSeq P P.rebase)) atTop (𝓝 0) ∧
     ∀ k, RefStep (P.strategy P.klvUpdate) η (resD P P.rebase) (resSeq P P.rebase k)
         (resSeq P P.rebase (k + 1)) ∨
-      ReductionResume (P.strategy P.klvUpdate) η (resD P P.rebase) P.rebase
+      CandidateRelativeResume (P.strategy P.klvUpdate) η (resD P P.rebase) P.rebase
         (resSeq P P.rebase k) (resSeq P P.rebase (k + 1)) := by
-  have := resume_counterexample P P.rebase
+  have := candResume_counterexample P P.rebase
     (fun τ h _ hlt => ⟨P.rebase_member τ h hlt.le, (P.rebase_le_iff τ h).mpr hlt.le⟩) hη1
   exact ⟨this.2.2.2.2, this.2.1⟩
 
-/-- Repair 1 (clamp by the current width) alone does not restore the theorem. -/
-theorem resume_clamp_counterexample {η : ℝ} (hη1 : η ≤ 1) :
+/-- The candidate-relative rule with the clamp (hypothetical; not hven's gate). -/
+theorem candResume_clamp_counterexample {η : ℝ} (hη1 : η ≤ 1) :
     ¬ Tendsto (hSeq (resD P P.clampRebase) (resSeq P P.clampRebase)) atTop (𝓝 0) ∧
     ∀ k, RefStep (P.strategy P.klvUpdate) η (resD P P.clampRebase) (resSeq P P.clampRebase k)
         (resSeq P P.clampRebase (k + 1)) ∨
-      ReductionResume (P.strategy P.klvUpdate) η (resD P P.clampRebase) P.clampRebase
+      CandidateRelativeResume (P.strategy P.klvUpdate) η (resD P P.clampRebase) P.clampRebase
         (resSeq P P.clampRebase k) (resSeq P P.clampRebase (k + 1)) := by
-  have := resume_counterexample P P.clampRebase
+  have := candResume_counterexample P P.clampRebase
     (fun τ h _ hlt => ⟨(P.clamp_member_iff τ h).mpr hlt.le, P.clamp_le τ h⟩) hη1
   exact ⟨this.2.2.2.2, this.2.1⟩
 
-/-- Repair 3 (FL02's cut `max(h_r, τ/10)`, even under FL02's guard `h_r < τ`) alone does not
-restore the theorem. -/
-theorem resume_flcut_counterexample {η : ℝ} (hη1 : η ≤ 1) :
+/-- The candidate-relative rule with FL02's cut `max(h_r, τ/10)` under FL02's guard `h_r < τ`
+(hypothetical; not hven's gate). -/
+theorem candResume_flcut_counterexample {η : ℝ} (hη1 : η ≤ 1) :
     ¬ Tendsto (hSeq (resD P FunnelParams.flCut) (resSeq P FunnelParams.flCut)) atTop (𝓝 0) ∧
     ∀ k, RefStep (P.strategy P.klvUpdate) η (resD P FunnelParams.flCut)
         (resSeq P FunnelParams.flCut k) (resSeq P FunnelParams.flCut (k + 1)) ∨
-      ReductionResume (P.strategy P.klvUpdate) η (resD P FunnelParams.flCut) FunnelParams.flCut
+      CandidateRelativeResume (P.strategy P.klvUpdate) η (resD P FunnelParams.flCut) FunnelParams.flCut
         (resSeq P FunnelParams.flCut k) (resSeq P FunnelParams.flCut (k + 1)) := by
-  have := resume_counterexample P FunnelParams.flCut
+  have := candResume_counterexample P FunnelParams.flCut
     (fun τ h h1 hlt => ⟨FunnelParams.flCut_member τ h,
       FunnelParams.flCut_le τ h (by linarith) hlt.le⟩) hη1
   exact ⟨this.2.2.2.2, this.2.1⟩
@@ -259,17 +280,25 @@ theorem wbd_pos (k : ℕ) : 0 < wbd k := pow_pos (by norm_num) k
 theorem wbα_pos (k : ℕ) : 0 < wbα Q k :=
   Real.rpow_pos_of_pos (div_pos (Real.rpow_pos_of_pos (wbd_pos k) _) (mul_pos two_pos Q.hδ)) _
 
+/-- The slope of the run's linear model, `−d_k/α_k`. -/
+def wbSlope (k : ℕ) : ℝ := -(wbd k / wbα Q k)
+
 def wbD : LSData ℕ where
   meas k := ⟨1, 2 * wbd k, zero_le_one⟩
   trial x _ := x + 1
-  slope k := -(wbd k / wbα Q k)
+  model k α := α * wbSlope Q k
+
+theorem wbD_linear : (wbD Q).Linear (wbSlope Q) := fun _ _ => rfl
 
 /-- **G3(b), counterexample: the W&B05 (9) switching form without a slope bound.** For every
 `s_f > 1` and Armijo constant `η ∈ (0, 1]` there is a run of f-type reference steps of the
 funnel with W&B05-form switching (any width update), from (9), with `f ≥ 0`, along which
 `h ≡ 1`. The step sizes `α_k → 0` while `(9)` keeps holding, which needs `|g_kᵀd_k| → ∞`; so by
-`wb_theorem1` the slope along the run is unbounded — the hypothesis there is necessary. Contrast
-KLV24 (10), whose certificate needs no slope bound (`KLV_theorem1`). -/
+`wb_theorem1` the slope along the run is unbounded — for the UNRESTRICTED relation a slope bound
+or a positive accepted-step floor is necessary. Not an hven execution: hven's capped ladder
+accepts only `α ∈ {r^j : j < N}`, so its accepted step sizes cannot tend to zero; with a sound
+fallback that floor already gives a certificate (`wb_cert_alphaMin`). Contrast KLV24 (10), whose
+certificate needs no slope bound (`KLV_theorem1`). -/
 theorem wb_unbounded_slope_counterexample (upd : ℝ → Meas → Meas → ℝ) (hs : 1 < Q.sφ) {η : ℝ}
     (hη1 : η ≤ 1) :
     FunnelInit P (wbD Q) (⟨0, P.initWidth 1⟩ : St ℕ ℝ) ∧
@@ -280,15 +309,15 @@ theorem wb_unbounded_slope_counterexample (upd : ℝ → Meas → Meas → ℝ) 
     not_tendsto_of_ge one_pos (fun _ => le_rfl)⟩
   have hα := wbα_pos Q k
   have hd := wbd_pos k
-  have hm : wbα Q k * (wbD Q).slope k = -wbd k := by
+  have hm : wbα Q k * wbSlope Q k = -wbd k := by
     show wbα Q k * -(wbd k / wbα Q k) = -wbd k
     field_simp
   refine RefStep.f (σ := P.strategyS Q.switching upd) (⟨k, P.initWidth 1⟩ : St ℕ ℝ) (wbα Q k) hα
     ⟨?_, ?_, ?_⟩
   · show (1 : ℝ) ≤ max P.τbar (P.κbar * 1)
     exact le_max_of_le_right (by linarith [P.hκbar])
-  · show wbα Q k * (wbD Q).slope k < 0 ∧
-      Q.δ * (1 : ℝ) ^ Q.sθ < (-(wbα Q k * (wbD Q).slope k)) ^ Q.sφ * wbα Q k ^ (1 - Q.sφ)
+  · show wbα Q k * wbSlope Q k < 0 ∧
+      Q.δ * (1 : ℝ) ^ Q.sθ < (-(wbα Q k * wbSlope Q k)) ^ Q.sφ * wbα Q k ^ (1 - Q.sφ)
     rw [hm, neg_neg, Real.one_rpow, mul_one]
     refine ⟨by linarith, ?_⟩
     have hA : 0 < wbd k ^ Q.sφ / (2 * Q.δ) :=
@@ -299,7 +328,7 @@ theorem wb_unbounded_slope_counterexample (upd : ℝ → Meas → Meas → ℝ) 
         field_simp [show Q.sφ - 1 ≠ 0 by linarith]; ring, Real.rpow_neg_one]
     rw [hpow, inv_div, mul_div_assoc', mul_div_cancel_left₀ _ (Real.rpow_pos_of_pos hd _).ne']
     linarith [Q.hδ]
-  · show 2 * wbd (k + 1) ≤ 2 * wbd k + η * (wbα Q k * (wbD Q).slope k)
+  · show 2 * wbd (k + 1) ≤ 2 * wbd k + η * (wbα Q k * wbSlope Q k)
     rw [hm]
     have : wbd (k + 1) = wbd k / 2 := by unfold wbd; rw [pow_succ]; ring
     rw [this]; nlinarith
@@ -307,11 +336,12 @@ theorem wb_unbounded_slope_counterexample (upd : ℝ → Meas → Meas → ℝ) 
 include P in
 /-- The slope along the counterexample run is unbounded (by `wb_theorem1`). -/
 theorem wb_counterexample_slope_unbounded (hs : 1 < Q.sφ) {η : ℝ} (hη : 0 < η) (hη1 : η ≤ 1) :
-    ¬ ∃ M, 0 < M ∧ ∀ k, |(wbD Q).slope k| ≤ M := by
+    ¬ ∃ M, 0 < M ∧ ∀ k, |wbSlope Q k| ≤ M := by
   rintro ⟨M, hM, hb⟩
   obtain ⟨hi, hr, hf, hn⟩ := wb_unbounded_slope_counterexample P Q P.maxUpdate hs hη1
   exact hn (wb_theorem1 P η (wbD Q) Q P.maxUpdate P.max_lawful
-    (fun τ cur t hc hp => P.max_contract τ cur t hc hp) hη hM hr hi ⟨0, hf⟩ (fun k => hb k))
+    (fun τ cur t hc hp => P.max_contract τ cur t hc hp) hη hM (wbD_linear Q) hr hi ⟨0, hf⟩
+    (fun k => hb k))
 
 end
 

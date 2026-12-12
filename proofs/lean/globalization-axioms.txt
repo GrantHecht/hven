@@ -96,14 +96,16 @@
 'GlobalizationProofs.FunnelVariants.wipe_floor_counterexample' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
-'GlobalizationProofs.FunnelVariants.resume_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.FunnelVariants.resume_shipped_counterexample' depends on axioms: [propext,
+'GlobalizationProofs.FunnelVariants.candResume_counterexample' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
-'GlobalizationProofs.FunnelVariants.resume_clamp_counterexample' depends on axioms: [propext,
+'GlobalizationProofs.FunnelVariants.candResume_rebase_counterexample' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
-'GlobalizationProofs.FunnelVariants.resume_flcut_counterexample' depends on axioms: [propext,
+'GlobalizationProofs.FunnelVariants.candResume_clamp_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelVariants.candResume_flcut_counterexample' depends on axioms: [propext,
  Classical.choice,
  Quot.sound]
 'GlobalizationProofs.FunnelVariants.wb_unbounded_slope_counterexample' depends on axioms: [propext,
@@ -122,3 +124,24 @@
 'GlobalizationProofs.filter_separation' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.filter_aug_finite' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.WB_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.LSData.ofSlope_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.Example.D_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.funnelAlphaMin_no_switching_quad' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelParams.quad_switching_negcurv' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelVariants.wbD_linear' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.seedStart_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.hvenResume_cases' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.ρr_lt_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.gate_rebase_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.gate_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.gate_widen_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.gate_uniform_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.clamp_gate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.flCut_gate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.flCut_gate_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.gate_implies_klvExit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.reduction_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.eventually_of_count_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.sqp_shipped_resume_outcome' depends on axioms: [propext, Classical.choice, Quot.sound]

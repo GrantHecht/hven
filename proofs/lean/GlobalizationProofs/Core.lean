@@ -18,8 +18,12 @@ phase whose result satisfies the h-type postcondition and updates the state.
 
 What is abstracted away (one line each; every definition below repeats what it simplifies):
 * No points or linear algebra: a point type `X` is arbitrary; the problem is seen only through the
-  measures `(θ, φ)` of a point, the trial-point map `x ↦ x + α d(x)` and the model slope `g(x)ᵀd(x)`.
-* No floating point: all quantities are real numbers.
+  measures `(θ, φ)` of a point, the trial-point map `x ↦ x + α d(x)` and the model value `m(α)`
+  paired with it (linear for W&B05, quadratic for KLV24: see `LSData`).
+* No floating point: all quantities are exact real numbers, and every comparison is exact. hven
+  computes in IEEE double precision with finiteness screens, overflow behaviour and, in places,
+  tolerance-scaled comparisons; none of that is modelled. It matters most at exact boundaries
+  (the filter's open/closed corner, `h = τ` funnel membership).
 * The reference relation `RefStep` OVER-approximates the published algorithms: it does not enforce
   the backtracking order or a minimum step size, so every theorem proved for all `RefStep` runs
   holds a fortiori for the published algorithms' runs.
@@ -42,16 +46,44 @@ structure Meas where
 def Meas.pair (m : Meas) : ℝ × ℝ := (m.θ, m.φ)
 
 /-- Problem and search-direction data as the acceptance core sees them. `meas x` gives the measures
-of `x`; `trial x α` is the trial point `x + α d(x)` (W&B05 (5), KLV24 Algorithm 4); `slope x` is
-the slope of the linear model, `m_k(α) = α · slope x` (W&B05 (10): `slope = g_kᵀd_k`).
-Simplified: the direction `d(x)` and the model are fixed functions of the point; how `d` is
-computed (W&B05 (3), KLV24 Algorithm 5) is not modelled. The slope is arbitrary, so the same
-definitions cover the barrier model and hven's Lagrangian model (W&B05 (56); see
-`ModelConsistency`). -/
+of `x`; `trial x α` is the trial point (`x + α d(x)` in a line search, W&B05 (5), KLV24
+Algorithm 4); `model x α` is the MODEL VALUE `m_k(α)` paired with that trial: the model's
+predicted change of the merit objective, negative for a predicted decrease. The SAME value feeds
+the switching condition and the Armijo condition (`FStep`, `HStep`).
+* W&B05 (10) is LINEAR, `m_k(α) = α g_kᵀd_k`: `LSData.Linear D s` with `s x = g(x)ᵀd(x)`
+  (`LSData.ofSlope` builds such data). hven's IPM `dirderiv` model is of this form.
+* KLV24 (5b)/(6b) is QUADRATIC: `m_k(α) = −Δm_f(αd) = α ∇fᵀd + (α²/2) dᵀW d`
+  (`LSData.Quadratic D g q`). hven SQP's `predicted_decrease` (`sqp_solver.cpp:1219-1227`, fed to
+  the funnel as `pred_df` at `sqp_solver.cpp:11208-11217`) is `−m` for the step it judges.
+* `α` is the trial PARAMETER. The reference relation `RefStep` quantifies over every `α > 0`, so
+  only the pairing of `trial x α` with `model x α` matters; a trust-region trial family (hven SQP
+  judges the full step `p(Δ)` of a radius-limited QP) is covered by reading `α` as an index of the
+  family, provided `model x α` is the prediction for `trial x α`. The W&B05 (9) switching form
+  reads `α` itself (through `α^{1−s_f}`), the KLV24 (10) form does not.
+Simplified: the direction(s) and the model are fixed functions of the point; how they are
+computed (W&B05 (3), KLV24 Algorithm 5) is not modelled. -/
 structure LSData (X : Type) where
   meas : X → Meas
   trial : X → ℝ → X
-  slope : X → ℝ
+  model : X → ℝ → ℝ
+
+/-- The model is LINEAR in the step parameter with slope `s` (W&B05 (10): `s = g_kᵀd_k`). The
+results that read the slope (`wb_cert` and everything built on it, the filter `α_min`) take this
+as a hypothesis. -/
+def LSData.Linear {X : Type} (D : LSData X) (s : X → ℝ) : Prop := ∀ x α, D.model x α = α * s x
+
+/-- The model is KLV24's quadratic (5b)/(6b) along `αd`: `m(α) = α g + (α²/2) q` with
+`g = ∇fᵀd` and `q = dᵀW d`. Nothing in the funnel convergence layer needs this form: it needs only
+that switching and Armijo read the same model value (`klv_cert`). -/
+def LSData.Quadratic {X : Type} (D : LSData X) (g q : X → ℝ) : Prop :=
+  ∀ x α, D.model x α = α * g x + α ^ 2 / 2 * q x
+
+/-- Line-search data with the linear model of slope `s`. -/
+def LSData.ofSlope {X : Type} (meas : X → Meas) (trial : X → ℝ → X) (s : X → ℝ) : LSData X :=
+  ⟨meas, trial, fun x α => α * s x⟩
+
+theorem LSData.ofSlope_linear {X : Type} (meas : X → Meas) (trial : X → ℝ → X) (s : X → ℝ) :
+    (LSData.ofSlope meas trial s).Linear s := fun _ _ => rfl
 
 /-- An acceptance strategy (the "globalization strategy" ingredient of KLV24 section 2.1). `S` is
 its state: a filter (a set of forbidden pairs) or a funnel width.
@@ -107,13 +139,13 @@ def trialM (st : St X S) (α : ℝ) : Meas := D.meas (D.trial st.x α)
 /-- An f-type acceptance at `α` (W&B05 Algorithm I steps 4.3 + 4.4.1; KLV24 Algorithm 2, f-type
 branch): admissible, switching holds, Armijo holds. -/
 def FStep (st : St X S) (α : ℝ) : Prop :=
-  σ.member st.s (trialM D st α) ∧ σ.switching (curM D st) (α * D.slope st.x) α ∧
-    armijo η (curM D st) (trialM D st α) (α * D.slope st.x)
+  σ.member st.s (trialM D st α) ∧ σ.switching (curM D st) (D.model st.x α) α ∧
+    armijo η (curM D st) (trialM D st α) (D.model st.x α)
 
 /-- An h-type acceptance at `α` (W&B05 Algorithm I steps 4.3 + 4.4.2; KLV24 Algorithm 2, h-type
 branch): admissible, switching fails, the sufficient-progress test holds. -/
 def HStep (st : St X S) (α : ℝ) : Prop :=
-  σ.member st.s (trialM D st α) ∧ ¬ σ.switching (curM D st) (α * D.slope st.x) α ∧
+  σ.member st.s (trialM D st α) ∧ ¬ σ.switching (curM D st) (D.model st.x α) α ∧
     σ.hProgress st.s (curM D st) (trialM D st α)
 
 /-- The trial at `α` is accepted by the strategy (either type). -/
@@ -130,7 +162,14 @@ Algorithm 2), over-approximated: any accepted `α > 0` may be taken (the backtra
   the h-type progress test — and the state is updated as for an h-type step. The precondition
   `0 < θ` records W&B05 Remark 1: α_min (18) is positive only when θ(x_k) > 0, so step 8 is
   reached only then. Simplified: KLV24's exit test `h ≤ β min(τ, h(x_resto))` is stronger than the
-  postcondition used here; the restoration phase's own iterations are not modelled. -/
+  postcondition used here; the restoration phase's own iterations are not modelled. The state
+  update on exit is the strategy's ordinary `hUpdate`. hven's IPM funnel instead restores the
+  stashed width and applies the Eq. (13) re-base on exit
+  (`FunnelAcceptance::notify_switch_to_optimality`, `src/ipm/ipm_solver_globalization.cpp:2011-2032`)
+  while its ordinary h-type update is the max form; with the max-form strategy this constructor
+  therefore does not transcribe hven's IPM exit. Both forms keep membership and contract under
+  the coded exit gate (`klvExit`, `ipmExit` for the re-base; `max_contract` for the max form), so
+  the feasibility conclusions are unaffected, but the transition is not the code's. -/
 inductive RefStep : St X S → St X S → Prop
   | f (st : St X S) (α : ℝ) (hα : 0 < α) (h : FStep σ η D st α) :
       RefStep st ⟨D.trial st.x α, st.s⟩
@@ -145,8 +184,13 @@ inductive RefStep : St X S → St X S → Prop
 `α_j = r^j` for `j < N` (`N = max_line_search_backtracks`, `r = 1/backtrack_divisor`); the first
 accepted rung is taken; if every rung is rejected, the fallback relation `Fb` decides the next
 state. hven's default fallback is `commitFb`; a repair is any other `Fb` (see `T3`).
-Simplified: un-evaluable trials (which hven also rejects) and the θ_min/θ_max gates are part of
-the strategy's `switching`/`member` predicates, not separate constructors. -/
+Simplified: un-evaluable trials (which hven also rejects) and the θ_min/θ_max gates are meant to
+be part of the strategy's `switching`/`member` predicates, not separate constructors. The FILTER
+strategy's `F_0` carries the θ_max ceiling; the FUNNEL strategy's `member` is `h ≤ τ` only, while
+hven's IPM checks a shared θ_max ceiling BEFORE funnel membership
+(`src/ipm/ipm_solver_globalization.cpp:1833-1854`). That ceiling is redundant while the funnel
+invariant holds (`τ ≤ τ_0` and the θ_max derived from θ_0), but not after an untested commit and a
+max-form re-widening (`F2_run`); the funnel model omits it. -/
 inductive CapStep (N : ℕ) (r : ℝ) (Fb : St X S → St X S → Prop) : St X S → St X S → Prop
   | f (st : St X S) (j : ℕ) (hj : j < N) (hfirst : ∀ i < j, ¬ Acceptable σ η D st (r ^ i))
       (h : FStep σ η D st (r ^ j)) : CapStep N r Fb st ⟨D.trial st.x (r ^ j), st.s⟩
@@ -207,8 +251,8 @@ certifies switching + Armijo at the accepted step size, or updates the state by 
 certifies the h-type progress test. -/
 theorem refStep_dichotomy {st st' : St X S} (h : RefStep σ η D st st') :
     (st'.s = st.s ∧ ∃ α, 0 < α ∧ st'.x = D.trial st.x α ∧
-        σ.switching (curM D st) (α * D.slope st.x) α ∧
-        armijo η (curM D st) (curM D st') (α * D.slope st.x)) ∨
+        σ.switching (curM D st) (D.model st.x α) α ∧
+        armijo η (curM D st) (curM D st') (D.model st.x α)) ∨
     (st'.s = σ.hUpdate st.s (curM D st) (curM D st') ∧
         σ.hProgress st.s (curM D st) (curM D st')) := by
   cases h with

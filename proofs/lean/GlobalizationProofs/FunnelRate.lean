@@ -159,7 +159,11 @@ theorem klv_width_below (τ0 E : ℝ) (hE : 0 < E) (cur : Meas) :
     rw [lt_div_iff₀ (by positivity)] at hn; exact hn
   linarith
 
-/-! ### Three candidate repairs of the SQP resume (SQP audit §2, entry 31) -/
+/-! ### Three candidate repairs of the SQP resume (SQP audit §2, entry 31)
+
+Pointwise, under each repair's OWN weak guard. Under hven SQP's actual reduction gate
+(`h_r ≤ κ_r · h(requesting iterate)`) all three contract from inside the funnel:
+`SqpResume.clamp_gate`, `SqpResume.flCut_gate`, `SqpResume.gate_implies_klvExit`. -/
 
 /-- Repair 1, the clamp (what hven's watchdog caller already does, `sqp_solver.cpp:9478-9501`):
 re-base with `min(h_r, τ)` in place of `h_r`. -/

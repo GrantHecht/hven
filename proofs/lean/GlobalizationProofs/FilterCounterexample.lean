@@ -92,7 +92,7 @@ theorem step_from_zero (η : ℝ) (F : Set (ℝ × ℝ)) (hF : F ⊆ F1) :
     · show (trialM D ⟨0, F⟩ _).pair ∉ F
       rw [trialM, htrial]; exact fun h => one_not_mem_F1 (hF h)
     · rintro ⟨hm, _⟩
-      simp [D_slope] at hm
+      simp [D_model] at hm
     · show hvenFilterP.suffRed (meas 0) (D.meas (D.trial 0 _))
       rw [htrial]
       left

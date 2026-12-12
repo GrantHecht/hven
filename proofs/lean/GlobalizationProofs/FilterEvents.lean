@@ -58,7 +58,7 @@ variable {X : Type} (P : FilterParams) (η : ℝ) (D : LSData X)
 (ii), which `refRun_invariant` gives from membership at the start. -/
 theorem filter_no_cycle_of_member (hη : 0 < η) {seq : ℕ → St X (Set (ℝ × ℝ))}
     (hrun : IsRun (FilterRef P η D) seq) (hm0 : (curM D (seq 0)).pair ∉ (seq 0).s)
-    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → D.slope (seq k).x < 0) :
+    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
     ¬ ∃ K p, 0 < p ∧ ∀ k ≥ K, (curM D (seq (k + p))).pair = (curM D (seq k)).pair := by
   rintro ⟨K, p, hp, hper⟩
   have hcase := fun k => filter_step_cases P η D hη (hL4 k) (hrun k)
@@ -92,7 +92,7 @@ not eventually periodic in `(θ, φ)`. -/
 theorem filter_no_cycle_tail (hη : 0 < η) {seq : ℕ → St X (Set (ℝ × ℝ))} {K : ℕ}
     (hstep : ∀ k ≥ K, FilterRef P η D (seq k) (seq (k + 1)))
     (hmK : (curM D (seq K)).pair ∉ (seq K).s)
-    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → D.slope (seq k).x < 0) :
+    (hL4 : ∀ k, (curM D (seq k)).θ = 0 → ∀ α, 0 < α → D.model (seq k).x α < 0) :
     ¬ ∃ K' p, 0 < p ∧ ∀ k ≥ K', (curM D (seq (k + p))).pair = (curM D (seq k)).pair := by
   rintro ⟨K', p, hp, hper⟩
   refine filter_no_cycle_of_member P η D hη (seq := fun n => seq (n + K)) (fun n => ?_) (by rwa [Nat.zero_add])
@@ -131,18 +131,22 @@ def clearD (hθ : 0 < P.θmax) : LSData ℕ where
   meas n := if n % 2 = 0 then ⟨tA P, 0, by unfold tA; nlinarith [P.hγθ1]⟩
     else ⟨tA P / (1 - P.γθ), -(P.γφ * tA P), by unfold tA; have := sub_pos.mpr P.hγθ1; positivity⟩
   trial x _ := x + 1
-  slope _ := 0
+  model _ α := α * 0
 
 def clearSeq (hθ : 0 < P.θmax) (k : ℕ) : St ℕ (Set (ℝ × ℝ)) :=
   ⟨(k + 1) / 2, if k % 2 = 0 then P.F0 else P.F0 ∪ P.openRegion ((clearD P hθ).meas (k / 2))⟩
 
-/-- **Infinitely many clears break no-cycling.** For every `FilterParams` with `θ_max > 0`, there is
-a run alternating an accepted h-type reference filter step with a clear (`F ← F_0`, a `Shrink`
-that keeps the point), starting from `F_0` with the point admissible, that is periodic in
-`(θ, φ)` with period 4 and has `θ ≥ θ_max(1−γ_θ)/2 > 0` forever. hven caps clears at
-`kFilterMaxResets` per phase but zeroes the cap at each `reset_bounds`, so this is reachable in
-the model only across infinitely many μ-phases (where φ itself changes; the instance keeps φ
-fixed). -/
+/-- **Infinitely many clears break no-cycling — in the ABSTRACT clear relation.** For every
+`FilterParams` with `θ_max > 0`, there is a run alternating an accepted h-type reference filter
+step with a clear (`F ← F_0`, a `Shrink` that keeps the point), starting from `F_0` with the
+point admissible, that is periodic in `(θ, φ)` with period 4 and has `θ ≥ θ_max(1−γ_θ)/2 > 0`
+forever. A valid abstract warning, NOT a fixed-phase hven run: the relation allows a clear after
+every step, while hven clears only after `kFilterResetTrigger = 5` successive filter rejections
+and at most `kFilterMaxResets = 5` times per phase (`src/ipm/ipm_solver_globalization.cpp:2145-2150`).
+Reachability: `FilterAcceptance::reset_bounds` zeroes the clear count (`:2059`), so infinitely
+many clears need infinitely many μ-phases; the number of μ-phases in one solve is bounded by the
+iteration budget, so this is not reachable in one shipped solve, and across phases `φ_μ` changes
+where this instance keeps `φ` fixed. -/
 theorem clear_cycle_counterexample (hθ : 0 < P.θmax) (η : ℝ) :
     FilterInit P (clearD P hθ) (clearSeq P hθ 0) ∧
     (∀ k, FilterRef P η (clearD P hθ) (clearSeq P hθ k) (clearSeq P hθ (k + 1)) ∨

@@ -50,12 +50,14 @@ theorem newton_row (x : ℝ) (h : c' x ≠ 0) : c' x * dir x = -c x := by
 /-- Measures of a point: `θ = |c(x)|`, `φ = 0`. -/
 def meas (x : ℝ) : Meas := ⟨|c x|, 0, abs_nonneg _⟩
 
-/-- The line-search data: trial point `x + α d(x)`, model slope `g(x)ᵀd(x) = 0`. -/
-def D : LSData ℝ := ⟨meas, fun x α => x + α * dir x, fun _ => 0⟩
+/-- The line-search data: trial point `x + α d(x)`, linear model with slope `g(x)ᵀd(x) = 0`
+(so the model value is `m(α) = 0`). -/
+def D : LSData ℝ := ⟨meas, fun x α => x + α * dir x, fun _ α => α * 0⟩
 
 theorem D_trial (x α : ℝ) : D.trial x α = x + α * dir x := rfl
 theorem D_meas (x : ℝ) : D.meas x = meas x := rfl
-theorem D_slope (x : ℝ) : D.slope x = 0 := rfl
+theorem D_model (x α : ℝ) : D.model x α = 0 := mul_zero α
+theorem D_linear : D.Linear (fun _ => 0) := fun _ _ => rfl
 
 theorem dir_zero : dir 0 = 1 := by norm_num [dir, c, c']
 theorem dir_one : dir 1 = -4 := by norm_num [dir, c, c']

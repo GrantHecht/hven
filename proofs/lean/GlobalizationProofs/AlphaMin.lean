@@ -110,8 +110,11 @@ namespace FunnelParams
 
 variable (P : FunnelParams)
 
-/-- The funnel's minimum step size, DERIVED here from KLV24's own tests (KLV24 does not define
-α_min). Two thresholds: the switching condition (10) `δh² ≤ −α gᵀd` needs `α ≥ δh²/(−gᵀd)`
+/-- The funnel's minimum step size for the LINEARIZED LINE-SEARCH MODEL `m(α) = α gᵀd` (KLV24
+does not define α_min, and KLV24's own objective model (5b)/(6b) is quadratic,
+`m(α) = α gᵀd + (α²/2) dᵀWd`; this threshold is derived from the linear model, not from KLV24's;
+`funnelAlphaMin_no_switching_quad` and `quad_switching_negcurv` say what carries over).
+Two thresholds: the switching condition (10) `δh² ≤ −α gᵀd` needs `α ≥ δh²/(−gᵀd)`
 (only when `gᵀd < 0`; otherwise (10) never holds for `h > 0`), and the linearized sufficient
 reduction (12), `(1−α)h ≤ βτ` (with W&B05 (17a)'s model `θ̃ = (1−α)θ`), needs
 `α ≥ 1 − βτ/h`. With a safety factor `γ_α ∈ (0,1]`:
@@ -137,6 +140,35 @@ theorem funnelAlphaMin_no_switching {γα : ℝ} (hγα0 : 0 < γα) (hγα1 : �
     rw [lt_div_iff₀ (by linarith)] at h1
     nlinarith
   · nlinarith [mul_nonneg hα'.le (not_lt.mp hg)]
+
+/-- **F3 with KLV24's quadratic model, convex case.** If the model curvature is nonnegative,
+`q = dᵀWd ≥ 0`, the quadratic switching test `δh² ≤ −(α gᵀd + (α²/2) q)` also fails below the
+linearized `α_min`: the quadratic prediction is no larger than the linear one. -/
+theorem funnelAlphaMin_no_switching_quad {γα : ℝ} (hγα0 : 0 < γα) (hγα1 : γα ≤ 1) (cur : Meas)
+    (τ gd q α : ℝ) (hq : 0 ≤ q) (hα : 0 < α) (hh : 0 < cur.θ)
+    (hlt : α < P.funnelAlphaMin γα cur.θ τ gd) :
+    ∀ α', 0 < α' → α' ≤ α → ¬ P.switching cur (α' * gd + α' ^ 2 / 2 * q) α' := by
+  intro α' hα' hle hsw
+  apply P.funnelAlphaMin_no_switching hγα0 hγα1 cur τ gd α hα hh hlt α' hα' hle
+  unfold switching at hsw ⊢
+  nlinarith [mul_nonneg (sq_nonneg α') hq]
+
+/-- **... and without convexity the linearized threshold says nothing.** For every `h > 0` and
+every trial `α' > 0` there is a negative curvature `q` for which the quadratic switching test
+holds at `α'` with `gᵀd = 0` — where the linear test never holds for `h > 0`. So a funnel α_min
+for KLV24's quadratic model needs curvature information (a sign or a bound on `dᵀWd`). -/
+theorem quad_switching_negcurv (cur : Meas) (α' : ℝ) (hα' : 0 < α') :
+    ∃ q < 0, P.switching cur (α' * 0 + α' ^ 2 / 2 * q) α' := by
+  refine ⟨-(2 * (P.δ * cur.θ ^ 2) / α' ^ 2) - 1, ?_, ?_⟩
+  · have : 0 ≤ 2 * (P.δ * cur.θ ^ 2) / α' ^ 2 := by
+      have := P.hδ; positivity
+    linarith
+  · unfold switching
+    have hα2 : 0 < α' ^ 2 := by positivity
+    have e : α' ^ 2 / 2 * (-(2 * (P.δ * cur.θ ^ 2) / α' ^ 2) - 1) =
+        -(P.δ * cur.θ ^ 2) - α' ^ 2 / 2 := by field_simp
+    rw [mul_zero, zero_add, e]
+    nlinarith
 
 /-- **F3 (α_min and the linearized funnel test).** Below the funnel's `α_min` (`h > 0`), the
 linearized sufficient reduction (12), `(1−α)h ≤ βτ`, fails. -/

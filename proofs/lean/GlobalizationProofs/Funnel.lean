@@ -35,8 +35,9 @@ variable (P : FunnelParams)
 def initWidth (h0 : ℝ) : ℝ := max P.τbar (P.κbar * h0)
 
 /-- The switching condition KLV24 (10): `Δm_f ≥ δ (h_k)²`, with the predicted reduction
-`Δm_f = −m_k(α)` of the linear model along the step `α d`. Exact transcription; note that unlike
-W&B05 (9) it has no separate `m < 0` clause and the exponents are fixed (`s_θ = 2`, `s_f = 1`). -/
+`Δm_f = −m` for the model value `m` the step supplies (`LSData.model`: KLV24's quadratic (5b)/(6b)
+for the trial step, or any other model; the predicate itself is model-agnostic). Unlike W&B05 (9)
+it has no separate `m < 0` clause and the exponents are fixed (`s_θ = 2`, `s_f = 1`). -/
 def switching (cur : Meas) (m _α : ℝ) : Prop := P.δ * cur.θ ^ 2 ≤ -m
 
 /-- KLV24's width update (13), the published rule: `τ⁺ = (1 − κ) h(x̂) + κ τ`. -/
