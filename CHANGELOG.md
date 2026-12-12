@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Tests: the two A4 gate CSVs `IpqpAcceptanceA4` reads are test fixtures now** (`tests/qp/fixtures/a4-gate/`, moved byte for byte from `docs/notes/data/2026-08-m6-w1-acceptance/`; sha256 unchanged). No test changes.
 - **QP walk: the exact-step path's one-step fallback walk is removed (EXPERIMENTAL
   `QpOptions::converged_refinement` only; the default path is unchanged).** Under that option a
   failed walk was redone once by a second complete walk with the option off and that walk's verdict
