@@ -1,6 +1,6 @@
 # QP dump format ("D4QP 1")
 
-`SqpAdvancedOptions::qp_dump_dir` with `qp_dump_policy = QpDumpPolicy::kFailed` or `kAll` writes one text
+`SqpAdvancedOptions::qp_dump_directory` with `qp_dump_policy = QpDumpPolicy::kFailed` or `kAll` writes one text
 file per qualifying walk solve of an SQP solve: the major's QP, its SOC re-solve, its cap retry, the
 certified fallback's walks and each elastic-ladder rung, the restoration phase's included. `kFailed`
 writes the solves that end in any status but optimal. kSsn and kIpqp solves are not walk solves and

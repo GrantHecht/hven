@@ -59,7 +59,7 @@ re-runnable: a QP whose outputs exist is skipped. The oracle is computed once pe
 ## Add a QP
 
 Any D4QP file works (`docs/qp-dump-format.md`; the library writes them with
-`SqpAdvancedOptions::qp_dump_dir`). Put it under `$HVB_DATA/qp-corpus/<somewhere>/`, add its id (path relative
+`SqpAdvancedOptions::qp_dump_directory`). Put it under `$HVB_DATA/qp-corpus/<somewhere>/`, add its id (path relative
 to `qp-corpus/`) to a list, and optionally a manifest row (`id label problem depth major site kind seq status n me mi bytes sha256`)
 so the tables can group it. An external QP (no SQP options) carries `src=external` on its `result` line
 (`qpio.write_dump`) and is solved on default-constructed `QpOptions`.

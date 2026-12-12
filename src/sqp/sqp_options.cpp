@@ -241,10 +241,11 @@ void validate(const SqpOptions &opts) {
             opts.caller_step_limit));
     }
     enum_in_range(opts.advanced.qp_dump_policy, QpDumpPolicy::kAll, "advanced.qp_dump_policy");
-    if (opts.advanced.qp_dump_policy != QpDumpPolicy::kOff && opts.advanced.qp_dump_dir.empty()) {
-        throw std::invalid_argument(
-            "SqpSolver: advanced.qp_dump_policy is on but advanced.qp_dump_dir is empty; name the "
-            "directory the dump files are written to");
+    if (opts.advanced.qp_dump_policy != QpDumpPolicy::kOff &&
+        opts.advanced.qp_dump_directory.empty()) {
+        throw std::invalid_argument("SqpSolver: advanced.qp_dump_policy is on but "
+                                    "advanced.qp_dump_directory is empty; name the "
+                                    "directory the dump files are written to");
     }
     // `row_scaling_power_of_two` is a BOOL with no refusable value.
     // THE COLUMN LAYER (M7 W2 SCL), validated unconditionally for the same reason.
@@ -403,23 +404,24 @@ void validate(const SqpOptions &opts) {
             fmt::format("SqpSolver: advanced.ssn_uncertain_tol ({}) must be in [0, 1)",
                         opts.advanced.ssn_uncertain_tol));
     }
-    if (!(opts.advanced.ssn_lm_sigma_c > 0.0) || std::isinf(opts.advanced.ssn_lm_sigma_c)) {
-        throw std::invalid_argument(
-            fmt::format("SqpSolver: advanced.ssn_lm_sigma_c ({}) must be finite and > 0",
-                        opts.advanced.ssn_lm_sigma_c));
+    if (!(opts.advanced.ssn_levenberg_marquardt_scale > 0.0) ||
+        std::isinf(opts.advanced.ssn_levenberg_marquardt_scale)) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver: advanced.ssn_levenberg_marquardt_scale ({}) must be finite and > 0",
+            opts.advanced.ssn_levenberg_marquardt_scale));
     }
-    if (!(opts.advanced.ssn_lm_sigma_exponent >= 1.0) ||
-        !(opts.advanced.ssn_lm_sigma_exponent <= 2.0)) {
-        throw std::invalid_argument(
-            fmt::format("SqpSolver: advanced.ssn_lm_sigma_exponent ({}) must be in [1, 2]",
-                        opts.advanced.ssn_lm_sigma_exponent));
+    if (!(opts.advanced.ssn_levenberg_marquardt_exponent >= 1.0) ||
+        !(opts.advanced.ssn_levenberg_marquardt_exponent <= 2.0)) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver: advanced.ssn_levenberg_marquardt_exponent ({}) must be in [1, 2]",
+            opts.advanced.ssn_levenberg_marquardt_exponent));
     }
     // `restoration_elastic_seed` is a BOOL with no refusable value.
-    if (!(opts.advanced.elastic_rho0_headroom_rungs >= 1) ||
-        !(opts.advanced.elastic_rho0_headroom_rungs <= 6)) {
-        throw std::invalid_argument(
-            fmt::format("SqpSolver: advanced.elastic_rho0_headroom_rungs ({}) must be in [1, 6]",
-                        opts.advanced.elastic_rho0_headroom_rungs));
+    if (!(opts.advanced.elastic_rho_initial_headroom_rungs >= 1) ||
+        !(opts.advanced.elastic_rho_initial_headroom_rungs <= 6)) {
+        throw std::invalid_argument(fmt::format(
+            "SqpSolver: advanced.elastic_rho_initial_headroom_rungs ({}) must be in [1, 6]",
+            opts.advanced.elastic_rho_initial_headroom_rungs));
     }
     if (!(opts.advanced.adaptive_dual_regularization_max >= 1e-12) ||
         !(opts.advanced.adaptive_dual_regularization_max <= 1.0)) {

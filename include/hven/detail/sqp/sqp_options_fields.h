@@ -57,7 +57,8 @@
     X(ipqp_reseed_after_disproval, r_any(),                                                        \
       "After a disproval, offer the fallback's certified dual blocks to the tier's next entry.")   \
     G(ipqp, ipqp, true)                                                                            \
-    X(qp_dump_dir, r_text("empty (off) or a directory path; required when qp_dump_policy is on"),  \
+    X(qp_dump_directory,                                                                           \
+      r_text("empty (off) or a directory path; required when qp_dump_policy is on"),               \
       "Directory the walk's QP dump files are written to. Empty is off.")                          \
     X(qp_dump_policy, r_any(), "Which walk solves are dumped.")                                    \
     X(ssn_proximal_carry, r_any(),                                                                 \
@@ -116,13 +117,13 @@
       "SSN Farkas certificate's relative-residual threshold (kFarkasGated only).")                 \
     X(ssn_uncertain_tol, r_closed_open(0.0, 1.0),                                                  \
       "SSN uncertain-set entering threshold on |alpha - beta|. 0 disables the set.")               \
-    X(ssn_lm_sigma_c, r_gt(0.0),                                                                   \
+    X(ssn_levenberg_marquardt_scale, r_gt(0.0),                                                    \
       "SSN Levenberg-Marquardt sizing coefficient c (residual sigma rules only).")                 \
-    X(ssn_lm_sigma_exponent, r_closed(1.0, 2.0),                                                   \
+    X(ssn_levenberg_marquardt_exponent, r_closed(1.0, 2.0),                                        \
       "SSN Levenberg-Marquardt sizing exponent p in c * min(r, r^p).")                             \
     X(restoration_elastic_seed, r_any(),                                                           \
       "Offer the elastic ladder's step as a restoration candidate at the ladder-unusable site.")   \
-    X(elastic_rho0_headroom_rungs, r_closed(1.0, 6.0),                                             \
+    X(elastic_rho_initial_headroom_rungs, r_closed(1.0, 6.0),                                      \
       "Rungs of the penalty ladder the evidence-placed first rung leaves below the ceiling.")      \
     X(adaptive_dual_regularization_max, r_closed(1e-12, 1.0),                                      \
       "Ceiling of the adaptive dual-regularization schedule.")

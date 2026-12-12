@@ -271,21 +271,23 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
         {"threads negative", [](SqpOptions &o) { o.common.threads = -1; }, "common.threads"},
         {"qp.max_iterations zero", [](SqpOptions &o) { o.qp.max_iterations = 0; },
          "qp.max_iterations"},
-        {"qp.dual_regularization negative",
-         [](SqpOptions &o) { o.qp.dual_regularization = -1.0; }, "qp.dual_regularization"},
-        {"qp.primal_regularization inf",
-         [](SqpOptions &o) { o.qp.primal_regularization = kInf; }, "qp.primal_regularization"},
+        {"qp.dual_regularization negative", [](SqpOptions &o) { o.qp.dual_regularization = -1.0; },
+         "qp.dual_regularization"},
+        {"qp.primal_regularization inf", [](SqpOptions &o) { o.qp.primal_regularization = kInf; },
+         "qp.primal_regularization"},
         {"qp.feasibility_tol zero", [](SqpOptions &o) { o.qp.feasibility_tol = 0.0; },
          "qp.feasibility_tol"},
         {"qp.optimality_tol nan", [](SqpOptions &o) { o.qp.optimality_tol = kNaN; },
          "qp.optimality_tol"},
-        {"qp.schur_condition_max below one",
-         [](SqpOptions &o) { o.qp.schur_condition_max = 0.5; }, "qp.schur_condition_max"},
+        {"qp.schur_condition_max below one", [](SqpOptions &o) { o.qp.schur_condition_max = 0.5; },
+         "qp.schur_condition_max"},
         {"qp.max_schur_border_dimension negative",
          [](SqpOptions &o) { o.qp.max_schur_border_dimension = -1; },
          "qp.max_schur_border_dimension"},
         {"qp.working_set_algebra range",
-         [](SqpOptions &o) { o.qp.working_set_algebra = static_cast<hven::QpWorkingSetAlgebra>(77); },
+         [](SqpOptions &o) {
+             o.qp.working_set_algebra = static_cast<hven::QpWorkingSetAlgebra>(77);
+         },
          "qp.working_set_algebra"},
         {"acceptable stationarity below convergence",
          [](SqpOptions &o) {
@@ -303,8 +305,8 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
         {"acceptable complementarity inf",
          [](SqpOptions &o) { o.termination.acceptable_complementarity_tol = kInf; },
          "termination.acceptable_complementarity_tol"},
-        {"qp.trust_region_radius negative",
-         [](SqpOptions &o) { o.qp.trust_region_radius = -1.0; }, "qp.trust_region_radius"},
+        {"qp.trust_region_radius negative", [](SqpOptions &o) { o.qp.trust_region_radius = -1.0; },
+         "qp.trust_region_radius"},
         {"trust_region_initial zero", [](SqpOptions &o) { o.trust_region_initial = 0.0; },
          "trust_region_initial"},
         {"trust_region_max below initial",
@@ -336,9 +338,9 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
         {"qp_dump_policy on without a directory",
          [](SqpOptions &o) {
              o.advanced.qp_dump_policy = hven::QpDumpPolicy::kAll;
-             o.advanced.qp_dump_dir.clear();
+             o.advanced.qp_dump_directory.clear();
          },
-         "qp_dump_dir"},
+         "qp_dump_directory"},
         {"column_scaling range",
          [](SqpOptions &o) { o.column_scaling = static_cast<hven::SqpColumnScaling>(77); },
          "column_scaling"},

@@ -224,7 +224,7 @@ struct SqpAdvancedOptions {
     /// included -- writes one new file; format and file names in docs/qp-dump-format.md. kSsn and
     /// kIpqp solves are not written. The directory is created; a path that cannot be created or
     /// written, or a file name that already exists, throws std::runtime_error out of solve().
-    std::string qp_dump_dir;
+    std::string qp_dump_directory;
 
     /// Which walk solves are dumped; default `kOff`.
     QpDumpPolicy qp_dump_policy = QpDumpPolicy::kOff;
@@ -507,17 +507,17 @@ struct SqpAdvancedOptions {
     double ssn_uncertain_tol = 0.1;
 
     /// SSN Levenberg-Marquardt sizing coefficient c (residual sigma rules only). Finite, > 0.
-    double ssn_lm_sigma_c = 1.0;
+    double ssn_levenberg_marquardt_scale = 1.0;
 
     /// SSN Levenberg-Marquardt sizing exponent p in c * min(r, r^p). In [1, 2].
-    double ssn_lm_sigma_exponent = 2.0;
+    double ssn_levenberg_marquardt_exponent = 2.0;
 
     /// Offer the elastic ladder's step as a restoration candidate at the ladder-unusable site.
     bool restoration_elastic_seed = true;
 
     /// Escalation headroom, in rungs of the penalty ladder, the evidence-placed first rung leaves
     /// below the ladder ceiling. Integer in [1, 6].
-    Index elastic_rho0_headroom_rungs = 1;
+    Index elastic_rho_initial_headroom_rungs = 1;
 
     /// Ceiling of the adaptive dual-regularization schedule (read when
     /// `adaptive_dual_regularization` is on). Finite, in [1e-12, 1].
@@ -825,8 +825,8 @@ struct SqpOptions {
 ///         or tolerance that is NaN, infinite or out of its range, a
 ///         `qp.max_schur_border_dimension` below 0, a `qp.trust_region_radius` that is negative or
 ///         NaN, or an out-of-range `advanced` lever (`trust_region_growth`,
-///         `ssn_farkas_residual_tol`, `ssn_uncertain_tol`, `ssn_lm_sigma_c`,
-///         `ssn_lm_sigma_exponent`, `elastic_rho0_headroom_rungs`,
+///         `ssn_farkas_residual_tol`, `ssn_uncertain_tol`, `ssn_levenberg_marquardt_scale`,
+///         `ssn_levenberg_marquardt_exponent`, `elastic_rho_initial_headroom_rungs`,
 ///         `adaptive_dual_regularization_max`).
 void validate(const SqpOptions &opts);
 

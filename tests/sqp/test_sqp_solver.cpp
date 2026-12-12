@@ -10205,7 +10205,7 @@ W2LadderRun w2_run_ladder(const QpProblem &qp, const IpqpInfeasibilityEvidence *
                           double dual_mu = SqpOptions{}.qp.dual_regularization,
                           Index headroom_rungs = 1) {
     SqpOptions opts;
-    opts.advanced.elastic_rho0_headroom_rungs = headroom_rungs;
+    opts.advanced.elastic_rho_initial_headroom_rungs = headroom_rungs;
     // THE PLACEMENT BOUND'S SECOND CAP reads `dual_mu`, so a pin that must say WHICH cap bound
     // needs to move it; the engine is built from the same options object the ladder reads.
     opts.qp.dual_regularization = dual_mu;
@@ -10552,15 +10552,15 @@ TEST(SqpSolverElasticSeed, AnEvidenceNormAboveTheLaddersCeilingIsCAPPEDAtIt) {
 
 TEST(SqpSolverElasticSeed, TheEscalationHeadroomIsTheOptionsNumberOfRungsBelowTheCeiling) {
     // TU-0 (M7-11): the headroom cap is kElasticRhoMax divided by kElasticRhoFactor
-    // `elastic_rho0_headroom_rungs` times; 1 is the shipped one-rung headroom. dual_mu = 1e-12
-    // keeps the safety margin (1e10) out of the way, so the headroom is the binding cap, and the
-    // floor outranks it where it reaches kElasticRhoInit (six rungs: 1e8 / 1e6 = 1e2).
+    // `elastic_rho_initial_headroom_rungs` times; 1 is the shipped one-rung headroom. dual_mu =
+    // 1e-12 keeps the safety margin (1e10) out of the way, so the headroom is the binding cap, and
+    // the floor outranks it where it reaches kElasticRhoInit (six rungs: 1e8 / 1e6 = 1e2).
     const QpProblem qp = w2_box_blocked_qp(0.5);
     const IpqpResult ires = w2_escaped(qp);
     ASSERT_EQ(ires.escape_reason, IpqpEscape::kInfeasibleSuspect);
     IpqpInfeasibilityEvidence above = ires.infeasibility_evidence;
     above.dual_norm_start = 1.0e12;
-    ASSERT_EQ(SqpOptions{}.advanced.elastic_rho0_headroom_rungs, 1);
+    ASSERT_EQ(SqpOptions{}.advanced.elastic_rho_initial_headroom_rungs, 1);
     double expected = kElasticRhoMax;
     for (Index k = 1; k <= 6; ++k) {
         SCOPED_TRACE(k);

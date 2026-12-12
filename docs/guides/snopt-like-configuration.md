@@ -128,7 +128,7 @@ and `cap_binding` (a `caller_step_limit` pin did). `tr_binding` and `cap_binding
 `SqpIterationInfo` in the iteration callback. All of these are report-only: no decision reads them.
 Row `t_s` is seconds since the solve began on a monotonic clock, informational.
 
-Failed-QP dump. `advanced.qp_dump_dir` plus `advanced.qp_dump_policy` (`QpDumpPolicy::kOff`
+Failed-QP dump. `advanced.qp_dump_directory` plus `advanced.qp_dump_policy` (`QpDumpPolicy::kOff`
 default, `kFailed`, `kAll`) write each qualifying walk solve (the major's QP, SOC, cap retry, the
 certified fallback's walks, each ladder rung, restoration's included) as a new "D4QP 1" text file,
 `qp_p<pid>_s<solver>_<seq>_d<depth>_m<major>_<site>.txt`, never overwriting an existing one. The

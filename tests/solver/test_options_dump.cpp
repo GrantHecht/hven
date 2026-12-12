@@ -157,8 +157,10 @@ TEST(OptionsDump, SqpDumpsTheTu0LeversAtTheirOldConstants) {
     for (const char *line :
          {"row_scaling_power_of_two = false", "advanced.trust_region_growth = kRatio",
           "advanced.ssn_farkas_residual_tol = 1e-06", "advanced.ssn_uncertain_tol = 0.1",
-          "advanced.ssn_lm_sigma_c = 1", "advanced.ssn_lm_sigma_exponent = 2",
-          "advanced.restoration_elastic_seed = true", "advanced.elastic_rho0_headroom_rungs = 1",
+          "advanced.ssn_levenberg_marquardt_scale = 1",
+          "advanced.ssn_levenberg_marquardt_exponent = 2",
+          "advanced.restoration_elastic_seed = true",
+          "advanced.elastic_rho_initial_headroom_rungs = 1",
           "advanced.adaptive_dual_regularization_max = 1e-08"}) {
         EXPECT_TRUE(has_line(text, line)) << line << "\n" << text;
     }

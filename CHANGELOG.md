@@ -20,6 +20,11 @@
 - **`ElasticEntry` / `ElasticLadderRow` renamed `SqpElasticEntry` / `SqpElasticLadderRow`**: SQP-only
   records, siblings of `SqpIterationInfo` and `SqpElasticRungEngine`. Trace keys (`ladder`) and
   strings are unchanged.
+- **`SqpAdvancedOptions` renames** (rule O: words, not abbreviations; a start value is
+  `<parameter>_initial`): `qp_dump_dir` -> `qp_dump_directory`, `ssn_lm_sigma_c` ->
+  `ssn_levenberg_marquardt_scale`, `ssn_lm_sigma_exponent` -> `ssn_levenberg_marquardt_exponent`,
+  `elastic_rho0_headroom_rungs` -> `elastic_rho_initial_headroom_rungs`. Defaults, ranges and
+  behaviour unchanged; the options dump and validation messages use the new names.
 
 ## Unreleased
 

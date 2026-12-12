@@ -8,7 +8,7 @@
 +    // turns the library's own QP dump on for this solve (every walk solve, kAll), AFTER the
 +    // options dump, so the cell's options file and digest are the unpatched lane's.
 +    if (const char *qph = std::getenv("HVEN_QPH_DUMP_DIR"); qph != nullptr && *qph != '\0') {
-+        options.advanced.qp_dump_dir = qph;
++        options.advanced.qp_dump_directory = qph;
 +        options.advanced.qp_dump_policy = hven::QpDumpPolicy::kAll;
 +    }
      TraceFile trace(trace_path);

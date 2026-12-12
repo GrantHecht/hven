@@ -5,9 +5,9 @@
 // weak-column model (a thrust-direction vector d * u(RA, dec) in degrees, hven issue 17) and over
 // whole solves (convergence, SOC, the elastic ladder, an infeasible limited QP, restoration, the
 // declared-box corner cases), the separate column-amplification cap, and the public QP dump
-// (advanced.qp_dump_dir): round trip, policy, names unique across solvers and reruns, failures.
-// Step assertions are on the visited points in caller units, never on a QP route; route facts are
-// pinned on the reference build only (HVEN_TEST_ROUTE_REFERENCE).
+// (advanced.qp_dump_directory): round trip, policy, names unique across solvers and reruns,
+// failures. Step assertions are on the visited points in caller units, never on a QP route; route
+// facts are pinned on the reference build only (HVEN_TEST_ROUTE_REFERENCE).
 
 #include <algorithm>
 #include <cmath>
@@ -310,7 +310,7 @@ TEST(CallerStepLimit, TheQpBoxIsTheCallerBoundOverTheColumnFactorAndAnInactiveLi
     TempDir dir("box");
     SqpOptions o = synth_options(QpMode::kWalk, SqpColumnScaling::kAlways);
     o.caller_step_limit = kLimit;
-    o.advanced.qp_dump_dir = dir.path.string();
+    o.advanced.qp_dump_directory = dir.path.string();
     o.advanced.qp_dump_policy = QpDumpPolicy::kAll;
     Vec x0;
     const SqpResult r = solve_synth(4.0, o, &x0);
@@ -412,7 +412,7 @@ int dumped_status(const test_support::QpDump &d) {
 SqpOptions hs071_dump_options(const fs::path &dir, QpDumpPolicy policy) {
     SqpOptions o;
     o.common.verbosity = Verbosity::kSilent;
-    o.advanced.qp_dump_dir = dir.string();
+    o.advanced.qp_dump_directory = dir.string();
     o.advanced.qp_dump_policy = policy;
     return o;
 }
@@ -755,7 +755,7 @@ TEST(CallerStepLimitSolve, AVariableBeyondItsBoxByMoreThanTheLimitKeepsItsDeclar
     o.project_start_point = false;
     o.column_scaling = SqpColumnScaling::kOff;
     o.common.max_iterations = 1;
-    o.advanced.qp_dump_dir = dir.path.string();
+    o.advanced.qp_dump_directory = dir.path.string();
     o.advanced.qp_dump_policy = QpDumpPolicy::kAll;
     const SqpResult r = SqpSolver(o).solve(p, Vec{{10.0, 0.0}});
     const std::vector<fs::path> files = dump_files(dir.path);
@@ -884,7 +884,7 @@ TEST(CallerStepLimitSolve, EveryElasticRungsBoxCarriesTheLimit) {
     o.trust_region_initial = 1e6;
     o.trust_region_max = 1e7;
     o.common.max_iterations = 3;
-    o.advanced.qp_dump_dir = dir.path.string();
+    o.advanced.qp_dump_directory = dir.path.string();
     o.advanced.qp_dump_policy = QpDumpPolicy::kAll;
     (void)SqpSolver(o).solve(p, Vec::Constant(2, 1.0));
     Index rungs = 0;

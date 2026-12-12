@@ -185,7 +185,7 @@ The research tier (`advanced.`, including `advanced.ipqp.`): these fields may ch
 | `advanced.ipqp.barrier_initial_rule` | `IpqpBarrierInitialRule` | `kFixed` | one of kFixed, kComplementarity | How the solve-entry cold start sets mu_0. |
 | `advanced.ipqp.barrier_residual_floor` | `bool` | `false` | true or false | Raise the corrector target to a residual-proportional floor. |
 | `advanced.ipqp.ladder_skip_after` | `Index` | `3` | >= 0 | The inertia ladder's zero trial is skipped once this many consecutive iterations needed a modification. |
-| `advanced.qp_dump_dir` | `string` | `unset` | empty (off) or a directory path; required when qp_dump_policy is on | Directory the walk's QP dump files are written to. Empty is off. |
+| `advanced.qp_dump_directory` | `string` | `unset` | empty (off) or a directory path; required when qp_dump_policy is on | Directory the walk's QP dump files are written to. Empty is off. |
 | `advanced.qp_dump_policy` | `QpDumpPolicy` | `kOff` | one of kOff, kFailed, kAll | Which walk solves are dumped. |
 | `advanced.ssn_proximal_carry` | `bool` | `false` | true or false | Read the proximal carry off an ingested SqpWarmStart for the first SSN subproblem. |
 | `advanced.ssn_certify_from_face` | `bool` | `false` | true or false | Read the certifying exit's second-order evidence off the face-EQP factorization, saving one factorization. |
@@ -212,10 +212,10 @@ The research tier (`advanced.`, including `advanced.ipqp.`): these fields may ch
 | `advanced.trust_region_growth` | `SqpTrustRegionGrowth` | `kRatio` | one of kRatio, kRatioOrFeasibilityStep, kAnyAccepted | When an accepted step earns the trust-region radius a larger value. |
 | `advanced.ssn_farkas_residual_tol` | `double` | `1e-06` | (0, 1) | SSN Farkas certificate's relative-residual threshold (kFarkasGated only). |
 | `advanced.ssn_uncertain_tol` | `double` | `0.1` | [0, 1) | SSN uncertain-set entering threshold on \|alpha - beta\|. 0 disables the set. |
-| `advanced.ssn_lm_sigma_c` | `double` | `1` | finite, > 0 | SSN Levenberg-Marquardt sizing coefficient c (residual sigma rules only). |
-| `advanced.ssn_lm_sigma_exponent` | `double` | `2` | [1, 2] | SSN Levenberg-Marquardt sizing exponent p in c * min(r, r^p). |
+| `advanced.ssn_levenberg_marquardt_scale` | `double` | `1` | finite, > 0 | SSN Levenberg-Marquardt sizing coefficient c (residual sigma rules only). |
+| `advanced.ssn_levenberg_marquardt_exponent` | `double` | `2` | [1, 2] | SSN Levenberg-Marquardt sizing exponent p in c * min(r, r^p). |
 | `advanced.restoration_elastic_seed` | `bool` | `true` | true or false | Offer the elastic ladder's step as a restoration candidate at the ladder-unusable site. |
-| `advanced.elastic_rho0_headroom_rungs` | `Index` | `1` | [1, 6] | Rungs of the penalty ladder the evidence-placed first rung leaves below the ceiling. |
+| `advanced.elastic_rho_initial_headroom_rungs` | `Index` | `1` | [1, 6] | Rungs of the penalty ladder the evidence-placed first rung leaves below the ceiling. |
 | `advanced.adaptive_dual_regularization_max` | `double` | `1e-08` | [1e-12, 1] | Ceiling of the adaptive dual-regularization schedule. |
 
 ## Enumerators

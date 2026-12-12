@@ -2046,11 +2046,11 @@ ElasticLadderReport detail::run_elastic_ladder(
     bool rho0_ceiling_hit = false;
     // AN OVERRIDDEN PLACEMENT IS THE CALLER'S OWN, not a reading of the evidence: it is clamped
     // into the ladder's own range and reported as UNCLAMPED, because no cap refused anything.
-    const double rho_0 =
-        rho_0_override.has_value()
-            ? std::min(kElasticRhoMax, std::max(kElasticRhoInit, *rho_0_override))
-            : elastic_initial_rho(seed, opts.qp.dual_regularization,
-                                  opts.advanced.elastic_rho0_headroom_rungs, rho0_ceiling_hit);
+    const double rho_0 = rho_0_override.has_value()
+                             ? std::min(kElasticRhoMax, std::max(kElasticRhoInit, *rho_0_override))
+                             : elastic_initial_rho(seed, opts.qp.dual_regularization,
+                                                   opts.advanced.elastic_rho_initial_headroom_rungs,
+                                                   rho0_ceiling_hit);
     if (rho0_ceiling_hit) {
         ++out.elastic_rho0_ceiling_hits;
     }
@@ -2440,7 +2440,7 @@ namespace {
 // (a restoration sub-driver carries its parent's).
 QpDumpConfig qp_dump_config(const SqpOptions &o, std::uint64_t solver_id) {
     QpDumpConfig cfg;
-    cfg.dir = o.advanced.qp_dump_dir;
+    cfg.dir = o.advanced.qp_dump_directory;
     cfg.policy = o.advanced.qp_dump_policy;
     cfg.solver_id = solver_id;
     return cfg;
@@ -12128,8 +12128,8 @@ SsnOptions SqpSolverImpl::ssn_options(double prox_sigma_init) const {
     sopts.infeasibility_rule = opts_.advanced.ssn_infeasibility_rule;
     sopts.farkas_residual_tol = opts_.advanced.ssn_farkas_residual_tol;
     sopts.uncertain_tol = opts_.advanced.ssn_uncertain_tol;
-    sopts.lm_sigma_c = opts_.advanced.ssn_lm_sigma_c;
-    sopts.lm_sigma_exponent = opts_.advanced.ssn_lm_sigma_exponent;
+    sopts.lm_sigma_c = opts_.advanced.ssn_levenberg_marquardt_scale;
+    sopts.lm_sigma_exponent = opts_.advanced.ssn_levenberg_marquardt_exponent;
     return sopts;
 }
 

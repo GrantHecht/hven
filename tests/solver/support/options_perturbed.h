@@ -178,7 +178,7 @@ inline SqpOptions sqp_all_perturbed() {
     a.ipqp.barrier_initial_rule = IpqpBarrierInitialRule::kComplementarity;
     a.ipqp.barrier_residual_floor = true;
     a.ipqp.ladder_skip_after = 4;
-    a.qp_dump_dir = "dump_dir";
+    a.qp_dump_directory = "dump_dir";
     a.qp_dump_policy = QpDumpPolicy::kAll;
     a.ssn_proximal_carry = true;
     a.ssn_certify_from_face = true;
@@ -205,10 +205,10 @@ inline SqpOptions sqp_all_perturbed() {
     a.trust_region_growth = SqpTrustRegionGrowth::kAnyAccepted;
     a.ssn_farkas_residual_tol = 1e-5;
     a.ssn_uncertain_tol = 0.2;
-    a.ssn_lm_sigma_c = 2.0;
-    a.ssn_lm_sigma_exponent = 1.5;
+    a.ssn_levenberg_marquardt_scale = 2.0;
+    a.ssn_levenberg_marquardt_exponent = 1.5;
     a.restoration_elastic_seed = false;
-    a.elastic_rho0_headroom_rungs = 3;
+    a.elastic_rho_initial_headroom_rungs = 3;
     a.adaptive_dual_regularization_max = 1e-6;
     return o;
 }

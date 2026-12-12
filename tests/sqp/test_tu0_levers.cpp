@@ -331,8 +331,8 @@ TEST(Tu0SsnLevers, TheLmSigmaCoefficientAndExponentReachTheEngine) {
         test_support::Hs6Model model;
         SqpOptions o;
         o.advanced.ssn_sigma_rule = SsnSigmaRule::kResidualAlways;
-        o.advanced.ssn_lm_sigma_c = c;
-        o.advanced.ssn_lm_sigma_exponent = p;
+        o.advanced.ssn_levenberg_marquardt_scale = c;
+        o.advanced.ssn_levenberg_marquardt_exponent = p;
         return solve_ssn(model, o);
     };
     const SqpResult base = run(1.0, 2.0);

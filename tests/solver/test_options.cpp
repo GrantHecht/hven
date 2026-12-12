@@ -943,32 +943,36 @@ TEST(Options, SqpValidateRefusesTheTuningLeversOutOfRange) {
         expect_sqp_accepted("uncertain", [&](SqpOptions &o) { o.advanced.ssn_uncertain_tol = ok; });
     }
 
-    // ssn_lm_sigma_c: finite and > 0.
+    // ssn_levenberg_marquardt_scale: finite and > 0.
     for (const double bad : {0.0, -1.0, kNanValue, kInfValue}) {
-        expect_sqp_refused("advanced.ssn_lm_sigma_c",
-                           [&](SqpOptions &o) { o.advanced.ssn_lm_sigma_c = bad; });
+        expect_sqp_refused("advanced.ssn_levenberg_marquardt_scale",
+                           [&](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_scale = bad; });
     }
-    expect_sqp_accepted("c tiny", [](SqpOptions &o) { o.advanced.ssn_lm_sigma_c = 1e-300; });
-    expect_sqp_accepted("c huge", [](SqpOptions &o) { o.advanced.ssn_lm_sigma_c = 1e300; });
+    expect_sqp_accepted("c tiny",
+                        [](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_scale = 1e-300; });
+    expect_sqp_accepted("c huge",
+                        [](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_scale = 1e300; });
 
-    // ssn_lm_sigma_exponent: in [1, 2].
+    // ssn_levenberg_marquardt_exponent: in [1, 2].
     for (const double bad : {0.999999, 2.000001, 0.0, kNanValue, kInfValue, -kInfValue}) {
-        expect_sqp_refused("advanced.ssn_lm_sigma_exponent",
-                           [&](SqpOptions &o) { o.advanced.ssn_lm_sigma_exponent = bad; });
+        expect_sqp_refused("advanced.ssn_levenberg_marquardt_exponent", [&](SqpOptions &o) {
+            o.advanced.ssn_levenberg_marquardt_exponent = bad;
+        });
     }
     for (const double ok : {1.0, 1.5, 2.0}) {
-        expect_sqp_accepted("exponent",
-                            [&](SqpOptions &o) { o.advanced.ssn_lm_sigma_exponent = ok; });
+        expect_sqp_accepted(
+            "exponent", [&](SqpOptions &o) { o.advanced.ssn_levenberg_marquardt_exponent = ok; });
     }
 
-    // elastic_rho0_headroom_rungs: integer in [1, 6].
+    // elastic_rho_initial_headroom_rungs: integer in [1, 6].
     for (const int bad : {-1, 0, 7}) {
-        expect_sqp_refused("advanced.elastic_rho0_headroom_rungs",
-                           [&](SqpOptions &o) { o.advanced.elastic_rho0_headroom_rungs = bad; });
+        expect_sqp_refused("advanced.elastic_rho_initial_headroom_rungs", [&](SqpOptions &o) {
+            o.advanced.elastic_rho_initial_headroom_rungs = bad;
+        });
     }
     for (const int ok : {1, 6}) {
-        expect_sqp_accepted("headroom",
-                            [&](SqpOptions &o) { o.advanced.elastic_rho0_headroom_rungs = ok; });
+        expect_sqp_accepted(
+            "headroom", [&](SqpOptions &o) { o.advanced.elastic_rho_initial_headroom_rungs = ok; });
     }
 
     // adaptive_dual_regularization_max: finite, in [1e-12, 1].
@@ -994,16 +998,16 @@ TEST(Options, SqpTheTuningLeversDefaultToTheirOldConstants) {
     EXPECT_EQ(o.advanced.trust_region_growth, hven::SqpTrustRegionGrowth::kRatio);
     EXPECT_EQ(o.advanced.ssn_farkas_residual_tol, hven::detail::kSsnFarkasResidualTol);
     EXPECT_EQ(o.advanced.ssn_uncertain_tol, hven::detail::kSsnUncertainEnter);
-    EXPECT_EQ(o.advanced.ssn_lm_sigma_c, hven::detail::kSsnLmSigmaC);
-    EXPECT_EQ(o.advanced.ssn_lm_sigma_exponent, 2.0);
+    EXPECT_EQ(o.advanced.ssn_levenberg_marquardt_scale, hven::detail::kSsnLmSigmaC);
+    EXPECT_EQ(o.advanced.ssn_levenberg_marquardt_exponent, 2.0);
     EXPECT_TRUE(o.advanced.restoration_elastic_seed);
-    EXPECT_EQ(o.advanced.elastic_rho0_headroom_rungs, 1);
+    EXPECT_EQ(o.advanced.elastic_rho_initial_headroom_rungs, 1);
     EXPECT_EQ(o.advanced.adaptive_dual_regularization_max, kAdaptiveMuMax);
     EXPECT_FALSE(o.row_scaling_power_of_two);
     // The SsnOptions defaults the SQP engine forwards onto agree with the same constants.
     const SsnOptions s;
     EXPECT_EQ(s.farkas_residual_tol, o.advanced.ssn_farkas_residual_tol);
     EXPECT_EQ(s.uncertain_tol, o.advanced.ssn_uncertain_tol);
-    EXPECT_EQ(s.lm_sigma_c, o.advanced.ssn_lm_sigma_c);
-    EXPECT_EQ(s.lm_sigma_exponent, o.advanced.ssn_lm_sigma_exponent);
+    EXPECT_EQ(s.lm_sigma_c, o.advanced.ssn_levenberg_marquardt_scale);
+    EXPECT_EQ(s.lm_sigma_exponent, o.advanced.ssn_levenberg_marquardt_exponent);
 }
