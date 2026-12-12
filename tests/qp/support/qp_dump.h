@@ -39,7 +39,7 @@ struct QpDump {
     hven::detail::QpProblem qp;
     hven::QpOptions opts;
     int threads = 0;
-    hven::QpSolveOverrides overrides;
+    hven::detail::QpSolveOverrides overrides;
     bool has_seed = false;
     hven::detail::QpSolution seed;
     std::string result; // the in-cell outcome line, verbatim

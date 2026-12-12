@@ -411,9 +411,9 @@ TEST(DenseAuto, TheIpqpTierSelectsByTheSqpThreshold) {
         hven::detail::IpqpEngine twin(tier_opts(), 0,
                                       below ? DensePolicy::kAlways : DensePolicy::kNever);
         const hven::detail::IpqpResult a =
-            automatic.solve(qp, nullptr, hven::IpqpOptions{}, hven::QpSolveOverrides{});
+            automatic.solve(qp, nullptr, hven::IpqpOptions{}, hven::detail::QpSolveOverrides{});
         const hven::detail::IpqpResult t =
-            twin.solve(qp, nullptr, hven::IpqpOptions{}, hven::QpSolveOverrides{});
+            twin.solve(qp, nullptr, hven::IpqpOptions{}, hven::detail::QpSolveOverrides{});
         EXPECT_EQ(a.status, t.status);
         EXPECT_EQ(a.x, t.x);
         EXPECT_EQ(a.counters.ipqp_factorizations, t.counters.ipqp_factorizations);

@@ -27,6 +27,8 @@
 #include "model/support/hs_problems.h"
 #include "qp/support/ipqp_test_support.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace {
 using hven::detail::SqpWarmAccess;
 } // namespace

@@ -17,6 +17,8 @@
 
 #include "model/support/parametric_families.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace {
 using hven::detail::WarmStartAccess;
 } // namespace

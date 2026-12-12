@@ -1029,6 +1029,7 @@
 #include <hven/detail/kkt/schur_complement.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/detail/qp/walk/bordered_eqp.h>
 #include <hven/detail/qp/walk/degeneracy_band.h>
 #include <hven/detail/qp/walk/eqp_solve.h>

@@ -130,7 +130,6 @@ using hven::kWitnessCountersFieldCount;
 using hven::QpdCounters;
 using hven::QpMode;
 using hven::QpOptions;
-using hven::QpSolveOverrides;
 using hven::QpStatus;
 using hven::SolveStatus;
 using hven::SpMatRM;
@@ -147,6 +146,7 @@ using hven::detail::NlpModel;
 using hven::detail::QpEngine;
 using hven::detail::QpProblem;
 using hven::detail::QpSolution;
+using hven::detail::QpSolveOverrides;
 using hven::detail::SsnEngine;
 
 constexpr double kInfBound = std::numeric_limits<double>::infinity();

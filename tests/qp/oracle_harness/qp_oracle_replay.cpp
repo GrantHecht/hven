@@ -335,7 +335,7 @@ ArmOut run_ipqp(const QpDump &d, const hven::QpOptions &opts) {
     ArmOut o;
     hven::detail::QpProblem q = d.qp;
     effective_box(d, q.lower, q.upper);
-    hven::QpSolveOverrides ov = d.overrides;
+    hven::detail::QpSolveOverrides ov = d.overrides;
     ov.trust_region_radius = std::numeric_limits<double>::infinity();
     hven::QpOptions io = opts;
     io.trust_region_radius = std::numeric_limits<double>::infinity();

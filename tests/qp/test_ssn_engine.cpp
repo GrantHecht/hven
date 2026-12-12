@@ -16,6 +16,8 @@
 
 #include "qp/support/ssn_fixtures.h"
 
+using hven::detail::QpSolveOverrides;
+
 using namespace hven;
 using hven::Index;
 using hven::Vec;

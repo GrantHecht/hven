@@ -36,6 +36,9 @@
   one is ever offered, arrives first as an experimental option.
   `linear::SymmetricFactor::Options::max_dense_dimension` (the factor layer's real kAuto threshold)
   is unchanged.
+- **`QpSolveOverrides` moved to `hven::detail`** (`<hven/detail/qp/qp_solve_overrides.h>`, out of
+  `<hven/qp/qp_types.h>`). It is the SQP driver's per-solve plumbing into the QP engines; no public
+  entry point accepts it.
 
 ## Unreleased
 

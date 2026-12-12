@@ -39,6 +39,8 @@
 #include "qp/support/qp_dump.h"
 #include "support/route_reference.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace hven {
 namespace {
 

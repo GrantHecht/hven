@@ -35,6 +35,8 @@
 #include "sqp/support/kkt_inversion_cells.h"
 #include "support/route_reference.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace {
 using hven::detail::SqpWarmAccess;
 } // namespace

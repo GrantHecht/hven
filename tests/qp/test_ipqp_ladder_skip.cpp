@@ -18,6 +18,8 @@
 
 #include "qp/support/indefinite_fixtures.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace hven {
 namespace {
 

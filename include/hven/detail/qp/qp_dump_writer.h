@@ -15,6 +15,7 @@
 
 #include <hven/core/solver_counters.h>
 #include <hven/detail/qp/qp_problem.h>
+#include <hven/detail/qp/qp_solve_overrides.h>
 #include <hven/qp/qp_options.h>
 #include <hven/qp/qp_types.h>
 

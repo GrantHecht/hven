@@ -31,6 +31,8 @@
 #include "qp/support/qp_engine_ordinary_access.h"
 #include "qp/support/qpd_scenarios.h"
 
+using hven::detail::QpSolveOverrides;
+
 using namespace hven;
 using hven::Index;
 using hven::Vec;

@@ -136,6 +136,8 @@
 #include "support/console_capture.h"
 #include "support/route_reference.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace {
 using hven::detail::SqpWarmAccess;
 } // namespace

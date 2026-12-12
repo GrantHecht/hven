@@ -38,6 +38,8 @@
 
 #include "model/support/hs_problems.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace {
 using hven::detail::SqpWarmAccess;
 } // namespace

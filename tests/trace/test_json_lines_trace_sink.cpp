@@ -60,6 +60,8 @@
 #include "qp/support/ipqp_test_support.h"
 #include "support/console_capture.h"
 
+using hven::detail::QpSolveOverrides;
+
 namespace hven {
 namespace {
 
