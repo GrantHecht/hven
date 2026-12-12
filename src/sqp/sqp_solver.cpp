@@ -8398,14 +8398,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
                 ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                    detail::kExpSlotSqpResumesAboveWidth);
             }
-            // ARM S1c (mac/sqp-probes): Fletcher-Leyffer's unblocking envelope
-            // CUT in place of the Eq. (13) blend at the restoration resume --
-            // width <- max(h_r, width/10), FL02 section 3.4's u <- max(h, u/10):
-            // the envelope never grows, and a resume from a point still outside
-            // the cut width is impossible by construction (the new width is at
-            // least h_r). The watchdog and warm-ingest callers keep the Eq. (13)
-            // hook; the admission conditions here are untouched.
-            funnel_probe->resume_envelope_cut(h_r);
+            st.strategy->resume_from_restoration(h_r);
             if (funnel_probe->width() > probe_width_before) {
                 ++detail::exp_slot(st.out.counters.diagnostics.experimental,
                                    detail::kExpSlotSqpResumeRewidenings);

@@ -428,28 +428,6 @@ class FunnelStrategy final : public GlobalizationStrategy {
     /// the +inf sentinel — until the first reset().
     double width() const { return width_; }
 
-    /// ARM S1c (mac/sqp-probes, probe branch only): Fletcher–Leyffer
-    /// unblocking's envelope CUT at a restoration resume — width <-
-    /// max(h_restored, width/10) (FL02 §3.4's u <- max(h, u/10)): the envelope
-    /// never grows and the resumed point is inside it by construction. Clears
-    /// the full-step mode exactly as resume_from_restoration does.
-    /// @throws std::logic_error If called before reset(h0).
-    /// @throws std::invalid_argument If @p h_restored is negative or non-finite.
-    void resume_envelope_cut(double h_restored) {
-        if (!initialized_) {
-            throw std::logic_error("FunnelStrategy::resume_envelope_cut: called before reset(h0); "
-                                   "there is no funnel width to cut");
-        }
-        if (!(h_restored >= 0.0) || !std::isfinite(h_restored)) {
-            throw std::invalid_argument(
-                "FunnelStrategy::resume_envelope_cut: h_restored must be finite and >= 0");
-        }
-        width_ = std::max(h_restored, width_ / 10.0);
-        width_at_last_judge_ = width_;
-        judged_since_ = false;
-        full_step_ = false;
-    }
-
     /// @brief Puts the width back where the most recent judge() call found it
     /// (M7 W2 R2-1). The driver's non-finite step rollback rejects, after the fact,
     /// a step that call accepted -- the committed point's derivatives were not
