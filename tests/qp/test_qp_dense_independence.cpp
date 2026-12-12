@@ -245,6 +245,75 @@ TEST(DenseIndependence, UndecidedBandIsNeverIndependent) {
     EXPECT_TRUE(t.inexact);
 }
 
+// DESIGN REV C7 (cost mechanics): a measured bracket is cached by working set and served again
+// with no SVD. The fixture: the equality e1, row 0 = e1 + 1.7e-6 e2 (sigma of {e1, row 0} ~
+// 1.2e-6, in [tau, sqrt2 tau)), row 1 = row 2 = e3. Row 2 is dependent on the set {e1, row 0,
+// row 1}; exchanging row 1 out leaves {e1, row 0}, on which row 2 (s = 1) reads
+// min(sigma_lo, 1)/sqrt2 < tau with sigma_lo carried: the copy re-measures {e1, row 0} once. The
+// same exchange re-tested again meets that set in the cache.
+TEST(DenseIndependence, ReMeasuredBracketIsCachedBySet) {
+    Eigen::MatrixXd Ae(1, 4);
+    Ae << 1, 0, 0, 0;
+    Eigen::MatrixXd Ai(3, 4);
+    Ai << 1, 1.7e-6, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0;
+    const QpProblem qp = make_qp(4, Ae, Ai);
+    WorkingSet ws(4, 3);
+    ws.add_ineq(0);
+    ws.add_ineq(1);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(3), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    ASSERT_EQ(d.test(qp, true, 2, c).verdict, IndepVerdict::kDependent);
+    EXPECT_EQ(c.indep_remeasures, 0);
+    const bool first = d.exchange_retest(qp, true, 1, true, 2, c);
+    EXPECT_EQ(c.indep_remeasures, 1);
+    EXPECT_EQ(c.indep_remeasure_cache_hits, 0);
+    const bool second = d.exchange_retest(qp, true, 1, true, 2, c);
+    EXPECT_EQ(second, first); // the same bracket, from the cache
+    EXPECT_EQ(c.indep_remeasures, 1);
+    EXPECT_EQ(c.indep_remeasure_cache_hits, 1);
+}
+
+// A chain of admissions each near tau: the carried bracket's lower bound stays below the truth
+// at every step (an admission applies the grown-set bound; carrying sigma_lo through a growth as
+// through a drop would not).
+TEST(DenseIndependence, AdmissionsCarryACertifiedBracket) {
+    std::mt19937 rng(99);
+    std::normal_distribution<double> nd(0.0, 1.0);
+    const Index n = 10;
+    for (int trial = 0; trial < 20; ++trial) {
+        Eigen::MatrixXd Ae(0, n);
+        Eigen::MatrixXd Ai(8, n);
+        for (Index i = 0; i < 8; ++i) {
+            for (Index j = 0; j < n; ++j) {
+                Ai(i, j) = (i == j ? 1.0 : 0.0);
+            }
+            // each row tilted toward the previous one: separations near tau
+            if (i > 0) {
+                Ai.row(i) = Ai.row(i - 1) + (2e-6 + 3e-6 * std::abs(nd(rng))) * Ai.row(i);
+            }
+        }
+        const QpProblem qp = make_qp(n, Ae, Ai);
+        WorkingSet ws(n, 8);
+        DenseIndependence d(1e-6);
+        QpCounters c;
+        d.read_set(qp, ws, Vec::Zero(8), QpOptions{}, c);
+        for (Index r = 0; r < 8; ++r) {
+            d.sync(qp, ws, c);
+            const IndepReading x = d.test(qp, true, r, c);
+            if (x.verdict != IndepVerdict::kIndependent) {
+                continue;
+            }
+            ws.add_ineq(r);
+            d.sync(qp, ws, c);
+            const double sw = sigma_min_rows(oracle_rows(qp, ws));
+            EXPECT_GE(sw, 1e-6 / std::sqrt(2.0)) << trial << " row " << r;
+            EXPECT_LE(d.sigma_lo(), sw * (1 + 1e-9) + 1e-15) << trial << " row " << r;
+        }
+    }
+}
+
 // The Givens updates for every change kind against the oracle: rows in and out, pins in and out
 // (a pin entering or leaving changes F), in a random sequence; the factor stays consistent and
 // approved growth carries its bracket.

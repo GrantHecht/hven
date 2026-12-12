@@ -18,8 +18,9 @@
 /// No counters and no verdicts: each function reports LAPACK's info code and fills its outputs
 /// only on success; what a spectrum means is the caller's policy.
 ///
-/// Internal: only the restoration certificate (src/sqp/globalization/second_order_certificate.cpp)
-/// and dense_spectral.cpp include it; no public header does.
+/// Internal: only the restoration certificate (src/sqp/globalization/second_order_certificate.cpp),
+/// the walk's metric-free independence test (src/qp/walk/dense_independence.cpp) and
+/// dense_spectral.cpp include it; no public header does.
 
 #include <hven/core/types.h>
 
@@ -42,5 +43,11 @@ int dense_symmetric_eigen(ConstMatRef a, Vec &values, Mat &vectors, int threads)
 /// @return LAPACK's info, as dense_symmetric_eigen.
 /// @throws std::invalid_argument when @p threads is negative.
 int dense_svd_right(ConstMatRef a, Vec &singular_values, Mat &right, int threads);
+
+/// @brief The singular values only (descending) of the m x n matrix @p a (no vectors; LAPACK
+///        reduces a tall matrix by QR first). An empty matrix gives no values.
+/// @return LAPACK's info, as dense_symmetric_eigen.
+/// @throws std::invalid_argument when @p threads is negative.
+int dense_singular_values(ConstMatRef a, Vec &singular_values, int threads);
 
 } // namespace hven::linear

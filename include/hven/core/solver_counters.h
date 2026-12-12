@@ -904,8 +904,10 @@ struct QpCounters {
     Index indep_dependent = 0;
     Index indep_near_dependent = 0;
     Index indep_undecided = 0;
-    /// Re-measurements of the current set's sigma_min bracket (one dense SVD of A' each).
+    /// Re-measurements of the current set's sigma_min bracket (one values-only dense SVD of A'
+    /// each), and those served from the bracket cache instead (a set met again; no SVD).
     Index indep_remeasures = 0;
+    Index indep_remeasure_cache_hits = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;

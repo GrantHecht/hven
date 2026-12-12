@@ -80,4 +80,30 @@ int dense_svd_right(ConstMatRef a, Vec &singular_values, Mat &right, int threads
     return 0;
 }
 
+int dense_singular_values(ConstMatRef a, Vec &singular_values, int threads) {
+    if (threads < 0) {
+        throw std::invalid_argument(
+            fmt::format("dense_singular_values: threads must be >= 0, got {}", threads));
+    }
+    const auto m = static_cast<lapack_int>(a.rows());
+    const auto n = static_cast<lapack_int>(a.cols());
+    if (m == 0 || n == 0) {
+        singular_values = Vec(0);
+        return 0;
+    }
+    Mat work = a;
+    Vec s(std::min(m, n));
+    Vec superb(std::max<lapack_int>(1, std::min(m, n) - 1));
+    double u_dummy = 0.0;
+    double vt_dummy = 0.0;
+    const detail::MklThreadScope scope(threads);
+    const lapack_int info = LAPACKE_dgesvd(LAPACK_COL_MAJOR, 'N', 'N', m, n, work.data(), m,
+                                           s.data(), &u_dummy, 1, &vt_dummy, 1, superb.data());
+    if (info != 0) {
+        return static_cast<int>(info);
+    }
+    singular_values = std::move(s);
+    return 0;
+}
+
 } // namespace hven::linear

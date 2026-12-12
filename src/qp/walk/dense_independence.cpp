@@ -86,6 +86,43 @@ std::uint64_t DenseIndependence::fingerprint() const {
     return h;
 }
 
+std::vector<std::uint64_t> DenseIndependence::set_key() const {
+    std::vector<std::uint64_t> key;
+    key.reserve(cols_.size() + frow_.size());
+    for (const WsMember &c : cols_) {
+        key.push_back((static_cast<std::uint64_t>(c.idx) << 2) |
+                      (c.kind == WsMember::Kind::kEq ? 1 : 2));
+    }
+    for (const Index j : frow_) {
+        key.push_back((static_cast<std::uint64_t>(j) << 2) | 3);
+    }
+    std::sort(key.begin(), key.end());
+    return key;
+}
+
+bool DenseIndependence::cache_lookup() {
+    const std::uint64_t fp = fingerprint();
+    for (const CachedBracket &e : cache_) {
+        if (e.fp == fp && e.key == set_key()) {
+            sigma_lo_ = e.lo;
+            sigma_hi_ = e.hi;
+            measured_ = true;
+            return true;
+        }
+    }
+    return false;
+}
+
+void DenseIndependence::cache_store() {
+    CachedBracket e{fingerprint(), set_key(), sigma_lo_, sigma_hi_};
+    if (cache_.size() < kDenseBracketCacheSize) {
+        cache_.push_back(std::move(e));
+    } else {
+        cache_[cache_next_] = std::move(e);
+        cache_next_ = (cache_next_ + 1) % kDenseBracketCacheSize;
+    }
+}
+
 void DenseIndependence::refactor(QpCounters &counters) {
     if (nf_ == 0 || m_ == 0) {
         q_ = Mat::Identity(nf_, nf_);
@@ -242,6 +279,10 @@ void DenseIndependence::classify(IndepReading &r) const {
 }
 
 void DenseIndependence::remeasure(QpCounters &counters) {
+    if (cache_lookup()) {
+        ++counters.indep_remeasure_cache_hits;
+        return;
+    }
     ++counters.indep_remeasures;
     measured_ = true;
     if (m_ == 0) {
@@ -255,8 +296,7 @@ void DenseIndependence::remeasure(QpCounters &counters) {
         return;
     }
     Vec s;
-    Mat v;
-    if (hven::linear::dense_svd_right(at_, s, v, 1) != 0 || s.size() == 0 || !s.allFinite()) {
+    if (hven::linear::dense_singular_values(at_, s, 1) != 0 || s.size() == 0 || !s.allFinite()) {
         return; // the bracket stays as it was (never widened by a failed reading)
     }
     const double smin = s.minCoeff();
@@ -264,6 +304,7 @@ void DenseIndependence::remeasure(QpCounters &counters) {
                        std::sqrt(static_cast<double>(m_));
     sigma_lo_ = std::max(0.0, smin - err);
     sigma_hi_ = smin + err;
+    cache_store();
 }
 
 IndepReading DenseIndependence::test(const QpProblem &qp, bool is_ineq, Index idx,
@@ -510,6 +551,8 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
         copy.sigma_lo_ = kInf;
     }
     const IndepReading r = copy.test(qp, is_ineq, idx, counters);
+    cache_ = std::move(copy.cache_);
+    cache_next_ = copy.cache_next_;
     if (r.verdict != IndepVerdict::kIndependent) {
         return false;
     }
@@ -599,6 +642,7 @@ IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSe
     sigma_lo_ = std::max(0.0, smin - err);
     sigma_hi_ = smin + err;
     measured_ = true;
+    cache_store();
     out.sigma_min = smin;
     if (sigma_lo_ >= tau_) {
         unread_ = false;

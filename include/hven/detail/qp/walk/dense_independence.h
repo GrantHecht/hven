@@ -33,14 +33,18 @@
 // else -- after one re-measurement of the bracket when sigma_lo is the binding term -- UNDECIDED.
 // Only INDEPENDENT may join; the others carry c, the metric-free dependency coefficients.
 //
-// THE BRACKET. A re-measurement reads A''s singular values (LAPACK dgesvd through
-// hven::linear::dense_svd_right), +- 10 (n_F + m) eps sqrt(m) (backward stability; ||A'||_2 <=
-// sqrt(m)). An admission sets it to the reading's [sig_lo, sig_hi]; a drop keeps sigma_lo
+// THE BRACKET. A re-measurement reads A''s singular VALUES (LAPACK dgesvd, no vectors, through
+// hven::linear::dense_singular_values), +- 10 (n_F + m) eps sqrt(m) (backward stability;
+// ||A'||_2 <= sqrt(m)); a set met again (exchange re-test copies, pass-over loops) is served
+// from a cache of the last kDenseBracketCacheSize measured sets, matched on the exact member and
+// free-column sets (design rev C7: same bracket, no SVD). An admission sets the bracket to the
+// reading's [sig_lo, sig_hi]; a drop keeps sigma_lo
 // (interlacing: removing a row or freeing a column never lowers sigma_min) and resets sigma_hi to 1
 // (>= the smallest row norm >= sigma_min). Growth the walk did not test (a shift add, a restore) is
 // read on arrival: independent, it sets the bracket like an admission; otherwise the set is marked
 // UNREAD and the next pass top's reading releases members.
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -72,6 +76,8 @@ constexpr double kDenseDualJumpCap = 1e8;
 constexpr double kDenseLeaverSupportKappa = 1e-3;
 /// Re-tests one exchange exit may spend on the support's members, in ratio order.
 constexpr Index kDenseExchangeTries = 4;
+/// Measured brackets kept for reuse, by working set (exact match on members and free columns).
+constexpr std::size_t kDenseBracketCacheSize = 8;
 
 enum class IndepVerdict : std::uint8_t { kIndependent, kDependent, kNearDependent, kUndecided };
 
@@ -135,6 +141,7 @@ class DenseIndependence {
 
     /// The design's exchange re-test: on a copy of the factor with the leaver (`leaver_is_ineq`,
     /// `leaver`) released, the candidate must read INDEPENDENT (approved on this factor when so).
+    /// The copy's measured brackets return to this factor's cache.
     bool exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver, bool is_ineq,
                          Index idx, QpCounters &counters);
 
@@ -164,6 +171,8 @@ class DenseIndependence {
     IndepReading reading(const Vec &a) const;
     void classify(IndepReading &r) const;
     void remeasure(QpCounters &counters);
+    bool cache_lookup();
+    void cache_store();
     void add_column(const Vec &a, WsMember mem, QpCounters &counters);
     void delete_column(Index k, QpCounters &counters);
     void delete_free_row(Index p, QpCounters &counters);
@@ -189,6 +198,15 @@ class DenseIndependence {
     std::vector<WsMember> cols_; // A' column -> member
     std::vector<double> cnorm_;  // A' column -> the member row's full-column 2-norm
     std::vector<Approval> approved_;
+    struct CachedBracket {
+        std::uint64_t fp = 0;
+        std::vector<std::uint64_t> key; // sorted member and free-column codes
+        double lo = 0.0;
+        double hi = 0.0;
+    };
+    std::vector<std::uint64_t> set_key() const;
+    std::vector<CachedBracket> cache_; // ring, kDenseBracketCacheSize
+    std::size_t cache_next_ = 0;
 };
 
 } // namespace hven::detail
