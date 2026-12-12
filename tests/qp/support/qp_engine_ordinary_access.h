@@ -104,11 +104,12 @@ struct QpEngineTestAccess {
     static Pick supported_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
                                    const DepTest &t, bool is_ineq, Index idx, BoundState side,
                                    const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
-                                   DenseIndependence &dense, QpCounters &counters) {
+                                   DenseIndependence &dense, QpCounters &counters,
+                                   bool degraded = false) {
         const QpEngine::WalkSeen seen{};
-        return QpEngine::select_supported_exchange(qp, ws, shift, seen, t, is_ineq, idx, side,
-                                                   lambda_e, lambda_i, z, /*moves=*/true,
-                                                   /*unlock=*/false, nullptr, dense, counters);
+        return QpEngine::select_supported_exchange(
+            qp, ws, shift, seen, t, is_ineq, idx, side, lambda_e, lambda_i, z, /*moves=*/true,
+            /*unlock=*/false, nullptr, dense, counters, degraded);
     }
     static void commit_exchange_band(BandState &band, QpCounters &counters, const Pick &pick,
                                      bool entering_is_ineq, Index entering_idx) {

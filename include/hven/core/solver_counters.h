@@ -920,6 +920,10 @@ struct QpCounters {
     /// Exchange re-tests passed by the exchange lemma (design rev C4 E2(i), a row leaver): no
     /// copy of the factor, no SVD.
     Index indep_exchange_lemma_passes = 0;
+    /// THE DEGRADED EXCHANGE (design rev C4 E4a), at the add site where the solve would otherwise
+    /// end: exchanges taken with a certified-positive leaver and the exchanged set certified only
+    /// against kDenseFloorTol (the factor DEGRADED unless the bound clears tau).
+    Index indep_exit_degraded_exchange = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;

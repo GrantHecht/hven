@@ -46,9 +46,10 @@
 // kDenseFloorTol <= sigma_lo < tau (T = kDenseFloorTol). Only a full reading that finds a
 // deficiency no member can release (kStuck) or one the equality rows alone carry (kFixedPart),
 // with its measured sigma_lo >= kDenseFloorTol, enters DEGRADED (instead of handing the solve to
-// the default test); a bracket that reaches tau again (a re-measure -- one re-measure
-// follows every drop while DEGRADED -- or a certified admission) returns it to NORMAL. This
-// round the state changes no exit: it is reached only through that reading.
+// the default test), and so does a FORCED exit (design rev C4 E4: the degraded exchange) whose
+// certified bracket lands below tau; a bracket that reaches tau again (a re-measure -- one
+// re-measure follows every drop while DEGRADED -- or a certified admission) returns it to
+// NORMAL.
 //
 // THE BRACKET. A re-measurement reads A''s singular VALUES (LAPACK dgesvd, no vectors, through
 // hven::linear::dense_singular_values), +- 10 (n_F + m) eps sqrt(m) (backward stability;
@@ -176,9 +177,11 @@ class DenseIndependence {
     void rebuild(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters);
 
     /// Brings the factor to `ws`: drops first (a row leaves, a pin is freed), then growth (a pin
-    /// joins, a row joins). Growth approved by a preceding INDEPENDENT reading sets the bracket
-    /// from it; any other growth is tested on arrival (QpCounters::indep_ungated_growth) and marks
-    /// the set unread unless it reads INDEPENDENT. A factor never built is built and marked unread.
+    /// joins, a row joins). Growth approved by a preceding INDEPENDENT reading (or a forced exit's
+    /// certification) sets the bracket from it; any other growth is tested on arrival
+    /// (QpCounters::indep_ungated_growth) and marks the set unread unless it reads INDEPENDENT. A
+    /// certified growth whose bracket lands below tau enters DEGRADED (only a forced exit's can:
+    /// a voluntary one in NORMAL clears tau). A factor never built is built and marked unread.
     void sync(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters);
 
     /// The rule on the CURRENT factor (sync first) for the candidate row `idx` of Ai (`is_ineq`) or
@@ -195,8 +198,16 @@ class DenseIndependence {
     /// (and for a pin leaver, whose lemma matrix is the pins-as-rows one sigma_lo does not bound):
     /// on a copy of the factor with the leaver released, the candidate must read INDEPENDENT. A
     /// pass is approved on this factor; the copy's measured brackets return to its cache.
+    ///
+    /// `floor` (THE DEGRADED EXCHANGE, design rev C4 E4a / C3 (a)-(b)): the leaver's coefficient
+    /// must be CERTIFIED nonzero with the computed sign -- |c_j| > err for a row, |a_j - b_j'c| >
+    /// ||b_j|| err + rounding for a pin (b_j the members on its column) -- so N' is exactly full
+    /// rank and the entering multiplier sign-valid; and N' is certified only against
+    /// kDenseFloorTol (the lemma's bound, else the copy's grown-set bound min(sigma_lo, s_lo) /
+    /// sqrt(2), after at most one re-measure of the copy when its bracket binds), with no
+    /// requirement on the candidate's own separation.
     bool exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver, bool is_ineq,
-                         Index idx, QpCounters &counters);
+                         Index idx, QpCounters &counters, bool floor = false);
 
     /// The reading in dependency_test's convention for `ws` (the factor's set): v_e, v_w in
     /// ws.active_ineq() order, v_pin at the pinned columns (fixed ones included: the unscaled

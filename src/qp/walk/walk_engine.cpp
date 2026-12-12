@@ -3829,6 +3829,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // that option's fallback walk only (the exact-step path): off it (the default) the
             // add site ends exactly as it did before walk-degen.
             bool dead_end_certified = false;
+            bool dead_end_counted = false;
             if ((eff_opts.converged_refinement || fallback_walk_) &&
                 (add_exit == AddExit::kTerminate || add_exit == AddExit::kRejected ||
                  add_exit == AddExit::kToleranced)) {
@@ -3838,7 +3839,46 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         qp, ws, x, ai_row_norm1, ae_row_norm1, pass_view, counters, eff_opts);
                     if (!dead_end_certified) {
                         ++counters.dead_end_uncertified_violations;
+                        dead_end_counted = true;
                     }
+                }
+            }
+            if (add_exit == AddExit::kTerminate && !dead_end_certified &&
+                pass_view.dense != nullptr && kind != BlockKind::kNone) {
+                // THE FORCED EXITS (design rev C4 E4; invariant I2 of C3): the blocker whose
+                // pass-over failed, where the solve would end kNumericalError -- after the
+                // set-aside, the unlock, the dead-end rank repair, the refused-blocker exchange and
+                // the dead-end certificate, so every QP those settle is settled as before (the
+                // monotonicity of C4). At this blocker's own step, consistent with the members
+                // passed over before it. Re-read on the pass's factor (metric-free coefficients
+                // for any blocker the loop decided otherwise).
+                detail::DenseIndependence &dn = *pass_view.dense;
+                const bool e_ineq = kind == BlockKind::kIneq;
+                dn.sync(qp, ws, counters);
+                const detail::IndepReading rd = dn.test(qp, e_ineq, block_idx, counters);
+                if (rd.verdict != detail::IndepVerdict::kIndependent) {
+                    // E4a, THE DEGRADED EXCHANGE: a certified-positive leaver, the exchanged set
+                    // certified against kDenseFloorTol alone.
+                    const detail::DepTest dt = dn.to_dep_test(qp, ws, rd, e_ineq, block_idx);
+                    const bool e_moves = alpha * sdir.lpNorm<Eigen::Infinity>() > step_tol;
+                    ExchangePick fx = select_supported_exchange(
+                        qp, ws, shift, seen, dt, e_ineq, block_idx, block_state, lambda_e, lambda_i,
+                        z, e_moves, /*unlock=*/false, exch_band_ptr, dn, counters,
+                        /*degraded=*/true);
+                    if (!fx.found && !e_moves && pass_view.schur == nullptr) {
+                        fx = select_supported_exchange(qp, ws, shift, seen, dt, e_ineq, block_idx,
+                                                       block_state, lambda_e, lambda_i, z, e_moves,
+                                                       /*unlock=*/true, exch_band_ptr, dn, counters,
+                                                       /*degraded=*/true);
+                    }
+                    if (fx.found) {
+                        xpick = std::move(fx);
+                        add_exit = AddExit::kNone;
+                        ++counters.indep_exit_degraded_exchange;
+                    }
+                }
+                if (add_exit == AddExit::kNone && dead_end_counted) {
+                    --counters.dead_end_uncertified_violations; // not a dead end after all
                 }
             }
             if (add_exit != AddExit::kNone) {
@@ -6961,9 +7001,9 @@ QpEngine::ExchangePick QpEngine::select_supported_exchange(
     const QpProblem &qp, const WorkingSet &ws, const Vec &shift, const WalkSeen &seen,
     const detail::DepTest &t, bool is_ineq, Index idx, BoundState side, const Vec &lambda_e,
     const Vec &lambda_i, const Vec &z, bool moves, bool unlock, const detail::ExchangeBand *xb,
-    detail::DenseIndependence &dense, QpCounters &counters) {
+    detail::DenseIndependence &dense, QpCounters &counters, bool degraded) {
     LeaverFilter lf;
-    lf.kappa = detail::kDenseLeaverSupportKappa;
+    lf.kappa = degraded ? 0.0 : detail::kDenseLeaverSupportKappa;
     lf.dense = &dense;
     double lam_inf = std::max(1.0, z.size() > 0 ? z.lpNorm<Eigen::Infinity>() : 0.0);
     if (lambda_e.size() > 0) {
@@ -6976,7 +7016,7 @@ QpEngine::ExchangePick QpEngine::select_supported_exchange(
         ExchangePick pk = select_exchange(qp, ws, shift, seen, t, is_ineq, idx, side, lambda_e,
                                           lambda_i, z, moves, unlock, xb, &lf);
         if (!pk.found) {
-            if (tries == 0) {
+            if (tries == 0 && !degraded) {
                 // Does the support name no leaver by construction (mandatory members, and
                 // optional ones of the wrong sign only)? The same scaled coefficients (B's units)
                 // and max as select_exchange's; kFixed pins are not variables (design rev C1a).
@@ -7022,7 +7062,7 @@ QpEngine::ExchangePick QpEngine::select_supported_exchange(
         if (tries > 0) {
             ++counters.indep_exchange_retries;
         }
-        if (dense.exchange_retest(qp, pk.j_is_ineq, pk.j, is_ineq, idx, counters)) {
+        if (dense.exchange_retest(qp, pk.j_is_ineq, pk.j, is_ineq, idx, counters, degraded)) {
             return pk;
         }
         ++counters.indep_exchange_retest_refusals;

@@ -214,7 +214,7 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         "ungated=%ld readings=%ld releases=%ld stuck=%ld fixed=%ld fallbacks=%ld cap=%ld "
         "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
         "mand=%ld fcert=%ld fref=%ld cache=%ld bound_above=%ld min_admit_ratio=%.3e wit=%ld "
-        "deg_read=%ld deg_pass=%ld seam_deg_pass=%ld normal_ret=%ld lemma=%ld\n",
+        "deg_read=%ld deg_pass=%ld seam_deg_pass=%ld normal_ret=%ld lemma=%ld x_deg_exch=%ld\n",
         id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
         static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
         t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
@@ -235,8 +235,8 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         static_cast<long>(c.indep_remeasure_cache_hits), t.bound_above_oracle, t.min_admit_ratio,
         static_cast<long>(c.indep_witnessed), static_cast<long>(c.indep_degraded_readings),
         static_cast<long>(c.indep_degraded_passes), t.degraded_passes,
-        static_cast<long>(c.indep_normal_returns),
-        static_cast<long>(c.indep_exchange_lemma_passes));
+        static_cast<long>(c.indep_normal_returns), static_cast<long>(c.indep_exchange_lemma_passes),
+        static_cast<long>(c.indep_exit_degraded_exchange));
     std::fflush(stdout);
     // Ruling R2: a verified near-dependency certificate ends the solve kInfeasible, unless the
     // rounding re-check refused it (then kNumericalError, counted farkas_rounding_refusals).

@@ -3575,13 +3575,14 @@ class QpEngine {
     // test and Farkas path read it (indep_exchange_no_leaver). A leaver taken after a
     // refused one is not the minimum ratio, so sigma = its own ratio drives the refused members'
     // multipliers negative by sigma v_k: the walk releases them as it releases any negative
-    // multiplier.
-    static ExchangePick
-    select_supported_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
-                              const WalkSeen &seen, const detail::DepTest &t, bool is_ineq,
-                              Index idx, BoundState side, const Vec &lambda_e, const Vec &lambda_i,
-                              const Vec &z, bool moves, bool unlock, const detail::ExchangeBand *xb,
-                              detail::DenseIndependence &dense, QpCounters &counters);
+    // multiplier. `degraded` (THE DEGRADED EXCHANGE, design rev C4 E4a): every member
+    // select_exchange admits (scaled coefficient > kDepCoeffTol of the largest, no support kappa),
+    // same order, cap and tries, re-tested by DenseIndependence::exchange_retest's floor mode.
+    static ExchangePick select_supported_exchange(
+        const QpProblem &qp, const WorkingSet &ws, const Vec &shift, const WalkSeen &seen,
+        const detail::DepTest &t, bool is_ineq, Index idx, BoundState side, const Vec &lambda_e,
+        const Vec &lambda_i, const Vec &z, bool moves, bool unlock, const detail::ExchangeBand *xb,
+        detail::DenseIndependence &dense, QpCounters &counters, bool degraded = false);
     // QPD R1c: the closing exchange's commit. A leaver dropped with a residual past rounding is a
     // closing re-pick tracking the ENTERING blocker (kind, block_idx) -- never the leaver, which
     // is out of W after the exchange.

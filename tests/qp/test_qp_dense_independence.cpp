@@ -832,6 +832,108 @@ TEST(DenseIndependenceExchange, WrongSignSupportNamesNoLeaver) {
     EXPECT_EQ(r.c.indep_exchange_no_leaver, 1);
 }
 
+// DESIGN REV C4 E4a, THE DEGRADED EXCHANGE. The fixture of WrongSignSupportNamesNoLeaver with
+// p_0's coefficient in the support (1e-2 ||c||_inf): the target exchange refuses p_0 (N' = {q_0,
+// -e_big, a} sits at ~1.4e-7 < tau) and e_big is wrong-signed, so it finds no leaver. The degraded
+// exchange takes p_0 -- certified-positive coefficient, N' certified above kDenseFloorTol -- and
+// the factor that admits it is DEGRADED, its bracket a lower bound on the oracle.
+TEST(DenseIndependenceExchange, DegradedExchangeAtTheFloor) {
+    xfix::Fixture f(1, {1.0}, Eigen::MatrixXd(0, 0));
+    Eigen::MatrixXd Ai = Eigen::MatrixXd(f.qp.Ai);
+    Ai.row(f.big) = -xfix::unit(4, 2);
+    f.qp.Ai = SpMatRM(Ai.sparseView());
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(f.qp, f.ws, Vec::Zero(f.qp.mi()), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    const IndepReading r = d.test(f.qp, true, f.cand, c);
+    ASSERT_NE(r.verdict, IndepVerdict::kIndependent);
+    const DepTest t = d.to_dep_test(f.qp, f.ws, r, true, f.cand);
+    const auto pick = [&](bool degraded) {
+        return QpEngineTestAccess::supported_exchange(
+            f.qp, f.ws, Vec::Zero(f.qp.mi()), t, true, f.cand, BoundState::kFree,
+            Vec::Zero(f.qp.me()), f.lambda_i, Vec::Zero(f.qp.n()), d, c, degraded);
+    };
+    EXPECT_FALSE(pick(false).found);
+    EXPECT_EQ(c.indep_exchange_retest_refusals, 1);
+    const QpEngineTestAccess::Pick e4 = pick(true);
+    ASSERT_TRUE(e4.found);
+    EXPECT_TRUE(e4.j_is_ineq);
+    EXPECT_EQ(e4.j, 0);
+    f.ws.drop_ineq(0);
+    f.ws.add_ineq(f.cand);
+    d.sync(f.qp, f.ws, c);
+    EXPECT_EQ(c.indep_ungated_growth, 0);
+    EXPECT_FALSE(d.unread());
+    EXPECT_TRUE(d.degraded());
+    EXPECT_GE(d.sigma_lo(), kDenseFloorTol);
+    EXPECT_LT(d.sigma_lo(), 1e-6);
+    EXPECT_LE(d.sigma_lo(), sigma_min_rows(oracle_rows(f.qp, f.ws)) * (1.0 + 1e-12));
+    expect_factor_consistent(d, f.qp, f.ws);
+}
+
+// E4a with a PIN leaver: x_0 pinned at its lower bound, W = {pin 0, -e_1}, the candidate a =
+// (-5e-6, 1, 0): -e_1 carries the wrong sign, and the pin's coefficient (the residual on column 0,
+// oriented positive at a lower pin) is 5e-6 ||c||_inf, outside the target exchange's support (no
+// leaver there) and above kDepCoeffTol. The degraded exchange certifies the coefficient and, on
+// the copy with column 0 freed, N' = {-e_1, a} (~5e-6 >= tau: the factor stays NORMAL).
+TEST(DenseIndependenceExchange, DegradedExchangeFreesAPin) {
+    Eigen::MatrixXd Ai(2, 3);
+    Ai << 0, -1, 0, -5e-6, 1, 0;
+    const QpProblem qp = make_qp(3, Eigen::MatrixXd(0, 3), Ai);
+    WorkingSet ws(3, 2);
+    ws.bound_state()[0] = BoundState::kAtLower;
+    ws.add_ineq(0);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(2), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    const IndepReading r = d.test(qp, true, 1, c);
+    ASSERT_NE(r.verdict, IndepVerdict::kIndependent);
+    const DepTest t = d.to_dep_test(qp, ws, r, true, 1);
+    Vec lambda_i = Vec::Zero(2);
+    lambda_i(0) = 1.0;
+    const auto pick = [&](bool degraded) {
+        return QpEngineTestAccess::supported_exchange(qp, ws, Vec::Zero(2), t, true, 1,
+                                                      BoundState::kFree, Vec::Zero(0), lambda_i,
+                                                      Vec::Zero(3), d, c, degraded);
+    };
+    EXPECT_FALSE(pick(false).found);
+    const QpEngineTestAccess::Pick e4 = pick(true);
+    ASSERT_TRUE(e4.found);
+    EXPECT_FALSE(e4.j_is_ineq);
+    EXPECT_EQ(e4.j, 0);
+    ws.bound_state()[0] = BoundState::kFree;
+    ws.add_ineq(1);
+    d.sync(qp, ws, c);
+    EXPECT_EQ(c.indep_ungated_growth, 0);
+    EXPECT_FALSE(d.degraded());
+    EXPECT_GE(d.sigma_lo(), 1e-6);
+    EXPECT_LE(d.sigma_lo(), sigma_min_rows(oracle_rows(qp, ws)) * (1.0 + 1e-12));
+}
+
+// E4a's sign certificate: on W = {e_0, q = (e_0 + 3e-8 e_1) / norm, e_2} (sigma_min ~2.1e-8,
+// measured), the candidate a = (0, 0, 0.3, 1) / norm has coefficient 0.29 on e_2, but the bound
+// on its error, ||A r|| / sigma_lo^2 (the residual's rounding floor over 4.4e-16), is ~33: the
+// coefficient is not certified, so e_2 is no degraded leaver -- although the copy alone would
+// certify N' = {e_0, q, a} above the floor.
+TEST(DenseIndependenceExchange, DegradedExchangeNeedsACertifiedCoefficient) {
+    Eigen::MatrixXd Ai(4, 4);
+    Ai << 1, 0, 0, 0, 1, 3e-8, 0, 0, 0, 0, 1, 0, 0, 0, 0.3, 1;
+    const QpProblem qp = make_qp(4, Eigen::MatrixXd(0, 4), Ai);
+    WorkingSet ws(4, 4);
+    ws.add_ineq(0);
+    ws.add_ineq(1);
+    ws.add_ineq(2);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    d.sync(qp, ws, c);
+    (void)d.test(qp, true, 3, c); // re-measures the bracket: sigma_lo ~2.1e-8
+    ASSERT_GE(d.sigma_lo(), kDenseFloorTol);
+    ASSERT_LT(d.sigma_lo(), 1e-7);
+    EXPECT_FALSE(d.exchange_retest(qp, true, 2, true, 3, c, /*floor=*/true));
+}
+
 // DepTest conversion: coefficients in the original scaling, pins absorbing the pinned columns.
 TEST(DenseIndependence, DepTestConvention) {
     const Index n = 3;

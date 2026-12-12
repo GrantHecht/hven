@@ -574,7 +574,11 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
         if (certified) {
             sigma_lo_ = lo;
             sigma_hi_ = hi;
-            settle_state(counters);
+            if (lo < tau_) {
+                degraded_ = true; // a forced exit's growth (design rev C4 E4)
+            } else {
+                settle_state(counters);
+            }
         } else {
             unread_ = true;
             sigma_lo_ = 0.0;
@@ -602,42 +606,76 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
 }
 
 bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver,
-                                        bool is_ineq, Index idx, QpCounters &counters) {
-    // THE EXCHANGE LEMMA (design rev C4 E2(i); the header): a row leaver, before any copy.
-    if (leaver_is_ineq && m_ > 0 && m_ <= nf_ && sigma_lo_ > 0.0 && std::isfinite(sigma_lo_)) {
-        Index kj = -1;
-        for (Index k = 0; k < m_; ++k) {
-            const WsMember &c = cols_[static_cast<std::size_t>(k)];
-            if (c.kind == WsMember::Kind::kRow && c.idx == leaver) {
-                kj = k;
-                break;
-            }
+                                        bool is_ineq, Index idx, QpCounters &counters, bool floor) {
+    const bool bracketed = m_ > 0 && m_ <= nf_ && sigma_lo_ > 0.0 && std::isfinite(sigma_lo_);
+    Index kj = -1;
+    for (Index k = 0; leaver_is_ineq && k < m_; ++k) {
+        const WsMember &c = cols_[static_cast<std::size_t>(k)];
+        if (c.kind == WsMember::Kind::kRow && c.idx == leaver) {
+            kj = k;
+            break;
         }
-        if (kj >= 0) {
-            const Vec a = candidate(qp, is_ineq, idx);
-            const IndepReading r = reading(a);
-            const double err = r.g_norm / (sigma_lo_ * sigma_lo_) + r.phi;
-            const double cj = std::abs(r.c(kj)) - err;
-            if (cj > 0.0 && std::isfinite(cj)) {
-                const double ce = r.c_norm + err;
-                const double lo = sigma_lo_ * cj / std::sqrt(1.0 + ce * ce);
-                if (lo >= tau_) {
-                    ++counters.indep_exchange_lemma_passes;
-                    approved_.push_back({is_ineq, idx, lo, 1.0, fingerprint_without_row(leaver)});
+    }
+    if (floor) {
+        // THE DEGRADED EXCHANGE's sign certificate (the header): no certified coefficient, no
+        // exchange.
+        if (!bracketed) {
+            return false;
+        }
+        const Vec a = candidate(qp, is_ineq, idx);
+        const IndepReading r = reading(a);
+        const double err = r.g_norm / (sigma_lo_ * sigma_lo_) + r.phi;
+        bool certified = false;
+        if (leaver_is_ineq) {
+            certified = kj >= 0 && std::abs(r.c(kj)) - err > 0.0;
+        } else if (fpos_[static_cast<std::size_t>(leaver)] < 0) {
+            // The pin's coefficient: the candidate's residual on its column, a_j - b_j'c.
+            double bsq = 0.0;
+            double bc = 0.0;
+            double babs = 0.0;
+            for (Index k = 0; k < m_; ++k) {
+                const WsMember &c = cols_[static_cast<std::size_t>(k)];
+                const SpMatRM &A = c.kind == WsMember::Kind::kEq ? qp.Ae : qp.Ai;
+                const double b = A.coeff(c.idx, leaver) / cnorm_[static_cast<std::size_t>(k)];
+                bsq += b * b;
+                bc += b * r.c(k);
+                babs += std::abs(b * r.c(k));
+            }
+            const double aj = is_ineq ? qp.Ai.coeff(idx, leaver) / inorm_(idx) : 0.0;
+            const double round =
+                kDenseFloorKappa * static_cast<double>(m_ + 1) * kEps * (std::abs(aj) + babs);
+            certified = std::abs(aj - bc) - std::sqrt(bsq) * err - round > 0.0;
+        }
+        if (!certified || !std::isfinite(err)) {
+            return false;
+        }
+    }
+    const double t_x = floor ? kDenseFloorTol : tau_;
+    // THE EXCHANGE LEMMA (design rev C4 E2(i); the header): a row leaver, before any copy.
+    if (bracketed && kj >= 0) {
+        const Vec a = candidate(qp, is_ineq, idx);
+        const IndepReading r = reading(a);
+        const double err = r.g_norm / (sigma_lo_ * sigma_lo_) + r.phi;
+        const double cj = std::abs(r.c(kj)) - err;
+        if (cj > 0.0 && std::isfinite(cj)) {
+            const double ce = r.c_norm + err;
+            const double lo = sigma_lo_ * cj / std::sqrt(1.0 + ce * ce);
+            if (lo >= t_x) {
+                ++counters.indep_exchange_lemma_passes;
+                approved_.push_back({is_ineq, idx, lo, 1.0, fingerprint_without_row(leaver)});
 #ifdef HVEN_TESTING
-                    if (testing::QpIndepSeam::on_test) {
-                        // The oracle reads N' itself: A' without the leaver, the candidate, and
-                        // the certified bound as an INDEPENDENT reading against tau.
-                        IndepReading lr = r;
-                        lr.verdict = IndepVerdict::kIndependent;
-                        lr.sig_lo = lo;
-                        lr.sig_hi = 1.0;
-                        lr.target = tau_;
-                        testing::QpIndepSeam::on_test(remove_row_col(at_, -1, kj), a, lr);
-                    }
-#endif
-                    return true;
+                if (testing::QpIndepSeam::on_test) {
+                    // The oracle reads N' itself: A' without the leaver, the candidate, and
+                    // the certified bound as an INDEPENDENT reading against T_x.
+                    IndepReading lr = r;
+                    lr.verdict = IndepVerdict::kIndependent;
+                    lr.sig_lo = lo;
+                    lr.sig_hi = 1.0;
+                    lr.target = t_x;
+                    testing::QpIndepSeam::on_test(remove_row_col(at_, -1, kj), a, lr);
                 }
+#endif
+                return true;
             }
         }
     }
@@ -659,10 +697,36 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
     if (copy.m_ == 0) {
         copy.sigma_lo_ = kInf;
     }
-    const IndepReading r = copy.test(qp, is_ineq, idx, counters);
+    IndepReading r;
+    bool pass = false;
+    if (!floor) {
+        r = copy.test(qp, is_ineq, idx, counters);
+        pass = r.verdict == IndepVerdict::kIndependent;
+    } else {
+        // The grown set's bound against the floor alone; one re-measure when the copy's bracket
+        // is the binding term.
+        const Vec a = copy.candidate(qp, is_ineq, idx);
+        r = copy.reading(a);
+        copy.classify(r);
+        if (!(r.sig_lo >= kDenseFloorTol) && !copy.measured_ &&
+            copy.sigma_lo_ / std::sqrt(2.0) < kDenseFloorTol) {
+            copy.remeasure(counters);
+            copy.classify(r);
+            r.remeasured = true;
+        }
+        pass = r.verdict != IndepVerdict::kDependent && r.sig_lo >= kDenseFloorTol;
+#ifdef HVEN_TESTING
+        if (pass && testing::QpIndepSeam::on_test) {
+            IndepReading fr = r; // checked by the oracle as an admission against the floor
+            fr.verdict = IndepVerdict::kIndependent;
+            fr.target = kDenseFloorTol;
+            testing::QpIndepSeam::on_test(copy.at_, a, fr);
+        }
+#endif
+    }
     cache_ = std::move(copy.cache_);
     cache_next_ = copy.cache_next_;
-    if (r.verdict != IndepVerdict::kIndependent) {
+    if (!pass) {
         return false;
     }
     approved_.push_back({is_ineq, idx, r.sig_lo, r.sig_hi, copy.fingerprint()});
