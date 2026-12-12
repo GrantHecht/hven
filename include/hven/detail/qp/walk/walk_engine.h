@@ -3550,6 +3550,10 @@ class QpEngine {
     struct LeaverFilter {
         double kappa = 0.0;
         std::vector<std::pair<bool, Index>> excluded; // (row, member)
+        /// The metric-free test's matrix (design rev C1a): when set, a member's scaled coefficient
+        /// is read in B's units (a row: |v| times its B norm; a pin: |v| / D_j) and the kFixed
+        /// pins (not variables) are left out of the support's maximum.
+        const detail::DenseIndependence *dense = nullptr;
     };
     static ExchangePick select_exchange(const QpProblem &qp, const WorkingSet &ws, const Vec &shift,
                                         const WalkSeen &seen, const detail::DepTest &t,

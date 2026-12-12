@@ -38,7 +38,9 @@ QpProblem make_qp(Index n, const Eigen::MatrixXd &Ae, const Eigen::MatrixXd &Ai)
     return qp;
 }
 
-// The oracle: the working rows (each over its full 2-norm) restricted to the free columns.
+// The oracle: the test matrix B of design rev C1a, recomputed here: each working row divided by
+// its 2-norm over F0 (the columns with lower != upper; no column scale), restricted to the free
+// columns.
 Eigen::MatrixXd oracle_rows(const QpProblem &qp, const WorkingSet &ws) {
     std::vector<Index> fc;
     for (Index j = 0; j < qp.n(); ++j) {
@@ -46,14 +48,21 @@ Eigen::MatrixXd oracle_rows(const QpProblem &qp, const WorkingSet &ws) {
             fc.push_back(j);
         }
     }
+    const auto f0_norm = [&](const Eigen::RowVectorXd &row) {
+        double s = 0.0;
+        for (Index j = 0; j < qp.n(); ++j) {
+            s += qp.lower(j) != qp.upper(j) ? row(j) * row(j) : 0.0;
+        }
+        return s > 0.0 ? std::sqrt(s) : 1.0;
+    };
     const Eigen::MatrixXd Ae = Eigen::MatrixXd(qp.Ae);
     const Eigen::MatrixXd Ai = Eigen::MatrixXd(qp.Ai);
     std::vector<Eigen::VectorXd> rows;
     for (Index r = 0; r < qp.me(); ++r) {
-        rows.push_back(Ae.row(r).transpose() / Ae.row(r).norm());
+        rows.push_back(Ae.row(r).transpose() / f0_norm(Ae.row(r)));
     }
     for (const Index r : ws.active_ineq()) {
-        rows.push_back(Ai.row(r).transpose() / Ai.row(r).norm());
+        rows.push_back(Ai.row(r).transpose() / f0_norm(Ai.row(r)));
     }
     Eigen::MatrixXd M(static_cast<Index>(rows.size()), static_cast<Index>(fc.size()));
     for (std::size_t k = 0; k < rows.size(); ++k) {
@@ -243,6 +252,78 @@ TEST(DenseIndependence, UndecidedBandIsNeverIndependent) {
     const DepTest t = d.to_dep_test(qp, ws, r, true, 0);
     EXPECT_EQ(t.verdict, DepVerdict::kDependent);
     EXPECT_TRUE(t.inexact);
+}
+
+// DESIGN REV C1a: a fixed column is not a variable -- a row's mass on it enters no norm. Row 0
+// and row 1 agree on the free columns; row 0 also carries 1e6 on the fixed column 3. They read
+// alike (rho, s, verdict); with full-column norms row 0 would be ~e_3, ~1e-6 on F. The DepTest
+// maps back to the unscaled rows and states rho in the candidate's full-column units.
+TEST(DenseIndependence, FixedColumnMassDoesNotMoveTheReading) {
+    Eigen::MatrixXd Ae(1, 4);
+    Ae << 1, 0, 0, 0;
+    Eigen::MatrixXd Ai(2, 4);
+    Ai << 1, 3e-6, 0, 1e6, 1, 3e-6, 0, 0;
+    QpProblem qp = make_qp(4, Ae, Ai);
+    qp.lower(3) = 0.0;
+    qp.upper(3) = 0.0;
+    WorkingSet ws(4, 2);
+    ws.bound_state()[3] = BoundState::kFixed;
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    d.read_set(qp, ws, Vec::Zero(2), QpOptions{}, c);
+    for (Index j = 0; j < 4; ++j) {
+        EXPECT_EQ(d.col_scale(j), 1.0) << j; // D = I
+    }
+    EXPECT_EQ(d.row_scale(false, 0), d.row_scale(false, 1));
+    const IndepReading r0 = d.test(qp, true, 0, c);
+    const IndepReading r1 = d.test(qp, true, 1, c);
+    EXPECT_EQ(r0.verdict, IndepVerdict::kIndependent);
+    EXPECT_EQ(r1.verdict, IndepVerdict::kIndependent);
+    EXPECT_NEAR(r0.rho, r1.rho, 1e-15);
+    EXPECT_NEAR(r0.s_lo, r1.s_lo, 1e-15);
+    EXPECT_NEAR(r0.rho, 3e-6, 1e-9);
+    const DepTest t0 = d.to_dep_test(qp, ws, r0, true, 0);
+    const DepTest t1 = d.to_dep_test(qp, ws, r1, true, 1);
+    EXPECT_NEAR(t0.v_e(0), 1.0, 1e-9);
+    EXPECT_NEAR(t0.v_pin(3), 1e6, 1e-3); // the fixed column's mass is the pin's
+    EXPECT_NEAR(t1.v_pin(3), 0.0, 1e-15);
+    EXPECT_EQ(t1.rho, r1.rho); // no fixed-column mass: the reading's rho as it is
+    EXPECT_NEAR(t0.rho, r0.rho * Ai.row(1).norm() / Ai.row(0).norm(), 1e-25);
+    expect_factor_consistent(d, qp, ws);
+}
+
+// DESIGN REV C1a in the exchange: a kFixed pin is not a variable, so its coefficient stays out of
+// the support's maximum. The candidate is row 0 (e0) plus 1e-8 e1 plus 1e6 on the fixed column 2:
+// near-dependent on row 0; its coefficients are row 0: 1 and the fixed pin: 1e6. Counting the
+// fixed pin, row 0 (1 < kappa * 1e6) would fall outside the support and no leaver would exist;
+// left out, row 0 is the support, sign-valid (multiplier 1), and the re-test passes.
+TEST(DenseIndependenceExchange, FixedPinIsNotInTheSupportMaximum) {
+    Eigen::MatrixXd Ai(2, 3);
+    Ai << 1, 0, 0, 1, 1e-8, 1e6;
+    QpProblem qp = make_qp(3, Eigen::MatrixXd(0, 3), Ai);
+    qp.lower(2) = 0.0;
+    qp.upper(2) = 0.0;
+    WorkingSet ws(3, 2);
+    ws.bound_state()[2] = BoundState::kFixed;
+    ws.add_ineq(0);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    const IndepSetReading rs = d.read_set(qp, ws, Vec::Zero(2), QpOptions{}, c);
+    ASSERT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
+    const IndepReading r = d.test(qp, true, 1, c);
+    ASSERT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    const DepTest t = d.to_dep_test(qp, ws, r, true, 1);
+    EXPECT_NEAR(t.v_w(0), 1.0, 1e-9);
+    EXPECT_NEAR(t.v_pin(2), 1e6, 1e-3);
+    Vec lambda_i = Vec::Zero(2);
+    lambda_i(0) = 1.0;
+    const QpEngineTestAccess::Pick pick =
+        QpEngineTestAccess::supported_exchange(qp, ws, Vec::Zero(2), t, true, 1, BoundState::kFree,
+                                               Vec::Zero(0), lambda_i, Vec::Zero(3), d, c);
+    ASSERT_TRUE(pick.found);
+    EXPECT_TRUE(pick.j_is_ineq);
+    EXPECT_EQ(pick.j, 0);
+    EXPECT_EQ(c.indep_exchange_no_leaver, 0);
 }
 
 // DESIGN REV C7 (cost mechanics): a measured bracket is cached by working set and served again

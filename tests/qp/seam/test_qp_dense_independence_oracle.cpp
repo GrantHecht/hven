@@ -259,6 +259,41 @@ TEST(QpDenseIndependenceOracle, DegeneracyFixtures) {
     }
 }
 
+// DESIGN REV C1a: the test matrix leaves fixed columns out of the row norms. Read on the dumps'
+// seed working sets (a fixed column held kFixed).
+namespace {
+WorkingSet seed_set(const QpDump &d) {
+    const Index n = d.qp.n();
+    WorkingSet ws(n, d.qp.mi());
+    for (Index j = 0; j < n; ++j) {
+        const auto sj = static_cast<std::size_t>(j);
+        ws.bound_state()[sj] = d.qp.lower(j) == d.qp.upper(j) ? BoundState::kFixed
+                               : d.has_seed                   ? d.seed.bound_state[sj]
+                                                              : BoundState::kFree;
+    }
+    for (Index r = 0; d.has_seed && r < d.qp.mi(); ++r) {
+        if (d.seed.ineq_active[static_cast<std::size_t>(r)]) {
+            ws.add_ineq(r);
+        }
+    }
+    return ws;
+}
+} // namespace
+
+// NET3 m11: rows 101/108 carry 600/610 on FIXED columns; the seed reads sigma_min 1.6e-8 with
+// full-column norms, ~5e-6 once the fixed columns leave the norms.
+TEST(QpDenseIndependenceScaling, Net3M11SeedSigmaMin) {
+    const QpDump d = hven::test_support::load_qp_dump(std::string(HVEN_QP_DEGEN_FIXTURES) +
+                                                      "/Ad_NET3_m11_main.txt");
+    ASSERT_TRUE(d.has_seed);
+    DenseIndependence di(1e-6);
+    QpCounters c;
+    const IndepSetReading rd = di.read_set(d.qp, seed_set(d), Vec::Zero(d.qp.mi()), d.opts, c);
+    std::printf("NET3 m11 seed sigma_min %.4e\n", rd.sigma_min);
+    EXPECT_GE(rd.sigma_min, 4e-6);
+    EXPECT_LE(rd.sigma_min, 6e-6);
+}
+
 // The S1 21-QP set (a measurement run): HVEN_QPINDEP_SET=<list>, HVEN_QPINDEP_CORPUS=<root>,
 // optional HVEN_QPINDEP_TAU (default 1e-6). Skipped when the list is not named.
 TEST(QpDenseIndependenceOracle, QpSetFromEnvironment) {

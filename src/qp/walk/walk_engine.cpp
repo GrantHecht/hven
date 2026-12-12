@@ -6780,17 +6780,24 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
     pk.v_w = pk.sign * t.v_w;
     pk.v_pin = Vec::Zero(n);
 
-    // Scaled coefficients |v_k| ||c_k|| and g = sum_k v_k d_k + v_e^T be - d_r.
+    // Scaled coefficients |v_k| ||c_k|| and g = sum_k v_k d_k + v_e^T be - d_r. Under the
+    // metric-free test, in its matrix B's units (LeaverFilter::dense).
+    const detail::DenseIndependence *bsc = lf != nullptr ? lf->dense : nullptr;
     double vmax = 0.0;
     double g = 0.0;
     for (Index r = 0; r < qp.me(); ++r) {
-        vmax = std::max(vmax, std::abs(pk.v_e(r)) * qp.Ae.row(r).norm());
+        vmax =
+            std::max(vmax, std::abs(pk.v_e(r)) * (bsc != nullptr && bsc->row_has_fixed_mass(true, r)
+                                                      ? bsc->row_scale(true, r)
+                                                      : qp.Ae.row(r).norm()));
         g += pk.v_e(r) * qp.be(r);
     }
     Vec row_norm(static_cast<Index>(aw.size()));
     for (std::size_t k = 0; k < aw.size(); ++k) {
         const auto kk = static_cast<Index>(k);
-        row_norm(kk) = qp.Ai.row(aw[k]).norm();
+        row_norm(kk) = bsc != nullptr && bsc->row_has_fixed_mass(false, aw[k])
+                           ? bsc->row_scale(false, aw[k])
+                           : qp.Ai.row(aw[k]).norm();
         vmax = std::max(vmax, std::abs(pk.v_w(kk)) * row_norm(kk));
         g += pk.v_w(kk) * qp.bi(aw[k]);
     }
@@ -6802,7 +6809,11 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
         // c = -e_i on a lower pin (d = -l_i); +e_i on an upper or fixed pin.
         const bool lower = st == BoundState::kAtLower;
         pk.v_pin(i) = (lower ? -1.0 : 1.0) * pk.sign * t.v_pin(i);
-        vmax = std::max(vmax, std::abs(pk.v_pin(i)));
+        if (bsc == nullptr) {
+            vmax = std::max(vmax, std::abs(pk.v_pin(i)));
+        } else if (st != BoundState::kFixed) {
+            vmax = std::max(vmax, std::abs(pk.v_pin(i)) / bsc->col_scale(i));
+        }
         g += pk.v_pin(i) *
              (lower ? -qp.lower(i) : (st == BoundState::kAtUpper ? qp.upper(i) : qp.lower(i)));
     }
@@ -6895,7 +6906,9 @@ QpEngine::ExchangePick QpEngine::select_exchange(const QpProblem &qp, const Work
                 continue; // kFixed is free-signed: mandatory
             }
             const double m = st == BoundState::kAtLower ? z(i) : -z(i);
-            consider(false, i, pk.v_pin(i), pk.v_pin(i), m, removable(false, i));
+            consider(false, i, pk.v_pin(i),
+                     bsc != nullptr ? pk.v_pin(i) / bsc->col_scale(i) : pk.v_pin(i), m,
+                     removable(false, i));
         }
     };
     // THE LOCKED-VERTEX UNLOCK (R-B; ExchangePick's header comment) scans with
@@ -6949,6 +6962,7 @@ QpEngine::ExchangePick QpEngine::select_supported_exchange(
     detail::DenseIndependence &dense, QpCounters &counters) {
     LeaverFilter lf;
     lf.kappa = detail::kDenseLeaverSupportKappa;
+    lf.dense = &dense;
     double lam_inf = std::max(1.0, z.size() > 0 ? z.lpNorm<Eigen::Infinity>() : 0.0);
     if (lambda_e.size() > 0) {
         lam_inf = std::max(lam_inf, lambda_e.lpNorm<Eigen::Infinity>());
@@ -6962,25 +6976,27 @@ QpEngine::ExchangePick QpEngine::select_supported_exchange(
         if (!pk.found) {
             if (tries == 0) {
                 // Does the support name no leaver by construction (mandatory members, and
-                // optional ones of the wrong sign only)? The same scaled coefficients and max as
-                // select_exchange's.
+                // optional ones of the wrong sign only)? The same scaled coefficients (B's units)
+                // and max as select_exchange's; kFixed pins are not variables (design rev C1a).
                 const std::vector<Index> &aw = ws.active_ineq();
                 const std::vector<BoundState> &bs = ws.bound_state();
                 double vmax = 0.0;
                 for (Index r = 0; r < qp.me(); ++r) {
-                    vmax = std::max(vmax, std::abs(pk.v_e(r)) * qp.Ae.row(r).norm());
+                    vmax = std::max(vmax, std::abs(pk.v_e(r)) * (dense.row_has_fixed_mass(true, r)
+                                                                     ? dense.row_scale(true, r)
+                                                                     : qp.Ae.row(r).norm()));
                 }
                 std::vector<double> optional_scaled; // signed
                 for (std::size_t k = 0; k < aw.size(); ++k) {
                     optional_scaled.push_back(pk.v_w(static_cast<Index>(k)) *
-                                              qp.Ai.row(aw[k]).norm());
+                                              (dense.row_has_fixed_mass(false, aw[k])
+                                                   ? dense.row_scale(false, aw[k])
+                                                   : qp.Ai.row(aw[k]).norm()));
                 }
                 for (Index i = 0; i < qp.n(); ++i) {
                     const BoundState st = bs[static_cast<std::size_t>(i)];
-                    if (st == BoundState::kFixed) {
-                        vmax = std::max(vmax, std::abs(pk.v_pin(i)));
-                    } else if (st != BoundState::kFree) {
-                        optional_scaled.push_back(pk.v_pin(i));
+                    if (st != BoundState::kFree && st != BoundState::kFixed) {
+                        optional_scaled.push_back(pk.v_pin(i) / dense.col_scale(i));
                     }
                 }
                 for (const double v : optional_scaled) {

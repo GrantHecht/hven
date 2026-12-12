@@ -64,14 +64,44 @@ DenseIndependence::DenseIndependence(double tau_sigma) : tau_(tau_sigma) {
     }
 }
 
-double DenseIndependence::row_norm(const QpProblem &qp, bool is_eq, Index r) const {
-    const SpMatRM &A = is_eq ? qp.Ae : qp.Ai;
-    double s = 0.0;
-    for (SpMatRM::InnerIterator it(A, r); it; ++it) {
-        s += it.value() * it.value();
+void DenseIndependence::compute_scaling(const QpProblem &qp) {
+    // Design rev C1a: F0 = the columns with lower != upper; a fixed column is not a variable and
+    // enters no row norm. D = I (no column equilibration). Each row's norm is its 2-norm over F0.
+    const Index n = qp.n();
+    std::vector<char> f0(static_cast<std::size_t>(n));
+    for (Index j = 0; j < n; ++j) {
+        f0[static_cast<std::size_t>(j)] = qp.lower(j) != qp.upper(j) ? 1 : 0;
     }
-    s = std::sqrt(s);
-    return s > 0.0 && std::isfinite(s) ? s : 1.0; // an empty row by 1 (rank_repair's convention)
+    const auto in_f0 = [&](Index j) { return f0[static_cast<std::size_t>(j)] != 0; };
+    const auto norms = [&](const SpMatRM &A, Vec &out, std::vector<char> &fixed_mass) {
+        out.resize(A.rows());
+        fixed_mass.assign(static_cast<std::size_t>(A.rows()), 0);
+        for (Index r = 0; r < A.rows(); ++r) {
+            for (SpMatRM::InnerIterator it(A, r); it; ++it) {
+                if (!in_f0(it.col()) && it.value() != 0.0) {
+                    fixed_mass[static_cast<std::size_t>(r)] = 1;
+                }
+            }
+            double s = 0.0;
+            if (fixed_mass[static_cast<std::size_t>(r)] == 0) {
+                // No mass on a fixed column: the full-column norm, computed as it always was.
+                for (SpMatRM::InnerIterator it(A, r); it; ++it) {
+                    s += it.value() * it.value();
+                }
+            } else {
+                for (SpMatRM::InnerIterator it(A, r); it; ++it) {
+                    if (in_f0(it.col())) {
+                        s += it.value() * it.value();
+                    }
+                }
+            }
+            s = std::sqrt(s);
+            out(r) = s > 0.0 && std::isfinite(s) ? s : 1.0; // an empty row by 1
+        }
+    };
+    norms(qp.Ae, enorm_, efix_);
+    norms(qp.Ai, inorm_, ifix_);
+    scaled_ = true;
 }
 
 std::uint64_t DenseIndependence::fingerprint() const {
@@ -137,6 +167,9 @@ void DenseIndependence::refactor(QpCounters &counters) {
 }
 
 void DenseIndependence::rebuild(const QpProblem &qp, const WorkingSet &ws, QpCounters &counters) {
+    if (!scaled_ || qp.me() != enorm_.size() || qp.mi() != inorm_.size()) {
+        compute_scaling(qp);
+    }
     n_ = qp.n();
     fpos_.assign(static_cast<std::size_t>(n_), -1);
     frow_.clear();
@@ -151,11 +184,11 @@ void DenseIndependence::rebuild(const QpProblem &qp, const WorkingSet &ws, QpCou
     cnorm_.clear();
     for (Index r = 0; r < qp.me(); ++r) {
         cols_.push_back({WsMember::Kind::kEq, r});
-        cnorm_.push_back(row_norm(qp, true, r));
+        cnorm_.push_back(enorm_(r));
     }
     for (const Index r : ws.active_ineq()) {
         cols_.push_back({WsMember::Kind::kRow, r});
-        cnorm_.push_back(row_norm(qp, false, r));
+        cnorm_.push_back(inorm_(r));
     }
     m_ = static_cast<Index>(cols_.size());
     at_ = Mat::Zero(nf_, m_);
@@ -181,7 +214,7 @@ void DenseIndependence::rebuild(const QpProblem &qp, const WorkingSet &ws, QpCou
 Vec DenseIndependence::candidate(const QpProblem &qp, bool is_ineq, Index idx) const {
     Vec a = Vec::Zero(nf_);
     if (is_ineq) {
-        const double nrm = row_norm(qp, false, idx);
+        const double nrm = inorm_(idx);
         for (SpMatRM::InnerIterator it(qp.Ai, idx); it; ++it) {
             const Index p = fpos_[static_cast<std::size_t>(it.col())];
             if (p >= 0) {
@@ -495,7 +528,7 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
             }
         }
         if (is_ineq) {
-            cnorm_.push_back(row_norm(qp, false, idx));
+            cnorm_.push_back(inorm_(idx));
             add_column(candidate(qp, true, idx), {WsMember::Kind::kRow, idx}, counters);
         } else {
             delete_free_row(fpos_[static_cast<std::size_t>(idx)], counters);
@@ -568,7 +601,6 @@ DepTest DenseIndependence::to_dep_test(const QpProblem &qp, const WorkingSet &ws
     t.v_e = Vec::Zero(qp.me());
     t.v_w = Vec::Zero(static_cast<Index>(aw.size()));
     t.v_pin = Vec::Zero(n);
-    t.rho = r.rho;
     t.verdict =
         r.verdict == IndepVerdict::kIndependent ? DepVerdict::kIndependent : DepVerdict::kDependent;
     t.inexact = r.verdict == IndepVerdict::kNearDependent || r.verdict == IndepVerdict::kUndecided;
@@ -576,7 +608,7 @@ DepTest DenseIndependence::to_dep_test(const QpProblem &qp, const WorkingSet &ws
     Vec res = Vec::Zero(n);
     double anorm = 1.0;
     if (is_ineq) {
-        anorm = row_norm(qp, false, idx);
+        anorm = inorm_(idx);
         for (SpMatRM::InnerIterator it(qp.Ai, idx); it; ++it) {
             res(it.col()) = it.value();
         }
@@ -610,6 +642,20 @@ DepTest DenseIndependence::to_dep_test(const QpProblem &qp, const WorkingSet &ws
     for (Index j = 0; j < n; ++j) {
         if (ws.bound_state()[static_cast<std::size_t>(j)] != BoundState::kFree) {
             t.v_pin(j) = res(j); // the pins absorb the pinned columns exactly
+        }
+    }
+    // rho in the candidate's FULL-column units (the implied test's convention): the reading's
+    // rho is relative to the candidate's B norm (over F0); a row with mass on fixed columns is
+    // rescaled by its F0 norm over its full norm (a row without such mass, and a pin, as read).
+    t.rho = r.rho;
+    if (is_ineq && ifix_[static_cast<std::size_t>(idx)] != 0) {
+        double full_sq = 0.0;
+        for (SpMatRM::InnerIterator it(qp.Ai, idx); it; ++it) {
+            full_sq += it.value() * it.value();
+        }
+        const double full = std::sqrt(full_sq);
+        if (full > 0.0 && std::isfinite(full)) {
+            t.rho = r.rho * (anorm / full);
         }
     }
     return t;

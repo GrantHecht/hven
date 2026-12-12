@@ -7,12 +7,15 @@
 /// @brief The walk's METRIC-FREE working-set independence test, dense path (docs/notes/
 /// 2026-12-qp-independence-test-design.md, sections 4 and 5.4; stage S1).
 //
-// OBJECTS (design 4.1). The members are the equality rows and the working inequality rows, each
-// divided by its 2-norm on the FULL column set, restricted to the free columns F (neither pinned
-// nor fixed); a pin removes its column. A' = A_{W,F}^T is n_F x m. A candidate is a row with the
-// same full-column normalization restricted to F, or a pin e_j on F (pins as rows: certifying
-// [A_F; e_j'] certifies the column-deleted A_{F \ j}). The INVARIANT is sigma_min(A_{W,F}) >=
-// tau_sigma.
+// OBJECTS (design 4.1; design rev C1a). The test matrix is B = R A_{.,F0}, fixed for the solve:
+// F0 the columns with lower != upper on the effective box (a fixed column is not a variable: it
+// enters no norm, residual or coefficient of B -- fixed columns were never in F, so what this
+// changes for them is the ROW NORMS); R divides each row by its 2-norm over F0 (an empty one by
+// 1). No column scale (D = I). The members are B's equality rows and working inequality rows
+// restricted to the free columns F (neither pinned nor fixed); a pin removes its column. A' =
+// A_{W,F}^T is n_F x m. A candidate is a row of B restricted to F, or a pin e_j on F (pins as
+// rows: certifying [A_F; e_j'] certifies the column-deleted A_{F \ j}). The INVARIANT is
+// sigma_min(A_{W,F}) >= tau_sigma.
 //
 // FACTOR (5.4). A' = Q T with Q n_F x n_F orthogonal (explicit, the qpOASES TQ form) and T = [R; 0]
 // upper trapezoidal, kept by Givens updates: a row joins (a column of A' appended), a row leaves (a
@@ -123,6 +126,15 @@ class DenseIndependence {
     const Mat &explicit_rows() const { return at_; }
     /// The free columns, in A''s row order.
     const std::vector<Index> &free_columns() const { return frow_; }
+    /// The test matrix's scales (computed with the first factor of the solve): the column scale
+    /// D_j (1 for every column: no column equilibration, design rev C1a), the row norms of B's
+    /// rows (the 2-norm over F0), and whether a row carries mass on a fixed column (else its B
+    /// norm is its full-column norm).
+    static constexpr double col_scale(Index) { return 1.0; }
+    double row_scale(bool is_eq, Index r) const { return is_eq ? enorm_(r) : inorm_(r); }
+    bool row_has_fixed_mass(bool is_eq, Index r) const {
+        return (is_eq ? efix_ : ifix_)[static_cast<std::size_t>(r)] != 0;
+    }
 
     /// Rebuilds the factor of `ws` from scratch, members in canonical order (equality rows, then
     /// ws.active_ineq()); the bracket is left unread.
@@ -146,7 +158,10 @@ class DenseIndependence {
                          Index idx, QpCounters &counters);
 
     /// The reading in dependency_test's convention for `ws` (the factor's set): v_e, v_w in
-    /// ws.active_ineq() order, v_pin at the pinned columns, rho; verdict kIndependent for an
+    /// ws.active_ineq() order, v_pin at the pinned columns (fixed ones included: the unscaled
+    /// residual there), rho in the candidate's FULL-column units (||a - sum v_k a_k|| on F over
+    /// the full-column ||a||, so the implied test's rho ||a|| ||x_F + p_F|| bounds the face value
+    /// in x units); verdict kIndependent for an
     /// INDEPENDENT reading, else kDependent (a NEAR-DEPENDENT or UNDECIDED reading sets
     /// DepTest::inexact, so no Farkas certificate is read from it).
     DepTest to_dep_test(const QpProblem &qp, const WorkingSet &ws, const IndepReading &r,
@@ -178,7 +193,7 @@ class DenseIndependence {
     void delete_free_row(Index p, QpCounters &counters);
     void add_free_row(const QpProblem &qp, Index j, QpCounters &counters);
     void refactor(QpCounters &counters);
-    double row_norm(const QpProblem &qp, bool is_eq, Index r) const;
+    void compute_scaling(const QpProblem &qp);
 
     double tau_;
     bool built_ = false;
@@ -196,7 +211,12 @@ class DenseIndependence {
     std::vector<Index> frow_;    // A' row -> column of x
     std::vector<Index> fpos_;    // column of x -> A' row, or -1
     std::vector<WsMember> cols_; // A' column -> member
-    std::vector<double> cnorm_;  // A' column -> the member row's full-column 2-norm
+    std::vector<double> cnorm_;  // A' column -> the member row's B norm (row_scale)
+    bool scaled_ = false;        // enorm_ / inorm_ computed (once per solve)
+    Vec enorm_;                  // me: B's equality row norms
+    Vec inorm_;                  // mi: B's inequality row norms
+    std::vector<char> efix_;     // me: the row carries mass on a fixed column
+    std::vector<char> ifix_;     // mi
     std::vector<Approval> approved_;
     struct CachedBracket {
         std::uint64_t fp = 0;
