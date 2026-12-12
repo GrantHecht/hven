@@ -1579,7 +1579,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                     farkas = QpFarkasCertificate{};
                     continue;
                 }
-                if (rd.outcome != detail::IndepSetReading::Outcome::kFullRank) {
+                if (rd.outcome != detail::IndepSetReading::Outcome::kFullRank &&
+                    rd.outcome != detail::IndepSetReading::Outcome::kDegraded) {
                     // kStuck (an inconsistent dependency no member can release), a deficiency
                     // the equality rows alone carry (stage S2's), or a refused reading: the
                     // default test decides the rest of this solve.
@@ -1589,10 +1590,11 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                 }
             }
             if (dense_pass != nullptr) {
+                counters.indep_degraded_passes += dense_pass->degraded() ? 1 : 0;
 #ifdef HVEN_TESTING
                 if (detail::testing::QpIndepSeam::on_pass) {
-                    detail::testing::QpIndepSeam::on_pass(dense_pass->explicit_rows(),
-                                                          counters.minor_iters);
+                    detail::testing::QpIndepSeam::on_pass(
+                        dense_pass->explicit_rows(), counters.minor_iters, dense_pass->degraded());
                 }
 #endif
                 // The reading replaces the entry detector and its re-check.

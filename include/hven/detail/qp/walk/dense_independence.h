@@ -31,10 +31,24 @@
 //   s_hi = (rho + phi) / sqrt(1 + ||c||^2)                       -- rigorous (y = (-c, 1))
 //   s_lo = (rho - phi - ||g|| / sigma_lo) / sqrt(1 + (||c|| + ||g|| / sigma_lo^2)^2)
 //   sig_hi = min(sigma_hi, s_hi), sig_lo = min(sigma_lo, s_lo) / sqrt(2)
-// with [sigma_lo, sigma_hi] the current set's certified bracket. Verdicts, in order: DEPENDENT
-// (rho + phi <= kDenseWitnessTol), NEAR-DEPENDENT (sig_hi < tau), INDEPENDENT (sig_lo >= tau),
-// else -- after one re-measurement of the bracket when sigma_lo is the binding term -- UNDECIDED.
-// Only INDEPENDENT may join; the others carry c, the metric-free dependency coefficients.
+// with [sigma_lo, sigma_hi] the current set's certified bracket. Verdicts, in order (design rev
+// 3.4, with T the state's target below; UNDECIDED after one re-measurement of the bracket when
+// sigma_lo is the binding term): DEPENDENT (s_hi < kDenseFloorTol:
+// certified below the hard floor, never admitted), NEAR-DEPENDENT (s_hi < tau: certified below
+// the target), INDEPENDENT (s_lo >= tau and sig_lo >= T: the candidate clears the target on its
+// own and the grown set's bound clears T; in NORMAL this is sig_lo >= tau), else UNDECIDED. Only
+// INDEPENDENT may join; the others carry c, the metric-free dependency coefficients. A reading with
+// rho + phi <= kDenseWitnessTol is WITNESSED (dependent at rounding): only a witnessed reading
+// hands an exact dependency to the Farkas path (to_dep_test's `inexact` is false only for it or an
+// INDEPENDENT one).
+//
+// THE STATE (design rev 3.4, C3). NORMAL while sigma_lo >= tau (T = tau); DEGRADED while
+// kDenseFloorTol <= sigma_lo < tau (T = kDenseFloorTol). Only a full reading that finds a
+// deficiency no member can release (kStuck) or one the equality rows alone carry (kFixedPart),
+// with its measured sigma_lo >= kDenseFloorTol, enters DEGRADED (instead of handing the solve to
+// the default test); a bracket that reaches tau again (a re-measure -- one re-measure
+// follows every drop while DEGRADED -- or a certified admission) returns it to NORMAL. This
+// round the state changes no exit: it is reached only through that reading.
 //
 // THE BRACKET. A re-measurement reads A''s singular VALUES (LAPACK dgesvd, no vectors, through
 // hven::linear::dense_singular_values), +- 10 (n_F + m) eps sqrt(m) (backward stability;
@@ -62,8 +76,13 @@ namespace hven::detail {
 
 /// The dense path's cap on the free-column count n_F (design 5.4: n_F^2 doubles, 18 MB).
 constexpr Index kDenseIndependenceCap = 1500;
-/// The witness threshold tau_D (design 3.3): certified dependent at rho + phi <= tau_D.
+/// The witness threshold tau_D (design 3.3): witnessed dependent at rho + phi <= tau_D.
 constexpr double kDenseWitnessTol = 1e-10;
+/// The hard floor tau_floor (design rev 3.3/C3): the working rows are never certified below it
+/// (a DEPENDENT verdict, s_hi below it, is never admitted). sqrt(eps) ~ 1.5e-8 is where the
+/// corrected seminormal solve stops being QR-accurate; the rule's own rounding floor in s units
+/// is at most ~2.6e-10 at the dense cap. A calibration, swept with the forced exits.
+constexpr double kDenseFloorTol = 1e-8;
 /// The witness floor's safety factor (R-E's kDepRereadKappa).
 constexpr double kDenseFloorKappa = 10.0;
 /// Factor updates between two rebuilds from the explicit A'.
@@ -94,13 +113,24 @@ struct IndepReading {
     double sig_hi = 0.0; // the grown set's certified bracket on sigma_min
     double sig_lo = 0.0;
     bool remeasured = false;
+    bool witnessed = false; // rho + phi <= kDenseWitnessTol (dependent at rounding)
+    double target = 0.0;    // T: tau (NORMAL) or kDenseFloorTol (DEGRADED) at the reading
     Vec c; // over the factor's columns (member order: members())
 };
 
 /// The outcome of a full reading of the working set (the entry reading, and any pass top after
 /// growth that did not certify).
 struct IndepSetReading {
-    enum class Outcome : std::uint8_t { kFullRank, kRelease, kStuck, kFixedPart, kRefused };
+    /// kDegraded: a kStuck or kFixedPart deficiency with the measured sigma_lo >= kDenseFloorTol;
+    /// the set is held, read, DEGRADED (design rev C3), not handed to the default test.
+    enum class Outcome : std::uint8_t {
+        kFullRank,
+        kRelease,
+        kStuck,
+        kFixedPart,
+        kRefused,
+        kDegraded
+    };
     Outcome outcome = Outcome::kFullRank;
     double sigma_min = 0.0;
     RankRepair release; // kRelease: the members to release (rank_repair's release set)
@@ -119,6 +149,10 @@ class DenseIndependence {
     Index free_count() const { return nf_; }
     Index member_count() const { return m_; }
     double sigma_lo() const { return sigma_lo_; }
+    /// The factor's state (design rev 3.4): DEGRADED holds a set certified only above
+    /// kDenseFloorTol; the admission target T is then kDenseFloorTol.
+    bool degraded() const { return degraded_; }
+    double target() const { return degraded_ ? kDenseFloorTol : tau_; }
     double sigma_hi() const { return sigma_hi_; }
     /// Member k (a kEq or kRow WsMember) of the factor's column k.
     const std::vector<WsMember> &members() const { return cols_; }
@@ -162,8 +196,8 @@ class DenseIndependence {
     /// residual there), rho in the candidate's FULL-column units (||a - sum v_k a_k|| on F over
     /// the full-column ||a||, so the implied test's rho ||a|| ||x_F + p_F|| bounds the face value
     /// in x units); verdict kIndependent for an
-    /// INDEPENDENT reading, else kDependent (a NEAR-DEPENDENT or UNDECIDED reading sets
-    /// DepTest::inexact, so no Farkas certificate is read from it).
+    /// INDEPENDENT reading, else kDependent (a reading that is not WITNESSED sets
+    /// DepTest::inexact, so no exact Farkas certificate is read from it).
     DepTest to_dep_test(const QpProblem &qp, const WorkingSet &ws, const IndepReading &r,
                         bool is_ineq, Index idx) const;
 
@@ -194,11 +228,13 @@ class DenseIndependence {
     void add_free_row(const QpProblem &qp, Index j, QpCounters &counters);
     void refactor(QpCounters &counters);
     void compute_scaling(const QpProblem &qp);
+    void settle_state(QpCounters &counters);
 
     double tau_;
     bool built_ = false;
     bool unread_ = true;
     bool measured_ = false; // the bracket was re-measured on this exact set
+    bool degraded_ = false; // design rev 3.4's DEGRADED state
     Index nf_ = 0;
     Index m_ = 0;
     Index n_ = 0;

@@ -206,6 +206,7 @@ void DenseIndependence::rebuild(const QpProblem &qp, const WorkingSet &ws, QpCou
     built_ = true;
     unread_ = true;
     measured_ = false;
+    degraded_ = false;
     sigma_lo_ = m_ == 0 ? kInf : 0.0;
     sigma_hi_ = m_ == 0 ? kInf : 1.0;
     approved_.clear();
@@ -300,20 +301,32 @@ IndepReading DenseIndependence::reading(const Vec &a) const {
 void DenseIndependence::classify(IndepReading &r) const {
     r.sig_hi = std::min(sigma_hi_, r.s_hi);
     r.sig_lo = std::min(sigma_lo_, r.s_lo) / std::sqrt(2.0);
-    if (r.rho + r.phi <= kDenseWitnessTol) {
+    r.witnessed = r.rho + r.phi <= kDenseWitnessTol;
+    r.target = target();
+    // Design rev 3.4: the verdicts on the candidate's own s_hi (a DEGRADED set's sigma_hi may sit
+    // below tau; in NORMAL min(sigma_hi, s_hi) < tau iff s_hi < tau).
+    if (r.witnessed || r.s_hi < kDenseFloorTol) {
         r.verdict = IndepVerdict::kDependent;
-    } else if (r.sig_hi < tau_) {
+    } else if (r.s_hi < tau_) {
         r.verdict = IndepVerdict::kNearDependent;
-    } else if (r.sig_lo >= tau_) {
+    } else if (r.s_lo >= tau_ && r.sig_lo >= r.target) {
         r.verdict = IndepVerdict::kIndependent;
     } else {
         r.verdict = IndepVerdict::kUndecided;
     }
 }
 
+void DenseIndependence::settle_state(QpCounters &counters) {
+    if (degraded_ && sigma_lo_ >= tau_) {
+        degraded_ = false; // the bracket reached the target again
+        ++counters.indep_normal_returns;
+    }
+}
+
 void DenseIndependence::remeasure(QpCounters &counters) {
     if (cache_lookup()) {
         ++counters.indep_remeasure_cache_hits;
+        settle_state(counters);
         return;
     }
     ++counters.indep_remeasures;
@@ -338,6 +351,7 @@ void DenseIndependence::remeasure(QpCounters &counters) {
     sigma_lo_ = std::max(0.0, smin - err);
     sigma_hi_ = smin + err;
     cache_store();
+    settle_state(counters);
 }
 
 IndepReading DenseIndependence::test(const QpProblem &qp, bool is_ineq, Index idx,
@@ -345,13 +359,15 @@ IndepReading DenseIndependence::test(const QpProblem &qp, bool is_ineq, Index id
     const Vec a = candidate(qp, is_ineq, idx);
     IndepReading r = reading(a);
     classify(r);
-    if (r.verdict == IndepVerdict::kUndecided && !measured_ && sigma_lo_ / std::sqrt(2.0) < tau_) {
+    if (r.verdict == IndepVerdict::kUndecided && !measured_ &&
+        sigma_lo_ / std::sqrt(2.0) < target()) {
         // The current set's lower bound is the binding term: re-measure, not refuse (design 4.3).
         remeasure(counters);
         classify(r);
         r.remeasured = true;
     }
     ++counters.indep_tests;
+    counters.indep_witnessed += r.witnessed ? 1 : 0;
 #ifdef HVEN_TESTING
     if (testing::QpIndepSeam::on_test) {
         testing::QpIndepSeam::on_test(at_, a, r);
@@ -503,6 +519,10 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
         if (m_ == 0) {
             sigma_lo_ = kInf;
         }
+        settle_state(counters);
+        if (degraded_) {
+            remeasure(counters); // a drop while DEGRADED may restore NORMAL (design rev 3.4)
+        }
     }
     // Growth: a pin joins, a row joins.
     const auto grow = [&](bool is_ineq, Index idx) {
@@ -537,6 +557,7 @@ void DenseIndependence::sync(const QpProblem &qp, const WorkingSet &ws, QpCounte
         if (certified) {
             sigma_lo_ = lo;
             sigma_hi_ = hi;
+            settle_state(counters);
         } else {
             unread_ = true;
             sigma_lo_ = 0.0;
@@ -603,7 +624,7 @@ DepTest DenseIndependence::to_dep_test(const QpProblem &qp, const WorkingSet &ws
     t.v_pin = Vec::Zero(n);
     t.verdict =
         r.verdict == IndepVerdict::kIndependent ? DepVerdict::kIndependent : DepVerdict::kDependent;
-    t.inexact = r.verdict == IndepVerdict::kNearDependent || r.verdict == IndepVerdict::kUndecided;
+    t.inexact = r.verdict != IndepVerdict::kIndependent && !r.witnessed;
     // The candidate in full space and its own scale (a pin: 1).
     Vec res = Vec::Zero(n);
     double anorm = 1.0;
@@ -670,6 +691,7 @@ IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSe
     if (m_ == 0) {
         unread_ = false;
         measured_ = true;
+        degraded_ = false;
         out.sigma_min = kInf;
         return out;
     }
@@ -692,6 +714,7 @@ IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSe
     out.sigma_min = smin;
     if (sigma_lo_ >= tau_) {
         unread_ = false;
+        settle_state(counters);
         return out;
     }
     std::vector<Index> nulls;
@@ -721,6 +744,15 @@ IndepSetReading DenseIndependence::read_set(const QpProblem &qp, const WorkingSe
     case RankRepair::Outcome::kRefused:
         out.outcome = IndepSetReading::Outcome::kRefused;
         break;
+    }
+    if ((out.outcome == IndepSetReading::Outcome::kStuck ||
+         out.outcome == IndepSetReading::Outcome::kFixedPart) &&
+        sigma_lo_ >= kDenseFloorTol && m_ <= nf_) {
+        // Design rev C3: certified full rank above the hard floor -- held, read, DEGRADED.
+        out.outcome = IndepSetReading::Outcome::kDegraded;
+        degraded_ = true;
+        unread_ = false;
+        ++counters.indep_degraded_readings;
     }
     return out;
 }

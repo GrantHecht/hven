@@ -188,7 +188,10 @@ TEST(DenseIndependence, BracketHoldsAndVerdictsAgreeWithOracle) {
                 EXPECT_LT(sn, 1e-6) << trial << " row " << r;
                 break;
             case IndepVerdict::kDependent:
-                EXPECT_LT(sn, 1e-9) << trial << " row " << r;
+                EXPECT_LT(sn, kDenseFloorTol) << trial << " row " << r;
+                if (x.witnessed) {
+                    EXPECT_LT(sn, 1e-9) << trial << " row " << r;
+                }
                 break;
             case IndepVerdict::kUndecided:
                 break;
@@ -213,7 +216,7 @@ TEST(DenseIndependence, EachVerdict) {
     Eigen::MatrixXd Ai(4, n);
     Ai << 0, 1, 0, 0,  // independent
         2, 0, 0, 0,    // exactly dependent (a multiple of the equality row)
-        1, 1e-8, 0, 0, // near-dependent: s ~ 1e-8 < tau
+        1, 1e-7, 0, 0, // near-dependent: s ~ 1e-7 < tau (above the floor)
         1, 3e-6, 0, 0; // s ~ 2.1e-6: its lower bound s/sqrt2 ~ 1.5e-6 clears tau
     const QpProblem qp = make_qp(n, Ae, Ai);
     WorkingSet ws(n, 4);
@@ -233,6 +236,73 @@ TEST(DenseIndependence, EachVerdict) {
     EXPECT_EQ(c.indep_independent, 2);
     EXPECT_EQ(c.indep_dependent, 1);
     EXPECT_EQ(c.indep_near_dependent, 1);
+}
+
+// DESIGN REV 3.4: DEPENDENT is s_hi below the floor (certified below tau_floor); only a WITNESSED
+// reading (rho + phi <= tau_D) hands an exact dependency to the Farkas path (DepTest::inexact
+// false). Row 0 = 2 e0 (witnessed); row 1 = e0 + 1e-9 e1 (s ~ 1e-9: DEPENDENT, not witnessed);
+// row 2 = e0 + 1e-7 e1 (NEAR-DEPENDENT).
+TEST(DenseIndependence, DependentBelowTheFloorIsNotWitnessed) {
+    Eigen::MatrixXd Ae(1, 3);
+    Ae << 1, 0, 0;
+    Eigen::MatrixXd Ai(3, 3);
+    Ai << 2, 0, 0, 1, 1e-9, 0, 1, 1e-7, 0;
+    const QpProblem qp = make_qp(3, Ae, Ai);
+    WorkingSet ws(3, 3);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    d.read_set(qp, ws, Vec::Zero(3), QpOptions{}, c);
+    const IndepReading w = d.test(qp, true, 0, c);
+    EXPECT_EQ(w.verdict, IndepVerdict::kDependent);
+    EXPECT_TRUE(w.witnessed);
+    EXPECT_FALSE(d.to_dep_test(qp, ws, w, true, 0).inexact);
+    const IndepReading f = d.test(qp, true, 1, c);
+    EXPECT_EQ(f.verdict, IndepVerdict::kDependent);
+    EXPECT_FALSE(f.witnessed);
+    EXPECT_LT(f.s_hi, kDenseFloorTol);
+    const DepTest tf = d.to_dep_test(qp, ws, f, true, 1);
+    EXPECT_EQ(tf.verdict, DepVerdict::kDependent);
+    EXPECT_TRUE(tf.inexact); // no exact certificate from a dependency it did not witness
+    const IndepReading nd = d.test(qp, true, 2, c);
+    EXPECT_EQ(nd.verdict, IndepVerdict::kNearDependent);
+    EXPECT_TRUE(d.to_dep_test(qp, ws, nd, true, 2).inexact);
+    EXPECT_EQ(c.indep_dependent, 2);
+    EXPECT_EQ(c.indep_witnessed, 1);
+}
+
+// DESIGN REV 3.4 / C3, THE DEGRADED STATE: an entry reading whose deficiency the equality rows
+// alone carry (e0 and e0 + 3e-7 e1: sigma_min ~ 2.1e-7, between tau_floor and tau) is held, read
+// and DEGRADED instead of handed to the default test; the admission target is then the floor, so
+// e2 (s = 1, the set's bound ~1.5e-7) is INDEPENDENT. Below the floor (3e-9) the reading stays
+// kFixedPart.
+TEST(DenseIndependence, DegradedReadingHoldsTheSet) {
+    for (const double eta : {3e-7, 3e-9}) {
+        Eigen::MatrixXd Ae(2, 3);
+        Ae << 1, 0, 0, 1, eta, 0;
+        Eigen::MatrixXd Ai(1, 3);
+        Ai << 0, 0, 1;
+        const QpProblem qp = make_qp(3, Ae, Ai);
+        WorkingSet ws(3, 1);
+        DenseIndependence d(1e-6);
+        QpCounters c;
+        const IndepSetReading rd = d.read_set(qp, ws, Vec::Zero(1), QpOptions{}, c);
+        EXPECT_EQ(c.indep_fixed_part_readings, 1);
+        if (eta > 1e-8) {
+            EXPECT_EQ(rd.outcome, IndepSetReading::Outcome::kDegraded);
+            EXPECT_TRUE(d.degraded());
+            EXPECT_FALSE(d.unread());
+            EXPECT_EQ(d.target(), kDenseFloorTol);
+            EXPECT_EQ(c.indep_degraded_readings, 1);
+            const IndepReading r = d.test(qp, true, 0, c);
+            EXPECT_EQ(r.verdict, IndepVerdict::kIndependent);
+            EXPECT_LT(r.sig_lo, 1e-6);
+            EXPECT_GE(r.sig_lo, kDenseFloorTol);
+        } else {
+            EXPECT_EQ(rd.outcome, IndepSetReading::Outcome::kFixedPart);
+            EXPECT_FALSE(d.degraded());
+            EXPECT_EQ(c.indep_degraded_readings, 0);
+        }
+    }
 }
 
 TEST(DenseIndependence, UndecidedBandIsNeverIndependent) {
@@ -311,7 +381,8 @@ TEST(DenseIndependenceExchange, FixedPinIsNotInTheSupportMaximum) {
     const IndepSetReading rs = d.read_set(qp, ws, Vec::Zero(2), QpOptions{}, c);
     ASSERT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
     const IndepReading r = d.test(qp, true, 1, c);
-    ASSERT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    ASSERT_EQ(r.verdict, IndepVerdict::kDependent); // s ~ 7e-9: below the floor (rev 3.4)
+    ASSERT_FALSE(r.witnessed);
     const DepTest t = d.to_dep_test(qp, ws, r, true, 1);
     EXPECT_NEAR(t.v_w(0), 1.0, 1e-9);
     EXPECT_NEAR(t.v_pin(2), 1e6, 1e-3);
@@ -576,7 +647,8 @@ TEST(DenseIndependence, ExchangeRetest) {
 // everything, coefficient 100, is a leaver the re-test passes.
 namespace xfix {
 constexpr double kEta = 2e-5;
-constexpr double kEps = 1e-8; // the candidate's distance from the span: NEAR-DEPENDENT
+// The candidate's distance from the span: below the floor (DEPENDENT, not witnessed; rev 3.4).
+constexpr double kEps = 1e-8;
 
 Eigen::RowVectorXd unit(Index n, Index j) {
     Eigen::RowVectorXd r = Eigen::RowVectorXd::Zero(n);
@@ -631,7 +703,8 @@ Run run(Fixture &f) {
     EXPECT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
     EXPECT_GE(rs.sigma_min, 5e-6);
     const IndepReading r = d.test(f.qp, true, f.cand, out.c);
-    EXPECT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    EXPECT_EQ(r.verdict, IndepVerdict::kDependent); // s below the floor, not witnessed (rev 3.4)
+    EXPECT_FALSE(r.witnessed);
     const DepTest t = d.to_dep_test(f.qp, f.ws, r, true, f.cand);
     const Index before = out.c.indep_exchange_retest_refusals;
     EXPECT_EQ(before, 0);
@@ -690,7 +763,8 @@ Run run_no_leaver(Fixture &f) {
     const IndepSetReading rs = d.read_set(f.qp, f.ws, Vec::Zero(f.qp.mi()), QpOptions{}, out.c);
     EXPECT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
     const IndepReading r = d.test(f.qp, true, f.cand, out.c);
-    EXPECT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    EXPECT_EQ(r.verdict, IndepVerdict::kDependent); // s below the floor, not witnessed (rev 3.4)
+    EXPECT_FALSE(r.witnessed);
     const DepTest t = d.to_dep_test(f.qp, f.ws, r, true, f.cand);
     out.pick = QpEngineTestAccess::supported_exchange(
         f.qp, f.ws, Vec::Zero(f.qp.mi()), t, true, f.cand, BoundState::kFree, Vec::Zero(f.qp.me()),
@@ -779,7 +853,7 @@ TEST(DenseIndependence, WalkEntryReadingReleasesSeedDuplicate) {
 // (QpEngine::verify_near_dependency_farkas), read through the dense rule's own chain (reading ->
 // to_dep_test -> the supported exchange -> the certificate). The fixture: one equality row
 // x0 + kRes x1 = 0, the blocker row -x0 <= -(1 + delta) (x0 >= 1 + delta); the blocker is at
-// metric-free distance ~kRes from the equality row (NEAR-DEPENDENT at tau 1e-6, not DEPENDENT),
+// metric-free distance ~kRes from the equality row (below tau_floor: DEPENDENT, not witnessed),
 // its support is the mandatory equality row alone (no leaver). The residual kRes x1 is what the
 // near-dependency does not cancel: x0 = -kRes x1 reaches 1 + delta iff |x1| may reach
 // (1 + delta) / kRes, so feasibility is decided by x1's bound -- exactly the term a certificate
@@ -809,7 +883,8 @@ Out run(double delta, double x1_bound) {
     const IndepSetReading rs = d.read_set(qp, ws, Vec::Zero(1), QpOptions{}, out.c);
     EXPECT_EQ(rs.outcome, IndepSetReading::Outcome::kFullRank);
     const IndepReading r = d.test(qp, true, 0, out.c);
-    EXPECT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    EXPECT_EQ(r.verdict, IndepVerdict::kDependent); // s below the floor, not witnessed (rev 3.4)
+    EXPECT_FALSE(r.witnessed);
     const DepTest t = d.to_dep_test(qp, ws, r, true, 0);
     EXPECT_TRUE(t.inexact);
     const QpEngineTestAccess::Pick pick =

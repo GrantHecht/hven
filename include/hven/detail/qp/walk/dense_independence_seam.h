@@ -24,8 +24,9 @@ struct QpIndepSeam {
     static inline thread_local std::function<void(const Mat &, const Vec &, const IndepReading &)>
         on_test{};
     /// At every pass top the dense path holds after its reading: the explicit A' of the set the
-    /// pass solves on, and the pass's minor number.
-    static inline thread_local std::function<void(const Mat &, Index)> on_pass{};
+    /// pass solves on, the pass's minor number, and whether the factor is DEGRADED (its set then
+    /// certified only above kDenseFloorTol).
+    static inline thread_local std::function<void(const Mat &, Index, bool)> on_pass{};
     static void reset() {
         on_test = nullptr;
         on_pass = nullptr;

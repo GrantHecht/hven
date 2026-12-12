@@ -275,6 +275,10 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
     HVEN_QPR_INDEP(indep_farkas_certificates)
     HVEN_QPR_INDEP(indep_farkas_refusals)
     HVEN_QPR_INDEP(indep_remeasure_cache_hits)
+    HVEN_QPR_INDEP(indep_witnessed)
+    HVEN_QPR_INDEP(indep_degraded_readings)
+    HVEN_QPR_INDEP(indep_degraded_passes)
+    HVEN_QPR_INDEP(indep_normal_returns)
 #undef HVEN_QPR_INDEP
     o.k.emplace_back("row_accuracy_polish_opens", static_cast<double>(c.row_accuracy_polish_opens));
     o.k.emplace_back("terminal_polish_solves", static_cast<double>(c.terminal_polish_solves));

@@ -5,14 +5,17 @@
 // 2026-12-qp-independence-test-design.md, section 6 S1 criteria 1-2). Through the
 // dense_independence_seam.h hooks every reading of the walk (QpOptions::metric_free_independence
 // on) is checked against the oracle computed here from the same explicit rows:
-//   - no INDEPENDENT verdict with oracle sigma_min(N) < tau / sqrt(2), nor below the reading's
-//     certified sig_lo (the minimum of oracle / sig_lo over the admissions is printed, and for
-//     every reading the count of sig_lo above the oracle);
-//   - no DEPENDENT verdict with oracle distance d > 10 tau_D;
+//   - no INDEPENDENT verdict with oracle sigma_min(N) < T / sqrt(2) (T the reading's target: tau,
+//     or tau_floor while the factor is DEGRADED), nor below the reading's certified sig_lo (the
+//     minimum of oracle / sig_lo over the admissions is printed, and for every reading the count
+//     of sig_lo above the oracle);
+//   - no DEPENDENT verdict with oracle sigma_min(N) >= tau_floor (design rev 3.4), and no
+//     WITNESSED one with oracle distance d > 10 tau_D;
 //   - no NEAR-DEPENDENT verdict with oracle sigma_min(N) >= tau;
 // and every pass the dense path holds after its reading is full rank (rank at 1e-9 relative, and
-// sigma_min >= tau / 2). N is the grown set in the rule's own matrix (a pin joins as a row e_j').
-// The QPs: the in-repo degeneracy fixtures; and, when HVEN_QPINDEP_SET names a list file
+// sigma_min >= T / 2, T = tau, or tau_floor on a DEGRADED pass). N is the grown set in the rule's
+// own matrix (a pin joins as a row e_j'). The QPs: the in-repo degeneracy fixtures; and, when
+// HVEN_QPINDEP_SET names a list file
 // ("<id> <dump path>" lines, relative paths resolved against HVEN_QPINDEP_CORPUS), the S1 21-QP
 // set (a measurement run, skipped otherwise). Statuses are printed, never pinned: they depend on
 // backend floating point (the invariants above hold on every backend).
@@ -55,6 +58,7 @@ struct Tally {
     long passes = 0;
     long passes_skipped = 0;
     long deficient_passes = 0;
+    long degraded_passes = 0;
     double worst_pass_sigma = std::numeric_limits<double>::infinity();
 };
 
@@ -121,22 +125,24 @@ Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
         const bool above = sn < r.sig_lo * (1 - 1e-9) - 1e-14;
         t.bound_above_oracle += above ? 1 : 0;
         if (r.verdict == IndepVerdict::kIndependent) {
-            if (sn < tau / std::sqrt(2.0) * (1 - 1e-9) || above) {
+            if (sn < r.target / std::sqrt(2.0) * (1 - 1e-9) || above) {
                 ++t.false_independent;
             }
             if (r.sig_lo > 0.0) {
                 t.min_admit_ratio = std::min(t.min_admit_ratio, sn / r.sig_lo);
             }
         }
-        if (r.verdict == IndepVerdict::kDependent && dist > 10.0 * kDenseWitnessTol) {
+        if (r.verdict == IndepVerdict::kDependent &&
+            (sn >= kDenseFloorTol || (r.witnessed && dist > 10.0 * kDenseWitnessTol))) {
             ++t.false_dependent;
         }
         if (r.verdict == IndepVerdict::kNearDependent && sn >= tau) {
             ++t.false_near;
         }
     };
-    Seam::on_pass = [&](const Mat &at, Index) {
+    Seam::on_pass = [&](const Mat &at, Index, bool degraded) {
         ++t.passes;
+        t.degraded_passes += degraded ? 1 : 0;
         if (at.cols() == 0) {
             return;
         }
@@ -161,7 +167,7 @@ Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
         for (Index k = 0; k < s.size(); ++k) {
             rank += s(k) > 1e-9 * s.maxCoeff() ? 1 : 0;
         }
-        if (rank < at.cols() || smin < tau / 2.0) {
+        if (rank < at.cols() || smin < (degraded ? kDenseFloorTol : tau) / 2.0) {
             ++t.deficient_passes;
         }
     };
@@ -207,7 +213,8 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         "worst_sigma=%.3e I=%ld D=%ld N=%ld U=%ld remeasure=%ld qr_upd=%ld refresh=%ld "
         "ungated=%ld readings=%ld releases=%ld stuck=%ld fixed=%ld fallbacks=%ld cap=%ld "
         "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
-        "mand=%ld fcert=%ld fref=%ld cache=%ld bound_above=%ld min_admit_ratio=%.3e\n",
+        "mand=%ld fcert=%ld fref=%ld cache=%ld bound_above=%ld min_admit_ratio=%.3e wit=%ld "
+        "deg_read=%ld deg_pass=%ld seam_deg_pass=%ld normal_ret=%ld\n",
         id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
         static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
         t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
@@ -225,7 +232,10 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
         static_cast<long>(c.indep_exchange_retries), static_cast<long>(c.indep_dual_jump_refusals),
         static_cast<long>(c.indep_exchange_no_leaver),
         static_cast<long>(c.indep_farkas_certificates), static_cast<long>(c.indep_farkas_refusals),
-        static_cast<long>(c.indep_remeasure_cache_hits), t.bound_above_oracle, t.min_admit_ratio);
+        static_cast<long>(c.indep_remeasure_cache_hits), t.bound_above_oracle, t.min_admit_ratio,
+        static_cast<long>(c.indep_witnessed), static_cast<long>(c.indep_degraded_readings),
+        static_cast<long>(c.indep_degraded_passes), t.degraded_passes,
+        static_cast<long>(c.indep_normal_returns));
     std::fflush(stdout);
     // Ruling R2: a verified near-dependency certificate ends the solve kInfeasible, unless the
     // rounding re-check refused it (then kNumericalError, counted farkas_rounding_refusals).

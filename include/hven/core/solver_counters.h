@@ -908,6 +908,15 @@ struct QpCounters {
     /// each), and those served from the bracket cache instead (a set met again; no SVD).
     Index indep_remeasures = 0;
     Index indep_remeasure_cache_hits = 0;
+    /// Of the readings, those WITNESSED dependent at rounding (rho + phi <= tau_D; a subset of
+    /// the DEPENDENT verdicts, which since design rev 3.4 are s_hi < tau_floor).
+    Index indep_witnessed = 0;
+    /// Design rev 3.4's state: full readings that entered DEGRADED (a kStuck / fixed-part
+    /// deficiency certified above tau_floor, held instead of the fallback), passes run DEGRADED,
+    /// and returns to NORMAL (the bracket back at tau).
+    Index indep_degraded_readings = 0;
+    Index indep_degraded_passes = 0;
+    Index indep_normal_returns = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;
