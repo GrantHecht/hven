@@ -6,3 +6,7 @@ import GlobalizationProofs.FilterCounterexample
 import GlobalizationProofs.FunnelCounterexample
 import GlobalizationProofs.AlphaMin
 import GlobalizationProofs.ModelConsistency
+import GlobalizationProofs.FunnelSeq
+import GlobalizationProofs.FunnelRate
+import GlobalizationProofs.FunnelConvergence
+import GlobalizationProofs.FunnelVariants
