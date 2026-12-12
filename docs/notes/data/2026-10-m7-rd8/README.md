@@ -1,4 +1,4 @@
-# M7 W2 RD8 -- READING8 on the exact-Hessian SQP label (the last SNOPT-gap round)
+# M7 W2 RD8 -- READING8 on the exact-Hessian SQP label
 
 > Branch `rd8`, base `6a2a58c7` (the SCW-gated m7 head; RETAKE18 pin). Commits: `ba3fbf24`
 > (wip, NOT FOR MERGE: the pattern-stable eliminated assembly, WLF-PSA) and this record.
@@ -28,7 +28,7 @@ n = 2002, me = 1000, mi = 0; Ae is the dense lower-triangular 1000 x 1001 Volter
 two bilinear entries per row in A (502 500 nonzeros); H is 2x2 blocks per (A_j, P_j); the trust
 region (radius 1) bounds every P. On null(Ae) the reduced Hessian has dimension 1002 and **998
 negative eigenvalues**. be is 1e-5 (x = 0 nearly meets the rows); 385 of the 1001 A's sit on a
-bound at x = 0. SNOPT's row: 19 majors, 1188 minors in total, f = -2290.45.
+bound at x = 0. [closed-source solver result removed from the public tree; held privately]
 
 Replay of QP0 at HEAD (`qp0-replays/base-2000`, 2000 minors, 586 s):
 

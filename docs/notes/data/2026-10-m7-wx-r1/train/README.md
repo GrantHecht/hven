@@ -68,15 +68,7 @@ No other row moved: 22 of 23 `default` cells and 23 of 23 `sqp-qn` cells are ide
 
 ## Counts, recomputed from the run files
 
-SNOPT's 15 TRAIN optimal cells are recomputed from `runs/2026-09-m7-h4-external/run-A/cutest/results.csv` (snopt lane,
-status `Optimal`; run-B gives the same 15): ACOPP118, ACOPP57, ACOPR118, ACOPR57, BRITGAS, DALLASM, READING6, READING8,
-SAWPATH, SMBANK, STEENBRB, STEENBRD, STEENBRE, YORKNET, ZAMB2-8.
-
-| set | optimal | overlap with SNOPT | hven-only | SNOPT-only |
-|---|---:|---:|---|---|
-| `default` (hven-sqp) | 16 | 12 | BIGBANK, NET3, STEENBRC, STEENBRG | BRITGAS, READING8, YORKNET |
-| `sqp-qn` (hven-sqp-qn) | 8 | 8 | none | ACOPR118, READING8, SAWPATH, STEENBRB, STEENBRD, STEENBRE, YORKNET |
-| union | 17 | 13 | BIGBANK, NET3, STEENBRC, STEENBRG | READING8, YORKNET |
+The comparison of these sets with a closed-source reference lane [closed-source solver result removed from the public tree; held privately].
 
 Identical to RETAKE19 (16 / 8 / union 17).
 

@@ -339,7 +339,7 @@ consensus after 6 majors, with one capped `5300`-minor record already spent and 
 second in flight. `BIGBANK` is still ACCEPTING steps (`AcceptF` on all three of
 its majors, radius growing `1 → 2 → 4 → 8`) and has no failure of any kind — it is
 simply slow. `SAWPATH` spent `77 037` minors inside ONE major, `6 830` of them in
-a single capped elastic solve, against SNOPT's 8 majors and 21 minors.
+a single capped elastic solve, [closed-source solver result removed from the public tree; held privately].
 
 **INFERRED.** `BIGBANK` looks budget-bound rather than broken; `ACOPR118` and
 `SAWPATH` look like candidate A under a clock. None of that is a measurement of

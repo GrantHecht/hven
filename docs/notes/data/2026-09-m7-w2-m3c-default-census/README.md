@@ -426,7 +426,7 @@ On the `eliminated` rows the walk pays **one full sparse KKT factorization for e
 
 *Would plausibly convert: `STEENBRD`, `STEENBRE`. `NET3` is UNTESTED here rather than excluded (3 cells in the class). Unchanged from pass 1 — pass 2 traced none of them, because they build no subproblem at all.*
 
-**OBSERVED.** All three die at major 0 with `f(x0) = NaN`, an empty ledger and zero factorizations. `STEENBRD` and `STEENBRE` are solved to optimality by hven's OWN IPM engine on the same model through the same bridge, and by SNOPT; `NET3` is solved by no lane. The option exists, is shipped OFF, and every leg's `OPTIONS` block proves it OFF.
+**OBSERVED.** All three die at major 0 with `f(x0) = NaN`, an empty ledger and zero factorizations. `STEENBRD` and `STEENBRE` are solved to optimality by hven's OWN IPM engine on the same model through the same bridge, [closed-source solver result removed from the public tree; held privately]; `NET3` is solved by no lane. The option exists, is shipped OFF, and every leg's `OPTIONS` block proves it OFF.
 
 **NOT a categorical exclusion of `NET3`.** That every lane fails `NET3` is a reason to expect less of it; it is NOT a demonstration that projecting the start point cannot get past the immediate NaN, which nothing here tested. The three-step measurement below applies to `NET3` exactly as it does to the other two, and it is the thing that would decide it.
 

@@ -40,5 +40,4 @@ mode 1 (proximal rhs, unregularized refinement) deserves the full battery once t
 repaired; the two NaN cells need a pass-0 state dump to separate the factor failure from the `1/delta`
 amplification. Next: E4 (`.superpowers/m7-w2-e4-brief.md`) — the proximal pair with the walk's
 termination and runaway tests moved into the right currency, plus the EQP-site residual check — opened
-with priority over NC3 (the saddle exit) and the landing round, because E4's cells are the SNOPT-set
-cells (STEENBR, YORKNET).
+with priority over NC3 (the saddle exit) and the landing round, because E4's cells are the STEENBR and YORKNET cells ([closed-source solver result removed from the public tree; held privately]).

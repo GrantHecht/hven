@@ -236,7 +236,7 @@ converges to. Both runs converge, and they converge to the same place:
 | this probe, screen (ζ = 0) | `optimal` | **-0.15293592733713887** | 11 | 8 803 |
 | this probe, c1 (`h_k/(n·ρ)`) | `optimal` | **-0.1529359283870389** | 11 | 6 558 |
 | this probe, c3 (`h_k/n`) | `optimal` | -0.15293592838703887 | 11 | 6 164 |
-| SNOPT, H4 default | `Optimal` | -0.15293592478395268 | 36 | — |
+| [closed-source solver result removed from the public tree; held privately] | | | | |
 | IPOPT, H4 default | `Solve_Succeeded` | -0.15293579466163296 | 20 | — |
 | hven-ipm, H4 | `optimal` | -0.1529358 | 39 | 40 |
 

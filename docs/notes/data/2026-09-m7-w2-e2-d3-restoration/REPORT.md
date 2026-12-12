@@ -57,7 +57,7 @@ re-derived here is correct.
   smallest ℓ∞ radius at which the linearization is feasible; the distance to hven-ipm's final x,
   as an independent feasible point.
 - **Feasibility of the problems:** committed four-lane rows show IPOPT and hven-ipm optimal on
-  all four cells. SNOPT's committed rows are optimal on YORKNET, DALLASM, SAWPATH and STEENBRB.
+  all four cells. [closed-source solver result removed from the public tree; held privately]
 - **Box protocol:** 25/25 legs logged PGREP_EMPTY inside `flock /tmp/box-build.lock`, with no
   timeout wrapper. One solver process per leg, `MKL_NUM_THREADS=1`, `taskset -c 2`.
 - **Breach:** the `SAWPATH_proj` leg ran 12 min 20 s in the foreground, over the < 600 s rule.

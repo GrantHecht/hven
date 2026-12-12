@@ -34,7 +34,7 @@ Settler ruling C153 requires a TRAIN check of the WX-R1 convergence-gate fix bef
 
 Source: `runs/2026-10-m7-w2-retake19/run-A-<label>/cutest/{results.csv,counters-hven-sqp.csv}`. `dnf_wall` rows are the cells
 RETAKE19 ended at the 300 s ceiling (status `null`, no row). Expected optimal counts: `default` 16 of 23, `sqp-qn` 8 of 23,
-union 17 against SNOPT's 15 of 23.
+union 17. [closed-source solver result removed from the public tree; held privately]
 
 #### label `default`
 

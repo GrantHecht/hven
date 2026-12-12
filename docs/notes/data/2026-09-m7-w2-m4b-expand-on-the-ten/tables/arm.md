@@ -38,16 +38,16 @@ not `improved, unverified`.
 
 The consensus strings, verbatim from M3c's census:
 
-* `ACOPP57` — consensus 4.17378e+04 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `DALLASM` — consensus -4.81982e+04 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `STEENBRB` — consensus 9.07586e+03 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `ACOPP118` — consensus 1.29661e+05 (6 significant digits): lanes hven-ipm, ipopt, snopt
-* `ACOPR57` — consensus 4.17378e+04 (6 significant digits): lanes ipopt, snopt
+* `ACOPP57` — consensus 4.17378e+04 (6 significant digits): lanes hven-ipm, ipopt (a closed-source lane removed; held privately)
+* `DALLASM` — consensus -4.81982e+04 (6 significant digits): lanes hven-ipm, ipopt (a closed-source lane removed; held privately)
+* `STEENBRB` — consensus 9.07586e+03 (6 significant digits): lanes hven-ipm, ipopt (a closed-source lane removed; held privately)
+* `ACOPP118` — consensus 1.29661e+05 (6 significant digits): lanes hven-ipm, ipopt (a closed-source lane removed; held privately)
+* `ACOPR57` — consensus 4.17378e+04 (6 significant digits): lanes ipopt (a closed-source lane removed; held privately)
 * `STEENBRC` — ABSENT (no consensus): counted lanes hven-ipm=2.84286e+04, ipopt=2.85195e+04 agree nowhere to 6 significant digits
 * `STEENBRG` — ABSENT (no consensus): counted lanes hven-ipm=2.82230e+04, ipopt=7.44656e+04 agree nowhere to 6 significant digits
 * `YORKNET` — consensus 1.42400e+04 (6 significant digits): lanes hven-ipm, ipopt
-* `SAWPATH` — consensus 7.50459e+02 (6 significant digits): lanes hven-ipm, snopt
-* `BRITGAS` — consensus 0 (the |f| <= 1e-06 arm): lanes hven-ipm, snopt
+* `SAWPATH` — consensus 7.50459e+02 (6 significant digits): lanes hven-ipm (a closed-source lane removed; held privately)
+* `BRITGAS` — consensus 0 (the |f| <= 1e-06 arm): lanes hven-ipm (a closed-source lane removed; held privately)
 
 ## 2. Every M4 §7.1 field, plus §6.6's arm counters, per cell
 

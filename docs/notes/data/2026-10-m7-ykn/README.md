@@ -1,4 +1,4 @@
-# M7 W2 YKN -- YORKNET (SNOPT-only TRAIN cell): diagnosis, design, and a measured negative
+# M7 W2 YKN -- YORKNET (TRAIN cell): diagnosis, design, and a measured negative
 
 Branch `ykn-yorknet` at m7 `91dd3f64`. One commit lands from this round, and it is not a YORKNET lever:
 `03903d55`, the RST-I1 rider (below). No YORKNET capability is landed. Phases 1-2 were run, the
@@ -34,8 +34,8 @@ converge. The rest of this README makes that argument with counters.
 
 ## Diagnosis, exact label (`default`)
 
-HEAD: `numerical_error`/40, f = 14706.40, stationarity 50.4, feasibility 6.1e-6, 35 s. SNOPT's committed
-row is `Optimal`/110 majors at f = 14617.54. IPOPT reaches f = 14239.97.
+HEAD: `numerical_error`/40, f = 14706.40, stationarity 50.4, feasibility 6.1e-6, 35 s. [closed-source solver result removed from the public tree; held privately]
+IPOPT reaches f = 14239.97.
 
 **1. The Hessian is infinite at exactly-zero pipe flows, and the network forces exact zeros.** Pipes 1-10
 carry sgn(q)|q|^1.852. Their CUTEst second derivative is 1.577904·|q|^-0.148, which is +inf (or NaN)
@@ -81,7 +81,7 @@ so LICQ fails, and qp39 (m36 of the A + B run) has Ae of rank 255/256. A small d
 stabilization that the stabilized-SQP literature prescribes for non-unique multipliers.
 (ii) Convex, feasible QPs with a rank-deficient Ae defeat the walk at every dual_mu. Clarabel solves
 qp39. The walk ends `kNumericalError` at dual_mu = 1e-8, 1e-10 and 1e-12, and `max_iter` at 0.
-The point being approached (f = 14680.87) is also a worse local point than SNOPT's (14617.54).
+The point being approached (f = 14680.87) is also a worse local point than the reference lanes' best. [closed-source solver result removed from the public tree; held privately]
 
 **QN label (`sqp-qn`).** HEAD: `numerical_error`/1, 375 s. The m0 subproblem fails, the elastic ladder
 runs seven rungs, and restoration starts from major 0 at h = 51,001. The phase takes 65 majors and 46.8k

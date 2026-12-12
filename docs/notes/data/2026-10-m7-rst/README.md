@@ -47,7 +47,7 @@ informational; statuses, objectives and counters are the claims.
 | union | 16 | **17** |
 
 * NET3 `default`: numerical_error/8 (401 s) -> **optimal/23 at 96 s**, f = 5859393.702, stationarity
-  3.9e-9, primal 9.0e-13; SNOPT (PointCannotBeImproved) and IPOPT (Restoration_Failed) fail this cell.
+  3.9e-9, primal 9.0e-13; IPOPT (Restoration_Failed) fails this cell. [closed-source solver result removed from the public tree; held privately]
   Both levers are needed: entries = 1 gives numerical_error/11, kModel with re-entry hits the 450 s cap.
 * BRITGAS `default`: numerical_error/19 (403 s) -> optimal/62 but at 378 s, beyond the ceiling. Its cost
   after the change is the MAIN loop (63 majors, 57.6k walk minors, 30 QP iteration-cap exits), not

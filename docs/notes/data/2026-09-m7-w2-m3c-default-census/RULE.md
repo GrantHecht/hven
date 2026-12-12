@@ -103,7 +103,7 @@ bytes of the file, never against a rule's copy of them).
 "how close was it" column depends on it.** The four-lane table's fifth column is
 headed `facts / minors` and carries **factorizations** for the two hven lanes
 and **minors** (suffixed ` m`) for the SNOPT lane. So `ACOPP57`'s `128` is 128
-FACTORIZATIONS against SNOPT's 128 MINORS — not, as the brief's "7 majors and
+FACTORIZATIONS against [closed-source solver result removed from the public tree; held privately] — not, as the brief's "7 majors and
 128 minors" has it, a minor count. `ACOPP57`'s minors at the pin are **7 248**.
 The same correction applies wherever that column is read for an hven lane.
 

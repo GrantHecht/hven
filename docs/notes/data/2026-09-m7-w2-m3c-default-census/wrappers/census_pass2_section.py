@@ -782,7 +782,7 @@ def recommendation(ro, vd, mp, gates, terms, out):
     w("**OBSERVED.** All three die at major 0 with `f(x0) = NaN`, an empty "
       "ledger and zero factorizations. `STEENBRD` and `STEENBRE` are solved "
       "to optimality by hven's OWN IPM engine on the same model through the "
-      "same bridge, and by SNOPT; `NET3` is solved by no lane. The option "
+      "same bridge, [closed-source solver result removed from the public tree; held privately]; `NET3` is solved by no lane. The option "
       "exists, is shipped OFF, and every leg's `OPTIONS` block proves it OFF."
       "\n\n")
     w("**NOT a categorical exclusion of `NET3`.** That every lane fails "
