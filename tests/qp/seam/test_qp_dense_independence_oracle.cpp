@@ -54,6 +54,9 @@ struct Tally {
     long false_independent = 0;
     long false_dependent = 0;
     long false_near = 0;
+    // UNDECIDED with the oracle's grown-set sigma_min >= 1.01 x the reading's target: a candidate
+    // the bracket refused that the set admits with margin (design rev 2's dead zone).
+    long undecided_admissible = 0;
     long bound_above_oracle = 0; // any verdict: the certified sig_lo above the oracle
     double min_admit_ratio = std::numeric_limits<double>::infinity(); // oracle / sig_lo, INDEP.
     long passes = 0;
@@ -146,6 +149,9 @@ Tally run_checked(const QpDump &d, QpOptions opts, QpSolution &out) {
         if (r.verdict == IndepVerdict::kNearDependent && sn >= tau) {
             ++t.false_near;
         }
+        if (r.verdict == IndepVerdict::kUndecided && sn >= 1.01 * r.target) {
+            ++t.undecided_admissible;
+        }
     };
     Seam::on_pass = [&](const Mat &at, Index, bool degraded) {
         ++t.passes;
@@ -204,6 +210,9 @@ const char *status_name(QpStatus s) {
     }
 }
 
+// The last check()'s Tally::undecided_admissible (read by Rev2Fixtures).
+long g_last_undecided_admissible = 0;
+
 QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
     QpOptions o = d.opts;
     if (on_arm) {
@@ -222,7 +231,7 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
         "x_impl=%ld x_exch=%ld x_pass=%ld x_end=%ld retest_ref=%ld retries=%ld jump_ref=%ld "
         "mand=%ld fcert=%ld fref=%ld cache=%ld bound_above=%ld min_admit_ratio=%.3e wit=%ld "
         "deg_read=%ld deg_pass=%ld seam_deg_pass=%ld normal_ret=%ld lemma=%ld x_deg_exch=%ld "
-        "x_deg_admit=%ld lockouts=%ld marginal_drops=%ld r1_reads=%ld r1_holds=%ld\n",
+        "x_deg_admit=%ld lockouts=%ld marginal_drops=%ld r1_reads=%ld r1_holds=%ld undec_adm=%ld\n",
         id.c_str(), on_arm ? "on" : "base", tau, status_name(s.status),
         static_cast<long>(c.minor_iters), static_cast<long>(c.factorizations), t.tests, t.skipped,
         t.false_independent, t.false_dependent, t.false_near, t.passes, t.passes_skipped,
@@ -248,8 +257,9 @@ QpSolution check(const std::string &id, const QpDump &d, bool on_arm, double tau
         static_cast<long>(c.indep_exit_degraded_admission),
         static_cast<long>(c.indep_exchange_lockouts), static_cast<long>(c.indep_marginal_drops),
         static_cast<long>(c.indep_marginal_cert_reads),
-        static_cast<long>(c.indep_marginal_cert_holds));
+        static_cast<long>(c.indep_marginal_cert_holds), t.undecided_admissible);
     std::fflush(stdout);
+    g_last_undecided_admissible = t.undecided_admissible;
     // Ruling R2: a verified near-dependency certificate ends the solve kInfeasible, unless the
     // rounding re-check refused it (then kNumericalError, counted farkas_rounding_refusals).
     if (c.indep_farkas_certificates > 0 && c.farkas_rounding_refusals == 0) {
@@ -324,8 +334,10 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
     {
         const QpSolution s = check("BRITGAS_m39", load("Ad_BRITGAS_m39_main.txt"), false, 1e-6);
         EXPECT_EQ(s.status, QpStatus::kNumericalError);
-        // R2: the dead zone [tau, sqrt(2) tau) is closed (338 UNDECIDED before the sharp bound).
-        EXPECT_LT(s.counters.indep_undecided, 30);
+        // R2: the dead zone is closed -- no UNDECIDED verdict on a candidate the oracle admits
+        // with 1% margin (338 UNDECIDED, nearly all such, before the sharp bound and the targeted
+        // re-measure; the UNDECIDED left sit on a set at sigma ~tau, honestly below it).
+        EXPECT_EQ(g_last_undecided_admissible, 0);
     }
 }
 

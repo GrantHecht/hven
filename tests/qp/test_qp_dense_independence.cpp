@@ -973,6 +973,49 @@ TEST(DenseIndependence, SharpGrownSetBound) {
     EXPECT_EQ(dense_grow_lo(0.0, 1.0), 0.0);
 }
 
+// DESIGN REV 2 R2 item 2: the targeted re-measure. Rows r0 = e1, r1 = e1 + 1.84e-6 e2 (s ~1.3e-6)
+// and r2 = e1 + 1.7e-6 e3 (s ~1.2e-6 against either set). On {r0, r1} the admitted bracket is
+// [~1.3e-6, ~1.3e-6] and r2 cannot clear tau even at sigma_hi: UNDECIDED, no re-measure (the
+// sqrt(2)-trigger re-measured it). Once r1 leaves, sigma_lo survives and sigma_hi resets to 1: the
+// verdict now turns on the bracket, the re-measure is taken, and r2 reads INDEPENDENT.
+namespace {
+struct TargetedFixture {
+    QpProblem qp;
+    WorkingSet ws{4, 3};
+    DenseIndependence d{1e-6};
+    QpCounters c;
+    TargetedFixture() : qp(make_qp(4, Eigen::MatrixXd(0, 4), rows())) {
+        d.read_set(qp, ws, Vec::Zero(3), QpOptions{}, c);
+        for (const Index r : {0, 1}) {
+            d.sync(qp, ws, c);
+            EXPECT_EQ(d.test(qp, true, r, c).verdict, IndepVerdict::kIndependent) << r;
+            ws.add_ineq(r);
+        }
+        d.sync(qp, ws, c);
+    }
+    static Eigen::MatrixXd rows() {
+        Eigen::MatrixXd Ai(3, 4);
+        Ai << 1, 0, 0, 0, 1, 1.84e-6, 0, 0, 1, 0, 1.7e-6, 0;
+        return Ai;
+    }
+};
+} // namespace
+
+TEST(DenseIndependence, ReMeasureOnlyWhenTheVerdictWouldChange) {
+    TargetedFixture f;
+    const Index before = f.c.indep_remeasures;
+    const IndepReading u = f.d.test(f.qp, true, 2, f.c);
+    EXPECT_EQ(u.verdict, IndepVerdict::kUndecided);
+    EXPECT_FALSE(u.remeasured);
+    EXPECT_EQ(f.c.indep_remeasures, before);
+    f.ws.drop_ineq(1);
+    f.d.sync(f.qp, f.ws, f.c);
+    const IndepReading v = f.d.test(f.qp, true, 2, f.c);
+    EXPECT_EQ(v.verdict, IndepVerdict::kIndependent);
+    EXPECT_TRUE(v.remeasured);
+    EXPECT_EQ(f.c.indep_remeasures, before + 1);
+}
+
 // E4a with a PIN leaver: x_0 pinned at its lower bound, W = {pin 0, -e_1}, the candidate a =
 // (-5e-6, 1, 0): -e_1 carries the wrong sign, and the pin's coefficient (the residual on column 0,
 // oriented positive at a lower pin) is 5e-6 ||c||_inf, outside the target exchange's support (no

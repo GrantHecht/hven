@@ -33,15 +33,15 @@
 //   sig_hi = min(sigma_hi, s_hi), sig_lo = dense_grow_lo(sigma_lo, s_lo) = sigma_lo s_lo /
 //   hypot(sigma_lo, s_lo)
 // with [sigma_lo, sigma_hi] the current set's certified bracket. Verdicts, in order (design rev
-// 3.4, with T the state's target below; UNDECIDED after one re-measurement of the bracket when
-// sigma_lo is the binding term): DEPENDENT (s_hi < kDenseFloorTol:
-// certified below the hard floor, never admitted), NEAR-DEPENDENT (s_hi < tau: certified below
-// the target), INDEPENDENT (s_lo >= tau and sig_lo >= T: the candidate clears the target on its
-// own and the grown set's bound clears T; in NORMAL this is sig_lo >= tau), else UNDECIDED. Only
-// INDEPENDENT may join; the others carry c, the metric-free dependency coefficients. A reading with
-// rho + phi <= kDenseWitnessTol is WITNESSED (dependent at rounding): only a witnessed reading
-// hands an exact dependency to the Farkas path (to_dep_test's `inexact` is false only for it or an
-// INDEPENDENT one).
+// 3.4, with T the state's target below; UNDECIDED after one re-measurement of an unmeasured
+// bracket when the verdict would change were sigma_lo sigma_hi -- design rev 2 R2): DEPENDENT (s_hi
+// < kDenseFloorTol: certified below the hard floor, never admitted), NEAR-DEPENDENT (s_hi < tau:
+// certified below the target), INDEPENDENT (s_lo >= tau and sig_lo >= T: the candidate clears the
+// target on its own and the grown set's bound clears T; in NORMAL this is sig_lo >= tau), else
+// UNDECIDED. Only INDEPENDENT may join; the others carry c, the metric-free dependency
+// coefficients. A reading with rho + phi <= kDenseWitnessTol is WITNESSED (dependent at rounding):
+// only a witnessed reading hands an exact dependency to the Farkas path (to_dep_test's `inexact` is
+// false only for it or an INDEPENDENT one).
 //
 // THE STATE (design rev 3.4, C3). NORMAL while sigma_lo >= tau (T = tau); DEGRADED while
 // kDenseFloorTol <= sigma_lo < tau (T = kDenseFloorTol). Only a full reading that finds a
@@ -269,6 +269,15 @@ class DenseIndependence {
     Vec candidate(const QpProblem &qp, bool is_ineq, Index idx) const;
     IndepReading reading(const Vec &a) const;
     void classify(IndepReading &r) const;
+    /// The reading's s_lo with the set's lower bound taken as @p sigma_lo (0 past the count).
+    double s_lo_at(const IndepReading &r, double sigma_lo) const;
+    /// THE RE-MEASURE TRIGGER (design rev 2 R2 item 2): the bracket is unmeasured on this set and
+    /// the verdict would change were sigma_lo sigma_hi -- INDEPENDENT against target() (@p floor
+    /// false), or the grown set's bound clearing kDenseFloorTol (@p floor: the copy test and the
+    /// forced admission). Never because sigma_hi is loose in itself.
+    bool remeasure_changes_verdict(const IndepReading &r, bool floor) const;
+    /// After a re-measure: s_lo re-read at the new sigma_lo, then classified.
+    void reread_after_remeasure(IndepReading &r) const;
     void remeasure(QpCounters &counters);
     bool cache_lookup();
     void cache_store();

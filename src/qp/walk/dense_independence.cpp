@@ -296,23 +296,45 @@ IndepReading DenseIndependence::reading(const Vec &a) const {
     const double gn = g.size() > 0 ? g.norm() + kDenseFloorKappa * static_cast<double>(nf_) * kEps *
                                                     std::sqrt(static_cast<double>(m_)) * r.rho
                                    : 0.0;
+    r.g_norm = gn;
+    r.s_lo = s_lo_at(r, sigma_lo_);
+    if (m_ >= nf_ && m_ > 0) {
+        r.s_hi = 0.0; // m + 1 > n_F rows: sigma_min of the grown set is 0
+    }
+    return r;
+}
+
+double DenseIndependence::s_lo_at(const IndepReading &r, double sigma_lo) const {
+    if (m_ >= nf_ && m_ > 0) {
+        return 0.0; // m + 1 > n_F rows: sigma_min of the grown set is 0
+    }
     double d_lo = r.rho - r.phi;
     double c_hi = r.c_norm;
+    const double gn = r.g_norm;
     if (gn > 0.0) {
-        if (sigma_lo_ > 0.0) {
-            d_lo -= gn / sigma_lo_;
-            c_hi += gn / (sigma_lo_ * sigma_lo_);
+        if (sigma_lo > 0.0) {
+            d_lo -= gn / sigma_lo;
+            c_hi += gn / (sigma_lo * sigma_lo);
         } else {
             d_lo = 0.0;
         }
     }
-    r.s_lo = std::max(0.0, d_lo) / std::sqrt(1.0 + c_hi * c_hi);
-    r.g_norm = gn;
-    if (m_ >= nf_ && m_ > 0) {
-        r.s_hi = 0.0; // m + 1 > n_F rows: sigma_min of the grown set is 0
-        r.s_lo = 0.0;
+    return std::max(0.0, d_lo) / std::sqrt(1.0 + c_hi * c_hi);
+}
+
+bool DenseIndependence::remeasure_changes_verdict(const IndepReading &r, bool floor) const {
+    if (measured_ || !(sigma_hi_ > sigma_lo_) || r.verdict == IndepVerdict::kDependent) {
+        return false; // nothing a re-measure can move (DEPENDENT reads s_hi alone)
     }
-    return r;
+    const double s_lo = s_lo_at(r, sigma_hi_);
+    const double grown = dense_grow_lo(sigma_hi_, s_lo);
+    return floor ? grown >= kDenseFloorTol : (s_lo >= tau_ && grown >= target());
+}
+
+void DenseIndependence::reread_after_remeasure(IndepReading &r) const {
+    r.s_lo = s_lo_at(r, sigma_lo_);
+    classify(r);
+    r.remeasured = true;
 }
 
 double dense_grow_lo(double sigma_lo, double s_lo) {
@@ -386,12 +408,11 @@ IndepReading DenseIndependence::test(const QpProblem &qp, bool is_ineq, Index id
     const Vec a = candidate(qp, is_ineq, idx);
     IndepReading r = reading(a);
     classify(r);
-    if (r.verdict == IndepVerdict::kUndecided && !measured_ &&
-        sigma_lo_ / std::sqrt(2.0) < target()) {
-        // The current set's lower bound is the binding term: re-measure, not refuse (design 4.3).
+    if (r.verdict == IndepVerdict::kUndecided && remeasure_changes_verdict(r, false)) {
+        // Design rev 2 R2 (2a): re-measure only when the verdict would change were sigma_lo
+        // sigma_hi -- never because sigma_hi is loose in itself.
         remeasure(counters);
-        classify(r);
-        r.remeasured = true;
+        reread_after_remeasure(r);
     }
     ++counters.indep_tests;
     counters.indep_witnessed += r.witnessed ? 1 : 0;
@@ -630,12 +651,14 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
         // THE DEGRADED EXCHANGE's sign certificate (the header): no certified coefficient, no
         // exchange.
         const Vec a = candidate(qp, is_ineq, idx);
-        const auto coefficient_certified = [&]() {
-            if (!bracketed) {
+        // The certificate read with the bracket's lower end @p sig (design rev 2 R2 (2b): a refusal
+        // re-measures only when it would pass at sigma_hi).
+        const auto coefficient_certified = [&](double sig) {
+            if (!(m_ > 0 && m_ <= nf_ && sig > 0.0 && std::isfinite(sig))) {
                 return false;
             }
             const IndepReading r = reading(a);
-            const double err = r.g_norm / (sigma_lo_ * sigma_lo_) + r.phi;
+            const double err = r.g_norm / (sig * sig) + r.phi;
             bool certified = false;
             if (leaver_is_ineq) {
                 certified = kj >= 0 && std::abs(r.c(kj)) - err > 0.0;
@@ -659,15 +682,15 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
             }
             return certified && std::isfinite(err);
         };
-        bool certified = coefficient_certified();
-        if (!certified && !measured_ && m_ > 0 && m_ <= nf_) {
+        bool certified = coefficient_certified(sigma_lo_);
+        if (!certified && !measured_ && sigma_hi_ > sigma_lo_ && coefficient_certified(sigma_hi_)) {
             // Design rev 2 (s1i) defect 3: err divides by sigma_lo^2, and a bracket carried
             // across drops and certified growth decays; a refusal on it is the bracket's, not the
             // coefficient's. Re-measure once, then certify (QpCounters::indep_floor_remeasures).
             ++counters.indep_floor_remeasures;
             remeasure(counters);
             bracketed = m_ > 0 && m_ <= nf_ && sigma_lo_ > 0.0 && std::isfinite(sigma_lo_);
-            certified = coefficient_certified();
+            certified = coefficient_certified(sigma_lo_);
         }
         if (!certified) {
             return false;
@@ -733,11 +756,9 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
         const Vec a = copy.candidate(qp, is_ineq, idx);
         r = copy.reading(a);
         copy.classify(r);
-        if (!(r.sig_lo >= kDenseFloorTol) && !copy.measured_ &&
-            copy.sigma_lo_ / std::sqrt(2.0) < kDenseFloorTol) {
+        if (!(r.sig_lo >= kDenseFloorTol) && copy.remeasure_changes_verdict(r, true)) {
             copy.remeasure(counters);
-            copy.classify(r);
-            r.remeasured = true;
+            copy.reread_after_remeasure(r);
         }
         pass = r.verdict != IndepVerdict::kDependent && r.sig_lo >= kDenseFloorTol;
 #ifdef HVEN_TESTING
@@ -758,8 +779,7 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
         const bool floor_final =
             !floor && !(lemma_lo >= kDenseFloorTol) &&
             (r.verdict == IndepVerdict::kDependent ||
-             (!(r.sig_lo >= kDenseFloorTol) &&
-              (copy.measured_ || !(copy.sigma_lo_ / std::sqrt(2.0) < kDenseFloorTol))));
+             (!(r.sig_lo >= kDenseFloorTol) && !copy.remeasure_changes_verdict(r, true)));
         if (floor_final) {
             if (floor_refused_.size() >= 64) {
                 floor_refused_.clear();
@@ -798,11 +818,9 @@ bool DenseIndependence::forced_admission(const QpProblem &qp, bool is_ineq, Inde
     const Vec a = candidate(qp, is_ineq, idx);
     IndepReading r = reading(a);
     classify(r);
-    if (r.verdict != IndepVerdict::kDependent && !(r.sig_lo >= kDenseFloorTol) && !measured_ &&
-        sigma_lo_ / std::sqrt(2.0) < kDenseFloorTol) {
+    if (!(r.sig_lo >= kDenseFloorTol) && remeasure_changes_verdict(r, true)) {
         remeasure(counters); // the bracket is the binding term
-        classify(r);
-        r.remeasured = true;
+        reread_after_remeasure(r);
     }
     if (r.verdict == IndepVerdict::kDependent || !(r.sig_lo >= kDenseFloorTol)) {
         return false;
