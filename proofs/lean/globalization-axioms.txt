@@ -144,4 +144,9 @@
 'GlobalizationProofs.SqpResume.gate_implies_klvExit' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpResume.reduction_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.SqpResume.eventually_of_count_le' depends on axioms: [propext, Classical.choice, Quot.sound]
-'GlobalizationProofs.SqpResume.sqp_shipped_resume_outcome' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_reference_steps' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]

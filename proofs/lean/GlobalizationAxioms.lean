@@ -121,4 +121,5 @@ import GlobalizationProofs
 #print axioms GlobalizationProofs.SqpResume.gate_implies_klvExit
 #print axioms GlobalizationProofs.SqpResume.reduction_theorem1
 #print axioms GlobalizationProofs.SqpResume.eventually_of_count_le
-#print axioms GlobalizationProofs.SqpResume.sqp_shipped_resume_outcome
+#print axioms GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_reference_steps
+#print axioms GlobalizationProofs.SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps

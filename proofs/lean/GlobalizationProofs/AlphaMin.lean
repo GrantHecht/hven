@@ -188,8 +188,9 @@ theorem funnelAlphaMin_model_fails {γα : ℝ} (hγα0 : 0 < γα) (hγα1 : γ
 /-- **F3 (the structural difference).** When the current point is well inside the funnel
 (`h_k ≤ βτ_k`), the funnel's `α_min` is non-positive: no trial step size is "too small" by the
 linear models, so an `α_min` test alone never ends a failing backtracking loop there. A funnel
-line search therefore needs an explicit floor or iteration cap whose exhaustion is routed to
-restoration or a stop — never to a commit. The filter's `α_min` (18) is positive whenever `θ > 0`
+line search therefore needs an explicit floor or iteration cap whose exhaustion is handled by a
+sound fallback (`FallbackSound`: a reference step — restoration is one — or an unchanged modelled
+state, e.g. a stop or a hand-off to an outer loop) — never by a commit. The filter's `α_min` (18) is positive whenever `θ > 0`
 (`FilterParams.alphaMin_pos`). -/
 theorem funnelAlphaMin_nonpos_inside {γα : ℝ} (hγα0 : 0 < γα) (h τ gd : ℝ) (hh : 0 < h)
     (hin : h ≤ P.β * τ) : P.funnelAlphaMin γα h τ gd ≤ 0 := by

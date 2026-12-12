@@ -29,7 +29,7 @@ Uno citations are at commit `a51dab43` (the copy read here); the audits pin Uno 
 two have not been diffed for the files cited.
 
 Build: `lake build GlobalizationProofs`. Axiom audit: `lake env lean GlobalizationAxioms.lean`.
-The output is recorded in `globalization-axioms.txt`. All 123 audited theorems depend only on
+The output is recorded in `globalization-axioms.txt`. All 124 audited theorems depend only on
 `propext`, `Classical.choice` and `Quot.sound`, the same three axioms the QpdProofs audit admits.
 The tree contains no `sorry`, no `admit` and no new axioms. Build times are informational
 (mathlib from the cache, `nice -n 19`, 3 threads): see the end of this file.
@@ -68,7 +68,7 @@ recurs forever" is the idealized behaviour and the abstract result is the releva
 | `FunnelParams.strategyS sw upd` | KLV24 (8), (12) with switching `sw` | `sw = P.switching` is KLV24 (10); `sw = Q.switching` (a `FilterParams`) is the W&B05 (9) form hven's IPM funnel uses |
 | `FunnelSeqStep`, `SeqStay` | KLV24 Theorem 1, (16)/(17) | the theorem's content on three real sequences `(h, τ, f)`. `SeqStay` says only that these three measures do not change; it does not say the point, the direction, the multipliers or the solver state stop changing |
 | wipe step (`wipe_theorem1`) | hven IPM `FunnelAcceptance::reset_bounds` | any new width `≤ ω_k` with the point inside it; `f` may change. No μ-event trigger, θ–μ coupling or μ schedule |
-| `SqpResume.HvenResume` (+ `ResumeEligible`, `ResumeObs`, `SeedStart`) | hven SQP `sqp_solver.cpp:7265-7301, 8346-8412`; `funnel.cpp:129` | **hven's resume, clause by clause** (each constructor and field cites its line): the reduction arm compares `h_r` with `κ_r·h(REQUESTING iterate)`; a candidate only seeds the phase's start, iff its violation is below the requesting iterate's; the width appears in neither arm; the re-base is unconditional Eq. (13) |
+| `SqpResume.HvenResume` (+ `ResumeEligible`, `ResumeObs`, `SeedStart`) | hven SQP `sqp_solver.cpp:7263-7326, 8339-8407`; `funnel.cpp:129` | **hven's resume, clause by clause** (each constructor and field cites its line): the reduction arm compares `h_r` with `κ_r·h(REQUESTING iterate)`; a candidate only seeds the phase's start (the code takes a finite candidate iff its violation is below the requesting iterate's; `SeedStart` is an over-approximation: every code seed is a `SeedStart`, not conversely); the width appears in neither arm; the re-base is unconditional Eq. (13) |
 | `FunnelVariants.CandidateRelativeResume` | — | a HYPOTHETICAL gate relative to a rejected trial; not hven's (see Review history) |
 | `FilterParams.Shrink` | hven `Filter::clear`, `restore_acceptance_state` | `F ← G` with `F_0 ⊆ G ⊆ F`, `G` up-closed; no trigger (any shrink at any step) |
 
@@ -154,8 +154,9 @@ positive whenever θ > 0. An α_min trigger therefore ends every failing backtra
 many trials, and the exit is restoration with postcondition "(8) w.r.t. x_k and ∉ F_k, then add
 x_k's corner". For the funnel, the threshold is relative to the width (`α ≥ 1 − βτ/h`), so inside
 the inner funnel (`h ≤ βτ`) no step is "too small" by the models. α_min alone cannot end a failing
-loop there, so a funnel line search needs an explicit floor or iteration cap, and that cap must
-also route to restoration or a stop. The funnel's restoration postcondition is also different:
+loop there, so a funnel line search needs an explicit floor or iteration cap, and that cap's
+exhaustion must be handled by a sound fallback (`FallbackSound`: a reference step — restoration is
+one — or an unchanged modelled state, e.g. a stop or a hand-off to an outer loop). The funnel's restoration postcondition is also different:
 KLV24 Algorithm 2 exits when `h ≤ β·min(τ, h(x_resto))` and updates τ by (13). It is stronger than
 the generic postcondition used here, and it says nothing about φ. Uno computes α_min with the
 filter-form (18) for every strategy (`BacktrackingLineSearch::compute_minimum_step_length`). On
@@ -186,9 +187,14 @@ never commits a rejected trial (`BacktrackingLineSearch::compute_next_iterate`, 
   that is periodic in `(θ, φ)` with period 4 and has `θ` bounded away from 0. A valid abstract
   warning, not a fixed-phase hven run: hven clears only after `kFilterResetTrigger = 5` successive
   filter rejections, at most `kFilterMaxResets = 5` times per phase
-  (`ipm_solver_globalization.cpp:2145-2150`); `reset_bounds` zeroes the count (`:2059`), so
-  unbounded clears need unboundedly many μ-phases, whose number in one solve is bounded only by the
-  iteration budget, and across phases φ_μ changes where the instance keeps φ fixed.
+  (`ipm_solver_globalization.cpp:2145-2150`); `reset_bounds` zeroes the count (`:2054-2059`) and
+  is reached through `reset()` on two channels, a μ change and a feasibility-phase entry
+  (`notify_switch_to_feasibility`, `:2225-2257`; the exit restores the stashed optimality-phase
+  count, `:2286-2289`). So unbounded clears need unboundedly many reset epochs (μ changes or
+  feasibility-phase entries); one shipped solve is finite (its iteration budget), so the run is not
+  reachable in one solve. The witness models neither the phase triggers, nor the entry/exit filter
+  augmentations, nor the cross-segment merit: across μ-phases φ_μ changes where the instance keeps
+  φ fixed.
 
 **G1: width-update lemmas (`FunnelRate`).** `ρ = 1 − (1−β)(1−κ)` (`ρ_lt_one`, `ρ_pos`, `β_le_ρ`).
 - `klv_contract` (IPM C.10a): under the published (13), an accepted h-type step (`h(x̂) ≤ βτ`)
@@ -235,9 +241,11 @@ never commits a rejected trial (`BacktrackingLineSearch::compute_next_iterate`, 
 
 **`SqpResume`: hven SQP's restoration resume as the code does it** (A where marked, else B).
 - The relations (A): `SeedStart` (the start point: the requesting iterate, or a candidate with
-  strictly lower violation; `sqp_solver.cpp:7270-7301`), `ResumeObs`/`ResumeEligible` (the
+  strictly lower violation; `sqp_solver.cpp:7268-7326`; an over-approximation: every code seed is a
+  `SeedStart`, not conversely, since the code must take a finite, strictly less violated candidate
+  while `SeedStart` also allows the requesting iterate), `ResumeObs`/`ResumeEligible` (the
   reduction arm's non-feasible, box-held, certified-nothing, not-stopped conditions;
-  `:8346-8368`), `HvenResume` (feasibility arm `kkt_r.feasibility ≤ ε`; reduction arm
+  `:8339-8356`), `HvenResume` (feasibility arm `kkt_r.feasibility ≤ ε`; reduction arm
   `κ_r > 0 ∧ ResumeEligible ∧ h_r ≤ κ_r·h(requesting iterate)`; both re-base by Eq. (13)).
   `seedStart_le`: the start is never worse than the requesting iterate; the gate never reads it.
   `hvenResume_cases`: every resume is a `ReductionArm` step or a feasibility-arm step.
@@ -256,11 +264,25 @@ never commits a rejected trial (`BacktrackingLineSearch::compute_next_iterate`, 
     applies). They differ only when `h_e > τ`, where KLV's test still bounds `h_r ≤ βτ` and hven's
     gate does not.
 - Runs:
-  - (A) `sqp_shipped_resume_outcome`: if every accepted transition is a published-funnel reference
-    step or an `HvenResume` (either arm), and resumes are capped (at most `max_restoration_entries`
-    per solve), then the resumes stop and, with `f` bounded below, `h → 0` — no membership
-    hypothesis (via `eventually_of_count_le` and `resume_finite_theorem1`). The other shipped
-    outcome is a finite run: a refused later request ends the solve.
+  - (B, conditional) `sqp_capped_resume_outcome_of_reference_steps`: the rule, given that all
+    other accepted steps are reference steps. If every accepted transition is a published-funnel
+    reference step or an `HvenResume` (either arm), and resumes are capped (at most
+    `max_restoration_entries` per solve), then the resumes stop and, with `f` bounded below,
+    `h → 0` — no membership hypothesis (via `eventually_of_count_le` and
+    `resume_finite_theorem1`). A refused later request ends the solve (a finite run).
+  - (B, conditional) `sqp_capped_resume_outcome_of_eventual_reference_steps`: the same conclusion
+    when that transition hypothesis holds only from some index on, i.e. when every transition
+    outside it occurs only finitely often (the prefix is arbitrary).
+  - **Verdict for hven's SQP resume AS SHIPPED: not established.** The hypothesis of the first
+    theorem fails for three kinds of accepted transition the driver takes (model–code item 16):
+    warm full-step accepts (`src/sqp/globalization/funnel.cpp:58-60` returns an accept before every
+    funnel test while the mode is armed; `warm_full_step` defaults to true,
+    `include/hven/sqp/sqp_options.h:166`), the watchdog restore (`sqp_solver.cpp:9456-9513`), and
+    unjudged zero-step commits (`sqp_solver.cpp:11224-11226`, `:11250-11252`, `:11298-11302`). The
+    second theorem's hypothesis needs these to be finitely many: the watchdog restore happens at
+    most once per solve, but full-step mode and zero-step commits have no per-solve bound
+    independent of the iteration budget. Failed-QP, elastic, SOC and ordinary trust-region accepts
+    are judged by the funnel and fit `RefStep`.
   - (B) `reduction_theorem1`: reference steps plus UNCAPPED reduction-arm resumes under the actual
     gate, from inside the funnel, with `f` bounded below: `h → 0`. Membership is preserved by both
     kinds of step, so every resume contracts by `ρr`. The reduction arm would be safe without the
@@ -296,18 +318,18 @@ method.
 
 | Deviation | Kind | Verdict | Theorem or counterexample | What the code must do |
 |---|---|---|---|---|
-| (a) max-form width update (IPM "standard") | B | preserved under membership and a sound fallback | `max_theorem1`; capped loop: `cap_theorem1` (`h → 0` or the three measures eventually constant) | keep `h_k ≤ τ_k`; the shipped commit fallback breaks it (`F2_commit_not_sound`, A for the acceptance core), so the fallback must be restoration or a stop |
-| (b) W&B05 (9) switching in place of KLV24 (10) (IPM) | B | preserved under H | `wb_theorem1` (H: linear model with slope bounded along the run), `wb_cert`; or every accepted f-type `α ≥ α_min > 0` (`wb_cert_alphaMin`, = C.9a); the unrestricted relation needs one of the two (`wb_unbounded_slope_counterexample`, a run with `α_k → 0`; not a capped-hven run) | either a bound on the true objective slope PLUS bounded multipliers (`T4_lemma1`), or a positive accepted-step floor that routes to restoration/stop. hven's capped ladder `r^j, j < N` already supplies the floor `r^{N−1}` once its fallback is sound |
+| (a) max-form width update (IPM "standard") | B | preserved under membership and a sound fallback | `max_theorem1`; capped loop: `cap_theorem1` (`h → 0` or the three measures eventually constant) | keep `h_k ≤ τ_k`; the shipped commit fallback breaks it (`F2_commit_not_sound`, A for the acceptance core), so the fallback must satisfy `FallbackSound`: a reference step (restoration is one) or an unchanged modelled state (a stop or a hand-off to an outer loop) |
+| (b) W&B05 (9) switching in place of KLV24 (10) (IPM) | B | preserved under H | `wb_theorem1` (H: linear model with slope bounded along the run), `wb_cert`; or every accepted f-type `α ≥ α_min > 0` (`wb_cert_alphaMin`, = C.9a); the unrestricted relation needs one of the two (`wb_unbounded_slope_counterexample`, a run with `α_k → 0`; not a capped-hven run) | either a bound on the true objective slope PLUS bounded multipliers (`T4_lemma1`), or a positive accepted-step floor whose exhaustion goes to a sound fallback (`FallbackSound`: a reference step such as restoration, or an unchanged modelled state). hven's capped ladder `r^j, j < N` already supplies the floor `r^{N−1}` once its fallback is sound |
 | (a)+(b) together | B | preserved under H | `ipm_cap_theorem1` (`h → 0` or the three measures eventually constant) | a sound fallback, and either H or (via the ladder floor) nothing more |
 | (c) μ-event width wipe (IPM), finitely many | B | preserved | `wipe_theorem1` | nothing |
 | (c) infinitely many wipes to `max(τ̄, κ̄θ) ≥ τ̄` | B | not preserved in the abstract wipe relation | `wipe_floor_counterexample` (h-type step, wipe, repeat: `h ≡ βτ̄`) | **no code verdict.** Sufficient repairs in the abstract wipe relation are finitely many wipes or a wipe bound tending to zero (`wipe_theorem1`). An hven verdict additionally requires the μ-event trigger, the θ–μ relation at events, the μ schedule and the cross-segment change of φ_μ (model–code items 12–13). Reachability: the number of μ-events per solve is bounded only by the iteration budget |
-| (d) SQP resume, as shipped | A | preserved | `sqp_shipped_resume_outcome` (resumes capped at `max_restoration_entries`, default 10 per solve; then `resume_finite_theorem1`, no membership needed); a refused later request ends the solve (finite run) | nothing, for the resume (full-step mode and the watchdog are outside the model, item 10) |
+| (d) SQP resume, as shipped | B (conditional) | **not established** as shipped; preserved under the hypothesis that every other accepted transition is a reference step (or, for the second theorem, that the others are finitely many) | `sqp_capped_resume_outcome_of_reference_steps`, `sqp_capped_resume_outcome_of_eventual_reference_steps` (resumes capped at `max_restoration_entries`, default 10 per solve; then `resume_finite_theorem1`, no membership needed); a refused later request ends the solve (finite run). The hypothesis fails for warm full-step accepts (`funnel.cpp:58-60`; no per-solve bound independent of the budget), the watchdog restore (`sqp_solver.cpp:9456-9513`; at most once per solve) and unjudged zero-step commits (`sqp_solver.cpp:11224-11226`, `:11250-11252`, `:11298-11302`; no per-solve bound found) — item 16 | establish (or enforce) that full-step mode and zero-step commits occur finitely often, or extend the run relation to cover them (stated, not proved) |
 | (d) reduction arm as a rule, uncapped | B | preserved, contraction `κ + (1−κ)κ_r` | `reduction_theorem1`, `gate_contract` | nothing |
-| (d) reduction arm from a requesting iterate outside the funnel | B | widens iff `τ < κ_r h_e` (default: `h_e > 10τ`), by at most `(1−κ)(κ_r h_e − τ)` | `gate_widen_iff`, `gate_rebase_bound`, `gate_uniform_iff` | nothing for convergence under the cap (`sqp_shipped_resume_outcome`); KLV's exit test (`h_r ≤ β·min(τ, h_e)`) would also bound this case |
+| (d) reduction arm from a requesting iterate outside the funnel | B | widens iff `τ < κ_r h_e` (default: `h_e > 10τ`), by at most `(1−κ)(κ_r h_e − τ)` | `gate_widen_iff`, `gate_rebase_bound`, `gate_uniform_iff` | nothing for convergence under the cap, given the transition hypothesis (`sqp_capped_resume_outcome_of_reference_steps`); KLV's exit test (`h_r ≤ β·min(τ, h_e)`) would also bound this case |
 | (d) feasibility arm | B | can widen iff `h_r > τ`, by at most `(1−κ)E` | `rebase_le_iff`, `rebase_feasibility_arm`, `klv_width_below` | nothing under the cap; run-level effect of an uncapped feasibility arm not proved (stated, not proved) |
 | (d) repairs under the actual gate (clamp, FL02 cut, KLV exit) | B | each contracts from inside the funnel; clamp inactive, cut `= τ/10` at `κ_r ≤ 1/10`, KLV test implied for `κ_r ≤ β` | `clamp_gate`, `flCut_gate`, `flCut_gate_eq`, `gate_implies_klvExit` | none needed for the reduction arm |
 | (d) a hypothetical candidate-relative uncapped gate | B | not preserved | `candResume_counterexample` and the `candResume_*` instances | not an hven rule (Review history) |
-| watchdog exit (clamp, `sqp_solver.cpp:9478-9524`) | B | never widens; membership iff `h_best ≤ τ`; no contraction | `clamp_le`, `clamp_member_iff`, `clamp_no_contraction` | nothing (one exit per solve at most: armed only at a warm-state ingest, `:9424-9428`) |
+| watchdog exit (clamp, `sqp_solver.cpp:9456-9513`) | B | never widens; membership iff `h_best ≤ τ`; no contraction | `clamp_le`, `clamp_member_iff`, `clamp_no_contraction` | nothing (one exit per solve at most: armed only at funnel start on a warm-state ingest, `:9373`, `:9412-9416`); this does not bound how long full-step mode lasts before it |
 
 Scope of every counterexample: a legitimate run of the relation (the Lean model of the variant) on
 which the theorem's conclusion fails. The instances are abstract (`LSData` on a small point type,
@@ -349,8 +371,16 @@ the acceptance core, and none is a full-solver execution.
   need `h_e ≤ τ` at a resume's requesting iterate. It holds after any ordinary step
   (`klv_refStep_member`) and at the first entry (KLV24 (9)); the entry rule's "a step accepted since
   the previous resume" (`restoration.h:129-132`) makes every later request follow an accepted
-  step. Whether every accepted step is a reference step (full-step mode is not) is a code fact, not
-  proved here.
+  step. Whether every accepted step is a reference step (warm full-step accepts and unjudged
+  zero-step commits are not, item 16) is a code fact, not proved here.
+- **hven SQP's resume outcome as shipped.** Proved only conditionally
+  (`sqp_capped_resume_outcome_of_reference_steps`,
+  `sqp_capped_resume_outcome_of_eventual_reference_steps`). Obligations for a shipped verdict
+  (model–code item 16): a per-solve bound on warm full-step accepts (or a proof that they are
+  reference steps, or a run relation that includes them with its own argument); a per-solve bound on
+  unjudged zero-step commits (or a near-stay theorem for steps within the no-motion tolerance with
+  the width unchanged); the watchdog restore needs nothing beyond the finite-prefix theorem, since
+  it happens at most once.
 - **Restoration termination (well-definedness).** KLV24 Lemma 5 for the line search, and W&B05's
   well-definedness of step 8, are assumed through the oracle. An infinite restoration phase is
   KLV24 Theorem 2's outcome 1 and is outside every theorem here. hven's phase has its own budget.
@@ -390,7 +420,13 @@ Audits (branch `mac/design-departures-audit` @ def47e84a):
 7. **SQP F1/F3 and entry 31, corrected.** The reduction arm is gated relative to the REQUESTING
    iterate, so from inside the funnel it always contracts (`gate_contract`), and it can widen only
    from a requesting iterate with `h_e > τ/κ_r` (`gate_widen_iff`). Resumes are capped per solve,
-   so the shipped resume preserves feasibility convergence (`sqp_shipped_resume_outcome`).
+   so the resume preserves feasibility convergence UNDER THE HYPOTHESIS that every other accepted
+   transition is a reference step, or that the others are finitely many
+   (`sqp_capped_resume_outcome_of_reference_steps`,
+   `sqp_capped_resume_outcome_of_eventual_reference_steps`; conditional, kind B). For hven's SQP AS
+   SHIPPED this is not established: the hypothesis fails for warm full-step accepts, the watchdog
+   restore (at most once per solve) and unjudged zero-step commits (full-step mode and zero-step
+   commits have no per-solve bound independent of the iteration budget; model–code item 16).
    Under the actual gate all three candidate fixes contract from inside the funnel (`clamp_gate`,
    `flCut_gate`, `gate_implies_klvExit`); none is needed for the reduction arm. An earlier
    revision of this file stated the opposite (only KLV's exit test restores the guarantee); that
@@ -415,7 +451,9 @@ Audits (branch `mac/design-departures-audit` @ def47e84a):
 ## The model–code gap (each item is a candidate test or assert)
 
 The proofs assume the following facts about hven's code. None is checked by the proofs. Citations
-are to the hven tree at `m8-api-round` @ a1bcf9a30 (items 1–8 were taken at origin/m8).
+are to the hven tree at `m8-api-round` @ a1bcf9a30 (items 1–8 were taken at origin/m8). The
+`sqp_solver.cpp` citations were re-read from the commit itself (`git show a1bcf9a30:<path>`), not
+from a working tree.
 
 1. Acceptance in `BacktrackingLineSearch::generic_line_search`
    (`src/ipm/ipm_solver_globalization.cpp:1029`) is exactly `FStep ∨ HStep` with:
@@ -457,20 +495,20 @@ are to the hven tree at `m8-api-round` @ a1bcf9a30 (items 1–8 were taken at or
    entries 11/20 permit unbounded multipliers.
 10. hven SQP (`funnel.cpp:62-114`): `member` is h ≤ τ, `hProgress` is h ≤ βτ, the update is (13),
     and the switching is KLV24 (10) on `pred_df`, the QUADRATIC predicted decrease of the step it
-    judges (`sqp_solver.cpp:1219-1227`, fed at `:11208-11217`): `LSData.model` with
+    judges (`sqp_solver.cpp:1219-1227`, fed at `:11196-11201`): `LSData.model` with
     `LSData.Quadratic`. hven SQP judges the full step of a radius-limited QP (no backtracking α), so
     its `α` is the trial-family index; second-order-correction trials are not modelled separately.
     The resume is `SqpResume.HvenResume`. Full-step mode (audit
-    F5) and its watchdog exit (`sqp_solver.cpp:9478-9524`, clamp) are outside the run model: no
-    inequality constrains committed iterates while the mode is armed.
+    F5) and its watchdog exit (`sqp_solver.cpp:9456-9513`, clamp) are outside the run model: no
+    inequality constrains committed iterates while the mode is armed (item 16).
 11. **SQP restoration entries are capped per solve**: `max_restoration_entries`, default 10, `0`
     refuses (`include/hven/sqp/sqp_options.h:541-555`; `restoration.h:129-132`; applied
-    `sqp_solver.cpp:7122-7130`, counted `:7178`); a refused request ends the solve
-    `kNumericalError`/`kRestorationRefused` (`:7134-7157`). Hence finitely many resumes in one
+    `sqp_solver.cpp:7116-7122`, counted `:7166`); a refused request ends the solve
+    `kNumericalError`/`kRestorationRefused` (`:7122-7146`). Hence finitely many resumes in one
     solve, independent of the iteration budget.
 12. **SQP reduction baseline and seed.** The gate compares `h_r` with the REQUESTING iterate's
-    violation (`sqp_solver.cpp:7265-7268`, `:8361`); a candidate only seeds the phase's start, iff
-    finite and strictly less violated (`:7270-7301`). The seed guard compares caller-unit
+    violation (`sqp_solver.cpp:7263-7266`, `:8349`); a candidate only seeds the phase's start, iff
+    finite and strictly less violated (`:7268-7326`; `SeedStart` over-approximates this). The seed guard compares caller-unit
     violations, the gate engine-unit ones (equal without row scaling).
 13. **IPM μ-event wipe.** `FunnelAcceptance::reset_bounds` restores the `∞` sentinel and the next
     capture sets `τ = max(τ̄, κ̄θ)` with compile-time `τ̄ = 1.0`, `κ̄ = 1.5`
@@ -485,6 +523,34 @@ are to the hven tree at `m8-api-round` @ a1bcf9a30 (items 1–8 were taken at or
     funnel membership and is absent from `FunnelParams.strategy`.
 15. **Exact arithmetic.** Lean does not model floating-point finiteness checks, overflow or
     comparison tolerances (see "The model").
+16. **hven SQP accepted transitions outside `RefStep` and `HvenResume`** (all at
+    `m8-api-round` @ a1bcf9a30). These are why the SQP resume theorems are conditional (kind B):
+    - *Warm full-step accepts.* While full-step mode is armed, `FunnelStrategy::judge` returns
+      `kAcceptObjectiveStep` after the non-finite guard and before every Algorithm 2 test
+      (`src/sqp/globalization/funnel.cpp:58-60`); the width is not touched. Armed once, at funnel
+      start (`sqp_solver.cpp:9373`), on a warm-state ingest with `warm_full_step` on
+      (`:9412-9416`; default true, `include/hven/sqp/sqp_options.h:166`). It ends only at the
+      watchdog exit (`:9456-9513`) or a restoration resume (`:8388`, and `funnel.cpp:132`). **No
+      per-solve bound independent of the iteration budget**: the watchdog fires after
+      `kWarmResidualGrowthMax = 2` majors of growth in a row or `kWarmFullStepWindow = 5` majors
+      without a new best (`include/hven/sqp/sqp_solver_types.h:49`, `:54`), and every new best
+      resets the window (`sqp_solver.cpp:9438-9444`).
+    - *The watchdog restore* (`sqp_solver.cpp:9456-9513`): moves the iterate to the best one seen
+      and re-bases with `min(h_best, τ)`. **At most once per solve** (armed only at funnel start,
+      cleared at `:9513`, never re-armed).
+    - *Unjudged zero-step commits* (`sqp_solver.cpp:11224-11226`, `:11250-11252`,
+      `:11298-11302`): a step that passes the QP no-motion test with the radius inactive is
+      accepted without calling `judge`, unless it is the elastic-exhaustion case (routed to
+      restoration, `:11248-11250`) or the equality-basis hand-off (`:11236-11242`, no commit). The
+      funnel width is unchanged (`note_unjudged_commit` only clears the retraction flag,
+      `include/hven/detail/sqp/globalization/funnel.h:451`), but the commit is NOT an exact stay:
+      it installs `x + p` (`:11193`, `:11966`) with `‖p‖∞` at most the no-motion tolerance
+      (`include/hven/detail/qp/qp_problem.h:212-214`), so `h` and `f` may change. Hence no stay
+      constructor is modelled for it. **No per-solve bound found** independent of the iteration
+      budget.
+    Failed-QP steps (`sqp_solver.cpp:10981-11044`, judged by the unchanged funnel), elastic
+    trials and SOC trials (judged by the same tests) and ordinary trust-region accepts fit
+    `RefStep` with `α` as the trial-family index.
 
 Suggested Debug asserts:
 - At the top of each IPM iteration, `filter.acceptable(φ_k, θ_k)` (filter) or `θ_k ≤ τ_k`
@@ -529,6 +595,30 @@ blockers and two major issues in the revision at `95b796503`. Resolutions:
   `SeqStay` described as constancy of three measures; the W&B boundary case no longer called
   "measure zero"; exact-real semantics disclosed; KLV24 Theorem 1 described as a defect in
   applicability; the (17) finding narrowed to the line-search reading.
+
+A scoped re-review of the revision at `f82ccb4d1` found no blocker, one major issue and three
+minor ones. Resolutions:
+- **M-R2-1, a conditional theorem labelled as shipped.** The SQP resume theorem assumed every
+  accepted transition is a reference step or a capped resume, but was presented as kind A, "as
+  shipped | preserved". The driver also takes warm full-step accepts, a watchdog restore and
+  unjudged zero-step commits, which fit neither. Resolved: the theorem is renamed
+  `sqp_capped_resume_outcome_of_reference_steps` (statement unchanged) and relabelled kind B,
+  conditional; `sqp_capped_resume_outcome_of_eventual_reference_steps` adds the same conclusion
+  when those transitions occur only finitely often; the verdict for the shipped SQP resume is now
+  "not established", with the three transitions, their code lines and their per-solve bounds in
+  model–code item 16 and a "stated, not proved" entry. No stay constructor was added for zero-step
+  commits: the code installs `x + p` with `p` within the no-motion tolerance, which is not an exact
+  stay.
+- **N-R2-1, `SeedStart` exactness and stale citations.** `SeedStart` is now described as an
+  over-approximation (every code seed is a `SeedStart`; not conversely). Every `sqp_solver.cpp`
+  line citation in this directory was re-read from commit a1bcf9a30 itself; several earlier ones
+  (and the re-review's suggested replacements) had been read from an uncommitted working tree
+  whose lines were shifted.
+- **N-R2-2, filter-clear reachability.** The clear count is renewed by `reset()` on two channels,
+  μ changes and feasibility-phase entries; the note now names both. The conclusion (not reachable
+  in one shipped solve) is unchanged.
+- **N-R2-3, "fallback must be restoration or a stop".** Reworded everywhere to the exact
+  condition `FallbackSound`: a reference step (restoration is one) or an unchanged modelled state.
 
 ## Prior mechanizations (web search, 2026-12-12)
 

@@ -341,11 +341,14 @@ theorem klv_refStep_member {sw : Meas → ℝ → ℝ → Prop} {st st' : St X �
 some index on every step is a reference step of the published funnel (hven SQP: update (13),
 switching (10)), then `h → 0` — no membership hypothesis at that index: a resume may have left the
 point outside a widened funnel, and the first ordinary step repairs it (`klv_refStep_member`,
-`klv_update_le_any`). This is the theorem that applies to hven SQP AS SHIPPED: restoration
+`klv_update_le_any`). This is the tail theorem behind the CONDITIONAL hven SQP results: restoration
 entries are capped per solve (`max_restoration_entries`, default 10, `include/hven/sqp/sqp_options.h:541-555`;
-admission `restoration.h:129-132`, applied `sqp_solver.cpp:7122-7130`; a refused request ends the
-solve, `sqp_solver.cpp:7134-7157`), so a continuing run has a last resume and an ordinary tail;
-see `SqpResume.sqp_shipped_resume_outcome`. -/
+admission `restoration.h:129-132`, applied `sqp_solver.cpp:7116-7122`; a refused request ends the
+solve, `sqp_solver.cpp:7122-7146`), so a continuing run has a last resume, and its tail is ordinary
+IF every other accepted transition is a reference step — which warm full-step accepts, the
+watchdog restore and unjudged zero-step commits are not; see
+`SqpResume.sqp_capped_resume_outcome_of_reference_steps` and
+`SqpResume.sqp_capped_resume_outcome_of_eventual_reference_steps`. -/
 theorem resume_finite_theorem1 (hη : 0 < η) {seq : ℕ → St X ℝ} {K : ℕ}
     (hstep : ∀ k ≥ K, RefStep (P.strategy P.klvUpdate) η D (seq k) (seq (k + 1)))
     (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ) : Tendsto (hSeq D seq) atTop (𝓝 0) := by

@@ -165,7 +165,7 @@ Pointwise, under each repair's OWN weak guard. Under hven SQP's actual reduction
 (`h_r ≤ κ_r · h(requesting iterate)`) all three contract from inside the funnel:
 `SqpResume.clamp_gate`, `SqpResume.flCut_gate`, `SqpResume.gate_implies_klvExit`. -/
 
-/-- Repair 1, the clamp (what hven's watchdog caller already does, `sqp_solver.cpp:9478-9501`):
+/-- Repair 1, the clamp (what hven's watchdog caller already does, `sqp_solver.cpp:9470-9512`):
 re-base with `min(h_r, τ)` in place of `h_r`. -/
 noncomputable def clampRebase (τ hr : ℝ) : ℝ := (1 - P.κ) * min hr τ + P.κ * τ
 

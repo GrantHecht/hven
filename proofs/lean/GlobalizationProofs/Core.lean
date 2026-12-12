@@ -54,7 +54,7 @@ the switching condition and the Armijo condition (`FStep`, `HStep`).
   (`LSData.ofSlope` builds such data). hven's IPM `dirderiv` model is of this form.
 * KLV24 (5b)/(6b) is QUADRATIC: `m_k(α) = −Δm_f(αd) = α ∇fᵀd + (α²/2) dᵀW d`
   (`LSData.Quadratic D g q`). hven SQP's `predicted_decrease` (`sqp_solver.cpp:1219-1227`, fed to
-  the funnel as `pred_df` at `sqp_solver.cpp:11208-11217`) is `−m` for the step it judges.
+  the funnel as `pred_df` at `sqp_solver.cpp:11196-11201`) is `−m` for the step it judges.
 * `α` is the trial PARAMETER. The reference relation `RefStep` quantifies over every `α > 0`, so
   only the pairing of `trial x α` with `model x α` matters; a trust-region trial family (hven SQP
   judges the full step `p(Δ)` of a radius-limited QP) is covered by reading `α` as an index of the

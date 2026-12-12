@@ -143,10 +143,14 @@ point admissible, that is periodic in `(θ, φ)` with period 4 and has `θ ≥ �
 forever. A valid abstract warning, NOT a fixed-phase hven run: the relation allows a clear after
 every step, while hven clears only after `kFilterResetTrigger = 5` successive filter rejections
 and at most `kFilterMaxResets = 5` times per phase (`src/ipm/ipm_solver_globalization.cpp:2145-2150`).
-Reachability: `FilterAcceptance::reset_bounds` zeroes the clear count (`:2059`), so infinitely
-many clears need infinitely many μ-phases; the number of μ-phases in one solve is bounded by the
-iteration budget, so this is not reachable in one shipped solve, and across phases `φ_μ` changes
-where this instance keeps `φ` fixed. -/
+Reachability: `FilterAcceptance::reset_bounds` zeroes the clear count (`:2054-2059`), and it is
+reached through `reset()` on two channels: a μ change, and entry into the feasibility phase
+(`notify_switch_to_feasibility`, `:2225-2257`, which stashes the optimality-phase count and then
+calls `reset()`; the exit restores the stashed count, `:2286-2289`). So infinitely many clears need
+infinitely many reset epochs — μ changes or feasibility-phase entries. One shipped solve is finite
+(its iteration budget), so this is not reachable in one shipped solve. The witness models
+neither the actual phase triggers, nor the entry/exit filter augmentations, nor the cross-segment
+merit: across μ-phases `φ_μ` changes where this instance keeps `φ` fixed. -/
 theorem clear_cycle_counterexample (hθ : 0 < P.θmax) (η : ℝ) :
     FilterInit P (clearD P hθ) (clearSeq P hθ 0) ∧
     (∀ k, FilterRef P η (clearD P hθ) (clearSeq P hθ k) (clearSeq P hθ (k + 1)) ∨
