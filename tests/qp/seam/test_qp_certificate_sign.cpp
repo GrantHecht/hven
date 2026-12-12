@@ -591,13 +591,13 @@ TEST(QpCertificateSign, Net3QnSubproblemInconsistentFaceIsNotInfeasible) {
     hven::test_support::record_off_reference_route(
         "net3_qn_qp98",
         "status=" + std::to_string(static_cast<int>(r.s.status)) +
-            " minors=" + std::to_string(r.s.counters.minor_iters) +
-            " certificate_row_refusals=" + std::to_string(r.s.counters.certificate_row_refusals) +
+            " minors=" + std::to_string(r.s.counters.minor_iters) + " certificate_row_refusals=" +
+            std::to_string(r.s.counters.diagnostics.certificate_row_refusals) +
             " terminal_farkas_certificates=" +
-            std::to_string(r.s.counters.terminal_farkas_certificates) +
+            std::to_string(r.s.counters.diagnostics.terminal_farkas_certificates) +
             " eq_res=" + std::to_string(r.eq_res) + " row_res=" + std::to_string(r.row_res));
     EXPECT_NE(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kInfeasible));
-    EXPECT_EQ(r.s.counters.terminal_farkas_certificates, 0);
+    EXPECT_EQ(r.s.counters.diagnostics.terminal_farkas_certificates, 0);
     if (r.s.status == QpStatus::kOptimal) {
         const hven::test_support::QpDumpKkt k = hven::test_support::qp_dump_kkt(d, r.s);
         EXPECT_LE(k.eq, 1e-8);
@@ -656,8 +656,8 @@ TEST(QpCertificateSign, DallasmQnInfeasibleSubproblemKeepsAVerifiedVerdict) {
         hven::test_support::expect_portable_not_optimal_status(
             r.s, std::string("dallasm_qn_qp0_alg") + std::to_string(static_cast<int>(alg)));
         if (r.s.status == QpStatus::kInfeasible) {
-            EXPECT_GE(r.s.counters.terminal_farkas_certificates +
-                          r.s.counters.dep_infeasible_certificates,
+            EXPECT_GE(r.s.counters.diagnostics.terminal_farkas_certificates +
+                          r.s.counters.diagnostics.dep_infeasible_certificates,
                       1);
         }
 #endif

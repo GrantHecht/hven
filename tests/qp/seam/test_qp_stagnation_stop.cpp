@@ -123,14 +123,15 @@ void expect_stopped_like_the_cap(const char *file, bool ends_on_a_stop,
         "status=" + std::to_string(static_cast<int>(s.status)) +
             " minors=" + std::to_string(s.counters.minor_iters) +
             " facts=" + std::to_string(s.counters.factorizations) +
-            " stagnation_drops=" + std::to_string(s.counters.stagnation_drops) +
-            " stagnation_stops=" + std::to_string(s.counters.stagnation_stops) +
-            " terminal_polish_solves=" + std::to_string(s.counters.terminal_polish_solves) +
+            " stagnation_drops=" + std::to_string(s.counters.diagnostics.stagnation_drops) +
+            " stagnation_stops=" + std::to_string(s.counters.diagnostics.stagnation_stops) +
+            " terminal_polish_solves=" +
+            std::to_string(s.counters.diagnostics.terminal_polish_solves) +
             " f=" + std::to_string(f) + " f_cap=" + std::to_string(f_cap) +
             " eq=" + std::to_string(eq) + " eq_cap=" + std::to_string(eq_cap));
-    EXPECT_LE(s.counters.stagnation_drops, hven::detail::kStagnationDropBudget);
-    EXPECT_LE(s.counters.stagnation_stops, 1);
-    if (s.counters.stagnation_stops == 1) {
+    EXPECT_LE(s.counters.diagnostics.stagnation_drops, hven::detail::kStagnationDropBudget);
+    EXPECT_LE(s.counters.diagnostics.stagnation_stops, 1);
+    if (s.counters.diagnostics.stagnation_stops == 1) {
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kIterationLimit));
     }
     ASSERT_TRUE(s.status == QpStatus::kIterationLimit || s.status == QpStatus::kOptimal)

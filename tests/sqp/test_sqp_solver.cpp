@@ -3616,7 +3616,7 @@ TEST(SqpSolverQpFailure, SuspectEscalationsAggregateToTheDriver) {
         // expectation below. The exact one-rung-per-solve pin keeps
         // this control's discriminating power: a counter that were merely
         // always nonzero could not land on precisely 10.
-        EXPECT_EQ(tight_sol.counters.suspect_escalations, 10)
+        EXPECT_EQ(tight_sol.counters.diagnostics.suspect_escalations, 10)
             << "expected exactly one de-singularizing rung per subproblem solve";
 #else
         EXPECT_EQ(tight_sol.counters.diagnostics.suspect_escalations, 0)
@@ -12551,12 +12551,12 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
                     sink.fallbacks.size(), verdicts,
                     static_cast<Index>(sink.fallbacks.size()) -
                         w2t7_count(sink.fallbacks, SqpTraceFallbackVerdict::kUnfired),
-                    sol.counters.elastic_from_ipqp_escape, sol.counters.elastic_activations,
-                    sol.counters.ipqp_fallback_rung_b, sol.counters.elastic_floor_retries,
-                    sol.counters.major_iters, sol.counters.restoration_iters,
-                    static_cast<int>(sol.status)));
+                    sol.counters.diagnostics.elastic_from_ipqp_escape,
+                    sol.counters.elastic_activations, sol.counters.diagnostics.ipqp_fallback_rung_b,
+                    sol.counters.diagnostics.elastic_floor_retries, sol.counters.major_iters,
+                    sol.counters.restoration_iters, static_cast<int>(sol.status)));
     ASSERT_GE(sink.fallbacks.size(), 1u);
-    EXPECT_EQ(sol.counters.ipqp_suspicion_disproved, 0);
+    EXPECT_EQ(sol.counters.diagnostics.ipqp_suspicion_disproved, 0);
     EXPECT_NE(sol.status, SolveStatus::kOptimal) << "the fixture is infeasible";
     if (sol.status == SolveStatus::kInfeasible) {
         EXPECT_TRUE(sol.infeasibility_certified);
@@ -13141,8 +13141,9 @@ static void run_t7_verdict_refine_cost(hven::linear::DensePolicy policy) {
         (void)msg;
         hven::test_support::record_off_reference_route(
             "verdict_refine_cost_" + what,
-            "verdict_refine_steps=" + std::to_string(sol.counters.verdict_refine_steps));
-        EXPECT_LE(sol.counters.verdict_refine_steps, 15) << what;
+            "verdict_refine_steps=" +
+                std::to_string(sol.counters.diagnostics.verdict_refine_steps));
+        EXPECT_LE(sol.counters.diagnostics.verdict_refine_steps, 15) << what;
 #endif
         worst = std::max(worst, sol.counters.diagnostics.verdict_refine_steps);
     };
@@ -13359,7 +13360,8 @@ static void run_t7f1_inconsistent_three_modes(hven::linear::DensePolicy policy) 
             std::string("f1_") + arm.name,
             fmt::format("majors={} activations={} escapes={} symbolic_analyses={}",
                         sol.counters.major_iters, sol.counters.elastic_activations,
-                        sol.counters.elastic_from_ipqp_escape, sol.counters.symbolic_analyses));
+                        sol.counters.diagnostics.elastic_from_ipqp_escape,
+                        sol.counters.symbolic_analyses));
 #endif
     }
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -13504,9 +13506,11 @@ static void run_t3_tier_rung_same_verdict(hven::linear::DensePolicy policy) {
         "t3_tier_rung",
         fmt::format("escapes={} activations={} majors={} ipqp_analyses={} ipqp_verifies={} "
                     "walk_majors={} walk_ipqp_analyses={} walk_ipqp_verifies={}",
-                    e.elastic_from_ipqp_escape, e.elastic_activations, e.major_iters,
-                    e.ipqp.ipqp_symbolic_analyses, e.ipqp.ipqp_pattern_verifies, w.major_iters,
-                    w.ipqp.ipqp_symbolic_analyses, w.ipqp.ipqp_pattern_verifies));
+                    e.diagnostics.elastic_from_ipqp_escape, e.elastic_activations, e.major_iters,
+                    e.diagnostics.ipqp.ipqp_symbolic_analyses,
+                    e.diagnostics.ipqp.ipqp_pattern_verifies, w.major_iters,
+                    w.diagnostics.ipqp.ipqp_symbolic_analyses,
+                    w.diagnostics.ipqp.ipqp_pattern_verifies));
 #endif
     EXPECT_EQ(e.diagnostics.ipqp_suspicion_disproved, 0)
         << "P7's territory, unmoved: no relaxation SHUT here, on either engine";

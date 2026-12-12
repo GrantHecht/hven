@@ -152,11 +152,14 @@ void expect_exchanged_to_kkt(const char *file, const char *premise, QpWorkingSet
     hven::test_support::record_off_reference_route(
         std::string(file) + "_" + (alg == kBorder ? "border" : "refactorize"),
         "status=" + std::to_string(static_cast<int>(s.status)) + " dep_known_dependent_refusals=" +
-            std::to_string(s.counters.dep_known_dependent_refusals) +
-            " rank_repair_misses=" + std::to_string(s.counters.rank_repair_misses) +
-            " dep_refused_exchanges=" + std::to_string(s.counters.dep_refused_exchanges) +
-            " dep_blocker_terminations=" + std::to_string(s.counters.dep_blocker_terminations) +
-            " dep_certificate_rejections=" + std::to_string(s.counters.dep_certificate_rejections));
+            std::to_string(s.counters.diagnostics.dep_known_dependent_refusals) +
+            " rank_repair_misses=" + std::to_string(s.counters.diagnostics.rank_repair_misses) +
+            " dep_refused_exchanges=" +
+            std::to_string(s.counters.diagnostics.dep_refused_exchanges) +
+            " dep_blocker_terminations=" +
+            std::to_string(s.counters.diagnostics.dep_blocker_terminations) +
+            " dep_certificate_rejections=" +
+            std::to_string(s.counters.diagnostics.dep_certificate_rejections));
     EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
     if (s.status != QpStatus::kOptimal) {
         return;

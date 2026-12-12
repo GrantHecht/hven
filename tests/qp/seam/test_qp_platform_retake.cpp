@@ -149,7 +149,7 @@ TEST(QpPlatformRetake, TheCoupledScaledFixtureIsSolvedAtEveryScale) {
         EXPECT_EQ(w.counters.diagnostics.sparse_scaled_retakes > 0, s >= 1e8);
 #else
         EXPECT_EQ(k.numerics, PlatformRetake::kNone);
-        EXPECT_EQ(w.counters.sparse_scaled_retakes, 0);
+        EXPECT_EQ(w.counters.diagnostics.sparse_scaled_retakes, 0);
 #endif
     }
 }
@@ -326,8 +326,8 @@ TEST(QpPlatformRetake, YorknetRestorationQp26EscalatesToTheMatchedRetake) {
             std::string("YRK_YORKNET_qp26_retake_") + (border ? "border" : "refactorize"),
             "status=" + std::to_string(static_cast<int>(s.status)) +
                 " minors=" + std::to_string(s.counters.minor_iters) +
-                " scaled=" + std::to_string(s.counters.sparse_scaled_retakes) +
-                " matched=" + std::to_string(s.counters.sparse_matched_retakes));
+                " scaled=" + std::to_string(s.counters.diagnostics.sparse_scaled_retakes) +
+                " matched=" + std::to_string(s.counters.diagnostics.sparse_matched_retakes));
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
 #endif
     }
@@ -631,7 +631,7 @@ TEST(QpPlatformRetake, LakesQp0EscalatesOnTheEngineRefusal) {
         "SEQ4_LAKES_qp0_retake",
         "status=" + std::to_string(static_cast<int>(s.status)) +
             " minors=" + std::to_string(s.counters.minor_iters) +
-            " scaled=" + std::to_string(s.counters.sparse_scaled_retakes) +
-            " matched=" + std::to_string(s.counters.sparse_matched_retakes));
+            " scaled=" + std::to_string(s.counters.diagnostics.sparse_scaled_retakes) +
+            " matched=" + std::to_string(s.counters.diagnostics.sparse_matched_retakes));
 #endif
 }

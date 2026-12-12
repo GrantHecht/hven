@@ -108,8 +108,8 @@ void expect_certified(const char *file, double f_star, QpWorkingSetAlgebra alg,
     // the status, objective and KKT battery below are its portable contract.
     hven::test_support::record_off_reference_route(
         std::string(file) + "_" + alg_name(alg),
-        "convex_certificates=" + std::to_string(s.counters.convex_certificates) +
-            " rereads=" + std::to_string(s.counters.dep_inertia_rereads) +
+        "convex_certificates=" + std::to_string(s.counters.diagnostics.convex_certificates) +
+            " rereads=" + std::to_string(s.counters.diagnostics.dep_inertia_rereads) +
             " minors=" + std::to_string(s.counters.minor_iters) +
             " facts=" + std::to_string(s.counters.factorizations));
     // The "kWrong read => the certificate" implication is a route fact (a runner with another
@@ -122,8 +122,8 @@ void expect_certified(const char *file, double f_star, QpWorkingSetAlgebra alg,
 #else
     hven::test_support::record_off_reference_route(
         std::string(file) + "_" + alg_name(alg) + "_saddle",
-        "saddle_exits=" + std::to_string(s.counters.saddle_exits) +
-            " saddle_exit_misses=" + std::to_string(s.counters.saddle_exit_misses));
+        "saddle_exits=" + std::to_string(s.counters.diagnostics.saddle_exits) +
+            " saddle_exit_misses=" + std::to_string(s.counters.diagnostics.saddle_exit_misses));
 #endif
     ASSERT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
     EXPECT_NEAR(f, f_star, 1e-8 * std::max(1.0, std::abs(f_star)));

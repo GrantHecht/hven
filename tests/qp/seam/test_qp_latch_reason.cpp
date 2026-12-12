@@ -510,10 +510,10 @@ TEST(QpLatchReason, BritgasMainSubproblemHoldsItsConditioningLatch) {
         "britgas_qp0_first120",
         "status=" + std::to_string(static_cast<int>(s.status)) + " minors=" +
             std::to_string(c.minor_iters) + " facts=" + std::to_string(c.factorizations) +
-            " latches_cap=" + std::to_string(c.border_latches_cap) +
-            " latches_conditioning=" + std::to_string(c.border_latches_conditioning) +
-            " releases=" + std::to_string(c.border_latch_releases) +
-            " holds=" + std::to_string(c.border_latch_holds) +
+            " latches_cap=" + std::to_string(c.diagnostics.border_latches_cap) +
+            " latches_conditioning=" + std::to_string(c.diagnostics.border_latches_conditioning) +
+            " releases=" + std::to_string(c.diagnostics.border_latch_releases) +
+            " holds=" + std::to_string(c.diagnostics.border_latch_holds) +
             " f=" + std::to_string(hven::test_support::qp_dump_objective(d, s.x)));
     EXPECT_NE(s.status, QpStatus::kInfeasible);
     EXPECT_LE(c.minor_iters, kMinors);

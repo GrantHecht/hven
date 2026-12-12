@@ -219,17 +219,17 @@ void expect_britgas_qp1(QpWorkingSetAlgebra alg) {
         "status=" + std::to_string(static_cast<int>(s.status)) +
             " minors=" + std::to_string(s.counters.minor_iters) +
             " facts=" + std::to_string(s.counters.factorizations) +
-            " ascent_rides=" + std::to_string(s.counters.ascent_rides) + " in_face_ordinary=" +
-            std::to_string(t.ordinary) + " ordinary_rose=" + std::to_string(t.ordinary_rose) +
-            " worst_rise=" + std::to_string(t.worst_rise) + " rides=" + std::to_string(t.rides) +
-            " f=" + std::to_string(f));
+            " ascent_rides=" + std::to_string(s.counters.diagnostics.ascent_rides) +
+            " in_face_ordinary=" + std::to_string(t.ordinary) + " ordinary_rose=" +
+            std::to_string(t.ordinary_rose) + " worst_rise=" + std::to_string(t.worst_rise) +
+            " rides=" + std::to_string(t.rides) + " f=" + std::to_string(f));
     EXPECT_EQ(t.rides_not_down, 0) << "a guard ride that moved did not descend";
-    EXPECT_EQ(s.counters.eq_drift_violations, 0);
+    EXPECT_EQ(s.counters.diagnostics.eq_drift_violations, 0);
     Index flagged = 0;
     for (const Record &r : w.records) {
         flagged += r.ascent_ride ? 1 : 0;
     }
-    EXPECT_EQ(flagged, s.counters.ascent_rides);
+    EXPECT_EQ(flagged, s.counters.diagnostics.ascent_rides);
     ASSERT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
     if (s.status != QpStatus::kOptimal) {
         return;

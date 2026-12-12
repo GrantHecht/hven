@@ -78,7 +78,7 @@ void check_algebra(QpWorkingSetAlgebra alg) {
             "issue18_feas" + std::to_string(feas),
             "minors=" + std::to_string(s.counters.minor_iters) +
                 " facts=" + std::to_string(s.counters.factorizations) +
-                " eqp_refine=" + std::to_string(s.counters.eqp_refine_steps));
+                " eqp_refine=" + std::to_string(s.counters.diagnostics.eqp_refine_steps));
 #endif
     }
 }

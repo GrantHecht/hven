@@ -71,8 +71,9 @@ void expect_optimal_at(const QpDump &d, const QpSolution &s, double f_oracle) {
     // is the oracle's optimum with the KKT battery below.
     hven::test_support::record_off_reference_route(
         "qc8_implied_blocker",
-        "dep_implied_passovers=" + std::to_string(s.counters.dep_implied_passovers) +
-            " dep_blocker_terminations=" + std::to_string(s.counters.dep_blocker_terminations));
+        "dep_implied_passovers=" + std::to_string(s.counters.diagnostics.dep_implied_passovers) +
+            " dep_blocker_terminations=" +
+            std::to_string(s.counters.diagnostics.dep_blocker_terminations));
     if (!hven::test_support::expect_portable_feasible_status(s, "qc8_implied_blocker_status")) {
         return;
     }

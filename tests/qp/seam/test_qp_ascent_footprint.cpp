@@ -537,8 +537,9 @@ TEST(QpWa1AscentFootprint, SyntheticKWrongFaceDeclinesWithTheRungsSpent) {
 #else
         hven::test_support::record_off_reference_route(
             std::string("wa1_synthetic_decline_") + alg_name(alg),
-            "rungs=" + std::to_string(w.solution.counters.ascent_footprint_rungs) +
-                " declines=" + std::to_string(w.solution.counters.ascent_footprint_declines));
+            "rungs=" + std::to_string(w.solution.counters.diagnostics.ascent_footprint_rungs) +
+                " declines=" +
+                std::to_string(w.solution.counters.diagnostics.ascent_footprint_declines));
 #endif
     }
 }
@@ -594,7 +595,8 @@ TEST(QpWa1AscentFootprint, SyntheticRidePassedOverOutOfTheBudgetIsRefused) {
 #else
         hven::test_support::record_off_reference_route(
             std::string("wa1_synthetic_refused_") + alg_name(alg),
-            "refusals=" + std::to_string(w.solution.counters.ascent_footprint_ride_refusals) +
+            "refusals=" +
+                std::to_string(w.solution.counters.diagnostics.ascent_footprint_ride_refusals) +
                 " status=" + std::to_string(static_cast<int>(w.solution.status)));
 #endif
     }
@@ -675,7 +677,8 @@ TEST(QpWa1AscentFootprint, SyntheticRungOnASuspectFaceIsReverted) {
 #else
         hven::test_support::record_off_reference_route(
             std::string("wa1_synthetic_revert_") + alg_name(alg),
-            "reverts=" + std::to_string(w.solution.counters.ascent_footprint_rung_reverts));
+            "reverts=" +
+                std::to_string(w.solution.counters.diagnostics.ascent_footprint_rung_reverts));
 #endif
     }
 }

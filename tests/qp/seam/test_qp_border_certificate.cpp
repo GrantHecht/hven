@@ -111,8 +111,9 @@ TEST(QpBpsBorderCertificate, Acopr118Qp26Border) {
     // status, the basin and the KKT battery -- is the portable contract.
     hven::test_support::record_off_reference_route(
         "BPS_ACOPR118_qp26_border",
-        "border_uncertified_fallbacks=" + std::to_string(s.counters.border_uncertified_fallbacks) +
-            " border_refine_steps=" + std::to_string(s.counters.border_refine_steps) +
+        "border_uncertified_fallbacks=" +
+            std::to_string(s.counters.diagnostics.border_uncertified_fallbacks) +
+            " border_refine_steps=" + std::to_string(s.counters.diagnostics.border_refine_steps) +
             " minors=" + std::to_string(s.counters.minor_iters));
 #endif
     expect_certified_at(d, s, -0.000976904148597);
@@ -125,7 +126,8 @@ TEST(QpBpsBorderCertificate, Acopr118Qp26Refactorize) {
 #else
     hven::test_support::record_off_reference_route(
         "BPS_ACOPR118_qp26_refactorize",
-        "border_uncertified_fallbacks=" + std::to_string(s.counters.border_uncertified_fallbacks));
+        "border_uncertified_fallbacks=" +
+            std::to_string(s.counters.diagnostics.border_uncertified_fallbacks));
 #endif
     expect_certified_at(d, s, -0.000976904148597);
 }
@@ -144,8 +146,9 @@ TEST(QpBpsBorderCertificate, Acopr118Entry9Border) {
 #else
     hven::test_support::record_off_reference_route(
         "BPS_ACOPR118_entry9_border",
-        "border_uncertified_fallbacks=" + std::to_string(s.counters.border_uncertified_fallbacks) +
-            " border_refine_steps=" + std::to_string(s.counters.border_refine_steps) +
+        "border_uncertified_fallbacks=" +
+            std::to_string(s.counters.diagnostics.border_uncertified_fallbacks) +
+            " border_refine_steps=" + std::to_string(s.counters.diagnostics.border_refine_steps) +
             " minors=" + std::to_string(s.counters.minor_iters));
 #endif
     expect_certified_at(d, s, 75.2165872705);
@@ -165,7 +168,8 @@ TEST(QpBpsBorderCertificate, Acopp57Entry1BorderUntouched) {
 #else
     hven::test_support::record_off_reference_route(
         "BPS_ACOPP57_entry1_border",
-        "border_uncertified_fallbacks=" + std::to_string(s.counters.border_uncertified_fallbacks));
+        "border_uncertified_fallbacks=" +
+            std::to_string(s.counters.diagnostics.border_uncertified_fallbacks));
 #endif
     expect_certified_at(d, s, 677.229629532);
 }

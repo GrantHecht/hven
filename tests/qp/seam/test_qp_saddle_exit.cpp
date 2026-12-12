@@ -204,8 +204,8 @@ void expect_saddle_left(const char *file, QpWorkingSetAlgebra alg) {
     hven::test_support::record_off_reference_route(
         std::string(file) + "_" + alg_name(alg),
         "status=" + std::to_string(static_cast<int>(s.status)) +
-            " saddle_exits=" + std::to_string(s.counters.saddle_exits) +
-            " saddle_exit_misses=" + std::to_string(s.counters.saddle_exit_misses) +
+            " saddle_exits=" + std::to_string(s.counters.diagnostics.saddle_exits) +
+            " saddle_exit_misses=" + std::to_string(s.counters.diagnostics.saddle_exit_misses) +
             " f=" + std::to_string(f) + " f_saddle=" + std::to_string(f_saddle));
 #endif
     expect_saddle_passes_descend(w.records, s.counters);
@@ -401,9 +401,9 @@ TEST(QpNc3SaddleExit, AZeroCurvatureDeadEndIsNotRiddenSteenbrbRestorationLpQp3) 
         // oracle's optimum (convex, f* = -48) and passes the battery.
         hven::test_support::record_off_reference_route(
             std::string("C10_STEENBRB_qp3_") + alg_name(alg),
-            "status=" + std::to_string(static_cast<int>(s.status)) +
-                " convex_certificates=" + std::to_string(s.counters.convex_certificates) +
-                " saddle_exit_misses=" + std::to_string(s.counters.saddle_exit_misses));
+            "status=" + std::to_string(static_cast<int>(s.status)) + " convex_certificates=" +
+                std::to_string(s.counters.diagnostics.convex_certificates) +
+                " saddle_exit_misses=" + std::to_string(s.counters.diagnostics.saddle_exit_misses));
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
         if (s.status == QpStatus::kOptimal) {
             EXPECT_NEAR(objective(d.qp, s.x), -48.0, 1e-8 * 48.0);

@@ -1737,8 +1737,9 @@ TEST(QpE2WorkingSet, TheUndecidableBorderPingPongRetreatsOnceAndEndsOptimal) {
         // zero-motion cap, one exchange, both algebras at the same point.
         hven::test_support::record_off_reference_route(
             std::string("pingpong_") + e2_name(alg),
-            "dep_undecidable=" + std::to_string(c.dep_undecidable) + " dep_border_retreats=" +
-                std::to_string(c.dep_border_retreats) + " minors=" + std::to_string(c.minor_iters));
+            "dep_undecidable=" + std::to_string(c.diagnostics.dep_undecidable) +
+                " dep_border_retreats=" + std::to_string(c.diagnostics.dep_border_retreats) +
+                " minors=" + std::to_string(c.minor_iters));
 #endif
         if (x_ref.size() == 0) {
             x_ref = s.x;
@@ -1834,8 +1835,8 @@ TEST(QpE2WorkingSet, AFullyPinnedRowDecidesAnUndecidablePinExactly) {
             // asserted around this block.
             hven::test_support::record_off_reference_route(
                 "fully_pinned_row_border",
-                "dep_structural_first=" + std::to_string(c.dep_structural_first) +
-                    " dep_repair_restarts=" + std::to_string(c.dep_repair_restarts) +
+                "dep_structural_first=" + std::to_string(c.diagnostics.dep_structural_first) +
+                    " dep_repair_restarts=" + std::to_string(c.diagnostics.dep_repair_restarts) +
                     " minors=" + std::to_string(c.minor_iters));
 #endif
             // Read off the row, exactly: -e2 = a - e0, so y_e = 1 and the
@@ -2115,7 +2116,7 @@ TEST(QpE2WorkingSet, AStructuralDependencyDecidesFirstOnTheSteenbrbElasticQp) {
         // The portable contract is the KKT battery and the clean zero-motion counters above.
         hven::test_support::record_off_reference_route(
             std::string("structural_first_") + e2_name(alg),
-            "dep_structural_first=" + std::to_string(s.counters.dep_structural_first) +
+            "dep_structural_first=" + std::to_string(s.counters.diagnostics.dep_structural_first) +
                 " minors=" + std::to_string(s.counters.minor_iters));
 #endif
     }
@@ -2234,9 +2235,10 @@ TEST(QpE2WorkingSet, AMuFreeInertiaReReadCertifiesTheSingularPsdFaceOfAcopp57) {
             // (this QP is convex) and the flips == rereads identity above.
             hven::test_support::record_off_reference_route(
                 "acopp57_inertia_reread_border",
-                "dep_inertia_rereads=" + std::to_string(s.counters.dep_inertia_rereads) +
+                "dep_inertia_rereads=" +
+                    std::to_string(s.counters.diagnostics.dep_inertia_rereads) +
                     " dep_inertia_reread_flips=" +
-                    std::to_string(s.counters.dep_inertia_reread_flips) +
+                    std::to_string(s.counters.diagnostics.dep_inertia_reread_flips) +
                     " minors=" + std::to_string(s.counters.minor_iters));
 #endif
         }
@@ -2484,8 +2486,8 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
         if (s_off.status == QpStatus::kOptimal) {
             expect_e2d4_kkt(d, s_off);
         }
-        EXPECT_EQ(s_off.counters.dep_ride_blockers, 0);
-        EXPECT_EQ(s_off.counters.ride_declines_fallthrough_blocked, 0);
+        EXPECT_EQ(s_off.counters.diagnostics.dep_ride_blockers, 0);
+        EXPECT_EQ(s_off.counters.diagnostics.ride_declines_fallthrough_blocked, 0);
         (void)off_minors;
     }
 #else
@@ -2525,8 +2527,8 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
             std::string(file) + "_" + e2_name(alg),
             "f=" + std::to_string(hven::test_support::qp_dump_objective(d, s.x)) +
                 " f_off=" + std::to_string(f_off) +
-                " dep_ride_blockers=" + std::to_string(s.counters.dep_ride_blockers) +
-                " ride_exchanges=" + std::to_string(s.counters.ride_exchanges) +
+                " dep_ride_blockers=" + std::to_string(s.counters.diagnostics.dep_ride_blockers) +
+                " ride_exchanges=" + std::to_string(s.counters.diagnostics.ride_exchanges) +
                 " minors=" + std::to_string(s.counters.minor_iters));
 #endif
         EXPECT_EQ(s.counters.diagnostics.zero_motion_exhausted, 0);
@@ -2538,7 +2540,8 @@ void expect_the_declined_ride_resolves(const char *file, double f_off, Index off
 #else
             // Rule-fired (counter >= 1): the reference build only; the identity every met
             // blocker is exchanged holds on any route and is asserted.
-            EXPECT_EQ(s.counters.ride_exchanges, s.counters.dep_ride_blockers)
+            EXPECT_EQ(s.counters.diagnostics.ride_exchanges,
+                      s.counters.diagnostics.dep_ride_blockers)
                 << "a dependent ride blocker was met and not exchanged";
 #endif
         } else {
@@ -2876,8 +2879,8 @@ TEST(QpE4ProximalEqp, TheSteenbrbRestorationQp2ExitsFiniteAndSaysWhy) {
         hven::test_support::record_off_reference_route(
             std::string("steenbrb_qp2_") + e2_name(alg),
             "status=" + std::to_string(static_cast<int>(s.status)) +
-                " minors=" + std::to_string(s.counters.minor_iters) +
-                " eqp_residual_refusals=" + std::to_string(s.counters.eqp_residual_refusals));
+                " minors=" + std::to_string(s.counters.minor_iters) + " eqp_residual_refusals=" +
+                std::to_string(s.counters.diagnostics.eqp_residual_refusals));
         EXPECT_TRUE(s.status == QpStatus::kOptimal || s.status == QpStatus::kNumericalError)
             << static_cast<int>(s.status);
         if (s.status == QpStatus::kOptimal) {

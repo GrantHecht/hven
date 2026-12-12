@@ -170,10 +170,12 @@ void expect_yorknet_qp1(QpWorkingSetAlgebra alg) {
         alg == kBorder ? "yorknet_qp1_border" : "yorknet_qp1_refactorize",
         "status=" + std::to_string(static_cast<int>(s.status)) +
             " minors=" + std::to_string(s.counters.minor_iters) +
-            " rank_repairs=" + std::to_string(s.counters.rank_repairs) +
-            " rank_repair_releases=" + std::to_string(s.counters.rank_repair_releases) +
-            " dep_blocker_terminations=" + std::to_string(s.counters.dep_blocker_terminations) +
-            " dep_certificate_rejections=" + std::to_string(s.counters.dep_certificate_rejections));
+            " rank_repairs=" + std::to_string(s.counters.diagnostics.rank_repairs) +
+            " rank_repair_releases=" + std::to_string(s.counters.diagnostics.rank_repair_releases) +
+            " dep_blocker_terminations=" +
+            std::to_string(s.counters.diagnostics.dep_blocker_terminations) +
+            " dep_certificate_rejections=" +
+            std::to_string(s.counters.diagnostics.dep_certificate_rejections));
     EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
     if (s.status != QpStatus::kOptimal) {
         return;
@@ -225,13 +227,13 @@ void expect_repaired(const QpDump &d, const QpSolution &s, double stationarity_t
         hven::test_support::record_off_reference_route(
             off_reference_key,
             "status=" + std::to_string(static_cast<int>(s.status)) +
-                " minors=" + std::to_string(s.counters.minor_iters) +
-                " rank_repairs=" + std::to_string(s.counters.rank_repairs) +
-                " dep_blocker_terminations=" + std::to_string(s.counters.dep_blocker_terminations) +
+                " minors=" + std::to_string(s.counters.minor_iters) + " rank_repairs=" +
+                std::to_string(s.counters.diagnostics.rank_repairs) + " dep_blocker_terminations=" +
+                std::to_string(s.counters.diagnostics.dep_blocker_terminations) +
                 " dep_certificate_rejections=" +
-                std::to_string(s.counters.dep_certificate_rejections) +
-                " stagnation_drops=" + std::to_string(s.counters.stagnation_drops) +
-                " stagnation_stops=" + std::to_string(s.counters.stagnation_stops));
+                std::to_string(s.counters.diagnostics.dep_certificate_rejections) +
+                " stagnation_drops=" + std::to_string(s.counters.diagnostics.stagnation_drops) +
+                " stagnation_stops=" + std::to_string(s.counters.diagnostics.stagnation_stops));
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
         if (s.status == QpStatus::kOptimal) {
             // The battery without the route counters (a repair taken, no blocker termination,
@@ -257,8 +259,8 @@ void expect_repaired(const QpDump &d, const QpSolution &s, double stationarity_t
             // relaxed to 10x). The 1x ratio and the gray-exit counter stay recorded.
             hven::test_support::record_off_reference_route(
                 std::string(off_reference_key) + "_eq_ratio_1x",
-                "ratio=" + std::to_string(c.ratio) +
-                    " optimal_row_gray_exits=" + std::to_string(s.counters.optimal_row_gray_exits));
+                "ratio=" + std::to_string(c.ratio) + " optimal_row_gray_exits=" +
+                    std::to_string(s.counters.diagnostics.optimal_row_gray_exits));
             EXPECT_LE(c.ratio, 1.0) << "row " << c.row << ": residual " << c.resid
                                     << " at row scale " << c.row_scale << ", lambda " << c.lambda;
             EXPECT_LE(k.ineq, 1e-8);
@@ -408,7 +410,7 @@ void expect_yorknet_qp5_post_repair_gray(QpWorkingSetAlgebra alg) {
     if (hven::test_support::expect_portable_feasible_status(s, "yorknet_qp5_post_repair_gray")) {
         EXPECT_LE(c.ratio, 1.0) << "row " << c.row << ": residual " << c.resid << " at row scale "
                                 << c.row_scale << ", lambda " << c.lambda;
-        EXPECT_EQ(s.counters.optimal_row_gray_exits, 0);
+        EXPECT_EQ(s.counters.diagnostics.optimal_row_gray_exits, 0);
     }
 #endif
     Seam::reset();
@@ -478,7 +480,7 @@ void expect_yorknet_qp5_certified_gray_row_is_returned_to_the_walk(QpWorkingSetA
     if (hven::test_support::expect_portable_feasible_status(s, "yorknet_qp5_certified_gray")) {
         EXPECT_LE(c.ratio, 1.0) << "row " << c.row << ": residual " << c.resid << " at row scale "
                                 << c.row_scale << ", lambda " << c.lambda;
-        EXPECT_EQ(s.counters.optimal_row_gray_exits, 0);
+        EXPECT_EQ(s.counters.diagnostics.optimal_row_gray_exits, 0);
     }
 #endif
     Cert::reset();

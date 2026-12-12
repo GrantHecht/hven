@@ -629,8 +629,8 @@ TEST(HsBattery, RefinementStepCountersOnBorderRepro) {
     // passes unmodified. This is the opposite of the budget-exhaustion
     // symptom §(f) of the audit checklist watched for.
 #ifdef USE_ACCELERATE_SPARSE
-    EXPECT_EQ(bor.counters.border_refine_steps, 3);
-    EXPECT_EQ(bor.counters.border_refine_steps, bor.counters.minor_iters)
+    EXPECT_EQ(bor.counters.diagnostics.border_refine_steps, 3);
+    EXPECT_EQ(bor.counters.diagnostics.border_refine_steps, bor.counters.minor_iters)
         << "every bordered EQP solve satisfied the footprint rule after its single mandatory "
            "step";
 #else

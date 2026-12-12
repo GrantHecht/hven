@@ -125,10 +125,12 @@ void expect_shifted_exit_to_kkt(const char *file, const char *premise, QpWorking
     hven::test_support::record_off_reference_route(
         std::string(file) + "_" + (alg == kBorder ? "border" : "refactorize"),
         "status=" + std::to_string(static_cast<int>(s.status)) +
-            " saddle_exits=" + std::to_string(s.counters.saddle_exits) +
-            " saddle_exit_misses=" + std::to_string(s.counters.saddle_exit_misses) +
-            " saddle_shifted_directions=" + std::to_string(s.counters.saddle_shifted_directions) +
-            " certificate_sign_refusals=" + std::to_string(s.counters.certificate_sign_refusals));
+            " saddle_exits=" + std::to_string(s.counters.diagnostics.saddle_exits) +
+            " saddle_exit_misses=" + std::to_string(s.counters.diagnostics.saddle_exit_misses) +
+            " saddle_shifted_directions=" +
+            std::to_string(s.counters.diagnostics.saddle_shifted_directions) +
+            " certificate_sign_refusals=" +
+            std::to_string(s.counters.diagnostics.certificate_sign_refusals));
     EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
     if (s.status != QpStatus::kOptimal) {
         return;

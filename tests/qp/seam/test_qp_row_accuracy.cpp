@@ -133,7 +133,7 @@ TEST(QpRowAccuracy, AllinitcMajor20WithoutTheCapCertifiesARowPastTheNlpsInfeasib
     // lands, is the reference build's route. Portable: certified kOptimal or an honest exit; with
     // no cap the polish never opens.
     hven::test_support::expect_portable_feasible_status(s, "allinitc_m20_uncapped");
-    EXPECT_EQ(s.counters.row_accuracy_polish_opens, 0);
+    EXPECT_EQ(s.counters.diagnostics.row_accuracy_polish_opens, 0);
     hven::test_support::record_off_reference_route(
         "allinitc_m20_uncapped_row", "row_residual=" + std::to_string(row_residual(d, s)));
 #endif

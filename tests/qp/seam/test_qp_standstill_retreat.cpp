@@ -83,12 +83,12 @@ void expect_certified(const char *file, QpWorkingSetAlgebra alg, double f_refere
     hven::test_support::record_off_reference_route(
         std::string(file) + "_" + alg_name(alg),
         "status=" + std::to_string(static_cast<int>(s.status)) +
-            " standstill_retreats=" + std::to_string(s.counters.standstill_retreats) +
-            " dep_border_retreats=" + std::to_string(s.counters.dep_border_retreats) +
+            " standstill_retreats=" + std::to_string(s.counters.diagnostics.standstill_retreats) +
+            " dep_border_retreats=" + std::to_string(s.counters.diagnostics.dep_border_retreats) +
             " minors=" + std::to_string(s.counters.minor_iters) +
             " facts=" + std::to_string(s.counters.factorizations));
     if (alg != QpWorkingSetAlgebra::kSchurBorder) {
-        EXPECT_EQ(s.counters.standstill_retreats, 0);
+        EXPECT_EQ(s.counters.diagnostics.standstill_retreats, 0);
     }
     EXPECT_TRUE(s.status == QpStatus::kOptimal || s.status == QpStatus::kIterationLimit)
         << "status " << static_cast<int>(s.status);

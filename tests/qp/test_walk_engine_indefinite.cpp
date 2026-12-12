@@ -627,7 +627,7 @@ TEST(QpEngineIndefinite, InertiaGateRefusesPerturbedFactorization) {
         // spends 0 (its accident happens before the gate is consulted) -- so
         // it is pinned per-backend here.
         EXPECT_NEAR(sol.x(1), 1.0, 1e-7);
-        EXPECT_EQ(sol.counters.suspect_escalations, 1);
+        EXPECT_EQ(sol.counters.diagnostics.suspect_escalations, 1);
 #else
         EXPECT_NEAR(sol.x(1), 1.0, 1e-7);
 #endif
@@ -758,7 +758,7 @@ TEST(QpEngineIndefinite, SuspectLoopStillCertifiesAStationaryPoint) {
         // rungs" holds on both backends; what differs is that MKL's accident
         // makes the gate unnecessary here and Accelerate's honest solves make
         // it necessary, exactly once.
-        EXPECT_EQ(sol.counters.suspect_escalations, 1)
+        EXPECT_EQ(sol.counters.diagnostics.suspect_escalations, 1)
             << "spent other than the one observed rung; free-block reduced gradient is "
             << free_block_stationarity_of(qp, sol);
 #else

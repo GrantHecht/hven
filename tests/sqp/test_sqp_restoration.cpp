@@ -3069,7 +3069,7 @@ static void run_the_seeds_evaluation_is_counted_exactly_once(hven::linear::Dense
     hven::test_support::record_off_reference_route(
         "seed_eval_counted_once",
         fmt::format("seeded_rows={} evals_full={} evals_values={} n_ce={}", seeded_rows(sol),
-                    sol.counters.evals_full, sol.counters.evals_values, model.n_ce));
+                    sol.counters.evals_full, sol.counters.diagnostics.evals_values, model.n_ce));
 #endif
     // n_grad and n_jac_e do NOT equal evals_full (the wrapper's gradient is
     // constant, so a sub-solve's full query never reaches the inner one), which
@@ -3124,7 +3124,7 @@ TEST(SqpSolverRestorationSeed, TheSeedsEvaluationIsCountedExactlyOnceUnderTheDef
     hven::test_support::record_off_reference_route(
         "seed_eval_counted_once_plus_probe",
         fmt::format("seeded_rows={} evals_full={} evals_values={}", seeded_rows(b),
-                    b.counters.evals_full, b.counters.evals_values));
+                    b.counters.evals_full, b.counters.diagnostics.evals_values));
 #endif
     EXPECT_EQ(a.status, b.status);
     EXPECT_EQ(a.counters.evals_full, b.counters.evals_full);

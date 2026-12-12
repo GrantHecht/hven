@@ -263,9 +263,9 @@ void expect_acopr118(const char *file, QpWorkingSetAlgebra alg, double f_referen
         std::string("acopr118_") + alg_name(alg),
         "minors=" + std::to_string(s.counters.minor_iters) +
             " passes=" + std::to_string(records.size()) +
-            " screen_pins=" + std::to_string(s.counters.dep_repair_screen_pins) +
-            " deferred=" + std::to_string(s.counters.dep_deferred_adds) +
-            " restarts=" + std::to_string(s.counters.dep_repair_restarts));
+            " screen_pins=" + std::to_string(s.counters.diagnostics.dep_repair_screen_pins) +
+            " deferred=" + std::to_string(s.counters.diagnostics.dep_deferred_adds) +
+            " restarts=" + std::to_string(s.counters.diagnostics.dep_repair_restarts));
     for (std::size_t i = 0; i < records.size(); ++i) {
         EXPECT_NE(records[i].action, Action::kUnset) << "minor " << i;
     }

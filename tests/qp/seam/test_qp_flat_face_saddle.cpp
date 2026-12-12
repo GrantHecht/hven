@@ -358,9 +358,9 @@ void expect_cs(const char *file, QpWorkingSetAlgebra alg, const char *premise, d
     hven::test_support::record_off_reference_route(
         std::string("nc2_") + file + "_" + alg_name(alg),
         "status=" + std::to_string(static_cast<int>(s.status)) +
-            " minors=" + std::to_string(s.counters.minor_iters) +
-            " zero_motion_exhausted=" + std::to_string(s.counters.zero_motion_exhausted) +
-            " zero_motion_cap_hits=" + std::to_string(s.counters.zero_motion_cap_hits));
+            " minors=" + std::to_string(s.counters.minor_iters) + " zero_motion_exhausted=" +
+            std::to_string(s.counters.diagnostics.zero_motion_exhausted) +
+            " zero_motion_cap_hits=" + std::to_string(s.counters.diagnostics.zero_motion_cap_hits));
     EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
     (void)release_status;
     (void)debug_status;

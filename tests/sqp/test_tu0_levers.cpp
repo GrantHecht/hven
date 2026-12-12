@@ -347,10 +347,10 @@ TEST(Tu0SsnLevers, TheLmSigmaCoefficientAndExponentReachTheEngine) {
     EXPECT_NE(base.counters.factorizations, linear.counters.factorizations);
 #else
     test_support::record_off_reference_route(
-        "tu0_ssn_lm",
-        fmt::format("prox_updates base={} c={} fact base={} p1={}",
-                    base.counters.ssn.ssn_prox_updates, bigger_c.counters.ssn.ssn_prox_updates,
-                    base.counters.factorizations, linear.counters.factorizations));
+        "tu0_ssn_lm", fmt::format("prox_updates base={} c={} fact base={} p1={}",
+                                  base.counters.diagnostics.ssn.ssn_prox_updates,
+                                  bigger_c.counters.diagnostics.ssn.ssn_prox_updates,
+                                  base.counters.factorizations, linear.counters.factorizations));
 #endif
 }
 
