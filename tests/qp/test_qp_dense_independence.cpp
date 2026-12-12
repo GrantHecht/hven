@@ -934,6 +934,51 @@ TEST(DenseIndependenceExchange, DegradedExchangeNeedsACertifiedCoefficient) {
     EXPECT_FALSE(d.exchange_retest(qp, true, 2, true, 3, c, /*floor=*/true));
 }
 
+// DESIGN REV C4 E4b, THE DEGRADED ADMISSION. On W = {e_0}, a = (1, 5e-7, 0) / norm reads
+// NEAR-DEPENDENT (s ~3.5e-7 < tau): never admitted voluntarily, but its grown-set bound (~2.5e-7)
+// clears kDenseFloorTol, so the forced admission approves it; sync certifies it under that bound
+// (no ungated growth) and the factor is DEGRADED, the bracket a lower bound on the oracle.
+TEST(DenseIndependence, ForcedAdmissionEntersDegraded) {
+    Eigen::MatrixXd Ai(2, 3);
+    Ai << 1, 0, 0, 1, 5e-7, 0;
+    const QpProblem qp = make_qp(3, Eigen::MatrixXd(0, 3), Ai);
+    WorkingSet ws(3, 2);
+    ws.add_ineq(0);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(2), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    ASSERT_EQ(d.test(qp, true, 1, c).verdict, IndepVerdict::kNearDependent);
+    EXPECT_TRUE(d.forced_admission(qp, true, 1, c));
+    ws.add_ineq(1);
+    d.sync(qp, ws, c);
+    EXPECT_EQ(c.indep_ungated_growth, 0);
+    EXPECT_FALSE(d.unread());
+    EXPECT_TRUE(d.degraded());
+    EXPECT_GE(d.sigma_lo(), kDenseFloorTol);
+    EXPECT_LE(d.sigma_lo(), sigma_min_rows(oracle_rows(qp, ws)) * (1.0 + 1e-12));
+}
+
+// The admission keeps the floor: an exact duplicate (DEPENDENT) is refused, and so is a
+// near-dependency whose s_hi (~1.27e-8) clears the floor but whose certified grown-set bound
+// (~0.9e-8) does not.
+TEST(DenseIndependence, ForcedAdmissionKeepsTheFloor) {
+    Eigen::MatrixXd Ai(3, 3);
+    Ai << 1, 0, 0, 1, 0, 0, 1, 1.8e-8, 0;
+    const QpProblem qp = make_qp(3, Eigen::MatrixXd(0, 3), Ai);
+    WorkingSet ws(3, 3);
+    ws.add_ineq(0);
+    DenseIndependence d(1e-6);
+    QpCounters c;
+    ASSERT_EQ(d.read_set(qp, ws, Vec::Zero(3), QpOptions{}, c).outcome,
+              IndepSetReading::Outcome::kFullRank);
+    EXPECT_FALSE(d.forced_admission(qp, true, 1, c));
+    const IndepReading r = d.test(qp, true, 2, c);
+    ASSERT_EQ(r.verdict, IndepVerdict::kNearDependent);
+    ASSERT_LT(r.sig_lo, kDenseFloorTol);
+    EXPECT_FALSE(d.forced_admission(qp, true, 2, c));
+}
+
 // DepTest conversion: coefficients in the original scaling, pins absorbing the pinned columns.
 TEST(DenseIndependence, DepTestConvention) {
     const Index n = 3;

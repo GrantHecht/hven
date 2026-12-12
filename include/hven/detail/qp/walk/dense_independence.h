@@ -209,6 +209,13 @@ class DenseIndependence {
     bool exchange_retest(const QpProblem &qp, bool leaver_is_ineq, Index leaver, bool is_ineq,
                          Index idx, QpCounters &counters, bool floor = false);
 
+    /// THE DEGRADED ADMISSION (design rev C4 E4b), the add site's last exit before the honest end:
+    /// the candidate (on the CURRENT factor, sync first) is admitted when it does not read
+    /// DEPENDENT and the grown set's bound min(sigma_lo, s_lo) / sqrt(2) is >= kDenseFloorTol
+    /// (after at most one re-measure when the bracket binds). Admitted, it is approved like an
+    /// INDEPENDENT reading, so sync certifies it under that bound (DEGRADED when below tau).
+    bool forced_admission(const QpProblem &qp, bool is_ineq, Index idx, QpCounters &counters);
+
     /// The reading in dependency_test's convention for `ws` (the factor's set): v_e, v_w in
     /// ws.active_ineq() order, v_pin at the pinned columns (fixed ones included: the unscaled
     /// residual there), rho in the candidate's FULL-column units (||a - sum v_k a_k|| on F over

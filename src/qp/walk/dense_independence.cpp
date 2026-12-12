@@ -733,6 +733,32 @@ bool DenseIndependence::exchange_retest(const QpProblem &qp, bool leaver_is_ineq
     return true;
 }
 
+bool DenseIndependence::forced_admission(const QpProblem &qp, bool is_ineq, Index idx,
+                                         QpCounters &counters) {
+    const Vec a = candidate(qp, is_ineq, idx);
+    IndepReading r = reading(a);
+    classify(r);
+    if (r.verdict != IndepVerdict::kDependent && !(r.sig_lo >= kDenseFloorTol) && !measured_ &&
+        sigma_lo_ / std::sqrt(2.0) < kDenseFloorTol) {
+        remeasure(counters); // the bracket is the binding term
+        classify(r);
+        r.remeasured = true;
+    }
+    if (r.verdict == IndepVerdict::kDependent || !(r.sig_lo >= kDenseFloorTol)) {
+        return false;
+    }
+#ifdef HVEN_TESTING
+    if (testing::QpIndepSeam::on_test) {
+        IndepReading fr = r; // checked by the oracle as an admission against the floor
+        fr.verdict = IndepVerdict::kIndependent;
+        fr.target = kDenseFloorTol;
+        testing::QpIndepSeam::on_test(at_, a, fr);
+    }
+#endif
+    approved_.push_back({is_ineq, idx, r.sig_lo, r.sig_hi, fingerprint()});
+    return true;
+}
+
 DepTest DenseIndependence::to_dep_test(const QpProblem &qp, const WorkingSet &ws,
                                        const IndepReading &r, bool is_ineq, Index idx) const {
     const Index n = qp.n();

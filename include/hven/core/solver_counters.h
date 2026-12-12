@@ -924,6 +924,10 @@ struct QpCounters {
     /// end: exchanges taken with a certified-positive leaver and the exchanged set certified only
     /// against kDenseFloorTol (the factor DEGRADED unless the bound clears tau).
     Index indep_exit_degraded_exchange = 0;
+    /// THE DEGRADED ADMISSION (design rev C4 E4b), after the degraded exchange found no leaver: a
+    /// blocker that does not read DEPENDENT admitted with the grown set certified only against
+    /// kDenseFloorTol (the factor DEGRADED unless the bound clears tau).
+    Index indep_exit_degraded_admission = 0;
     /// Factor updates (Givens: a row or a pin in or out) and rebuilds from the explicit A'.
     Index indep_qr_updates = 0;
     Index indep_qr_refreshes = 0;

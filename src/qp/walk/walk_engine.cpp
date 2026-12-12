@@ -3875,6 +3875,13 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                         xpick = std::move(fx);
                         add_exit = AddExit::kNone;
                         ++counters.indep_exit_degraded_exchange;
+                    } else if (rd.verdict != detail::IndepVerdict::kDependent &&
+                               dn.forced_admission(qp, e_ineq, block_idx, counters)) {
+                        // E4b, THE DEGRADED ADMISSION: not DEPENDENT, the grown set certified
+                        // against kDenseFloorTol; the ordinary add below, approved for sync.
+                        xpick = ExchangePick{};
+                        add_exit = AddExit::kNone;
+                        ++counters.indep_exit_degraded_admission;
                     }
                 }
                 if (add_exit == AddExit::kNone && dead_end_counted) {
