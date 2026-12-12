@@ -42,12 +42,20 @@ RULE=$(awk '/^build CMakeFiles\/hven\.dir\/src\/solver\/experimental_options\.cp
 INCLUDES=$(printf '%s\n' "$RULE" | sed -n 's/^  INCLUDES = //p')
 DEFINES=$(printf '%s\n' "$RULE" | sed -n 's/^  DEFINES = //p')
 [ -n "$INCLUDES" ] || die "cannot read the hven target's INCLUDES from $NINJA"
-CONSUMER_FLAGS="-std=c++20 -O2 -DNDEBUG -DEIGEN_MAX_ALIGN_BYTES=32"
+# The Eigen alignment is the build's own: the configure-time probe's value, PUBLIC on the hven
+# target, read back from the TU's DEFINES -- one source of truth, never a literal that can
+# disagree with the library (a hardcoded =32 misstated the header line on arm64 macOS, where the
+# probe resolves 16 and the DEFINES side won the redefinition). -Werror=macro-redefined on the
+# probe compile below turns any future conflicting redefinition into a hard error instead of a
+# silent override.
+ALIGN=$(printf '%s\n' "$DEFINES" | grep -o 'EIGEN_MAX_ALIGN_BYTES=[0-9][0-9]*' | head -1 | cut -d= -f2 || true)
+[ -n "$ALIGN" ] || die "the hven target's DEFINES in $NINJA carry no EIGEN_MAX_ALIGN_BYTES"
+CONSUMER_FLAGS="-std=c++20 -O2 -DNDEBUG -DEIGEN_MAX_ALIGN_BYTES=$ALIGN"
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 # shellcheck disable=SC2086 # INCLUDES / DEFINES are flag lists
-eval "\"$CXX\" $CONSUMER_FLAGS $DEFINES $INCLUDES -o \"$WORK/abi_layout\" \"$PROBE_SRC\"" \
+eval "\"$CXX\" $CONSUMER_FLAGS -Werror=macro-redefined $DEFINES $INCLUDES -o \"$WORK/abi_layout\" \"$PROBE_SRC\"" \
     > "$WORK/compile.log" 2>&1 || { cat "$WORK/compile.log" >&2; die "the layout probe does not compile"; }
 "$WORK/abi_layout" > "$WORK/layout.txt" || die "the layout probe failed"
 grep -q '^layout sizeof hven::SqpOptions ' "$WORK/layout.txt" || die "the layout probe printed no layout"

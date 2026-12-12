@@ -8,8 +8,10 @@
 #      archive`, submodules from this checkout's own): a Release build of its hven target with
 #      BUILD_DIR's compiler and HVEN_FP_MODE, `cmake --install`;
 #   2. compiles the TAG's tests/compat/consumer.cpp against them with the pinned consumer flags
-#      (-std=c++20 -O2 -DNDEBUG -DEIGEN_MAX_ALIGN_BYTES=32, the installed package's include path
-#      and interface definitions, through find_package(hven));
+#      (-std=c++20 -O2 -DNDEBUG, the installed package's include path and interface definitions --
+#      EIGEN_MAX_ALIGN_BYTES among them: the consumer takes the alignment from the package and
+#      never overrides it -- through find_package(hven)), after refusing (exit 1) if the base and
+#      candidate builds resolved different EIGEN_MAX_ALIGN_BYTES values;
 #   3. links that object against BUILD_DIR's libhven.a (the imported target's location is
 #      redirected) and runs it: the consumer derives every expectation from the running library
 #      (tests/compat/consumer.cpp) and exits non-zero on any mismatch;
@@ -86,6 +88,23 @@ if [ ! -f "$W/base.sha" ]; then
         { tail -20 "$W/base-install.log" >&2; die "the base does not install"; }
     echo "$SHA" > "$W/base.sha"
 fi
+
+# The Eigen alignment each build compiled in: the configure-time probe's value, PUBLIC on the
+# hven target, read back from each build's Ninja DEFINES. One source of truth -- the consumer
+# below takes the value from the installed package's interface and never overrides it -- so the
+# two builds MUST agree before anything is compiled, run or compared: an object compiled at one
+# alignment against a library allocating at another is heap corruption (the exact failure the
+# patch rule exists to catch), not a condition to compare under.
+build_align() { grep -o 'EIGEN_MAX_ALIGN_BYTES=[0-9][0-9]*' "$1/build.ninja" 2> /dev/null | head -1 | cut -d= -f2; }
+BASE_ALIGN=$(build_align "$W/base-build")
+[ -n "$BASE_ALIGN" ] || die "cannot read EIGEN_MAX_ALIGN_BYTES from the base build's build.ninja"
+CAND_ALIGN=$(build_align "$B")
+[ -n "$CAND_ALIGN" ] || die "cannot read EIGEN_MAX_ALIGN_BYTES from $B/build.ninja"
+if [ "$BASE_ALIGN" != "$CAND_ALIGN" ]; then
+    echo "check_patch_compat: FAIL: EIGEN_MAX_ALIGN_BYTES mismatch: the base build resolved $BASE_ALIGN, the candidate build resolved $CAND_ALIGN; refusing to compile, run or compare anything under mismatched alignment"
+    echo "check_patch_compat: $BASE -> $B is NOT patch-compatible"
+    exit 1
+fi
 bad=0
 
 # 2-3. The base's consumer, against the base's installed headers, linked to the candidate library.
@@ -105,7 +124,12 @@ find_package(hven REQUIRED)
 set_target_properties(hven::hven PROPERTIES IMPORTED_LOCATION "$B/libhven.a"
     IMPORTED_LOCATION_RELEASE "$B/libhven.a")
 add_executable(consumer consumer.cpp)
-target_compile_definitions(consumer PRIVATE EIGEN_MAX_ALIGN_BYTES=32)
+# The Eigen alignment comes from the installed package's interface alone (hven exports its probed
+# EIGEN_MAX_ALIGN_BYTES as a PUBLIC definition); a consumer-side define would override what the
+# library was built at -- the platform-dependent probed value, not a constant -- and corrupt the
+# heap wherever the two differ. Any conflicting redefinition is a hard error, never a silent win
+# for one side.
+target_compile_options(consumer PRIVATE -Werror=macro-redefined)
 target_link_libraries(consumer PRIVATE hven::hven)
 CMAKE
 if ! cmake -S "$C/src" -B "$C/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -134,7 +158,14 @@ fi
 bash "$REPO/scripts/abi_manifest.sh" "$B" "$W/new-manifest.txt" || die "cannot generate the candidate's manifest"
 # Every base header and layout line must be reproduced exactly. A missing line is named with the
 # candidate's line for the same item (a header line's name; a layout line up to its number).
-grep -E '^(header|layout) ' "$BASE_MANIFEST" | LC_ALL=C sort -u > "$W/base.fixed"
+# An abi_manifest.sh older than the alignment fix hardcoded "=32" into its consumer_flags header
+# line even where the build's probed EIGEN_MAX_ALIGN_BYTES differed, misstating the flags actually
+# in effect (the build's DEFINES won the redefinition). The two builds' true values were verified
+# equal above, so the base line's alignment token is corrected to the base build's measured value
+# before comparing; wherever the base's script already told the truth this is the identity.
+grep -E '^(header|layout) ' "$BASE_MANIFEST" |
+    sed "s/^\(header consumer_flags .*EIGEN_MAX_ALIGN_BYTES=\)[0-9][0-9]*/\1$BASE_ALIGN/" |
+    LC_ALL=C sort -u > "$W/base.fixed"
 grep -E '^(header|layout) ' "$W/new-manifest.txt" | LC_ALL=C sort -u > "$W/new.fixed"
 [ -s "$W/base.fixed" ] || die "the base manifest has no header or layout line"
 LC_ALL=C comm -23 "$W/base.fixed" "$W/new.fixed" > "$W/lost.fixed"
@@ -159,11 +190,11 @@ if [ -s "$W/lost.sym" ]; then
     head -50 "$W/lost.sym"
     bad=1
 fi
-added=$(LC_ALL=C comm -13 "$W/base.sym" "$W/new.sym" | wc -l)
+added=$(LC_ALL=C comm -13 "$W/base.sym" "$W/new.sym" | wc -l | tr -d ' ')
 
 if [ $bad -ne 0 ]; then
     echo "check_patch_compat: $BASE -> $B is NOT patch-compatible"
     exit 1
 fi
-echo "check_patch_compat: $BASE -> $B is patch-compatible ($(wc -l < "$W/base.fixed") header/layout lines reproduced, $(wc -l < "$W/base.sym") symbols kept, $added added)"
+echo "check_patch_compat: $BASE -> $B is patch-compatible ($(wc -l < "$W/base.fixed" | tr -d ' ') header/layout lines reproduced, $(wc -l < "$W/base.sym" | tr -d ' ') symbols kept, $added added)"
 exit 0
