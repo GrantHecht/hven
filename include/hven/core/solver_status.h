@@ -303,37 +303,36 @@ enum class MessageKind {
     kFeasibilityStall = 4,
     /// A phase reached kDiverging or worse; the remaining phases are skipped.
     kPhaseDiverged = 5,
-    /// A callback stop was honoured between phases; the remaining phases are skipped.
-    kInterruptSkippingPhases = 6,
-    /// A token stop was honoured between phases; the remaining phases are skipped.
-    kStopRequestedSkippingPhases = 7,
+    /// A stop was honoured between phases; the remaining phases are skipped: `s`
+    /// callback|token (a callback's CallbackAction::kStop, or the budget's stop token).
+    kStopSkippingPhases = 6,
     /// A restoration began: `a` is the violation at entry, `iter` the requesting row.
-    kRestorationEntered = 8,
+    kRestorationEntered = 7,
     /// A restoration ended: `s` resumed|locally_infeasible|failed|non_finite|interrupted,
     /// `a` the violation at exit, `b` the threshold judged against.
-    kRestorationExited = 9,
+    kRestorationExited = 8,
     /// (SQP) A restoration was refused: `s` nested|entry_rule|budget.
-    kRestorationRefused = 10,
+    kRestorationRefused = 9,
     /// (SQP) A subproblem failed: `s` iteration_limit|numerical_error|non_finite, `k` in a row.
-    kSubproblemFailure = 11,
+    kSubproblemFailure = 10,
     /// (SQP) The elastic ladder was exhausted; `k` rungs climbed.
-    kElasticExhausted = 12,
+    kElasticExhausted = 11,
     /// (SQP) Two-iterate evidence of an inconsistent redundant equality row: every row
     /// is handed back to the QPs (a notice; the solve continues).
-    kInconsistentEqualities = 13,
+    kInconsistentEqualities = 12,
     /// (SQP) The start point was clamped into the box; `k` clamps.
-    kStartPointClamped = 14,
+    kStartPointClamped = 13,
     /// (SQP) Convergence on the scaled residual was refused; `iter` the row.
-    kScaledConvergenceRefused = 15,
+    kScaledConvergenceRefused = 14,
     /// A stop was honoured at an iteration: `s` callback|token, `iter` the row.
-    kStopAtIteration = 16,
+    kStopAtIteration = 15,
     /// (SQP) The restoration certificate's second-order check ran at a would-be certificate of
     /// infeasibility: `s` passed|limited|stopped|escaped|refuted, `a` the violation h at the
     /// point, `b` h at the lower point found (escaped|refuted), `k` the dimension of the
     /// critical cone's span. escaped|refuted mean what the mode verified (SecondOrderCheckState::
     /// kRefuted): under differenced second derivatives only that a strictly lower-violation
     /// point exists within the local radius. A notice unless escaped|refuted.
-    kRestorationSecondOrder = 17,
+    kRestorationSecondOrder = 16,
 };
 
 /// @brief The last non-Success factorization status the interior-point engine
@@ -379,7 +378,7 @@ RestorationSubStatus to_restoration_sub_status(SolveStatus status);
 /// @brief Maps a message kind to its lower-case snake name.
 /// @param kind The kind.
 /// @return A static string, never null.
-/// @throws std::invalid_argument if @p kind is not one of the eighteen.
+/// @throws std::invalid_argument if @p kind is not one of the seventeen.
 const char *to_string(MessageKind kind);
 
 /// @brief Maps a factorization status to its lower-case snake name.

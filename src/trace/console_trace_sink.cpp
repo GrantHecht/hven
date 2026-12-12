@@ -214,10 +214,9 @@ std::string message_text(const MessageTraceEvent &e) {
                            num(e.a), num(e.b));
     case MessageKind::kPhaseDiverged:
         return fmt::format("phase {} diverged; remaining phases skipped", idx(e.phase));
-    case MessageKind::kInterruptSkippingPhases:
-        return "callback stop honoured; remaining phases skipped";
-    case MessageKind::kStopRequestedSkippingPhases:
-        return "stop requested; remaining phases skipped";
+    case MessageKind::kStopSkippingPhases:
+        return e.s && *e.s == "token" ? "stop requested; remaining phases skipped"
+                                      : "callback stop honoured; remaining phases skipped";
     case MessageKind::kRestorationEntered:
         return fmt::format("restoration entered at iter {}: {} {:.1e}", idx(e.iter), viol,
                            num(e.a));

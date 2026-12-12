@@ -200,10 +200,8 @@ const char *to_string(MessageKind kind) {
         return "feasibility_stall";
     case MessageKind::kPhaseDiverged:
         return "phase_diverged";
-    case MessageKind::kInterruptSkippingPhases:
-        return "interrupt_skipping_phases";
-    case MessageKind::kStopRequestedSkippingPhases:
-        return "stop_requested_skipping_phases";
+    case MessageKind::kStopSkippingPhases:
+        return "stop_skipping_phases";
     case MessageKind::kRestorationEntered:
         return "restoration_entered";
     case MessageKind::kRestorationExited:

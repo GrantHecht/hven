@@ -878,10 +878,8 @@ const char *spec_spelling(MessageKind v) {
         return "\"feasibility_stall\"";
     case MessageKind::kPhaseDiverged:
         return "\"phase_diverged\"";
-    case MessageKind::kInterruptSkippingPhases:
-        return "\"interrupt_skipping_phases\"";
-    case MessageKind::kStopRequestedSkippingPhases:
-        return "\"stop_requested_skipping_phases\"";
+    case MessageKind::kStopSkippingPhases:
+        return "\"stop_skipping_phases\"";
     case MessageKind::kRestorationEntered:
         return "\"restoration_entered\"";
     case MessageKind::kRestorationExited:
@@ -1007,8 +1005,8 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
                   "19 stop reasons");
     static_assert(static_cast<int>(IpmKktFactorStatus::kInvalidInput) == 4 - 1,
                   "4 factorization statuses");
-    static_assert(static_cast<int>(MessageKind::kRestorationSecondOrder) == 18 - 1,
-                  "18 message kinds");
+    static_assert(static_cast<int>(MessageKind::kRestorationSecondOrder) == 17 - 1,
+                  "17 message kinds");
     // Trace v1's four additional alphabets.
     static_assert(static_cast<int>(MessageSeverity::kWarning) == 2 - 1, "2 severities");
     static_assert(static_cast<int>(IterationTier::kRestoration) == 6 - 1, "6 tiers");
@@ -1283,8 +1281,7 @@ TEST(JsonLinesTraceSink, EveryEnumeratorHasItsSpecSpelling) {
     message_kind(MessageKind::kInertiaExhausted);
     message_kind(MessageKind::kFeasibilityStall);
     message_kind(MessageKind::kPhaseDiverged);
-    message_kind(MessageKind::kInterruptSkippingPhases);
-    message_kind(MessageKind::kStopRequestedSkippingPhases);
+    message_kind(MessageKind::kStopSkippingPhases);
     message_kind(MessageKind::kRestorationEntered);
     message_kind(MessageKind::kRestorationExited);
     message_kind(MessageKind::kRestorationRefused);
@@ -5148,10 +5145,13 @@ std::vector<MessageGolden> message_goldens() {
         m.phase = 2;
         add("phase_diverged", m);
     }
-    add("interrupt_skipping_phases",
-        make_message(TraceEngine::kIpm, MessageKind::kInterruptSkippingPhases));
-    add("stop_requested_skipping_phases",
-        make_message(TraceEngine::kIpm, MessageKind::kStopRequestedSkippingPhases));
+    {
+        MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kStopSkippingPhases);
+        m.s = "callback";
+        add("stop_skipping_phases_callback", m);
+        m.s = "token";
+        add("stop_skipping_phases_token", m);
+    }
     {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kRestorationEntered);
         m.phase = 0;
@@ -5256,16 +5256,16 @@ const std::map<std::string, std::string> kMessageGoldenLines = {
      "diverged\",\"severity\":\"warning\",\"phase\":2,\"iter\":null,\"a\":null,\"b\":null,\"k\":"
      "null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":null,"
      "\"ladder\":null}\n"},
-    {"interrupt_skipping_phases",
+    {"stop_skipping_phases_callback",
      "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"interrupt_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":"
-     "null,\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
-     "\"expected_n\":null,\"ladder\":null}\n"},
-    {"stop_requested_skipping_phases",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"stop_"
-     "requested_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":null,"
-     "\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
-     "\"expected_n\":null,\"ladder\":null}\n"},
+     "\"stop_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":"
+     "null,\"b\":null,\"k\":null,\"s\":\"callback\",\"p\":null,\"n\":null,\"z\":null,"
+     "\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
+    {"stop_skipping_phases_token",
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
+     "\"stop_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":"
+     "null,\"b\":null,\"k\":null,\"s\":\"token\",\"p\":null,\"n\":null,\"z\":null,"
+     "\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"restoration_entered_ipm",
      "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
      "\"restoration_entered\",\"severity\":\"notice\",\"phase\":0,\"iter\":3,\"a\":0."
@@ -5347,7 +5347,7 @@ TEST(JsonLinesTraceSink, GoldenLineMessageOnePerKind) {
                   g.event.engine == TraceEngine::kIpm ? "\"ipm\"" : "\"sqp\"");
         EXPECT_EQ(sink.depth(), 0);
     }
-    EXPECT_EQ(kinds.size(), 17u) << "every MessageKind has a golden";
+    EXPECT_EQ(kinds.size(), 16u) << "every MessageKind has a golden";
 }
 
 TEST(JsonLinesTraceSink, TheSolverInitializedMessageCarriesNoMillisecondsOnTheWire) {

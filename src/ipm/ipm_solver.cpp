@@ -7121,10 +7121,9 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
             {
                 this->emit_message([&] {
                     MessageTraceEvent msg;
-                    msg.kind = this->stop_requested_latched_
-                                   ? MessageKind::kStopRequestedSkippingPhases
-                                   : MessageKind::kInterruptSkippingPhases;
+                    msg.kind = MessageKind::kStopSkippingPhases;
                     msg.phase = this->trace_phase_;
+                    msg.s = this->stop_requested_latched_ ? "token" : "callback";
                     msg.severity = default_message_severity(msg.kind);
                     return msg;
                 });

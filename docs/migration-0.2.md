@@ -60,11 +60,9 @@ The integer values, old to new (`IpmStopReason` / `SqpStopReason` to `StopReason
 | `kRestorationFailed` | -- | 10 | 13 |
 | `kIterationLimit`, `kWorkLimit`, `kTimeLimit` (1, 5, 6; IPM) | 1, 5, 6 | -- | folded into `kNone` |
 
-A token stop has its own `ipm.message` kinds, `stop_requested_at_iteration` and
-`stop_requested_skipping_phases` (console: "Solve stopped by a stop request
-(SolveBudget::stop) ..."); the callback's `interrupt_at_iteration` and
-`interrupt_skipping_phases` are unchanged and are not emitted on a token stop.
-A trace reader that switches over the kind exhaustively adds the two.
+A token stop is told from a callback stop by the message's `s` (`token` / `callback`) on the
+two stop kinds, `stop_at_iteration` and `stop_skipping_phases` (console: "stop requested;
+remaining phases skipped" against "callback stop honoured; remaining phases skipped").
 
 ## G2 -- recovery-aware stop
 

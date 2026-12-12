@@ -13,6 +13,10 @@
   back to the QPs. The stop reasons after it are renumbered contiguous (`kRestorationRefused` 11 ->
   10, ... `kCallerStationarityStalled` 19 -> 18); compare enumerators or `to_string`, never the
   integers. `MessageKind::kInconsistentEqualities` (the live notice) is unchanged.
+- **`MessageKind::kInterruptSkippingPhases` and `kStopRequestedSkippingPhases` merged into
+  `kStopSkippingPhases`** (trace `message.kind` `stop_skipping_phases`, with `s` = `callback` /
+  `token`), the way `stop_at_iteration{s}` already folds the two stop sources. The message kinds
+  after it are renumbered contiguous. Console text is unchanged.
 
 ## Unreleased
 

@@ -330,8 +330,7 @@ struct MessageTraceEvent {
 constexpr MessageSeverity default_message_severity(MessageKind kind) noexcept {
     switch (kind) {
     case MessageKind::kSolverInitialized:
-    case MessageKind::kInterruptSkippingPhases:
-    case MessageKind::kStopRequestedSkippingPhases:
+    case MessageKind::kStopSkippingPhases:
     case MessageKind::kRestorationEntered:
     case MessageKind::kStartPointClamped:
     case MessageKind::kScaledConvergenceRefused:
