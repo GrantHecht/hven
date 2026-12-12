@@ -13914,7 +13914,7 @@ TEST(Rf1AcceptableLabel, OnlyTheFailureExitsAreLabelable) {
                   reason == StopReason::kRestorationNoClaim)) ||
                 (s == SolveStatus::kStalled && (reason == StopReason::kSubproblemIterationLimit ||
                                                 reason == StopReason::kTrustRegionFloor ||
-                                                reason == StopReason::kRestorationWorkLimit ||
+                                                reason == StopReason::kRestorationStalled ||
                                                 reason == StopReason::kCallerStationarityStalled));
             EXPECT_EQ(sqp_exit_is_labelable(s, reason), expect)
                 << to_string(s) << " / " << to_string(reason);

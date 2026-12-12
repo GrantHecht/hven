@@ -245,8 +245,9 @@ TEST(StatusMapping, SqpMessageForEveryStatusAndReason) {
     // kStalled: one wording per cause.
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kSubproblemIterationLimit),
                     "minor-iteration cap"));
-    EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kRestorationWorkLimit),
-                    "restoration phase spent its own factorization budget"));
+    EXPECT_EQ(sqp_msg(SolveStatus::kStalled, StopReason::kRestorationStalled),
+              "stalled: the restoration phase made no progress over its stall window and handed "
+              "back a point the resume tests refused");
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kTrustRegionFloor),
                     "trust region reached its floor"));
     EXPECT_TRUE(has(sqp_msg(SolveStatus::kStalled, StopReason::kCallerStationarityStalled),

@@ -410,7 +410,7 @@ struct SqpAdvancedOptions {
     /// least five passes back (RF-1c): a stall verdict rests on at least six passes of the
     /// current run, so a window of 0 means "after five passes". A regularized restart starts a
     /// fresh window but keeps the best. A stalled phase ends at its best-h point; one the
-    /// resume tests refuse ends the solve kStalled beside StopReason::kRestorationWorkLimit.
+    /// resume tests refuse ends the solve kStalled beside StopReason::kRestorationStalled.
     /// The caller's `common.max_factorizations` stays the hard cap on the whole solve.
     Index restoration_stall_factorizations = 5000;
 

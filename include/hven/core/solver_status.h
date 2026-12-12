@@ -45,7 +45,7 @@ enum class QpStatus {
 /// kStalled -- whose returned point passes SqpOptions::termination's acceptable
 /// tier (stop reason kNone; the exit it came from is named in the message), and
 /// kStalled only through StopReason::kSubproblemIterationLimit, kTrustRegionFloor and
-/// kRestorationWorkLimit. Both report
+/// kRestorationStalled. Both report
 /// kInterrupted -- what a per-iteration callback returning CallbackAction::kStop gets, at the point
 /// the engine was standing on
 /// -- and both report kWorkLimit and kTimeLimit.
@@ -230,7 +230,7 @@ enum class StopReason {
     /// window (SqpAdvancedOptions::restoration_stall_factorizations) and it handed back a point the
     /// resume
     /// gates refused. Verdict kStalled (kAcceptable at an acceptable point). SQP.
-    kRestorationWorkLimit = 17,
+    kRestorationStalled = 17,
     /// The restoration phase converged to a first-order stationary point of the
     /// infeasibility measure, and the second-order check found a point of lower violation that
     /// no escape went to: the restoration entry's escape budget

@@ -1381,10 +1381,10 @@ bool detail::sqp_exit_is_labelable(SolveStatus status, StopReason reason) {
                reason == StopReason::kRestorationFailed ||
                reason == StopReason::kRestorationNoClaim;
     }
-    return status == SolveStatus::kStalled && (reason == StopReason::kSubproblemIterationLimit ||
-                                               reason == StopReason::kTrustRegionFloor ||
-                                               reason == StopReason::kRestorationWorkLimit ||
-                                               reason == StopReason::kCallerStationarityStalled);
+    return status == SolveStatus::kStalled &&
+           (reason == StopReason::kSubproblemIterationLimit ||
+            reason == StopReason::kTrustRegionFloor || reason == StopReason::kRestorationStalled ||
+            reason == StopReason::kCallerStationarityStalled);
 }
 
 bool detail::sqp_point_acceptable(const SqpKkt &kkt, double feasibility_e, double feasibility_i,
@@ -8514,7 +8514,7 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
         // stalled, and the point it handed back did not pass the resume gates above.
         if (phase_stalled) {
             st.resto.status = SolveStatus::kStalled;
-            st.resto.reason = StopReason::kRestorationWorkLimit;
+            st.resto.reason = StopReason::kRestorationStalled;
             st.resto.detail.clear();
             break;
         }

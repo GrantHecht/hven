@@ -191,9 +191,9 @@ std::string sqp_status_message(const SqpResult &result, StopReason reason,
             return "stalled: the QP subproblem reached its minor-iteration cap and its retry "
                    "budget was spent";
         }
-        if (reason == StopReason::kRestorationWorkLimit) {
-            return "stalled: the restoration phase spent its own factorization budget at a point "
-                   "the resume tests refused";
+        if (reason == StopReason::kRestorationStalled) {
+            return "stalled: the restoration phase made no progress over its stall window and "
+                   "handed back a point the resume tests refused";
         }
         if (reason == StopReason::kTrustRegionFloor) {
             return "stalled: the trust region reached its floor at a feasible point whose rejected "

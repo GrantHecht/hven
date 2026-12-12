@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — the M8 final API round
+
+- **`StopReason::kRestorationWorkLimit` renamed `kRestorationStalled`** (trace string
+  `restoration_work_limit` -> `restoration_stalled`). The exit is the restoration phase's no-progress
+  stall (its best violation did not fall by 10% over its stall window), not a work budget, and the
+  old name collided with `SolveStatus::kWorkLimit`. Its result message is corrected to match: it
+  said the phase "spent its own factorization budget"; it now reads "stalled: the restoration phase
+  made no progress over its stall window and handed back a point the resume tests refused".
+
 ## Unreleased
 
 - **QP walk: the exact-step path's one-step fallback walk is removed (EXPERIMENTAL

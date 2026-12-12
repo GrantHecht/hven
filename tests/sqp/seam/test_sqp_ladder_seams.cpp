@@ -1727,11 +1727,11 @@ TEST(Rf1RetryLadderSeam, ASubproblemFailureAtAnAcceptablePointIsLabelledAndNothi
 }
 
 // RF-1 ruling S-1: a stalled phase ends kWorkLimit at its best-h point; the parent labels it
-// kRestorationWorkLimit (kStalled), not the caller's kWorkLimit. RF-1c re-pin: a window no longer
+// kRestorationStalled (kStalled), not the caller's kWorkLimit. RF-1c re-pin: a window no longer
 // cuts before the phase has made kRestorationStallMinPasses passes, so the circle/line fixture
 // (a phase of five passes) is not cut at any window, and the phase that is cut here is the
 // bouncing spread phase of TheStallExitTakesTheReductionResume, whose best h goes flat.
-TEST(Rf1RestorationSeam, AStalledPhaseIsTheRestorationWorkLimit) {
+TEST(Rf1RestorationSeam, AStalledPhaseIsTheRestorationStalledStop) {
     const SeamReset guard;
     Seam::fail_walk_qps = 1000;
     Seam::as_e2_termination = false;
@@ -1747,7 +1747,7 @@ TEST(Rf1RestorationSeam, AStalledPhaseIsTheRestorationWorkLimit) {
         SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
     EXPECT_EQ(sol.counters.restoration_entries, 1);
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
-    EXPECT_EQ(sol.stop_reason, StopReason::kRestorationWorkLimit);
+    EXPECT_EQ(sol.stop_reason, StopReason::kRestorationStalled);
     EXPECT_FALSE(sol.infeasibility_certified);
 }
 
@@ -1790,7 +1790,7 @@ TEST(Rf1RestorationSeam, APhaseShorterThanThePassFloorIsNotCutAtAnyWindow) {
         SCOPED_TRACE(window);
         const SqpResult cut = solve(window);
         EXPECT_NE(cut.status, SolveStatus::kStalled);
-        EXPECT_NE(cut.stop_reason, StopReason::kRestorationWorkLimit);
+        EXPECT_NE(cut.stop_reason, StopReason::kRestorationStalled);
         EXPECT_EQ(cut.status, none.status);
         EXPECT_EQ(cut.counters.restoration_iters, none.counters.restoration_iters);
         EXPECT_EQ(cut.counters.factorizations, none.counters.factorizations);
@@ -1830,7 +1830,7 @@ TEST(Rf1RestorationSeam, ARowRefusalOnTheSwitchRunTakesTheSwitch) {
 // kWorkLimit. reduction_resume_solve's fixture, its phase bouncing around x0 = 0 at h ~ 1e-5
 // (h_in = 10): with a window of 2 factorizations the phase stalls and hands back a point below
 // 0.1 h_in, which resumes and is counted. With the reduction resume off, the same stall ends
-// the solve kStalled / kRestorationWorkLimit: the stall, not another exit, ended the phase.
+// the solve kStalled / kRestorationStalled: the stall, not another exit, ended the phase.
 TEST(Rf1RestorationSeam, TheStallExitTakesTheReductionResume) {
     const auto solve = [](double k) {
         const SeamReset guard;
@@ -1848,7 +1848,7 @@ TEST(Rf1RestorationSeam, TheStallExitTakesTheReductionResume) {
     };
     const SqpResult off = solve(0.0);
     EXPECT_EQ(off.status, SolveStatus::kStalled);
-    EXPECT_EQ(off.stop_reason, StopReason::kRestorationWorkLimit);
+    EXPECT_EQ(off.stop_reason, StopReason::kRestorationStalled);
     EXPECT_EQ(off.counters.restoration_reduction_resumes, 0);
     const SqpResult on = solve(0.1);
     EXPECT_EQ(on.counters.restoration_entries, 1);
@@ -2100,7 +2100,7 @@ TEST(Rf1RestorationSeam, AFallingPhaseSurvivesItsWindowByTheFallTest) {
     ASSERT_GE(rows_never, hven::detail::kRestorationStallMinPasses + 3)
         << "fixture premise: the phase outlives the floor by two passes";
     const SqpResult one = solve(1, rows_one);
-    EXPECT_NE(one.stop_reason, StopReason::kRestorationWorkLimit);
+    EXPECT_NE(one.stop_reason, StopReason::kRestorationStalled);
     EXPECT_EQ(rows_one, rows_never);
     EXPECT_EQ(one.counters.restoration_iters, never.counters.restoration_iters);
     EXPECT_EQ(one.counters.factorizations, never.counters.factorizations);
@@ -2145,7 +2145,7 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
     const SqpResult sol = solver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.counters.restoration_curvature_switches, 1) << "fixture premise: a restart ran";
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
-    EXPECT_EQ(sol.stop_reason, StopReason::kRestorationWorkLimit);
+    EXPECT_EQ(sol.stop_reason, StopReason::kRestorationStalled);
     const auto failed = std::find_if(statuses.begin(), statuses.end(),
                                      [](QpStatus q) { return q != QpStatus::kOptimal; });
     ASSERT_NE(failed, statuses.end()) << "fixture premise: the first run's failed subproblem";
