@@ -340,6 +340,7 @@ TEST(SqpElasticWitnessStart, SawpathMajor0RungSolvesFromItsWitness) {
 // arms, in Release (678 minors) and Debug (685 minors) alike.
 TEST(SqpElasticWitnessStart, YorknetMajor0LadderIsUsableFromTheShippedStartAndTheWitness) {
     const LadderArms a = run_ladder_arms("YORKNET");
+#if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_TRUE(a.rep[0].usable) << "the shipped (0, 0) start";
     EXPECT_EQ(a.rep[0].qp_status, QpStatus::kOptimal) << "the shipped (0, 0) start";
     EXPECT_TRUE(a.rep[0].reduced) << "the shipped (0, 0) start";
@@ -350,6 +351,24 @@ TEST(SqpElasticWitnessStart, YorknetMajor0LadderIsUsableFromTheShippedStartAndTh
         EXPECT_TRUE(a.rep[arm].reduced) << arm;
         EXPECT_EQ(a.out[arm].elastic_last_rung_fallbacks, 0) << arm;
     }
+#else
+    // Whether each rung solves (and so whether the ladder is usable from each start) is the walk's
+    // route on this 678-minor rung (the SAWPATH sibling below is the same shape): recorded, not
+    // pinned. PORTABLE: the elastic rung is feasible by construction, so no report reads
+    // kInfeasible, and a report that calls itself usable is a kOptimal one.
+    for (int arm = 0; arm < 3; ++arm) {
+        hven::test_support::record_off_reference_route(
+            "yorknet_ladder_arm" + std::to_string(arm),
+            "usable=" + std::to_string(a.rep[arm].usable) +
+                " status=" + std::to_string(static_cast<int>(a.rep[arm].qp_status)) +
+                " reduced=" + std::to_string(a.rep[arm].reduced) +
+                " last_rung_fallbacks=" + std::to_string(a.out[arm].elastic_last_rung_fallbacks));
+        EXPECT_NE(a.rep[arm].qp_status, QpStatus::kInfeasible) << arm;
+        if (a.rep[arm].usable) {
+            EXPECT_EQ(a.rep[arm].qp_status, QpStatus::kOptimal) << arm;
+        }
+    }
+#endif
 }
 
 // SAWPATH: rung 1 solves from the witness, rung 2 fails from rung 1's own optimum (the

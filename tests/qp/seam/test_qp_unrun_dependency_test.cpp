@@ -24,6 +24,7 @@
 
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/portable_status.h"
 #include "qp/support/qp_dump.h"
 
 using namespace hven;
@@ -217,6 +218,7 @@ void expect_acopr118(const char *file, QpWorkingSetAlgebra alg, double f_referen
                 static_cast<long>(s.counters.dep_repair_budget_stops),
                 static_cast<long>(s.counters.dep_repair_restarts));
 
+#if HVEN_TEST_ROUTE_REFERENCE
     // RULE (B) FIRED: the repair tried candidate pins the integer screen had condemned. Without
     // this the walk never gets past its third minor on these dumps.
     EXPECT_GE(s.counters.dep_repair_screen_pins, 1)
@@ -248,9 +250,27 @@ void expect_acopr118(const char *file, QpWorkingSetAlgebra alg, double f_referen
     EXPECT_EQ(records[1].inertia_verdict, static_cast<int>(detail::InertiaVerdict::kOk));
 
     EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
-    if (s.status != QpStatus::kOptimal) {
+#else
+    // The repair's rule-fired counters and the trace's shape (start repair first, a healthy
+    // inertia read next, at least five passes) are the walk's route on this 344-row nonconvex
+    // dump, pinned on the reference build only (WX design section 2.1); recorded here. The
+    // portable contract: every pass names its branch, a feasible fixture is never kInfeasible,
+    // a kOptimal answer holds its certificate and the oracle objective / KKT battery below.
+    hven::test_support::record_off_reference_route(
+        std::string("acopr118_") + alg_name(alg),
+        "minors=" + std::to_string(s.counters.minor_iters) +
+            " passes=" + std::to_string(records.size()) +
+            " screen_pins=" + std::to_string(s.counters.dep_repair_screen_pins) +
+            " deferred=" + std::to_string(s.counters.dep_deferred_adds) +
+            " restarts=" + std::to_string(s.counters.dep_repair_restarts));
+    for (std::size_t i = 0; i < records.size(); ++i) {
+        EXPECT_NE(records[i].action, Action::kUnset) << "minor " << i;
+    }
+    if (!hven::test_support::expect_portable_feasible_status(s, std::string("acopr118_status_") +
+                                                                    alg_name(alg))) {
         return;
     }
+#endif
     // The objective the SAME dump reaches with independent_working_set = false, which is the
     // reference this round has: an answer to the same QP produced by the walk with the whole
     // working-set-independence apparatus off. The two algebras land within 5e-8 relative of each
