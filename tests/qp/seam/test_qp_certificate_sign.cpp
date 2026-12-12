@@ -41,6 +41,7 @@
 
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/portable_status.h"
 #include "qp/support/qp_dump.h"
 #include "support/route_reference.h"
 
@@ -420,6 +421,7 @@ TEST(QpCertificateSign, DallasmQnSubproblemIsNotCertifiedWithAWrongSign) {
                     static_cast<long>(s.counters.certificate_bound_refusals));
         // Never a false kInfeasible on this feasible convex QP.
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
+#if HVEN_TEST_ROUTE_REFERENCE
         if (alg == QpWorkingSetAlgebra::kSchurBorder) {
             // The border walk reaches the certificate, the polish flips a sign, and the
             // incumbent fallback is taken: the incumbent stands off its box (SDL-4).
@@ -427,6 +429,13 @@ TEST(QpCertificateSign, DallasmQnSubproblemIsNotCertifiedWithAWrongSign) {
             EXPECT_EQ(s.counters.certificate_bound_refusals, 1);
             EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
         }
+#else
+        // The border walk's refusal route (polish sign revert, one bound refusal, the incumbent
+        // fallback's kNumericalError) is the reference build's reading; elsewhere the status is
+        // recorded and held to the portable contract: certified kOptimal or an honest exit.
+        hven::test_support::expect_portable_feasible_status(
+            s, std::string("dallasm_qn_qp10_alg") + std::to_string(static_cast<int>(alg)));
+#endif
         // A sign refusal, the sign-checked kOptimal read below, or (refactorize) the walk's own
         // zero-motion exhaustion, which never reaches the certificate.
         EXPECT_TRUE(s.counters.certificate_sign_refusals >= 1 ||
@@ -486,11 +495,21 @@ TEST(QpCertificateSign, BritgasQnSubproblemOffBoxLeakIsNotInfeasible) {
                     static_cast<long>(s.counters.certificate_bound_refusals),
                     static_cast<long>(s.counters.terminal_polish_rejected), s.x(326));
         EXPECT_NE(static_cast<int>(s.status), static_cast<int>(QpStatus::kInfeasible));
+#if HVEN_TEST_ROUTE_REFERENCE
         // The premise, live: the walk's point is off its box by the leak, the polish refused.
         EXPECT_GT(s.x(326) - d.qp.upper(326), 1e-2);
         EXPECT_EQ(s.counters.terminal_polish_rejected, 1);
         EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kNumericalError));
         EXPECT_EQ(s.counters.certificate_bound_refusals, 1);
+#else
+        // The leak, the polish refusal and the bound refusal are the reference build's route.
+        // Portable: a kOptimal read holds its certificate and its point is inside the box (a
+        // leaked point certified optimal would be exactly the false verdict this test guards).
+        if (hven::test_support::expect_portable_feasible_status(
+                s, std::string("britgas_qn_qp5_alg") + std::to_string(static_cast<int>(alg)))) {
+            EXPECT_LE(s.x(326) - d.qp.upper(326), 1e-9);
+        }
+#endif
     }
 }
 
@@ -598,10 +617,19 @@ TEST(QpCertificateSign, Mss2QnSubproblemMuFootprintIsNotInfeasible) {
         EXPECT_EQ(r.s.counters.terminal_farkas_certificates, 0);
     }
     const RowHalfRun r = run_row_half(d, d.opts.working_set_algebra);
+#if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_GT(r.eq_res, 1e-6);
     EXPECT_EQ(r.s.counters.terminal_mu_refines, 1);
     EXPECT_EQ(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kNumericalError));
     EXPECT_EQ(r.s.counters.certificate_row_refusals, 1);
+#else
+    // The dual_mu footprint (3.4e-6) and the row refusal are the reference build's route; the
+    // fixture is feasible, so the portable contract is a certified kOptimal (whose equality rows
+    // are then met) or an honest exit, never kInfeasible.
+    if (hven::test_support::expect_portable_feasible_status(r.s, "mss2_qn_qp58")) {
+        EXPECT_LE(r.eq_res, 1e-6);
+    }
+#endif
 }
 
 TEST(QpCertificateSign, DallasmQnInfeasibleSubproblemKeepsAVerifiedVerdict) {
@@ -611,18 +639,38 @@ TEST(QpCertificateSign, DallasmQnInfeasibleSubproblemKeepsAVerifiedVerdict) {
         SCOPED_TRACE(static_cast<int>(alg));
         const RowHalfRun r = run_row_half(d, alg);
         print_row_half("DALLASM_QN_qp0", alg, r);
+#if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kInfeasible));
         EXPECT_GE(r.s.counters.terminal_farkas_certificates +
                       r.s.counters.dep_infeasible_certificates,
                   1);
         EXPECT_EQ(r.s.counters.certificate_row_refusals, 0);
+#else
+        // The fixture is infeasible: never certified optimal, and a kInfeasible verdict is
+        // backed by a verified certificate. Which certificate (and whether the walk reaches
+        // one) is the route.
+        hven::test_support::expect_portable_not_optimal_status(
+            r.s, std::string("dallasm_qn_qp0_alg") + std::to_string(static_cast<int>(alg)));
+        if (r.s.status == QpStatus::kInfeasible) {
+            EXPECT_GE(r.s.counters.terminal_farkas_certificates +
+                          r.s.counters.dep_infeasible_certificates,
+                      1);
+        }
+#endif
     }
     const RowHalfRun r = run_row_half(d, d.opts.working_set_algebra);
+#if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_GT(r.eq_res, 1e-1);
     EXPECT_EQ(static_cast<int>(r.s.status), static_cast<int>(QpStatus::kInfeasible));
     EXPECT_EQ(r.s.counters.terminal_farkas_certificates, 1);
     EXPECT_EQ(r.s.counters.certificate_row_refusals, 0);
     EXPECT_FALSE(r.s.farkas.present); // the terminal certificate is not blocker-shaped
+#else
+    hven::test_support::expect_portable_not_optimal_status(r.s, "dallasm_qn_qp0_in_cell");
+    if (r.s.status == QpStatus::kInfeasible) {
+        EXPECT_GT(r.eq_res, 1e-1);
+    }
+#endif
 }
 
 // KOPT-1X: THE GRAY-ZONE COUNTER. `optimal_row_gray_exits` counts kOptimal exits whose worst
