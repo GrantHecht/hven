@@ -18,7 +18,7 @@ committed to the tree: it goes to the evidence archive and gets a row here.
 | `files`, `bytes` | tracked files and their total size at that commit |
 | `archive` | archive file name (`<dir>.tar.zst`) |
 | `archive_sha256` | sha256 of that archive file |
-| `class` | `private`: contains closed-source or licensed solver results (SNOPT and the like: outputs, timings, statuses, counters) or tables and text derived from them; these are internal only and never published (owner rule, 2026-12-12). `public`: everything else, including results of open-source solvers we ran (IPOPT, PIQP, Clarabel, HiGHS). A `weak` note marks rows whose only closed-source content is `SnoptBridgeGate` pass lines in test logs, pending a ruling |
+| `class` | `private`: contains closed-source or licensed solver results (SNOPT and the like: outputs, timings, statuses, counters) or tables and text derived from them; these are internal only and never published (owner rule, 2026-12-12). `public`: everything else, including results of open-source solvers we ran (IPOPT, PIQP, Clarabel, HiGHS). Rows whose closed-source content is limited to `SnoptBridgeGate` pass lines in test logs are `private` by owner decision (2026-12-12) |
 | `on_origin_main` | `yes-identical` if `origin/main` (`fc5c0349c`) has the same tree at the same path, so its history stays reachable there; `no` if the directory only ever existed on the M8 branch |
 | `notes` | why a row is `private`, and what would need splitting to publish the rest |
 
