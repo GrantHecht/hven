@@ -7,3 +7,6 @@ docs/options-reference.md -text
 # The options-dump fixtures: LF bytes are the contract (captured from the hand-written dump at
 # 0cecdc6d0; a Windows checkout with core.autocrlf would otherwise compare CRLF text).
 tests/solver/fixtures/options_dump/*.txt text eol=lf
+# The experimental-options dump fixture (M8 final API round): the same contract (the test reads it in
+# binary mode and compares the dump's LF lines).
+tests/solver/fixtures/experimental_dump/*.txt text eol=lf
