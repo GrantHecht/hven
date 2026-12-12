@@ -218,7 +218,13 @@ void check(const std::string &id, const QpDump &d, bool on_arm, double tau) {
     EXPECT_EQ(t.false_dependent, 0) << id;
     EXPECT_EQ(t.false_near, 0) << id;
     EXPECT_EQ(t.deficient_passes, 0) << id;
-    EXPECT_GT(c.indep_readings, 0) << id;
+    // Over-cap passes are legitimate (the default test decides there): the dense rule must have
+    // read the set or been capped out, and a solve it never read made no dense decision.
+    EXPECT_GT(c.indep_readings + c.indep_cap_passes, 0) << id;
+    if (c.indep_readings == 0) {
+        EXPECT_GT(c.indep_cap_passes, 0) << id;
+        EXPECT_EQ(c.indep_tests, 0) << id;
+    }
 }
 
 } // namespace
