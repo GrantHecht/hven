@@ -121,6 +121,11 @@ void validate(const SqpOptions &opts) {
         throw std::invalid_argument(fmt::format(
             "SqpSolver: qp.optimality_tol ({}) must be finite and > 0", opts.qp.optimality_tol));
     }
+    if (!(opts.qp.independence_sigma_tol > 0.0) || std::isinf(opts.qp.independence_sigma_tol)) {
+        throw std::invalid_argument(
+            fmt::format("SqpSolver: qp.independence_sigma_tol ({}) must be finite and > 0",
+                        opts.qp.independence_sigma_tol));
+    }
     if (!(opts.qp.schur_condition_max >= 1.0) || std::isinf(opts.qp.schur_condition_max)) {
         throw std::invalid_argument(fmt::format(
             "SqpSolver: qp.schur_condition_max ({}) must be finite and >= 1; it bounds a condition "

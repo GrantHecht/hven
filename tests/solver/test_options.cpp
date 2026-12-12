@@ -879,6 +879,12 @@ TEST(Options, SqpValidateRefusesTheQpBlocksIllFormedFields) {
                            [&](SqpOptions &o) { o.qp.feasibility_tol = bad; });
         expect_sqp_refused("qp.optimality_tol", [&](SqpOptions &o) { o.qp.optimality_tol = bad; });
     }
+    for (const double bad : {0.0, -1e-9, kNanValue, kInfValue}) {
+        expect_sqp_refused("qp.independence_sigma_tol",
+                           [&](SqpOptions &o) { o.qp.independence_sigma_tol = bad; });
+    }
+    expect_sqp_accepted("sigma tol tiny",
+                        [](SqpOptions &o) { o.qp.independence_sigma_tol = 1e-300; });
     expect_sqp_accepted("feas tiny", [](SqpOptions &o) { o.qp.feasibility_tol = 1e-300; });
     expect_sqp_accepted("opt tiny", [](SqpOptions &o) { o.qp.optimality_tol = 1e-300; });
 

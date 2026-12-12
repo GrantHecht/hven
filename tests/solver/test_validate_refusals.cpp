@@ -279,6 +279,8 @@ TEST(ValidateRefusals, SqpEveryRefusablePath) {
          "qp.feasibility_tol"},
         {"qp.optimality_tol nan", [](SqpOptions &o) { o.qp.optimality_tol = kNaN; },
          "qp.optimality_tol"},
+        {"qp.independence_sigma_tol zero",
+         [](SqpOptions &o) { o.qp.independence_sigma_tol = 0.0; }, "qp.independence_sigma_tol"},
         {"qp.schur_condition_max below one",
          [](SqpOptions &o) { o.qp.schur_condition_max = 0.5; }, "qp.schur_condition_max"},
         {"qp.max_schur_border_dimension negative",
