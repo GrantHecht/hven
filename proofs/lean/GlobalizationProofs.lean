@@ -10,3 +10,4 @@ import GlobalizationProofs.FunnelSeq
 import GlobalizationProofs.FunnelRate
 import GlobalizationProofs.FunnelConvergence
 import GlobalizationProofs.FunnelVariants
+import GlobalizationProofs.FilterEvents

@@ -44,3 +44,77 @@
 'GlobalizationProofs.T4_27b_fails' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.T4_lemma1' depends on axioms: [propext, Classical.choice, Quot.sound]
 'GlobalizationProofs.T4_lemma4' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelSeqStep.tau_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.width_tendsto_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.stay_chain' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.funnel_seq_feasible_or_stays' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.funnel_seq_feasible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.funnel_seq_feasible_wipes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.ρ_lt_one' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.ρ_pos' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.β_le_ρ' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.klv_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.max_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.max_contract_needs_membership' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelParams.gt_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.gt_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.rebase_widens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.rebase_le_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.rebase_member' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.rebase_feasibility_arm' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.l1_le_card_mul' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.klv_width_below' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.clamp_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.clamp_member_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.clamp_no_contraction' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.klvExit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.ipmExit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.flCut_member' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.flCut_le' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.flCut_widens' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.flCut_contract' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.flCut_no_rate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.strategyS_lawful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelParams.klv_cert' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.wb_cert' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.wb_cert_alphaMin' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.refStep_class' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.funnel_run_feasible_or_stays' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.funnel_run_feasible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.KLV_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.max_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.cap_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.wb_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.wipe_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.klv_refStep_member' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.resume_finite_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.resume_contractive_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.klvResume_contractive' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.ipm_cap_theorem1' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelVariants.wipe_floor_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelVariants.resume_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FunnelVariants.resume_shipped_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelVariants.resume_clamp_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelVariants.resume_flcut_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelVariants.wb_unbounded_slope_counterexample' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FunnelVariants.wb_counterexample_slope_unbounded' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound]
+'GlobalizationProofs.FilterParams.shrink_keeps' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.FilterParams.shrink_not_monotone' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.filter_no_cycle_of_member' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.filter_no_cycle_tail' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.T1_after_restart' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GlobalizationProofs.clear_cycle_counterexample' depends on axioms: [propext, Classical.choice, Quot.sound]

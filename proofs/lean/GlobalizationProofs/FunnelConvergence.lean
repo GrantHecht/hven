@@ -112,6 +112,40 @@ theorem wb_cert (Q : FilterParams) {η M : ℝ} (hη : 0 < η) (hM : 0 < M) (cur
     _ ≤ η * -(α * s) := mul_le_mul_of_nonneg_left h1 hη.le
     _ ≤ cur.φ - t.φ := by linarith
 
+/-- **IPM audit C.9a, α_min form.** Under the W&B05 (9) switching form, an f-type step whose step
+size is at least a positive floor, `α ≥ α_min > 0` (KLV24 Algorithm 4 accepts no smaller step),
+decreases the merit function by at least `η (δ α_min^{s_f−1})^{1/s_f} θ_k^{s_θ/s_f}` — the
+audit's `η_φ δ^{1/s_φ} α_min^{(s_φ−1)/s_φ} θ^{s_θ/s_φ}`. No slope bound is needed. -/
+theorem wb_cert_alphaMin (Q : FilterParams) {η αmin : ℝ} (hη : 0 < η) (hαmin : 0 < αmin)
+    (cur t : Meas) {α s : ℝ} (hα : αmin ≤ α) (hsw : Q.switching cur (α * s) α)
+    (harm : armijo η cur t (α * s)) :
+    η * (Q.δ * αmin ^ (Q.sφ - 1)) ^ (1 / Q.sφ) * cur.θ ^ (Q.sθ / Q.sφ) ≤ cur.φ - t.φ := by
+  obtain ⟨hneg, hgt⟩ := hsw
+  have hα0 : 0 < α := lt_of_lt_of_le hαmin hα
+  have hupos : 0 < -(α * s) := by linarith
+  have hsφ : 0 < Q.sφ := by linarith [Q.hsφ]
+  have he : 0 ≤ Q.sφ - 1 := by linarith [Q.hsφ]
+  have hθ := cur.θ_nonneg
+  have hαp : 0 < α ^ (Q.sφ - 1) := Real.rpow_pos_of_pos hα0 _
+  -- multiply (9) by α^{s_f−1}
+  have hinv : α ^ (1 - Q.sφ) * α ^ (Q.sφ - 1) = 1 := by
+    rw [← Real.rpow_add hα0]; simp
+  have h1 : Q.δ * cur.θ ^ Q.sθ * α ^ (Q.sφ - 1) < (-(α * s)) ^ Q.sφ := by
+    have := mul_lt_mul_of_pos_right hgt hαp
+    rwa [mul_assoc ((-(α * s)) ^ Q.sφ), hinv, mul_one] at this
+  have hmono : αmin ^ (Q.sφ - 1) ≤ α ^ (Q.sφ - 1) := Real.rpow_le_rpow hαmin.le hα he
+  have h2 : Q.δ * αmin ^ (Q.sφ - 1) * cur.θ ^ Q.sθ ≤ (-(α * s)) ^ Q.sφ := by
+    have := mul_le_mul_of_nonneg_left hmono (mul_nonneg Q.hδ.le (Real.rpow_nonneg hθ Q.sθ))
+    nlinarith
+  -- take the 1/s_f-th power
+  have hA : 0 ≤ Q.δ * αmin ^ (Q.sφ - 1) := mul_nonneg Q.hδ.le (Real.rpow_nonneg hαmin.le _)
+  have h3 := Real.rpow_le_rpow (mul_nonneg hA (Real.rpow_nonneg hθ _)) h2
+    (le_of_lt (one_div_pos.mpr hsφ))
+  rw [Real.mul_rpow hA (Real.rpow_nonneg hθ _), ← Real.rpow_mul hθ, ← Real.rpow_mul hupos.le,
+    mul_one_div_cancel hsφ.ne', Real.rpow_one, mul_one_div] at h3
+  unfold armijo at harm
+  nlinarith [mul_le_mul_of_nonneg_left h3 hη.le]
+
 section Runs
 
 variable {X : Type} (P : FunnelParams) (η : ℝ) (D : LSData X)
@@ -347,6 +381,26 @@ theorem klvResume_contractive {st st' : St X ℝ}
     (curM D st').θ ≤ st'.s ∧ st'.s ≤ P.ρ * st.s := by
   have := P.klvExit st.s (curM D st').θ st.s (curM D st').θ_nonneg (by rwa [min_self])
   rw [hs]; exact ⟨this.1, this.2.1⟩
+
+/-- **hven's IPM funnel with a sound fallback** (G3(a)+(b) together): the max-form update, the
+W&B05 (9) switching form, any cap `N`, any sound fallback (restoration or stay), the model slope
+bounded along the run. Then `h → 0`, or the run eventually stops moving. The two hypotheses hven's
+code does not currently satisfy or establish: the fallback must be sound (the shipped commit is
+not, `F2_commit_not_sound`), and the slope bound needs bounded multipliers (`T4_lemma1`). -/
+theorem ipm_cap_theorem1 (Q : FilterParams) (hη : 0 < η) {M : ℝ} (hM : 0 < M) {N : ℕ} {r : ℝ}
+    (hr : 0 < r) {Fb : St X ℝ → St X ℝ → Prop}
+    (hFb : FallbackSound (P.strategyS Q.switching P.maxUpdate) η D Fb) {seq : ℕ → St X ℝ}
+    (hrun : IsRun (CapStep (P.strategyS Q.switching P.maxUpdate) η D N r Fb) seq)
+    (h0 : FunnelInit P D (seq 0)) (hbdd : ∃ L, ∀ k, L ≤ (curM D (seq k)).φ)
+    (hslope : ∀ k, |D.slope (seq k).x| ≤ M) :
+    Tendsto (hSeq D seq) atTop (𝓝 0) ∨
+      ∃ N, ∀ k ≥ N, SeqStay (hSeq D seq) (τSeq seq) (fSeq D seq) k := by
+  obtain ⟨L, hLb⟩ := hbdd
+  exact funnel_run_feasible_or_stays P η D (P.strategyS_lawful _ _ P.max_lawful) P.ρ_lt_one
+    (div_pos (mul_pos hη Q.hδ) (Real.rpow_pos_of_pos hM _)) (by linarith [Q.hsθ])
+    (fun τ cur t hc hp => P.max_contract τ cur t hc hp)
+    (fun k => capStep_ref_or_stay hr hFb (hrun k)) (funnel_init_member P D h0) hLb
+    (fun k α hα hsw harm => wb_cert Q hη hM _ _ hα (hslope k) hsw harm)
 
 end Runs
 
