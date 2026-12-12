@@ -235,9 +235,6 @@ void walk_counters(const hven::QpCounters &c, ArmOut &o) {
                      static_cast<double>(c.dead_end_farkas_certificates));
     o.k.emplace_back("dead_end_uncertified_violations",
                      static_cast<double>(c.dead_end_uncertified_violations));
-    o.k.emplace_back("one_step_fallbacks", static_cast<double>(c.one_step_fallbacks));
-    o.k.emplace_back("one_step_fallback_verdicts",
-                     static_cast<double>(c.one_step_fallback_verdicts));
     o.k.emplace_back("probe_unverified_restores", static_cast<double>(c.probe_unverified_restores));
     o.k.emplace_back("ascent_saddle_rides", static_cast<double>(c.ascent_saddle_rides));
     o.k.emplace_back("ascent_refusals", static_cast<double>(c.ascent_refusals));

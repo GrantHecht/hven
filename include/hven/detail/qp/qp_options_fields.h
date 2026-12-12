@@ -77,7 +77,8 @@
       "step (converged only after a release re-admission) and is the production walk.")                                            \
     X(strict_row_certificate, r_any(),                                                             \
       "Experimental: kOptimal's row contract reads a priced working inequality row on both "     \
-      "sides, and a contract still past 1x after the gray returns refuses the certificate. "     \
+      "sides, and a contract still past 1x after the gray returns is returned kInexact "     \
+      "(reason row_gray) for the caller's acceptance rule instead of certified. "              \
       "False is the one-sided reading and the gray certificate (the production walk).")                                               \
     X(stationarity_witness_reading, r_any(),                                                       \
       "Read the stationarity witness at the walk's kOptimal exit and count the outcome in "        \

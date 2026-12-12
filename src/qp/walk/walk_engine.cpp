@@ -70,135 +70,26 @@ template <class Run> QpSolution tally_reuses(Run &&run_solve) {
 } // namespace
 
 QpSolution QpEngine::solve(const QpProblem &qp) const {
-    return tally_reuses([&] { return run_with_fallback(qp, nullptr, false, QpSolveOverrides{}); });
+    return tally_reuses([&] { return run(qp, nullptr, false, QpSolveOverrides{}); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed) const {
-    return tally_reuses([&] { return run_with_fallback(qp, &seed, true, QpSolveOverrides{}); });
+    return tally_reuses([&] { return run(qp, &seed, true, QpSolveOverrides{}); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolveOverrides &overrides) const {
-    return tally_reuses([&] { return run_with_fallback(qp, nullptr, false, overrides); });
+    return tally_reuses([&] { return run(qp, nullptr, false, overrides); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
                            const QpSolveOverrides &overrides) const {
-    return tally_reuses([&] { return run_with_fallback(qp, &seed, true, overrides); });
+    return tally_reuses([&] { return run(qp, &seed, true, overrides); });
 }
 
 QpSolution QpEngine::solve(const QpProblem &qp, const QpSolution &seed,
                            const QpSolveOverrides &overrides,
                            const std::shared_ptr<const HotState> &hot) const {
-    return tally_reuses([&] { return run_with_fallback(qp, &seed, true, overrides, hot); });
-}
-
-QpSolution QpEngine::run_with_fallback(const QpProblem &qp, const QpSolution *seed, bool warm,
-                                       const QpSolveOverrides &overrides,
-                                       const std::shared_ptr<const HotState> &hot) const {
-    QpSolution s = run(qp, seed, warm, overrides, hot);
-    // Off the exact-step path (QpOptions::converged_refinement false, the default) there is no
-    // fallback: the solve is run() exactly, nothing below is evaluated.
-    if (!opts_.converged_refinement) {
-        return s;
-    }
-    // THE ONE-STEP FALLBACK (walk_engine.h, Degeneracy; walk-degen). Under EXACT FACE
-    // STEPS the walk has no motion toward a min-violation point: an iterate off rows it cannot
-    // meet stays where the exact steps block -- a dead end there may carry no certificate, a
-    // crawl there runs to the minor cap -- and the inexact step's own rounding-sized residual,
-    // which used to arm THE DECLINED RIDE and to perturb degenerate vertices, is gone.
-    // The one-step refinement's regularized compromise IS such a motion (an implicit
-    // least-squares phase 1), and it is what reached the infeasibility verdicts of the walk
-    // before walk-degen (and solved the infeasible-start QPs exact steps leave at a crawl). So
-    // such a solve is redone once from the same seed on that walk, and its answer is ADOPTED
-    // ONLY IF IT IS A VERDICT -- kInfeasible (a verified Farkas certificate) or kOptimal (the
-    // same terminal certificate, the strict row certificate included) -- else the first answer
-    // stands. Both solves' work is charged. Bounded: the fallback walk never falls back.
-    // THE TRIGGER: every kNumericalError (the walk's own refusals and dead ends: under exact
-    // steps the mechanisms the one-step residual used to answer -- the declined ride, the
-    // perturbed degenerate vertex, the compromise point -- end here), and a kIterationLimit whose
-    // final iterate is OFF ITS ROWS -- some equality or inequality row violated beyond the
-    // infeasibility margin (kInfeasibilityMarginFactor x feasibility_tol) at the walk's own row
-    // scale: the crawl of an infeasible start -- or that THE STAGNATION READING ended (the walk's
-    // own stop, not the cap). A kIterationLimit at the minor cap on its rows is the caller's
-    // budget spent, which a second walk would only overrun.
-    const auto off_rows = [&](const Vec &x) {
-        if (x.size() != qp.n() || !x.allFinite()) {
-            return false;
-        }
-        const double xmag = x.lpNorm<Eigen::Infinity>();
-        const double tol = detail::kInfeasibilityMarginFactor * opts_.feasibility_tol;
-        const auto beyond = [&](double viol, double b, double a1) {
-            return viol > tol * std::max({1.0, std::abs(b), a1 * xmag});
-        };
-        if (qp.me() > 0) {
-            const Vec r = qp.Ae * x - qp.be;
-            for (Index j = 0; j < qp.me(); ++j) {
-                if (beyond(std::abs(r(j)), qp.be(j), qp.Ae.row(j).cwiseAbs().sum())) {
-                    return true;
-                }
-            }
-        }
-        if (qp.mi() > 0) {
-            const Vec r = qp.Ai * x - qp.bi;
-            for (Index j = 0; j < qp.mi(); ++j) {
-                if (beyond(std::max(0.0, r(j)), qp.bi(j), qp.Ai.row(j).cwiseAbs().sum())) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-    // A kInexact answer triggers it as the stage-B refusal it replaces did (qp-cert-contract): a
-    // certified verdict of the fallback walk is adopted, else the inexact answer stands.
-    const bool trigger = s.status == QpStatus::kNumericalError || s.status == QpStatus::kInexact ||
-                         (s.status == QpStatus::kIterationLimit &&
-                          (s.counters.stagnation_stops > 0 || off_rows(s.x)));
-    // A STOP REQUEST (the SQP driver's stop poll) is never answered with a second walk.
-    const bool stopping = stop_flag_ != nullptr && stop_flag_->load(std::memory_order_relaxed);
-    if (!trigger || stopping) {
-        return s;
-    }
-    QpOptions fo = opts_;
-    fo.converged_refinement = false;
-    // The fallback walk polls the same stop flag. The ledger record and the QP dump are the
-    // first walk's (run() writes them); the fallback solve writes neither.
-    QpEngine fallback(fo, threads_, dense_policy_);
-    fallback.set_stop_flag(stop_flag_);
-    fallback.fallback_walk_ = true;
-    QpSolution f = fallback.run(qp, seed, warm, overrides, nullptr);
-    // Every kOptimal of run() passed the terminal certificate (stage B).
-    assert(f.status != QpStatus::kOptimal || f.certificate.holds);
-    assert(s.status != QpStatus::kOptimal || s.certificate.holds);
-    // Only a VERDICT is adopted; an inexact fallback answer is not one (qp-cert-contract).
-    const bool adopt = f.status == QpStatus::kInfeasible || f.status == QpStatus::kOptimal;
-    QpSolution &kept = adopt ? f : s;
-    const QpCounters &spent = adopt ? s.counters : f.counters;
-    kept.counters.minor_iters += spent.minor_iters;
-    kept.counters.factorizations += spent.factorizations;
-    kept.counters.dense_factorizations += spent.dense_factorizations;
-    kept.counters.schur_updates += spent.schur_updates;
-    kept.counters.symbolic_analyses += spent.symbolic_analyses;
-    kept.counters.eqp_refine_steps += spent.eqp_refine_steps;
-    kept.counters.border_refine_steps += spent.border_refine_steps;
-    // EVERY terminal-certificate field of the walk not kept (qp-cert-contract review): its
-    // readings, verdicts and repairs were spent on this subproblem too, so the kept answer reports
-    // the sum of both walks (QpCounters' own field list, the one SqpCounters::terminal_cert folds).
-#define HVEN_TERMINAL_CERT_SUM(f, absent) kept.counters.f += spent.f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_TERMINAL_CERT_SUM)
-#undef HVEN_TERMINAL_CERT_SUM
-    // And EVERY QPD field (qp-degen review): the walk not kept may have taken cycle events, a cycle
-    // stop, point-memory holds and QPD-P activations on this subproblem (QpCounters' own field
-    // list, the one SqpCounters::qpd folds).
-#define HVEN_QPD_SUM(f, absent) kept.counters.f += spent.f;
-    HVEN_QPD_COUNTERS_FIELDS(HVEN_QPD_SUM)
-#undef HVEN_QPD_SUM
-    ++kept.counters.one_step_fallbacks;
-    if (adopt) {
-        ++kept.counters.one_step_fallback_verdicts;
-        kept.counters.dead_end_uncertified_violations += s.counters.dead_end_uncertified_violations;
-        kept.counters.ascent_refusals += s.counters.ascent_refusals;
-    }
-    return std::move(kept);
+    return tally_reuses([&] { return run(qp, &seed, true, overrides, hot); });
 }
 
 std::uint64_t options_fingerprint(const QpOptions &opts, int threads) {
@@ -454,9 +345,8 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // kNumericalError (below) and the caller decides.
     Vec z_cert;
     {
-        const double cap = (opts_.converged_refinement || fallback_walk_)
-                               ? overrides.row_accuracy_cap
-                               : std::numeric_limits<double>::infinity();
+        const double cap = opts_.converged_refinement ? overrides.row_accuracy_cap
+                                                      : std::numeric_limits<double>::infinity();
         out.certificate = detail::terminal_certificate(
             qp, ws, eqp.x, lambda_e, lambda_i, z, eff_opts, cap,
             overrides.row_accuracy_eq_rows < 0 ? me : overrides.row_accuracy_eq_rows, true,
@@ -572,9 +462,8 @@ QpOptions QpEngine::resolve_effective_options(const QpOptions &opts,
     }
     // THE ROW-ACCURACY CAP is per-solve DRIVER INPUT too: +inf (no cap) or >= 0, never NaN;
     // its row count -1 (every equality row) or >= 0 (checked against me() in run()). Validated
-    // only where it is read (run(): QpOptions::converged_refinement, or the fallback walk, which
-    // is only ever built from a solve that already passed this check): inert fields are not
-    // refused with the option off.
+    // only where it is read (run(): QpOptions::converged_refinement): inert fields are not refused
+    // with the option off.
     if (opts.converged_refinement && !(overrides.row_accuracy_cap >= 0.0)) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_cap must be >= 0, or the +inf sentinel "
@@ -715,15 +604,15 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     const Index n = qp_in.n();
     const Index me = qp_in.me();
     const Index mi = qp_in.mi();
-    if ((opts_.converged_refinement || fallback_walk_) && overrides.row_accuracy_eq_rows > me) {
+    if (opts_.converged_refinement && overrides.row_accuracy_eq_rows > me) {
         throw std::invalid_argument(fmt::format(
             "QpEngine::solve: SolveOverrides.row_accuracy_eq_rows is {}, the QP has {} equality "
             "rows (qp_types.h: -1 or 0..me)",
             overrides.row_accuracy_eq_rows, me));
     }
     // THE ROW-ACCURACY CAP (walk_engine.h, Degeneracy): armed on the exact-step path only (the
-    // option, or its fallback walk); +inf everywhere else, which no reading exceeds.
-    const double row_accuracy_cap = (opts_.converged_refinement || fallback_walk_)
+    // option); +inf everywhere else, which no reading exceeds.
+    const double row_accuracy_cap = opts_.converged_refinement
                                         ? overrides.row_accuracy_cap
                                         : std::numeric_limits<double>::infinity();
     const Index row_accuracy_eq_rows =
@@ -2490,18 +2379,20 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                            seen, eff_opts);
                             cycle_restart();
                             continue;
-                        } else if (gate.row_gray && eff_opts.strict_row_certificate) {
-                            // THE STRICT ROW CERTIFICATE: the gray returns are spent and a row is
-                            // still past 1x of its tolerance -- no certificate (walk_engine.h,
-                            // Degeneracy). Counted as the gray exit it is, NOT as a row-half
-                            // refusal: certificate_row_refusals routes the SQP to elastic mode
-                            // (a structural violation), which a gray row is not.
-                            ++counters.optimal_row_gray_exits;
-                            status = QpStatus::kNumericalError;
                         } else {
                             if (gate.row_gray) {
                                 ++counters.optimal_row_gray_exits;
                             }
+                            // THE STRICT ROW CERTIFICATE (walk_engine.h, Degeneracy): the gray
+                            // returns are spent and a row is still past 1x of its tolerance -- no
+                            // certificate. The terminal certificate is still read below and the
+                            // answer leaves kInexact with the reason row_gray (or the reading's
+                            // own first reason), as every other gray reason does, so the caller's
+                            // acceptance rule decides. NOT a row-half refusal:
+                            // certificate_row_refusals routes the SQP to elastic mode (a
+                            // structural violation), which a gray row is not.
+                            const bool strict_gray =
+                                gate.row_gray && eff_opts.strict_row_certificate;
                             // M8 QPC-S: the stationarity-witness reading, NON-ENFORCING, at every
                             // kOptimal exit (kind == kNone). Read before the status and before the
                             // testing exit seam can force a refusal, so a forced refusal is still
@@ -2536,7 +2427,24 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                         iter + 1 < eff_max_iter,
                                     iter + 1 < eff_max_iter, cert_budget, counters);
                             terminal_cert = cert_out.cert;
+                            if (strict_gray) {
+                                // The strict reading's failure is recorded on the reading; a
+                                // reading that held now names row_gray, one that failed keeps
+                                // its own first reason (and decides the action below).
+                                terminal_cert.failed |= 1u << static_cast<unsigned>(
+                                                            detail::QpCertificateRefusal::kRowGray);
+                                if (terminal_cert.holds) {
+                                    terminal_cert.holds = false;
+                                    terminal_cert.reason = detail::QpCertificateRefusal::kRowGray;
+                                }
+                            }
                             detail::count_terminal_certificate(counters, terminal_cert);
+                            if (strict_gray &&
+                                cert_out.action == detail::TerminalCertAction::kCertified) {
+                                ++counters.terminal_cert_inexact;
+                                status = QpStatus::kInexact;
+                                break;
+                            }
                             if (cert_out.action == detail::TerminalCertAction::kReturnGray) {
                                 // As the row contract's own gray return (shared budget).
                                 ++counters.terminal_cert_gray_returns;
@@ -3017,8 +2925,8 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
                                     // THE ASCENT REFUSAL: no ride, and the ordinary step is a
                                     // verified ascent on an indefinite face. A walk that ascends
                                     // can only come back (BRITGAS: an exact 7-pass cycle, to the
-                                    // minor cap); the solve ends here, kNumericalError, and THE
-                                    // ONE-STEP FALLBACK answers it (run_with_fallback).
+                                    // minor cap); the solve ends here, kNumericalError, and the
+                                    // caller routes it as any failed subproblem.
                                     ascent_refused = true;
                                 }
                             }
@@ -3673,12 +3581,12 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
             // the QP's data (a proof wherever it is read). Under EXACT FACE STEPS an inconsistent
             // working face is met here -- its exact step leaves the box and the blocker is
             // dependent -- rather than at the terminal classification of the regularized
-            // compromise point. Uncertified, the dead end is counted for THE ONE-STEP FALLBACK
-            // (QpEngine::run_with_fallback). Armed under QpOptions::converged_refinement and on
-            // that option's fallback walk only (the exact-step path): off it (the default) the
+            // compromise point. Uncertified, the dead end is counted
+            // (dead_end_uncertified_violations) and ends as before. Armed under
+            // QpOptions::converged_refinement only (the exact-step path): off it (the default) the
             // add site ends exactly as it did before walk-degen.
             bool dead_end_certified = false;
-            if ((eff_opts.converged_refinement || fallback_walk_) &&
+            if (eff_opts.converged_refinement &&
                 (add_exit == AddExit::kTerminate || add_exit == AddExit::kRejected ||
                  add_exit == AddExit::kToleranced)) {
                 if (worst_structural_violation(qp, x, Aix, ai_row_norm1, lambda_i, ae_row_norm1,

@@ -153,19 +153,18 @@ QPD (the walk's degeneracy mechanisms, `detail/qp/walk/degeneracy_band.h`) appen
 - QPD-P (`degeneracy_perturbation`): `perturb_activations`, `perturb_resets`, `perturb_resumes`.
 
 walk-degen (the walk on degenerate faces; `docs/notes/2026-12-walk-degenerate-faces.md`) appends
-eight more `QpCounters` fields after the QPD group, all `Index`. Seven are 0 wherever the
-EXPERIMENTAL `QpOptions::converged_refinement` is off (the default); one is not option-gated:
+six more `QpCounters` fields after the QPD group, all `Index` (eight when it landed; the one-step
+fallback's two were removed with the fallback, below). Five are 0 wherever the EXPERIMENTAL
+`QpOptions::converged_refinement` is off (the default); one is not option-gated:
 
 - THE DEAD-END ROW CERTIFICATE: `dead_end_farkas_certificates` (an add-site dead end on an iterate
   with a structural row violation, ended `kInfeasible` by the terminal classification's row-half
   certificate), `dead_end_uncertified_violations` (the same dead end, certificate not verified).
-  Under `converged_refinement` and on its one-step fallback walk.
-- THE ONE-STEP FALLBACK: `one_step_fallbacks` (a converged solve redone once on the one-step walk),
-  `one_step_fallback_verdicts` (of those, the ones whose `kOptimal` / `kInfeasible` was adopted).
-  The adopted solve's counters are the fallback walk's, with the first walk's minors,
-  factorizations, Schur updates, symbolic analyses and refinement steps added; the first walk's
-  other counters (its nested `witness` group included) are dropped -- an open contract question,
-  option-on only (the note, section 17).
+  Under `converged_refinement` only.
+- REMOVED: THE ONE-STEP FALLBACK's `one_step_fallbacks` and `one_step_fallback_verdicts`. The
+  fallback (a failed exact-step solve redone once on the one-step walk) was deleted
+  (`docs/notes/2026-12-qp-fallback-removal.md`): every public solve is now one walk, so its
+  counters, ledger record and QP dump are that walk's.
 - THE VERIFIED PROBE: `probe_unverified_restores`. THE ASCENT SADDLE RIDE / REFUSAL:
   `ascent_saddle_rides`, `ascent_refusals`.
 - THE ROUNDING CHECK: `farkas_rounding_refusals` -- add-site Farkas certificates `verify_farkas`
@@ -265,8 +264,9 @@ QPD group (qp-degen D2); a walk a cycle stop ended reaches the SQP as any `kIter
 (`qp_maxiter_exits`).
 
 `optimal_row_gray_exits` keeps its meaning (a gray-zone exit, counted); under the EXPERIMENTAL
-`QpOptions::strict_row_certificate` that exit is refused (`kNumericalError`) instead of certified.
-None of the eight is folded into `SqpCounters`; a consumer reads them through the ledger's
+`QpOptions::strict_row_certificate` that exit is not certified: the terminal certificate is still
+read and the walk returns `kInexact` with reason `row_gray` (the reading's own first reason if it
+failed on its own), for the SQP's inexact acceptance rule. None of the six is folded into `SqpCounters`; a consumer reads them through the ledger's
 per-subproblem `QpCounters`.
 
 Amendment to design v3.1 section 2.1 (R1a's closing flag, declared at review): the flag's tracked
