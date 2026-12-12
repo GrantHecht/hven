@@ -1017,23 +1017,38 @@ TEST(DenseIndependence, ReMeasureOnlyWhenTheVerdictWouldChange) {
 }
 
 // DESIGN REV 2 R2 item 3: the re-measure budget. The targeted fixture's second reading, with the
-// solve's re-measures already at max(8, minors / 4): refused, the verdict stays UNDECIDED; with the
-// minors grown so the budget admits one more, the re-measure is taken.
+// solve's re-measures already at max(16, minors / 4): refused, the verdict stays UNDECIDED; with
+// the minors grown so the budget admits one more, the re-measure is taken.
 TEST(DenseIndependence, ReMeasureBudget) {
     TargetedFixture f;
     f.ws.drop_ineq(1);
     f.d.sync(f.qp, f.ws, f.c);
-    f.c.indep_remeasures = 8;
-    f.c.minor_iters = 35; // budget max(8, 8) = 8
+    f.c.indep_remeasures = 16;
+    f.c.minor_iters = 67; // budget max(16, 16) = 16
     const IndepReading u = f.d.test(f.qp, true, 2, f.c);
     EXPECT_EQ(u.verdict, IndepVerdict::kUndecided);
     EXPECT_EQ(f.c.indep_remeasure_budget_refusals, 1);
-    EXPECT_EQ(f.c.indep_remeasures, 8);
-    f.c.minor_iters = 36; // budget 9
+    EXPECT_EQ(f.c.indep_remeasures, 16);
+    f.c.minor_iters = 68; // budget 17
     const IndepReading v = f.d.test(f.qp, true, 2, f.c);
     EXPECT_EQ(v.verdict, IndepVerdict::kIndependent);
-    EXPECT_EQ(f.c.indep_remeasures, 9);
+    EXPECT_EQ(f.c.indep_remeasures, 17);
     EXPECT_EQ(f.c.indep_remeasure_budget_refusals, 1);
+}
+
+// S1n C: the budget's floor is 16. At minor 35 (minors / 4 = 8) a 16th re-measure is taken (a floor
+// of 8 refused it: BRITGAS d0_m41 omf's 9th re-measure at minor 34).
+TEST(DenseIndependence, ReMeasureBudgetFloor) {
+    TargetedFixture f;
+    f.ws.drop_ineq(1);
+    f.d.sync(f.qp, f.ws, f.c);
+    f.c.indep_remeasures = 15;
+    f.c.minor_iters = 35; // budget max(16, 8) = 16
+    const IndepReading v = f.d.test(f.qp, true, 2, f.c);
+    EXPECT_EQ(v.verdict, IndepVerdict::kIndependent);
+    EXPECT_TRUE(v.remeasured);
+    EXPECT_EQ(f.c.indep_remeasures, 16);
+    EXPECT_EQ(f.c.indep_remeasure_budget_refusals, 0);
 }
 
 // E4a with a PIN leaver: x_0 pinned at its lower bound, W = {pin 0, -e_1}, the candidate a =

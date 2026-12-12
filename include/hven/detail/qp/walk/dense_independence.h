@@ -109,8 +109,10 @@ constexpr std::size_t kDenseBracketCacheSize = 8;
 constexpr double kDenseMarginalDropEta = 1e2;
 /// THE RE-MEASURE BUDGET (design rev 2 R2 item 3): the target trigger's re-measures per solve are
 /// at most max(kDenseRemeasureBudgetMin, minors / kDenseRemeasureBudgetDiv); the floor decisions
-/// (the copy test, the forced admission, the coefficient certificate) are exempt.
-constexpr Index kDenseRemeasureBudgetMin = 8;
+/// (the copy test, the forced admission, the coefficient certificate) are exempt. The floor is 16
+/// (S1n C; 8 before): minors / 4 starves the start of a solve (BRITGAS d0_m41 omf: the 9th
+/// re-measure refused at minor 34 decided an exchange its measurement would have refused).
+constexpr Index kDenseRemeasureBudgetMin = 16;
 constexpr Index kDenseRemeasureBudgetDiv = 4;
 /// R1's certificate reads per point (design rev 2: "bound it at 4 per point").
 constexpr Index kDenseMarginalCertReads = 4;
