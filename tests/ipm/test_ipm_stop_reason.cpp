@@ -1124,9 +1124,23 @@ TEST(IpmStopReason, AnUnevaluableStepWithRestorationAvailableEntersItThroughTheR
 // on a model that refuses every trial reaches those arms, and the acceptable
 // tier is left WIDE so what is observed is the absorb-and-continue, not an
 // abort.
+//
+// The variant is read ONLY under acceptance_mode kClassicMerit: under the
+// default kFilter (and kFunnel, kMerit) all three named variants run the same
+// backtracking search judged by the acceptance strategy, and ls_lang / ls_l1
+// are never called. These two tests once ran on the default and so reached
+// neither arm, passing whatever those arms did (truth-pass audit F2: an
+// abort() planted in both arms left them green). They now pin kClassicMerit
+// beside the variant, which is the one change needed for the variant to be
+// read.
 void expect_variant_absorbs_unevaluable_trials(hven::IpmLineSearchMode ls, const char *what) {
     auto solver = stop_reason_test::make_anchor_only_solver(
         /*acceptable_tier_contains_the_iterate=*/true, /*restoration_on=*/false, ls);
+    {
+        auto o = solver.engine->options();
+        o.advanced.acceptance_mode = hven::IpmAcceptanceMode::kClassicMerit;
+        solver.engine->set_options(std::move(o));
+    }
     Eigen::VectorXd x0(2);
     x0 << 0.0, 0.0;
     const hven::IpmResult result =
