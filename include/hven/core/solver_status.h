@@ -29,7 +29,13 @@ namespace hven {
 /// elastic rung solved by the interior-point engine (SqpElasticRungEngine::kTier) it means the SQP
 /// engine's usable-step test accepted the exit, which admits a downgraded IPQP certificate and an
 /// iteration-budget exit whose residuals meet the target. Neither runs the terminal certificate.
-/// kIterationLimit: the solver spent its iteration budget before reaching an answer.
+/// kIterationLimit: from the active-set walk, the walk stopped without an answer -- its iteration
+/// cap was reached, a stop was requested, its cycle-event budget was spent (it ends at its best
+/// point), or, with qp.independent_working_set on (the default), a stagnation reading found it
+/// idle with its drops spent. On an elastic rung solved by the interior-point engine
+/// (SqpElasticRungEngine::kTier) it is stamped on ANY exit the SQP engine's usable-step test
+/// refuses, numerical, stall, indefinite and infeasibility-suspect escapes included: there it does
+/// not mean the budget was spent.
 /// kInfeasible: the solver found the subproblem's constraints inconsistent.
 /// kNumericalError: no usable answer; the multipliers are cleared.
 /// kInexact: the QP solver stopped at its own answer (finite, inside the bounds, with

@@ -1309,13 +1309,15 @@ void SsnEngine::export_activity(SsnResult *out, const Vec &slack_i, const Vec &s
         if (!(lambda_b(rr) > slack_b(rr))) {
             continue;
         }
-        // **THE TR/REAL SPLIT, qp_problem.h's contract verbatim**: a
-        // variable held by a TR-tight effective bound is reported in
-        // tr_active and reports kFree in bound_state -- which is a
-        // REAL-BOUND-ONLY view, so a caller cannot mistake a radius for a
-        // constraint. Its z is 0 for the same reason (see
-        // recombine_bound_multipliers). A driver detects a binding radius
-        // by reading tr_active, never z or bound_state.
+        // **THE TR/REAL SPLIT** (qp_problem.h's trust-region exception, the
+        // SSN line): a TR-tight effective bound row sets only tr_active and
+        // never bound_state -- a REAL-BOUND-ONLY view, so a caller cannot
+        // mistake a radius for a constraint. recombine_bound_multipliers
+        // leaves the same TR row out of z, and that row alone: z(i) can still
+        // carry the multiplier of a real bound row on the other side of the
+        // variable, and that row sets bound_state below when it reads active.
+        // A driver detects a binding radius by reading tr_active, never z or
+        // bound_state.
         if (br.from_tr) {
             out->tr_active[static_cast<std::size_t>(br.var)] = true;
             continue;

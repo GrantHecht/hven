@@ -18,7 +18,10 @@
 //
 // where grad(f) = Hx + g. The bound multiplier z is >= 0 when the variable
 // sits at its active lower bound, <= 0 when it sits at its active upper
-// bound, and 0 when the variable is free.
+// bound, and 0 when the variable is free. For an answer mapped from SSN that
+// last clause has not been measured: its z adds every real bound row's
+// multiplier whatever the activity partition (recombine_bound_multipliers), so
+// a free variable's z(i) is not structurally 0 there.
 //
 // The trust-region exception (QpSolution::tr_active). A variable held by a
 // TRUST-REGION bound, not a real one, is reported in tr_active, and the
