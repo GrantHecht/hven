@@ -506,8 +506,8 @@ TEST(SqpQnModes, AnElasticActivatingSolveConvergesWithoutAHessianCall) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_GE(sol.counters.elastic_activations, 1);
-    ASSERT_FALSE(sol.history.empty());
-    EXPECT_TRUE(sol.history.front().sqp->elastic);
+    ASSERT_GE(sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
     EXPECT_NEAR(sol.f, -std::sqrt(2.0), 1e-6);
     EXPECT_EQ(sol.counters.diagnostics.eval_hess_calls, 0);
     EXPECT_EQ(sol.counters.diagnostics.qn_kwrong_seen, 0);

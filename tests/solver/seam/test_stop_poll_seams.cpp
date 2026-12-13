@@ -574,7 +574,10 @@ void expect_stopped_at_major(const SqpResult &stopped, const SqpResult &capped) 
     EXPECT_TRUE(stopped.best_iterate.has_value()) << "an armed tracker publishes on a stop";
     expect_same_best(stopped, capped);
     ASSERT_FALSE(stopped.history.empty());
-    EXPECT_FALSE(stopped.history.back().sqp->qp_solved) << "the stopped-at row";
+    // 12b-2: the stopped-at record carries the attempt that reached x_k (none on a first record);
+    // the abandoned attempt FROM x_k is on no record -- a stop, not an attempt, ended the solve.
+    EXPECT_EQ(stopped.history.back().sqp->qp_solved.has_value(), stopped.history.size() > 1)
+        << "the stopped-at row";
     EXPECT_EQ(static_cast<Index>(stopped.history.size()), stopped.counters.major_iters + 1);
     EXPECT_EQ(stopped.counters.major_iters, capped.counters.major_iters);
     ASSERT_EQ(stopped.history.size(), capped.history.size());
@@ -725,7 +728,7 @@ TEST(StopPollSeam, T4ATokenStopInMajorZeroReturnsTheStartPoint) {
         EXPECT_EQ(r.stop_reason, StopReason::kStopRequested);
         EXPECT_EQ(r.counters.major_iters, 0);
         ASSERT_EQ(r.history.size(), 1u);
-        EXPECT_FALSE(r.history[0].sqp->qp_solved);
+        EXPECT_FALSE(r.history[0].sqp->qp_solved.has_value()) << "12b-2: the stepless first record";
         EXPECT_EQ(stopped.events, 1);
         EXPECT_TRUE(bit_equal(r.x, hs071_start()));
         EXPECT_TRUE(stopped.disarmed);
@@ -848,7 +851,8 @@ TEST(StopPollSeam, T4AnAbandonAnsweredWithKStopReturnBestIsTheExitTestTokenStop)
         EXPECT_FALSE(r.returned_best_iterate) << "the token labelled the exit";
         ASSERT_TRUE(r.best_iterate.has_value());
         ASSERT_FALSE(r.history.empty());
-        EXPECT_FALSE(r.history.back().sqp->qp_solved);
+        // 12b-2: the stopped-at record carries the attempt that reached it; no terminal record.
+        EXPECT_EQ(r.history.back().sqp->qp_solved.has_value(), r.history.size() > 1);
 
         // The exit-test twin: the token requested by major k-1's commit (its Jacobian
         // evaluation, after the post-push poll), seen at major k's exit test.
@@ -1066,12 +1070,14 @@ TEST(StopPollSeam, T4ATokenStopInsideAnElasticResolveReturnsXk) {
     }
     ASSERT_EQ(parent_event.size(), dry.result.history.size());
     // The first parent major (depth 0, after major 0) whose subproblem the elastic tier answered.
-    std::size_t k = 1;
-    while (k < dry.result.history.size() && !dry.result.history[k].sqp->elastic) {
+    // 12b-2: major k's attempt is on record k + 1, so the search runs over records from 2.
+    std::size_t k = 2;
+    while (k < dry.result.history.size() && !dry.result.history[k].sqp->elastic.value_or(false)) {
         ++k;
     }
     ASSERT_LT(k, dry.result.history.size())
         << "premise: a depth-0 major after major 0 has its subproblem answered by the elastic tier";
+    --k; // the major whose attempt record k + 1 carries
     // Major k's walk solves start after its predecessor parent row's count: the main
     // subproblem, then the elastic ladder's first rung.
     const int fire_solve = dry.walk_solves_at_event[parent_event[k - 1]] + 2;
@@ -1088,7 +1094,7 @@ TEST(StopPollSeam, T4ATokenStopInsideAnElasticResolveReturnsXk) {
     EXPECT_FALSE(r.returned_pre_restoration_point);
     EXPECT_EQ(r.history.size(), k + 1);
     EXPECT_GE(r.counters.elastic_activations, 1);
-    EXPECT_FALSE(r.history.back().sqp->elastic);
+    EXPECT_FALSE(r.history.back().sqp->elastic.value_or(false));
 
     // The cap counts restoration's iterations too.
     Seam::reset();
@@ -1342,11 +1348,13 @@ TEST(StopPollSeam, TheWalkIsReArmedAfterTheSocResolve) {
     MaratosModel model(0.1);
     StopSource dry_source;
     const ModelRun dry = run_model(model, dry_source, std::nullopt);
-    std::size_t m = 0;
+    // 12b-2: the SOC major's attempt is on the record after its point.
+    std::size_t m = 1;
     while (m < dry.result.history.size() && !dry.result.history[m].soc.value_or(false)) {
         ++m;
     }
     ASSERT_LT(m + 1, dry.result.history.size()) << "premise: a major follows the SOC's";
+    --m; // the SOC major
 
     Seam::reset();
     StopSource source;
@@ -1391,10 +1399,11 @@ TEST(StopPollSeam, T4ATokenStopInsideAnIpqpTierElasticRungReturnsXk) {
         }
     }
     ASSERT_EQ(parent_event.size(), dry.result.history.size());
+    // 12b-2: major k's attempt is on record k + 1; majors from 1 are records from 2.
     std::size_t k = 0;
-    for (std::size_t r = 1; r < dry.result.history.size() && k == 0; ++r) {
-        if (dry.result.history[r].sqp->elastic) {
-            k = r;
+    for (std::size_t r = 2; r < dry.result.history.size() && k == 0; ++r) {
+        if (dry.result.history[r].sqp->elastic.value_or(false)) {
+            k = r - 1;
         }
     }
     ASSERT_GE(k, 1u) << "premise: the elastic tier answers a subproblem";
@@ -1416,7 +1425,7 @@ TEST(StopPollSeam, T4ATokenStopInsideAnIpqpTierElasticRungReturnsXk) {
     const SqpResult &r = stopped.result;
     EXPECT_EQ(r.history.size(), k + 1);
     EXPECT_GE(r.counters.elastic_activations, 1);
-    EXPECT_FALSE(r.history.back().sqp->elastic);
+    EXPECT_FALSE(r.history.back().sqp->elastic.value_or(false));
     EXPECT_TRUE(stopped.disarmed);
 
     // The cap counts restoration's iterations too.

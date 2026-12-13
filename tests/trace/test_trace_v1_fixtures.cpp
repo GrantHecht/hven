@@ -126,6 +126,23 @@ IterationRecord sqp_row(Index iteration, int depth) {
     r.sqp->trust_radius = 2.0;
     r.sqp->violation_l1 = 1.5;
     r.sqp->qp_solved = true;
+    // 12b-2: a record an attempt reached carries every attempt member (absent only on a first
+    // record), so the hand row states them: no elastic, nothing binding, an empty active set.
+    r.sqp->elastic = false;
+    r.sqp->trust_region_binding = false;
+    r.sqp->step_limit_binding = false;
+    r.sqp->active_set_size = 0;
+    r.diagnostics.sqp->elastic_clamped = false;
+    r.diagnostics.sqp->restoration_seed_used = false;
+    r.diagnostics.sqp->active_set_delta = 0;
+    r.diagnostics.sqp->weak_active_rows = 0;
+    r.diagnostics.sqp->near_active_rows = 0;
+    r.diagnostics.sqp->active_rows = 0;
+    r.diagnostics.sqp->active_lower_sides = 0;
+    r.diagnostics.sqp->active_upper_sides = 0;
+    r.diagnostics.sqp->qp_minor_iterations_total = 0;
+    r.diagnostics.sqp->qp_factorizations_total = 0;
+    r.diagnostics.sqp->factorizations_delta = 0;
     if (depth == 0) {
         r.diagnostics.sqp->switching_ratio = 0.5; // R_k < 1: an h-type trial
     }

@@ -320,14 +320,14 @@ void check_one(const Expect &e, QpWorkingSetAlgebra alg, const char *tag) {
               sol.counters.steps_accepted + sol.counters.rejected_steps +
                   static_cast<Index>(std::count_if(sol.history.begin(), sol.history.end(),
                                                    [](const IterationRecord &h) {
-                                                       return h.sqp->qp_solved &&
+                                                       return h.sqp->qp_solved.value_or(false) &&
                                                               h.sqp->verdict.value_or(
                                                                   hven::StepVerdict::kReject) ==
                                                                   StepVerdict::kRestore;
                                                    })))
         << "SqpCounters' major_iters = accepted + rejected + kRestore rows identity";
     for (const IterationRecord &h : sol.history) {
-        if (h.sqp->qp_solved && !h.sqp->elastic) {
+        if (h.sqp->qp_solved.value_or(false) && !h.sqp->elastic.value_or(false)) {
             // The trust region is a hard box on the step (the elastic tier
             // gets its radius as real bounds instead, so it is exempt -- see
             // IterationRecord::elastic_applied).
@@ -823,12 +823,12 @@ TEST(HsBattery, AdaptiveMuNeverSharesAMajorWithSocOrElastic) {
         // two history shapes), so this is not simply history.size() - 1.
         Index last_solved = -1;
         for (const IterationRecord &h : sol.history) {
-            if (h.sqp->qp_solved) {
+            if (h.sqp->qp_solved.value_or(false)) {
                 last_solved = h.iteration;
             }
         }
         for (const IterationRecord &h : sol.history) {
-            if (!h.sqp->qp_solved ||
+            if (!h.sqp->qp_solved.value_or(false) ||
                 h.sqp->regularization_dual.value_or(0.0) == opts.qp.dual_regularization) {
                 continue;
             }
@@ -837,8 +837,8 @@ TEST(HsBattery, AdaptiveMuNeverSharesAMajorWithSocOrElastic) {
                 fmt::format("mu_hs{}_trial{}", e.number, h.iteration),
                 fmt::format("mu={:.3g} soc={} elastic={} last_solved={}",
                             h.sqp->regularization_dual.value_or(0.0), h.soc.value_or(false) ? 1 : 0,
-                            h.sqp->elastic ? 1 : 0, last_solved));
-            if (h.soc.value_or(false) || h.sqp->elastic) {
+                            h.sqp->elastic.value_or(false) ? 1 : 0, last_solved));
+            if (h.soc.value_or(false) || h.sqp->elastic.value_or(false)) {
                 ++overlapping_rows;
             }
             if (h.iteration != last_solved) {

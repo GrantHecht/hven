@@ -245,7 +245,7 @@ TEST(ActivityTelemetry, AMismatchedExportContributesZeroToItsOwnHalfOnly) {
 std::vector<IterationRecord> reporting_rows(const SqpResult &sol) {
     std::vector<IterationRecord> out;
     for (const IterationRecord &r : sol.history) {
-        if (r.sqp->qp_solved) {
+        if (r.sqp->qp_solved.value_or(false)) {
             out.push_back(r);
         }
     }
@@ -336,7 +336,11 @@ TEST(ActivityTelemetry, EveryFieldIsZeroOnABoundOnlyQpNlpWithNoActiveBound) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), (model).start_point());
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_FALSE(reporting_rows(sol).empty());
-    for (const IterationRecord &r : sol.history) {
+    // 12b-2: the first record has no attempt behind it, so its six fields are absent; every
+    // later record carries its attempt's (all zero here).
+    EXPECT_FALSE(sol.history.front().diagnostics.sqp->active_set_delta.has_value());
+    for (std::size_t k = 1; k < sol.history.size(); ++k) {
+        const IterationRecord &r = sol.history[k];
         EXPECT_EQ(r.diagnostics.sqp->active_set_delta, 0);
         EXPECT_EQ(r.diagnostics.sqp->weak_active_rows, 0);
         EXPECT_EQ(r.diagnostics.sqp->near_active_rows, 0);
@@ -367,10 +371,10 @@ TEST(ActivityTelemetry, TheCensusEqualsAHandCountOnHs35sActiveRow) {
     EXPECT_EQ(last.diagnostics.sqp->active_upper_sides, 0);
     // THE FIRST-MAJOR IDENTITY, on a fixture with no `kFixed` variable: the
     // count against the empty set is exactly the census.
-    EXPECT_EQ(rows.front().diagnostics.sqp->active_set_delta,
-              rows.front().diagnostics.sqp->active_rows +
-                  rows.front().diagnostics.sqp->active_lower_sides +
-                  rows.front().diagnostics.sqp->active_upper_sides);
+    EXPECT_EQ(rows.front().diagnostics.sqp->active_set_delta.value(),
+              rows.front().diagnostics.sqp->active_rows.value() +
+                  rows.front().diagnostics.sqp->active_lower_sides.value() +
+                  rows.front().diagnostics.sqp->active_upper_sides.value());
 }
 
 TEST(ActivityTelemetry, TheCensusEqualsAHandCountOnHs45sVertex) {
@@ -393,22 +397,26 @@ TEST(ActivityTelemetry, TheCensusEqualsAHandCountOnHs45sVertex) {
 }
 
 TEST(ActivityTelemetry, ARowWithNoAnswerOfItsOwnReportsZeroAndCarriesTheSetForward) {
-    // The stopped-AT-iterate row is the shipped instance of "no QpSolution
-    // became this major's answer": it must read zero in all six fields even
-    // though the major before it did not.
+    // 12b-2 (premise moved): the stopped-AT-iterate major builds no subproblem and no record
+    // follows it, so its "no answer" sits on no record. The record with no answer of its own is
+    // now the FIRST: nothing reached it, and all six fields are ABSENT (not zero). The last
+    // record carries the final subproblem's answer.
     const HsProblem p = make_hs(35);
     SqpSolver driver(telemetry_opts());
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-    ASSERT_FALSE(sol.history.empty());
-    const IterationRecord &stopped = sol.history.back();
-    ASSERT_FALSE(stopped.sqp->qp_solved);
-    EXPECT_EQ(stopped.diagnostics.sqp->active_set_delta, 0);
-    EXPECT_EQ(stopped.diagnostics.sqp->weak_active_rows, 0);
-    EXPECT_EQ(stopped.diagnostics.sqp->near_active_rows, 0);
-    EXPECT_EQ(stopped.diagnostics.sqp->active_rows, 0);
-    EXPECT_EQ(stopped.diagnostics.sqp->active_lower_sides, 0);
-    EXPECT_EQ(stopped.diagnostics.sqp->active_upper_sides, 0);
+    ASSERT_GE(sol.history.size(), 2u);
+    const IterationRecord &first = sol.history.front();
+    EXPECT_FALSE(first.sqp->qp_solved.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->active_set_delta.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->weak_active_rows.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->near_active_rows.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->active_rows.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->active_lower_sides.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->active_upper_sides.has_value());
+    const IterationRecord &last = sol.history.back();
+    EXPECT_TRUE(last.sqp->qp_solved.value_or(false));
+    EXPECT_TRUE(last.diagnostics.sqp->active_rows.has_value());
 }
 
 TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
@@ -426,10 +434,10 @@ TEST(ActivityTelemetry, TheFourFoldsAreTheRowsOwnSumAndPeaks) {
         Index weak_peak = 0;
         Index near_peak = 0;
         for (const IterationRecord &r : sol.history) {
-            total += r.diagnostics.sqp->active_set_delta;
-            delta_peak = std::max(delta_peak, r.diagnostics.sqp->active_set_delta);
-            weak_peak = std::max(weak_peak, r.diagnostics.sqp->weak_active_rows);
-            near_peak = std::max(near_peak, r.diagnostics.sqp->near_active_rows);
+            total += r.diagnostics.sqp->active_set_delta.value_or(0);
+            delta_peak = std::max(delta_peak, r.diagnostics.sqp->active_set_delta.value_or(0));
+            weak_peak = std::max(weak_peak, r.diagnostics.sqp->weak_active_rows.value_or(0));
+            near_peak = std::max(near_peak, r.diagnostics.sqp->near_active_rows.value_or(0));
         }
         EXPECT_EQ(sol.counters.diagnostics.active_set_delta_total, total) << "HS" << number;
         EXPECT_EQ(sol.counters.diagnostics.active_set_delta_peak, delta_peak) << "HS" << number;
@@ -474,8 +482,8 @@ TEST(ActivityTelemetry, TheTieFixtureIsFlaggedByBothReadingsForDifferentReasons)
 
     Index flagged = 0;
     for (const IterationRecord &r : rows) {
-        flagged = std::max(flagged, r.diagnostics.sqp->weak_active_rows +
-                                        r.diagnostics.sqp->near_active_rows);
+        flagged = std::max(flagged, r.diagnostics.sqp->weak_active_rows.value_or(0) +
+                                        r.diagnostics.sqp->near_active_rows.value_or(0));
     }
     EXPECT_GE(flagged, 1) << "the magnitude margin saw no tie";
     EXPECT_GE(sol.counters.diagnostics.ssn.ssn_uncertain_peak, 1) << "the kink band saw no tie";

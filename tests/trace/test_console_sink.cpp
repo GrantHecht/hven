@@ -362,23 +362,23 @@ TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {
 }
 
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheIterationsRung) {
-    EXPECT_EQ(sqp_transcript(fmt_of(Verbosity::kIterations)),
-              "hven 0.2.0 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality"
-              " 1, lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · Hessian exa"
-              "ct · row scaling off · column scaling auto\ntolerances optimality 1e-06 · feasibilit"
-              "y 1e-06 · max iterations 100\n iter t      objective stat_scl feas_scl comp_scl     "
-              "step   radius    h(l1) qp_it qp_fa v codes\n    0 W  1.6000000e+01 2.00e+00 1.20e+01"
-              " 0.00e+00 1.00e+00 1.00e+00 1.20e+01     6   15 H b\n    1 W  1.6500000e+01 2.80e+00"
-              " 1.25e+00 5.73e-01 2.94e-01 1.00e+00 2.38e+00     5    1 H\n    2 W  1.6179839e+01 4"
-              ".10e-01 1.46e+00 7.67e-01 9.98e-02 1.00e+00 1.68e+00     2    1 H\n    3 W  1.700377"
-              "8e+01 1.79e-02 2.18e-02 6.75e-03 7.55e-03 1.00e+00 3.41e-02     2    1 H\n    4 W  1"
-              ".7013955e+01 5.85e-05 9.21e-05 5.09e-05 4.39e-05 1.00e+00 1.65e-04     2    1 H\n   "
-              " 5 W  1.7014017e+01 9.71e-10 3.83e-09 1.41e-09        - 1.00e+00 6.39e-09     -    -"
-              " -\nexit        Optimal (none) -- converged: optimality and feasibility tolerances m"
-              "et\niterations  5 · restoration entries 0 · factorizations 19\nobjective   1.7014017"
-              "3e+01\ndiagnostics stationarity 9.7e-10 · feasibility 3.8e-09 · complementarity 1.4e"
-              "-09   (declared)\ncounters    soc 0 · elastic 0 · qp minors 17 · start level cold · "
-              "scaling off\n");
+    EXPECT_EQ(
+        sqp_transcript(fmt_of(Verbosity::kIterations)),
+        "hven 0.2.0 -- SQP engine\nproblem    variables 4 (boxed 4) · constraints 2 (equality 1"
+        ", lower 1) · absent bounds 0\nengine     QP mode walk (schur_border) · Hessian exact ·"
+        " row scaling off · column scaling auto\ntolerances optimality 1e-06 · feasibility 1e-0"
+        "6 · max iterations 100\n iter t      objective stat_scl feas_scl comp_scl     step   r"
+        "adius    h(l1) qp_it qp_fa v codes\n    0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00 "
+        "       - 1.00e+00 1.20e+01     -    - -\n    1 W  1.6500000e+01 2.80e+00 1.25e+00 5.73"
+        "e-01 1.00e+00 1.00e+00 2.38e+00     6   15 H b\n    2 W  1.6179839e+01 4.10e-01 1.46e+"
+        "00 7.67e-01 2.94e-01 1.00e+00 1.68e+00     5    1 H\n    3 W  1.7003778e+01 1.79e-02 2"
+        ".18e-02 6.75e-03 9.98e-02 1.00e+00 3.41e-02     2    1 H\n    4 W  1.7013955e+01 5.85e"
+        "-05 9.21e-05 5.09e-05 7.55e-03 1.00e+00 1.65e-04     2    1 H\n    5 W  1.7014017e+01 "
+        "9.71e-10 3.83e-09 1.41e-09 4.39e-05 1.00e+00 6.39e-09     2    1 H\nexit        Optima"
+        "l (none) -- converged: optimality and feasibility tolerances met\niterations  5 · rest"
+        "oration entries 0 · factorizations 19\nobjective   1.70140173e+01\ndiagnostics station"
+        "arity 9.7e-10 · feasibility 3.8e-09 · complementarity 1.4e-09   (declared)\ncounters  "
+        "  soc 0 · elastic 0 · qp minors 17 · start level cold · scaling off\n");
 }
 
 TEST(ConsoleGolden, AnSqpSolveOfHs071AtTheSummaryRung) {

@@ -20,7 +20,7 @@
 
 namespace hven {
 
-/// @brief Which tier produced the step leaving the row's point.
+/// @brief Which QP tier produced the step that reached the row's point.
 enum class QpTraceMode { kIpqp, kWalk, kSsn };
 
 /// @brief How an elastic ladder was entered.
@@ -96,24 +96,32 @@ struct IpmIterationInfo {
     std::optional<Index> line_search_trials;
 };
 
-/// @brief SQP facts of one major (IterationEvent::sqp, IterationRecord::sqp). They describe the
-///        subproblem solved AT the major's point (the event fires once it is solved), as
-///        `step_norm` does on this engine, so the event and the record carry identical values.
-///        (The step-FROM timing is this engine's until it adopts the record's step-that-reached
-///        convention; docs/trace-schema-v1.md identity 5.)
+/// @brief SQP facts of one major (IterationEvent::sqp, IterationSnapshot::sqp,
+///        IterationRecord::sqp), identical on every carrier: one builder fills them all.
+///
+/// `depth`, `trust_radius` and `violation_l1` are STATE at the point. Every other member
+/// describes the ATTEMPT that ended at it -- the subproblem solved at the previous record's point
+/// and the step test's verdict on it -- and is absent on a solve's (or a restoration phase's)
+/// first record. A rejected attempt's record sits at the unchanged point with its rejected
+/// verdict. On the record a restoration phase handed back to (depth 0, tier kRestoration), they
+/// are the facts and verdict of the attempt whose failure entered the phase. An attempt that ENDS
+/// the solve (a subproblem failure, the trust-region floor, a restoration phase that ended the
+/// solve or was refused) is on one more TERMINAL record at the same point, like a rejected one.
 struct SqpIterationInfo {
     /// 0 in the caller's solve, 1 inside a restoration sub-solve.
     Index depth = 0;
-    /// The l-infinity trust-region radius the subproblem was solved at.
+    /// The l-infinity trust-region radius at the point: the one the next attempt's subproblem is
+    /// solved at.
     double trust_radius = std::numeric_limits<double>::quiet_NaN();
     /// h(x), the funnel's l1 constraint violation at the point.
     double violation_l1 = std::numeric_limits<double>::quiet_NaN();
-    /// The subproblem's dual regularization. Present iff `qp_solved`.
+    /// The attempt's subproblem dual regularization. Present iff `qp_solved` is true.
     std::optional<double> regularization_dual;
-    /// False on a row whose subproblem was not solved (the last row a solve stopped AT, or a
-    /// rollback row); `regularization_dual`, `qp_status`, `qp_minor_iterations` and `verdict` are
-    /// then absent.
-    bool qp_solved = false;
+    /// Whether the attempt solved a subproblem (false on the attempt a non-finite rollback
+    /// abandoned, and on a stop that abandoned the subproblem); absent on a first record. When
+    /// not true, `regularization_dual`, `qp_status`, `qp_minor_iterations` and `verdict` are
+    /// absent.
+    std::optional<bool> qp_solved;
     /// The subproblem's EFFECTIVE status: a QP answer that ended QpStatus::kInexact has already
     /// been decided by the SQP engine and reads kOptimal (accepted) or kNumericalError (refused);
     /// `qp_inexact_reason` and `qp_inexact_disposition` then say so. Present iff `qp_solved`.
@@ -126,18 +134,18 @@ struct SqpIterationInfo {
     std::optional<QpInexactDisposition> qp_inexact_disposition;
     /// Minor iterations of the QP solve that supplied the row's step. Present iff `qp_solved`.
     std::optional<Index> qp_minor_iterations;
-    /// Active rows plus active lower and upper bound sides.
-    Index active_set_size = 0;
-    /// The step test's verdict on the row's step. Present iff `qp_solved`.
+    /// Active rows plus active lower and upper bound sides of the attempt's QP solution.
+    std::optional<Index> active_set_size;
+    /// The step test's verdict on the attempt. Present iff `qp_solved` is true.
     std::optional<StepVerdict> verdict;
-    /// An elastic solve supplied this major.
-    bool elastic = false;
+    /// An elastic solve supplied the attempt.
+    std::optional<bool> elastic;
     /// The trust RADIUS limited the step (a variable held by the radius's own pin). A
     /// `caller_step_limit` pin is `step_limit_binding`, not this; radius OR cap is
     /// `trust_region_binding || step_limit_binding`.
-    bool trust_region_binding = false;
+    std::optional<bool> trust_region_binding;
     /// A `caller_step_limit` pin limited the step.
-    bool step_limit_binding = false;
+    std::optional<bool> step_limit_binding;
 };
 
 /// @brief The interior-point diagnostics of an iteration row. UNSTABLE (see above); carried
@@ -179,25 +187,27 @@ struct IpmIterationDiagnostics {
 };
 
 /// @brief The SQP diagnostics of an iteration row. UNSTABLE (see above); carried only by
-///        IterationRecord. REPORT-ONLY: no decision reads any of it.
+///        IterationRecord. REPORT-ONLY: no decision reads any of it. Like SqpIterationInfo's,
+///        every member but `elapsed_seconds` describes the attempt that ended at the row's point
+///        and is absent on a first record (`mode` is then the configured tier).
 struct SqpIterationDiagnostics {
-    /// Which QP tier produced the step leaving the row's point.
+    /// Which QP tier produced the attempt that ended at the row's point.
     QpTraceMode mode = QpTraceMode::kWalk;
-    /// Factorizations of the QP solve that supplied the row's step. Present iff `qp_solved`.
+    /// Factorizations of the attempt's QP solve. Present iff `qp_solved` is true.
     std::optional<Index> qp_factorizations;
-    bool elastic_clamped = false;
-    bool restoration_seed_used = false;
+    std::optional<bool> elastic_clamped;
+    std::optional<bool> restoration_seed_used;
     std::optional<double> ipqp_least_infeasible_primal;
     std::optional<bool> ipqp_farkas_corroborated;
-    Index active_set_delta = 0;
-    Index weak_active_rows = 0;
-    Index near_active_rows = 0;
-    Index active_rows = 0;
-    Index active_lower_sides = 0;
-    Index active_upper_sides = 0;
-    /// GL-0: predicted_decrease / (delta * h^2) at the iterate, KLV Eq. (10); >= 1 selects an
-    /// f-type trial. Present only when the row's QP status is kOptimal (the point the strategy was
-    /// shown); nullopt otherwise, so a judged qp_failure_step row is null.
+    std::optional<Index> active_set_delta;
+    std::optional<Index> weak_active_rows;
+    std::optional<Index> near_active_rows;
+    std::optional<Index> active_rows;
+    std::optional<Index> active_lower_sides;
+    std::optional<Index> active_upper_sides;
+    /// GL-0: predicted_decrease / (delta * h^2) at the attempt's origin, KLV Eq. (10); >= 1
+    /// selects an f-type trial. Present only when the attempt's QP status is kOptimal (the point
+    /// the strategy was shown); nullopt otherwise, so a judged qp_failure_step attempt is null.
     std::optional<double> switching_ratio;
     /// The elastic ladder's outcome; present on a row whose major ran one.
     std::optional<SqpElasticLadderRow> ladder;
@@ -216,16 +226,15 @@ struct SqpIterationDiagnostics {
     /// The l1 violation of the QP's own linearized rows at the step p, in `h_trial`'s units; null
     /// when the QP's rows are not the model's rows (equality-basis reduction) or p is not finite.
     std::optional<double> h_lin;
-    /// QP minor iterations and factorizations charged since the previous row, EXCLUDING a
-    /// restoration phase's folded work: the main QP, any cap retry, every ladder rung and the SOC
-    /// re-solve of this row.
-    Index qp_minor_iterations_total = 0;
-    Index qp_factorizations_total = 0;
-    /// The change in the solve's running `factorizations` since the previous row of this solve
-    /// (the record's `factorizations` is the running total).
-    Index factorizations_delta = 0;
-    /// Seconds since this solve's entry on a monotonic clock; informational, never asserted. A
-    /// depth-1 row counts from the nested solve's own entry.
+    /// QP minor iterations and factorizations the attempt charged, EXCLUDING a restoration
+    /// phase's folded work: the main QP, any cap retry, every ladder rung and the SOC re-solve.
+    std::optional<Index> qp_minor_iterations_total;
+    std::optional<Index> qp_factorizations_total;
+    /// The change in the solve's running factorization count over the attempt, a restoration
+    /// phase it entered included (the record's `factorizations` is the count at the point).
+    std::optional<Index> factorizations_delta;
+    /// Seconds since this solve's entry on a monotonic clock, when the record was emitted;
+    /// informational, never asserted. A depth-1 row counts from the nested solve's own entry.
     double elapsed_seconds = 0.0;
 };
 
@@ -260,18 +269,24 @@ struct IterationRecord {
     double complementarity = 0.0;
     /// STEP members: the step that REACHED this point; all absent on a phase's first row.
     /// `step_norm` is the inf-norm of that step's primal displacement over x (slacks excluded),
-    /// ||x_k - x_{k-1}||_inf up to rounding, present iff a line-searched step reached the point.
-    /// (IPOPT's `||d||` is the unscaled direction including slacks: a declared departure.)
+    /// ||x_k - x_{k-1}||_inf. INTERIOR-POINT: up to rounding, present iff a line-searched step
+    /// reached the point. SQP: measured between the two records' points in the caller's units
+    /// (the x-block of a restoration sub-solve), present on every record but a first: 0 on a
+    /// rejected or failed attempt's record (a terminal record included), the whole phase's
+    /// displacement on a restoration hand-back record. (IPOPT's `||d||` is the unscaled direction
+    /// including slacks, SNOPT's `Step` the step length alpha: declared departures.)
     std::optional<double> step_norm;
-    /// The step's line search accepted a trial.
+    /// The step's line search (SQP: the step test) accepted a trial. SQP: present iff the
+    /// attempt's QP solved to kOptimal; absent on a restoration hand-back record.
     std::optional<bool> accepted;
     /// A second-order correction supplied the step.
     std::optional<bool> soc;
     /// INTERIOR-POINT: the watchdog armed during the step. SQP: the watchdog restored its
-    /// snapshot AT this point (state; never shifts).
+    /// snapshot AT this point (state; never shifts; present on every SQP record).
     std::optional<bool> watchdog;
-    /// STATE (never shifts): the attempt ending at this record was undone. INTERIOR-POINT: set
-    /// on the row AT the restored point. SQP: set on the row at the abandoned non-finite point.
+    /// STATE (never shifts): this record's point is the one a non-finite rollback restored --
+    /// the step that reached the previous record was undone. Both engines set it on the record AT
+    /// the restored point.
     bool rolled_back = false;
     /// The solve's running KKT factorization count when the point was reached.
     Index factorizations = 0;

@@ -225,8 +225,8 @@ TEST(SqpLadderSeam, L3AnE2TerminationAtAnInfeasibleIterateOpensTheElasticTier) {
     EXPECT_EQ(Seam::forced, 1);
     EXPECT_GE(sol.counters.elastic_activations, 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 0);
-    ASSERT_FALSE(sol.history.empty());
-    EXPECT_TRUE(sol.history.front().sqp->elastic);
+    ASSERT_GE(sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
     expect_line_optimum(sol);
 }
 
@@ -244,7 +244,7 @@ TEST(SqpLadderSeam, L3APlainNumericalErrorKeepsTheShrinkLadder) {
 
     EXPECT_EQ(Seam::forced, 1);
     ASSERT_FALSE(sol.history.empty());
-    EXPECT_FALSE(sol.history.front().sqp->elastic);
+    EXPECT_FALSE(sol.history[1].sqp->elastic.value_or(false));
     EXPECT_EQ(sol.counters.elastic_activations, 0);
     EXPECT_EQ(sol.counters.qp_failures_routed, 1);
     expect_line_optimum(sol);
@@ -303,8 +303,8 @@ TEST(SqpLadderSeam, Sdl4ABoundRefusalOffItsBoxTakesTheElasticTierAtEveryH) {
         EXPECT_EQ(Seam::forced, 1);
         EXPECT_GE(sol.counters.elastic_activations, 1);
         EXPECT_EQ(sol.counters.qp_failures_routed, 0);
-        ASSERT_FALSE(sol.history.empty());
-        EXPECT_TRUE(sol.history.front().sqp->elastic);
+        ASSERT_GE(sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+        EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
         expect_line_optimum(sol);
     }
 }
@@ -341,8 +341,8 @@ TEST(SqpLadderSeam, Sdl4ARetryableBoundRefusalAtAnInfeasibleIterateTakesTheElast
     EXPECT_EQ(Seam::forced, 1);
     EXPECT_GE(sol.counters.elastic_activations, 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 0);
-    ASSERT_FALSE(sol.history.empty());
-    EXPECT_TRUE(sol.history.front().sqp->elastic);
+    ASSERT_GE(sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
     expect_line_optimum(sol);
 }
 
@@ -361,8 +361,8 @@ TEST(SqpLadderSeam, Sdl6ARowRefusalAtAnInfeasibleIterateOpensTheElasticTier) {
     EXPECT_EQ(Seam::forced, 1);
     EXPECT_GE(sol.counters.elastic_activations, 1);
     EXPECT_EQ(sol.counters.qp_failures_routed, 0);
-    ASSERT_FALSE(sol.history.empty());
-    EXPECT_TRUE(sol.history.front().sqp->elastic);
+    ASSERT_GE(sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
     expect_line_optimum(sol);
 }
 
@@ -531,9 +531,9 @@ TEST(SqpLadderSeam, R2ACarriedPriceIsNotACertificate) {
     // The premise: one forced failure, at major 1, whose own step was judged and taken.
     ASSERT_EQ(Seam::forced, 1);
     ASSERT_GE(sol.history.size(), 3u);
-    EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+    EXPECT_EQ(sol.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kNumericalError);
-    EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
+    EXPECT_EQ(sol.history[2].sqp->verdict.value_or(hven::StepVerdict::kReject),
               StepVerdict::kAcceptObjectiveStep);
     EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 1);
     EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_accepted, 1);
@@ -1108,8 +1108,10 @@ TEST(SqpLadderSeam, AStopOnTheSwitchRowEndsTheSolveWithoutTheRegularizedRestart)
     int depth1_rows = 0;
     solver.set_iteration_callback(
         [&](const IterationEvent &e) {
+            // 12b-2: a phase is counted by its first record (iteration 0); the stop on that row
+            // is followed only by the phase's TERMINAL record (same point; its action ignored).
             if ((e.sqp ? e.sqp->depth : Index{0}) >= 1) {
-                ++depth1_rows;
+                depth1_rows += e.iteration == 0 ? 1 : 0;
                 return CallbackAction::kStop;
             }
             return CallbackAction::kContinue;
@@ -1271,8 +1273,9 @@ void expect_first_major_restores(const SqpResult &sol, const SqpResult &control,
     EXPECT_GE(sol.counters.elastic_activations, 1);
     EXPECT_GE(sol.counters.restoration_entries, 1);
     // The solve's first elastic row (QP 0's, with the equality basis off).
-    const auto row = std::find_if(sol.history.begin(), sol.history.end(),
-                                  [](const IterationRecord &r) { return r.sqp->elastic; });
+    const auto row =
+        std::find_if(sol.history.begin(), sol.history.end(),
+                     [](const IterationRecord &r) { return r.sqp->elastic.value_or(false); });
     ASSERT_NE(row, sol.history.end());
     EXPECT_EQ(row->sqp->verdict, StepVerdict::kRestore);
     EXPECT_NE(sol.status, SolveStatus::kIterationLimit);
@@ -1347,9 +1350,9 @@ TEST(SqpLadderSeam, WalkCapAZeroElasticStepAtAnInfeasibleIterateIsExhaustion) {
         Seam::reset();
         const SqpResult control =
             SqpSolver(o).solve(hven::detail::problem_ref(model), (model).start_point());
-        ASSERT_FALSE(control.history.empty());
-        ASSERT_TRUE(control.history.front().sqp->elastic);
-        ASSERT_EQ(control.history.front().sqp->verdict.value_or(hven::StepVerdict::kReject),
+        ASSERT_GE(control.history.size(), 2u); // 12b-2: the first attempt is on record 1
+        ASSERT_TRUE(control.history[1].sqp->elastic.value_or(false));
+        ASSERT_EQ(control.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kRestore)
             << "fixture premise: the genuine ladder is exhausted at major 0";
         const SeamReset guard;
@@ -1701,10 +1704,15 @@ TEST(Rf1RetryLadderSeam, ARepeatedSubproblemFailureStillPropagates) {
         EXPECT_EQ(sol.stop_reason, StopReason::kSubproblemFailure);
         EXPECT_EQ(sol.message,
                   "numerical error: the QP subproblem failed and its retry budget was spent");
-        ASSERT_EQ(sol.history.size(), 2u);
-        for (const IterationRecord &row : sol.history) {
+        // 12b-2: the stepless start record, the routed failure's record (same point) and the
+        // TERMINAL record of the failure that ended the solve (same point again).
+        ASSERT_EQ(sol.history.size(), 3u);
+        EXPECT_FALSE(sol.history[0].sqp->qp_solved.has_value());
+        for (std::size_t k = 1; k < sol.history.size(); ++k) {
+            const IterationRecord &row = sol.history[k];
             EXPECT_EQ(row.sqp->qp_status.value_or(QpStatus::kOptimal), QpStatus::kNumericalError);
-            EXPECT_TRUE(row.sqp->qp_solved);
+            EXPECT_TRUE(row.sqp->qp_solved.value_or(false));
+            EXPECT_EQ(row.step_norm, std::optional<double>(0.0));
         }
         EXPECT_EQ(sol.counters.qp_failures_routed, 1);
         EXPECT_EQ(rungs_taken(sol), 1);
@@ -2169,7 +2177,10 @@ TEST(Rf1RestorationSeam, ARestartNeedsTheFloorsPassesOfItsOwn) {
                                      [](QpStatus q) { return q != QpStatus::kOptimal; });
     ASSERT_NE(failed, statuses.end()) << "fixture premise: the first run's failed subproblem";
     const std::size_t first_run_rows = static_cast<std::size_t>(failed - statuses.begin()) + 1;
-    ASSERT_EQ(first_run_rows, static_cast<std::size_t>(kFirstRunPasses) + 1)
+    // 12b-2: the failed subproblem is on the record AFTER its point -- the first run's TERMINAL
+    // record (same point) -- so the first run is its stepless first record, the twelve passes'
+    // records and that terminal record.
+    ASSERT_EQ(first_run_rows, static_cast<std::size_t>(kFirstRunPasses) + 2)
         << "fixture premise: twelve passes and the failed one";
     // The restart's own rows: the floor's five passes behind the reference, and the sixth is cut.
     // Measured: 6 with the fresh window, 3 without (the first run's twelve passes already behind

@@ -172,7 +172,7 @@ void record_history(const SqpResult &sol, const std::string &tag) {
     for (std::size_t k = 0; k < sol.history.size(); ++k) {
         const IterationRecord &h = sol.history[k];
         const char *verdict = "-";
-        if (h.sqp->qp_solved &&
+        if (h.sqp->qp_solved.value_or(false) &&
             h.sqp->qp_status.value_or(hven::QpStatus::kOptimal) == QpStatus::kOptimal) {
             switch (h.sqp->verdict.value_or(hven::StepVerdict::kReject)) {
             case StepVerdict::kAcceptObjectiveStep:
@@ -198,7 +198,7 @@ void record_history(const SqpResult &sol, const std::string &tag) {
                         h.step_norm.value_or(0.0), h.sqp->trust_radius,
                         h.sqp->qp_minor_iterations.value_or(0),
                         h.diagnostics.sqp->qp_factorizations.value_or(0),
-                        h.sqp->trust_region_binding ? 1 : 0, verdict));
+                        h.sqp->trust_region_binding.value_or(false) ? 1 : 0, verdict));
     }
 }
 
@@ -634,7 +634,7 @@ TEST(SqpSolverContract, ConvergedStartSolvesNoSubproblems) {
     EXPECT_EQ(sol.counters.qp_minor_iters, 0);
     EXPECT_EQ(sol.counters.factorizations, 0);
     ASSERT_EQ(sol.history.size(), 1u);
-    EXPECT_FALSE(sol.history[0].sqp->qp_solved);
+    EXPECT_FALSE(sol.history[0].sqp->qp_solved.value_or(false));
     EXPECT_NEAR(sol.f, p.f_star, 1e-12);
 }
 
@@ -763,7 +763,8 @@ TEST(SqpSolverContract, NanIterateIsNeverAdoptedOrCertified) {
     EXPECT_EQ(bad.status, SolveStatus::kNumericalError);
     EXPECT_EQ(bad.counters.major_iters, 0);
     ASSERT_EQ(bad.history.size(), 1u);
-    EXPECT_FALSE(bad.history[0].sqp->qp_solved) << "the solve stopped AT the bad iterate";
+    EXPECT_FALSE(bad.history[0].sqp->qp_solved.value_or(false))
+        << "the solve stopped AT the bad iterate";
     EXPECT_TRUE(
         std::isnan(std::max(bad.history[0].stationarity_caller, bad.history[0].feasibility_caller)))
         << "kkt_residual read "
@@ -1538,7 +1539,10 @@ TEST(SqpSolverEquality, QuadraticConvergenceOnHs7) {
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     EXPECT_LE(sol.counters.major_iters, 8); // observed: 7
     EXPECT_EQ(sol.history.size(), static_cast<std::size_t>(sol.counters.major_iters) + 1u);
-    EXPECT_FALSE(sol.history.back().sqp->qp_solved);
+    // 12b-2: the first record is stepless; the converged record carries the attempt that reached
+    // x* (no subproblem is built AT it, so no record follows it).
+    EXPECT_FALSE(sol.history.front().sqp->qp_solved.has_value());
+    EXPECT_TRUE(sol.history.back().sqp->qp_solved.value_or(false));
 
     // Landed on x* = (0, sqrt 3), f* = -sqrt 3.
     EXPECT_NEAR(sol.f, p.f_star, 1e-9);
@@ -1549,7 +1553,7 @@ TEST(SqpSolverEquality, QuadraticConvergenceOnHs7) {
     // radius. Without this the contraction below could be an artifact of the
     // box rather than a property of the Newton iteration.
     for (const IterationRecord &h : sol.history) {
-        EXPECT_FALSE(h.sqp->trust_region_binding) << "trial " << h.iteration;
+        EXPECT_FALSE(h.sqp->trust_region_binding.value_or(false)) << "trial " << h.iteration;
     }
 
     // --- the contraction test, on the last three recorded residuals -------
@@ -1758,8 +1762,8 @@ TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
     opts.common.max_iterations = 60;
     expect_solves_to(3, x_star, 1e-4, 1e-8, opts, /*major_budget=*/40, "hs3");
 
-    // the record's sqp->trust_region_binding must actually be OBSERVED TRUE somewhere in the
-    // suite, or the field is untested and hard-coding it to false would pass
+    // the record's sqp->trust_region_binding.value_or(false) must actually be OBSERVED TRUE
+    // somewhere in the suite, or the field is untested and hard-coding it to false would pass
     // everything. HS3 is where it is unmissable: the Newton step wants
     // p1 ~ -10 against a radius of 1, so the radius binds on 9 of this
     // solve's 11 rows (measured) and releases only as the iterate closes on
@@ -1770,8 +1774,9 @@ TEST(SqpSolverBounds, Hs3ReachesItsBoundConstrainedSolution) {
     const SqpResult sol =
         driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
     const Index binding =
-        std::count_if(sol.history.begin(), sol.history.end(),
-                      [](const IterationRecord &h) { return h.sqp->trust_region_binding; });
+        std::count_if(sol.history.begin(), sol.history.end(), [](const IterationRecord &h) {
+            return h.sqp->trust_region_binding.value_or(false);
+        });
     EXPECT_GT(binding, 0)
         << "trust_region_binding was never set on a fixture whose radius provably binds";
     EXPECT_LT(binding, static_cast<Index>(sol.history.size()))
@@ -1867,7 +1872,7 @@ TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
 
     // Every major AFTER the first (i.e. every warm-seeded one) is cheap.
     for (const IterationRecord &h : sol.history) {
-        if (!h.sqp->qp_solved || h.iteration == 0) {
+        if (!h.sqp->qp_solved.value_or(false) || h.iteration == 0) {
             continue;
         }
         // M7 W2 E4 fix round 1 (declared mover): 2 -> 3. The TERMINAL POLISH
@@ -1886,8 +1891,11 @@ TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
     ASSERT_GE(cw.warm.size(), 2u);
     // The replay must reproduce the driver's own warm costs -- if it does
     // not, the driver is seeding differently from what this test claims.
+    // 12b-2: major k's subproblem is on record k + 1 (the record of the point it reached).
+    ASSERT_GT(sol.history.size(), cw.warm.size());
     for (std::size_t k = 0; k < cw.warm.size(); ++k) {
-        EXPECT_EQ(cw.warm[k], sol.history[k].sqp->qp_minor_iterations.value_or(0)) << "major " << k;
+        EXPECT_EQ(cw.warm[k], sol.history[k + 1].sqp->qp_minor_iterations.value_or(-1))
+            << "major " << k;
     }
     // IterationRecord::step_norm must be the displacement ACTUALLY APPLIED to the
     // iterate, not merely some norm the driver happened to record: the replay
@@ -1897,7 +1905,8 @@ TEST(SqpSolverWarmStart, WarmSeedingKeepsLateSubproblemsCheap) {
     // "applied" would be silent and load-bearing.
     ASSERT_EQ(cw.warm_step_norm.size(), cw.warm.size());
     for (std::size_t k = 0; k < cw.warm_step_norm.size(); ++k) {
-        EXPECT_NEAR(sol.history[k].step_norm.value_or(0.0), cw.warm_step_norm[k],
+        ASSERT_TRUE(sol.history[k + 1].step_norm.has_value()) << "major " << k;
+        EXPECT_NEAR(*sol.history[k + 1].step_norm, cw.warm_step_norm[k],
                     1e-12 * (1.0 + cw.warm_step_norm[k]))
             << "major " << k;
     }
@@ -1988,7 +1997,7 @@ TEST(SqpSolverGlobalization, FunnelIsMonotoneInFOnHs1) {
     for (std::size_t k = 0; k < sol.history.size(); ++k) {
         const IterationRecord &h = sol.history[k];
         EXPECT_DOUBLE_EQ(h.sqp->violation_l1, 0.0) << "HS1 has no general constraints";
-        if (h.sqp->qp_solved &&
+        if (h.sqp->qp_solved.value_or(false) &&
             h.sqp->qp_status.value_or(hven::QpStatus::kOptimal) == QpStatus::kOptimal &&
             h.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
                 StepVerdict::kAcceptFeasibilityStep) {
@@ -2050,7 +2059,7 @@ TEST(SqpSolverGlobalization, FunnelKeepsIteratesInsideItsWidth) {
         for (std::size_t k = 0; k < sol.history.size(); ++k) {
             const IterationRecord &h = sol.history[k];
             EXPECT_LE(h.sqp->violation_l1, tau0) << "HS" << number << " trial " << h.iteration;
-            if (!h.sqp->qp_solved ||
+            if (!h.sqp->qp_solved.value_or(false) ||
                 h.sqp->qp_status.value_or(hven::QpStatus::kOptimal) != QpStatus::kOptimal ||
                 k + 1 >= sol.history.size()) {
                 continue;
@@ -2312,10 +2321,11 @@ TEST(SqpSolverGlobalization, SubproblemInfeasibilityEndsTheSolveThroughTheElasti
     EXPECT_EQ(sol.status, SolveStatus::kInfeasible);
     ASSERT_FALSE(sol.history.empty());
     const IterationRecord &last = sol.history.back();
-    EXPECT_TRUE(last.sqp->qp_solved)
+    EXPECT_TRUE(last.sqp->qp_solved.value_or(false))
         << "the terminating row must record the subproblem the solve stopped on -- which is now "
            "the ELASTIC re-solve, not a failing one";
-    EXPECT_TRUE(last.sqp->elastic) << "this is where the kInfeasible is recorded now";
+    EXPECT_TRUE(last.sqp->elastic.value_or(false))
+        << "this is where the kInfeasible is recorded now";
     // M8 I17: the row keeps the MAIN QP's status; the final elastic rung's rides in `ladder`.
     ASSERT_TRUE(last.diagnostics.sqp->ladder.has_value());
     EXPECT_TRUE(last.diagnostics.sqp->ladder->exhausted);
@@ -2338,30 +2348,28 @@ TEST(SqpSolverGlobalization, SubproblemInfeasibilityEndsTheSolveThroughTheElasti
 
     // THE HISTORY HAS A DIFFERENT SHAPE ON THIS PATH, and Task 6b consumes
     // the history on exactly this path, so the shape is pinned here rather
-    // than left to be rediscovered. A solve that stops ON a subproblem
-    // records NO qp_solved == false row, so history.size() == major_iters
-    // (not major_iters + 1) and history[major_iters] is OUT OF BOUNDS.
-    EXPECT_EQ(sol.history.size(), static_cast<std::size_t>(sol.counters.major_iters));
-    EXPECT_EQ(std::count_if(sol.history.begin(), sol.history.end(),
-                            [](const IterationRecord &h) { return !h.sqp->qp_solved; }),
-              0)
-        << "a solve that stopped on a subproblem must have no stopped-at-iterate row";
-    for (const IterationRecord &h : sol.history) {
-        EXPECT_TRUE(h.sqp->qp_solved) << "trial " << h.iteration;
+    // than left to be rediscovered. 12b-2: a solve that stops ON a subproblem has a record per
+    // major plus the TERMINAL record carrying that subproblem (at the same point), so
+    // history.size() == major_iters + 1; every record but the stepless first carries a solved QP.
+    EXPECT_EQ(sol.history.size(), static_cast<std::size_t>(sol.counters.major_iters) + 1u);
+    EXPECT_FALSE(sol.history.front().sqp->qp_solved.has_value());
+    for (std::size_t k = 1; k < sol.history.size(); ++k) {
+        EXPECT_TRUE(sol.history[k].sqp->qp_solved.value_or(false)) << "record " << k;
     }
 
-    // The complementary shape, for contrast: a solve that stops AT an iterate
-    // has exactly one such row and it is the last.
+    // The complementary shape, for contrast: a solve that stops AT an iterate (converged) has
+    // no terminal record, and its one record without a subproblem is the stepless first.
     const HsProblem q = make_hs(5);
     SqpSolver ok_driver{SqpOptions{}};
     const SqpResult ok =
         ok_driver.solve(hven::detail::problem_ref(*q.model), (*q.model).start_point());
     ASSERT_EQ(ok.status, SolveStatus::kOptimal);
     EXPECT_EQ(ok.history.size(), static_cast<std::size_t>(ok.counters.major_iters) + 1u);
-    EXPECT_EQ(std::count_if(ok.history.begin(), ok.history.end(),
-                            [](const IterationRecord &h) { return !h.sqp->qp_solved; }),
-              1);
-    EXPECT_FALSE(ok.history.back().sqp->qp_solved);
+    EXPECT_EQ(
+        std::count_if(ok.history.begin(), ok.history.end(),
+                      [](const IterationRecord &h) { return !h.sqp->qp_solved.value_or(false); }),
+        1);
+    EXPECT_FALSE(ok.history.front().sqp->qp_solved.has_value());
 }
 
 // =========================================================================
@@ -2756,9 +2764,10 @@ TEST(SqpSolverTrustRegion, RejectionShrinksAndRetriesHotly) {
     // that pin and reuse-eligibility condition (b) fails by construction --
     // the same effect test_walk_engine_tr.cpp's ShrinkRadiusRetryReusesHotStart
     // documents at length.
-    EXPECT_EQ(sol.history[0].diagnostics.sqp->qp_factorizations.value_or(0),
+    // 12b-2: trial k's subproblem is on record k + 1.
+    EXPECT_EQ(sol.history[1].diagnostics.sqp->qp_factorizations.value_or(-1),
               1); // cold: K0 built once
-    EXPECT_EQ(sol.history[1].diagnostics.sqp->qp_factorizations.value_or(0),
+    EXPECT_EQ(sol.history[2].diagnostics.sqp->qp_factorizations.value_or(-1),
               0); // hot: K0 reused outright
     ::testing::Test::RecordProperty(
         "quartic_factorizations",
@@ -2887,10 +2896,12 @@ TEST(SqpSolverTrustRegion, RejectionCountReachesTheRestorationGate) {
     // now ACTS on it -- the restoration phase runs (this fixture's own recovery
     // and its second, capped request are tested in test_sqp_restoration.cpp;
     // what is pinned here is only that the gate handed the request over).
-    ASSERT_GE(sol.history.size(), static_cast<std::size_t>(kRestoreMinRejections) + 1u);
-    const IterationRecord &gate_row = sol.history[static_cast<std::size_t>(kRestoreMinRejections)];
+    // 12b-2: the gate attempt (trial kRestoreMinRejections) is on the record after it.
+    ASSERT_GE(sol.history.size(), static_cast<std::size_t>(kRestoreMinRejections) + 2u);
+    const IterationRecord &gate_row =
+        sol.history[static_cast<std::size_t>(kRestoreMinRejections) + 1u];
     EXPECT_EQ(gate_row.sqp->verdict.value_or(hven::StepVerdict::kReject), StepVerdict::kRestore);
-    EXPECT_TRUE(gate_row.sqp->qp_solved);
+    EXPECT_TRUE(gate_row.sqp->qp_solved.value_or(false));
     EXPECT_EQ(gate_row.sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal)
         << "the SUBPROBLEM was fine; it is the NLP step that had nowhere to go";
     EXPECT_GE(sol.counters.restoration_iters, 1) << "the phase must have run";
@@ -3148,7 +3159,8 @@ TEST(SqpSolverTrustRegion, RejectedMultipliersAreDiscarded) {
     // Five trials at ONE iterate (4 rejections, then the restoration signature).
     EXPECT_EQ(sol.status, SolveStatus::kIterationLimit);
     EXPECT_EQ(sol.counters.restoration_iters, 0) << "there was no budget to restore with";
-    ASSERT_EQ(sol.history.size(), static_cast<std::size_t>(kRestoreMinRejections) + 1u);
+    // 12b-2: + the terminal record of the refused restoration request (same point).
+    ASSERT_EQ(sol.history.size(), static_cast<std::size_t>(kRestoreMinRejections) + 2u);
     ASSERT_EQ(sol.counters.rejected_steps, kRestoreMinRejections);
 
     // (1) BIT-IDENTICAL measurement rows: the iterate never moved, and neither
@@ -3497,23 +3509,22 @@ TEST(SqpSolverQpFailure, QpNumericalErrorShrinksInsteadOfAborting) {
 
         // THE ROUTE, pinned so a solve that reached the answer some other way
         // would not pass silently.
+        // 12b-2: the attempt at point 0 is on record 1, the one at point 1 on record 2.
         ASSERT_EQ(sol.history.size(), 4u);
-        EXPECT_TRUE(sol.history[0].sqp->qp_solved);
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-                  QpStatus::kNumericalError);
-        EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
-                  StepVerdict::kReject)
+        EXPECT_TRUE(sol.history[1].sqp->qp_solved.value_or(false));
+        EXPECT_EQ(sol.history[1].sqp->qp_status,
+                  std::optional<QpStatus>(QpStatus::kNumericalError));
+        EXPECT_EQ(sol.history[1].sqp->verdict, std::optional<StepVerdict>(StepVerdict::kReject))
             << "a routed QP failure is recorded as the rejection it is";
         EXPECT_DOUBLE_EQ(sol.history[0].sqp->trust_radius, 3.0);
-        // TR-D': a routed QP-failure row has no step leaving it (spec 2.4), so the record's step is
-        // absent; the failed attempt's |p|inf (2.0, the twin saddle) is no longer on the row.
-        EXPECT_FALSE(sol.history[0].step_norm.has_value());
+        // The routed attempt reached no new point: its record is at the unchanged point with
+        // step 0 (the failed attempt's |p|inf, 2.0 -- the twin saddle -- is on no record).
+        EXPECT_EQ(sol.history[1].step_norm, std::optional<double>(0.0));
 
         // The radius halved and the iterate did NOT move: rows 0 and 1
         // measure the same point, bit for bit.
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, 1.5);
-        EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-                  QpStatus::kOptimal);
+        EXPECT_EQ(sol.history[2].sqp->qp_status, std::optional<QpStatus>(QpStatus::kOptimal));
         EXPECT_DOUBLE_EQ(sol.history[1].f.value(), sol.history[0].f.value());
         EXPECT_DOUBLE_EQ(sol.history[1].stationarity_caller, sol.history[0].stationarity_caller);
 
@@ -3595,9 +3606,9 @@ TEST(SqpSolverQpFailure, SuspectEscalationsAggregateToTheDriver) {
 
         // The engine refused the first subproblem, and it refused it through
         // the gate rather than through some other exit.
-        ASSERT_FALSE(sol.history.empty());
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-                  QpStatus::kNumericalError);
+        ASSERT_GE(sol.history.size(), 2u);
+        EXPECT_EQ(sol.history[1].sqp->qp_status, std::optional<QpStatus>(QpStatus::kNumericalError))
+            << "12b-2: the first subproblem is on record 1";
 
         // THE ASSERTION THIS TEST EXISTS FOR: the rung is visible at driver
         // level. Without the aggregation this reads 0 while the QP-level
@@ -3670,12 +3681,13 @@ TEST(SqpSolverQpFailure, TheRungsRescueTheTwinSaddleAtABudgetOfOne) {
 
         EXPECT_EQ(sol.status, SolveStatus::kOptimal) << sol.message;
         ASSERT_EQ(sol.history.size(), 3u);
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-                  QpStatus::kNumericalError);
+        // 12b-2: attempt k is on record k + 1; the radii are state at the points.
+        EXPECT_EQ(sol.history[1].sqp->qp_status,
+                  std::optional<QpStatus>(QpStatus::kNumericalError));
         EXPECT_DOUBLE_EQ(sol.history[0].sqp->trust_radius, 4.0);
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, 4.0) << "R3 does not shrink";
-        EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
-                  StepVerdict::kAcceptFeasibilityStep)
+        EXPECT_EQ(sol.history[2].sqp->verdict,
+                  std::optional<StepVerdict>(StepVerdict::kAcceptFeasibilityStep))
             << "the elastic step, accepted on h";
         EXPECT_EQ(sol.counters.qp_failures_routed, 1);
         EXPECT_EQ(sol.counters.diagnostics.qp_retry_rung_algebra, 1);
@@ -3784,17 +3796,18 @@ TEST(SqpSolverQpFailure, QpMaxIterTakesTheSameShrinkRetryPath) {
 
         // Exactly one subproblem hit the cap, and it was ROUTED, not fatal.
         int capped_rows = 0;
-        for (std::size_t k = 0; k < sol.history.size(); ++k) {
-            if (!sol.history[k].sqp->qp_solved ||
+        // 12b-2: the capped attempt from point k - 1 is on record k, at the unchanged point and
+        // the halved radius (both state at k).
+        for (std::size_t k = 1; k < sol.history.size(); ++k) {
+            if (!sol.history[k].sqp->qp_solved.value_or(false) ||
                 sol.history[k].sqp->qp_status.value_or(hven::QpStatus::kOptimal) !=
                     QpStatus::kIterationLimit) {
                 continue;
             }
             ++capped_rows;
-            ASSERT_LT(k + 1, sol.history.size()) << "a capped row must not be the last one";
-            EXPECT_DOUBLE_EQ(sol.history[k + 1].sqp->trust_radius,
-                             0.5 * sol.history[k].sqp->trust_radius);
-            EXPECT_DOUBLE_EQ(sol.history[k + 1].f.value(), sol.history[k].f.value())
+            EXPECT_DOUBLE_EQ(sol.history[k].sqp->trust_radius,
+                             0.5 * sol.history[k - 1].sqp->trust_radius);
+            EXPECT_DOUBLE_EQ(sol.history[k].f.value(), sol.history[k - 1].f.value())
                 << "the iterate must not move";
         }
         EXPECT_EQ(capped_rows, 1);
@@ -3846,7 +3859,8 @@ TEST(SqpSolverQpFailure, TheCappedSubproblemsOwnStepIsTakenAndKeepsTheMultiplier
         EXPECT_GE(sol.counters.steps_accepted, sol.counters.diagnostics.qp_failure_steps_accepted);
 
         int taken = 0;
-        for (std::size_t k = 0; k + 1 < sol.history.size(); ++k) {
+        // 12b-2: record k carries the attempt from point k - 1 that reached point k.
+        for (std::size_t k = 1; k < sol.history.size(); ++k) {
             const IterationRecord &row = sol.history[k];
             if (row.sqp->qp_status.value_or(hven::QpStatus::kOptimal) !=
                     QpStatus::kIterationLimit ||
@@ -3858,12 +3872,12 @@ TEST(SqpSolverQpFailure, TheCappedSubproblemsOwnStepIsTakenAndKeepsTheMultiplier
             }
             ++taken;
             SCOPED_TRACE("taken row " + std::to_string(k));
-            EXPECT_DOUBLE_EQ(sol.history[k + 1].sqp->trust_radius, row.sqp->trust_radius)
+            EXPECT_DOUBLE_EQ(row.sqp->trust_radius, sol.history[k - 1].sqp->trust_radius)
                 << "no growth";
-            EXPECT_NE(sol.history[k + 1].f.value(), row.f) << "the iterate moved";
+            EXPECT_NE(row.f, sol.history[k - 1].f.value()) << "the iterate moved";
             // THE MULTIPLIERS ARE KEPT: a nonzero price carried across, not zeroed.
-            EXPECT_GT(lambda_e_at[k].lpNorm<Eigen::Infinity>(), 0.0);
-            EXPECT_EQ(lambda_e_at[k + 1], lambda_e_at[k]) << "kept, not re-priced";
+            EXPECT_GT(lambda_e_at[k - 1].lpNorm<Eigen::Infinity>(), 0.0);
+            EXPECT_EQ(lambda_e_at[k], lambda_e_at[k - 1]) << "kept, not re-priced";
         }
         EXPECT_EQ(taken, sol.counters.diagnostics.qp_failure_steps_accepted);
     }
@@ -3890,11 +3904,12 @@ TEST(SqpSolverQpFailure, TheFailedSaddleStepIsTakenAsAnHStep) {
 
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_NEAR(sol.f, model.f_star(), 1e-9);
-        ASSERT_FALSE(sol.history.empty());
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-                  QpStatus::kNumericalError);
-        EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
-                  StepVerdict::kAcceptFeasibilityStep);
+        ASSERT_GE(sol.history.size(), 2u);
+        // 12b-2: the first subproblem and its verdict are on record 1.
+        EXPECT_EQ(sol.history[1].sqp->qp_status,
+                  std::optional<QpStatus>(QpStatus::kNumericalError));
+        EXPECT_EQ(sol.history[1].sqp->verdict,
+                  std::optional<StepVerdict>(StepVerdict::kAcceptFeasibilityStep));
         EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_judged, 1);
         EXPECT_EQ(sol.counters.diagnostics.qp_failure_steps_accepted, 1);
         EXPECT_EQ(sol.counters.qp_failures_routed, 0);
@@ -3958,8 +3973,12 @@ TEST(SqpSolverQpFailure, ANonFiniteSubproblemEndsTheSolveWithoutAKernelCall) {
     EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 1);
     EXPECT_EQ(sol.counters.qp_minor_iters, 0);
     EXPECT_EQ(sol.counters.factorizations, 0);
-    ASSERT_EQ(sol.history.size(), 1u);
-    EXPECT_FALSE(sol.history[0].sqp->qp_solved);
+    // 12b-2: the start record (stepless) and the TERMINAL record of the refused attempt, at the
+    // same point, with no subproblem solved and step 0.
+    ASSERT_EQ(sol.history.size(), 2u);
+    EXPECT_FALSE(sol.history[0].sqp->qp_solved.has_value());
+    EXPECT_EQ(sol.history[1].sqp->qp_solved, std::optional<bool>(false));
+    EXPECT_EQ(sol.history[1].step_norm, std::optional<double>(0.0));
     EXPECT_EQ(sol.x.lpNorm<Eigen::Infinity>(), 0.0) << "the point it reached: the start";
     // x0 = 0 is INSIDE [-10, 10]: an interior |t|^p point, not a box rounding (M7 W2 W1).
     EXPECT_EQ(sol.counters.diagnostics.nonfinite_box_projections, 0);
@@ -4234,13 +4253,15 @@ TEST(SqpSolverNonfiniteRollback, AnAcceptedStepOntoAnInfiniteHessianIsRolledBack
     // THE FIRST ROLLBACK, row by row: major 0 solves at x0 = 9 and is accepted onto x0 = 0;
     // major 1 stands on x0 = 0, solves nothing and is rolled back; major 2 is x0 = 9 again,
     // at half the radius.
+    // 12b-2: record 1 (the abandoned point) carries major 0's accepted attempt; record 2 (the
+    // restored point) carries major 1's -- nothing solved, rolled back -- and the flag.
     ASSERT_GE(sol.history.size(), 3u);
-    EXPECT_TRUE(sol.history[0].sqp->qp_solved);
-    EXPECT_TRUE(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject) ==
-                    StepVerdict::kAcceptObjectiveStep ||
-                sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject) ==
-                    StepVerdict::kAcceptFeasibilityStep);
-    EXPECT_FALSE(sol.history[1].sqp->qp_solved);
+    EXPECT_TRUE(sol.history[1].sqp->qp_solved.value_or(false));
+    EXPECT_TRUE(sol.history[1].sqp->verdict == StepVerdict::kAcceptObjectiveStep ||
+                sol.history[1].sqp->verdict == StepVerdict::kAcceptFeasibilityStep);
+    EXPECT_EQ(sol.history[2].sqp->qp_solved, std::optional<bool>(false));
+    EXPECT_TRUE(sol.history[2].rolled_back);
+    EXPECT_FALSE(sol.history[1].rolled_back);
     EXPECT_EQ(sol.history[1].f.value(), 0.0) << "the abandoned point x0 = 0";
     EXPECT_EQ(sol.history[2].f.value(), sol.history[0].f.value()) << "the restored iterate";
     EXPECT_EQ(sol.history[2].sqp->trust_radius, 0.5 * sol.history[0].sqp->trust_radius);
@@ -4263,8 +4284,9 @@ TEST(SqpSolverNonfiniteRollback, AnAcceptedStepOntoAnInfiniteGradientIsRolledBac
         << "stationary in x0";
     EXPECT_GE(sol.counters.nonfinite_step_rollbacks, 1);
     EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 0);
-    ASSERT_GE(sol.history.size(), 2u);
-    EXPECT_FALSE(sol.history[1].sqp->qp_solved);
+    // 12b-2: the abandoned point's major (nothing solved) is on the restored point's record.
+    ASSERT_GE(sol.history.size(), 3u);
+    EXPECT_EQ(sol.history[2].sqp->qp_solved, std::optional<bool>(false));
     EXPECT_TRUE(std::isnan(sol.history[1].stationarity_caller)) << "the abandoned point's gradient";
 }
 
@@ -4285,7 +4307,9 @@ TEST(SqpSolverNonfiniteRollback, NoRollbackIsTakenAcrossTheRadiusFloor) {
     EXPECT_EQ(sol.counters.nonfinite_step_rollbacks, 0);
     EXPECT_EQ(sol.counters.diagnostics.nonfinite_subproblems, 1);
     EXPECT_EQ(sol.x(0), 0.0);
-    ASSERT_EQ(sol.history.size(), 2u);
+    // 12b-2: + the terminal record of the refused (non-finite) subproblem, same point.
+    ASSERT_EQ(sol.history.size(), 3u);
+    EXPECT_EQ(sol.history[2].sqp->qp_solved, std::optional<bool>(false));
 }
 
 // THE FUNNEL IS PUT BACK (R2-1 rider R4). With one equality violated by 100 at the start
@@ -4302,10 +4326,10 @@ TEST(SqpSolverNonfiniteRollback, TheFunnelWidthIsPutBackAfterAnHTypeRollback) {
     ASSERT_NO_THROW(sol = driver.solve(hven::detail::problem_ref(model), (model).start_point()));
     ASSERT_GE(sol.counters.nonfinite_step_rollbacks, 1);
     ASSERT_GE(sol.history.size(), 3u);
-    EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
-              StepVerdict::kAcceptFeasibilityStep)
-        << "the premise: an h-type step";
-    EXPECT_TRUE(sol.history[1].rolled_back);
+    EXPECT_EQ(sol.history[1].sqp->verdict,
+              std::optional<StepVerdict>(StepVerdict::kAcceptFeasibilityStep))
+        << "the premise: an h-type step (12b-2: on the record of the point it reached)";
+    EXPECT_TRUE(sol.history[2].rolled_back) << "12b-2: on the record AT the restored point";
     EXPECT_EQ(sol.status, SolveStatus::kIterationLimit);
     EXPECT_EQ(sol.f, sol.history[0].f.value()) << "the solve stopped at the restored iterate";
     EXPECT_DOUBLE_EQ(SqpWarmAccess::state(sol.sqp_warm_start).funnel_width, 125.0)
@@ -4329,7 +4353,7 @@ TEST(SqpSolverNonfiniteRollback, RollbackRowsCarryTheFlagAndNoOtherRowDoes) {
     for (const IterationRecord &row : sol.history) {
         if (row.rolled_back) {
             ++flagged;
-            EXPECT_FALSE(row.sqp->qp_solved);
+            EXPECT_FALSE(row.sqp->qp_solved.value_or(false));
         }
     }
     EXPECT_EQ(flagged, sol.counters.nonfinite_step_rollbacks);
@@ -4485,13 +4509,13 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
 #ifdef USE_ACCELERATE_SPARSE
     // RF-1 (declared pin move, -r1): a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
-    ASSERT_EQ(sol.history.size(), 4u);
-    EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+    ASSERT_EQ(sol.history.size(), 5u); // 12b-2: + the terminal record of the failing subproblem
+    EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
-    EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal);
-    EXPECT_EQ(sol.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-              QpStatus::kIterationLimit);
+    EXPECT_EQ(sol.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal);
     EXPECT_EQ(sol.history[3].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+              QpStatus::kIterationLimit);
+    EXPECT_EQ(sol.history[4].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
     EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, 0.5 * sol.history[0].sqp->trust_radius);
     EXPECT_DOUBLE_EQ(sol.history[3].sqp->trust_radius, 0.5 * sol.history[2].sqp->trust_radius);
@@ -4511,13 +4535,13 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
     // #else arm). Two fresh reproductions agreed.
     // RF-1 (declared pin move): a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
-    ASSERT_EQ(sol.history.size(), 4u);
-    EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+    ASSERT_EQ(sol.history.size(), 5u); // 12b-2: + the terminal record of the failing subproblem
+    EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
-    EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal);
-    EXPECT_EQ(sol.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-              QpStatus::kIterationLimit);
+    EXPECT_EQ(sol.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal);
     EXPECT_EQ(sol.history[3].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+              QpStatus::kIterationLimit);
+    EXPECT_EQ(sol.history[4].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
     EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, 0.5 * sol.history[0].sqp->trust_radius);
     EXPECT_DOUBLE_EQ(sol.history[3].sqp->trust_radius, 0.5 * sol.history[2].sqp->trust_radius);
@@ -4532,13 +4556,13 @@ TEST(SqpSolverQpFailure, RepeatedQpMaxIterStillPropagates) {
     // above and a future divergence needs somewhere to land.
     // RF-1 (declared pin move, -r1): a minor-cap exit is kStalled, was kNumericalError.
     EXPECT_EQ(sol.status, SolveStatus::kStalled);
-    ASSERT_EQ(sol.history.size(), 4u);
-    EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+    ASSERT_EQ(sol.history.size(), 5u); // 12b-2: + the terminal record of the failing subproblem
+    EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
-    EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal);
-    EXPECT_EQ(sol.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-              QpStatus::kIterationLimit);
+    EXPECT_EQ(sol.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal);
     EXPECT_EQ(sol.history[3].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+              QpStatus::kIterationLimit);
+    EXPECT_EQ(sol.history[4].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
     EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, 0.5 * sol.history[0].sqp->trust_radius);
     EXPECT_DOUBLE_EQ(sol.history[3].sqp->trust_radius, 0.5 * sol.history[2].sqp->trust_radius);
@@ -4645,11 +4669,11 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
         // half, never a majority -- funnel.h's argument (II) is exactly that bound (routed rows
         // cannot be adjacent, so at most ceil(r/2) of r), now met with equality at r = 4. The
         // gate is not opened here because trial 5's subproblem fails and is never judged.
-        ASSERT_EQ(sol.history.size(), 6u);
+        ASSERT_EQ(sol.history.size(), 7u); // 12b-2: + the terminal record (trial 5, same point)
         // Trial 0 moved the iterate, so the rejection count restarts from it.
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+        EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
                   QpStatus::kOptimal);
-        EXPECT_NE(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
+        EXPECT_NE(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kReject);
         const double radius[] = {12.0, 12.0, 12.0, 6.0, 3.0, 1.5};
         const QpStatus qp[] = {QpStatus::kOptimal,        QpStatus::kIterationLimit,
@@ -4658,12 +4682,12 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
         for (std::size_t k = 0; k < 6; ++k) {
             SCOPED_TRACE("trial " + std::to_string(k));
             EXPECT_DOUBLE_EQ(sol.history[k].sqp->trust_radius, radius[k]);
-            EXPECT_EQ(sol.history[k].sqp->qp_status.value_or(hven::QpStatus::kOptimal), qp[k]);
+            EXPECT_EQ(sol.history[k + 1].sqp->qp_status.value_or(hven::QpStatus::kOptimal), qp[k]);
             if (k >= 1) {
-                EXPECT_TRUE(sol.history[k].sqp->qp_solved);
+                EXPECT_TRUE(sol.history[k + 1].sqp->qp_solved.value_or(false));
                 EXPECT_DOUBLE_EQ(sol.history[k].f.value(), sol.history[1].f.value())
                     << "the iterate must not move";
-                EXPECT_EQ(sol.history[k].sqp->verdict.value_or(hven::StepVerdict::kReject),
+                EXPECT_EQ(sol.history[k + 1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                           StepVerdict::kReject);
             }
         }
@@ -4681,8 +4705,9 @@ TEST(SqpSolverQpFailure, RoutedFailuresCountTowardTheRestorationGate) {
         // failure of one chain propagates instead of shrinking.
         // (The last row is excluded: it is the SECOND failure of one chain,
         // which is adjacent to its predecessor by definition and is what ENDS
-        // the solve rather than adding to the count.)
-        for (std::size_t k = 1; k + 2 < sol.history.size(); ++k) {
+        // the solve rather than adding to the count. 12b-2: trial k is on record k + 1, so the
+        // pairs start at record 2 and the terminal record carries the excluded trial.)
+        for (std::size_t k = 2; k + 2 < sol.history.size(); ++k) {
             const bool routed_here = sol.history[k].sqp->qp_status.value_or(
                                          hven::QpStatus::kOptimal) != QpStatus::kOptimal;
             const bool routed_next = sol.history[k + 1].sqp->qp_status.value_or(
@@ -5224,11 +5249,11 @@ TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
 
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         ASSERT_EQ(sol.history.size(), 4u);
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+        EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
                   QpStatus::kNumericalError);
-        EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
+        EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kReject);
-        EXPECT_FALSE(sol.history[0].soc.value_or(false));
+        EXPECT_FALSE(sol.history[1].soc.value_or(false));
         EXPECT_EQ(sol.counters.rejected_steps, 1);
         EXPECT_EQ(sol.counters.soc_steps, 0)
             << "a routed kNumericalError row never reaches judge(), so SOC's "
@@ -5249,7 +5274,7 @@ TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
         ASSERT_EQ(sol.status, SolveStatus::kOptimal);
         int capped_rows = 0;
         for (const IterationRecord &h : sol.history) {
-            if (h.sqp->qp_solved &&
+            if (h.sqp->qp_solved.value_or(false) &&
                 h.sqp->qp_status.value_or(hven::QpStatus::kOptimal) == QpStatus::kIterationLimit) {
                 ++capped_rows;
                 EXPECT_EQ(h.sqp->verdict.value_or(hven::StepVerdict::kReject),
@@ -5440,8 +5465,10 @@ TEST(SqpSolverSoc, SocAcceptedMultipliersComeFromTheReSolve) {
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_EQ(sol.counters.major_iters, 2);
     ASSERT_EQ(sol.history.size(), 3u);
-    EXPECT_TRUE(sol.history[1].soc.value_or(false));
-    EXPECT_FALSE(sol.history[2].sqp->qp_solved) << "the terminal row builds no subproblem";
+    // 12b-2: trial 1's SOC rescue is on record 2, the converged point it reached (no subproblem
+    // is built AT it, so no record follows).
+    EXPECT_TRUE(sol.history[2].soc.value_or(false));
+    EXPECT_FALSE(sol.history[1].soc.value_or(true));
 
     ASSERT_EQ(hven::detail::engine_rows(sol).lambda_e.size(), 1);
     EXPECT_NEAR(hven::detail::engine_rows(sol).lambda_e(0), -1.4999961431933102, 1e-9);
@@ -6106,14 +6133,14 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         EXPECT_EQ(sol.counters.rejected_steps, 0);
 
         ASSERT_EQ(sol.history.size(), 3u);
-        EXPECT_TRUE(sol.history[0].sqp->elastic);
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+        EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
+        EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
                   QpStatus::kOptimal)
             << "the row's qp_status is the FINAL ELASTIC solve's, not the "
                "kInfeasible that triggered the tier";
-        EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
+        EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kAcceptObjectiveStep);
-        EXPECT_DOUBLE_EQ(sol.history[0].step_norm.value_or(0.0), 1.0)
+        EXPECT_DOUBLE_EQ(sol.history[1].step_norm.value_or(0.0), 1.0)
             << "|(1, -0.5)|inf, the original block only";
         EXPECT_DOUBLE_EQ(sol.history[0].sqp->violation_l1, 1.0);
 
@@ -6125,7 +6152,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         // also strong (actual/pred = 3.25/3.25 = 1 >= 0.75), the growth rule
         // fires and the next trial is solved at 2. Both halves would silently
         // disappear if tr_active came back all-false.
-        EXPECT_TRUE(sol.history[0].sqp->trust_region_binding);
+        EXPECT_TRUE(sol.history[1].sqp->trust_region_binding.value_or(false));
         EXPECT_DOUBLE_EQ(sol.history[0].sqp->trust_radius, 1.0);
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->trust_radius, 2.0);
 
@@ -6138,7 +6165,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         for (const IterationRecord &h : sol.history) {
             row_minors += h.sqp->qp_minor_iterations.value_or(0);
         }
-        EXPECT_EQ(sol.history[0].sqp->qp_minor_iterations.value_or(0), 2);
+        EXPECT_EQ(sol.history[1].sqp->qp_minor_iterations.value_or(0), 2);
         EXPECT_GT(sol.counters.qp_minor_iters, row_minors)
             << "the escalation re-solves' cost is folded into the aggregate only";
 
@@ -6166,7 +6193,7 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
             fmt::format("{}:{}",
                         algebra == QpWorkingSetAlgebra::kSchurBorder ? "border" : "refactorize",
                         sol.counters.factorizations));
-        EXPECT_FALSE(sol.history[1].sqp->elastic);
+        EXPECT_FALSE(sol.history[2].sqp->elastic.value_or(false));
         // RE-DERIVED AT M7 W2 E4 FIX ROUND 2 (a declared ROUNDING mover): the border
         // arm lands at 2.2204460492503131e-16 -- one ulp of 1 -- instead of exactly
         // 0. The claim is that the elastic step lands ON the feasible set, and at one
@@ -6174,7 +6201,8 @@ TEST(SqpSolverElastic, InconsistentLinearizationRecovers) {
         // order the sum happens to be accumulated in.
         EXPECT_LE(sol.history[1].sqp->violation_l1, 4.0 * std::numeric_limits<double>::epsilon())
             << "the elastic step landed on the feasible set";
-        EXPECT_FALSE(sol.history[2].sqp->qp_solved);
+        EXPECT_FALSE(sol.history[0].sqp->qp_solved.has_value())
+            << "12b-2: the first record is stepless";
 
         // The returned quadruple is a genuine KKT certificate of the NLP.
         const NlpKktResidual r = self_check_kkt(model, sol, opts.common.feasibility_tol);
@@ -6261,9 +6289,9 @@ TEST(SqpSolverElastic, ElasticSurvivesALargeConstraintScale) {
         EXPECT_NEAR(sol.x(0), 2.0, 1e-7);
         EXPECT_NEAR(sol.x(1), 0.0, 1e-7);
         EXPECT_GE(sol.counters.elastic_activations, 1);
-        ASSERT_FALSE(sol.history.empty());
-        EXPECT_TRUE(sol.history[0].sqp->elastic);
-        EXPECT_EQ(sol.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+        ASSERT_GE(sol.history.size(), 2u);
+        EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
+        EXPECT_EQ(sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
                   QpStatus::kOptimal)
             << "before the finite slack bound this read kNumericalError";
         // The ladder was actually walked, which is what says the elastic solve
@@ -6311,9 +6339,10 @@ TEST(SqpSolverElastic, ElasticIsIdleOnCleanProblems) {
         EXPECT_EQ(sol.status, SolveStatus::kOptimal);
         EXPECT_EQ(sol.counters.elastic_activations, 0);
         EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 0);
-        EXPECT_EQ(std::count_if(sol.history.begin(), sol.history.end(),
-                                [](const IterationRecord &h) { return h.sqp->elastic; }),
-                  0);
+        EXPECT_EQ(
+            std::count_if(sol.history.begin(), sol.history.end(),
+                          [](const IterationRecord &h) { return h.sqp->elastic.value_or(false); }),
+            0);
     }
 }
 
@@ -6358,9 +6387,10 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
         EXPECT_EQ(sol.counters.major_iters, 2);
         EXPECT_EQ(sol.counters.steps_accepted, 1);
 
-        ASSERT_EQ(sol.history.size(), 2u);
-        EXPECT_TRUE(sol.history[0].sqp->elastic);
-        EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
+        ASSERT_EQ(sol.history.size(),
+                  3u); // 12b-2: + the terminal record (the exhausted ladder that ended it)
+        EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false));
+        EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kAcceptFeasibilityStep);
         EXPECT_DOUBLE_EQ(sol.history[0].sqp->violation_l1, 4.5);
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->violation_l1, 4.0) << "the elastic step reduced h";
@@ -6369,8 +6399,8 @@ TEST(SqpSolverElastic, RhoEscalationIsBoundedAndSignals) {
         // routed through the SAME interim path Task 6 established for the
         // funnel's kRestore. Task 9 consumes exactly this.
         const IterationRecord &last = sol.history.back();
-        EXPECT_TRUE(last.sqp->qp_solved);
-        EXPECT_TRUE(last.sqp->elastic);
+        EXPECT_TRUE(last.sqp->qp_solved.value_or(false));
+        EXPECT_TRUE(last.sqp->elastic.value_or(false));
         EXPECT_EQ(last.sqp->verdict.value_or(hven::StepVerdict::kReject), StepVerdict::kRestore);
         // TASK 9: the signal is now SERVICED rather than exited on. The tier's
         // own behaviour above is unchanged (same activations, same escalations,
@@ -6440,7 +6470,7 @@ TEST(SqpSolverElastic, EarlyExitCutsTheLadderOnABoundPinnedFixture) {
         EXPECT_NEAR(sol.x(1), 0.0, 1e-9);
         EXPECT_NEAR(sol.f, 0.0, 1e-12);
         ASSERT_EQ(sol.history.size(), 3u);
-        EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
+        EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kAcceptObjectiveStep);
         // THE ONE THING THAT DOES MOVE (see sqp_solver_types.h's own note): an
         // informational violation_l1 reading, by ~1e-13 -- MEASURED
@@ -6480,8 +6510,9 @@ TEST(SqpSolverElastic, EarlyExitCutsBothActivationsOnASecondBoundPinnedFixture) 
         EXPECT_EQ(sol.counters.diagnostics.elastic_escalations, 2)
             << "1 per activation (the off-lever reading is 12, 6 per activation)";
         EXPECT_EQ(sol.counters.major_iters, 2);
-        ASSERT_EQ(sol.history.size(), 2u);
-        EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
+        ASSERT_EQ(sol.history.size(),
+                  3u); // 12b-2: + the terminal record (the exhausted ladder that ended it)
+        EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kAcceptFeasibilityStep);
         EXPECT_DOUBLE_EQ(sol.history[0].sqp->violation_l1, 4.5);
         EXPECT_DOUBLE_EQ(sol.history[1].sqp->violation_l1, 4.0);
@@ -6720,7 +6751,7 @@ TEST(SqpSolverAdaptiveMu, AdaptiveMuRecoversTailAccuracy) {
 
         ASSERT_FALSE(sol.history.empty());
         for (const IterationRecord &h : sol.history) {
-            if (h.sqp->qp_solved) {
+            if (h.sqp->qp_solved.value_or(false)) {
                 EXPECT_DOUBLE_EQ(h.sqp->regularization_dual.value_or(0.0),
                                  fixed_opts.qp.dual_regularization)
                     << "disabled: dual_mu never leaves the engine default -- trial " << h.iteration;
@@ -6744,7 +6775,7 @@ TEST(SqpSolverAdaptiveMu, AdaptiveMuRecoversTailAccuracy) {
         // mu_max nor drifting off the decade grid.
         std::vector<double> distinct_mu;
         for (const IterationRecord &h : sol.history) {
-            if (!h.sqp->qp_solved) {
+            if (!h.sqp->qp_solved.value_or(false)) {
                 continue;
             }
             EXPECT_TRUE(is_exact_decade(h.sqp->regularization_dual.value_or(0.0)))
@@ -6816,7 +6847,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         double last_mu = -1.0;
         bool changed = false;
         for (const IterationRecord &h : sol.history) {
-            if (!h.sqp->qp_solved) {
+            if (!h.sqp->qp_solved.value_or(false)) {
                 continue;
             }
             EXPECT_TRUE(is_exact_decade(h.sqp->regularization_dual.value_or(0.0)))
@@ -6872,7 +6903,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
 #endif
         ASSERT_GE(sol.history.size(), 11u);
         for (const IterationRecord &h : sol.history) {
-            if (h.sqp->qp_solved) {
+            if (h.sqp->qp_solved.value_or(false)) {
                 EXPECT_TRUE(is_exact_decade(h.sqp->regularization_dual.value_or(0.0)))
                     << "trial " << h.iteration;
             }
@@ -6906,7 +6937,7 @@ static void run_mu_schedule_is_quantized_and_monotone(hven::linear::DensePolicy 
         for (std::size_t t = 1; t < sol.history.size(); ++t) {
             const IterationRecord &prev = sol.history[t - 1];
             const IterationRecord &cur = sol.history[t];
-            if (prev.sqp->qp_solved && cur.sqp->qp_solved &&
+            if (prev.sqp->qp_solved.value_or(false) && cur.sqp->qp_solved.value_or(false) &&
                 cur.sqp->regularization_dual.value_or(0.0) !=
                     prev.sqp->regularization_dual.value_or(0.0)) {
                 saw_decade_drop = true;
@@ -6978,7 +7009,7 @@ TEST(SqpSolverAdaptiveMu, ScheduleIsIdleWhenDisabled) {
     ASSERT_FALSE(sol.history.empty());
     std::size_t solved_rows = 0;
     for (const IterationRecord &h : sol.history) {
-        if (h.sqp->qp_solved) {
+        if (h.sqp->qp_solved.value_or(false)) {
             ++solved_rows;
             EXPECT_EQ(h.sqp->regularization_dual.value_or(0.0), opts.qp.dual_regularization)
                 << "trial " << h.iteration
@@ -7022,15 +7053,15 @@ TEST(SqpSolverDiagnostics, HistoryRecordsTheFormalizedPerMajorContract) {
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
 
     // THE LENGTH INVARIANT (sqp_solver_types.h's SqpCounters note, now formalized by
-    // this task): stopped AT an iterate, so history.size() == major_iters + 1,
-    // and the last row's qp_solved is false.
+    // this task): stopped AT an iterate, so history.size() == major_iters + 1. 12b-2: the
+    // record that has no solved subproblem is the FIRST (stepless; no attempt reached it).
     EXPECT_EQ(sol.history.size(), static_cast<std::size_t>(sol.counters.major_iters) + 1u);
     ASSERT_FALSE(sol.history.empty());
-    EXPECT_FALSE(sol.history.back().sqp->qp_solved);
+    EXPECT_FALSE(sol.history.front().sqp->qp_solved.has_value());
 
     // Every field the brief names -- KKT residual, h (violation_l1), f, Delta
     // (tr_radius), verdict, QP counters -- is populated with a sane value on
-    // every row, and every row but the last has a solved subproblem behind it.
+    // every row, and every row but the first has a solved subproblem behind it (12b-2).
     for (std::size_t i = 0; i < sol.history.size(); ++i) {
         const IterationRecord &row = sol.history[i];
         EXPECT_TRUE(std::isfinite(row.f.value())) << "row " << i;
@@ -7040,10 +7071,10 @@ TEST(SqpSolverDiagnostics, HistoryRecordsTheFormalizedPerMajorContract) {
         EXPECT_TRUE(std::isfinite(row.sqp->violation_l1)) << "row " << i;
         EXPECT_GE(row.sqp->violation_l1, 0.0) << "row " << i;
         EXPECT_GT(row.sqp->trust_radius, 0.0) << "row " << i;
-        if (i + 1 < sol.history.size()) {
-            EXPECT_TRUE(row.sqp->qp_solved) << "row " << i;
-            EXPECT_GE(row.sqp->qp_minor_iterations.value_or(0), 0) << "row " << i;
-            EXPECT_GE(row.diagnostics.sqp->qp_factorizations.value_or(0), 0) << "row " << i;
+        if (i > 0) {
+            EXPECT_TRUE(row.sqp->qp_solved.value_or(false)) << "row " << i;
+            EXPECT_GE(row.sqp->qp_minor_iterations.value_or(-1), 0) << "row " << i;
+            EXPECT_GE(row.diagnostics.sqp->qp_factorizations.value_or(-1), 0) << "row " << i;
         }
     }
 }
@@ -7362,7 +7393,7 @@ TEST(SqpSolverProbeBudget, ExhaustedBudgetStopsAtAnIterateAndSaysSo) {
     // what "the budget had not yet been crossed" means).
     Index crossing_major_minors = 0;
     for (const IterationRecord &row : cut.history) {
-        if (row.sqp->qp_solved) {
+        if (row.sqp->qp_solved.value_or(false)) {
             crossing_major_minors = row.sqp->qp_minor_iterations.value_or(0);
         }
     }
@@ -8296,7 +8327,7 @@ TEST(SqpSolverSsnMode, TheAdaptiveMuScheduleIsDisabledUnderKSsn) {
     ASSERT_GT(walk.history.size(), 1u);
     bool walk_mu_ever_differs = false;
     for (const IterationRecord &row : walk.history) {
-        if (row.sqp->qp_solved &&
+        if (row.sqp->qp_solved.value_or(false) &&
             row.sqp->regularization_dual.value_or(0.0) != opts.qp.dual_regularization) {
             walk_mu_ever_differs = true;
         }
@@ -8312,7 +8343,7 @@ TEST(SqpSolverSsnMode, TheAdaptiveMuScheduleIsDisabledUnderKSsn) {
                                            (*ssn_problem.model).start_point());
     ASSERT_EQ(ssn.status, SolveStatus::kOptimal);
     for (const IterationRecord &row : ssn.history) {
-        if (row.sqp->qp_solved) {
+        if (row.sqp->qp_solved.value_or(false)) {
             EXPECT_DOUBLE_EQ(row.sqp->regularization_dual.value_or(0.0),
                              ssn_opts.qp.dual_regularization)
                 << "THE RULING, PINNED: under kSsn every trial is solved at the caller's own "
@@ -9055,7 +9086,7 @@ TEST(SqpSolverSsnMode, SsnWorkIsNeverFoldedIntoTheWalksMinorCurrency) {
     EXPECT_GT(sol.counters.factorizations, 0)
         << "a factorization IS the same physical quantity in both kernels and does carry across";
     for (const IterationRecord &row : sol.history) {
-        if (row.sqp->qp_solved) {
+        if (row.sqp->qp_solved.value_or(false)) {
             EXPECT_EQ(row.sqp->qp_minor_iterations.value_or(0), 0);
             EXPECT_GT(row.diagnostics.sqp->qp_factorizations.value_or(0), 0)
                 << "the per-major row carries the real cost too";
@@ -11642,12 +11673,13 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
     Index elastic_rows = 0;
     Index clamped_rows = 0;
     for (const IterationRecord &h : sol.history) {
-        if (!h.sqp->elastic) {
-            EXPECT_FALSE(h.diagnostics.sqp->elastic_clamped) << "trial " << h.iteration;
+        if (!h.sqp->elastic.value_or(false)) {
+            EXPECT_FALSE(h.diagnostics.sqp->elastic_clamped.value_or(false))
+                << "trial " << h.iteration;
             continue;
         }
         ++elastic_rows;
-        clamped_rows += h.diagnostics.sqp->elastic_clamped ? 1 : 0;
+        clamped_rows += h.diagnostics.sqp->elastic_clamped.value_or(false) ? 1 : 0;
         EXPECT_EQ(h.sqp->qp_status.value_or(hven::QpStatus::kOptimal), QpStatus::kOptimal)
             << "trial " << h.iteration;
         // THE LADDER'S OWN COUNTS: the fallback clears the returned solution's counters to keep
@@ -12529,7 +12561,7 @@ TEST(SqpSolverCertifiedFallback, T7TheEscapeBranchTernaryCONSUMESAnAttachedRepor
     // ladder's own kOptimal, and it routes through the funnel's kRestore exit into restoration.
     ASSERT_FALSE(sol.history.empty());
     const IterationRecord &last = sol.history.back();
-    EXPECT_TRUE(last.sqp->elastic);
+    EXPECT_TRUE(last.sqp->elastic.value_or(false));
     // M8 I17: the row keeps the main QP's status, the consumed ladder's final rung is in `ladder`.
     ASSERT_TRUE(last.diagnostics.sqp->ladder.has_value());
     EXPECT_TRUE(last.diagnostics.sqp->ladder->exhausted);
@@ -12628,15 +12660,16 @@ TEST(SqpSolverCertifiedFallback, T7TheCeilingFlagsTRUEArmOnADriverRowIsThePriced
     Index clamped_rows = 0;
     bool first_elastic_clamped = false;
     for (const IterationRecord &h : sol.history) {
-        if (!h.sqp->elastic) {
-            EXPECT_FALSE(h.diagnostics.sqp->elastic_clamped) << "trial " << h.iteration;
+        if (!h.sqp->elastic.value_or(false)) {
+            EXPECT_FALSE(h.diagnostics.sqp->elastic_clamped.value_or(false))
+                << "trial " << h.iteration;
             continue;
         }
         if (elastic_rows == 0) {
-            first_elastic_clamped = h.diagnostics.sqp->elastic_clamped;
+            first_elastic_clamped = h.diagnostics.sqp->elastic_clamped.value_or(false);
         }
         ++elastic_rows;
-        clamped_rows += h.diagnostics.sqp->elastic_clamped ? 1 : 0;
+        clamped_rows += h.diagnostics.sqp->elastic_clamped.value_or(false) ? 1 : 0;
     }
     EXPECT_EQ(elastic_rows, 2);
     EXPECT_EQ(clamped_rows, 1);
@@ -13264,12 +13297,13 @@ TEST(SqpSolverCertifiedFallback, T7TheT3ARouteIsREACHABLEAtTheDriverAndCostsOneE
     EXPECT_EQ(sol.counters.elastic_activations, 3)
         << "the two rung As plus the SECOND ladder the empty optional forced";
 
-    ASSERT_EQ(sol.history.size(), 2u);
-    EXPECT_TRUE(sol.history[0].sqp->elastic) << "the second ladder's own relaxed step";
-    EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
-              StepVerdict::kAcceptFeasibilityStep);
-    EXPECT_TRUE(sol.history[1].sqp->elastic);
+    ASSERT_EQ(sol.history.size(), 3u); // 12b-2: + the terminal record of the restoration request
+    EXPECT_TRUE(sol.history[1].sqp->elastic.value_or(false))
+        << "the second ladder's own relaxed step";
     EXPECT_EQ(sol.history[1].sqp->verdict.value_or(hven::StepVerdict::kReject),
+              StepVerdict::kAcceptFeasibilityStep);
+    EXPECT_TRUE(sol.history[2].sqp->elastic.value_or(false));
+    EXPECT_EQ(sol.history[2].sqp->verdict.value_or(hven::StepVerdict::kReject),
               StepVerdict::kRestore);
     EXPECT_GT(sol.history[0].sqp->violation_l1, sol.history[1].sqp->violation_l1)
         << "the step the remedy would have skipped";
@@ -13861,9 +13895,9 @@ TEST(SqpGl0, TheSwitchingRatioIsPredOverDeltaHSquared) {
     record_steps_into(opts, &log);
     SqpSolver driver(opts);
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
-    ASSERT_FALSE(sol.history.empty());
-    ASSERT_TRUE(sol.history[0].diagnostics.sqp->switching_ratio.has_value());
-    const double r0 = *sol.history[0].diagnostics.sqp->switching_ratio;
+    ASSERT_GE(sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    ASSERT_TRUE(sol.history[1].diagnostics.sqp->switching_ratio.has_value());
+    const double r0 = *sol.history[1].diagnostics.sqp->switching_ratio;
     EXPECT_NEAR(r0, -4.967875 / (0.999 * 0.25), 1e-9);
     // And it is the formula applied to the first judged context, bit for bit.
     ASSERT_FALSE(log.ctx.empty());
@@ -13886,7 +13920,7 @@ TEST(SqpGl0, TheSwitchingRatioIsInfiniteAtZeroViolationAndAbsentWithoutAStep) {
     const SqpResult sol = driver.solve(hven::detail::problem_ref(model), model.start_point());
     ASSERT_GE(sol.history.size(), 2u);
     for (const IterationRecord &r : sol.history) {
-        if (r.sqp->qp_solved) {
+        if (r.sqp->qp_solved.value_or(false)) {
             ASSERT_TRUE(r.diagnostics.sqp->switching_ratio.has_value());
             EXPECT_EQ(r.sqp->violation_l1, 0.0);
             EXPECT_EQ(*r.diagnostics.sqp->switching_ratio, std::numeric_limits<double>::infinity());
@@ -13894,7 +13928,8 @@ TEST(SqpGl0, TheSwitchingRatioIsInfiniteAtZeroViolationAndAbsentWithoutAStep) {
             EXPECT_FALSE(r.diagnostics.sqp->switching_ratio.has_value());
         }
     }
-    EXPECT_FALSE(sol.history.back().sqp->qp_solved) << "the converged row builds no subproblem";
+    EXPECT_FALSE(sol.history.front().sqp->qp_solved.has_value())
+        << "12b-2: the first record is stepless (no attempt reached it)";
 }
 
 // The ratio is built without a division at a zero denominator: no FE_DIVBYZERO / FE_INVALID,

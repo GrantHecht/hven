@@ -321,6 +321,12 @@ struct SqpMajorRow {
     Index qp_factorizations_total = 0;
     Index factorizations_delta = 0;
     double t_s = 0.0;
+    /// REPORT-ONLY (12b-2): the solve's running factorization count when this row's point was
+    /// measured (IterationRecord::factorizations), and whether this row's attempt entered a
+    /// restoration phase (a sub-solve ran: kResumed or kExited). The next record -- the hand-back
+    /// record, or the terminal record of a phase that ended the solve -- names the restoration.
+    Index factorizations_at_point = 0;
+    bool restoration_entered = false;
 };
 
 } // namespace hven

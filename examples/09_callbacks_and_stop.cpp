@@ -90,8 +90,9 @@ std::string show(const Eigen::Ref<const Vec> &v) {
 std::string engine_block(const IterationEvent &e) {
     char buf[96] = "";
     if (e.sqp) {
-        // The SQP block describes the subproblem solved AT this point; on the last row (the
-        // solve stopped here) no subproblem was solved and the verdict is empty.
+        // The SQP block describes the attempt that REACHED this point (the subproblem solved at
+        // the previous point and the verdict on its step); on the first row nothing reached it
+        // and the verdict is empty.
         std::snprintf(buf, sizeof buf, "radius=%.1e  step=%s", e.sqp->trust_radius,
                       e.sqp->verdict ? to_string(*e.sqp->verdict) : "-");
     } else if (e.ipm) {

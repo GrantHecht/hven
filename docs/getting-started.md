@@ -295,12 +295,12 @@ both engines:
 | column | meaning |
 | --- | --- |
 | `iter` | iteration index (the interior-point engine restarts it at 0 in each phase) |
-| `t` | which tier produced the step: `B` barrier, `R` restoration (SQP: `W` walk, `I` IPQP, `S` SSN, `E` elastic, `R` restoration) |
+| `t` | which tier produced the step that reached the point: `B` barrier, `R` restoration (SQP: `W` walk, `I` IPQP, `S` SSN, `E` elastic, `R` restoration; on the first row, the configured tier) |
 | `objective` | the objective at this point, in your units |
 | `stat_scl` | stationarity: the size of the Lagrangian gradient, **in the scaled problem the solver works in**. Compared with `optimality_tol` |
 | `feas_scl` | feasibility: the largest constraint or bound violation, scaled. Compared with `feasibility_tol` |
 | `comp_scl` | complementarity: the largest `s_i * lambda_i` product, scaled. Compared with the complementarity tolerance (default `optimality_tol`) |
-| `step` | interior point: the size of the step that **reached** this point, `max_i |x_i - x_i(previous row)|` (`-` on the first row: nothing reached it). SQP: the size of the step **leaving** this point (`-` where none leaves, the final row) |
+| `step` | interior point: the size of the step that **reached** this point, `max_i |x_i - x_i(previous row)|` (`-` on the first row: nothing reached it). SQP: the same, `max_i |x_i - x_i(previous row)|` -- `0.00e+00` on the row after a rejected step, which stays at the same point (`-` on the first row) |
 
 `stat_scl`, `feas_scl` and `comp_scl` are exactly the numbers the convergence
 test compares with the tolerances, so you can see why a solve is still going: a
@@ -356,12 +356,12 @@ problem    variables 4 (boxed 4) · constraints 2 (equality 1, lower 1) · absen
 engine     QP mode walk (schur_border) · Hessian exact · row scaling off · column scaling auto
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 100
  iter t      objective stat_scl feas_scl comp_scl     step   radius    h(l1) qp_it qp_fa v codes
-    0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00 1.00e+00 1.00e+00 1.20e+01     6   15 H b
-    1 W  1.6500000e+01 2.80e+00 1.25e+00 5.73e-01 2.94e-01 1.00e+00 2.38e+00     5    1 H
-    2 W  1.6179839e+01 4.10e-01 1.46e+00 7.67e-01 9.98e-02 1.00e+00 1.68e+00     2    1 H
-    3 W  1.7003778e+01 1.79e-02 2.18e-02 6.75e-03 7.55e-03 1.00e+00 3.41e-02     2    1 H
-    4 W  1.7013955e+01 5.85e-05 9.21e-05 5.09e-05 4.39e-05 1.00e+00 1.65e-04     2    1 H
-    5 W  1.7014017e+01 9.71e-10 3.83e-09 1.41e-09        - 1.00e+00 6.39e-09     -    - -
+    0 W  1.6000000e+01 2.00e+00 1.20e+01 0.00e+00        - 1.00e+00 1.20e+01     -    - -
+    1 W  1.6500000e+01 2.80e+00 1.25e+00 5.73e-01 1.00e+00 1.00e+00 2.38e+00     6   15 H b
+    2 W  1.6179839e+01 4.10e-01 1.46e+00 7.67e-01 2.94e-01 1.00e+00 1.68e+00     5    1 H
+    3 W  1.7003778e+01 1.79e-02 2.18e-02 6.75e-03 9.98e-02 1.00e+00 3.41e-02     2    1 H
+    4 W  1.7013955e+01 5.85e-05 9.21e-05 5.09e-05 7.55e-03 1.00e+00 1.65e-04     2    1 H
+    5 W  1.7014017e+01 9.71e-10 3.83e-09 1.41e-09 4.39e-05 1.00e+00 6.39e-09     2    1 H
 exit        Optimal (none) -- converged: optimality and feasibility tolerances met
 iterations  5 · restoration entries 0 · factorizations 19
 objective   1.70140173e+01
@@ -373,11 +373,12 @@ time        0.003 s (informational)
 The SQP's rows have different step columns: `radius` is the trust region,
 `h(l1)` the L1 constraint violation the globalization works on (not the same
 quantity as `feas_scl`), `qp_it` and `qp_fa` the QP minor iterations and
-factorizations spent on that row's subproblem, and `v` the verdict on the step:
-`F` accepted as an objective step, `H` accepted as a feasibility step, `J`
-rejected, `Q` restoration. The final row prints `-` in those columns: no step
-leaves it. The `b` in `codes` on row 0 is a trust-region bound that limited the
-first step. Row 0's `comp_scl` is exactly zero because the multipliers start
+factorizations spent on the subproblem whose step reached that row, and `v`
+the verdict on that step: `F` accepted as an objective step, `H` accepted as a
+feasibility step, `J` rejected (the row then repeats the previous point at a
+smaller radius), `Q` restoration (the row is the point the restoration phase
+handed back). Row 0 prints `-` in those columns: no step reached it. The `b` in
+`codes` on row 1 is a trust-region bound that limited the first step. Row 0's `comp_scl` is exactly zero because the multipliers start
 at zero.
 
 ## 5. The solve summary
@@ -570,7 +571,7 @@ asserts each outcome. Its output:
 
 ```
 live feed (SqpSolver)
-  iter  0  f=+24.200000  x=(-1.2000, +1.0000)  lambda=(+0.0000)  violation=1.4e+00  radius=1.0e+00  step=AcceptF
+  iter  0  f=+24.200000  x=(-1.2000, +1.0000)  lambda=(+0.0000)  violation=1.4e+00  radius=1.0e+00  step=-
   iter  1  f=+6.180518  x=(-0.8969, +0.6437)  lambda=(+6.8823)  violation=2.2e-01  radius=1.0e+00  step=AcceptF
   iter  2  f=+3.248943  x=(-0.7950, +0.6157)  lambda=(+1.2312)  violation=1.1e-02  radius=1.0e+00  step=AcceptF
   iter  3  f=+2.674601  x=(-0.5821, +0.2975)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
@@ -578,17 +579,17 @@ live feed (SqpSolver)
   iter  5  f=+1.635066  x=(-0.2045, -0.0011)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
   iter  6  f=+1.188770  x=(-0.0788, -0.0096)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
   iter  7  f=+1.125048  x=(+0.1807, -0.0347)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
-  iter  8  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=Reject
+  iter  8  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=1.0e+00  step=AcceptF
   iter  9  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=5.0e-01  step=Reject
   iter 10  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=Reject
-  iter 11  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=1.2e-01  step=AcceptF
+  iter 11  f=+0.582687  x=(+0.2373, +0.0531)  lambda=(+0.0000)  violation=0.0e+00  radius=1.2e-01  step=Reject
   iter 12  f=+0.431033  x=(+0.3623, +0.1157)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
   iter 13  f=+0.290473  x=(+0.5169, +0.2433)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
   iter 14  f=+0.164477  x=(+0.6005, +0.3536)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
   iter 15  f=+0.131330  x=(+0.7671, +0.5607)  lambda=(+0.0000)  violation=0.0e+00  radius=2.5e-01  step=AcceptF
-  iter 16  f=+0.045208  x=(+0.7875, +0.6194)  lambda=(+0.0611)  violation=3.9e-03  radius=2.5e-01  step=AcceptH
+  iter 16  f=+0.045208  x=(+0.7875, +0.6194)  lambda=(+0.0611)  violation=3.9e-03  radius=2.5e-01  step=AcceptF
   iter 17  f=+0.045674  x=(+0.7864, +0.6177)  lambda=(+0.1214)  violation=4.2e-06  radius=2.5e-01  step=AcceptH
-  iter 18  f=+0.045675  x=(+0.7864, +0.6177)  lambda=(+0.1215)  violation=4.3e-12  radius=2.5e-01  step=-
+  iter 18  f=+0.045675  x=(+0.7864, +0.6177)  lambda=(+0.1215)  violation=4.3e-12  radius=2.5e-01  step=AcceptH
   -> optimal, f=0.0456748
 live feed (IpmSolver), first and last rows
   iter  0  mu=1.0e-03  alpha=-  step=-

@@ -2585,45 +2585,67 @@ void count_rejection(SqpCounters &c, detail::RejectCause cause, Index run_positi
         static_cast<std::size_t>(std::max<Index>(run_position, 1)) - 1, last)];
 }
 
-// THE ONE SqpIterationInfo BUILDER (O5): the record's `sqp` block, the iteration event's and the
-// best-iterate snapshot's are this function's output for the same exported row, so the callback,
-// `history` and the trace cannot disagree on a stable field.
-SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, Index depth) {
+// THE ONE RECORD BUILDER (O5; 12b-2 step-that-reached). Every carrier -- the callback event,
+// `history`, the trace `iter` line, the best-iterate snapshot and the console line -- takes its
+// step members and its `sqp` block from this function's output, so they cannot disagree.
+//
+// A record is the STATE at its row's point plus the ATTEMPT that ended there: `r` is the row
+// being pushed (its point is measured; its own attempt is the NEXT record's), `prev` is the row
+// pushed before it at this depth (nullptr on a first record, whose step members are all absent)
+// together with the tier that solved its QP, and `reached_norm` is ||x_r - x_prev||_inf measured
+// by push_history between the two rows' points. `prev->restoration_entered` marks a record
+// reached through a restoration phase (tier kRestoration), entered because the attempt whose QP
+// facts and verdict are shown failed (kRestore: the funnel's request or an exhausted elastic
+// ladder; kReject: the radius floor): the hand-back record (the phase resumed; step_norm spans the
+// whole phase) or the terminal record of a phase that ended the solve (same point; step_norm 0).
+IterationTier tier_of(QpTraceMode mode) {
+    return mode == QpTraceMode::kIpqp  ? IterationTier::kIpqp
+           : mode == QpTraceMode::kSsn ? IterationTier::kSsn
+                                       : IterationTier::kWalk;
+}
+
+SqpIterationInfo sqp_iteration_info(const SqpMajorRow &r, const SqpMajorRow *prev, Index depth) {
     SqpIterationInfo info;
     info.depth = depth;
     info.trust_radius = r.tr_radius;
     info.violation_l1 = r.violation_l1;
-    info.qp_solved = r.qp_solved;
-    if (r.qp_solved) {
-        info.verdict = r.verdict;
-        info.regularization_dual = r.mu;
-        info.qp_status = r.qp_status;
-        info.qp_inexact_reason = r.qp_inexact_reason;
-        info.qp_inexact_disposition = r.qp_inexact_disposition;
-        info.qp_minor_iterations = r.qp_minor_iters;
-        assert(detail::qp_inexact_row_identities_hold(r.qp_status, r.qp_inexact_reason,
-                                                      r.qp_inexact_disposition));
+    if (prev == nullptr) {
+        return info;
     }
-    info.active_set_size = r.active_rows + r.active_lower_sides + r.active_upper_sides;
-    info.elastic = r.elastic_applied;
-    info.trust_region_binding = r.radius_binding;
-    info.step_limit_binding = r.cap_binding;
+    const SqpMajorRow &p = *prev;
+    info.qp_solved = p.qp_solved;
+    if (p.qp_solved) {
+        info.verdict = p.verdict;
+        info.regularization_dual = p.mu;
+        info.qp_status = p.qp_status;
+        info.qp_inexact_reason = p.qp_inexact_reason;
+        info.qp_inexact_disposition = p.qp_inexact_disposition;
+        info.qp_minor_iterations = p.qp_minor_iters;
+        assert(detail::qp_inexact_row_identities_hold(p.qp_status, p.qp_inexact_reason,
+                                                      p.qp_inexact_disposition));
+    }
+    info.active_set_size = p.active_rows + p.active_lower_sides + p.active_upper_sides;
+    info.elastic = p.elastic_applied;
+    info.trust_region_binding = p.radius_binding;
+    info.step_limit_binding = p.cap_binding;
     return info;
 }
 
-IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpTraceMode mode,
-                                          Index depth, Index factorizations) {
+IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, const SqpMajorRow *prev,
+                                          QpTraceMode prev_mode, std::optional<double> reached_norm,
+                                          Index major, QpTraceMode configured_mode, Index depth) {
     IterationRecord rec;
     rec.iteration = major;
     rec.recovering = depth >= 1;
-    if (depth >= 1) {
+    const bool through_restoration = prev != nullptr && prev->restoration_entered;
+    if (depth >= 1 || through_restoration) {
         rec.tier = IterationTier::kRestoration;
-    } else if (r.elastic_applied) {
+    } else if (prev == nullptr) {
+        rec.tier = tier_of(configured_mode);
+    } else if (prev->elastic_applied) {
         rec.tier = IterationTier::kElastic;
     } else {
-        rec.tier = mode == QpTraceMode::kIpqp  ? IterationTier::kIpqp
-                   : mode == QpTraceMode::kSsn ? IterationTier::kSsn
-                                               : IterationTier::kWalk;
+        rec.tier = tier_of(prev_mode);
     }
     if (depth >= 1) {
         rec.f_recovery = r.f;
@@ -2636,47 +2658,51 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpT
     rec.stationarity = r.tested_stationarity;
     rec.feasibility = r.tested_feasibility;
     rec.complementarity = r.tested_complementarity;
-    const bool stepped = r.qp_solved && r.qp_status == QpStatus::kOptimal;
-    const bool accepted = r.verdict == StepVerdict::kAcceptObjectiveStep ||
-                          r.verdict == StepVerdict::kAcceptFeasibilityStep;
-    if (stepped) {
-        rec.step_norm = r.step_norm;
-        rec.accepted = accepted;
-    }
-    rec.soc = r.soc_applied;
+    // STATE at the point: the watchdog's rebase, the rollback's restore, the count.
     rec.watchdog = r.watchdog_restored;
-    rec.rolled_back = r.rolled_back;
-    rec.factorizations = factorizations;
-    rec.sqp = sqp_iteration_info(r, depth);
+    rec.rolled_back = prev != nullptr && prev->rolled_back;
+    rec.factorizations = r.factorizations_at_point;
+    rec.sqp = sqp_iteration_info(r, prev, depth);
     SqpIterationDiagnostics row;
-    row.mode = mode;
-    if (r.qp_solved) {
-        row.qp_factorizations = r.qp_factorizations;
-    }
-    row.elastic_clamped = r.elastic_rho0_ceiling_hit;
-    row.restoration_seed_used = r.restoration_seed_used;
-    if (r.ipqp_least_infeasible_primal != 0.0 || r.ipqp_farkas_corroborated) {
-        row.ipqp_least_infeasible_primal = r.ipqp_least_infeasible_primal;
-        row.ipqp_farkas_corroborated = r.ipqp_farkas_corroborated;
-    }
-    row.active_set_delta = r.active_set_delta;
-    row.weak_active_rows = r.weak_active_rows;
-    row.near_active_rows = r.near_active_rows;
-    row.active_rows = r.active_rows;
-    row.active_lower_sides = r.active_lower_sides;
-    row.active_upper_sides = r.active_upper_sides;
-    row.switching_ratio = r.switching_ratio;
-    row.ladder = r.ladder;
-    row.predicted_decrease = r.pred_df;
-    row.f_trial = r.f_trial;
-    row.h_trial = r.h_trial;
-    row.soc_f = r.soc_f;
-    row.soc_h = r.soc_h;
-    row.h_lin = r.h_lin;
-    row.qp_minor_iterations_total = r.qp_minor_iterations_total;
-    row.qp_factorizations_total = r.qp_factorizations_total;
-    row.factorizations_delta = r.factorizations_delta;
+    row.mode = prev != nullptr ? prev_mode : configured_mode;
     row.elapsed_seconds = r.t_s;
+    if (prev == nullptr) {
+        rec.diagnostics.sqp = row;
+        return rec;
+    }
+    const SqpMajorRow &p = *prev;
+    rec.step_norm = reached_norm;
+    if (p.qp_solved && p.qp_status == QpStatus::kOptimal && !through_restoration) {
+        rec.accepted = p.verdict == StepVerdict::kAcceptObjectiveStep ||
+                       p.verdict == StepVerdict::kAcceptFeasibilityStep;
+    }
+    rec.soc = p.soc_applied;
+    if (p.qp_solved) {
+        row.qp_factorizations = p.qp_factorizations;
+    }
+    row.elastic_clamped = p.elastic_rho0_ceiling_hit;
+    row.restoration_seed_used = p.restoration_seed_used;
+    if (p.ipqp_least_infeasible_primal != 0.0 || p.ipqp_farkas_corroborated) {
+        row.ipqp_least_infeasible_primal = p.ipqp_least_infeasible_primal;
+        row.ipqp_farkas_corroborated = p.ipqp_farkas_corroborated;
+    }
+    row.active_set_delta = p.active_set_delta;
+    row.weak_active_rows = p.weak_active_rows;
+    row.near_active_rows = p.near_active_rows;
+    row.active_rows = p.active_rows;
+    row.active_lower_sides = p.active_lower_sides;
+    row.active_upper_sides = p.active_upper_sides;
+    row.switching_ratio = p.switching_ratio;
+    row.ladder = p.ladder;
+    row.predicted_decrease = p.pred_df;
+    row.f_trial = p.f_trial;
+    row.h_trial = p.h_trial;
+    row.soc_f = p.soc_f;
+    row.soc_h = p.soc_h;
+    row.h_lin = p.h_lin;
+    row.qp_minor_iterations_total = p.qp_minor_iterations_total;
+    row.qp_factorizations_total = p.qp_factorizations_total;
+    row.factorizations_delta = p.factorizations_delta;
     rec.diagnostics.sqp = row;
     return rec;
 }
@@ -5335,6 +5361,19 @@ struct SqpSolverImpl::SolveState {
     Index row_work_base_fact = 0;
     Index row_delta_base_fact = 0;
     Index rows_at_major_entry = 0;
+    // 12b-2, REPORT-ONLY: the row pushed before the one being pushed (this solve, this depth),
+    // the tier that solved its QP and the engine point it was measured at. The record builder
+    // reads the attempt that ended at the new row's point from it, and push_history measures the
+    // displacement between the two points. Nothing in the iteration reads it.
+    struct PushedRow {
+        SqpMajorRow row;
+        QpTraceMode mode = QpTraceMode::kWalk;
+        Vec point;
+    };
+    std::optional<PushedRow> prev_pushed;
+    // Terminal records pushed (at most one, on the exit that ends this (sub-)solve): the
+    // exactly-once check of the last major counts it beside the major's own row.
+    Index terminal_rows = 0;
 
     // ---- the previous major's activity carry -------------------------------
     // THE PREVIOUS MAJOR'S QP ACTIVE SET (M6 W4 T3), and the slack scratch.
@@ -5532,6 +5571,10 @@ struct SqpSolverImpl::MajorState {
     //
     // Empty, never written and never read on a solve with no callback.
     Vec event_x;
+    // 12b-2, REPORT-ONLY: the engine point the row was measured at (taken by measure_iterate on
+    // every solve, re-taken with the row), for the next record's step_norm. Four push sites sit
+    // after an enter_restoration that replaced st.x, so the push cannot read the point live.
+    Vec row_point;
     Vec event_lambda_e, event_lambda_i, event_z;
     // kConstraints: the two constraint blocks, caller units (M8 AP-5 G5).
     Vec event_ce, event_ci;
@@ -8804,8 +8847,9 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
         .z_lower = z_lower,
         .z_upper = z_upper,
         .ipm = std::nullopt,
-        .sqp = sqp_iteration_info(exported, 0),
+        .sqp = record.sqp,
     };
+    event.sqp->depth = 0; // the restoration forwarder stamps the nesting depth
     ++st.events_fired;
     if (const CallbackAction action = invoke_iteration_callback(event);
         action != CallbackAction::kContinue) {
@@ -9113,6 +9157,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.row.kkt_residual = mj.kkt.residual();
         mj.row.violation_l1 = constraint_violation_l1(st.ev);
         mj.row.tr_radius = st.delta;
+        mj.row.factorizations_at_point = st.out.counters.factorizations;
+        mj.row_point = st.x;
         // ALSO ON A COLUMN-SCALED SOLVE (M7 W2 SCL): the convergence test's
         // caller-unit feasibility guard reads it. A solve that scales columns alone
         // leaves the history rows in the engine's units (push_history maps under the
@@ -9185,9 +9231,32 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // the vector and all six push sites are covered by one site.
         // The record is built unconditionally: it IS `history`'s row (always on), and the
         // trace emits the same object.
+        // THE RECORD IS THE POINT PLUS THE ATTEMPT THAT ENDED THERE (12b-2): the attempt is the
+        // previous pushed row's, and step_norm is the displacement between the two rows' points
+        // over x in the caller's units (a restoration sub-solve: its x-block, in the parent's
+        // column units) -- 0 after a rejected attempt, the whole phase after a hand-back.
+        const SolveState::PushedRow *prev = st.prev_pushed ? &*st.prev_pushed : nullptr;
+        std::optional<double> reached_norm;
+        if (prev != nullptr && prev->point.size() == mj.row_point.size()) {
+            const Vec *units = is_restoration_sub_driver_ ? step_limit_factors_ : column_units_;
+            const Index block = is_restoration_sub_driver_ && step_limit_block_ >= 0
+                                    ? std::min<Index>(step_limit_block_, mj.row_point.size())
+                                    : mj.row_point.size();
+            double moved = 0.0;
+            for (Index j = 0; j < block; ++j) {
+                double d = mj.row_point[j] - prev->point[j];
+                if (units != nullptr && j < units->size()) {
+                    d *= (*units)[j];
+                }
+                moved = std::max(moved, std::abs(d));
+            }
+            reached_norm = moved;
+        }
         IterationRecord record = make_sqp_iteration_record(
-            exported, static_cast<Index>(st.out.history.size()), mj.row_qp_mode,
-            is_restoration_sub_driver_ ? 1 : 0, st.out.counters.factorizations);
+            exported, prev != nullptr ? &prev->row : nullptr,
+            prev != nullptr ? prev->mode : mj.row_qp_mode, reached_norm,
+            static_cast<Index>(st.out.history.size()), trace_mode_of(opts_.qp_mode),
+            is_restoration_sub_driver_ ? 1 : 0);
         if (ipqp_trace_ != nullptr) {
             emit_trace_iter(record);
         }
@@ -9203,9 +9272,11 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         }
         if (st.mb.snap_row == static_cast<Index>(st.out.history.size())) {
             st.mb.snap.step_norm = record.step_norm;
-            st.mb.snap.sqp = sqp_iteration_info(exported, 0);
+            st.mb.snap.sqp = record.sqp;
+            st.mb.snap.sqp->depth = 0;
         }
         st.out.history.push_back(std::move(record));
+        st.prev_pushed = SolveState::PushedRow{std::move(exported), mj.row_qp_mode, mj.row_point};
         ++st.rows_pushed;
         // AND NOTHING ELSE MAY PUSH: the identity is what makes
         // `rows_pushed` a reading of `history` rather than of this lambda.
@@ -9226,6 +9297,22 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 "something other than push_history called the iteration callback",
                 st.events_fired, st.rows_pushed));
         }
+    };
+    // THE TERMINAL RECORD (12b-2 ruling): an attempt that ENDS the solve -- a subproblem failure,
+    // the trust-region floor, a restoration phase that ended the solve or a refused one -- would
+    // otherwise sit on no record, since a record carries the attempt that reached its point and
+    // no point follows. One more record is pushed at the SAME point, exactly like a rejected
+    // attempt's: state unchanged, step members = the terminating attempt (step_norm 0). Reporting
+    // only: no counter moves, and the latch a callback could set on this record's event is put
+    // back -- the exit and its status were decided before the record existed.
+    auto end_with_attempt = [&](MajorOutcome outcome) {
+        const bool interrupted = st.interrupted;
+        const bool stop_return_best = st.stop_return_best;
+        push_history(mj.row);
+        ++st.terminal_rows;
+        st.interrupted = interrupted;
+        st.stop_return_best = stop_return_best;
+        return outcome;
     };
     // THE NON-FINITE STEP ROLLBACK (M7 W2 R2-1). The strategy judges a trial on f and
     // c alone, so a point whose gradient, Jacobian or Hessian is not finite can be
@@ -10083,7 +10170,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         mj.qs = std::move(failed);
         mj.row.qp_solved = false;
         push_history(mj.row);
-        return MajorOutcome::kFinishQpFailure;
+        return end_with_attempt(MajorOutcome::kFinishQpFailure);
     }
     // The committed point's subproblem is finite: its snapshot is no longer needed.
     st.rollback.valid = false;
@@ -10879,7 +10966,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 mj.row.verdict = StepVerdict::kReject;
                 note_qp_failure(count_qp_failure(), true);
                 push_history(mj.row);
-                return MajorOutcome::kFinishQpFailure;
+                return end_with_attempt(MajorOutcome::kFinishQpFailure);
             }
             const RestorationOutcome elastic_outcome =
                 enter_restoration(st, mj, seam, bridge, iter, elastic_cand);
@@ -10906,6 +10993,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // call's terminal row on the kExited routes, is a no-op.
             mj.interrupted_exit = st.interrupted;
             mj.token_exit = st.token_interrupt;
+            mj.row.restoration_entered = elastic_outcome != RestorationOutcome::kRefused;
             push_history(mj.row);
             if (elastic_outcome == RestorationOutcome::kResumed) {
                 return MajorOutcome::kContinue;
@@ -10915,7 +11003,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // valid activity source here -- THE SEED IS THE FALLBACK, which
             // is why this exit's tag is kFinishRestorationSeed and not the
             // kFinishRestorationQp the other three restoration exits use.
-            return MajorOutcome::kFinishRestorationSeed;
+            return end_with_attempt(MajorOutcome::kFinishRestorationSeed);
         }
 
         mj.qs = elastic_project(report.elastic, st.qp, report.qs_e,
@@ -10996,7 +11084,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                             st.counted_run_at_iterate + 1);
             note_failure(false);
             push_history(mj.row);
-            return MajorOutcome::kFinishQpFailure;
+            return end_with_attempt(MajorOutcome::kFinishQpFailure);
         }
         // THE FAILED SUBPROBLEM'S OWN STEP (M7 W2 R2, SqpOptions::qp_failure_step).
         // A walk that failed at a dead end, a zero-motion exhaustion or its minor
@@ -11135,7 +11223,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                     ++st.out.counters.diagnostics.trust_region_floor_exits;
                     st.exit_reason = StopReason::kTrustRegionFloor;
                     push_history(mj.row);
-                    return MajorOutcome::kFinishQpFailure;
+                    return end_with_attempt(MajorOutcome::kFinishQpFailure);
                 }
                 // NO RESTORATION FOR A SOLVER FAILURE AT A FEASIBLE POINT (resto-mono G2; the
                 // elastic requester above states the rule): the retry ladder is spent, and the
@@ -11143,7 +11231,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 if (subproblem_failure_at_feasible_point(mj)) {
                     note_failure(true);
                     push_history(mj.row);
-                    return MajorOutcome::kFinishQpFailure;
+                    return end_with_attempt(MajorOutcome::kFinishQpFailure);
                 }
                 if (st.qn) {
                     qn_reset(*st.qn, *st.qn_bridge, st.qn_skip_streak,
@@ -11155,6 +11243,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 // see the elastic requester above (ruling R4).
                 mj.interrupted_exit = st.interrupted;
                 mj.token_exit = st.token_interrupt;
+                mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
                 push_history(mj.row);
                 if (outcome == RestorationOutcome::kResumed) {
                     return MajorOutcome::kContinue;
@@ -11165,7 +11254,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 // meaningful even though the solve failed. Not used
                 // if restoration moved x away from it, which is exactly what
                 // the caller's kFinishRestorationQp arm decides.
-                return MajorOutcome::kFinishRestorationQp;
+                return end_with_attempt(MajorOutcome::kFinishRestorationQp);
             }
             push_history(mj.row);
             take_rung(rung);
@@ -11180,7 +11269,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // activity (bound_state/ineq_active) is exactly the region
         // around the point being returned. The caller finalizes this exit
         // from `mj.qs.status` and from that activity.
-        return MajorOutcome::kFinishQpFailure;
+        return end_with_attempt(MajorOutcome::kFinishQpFailure);
     }
     st.qp_failures_in_a_row = 0;
     st.retry_rungs_used = 0;
@@ -11639,7 +11728,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 ++st.out.counters.diagnostics.trust_region_floor_exits;
                 st.exit_reason = StopReason::kTrustRegionFloor;
                 push_history(mj.row);
-                return MajorOutcome::kFinishQpFailure;
+                return end_with_attempt(MajorOutcome::kFinishQpFailure);
             }
             if (st.qn) {
                 qn_reset(*st.qn, *st.qn_bridge, st.qn_skip_streak,
@@ -11654,6 +11743,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // the elastic requester above (ruling R4).
             mj.interrupted_exit = st.interrupted;
             mj.token_exit = st.token_interrupt;
+            mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
             push_history(mj.row);
             if (outcome == RestorationOutcome::kResumed) {
                 return MajorOutcome::kContinue;
@@ -11662,7 +11752,7 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // still describing the region around x (x has not moved
             // -- unless restoration itself moved it; see
             // st.resto.moved_x's own note).
-            return MajorOutcome::kFinishRestorationQp;
+            return end_with_attempt(MajorOutcome::kFinishRestorationQp);
         }
         push_history(mj.row);
         st.delta = shrunk_radius(st.delta);
@@ -11694,13 +11784,14 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // elastic requester above (ruling R4).
         mj.interrupted_exit = st.interrupted;
         mj.token_exit = st.token_interrupt;
+        mj.row.restoration_entered = outcome != RestorationOutcome::kRefused;
         push_history(mj.row);
         if (outcome == RestorationOutcome::kResumed) {
             return MajorOutcome::kContinue;
         }
         // Same reasoning as the kReject/floor exit just above: `mj.qs`
         // still describes x unless restoration moved it.
-        return MajorOutcome::kFinishRestorationQp;
+        return end_with_attempt(MajorOutcome::kFinishRestorationQp);
     }
 
     push_history(mj.row);
@@ -11798,7 +11889,7 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
         // never sees the major the solve LEAVES from -- there is no next entry,
         // so every `return` out of this loop must call this one first.
         auto check_major_pushed_once = [&](Index at_major) {
-            if (st.rows_pushed != st.rows_at_major_entry + 1) {
+            if (st.rows_pushed != st.rows_at_major_entry + 1 + st.terminal_rows) {
                 throw std::logic_error(fmt::format(
                     "SqpSolver::solve: major {} pushed {} history rows before the solve returned, "
                     "expected exactly 1 -- every path through a major records its iterate exactly "

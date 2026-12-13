@@ -265,7 +265,8 @@ TEST(IterationTelemetry, PredDfAndTheTrialPointAgreeWithAnIndependentRecomputati
     ASSERT_EQ(tap.x.size(), r.history.size());
     int checked = 0;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
-        const IterationRecord &h = r.history[k];
+        // 12b-2: attempt k (x_k -> x_(k+1)) is on record k + 1.
+        const IterationRecord &h = r.history[k + 1];
         ASSERT_TRUE(h.sqp.has_value());
         if (!accepted(h) || h.soc.value_or(false)) {
             continue;
@@ -297,10 +298,11 @@ TEST(IterationTelemetry, PredDfAndTheTrialPointAgreeWithAnIndependentRecomputati
         ++checked;
     }
     EXPECT_GE(checked, 2) << "premise: several accepted rows";
-    const IterationRecord &last = r.history.back();
-    EXPECT_FALSE(last.sqp->qp_solved);
-    EXPECT_FALSE(last.diagnostics.sqp->predicted_decrease.has_value());
-    EXPECT_FALSE(last.diagnostics.sqp->h_lin.has_value());
+    // 12b-2: the record no attempt reached is the FIRST; the converged last one has none after it.
+    const IterationRecord &first = r.history.front();
+    EXPECT_FALSE(first.sqp->qp_solved.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->predicted_decrease.has_value());
+    EXPECT_FALSE(first.diagnostics.sqp->h_lin.has_value());
 }
 
 TEST(IterationTelemetry, HLinIsTheLinearizedViolationOfANonlinearRowAtTheStep) {
@@ -315,7 +317,8 @@ TEST(IterationTelemetry, HLinIsTheLinearizedViolationOfANonlinearRowAtTheStep) {
     ASSERT_GE(r.history.size(), 3u);
     int checked = 0;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
-        const IterationRecord &h = r.history[k];
+        // 12b-2: attempt k (x_k -> x_(k+1)) is on record k + 1.
+        const IterationRecord &h = r.history[k + 1];
         if (!accepted(h) || h.soc.value_or(false)) {
             continue;
         }
@@ -351,7 +354,8 @@ struct CircleChecks {
 CircleChecks check_circle_rows(const ScaledCircle &m, const SqpResult &r, const Tap &tap) {
     CircleChecks out;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
-        const IterationRecord &h = r.history[k];
+        // 12b-2: attempt k (x_k -> x_(k+1)) is on record k + 1.
+        const IterationRecord &h = r.history[k + 1];
         if (!accepted(h) || h.soc.value_or(false)) {
             continue;
         }
@@ -443,15 +447,16 @@ TEST(IterationTelemetry, PredDfIsInCallerUnitsWhenRowAndObjectiveScalingAreActiv
     Tap tap;
     tap.attach(s);
     const SqpResult r = s.solve(p, Vec{{0.0, 6.0}});
-    ASSERT_TRUE(r.history[0].diagnostics.sqp->h_trial.has_value());
-    EXPECT_GT(*r.history[0].diagnostics.sqp->h_trial, 0.0)
+    ASSERT_TRUE(r.history[1].diagnostics.sqp->h_trial.has_value()); // 12b-2: attempt 0, record 1
+    EXPECT_GT(*r.history[1].diagnostics.sqp->h_trial, 0.0)
         << "premise: the radius left the row violated";
     ASSERT_TRUE(r.scaling.active) << "premise: scaling fired";
     ASSERT_LT(r.scaling.objective, 0.1);
     ASSERT_LT(r.scaling.row_min, 0.5);
     int checked = 0;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
-        const IterationRecord &h = r.history[k];
+        // 12b-2: attempt k (x_k -> x_(k+1)) is on record k + 1.
+        const IterationRecord &h = r.history[k + 1];
         if (!accepted(h) || h.soc.value_or(false)) {
             continue;
         }
@@ -502,7 +507,7 @@ TEST(IterationTelemetry, HLinIsNullUnderAnEqualityBasisReduction) {
     ASSERT_FALSE(r.equality_basis.dropped_rows.empty()) << "premise: the basis dropped a row";
     int stepped = 0;
     for (const IterationRecord &h : r.history) {
-        if (!h.sqp->qp_solved || !h.diagnostics.sqp->predicted_decrease) {
+        if (!h.sqp->qp_solved.value_or(false) || !h.diagnostics.sqp->predicted_decrease) {
             continue;
         }
         EXPECT_FALSE(h.diagnostics.sqp->h_lin.has_value())
@@ -529,7 +534,8 @@ TEST(IterationTelemetry, TheSocPointIsReportedOnTheRescuedRowAndOnlyThere) {
     ASSERT_EQ(r.counters.diagnostics.soc_applied, 1) << "premise: the classic Maratos rescue";
     bool saw = false;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
-        const IterationRecord &h = r.history[k];
+        // 12b-2: attempt k (x_k -> x_(k+1)) is on record k + 1.
+        const IterationRecord &h = r.history[k + 1];
         if (!h.soc.value_or(false)) {
             EXPECT_FALSE(h.diagnostics.sqp->soc_f.has_value()) << "row " << k;
             EXPECT_FALSE(h.diagnostics.sqp->soc_h.has_value()) << "row " << k;
@@ -571,16 +577,17 @@ TEST(IterationTelemetry, ACapPinIsCapBindingAndNotTrBinding) {
     tap.attach(s);
     const SqpResult r = s.solve(p, Vec::Zero(2));
     ASSERT_GE(r.history.size(), 2u);
-    const IterationRecord &h0 = r.history[0];
-    ASSERT_TRUE(h0.sqp && h0.sqp->qp_solved);
-    EXPECT_TRUE(h0.sqp->step_limit_binding);
-    EXPECT_FALSE(h0.sqp->trust_region_binding) << "the radius is 1e3: only the cap limits the step";
-    EXPECT_TRUE(tap.info[0].step_limit_binding);
-    EXPECT_FALSE(tap.info[0].trust_region_binding);
+    const IterationRecord &h0 = r.history[1]; // 12b-2: the first attempt is on record 1
+    ASSERT_TRUE(h0.sqp && h0.sqp->qp_solved.value_or(false));
+    EXPECT_TRUE(h0.sqp->step_limit_binding.value_or(false));
+    EXPECT_FALSE(h0.sqp->trust_region_binding.value_or(false))
+        << "the radius is 1e3: only the cap limits the step";
+    EXPECT_TRUE(tap.info[1].step_limit_binding.value_or(false));
+    EXPECT_FALSE(tap.info[1].trust_region_binding.value_or(false));
     // THE DECISION IS UNCHANGED: radius growth still reads the merged flag, so a cap-bound
     // accepted step grows the radius exactly as a radius-bound one does.
     ASSERT_TRUE(accepted(h0));
-    EXPECT_DOUBLE_EQ(r.history[1].sqp->trust_radius, 2.0 * h0.sqp->trust_radius);
+    EXPECT_DOUBLE_EQ(r.history[1].sqp->trust_radius, 2.0 * r.history[0].sqp->trust_radius);
 }
 
 TEST(IterationTelemetry, TheRadiusIsTrBindingAndNotCapBinding) {
@@ -592,13 +599,13 @@ TEST(IterationTelemetry, TheRadiusIsTrBindingAndNotCapBinding) {
     Tap tap;
     tap.attach(s);
     const SqpResult r = s.solve(p, Vec::Zero(2));
-    ASSERT_GE(r.history.size(), 1u);
-    const IterationRecord &h0 = r.history[0];
-    ASSERT_TRUE(h0.sqp && h0.sqp->qp_solved);
-    EXPECT_TRUE(h0.sqp->trust_region_binding);
-    EXPECT_FALSE(h0.sqp->step_limit_binding);
-    EXPECT_TRUE(tap.info[0].trust_region_binding);
-    EXPECT_FALSE(tap.info[0].step_limit_binding);
+    ASSERT_GE(r.history.size(), 2u);
+    const IterationRecord &h0 = r.history[1]; // 12b-2: the first attempt is on record 1
+    ASSERT_TRUE(h0.sqp && h0.sqp->qp_solved.value_or(false));
+    EXPECT_TRUE(h0.sqp->trust_region_binding.value_or(false));
+    EXPECT_FALSE(h0.sqp->step_limit_binding.value_or(false));
+    EXPECT_TRUE(tap.info[1].trust_region_binding.value_or(false));
+    EXPECT_FALSE(tap.info[1].step_limit_binding.value_or(false));
 }
 
 TEST(IterationTelemetry, NeitherFlagIsSetWhenNothingLimitsTheStep) {
@@ -609,8 +616,8 @@ TEST(IterationTelemetry, NeitherFlagIsSetWhenNothingLimitsTheStep) {
     const SqpResult r = s.solve(p, Vec::Zero(2));
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     for (const IterationRecord &h : r.history) {
-        EXPECT_FALSE(h.sqp->trust_region_binding);
-        EXPECT_FALSE(h.sqp->step_limit_binding);
+        EXPECT_FALSE(h.sqp->trust_region_binding.value_or(false));
+        EXPECT_FALSE(h.sqp->step_limit_binding.value_or(false));
     }
 }
 
@@ -629,12 +636,12 @@ TEST(IterationTelemetry, RowWorkTotalsReconcileWithTheSolvesCounters) {
     Index facts = 0;
     Index delta = 0;
     for (const IterationRecord &h : r.history) {
-        minors += h.diagnostics.sqp->qp_minor_iterations_total;
-        facts += h.diagnostics.sqp->qp_factorizations_total;
-        delta += h.diagnostics.sqp->factorizations_delta;
-        EXPECT_GE(h.diagnostics.sqp->qp_minor_iterations_total,
+        minors += h.diagnostics.sqp->qp_minor_iterations_total.value_or(0);
+        facts += h.diagnostics.sqp->qp_factorizations_total.value_or(0);
+        delta += h.diagnostics.sqp->factorizations_delta.value_or(0);
+        EXPECT_GE(h.diagnostics.sqp->qp_minor_iterations_total.value_or(0),
                   h.sqp->qp_minor_iterations.value_or(0));
-        EXPECT_GE(h.diagnostics.sqp->qp_factorizations_total,
+        EXPECT_GE(h.diagnostics.sqp->qp_factorizations_total.value_or(0),
                   h.diagnostics.sqp->qp_factorizations.value_or(0));
     }
     EXPECT_EQ(minors, r.counters.qp_minor_iters);
@@ -664,9 +671,9 @@ TEST(IterationTelemetry, ALadderRowsTotalsDominateItsLastRungAndItsOwnShare) {
     Index facts = 0;
     Index delta = 0;
     for (const IterationRecord &h : r.history) {
-        minors += h.diagnostics.sqp->qp_minor_iterations_total;
-        facts += h.diagnostics.sqp->qp_factorizations_total;
-        delta += h.diagnostics.sqp->factorizations_delta;
+        minors += h.diagnostics.sqp->qp_minor_iterations_total.value_or(0);
+        facts += h.diagnostics.sqp->qp_factorizations_total.value_or(0);
+        delta += h.diagnostics.sqp->factorizations_delta.value_or(0);
         if (!h.diagnostics.sqp->ladder) {
             continue;
         }
@@ -717,8 +724,8 @@ TEST(IterationTelemetry, ARestorationPhasesRowsCarryTheWorkTheParentLeavesOut) {
     int nested = 0;
     for (const IterationRecord &h : sink.rows) {
         ASSERT_TRUE(h.sqp.has_value());
-        minors += h.diagnostics.sqp->qp_minor_iterations_total;
-        facts += h.diagnostics.sqp->qp_factorizations_total;
+        minors += h.diagnostics.sqp->qp_minor_iterations_total.value_or(0);
+        facts += h.diagnostics.sqp->qp_factorizations_total.value_or(0);
         if (h.sqp->depth > 0) {
             ++nested;
             EXPECT_TRUE(std::isfinite(h.diagnostics.sqp->elapsed_seconds));

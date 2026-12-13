@@ -706,11 +706,12 @@ TEST(CallerStepLimitSolve, ALimitPinIsReportedFreeAndTheStepRegionLimited) {
     o.trust_region_max = 1e4;
     o.common.max_iterations = 1;
     const SqpResult r = SqpSolver(o).solve(p, Vec::Zero(2));
-    ASSERT_GE(r.history.size(), 1u);
-    const IterationRecord &h = r.history.front();
-    ASSERT_TRUE(h.sqp && h.sqp->qp_solved);
-    EXPECT_TRUE(h.sqp->step_limit_binding) << "the limit-limited step is cap-bound";
-    EXPECT_FALSE(h.sqp->trust_region_binding) << "the radius is far wider: only the limit binds";
+    ASSERT_GE(r.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    const IterationRecord &h = r.history[1];
+    ASSERT_TRUE(h.sqp && h.sqp->qp_solved.value_or(false));
+    EXPECT_TRUE(h.sqp->step_limit_binding.value_or(false)) << "the limit-limited step is cap-bound";
+    EXPECT_FALSE(h.sqp->trust_region_binding.value_or(false))
+        << "the radius is far wider: only the limit binds";
     EXPECT_EQ(h.diagnostics.sqp->active_lower_sides, 0) << "no declared bound exists";
     EXPECT_EQ(h.diagnostics.sqp->active_upper_sides, 0) << "the limit side is not bound activity";
     EXPECT_NEAR(r.x[0], 0.1, 1e-12);
@@ -732,17 +733,16 @@ TEST(CallerStepLimitSolve, ALimitThatMakesTheMainQpInfeasibleIsCarriedByTheElast
     EXPECT_LE(path_excess(rec, 2, 0.1), 0.0);
     EXPECT_EQ(r.status, SolveStatus::kOptimal);
     EXPECT_NEAR(r.x[0], 10.0, 1e-6);
-    ASSERT_FALSE(r.history.empty());
+    ASSERT_GE(r.history.size(), 2u); // 12b-2: the first attempt is on record 1
     ASSERT_TRUE(r.history.front().sqp);
 #if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_TRUE(r.history.front().diagnostics.sqp->ladder.has_value());
-    EXPECT_EQ(r.history.front().diagnostics.sqp->ladder->entry,
-              SqpElasticEntry::kVerifiedInfeasible);
-    EXPECT_FALSE(r.history.front().diagnostics.sqp->ladder->exhausted);
+    ASSERT_TRUE(r.history[1].diagnostics.sqp->ladder.has_value());
+    EXPECT_EQ(r.history[1].diagnostics.sqp->ladder->entry, SqpElasticEntry::kVerifiedInfeasible);
+    EXPECT_FALSE(r.history[1].diagnostics.sqp->ladder->exhausted);
 #else
     hven::test_support::record_off_reference_route(
         "CallerStepLimit.infeasible_main_qp",
-        r.history.front().diagnostics.sqp->ladder ? "ladder on major 0" : "no ladder on major 0");
+        r.history[1].diagnostics.sqp->ladder ? "ladder on major 0" : "no ladder on major 0");
 #endif
 }
 

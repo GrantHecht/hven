@@ -927,7 +927,7 @@ void write_sqp_info(std::string &b, const SqpIterationInfo &r) {
     key_double(b, f, "trust_radius", r.trust_radius);
     key_double(b, f, "violation_l1", r.violation_l1);
     key_opt_double(b, f, "regularization_dual", r.regularization_dual);
-    key_bool(b, f, "qp_solved", r.qp_solved);
+    key_opt_bool(b, f, "qp_solved", r.qp_solved);
     if (r.qp_status) {
         key_enum(b, f, "qp_status", to_json(*r.qp_status));
     } else {
@@ -944,15 +944,15 @@ void write_sqp_info(std::string &b, const SqpIterationInfo &r) {
         key_null(b, f, "qp_inexact_disposition");
     }
     key_opt_index(b, f, "qp_minor_iterations", r.qp_minor_iterations);
-    key_index(b, f, "active_set_size", r.active_set_size);
+    key_opt_index(b, f, "active_set_size", r.active_set_size);
     if (r.verdict) {
         key_enum(b, f, "verdict", to_json(*r.verdict));
     } else {
         key_null(b, f, "verdict");
     }
-    key_bool(b, f, "elastic", r.elastic);
-    key_bool(b, f, "trust_region_binding", r.trust_region_binding);
-    key_bool(b, f, "step_limit_binding", r.step_limit_binding);
+    key_opt_bool(b, f, "elastic", r.elastic);
+    key_opt_bool(b, f, "trust_region_binding", r.trust_region_binding);
+    key_opt_bool(b, f, "step_limit_binding", r.step_limit_binding);
 }
 
 // THE UNSTABLE `iter.diagnostics.sqp` BLOCK: SqpIterationDiagnostics, in declaration order.
@@ -960,16 +960,16 @@ void write_sqp_diagnostics(std::string &b, const SqpIterationDiagnostics &r) {
     bool f = true;
     key_enum(b, f, "mode", to_json(r.mode));
     key_opt_index(b, f, "qp_factorizations", r.qp_factorizations);
-    key_bool(b, f, "elastic_clamped", r.elastic_clamped);
-    key_bool(b, f, "restoration_seed_used", r.restoration_seed_used);
+    key_opt_bool(b, f, "elastic_clamped", r.elastic_clamped);
+    key_opt_bool(b, f, "restoration_seed_used", r.restoration_seed_used);
     key_opt_double(b, f, "ipqp_least_infeasible_primal", r.ipqp_least_infeasible_primal);
     key_opt_bool(b, f, "ipqp_farkas_corroborated", r.ipqp_farkas_corroborated);
-    key_index(b, f, "active_set_delta", r.active_set_delta);
-    key_index(b, f, "weak_active_rows", r.weak_active_rows);
-    key_index(b, f, "near_active_rows", r.near_active_rows);
-    key_index(b, f, "active_rows", r.active_rows);
-    key_index(b, f, "active_lower_sides", r.active_lower_sides);
-    key_index(b, f, "active_upper_sides", r.active_upper_sides);
+    key_opt_index(b, f, "active_set_delta", r.active_set_delta);
+    key_opt_index(b, f, "weak_active_rows", r.weak_active_rows);
+    key_opt_index(b, f, "near_active_rows", r.near_active_rows);
+    key_opt_index(b, f, "active_rows", r.active_rows);
+    key_opt_index(b, f, "active_lower_sides", r.active_lower_sides);
+    key_opt_index(b, f, "active_upper_sides", r.active_upper_sides);
     key_opt_double(b, f, "switching_ratio", r.switching_ratio);
     key_opt_ladder(b, f, r.ladder);
     key_opt_double(b, f, "predicted_decrease", r.predicted_decrease);
@@ -978,9 +978,9 @@ void write_sqp_diagnostics(std::string &b, const SqpIterationDiagnostics &r) {
     key_opt_double(b, f, "soc_f", r.soc_f);
     key_opt_double(b, f, "soc_h", r.soc_h);
     key_opt_double(b, f, "h_lin", r.h_lin);
-    key_index(b, f, "qp_minor_iterations_total", r.qp_minor_iterations_total);
-    key_index(b, f, "qp_factorizations_total", r.qp_factorizations_total);
-    key_index(b, f, "factorizations_delta", r.factorizations_delta);
+    key_opt_index(b, f, "qp_minor_iterations_total", r.qp_minor_iterations_total);
+    key_opt_index(b, f, "qp_factorizations_total", r.qp_factorizations_total);
+    key_opt_index(b, f, "factorizations_delta", r.factorizations_delta);
     key_double(b, f, "elapsed_seconds", r.elapsed_seconds);
 }
 

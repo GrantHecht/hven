@@ -155,16 +155,16 @@ std::string sqp_codes(const IterationRecord &r, const SqpIterationInfo &row,
     }
     // `b` keeps its pre-I19-1 meaning (the step was region-limited): the radius OR a step-limit
     // pin.
-    if (row.trust_region_binding || row.step_limit_binding) {
+    if (row.trust_region_binding.value_or(false) || row.step_limit_binding.value_or(false)) {
         c += 'b';
     }
-    if (diag.elastic_clamped) {
+    if (diag.elastic_clamped.value_or(false)) {
         c += 'c';
     }
-    if (diag.restoration_seed_used) {
+    if (diag.restoration_seed_used.value_or(false)) {
         c += 'd';
     }
-    if (row.qp_solved && row.qp_status && *row.qp_status != QpStatus::kOptimal) {
+    if (row.qp_solved.value_or(false) && row.qp_status && *row.qp_status != QpStatus::kOptimal) {
         c += 'n';
     }
     return c;

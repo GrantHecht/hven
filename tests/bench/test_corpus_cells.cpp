@@ -518,7 +518,7 @@ TEST(CorpusCellsRunner, PerQpFactorizationsMatchTheIterateHistoryExactly) {
 
     std::vector<int> expected;
     for (const auto &it : sol.history) {
-        if (it.sqp->qp_solved) {
+        if (it.sqp->qp_solved.value_or(false)) {
             expected.push_back(static_cast<int>(*it.diagnostics.sqp->qp_factorizations));
         }
     }

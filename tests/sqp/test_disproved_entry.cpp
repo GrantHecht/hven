@@ -222,11 +222,11 @@ TEST(SqpSolverDisprovedEntry, TheVehicleEscapesInfeasibleSuspectOnAConsistentSub
     // certify infeasible.
     EXPECT_NE(r.sol.status, SolveStatus::kInfeasible);
     EXPECT_FALSE(r.sol.infeasibility_certified);
-    ASSERT_FALSE(r.sol.history.empty());
-    EXPECT_EQ(r.sol.history.front().sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+    ASSERT_GE(r.sol.history.size(), 2u); // 12b-2: the first attempt is on record 1
+    EXPECT_EQ(r.sol.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kOptimal)
         << "the disproved major's step came back optimal, from rung A";
-    EXPECT_TRUE(r.sol.history.front().sqp->elastic);
+    EXPECT_TRUE(r.sol.history[1].sqp->elastic.value_or(false));
 }
 
 // ---------------------------------------------------------------------------

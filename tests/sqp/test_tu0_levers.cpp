@@ -260,8 +260,9 @@ TEST(Tu0AdaptiveDualRegularizationMax, TheFirstMajorsMuIsTheCeilingQuantizedToAD
         SqpOptions o;
         o.advanced.adaptive_dual_regularization_max = ceiling;
         const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
-        EXPECT_FALSE(r.history.empty());
-        return r.history.front().sqp->regularization_dual;
+        // 12b-2: the first major's subproblem is on record 1.
+        EXPECT_GE(r.history.size(), 2u);
+        return r.history.at(1).sqp->regularization_dual;
     };
     // The default reproduces the old constant exactly.
     EXPECT_EQ(first_mu(detail::kAdaptiveMuMax), 1e-8);
@@ -285,7 +286,7 @@ TEST(Tu0AdaptiveDualRegularizationMax,
         const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
         double m = 0.0;
         for (std::size_t k = 1; k < r.history.size(); ++k) {
-            if (r.history[k].sqp->qp_solved) {
+            if (r.history[k].sqp->qp_solved.value_or(false)) {
                 m = std::max(m, r.history[k].sqp->regularization_dual.value_or(0.0));
             }
         }
@@ -306,7 +307,7 @@ TEST(Tu0AdaptiveDualRegularizationMax, ItBoundsEveryMajorsMuFromAbove) {
     o.advanced.adaptive_dual_regularization_max = 1e-6;
     const SqpResult r = SqpSolver(o).solve(detail::problem_ref(model), model.start_point());
     for (const IterationRecord &row : r.history) {
-        if (row.sqp->qp_solved) {
+        if (row.sqp->qp_solved.value_or(false)) {
             EXPECT_LE(row.sqp->regularization_dual, 1e-6 * (1.0 + 1e-12));
         }
     }

@@ -546,9 +546,12 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
         EXPECT_EQ(e.sqp->qp_inexact_disposition, sol.history[k].sqp->qp_inexact_disposition);
         EXPECT_EQ(e.sqp->qp_minor_iterations, sol.history[k].sqp->qp_minor_iterations);
         EXPECT_EQ(e.sqp->verdict, sol.history[k].sqp->verdict);
-        EXPECT_EQ(e.sqp->active_set_size, sol.history[k].diagnostics.sqp->active_rows +
-                                              sol.history[k].diagnostics.sqp->active_lower_sides +
-                                              sol.history[k].diagnostics.sqp->active_upper_sides);
+        const hven::SqpIterationDiagnostics &dk = *sol.history[k].diagnostics.sqp;
+        EXPECT_EQ(e.sqp->active_set_size.has_value(), dk.active_rows.has_value());
+        if (dk.active_rows) {
+            EXPECT_EQ(e.sqp->active_set_size,
+                      *dk.active_rows + *dk.active_lower_sides + *dk.active_upper_sides);
+        }
         EXPECT_EQ(e.sqp->elastic, sol.history[k].sqp->elastic);
         EXPECT_FALSE(e.ipm.has_value()) << "ipm is the interior-point engine's block";
         EXPECT_EQ(e.x.size(), sol.x.size());
@@ -725,7 +728,7 @@ TEST(Callback, SqpStopReturnsInterruptedAtTheCurrentPoint) {
         EXPECT_EQ(sol.counters.major_iters, kStopAtRow + 1);
         EXPECT_EQ(static_cast<Index>(sol.history.size()), sol.counters.major_iters);
         ASSERT_FALSE(sol.history.empty());
-        EXPECT_TRUE(sol.history.back().sqp->qp_solved);
+        EXPECT_TRUE(sol.history.back().sqp->qp_solved.value_or(false));
         EXPECT_EQ(sol.stop_reason, hven::StopReason::kCallbackStop);
         // THE STEP WAS NOT TAKEN: no accepted step was committed after the stop.
         EXPECT_EQ(sol.counters.steps_accepted, kStopAtRow);
@@ -840,7 +843,8 @@ TEST(Callback, SqpStopInsideRestorationLatchesAndReachesTheParent) {
     //     conjunction pushed a terminal row (major_iters + 1). (c) above still
     //     holds: the restoration iterations are the reference's.
     EXPECT_LT(sol.counters.major_iters, reference.counters.major_iters);
-    EXPECT_EQ(static_cast<Index>(sol.history.size()), sol.counters.major_iters);
+    // 12b-2: + the TERMINAL record of the restoration request that ended the solve (same point).
+    EXPECT_EQ(static_cast<Index>(sol.history.size()), sol.counters.major_iters + 1);
 
     // (e) RE-DERIVED at M8 AP-5 G2 (declared, stop path only): THE POINT RETURNED
     //     IS THE ONE RESTORATION WAS ENTERED FROM, not the restored point the
@@ -1348,7 +1352,8 @@ TEST(Callback, SqpTokenStopInsideRestorationReturnsTheEntryPointOnTheResumingFix
     EXPECT_LT(r.sol.counters.restoration_iters, reference.counters.restoration_iters + 1);
     EXPECT_LT(r.sol.counters.major_iters, reference.counters.major_iters)
         << "the solve did not resume and run on";
-    EXPECT_EQ(static_cast<Index>(r.sol.history.size()), r.sol.counters.major_iters);
+    // 12b-2: + the TERMINAL record of the restoration request that ended the solve (same point).
+    EXPECT_EQ(static_cast<Index>(r.sol.history.size()), r.sol.counters.major_iters + 1);
     for (const Seen &e : r.seen) {
         EXPECT_EQ(e.recovering, (e.sqp ? e.sqp->depth : Index{0}) >= 1);
     }
@@ -1699,8 +1704,9 @@ TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     ASSERT_EQ(reference.status, SolveStatus::kOptimal);
     ASSERT_EQ(reference.counters.diagnostics.soc_applied, 1)
         << "fixture premise: the rescue is promoted";
-    ASSERT_GE(reference.history.size(), 2u);
-    ASSERT_TRUE(reference.history[1].soc.value_or(false));
+    // 12b-2: major 1's SOC attempt is on record 2 (the point it reached).
+    ASSERT_GE(reference.history.size(), 3u);
+    ASSERT_TRUE(reference.history[2].soc.value_or(false));
 
     hven::StopSource source;
     hven::SolveBudget budget;
@@ -1719,8 +1725,9 @@ TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     ASSERT_EQ(sol.status, SolveStatus::kInterrupted) << sol.message;
     EXPECT_EQ(sol.stop_reason, hven::StopReason::kStopRequested);
     ASSERT_EQ(sol.history.size(), 2u) << "the history ends on the stopped row";
-    EXPECT_TRUE(sol.history[1].soc.value_or(false))
-        << "the row records that its step was a SOC step";
+    // 12b-2: the stopped record carries attempt 0 (not a SOC); the untaken SOC attempt from it
+    // was discarded by the stop and is on no record -- `soc_steps` below still counts it.
+    EXPECT_EQ(sol.history[1].soc, std::optional<bool>(false));
     EXPECT_EQ(sol.counters.soc_steps, 1);
     EXPECT_EQ(sol.counters.diagnostics.soc_applied, 0) << "the untaken step's promotion is undone";
     EXPECT_EQ(sol.counters.steps_accepted, 1) << "only the first step was committed";
@@ -4704,3 +4711,311 @@ TEST(Callback, SqpCallbackStopAndTokenStopOnTheRestorationsConvergedRowLimitTheC
     EXPECT_EQ(by_callback.infeasibility_second_order, by_token.infeasibility_second_order);
     expect_same_counters(by_callback.counters, by_token.counters);
 }
+
+using hven::IterationRecord;
+using hven::IterationSnapshot;
+using hven::IterationTier;
+using hven::IterTraceEvent;
+using hven::JsonLinesTraceSink;
+using hven::SqpIterationDiagnostics;
+using hven::SqpIterationInfo;
+using hven::StepVerdict;
+using hven::Verbosity;
+
+// ---------------------------------------------------------------------------
+// 12b-2: AN SQP RECORD IS THE POINT PLUS THE ATTEMPT THAT ENDED THERE, ON EVERY CARRIER.
+// Three solves: the Maratos circle (a second-order correction), the stalled valley (four
+// rejected attempts at the start, then a restoration phase that resumes) and the infeasible
+// circle-line (the elastic tier, then a restoration phase that ends the solve).
+// ---------------------------------------------------------------------------
+struct SqpCarriers {
+    std::string name;
+    SqpResult result;
+    std::vector<IterationSnapshot> events; // depth 0 (the default scope)
+    std::vector<std::string> iter_lines;   // depth 0
+    std::vector<std::string> depth1_lines; // the restoration phase's rows
+};
+
+template <class Model>
+SqpCarriers run_sqp_carriers(const std::string &name, const Model &model, SqpOptions o) {
+    o.common.verbosity = Verbosity::kSilent;
+    SqpCarriers out;
+    out.name = name;
+    std::ostringstream os;
+    {
+        JsonLinesTraceSink json(os);
+        SqpSolver solver(o);
+        solver.attach_trace(&json);
+        solver.set_iteration_callback(
+            [&out](const IterationEvent &e) {
+                out.events.push_back(hven::snapshot(e));
+                return CallbackAction::kContinue;
+            },
+            IterationPayload::kVectors);
+        out.result = solver.solve(hven::detail::problem_ref(model), model.start_point());
+    }
+    std::istringstream is(os.str());
+    for (std::string line; std::getline(is, line);) {
+        if (line.find("\"ev\":\"iter\"") == std::string::npos) {
+            continue;
+        }
+        (line.find("\"depth\":0,") != std::string::npos ? out.iter_lines : out.depth1_lines)
+            .push_back(line);
+    }
+    return out;
+}
+
+std::string sqp_iter_body(const std::string &line) {
+    const std::size_t at = line.find("\"iteration\":");
+    return at == std::string::npos ? std::string() : line.substr(at);
+}
+
+std::string sqp_serialized(const IterationRecord &r) {
+    std::ostringstream os;
+    {
+        JsonLinesTraceSink json(os);
+        json.on_iter(IterTraceEvent{r});
+    }
+    return sqp_iter_body(os.str().substr(0, os.str().find('\n')));
+}
+
+const std::vector<SqpCarriers> &sqp_one_meaning_solves() {
+    static const std::vector<SqpCarriers> runs = [] {
+        std::vector<SqpCarriers> r;
+        r.push_back(run_sqp_carriers("maratos", MaratosModel(0.1), SqpOptions{}));
+        SqpOptions valley;
+        valley.trust_region_initial = 8.0;
+        valley.common.max_iterations = 60;
+        r.push_back(run_sqp_carriers("stalled valley", StalledValleyModel{}, valley));
+        r.push_back(
+            run_sqp_carriers("infeasible circle-line", InfeasibleCircleLineModel{}, SqpOptions{}));
+        return r;
+    }();
+    return runs;
+}
+
+// A depth-0 record reached through a restoration phase that RESUMED: tier kRestoration and not
+// the solve's last record (a phase that ended the solve is named by the terminal record, at the
+// same point; see SqpTerminalRecord below).
+bool is_handback(const std::vector<IterationRecord> &h, std::size_t k) {
+    return !h[k].recovering && h[k].tier == IterationTier::kRestoration && k + 1 < h.size();
+}
+
+TEST(SqpReachedRecord, EventHistoryRowAndTraceLineAreOneRecordOnEveryIteration) {
+    Index rejected = 0, handbacks = 0, elastic = 0, soc = 0;
+    for (const SqpCarriers &c : sqp_one_meaning_solves()) {
+        SCOPED_TRACE(c.name);
+        const std::vector<IterationRecord> &h = c.result.history;
+        ASSERT_GT(h.size(), 2U);
+        ASSERT_EQ(c.events.size(), h.size()) << "one event per row";
+        ASSERT_EQ(c.iter_lines.size(), h.size()) << "one trace line per row";
+        for (std::size_t k = 0; k < h.size(); ++k) {
+            SCOPED_TRACE("row " + std::to_string(k));
+            const IterationRecord &row = h[k];
+            const IterationSnapshot &ev = c.events[k];
+            EXPECT_EQ(ev.iteration, row.iteration);
+            EXPECT_TRUE(hven::test::same_value(ev.step_norm, row.step_norm));
+            ASSERT_TRUE(ev.sqp.has_value() && row.sqp.has_value());
+            EXPECT_TRUE(hven::test::same_block(*ev.sqp, *row.sqp));
+            EXPECT_EQ(sqp_iter_body(c.iter_lines[k]), sqp_serialized(row));
+            if (k == 0) {
+                // The first record: every step member absent, on every carrier.
+                EXPECT_FALSE(row.step_norm || row.accepted || row.soc);
+                EXPECT_TRUE(row.watchdog.has_value()) << "state on the SQP: always present";
+                const SqpIterationInfo &s = *row.sqp;
+                EXPECT_FALSE(s.qp_solved || s.qp_status || s.qp_minor_iterations || s.verdict ||
+                             s.regularization_dual || s.active_set_size || s.elastic ||
+                             s.trust_region_binding || s.step_limit_binding ||
+                             s.qp_inexact_reason || s.qp_inexact_disposition);
+                const SqpIterationDiagnostics &d = *row.diagnostics.sqp;
+                EXPECT_FALSE(d.qp_factorizations || d.elastic_clamped || d.restoration_seed_used ||
+                             d.active_set_delta || d.active_rows || d.switching_ratio || d.ladder ||
+                             d.predicted_decrease || d.f_trial || d.qp_minor_iterations_total ||
+                             d.factorizations_delta);
+                EXPECT_FALSE(ev.step_norm.has_value());
+                EXPECT_NE(c.iter_lines[k].find("\"step_norm\":null"), std::string::npos);
+                EXPECT_NE(c.iter_lines[k].find("\"qp_solved\":null"), std::string::npos);
+                continue;
+            }
+            // Every later record was reached by an attempt: its facts are present.
+            ASSERT_TRUE(row.step_norm.has_value() && row.soc.has_value());
+            ASSERT_TRUE(row.sqp->qp_solved.has_value() && row.sqp->elastic.has_value());
+            rejected += row.sqp->verdict == StepVerdict::kReject ? 1 : 0;
+            handbacks += is_handback(h, k) ? 1 : 0;
+            elastic += *row.sqp->elastic ? 1 : 0;
+            soc += *row.soc ? 1 : 0;
+        }
+        // Inside a restoration phase the same rule holds, the phase's first record stepless.
+        for (std::size_t k = 0; k < c.depth1_lines.size(); ++k) {
+            const bool stepless = c.depth1_lines[k].find("\"step_norm\":null") != std::string::npos;
+            const bool phase_first =
+                c.depth1_lines[k].find("\"iteration\":0,") != std::string::npos;
+            EXPECT_EQ(stepless, phase_first) << c.depth1_lines[k];
+        }
+    }
+    EXPECT_GT(rejected, 0) << "non-vacuous: rejected attempts";
+    EXPECT_GT(handbacks, 0) << "non-vacuous: a restoration hand-back";
+    EXPECT_GT(elastic, 0) << "non-vacuous: an elastic attempt";
+    EXPECT_GT(soc, 0) << "non-vacuous: a second-order correction";
+}
+
+// THE CONVENTION PIN: record k's step_norm is ||x_k - x_(k-1)||_inf of the iterates the callback
+// reports -- every record but the first, accepted, rejected (0) and the restoration hand-back
+// (the whole phase's displacement) alike.
+TEST(SqpReachedRecord, StepNormIsTheDisplacementBetweenTheReportedIterates) {
+    Index moved_records = 0, zero_records = 0, handbacks = 0;
+    for (const SqpCarriers &c : sqp_one_meaning_solves()) {
+        SCOPED_TRACE(c.name);
+        const std::vector<IterationRecord> &h = c.result.history;
+        for (std::size_t k = 1; k < h.size(); ++k) {
+            SCOPED_TRACE("row " + std::to_string(k));
+            ASSERT_TRUE(h[k].step_norm.has_value());
+            const Vec &x1 = c.events[k].x;
+            const Vec &x0 = c.events[k - 1].x;
+            ASSERT_EQ(x1.size(), x0.size());
+            ASSERT_GT(x1.size(), 0);
+            EXPECT_EQ(*h[k].step_norm, (x1 - x0).lpNorm<Eigen::Infinity>());
+            moved_records += *h[k].step_norm > 0.0 ? 1 : 0;
+            zero_records += *h[k].step_norm == 0.0 ? 1 : 0;
+            if (is_handback(h, k)) {
+                ++handbacks;
+                EXPECT_GT(*h[k].step_norm, 0.0) << "the phase moved the point";
+            }
+        }
+    }
+    EXPECT_GT(moved_records, 5) << "non-vacuous";
+    EXPECT_GT(zero_records, 0) << "non-vacuous: rejected attempts";
+    EXPECT_GT(handbacks, 0) << "non-vacuous: pinned across a restoration";
+}
+
+// A rejected attempt's record sits at the unchanged point, with the rejected verdict, a zero
+// step and the radius the rejection shrank; the record BEFORE it carries the attempt that
+// reached its point, never the rejected one. And the hand-back record names the restoration.
+TEST(SqpReachedRecord, ARejectedAttemptsRecordSitsAtTheUnchangedPointWithItsVerdict) {
+    const SqpCarriers &c = sqp_one_meaning_solves()[1]; // the stalled valley
+    const std::vector<IterationRecord> &h = c.result.history;
+    ASSERT_GE(h.size(), 7U);
+    // Points 0..4 are the start point: four rejected attempts, then the funnel's restoration
+    // request (the fifth attempt) whose phase moved the point.
+    for (std::size_t k = 1; k <= 4; ++k) {
+        SCOPED_TRACE("record " + std::to_string(k));
+        EXPECT_EQ(c.events[k].x, c.events[0].x) << "the point did not move";
+        EXPECT_EQ(h[k].f, h[0].f);
+        EXPECT_EQ(h[k].sqp->verdict, StepVerdict::kReject);
+        EXPECT_EQ(h[k].accepted, std::optional<bool>(false));
+        EXPECT_EQ(h[k].step_norm, std::optional<double>(0.0));
+        EXPECT_EQ(h[k].sqp->trust_radius, 8.0 / std::pow(2.0, static_cast<double>(k)))
+            << "STATE: the radius the rejection left at the point";
+        EXPECT_FALSE(is_handback(h, k));
+    }
+    // Record 5 is the hand-back: the restored point, reached by the restoration the fifth
+    // attempt's kRestore verdict entered.
+    EXPECT_TRUE(is_handback(h, 5));
+    EXPECT_EQ(h[5].sqp->verdict, StepVerdict::kRestore);
+    EXPECT_FALSE(h[5].accepted.has_value()) << "no step test judged the restoration";
+    EXPECT_TRUE(h[5].sqp->qp_solved.value_or(false)) << "the triggering attempt's QP facts";
+    EXPECT_GT(*h[5].step_norm, 0.0);
+    EXPECT_GE(c.depth1_lines.size(), 1U) << "the phase's own rows are in the trace";
+}
+
+// Every step member of a record absent: the first record of a (sub-)solve.
+void expect_stepless(const IterationRecord &row) {
+    EXPECT_FALSE(row.step_norm || row.accepted || row.soc);
+    ASSERT_TRUE(row.sqp.has_value() && row.diagnostics.sqp.has_value());
+    const SqpIterationInfo &s = *row.sqp;
+    EXPECT_FALSE(s.qp_solved || s.qp_status || s.qp_minor_iterations || s.verdict ||
+                 s.regularization_dual || s.active_set_size || s.elastic ||
+                 s.trust_region_binding || s.step_limit_binding || s.qp_inexact_reason ||
+                 s.qp_inexact_disposition);
+    const SqpIterationDiagnostics &d = *row.diagnostics.sqp;
+    EXPECT_FALSE(d.qp_factorizations || d.elastic_clamped || d.restoration_seed_used ||
+                 d.active_set_delta || d.active_rows || d.switching_ratio || d.ladder ||
+                 d.predicted_decrease || d.f_trial || d.qp_minor_iterations_total ||
+                 d.factorizations_delta);
+}
+
+// A REUSED DRIVER starts every solve with a stepless record: the previous solve's last row is
+// never the next solve's "previous" (the bookkeeping is per solve and per depth), and the second
+// solve's history is the fresh driver's, record for record.
+TEST(SqpReachedRecord, ASecondSolveOnOneDriverStartsWithASteplessRecord) {
+    const StalledValleyModel model{};
+    SqpOptions o;
+    o.common.verbosity = Verbosity::kSilent;
+    o.trust_region_initial = 8.0;
+    o.common.max_iterations = 60;
+    SqpSolver reused(o);
+    const SqpResult first = reused.solve(hven::detail::problem_ref(model), model.start_point());
+    const SqpResult second = reused.solve(hven::detail::problem_ref(model), model.start_point());
+    SqpSolver fresh(o);
+    const SqpResult alone = fresh.solve(hven::detail::problem_ref(model), model.start_point());
+    for (const SqpResult *r : {&first, &second, &alone}) {
+        ASSERT_GE(r->history.size(), 2U);
+        expect_stepless(r->history.front());
+        EXPECT_TRUE(r->history[1].step_norm.has_value());
+    }
+    ASSERT_EQ(second.history.size(), alone.history.size());
+    for (std::size_t k = 0; k < alone.history.size(); ++k) {
+        EXPECT_TRUE(hven::test::same_record(second.history[k], alone.history[k])) << "row " << k;
+    }
+}
+
+// THE HISTORY DOES NOT DEPEND ON ITS CARRIERS: the same solves with no sink and no callback
+// record exactly what the carriers' runs recorded (a builder input computed only when a carrier
+// is armed fails here).
+TEST(SqpReachedRecord, TheHistoryIsTheSameWithNoSinkAndNoCallback) {
+    const std::vector<SqpCarriers> &armed = sqp_one_meaning_solves();
+    std::vector<SqpResult> bare;
+    const auto run = [&bare](const auto &model, SqpOptions o) {
+        o.common.verbosity = Verbosity::kSilent;
+        SqpSolver solver(o);
+        bare.push_back(solver.solve(hven::detail::problem_ref(model), model.start_point()));
+    };
+    run(MaratosModel(0.1), SqpOptions{});
+    SqpOptions valley;
+    valley.trust_region_initial = 8.0;
+    valley.common.max_iterations = 60;
+    run(StalledValleyModel{}, valley);
+    run(InfeasibleCircleLineModel{}, SqpOptions{});
+    ASSERT_EQ(bare.size(), armed.size());
+    for (std::size_t i = 0; i < bare.size(); ++i) {
+        SCOPED_TRACE(armed[i].name);
+        ASSERT_EQ(bare[i].history.size(), armed[i].result.history.size());
+        for (std::size_t k = 0; k < bare[i].history.size(); ++k) {
+            EXPECT_TRUE(hven::test::same_record(bare[i].history[k], armed[i].result.history[k]))
+                << "row " << k;
+        }
+    }
+}
+
+// THE TERMINAL RECORD (12b-2 ruling) on a restoration phase that ENDS the solve: the infeasible
+// circle-line's phase exits (kInfeasible), and the attempt whose failure entered it is on the
+// solve's last record -- at the same point as the record before it, tier rest, verdict restore,
+// step 0, its QP facts present -- on the event and the trace line alike.
+TEST(SqpTerminalRecord, ARestorationThatEndsTheSolveIsOnTheLastRecord) {
+    const SqpCarriers &c = sqp_one_meaning_solves()[2];
+    const std::vector<IterationRecord> &h = c.result.history;
+    ASSERT_GE(h.size(), 3U);
+    EXPECT_NE(c.result.status, SolveStatus::kOptimal) << "the phase ended the solve";
+    EXPECT_GE(c.result.counters.restoration_entries, 1);
+    const IterationRecord &last = h.back();
+    const IterationRecord &before = h[h.size() - 2];
+    EXPECT_EQ(c.events.back().x, c.events[c.events.size() - 2].x) << "the same point";
+    EXPECT_TRUE(hven::test::same_value(last.f, before.f));
+    EXPECT_TRUE(hven::test::same_value(last.stationarity, before.stationarity));
+    EXPECT_EQ(last.sqp->trust_radius, before.sqp->trust_radius) << "state does not move";
+    EXPECT_FALSE(last.recovering);
+    EXPECT_EQ(last.tier, IterationTier::kRestoration);
+    EXPECT_EQ(last.sqp->verdict, std::optional<StepVerdict>(StepVerdict::kRestore));
+    EXPECT_EQ(last.step_norm, std::optional<double>(0.0));
+    EXPECT_FALSE(last.accepted.has_value()) << "no step test judged the restoration";
+    EXPECT_TRUE(last.sqp->qp_solved.value_or(false)) << "the triggering attempt's QP facts";
+    EXPECT_TRUE(last.sqp->qp_status.has_value());
+    EXPECT_EQ(sqp_iter_body(c.iter_lines.back()), sqp_serialized(last));
+    // The counters do not see the terminal record: one row per major (every major here solved a
+    // subproblem, so major_iters counts them) plus it.
+    EXPECT_EQ(static_cast<Index>(h.size()), c.result.counters.major_iters + 1)
+        << "a row per major plus the terminal record";
+}
+
+// rolled_back, the SQP's: covered by test_iteration_telemetry's rollback fixture (it sits on the
+// record AT the restored point there).

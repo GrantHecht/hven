@@ -103,9 +103,11 @@ The decision is a `QpInexactDisposition`:
 
 - **The iteration callback and the trace.** `SqpIterationInfo::qp_inexact_reason` and
   `qp_inexact_disposition`, and the trace keys `iter.sqp.qp_inexact_reason` and
-  `iter.sqp.qp_inexact_disposition` (a string, or `null`). Both are present exactly when the QP
-  answer the row reports was `kInexact`, and they describe the same answer as the row's
-  `qp_status`, which is the effective status: `accepted` goes with `kOptimal`, every refusal with
+  `iter.sqp.qp_inexact_disposition` (a string, or `null`). They sit on the record AFTER the one
+  whose point the QP was solved at -- the record of the point that attempt ended at, the
+  convention of every step member (`docs/trace-schema-v1.md`, identity 5); the QP that ends a
+  solve is on the solve's terminal record, at the same point. Both are present exactly when the QP answer the record reports was
+  `kInexact`, and they describe the same answer as the record's `qp_status`, which is the effective status: `accepted` goes with `kOptimal`, every refusal with
   `kNumericalError`, and a `multiplier_sign` reason always goes with `refused_multiplier_sign`.
   On the interior-point QP's fallback route (the interior-point kernel's main subproblem failed
   and the elastic ladder answered it), the row's `qp_status` is the interior-point kernel's own

@@ -2,6 +2,29 @@
 
 ## Unreleased — the M8 final API round
 
+- **SILENT SEMANTICS CHANGE, SQP: an SQP iteration record describes the attempt that ENDED at its
+  point** (12b-2; the interior point did so at 12b-1, so both engines now share IPOPT's and SNOPT's
+  convention). One builder fills every carrier -- the callback event, `SqpResult::history`, the trace
+  `iter` line, `best_iterate` and the console line -- so record k is the state at x_k (`f`, residuals,
+  `trust_radius`, `violation_l1`, `watchdog`, `rolled_back`, `factorizations`) plus the attempt that
+  ended there: the subproblem solved at the previous record's point and the step test's verdict
+  (`tier`, `step_norm`, `accepted`, `soc`, every other `sqp` member, `diagnostics.sqp` but
+  `elapsed_seconds`). A rejected trust-region attempt or failed QP is carried by the next record, at
+  the same point, with its verdict and `step_norm` 0. A solve's (and a restoration phase's) first
+  record has every step member absent. `step_norm` is now the measured `||x_k - x_(k-1)||_inf` in the
+  caller's units (was `||p||_inf` of the QP step leaving the point). The record a restoration phase
+  hands back to has `tier` kRestoration, the triggering attempt's QP facts and verdict and
+  the phase's displacement as `step_norm`; no row is inserted. `rolled_back` moves to the record AT the
+  restored point (as on the interior point); `factorizations` is the count when the point was
+  measured. `SqpIterationInfo::qp_solved`, `elastic`, `trust_region_binding`, `step_limit_binding`,
+  `SqpIterationDiagnostics::elastic_clamped`, `restoration_seed_used` become `std::optional<bool>`
+  (BOOL TRAP: `if (r.sqp->qp_solved)` now tests engagement -- use `.value_or(false)`);
+  `active_set_size` and the diagnostics' active-set and work counts become `std::optional<Index>`.
+  An attempt that ENDS the solve (a subproblem failure, the trust-region floor, a restoration phase
+  that ends the solve or is refused) is on one more TERMINAL record at the same point, like a rejected
+  attempt's: one extra history row on those exits only, counters unchanged. Solver behaviour is
+  unchanged. See
+  `docs/migration-0.2.md`, "12b-2".
 - **SILENT SEMANTICS CHANGE: an interior-point iteration record describes the step that REACHED its
   point** (IPOPT's and SNOPT's convention; SQP to follow). One builder fills every carrier -- the
   callback event, `IpmResult::history`, the trace `iter` line, `best_iterate` and the console line --

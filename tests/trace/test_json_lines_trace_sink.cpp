@@ -251,11 +251,30 @@ IpqpEscapeTraceEvent golden_escape() {
 IterationRecord default_sqp_record() {
     IterationRecord r;
     r.tier = IterationTier::kWalk;
-    // The SQP engine writes both on every row (its step-FROM reading, until 12b-2).
+    // 12b-2: a record an ATTEMPT reached (every record but a solve's first): its step members are
+    // present -- here an attempt whose QP did not solve, every flag false and every count 0 --
+    // so the hand lines below pin the writer's present-value spellings. A first record (every
+    // step member null) is pinned on real solves by SqpReachedRecord in test_callback.cpp.
     r.soc = false;
     r.watchdog = false;
     r.sqp.emplace();
+    r.sqp->qp_solved = false;
+    r.sqp->elastic = false;
+    r.sqp->trust_region_binding = false;
+    r.sqp->step_limit_binding = false;
+    r.sqp->active_set_size = 0;
     r.diagnostics.sqp.emplace();
+    r.diagnostics.sqp->elastic_clamped = false;
+    r.diagnostics.sqp->restoration_seed_used = false;
+    r.diagnostics.sqp->active_set_delta = 0;
+    r.diagnostics.sqp->weak_active_rows = 0;
+    r.diagnostics.sqp->near_active_rows = 0;
+    r.diagnostics.sqp->active_rows = 0;
+    r.diagnostics.sqp->active_lower_sides = 0;
+    r.diagnostics.sqp->active_upper_sides = 0;
+    r.diagnostics.sqp->qp_minor_iterations_total = 0;
+    r.diagnostics.sqp->qp_factorizations_total = 0;
+    r.diagnostics.sqp->factorizations_delta = 0;
     return r;
 }
 
@@ -2779,8 +2798,10 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
             ::hven::detail::kAggregateArity<SqpIterationDiagnostics> == 24,
         "SqpIterationInfo or SqpIterationDiagnostics gained a field: compare it below, and in the "
         "writer's own key list.");
-    const bool stepped = r.sqp->qp_solved &&
-                         r.sqp->qp_status.value_or(hven::QpStatus::kOptimal) == QpStatus::kOptimal;
+    // 12b-2: a record's step members describe the attempt that REACHED it; absent ones are null.
+    const auto opt_bool_text = [](const std::optional<bool> &v) {
+        return !v ? std::string("null") : *v ? std::string("true") : std::string("false");
+    };
     EXPECT_EQ(raw_field(line, "iteration"), std::to_string(major)) << line;
     EXPECT_EQ(raw_field(line, "recovering"), depth >= 1 ? "true" : "false");
     if (depth >= 1) {
@@ -2790,9 +2811,12 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
     } else {
         EXPECT_EQ(raw_field(line, "f_recovery"), "null");
         expect_double_field(line, "f", r.f.value());
-        // The tier of a dispatch arm spells the same word as `mode`.
+        // The tier of a dispatch arm spells the same word as `mode` (the attempt's; the
+        // configured one on a first record); an elastic attempt's is "elastic".
         EXPECT_EQ(raw_field(line, "tier"),
-                  std::string(r.sqp->elastic ? "\"elastic\"" : spec_spelling(mode)))
+                  std::string(r.tier == IterationTier::kRestoration ? "\"rest\""
+                              : r.sqp->elastic.value_or(false)      ? "\"elastic\""
+                                                                    : spec_spelling(mode)))
             << line;
     }
     // TR-S1: the core keys are the tested (scaled) measures; the `_caller` keys are the
@@ -2803,29 +2827,31 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
     expect_double_field(line, "stationarity_caller", r.stationarity_caller);
     expect_double_field(line, "feasibility_caller", r.feasibility_caller);
     expect_double_field(line, "complementarity_caller", r.complementarity_caller);
-    if (stepped) {
-        expect_double_field(line, "step_norm", r.step_norm.value_or(0.0));
-        const bool accepted = r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
-                                  StepVerdict::kAcceptObjectiveStep ||
-                              r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
-                                  StepVerdict::kAcceptFeasibilityStep;
-        EXPECT_EQ(raw_field(line, "accepted"), accepted ? "true" : "false");
+    if (r.step_norm.has_value()) {
+        expect_double_field(line, "step_norm", *r.step_norm);
     } else {
         EXPECT_EQ(raw_field(line, "step_norm"), "null") << line;
-        EXPECT_EQ(raw_field(line, "accepted"), "null") << line;
     }
-    EXPECT_EQ(raw_field(line, "soc"), *r.soc ? "true" : "false");
-    EXPECT_EQ(raw_field(line, "watchdog"), *r.watchdog ? "true" : "false");
+    if (r.accepted.has_value()) {
+        const bool accepted = r.sqp->verdict == StepVerdict::kAcceptObjectiveStep ||
+                              r.sqp->verdict == StepVerdict::kAcceptFeasibilityStep;
+        EXPECT_EQ(*r.accepted, accepted) << line;
+    }
+    EXPECT_EQ(raw_field(line, "accepted"), opt_bool_text(r.accepted)) << line;
+    EXPECT_EQ(raw_field(line, "soc"), opt_bool_text(r.soc));
+    EXPECT_EQ(raw_field(line, "watchdog"), opt_bool_text(r.watchdog));
     EXPECT_EQ(raw_field(line, "rolled_back"), r.rolled_back ? "true" : "false");
 
     EXPECT_EQ(raw_field(line, "depth"), std::to_string(depth));
     EXPECT_EQ(raw_field(line, "mode"), spec_spelling(mode));
     expect_double_field(line, "trust_radius", r.sqp->trust_radius);
     expect_double_field(line, "violation_l1", r.sqp->violation_l1);
-    EXPECT_EQ(raw_field(line, "qp_solved"), r.sqp->qp_solved ? "true" : "false");
-    if (r.sqp->qp_solved) {
-        EXPECT_EQ(raw_field(line, "verdict"),
-                  spec_spelling(r.sqp->verdict.value_or(hven::StepVerdict::kReject)));
+    EXPECT_EQ(raw_field(line, "qp_solved"), opt_bool_text(r.sqp->qp_solved));
+    // The verdict is present on every record an attempt reached (a hand-back's kRestore even when
+    // the triggering attempt's QP was not solved).
+    EXPECT_EQ(raw_field(line, "verdict"),
+              r.sqp->verdict ? std::string(spec_spelling(*r.sqp->verdict)) : std::string("null"));
+    if (r.sqp->qp_solved.value_or(false)) {
         expect_double_field(line, "regularization_dual", r.sqp->regularization_dual.value_or(0.0));
         EXPECT_EQ(raw_field(line, "qp_status"),
                   spec_spelling(r.sqp->qp_status.value_or(hven::QpStatus::kOptimal)));
@@ -2834,18 +2860,17 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
         EXPECT_EQ(raw_field(line, "qp_factorizations"),
                   std::to_string(r.diagnostics.sqp->qp_factorizations.value_or(0)));
     } else {
-        for (const char *k : {"verdict", "regularization_dual", "qp_status", "qp_minor_iterations",
-                              "qp_factorizations"}) {
+        for (const char *k :
+             {"regularization_dual", "qp_status", "qp_minor_iterations", "qp_factorizations"}) {
             EXPECT_EQ(raw_field(line, k), "null") << k << " in " << line;
         }
     }
-    EXPECT_EQ(raw_field(line, "trust_region_binding"),
-              r.sqp->trust_region_binding ? "true" : "false");
-    EXPECT_EQ(raw_field(line, "elastic"), r.sqp->elastic ? "true" : "false");
+    EXPECT_EQ(raw_field(line, "trust_region_binding"), opt_bool_text(r.sqp->trust_region_binding));
+    EXPECT_EQ(raw_field(line, "elastic"), opt_bool_text(r.sqp->elastic));
     EXPECT_EQ(raw_field(line, "elastic_clamped"),
-              r.diagnostics.sqp->elastic_clamped ? "true" : "false");
+              opt_bool_text(r.diagnostics.sqp->elastic_clamped));
     EXPECT_EQ(raw_field(line, "restoration_seed_used"),
-              r.diagnostics.sqp->restoration_seed_used ? "true" : "false");
+              opt_bool_text(r.diagnostics.sqp->restoration_seed_used));
     if (r.diagnostics.sqp->ipqp_least_infeasible_primal.has_value()) {
         expect_double_field(line, "ipqp_least_infeasible_primal",
                             *r.diagnostics.sqp->ipqp_least_infeasible_primal);
@@ -2855,21 +2880,27 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
         EXPECT_EQ(raw_field(line, "ipqp_least_infeasible_primal"), "null") << line;
         EXPECT_EQ(raw_field(line, "ipqp_farkas_corroborated"), "null") << line;
     }
-    EXPECT_EQ(raw_field(line, "active_set_size"),
-              std::to_string(r.diagnostics.sqp->active_rows +
-                             r.diagnostics.sqp->active_lower_sides +
-                             r.diagnostics.sqp->active_upper_sides));
+    // 12b-2: the attempt's counts are optional (null on a first record).
+    const auto opt_index_text = [](const std::optional<Index> &v) {
+        return v ? std::to_string(*v) : std::string("null");
+    };
+    EXPECT_EQ(raw_field(line, "active_set_size"), opt_index_text(r.sqp->active_set_size));
+    if (r.diagnostics.sqp->active_rows) {
+        EXPECT_EQ(r.sqp->active_set_size, *r.diagnostics.sqp->active_rows +
+                                              r.diagnostics.sqp->active_lower_sides.value_or(0) +
+                                              r.diagnostics.sqp->active_upper_sides.value_or(0));
+    }
     EXPECT_EQ(raw_field(line, "active_set_delta"),
-              std::to_string(r.diagnostics.sqp->active_set_delta));
+              opt_index_text(r.diagnostics.sqp->active_set_delta));
     EXPECT_EQ(raw_field(line, "weak_active_rows"),
-              std::to_string(r.diagnostics.sqp->weak_active_rows));
+              opt_index_text(r.diagnostics.sqp->weak_active_rows));
     EXPECT_EQ(raw_field(line, "near_active_rows"),
-              std::to_string(r.diagnostics.sqp->near_active_rows));
-    EXPECT_EQ(raw_field(line, "active_rows"), std::to_string(r.diagnostics.sqp->active_rows));
+              opt_index_text(r.diagnostics.sqp->near_active_rows));
+    EXPECT_EQ(raw_field(line, "active_rows"), opt_index_text(r.diagnostics.sqp->active_rows));
     EXPECT_EQ(raw_field(line, "active_lower_sides"),
-              std::to_string(r.diagnostics.sqp->active_lower_sides));
+              opt_index_text(r.diagnostics.sqp->active_lower_sides));
     EXPECT_EQ(raw_field(line, "active_upper_sides"),
-              std::to_string(r.diagnostics.sqp->active_upper_sides));
+              opt_index_text(r.diagnostics.sqp->active_upper_sides));
     if (r.diagnostics.sqp->switching_ratio.has_value()) {
         expect_double_field(line, "switching_ratio", *r.diagnostics.sqp->switching_ratio);
     } else {
@@ -2879,7 +2910,9 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
         EXPECT_EQ(raw_field(line, "ladder"), "null") << line;
     }
     // I19-1: the report-only telemetry.
-    EXPECT_EQ(raw_field(line, "step_limit_binding"), r.sqp->step_limit_binding ? "true" : "false");
+    EXPECT_EQ(raw_field(line, "step_limit_binding"), !r.sqp->step_limit_binding   ? "null"
+                                                     : *r.sqp->step_limit_binding ? "true"
+                                                                                  : "false");
     const auto opt_field = [&](const char *key, const std::optional<double> &v) {
         if (v.has_value()) {
             expect_double_field(line, key, *v);
@@ -2894,11 +2927,11 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
     opt_field("soc_h", r.diagnostics.sqp->soc_h);
     opt_field("h_lin", r.diagnostics.sqp->h_lin);
     EXPECT_EQ(raw_field(line, "qp_minor_iterations_total"),
-              std::to_string(r.diagnostics.sqp->qp_minor_iterations_total));
+              opt_index_text(r.diagnostics.sqp->qp_minor_iterations_total));
     EXPECT_EQ(raw_field(line, "qp_factorizations_total"),
-              std::to_string(r.diagnostics.sqp->qp_factorizations_total));
+              opt_index_text(r.diagnostics.sqp->qp_factorizations_total));
     EXPECT_EQ(raw_field(line, "factorizations_delta"),
-              std::to_string(r.diagnostics.sqp->factorizations_delta));
+              opt_index_text(r.diagnostics.sqp->factorizations_delta));
     expect_double_field(line, "elapsed_seconds", r.diagnostics.sqp->elapsed_seconds);
     EXPECT_EQ(raw_field(line, "qp_inexact_reason"),
               r.sqp->qp_inexact_reason
@@ -3014,7 +3047,7 @@ std::map<std::string, Index> qp_mode_census(const std::string &stream) {
 Index rows_with_a_qp(const SqpResult &sol) {
     Index rows = 0;
     for (const IterationRecord &r : sol.history) {
-        rows += r.sqp->qp_solved ? 1 : 0;
+        rows += r.sqp->qp_solved.value_or(false) ? 1 : 0;
     }
     return rows;
 }
@@ -3741,13 +3774,15 @@ TEST(JsonLinesTraceSink, TheNestedSolvesActivityChurnStaysOutOfTheOuterTotals) {
 
     Index outer = 0;
     for (const IterationRecord &r : sol.history) {
-        outer += r.diagnostics.sqp->active_set_delta;
+        outer += r.diagnostics.sqp->active_set_delta.value_or(0);
     }
     EXPECT_EQ(sol.counters.diagnostics.active_set_delta_total, outer);
 
     Index nested = 0;
     for (const std::string &l : split_lines(os.str())) {
-        if (event_name(l) == "iter" && raw_field(l, "depth") == "1") {
+        // 12b-2: a phase's first record carries no attempt (`null`).
+        if (event_name(l) == "iter" && raw_field(l, "depth") == "1" &&
+            raw_field(l, "active_set_delta") != "null") {
             nested += std::stoll(raw_field(l, "active_set_delta"));
         }
     }
@@ -4413,9 +4448,10 @@ TEST(JsonLinesTraceSink, AThrowingSolveLeavesTheSinkCleanForTheNextSolve) {
         ASSERT_EQ(majors.size(), 1u)
             << "the accepted major's row must be emitted BEFORE the commit that throws";
         EXPECT_EQ(raw_field(majors.front(), "iteration"), "0");
-        const std::string verdict = raw_field(majors.front(), "verdict");
-        EXPECT_TRUE(verdict == "\"accept_f\"" || verdict == "\"accept_h\"")
-            << "the row already in the stream is the ACCEPTED one, verdict=" << verdict;
+        // 12b-2: that row is the start point's stepless record; the accepted attempt it pushed
+        // after judging would sit on record 1, which the throw (the commit's gradient) prevents.
+        EXPECT_EQ(raw_field(majors.front(), "verdict"), "null");
+        EXPECT_EQ(raw_field(majors.front(), "qp_solved"), "null");
     }
 
     const HsProblem p = make_hs(24);
@@ -4457,7 +4493,7 @@ TEST(JsonLinesTraceSink, SqpMajorReproducesTheHistoryOnTheRowThatSeedsRestoratio
     ASSERT_GE(sol.counters.restoration_iters, 1) << "the phase must have RUN";
     Index seeded_rows = 0;
     for (const IterationRecord &r : sol.history) {
-        seeded_rows += r.diagnostics.sqp->restoration_seed_used ? 1 : 0;
+        seeded_rows += r.diagnostics.sqp->restoration_seed_used.value_or(false) ? 1 : 0;
     }
     ASSERT_GT(seeded_rows, 0) << "non-vacuous: a row really takes a candidate seed";
 

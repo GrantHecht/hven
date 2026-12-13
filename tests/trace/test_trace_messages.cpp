@@ -294,7 +294,7 @@ TEST(TraceMessagesSqp, TheElasticExhaustionNamesItsEntryBothStatusesAndTheVerdic
             ++rows;
             ASSERT_TRUE(h.sqp->qp_status.has_value());
             EXPECT_EQ(*h.sqp->qp_status, h.diagnostics.sqp->ladder->main_status);
-            EXPECT_TRUE(h.sqp->elastic);
+            EXPECT_TRUE(h.sqp->elastic.value_or(false));
         }
     }
     EXPECT_GE(rows, 1);

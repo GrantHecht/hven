@@ -692,8 +692,7 @@ Consumer catch-up: `docs/notes/data/2026-11-m8-tr-d/CATCH-UP.txt`.
 step members has moved one row.** An `IterationRecord` (and the callback's `IterationEvent`, the
 `best_iterate` snapshot, the trace `iter` line and the console line, which are built from it) is the STATE
 at its point x_k plus the STEP that produced x_k, the convention of IPOPT's and SNOPT's iteration logs. A
-phase's first record has no step: every step member is absent. The SQP engine keeps the step-FROM
-reading for now (`docs/trace-schema-v1.md`, identity 5).
+phase's first record has no step: every step member is absent. The SQP engine follows at 12b-2 (below).
 
 | you read, on interior-point record k | before 12b | from 12b |
 |---|---|---|
@@ -719,6 +718,46 @@ yet (it was never computed: the event fires before x_k's factorization). The poi
 Console: the IPM `step`, `alpha_pr`, `alpha_du`, `ls`, `lg(rg)` and `lgmu` columns and the step codes
 (`s w k i x m`) move one row later; the first row of a phase prints `-` where IPOPT prints zeros (a
 printed 0 would read as a real zero-length step); restoration rows are marked `R` in the `t` column.
+
+## 12b-2 -- SILENT SEMANTICS CHANGE, SQP: a record describes the attempt that ENDED at its point
+
+**The SQP engine adopts the same convention.** An SQP record (history row, callback event, `best_iterate`,
+trace `iter` line, console line -- one builder) is the STATE at its point x_k plus the ATTEMPT that ended
+there: the subproblem solved at the previous record's point and the step test's verdict on it. A rejected
+trust-region attempt or a failed QP is an attempt too: its record is the next one, at the same point, with
+the rejected verdict and `step_norm` 0. A solve's first record (and a restoration phase's) has every step
+member absent.
+
+| you read, on SQP record k | before 12b-2 | from 12b-2 |
+|---|---|---|
+| `step_norm` | `\|p\|_inf` of the QP step LEAVING x_k (the original step on a SOC row, the discarded step of a failed QP); absent unless that QP was optimal | `\|x_k - x_(k-1)\|_inf` in caller units, measured between the two records' points: 0 after a rejected/failed attempt; absent only on a first record |
+| `accepted`, `soc`, `tier`, `sqp.verdict`, `sqp.qp_status`, `sqp.qp_inexact_reason`/`_disposition`, `sqp.qp_minor_iterations`, `sqp.regularization_dual`, `sqp.active_set_size`, `diagnostics.sqp.*` (but `elapsed_seconds`) | the attempt made FROM x_k | the attempt that ENDED at x_k (= old record k-1's) |
+| `sqp.qp_solved`, `elastic`, `trust_region_binding`, `step_limit_binding`, `diagnostics.sqp.elastic_clamped`, `restoration_seed_used` | `bool` | `std::optional<bool>`, absent on a first record |
+| `sqp.active_set_size`, `diagnostics.sqp.active_*`, `weak_active_rows`, `near_active_rows`, `active_set_delta`, `qp_*_total`, `factorizations_delta` | `Index` | `std::optional<Index>`, absent on a first record |
+| `rolled_back` | on the row at the ABANDONED non-finite point | on the record at the RESTORED point (as on the interior point) |
+| `factorizations` | the count after x_k's own attempt | the count when x_k was measured |
+| record after a restoration phase that resumed | the requesting point's step facts were on its own row; the restored point's row described its own next attempt | the restored point's record is the HAND-BACK record: `tier` kRestoration, the triggering attempt's QP facts and verdict, `accepted` absent, `step_norm` = the phase's displacement |
+| `trust_radius`, `violation_l1`, `watchdog`, `f`, residuals, `depth` | state at x_k | unchanged |
+
+**THE BOOL TRAP.** `if (rec.sqp->qp_solved)` still compiles and now means "is engaged" (true on every
+record but the first, whatever the attempt did). Write `rec.sqp->qp_solved.value_or(false)` (or
+`== true`) for the old test, and likewise for the five other converted bools.
+
+To recover the old reading, read record k+1's step members. The attempt that ENDS a solve (a QP failure
+exit, a trust-region floor exit, a restoration phase that ends or is refused) is on a TERMINAL record: one
+more record at the same point, like a rejected attempt's, so `history.size()` is one more than before on those
+exits only (`counters.major_iters` unchanged). A per-QP reading summed over the history is not a total -- a
+stop polled after an attempt was judged discards that attempt, and the restoration phase's own QPs sit in its
+own rows -- so read `counters` for totals.
+
+**What an early stop means now.** The callback at record k holds x_k and the attempt that ended there, so a
+`kStop` returns x_k having seen how it was reached. (The SQP event fires once the attempt FROM x_k has been
+solved and judged, before anything is committed; a stop discards that attempt, whose facts would have been
+the next record's, so it is on no record.) The point returned is unchanged.
+
+Console: the SQP `step`, `qp_it`, `qp_fa`, `v` and `t` columns and the codes `s b c d n r` move one row later
+(`radius`, `h(l1)` and `w` do not); the first row prints `-` there; the hand-back row and the terminal row of a
+phase that ended the solve read `R` in `t`; a terminal row repeats the last point with `step` `0.00e+00`.
 
 ## TR-E -- `dump_counters` and the v1 reader fixtures
 

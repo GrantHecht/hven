@@ -1583,15 +1583,16 @@ TEST(SqpSolverRestoration, RestorationRecoversAndResumes) {
                 << "the iterate must not move";
             EXPECT_DOUBLE_EQ(sol.history[k].sqp->trust_radius, 8.0 / std::pow(2.0, k));
         }
+        // 12b-2: trial k is on record k + 1; trial 4's restoration request is on the
+        // hand-back record 5 (the phase resumed).
         for (std::size_t k = 0; k < 4; ++k) {
-            EXPECT_EQ(sol.history[k].sqp->verdict.value_or(hven::StepVerdict::kReject),
-                      StepVerdict::kReject)
+            EXPECT_EQ(sol.history[k + 1].sqp->verdict,
+                      std::optional<StepVerdict>(StepVerdict::kReject))
                 << "trial " << k;
         }
-        EXPECT_EQ(sol.history[4].sqp->verdict.value_or(hven::StepVerdict::kReject),
-                  StepVerdict::kRestore)
+        EXPECT_EQ(sol.history[5].sqp->verdict, std::optional<StepVerdict>(StepVerdict::kRestore))
             << "exactly kRestoreMinRejections rejections precede the request";
-        EXPECT_FALSE(sol.history[4].sqp->elastic)
+        EXPECT_FALSE(sol.history[5].sqp->elastic.value_or(true))
             << "this is the funnel's own signature, not the elastic tier's exhaustion";
 
         // THE FUNNEL WAS RE-BASED, NOT RE-INITIALIZED. reset() ran once (at the
@@ -1785,9 +1786,11 @@ TEST(SqpSolverRestoration, ZeroStepIsAcceptedAsAKktPoint) {
     EXPECT_EQ(sol.counters.major_iters, 1) << "one subproblem to price the multipliers, no more";
     EXPECT_EQ(sol.counters.rejected_steps, 0);
     ASSERT_GE(sol.history.size(), 2u);
-    EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
-              StepVerdict::kAcceptObjectiveStep);
-    EXPECT_LT(sol.history[0].step_norm.value_or(0.0), 1e-12);
+    // 12b-2: the one subproblem's accepted zero step is on record 1.
+    EXPECT_EQ(sol.history[1].sqp->verdict,
+              std::optional<StepVerdict>(StepVerdict::kAcceptObjectiveStep));
+    ASSERT_TRUE(sol.history[1].step_norm.has_value());
+    EXPECT_LT(*sol.history[1].step_norm, 1e-12);
     EXPECT_EQ(log.judged, 0) << "the strategy is bypassed, per Algorithm 2's ordering";
     // The multipliers the accepted zero step delivered are what certify it:
     // stationarity in the slack sp forces lambda_e = -1 = sign(cE) at x0 = 1.
@@ -1812,7 +1815,7 @@ TEST(SqpSolverRestoration, ExhaustedElasticTierEntersRestoration) {
     EXPECT_GE(sol.counters.elastic_activations, 1);
     EXPECT_GE(sol.counters.restoration_iters, 1);
     ASSERT_FALSE(sol.history.empty());
-    EXPECT_TRUE(sol.history.back().sqp->elastic)
+    EXPECT_TRUE(sol.history.back().sqp->elastic.value_or(false))
         << "the trigger here is Algorithm 5's, not the funnel's signature";
     EXPECT_EQ(sol.history.back().sqp->verdict.value_or(hven::StepVerdict::kReject),
               StepVerdict::kRestore);
@@ -1885,7 +1888,7 @@ TEST(SqpSolverRestoration, ExhaustedElasticTierEntersRestorationUnderEveryMode) 
         EXPECT_TRUE(sol.infeasibility_certified);
         EXPECT_GE(sol.counters.restoration_iters, 1);
         ASSERT_FALSE(sol.history.empty());
-        EXPECT_TRUE(sol.history.back().sqp->elastic);
+        EXPECT_TRUE(sol.history.back().sqp->elastic.value_or(false));
         EXPECT_EQ(sol.history.back().sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kRestore);
         EXPECT_NEAR(sol.x(0), 1.0, 1e-9);
@@ -2311,14 +2314,14 @@ class BoxWatchingSpreadModel final : public ScaledRowSpreadModel {
 Index seeded_rows(const SqpResult &sol) {
     Index k = 0;
     for (const IterationRecord &row : sol.history) {
-        k += row.diagnostics.sqp->restoration_seed_used ? 1 : 0;
+        k += row.diagnostics.sqp->restoration_seed_used.value_or(false) ? 1 : 0;
     }
     return k;
 }
 
 const IterationRecord *seeded_row(const SqpResult &sol) {
     for (const IterationRecord &row : sol.history) {
-        if (row.diagnostics.sqp->restoration_seed_used) {
+        if (row.diagnostics.sqp->restoration_seed_used.value_or(false)) {
             return &row;
         }
     }
@@ -2679,7 +2682,8 @@ TEST(SqpSolverRestorationSeed, AWorseElasticCandidateIsRefusedOnTheSameModel) {
         fmt::format("seeded_rows={} history_rows={}", seeded_rows(sol), sol.history.size()));
 #endif
     ASSERT_FALSE(sol.history.empty());
-    EXPECT_TRUE(sol.history.back().sqp->elastic) << "and the site was REACHED with an offer";
+    EXPECT_TRUE(sol.history.back().sqp->elastic.value_or(false))
+        << "and the site was REACHED with an offer";
     EXPECT_EQ(StepVerdict::kRestore,
               sol.history.back().sqp->verdict.value_or(hven::StepVerdict::kReject));
     EXPECT_EQ(SolveStatus::kInfeasible, sol.status);
@@ -2893,7 +2897,8 @@ static void run_the_off_diagonal_start_offers_the_ladder_step_and_the_guard_refu
     for (const IterationRecord &r : sol.history) {
         saw_restore_row = saw_restore_row || r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
                                                  StepVerdict::kRestore;
-        saw_reject_row = saw_reject_row || r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
+        // 12b-2: an absent verdict (the stepless first record) is no row's verdict.
+        saw_reject_row = saw_reject_row || r.sqp->verdict.value_or(hven::StepVerdict::kRestore) ==
                                                StepVerdict::kReject;
     }
 #if HVEN_TEST_ROUTE_REFERENCE
@@ -3173,8 +3178,9 @@ TEST(SqpSolverRestorationExcursion, TheResumeArmRecordsTheCallersOwnExcursion) {
     // and a record taken at the wrong point (the seed, or the restored point)
     // would break it.
     ASSERT_GE(sol.history.size(), 6u);
-    ASSERT_EQ(sol.history[4].sqp->verdict.value_or(hven::StepVerdict::kReject),
-              StepVerdict::kRestore);
+    // 12b-2: the request (trial 4) is on the hand-back record 5; h_in and f_in are the STATE at
+    // the requesting point 4.
+    ASSERT_EQ(sol.history[5].sqp->verdict, std::optional<StepVerdict>(StepVerdict::kRestore));
     EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_h_in, sol.history[4].sqp->violation_l1);
     EXPECT_DOUBLE_EQ(sol.counters.diagnostics.restoration_f_in, sol.history[4].f.value());
     EXPECT_GT(sol.counters.diagnostics.restoration_h_in, opts.common.feasibility_tol)

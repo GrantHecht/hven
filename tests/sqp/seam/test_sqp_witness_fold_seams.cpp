@@ -470,9 +470,8 @@ TEST(SqpWitnessFold, SocResolveReadsAreFolded) {
 TEST(SqpWitnessFold, CapRetryReadsAreFolded) {
     BoxPullModel model;
     const FoldRun uncapped = solve_once(model, silent(), model.start_point(), std::nullopt);
-    ASSERT_FALSE(uncapped.result.history.empty());
-    const Index minors =
-        uncapped.result.history.front().sqp->qp_minor_iterations.value_or(Index{0});
+    ASSERT_GE(uncapped.result.history.size(), 2u); // 12b-2: the first subproblem is on record 1
+    const Index minors = uncapped.result.history[1].sqp->qp_minor_iterations.value_or(Index{0});
     ASSERT_GE(minors, 2) << "the fixture cannot be capped one minor short";
 
     SqpOptions o = silent();

@@ -139,8 +139,9 @@ Index uncapped_first_major_minors() {
     BoxPullModel model;
     SqpSolver driver(base_options());
     const SqpResult out = driver.solve(hven::detail::problem_ref(model), cold_start());
-    EXPECT_FALSE(out.history.empty());
-    return out.history.empty() ? 0 : out.history.front().sqp->qp_minor_iterations.value_or(0);
+    // 12b-2: the first major's subproblem is on record 1.
+    EXPECT_GE(out.history.size(), 2u);
+    return out.history.size() < 2 ? 0 : out.history[1].sqp->qp_minor_iterations.value_or(0);
 }
 
 } // namespace
@@ -201,14 +202,14 @@ TEST(QpCapCounters, TheCappedExitIsCountedApartFromANumericalOne) {
 
     // THE IDENTICAL MINOR COUNT, which is the fact that says a BUDGET and not
     // the arithmetic stopped these two majors.
-    ASSERT_EQ(out.history.size(), 2u);
-    EXPECT_EQ(out.history[0].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
-              QpStatus::kIterationLimit);
+    ASSERT_EQ(out.history.size(), 3u); // 12b-2: + the terminal record (the second capped major)
     EXPECT_EQ(out.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
-    EXPECT_EQ(out.history[0].sqp->qp_minor_iterations.value_or(0),
-              out.history[1].sqp->qp_minor_iterations.value_or(0));
-    EXPECT_EQ(out.history[0].sqp->qp_minor_iterations.value_or(0), 1);
+    EXPECT_EQ(out.history[2].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+              QpStatus::kIterationLimit);
+    EXPECT_EQ(out.history[1].sqp->qp_minor_iterations.value_or(0),
+              out.history[2].sqp->qp_minor_iterations.value_or(0));
+    EXPECT_EQ(out.history[1].sqp->qp_minor_iterations.value_or(0), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -372,6 +373,49 @@ TEST(QpCapRetry, ADoubledCapThatStillDoesNotSufficeFailsAsTodayAndSaysSo) {
     EXPECT_EQ(out.counters.diagnostics.qp_failures_in_a_row_peak, 1);
 }
 
+// THE TERMINAL RECORD (12b-2 ruling) on a subproblem-failure exit: the second major's QP hits its
+// (doubled) cap and the solve ends kStalled. That attempt reaches no new point, so it is on one
+// more record at the same point -- exactly like a rejected attempt's -- with the failed QP's facts
+// (status kIterationLimit, its minors), step 0 and no acceptance; on the callback event too. One
+// extra row on this exit only: the counters are the ones the test above pins.
+TEST(QpCapRetry, TheSubproblemFailureThatEndsTheSolveIsOnItsLastRecord) {
+    SqpOptions o = base_options();
+    o.qp.max_iterations = 1;
+    o.advanced.qp_iteration_limit_retry = true;
+    o.advanced.max_consecutive_qp_failures = 1;
+    BoxPullModel model;
+    SqpSolver driver(o);
+    std::vector<Vec> xs;
+    std::vector<std::optional<SqpIterationInfo>> blocks;
+    driver.set_iteration_callback(
+        [&](const IterationEvent &e) {
+            xs.emplace_back(e.x);
+            blocks.push_back(e.sqp);
+            return CallbackAction::kContinue;
+        },
+        IterationPayload::kVectors);
+    const SqpResult out = driver.solve(hven::detail::problem_ref(model), cold_start());
+    ASSERT_EQ(out.status, SolveStatus::kStalled);
+    EXPECT_EQ(out.counters.major_iters, 2);
+    const std::vector<IterationRecord> &h = out.history;
+    ASSERT_EQ(h.size(), 3U) << "the two majors' records plus the terminal record";
+    ASSERT_EQ(xs.size(), h.size()) << "one event per record, the terminal one included";
+    const IterationRecord &last = h[2];
+    EXPECT_EQ(xs[2], xs[1]) << "the same point";
+    EXPECT_EQ(last.f, h[1].f);
+    EXPECT_EQ(last.sqp->trust_radius, h[1].sqp->trust_radius);
+    EXPECT_EQ(last.step_norm, std::optional<double>(0.0));
+    EXPECT_NE(last.accepted, std::optional<bool>(true));
+    ASSERT_TRUE(last.sqp->qp_status.has_value()) << "the failed QP's facts";
+    EXPECT_EQ(*last.sqp->qp_status, QpStatus::kIterationLimit);
+    EXPECT_TRUE(last.sqp->qp_minor_iterations.has_value());
+    // Record 1 carries the FIRST major's attempt (also capped, routed onward), not the last one.
+    ASSERT_TRUE(h[1].sqp->qp_status.has_value());
+    ASSERT_TRUE(blocks[2].has_value());
+    EXPECT_EQ(blocks[2]->qp_status, last.sqp->qp_status);
+    EXPECT_EQ(blocks[2]->verdict, last.sqp->verdict);
+}
+
 // A STAGNATION STOP IS NOT RETRIED (M7 W2 SNX). The first subproblem stands idle on its row: x1 is
 // priced by 1e-5 at primal_delta = 5e3, so each full step moves it a few 1e-9 (above the walk's
 // zero-motion tolerance) and lowers the model by a few 1e-14, ten of them under the stagnation
@@ -401,10 +445,10 @@ TEST(QpCapRetry, AStagnationStopIsNotRetried) {
     const SqpResult out = driver.solve(hven::detail::problem_ref(model), (model).start_point());
 
     // THE PREMISE: the first subproblem ended kIterationLimit on the reading, not on its cap.
-    ASSERT_FALSE(out.history.empty());
-    ASSERT_EQ(out.history.front().sqp->qp_status.value_or(hven::QpStatus::kOptimal),
+    ASSERT_GE(out.history.size(), 2u); // 12b-2: the first subproblem is on record 1
+    ASSERT_EQ(out.history[1].sqp->qp_status.value_or(hven::QpStatus::kOptimal),
               QpStatus::kIterationLimit);
-    ASSERT_EQ(out.history.front().sqp->qp_minor_iterations.value_or(0), 12);
+    ASSERT_EQ(out.history[1].sqp->qp_minor_iterations.value_or(0), 12);
     // It reached the routing site as a capped exit, and was not retried.
     EXPECT_GE(out.counters.diagnostics.qp_maxiter_exits, 1);
     EXPECT_EQ(out.counters.diagnostics.qp_cap_retries, 0);

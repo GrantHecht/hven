@@ -1674,7 +1674,7 @@ inline CorpusRow row_from_solution(const CorpusCell &cell, const SqpResult &sol,
     // documented "meaningful iff qp_solved" (sqp_solver_types.h), so a
     // stopped-AT-iterate row contributes nothing -- it built no subproblem.
     for (const hven::IterationRecord &it : sol.history) {
-        if (it.sqp->qp_solved) {
+        if (it.sqp->qp_solved.value_or(false)) {
             row.qp_factorizations.push_back(
                 static_cast<int>(*it.diagnostics.sqp->qp_factorizations));
         }

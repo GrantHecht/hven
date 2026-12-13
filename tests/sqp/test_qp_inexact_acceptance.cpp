@@ -629,10 +629,24 @@ TEST(QpInexactDisposition, TheIterationCallbackCarriesTheRowsReasonAndDispositio
         EXPECT_TRUE(detail::qp_inexact_row_identities_hold(
             row.qp_status.value_or(QpStatus::kOptimal), row.qp_inexact_reason,
             row.qp_inexact_disposition));
+        // 12b-2: the reason and disposition sit on the record AFTER the point the QP was solved
+        // at -- the record of the point that attempt ended at. So the first record never carries
+        // one, and an accepted answer's record was reached by its step (verdict and qp_solved are
+        // that same attempt's). A refused answer is a routed subproblem failure: its record is at
+        // the unchanged point (step_norm 0) when the attempt was rejected, and moved only when a
+        // failure rung's step was judged and accepted or a restoration phase it entered moved it.
+        if (row.qp_inexact_disposition.has_value()) {
+            EXPECT_GT(k, 0U) << "a first record carries no attempt";
+            EXPECT_TRUE(row.qp_solved.value_or(false));
+            ASSERT_TRUE(sol.history[k].step_norm.has_value());
+        }
         if (row.qp_inexact_disposition == QpInexactDisposition::kAccepted) {
             ++accepted;
         } else if (row.qp_inexact_disposition.has_value()) {
             ++refused;
+            if (row.verdict == hven::StepVerdict::kReject) {
+                EXPECT_EQ(*sol.history[k].step_norm, 0.0) << "a rejected attempt moves nothing";
+            }
         }
     }
 #if HVEN_TEST_ROUTE_REFERENCE
