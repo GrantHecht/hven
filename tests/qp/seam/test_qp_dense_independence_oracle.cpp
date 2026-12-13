@@ -43,6 +43,7 @@
 
 #include "qp/support/double_double.h"
 #include "qp/support/qp_dump.h"
+#include "support/route_reference.h"
 
 using namespace hven;
 using namespace hven::detail;
@@ -379,6 +380,68 @@ TEST(QpDenseIndependenceOracle, DegeneracyFixtures) {
     }
 }
 
+namespace {
+
+// THE PORTABLE STATUS CONTRACT (every route): the status is optimal, infeasible or an honest
+// failure (iteration_limit, numerical_error), and an optimal point is primal feasible at the
+// corpus judge's tolerance 1e-6 (tests/qp/oracle_harness/judge.py), relative to
+// max(1, |b|, |a_j x_j|). Stationarity is NOT re-checked here: the solution's multipliers are not
+// in the QpProblem-header convention on these dumps (a probe read 0.74 relative on SPANHYD m12,
+// a point the judge's x-only stationarity classes correct), and the judge itself recomputes
+// multipliers from x; the optimality of these points off the reference route rests on the corpus
+// judge (Mac lane, 943627403: every off-route point correct_optimal at 1e-6 and 1e-8).
+// An infeasible verdict is checked by check() itself (ruling R2). The path -- which status,
+// minors, R1 counters -- is pinned on the reference route only (support/route_reference.h; on m8
+// tests/qp/support/portable_status.h is the helper for this, to adopt when qp-indep is rebased).
+void expect_portable_status(const std::string &id, const QpDump &d, const QpSolution &s) {
+    const QpStatus st = s.status;
+    EXPECT_TRUE(st == QpStatus::kOptimal || st == QpStatus::kInfeasible ||
+                st == QpStatus::kIterationLimit || st == QpStatus::kNumericalError)
+        << id << " " << status_name(st);
+    if (st != QpStatus::kOptimal) {
+        return;
+    }
+    constexpr double kTol = 1e-6;
+    const QpProblem &qp = d.qp;
+    const Vec &x = s.x;
+    ASSERT_EQ(x.size(), qp.n()) << id;
+    double primal = 0.0;
+    const auto row_miss = [&](const SpMatRM &A, const Vec &b, Index r, bool eq) {
+        double ax = 0.0;
+        double sc = std::max(1.0, std::abs(b(r)));
+        for (SpMatRM::InnerIterator it(A, r); it; ++it) {
+            ax += it.value() * x(it.col());
+            sc = std::max(sc, std::abs(it.value() * x(it.col())));
+        }
+        const double miss = eq ? std::abs(ax - b(r)) : std::max(0.0, ax - b(r));
+        primal = std::max(primal, miss / sc);
+    };
+    for (Index r = 0; r < qp.me(); ++r) {
+        row_miss(qp.Ae, qp.be, r, true);
+    }
+    for (Index r = 0; r < qp.mi(); ++r) {
+        row_miss(qp.Ai, qp.bi, r, false);
+    }
+    for (Index j = 0; j < qp.n(); ++j) {
+        const double sc = std::max(1.0, std::abs(x(j)));
+        primal = std::max(primal, std::max(0.0, qp.lower(j) - x(j)) / sc);
+        primal = std::max(primal, std::max(0.0, x(j) - qp.upper(j)) / sc);
+    }
+    EXPECT_LE(primal, kTol) << id << " primal";
+}
+
+// The route of a Rev2 cell, recorded off the reference build.
+void record_route(const std::string &key, const QpSolution &s) {
+    hven::test_support::record_off_reference_route(
+        key, std::string("status=") + status_name(s.status) +
+                 " minors=" + std::to_string(s.counters.minor_iters) +
+                 " lockouts=" + std::to_string(s.counters.indep_exchange_lockouts) +
+                 " r1_reads=" + std::to_string(s.counters.indep_marginal_cert_reads) +
+                 " r1_holds=" + std::to_string(s.counters.indep_marginal_cert_holds));
+}
+
+} // namespace
+
 // DESIGN REVISION 2 (qp-indep s1i), the representatives of its loss classes, each on the arm it
 // was lost in (bmf: the base arm, omf: the on arm; tau_sigma 1e-6): SPANHYD d0_m12 (G1, the
 // degenerate-vertex lockout: R3's trigger at the honest end), NET3 d1_m16 (G2, a forced exchange
@@ -399,20 +462,36 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
         // second-order check is vacuous), objective -286148618.441157 against the IPOPT KKT
         // point's -286148618.440910 (rel. gap -1.1e-12). The lockout count is pinned as what it
         // is now, a regression sentinel for the path.
-        const QpSolution s = check("SPANHYD_m12", load("Ad_SPANHYD_m12_main.txt"), false, 1e-6);
+        const QpDump d = load("Ad_SPANHYD_m12_main.txt");
+        const QpSolution s = check("SPANHYD_m12", d, false, 1e-6);
+        expect_portable_status("SPANHYD_m12", d, s);
+#if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_EQ(s.counters.indep_exchange_lockouts, 0);
+#else
+        record_route("SPANHYD_m12", s);
+#endif
     }
     const QpDump net3 = load("Ad_NET3_d1_m16_soc.txt");
     for (const bool on_arm : {false, true}) {
         // R2 item 1: the forced exchange at s = 1.38e-8 clears the floor under the sharp bound.
         const QpSolution s = check("NET3_d1m16", net3, on_arm, 1e-6);
+        expect_portable_status("NET3_d1m16", net3, s);
+#if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(s.status, QpStatus::kOptimal) << on_arm;
+#else
+        record_route(on_arm ? "NET3_d1m16_on" : "NET3_d1m16_base", s);
+#endif
     }
     const QpDump m7 = load("Ad_ACOPP118_m7_main.txt");
     {
         const QpSolution s = check("ACOPP118_m7", m7, false, 1e-6);
+        expect_portable_status("ACOPP118_m7", m7, s);
+#if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(s.status, QpStatus::kOptimal);
+#else
+        record_route("ACOPP118_m7_base", s);
+#endif
     }
     {
         // Through S1n C, at tau 1e-7 the pass-8 marginal release was read by R1 and the
@@ -421,17 +500,31 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
         // oracle classes this dump's bmf point correct_optimal at tau 1e-6). R1 is not needed
         // here any more; its real-fixture hold is pinned on BRITGAS m39 below. The reads stay
         // pinned: R1 is still consulted on this fixture.
+        // Off the reference route (macOS / Accelerate, Mac lane at 943627403) m7 solves in 2
+        // minors from its warm seed (already the optimal face): no candidate is ever read, so
+        // R1 has nothing to read; the point is correct_optimal by the corpus judge.
         const QpSolution s = check("ACOPP118_m7_t7", m7, false, 1e-7);
+        expect_portable_status("ACOPP118_m7_t7", m7, s);
+#if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(s.status, QpStatus::kOptimal);
         EXPECT_GT(s.counters.indep_marginal_cert_reads, 0);
+#else
+        record_route("ACOPP118_m7_t7", s);
+#endif
     }
     {
         const QpSolution s = check("ACOPP118_m7", m7, true, 1e-6);
+        expect_portable_status("ACOPP118_m7_on", m7, s);
+#if HVEN_TEST_ROUTE_REFERENCE
         EXPECT_EQ(s.status, QpStatus::kOptimal);
+#else
+        record_route("ACOPP118_m7_on", s);
+#endif
     }
     {
-        const QpSolution s = check("BRITGAS_m39", load("Ad_BRITGAS_m39_main.txt"), false, 1e-6);
-        EXPECT_EQ(s.status, QpStatus::kNumericalError);
+        const QpDump d = load("Ad_BRITGAS_m39_main.txt");
+        const QpSolution s = check("BRITGAS_m39", d, false, 1e-6);
+        expect_portable_status("BRITGAS_m39", d, s);
         // R2: the dead zone is closed -- no UNDECIDED verdict on a candidate the oracle admits
         // with 1% margin (338 UNDECIDED, nearly all such, before the sharp bound and the targeted
         // re-measure; the UNDECIDED left sit on a set at sigma ~tau, honestly below it).
@@ -439,7 +532,14 @@ TEST(QpDenseIndependenceOracle, Rev2Fixtures) {
         // R1 on a real fixture (moved here from ACOPP118 m7 at tau 1e-7 with N1): one of the
         // marginal releases R1 reads on this walk certifies, the member held. After N1, R1 holds
         // on 120 of 1872 corpus cells (936 QPs x bmf/omf), 63 + 60 holds in 2035 reads.
+        // Reference route only: off it (macOS / Accelerate) m39 solves optimal in 2 minors from
+        // its warm seed (correct_optimal by the corpus judge) and R1 is never reached.
+#if HVEN_TEST_ROUTE_REFERENCE
+        EXPECT_EQ(s.status, QpStatus::kNumericalError);
         EXPECT_GT(s.counters.indep_marginal_cert_holds, 0);
+#else
+        record_route("BRITGAS_m39", s);
+#endif
     }
 }
 
