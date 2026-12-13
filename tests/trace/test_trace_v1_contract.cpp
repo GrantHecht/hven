@@ -58,7 +58,8 @@ struct RunResult {
     bool returned_best = false;
     struct EventCopy {
         Index iteration = 0;
-        double stationarity = 0, complementarity = 0, step_norm = 0;
+        double stationarity = 0, complementarity = 0;
+        std::optional<double> step_norm;
     };
     std::vector<EventCopy> events;
     std::vector<std::optional<IpmIterationInfo>> ipm_infos;
@@ -255,7 +256,8 @@ TEST(TraceV1Contract, SqpEventAndRowAgreeRowForRow) {
             const RunResult::EventCopy &ev = r.events[k];
             EXPECT_EQ(ev.iteration, row.iteration);
             if (row.step_norm) {
-                EXPECT_TRUE(bit_equal(ev.step_norm, *row.step_norm));
+                ASSERT_TRUE(ev.step_norm.has_value());
+                EXPECT_TRUE(bit_equal(*ev.step_norm, *row.step_norm));
             }
             ASSERT_TRUE(r.sqp_infos[k].has_value());
             const SqpIterationInfo &info = *r.sqp_infos[k];
@@ -272,7 +274,7 @@ TEST(TraceV1Contract, SqpEventAndRowAgreeRowForRow) {
     }
 }
 
-TEST(TraceV1Contract, V1TheIpmRowIsThePointPlusTheStepLeavingItAndTheEventRunsOneRowBehind) {
+TEST(TraceV1Contract, V1TheIpmRowIsThePointPlusTheStepThatReachedItAndTheEventIsTheSameRow) {
     for (const BatteryCase &c : battery()) {
         SCOPED_TRACE(c.name);
         CaptureSink sink;
@@ -283,41 +285,42 @@ TEST(TraceV1Contract, V1TheIpmRowIsThePointPlusTheStepLeavingItAndTheEventRunsOn
         }
         ASSERT_EQ(r.events.size(), rows.size()) << "one event per row";
         ASSERT_GE(rows.size(), 2U);
-        // The final row of an Optimal solve is reached by a step and has none leaving it.
         ASSERT_EQ(r.status, SolveStatus::kOptimal);
+        // The first row of the phase: nothing reached it, every step member is absent.
+        const IterationRecord &first = *rows.front();
+        EXPECT_FALSE(first.step_norm.has_value());
+        EXPECT_FALSE(first.accepted.has_value());
+        EXPECT_FALSE(first.soc.has_value());
+        EXPECT_FALSE(first.watchdog.has_value());
+        ASSERT_TRUE(first.ipm.has_value());
+        EXPECT_FALSE(first.ipm->alpha_primal.has_value());
+        EXPECT_FALSE(first.ipm->line_search_trials.has_value());
+        EXPECT_FALSE(first.ipm->regularization_dual.has_value());
+        EXPECT_FALSE(first.diagnostics.ipm->merit.has_value());
+        EXPECT_FALSE(first.diagnostics.ipm->alpha_scale.has_value());
+        // The final row of an Optimal solve was reached by a step and has none leaving it: its
+        // step members are present, its one "next step" fact (the barrier objective at the next
+        // mu) is not.
         const IterationRecord &final_row = *rows.back();
-        EXPECT_FALSE(final_row.step_norm.has_value());
-        EXPECT_FALSE(final_row.accepted.has_value());
-        ASSERT_TRUE(final_row.ipm.has_value());
-        EXPECT_FALSE(final_row.ipm->alpha_primal.has_value());
-        EXPECT_FALSE(final_row.ipm->line_search_trials.has_value());
-        EXPECT_FALSE(final_row.diagnostics.ipm->barrier_objective.has_value());
-        EXPECT_FALSE(final_row.diagnostics.ipm->merit.has_value());
-        // The event for point k+1 carries row k's step fields.
-        for (std::size_t k = 0; k + 1 < rows.size(); ++k) {
+        EXPECT_TRUE(final_row.step_norm.has_value());
+        EXPECT_TRUE(final_row.ipm->alpha_primal.has_value());
+        EXPECT_FALSE(final_row.diagnostics.ipm->barrier_objective_next_mu.has_value());
+        // Event k IS record k: the same step members and the same `ipm` block, bit for bit.
+        for (std::size_t k = 0; k < rows.size(); ++k) {
             const IterationRecord &row = *rows[k];
-            const RunResult::EventCopy &next = r.events[k + 1];
-            ASSERT_TRUE(r.ipm_infos[k + 1].has_value());
-            const IpmIterationInfo &info = *r.ipm_infos[k + 1];
-            if (next.iteration == 0 || !row.step_norm) {
-                continue; // a phase's first event has no step, and a row without one has none to
-                          // carry
-            }
-            ASSERT_TRUE(row.ipm->alpha_primal.has_value());
-            EXPECT_TRUE(bit_equal(next.step_norm, *row.step_norm)) << "row " << k;
-            // The row's alpha is the effective length (alpha_scale * the fraction-to-boundary
-            // maximum the event reports): the one place the two differ, by that factor.
-            const double scale = *row.diagnostics.ipm->alpha_scale;
-            ASSERT_TRUE(info.alpha_primal.has_value() && info.alpha_dual.has_value());
-            EXPECT_NEAR(*info.alpha_primal * scale, *row.ipm->alpha_primal, 1e-15) << "row " << k;
-            EXPECT_NEAR(*info.alpha_dual * scale, *row.ipm->alpha_dual, 1e-15) << "row " << k;
-            EXPECT_EQ(info.line_search_trials, row.ipm->line_search_trials);
-            // One encoding of "no ladder ran" (O5): absent on the event exactly where the row is.
-            EXPECT_EQ(info.inertia_corrections, row.ipm->inertia_corrections) << "row " << k;
-            if (row.ipm->regularization_primal) {
-                ASSERT_TRUE(info.regularization_primal.has_value());
+            ASSERT_TRUE(r.ipm_infos[k].has_value());
+            EXPECT_EQ(r.events[k].iteration, row.iteration);
+            EXPECT_TRUE(hven::test::same_value(r.events[k].step_norm, row.step_norm)) << k;
+            EXPECT_TRUE(hven::test::same_block(*r.ipm_infos[k], *row.ipm)) << "row " << k;
+            if (row.step_norm) {
+                // alpha_primal is the length taken: the line search's scale times the
+                // fraction-to-the-boundary maximum, both reported in the diagnostics.
+                const IpmIterationDiagnostics &d = *row.diagnostics.ipm;
+                ASSERT_TRUE(d.alpha_scale && d.alpha_primal_boundary && d.alpha_dual_boundary);
                 EXPECT_TRUE(
-                    bit_equal(*info.regularization_primal, *row.ipm->regularization_primal));
+                    bit_equal(*row.ipm->alpha_primal, *d.alpha_scale * *d.alpha_primal_boundary));
+                EXPECT_TRUE(
+                    bit_equal(*row.ipm->alpha_dual, *d.alpha_scale * *d.alpha_dual_boundary));
             }
         }
     }
@@ -394,8 +397,8 @@ TEST(TraceV1Contract, V3TheSocFlagIsTheRowsWhoseStepASecondOrderCorrectionWon) {
     Index watchdog_rows = 0;
     Index rolled_back_rows = 0;
     for (const CapturedRow &row : sink.rows) {
-        soc_rows += row.record.soc ? 1 : 0;
-        watchdog_rows += row.record.watchdog ? 1 : 0;
+        soc_rows += row.record.soc.value_or(false) ? 1 : 0;
+        watchdog_rows += row.record.watchdog.value_or(false) ? 1 : 0;
         rolled_back_rows += row.record.rolled_back ? 1 : 0;
     }
     EXPECT_GT(soc_rows, 0);
@@ -423,7 +426,7 @@ TEST(TraceV1Contract, V4TheFactorizationCountIsMonotoneAndBoundedByTheWork) {
             }
             EXPECT_GT(prev, 0);
             if (e == Engine::kIpm) {
-                // Every row that has a step leaving it factorized at least once to get it.
+                // Every row a step reached counts the factorization that step was computed on.
                 Index before = -1;
                 for (const CapturedRow &row : sink.rows) {
                     if (row.record.step_norm && before >= 0) {
@@ -551,9 +554,9 @@ TEST(TraceV1Contract, TheRowMaximumMultipliersAreOnTheCallersObjectiveScale) {
     EXPECT_EQ(ratio_checked, 8.0);
 }
 
-// --- rider 4: a row with no step carries no barrier objective -------------------------------
+// --- rider 4: a row no step left carries no barrier objective ------------------------------
 
-TEST(TraceV1Contract, ARowWithNoStepNeverCarriesABarrierObjectiveEvenAtANonzeroBarrierTerm) {
+TEST(TraceV1Contract, ARowNoStepLeftNeverCarriesABarrierObjectiveEvenAtANonzeroBarrierTerm) {
     Problem problem(std::make_shared<Hs071Problem>());
     IpmOptions o;
     o.common.verbosity = Verbosity::kSilent;
@@ -576,16 +579,27 @@ TEST(TraceV1Contract, ARowWithNoStepNeverCarriesABarrierObjectiveEvenAtANonzeroB
     solver.attach_trace(&sink);
     const IpmResult r = solver.solve(problem, hs071_start());
     ASSERT_NE(r.status, SolveStatus::kOptimal) << "premise: the poisoned factorization hurt";
+    // The barrier objective is reported AT a row's point under the barrier parameter of the step
+    // that LEFT it, so it is present exactly when the next record of the phase was reached by a
+    // line-searched step.
     Index no_step_rows = 0;
-    for (const CapturedRow &row : sink.rows) {
-        if (!row.record.step_norm) {
+    for (std::size_t k = 0; k < sink.rows.size(); ++k) {
+        const IterationRecord &row = sink.rows[k].record;
+        ASSERT_TRUE(row.ipm.has_value());
+        const bool next_stepped = k + 1 < sink.rows.size() &&
+                                  sink.rows[k + 1].record.ipm->phase == row.ipm->phase &&
+                                  sink.rows[k + 1].record.iteration == row.iteration + 1 &&
+                                  sink.rows[k + 1].record.step_norm.has_value();
+        if (!next_stepped) {
             ++no_step_rows;
-            ASSERT_TRUE(row.record.ipm.has_value());
-            EXPECT_FALSE(row.record.diagnostics.ipm->barrier_objective.has_value())
-                << "iter " << row.record.iteration;
+            EXPECT_FALSE(row.diagnostics.ipm->barrier_objective_next_mu.has_value())
+                << "iter " << row.iteration;
+        } else {
+            EXPECT_TRUE(row.diagnostics.ipm->barrier_objective_next_mu.has_value())
+                << "iter " << row.iteration;
         }
     }
-    EXPECT_GT(no_step_rows, 0) << "non-vacuous: a row without a step exists";
+    EXPECT_GT(no_step_rows, 0) << "non-vacuous: a row no step left exists";
 }
 
 // --- rider 11: both engines report the same census on the same problem ---------------------
@@ -674,9 +688,9 @@ TEST(TraceV1Contract, BothEnginesReportTheSameDeclaredCensusOnTheSameProblem) {
     EXPECT_EQ(a.absent_bounds, b.absent_bounds);
 }
 
-// --- rider 10: the IPM row's mu is the value the step was formed at -------------------------
+// --- rider 10: the IPM record's mu is the barrier parameter at the point, caller units ---------
 
-TEST(TraceV1Contract, TheIpmRowMuIsTheBarrierParameterTheStepWasFormedAt) {
+TEST(TraceV1Contract, TheIpmRecordMuIsTheBarrierParameterAtThePointInCallerUnits) {
     for (const BatteryCase &c : battery()) {
         SCOPED_TRACE(c.name);
         CaptureSink sink;
@@ -684,15 +698,15 @@ TEST(TraceV1Contract, TheIpmRowMuIsTheBarrierParameterTheStepWasFormedAt) {
         ASSERT_EQ(r.events.size(), sink.rows.size());
         ASSERT_TRUE(sink.begins.front().ipm.has_value());
         const double initial = sink.begins.front().ipm->barrier_initial;
+        const double scale = sink.begins.front().ipm->objective_scale;
         ASSERT_TRUE(r.ipm_infos.front().has_value());
-        EXPECT_EQ(r.ipm_infos.front()->mu, initial) << "the event for point 0 carries the start mu";
-        for (std::size_t k = 0; k + 1 < sink.rows.size(); ++k) {
+        EXPECT_EQ(r.ipm_infos.front()->mu, initial / scale)
+            << "point 0 was evaluated under the start mu";
+        for (std::size_t k = 0; k < sink.rows.size(); ++k) {
             const IterationRecord &row = sink.rows[k].record;
-            if (!row.step_norm || r.events[k + 1].iteration == 0) {
-                continue;
-            }
-            EXPECT_EQ(r.ipm_infos[k + 1]->mu, row.ipm->mu)
-                << "the event for point k+1 carries the mu row k's step used";
+            EXPECT_TRUE(bit_equal(r.ipm_infos[k]->mu, row.ipm->mu)) << "event k is record k";
+            // Caller units: the engine's value divided by the objective scale.
+            EXPECT_TRUE(bit_equal(row.ipm->mu, row.diagnostics.ipm->mu_internal / scale)) << k;
         }
     }
 }
@@ -770,6 +784,205 @@ TEST(TraceV1Contract, TheStreamIsV1WithContiguousSeqAndOneSidPerSolve) {
         EXPECT_EQ(iter_lines_sid1, r1.iterations + extra);
         EXPECT_EQ(iter_lines_sid2, r2.iterations + extra);
     }
+}
+
+// --- 12b: one record, one meaning, on every IPM carrier ------------------------------------------
+
+// c(x) = x0^2 + x1^2 + 1 = 0 has no real solution: the IPM enters its nested l1 restoration.
+struct NoRealRoot final : hven::Nlp {
+    hven::NlpDimensions dimensions() const override { return {2, 1, 2, 2}; }
+    void bounds(hven::VecRef xl, hven::VecRef xu, hven::VecRef gl, hven::VecRef gu) const override {
+        const double inf = std::numeric_limits<double>::infinity();
+        xl << -inf, -inf;
+        xu << inf, inf;
+        gl << 0.0;
+        gu << 0.0;
+    }
+    double eval_f(hven::ConstVecRef x) const override { return x[0] + x[1]; }
+    void eval_grad_f(hven::ConstVecRef, hven::VecRef g) const override { g << 1.0, 1.0; }
+    void eval_g(hven::ConstVecRef x, hven::VecRef g) const override {
+        g[0] = x[0] * x[0] + x[1] * x[1] + 1.0;
+    }
+    void jacobian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 0;
+        c << 0, 1;
+    }
+    void hessian_structure(hven::IndexVecRef r, hven::IndexVecRef c) const override {
+        r << 0, 1;
+        c << 0, 1;
+    }
+    void eval_jacobian(hven::ConstVecRef x, hven::VecRef v) const override {
+        v << 2.0 * x[0], 2.0 * x[1];
+    }
+    void eval_hessian(hven::ConstVecRef, double, hven::ConstVecRef lambda,
+                      hven::VecRef v) const override {
+        v << 2.0 * lambda[0], 2.0 * lambda[0];
+    }
+    std::string name() const override { return "NoRealRoot"; }
+};
+
+struct IpmCarriers {
+    IpmResult result;
+    std::vector<IterationSnapshot> events;
+    std::vector<std::string> iter_lines;
+    double objective_scale = 0.0; // read off the stream's solve.begin, not off a record
+};
+
+IpmCarriers run_ipm_carriers(const std::shared_ptr<hven::Nlp> &nlp, const Vec &x0, IpmOptions o) {
+    o.common.verbosity = Verbosity::kSilent;
+    IpmCarriers out;
+    std::ostringstream os;
+    {
+        JsonLinesTraceSink json(os);
+        IpmSolver solver(o);
+        solver.attach_trace(&json);
+        solver.set_iteration_callback(
+            [&out](const IterationEvent &e) {
+                out.events.push_back(hven::snapshot(e));
+                return CallbackAction::kContinue;
+            },
+            IterationPayload::kVectors);
+        Problem problem(nlp);
+        out.result = solver.solve(problem, x0);
+    }
+    std::istringstream is(os.str());
+    const std::regex scale_re("\"objective_scale\":([^,}]+)");
+    for (std::string line; std::getline(is, line);) {
+        if (line.find("\"ev\":\"iter\"") != std::string::npos) {
+            out.iter_lines.push_back(line);
+        } else if (line.find("\"ev\":\"solve.begin\"") != std::string::npos) {
+            std::smatch m;
+            if (std::regex_search(line, m, scale_re)) {
+                out.objective_scale = std::stod(m[1].str());
+            }
+        }
+    }
+    return out;
+}
+
+// The record as the trace writes it, from `"iteration":` on (the envelope's `seq` differs).
+std::string iter_body(const std::string &line) {
+    const std::size_t at = line.find("\"iteration\":");
+    return at == std::string::npos ? std::string() : line.substr(at);
+}
+
+std::string serialized(const IterationRecord &r) {
+    std::ostringstream os;
+    {
+        JsonLinesTraceSink json(os);
+        json.on_iter(IterTraceEvent{r});
+    }
+    return iter_body(os.str().substr(0, os.str().find('\n')));
+}
+
+std::vector<IpmCarriers> one_meaning_solves() {
+    std::vector<IpmCarriers> runs;
+    runs.push_back(run_ipm_carriers(battery()[0].make(), battery()[0].start(), IpmOptions{}));
+    IpmOptions restoring;
+    restoring.advanced.restoration_mode = IpmRestorationMode::kL1Nested;
+    restoring.advanced.max_restoration_entries = 1;
+    runs.push_back(run_ipm_carriers(std::make_shared<NoRealRoot>(), vec2(1.0, 1.0), restoring));
+    return runs;
+}
+
+TEST(TraceV1Contract, IpmEventHistoryRowAndTraceLineAreOneRecordOnEveryIteration) {
+    Index restoration_rows = 0;
+    for (const IpmCarriers &c : one_meaning_solves()) {
+        const std::vector<IterationRecord> &h = c.result.history;
+        ASSERT_GT(h.size(), 3U);
+        ASSERT_EQ(c.events.size(), h.size()) << "one event per row";
+        ASSERT_EQ(c.iter_lines.size(), h.size()) << "one trace line per row";
+        for (std::size_t k = 0; k < h.size(); ++k) {
+            SCOPED_TRACE("row " + std::to_string(k));
+            const IterationRecord &row = h[k];
+            const IterationSnapshot &ev = c.events[k];
+            restoration_rows += row.recovering ? 1 : 0;
+            // event == history row: the step members and the whole engine block, bit for bit.
+            EXPECT_EQ(ev.iteration, row.iteration);
+            EXPECT_EQ(ev.recovering, row.recovering);
+            EXPECT_TRUE(hven::test::same_value(ev.step_norm, row.step_norm));
+            ASSERT_TRUE(ev.ipm.has_value() && row.ipm.has_value());
+            EXPECT_TRUE(hven::test::same_block(*ev.ipm, *row.ipm));
+            // history row == trace line: the line IS the row's serialization.
+            EXPECT_EQ(iter_body(c.iter_lines[k]), serialized(row));
+            // A phase's first record: every step member absent, on every carrier.
+            const bool first = k == 0 || h[k - 1].ipm->phase != row.ipm->phase;
+            if (first) {
+                EXPECT_FALSE(row.step_norm || row.accepted || row.soc || row.watchdog);
+                EXPECT_FALSE(row.ipm->alpha_primal || row.ipm->alpha_dual ||
+                             row.ipm->regularization_primal || row.ipm->regularization_dual ||
+                             row.ipm->inertia_corrections || row.ipm->line_search_trials);
+                const IpmIterationDiagnostics &d = *row.diagnostics.ipm;
+                EXPECT_FALSE(d.alpha_scale || d.alpha_primal_boundary || d.alpha_dual_boundary ||
+                             d.regularization_primal_total || d.proximal_primal ||
+                             d.perturbed_pivots || d.merit || d.merit_penalty_1 ||
+                             d.merit_penalty_2 || d.first_rejected_trial ||
+                             d.theta_first_rejected || d.eval_exceptions);
+                EXPECT_FALSE(ev.step_norm.has_value());
+                EXPECT_NE(c.iter_lines[k].find("\"step_norm\":null"), std::string::npos);
+            } else {
+                // Every later record was reached by an iteration: its factorization is reported.
+                EXPECT_TRUE(row.soc.has_value() && row.watchdog.has_value());
+                EXPECT_TRUE(row.ipm->regularization_dual.has_value());
+            }
+        }
+    }
+    EXPECT_GT(restoration_rows, 0) << "non-vacuous: the second solve ran restoration rows";
+}
+
+// THE CONVENTION PIN: record k's step_norm is the displacement of the iterates the callback
+// reports, ||x_k - x_(k-1)||_inf, for every accepted step (computed independently of the engine's
+// own step arithmetic, so a record reading the row it leaves instead of the row it reaches fails).
+TEST(TraceV1Contract, IpmStepNormIsTheDisplacementBetweenTheReportedIterates) {
+    Index pinned = 0;
+    Index pinned_in_restoration = 0;
+    for (const IpmCarriers &c : one_meaning_solves()) {
+        const std::vector<IterationRecord> &h = c.result.history;
+        for (std::size_t k = 1; k < h.size(); ++k) {
+            const IterationRecord &row = h[k];
+            if (h[k - 1].ipm->phase != row.ipm->phase || !row.accepted.value_or(false) ||
+                row.rolled_back) {
+                continue;
+            }
+            SCOPED_TRACE("row " + std::to_string(k));
+            ASSERT_TRUE(row.step_norm.has_value());
+            const Vec &x1 = c.events[k].x;
+            const Vec &x0 = c.events[k - 1].x;
+            ASSERT_EQ(x1.size(), x0.size());
+            const double moved = (x1 - x0).lpNorm<Eigen::Infinity>();
+            const double size =
+                1.0 + std::max(x1.lpNorm<Eigen::Infinity>(), x0.lpNorm<Eigen::Infinity>());
+            EXPECT_NEAR(*row.step_norm, moved, 8.0 * std::numeric_limits<double>::epsilon() * size);
+            ++pinned;
+            pinned_in_restoration += row.recovering ? 1 : 0;
+        }
+    }
+    EXPECT_GT(pinned, 5) << "non-vacuous";
+    EXPECT_GT(pinned_in_restoration, 0) << "non-vacuous: restoration steps are pinned too";
+}
+
+// Units: `ipm.mu` is the caller's (the engine value over the objective scale the stream's
+// solve.begin declares), the first record's is the start value, and alpha is the length taken.
+TEST(TraceV1Contract, IpmMuIsInCallerUnitsAndAlphaIsTheLengthTaken) {
+    IpmOptions o;
+    o.objective_scale = 8.0;
+    const IpmCarriers c = run_ipm_carriers(battery()[0].make(), battery()[0].start(), o);
+    ASSERT_EQ(c.objective_scale, 8.0) << "premise: the solve ran scaled";
+    const std::vector<IterationRecord> &h = c.result.history;
+    ASSERT_GT(h.size(), 3U);
+    EXPECT_EQ(h[0].ipm->mu, o.barrier_initial / 8.0) << "point 0 was evaluated under the start mu";
+    Index alphas = 0;
+    for (const IterationRecord &row : h) {
+        EXPECT_EQ(row.ipm->mu, row.diagnostics.ipm->mu_internal / 8.0);
+        if (row.ipm->alpha_primal) {
+            const IpmIterationDiagnostics &d = *row.diagnostics.ipm;
+            EXPECT_EQ(*row.ipm->alpha_primal, *d.alpha_scale * *d.alpha_primal_boundary);
+            EXPECT_EQ(*row.ipm->alpha_dual, *d.alpha_scale * *d.alpha_dual_boundary);
+            EXPECT_LE(*row.ipm->alpha_primal, 1.0);
+            alphas += *d.alpha_scale < 1.0 || *d.alpha_primal_boundary < 1.0 ? 1 : 0;
+        }
+    }
+    EXPECT_GT(alphas, 0) << "non-vacuous: some step was shortened";
 }
 
 } // namespace

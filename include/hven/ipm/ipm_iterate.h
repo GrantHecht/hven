@@ -112,7 +112,9 @@ struct IpmIterate {
 
     // The five fields below are written for every iterate, traced or not (the
     // one deliberate exception to "no new work off", trace spec section 4).
-    /// inf-norm of the primal step leaving this point; NaN when no step leaves it.
+    /// inf-norm of the primal step leaving this point; NaN when no step leaves it. (The ROW's
+    /// step members describe the step FROM it; IterationRecord reports them on the NEXT record,
+    /// the point that step reached.)
     double step_norm = std::numeric_limits<double>::quiet_NaN();
     /// Second-order correction won this iteration's step.
     bool soc = false;
@@ -120,8 +122,20 @@ struct IpmIterate {
     bool watchdog = false;
     /// A non-finite step was rolled back at this iteration.
     bool rolled_back = false;
-    /// The call's running KKT factorization count at this row.
+    /// The call's running KKT factorization count at this row (overwritten after the point's own
+    /// factorization on a row a step leaves).
     Index factorizations = 0;
+    /// The running count when the point was reached, before its own factorization: what
+    /// IterationRecord::factorizations reports.
+    Index factorizations_at_point = 0;
+    /// The barrier parameter the point was evaluated under (engine units), taken before the
+    /// step from it updates `mu`: what IterationRecord's `ipm.mu` reports (divided by the
+    /// objective scale).
+    double mu_at_point = std::numeric_limits<double>::quiet_NaN();
+    /// The dual (constraint-row) shift of this iteration's factorization on either inertia path:
+    /// the proximal delta_c, or the classic ladder's shift when it engaged (0 otherwise).
+    /// Reporting only.
+    double regularization_dual = 0.0;
     // Row provenance, stamped where the row is finalized (`stamp_row`), so `history` is built at
     // exit and the trace renders the same row: restoration active at this point; the declared
     // objective was measured at it.

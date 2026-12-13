@@ -62,9 +62,17 @@ with this schema. `diagnostics.ipm` / `diagnostics.sqp` (`IpmIterationDiagnostic
 `SqpIterationDiagnostics`) is the unstable remainder of the row (M8 final API round, O5; before it, every
 key below sat in the one engine block).
 
-**A row is the point plus the step taken FROM it, on both engines.** The IPM pushes its record after the
-step is computed; its four unfactorized exit rows are reached by a step and have none leaving them (step
-fields `null`). The IPM `IterationEvent` for point k+1 carries the step that REACHED it (identity 5).
+**INTERIOR-POINT: a row is the STATE at its point plus the STEP that REACHED it** (IPOPT's and SNOPT's
+iteration-log convention; M8 API round, 12b). The record of point k carries the residuals, objective, `mu`
+and multiplier maxima AT x_k, and the step members of the attempt that ended at k: `step_norm`,
+`accepted`, `soc`, `watchdog`, the `ipm` block's alphas, regularizations, inertia corrections and
+line-search trials, and the diagnostics' `alpha_scale`, `alpha_*_boundary`, `regularization_primal_total`,
+`proximal_primal`, `perturbed_pivots`, `merit`, `merit_penalty_*`, `first_rejected_trial`,
+`theta_first_rejected`, `eval_exceptions`. A phase's first row has every step member `null`. STATE members
+never shift: `rolled_back` (set on the row AT the restored point: the attempt ending here was undone) and
+`factorizations` (the count when the point was reached). The callback event, the history row, the trace
+line, `best_iterate` and the console line are built by one builder and carry the same values (identity 5).
+SQP: a row is still the point plus the step taken FROM it (the subproblem solved AT the major).
 
 Core, in wire order:
 
@@ -78,12 +86,12 @@ Core, in wire order:
 | `stationarity` | double | `kkt_inf` (the scaled problem's units: exactly what `converge_check` compares with `optimality_tol`) | `SqpKkt::stationarity` as measured on the engine's scaled problem (what the convergence test compares with `optimality_tol`) | never (`"nan"` if non-finite) |
 | `feasibility` | double | `max(econ_inf, icon_inf)` (each compared with `feasibility_tol`) | `SqpKkt::feasibility`, engine units (compared with `feasibility_tol`) | never |
 | `complementarity` | double | `barr_inf` (compared with the effective complementarity tolerance) | `SqpKkt::complementarity`, engine units (compared with `optimality_tol`) | never |
-| `step_norm` | double | inf-norm of the primal step leaving the point | `SqpIterate::step_norm` | no step leaves the point (IPM exit rows, non-finite direction; SQP `!qp_solved` or QP not optimal) |
-| `accepted` | bool | `IpmIterate::accepted` | `verdict` is an accept | no step |
-| `soc` | bool | SOC won this iteration's step (`resolved_depth == kRecoveryDepthSoc`) | `soc_applied` | never |
-| `watchdog` | bool | the watchdog **armed** this iteration | the watchdog **restored** this pass | never; the meanings differ by engine |
-| `rolled_back` | bool | a non-finite step rollback happened at this iteration | `rolled_back` | never |
-| `factorizations` | int | the call's running KKT factorization count at the row; each stepped row's count exceeds the previous row's by exactly `1 + inertia_corrections` | the (sub-)solve's running `counters.factorizations` (the SOLVE'S TOTAL so far, not the row's own work: `diagnostics.sqp.factorizations_delta` is the row's) | never |
+| `step_norm` | double | inf-norm over x (slacks excluded) of the primal step that REACHED the point, `\|x_k - x_(k-1)\|_inf` up to rounding (IPOPT's `\|\|d\|\|` is the unscaled direction incl. slacks: a declared departure) | `SqpIterate::step_norm` | IPM: no line-searched step reached the point (a phase's first row; after a restoration dispatch, re-centre or non-finite direction). SQP: no step leaves the point (`!qp_solved` or QP not optimal) |
+| `accepted` | bool | that step's line search accepted a trial | `verdict` is an accept | no step |
+| `soc` | bool | SOC supplied the step that reached the point | `soc_applied` | IPM: a phase's first row |
+| `watchdog` | bool | the watchdog **armed** during the step that reached the point | the watchdog **restored** this pass (state at the point) | IPM: a phase's first row; the meanings differ by engine |
+| `rolled_back` | bool | the attempt ending at this row was undone: set on the row AT the restored point (state; never shifts) | `rolled_back` | never |
+| `factorizations` | int | the call's running KKT factorization count when the point was reached; a row a step reached exceeds the previous row's by exactly `1 + inertia_corrections` (both of that step's factorization) | the (sub-)solve's running `counters.factorizations` (the SOLVE'S TOTAL so far, not the row's own work: `diagnostics.sqp.factorizations_delta` is the row's) | never |
 | `stationarity_caller` | double | `kkt_inf / obj_scale`: the caller's objective scale | on a column-scaled solve, `max_j s_j / (obj_scale * d_j)` over the per-variable residuals `s_j` of `SqpKkt::stationarity` (the caller-unit residual the stationarity guard reads); else `SqpKkt::stationarity / obj_scale` when row scaling is active, else as `stationarity` | never |
 | `feasibility_caller` | double | `max(econ_inf, icon_inf)` (the IPM scales no rows: equal to `feasibility`) | feasibility of the caller's rows and box (row/column factors removed); equals `feasibility` on an unscaled solve | never |
 | `complementarity_caller` | double | `barr_inf / obj_scale` | `SqpKkt::complementarity / obj_scale` when row scaling is active, else as `complementarity` | never |
@@ -96,18 +104,26 @@ keys are the same measures mapped back to the caller's units (`IterationRecord::
 orders of magnitude from the tested value (an objective scaled up by 7e4 reads a tested stationarity 7e4 times the
 caller's). `solve.end.convergence` is the engine measure of the returned point.
 
-`ipm` block (`IpmIterationInfo`), in wire order: `phase`; `mu` (engine scale: the barrier parameter the step leaving this point was formed at, i.e. after the governor's update for that iteration; the starting value is `ipm.barrier_initial` on `solve.begin` and the callback event for point 0. Row 0 can therefore sit at `barrier_min` (HS071: 1e-12, the adaptive governor's first update clamps there) while row 1 reads about 5.6e-4: both are the values the steps used, and the event for point k+1 carries row k's); `alpha_primal`, `alpha_dual` (the effective
-lengths, `alpha_scale * ` the fraction-to-boundary maxima; the callback event's `alpha_primal` /
-`alpha_dual` are the fraction-to-boundary maxima alone, see identity 5);
-`regularization_primal`; `regularization_dual`; `inertia_corrections`; `line_search_trials`.
-`diagnostics.ipm` (`IpmIterationDiagnostics`), in wire order: `alpha_scale`; `regularization_primal_total`;
-`proximal_primal`; `perturbed_pivots`; `barrier_objective`; `feasibility_eq`; `feasibility_ineq`;
-`merit`; `merit_penalty_1`; `merit_penalty_2`; `max_multiplier_eq`; `max_multiplier_ineq` (both on the caller's objective scale, like every price);
-`first_rejected_trial`; `theta_first_rejected`; `eval_exceptions`. Across the two objects: `null` when: no step leaves the point
-(`alpha_*`, `line_search_trials`, `regularization_primal*`, `inertia_corrections`, `barrier_objective`,
-`merit`; `barrier_objective` is gated on a step leaving the point and nothing else); proximal mode off or not factorized (`regularization_dual`, `proximal_primal`); a non-finite
-direction (`inertia_corrections`); the backend does not report it (`perturbed_pivots`, Accelerate
-**UNOBSERVED**); no rejection recorded (`first_rejected_trial`, `theta_first_rejected`).
+`ipm` block (`IpmIterationInfo`), in wire order: `phase`; `mu` (the barrier parameter the point was
+evaluated under, in the CALLER's units: the engine's value divided by the objective scale; on a phase's first
+row the start value, `ipm.barrier_initial / ipm.objective_scale` of `solve.begin`); `alpha_primal`, `alpha_dual`
+(the lengths the step that reached the point actually took: `alpha_scale` times the fraction-to-the-boundary
+maxima); `regularization_primal`; `regularization_dual` (that step's dual shift on either inertia path: the
+proximal delta_c, or the classic ladder's shift when it engaged; 0 when none); `inertia_corrections`;
+`line_search_trials`. `diagnostics.ipm` (`IpmIterationDiagnostics`), in wire order: `mu_internal` (the
+engine-unit barrier parameter at the point); `alpha_scale`; `alpha_primal_boundary`, `alpha_dual_boundary`
+(the fraction-to-the-boundary maxima of the step's direction); `regularization_primal_total`;
+`proximal_primal`; `perturbed_pivots`; `barrier_objective_next_mu` (the barrier objective AT the point under
+the barrier parameter of the step taken FROM it, i.e. the NEXT row's `mu`: the merit reference that step's
+line search used; `null` when no line-searched step left the point); `feasibility_eq`; `feasibility_ineq`;
+`merit` (at the trial the step's line search last tested: the point itself when the step was accepted);
+`merit_penalty_1`; `merit_penalty_2` (that test's penalties); `max_multiplier_eq`; `max_multiplier_ineq`
+(both on the caller's objective scale, like every price); `first_rejected_trial`; `theta_first_rejected`;
+`eval_exceptions`. Across the two objects `null` when: a phase's first row (every step member); no
+line-searched step reached the point (`alpha_*`, `line_search_trials`, `merit*`); a non-finite direction
+(`inertia_corrections`); proximal mode off (`proximal_primal`); the backend does not report it
+(`perturbed_pivots`, Accelerate **UNOBSERVED**); no rejection recorded (`first_rejected_trial`,
+`theta_first_rejected`).
 
 `sqp` block (`SqpIterationInfo`), in wire order: `depth`; `trust_radius`; `violation_l1`;
 `regularization_dual`; `qp_solved`; `qp_status`; `qp_inexact_reason` and `qp_inexact_disposition` (strings, or
@@ -293,16 +309,14 @@ its v0 keys `prim_obj`, `econ_inf`, `icon_inf` and renames `kkt_inf` -> `station
    is the row a converged solve stops on (the test is on these printed values).
 3. `factorizations` on the last row <= `solve.end.work.factorizations`.
 4. The message identities of spec 2.7, and v0's QP-tier identities.
-5. One `IterationEvent` per depth-0 `iter` line. SQP: event extras and row agree row for row. IPM, one-row
-   lag: the event for point k+1 carries what row k's step fields hold, with one scaling caveat: the
-   callback's `alpha_primal`/`alpha_dual` are the fraction-to-boundary maxima, while the row's are those
-   times `alpha_scale` (the row's alpha is `alpha_scale` x the callback's pre-line-search maximum).
-   `regularization_dual` is the other difference: the row carries the proximal mode's dual shift only
-   (`null` on the classic inertia path), the event the step's dual shift on either path (0 when none was
-   applied). Since O5 the two carry one type (`IpmIterationInfo`, `SqpIterationInfo`) and one encoding of
-   absence: an event's step members are absent at a phase's first point, and `inertia_corrections` is
-   absent on both sides for a non-finite Newton direction (the event's -1 sentinel is gone). SQP: the
-   event's `sqp` block equals the row's `sqp` block, member for member.
+5. One `IterationEvent` per depth-0 `iter` line, and ONE MEANING on every carrier: the callback event, the
+   history row (`IterationRecord`), the trace `iter` line, `best_iterate` and the human console line are
+   built from the same record by one builder per engine, so event k == row k == line k, member for member
+   (`step_norm` and the engine block, bit for bit). INTERIOR-POINT (12b): record k is the state at x_k and
+   the step that reached it; a phase's first record has every step member absent; for an accepted step
+   `step_norm` equals `||x_k - x_(k-1)||_inf` over the iterates the callback reports (up to rounding), and
+   `alpha_primal` == `alpha_scale * alpha_primal_boundary` (likewise dual). SQP: the event's `sqp` block
+   equals the row's `sqp` block, member for member, both describing the step taken FROM the point.
 6. On every SQP `iter` row: `qp_inexact_reason` and `qp_inexact_disposition` are both `null` or both present;
    `qp_inexact_disposition == accepted` implies `qp_status == optimal`; any `refused_*` disposition implies
    `qp_status == numerical_error`; a `multiplier_sign` reason always has disposition `refused_multiplier_sign`.
@@ -337,6 +351,7 @@ meaning) is v2.
 | new trailing keys (pre-tag) | M8 API round, O1 | `iter` `sqp` block | `qp_inexact_reason` and `qp_inexact_disposition` (string or `null`), after `t_s`; the `sqp` block's arity pin moves 36 -> 38. `qp_status` keeps its meaning (the effective status); the two keys say what the QP solver itself returned and what the SQP engine decided (identity 6 of section 4). The golden `sqp_complete.jsonl` and the affected unit lines are re-derived |
 | restructure (pre-tag) | M8 API round, O5 | `iter` | one iteration shape for both engines: the `ipm` / `sqp` object keeps only the callback's stable block (`IpmIterationInfo`, 8 keys; `SqpIterationInfo`, 14 keys, in the struct's order), and a new trailing `diagnostics` object holds the engine's remaining keys under `ipm` / `sqp` (`IpmIterationDiagnostics`, 15 keys; `SqpIterationDiagnostics`, 24 keys). No key is renamed and no value changes (the golden lines were re-derived and proven key by key); the arity pins become 8 / 14 and 15 / 24, and `IterationRecord`'s 19 -> 20. `diagnostics` is outside the freeze: its keys change only in a minor release |
 | rename (pre-tag) | M8 API round, O4 | `solve.begin`, `solve.end`, `iter` | a key is the C++ member's name, and a duration is `<what>_seconds`; each key and its member renamed together. `solve.end`: `wall_s` -> `wall_seconds`; its `ipm` block `total_time_s`, `pre_time_s`, `func_time_s`, `kkt_time_s`, `print_time_s`, `solver_init_time_s`, `misc_time_s` -> `total_seconds`, `preprocessing_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds`, `solver_initialization_seconds`, `other_seconds` (`IpmTiming`'s names); its `sqp` block `obj_scale`, `col_spread` -> `objective_scale`, `column_spread`. `solve.begin`'s `ipm` block: `n_reduced`, `me`, `mi`, `max_acceptable_iterations`, `initial_mu`, `obj_scale`, `kkt_dim`, `kkt_nnz` -> `reduced_variables`, `equality_rows`, `inequality_rows`, `acceptable_iterations`, `barrier_initial`, `objective_scale`, `kkt_dimension`, `kkt_nonzeros`; its `sqp` block: `me`, `mi`, `ws_algebra` -> `equality_rows`, `inequality_rows`, `working_set_algebra`. `iter.sqp`: `tr_binding`, `cap_binding` -> `trust_region_binding`, `step_limit_binding`; `iter.diagnostics.sqp`: `t_s`, `pred_df` -> `elapsed_seconds`, `predicted_decrease`. The `iter` core keys are unchanged; their C++ members are renamed to them (`IterationRecord::stationarity` is now the tested value the key `stationarity` writes, `stationarity_caller` the caller-unit one; likewise feasibility and complementarity). No value changes, and no key moves position (the three golden files were re-derived and proven key by key: every changed line equals its predecessor under this map, values byte-identical) |
+| meaning change + new keys (pre-tag) | M8 API round, 12b-1 | `iter` (IPM) | ONE MEANING: an IPM row is the state at its point plus the step that REACHED it (IPOPT/SNOPT convention). Every IPM step member moves one row later (row k now holds what row k-1 held); a phase's first row has them `null`; `soc` and `watchdog` are `null` there (bool or `null`). `ipm.mu` is the barrier parameter AT the point in the CALLER's units (was: the engine-unit value of the step leaving the point); `ipm.regularization_dual` is the step's dual shift on either inertia path (was: proximal only); `factorizations` is the count when the point was reached. `diagnostics.ipm`: new `mu_internal` (first), `alpha_primal_boundary`, `alpha_dual_boundary` (after `alpha_scale`); `barrier_objective` -> `barrier_objective_next_mu` (unshifted: at the point, under the next row's mu); `merit_penalty_*` and `eval_exceptions` may be `null`. Arity pins: `IpmIterationDiagnostics` 15 -> 18, `IpmIterate` 35 -> 38. The callback event and `best_iterate` already reported the reaching step; their `alpha_*` become the lengths taken (were the fraction-to-boundary maxima), `mu` is unchanged in value except at a restoration exit, and an absent step is now absent (`step_norm` was 0). The console's IPM `step`, `alpha_pr`, `alpha_du`, `ls`, `lg(rg)`, `lgmu` columns and step codes move with the record (golden moves proven by script); the reader fixtures move only by the key changes |
 | rename (pre-tag) | M8 API round, 12c | `iter`, `message`, `ipm.phase.exit`, `ipm.kkt_analysis` | the last keys that were not their members' names, renamed with the members (O4's rule). The join key gets ONE name everywhere: `iter` -> `iteration` on the `iter` record, on `message` (`MessageTraceEvent::iteration`, the requesting row) and on `ipm.phase.exit` (`IpmIterate::iteration`, the selected row), and the join rule is (`ipm.phase`, `iteration`). `iter` record: `step` -> `step_norm` (`IterationRecord::step_norm`). `ipm.phase.exit`: `total_s`, `func_s`, `kkt_s`, `print_s` -> `total_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds`. `ipm.kkt_analysis`: `kkt_dim`, `nnz`, `analysis_time_s` -> `kkt_dimension`, `kkt_nonzeros`, `analysis_seconds`. The record name `iter` is unchanged. No value changes and no key moves position (the three golden files were re-derived and proven key by key; 32 hand-written unit lines likewise) |
 
 ### 6.1 Extensible regions
@@ -377,7 +392,7 @@ to the warning mark and the `exit` line.
 ### 8.1 Console column reference
 
 The column header is reprinted at the first row, every 20 rows and after a message line. A `-` is a value that does not
-exist at that row (no step leaves the point). Every `stat_scl feas_scl comp_scl` value is **the number the convergence
+exist at that row (IPM: no step reached the point; SQP: no step leaves it). Every `stat_scl feas_scl comp_scl` value is **the number the convergence
 test compares with its tolerance**, in the scaled problem's units (`_scl`: the units the solver works in; on an unscaled
 solve they are the caller's units). The tolerances are on the `tolerances` header line; a solve ends `Optimal` when
 every column below that has a tolerance is at or under it (the IPM tests strictly under). Caller-unit values are the
@@ -393,11 +408,13 @@ Common to both engines:
 | `stat_scl` | stationarity: the inf-norm of the Lagrangian gradient (IPM: z-form dual infeasibility incl. bound multipliers), scaled units | `optimality_tol` |
 | `feas_scl` | feasibility: IPM `max(equality, inequality residual)`; SQP `max(\|cE\|, max(cI)+, bound violation)`, scaled units. A scaled SQP solve also requires the caller-unit feasibility (`feasibility_caller`) at or under `feasibility_tol` before it ends Optimal; a refusal is a `scaled_convergence_refused` notice | `feasibility_tol` |
 | `comp_scl` | complementarity: IPM `max(s_i * lambda_i)` over slack and bound pairs; SQP `max_j \|lambda_j * cI_j(x)\|`, scaled units | IPM: `complementarity_tol` (default `optimality_tol`); SQP: `optimality_tol` |
-| `step` | inf-norm of the primal step leaving this point (IPM `\|dx\|`, SQP `\|p\|`) | |
+| `step` | IPM: inf-norm of the primal step that REACHED this point (`\|x_k - x_(k-1)\|`; `-` on a phase's first row, where IPOPT prints 0: a printed 0 would read as a real zero-length step). SQP: of the step leaving it (`\|p\|`) | |
 | `codes` | per-row flags; engine-specific, below | |
 
-IPM only: `lgmu` log10 of the barrier parameter the step was formed at; `alpha_pr`, `alpha_du` effective primal and dual
-step lengths; `ls` line-search backtracks; `lg(rg)` log10 of the total primal Hessian shift (`-` when none). Codes: `s`
+IPM only (every step column describes the step that REACHED the row, as IPOPT's columns do; restoration rows are
+marked `R` in the `t` column where IPOPT suffixes the iteration with `r`): `lgmu` log10 of the barrier parameter the
+point was evaluated under (engine units, as the tested columns); `alpha_pr`, `alpha_du` the primal and dual step
+lengths taken; `ls` line-search backtracks; `lg(rg)` log10 of the total primal Hessian shift (`-` when none). Codes: `s`
 second-order correction, `w` watchdog armed, `r` rollback, `k` backtrack, `i` inertia fix, `x` evaluation error, `m` reject.
 
 SQP only: `radius` trust region; `h(l1)` l1 constraint violation (the globalization measure, not `feas_scl`); `qp_it`,

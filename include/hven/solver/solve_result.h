@@ -157,7 +157,8 @@ struct IterationSnapshot {
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     double feasibility = std::numeric_limits<double>::quiet_NaN();
     double complementarity = std::numeric_limits<double>::quiet_NaN();
-    double step_norm = std::numeric_limits<double>::quiet_NaN();
+    /// The record's step_norm: absent when no step reached the point.
+    std::optional<double> step_norm;
     double elapsed_seconds = std::numeric_limits<double>::quiet_NaN();
     Vec x;
     Vec lambda;
@@ -534,12 +535,12 @@ struct IterationEvent {
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     double feasibility = std::numeric_limits<double>::quiet_NaN();
     double complementarity = std::numeric_limits<double>::quiet_NaN();
-    /// @brief Inf-norm of a primal step. INTERIOR-POINT: the step that REACHED
-    ///        this point (0 at a phase's first iterate). SQP: the step taken FROM
-    ///        it (IterationRecord::step_norm), so the event, the history row and the
-    ///        trace stay one row. Each engine's `ipm`/`sqp` block has the same
-    ///        timing.
-    double step_norm = std::numeric_limits<double>::quiet_NaN();
+    /// @brief IterationRecord::step_norm of this event's row, so the event, the
+    ///        history row and the trace stay one row; the engine's `ipm`/`sqp`
+    ///        block has the same timing. INTERIOR-POINT: the step that REACHED
+    ///        this point, absent at a phase's first iterate. SQP: the step taken
+    ///        FROM it.
+    std::optional<double> step_norm;
     /// @brief Seconds since this solve's public entry. Informational, never
     ///        asserted (CLAUDE.md section 7).
     double elapsed_seconds = std::numeric_limits<double>::quiet_NaN();

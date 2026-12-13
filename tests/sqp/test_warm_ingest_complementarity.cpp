@@ -1464,8 +1464,9 @@ TEST(B1Gate, TheWatchdogRestoreCarriesTheComplementarityGateWithTheMultipliers) 
     // The PROPERTY this fixture exists for still holds and is still asserted: the watchdog
     // restores, and the triple the ingest gate refused (x = 0 at the stale price) is never what
     // the solve certifies -- it certifies a different, correct point.
-    const bool restored = std::any_of(sol.history.begin(), sol.history.end(),
-                                      [](const IterationRecord &row) { return row.watchdog; });
+    const bool restored =
+        std::any_of(sol.history.begin(), sol.history.end(),
+                    [](const IterationRecord &row) { return row.watchdog.value_or(false); });
     EXPECT_TRUE(restored) << "the watchdog must actually restore, or this pins nothing";
     ASSERT_EQ(SolveStatus::kOptimal, sol.status);
     EXPECT_NEAR(sol.x(0), model.x_star(), 1e-12) << "certified, but not the refused x = 0";

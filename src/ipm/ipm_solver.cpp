@@ -2306,11 +2306,11 @@ std::uint64_t hven::detail::IpmSolverImpl::next_owner_id() {
     return counter.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-void hven::detail::IpmSolverImpl::track_best_iterate(const IpmIterate &iter, int i,
+void hven::detail::IpmSolverImpl::track_best_iterate(const std::vector<IpmIterate> &iters, int i,
                                                      const VectorXd &XSL, const VectorXd &RHS,
-                                                     double mu, double step_norm,
                                                      double &BestCriteriaVal, int &BestIter,
                                                      bool &recorded) {
+    const IpmIterate &iter = iters.back();
     // The convergence feasibility (max of the two residuals; NaN if either is), the same
     // quantity the result's `convergence.feasibility` reports.
     const double critval = (std::isnan(iter.econ_inf) || std::isnan(iter.icon_inf))
@@ -2341,10 +2341,8 @@ void hven::detail::IpmSolverImpl::track_best_iterate(const IpmIterate &iter, int
         // phase happened to reach.
         this->best_prim_obj_scratch_ = iter.prim_obj;
         this->best_eval_prov_ = this->cur_eval_prov_;
-        this->best_mu_scratch_ = mu;
-        this->best_step_norm_scratch_ = step_norm;
-        this->best_info_scratch_ = this->reached_step_info_;
-        this->best_row_scratch_ = iter;
+        // THROUGH THE BUILDER: the snapshot's scalars and `ipm` block are the record's.
+        this->best_record_scratch_ = this->make_live_record(iters);
         this->best_elapsed_scratch_ =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - this->entry_time_)
                 .count();
@@ -2368,13 +2366,14 @@ void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const bool objective_measured = prov.objective_bearing && !prov.restoration_active;
     IterationSnapshot snap;
-    snap.iteration = static_cast<Index>(this->best_row_scratch_.iteration);
+    const IterationRecord &rec = this->best_record_scratch_;
+    snap.iteration = rec.iteration;
     snap.recovering = false;
     snap.f = objective_measured ? this->best_prim_obj_scratch_ / scale : nan;
     snap.stationarity = pt.diag.stationarity;
     snap.feasibility = detail::combine_feasibility(pt.diag.feasibility_e, pt.diag.feasibility_i);
     snap.complementarity = pt.diag.complementarity;
-    snap.step_norm = this->best_step_norm_scratch_;
+    snap.step_norm = rec.step_norm;
     snap.elapsed_seconds = this->best_elapsed_scratch_;
     snap.x = std::move(pt.x);
     snap.z = std::move(pt.z);
@@ -2382,10 +2381,7 @@ void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
     detail::compose_event_rows(this->callback_rows_, pt.ce, pt.ci, snap.g, snap.row_violation);
     snap.z_lower = std::move(pt.z_lower);
     snap.z_upper = std::move(pt.z_upper);
-    IpmIterationInfo info = this->best_info_scratch_;
-    info.phase = this->trace_phase_;
-    info.mu = this->best_mu_scratch_ / scale;
-    snap.ipm = info;
+    snap.ipm = rec.ipm;
     r.best_iterate = std::move(snap);
 }
 
@@ -2641,13 +2637,14 @@ hven::detail::IpmSolverImpl::DeclaredPoint hven::detail::IpmSolverImpl::declared
 // separate. This comment claims nothing more.
 // See IpmSolver::set_iteration_callback.
 // ---------------------------------------------------------------------------
-void hven::detail::IpmSolverImpl::fire_iteration_event(const IpmIterate &iter,
+void hven::detail::IpmSolverImpl::fire_iteration_event(const std::vector<IpmIterate> &iters,
                                                        const Eigen::VectorXd &XSL,
-                                                       const Eigen::VectorXd &RHS, double mu,
-                                                       double step_norm, double prim_obj) {
+                                                       const Eigen::VectorXd &RHS,
+                                                       double prim_obj) {
     if (!this->iteration_callback_) {
         return;
     }
+    const IpmIterate &iter = iters.back();
     // WHAT THIS CONSUMER DECLARED IT READS (M7 W0 T2). Everything below the
     // guard is ATTACHED-ONLY preparation and it is O(n) per event -- the
     // scatter, the three unit maps, the folded bound price, the two constraint
@@ -2735,9 +2732,8 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const IpmIterate &iter,
     const bool objective_measured = prov.objective_bearing && !restoration_contaminated;
     const double f_declared = objective_measured ? prim_obj / scale : nan;
 
-    IpmIterationInfo info = this->reached_step_info_;
-    info.phase = this->trace_phase_;
-    info.mu = mu / scale;
+    // THROUGH THE BUILDER: the event's step members and `ipm` block are the record's.
+    const IterationRecord record = this->make_live_record(iters);
 
     IterationEvent event{
         .iteration = static_cast<Index>(iter.iteration),
@@ -2747,7 +2743,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const IpmIterate &iter,
         .stationarity = diag.stationarity,
         .feasibility = detail::combine_feasibility(diag.feasibility_e, diag.feasibility_i),
         .complementarity = diag.complementarity,
-        .step_norm = step_norm,
+        .step_norm = record.step_norm,
         .elapsed_seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - this->entry_time_)
                 .count(),
@@ -2758,7 +2754,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const IpmIterate &iter,
         .row_violation = event_violation,
         .z_lower = event_z_lower,
         .z_upper = event_z_upper,
-        .ipm = info,
+        .ipm = record.ipm,
         .sqp = std::nullopt,
     };
     // THROUGH THE IN-FLIGHT GUARD (M6 W5 T8.6 fix1, the SQP lane's M1), so
@@ -2838,16 +2834,29 @@ void hven::detail::IpmSolverImpl::stamp_row(IpmIterate &row) const {
     row.objective_bearing = this->cur_eval_prov_.objective_bearing;
 }
 
-void hven::detail::IpmSolverImpl::emit_iter(TraceSink &sink, const IpmIterate &row) const {
-    const IterationRecord record = this->make_iteration_record(row);
+void hven::detail::IpmSolverImpl::emit_iter(TraceSink &sink,
+                                            const std::vector<IpmIterate> &iters) const {
+    const IterationRecord record = this->make_live_record(iters);
     sink.on_iter(IterTraceEvent{record});
 }
 
 hven::IterationRecord
-hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r) const {
+hven::detail::IpmSolverImpl::make_live_record(const std::vector<IpmIterate> &iters) const {
+    return this->make_iteration_record(iters.back(),
+                                       iters.size() >= 2 ? &iters[iters.size() - 2] : nullptr);
+}
+
+// THE ONE BUILDER (12b): a record is the STATE at its point (`r`) and the STEP that reached
+// it -- the step members `p`, the phase's previous row, stored for the step it took FROM its
+// point. `p` is nullptr on a phase's first row, whose step members are all absent. A row's
+// step members never describe the step leaving it.
+hven::IterationRecord
+hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r, const IpmIterate *p) const {
     const double scale = this->solve_obj_scale_;
     const bool recovering = r.recovering;
-    const bool stepped = !std::isnan(r.step_norm);
+    // A line-searched step reached the point (the predecessor's step was committed as a step:
+    // restoration dispatches, re-centres and a non-finite direction leave it NaN).
+    const bool stepped = p != nullptr && !std::isnan(p->step_norm);
     IterationRecord rec;
     rec.iteration = r.iteration;
     rec.recovering = recovering;
@@ -2863,57 +2872,61 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r) const {
     rec.stationarity = r.kkt_inf;
     rec.feasibility = std::max(r.econ_inf, r.icon_inf);
     rec.complementarity = r.barr_inf;
-    if (stepped) {
-        rec.step_norm = r.step_norm;
-        rec.accepted = r.accepted;
-    }
-    rec.soc = r.soc;
-    rec.watchdog = r.watchdog;
     rec.rolled_back = r.rolled_back;
-    rec.factorizations = r.factorizations;
+    rec.factorizations = r.factorizations_at_point;
     IpmIterationInfo row;
     IpmIterationDiagnostics diag;
     row.phase = this->trace_phase_;
-    row.mu = r.mu;
-    if (stepped) {
-        row.alpha_primal = r.alpha_t * r.alpha_p;
-        row.alpha_dual = r.alpha_t * r.alpha_d;
-        diag.alpha_scale = r.alpha_t;
-        row.line_search_trials = r.ls_iters;
-        row.regularization_primal = r.h_pert;
-        diag.regularization_primal_total = r.h_pert_cum;
-        if (r.h_facs >= 0) {
-            row.inertia_corrections = r.h_facs;
-        }
-        diag.merit = r.merit_val;
-    }
-    if (r.prox_reg_dual >= 0.0) {
-        row.regularization_dual = r.prox_reg_dual;
-    }
-    if (r.prox_reg_primal >= 0.0) {
-        diag.proximal_primal = r.prox_reg_primal;
-    }
-    if (stepped) {
-        diag.barrier_objective = r.barr_obj;
-    }
-    if (r.p_pivots_observed) {
-        diag.perturbed_pivots = r.p_pivots;
-    }
+    row.mu = r.mu_at_point / scale;
+    diag.mu_internal = r.mu_at_point;
     diag.feasibility_eq = r.econ_inf;
     diag.feasibility_ineq = r.icon_inf;
-    diag.merit_penalty_1 = r.pen_par1;
-    diag.merit_penalty_2 = r.pen_par2;
     // Caller units, like every other price on the row (the result path divides by the same
     // objective scale the solve ran at).
     diag.max_multiplier_eq = r.max_e_mult / scale;
     diag.max_multiplier_ineq = r.max_i_mult / scale;
-    if (r.first_rejection_iter >= 0) {
-        diag.first_rejected_trial = r.first_rejection_iter;
+    // At THIS point, under the barrier parameter of the step taken FROM it (the next record's
+    // `ipm.mu`): present only on a row a line-searched step left.
+    if (!std::isnan(r.step_norm)) {
+        diag.barrier_objective_next_mu = r.barr_obj;
     }
-    if (r.theta_at_first_rejection >= 0.0) {
-        diag.theta_first_rejected = r.theta_at_first_rejection;
+    if (p != nullptr) {
+        // The factorization of the iteration that reached the point.
+        rec.soc = p->soc;
+        rec.watchdog = p->watchdog;
+        row.regularization_primal = p->h_pert;
+        diag.regularization_primal_total = p->h_pert_cum;
+        row.regularization_dual = p->regularization_dual;
+        if (p->h_facs >= 0) {
+            row.inertia_corrections = p->h_facs;
+        }
+        if (p->prox_reg_primal >= 0.0) {
+            diag.proximal_primal = p->prox_reg_primal;
+        }
+        if (p->p_pivots_observed) {
+            diag.perturbed_pivots = p->p_pivots;
+        }
+        diag.eval_exceptions = p->eval_exceptions;
+        if (p->first_rejection_iter >= 0) {
+            diag.first_rejected_trial = p->first_rejection_iter;
+        }
+        if (p->theta_at_first_rejection >= 0.0) {
+            diag.theta_first_rejected = p->theta_at_first_rejection;
+        }
     }
-    diag.eval_exceptions = r.eval_exceptions;
+    if (stepped) {
+        rec.step_norm = p->step_norm;
+        rec.accepted = p->accepted;
+        row.alpha_primal = p->alpha_t * p->alpha_p;
+        row.alpha_dual = p->alpha_t * p->alpha_d;
+        diag.alpha_scale = p->alpha_t;
+        diag.alpha_primal_boundary = p->alpha_p;
+        diag.alpha_dual_boundary = p->alpha_d;
+        row.line_search_trials = p->ls_iters;
+        diag.merit = p->merit_val;
+        diag.merit_penalty_1 = p->pen_par1;
+        diag.merit_penalty_2 = p->pen_par2;
+    }
     rec.ipm = row;
     rec.diagnostics.ipm = diag;
     return rec;
@@ -3118,15 +3131,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     bool restoration_was_active = false;
     double restoration_true_obj = 0.0;
 
-    // THE LAST COMMITTED STEP'S PRIMAL INF-NORM, carried across the loop
-    // boundary for the next iterate's IterationEvent (M6 W5 T8.6). 0 at the
-    // phase's first iterate: nothing was stepped to reach it. Written only
-    // while a callback is installed -- see the commit site.
-    double last_step_norm = 0.0;
-    // Its step facts, for IterationEvent::ipm (M8 AP-5 G5): absent (nullopt) at the
-    // phase's first iterate. Written beside last_step_norm, under its guard.
-    this->reached_step_info_ = IpmIterationInfo{};
-
     Runtimer.start();
     // The loop index is hoisted so the post-loop cap door below can tell
     // EXHAUSTION (i == max_iters_) from any of the three outer breaks, which all
@@ -3268,6 +3272,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->fill_residual_info(v_xsl, v_rhs, prim_obj, Citer);
             Citer.factorizations =
                 this->lifetime_factorize_count() - this->factorizations_at_entry_;
+            Citer.factorizations_at_point = Citer.factorizations;
+            Citer.mu_at_point = mu;
             iters.push_back(Citer);
             if (rb_applies(SolveStatus::kNumericalError) && best_recorded) {
                 // RETURN_BEST ON AND A FINITE BEST ITERATE RECORDED: it is
@@ -3311,12 +3317,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->stamp_row(iters.back());
             if (TraceSink *const sink = this->trace_; sink != nullptr) {
                 Printtimer.start();
-                this->emit_iter(*sink, iters.back());
+                this->emit_iter(*sink, iters);
                 Printtimer.stop();
             }
             if (this->iteration_callback_) {
                 CBtimer.start();
-                this->fire_iteration_event(iters.back(), XSL, RHS, mu, last_step_norm,
+                this->fire_iteration_event(iters, XSL, RHS,
                                            best_substituted ? this->best_prim_obj_scratch_
                                                             : iters.back().prim_obj);
                 CBtimer.stop();
@@ -3469,6 +3475,16 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // three exit codes never reach).
         this->fill_residual_info(v_xsl, v_rhs, prim_obj, Citer);
         Citer.factorizations = this->lifetime_factorize_count() - this->factorizations_at_entry_;
+        // The record's at-point facts (12b), kept beside the fields the step from this point
+        // overwrites (`factorizations` below, `mu` by the barrier update).
+        Citer.factorizations_at_point = Citer.factorizations;
+        Citer.mu_at_point = mu;
+        // The row's provenance AT the point (12b: `recovering` / the objective are state), stamped
+        // when the point is measured -- the moment this iteration's event describes. An exit door
+        // below re-stamps the row it ends on (with its event, after any substitution); the
+        // ordinary step row keeps this stamp through its re-push, so a restoration entered DURING
+        // the step from this point marks the record that step reaches, not this one.
+        this->stamp_row(Citer);
         iters.push_back(Citer);
         SolveStatus PreExitCode = this->converge_check(iters);
 
@@ -3745,7 +3761,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 this->stamp_row(iters.back());
                 if (TraceSink *const sink = this->trace_; sink != nullptr) {
                     Printtimer.start();
-                    this->emit_iter(*sink, iters.back());
+                    this->emit_iter(*sink, iters);
                     Printtimer.stop();
                 }
                 if (rb_applies(ExitCode)) {
@@ -3777,7 +3793,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                 // -- which is exactly what the result reports at this exit.
                 if (this->iteration_callback_) {
                     CBtimer.start();
-                    this->fire_iteration_event(iters.back(), XSL, RHS, mu, last_step_norm,
+                    this->fire_iteration_event(iters, XSL, RHS,
                                                best_substituted ? this->best_prim_obj_scratch_
                                                                 : iters.back().prim_obj);
                     CBtimer.stop();
@@ -3831,8 +3847,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // restoration handling above).
             if (this->best_tracking_armed() &&
                 !(this->restoration_ && this->restoration_->is_active())) {
-                this->track_best_iterate(iters.back(), i, XSL, RHS, mu, last_step_norm,
-                                         BestCriteriaVal, BestIter, best_recorded);
+                this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter,
+                                         best_recorded);
             }
 
             // SITE 1 OF 2 (`ipm.iter`, M6 W4 T4): the CONVERGE-CHECK EARLY EXIT,
@@ -3845,7 +3861,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->stamp_row(iters.back());
             if (TraceSink *const sink = this->trace_; sink != nullptr) {
                 Printtimer.start();
-                this->emit_iter(*sink, iters.back());
+                this->emit_iter(*sink, iters);
                 Printtimer.stop();
             }
 
@@ -3883,7 +3899,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // run_phase_sequence's short-circuit is what the stop reaches.
             if (this->iteration_callback_) {
                 CBtimer.start();
-                this->fire_iteration_event(iters.back(), XSL, RHS, mu, last_step_norm,
+                this->fire_iteration_event(iters, XSL, RHS,
                                            best_substituted ? this->best_prim_obj_scratch_
                                                             : iters.back().prim_obj);
                 CBtimer.stop();
@@ -4059,8 +4075,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // `ipm.iter` row has exactly one event.
         if (this->iteration_callback_) {
             CBtimer.start();
-            this->fire_iteration_event(iters.back(), XSL, RHS, mu, last_step_norm,
-                                       iters.back().prim_obj);
+            this->fire_iteration_event(iters, XSL, RHS, iters.back().prim_obj);
             CBtimer.stop();
         }
         // THE STOP, HONOURED PRE-FACTORIZATION. The point being returned is the
@@ -4096,8 +4111,8 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             // where the tracker is suspended.
             if (this->best_tracking_armed() &&
                 !(this->restoration_ && this->restoration_->is_active())) {
-                this->track_best_iterate(iters.back(), i, XSL, RHS, mu, last_step_norm,
-                                         BestCriteriaVal, BestIter, best_recorded);
+                this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter,
+                                         best_recorded);
             }
             // kStopReturnBest: the best iterate is the returned point, as at the
             // return_best exits below; an empty tracker leaves the shown point.
@@ -4146,7 +4161,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->stamp_row(iters.back());
             if (TraceSink *const sink = this->trace_; sink != nullptr) {
                 Printtimer.start();
-                this->emit_iter(*sink, iters.back());
+                this->emit_iter(*sink, iters);
                 Printtimer.stop();
             }
             {
@@ -4182,7 +4197,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             this->stamp_row(iters.back());
             if (TraceSink *const sink = this->trace_; sink != nullptr) {
                 Printtimer.start();
-                this->emit_iter(*sink, iters.back());
+                this->emit_iter(*sink, iters);
                 Printtimer.stop();
             }
             // THE BEST ITERATE FOR THIS DOOR (M8 AP-5 G-RB): the result already reads the best
@@ -4954,6 +4969,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
             Citer.step_norm = (alpha * DXSL.head(this->primal_vars_)).lpNorm<Eigen::Infinity>();
         }
         Citer.factorizations = this->lifetime_factorize_count() - this->factorizations_at_entry_;
+        // The step's dual shift on either inertia path, stored unconditionally (reporting only;
+        // both operands are this iteration's factorization's).
+        Citer.regularization_dual =
+            opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization
+                ? std::max(Citer.prox_reg_dual, 0.0)
+                : (kkt_dc_applied ? dual_shift : 0.0);
         this->fill_iter_info(v_xsl, v_rhs, prim_obj, barr_obj, mu, Citer);
         iters.push_back(Citer);
 
@@ -4964,8 +4985,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // report a mixed-scale winner.
         if (this->best_tracking_armed() &&
             !(this->restoration_ && this->restoration_->is_active())) {
-            this->track_best_iterate(iters.back(), i, XSL, RHS, eval_mu, last_step_norm,
-                                     BestCriteriaVal, BestIter, best_recorded);
+            this->track_best_iterate(iters, i, XSL, RHS, BestCriteriaVal, BestIter, best_recorded);
         }
 
         // SITE 2 OF 2 (`ipm.iter`): the ORDINARY END-OF-ITERATION site, after
@@ -4980,10 +5000,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
         // `converge_check` -- and nothing between the two writes to the
         // console, so the transcript is unchanged. See the restoration door
         // above for the `Printtimer` note.
-        this->stamp_row(iters.back());
         if (TraceSink *const sink = this->trace_; sink != nullptr) {
             Printtimer.start();
-            this->emit_iter(*sink, iters.back());
+            this->emit_iter(*sink, iters);
             Printtimer.stop();
         }
         // THE LATE CALLBACK USED TO FIRE HERE, and it does not any more (M6 W5
@@ -5123,32 +5142,6 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
 
         // Apply step
         XSL += alpha * DXSL;
-
-        // THE STEP THAT REACHED THE NEXT ITERATE, for that iterate's own
-        // IterationEvent (M6 W5 T8.6). Taken here because here is the one place
-        // the step exists: `DXSL` is overwritten by the next iteration's solve.
-        // COMPUTED ONLY WHEN A CALLBACK IS INSTALLED OR BEST TRACKING IS ARMED
-        // (best_iterate carries the step that reached it), so an unarmed solve is
-        // not merely bit-identical but arithmetically untouched.
-        if (this->iteration_callback_ || this->best_tracking_armed()) {
-            last_step_norm = (alpha * DXSL.head(this->primal_vars_)).lpNorm<Eigen::Infinity>();
-            // The record of the iteration taking this step (pushed above).
-            const IpmIterate &stepped = iters.back();
-            IpmIterationInfo &reached = this->reached_step_info_;
-            reached.alpha_primal = stepped.alpha_p;
-            reached.alpha_dual = stepped.alpha_d;
-            reached.regularization_primal = stepped.h_pert;
-            reached.regularization_dual =
-                opts_.advanced.inertia_mode == IpmInertiaMode::kProximalRegularization
-                    ? std::max(stepped.prox_reg_dual, 0.0)
-                    : (kkt_dc_applied ? dual_shift : 0.0);
-            // Absent when no ladder ran (a non-finite Newton direction records -1), the
-            // record's encoding of the same case.
-            reached.inertia_corrections =
-                stepped.h_facs >= 0 ? std::optional<Index>(static_cast<Index>(stepped.h_facs))
-                                    : std::nullopt;
-            reached.line_search_trials = static_cast<Index>(stepped.ls_iters);
-        }
 
         // The ONE iterate-commit site, and therefore the only place the bound
         // multipliers move ALONG dz. (They are written at one other site, the
@@ -5365,8 +5358,9 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     this->result_.iterations += iters.size();
     // `history` (always on): this phase's counted records, rendered once, at exit.
     this->result_.history.reserve(this->result_.history.size() + iters.size());
-    for (const IpmIterate &row : iters) {
-        this->result_.history.push_back(this->make_iteration_record(row));
+    for (std::size_t k = 0; k < iters.size(); ++k) {
+        this->result_.history.push_back(
+            this->make_iteration_record(iters[k], k > 0 ? &iters[k - 1] : nullptr));
     }
     double qptime = double(QPtimer.count<std::chrono::microseconds>()) / 1000000.0;
     double nlptime = double(Funtimer.count<std::chrono::microseconds>()) / 1000000.0;

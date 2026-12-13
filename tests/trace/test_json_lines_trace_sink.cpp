@@ -251,6 +251,9 @@ IpqpEscapeTraceEvent golden_escape() {
 IterationRecord default_sqp_record() {
     IterationRecord r;
     r.tier = IterationTier::kWalk;
+    // The SQP engine writes both on every row (its step-FROM reading, until 12b-2).
+    r.soc = false;
+    r.watchdog = false;
     r.sqp.emplace();
     r.diagnostics.sqp.emplace();
     return r;
@@ -2811,8 +2814,8 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
         EXPECT_EQ(raw_field(line, "step_norm"), "null") << line;
         EXPECT_EQ(raw_field(line, "accepted"), "null") << line;
     }
-    EXPECT_EQ(raw_field(line, "soc"), r.soc ? "true" : "false");
-    EXPECT_EQ(raw_field(line, "watchdog"), r.watchdog ? "true" : "false");
+    EXPECT_EQ(raw_field(line, "soc"), *r.soc ? "true" : "false");
+    EXPECT_EQ(raw_field(line, "watchdog"), *r.watchdog ? "true" : "false");
     EXPECT_EQ(raw_field(line, "rolled_back"), r.rolled_back ? "true" : "false");
 
     EXPECT_EQ(raw_field(line, "depth"), std::to_string(depth));
@@ -4566,8 +4569,8 @@ TEST(JsonLinesTraceSink, TheRequestingRowIsWrittenAFTERTheNestedSolveItAskedFor)
 // tests/ipm/test_ipm_trace.cpp; these are the serializer's.
 
 /// Three interior-point rows, one per shape the block has: a barrier row with
-/// the step leaving it (every optional present), a barrier row with NO step
-/// leaving it (every step-bearing optional absent), and a restoration row.
+/// the step that reached it (every optional present), a phase's first row, which
+/// NO step reached (every step-bearing optional absent), and a restoration row.
 ///
 /// The five core bools carry distinct signatures across the three lines
 /// (`accepted` 1, `soc` 2, `watchdog` 3, `rolled_back` 4; bit j of the number
@@ -4607,7 +4610,7 @@ IterationRecord golden_ipm_row(int line) {
         od.proximal_primal = 4e-8;
         o.inertia_corrections = 3;
         od.perturbed_pivots = 5;
-        od.barrier_objective = 2.25;
+        od.barrier_objective_next_mu = 2.25;
         od.feasibility_eq = 0.0625;
         od.feasibility_ineq = 0.03125;
         od.merit = 13.25;
@@ -4620,8 +4623,10 @@ IterationRecord golden_ipm_row(int line) {
         od.eval_exceptions = 4;
         break;
     case 1:
-        // Reached by a step and left by none: the four exit sites. Everything
-        // the step produced is `null`, and the v0 zeros and sentinels with it.
+        // A phase's first row (12b): nothing reached it, so every step member is
+        // `null` -- `soc` and `watchdog` too -- and the v0 zeros and sentinels with it.
+        r.soc.reset();
+        r.watchdog.reset();
         r.iteration = 8;
         r.tier = IterationTier::kBarrier;
         r.f = 1.25;
@@ -4636,12 +4641,11 @@ IterationRecord golden_ipm_row(int line) {
         o.mu = 1e-9;
         od.feasibility_eq = 2.2e-15;
         od.feasibility_ineq = 1e-16;
-        od.merit_penalty_1 = 3.5;
-        od.merit_penalty_2 = 4.75;
         od.max_multiplier_eq = 11.0;
         od.max_multiplier_ineq = 12.5;
         break;
     default:
+        od.eval_exceptions = 0; // a step reached it: its count is reported
         r.iteration = 3;
         r.recovering = true;
         r.tier = IterationTier::kRestoration;
@@ -4664,7 +4668,7 @@ IterationRecord golden_ipm_row(int line) {
         o.regularization_primal = 0.0;
         od.regularization_primal_total = 0.0;
         o.inertia_corrections = 0;
-        od.barrier_objective = -0.25;
+        od.barrier_objective_next_mu = -0.25;
         od.feasibility_eq = 0.9;
         od.feasibility_ineq = 0.5;
         od.merit = 0.1;
@@ -4676,6 +4680,7 @@ IterationRecord golden_ipm_row(int line) {
         od.theta_first_rejected = 0.9;
         break;
     }
+    od.mu_internal = o.mu; // objective scale 1
     return r;
 }
 
@@ -4689,40 +4694,60 @@ TEST(JsonLinesTraceSink, GoldenLineIterIpmRowWithEveryOptionalPresent) {
         "ity_caller\":0.5,\"feasibility_caller\":0.0625,\"complementarity_caller\":0.125,\"ipm\":"
         "{\"phase\":1,\"mu\":0.25,\"alpha_primal\":0.63,\"alpha_dual\":0.56000000000000005,\"regu"
         "larization_primal\":1e-08,\"regularization_dual\":2.9999999999999997e-08,\"inertia_corre"
-        "ctions\":3,\"line_search_trials\":2},\"diagnostics\":{\"ipm\":{\"alpha_scale\":0.6999999"
-        "9999999996,\"regularization_primal_total\":2e-08,\"proximal_primal\":4.0000000000000001e"
-        "-08,\"perturbed_pivots\":5,\"barrier_objective\":2.25,\"feasibility_eq\":0.0625,\"feasib"
-        "ility_ineq\":0.03125,\"merit\":13.25,\"merit_penalty_1\":3.5,\"merit_penalty_2\":4.75,\""
-        "max_multiplier_eq\":11,\"max_multiplier_ineq\":12.5,\"first_rejected_trial\":0,\"theta_f"
-        "irst_rejected\":0,\"eval_exceptions\":4}}}\n");
+        "ctions\":3,\"line_search_trials\":2},\"diagnostics\":{\"ipm\":{\"mu_internal\":0.25,\"al"
+        "pha_scale\":0.69999999999999996,\"alpha_primal_boundary\":null,\"alpha_dual_boundary\":n"
+        "ull,\"regularization_primal_total\":2e-08,\"proximal_primal\":4.0000000000000001e-08,\"p"
+        "erturbed_pivots\":5,\"barrier_objective_next_mu\":2.25,\"feasibility_eq\":0.0625,\"feasi"
+        "bility_ineq\":0.03125,\"merit\":13.25,\"merit_penalty_1\":3.5,\"merit_penalty_2\":4.75,"
+        "\"max_multiplier_eq\":11,\"max_multiplier_ineq\":12.5,\"first_rejected_trial\":0,\"theta"
+        "_first_rejected\":0,\"eval_exceptions\":4}}}\n");
 }
 
-TEST(JsonLinesTraceSink, GoldenLineIterIpmRowWithNoStepLeavingItWritesNulls) {
+TEST(JsonLinesTraceSink, GoldenLineIterIpmFirstRowWithNoStepReachingItWritesNulls) {
     const IterationRecord r = golden_ipm_row(1);
     EXPECT_EQ(
         iter_line(r),
         "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"iteration\":8"
         ",\"recovering\":false,\"tier\":\"bar\",\"f\":1.25,\"f_recovery\":null,\"stationarity\":3"
         ".1e-09,\"feasibility\":2.1999999999999999e-15,\"complementarity\":2.5000000000000001e-09"
-        ",\"step_norm\":null,\"accepted\":null,\"soc\":true,\"watchdog\":true,\"rolled_back\":fal"
+        ",\"step_norm\":null,\"accepted\":null,\"soc\":null,\"watchdog\":null,\"rolled_back\":fal"
         "se,\"factorizations\":20,\"stationarity_caller\":3.1e-09,\"feasibility_caller\":2.199999"
         "9999999999e-15,\"complementarity_caller\":2.5000000000000001e-09,\"ipm\":{\"phase\":1,\""
         "mu\":1.0000000000000001e-09,\"alpha_primal\":null,\"alpha_dual\":null,\"regularization_p"
         "rimal\":null,\"regularization_dual\":null,\"inertia_corrections\":null,\"line_search_tri"
-        "als\":null},\"diagnostics\":{\"ipm\":{\"alpha_scale\":null,\"regularization_primal_total"
-        "\":null,\"proximal_primal\":null,\"perturbed_pivots\":null,\"barrier_objective\":null,\""
-        "feasibility_eq\":2.1999999999999999e-15,\"feasibility_ineq\":9.9999999999999998e-17,\"me"
-        "rit\":null,\"merit_penalty_1\":3.5,\"merit_penalty_2\":4.75,\"max_multiplier_eq\":11,\"m"
-        "ax_multiplier_ineq\":12.5,\"first_rejected_trial\":null,\"theta_first_rejected\":null,\""
-        "eval_exceptions\":0}}}\n");
+        "als\":null},\"diagnostics\":{\"ipm\":{\"mu_internal\":1.0000000000000001e-09,\"alpha_sca"
+        "le\":null,\"alpha_primal_boundary\":null,\"alpha_dual_boundary\":null,\"regularization_p"
+        "rimal_total\":null,\"proximal_primal\":null,\"perturbed_pivots\":null,\"barrier_objectiv"
+        "e_next_mu\":null,\"feasibility_eq\":2.1999999999999999e-15,\"feasibility_ineq\":9.999999"
+        "9999999998e-17,\"merit\":null,\"merit_penalty_1\":null,\"merit_penalty_2\":null,\"max_mu"
+        "ltiplier_eq\":11,\"max_multiplier_ineq\":12.5,\"first_rejected_trial\":null,\"theta_firs"
+        "t_rejected\":null,\"eval_exceptions\":null}}}\n");
     const std::string line = iter_line(r);
     // Every field the step would have produced is `null`: never a zero, and never
     // the v0 `-1` sentinels.
-    for (const char *k :
-         {"step_norm", "accepted", "alpha_primal", "alpha_dual", "alpha_scale",
-          "line_search_trials", "regularization_primal", "regularization_primal_total",
-          "regularization_dual", "proximal_primal", "inertia_corrections", "perturbed_pivots",
-          "barrier_objective", "merit", "first_rejected_trial", "theta_first_rejected"}) {
+    for (const char *k : {"step_norm",
+                          "accepted",
+                          "alpha_primal",
+                          "alpha_dual",
+                          "alpha_scale",
+                          "line_search_trials",
+                          "regularization_primal",
+                          "regularization_primal_total",
+                          "regularization_dual",
+                          "proximal_primal",
+                          "inertia_corrections",
+                          "perturbed_pivots",
+                          "barrier_objective_next_mu",
+                          "merit",
+                          "first_rejected_trial",
+                          "theta_first_rejected",
+                          "soc",
+                          "watchdog",
+                          "merit_penalty_1",
+                          "merit_penalty_2",
+                          "eval_exceptions",
+                          "alpha_primal_boundary",
+                          "alpha_dual_boundary"}) {
         EXPECT_EQ(raw_field(line, k), "null") << k;
     }
     EXPECT_EQ(line.find("\":-1"), std::string::npos) << "no sentinel escapes as a negative count";
@@ -4742,12 +4767,13 @@ TEST(JsonLinesTraceSink, GoldenLineIterIpmRestorationRow) {
         ":0.20000000000000001,\"feasibility_caller\":0.90000000000000002,\"complementarity_caller"
         "\":0.050000000000000003,\"ipm\":{\"phase\":0,\"mu\":0.10000000000000001,\"alpha_primal\""
         ":1,\"alpha_dual\":1,\"regularization_primal\":0,\"regularization_dual\":null,\"inertia_c"
-        "orrections\":0,\"line_search_trials\":0},\"diagnostics\":{\"ipm\":{\"alpha_scale\":1,\"r"
-        "egularization_primal_total\":0,\"proximal_primal\":null,\"perturbed_pivots\":null,\"barr"
-        "ier_objective\":-0.25,\"feasibility_eq\":0.90000000000000002,\"feasibility_ineq\":0.5,\""
-        "merit\":0.10000000000000001,\"merit_penalty_1\":100,\"merit_penalty_2\":1000,\"max_multi"
-        "plier_eq\":1000,\"max_multiplier_ineq\":10000,\"first_rejected_trial\":1,\"theta_first_r"
-        "ejected\":0.90000000000000002,\"eval_exceptions\":0}}}\n");
+        "orrections\":0,\"line_search_trials\":0},\"diagnostics\":{\"ipm\":{\"mu_internal\":0.100"
+        "00000000000001,\"alpha_scale\":1,\"alpha_primal_boundary\":null,\"alpha_dual_boundary\":"
+        "null,\"regularization_primal_total\":0,\"proximal_primal\":null,\"perturbed_pivots\":nul"
+        "l,\"barrier_objective_next_mu\":-0.25,\"feasibility_eq\":0.90000000000000002,\"feasibili"
+        "ty_ineq\":0.5,\"merit\":0.10000000000000001,\"merit_penalty_1\":100,\"merit_penalty_2\":"
+        "1000,\"max_multiplier_eq\":1000,\"max_multiplier_ineq\":10000,\"first_rejected_trial\":1"
+        ",\"theta_first_rejected\":0.90000000000000002,\"eval_exceptions\":0}}}\n");
     EXPECT_EQ(raw_field(iter_line(r), "f"), "null");
     EXPECT_EQ(raw_field(iter_line(r), "recovering"), "true");
     EXPECT_EQ(raw_field(iter_line(r), "depth"), "0");
@@ -4763,9 +4789,10 @@ TEST(JsonLinesTraceSink, TheThreeIpmRowsIsolateEveryNullSlotAndTheBoolSignatures
     EXPECT_EQ(raw_field(a, "accepted"), "true");
     EXPECT_EQ(raw_field(b, "accepted"), "null");
     EXPECT_EQ(raw_field(c, "accepted"), "false");
-    EXPECT_EQ(raw_field(a, "soc") + raw_field(b, "soc") + raw_field(c, "soc"), "falsetruefalse");
+    // 12b: line b is a phase's first row, so its two step-describing flags are `null`.
+    EXPECT_EQ(raw_field(a, "soc") + raw_field(b, "soc") + raw_field(c, "soc"), "falsenullfalse");
     EXPECT_EQ(raw_field(a, "watchdog") + raw_field(b, "watchdog") + raw_field(c, "watchdog"),
-              "truetruefalse");
+              "truenullfalse");
     EXPECT_EQ(raw_field(a, "rolled_back") + raw_field(b, "rolled_back") +
                   raw_field(c, "rolled_back"),
               "falsefalsetrue");

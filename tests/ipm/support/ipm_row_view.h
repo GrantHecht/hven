@@ -7,6 +7,9 @@
 // engine column names, built from the v1 `IterationRecord`. Tests that asserted on the old
 // per-iterate record (`IpmIterTraceEvent::iterate`) read it through this view; a value the
 // record carries as `null` reads as the v0 default for it (alphas 1, counts 0, `h_facs` -1).
+// Since 12b a record's step members describe the step that REACHED its point, so the view's
+// step fields (alphas, ls_iters, h_*, merit, pen_par*, step_norm, soc, watchdog, accepted) are
+// those of the step that reached the row, and `mu` is the engine-unit mu at the point.
 
 #include <cmath>
 #include <vector>
@@ -55,8 +58,8 @@ inline IpmRowView make_ipm_row_view(const IterationRecord &r, double obj_scale) 
     v.prim_obj = r.f ? *r.f * obj_scale : (r.f_recovery ? *r.f_recovery : 0.0);
     v.accepted = r.accepted.value_or(false);
     v.step_norm = r.step_norm ? *r.step_norm : std::nan("");
-    v.soc = r.soc;
-    v.watchdog = r.watchdog;
+    v.soc = r.soc.value_or(false);
+    v.watchdog = r.watchdog.value_or(false);
     v.rolled_back = r.rolled_back;
     v.recovering = r.recovering;
     v.factorizations = r.factorizations;
@@ -64,11 +67,11 @@ inline IpmRowView make_ipm_row_view(const IterationRecord &r, double obj_scale) 
         const IpmIterationInfo &i = *r.ipm;
         const IpmIterationDiagnostics d = r.diagnostics.ipm.value_or(IpmIterationDiagnostics{});
         v.phase = static_cast<int>(i.phase);
-        v.mu = i.mu;
+        v.mu = d.mu_internal;
         v.econ_inf = d.feasibility_eq;
         v.icon_inf = d.feasibility_ineq;
-        v.pen_par1 = d.merit_penalty_1;
-        v.pen_par2 = d.merit_penalty_2;
+        v.pen_par1 = d.merit_penalty_1.value_or(0.0);
+        v.pen_par2 = d.merit_penalty_2.value_or(0.0);
         v.ls_iters = static_cast<int>(i.line_search_trials.value_or(0));
         v.alpha_t = d.alpha_scale.value_or(1.0);
         v.alpha_p = i.alpha_primal ? (v.alpha_t > 0.0 ? *i.alpha_primal / v.alpha_t : 0.0) : 1.0;
@@ -78,10 +81,10 @@ inline IpmRowView make_ipm_row_view(const IterationRecord &r, double obj_scale) 
                                          : (d.alpha_scale ? -1 : 0);
         v.h_pert_cum = d.regularization_primal_total.value_or(0.0);
         v.prox_reg_dual = i.regularization_dual.value_or(0.0);
-        v.barr_obj = d.barrier_objective.value_or(0.0);
+        v.barr_obj = d.barrier_objective_next_mu.value_or(0.0);
         v.merit_val = d.merit.value_or(0.0);
         v.first_rejection_iter = static_cast<int>(d.first_rejected_trial.value_or(-1));
-        v.eval_exceptions = static_cast<int>(d.eval_exceptions);
+        v.eval_exceptions = static_cast<int>(d.eval_exceptions.value_or(0));
     }
     return v;
 }

@@ -95,12 +95,14 @@ std::string engine_block(const IterationEvent &e) {
         std::snprintf(buf, sizeof buf, "radius=%.1e  step=%s", e.sqp->trust_radius,
                       e.sqp->verdict ? to_string(*e.sqp->verdict) : "-");
     } else if (e.ipm) {
-        // The interior-point block describes the step that REACHED this point: empty at a
-        // phase's first iterate.
-        if (e.ipm->alpha_primal) {
-            std::snprintf(buf, sizeof buf, "mu=%.1e  alpha=%.2f", e.ipm->mu, *e.ipm->alpha_primal);
+        // The interior-point event is the record of this point: the barrier parameter it was
+        // evaluated under, and the step that REACHED it (the length taken and |x_k - x_k-1|),
+        // empty at a phase's first iterate.
+        if (e.ipm->alpha_primal && e.step_norm) {
+            std::snprintf(buf, sizeof buf, "mu=%.1e  alpha=%.2f  step=%.1e", e.ipm->mu,
+                          *e.ipm->alpha_primal, *e.step_norm);
         } else {
-            std::snprintf(buf, sizeof buf, "mu=%.1e  alpha=-", e.ipm->mu);
+            std::snprintf(buf, sizeof buf, "mu=%.1e  alpha=-  step=-", e.ipm->mu);
         }
     }
     return buf;

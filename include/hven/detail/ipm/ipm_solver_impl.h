@@ -1583,19 +1583,10 @@ class IpmSolverImpl {
     /// The callback's last action was kStopReturnBest (M8 AP-5 G3). Cleared at
     /// every call's entry; read at the stop exit.
     bool stop_return_best_ = false;
-    /// The iterate track_best_iterate stored in best_xsl_scratch_: its barrier
-    /// parameter (solver scale) and the step that reached it, for best_iterate's
-    /// own scalars.
-    double best_mu_scratch_ = 0.0;
-    double best_step_norm_scratch_ = 0.0;
+    /// The record of the iterate track_best_iterate stored in best_xsl_scratch_, built by
+    /// make_iteration_record (best_iterate's scalars and `ipm` block), and when it was stored.
+    IterationRecord best_record_scratch_;
     double best_elapsed_scratch_ = 0.0;
-    IpmIterate best_row_scratch_;
-    /// The step facts of that iterate (IterationSnapshot::ipm).
-    IpmIterationInfo best_info_scratch_;
-    /// The step that reached the live iterate (IpmIterationInfo's step fields;
-    /// phase and mu unused): reset at each phase's start, written at the commit
-    /// site only when a callback is installed or best tracking is armed.
-    IpmIterationInfo reached_step_info_;
 
     /// THE RESTORATION-ENTRY STASH (M8 AP-5 G2): the point feasibility
     /// restoration was entered from, copied by dispatch_restoration_entry BEFORE
@@ -2133,9 +2124,8 @@ class IpmSolverImpl {
     /// @param step_norm  Inf-norm of the primal block of the committed
     ///                   alpha * DXSL that reached this iterate; 0 at the first
     ///                   iterate of a phase.
-    void fire_iteration_event(const IpmIterate &iter, const Eigen::VectorXd &XSL,
-                              const Eigen::VectorXd &RHS, double mu, double step_norm,
-                              double prim_obj);
+    void fire_iteration_event(const std::vector<IpmIterate> &iters, const Eigen::VectorXd &XSL,
+                              const Eigen::VectorXd &RHS, double prim_obj);
 
     /// @brief One point in declared space and caller units, from a compound
     ///        iterate and the bound duals and provenance that belong to it.
@@ -2208,12 +2198,16 @@ class IpmSolverImpl {
     template <class Build> void emit_message(Build &&build);
 
     /// The trace-v1 row for `row` at this point of the solve (built only inside a sink guard).
-    IterationRecord make_iteration_record(const IpmIterate &row) const;
+    IterationRecord make_iteration_record(const IpmIterate &row, const IpmIterate *prev) const;
+    /// THE BUILDER at the live end of a phase's rows: `iters.back()` with its predecessor in the
+    /// same phase (nullptr on the phase's first row). Every carrier -- the trace row, the
+    /// callback event, the best-iterate snapshot -- is built through it.
+    IterationRecord make_live_record(const std::vector<IpmIterate> &iters) const;
     /// Stamps the row's provenance from the current evaluation state (always, sink or not).
     void stamp_row(IpmIterate &row) const;
 
     /// Emits `row` as an `iter` record to `sink`.
-    void emit_iter(TraceSink &sink, const IpmIterate &row) const;
+    void emit_iter(TraceSink &sink, const std::vector<IpmIterate> &iters) const;
 
     // Best-iterate bookkeeping for the return_best_ path (off by default). Scores
     // `iter` under best_criteria_ and, when it ties or beats the incumbent (or is
@@ -2223,8 +2217,8 @@ class IpmSolverImpl {
     // criterion value and iteration index. The return_best_ / restoration-
     // active guard stays at the call sites, which differ in why they are
     // reached; only the scoring and snapshot live here.
-    void track_best_iterate(const IpmIterate &iter, int i, const VectorXd &XSL, const VectorXd &RHS,
-                            double mu, double step_norm, double &BestCriteriaVal, int &BestIter,
+    void track_best_iterate(const std::vector<IpmIterate> &iters, int i, const VectorXd &XSL,
+                            const VectorXd &RHS, double &BestCriteriaVal, int &BestIter,
                             bool &recorded);
 
     /// True when the best tracker runs: a return-best option, an installed

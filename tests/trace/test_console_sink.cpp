@@ -323,29 +323,30 @@ TEST(ConsoleLadder, TimingAddsExactlyOneInformationalLine) {
 
 TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheIterationsRung) {
     // Read against spec 3.4: the 58-column shared block, then `lgmu alpha_pr alpha_du ls lg(rg)`
-    // and the codes; `-` right-aligned where the value is missing (the converge-check row, which
-    // has no step leaving it); the footer's five lines.
-    EXPECT_EQ(ipm_transcript(fmt_of(Verbosity::kIterations)),
-              "hven 0.2.0 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints "
-              "2 (equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia cl"
-              "assic · restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 "
-              "· max iterations 1000\n iter t      objective stat_scl feas_scl comp_scl     step  l"
-              "gmu alpha_pr alpha_du ls lg(rg) codes\n    0 B  1.6007993e+01 1.48e+01 1.19e+01 1.00"
-              "e-03 1.04e-01 -12.0 1.65e-01 7.76e-03  0      -\n    1 B  1.6166757e+01 1.24e+01 9.9"
-              "6e+00 1.00e-03 7.01e-01  -3.2 1.00e+00 1.45e-01  0      -\n    2 B  1.6777318e+01 8."
-              "89e+00 6.56e-01 1.94e-03 2.10e-01  -4.0 1.00e+00 9.51e-01  0      -\n    3 B  1.7025"
-              "134e+01 9.00e-01 1.28e-01 4.72e-04 7.85e-02  -4.1 2.12e-01 5.93e-01  0      -\n    4"
-              " B  1.6916125e+01 5.06e-01 1.89e-01 2.91e-04 3.29e-03  -4.1 2.72e-02 1.00e+00  0    "
-              "  -\n    5 B  1.6917772e+01 3.13e-01 1.84e-01 1.62e-04 1.21e-01  -5.4 1.00e+00 9.27e"
-              "-01  0      -\n    6 B  1.6999190e+01 1.53e-02 2.30e-02 3.89e-05 3.36e-03  -6.8 1.00"
-              "e+00 9.92e-01  0      -\n    7 B  1.7013992e+01 2.08e-04 4.11e-05 3.89e-07 8.11e-06 "
-              "-11.8 9.90e-01 9.90e-01  0      -\n    8 B  1.7014017e+01 2.09e-06 4.13e-07 3.89e-09"
-              " 8.15e-08 -12.0 9.91e-01 9.90e-01  0      -\n    9 B  1.7014017e+01 2.03e-08 3.84e-0"
-              "9 3.89e-11        - -12.0        -        -  -      -\nexit        Optimal (none) --"
-              " converged: optimality and feasibility tolerances met\niterations  10 · restoration "
-              "entries 0 · factorizations 10\nobjective   1.70140173e+01\ndiagnostics stationarity "
-              "2.0e-08 · feasibility 1.0e-08 · complementarity 1.1e-08   (declared)\ncounters    so"
-              "c 0 · watchdog 0 · inertia corrections 0\n");
+    // and the codes; `-` right-aligned where the value is missing (12b: row 0, which no step
+    // reached; every step column describes the step that REACHED its row); the footer's five lines.
+    EXPECT_EQ(
+        ipm_transcript(fmt_of(Verbosity::kIterations)),
+        "hven 0.2.0 -- interior-point engine\nproblem    variables 4 (boxed 4) · constraints 2"
+        " (equality 1, lower 1) · absent bounds 0\nengine     KKT dim 7, nnz 22 · inertia cla"
+        "ssic · restoration off · phases 1\ntolerances optimality 1e-06 · feasibility 1e-06 "
+        "· max iterations 1000\n iter t      objective stat_scl feas_scl comp_scl     step  lg"
+        "mu alpha_pr alpha_du ls lg(rg) codes\n    0 B  1.6007993e+01 1.48e+01 1.19e+01 1.00e-0"
+        "3        -  -3.0        -        -  -      -\n    1 B  1.6166757e+01 1.24e+01 9.96e+00"
+        " 1.00e-03 1.04e-01 -12.0 1.65e-01 7.76e-03  0      -\n    2 B  1.6777318e+01 8.89e+00 "
+        "6.56e-01 1.94e-03 7.01e-01  -3.2 1.00e+00 1.45e-01  0      -\n    3 B  1.7025134e+01 9"
+        ".00e-01 1.28e-01 4.72e-04 2.10e-01  -4.0 1.00e+00 9.51e-01  0      -\n    4 B  1.69161"
+        "25e+01 5.06e-01 1.89e-01 2.91e-04 7.85e-02  -4.1 2.12e-01 5.93e-01  0      -\n    5 B "
+        " 1.6917772e+01 3.13e-01 1.84e-01 1.62e-04 3.29e-03  -4.1 2.72e-02 1.00e+00  0      -\n"
+        "    6 B  1.6999190e+01 1.53e-02 2.30e-02 3.89e-05 1.21e-01  -5.4 1.00e+00 9.27e-01  0 "
+        "     -\n    7 B  1.7013992e+01 2.08e-04 4.11e-05 3.89e-07 3.36e-03  -6.8 1.00e+00 9.92"
+        "e-01  0      -\n    8 B  1.7014017e+01 2.09e-06 4.13e-07 3.89e-09 8.11e-06 -11.8 9.90e"
+        "-01 9.90e-01  0      -\n    9 B  1.7014017e+01 2.03e-08 3.84e-09 3.89e-11 8.15e-08 -12"
+        ".0 9.91e-01 9.90e-01  0      -\nexit        Optimal (none) -- converged: optimality an"
+        "d feasibility tolerances met\niterations  10 · restoration entries 0 · factorization"
+        "s 10\nobjective   1.70140173e+01\ndiagnostics stationarity 2.0e-08 · feasibility 1.0e"
+        "-08 · complementarity 1.1e-08   (declared)\ncounters    soc 0 · watchdog 0 · inerti"
+        "a corrections 0\n");
 }
 
 TEST(ConsoleGolden, AnInteriorPointSolveOfHs071AtTheSummaryRung) {

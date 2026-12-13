@@ -257,16 +257,16 @@ engine     KKT dim 7, nnz 22 · inertia classic · restoration off · phases 1
 tolerances optimality 1e-06 · feasibility 1e-06 · max iterations 1000
       - solver initialized (1.8 ms)
  iter t      objective stat_scl feas_scl comp_scl     step  lgmu alpha_pr alpha_du ls lg(rg) codes
-    0 B  1.6007993e+01 1.48e+01 1.19e+01 1.00e-03 1.04e-01 -12.0 1.65e-01 7.76e-03  0      -
-    1 B  1.6166757e+01 1.24e+01 9.96e+00 1.00e-03 7.01e-01  -3.2 1.00e+00 1.45e-01  0      -
-    2 B  1.6777318e+01 8.89e+00 6.56e-01 1.94e-03 2.10e-01  -4.0 1.00e+00 9.51e-01  0      -
-    3 B  1.7025134e+01 9.00e-01 1.28e-01 4.72e-04 7.85e-02  -4.1 2.12e-01 5.93e-01  0      -
-    4 B  1.6916125e+01 5.06e-01 1.89e-01 2.91e-04 3.29e-03  -4.1 2.72e-02 1.00e+00  0      -
-    5 B  1.6917772e+01 3.13e-01 1.84e-01 1.62e-04 1.21e-01  -5.4 1.00e+00 9.27e-01  0      -
-    6 B  1.6999190e+01 1.53e-02 2.30e-02 3.89e-05 3.36e-03  -6.8 1.00e+00 9.92e-01  0      -
-    7 B  1.7013992e+01 2.08e-04 4.11e-05 3.89e-07 8.11e-06 -11.8 9.90e-01 9.90e-01  0      -
-    8 B  1.7014017e+01 2.09e-06 4.13e-07 3.89e-09 8.15e-08 -12.0 9.91e-01 9.90e-01  0      -
-    9 B  1.7014017e+01 2.03e-08 3.84e-09 3.89e-11        - -12.0        -        -  -      -
+    0 B  1.6007993e+01 1.48e+01 1.19e+01 1.00e-03        -  -3.0        -        -  -      -
+    1 B  1.6166757e+01 1.24e+01 9.96e+00 1.00e-03 1.04e-01 -12.0 1.65e-01 7.76e-03  0      -
+    2 B  1.6777318e+01 8.89e+00 6.56e-01 1.94e-03 7.01e-01  -3.2 1.00e+00 1.45e-01  0      -
+    3 B  1.7025134e+01 9.00e-01 1.28e-01 4.72e-04 2.10e-01  -4.0 1.00e+00 9.51e-01  0      -
+    4 B  1.6916125e+01 5.06e-01 1.89e-01 2.91e-04 7.85e-02  -4.1 2.12e-01 5.93e-01  0      -
+    5 B  1.6917772e+01 3.13e-01 1.84e-01 1.62e-04 3.29e-03  -4.1 2.72e-02 1.00e+00  0      -
+    6 B  1.6999190e+01 1.53e-02 2.30e-02 3.89e-05 1.21e-01  -5.4 1.00e+00 9.27e-01  0      -
+    7 B  1.7013992e+01 2.08e-04 4.11e-05 3.89e-07 3.36e-03  -6.8 1.00e+00 9.92e-01  0      -
+    8 B  1.7014017e+01 2.09e-06 4.13e-07 3.89e-09 8.11e-06 -11.8 9.90e-01 9.90e-01  0      -
+    9 B  1.7014017e+01 2.03e-08 3.84e-09 3.89e-11 8.15e-08 -12.0 9.91e-01 9.90e-01  0      -
 exit        Optimal (none) -- converged: optimality and feasibility tolerances met
 iterations  10 · restoration entries 0 · factorizations 10
 objective   1.70140173e+01
@@ -300,7 +300,7 @@ both engines:
 | `stat_scl` | stationarity: the size of the Lagrangian gradient, **in the scaled problem the solver works in**. Compared with `optimality_tol` |
 | `feas_scl` | feasibility: the largest constraint or bound violation, scaled. Compared with `feasibility_tol` |
 | `comp_scl` | complementarity: the largest `s_i * lambda_i` product, scaled. Compared with the complementarity tolerance (default `optimality_tol`) |
-| `step` | the size of the step **leaving** this point. `-` where no step leaves (the final row) |
+| `step` | interior point: the size of the step that **reached** this point, `max_i |x_i - x_i(previous row)|` (`-` on the first row: nothing reached it). SQP: the size of the step **leaving** this point (`-` where none leaves, the final row) |
 
 `stat_scl`, `feas_scl` and `comp_scl` are exactly the numbers the convergence
 test compares with the tolerances, so you can see why a solve is still going: a
@@ -335,10 +335,11 @@ in [options-reference.md](options-reference.md), under the common options.
 
 Reading the HS071 rows: the objective is at 17.014 by iteration 7; the real
 work after that is the three measures falling together, from order 10 at the
-start to under 1e-7 at the end. `lgmu` (interior-point only) is log10 of the
-barrier parameter the step was formed at. `alpha_pr` and `alpha_du` are the
-primal and dual step lengths; a row with `alpha_pr` near 1 took essentially the
-full Newton step. `ls` counts line-search backtracks, and
+start to under 1e-7 at the end. Every interior-point step column describes the step that
+REACHED the row's point, as IPOPT's do, so row 0 prints `-` there. `lgmu`
+(interior-point only) is log10 of the barrier parameter the point was evaluated
+under. `alpha_pr` and `alpha_du` are the primal and dual step lengths taken; a
+row with `alpha_pr` near 1 was reached by essentially the full Newton step. `ls` counts line-search backtracks, and
 `lg(rg)` is log10 of the regularization added to the KKT matrix (`-` when none
 was needed). The one-letter `codes` column flags what happened on that row
 (second-order correction `s`, watchdog armed `w`, rollback `r`, inertia fix `i`,
@@ -531,9 +532,12 @@ hven::SqpResult r = sqp.solve(problem, x0);
   type (`SqpIterationInfo`, `IpmIterationInfo`) that the rows of
   `result.history` carry, so a live display and a post-solve table read one
   shape. A member the engine did not measure is empty (`std::optional`), never a
-  sentinel: the SQP's last row has no subproblem and so no `verdict`; an
-  interior-point event describes the step that *reached* its point, so a
-  phase's first event has no `alpha_primal`. The history rows also carry a
+  sentinel: the SQP's last row has no subproblem and so no `verdict`. On the
+  interior-point engine every carrier -- the event, the history row, the trace
+  line, `best_iterate`, the console -- is ONE record: the state at x_k plus the
+  step that *reached* x_k (`step_norm` is `|x_k - x_(k-1)|` in the max norm), so
+  a phase's first event has no `step_norm` and no `alpha_primal`, and stopping
+  at event k returns x_k having seen how it was reached. The history rows also carry a
   `diagnostics` block, which is unstable (it may change in any minor release).
 - **The event's vectors are borrowed** for the duration of the call.
   `hven::snapshot(event)` returns an owning `IterationSnapshot` to keep or to
@@ -587,9 +591,9 @@ live feed (SqpSolver)
   iter 18  f=+0.045675  x=(+0.7864, +0.6177)  lambda=(+0.1215)  violation=4.3e-12  radius=2.5e-01  step=-
   -> optimal, f=0.0456748
 live feed (IpmSolver), first and last rows
-  iter  0  mu=1.0e-03  alpha=-
+  iter  0  mu=1.0e-03  alpha=-  step=-
   ...
-  iter 17  mu=1.0e-12  alpha=1.00
+  iter 17  mu=1.0e-12  alpha=1.00  step=3.9e-06
   -> optimal, f=0.0456748
 early stop (IpmSolver): quit once f <= 0.1 and the violation is below 1e-2
   -> interrupted (callback_stop) at iteration 16 of 18, f=0.045395, x=(+0.7884, +0.6191)

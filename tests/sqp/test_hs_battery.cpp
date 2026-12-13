@@ -698,8 +698,9 @@ TEST(HsBattery, SocIsRareAndUnprofitableAcrossTheBattery) {
         SqpSolver driver(options_for(e, QpWorkingSetAlgebra::kSchurBorder));
         const SqpResult sol =
             driver.solve(hven::detail::problem_ref(*p.model), (*p.model).start_point());
-        const Index applied = std::count_if(sol.history.begin(), sol.history.end(),
-                                            [](const IterationRecord &h) { return h.soc; });
+        const Index applied =
+            std::count_if(sol.history.begin(), sol.history.end(),
+                          [](const IterationRecord &h) { return h.soc.value_or(false); });
         if (sol.counters.soc_steps > 0) {
             ++problems_attempting;
             ::testing::Test::RecordProperty(
@@ -835,9 +836,9 @@ TEST(HsBattery, AdaptiveMuNeverSharesAMajorWithSocOrElastic) {
             ::testing::Test::RecordProperty(
                 fmt::format("mu_hs{}_trial{}", e.number, h.iteration),
                 fmt::format("mu={:.3g} soc={} elastic={} last_solved={}",
-                            h.sqp->regularization_dual.value_or(0.0), h.soc ? 1 : 0,
+                            h.sqp->regularization_dual.value_or(0.0), h.soc.value_or(false) ? 1 : 0,
                             h.sqp->elastic ? 1 : 0, last_solved));
-            if (h.soc || h.sqp->elastic) {
+            if (h.soc.value_or(false) || h.sqp->elastic) {
                 ++overlapping_rows;
             }
             if (h.iteration != last_solved) {

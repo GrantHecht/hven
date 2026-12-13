@@ -686,6 +686,40 @@ counters and `verdict` on a row with no solved subproblem).
 
 Consumer catch-up: `docs/notes/data/2026-11-m8-tr-d/CATCH-UP.txt`.
 
+## 12b -- SILENT SEMANTICS CHANGE: an iteration record describes the step that REACHED its point (interior point)
+
+**Nothing fails to compile for most readers, and every value you read off an interior-point history row's
+step members has moved one row.** An `IterationRecord` (and the callback's `IterationEvent`, the
+`best_iterate` snapshot, the trace `iter` line and the console line, which are built from it) is the STATE
+at its point x_k plus the STEP that produced x_k, the convention of IPOPT's and SNOPT's iteration logs. A
+phase's first record has no step: every step member is absent. The SQP engine keeps the step-FROM
+reading for now (`docs/trace-schema-v1.md`, identity 5).
+
+| you read, on interior-point record k | before 12b | from 12b |
+|---|---|---|
+| `step_norm`, `accepted`, `soc`, `watchdog` | the step LEAVING x_k | the step that REACHED x_k (= old record k-1's); absent on a phase's first record |
+| `ipm.alpha_primal`, `alpha_dual`, `line_search_trials`, `regularization_primal`, `inertia_corrections` | the step leaving x_k | the step reaching x_k (old record k-1's values) |
+| `ipm.regularization_dual` | proximal mode's shift only (`null` on the classic path) | the reaching step's dual shift on either path (0 when none) |
+| `ipm.mu` | engine units, the mu of the step LEAVING x_k | caller units, the mu x_k was evaluated under (`diagnostics.ipm.mu_internal`: engine units) |
+| `diagnostics.ipm.merit`, `merit_penalty_*`, `first_rejected_trial`, `theta_first_rejected`, `eval_exceptions`, `alpha_scale`, `regularization_primal_total`, `proximal_primal`, `perturbed_pivots` | the step leaving x_k | the step reaching x_k; optional, absent on a phase's first record |
+| `diagnostics.ipm.barrier_objective` | at x_k, under the mu of the step leaving it | renamed `barrier_objective_next_mu`, same value, same row |
+| `factorizations` | the count after x_k's own factorization | the count when x_k was reached |
+| `rolled_back` | on the row at the restored point | unchanged (state) |
+| `IterationEvent::step_norm` (`double`) | 0 at a phase's first iterate | `std::optional<double>`, absent there |
+| `IterationEvent::ipm->alpha_*` | the fraction-to-boundary maxima | the lengths taken (`diagnostics.ipm.alpha_*_boundary` holds the maxima, on the record) |
+
+To recover the old reading of a history row, read row k+1's step members (same phase). `step_norm` is the
+inf-norm over x of the step taken, `||x_k - x_(k-1)||_inf` up to rounding: you can check it against the
+iterates the callback reports (IPOPT's `||d||` is the unscaled direction including slacks).
+
+**What an early stop means now.** The callback at record k holds x_k and the step that produced it, so a
+`kStop` returns x_k having seen how it was reached; nothing about the step that would have left x_k exists
+yet (it was never computed: the event fires before x_k's factorization). The point returned is unchanged.
+
+Console: the IPM `step`, `alpha_pr`, `alpha_du`, `ls`, `lg(rg)` and `lgmu` columns and the step codes
+(`s w k i x m`) move one row later; the first row of a phase prints `-` where IPOPT prints zeros (a
+printed 0 would read as a real zero-length step); restoration rows are marked `R` in the `t` column.
+
 ## TR-E -- `dump_counters` and the v1 reader fixtures
 
 Two additions, no break.

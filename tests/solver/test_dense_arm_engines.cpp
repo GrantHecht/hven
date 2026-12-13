@@ -427,10 +427,11 @@ TEST(DenseArmEngines, IpmLadderAnswersAnExactlySingularDenseKktOnTheDenseArm) {
     EXPECT_EQ(c.dense_fallback_count, 0);
     EXPECT_EQ(c.dense_retake_count, 0);
     EXPECT_EQ(c.factorize_count, c.dense_factorize_count + c.dense_singular_count);
-    ASSERT_FALSE(rows.empty());
+    ASSERT_GE(rows.size(), 2U);
     // The first iteration's base factorization is singular: one rung of the ladder answers it.
-    EXPECT_GE(rows.front().h_facs, 1);
-    EXPECT_GT(rows.front().h_pert, 0.0);
+    // 12b: that factorization is reported on the record its step REACHED, row 1.
+    EXPECT_GE(rows[1].h_facs, 1);
+    EXPECT_GT(rows[1].h_pert, 0.0);
 }
 
 // M8 DN-3b: the step solve's residual ratio (the DN-1b guard), not the detector's flag, decides

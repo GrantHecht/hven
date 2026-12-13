@@ -670,8 +670,12 @@ TEST_P(IpmNoNumericsRestorationSeam, TheNextEventReportsNoInertiaCountForTheRefu
     ASSERT_GE(infos.size(), 2U) << run.result.message;
     ASSERT_TRUE(infos[0].has_value() && infos[1].has_value());
     EXPECT_FALSE(infos[0]->line_search_trials.has_value()) << "nothing reached the start";
-    EXPECT_TRUE(infos[1]->line_search_trials.has_value()) << "a step reached event 1's point";
-    EXPECT_TRUE(infos[1]->alpha_primal.has_value());
+    // 12b: event 1 is reached by the iteration whose factorization was refused: no direction,
+    // so no line search ran and no length was taken (absent, as on the record); the iteration's
+    // factorization facts are reported (its dual shift, 0 here).
+    EXPECT_TRUE(infos[1]->regularization_dual.has_value()) << "an iteration reached event 1";
+    EXPECT_FALSE(infos[1]->line_search_trials.has_value()) << "no line search ran";
+    EXPECT_FALSE(infos[1]->alpha_primal.has_value());
     EXPECT_FALSE(infos[1]->inertia_corrections.has_value())
         << "the refused factorization ran no ladder; got " << infos[1]->inertia_corrections.value();
 }

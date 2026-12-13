@@ -8748,7 +8748,7 @@ std::string SqpSolverImpl::interrupt_detail(const SolveState &st) {
 // driver to afterwards. See MajorState::event_x.
 // ---------------------------------------------------------------------------
 void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &exported,
-                                         const MajorState &mj) {
+                                         const MajorState &mj, const IterationRecord &record) {
     if (!iteration_callback_) {
         return;
     }
@@ -8793,7 +8793,7 @@ void SqpSolverImpl::fire_iteration_event(SolveState &st, const SqpMajorRow &expo
         .feasibility =
             detail::combine_feasibility(mj.event_diag.feasibility_e, mj.event_diag.feasibility_i),
         .complementarity = mj.event_diag.complementarity,
-        .step_norm = exported.step_norm,
+        .step_norm = record.step_norm,
         .elapsed_seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - entry_time_).count(),
         .x = mj.event_x,
@@ -9199,10 +9199,10 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
         // event carries was mapped at MEASURE TIME, from the point and the
         // prices this row was measured at (fix1).
         if (iteration_callback_) {
-            fire_iteration_event(st, exported, mj);
+            fire_iteration_event(st, exported, mj, record);
         }
         if (st.mb.snap_row == static_cast<Index>(st.out.history.size())) {
-            st.mb.snap.step_norm = exported.step_norm;
+            st.mb.snap.step_norm = record.step_norm;
             st.mb.snap.sqp = sqp_iteration_info(exported, 0);
         }
         st.out.history.push_back(std::move(record));

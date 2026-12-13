@@ -5049,7 +5049,7 @@ TEST(SqpSolverSoc, SocDefeatsMaratos) {
     // The accepted row that recorded the correction.
     bool soc_row_found = false;
     for (const IterationRecord &h : sol_soc.history) {
-        if (h.soc) {
+        if (h.soc.value_or(false)) {
             soc_row_found = true;
             EXPECT_NE(h.sqp->verdict.value_or(hven::StepVerdict::kReject), StepVerdict::kReject);
         }
@@ -5228,7 +5228,7 @@ TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
                   QpStatus::kNumericalError);
         EXPECT_EQ(sol.history[0].sqp->verdict.value_or(hven::StepVerdict::kReject),
                   StepVerdict::kReject);
-        EXPECT_FALSE(sol.history[0].soc);
+        EXPECT_FALSE(sol.history[0].soc.value_or(false));
         EXPECT_EQ(sol.counters.rejected_steps, 1);
         EXPECT_EQ(sol.counters.soc_steps, 0)
             << "a routed kNumericalError row never reaches judge(), so SOC's "
@@ -5254,7 +5254,7 @@ TEST(SqpSolverSoc, SocIsSkippedOnRoutedFailures) {
                 ++capped_rows;
                 EXPECT_EQ(h.sqp->verdict.value_or(hven::StepVerdict::kReject),
                           StepVerdict::kReject);
-                EXPECT_FALSE(h.soc);
+                EXPECT_FALSE(h.soc.value_or(false));
             }
         }
         EXPECT_EQ(capped_rows, 1);
@@ -5440,7 +5440,7 @@ TEST(SqpSolverSoc, SocAcceptedMultipliersComeFromTheReSolve) {
     ASSERT_EQ(sol.status, SolveStatus::kOptimal);
     ASSERT_EQ(sol.counters.major_iters, 2);
     ASSERT_EQ(sol.history.size(), 3u);
-    EXPECT_TRUE(sol.history[1].soc);
+    EXPECT_TRUE(sol.history[1].soc.value_or(false));
     EXPECT_FALSE(sol.history[2].sqp->qp_solved) << "the terminal row builds no subproblem";
 
     ASSERT_EQ(hven::detail::engine_rows(sol).lambda_e.size(), 1);
@@ -11653,7 +11653,8 @@ TEST(SqpSolverCertifiedFallback, ARungAOwnedMajorIsAnElasticRowOnTheDriversOwnHi
         // THE LADDER'S OWN COUNTS: the fallback clears the returned solution's counters to keep
         // the totals exact, so a row fed from them would read 0 on exactly these majors.
         EXPECT_EQ(h.sqp->qp_minor_iterations.value_or(0), 2) << "trial " << h.iteration;
-        EXPECT_FALSE(h.soc) << "trial " << h.iteration << ": SOC is gated on !elastic_applied";
+        EXPECT_FALSE(h.soc.value_or(false))
+            << "trial " << h.iteration << ": SOC is gated on !elastic_applied";
         // M8 I17 rider: the usable rung A's ladder rides on the row, beside the interior-point
         // tier's own escape status.
         ASSERT_TRUE(h.diagnostics.sqp->ladder.has_value()) << "trial " << h.iteration;

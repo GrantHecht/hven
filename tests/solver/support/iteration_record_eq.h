@@ -40,11 +40,13 @@ inline bool same_block(const IpmIterationInfo &a, const IpmIterationInfo &b) {
 }
 
 inline bool same_block(const IpmIterationDiagnostics &a, const IpmIterationDiagnostics &b) {
-    return same_value(a.alpha_scale, b.alpha_scale) &&
+    return same_value(a.mu_internal, b.mu_internal) && same_value(a.alpha_scale, b.alpha_scale) &&
+           same_value(a.alpha_primal_boundary, b.alpha_primal_boundary) &&
+           same_value(a.alpha_dual_boundary, b.alpha_dual_boundary) &&
            same_value(a.regularization_primal_total, b.regularization_primal_total) &&
            same_value(a.proximal_primal, b.proximal_primal) &&
            same_value(a.perturbed_pivots, b.perturbed_pivots) &&
-           same_value(a.barrier_objective, b.barrier_objective) &&
+           same_value(a.barrier_objective_next_mu, b.barrier_objective_next_mu) &&
            same_value(a.feasibility_eq, b.feasibility_eq) &&
            same_value(a.feasibility_ineq, b.feasibility_ineq) && same_value(a.merit, b.merit) &&
            same_value(a.merit_penalty_1, b.merit_penalty_1) &&
@@ -102,6 +104,8 @@ inline bool same_record(const IterationRecord &a, const IterationRecord &b) {
            same_value(a.stationarity_caller, b.stationarity_caller) &&
            same_value(a.feasibility_caller, b.feasibility_caller) &&
            same_value(a.complementarity_caller, b.complementarity_caller) &&
+           same_value(a.stationarity, b.stationarity) && same_value(a.feasibility, b.feasibility) &&
+           same_value(a.complementarity, b.complementarity) &&
            same_value(a.step_norm, b.step_norm) && a.accepted == b.accepted && a.soc == b.soc &&
            a.watchdog == b.watchdog && a.rolled_back == b.rolled_back &&
            a.factorizations == b.factorizations && same_block(a.ipm, b.ipm) &&

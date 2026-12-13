@@ -472,7 +472,7 @@ static_assert(::hven::detail::kAggregateArity<QpModeTraceEvent> == 5,
               "additive trailing key (this event is frozen by plan section 2 rule 6), and "
               "update this count.");
 
-constexpr std::size_t kIpmIterateFieldCount = 35;
+constexpr std::size_t kIpmIterateFieldCount = 38;
 static_assert(::hven::detail::kAggregateArity<IpmIterate> == kIpmIterateFieldCount,
               "IpmIterate's field count moved: `iter` rows are built from it by "
               "IpmSolverImpl::make_iteration_record and `ipm.phase.exit` reads it here; give the "
@@ -494,7 +494,7 @@ static_assert(::hven::detail::kAggregateArity<IterationDiagnostics> == 2,
               "IterationDiagnostics gained or lost an engine block: write it in "
               "JsonLinesTraceSink::on_iter's `diagnostics` object and update this count.");
 static_assert(
-    ::hven::detail::kAggregateArity<IpmIterationDiagnostics> == 15,
+    ::hven::detail::kAggregateArity<IpmIterationDiagnostics> == 18,
     "IpmIterationDiagnostics gained or lost a member: give it a key in "
     "write_ipm_diagnostics (`iter.diagnostics.ipm`, an extensible region), document it in "
     "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
@@ -874,21 +874,24 @@ void write_ipm_info(std::string &b, const IpmIterationInfo &r) {
 // THE UNSTABLE `iter.diagnostics.ipm` BLOCK: IpmIterationDiagnostics, in declaration order.
 void write_ipm_diagnostics(std::string &b, const IpmIterationDiagnostics &r) {
     bool f = true;
+    key_double(b, f, "mu_internal", r.mu_internal);
     key_opt_double(b, f, "alpha_scale", r.alpha_scale);
+    key_opt_double(b, f, "alpha_primal_boundary", r.alpha_primal_boundary);
+    key_opt_double(b, f, "alpha_dual_boundary", r.alpha_dual_boundary);
     key_opt_double(b, f, "regularization_primal_total", r.regularization_primal_total);
     key_opt_double(b, f, "proximal_primal", r.proximal_primal);
     key_opt_index(b, f, "perturbed_pivots", r.perturbed_pivots);
-    key_opt_double(b, f, "barrier_objective", r.barrier_objective);
+    key_opt_double(b, f, "barrier_objective_next_mu", r.barrier_objective_next_mu);
     key_double(b, f, "feasibility_eq", r.feasibility_eq);
     key_double(b, f, "feasibility_ineq", r.feasibility_ineq);
     key_opt_double(b, f, "merit", r.merit);
-    key_double(b, f, "merit_penalty_1", r.merit_penalty_1);
-    key_double(b, f, "merit_penalty_2", r.merit_penalty_2);
+    key_opt_double(b, f, "merit_penalty_1", r.merit_penalty_1);
+    key_opt_double(b, f, "merit_penalty_2", r.merit_penalty_2);
     key_double(b, f, "max_multiplier_eq", r.max_multiplier_eq);
     key_double(b, f, "max_multiplier_ineq", r.max_multiplier_ineq);
     key_opt_index(b, f, "first_rejected_trial", r.first_rejected_trial);
     key_opt_double(b, f, "theta_first_rejected", r.theta_first_rejected);
-    key_index(b, f, "eval_exceptions", r.eval_exceptions);
+    key_opt_index(b, f, "eval_exceptions", r.eval_exceptions);
 }
 
 // The `ladder` block of an `sqp` row and of an `elastic_exhausted` message: an object, or null.
@@ -1066,8 +1069,8 @@ void JsonLinesTraceSink::on_iter(const IterTraceEvent &event) {
     key_double(b, first, "complementarity", r.complementarity);
     key_opt_double(b, first, "step_norm", r.step_norm);
     key_opt_bool(b, first, "accepted", r.accepted);
-    key_bool(b, first, "soc", r.soc);
-    key_bool(b, first, "watchdog", r.watchdog);
+    key_opt_bool(b, first, "soc", r.soc);
+    key_opt_bool(b, first, "watchdog", r.watchdog);
     key_bool(b, first, "rolled_back", r.rolled_back);
     key_index(b, first, "factorizations", r.factorizations);
     key_double(b, first, "stationarity_caller", r.stationarity_caller);

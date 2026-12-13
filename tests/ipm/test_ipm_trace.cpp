@@ -668,9 +668,18 @@ TEST(IpmTrace, TheTwoProximalShiftsAreNullOnTheClassicPathAndNumbersUnderProxima
     classic.attach_trace(&sink_classic);
     classic_result = classic.solve(hven::detail::problem_ref(*classic_program), hs071_start());
     ASSERT_EQ(classic_result.status, hven::SolveStatus::kOptimal);
+    // 12b: `regularization_dual` is the reaching step's dual shift on EITHER path (a number,
+    // 0 when none was applied); only a phase's first row, which no step reached, is `null`.
+    bool first_line = true;
     for (const std::string &l : lines_of_event(os_classic.str(), "iter")) {
         EXPECT_EQ(field(l, "proximal_primal"), "null");
-        EXPECT_EQ(field(l, "regularization_dual"), "null");
+        if (first_line) {
+            EXPECT_EQ(field(l, "regularization_dual"), "null");
+        } else {
+            EXPECT_NE(field(l, "regularization_dual"), "null") << l;
+            EXPECT_GE(std::stod(field(l, "regularization_dual")), 0.0) << l;
+        }
+        first_line = false;
     }
 
     const auto prox_program = hven::detail::make_nlp_program(std::make_shared<Hs071Problem>());
@@ -721,10 +730,9 @@ TEST(IpmTrace, TheTwoProximalShiftsAreNullOnTheClassicPathAndNumbersUnderProxima
 /// not factorizations, and reads 0 at site 2 on a cell that never needs one --
 /// but it is `null` at site 1 with the rest.
 bool looks_like_the_early_exit_site(const std::string &line) {
-    return field(line, "step_norm") == "null" && field(line, "accepted") == "null" &&
-           field(line, "barrier_objective") == "null" && field(line, "merit") == "null" &&
-           field(line, "line_search_trials") == "null" && field(line, "alpha_primal") == "null" &&
-           field(line, "alpha_dual") == "null" && field(line, "alpha_scale") == "null";
+    // 12b: the row's step members describe the step that REACHED it, which the early-exit
+    // row has; the one fact of the step LEAVING a row is the barrier objective at the next mu.
+    return field(line, "barrier_objective_next_mu") == "null";
 }
 
 TEST(IpmTrace, AConvergedSolveLeavesThroughTheConvergeCheckSiteAndAMaxItersSolveDoesNot) {
@@ -809,9 +817,9 @@ TEST(IpmTrace, ThePerturbedPivotCountIsTheBackendsOwnAndNeverAFabricatedZero) {
     ASSERT_GT(iter_lines.size(), 1u);
     int factorized = 0;
     for (const std::string &l : iter_lines) {
-        if (looks_like_the_early_exit_site(l)) {
-            // NEVER FACTORIZED, so there is no pivot count to report on either
-            // backend -- `null`, not the record's untouched 0 default.
+        if (field(l, "regularization_dual") == "null") {
+            // NOTHING REACHED IT (a phase's first row, 12b): no factorization is reported on
+            // it, so there is no pivot count on either backend -- `null`, not a 0 default.
             EXPECT_EQ(field(l, "perturbed_pivots"), "null") << l;
             continue;
         }

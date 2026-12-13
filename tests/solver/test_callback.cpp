@@ -534,8 +534,7 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
         // from the SAME `exported` row the push and the trace line carry.
         EXPECT_EQ(std::bit_cast<std::uint64_t>(e.f),
                   std::bit_cast<std::uint64_t>(sol.history[k].f.value()));
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(e.step_norm),
-                  std::bit_cast<std::uint64_t>(sol.history[k].step_norm.value_or(0.0)));
+        EXPECT_TRUE(same_bits(e.step_norm, sol.history[k].step_norm));
         EXPECT_EQ(std::bit_cast<std::uint64_t>(e.sqp->trust_radius),
                   std::bit_cast<std::uint64_t>(sol.history[k].sqp->trust_radius));
         // The SQP block is the row's own columns (G5).
@@ -1701,7 +1700,7 @@ TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     ASSERT_EQ(reference.counters.diagnostics.soc_applied, 1)
         << "fixture premise: the rescue is promoted";
     ASSERT_GE(reference.history.size(), 2u);
-    ASSERT_TRUE(reference.history[1].soc);
+    ASSERT_TRUE(reference.history[1].soc.value_or(false));
 
     hven::StopSource source;
     hven::SolveBudget budget;
@@ -1720,7 +1719,8 @@ TEST(Callback, ATokenStopOnASocPromotedRowUndoesTheUntakenStepsSocApplied) {
     ASSERT_EQ(sol.status, SolveStatus::kInterrupted) << sol.message;
     EXPECT_EQ(sol.stop_reason, hven::StopReason::kStopRequested);
     ASSERT_EQ(sol.history.size(), 2u) << "the history ends on the stopped row";
-    EXPECT_TRUE(sol.history[1].soc) << "the row records that its step was a SOC step";
+    EXPECT_TRUE(sol.history[1].soc.value_or(false))
+        << "the row records that its step was a SOC step";
     EXPECT_EQ(sol.counters.soc_steps, 1);
     EXPECT_EQ(sol.counters.diagnostics.soc_applied, 0) << "the untaken step's promotion is undone";
     EXPECT_EQ(sol.counters.steps_accepted, 1) << "only the first step was committed";
@@ -2012,13 +2012,13 @@ TEST(Callback, IpmContinuingEventObservesTheCommittedPoint) {
     ASSERT_EQ(r.status, SolveStatus::kOptimal);
     ASSERT_GT(rec.seen.size(), 2u) << "non-vacuous: the solve really iterates";
 
-    // THE FIRST EVENT IS THE START POINT, which nothing stepped to.
-    EXPECT_EQ(rec.seen[0].step_norm, 0.0);
+    // THE FIRST EVENT IS THE START POINT, which nothing stepped to: no step member.
+    EXPECT_FALSE(rec.seen[0].step_norm.has_value());
     ASSERT_EQ(rec.seen[0].x.size(), hs071_start().size());
     // THE POINT IT DESCRIBES IS THE SOLVE'S OWN START, which is x0 after the
     // interior initialization has pushed it off its bounds -- a displacement of
     // the order of that push (5e-3 on this fixture's widest coordinate) and not
-    // a step, which is why `step_norm` above is exactly 0 while these are NEAR.
+    // a step, which is why `step_norm` above is absent while these are NEAR.
     EXPECT_LT((rec.seen[0].x - hs071_start()).lpNorm<Eigen::Infinity>(), 1e-2)
         << "the first event describes the point the solve started at";
     EXPECT_GT((rec.seen[0].x - hs071_start()).lpNorm<Eigen::Infinity>(), 0.0)
@@ -2034,7 +2034,8 @@ TEST(Callback, IpmContinuingEventObservesTheCommittedPoint) {
     for (std::size_t k = 1; k < rec.seen.size(); ++k) {
         SCOPED_TRACE("event " + std::to_string(k));
         const double moved = (rec.seen[k].x - rec.seen[k - 1].x).lpNorm<Eigen::Infinity>();
-        EXPECT_NEAR(moved, rec.seen[k].step_norm, 1e-9 * (1.0 + rec.seen[k].step_norm));
+        ASSERT_TRUE(rec.seen[k].step_norm.has_value());
+        EXPECT_NEAR(moved, *rec.seen[k].step_norm, 1e-9 * (1.0 + *rec.seen[k].step_norm));
     }
 
     // AND THE LAST EVENT DESCRIBES THE RETURNED POINT: every in-loop exit
@@ -2321,8 +2322,10 @@ TEST(Callback, IpmTerminalEventDescribesTheReturnedPointUnderReturnBest) {
         void on_fallback_verdict(const hven::SqpFallbackVerdictTraceEvent &) override {}
     };
     const auto looks_like_the_early_exit_site = [](const hven::test::IpmRowView &it) {
-        return it.barr_obj == 0.0 && it.merit_val == 0.0 && it.ls_iters == 0 && it.alpha_p == 1.0 &&
-               it.alpha_d == 1.0 && it.alpha_t == 1.0;
+        // 12b: the early-exit row is reached by a step (its step members are present) and
+        // left by none, so the one fact of the step LEAVING it is absent: the barrier
+        // objective at the next mu (the view reads it as 0).
+        return it.barr_obj == 0.0;
     };
 
     // THE SEARCH. `acc_*` loosened (with `max_acc_iters` at 1) is what makes
@@ -2744,8 +2747,7 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
         EXPECT_EQ(a[k].iteration, b[k].iteration);
         EXPECT_EQ(a[k].recovering, b[k].recovering);
         EXPECT_EQ(std::bit_cast<std::uint64_t>(a[k].f), std::bit_cast<std::uint64_t>(b[k].f));
-        EXPECT_EQ(std::bit_cast<std::uint64_t>(a[k].step_norm),
-                  std::bit_cast<std::uint64_t>(b[k].step_norm));
+        EXPECT_TRUE(same_bits(a[k].step_norm, b[k].step_norm));
         expect_same_info(a[k].ipm, b[k].ipm);
         expect_same_info(a[k].sqp, b[k].sqp);
     }
@@ -3667,7 +3669,7 @@ void expect_same_event(const Seen &a, const Seen &b) {
     EXPECT_TRUE(same(a.stationarity, b.stationarity));
     EXPECT_TRUE(same(a.feasibility, b.feasibility));
     EXPECT_TRUE(same(a.complementarity, b.complementarity));
-    EXPECT_TRUE(same(a.step_norm, b.step_norm));
+    EXPECT_TRUE(same_bits(a.step_norm, b.step_norm));
     EXPECT_TRUE(bit_equal(a.x, b.x));
     EXPECT_TRUE(bit_equal(a.lambda, b.lambda));
     EXPECT_TRUE(bit_equal(a.z, b.z));
@@ -4144,8 +4146,8 @@ using IpmRowSink = hven::test::IpmRowSink;
 } // namespace
 
 // IterationEvent::ipm describes the step that REACHED the point: at a phase's
-// first iterate the step fields are NaN/0 (as step_norm is 0), and at iterate
-// k they are the `ipm.iter` row of iterate k - 1, whose step reached it.
+// first iterate every step member is absent, and at iterate k the event's block
+// IS the `ipm.iter` record of iterate k (12b: one builder, one meaning).
 TEST(CallbackPayload, IpmBlockDescribesTheStepThatReachedThePoint) {
     const auto program =
         hven::detail::make_nlp_program(std::make_shared<hven_model_tests::Hs071Problem>());
@@ -4160,7 +4162,7 @@ TEST(CallbackPayload, IpmBlockDescribesTheStepThatReachedThePoint) {
     ASSERT_GT(rec.seen.size(), 3u);
     ASSERT_EQ(rec.seen.size(), sink.rows.size()) << "one event per ipm.iter row";
     const hven::IpmIterationInfo &first = *rec.seen.front().ipm;
-    EXPECT_EQ(rec.seen.front().step_norm, 0.0);
+    EXPECT_FALSE(rec.seen.front().step_norm.has_value());
     // Nothing reached a phase's first iterate: every step member is absent (O5: no sentinels).
     EXPECT_FALSE(first.alpha_primal.has_value());
     EXPECT_FALSE(first.alpha_dual.has_value());
@@ -4173,20 +4175,22 @@ TEST(CallbackPayload, IpmBlockDescribesTheStepThatReachedThePoint) {
         SCOPED_TRACE("event " + std::to_string(k));
         ASSERT_TRUE(rec.seen[k].ipm.has_value());
         const hven::IpmIterationInfo &info = *rec.seen[k].ipm;
-        const hven::test::IpmRowView &prev = sink.rows[k - 1];
+        const hven::test::IpmRowView &prev = sink.rows[k]; // the record of the same point
         EXPECT_EQ(info.phase, 0);
         ASSERT_TRUE(info.alpha_primal.has_value());
         ASSERT_TRUE(info.alpha_dual.has_value());
         ASSERT_TRUE(info.regularization_primal.has_value());
         ASSERT_TRUE(info.line_search_trials.has_value());
-        EXPECT_NEAR(*info.alpha_primal, prev.alpha_p, 1e-15);
-        EXPECT_NEAR(*info.alpha_dual, prev.alpha_d, 1e-15);
+        // The length TAKEN: the line search's scale times the fraction-to-the-boundary maximum.
+        EXPECT_NEAR(*info.alpha_primal, prev.alpha_t * prev.alpha_p, 1e-15);
+        EXPECT_NEAR(*info.alpha_dual, prev.alpha_t * prev.alpha_d, 1e-15);
         EXPECT_TRUE(same_bits(*info.regularization_primal, prev.h_pert));
         // Absent exactly where the row's is (no ladder ran: the row view reads -1).
         EXPECT_EQ(info.inertia_corrections,
                   prev.h_facs >= 0 ? std::optional<Index>(prev.h_facs) : std::nullopt);
         EXPECT_EQ(*info.line_search_trials, prev.ls_iters);
-        EXPECT_GT(rec.seen[k].step_norm, 0.0);
+        ASSERT_TRUE(rec.seen[k].step_norm.has_value());
+        EXPECT_GT(*rec.seen[k].step_norm, 0.0);
         any_backtrack_or_short_step = any_backtrack_or_short_step || *info.alpha_primal < 1.0;
     }
     EXPECT_TRUE(any_backtrack_or_short_step)
@@ -4406,7 +4410,7 @@ struct DuplicateRowsNlp final : hven::Nlp {
     std::string name() const override { return "DuplicateRowsNlp"; }
 };
 
-// Event k's ipm block against the `ipm.iter` row k - 1, whose step reached it.
+// Event k's ipm block against the `ipm.iter` record k: both describe the step that reached point k.
 // Returns the largest line_search_trials, inertia_corrections and regularization_dual seen.
 struct IpmBlockMax {
     Index trials = 0;
@@ -4439,7 +4443,7 @@ IpmBlockMax expect_ipm_block_matches_trace(std::shared_ptr<hven::Nlp> nlp, const
     for (std::size_t k = 1; k < rec.seen.size() && k <= sink.rows.size(); ++k) {
         SCOPED_TRACE("event " + std::to_string(k));
         const hven::IpmIterationInfo &info = *rec.seen[k].ipm;
-        const hven::test::IpmRowView &prev = sink.rows[k - 1];
+        const hven::test::IpmRowView &prev = sink.rows[k];
         // Every event after a phase's first was reached by a step: its step members are present
         // (no row here is a non-finite direction, so `inertia_corrections` is too).
         const bool present = info.line_search_trials && info.inertia_corrections &&

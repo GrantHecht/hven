@@ -6,8 +6,9 @@
 // iteration_record.h -- the iteration shape both engines share: the stable engine blocks
 // (IpmIterationInfo, SqpIterationInfo) that the callback's IterationEvent, IterationSnapshot and
 // the history/trace row IterationRecord all carry, and the row's unstable diagnostics blocks
-// (docs/trace-schema-v1.md, `iter`). A row is the point plus the step taken FROM it;
-// `std::nullopt` is a field the emitting site did not measure.
+// (docs/trace-schema-v1.md, `iter`). A row is the STATE at its point plus the STEP that REACHED
+// it (IPOPT's and SNOPT's iteration-log convention); a phase's first row has no step, so its step
+// members are `std::nullopt`, as is any field the emitting site did not measure.
 
 #include <limits>
 #include <optional>
@@ -65,44 +66,41 @@ enum class IterationTier { kBarrier, kIpqp, kSsn, kWalk, kElastic, kRestoration 
 // sentinel.
 // ---------------------------------------------------------------------------
 
-/// @brief Interior-point facts of one iterate (IterationEvent::ipm, IterationRecord::ipm).
+/// @brief Interior-point facts of one iterate (IterationEvent::ipm, IterationSnapshot::ipm,
+///        IterationRecord::ipm), identical on every carrier: one builder fills them all.
 ///
-/// WHICH STEP the step members describe depends on the carrier, because the two are taken at
-/// different moments of the iteration:
-///  - on an IterationEvent / IterationSnapshot, the step that REACHED the iterate (the event fires
-///    before the iterate factorizes): absent at a phase's first iterate, where nothing was
-///    stepped yet;
-///  - on an IterationRecord (`IpmResult::history`, the trace `iter` row), the step taken FROM the
-///    row's point: absent on a row no step left.
+/// `phase` and `mu` are STATE at the iterate. Every other member describes the step that REACHED
+/// it (the previous iteration's factorization, line search and step) and is absent on a phase's
+/// first iterate, where nothing was stepped yet.
 struct IpmIterationInfo {
     /// Index into IpmResult::phases.
     Index phase = 0;
-    /// Barrier parameter. Event: the one the iterate was evaluated under, on the caller's
-    /// objective scale. Record: the row's, in the engine's internal units (not divided by the
-    /// objective scale), as the trace `iter` row has always written it.
+    /// Barrier parameter the iterate was evaluated under, on the caller's objective scale (the
+    /// engine's value divided by the objective scale; diagnostics.ipm.mu_internal is the engine's).
     double mu = std::numeric_limits<double>::quiet_NaN();
-    /// Primal step fraction. Event: the fraction-to-the-boundary step length of the step that
-    /// reached the iterate. Record: the primal step length actually taken (the line search's
-    /// scale times the fraction-to-the-boundary length; diagnostics.ipm.alpha_scale is the former).
+    /// Primal step length actually taken by the step that reached the iterate: the line search's
+    /// scale times the fraction-to-the-boundary length (diagnostics.ipm.alpha_scale and
+    /// alpha_primal_boundary). Present iff a line-searched step reached the iterate.
     std::optional<double> alpha_primal;
-    /// Dual step fraction, with `alpha_primal`'s per-carrier meaning.
+    /// Dual step length actually taken, with `alpha_primal`'s presence.
     std::optional<double> alpha_dual;
-    /// The last primal inertia-correction delta of the step's factorization; 0 if none.
+    /// The last primal inertia-correction delta of that step's factorization; 0 if none.
     std::optional<double> regularization_primal;
-    /// The dual (constraint-row) shift of the step's factorization. Event: present with the step,
-    /// 0 if none was applied. Record: present only under IpmInertiaMode::kProximalRegularization
-    /// (the proximal dual shift).
+    /// The dual (constraint-row) shift of that step's factorization, on either inertia path (the
+    /// proximal delta_c, or the classic ladder's shift when it engaged); 0 if none was applied.
     std::optional<double> regularization_dual;
-    /// Inertia-correction attempts of the step's factorization. Absent when no ladder ran (the
-    /// Newton direction came back non-finite), as well as when there is no step.
+    /// Inertia-correction attempts of that step's factorization. Absent also when no ladder ran
+    /// (the Newton direction came back non-finite).
     std::optional<Index> inertia_corrections;
-    /// Line-search trials of the step.
+    /// Line-search trials of that step; with `alpha_primal`'s presence.
     std::optional<Index> line_search_trials;
 };
 
 /// @brief SQP facts of one major (IterationEvent::sqp, IterationRecord::sqp). They describe the
 ///        subproblem solved AT the major's point (the event fires once it is solved), as
 ///        `step_norm` does on this engine, so the event and the record carry identical values.
+///        (The step-FROM timing is this engine's until it adopts the record's step-that-reached
+///        convention; docs/trace-schema-v1.md identity 5.)
 struct SqpIterationInfo {
     /// 0 in the caller's solve, 1 inside a restoration sub-solve.
     Index depth = 0;
@@ -143,28 +141,41 @@ struct SqpIterationInfo {
 };
 
 /// @brief The interior-point diagnostics of an iteration row. UNSTABLE (see above); carried
-///        only by IterationRecord, with the record's step timing (the step taken FROM the row).
+///        only by IterationRecord. Step members describe the step that REACHED the row's point
+///        (absent on a phase's first row); the rest is state at the point.
 struct IpmIterationDiagnostics {
-    /// The line search's scale of the step (alpha_primal = alpha_scale * fraction-to-boundary).
+    /// The engine's barrier parameter at the point (`ipm.mu` times the objective scale).
+    double mu_internal = std::numeric_limits<double>::quiet_NaN();
+    /// The line search's scale of the step (alpha_primal = alpha_scale * alpha_primal_boundary).
     std::optional<double> alpha_scale;
+    /// The fraction-to-the-boundary maxima of the step's direction, before the line search.
+    std::optional<double> alpha_primal_boundary;
+    std::optional<double> alpha_dual_boundary;
     /// The accumulated primal inertia-correction delta (`regularization_primal` is the last).
     std::optional<double> regularization_primal_total;
     /// The proximal primal shift (IpmInertiaMode::kProximalRegularization only).
     std::optional<double> proximal_primal;
     /// Perturbed pivots of the step's factorization, where the backend reports them.
     std::optional<Index> perturbed_pivots;
-    std::optional<double> barrier_objective;
+    /// The barrier objective AT the point, evaluated under the barrier parameter of the step
+    /// taken FROM it (the NEXT row's `ipm.mu`, not this row's): the merit reference that step's
+    /// line search used. Present only on a row a line-searched step left.
+    std::optional<double> barrier_objective_next_mu;
     double feasibility_eq = 0.0;
     double feasibility_ineq = 0.0;
+    /// The merit value at the trial the step's line search last tested -- the point itself when
+    /// the step was accepted -- under `merit_penalty_1` / `merit_penalty_2`, that test's
+    /// penalties.
     std::optional<double> merit;
-    double merit_penalty_1 = 0.0;
-    double merit_penalty_2 = 0.0;
+    std::optional<double> merit_penalty_1;
+    std::optional<double> merit_penalty_2;
     /// Largest multiplier magnitudes, caller units.
     double max_multiplier_eq = 0.0;
     double max_multiplier_ineq = 0.0;
     std::optional<Index> first_rejected_trial;
     std::optional<double> theta_first_rejected;
-    Index eval_exceptions = 0;
+    /// Trial evaluations that threw during the step's acceptance attempts.
+    std::optional<Index> eval_exceptions;
 };
 
 /// @brief The SQP diagnostics of an iteration row. UNSTABLE (see above); carried only by
@@ -247,11 +258,22 @@ struct IterationRecord {
     double stationarity = 0.0;
     double feasibility = 0.0;
     double complementarity = 0.0;
+    /// STEP members: the step that REACHED this point; all absent on a phase's first row.
+    /// `step_norm` is the inf-norm of that step's primal displacement over x (slacks excluded),
+    /// ||x_k - x_{k-1}||_inf up to rounding, present iff a line-searched step reached the point.
+    /// (IPOPT's `||d||` is the unscaled direction including slacks: a declared departure.)
     std::optional<double> step_norm;
+    /// The step's line search accepted a trial.
     std::optional<bool> accepted;
-    bool soc = false;
-    bool watchdog = false;
+    /// A second-order correction supplied the step.
+    std::optional<bool> soc;
+    /// INTERIOR-POINT: the watchdog armed during the step. SQP: the watchdog restored its
+    /// snapshot AT this point (state; never shifts).
+    std::optional<bool> watchdog;
+    /// STATE (never shifts): the attempt ending at this record was undone. INTERIOR-POINT: set
+    /// on the row AT the restored point. SQP: set on the row at the abandoned non-finite point.
     bool rolled_back = false;
+    /// The solve's running KKT factorization count when the point was reached.
     Index factorizations = 0;
     /// The stable engine block: exactly one is engaged. The same types IterationEvent carries.
     std::optional<IpmIterationInfo> ipm;

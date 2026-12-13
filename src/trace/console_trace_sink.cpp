@@ -117,10 +117,10 @@ char verdict_letter(const std::optional<StepVerdict> &v) {
 std::string ipm_codes(const IterationRecord &r, const IpmIterationInfo &row,
                       const IpmIterationDiagnostics &diag) {
     std::string c;
-    if (r.soc) {
+    if (r.soc.value_or(false)) {
         c += 's';
     }
-    if (r.watchdog) {
+    if (r.watchdog.value_or(false)) {
         c += 'w';
     }
     if (r.rolled_back) {
@@ -132,7 +132,7 @@ std::string ipm_codes(const IterationRecord &r, const IpmIterationInfo &row,
     if (row.inertia_corrections && *row.inertia_corrections > 0) {
         c += 'i';
     }
-    if (diag.eval_exceptions > 0) {
+    if (diag.eval_exceptions.value_or(0) > 0) {
         c += 'x';
     }
     if (r.accepted && !*r.accepted) {
@@ -144,10 +144,10 @@ std::string ipm_codes(const IterationRecord &r, const IpmIterationInfo &row,
 std::string sqp_codes(const IterationRecord &r, const SqpIterationInfo &row,
                       const SqpIterationDiagnostics &diag) {
     std::string c;
-    if (r.soc) {
+    if (r.soc.value_or(false)) {
         c += 's';
     }
-    if (r.watchdog) {
+    if (r.watchdog.value_or(false)) {
         c += 'w';
     }
     if (r.rolled_back) {
@@ -425,7 +425,10 @@ void ConsoleTraceSink::on_iter(const IterTraceEvent &event) {
         if (diag.regularization_primal_total && *diag.regularization_primal_total > 0.0) {
             lg_rg = fmt::format("{:.1f}", std::log10(*diag.regularization_primal_total));
         }
-        line += fmt::format(" {:>5.1f} {} {} {} {:>6}", std::log10(row.mu),
+        // lg(mu) in the engine's units, beside the columns the convergence test compares (the
+        // stable `ipm.mu` is the caller's); a record without its diagnostics block prints that.
+        const double mu_shown = std::isnan(diag.mu_internal) ? row.mu : diag.mu_internal;
+        line += fmt::format(" {:>5.1f} {} {} {} {:>6}", std::log10(mu_shown),
                             opt_e(row.alpha_primal, 8, 2), opt_e(row.alpha_dual, 8, 2),
                             opt_i(row.line_search_trials, 2), lg_rg);
         codes = ipm_codes(r, row, diag);

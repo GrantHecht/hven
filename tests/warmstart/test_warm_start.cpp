@@ -1665,7 +1665,7 @@ TEST(WarmStart, WatchdogRestoresOnDivergence) {
     // every other row, including the terminal stopped-AT-iterate one, must
     // read false.
     for (std::size_t i = 0; i < wd.history.size(); ++i) {
-        EXPECT_EQ(wd.history[i].watchdog, i == 4)
+        EXPECT_EQ(wd.history[i].watchdog.value_or(false), i == 4)
             << "row " << i << " (expected watchdog_restored == " << (i == 4) << ")";
     }
 

@@ -319,7 +319,8 @@ TEST(BestIterate, ATokenAloneArmsTheTracker) {
             EXPECT_TRUE(bit_equal(r.best_iterate->x, other->best_iterate->x));
         }
         if (e == Engine::kIpm && r.best_iterate->iteration > 0) {
-            EXPECT_GT(r.best_iterate->step_norm, 0.0) << "a step reached it";
+            ASSERT_TRUE(r.best_iterate->step_norm.has_value()) << "a step reached it";
+            EXPECT_GT(*r.best_iterate->step_norm, 0.0) << "a step reached it";
         }
     }
 }

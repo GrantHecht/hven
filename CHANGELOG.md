@@ -2,6 +2,27 @@
 
 ## Unreleased — the M8 final API round
 
+- **SILENT SEMANTICS CHANGE: an interior-point iteration record describes the step that REACHED its
+  point** (IPOPT's and SNOPT's convention; SQP to follow). One builder fills every carrier -- the
+  callback event, `IpmResult::history`, the trace `iter` line, `best_iterate` and the console line --
+  so record k is the state at x_k plus the step that produced x_k. Anyone reading step members off
+  history row k (`step_norm`, `accepted`, `soc`, `watchdog`, the `ipm` block's alphas,
+  regularizations, inertia corrections and line-search trials, the diagnostics' merit, penalties and
+  rejection facts) now gets what row k-1 held. A phase's first record has every step member absent
+  (`std::nullopt`; `null` in the trace; `-` on the console). `IterationRecord::soc` / `watchdog`,
+  `IterationEvent::step_norm` and `IterationSnapshot::step_norm` become `std::optional` (the event's
+  0 at a phase's first iterate is now absent). `ipm.mu` is the barrier parameter AT the point in the
+  CALLER's units on every carrier (the history row used to carry the engine-unit value of the step
+  leaving it; `diagnostics.ipm.mu_internal` is the engine's). The event's `alpha_primal` /
+  `alpha_dual` are the lengths actually taken (they were the fraction-to-boundary maxima, now
+  `diagnostics.ipm.alpha_primal_boundary` / `alpha_dual_boundary`); `regularization_dual` is the
+  step's dual shift on either inertia path on every carrier; `IterationRecord::factorizations` is the
+  count when the point was reached. `diagnostics.ipm.barrier_objective` is renamed
+  `barrier_objective_next_mu` (it is AT the point, under the next record's mu); `merit_penalty_*`
+  and `eval_exceptions` become optional. `step_norm` stays the inf-norm over x of the step taken
+  (`||x_k - x_(k-1)||_inf`), where IPOPT prints the unscaled direction incl. slacks (declared
+  departure). Solver behaviour is unchanged (88-fixture replay 0 differences). See
+  `docs/migration-0.2.md`, "12b".
 - **Reported bound complementarity charges a signed SQP bound price to its ACTIVE bound** (bug fix
   in a reported diagnostic; solver behaviour unchanged). `SolveResult::complementarity` split a
   signed bound multiplier by sign alone, `max(z,0)(x-l) + max(-z,0)(u-x)`. The SQP exports

@@ -2062,7 +2062,10 @@ class SqpSolverImpl {
     /// @param st        The solve state; its latch and event count are written.
     /// @param exported  The row being pushed, already in caller units.
     /// @param mj        The major, for the snapshot taken at measure time.
-    void fire_iteration_event(SolveState &st, const SqpMajorRow &exported, const MajorState &mj);
+    /// `record` is the row's IterationRecord (make_sqp_iteration_record): the event's step
+    /// member and `sqp` block are its own.
+    void fire_iteration_event(SolveState &st, const SqpMajorRow &exported, const MajorState &mj,
+                              const IterationRecord &record);
 
     /// @brief Invokes the installed callback with the in-flight guard held.
     ///

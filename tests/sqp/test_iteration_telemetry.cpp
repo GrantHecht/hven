@@ -267,7 +267,7 @@ TEST(IterationTelemetry, PredDfAndTheTrialPointAgreeWithAnIndependentRecomputati
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
         const IterationRecord &h = r.history[k];
         ASSERT_TRUE(h.sqp.has_value());
-        if (!accepted(h) || h.soc) {
+        if (!accepted(h) || h.soc.value_or(false)) {
             continue;
         }
         const Vec &xk = tap.x[k];
@@ -316,7 +316,7 @@ TEST(IterationTelemetry, HLinIsTheLinearizedViolationOfANonlinearRowAtTheStep) {
     int checked = 0;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
         const IterationRecord &h = r.history[k];
-        if (!accepted(h) || h.soc) {
+        if (!accepted(h) || h.soc.value_or(false)) {
             continue;
         }
         const Vec &xk = tap.x[k];
@@ -352,7 +352,7 @@ CircleChecks check_circle_rows(const ScaledCircle &m, const SqpResult &r, const 
     CircleChecks out;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
         const IterationRecord &h = r.history[k];
-        if (!accepted(h) || h.soc) {
+        if (!accepted(h) || h.soc.value_or(false)) {
             continue;
         }
         const Vec &xk = tap.x[k];
@@ -452,7 +452,7 @@ TEST(IterationTelemetry, PredDfIsInCallerUnitsWhenRowAndObjectiveScalingAreActiv
     int checked = 0;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
         const IterationRecord &h = r.history[k];
-        if (!accepted(h) || h.soc) {
+        if (!accepted(h) || h.soc.value_or(false)) {
             continue;
         }
         const Vec &xk = tap.x[k];
@@ -530,7 +530,7 @@ TEST(IterationTelemetry, TheSocPointIsReportedOnTheRescuedRowAndOnlyThere) {
     bool saw = false;
     for (std::size_t k = 0; k + 1 < r.history.size(); ++k) {
         const IterationRecord &h = r.history[k];
-        if (!h.soc) {
+        if (!h.soc.value_or(false)) {
             EXPECT_FALSE(h.diagnostics.sqp->soc_f.has_value()) << "row " << k;
             EXPECT_FALSE(h.diagnostics.sqp->soc_h.has_value()) << "row " << k;
             continue;
@@ -645,7 +645,7 @@ TEST(IterationTelemetry, RowWorkTotalsReconcileWithTheSolvesCounters) {
     // no factorization: the identities above are what pin it, since the solve's counters hold it).
     bool saw_soc = false;
     for (const IterationRecord &h : r.history) {
-        saw_soc = saw_soc || h.soc;
+        saw_soc = saw_soc || h.soc.value_or(false);
     }
     EXPECT_TRUE(saw_soc);
 }
@@ -752,7 +752,7 @@ TEST(IterationTelemetry, SocPointIsReportedOnARowWhereTheCorrectionWasTriedAndLo
                 continue;
             }
             EXPECT_TRUE(h.diagnostics.sqp->soc_h.has_value());
-            if (!h.soc) {
+            if (!h.soc.value_or(false)) {
                 ++tried_and_lost;
             }
         }

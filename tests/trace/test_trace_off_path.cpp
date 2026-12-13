@@ -56,6 +56,11 @@ const std::vector<Allowed> &allowlist() {
          "a definition or declaration of an emit helper; its body is scanned"},
         {"make_iteration_record(const",
          "a definition of the row builder; called only under a guard"},
+        {"make_iteration_record(iters[k]",
+         "the history loop's builder call (IpmResult::history, always on, spec C5)"},
+        {"return this->make_iteration_record(iters.back()",
+         "make_live_record: the builder at the live end of the rows; its callers (the trace "
+         "emit, the callback event, the best tracker) run under their own guards"},
         {"result_.history.push_back(",
          "IpmResult::history is a result feature, always on (spec C5): "
          "the counted rows rendered once at phase exit, not a sink emit"},

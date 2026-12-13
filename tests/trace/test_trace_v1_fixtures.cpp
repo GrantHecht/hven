@@ -90,8 +90,14 @@ IterationRecord ipm_row(Index iteration, bool restoration) {
     r.complementarity = 8.0 * r.complementarity_caller;
     r.step_norm = 0.5;
     r.accepted = true;
+    r.soc = false;
+    r.watchdog = false;
     r.factorizations = 3 * (iteration + 1);
     r.ipm->mu = 0.1;
+    r.diagnostics.ipm->mu_internal = 0.8; // mu times the objective scale (8)
+    r.diagnostics.ipm->merit_penalty_1 = 0.0;
+    r.diagnostics.ipm->merit_penalty_2 = 0.0;
+    r.diagnostics.ipm->eval_exceptions = 0;
     r.ipm->alpha_primal = 1.0;
     r.ipm->alpha_dual = 0.5;
     return r;
@@ -112,6 +118,8 @@ IterationRecord sqp_row(Index iteration, int depth) {
     r.complementarity = 4.0 * r.complementarity_caller;
     r.step_norm = 0.75;
     r.accepted = depth == 0;
+    r.soc = false;
+    r.watchdog = false;
     r.factorizations = 7 + iteration;
     r.sqp->depth = depth;
     r.diagnostics.sqp->mode = QpTraceMode::kWalk;

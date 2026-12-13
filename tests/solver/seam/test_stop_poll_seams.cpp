@@ -1343,7 +1343,7 @@ TEST(StopPollSeam, TheWalkIsReArmedAfterTheSocResolve) {
     StopSource dry_source;
     const ModelRun dry = run_model(model, dry_source, std::nullopt);
     std::size_t m = 0;
-    while (m < dry.result.history.size() && !dry.result.history[m].soc) {
+    while (m < dry.result.history.size() && !dry.result.history[m].soc.value_or(false)) {
         ++m;
     }
     ASSERT_LT(m + 1, dry.result.history.size()) << "premise: a major follows the SOC's";
