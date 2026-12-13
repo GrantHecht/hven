@@ -548,13 +548,13 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
     {
         MessageTraceEvent m = message(TraceEngine::kIpm, MessageKind::kRankDeficiency);
         m.phase = 1;
-        m.iter = 7;
+        m.iteration = 7;
         add(m, "      ! KKT matrix may be rank deficient (phase 1, iter 7)\n");
     }
     {
         MessageTraceEvent m = message(TraceEngine::kIpm, MessageKind::kFactorizationHardError);
         m.phase = 0;
-        m.iter = 3;
+        m.iteration = 3;
         m.k = -4;
         add(m, "      ! KKT factorization failed, backend info -4 (phase 0, iter 3)\n");
     }
@@ -590,18 +590,18 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
     }
     {
         MessageTraceEvent m = message(TraceEngine::kIpm, MessageKind::kRestorationEntered);
-        m.iter = 3;
+        m.iteration = 3;
         m.a = 0.9;
         add(m, "      - restoration entered at iter 3: theta 9.0e-01\n");
         m.engine = TraceEngine::kSqp;
-        m.iter = 4;
+        m.iteration = 4;
         m.a = 1.4;
         add(m, "      - restoration entered at iter 4: h 1.4e+00\n");
     }
     {
         MessageTraceEvent m = message(TraceEngine::kIpm, MessageKind::kRestorationExited);
         m.severity = MessageSeverity::kWarning;
-        m.iter = 7;
+        m.iteration = 7;
         m.s = "locally_infeasible";
         m.a = 1.5e-3;
         m.b = 1e-6;
@@ -609,7 +609,7 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
                "threshold 1.0e-06\n");
         m.engine = TraceEngine::kSqp;
         m.severity = MessageSeverity::kNotice;
-        m.iter = 4;
+        m.iteration = 4;
         m.s = "resumed";
         m.a = 1e-12;
         add(m, "      - restoration exited at iter 4: resumed, h 1.0e-12\n");
@@ -654,12 +654,12 @@ TEST(ConsoleMessages, EachTemplateRendersItsOwnLine) {
     }
     {
         MessageTraceEvent m = message(TraceEngine::kSqp, MessageKind::kScaledConvergenceRefused);
-        m.iter = 9;
+        m.iteration = 9;
         add(m, "      - convergence on the scaled residual refused at iter 9\n");
     }
     {
         MessageTraceEvent m = message(TraceEngine::kIpm, MessageKind::kStopAtIteration);
-        m.iter = 5;
+        m.iteration = 5;
         m.s = "callback";
         add(m, "      - stop at iter 5 (callback)\n");
         m.engine = TraceEngine::kSqp;

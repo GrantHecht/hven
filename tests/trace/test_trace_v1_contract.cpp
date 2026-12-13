@@ -179,8 +179,8 @@ void expect_same_run(const RunResult &a, const RunResult &b) {
 std::string mask_wall(const std::string &s) {
     static const std::regex re(
         "\"(wall_seconds|total_seconds|preprocessing_seconds|evaluation_seconds|kkt_seconds|print_"
-        "seconds|solver_initialization_seconds|other_seconds|analysis_time_s|total_s|func_s|kkt_s|"
-        "print_s|phase_seconds|elapsed_seconds)\":[-+0-9.eE]+");
+        "seconds|solver_initialization_seconds|other_seconds|analysis_seconds|phase_seconds|"
+        "elapsed_seconds)\":[-+0-9.eE]+");
     return std::regex_replace(s, re, "\"$1\":0");
 }
 

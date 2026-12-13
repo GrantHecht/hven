@@ -612,7 +612,7 @@ TEST(IpmTrace, EveryIterLineIsTheRecordTheCallbackSawInTheSameOrder) {
         // own index and the objective at it. `{:.17g}` round-trips exactly, so
         // the objective comparison is an equality and not a tolerance -- the
         // line's `f` is the caller-unit objective, exactly the event's.
-        EXPECT_EQ(std::stoll(field(iter_lines[k], "iter")), oracle.seen[k].iteration)
+        EXPECT_EQ(std::stoll(field(iter_lines[k], "iteration")), oracle.seen[k].iteration)
             << "at iter line " << k;
         EXPECT_EQ(std::stod(field(iter_lines[k], "f")), oracle.seen[k].f) << "at iter line " << k;
         EXPECT_EQ(std::stoll(field(iter_lines[k], "phase")), oracle.seen[k].phase)
@@ -622,7 +622,7 @@ TEST(IpmTrace, EveryIterLineIsTheRecordTheCallbackSawInTheSameOrder) {
     // row it does -- consecutive iterates of this solve carry distinct indices
     // and distinct objectives.
     ASSERT_GT(iter_lines.size(), 1u);
-    EXPECT_NE(std::stoll(field(iter_lines.back(), "iter")),
+    EXPECT_NE(std::stoll(field(iter_lines.back(), "iteration")),
               oracle.seen[oracle.seen.size() - 2].iteration);
 }
 
@@ -648,7 +648,7 @@ TEST(IpmTrace, TheLastIterLineEqualsTheLastRecordTheCallbackSaw) {
     ASSERT_FALSE(oracle.seen.empty());
     // THE TERMINAL ROW FIRES TOO (M6 W5 T8.6's `IpmTerminalRowStillFires`, read
     // from the trace's side): the last event describes the last line.
-    EXPECT_EQ(std::stoll(field(iter_lines.back(), "iter")), oracle.seen.back().iteration);
+    EXPECT_EQ(std::stoll(field(iter_lines.back(), "iteration")), oracle.seen.back().iteration);
     EXPECT_EQ(std::stod(field(iter_lines.back(), "f")), oracle.seen.back().f);
 }
 
@@ -721,7 +721,7 @@ TEST(IpmTrace, TheTwoProximalShiftsAreNullOnTheClassicPathAndNumbersUnderProxima
 /// not factorizations, and reads 0 at site 2 on a cell that never needs one --
 /// but it is `null` at site 1 with the rest.
 bool looks_like_the_early_exit_site(const std::string &line) {
-    return field(line, "step") == "null" && field(line, "accepted") == "null" &&
+    return field(line, "step_norm") == "null" && field(line, "accepted") == "null" &&
            field(line, "barrier_objective") == "null" && field(line, "merit") == "null" &&
            field(line, "line_search_trials") == "null" && field(line, "alpha_primal") == "null" &&
            field(line, "alpha_dual") == "null" && field(line, "alpha_scale") == "null";
@@ -1295,7 +1295,7 @@ TEST(IpmTrace, ACallbackStopWritesOneStopAtIterationMessageWithSourceCallback) {
         EXPECT_EQ(field(l, "s"), "\"callback\"");
         EXPECT_EQ(field(l, "severity"), "\"notice\"");
         EXPECT_EQ(field(l, "eng"), "\"ipm\"");
-        EXPECT_NE(field(l, "iter"), "null");
+        EXPECT_NE(field(l, "iteration"), "null");
     }
     EXPECT_EQ(stop_messages, 1);
     EXPECT_EQ(os.str().find("interrupt_at_iteration"), std::string::npos) << "the v0 kind is gone";
@@ -1373,7 +1373,7 @@ TEST(IpmTrace, TheLocallyInfeasibleDoorWritesRestorationExitedWithSourceLocallyI
         EXPECT_EQ(field(l, "severity"), "\"warning\"");
         EXPECT_NE(field(l, "a"), "null") << "the violation at exit";
         EXPECT_NE(field(l, "b"), "null") << "the threshold it was judged against";
-        EXPECT_NE(field(l, "iter"), "null");
+        EXPECT_NE(field(l, "iteration"), "null");
     }
     EXPECT_EQ(doors, 1);
     EXPECT_EQ(os.str().find("\"kind\":\"restoration_locally_infeasible\""), std::string::npos)
@@ -1440,20 +1440,11 @@ std::string strip_timing(const std::string &text) {
 /// `ipm.kkt_analysis`'s one, and `ipm.phase.exit`'s five (its own four plus the
 /// embedded report's `phase_seconds`).
 std::string mask_wall_clock(const std::string &stream) {
-    static const std::vector<std::string> kTimeKeys = {"total_seconds",
-                                                       "preprocessing_seconds",
-                                                       "evaluation_seconds",
-                                                       "kkt_seconds",
-                                                       "print_seconds",
-                                                       "solver_initialization_seconds",
-                                                       "other_seconds",
-                                                       "analysis_time_s",
-                                                       "total_s",
-                                                       "func_s",
-                                                       "kkt_s",
-                                                       "print_s",
-                                                       "phase_seconds",
-                                                       "wall_seconds"};
+    static const std::vector<std::string> kTimeKeys = {
+        "total_seconds", "preprocessing_seconds", "evaluation_seconds",
+        "kkt_seconds",   "print_seconds",         "solver_initialization_seconds",
+        "other_seconds", "analysis_seconds",      "phase_seconds",
+        "wall_seconds"};
     std::string out = stream;
     for (const std::string &k : kTimeKeys) {
         const std::string needle = "\"" + k + "\":";

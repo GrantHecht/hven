@@ -35,7 +35,7 @@ tightens:
 1. **A field the emitting site did not compute is `null`.** Never a default, sentinel or projection.
 2. **No vector-valued field.** Vectors belong to the callback (`IterationPayload`).
 3. **Units.** A double is on the caller's objective scale unless its row says "engine scale". Keys ending
-   `_seconds` (and the `ipm.phase.exit` / `ipm.kkt_analysis` keys ending `_s`) are wall-clock. Only `solve.end`,
+   `_seconds` are wall-clock. Only `solve.end`,
    `ipm.phase.exit`, `ipm.kkt_analysis` and the SQP `iter` row's `diagnostics.sqp.elapsed_seconds` carry them, so a deterministic solve's stream is byte-reproducible once those keys are masked.
    `solver_initialized` carries no milliseconds on the wire; a byte comparison drops that one kind.
 
@@ -70,7 +70,7 @@ Core, in wire order:
 
 | key | type | IPM | SQP | `null` when |
 |---|---|---|---|---|
-| `iter` | int | per phase, restarts at 0 each phase; **not contiguous** (five `pop_back` sites) | history index; restarts at 0 per depth-1 sub-solve | never |
+| `iteration` | int | per phase, restarts at 0 each phase; **not contiguous** (five `pop_back` sites) | history index; restarts at 0 per depth-1 sub-solve | never |
 | `recovering` | bool | restoration active at this iterate | `depth >= 1` | never |
 | `tier` | enum `bar`/`ipqp`/`ssn`/`walk`/`elastic`/`rest` | `bar`, `rest` while recovering | `rest` at depth 1; `elastic` if the elastic tier supplied the step; else the dispatch arm | never |
 | `f` | double | `prim_obj / obj_scale` when the declared objective was measured | `SqpIterate::f` at depth 0 | recovering; phases that never evaluate it |
@@ -78,7 +78,7 @@ Core, in wire order:
 | `stationarity` | double | `kkt_inf` (the scaled problem's units: exactly what `converge_check` compares with `optimality_tol`) | `SqpKkt::stationarity` as measured on the engine's scaled problem (what the convergence test compares with `optimality_tol`) | never (`"nan"` if non-finite) |
 | `feasibility` | double | `max(econ_inf, icon_inf)` (each compared with `feasibility_tol`) | `SqpKkt::feasibility`, engine units (compared with `feasibility_tol`) | never |
 | `complementarity` | double | `barr_inf` (compared with the effective complementarity tolerance) | `SqpKkt::complementarity`, engine units (compared with `optimality_tol`) | never |
-| `step` | double | inf-norm of the primal step leaving the point | `SqpIterate::step_norm` | no step leaves the point (IPM exit rows, non-finite direction; SQP `!qp_solved` or QP not optimal) |
+| `step_norm` | double | inf-norm of the primal step leaving the point | `SqpIterate::step_norm` | no step leaves the point (IPM exit rows, non-finite direction; SQP `!qp_solved` or QP not optimal) |
 | `accepted` | bool | `IpmIterate::accepted` | `verdict` is an accept | no step |
 | `soc` | bool | SOC won this iteration's step (`resolved_depth == kRecoveryDepthSoc`) | `soc_applied` | never |
 | `watchdog` | bool | the watchdog **armed** this iteration | the watchdog **restored** this pass | never; the meanings differ by engine |
@@ -186,9 +186,10 @@ model promised to remove; `null` when the step is not finite or the QP's rows ar
 **Clock.** `elapsed_seconds` is seconds since the solve's entry on a monotonic clock, informational: it is wall-clock, so
 mask it when comparing streams byte for byte. A depth-1 row counts from the nested solve's own entry.
 
-Join rules (v0 section 7 carries over): QP-tier lines belong to the next `iter` at the same depth; a
+Join rules (v0 section 7 carries over): QP-tier lines belong to the next `iter` record at the same depth; a
 restoration-requesting row follows its nested solve(s); an IPM row joins its phase events on
-(`ipm.phase`, `iter`).
+(`ipm.phase`, `iteration`). The join key has ONE name on every record that carries it: `iteration` on the `iter`
+record, on `message` (the requesting row) and on `ipm.phase.exit` (the selected row).
 
 ### 3.2 `solve.begin`
 
@@ -246,28 +247,28 @@ handle-derived fields. A depth-1 SQP end is written by the sub-driver and has `s
 
 ### 3.4 `message`
 
-Keys: `kind`, `severity` (`notice`/`warning`), `phase`, `iter`, `a`, `b`, `k`, `s`, `p`, `n`, `z`,
+Keys: `kind`, `severity` (`notice`/`warning`), `phase`, `iteration`, `a`, `b`, `k`, `s`, `p`, `n`, `z`,
 `expected_p`, `expected_n`, `ladder`; a slot a kind does not use is `null`. `ladder` is the `diagnostics.sqp` object's `ladder`
 object (section 3.1), set on `elastic_exhausted` only.
 
 | `kind` | severity | payload |
 |---|---|---|
 | `solver_initialized` | notice | none on the wire (`a` is `null`; the console prints the milliseconds from the event) |
-| `rank_deficiency` | warning | `phase`, `iter` |
-| `factorization_hard_error` | warning | `phase`, `iter`, `k` = the backend's info code |
-| `inertia_exhausted` | warning | `phase`, `iter`, `k` attempts, `p`, `n`, `z`, `expected_p`, `expected_n` |
-| `feasibility_stall` | warning | `phase`, `iter`, `a` = theta now, `b` = theta at the last restoration entry |
+| `rank_deficiency` | warning | `phase`, `iteration` |
+| `factorization_hard_error` | warning | `phase`, `iteration`, `k` = the backend's info code |
+| `inertia_exhausted` | warning | `phase`, `iteration`, `k` attempts, `p`, `n`, `z`, `expected_p`, `expected_n` |
+| `feasibility_stall` | warning | `phase`, `iteration`, `a` = theta now, `b` = theta at the last restoration entry |
 | `phase_diverged` | warning | `phase` |
 | `stop_skipping_phases` | notice | IPM. `phase`; `s` = `callback`/`token`: a callback's stop or the budget's stop token was honoured between phases, and the remaining phases are skipped |
-| `restoration_entered` | notice | both engines. `a` = violation at entry (IPM theta, SQP `h`), `iter` = the requesting row. Lines == `counters.restoration_entries` on the IPM; on the SQP the counter counts completed (measured) excursions, so lines == `restoration_entries` + the `restoration_exited` lines with `a` absent: the `s: non_finite` exit and the `s: interrupted` exit an exception out of the restoration phase writes (follow-up to resto-mono; both are paired and neither is counted) |
+| `restoration_entered` | notice | both engines. `a` = violation at entry (IPM theta, SQP `h`), `iteration` = the requesting row. Lines == `counters.restoration_entries` on the IPM; on the SQP the counter counts completed (measured) excursions, so lines == `restoration_entries` + the `restoration_exited` lines with `a` absent: the `s: non_finite` exit and the `s: interrupted` exit an exception out of the restoration phase writes (follow-up to resto-mono; both are paired and neither is counted) |
 | `restoration_exited` | warning unless `s == resumed` | both engines; one per entered. `s` = `resumed`/`locally_infeasible`/`failed`/`non_finite`/`interrupted`; `a` = violation at exit (absent for `non_finite` on the SQP, and for an `interrupted` written by an exception out of the phase, where no point was measured; the `interrupted` of a consumer's stop carries it), `b` = the threshold judged against (IPM: 100x `feasibility_tol`; SQP: `feasibility_tol`) |
 | `restoration_refused` | warning | SQP. `s` = `nested`/`entry_rule`/`budget`; written at both depths (a refusal inside a restoration sub-solve is `nested`) |
 | `subproblem_failure` | notice while the solve continues, warning when it ends it | SQP, both depths. `s` = `iteration_limit`/`numerical_error`/`non_finite`; `k` = the driver's run of consecutive failures once the exit was handled. Lines == `qp_maxiter_exits + qp_numerical_exits + nonfinite_subproblems` (the spec's `- nonfinite_box_projections` does not apply: the projection precedes the guard and is not in `nonfinite_subproblems`) |
 | `elastic_exhausted` | warning | SQP. `k` = rungs climbed above the first; `ladder` = the exhausted ladder's block |
 | `inconsistent_equalities` | warning | SQP, depth 0, at most once: two-iterate evidence of an inconsistent redundant equality row; every row is handed back to the QPs and the solve continues (ainf-fix; it ended the solve before) |
 | `start_point_clamped` | notice | SQP, depth 0, once, first message; `k` = `start_point_clamps` |
-| `scaled_convergence_refused` | notice | SQP. `iter`; lines == `scaled_convergence_refusals` |
-| `stop_at_iteration` | notice | both engines, depth 0. `s` = `callback`/`token`, `iter` = the row the stop landed on; at most one, and one iff `stop_reason` is `callback_stop` or `stop_requested` |
+| `scaled_convergence_refused` | notice | SQP. `iteration`; lines == `scaled_convergence_refusals` |
+| `stop_at_iteration` | notice | both engines, depth 0. `s` = `callback`/`token`, `iteration` = the row the stop landed on; at most one, and one iff `stop_reason` is `callback_stop` or `stop_requested` |
 | `restoration_second_order` | warning when `s` is `escaped`/`refuted`, else notice | SQP, depth 0 (ainf-fix v3). One per would-be certificate of infeasibility that passed the first-order certificate gate, between its `restoration_entered` and `restoration_exited`; lines == `restoration_second_order_checks`. `s` = `passed`/`limited`/`stopped`/`escaped`/`refuted`, `a` = the violation `h` at the point, `b` = `h` at the lower point found (`escaped`/`refuted` only), `k` = the dimension of the critical cone's span. `passed` occurs under exact second derivatives, to the check's stated tolerance, and in either mode when `k` = 0 (a critical cone {0} is a first-order fact); `escaped`/`refuted` assert, under exact second derivatives, a proved local decrease of `h`, and under differenced (quasi-Newton) ones only a strictly lower-violation point within the local radius confirmed at three shrinking scales; `limited` includes a limit already in force when the check started (no work done; a stop token and a callback's stop alike) |
 
 ### 3.5 Unchanged records
@@ -275,7 +276,7 @@ object (section 3.1), set on `elastic_exhausted` only.
 `ipm.phase.begin`/`ipm.phase.end` lose their `label` key (derivable from `entry`). `ipm.phase.exit` keeps
 its v0 keys `prim_obj`, `econ_inf`, `icon_inf` and renames `kkt_inf` -> `stationarity`, `barr_inf` ->
 `complementarity` (the G7 names, docs/migration-0.2.md), all **at engine scale**: the same residuals as the
-`iter` record's `stationarity`/`complementarity` (since TR-S1 those are engine scale too; the `_caller` keys are divided by the objective scale). The QP-tier records are v0's.
+`iter` record's `stationarity`/`complementarity` (since TR-S1 those are engine scale too; the `_caller` keys are divided by the objective scale). Its selected row's index is `iteration` (the join key) and its four phase clocks are `total_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds` (`IpmPhaseExitTraceEvent`'s members, `IpmTiming`'s names). `ipm.kkt_analysis` carries `kkt_dimension`, `kkt_nonzeros` (the join partners of `solve.begin.ipm`'s keys of the same names), `factor_mem`, `factor_flops`, `docompute`, `analysis_seconds`. The QP-tier records are v0's.
 
 ## 4. Identities a v1 stream satisfies (asserted in tests)
 
@@ -284,7 +285,7 @@ its v0 keys `prim_obj`, `econ_inf`, `icon_inf` and renames `kkt_inf` -> `station
    always built, with or without a sink. IPM: every record counted in `iterations` has one line and one event,
    so `history.size()` == `iterations`. SQP: row 0 is the start point (no step reached it), and a stop or abort
    door pushes the stopped-at row without a step, so `history.size()` is read off `history`, never derived from
-   `iterations`. A count, not a range: the IPM `iter` index is not contiguous. The IPM non-finite evaluation
+   `iterations`. A count, not a range: the IPM `iteration` index is not contiguous. The IPM non-finite evaluation
    abort used to be the one hole (M7-19, closed in TR-B): it now writes its row and fires its event.
 2. When `returned_best_iterate == false` and scaling is inactive, the final depth-0 `iter` core residuals
    (`stationarity`, `feasibility`, `complementarity`, and equally the `_caller` keys) equal `solve.end.convergence`'s.
@@ -336,6 +337,7 @@ meaning) is v2.
 | new trailing keys (pre-tag) | M8 API round, O1 | `iter` `sqp` block | `qp_inexact_reason` and `qp_inexact_disposition` (string or `null`), after `t_s`; the `sqp` block's arity pin moves 36 -> 38. `qp_status` keeps its meaning (the effective status); the two keys say what the QP solver itself returned and what the SQP engine decided (identity 6 of section 4). The golden `sqp_complete.jsonl` and the affected unit lines are re-derived |
 | restructure (pre-tag) | M8 API round, O5 | `iter` | one iteration shape for both engines: the `ipm` / `sqp` object keeps only the callback's stable block (`IpmIterationInfo`, 8 keys; `SqpIterationInfo`, 14 keys, in the struct's order), and a new trailing `diagnostics` object holds the engine's remaining keys under `ipm` / `sqp` (`IpmIterationDiagnostics`, 15 keys; `SqpIterationDiagnostics`, 24 keys). No key is renamed and no value changes (the golden lines were re-derived and proven key by key); the arity pins become 8 / 14 and 15 / 24, and `IterationRecord`'s 19 -> 20. `diagnostics` is outside the freeze: its keys change only in a minor release |
 | rename (pre-tag) | M8 API round, O4 | `solve.begin`, `solve.end`, `iter` | a key is the C++ member's name, and a duration is `<what>_seconds`; each key and its member renamed together. `solve.end`: `wall_s` -> `wall_seconds`; its `ipm` block `total_time_s`, `pre_time_s`, `func_time_s`, `kkt_time_s`, `print_time_s`, `solver_init_time_s`, `misc_time_s` -> `total_seconds`, `preprocessing_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds`, `solver_initialization_seconds`, `other_seconds` (`IpmTiming`'s names); its `sqp` block `obj_scale`, `col_spread` -> `objective_scale`, `column_spread`. `solve.begin`'s `ipm` block: `n_reduced`, `me`, `mi`, `max_acceptable_iterations`, `initial_mu`, `obj_scale`, `kkt_dim`, `kkt_nnz` -> `reduced_variables`, `equality_rows`, `inequality_rows`, `acceptable_iterations`, `barrier_initial`, `objective_scale`, `kkt_dimension`, `kkt_nonzeros`; its `sqp` block: `me`, `mi`, `ws_algebra` -> `equality_rows`, `inequality_rows`, `working_set_algebra`. `iter.sqp`: `tr_binding`, `cap_binding` -> `trust_region_binding`, `step_limit_binding`; `iter.diagnostics.sqp`: `t_s`, `pred_df` -> `elapsed_seconds`, `predicted_decrease`. The `iter` core keys are unchanged; their C++ members are renamed to them (`IterationRecord::stationarity` is now the tested value the key `stationarity` writes, `stationarity_caller` the caller-unit one; likewise feasibility and complementarity). No value changes, and no key moves position (the three golden files were re-derived and proven key by key: every changed line equals its predecessor under this map, values byte-identical) |
+| rename (pre-tag) | M8 API round, 12c | `iter`, `message`, `ipm.phase.exit`, `ipm.kkt_analysis` | the last keys that were not their members' names, renamed with the members (O4's rule). The join key gets ONE name everywhere: `iter` -> `iteration` on the `iter` record, on `message` (`MessageTraceEvent::iteration`, the requesting row) and on `ipm.phase.exit` (`IpmIterate::iteration`, the selected row), and the join rule is (`ipm.phase`, `iteration`). `iter` record: `step` -> `step_norm` (`IterationRecord::step_norm`). `ipm.phase.exit`: `total_s`, `func_s`, `kkt_s`, `print_s` -> `total_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds`. `ipm.kkt_analysis`: `kkt_dim`, `nnz`, `analysis_time_s` -> `kkt_dimension`, `kkt_nonzeros`, `analysis_seconds`. The record name `iter` is unchanged. No value changes and no key moves position (the three golden files were re-derived and proven key by key; 32 hand-written unit lines likewise) |
 
 ### 6.1 Extensible regions
 
@@ -352,13 +354,14 @@ key (as everywhere, section 5) and reads a missing key as absent.
 | v0 | v1 |
 |---|---|
 | `sqp.solve.begin`, `ipm.solve.begin` | `solve.begin`; `vars_free`/`vars_lower_only`/`vars_upper_only`/`vars_ranged`/`vars_fixed` -> `free_variables`/`lower_bounded_variables`/`upper_bounded_variables`/`boxed_variables`/`fixed_variables`; `n` -> `variables`; `me`/`mi` into the engine block; `kkt_tol`/`econ_tol`/`icon_tol`/`bar_tol`/`max_iters` -> `optimality_tol`/`feasibility_tol`/`max_iterations`; `init_mu` -> `ipm.initial_mu`; `max_acc_iters` -> `ipm.max_acceptable_iterations`; `acc_kkt_tol`/`acc_bar_tol`/`acc_econ_tol`/`acc_icon_tol` -> `ipm.acceptable_stationarity_tol`/`_complementarity_tol`/`_equality_tol`/`_inequality_tol` (the G7 names; the spec's map predates G7 and is aligned here); `wide_console` dropped |
-| `sqp.major` | `iter` + `sqp`; `trial`, `kkt_residual` dropped; `mu` -> `sqp.regularization_dual`; `qp_minor_iters` -> `sqp.qp_minor_iterations`; `tr_radius` -> `sqp.trust_radius`; `soc_applied` -> `soc`; `watchdog_restored` -> `watchdog`; `elastic_applied` -> `sqp.elastic`; `elastic_rho0_ceiling_hit` -> `sqp.elastic_clamped`; `major` -> `iter`; `step_norm` -> `step` |
-| `ipm.iter` | `iter` + `ipm`; `prim_obj` -> `f`/`f_recovery`; `kkt_inf` -> `stationarity`; `barr_inf` -> `complementarity`; `econ_inf`/`icon_inf` -> `ipm.feasibility_eq`/`_ineq`; `ls_iters` -> `line_search_trials`; `alpha_p`/`alpha_d`/`alpha_t` -> `alpha_primal`/`alpha_dual`/`alpha_scale`; `h_pert` -> `regularization_primal`; `h_pert_cum` -> `regularization_primal_total`; `h_facs` -> `inertia_corrections`; `prox_reg_primal` -> `proximal_primal`; `prox_reg_dual` -> `regularization_dual`; `p_pivots` -> `perturbed_pivots`; `barr_obj` -> `barrier_objective`; `merit_val` -> `merit`; `pen_par1`/`pen_par2` -> `merit_penalty_1`/`_2`; `max_e_mult`/`max_i_mult` -> `max_multiplier_eq`/`_ineq`; `first_rejection_iter` -> `first_rejected_trial`; `theta_at_first_rejection` -> `theta_first_rejected` |
+| `sqp.major` | `iter` + `sqp`; `trial`, `kkt_residual` dropped; `mu` -> `sqp.regularization_dual`; `qp_minor_iters` -> `sqp.qp_minor_iterations`; `tr_radius` -> `sqp.trust_radius`; `soc_applied` -> `soc`; `watchdog_restored` -> `watchdog`; `elastic_applied` -> `sqp.elastic`; `elastic_rho0_ceiling_hit` -> `sqp.elastic_clamped`; `major` -> `iteration`; `step_norm` kept |
+| `ipm.iter` | `iter` + `ipm`; `iter` -> `iteration`; `prim_obj` -> `f`/`f_recovery`; `kkt_inf` -> `stationarity`; `barr_inf` -> `complementarity`; `econ_inf`/`icon_inf` -> `ipm.feasibility_eq`/`_ineq`; `ls_iters` -> `line_search_trials`; `alpha_p`/`alpha_d`/`alpha_t` -> `alpha_primal`/`alpha_dual`/`alpha_scale`; `h_pert` -> `regularization_primal`; `h_pert_cum` -> `regularization_primal_total`; `h_facs` -> `inertia_corrections`; `prox_reg_primal` -> `proximal_primal`; `prox_reg_dual` -> `regularization_dual`; `p_pivots` -> `perturbed_pivots`; `barr_obj` -> `barrier_objective`; `merit_val` -> `merit`; `pen_par1`/`pen_par2` -> `merit_penalty_1`/`_2`; `max_e_mult`/`max_i_mult` -> `max_multiplier_eq`/`_ineq`; `first_rejection_iter` -> `first_rejected_trial`; `theta_at_first_rejection` -> `theta_first_rejected` |
 | `ipm.restoration_exit_row` | removed; `message{kind: restoration_exited, s: locally_infeasible}` |
-| `ipm.message` | `message`; `restoration_locally_infeasible` folds into `restoration_exited`; `interrupt_at_iteration` and `stop_requested_at_iteration` become `stop_at_iteration{s: callback/token}`; `interrupt_skipping_phases` and `stop_requested_skipping_phases` become `stop_skipping_phases{s: callback/token}`; `solver_initialized.a` is `null` |
+| `ipm.message` | `message`; `restoration_locally_infeasible` folds into `restoration_exited`; `interrupt_at_iteration` and `stop_requested_at_iteration` become `stop_at_iteration{s: callback/token}`; `interrupt_skipping_phases` and `stop_requested_skipping_phases` become `stop_skipping_phases{s: callback/token}`; `solver_initialized.a` is `null`; `iter` -> `iteration` |
 | `sqp.solve.end`, `ipm.solve.end` | `solve.end`; `majors`/`iters` -> `iterations`; scaling keys -> `sqp` block; timing -> `ipm` block |
 | `ipm.phase.begin`/`.end` | `label` dropped |
-| `ipm.phase.exit` | `kkt_inf` -> `stationarity`, `barr_inf` -> `complementarity` (G7 names; still engine scale) |
+| `ipm.phase.exit` | `kkt_inf` -> `stationarity`, `barr_inf` -> `complementarity` (G7 names; still engine scale); `iter` -> `iteration`; `total_s`/`func_s`/`kkt_s`/`print_s` -> `total_seconds`/`evaluation_seconds`/`kkt_seconds`/`print_seconds` |
+| `ipm.kkt_analysis` | `kkt_dim`/`nnz`/`analysis_time_s` -> `kkt_dimension`/`kkt_nonzeros`/`analysis_seconds` |
 | QP-tier events | unchanged after the envelope |
 
 ## 8. Human trace

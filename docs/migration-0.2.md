@@ -1236,6 +1236,10 @@ renamed together; values, key order and meanings are unchanged.
 | `iter.sqp` (`SqpIterationInfo`) | `tr_binding`, `cap_binding` | `trust_region_binding`, `step_limit_binding` |
 | `iter.diagnostics.sqp` (`SqpIterationDiagnostics`) | `t_s`, `pred_df` | `elapsed_seconds`, `predicted_decrease` |
 | `iter` core (`IterationRecord`), keys unchanged | members `stationarity` / `tested_stationarity` (keys `stationarity_caller` / `stationarity`); likewise feasibility and complementarity | members `stationarity_caller` / `stationarity`, the keys' names |
+| `iter` core (`IterationRecord`), step 12c | keys `iter`, `step` (members `iteration`, `step_norm`) | keys `iteration`, `step_norm`, the members' names |
+| `message` (`MessageTraceEvent`), step 12c | `iter` (key and member) | `iteration` |
+| `ipm.phase.exit` (`IpmPhaseExitTraceEvent`; the row's index is `IpmIterate::iteration`), step 12c | `iter`, `total_s`, `func_s`, `kkt_s`, `print_s` (and `IpmIterate::iter`) | `iteration`, `total_seconds`, `evaluation_seconds`, `kkt_seconds`, `print_seconds` (and `IpmIterate::iteration`) |
+| `ipm.kkt_analysis` (`IpmKktAnalysisTraceEvent`), step 12c | `kkt_dim`, `nnz`, `analysis_time_s` | `kkt_dimension`, `kkt_nonzeros`, `analysis_seconds` |
 
 **The core members swap: no compiler error catches it.** `IterationRecord::stationarity` used to be
 the caller-unit value and is now the TESTED value (the scaled problem's, what the convergence test
@@ -1246,6 +1250,12 @@ callback's `IterationEvent::stationarity` is unchanged: still the caller-unit va
 that read a renamed key reads the new one; every other key is unchanged. `iter.diagnostics` and
 `solve.end.counters` are the schema's two extensible regions (section 6.1 of
 `docs/trace-schema-v1.md`): a reader treats a missing key there as absent.
+
+**One join key, one name (step 12c).** The row index that joins records was `iter` on three records
+(the `iter` record, `message`'s requesting row, `ipm.phase.exit`'s selected row); it is `iteration` on all
+three, and an IPM row joins its phase events on (`ipm.phase`, `iteration`). A reader that joined on `iter`
+joins on `iteration`; the record NAME `iter` (`"ev":"iter"`) is unchanged. C++ code that read
+`MessageTraceEvent::iter` or `IpmIterate::iter` reads `::iteration` (the old names no longer compile).
 
 ## Reported bound complementarity: a signed price belongs to its active bound (M8 final API round, diagnostic fix)
 

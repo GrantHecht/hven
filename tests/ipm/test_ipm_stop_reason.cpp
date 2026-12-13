@@ -648,7 +648,7 @@ TEST(IpmStopReason, TheDoorsMarkerFollowsItsOwnIterLineOnALiveSolve) {
     ASSERT_GT(m, 0u) << "the marker cannot be the stream's first line";
     EXPECT_EQ(key_of(lines[m - 1], "ev"), "\"iter\"")
         << "the marker must FOLLOW the row it refers to: " << lines[m - 1];
-    EXPECT_EQ(key_of(lines[m], "iter"), key_of(lines[m - 1], "iter"));
+    EXPECT_EQ(key_of(lines[m], "iteration"), key_of(lines[m - 1], "iteration"));
     // The two numbers the door decided on are real readings, not defaults.
     EXPECT_GT(std::stod(key_of(lines[m], "a")), 0.0);
     EXPECT_GT(std::stod(key_of(lines[m], "b")), 0.0);
@@ -864,8 +864,8 @@ TEST(IpmStopReason, TheInterruptDoorStillPrintsNoSolutionFoundAndCarriesItsMessa
         }
     }
     ASSERT_EQ(stops.size(), 1u);
-    EXPECT_EQ(stop_reason_test::key_value(stops[0], "iter"),
-              stop_reason_test::key_value(exits.back(), "iter"));
+    EXPECT_EQ(stop_reason_test::key_value(stops[0], "iteration"),
+              stop_reason_test::key_value(exits.back(), "iteration"));
     EXPECT_EQ(stop_reason_test::key_value(stops[0], "a"), "null");
     EXPECT_NE(printed.find("stop at iter "), std::string::npos);
 }

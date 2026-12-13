@@ -805,8 +805,8 @@ void JsonLinesTraceSink::on_ipm_phase_end(const IpmPhaseTraceEvent &event) {
 void JsonLinesTraceSink::on_ipm_kkt_analysis(const IpmKktAnalysisTraceEvent &event) {
     std::string b;
     bool first = true;
-    key_index(b, first, "kkt_dim", event.kkt_dim);
-    key_index(b, first, "nnz", event.nnz);
+    key_index(b, first, "kkt_dimension", event.kkt_dimension);
+    key_index(b, first, "kkt_nonzeros", event.kkt_nonzeros);
     key_bool(b, first, "docompute", event.docompute);
     // Rule 5, ABSENCE: on a REFACTORIZATION these two are the LAST analysis's
     // figures, re-read from the result -- not this event's. Repeating them
@@ -814,13 +814,13 @@ void JsonLinesTraceSink::on_ipm_kkt_analysis(const IpmKktAnalysisTraceEvent &eve
     key_value(b, first, "factor_mem", event.factor_mem, !event.docompute);
     key_value(b, first, "factor_flops", event.factor_flops, !event.docompute);
     // Rule 7: wall-clock, informational.
-    key_double(b, first, "analysis_time_s", event.analysis_time_s);
+    key_double(b, first, "analysis_seconds", event.analysis_seconds);
     write_line("ipm.kkt_analysis", b, "ipm");
 }
 
 // THE ROW IS NOT REPEATED, exactly as on `ipm.restoration_exit_row`: the five
 // values the console block prints are written here and the adjacent `ipm.iter`
-// line carries the record's other keys, joined by (`phase`, `iter`).
+// line carries the record's other keys, joined by (`phase`, `iteration`).
 //
 // THE REPORT IS FLATTENED as the trailing keys -- `entry` is its `IpmPhase`,
 // `phase` above is the index -- so the event's own fields and the returned
@@ -829,7 +829,7 @@ void JsonLinesTraceSink::on_ipm_phase_exit(const IpmPhaseExitTraceEvent &event) 
     std::string b;
     bool first = true;
     key_index(b, first, "phase", event.phase);
-    key_index(b, first, "iter", event.iterate.iter);
+    key_index(b, first, "iteration", event.iterate.iteration);
     key_bool(b, first, "best_substituted", event.best_substituted);
     key_double(b, first, "prim_obj", event.iterate.prim_obj);
     key_double(b, first, "stationarity", event.iterate.kkt_inf);
@@ -838,10 +838,10 @@ void JsonLinesTraceSink::on_ipm_phase_exit(const IpmPhaseExitTraceEvent &event) 
     key_double(b, first, "icon_inf", event.iterate.icon_inf);
     key_enum(b, first, "kkt_factor_status", to_json(event.kkt_factor_status));
     // Rule 7: every `_s` below is wall-clock and informational.
-    key_double(b, first, "total_s", event.total_s);
-    key_double(b, first, "func_s", event.func_s);
-    key_double(b, first, "kkt_s", event.kkt_s);
-    key_double(b, first, "print_s", event.print_s);
+    key_double(b, first, "total_seconds", event.total_seconds);
+    key_double(b, first, "evaluation_seconds", event.evaluation_seconds);
+    key_double(b, first, "kkt_seconds", event.kkt_seconds);
+    key_double(b, first, "print_seconds", event.print_seconds);
     // The embedded report, flattened.
     key_enum(b, first, "entry", to_json(event.report.phase));
     key_enum(b, first, "status", to_json(event.report.status));
@@ -1056,7 +1056,7 @@ void JsonLinesTraceSink::on_iter(const IterTraceEvent &event) {
     const IterationRecord &r = event.record;
     std::string b;
     bool first = true;
-    key_index(b, first, "iter", r.iteration);
+    key_index(b, first, "iteration", r.iteration);
     key_bool(b, first, "recovering", r.recovering);
     key_enum(b, first, "tier", to_json(r.tier));
     key_opt_double(b, first, "f", r.f);
@@ -1064,7 +1064,7 @@ void JsonLinesTraceSink::on_iter(const IterTraceEvent &event) {
     key_double(b, first, "stationarity", r.stationarity);
     key_double(b, first, "feasibility", r.feasibility);
     key_double(b, first, "complementarity", r.complementarity);
-    key_opt_double(b, first, "step", r.step_norm);
+    key_opt_double(b, first, "step_norm", r.step_norm);
     key_opt_bool(b, first, "accepted", r.accepted);
     key_bool(b, first, "soc", r.soc);
     key_bool(b, first, "watchdog", r.watchdog);
@@ -1113,7 +1113,7 @@ void JsonLinesTraceSink::on_message(const MessageTraceEvent &event) {
     key_enum(b, first, "kind", to_json(event.kind));
     key_enum(b, first, "severity", to_json(event.severity));
     key_opt_index(b, first, "phase", event.phase);
-    key_opt_index(b, first, "iter", event.iter);
+    key_opt_index(b, first, "iteration", event.iteration);
     // `solver_initialized.a` is wall-clock: null on the wire, so a deterministic
     // solve's stream is byte-reproducible; the console prints it from the event.
     if (event.kind == MessageKind::kSolverInitialized) {

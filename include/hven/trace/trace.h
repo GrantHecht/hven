@@ -313,7 +313,7 @@ struct MessageTraceEvent {
     MessageKind kind = MessageKind::kRankDeficiency;
     MessageSeverity severity = MessageSeverity::kWarning;
     std::optional<Index> phase;
-    std::optional<Index> iter;
+    std::optional<Index> iteration;
     std::optional<double> a;
     std::optional<double> b;
     std::optional<Index> k;
@@ -450,9 +450,9 @@ struct IpmPhaseTraceEvent {
 struct IpmKktAnalysisTraceEvent {
     /// The KKT system's dimension. A JOIN KEY ONLY -- the console does not
     /// print it here (`ipm.solve.begin` carries the printed copy).
-    Index kkt_dim = 0;
-    /// Nonzeros in the assembled KKT matrix. A join key, as `kkt_dim` is.
-    Index nnz = 0;
+    Index kkt_dimension = 0;
+    /// Nonzeros in the assembled KKT matrix. A join key, as `kkt_dimension` is.
+    Index kkt_nonzeros = 0;
     /// The factor's memory figure, as `KktFactorization` reports it (an `int`
     /// there and on `IpmResult`; carried as `Index` and printed with the same
     /// integer format the old console used, so the bytes do not move).
@@ -469,7 +469,7 @@ struct IpmKktAnalysisTraceEvent {
     /// Wall-clock SECONDS this analysis took (`IpmResult::pre_time`'s
     /// increment). INFORMATIONAL -- no pin reads it; the console multiplies by
     /// 1000 to print milliseconds, exactly as it does for `ipm.solve.end`.
-    double analysis_time_s = 0.0;
+    double analysis_seconds = 0.0;
 };
 
 /// @brief One phase's exit statistics (schema `ipm.phase.exit`).
@@ -497,9 +497,9 @@ struct IpmKktAnalysisTraceEvent {
 ///
 /// THE ROW'S INDEX IN THE HISTORY IS NOT CARRIED, and there is nothing to carry:
 /// the phase pushes exactly one row per iteration, so a row's index in the
-/// history IS its `iter`. A `selected_iter`
-/// key beside `iter` would be the same number under a second name.
-/// The join to the selected row's `ipm.iter` line is (`phase`, `iter`).
+/// history IS its `iteration`. A `selected_iteration`
+/// key beside `iteration` would be the same number under a second name.
+/// The join to the selected row's `ipm.iter` line is (`phase`, `iteration`).
 struct IpmPhaseExitTraceEvent {
     /// This phase's report, the object `IpmResult::phases[phase]` holds. Valid
     /// for the duration of the call only.
@@ -519,14 +519,14 @@ struct IpmPhaseExitTraceEvent {
     /// timers -- the console multiplies by 1000 and divides by
     /// `report.iterations` for its `ms/iter` column. INFORMATIONAL.
     ///
-    /// TWO CLOCKS, AND THEY ARE NOT THE SAME ONE: `total_s` is the phase's own
+    /// TWO CLOCKS, AND THEY ARE NOT THE SAME ONE: `total_seconds` is the phase's own
     /// timer (what the block prints as `Total Time`), while
     /// `report.phase_seconds` is a timer around the whole phase. They differ by
     /// the call's own overhead; neither is asserted anywhere.
-    double total_s = 0.0;
-    double func_s = 0.0;  ///< NLP function evaluation.
-    double kkt_s = 0.0;   ///< KKT factor/solve.
-    double print_s = 0.0; ///< Console print time.
+    double total_seconds = 0.0;
+    double evaluation_seconds = 0.0; ///< NLP function evaluation.
+    double kkt_seconds = 0.0;        ///< KKT factor/solve.
+    double print_seconds = 0.0;      ///< Console print time.
 };
 
 /// @brief The trace hook: one sink, every event delivered through a virtual

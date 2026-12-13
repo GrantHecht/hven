@@ -312,6 +312,15 @@
   (the three golden files re-derived and proven key by key). `docs/trace-schema-v1.md` gains
   section 6.1, the two extensible regions (`solve.end.counters`, `iter.diagnostics`), where a
   reader reads a missing key as absent.
+- **The last trace keys take their members' names; one join-key name (step 12c).** The row index
+  that joins records is `iteration` everywhere it appears: the `iter` record's key `iter`,
+  `message`'s `iter` (`MessageTraceEvent::iter`) and `ipm.phase.exit`'s `iter` (`IpmIterate::iter`)
+  -> `iteration`, and the join rule is (`ipm.phase`, `iteration`). The `iter` record's `step` ->
+  `step_norm`. `ipm.phase.exit`: `total_s`, `func_s`, `kkt_s`, `print_s` -> `total_seconds`,
+  `evaluation_seconds`, `kkt_seconds`, `print_seconds`. `ipm.kkt_analysis`: `kkt_dim`, `nnz`,
+  `analysis_time_s` -> `kkt_dimension`, `kkt_nonzeros`, `analysis_seconds`. Members renamed with
+  their keys. Values and key order do not change (the three golden files and 32 hand-written unit
+  lines re-derived and proven key by key).
 
 ## Unreleased
 

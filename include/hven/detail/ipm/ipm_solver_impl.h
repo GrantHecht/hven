@@ -1476,10 +1476,10 @@ class IpmSolverImpl {
     struct PhaseExitScratch {
         IpmIterate row;                ///< The row the phase returns.
         bool best_substituted = false; ///< Did `return_best` substitute it?
-        double total_s = 0.0;          ///< alg_impl's `Runtimer`.
-        double func_s = 0.0;
-        double kkt_s = 0.0;
-        double print_s = 0.0;
+        double total_seconds = 0.0;    ///< alg_impl's `Runtimer`.
+        double evaluation_seconds = 0.0;
+        double kkt_seconds = 0.0;
+        double print_seconds = 0.0;
     };
     PhaseExitScratch phase_exit_{};
 

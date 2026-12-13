@@ -202,10 +202,10 @@ std::string message_text(const MessageTraceEvent &e) {
         return fmt::format("solver initialized ({:.1f} ms)", num(e.a));
     case MessageKind::kRankDeficiency:
         return fmt::format("KKT matrix may be rank deficient (phase {}, iter {})", idx(e.phase),
-                           idx(e.iter));
+                           idx(e.iteration));
     case MessageKind::kFactorizationHardError:
         return fmt::format("KKT factorization failed, backend info {} (phase {}, iter {})",
-                           idx(e.k), idx(e.phase), idx(e.iter));
+                           idx(e.k), idx(e.phase), idx(e.iteration));
     case MessageKind::kInertiaExhausted:
         return fmt::format(
             "inertia correction exhausted after {} attempts: inertia ({}, {}, {}), expected "
@@ -220,12 +220,12 @@ std::string message_text(const MessageTraceEvent &e) {
         return e.s && *e.s == "token" ? "stop requested; remaining phases skipped"
                                       : "callback stop honoured; remaining phases skipped";
     case MessageKind::kRestorationEntered:
-        return fmt::format("restoration entered at iter {}: {} {:.1e}", idx(e.iter), viol,
+        return fmt::format("restoration entered at iter {}: {} {:.1e}", idx(e.iteration), viol,
                            num(e.a));
     case MessageKind::kRestorationExited: {
         const std::string_view why = e.s ? *e.s : std::string_view{};
-        std::string t = fmt::format("restoration exited at iter {}: {}, {} {:.1e}", idx(e.iter),
-                                    why, viol, num(e.a));
+        std::string t = fmt::format("restoration exited at iter {}: {}, {} {:.1e}",
+                                    idx(e.iteration), why, viol, num(e.a));
         if (why == "locally_infeasible" && e.b) {
             t += fmt::format(", threshold {:.1e}", *e.b);
         }
@@ -283,9 +283,11 @@ std::string message_text(const MessageTraceEvent &e) {
     case MessageKind::kStartPointClamped:
         return fmt::format("start point clamped into the bounds ({} variables)", idx(e.k));
     case MessageKind::kScaledConvergenceRefused:
-        return fmt::format("convergence on the scaled residual refused at iter {}", idx(e.iter));
+        return fmt::format("convergence on the scaled residual refused at iter {}",
+                           idx(e.iteration));
     case MessageKind::kStopAtIteration:
-        return fmt::format("stop at iter {} ({})", idx(e.iter), e.s ? *e.s : std::string_view{});
+        return fmt::format("stop at iter {} ({})", idx(e.iteration),
+                           e.s ? *e.s : std::string_view{});
     case MessageKind::kRestorationSecondOrder:
         return fmt::format("restoration second-order check: {} (h {:.3e}{}; cone {})",
                            e.s ? *e.s : std::string_view{}, num(e.a),
@@ -475,7 +477,8 @@ void ConsoleTraceSink::on_ipm_kkt_analysis(const IpmKktAnalysisTraceEvent &event
     if (!at_least(Verbosity::kDetail)) {
         return;
     }
-    std::string t = fmt::format("KKT analysis: dim {}, nnz {}", event.kkt_dim, event.nnz);
+    std::string t =
+        fmt::format("KKT analysis: dim {}, nnz {}", event.kkt_dimension, event.kkt_nonzeros);
     if (event.docompute) {
         t += fmt::format(", factor size {}", event.factor_mem);
         if (event.factor_flops > 0) {
@@ -483,7 +486,7 @@ void ConsoleTraceSink::on_ipm_kkt_analysis(const IpmKktAnalysisTraceEvent &event
         }
     }
     if (fmt_.timing) {
-        t += fmt::format(", {:.3f} ms", event.analysis_time_s * 1000.0);
+        t += fmt::format(", {:.3f} ms", event.analysis_seconds * 1000.0);
     }
     fmt::print(out_, "{:>5} . {}\n", "", t);
 }

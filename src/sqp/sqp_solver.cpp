@@ -3237,7 +3237,7 @@ MessageTraceEvent make_sqp_message(MessageKind kind, std::optional<Index> iter) 
     m.engine = TraceEngine::kSqp;
     m.kind = kind;
     m.severity = default_message_severity(kind);
-    m.iter = iter;
+    m.iteration = iter;
     return m;
 }
 

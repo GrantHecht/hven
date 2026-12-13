@@ -1531,7 +1531,7 @@ void hven::detail::IpmSolverImpl::enter_feasibility_restoration(Eigen::VectorXd 
         MessageTraceEvent msg;
         msg.kind = MessageKind::kRestorationEntered;
         msg.phase = this->trace_phase_;
-        msg.iter = this->trace_iter_;
+        msg.iteration = this->trace_iter_;
         msg.a = entry.infeasibility;
         msg.severity = default_message_severity(msg.kind);
         return msg;
@@ -1656,7 +1656,7 @@ void hven::detail::IpmSolverImpl::leave_restoration(const ProgressMeasures &meas
             MessageTraceEvent msg;
             msg.kind = MessageKind::kRestorationExited;
             msg.phase = this->trace_phase_;
-            msg.iter = this->trace_iter_;
+            msg.iteration = this->trace_iter_;
             msg.a = measures.infeasibility;
             msg.b = kRestoFailureFeasibilityFactor * opts_.common.feasibility_tol;
             msg.s = exit_s;
@@ -2041,7 +2041,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
                 MessageTraceEvent msg;
                 msg.kind = MessageKind::kRankDeficiency;
                 msg.phase = this->trace_phase_;
-                msg.iter = this->trace_iter_;
+                msg.iteration = this->trace_iter_;
                 msg.severity = default_message_severity(msg.kind);
                 return msg;
             });
@@ -2069,7 +2069,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
                     MessageTraceEvent msg;
                     msg.kind = MessageKind::kFactorizationHardError;
                     msg.phase = this->trace_phase_;
-                    msg.iter = this->trace_iter_;
+                    msg.iteration = this->trace_iter_;
                     msg.k = static_cast<Index>(info);
                     msg.severity = default_message_severity(msg.kind);
                     return msg;
@@ -2222,7 +2222,7 @@ int hven::detail::IpmSolverImpl::factor_impl(bool docompute, bool Zfac, double i
             MessageTraceEvent msg;
             msg.kind = MessageKind::kInertiaExhausted;
             msg.phase = this->trace_phase_;
-            msg.iter = this->trace_iter_;
+            msg.iteration = this->trace_iter_;
             msg.k = opts_.advanced.max_inertia_correction_attempts;
             msg.p = this->kkt_sol_.peigs();
             msg.n = this->kkt_sol_.neigs();
@@ -2368,7 +2368,7 @@ void hven::detail::IpmSolverImpl::publish_phase_best(bool recorded) {
     const double nan = std::numeric_limits<double>::quiet_NaN();
     const bool objective_measured = prov.objective_bearing && !prov.restoration_active;
     IterationSnapshot snap;
-    snap.iteration = static_cast<Index>(this->best_row_scratch_.iter);
+    snap.iteration = static_cast<Index>(this->best_row_scratch_.iteration);
     snap.recovering = false;
     snap.f = objective_measured ? this->best_prim_obj_scratch_ / scale : nan;
     snap.stationarity = pt.diag.stationarity;
@@ -2740,7 +2740,7 @@ void hven::detail::IpmSolverImpl::fire_iteration_event(const IpmIterate &iter,
     info.mu = mu / scale;
 
     IterationEvent event{
-        .iteration = static_cast<Index>(iter.iter),
+        .iteration = static_cast<Index>(iter.iteration),
         .event_index = this->event_count_++,
         .recovering = restoration_contaminated,
         .f = f_declared,
@@ -2849,7 +2849,7 @@ hven::detail::IpmSolverImpl::make_iteration_record(const IpmIterate &r) const {
     const bool recovering = r.recovering;
     const bool stepped = !std::isnan(r.step_norm);
     IterationRecord rec;
-    rec.iteration = r.iter;
+    rec.iteration = r.iteration;
     rec.recovering = recovering;
     rec.tier = recovering ? IterationTier::kRestoration : IterationTier::kBarrier;
     if (recovering) {
@@ -3134,7 +3134,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     int i = 0;
     for (; i < this->effective_max_iters_; i++) {
         IpmIterate Citer;
-        Citer.iter = i;
+        Citer.iteration = i;
         // WHICH ITERATION A MESSAGE BELONGS TO (M6 W5 T8.7b). `factor_impl`
         // raises three of the eleven message kinds and does not see `i` at all;
         // this one store per iteration is what lets those events carry it
@@ -3787,7 +3787,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         MessageTraceEvent msg;
                         msg.kind = MessageKind::kRestorationExited;
                         msg.phase = this->trace_phase_;
-                        msg.iter = this->trace_iter_;
+                        msg.iteration = this->trace_iter_;
                         msg.a = locally_infeasible_theta;
                         msg.b = locally_infeasible_threshold;
                         msg.s = "locally_infeasible";
@@ -4023,7 +4023,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                         MessageTraceEvent msg;
                         msg.kind = MessageKind::kFeasibilityStall;
                         msg.phase = this->trace_phase_;
-                        msg.iter = this->trace_iter_;
+                        msg.iteration = this->trace_iter_;
                         msg.a = theta_fs;
                         msg.b = feas_stall.theta_at_last_dispatch_;
                         msg.severity = default_message_severity(msg.kind);
@@ -4154,7 +4154,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                     MessageTraceEvent msg;
                     msg.kind = MessageKind::kStopAtIteration;
                     msg.phase = this->trace_phase_;
-                    msg.iter = iters.back().iter;
+                    msg.iteration = iters.back().iteration;
                     msg.s = callback_stop ? "callback" : "token";
                     msg.severity = default_message_severity(msg.kind);
                     return msg;
@@ -4839,7 +4839,7 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
                             "({} evaluation failure(s); smallest trial step fraction {:.3e}) and "
                             "feasibility restoration was unavailable (not configured, entry "
                             "refused, or already active); last: {}",
-                            Citer.iter, this->eval_error_log_.count_ - eval_errs_before,
+                            Citer.iteration, this->eval_error_log_.count_ - eval_errs_before,
                             alpha * opts_.advanced.backtrack_divisor,
                             this->eval_error_log_.last_message_);
                         alpha = 0.0;
@@ -5443,10 +5443,10 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::alg_impl(AlgorithmMode algmode, Ipm
     this->trace_iter_ = -1;
     this->phase_exit_.row = ret_row;
     this->phase_exit_.best_substituted = return_best_applied;
-    this->phase_exit_.total_s = tottime;
-    this->phase_exit_.func_s = nlptime;
-    this->phase_exit_.kkt_s = qptime;
-    this->phase_exit_.print_s = printtime;
+    this->phase_exit_.total_seconds = tottime;
+    this->phase_exit_.evaluation_seconds = nlptime;
+    this->phase_exit_.kkt_seconds = qptime;
+    this->phase_exit_.print_seconds = printtime;
 
     // A returned best is always published (returned_best_iterate implies
     // best_iterate); otherwise only a non-optimal, non-acceptable exit publishes.
@@ -5572,12 +5572,12 @@ Eigen::VectorXd hven::detail::IpmSolverImpl::init_impl(const Eigen::VectorXd &x,
     // console does not print them there and the serializer writes them `null`.
     if (TraceSink *const sink = this->trace_; sink != nullptr) {
         IpmKktAnalysisTraceEvent analysis;
-        analysis.kkt_dim = this->kkt_dim_;
-        analysis.nnz = this->kkt_sol_.matrix().nonZeros();
+        analysis.kkt_dimension = this->kkt_dim_;
+        analysis.kkt_nonzeros = this->kkt_sol_.matrix().nonZeros();
         analysis.factor_mem = this->result_.factor_memory;
         analysis.factor_flops = this->result_.factor_flops;
         analysis.docompute = docompute;
-        analysis.analysis_time_s = pretime;
+        analysis.analysis_seconds = pretime;
         sink->on_ipm_kkt_analysis(analysis);
     }
 
@@ -7036,10 +7036,10 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
                                               current_phase_idx,
                                               this->phase_exit_.best_substituted,
                                               report.kkt_factor_status,
-                                              this->phase_exit_.total_s,
-                                              this->phase_exit_.func_s,
-                                              this->phase_exit_.kkt_s,
-                                              this->phase_exit_.print_s};
+                                              this->phase_exit_.total_seconds,
+                                              this->phase_exit_.evaluation_seconds,
+                                              this->phase_exit_.kkt_seconds,
+                                              this->phase_exit_.print_seconds};
             sink->on_ipm_phase_exit(exit_event);
         }
 

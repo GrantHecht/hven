@@ -19,7 +19,7 @@ namespace hven {
 /// signals that iteration produced.
 struct IpmIterate {
 
-    int iter = 0;
+    int iteration = 0;
 
     double mu = 0;
     double prim_obj = 0;

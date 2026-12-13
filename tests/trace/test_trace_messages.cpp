@@ -140,7 +140,7 @@ TEST(TraceMessagesIpm, EveryRestorationEntryIsPairedWithAnExit) {
     expect_exit_shape(sink);
     for (const MessageTraceEvent &m : sink.messages) {
         if (m.kind == MessageKind::kRestorationEntered) {
-            EXPECT_TRUE(m.iter.has_value());
+            EXPECT_TRUE(m.iteration.has_value());
             ASSERT_TRUE(m.a.has_value());
             EXPECT_GT(*m.a, 0.0) << "theta at entry";
             EXPECT_EQ(m.severity, MessageSeverity::kNotice);

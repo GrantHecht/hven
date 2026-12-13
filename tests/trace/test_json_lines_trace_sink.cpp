@@ -2529,87 +2529,88 @@ std::string iter_line(const IterationRecord &r) {
 TEST(JsonLinesTraceSink, GoldenLineIterSqpFirstBoolSignatureAndTheWalkTier) {
     EXPECT_EQ(
         iter_line(golden_sqp_row(0)),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iter\":4,\"re"
-        "covering\":true,\"tier\":\"walk\",\"f\":-2.5,\"f_recovery\":null,\"stationarity\":9.9999"
-        "999999999995e-08,\"feasibility\":0.25,\"complementarity\":0.125,\"step\":0.75,\"accepted"
-        "\":false,\"soc\":true,\"watchdog\":false,\"rolled_back\":true,\"factorizations\":31,\"st"
-        "ationarity_caller\":9.9999999999999995e-08,\"feasibility_caller\":0.25,\"complementarity"
-        "_caller\":0.125,\"sqp\":{\"depth\":0,\"trust_radius\":2,\"violation_l1\":1.5,\"regulariz"
-        "ation_dual\":1e-08,\"qp_solved\":false,\"qp_status\":\"max_iter\",\"qp_inexact_reason\":"
-        "null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":9,\"active_set_size\":10,\""
-        "verdict\":\"accept_f\",\"elastic\":false,\"trust_region_binding\":true,\"step_limit_bind"
-        "ing\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations\":3,\"elast"
-        "ic_clamped\":true,\"restoration_seed_used\":false,\"ipqp_least_infeasible_primal\":3.25,"
-        "\"ipqp_farkas_corroborated\":true,\"active_set_delta\":17,\"weak_active_rows\":1,\"near_"
-        "active_rows\":2,\"active_rows\":3,\"active_lower_sides\":5,\"active_upper_sides\":8,\"sw"
-        "itching_ratio\":1.25,\"ladder\":null,\"predicted_decrease\":0.5,\"f_trial\":-2.25,\"h_tr"
-        "ial\":0.375,\"soc_f\":null,\"soc_h\":null,\"h_lin\":0.0625,\"qp_minor_iterations_total\""
-        ":7,\"qp_factorizations_total\":4,\"factorizations_delta\":5,\"elapsed_seconds\":1.5}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iteration\":4"
+        ",\"recovering\":true,\"tier\":\"walk\",\"f\":-2.5,\"f_recovery\":null,\"stationarity\":9"
+        ".9999999999999995e-08,\"feasibility\":0.25,\"complementarity\":0.125,\"step_norm\":0.75,"
+        "\"accepted\":false,\"soc\":true,\"watchdog\":false,\"rolled_back\":true,\"factorizations"
+        "\":31,\"stationarity_caller\":9.9999999999999995e-08,\"feasibility_caller\":0.25,\"compl"
+        "ementarity_caller\":0.125,\"sqp\":{\"depth\":0,\"trust_radius\":2,\"violation_l1\":1.5,"
+        "\"regularization_dual\":1e-08,\"qp_solved\":false,\"qp_status\":\"max_iter\",\"qp_inexac"
+        "t_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":9,\"active_set_s"
+        "ize\":10,\"verdict\":\"accept_f\",\"elastic\":false,\"trust_region_binding\":true,\"step"
+        "_limit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations"
+        "\":3,\"elastic_clamped\":true,\"restoration_seed_used\":false,\"ipqp_least_infeasible_pr"
+        "imal\":3.25,\"ipqp_farkas_corroborated\":true,\"active_set_delta\":17,\"weak_active_rows"
+        "\":1,\"near_active_rows\":2,\"active_rows\":3,\"active_lower_sides\":5,\"active_upper_si"
+        "des\":8,\"switching_ratio\":1.25,\"ladder\":null,\"predicted_decrease\":0.5,\"f_trial\":"
+        "-2.25,\"h_trial\":0.375,\"soc_f\":null,\"soc_h\":null,\"h_lin\":0.0625,\"qp_minor_iterat"
+        "ions_total\":7,\"qp_factorizations_total\":4,\"factorizations_delta\":5,\"elapsed_second"
+        "s\":1.5}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpSecondBoolSignatureTheHardDoublesAndTheSsnTier) {
     EXPECT_EQ(
         iter_line(golden_sqp_row(1)),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iter\":0,\"re"
-        "covering\":false,\"tier\":\"ssn\",\"f\":0.10000000000000001,\"f_recovery\":null,\"statio"
-        "narity\":-0,\"feasibility\":\"nan\",\"complementarity\":\"inf\",\"step\":0,\"accepted\":"
-        "true,\"soc\":true,\"watchdog\":false,\"rolled_back\":false,\"factorizations\":0,\"statio"
-        "narity_caller\":-0,\"feasibility_caller\":\"nan\",\"complementarity_caller\":\"inf\",\"s"
-        "qp\":{\"depth\":0,\"trust_radius\":1.7976931348623157e+308,\"violation_l1\":1e-300,\"reg"
-        "ularization_dual\":4.9406564584124654e-324,\"qp_solved\":true,\"qp_status\":\"infeasible"
-        "\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":0,"
-        "\"active_set_size\":6,\"verdict\":\"restore\",\"elastic\":false,\"trust_region_binding\""
-        ":true,\"step_limit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"ssn\",\"qp_fact"
-        "orizations\":0,\"elastic_clamped\":false,\"restoration_seed_used\":true,\"ipqp_least_inf"
-        "easible_primal\":\"-inf\",\"ipqp_farkas_corroborated\":true,\"active_set_delta\":6,\"wea"
-        "k_active_rows\":5,\"near_active_rows\":4,\"active_rows\":3,\"active_lower_sides\":2,\"ac"
-        "tive_upper_sides\":1,\"switching_ratio\":\"inf\",\"ladder\":null,\"predicted_decrease\":"
-        "null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin\":null,\"qp"
-        "_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_delta\":0,\"e"
-        "lapsed_seconds\":0}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iteration\":0"
+        ",\"recovering\":false,\"tier\":\"ssn\",\"f\":0.10000000000000001,\"f_recovery\":null,\"s"
+        "tationarity\":-0,\"feasibility\":\"nan\",\"complementarity\":\"inf\",\"step_norm\":0,\"a"
+        "ccepted\":true,\"soc\":true,\"watchdog\":false,\"rolled_back\":false,\"factorizations\":"
+        "0,\"stationarity_caller\":-0,\"feasibility_caller\":\"nan\",\"complementarity_caller\":"
+        "\"inf\",\"sqp\":{\"depth\":0,\"trust_radius\":1.7976931348623157e+308,\"violation_l1\":1"
+        "e-300,\"regularization_dual\":4.9406564584124654e-324,\"qp_solved\":true,\"qp_status\":"
+        "\"infeasible\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_ite"
+        "rations\":0,\"active_set_size\":6,\"verdict\":\"restore\",\"elastic\":false,\"trust_regi"
+        "on_binding\":true,\"step_limit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"ssn"
+        "\",\"qp_factorizations\":0,\"elastic_clamped\":false,\"restoration_seed_used\":true,\"ip"
+        "qp_least_infeasible_primal\":\"-inf\",\"ipqp_farkas_corroborated\":true,\"active_set_del"
+        "ta\":6,\"weak_active_rows\":5,\"near_active_rows\":4,\"active_rows\":3,\"active_lower_si"
+        "des\":2,\"active_upper_sides\":1,\"switching_ratio\":\"inf\",\"ladder\":null,\"predicted"
+        "_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin"
+        "\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_d"
+        "elta\":0,\"elapsed_seconds\":0}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpThirdBoolSignatureAndTheIpqpTier) {
     EXPECT_EQ(
         iter_line(golden_sqp_row(2)),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iter\":11,\"r"
-        "ecovering\":false,\"tier\":\"ipqp\",\"f\":1234.5,\"f_recovery\":null,\"stationarity\":9."
-        "9999999999999998e-13,\"feasibility\":6.25,\"complementarity\":7.5,\"step\":12.5,\"accept"
-        "ed\":false,\"soc\":false,\"watchdog\":true,\"rolled_back\":true,\"factorizations\":7,\"s"
-        "tationarity_caller\":9.9999999999999998e-13,\"feasibility_caller\":6.25,\"complementarit"
-        "y_caller\":7.5,\"sqp\":{\"depth\":0,\"trust_radius\":0.03125,\"violation_l1\":9,\"regula"
-        "rization_dual\":9.9999999999999995e-07,\"qp_solved\":true,\"qp_status\":\"numerical_erro"
-        "r\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":2"
-        "1,\"active_set_size\":9,\"verdict\":\"accept_h\",\"elastic\":false,\"trust_region_bindin"
-        "g\":true,\"step_limit_binding\":true},\"diagnostics\":{\"sqp\":{\"mode\":\"ipqp\",\"qp_f"
-        "actorizations\":13,\"elastic_clamped\":false,\"restoration_seed_used\":false,\"ipqp_leas"
-        "t_infeasible_primal\":-1.5,\"ipqp_farkas_corroborated\":false,\"active_set_delta\":101,"
-        "\"weak_active_rows\":0,\"near_active_rows\":7,\"active_rows\":0,\"active_lower_sides\":9"
-        ",\"active_upper_sides\":0,\"switching_ratio\":null,\"ladder\":null,\"predicted_decrease"
-        "\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin\":null,"
-        "\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_delta\":0"
-        ",\"elapsed_seconds\":0}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iteration\":1"
+        "1,\"recovering\":false,\"tier\":\"ipqp\",\"f\":1234.5,\"f_recovery\":null,\"stationarity"
+        "\":9.9999999999999998e-13,\"feasibility\":6.25,\"complementarity\":7.5,\"step_norm\":12."
+        "5,\"accepted\":false,\"soc\":false,\"watchdog\":true,\"rolled_back\":true,\"factorizatio"
+        "ns\":7,\"stationarity_caller\":9.9999999999999998e-13,\"feasibility_caller\":6.25,\"comp"
+        "lementarity_caller\":7.5,\"sqp\":{\"depth\":0,\"trust_radius\":0.03125,\"violation_l1\":"
+        "9,\"regularization_dual\":9.9999999999999995e-07,\"qp_solved\":true,\"qp_status\":\"nume"
+        "rical_error\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iter"
+        "ations\":21,\"active_set_size\":9,\"verdict\":\"accept_h\",\"elastic\":false,\"trust_reg"
+        "ion_binding\":true,\"step_limit_binding\":true},\"diagnostics\":{\"sqp\":{\"mode\":\"ipq"
+        "p\",\"qp_factorizations\":13,\"elastic_clamped\":false,\"restoration_seed_used\":false,"
+        "\"ipqp_least_infeasible_primal\":-1.5,\"ipqp_farkas_corroborated\":false,\"active_set_de"
+        "lta\":101,\"weak_active_rows\":0,\"near_active_rows\":7,\"active_rows\":0,\"active_lower"
+        "_sides\":9,\"active_upper_sides\":0,\"switching_ratio\":null,\"ladder\":null,\"predicted"
+        "_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin"
+        "\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_d"
+        "elta\":0,\"elapsed_seconds\":0}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpFourthBoolSignatureAndTheElasticTier) {
     EXPECT_EQ(
         iter_line(golden_sqp_row(3)),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iter\":2,\"re"
-        "covering\":false,\"tier\":\"elastic\",\"f\":3,\"f_recovery\":null,\"stationarity\":4,\"f"
-        "easibility\":5,\"complementarity\":6,\"step\":11,\"accepted\":false,\"soc\":false,\"watc"
-        "hdog\":false,\"rolled_back\":false,\"factorizations\":14,\"stationarity_caller\":4,\"fea"
-        "sibility_caller\":5,\"complementarity_caller\":6,\"sqp\":{\"depth\":0,\"trust_radius\":9"
-        ",\"violation_l1\":8,\"regularization_dual\":10,\"qp_solved\":false,\"qp_status\":\"optim"
-        "al\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":"
-        "13,\"active_set_size\":57,\"verdict\":\"reject\",\"elastic\":true,\"trust_region_binding"
-        "\":false,\"step_limit_binding\":true},\"diagnostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_f"
-        "actorizations\":14,\"elastic_clamped\":true,\"restoration_seed_used\":true,\"ipqp_least_"
-        "infeasible_primal\":12,\"ipqp_farkas_corroborated\":true,\"active_set_delta\":15,\"weak_"
-        "active_rows\":16,\"near_active_rows\":17,\"active_rows\":18,\"active_lower_sides\":19,\""
-        "active_upper_sides\":20,\"switching_ratio\":-0.5,\"ladder\":null,\"predicted_decrease\":"
-        "null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":-0.75,\"soc_h\":0.125,\"h_lin\":null,\""
-        "qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_delta\":0,"
-        "\"elapsed_seconds\":0}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iteration\":2"
+        ",\"recovering\":false,\"tier\":\"elastic\",\"f\":3,\"f_recovery\":null,\"stationarity\":"
+        "4,\"feasibility\":5,\"complementarity\":6,\"step_norm\":11,\"accepted\":false,\"soc\":fa"
+        "lse,\"watchdog\":false,\"rolled_back\":false,\"factorizations\":14,\"stationarity_caller"
+        "\":4,\"feasibility_caller\":5,\"complementarity_caller\":6,\"sqp\":{\"depth\":0,\"trust_"
+        "radius\":9,\"violation_l1\":8,\"regularization_dual\":10,\"qp_solved\":false,\"qp_status"
+        "\":\"optimal\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_ite"
+        "rations\":13,\"active_set_size\":57,\"verdict\":\"reject\",\"elastic\":true,\"trust_regi"
+        "on_binding\":false,\"step_limit_binding\":true},\"diagnostics\":{\"sqp\":{\"mode\":\"wal"
+        "k\",\"qp_factorizations\":14,\"elastic_clamped\":true,\"restoration_seed_used\":true,\"i"
+        "pqp_least_infeasible_primal\":12,\"ipqp_farkas_corroborated\":true,\"active_set_delta\":"
+        "15,\"weak_active_rows\":16,\"near_active_rows\":17,\"active_rows\":18,\"active_lower_sid"
+        "es\":19,\"active_upper_sides\":20,\"switching_ratio\":-0.5,\"ladder\":null,\"predicted_d"
+        "ecrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":-0.75,\"soc_h\":0.125,\"h_lin"
+        "\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_d"
+        "elta\":0,\"elapsed_seconds\":0}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpRowWithoutASubproblemWritesNulls) {
@@ -2632,24 +2633,24 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpRowWithoutASubproblemWritesNulls) {
     r.diagnostics.sqp->active_rows = 1;
     EXPECT_EQ(
         iter_line(r),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iter\":5,\"re"
-        "covering\":false,\"tier\":\"walk\",\"f\":2,\"f_recovery\":null,\"stationarity\":0.5,\"fe"
-        "asibility\":0.25,\"complementarity\":0.125,\"step\":null,\"accepted\":null,\"soc\":false"
-        ",\"watchdog\":false,\"rolled_back\":false,\"factorizations\":9,\"stationarity_caller\":0"
-        ".5,\"feasibility_caller\":0.25,\"complementarity_caller\":0.125,\"sqp\":{\"depth\":0,\"t"
-        "rust_radius\":0.5,\"violation_l1\":0.75,\"regularization_dual\":null,\"qp_solved\":false"
-        ",\"qp_status\":null,\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null,\"qp_mino"
-        "r_iterations\":null,\"active_set_size\":1,\"verdict\":null,\"elastic\":false,\"trust_reg"
-        "ion_binding\":false,\"step_limit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"w"
-        "alk\",\"qp_factorizations\":null,\"elastic_clamped\":false,\"restoration_seed_used\":fal"
-        "se,\"ipqp_least_infeasible_primal\":null,\"ipqp_farkas_corroborated\":null,\"active_set_"
-        "delta\":0,\"weak_active_rows\":0,\"near_active_rows\":0,\"active_rows\":1,\"active_lower"
-        "_sides\":0,\"active_upper_sides\":0,\"switching_ratio\":null,\"ladder\":null,\"predicted"
-        "_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin"
-        "\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"factorizations_d"
-        "elta\":0,\"elapsed_seconds\":0}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iteration\":5"
+        ",\"recovering\":false,\"tier\":\"walk\",\"f\":2,\"f_recovery\":null,\"stationarity\":0.5"
+        ",\"feasibility\":0.25,\"complementarity\":0.125,\"step_norm\":null,\"accepted\":null,\"s"
+        "oc\":false,\"watchdog\":false,\"rolled_back\":false,\"factorizations\":9,\"stationarity_"
+        "caller\":0.5,\"feasibility_caller\":0.25,\"complementarity_caller\":0.125,\"sqp\":{\"dep"
+        "th\":0,\"trust_radius\":0.5,\"violation_l1\":0.75,\"regularization_dual\":null,\"qp_solv"
+        "ed\":false,\"qp_status\":null,\"qp_inexact_reason\":null,\"qp_inexact_disposition\":null"
+        ",\"qp_minor_iterations\":null,\"active_set_size\":1,\"verdict\":null,\"elastic\":false,"
+        "\"trust_region_binding\":false,\"step_limit_binding\":false},\"diagnostics\":{\"sqp\":{"
+        "\"mode\":\"walk\",\"qp_factorizations\":null,\"elastic_clamped\":false,\"restoration_see"
+        "d_used\":false,\"ipqp_least_infeasible_primal\":null,\"ipqp_farkas_corroborated\":null,"
+        "\"active_set_delta\":0,\"weak_active_rows\":0,\"near_active_rows\":0,\"active_rows\":1,"
+        "\"active_lower_sides\":0,\"active_upper_sides\":0,\"switching_ratio\":null,\"ladder\":nu"
+        "ll,\"predicted_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h"
+        "\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"f"
+        "actorizations_delta\":0,\"elapsed_seconds\":0}}}\n");
     const std::string line = iter_line(r);
-    for (const char *k : {"step", "accepted", "verdict", "regularization_dual", "qp_status",
+    for (const char *k : {"step_norm", "accepted", "verdict", "regularization_dual", "qp_status",
                           "qp_minor_iterations", "qp_factorizations"}) {
         EXPECT_EQ(raw_field(line, k), "null") << k;
     }
@@ -2682,23 +2683,23 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpElasticRow) {
     r.diagnostics.sqp->elastic_clamped = true;
     EXPECT_EQ(
         iter_line(r),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iter\":3,\"re"
-        "covering\":false,\"tier\":\"elastic\",\"f\":19,\"f_recovery\":null,\"stationarity\":0.40"
-        "000000000000002,\"feasibility\":0.90000000000000002,\"complementarity\":0.02,\"step\":0."
-        "5,\"accepted\":true,\"soc\":false,\"watchdog\":false,\"rolled_back\":false,\"factorizati"
-        "ons\":11,\"stationarity_caller\":0.40000000000000002,\"feasibility_caller\":0.9000000000"
-        "0000002,\"complementarity_caller\":0.02,\"sqp\":{\"depth\":0,\"trust_radius\":0.5,\"viol"
-        "ation_l1\":1.3999999999999999,\"regularization_dual\":1.0000000000000001e-09,\"qp_solved"
-        "\":true,\"qp_status\":\"optimal\",\"qp_inexact_reason\":null,\"qp_inexact_disposition\":"
-        "null,\"qp_minor_iterations\":11,\"active_set_size\":0,\"verdict\":\"accept_h\",\"elastic"
-        "\":true,\"trust_region_binding\":false,\"step_limit_binding\":false},\"diagnostics\":{\""
-        "sqp\":{\"mode\":\"walk\",\"qp_factorizations\":3,\"elastic_clamped\":true,\"restoration_"
-        "seed_used\":false,\"ipqp_least_infeasible_primal\":null,\"ipqp_farkas_corroborated\":nul"
-        "l,\"active_set_delta\":0,\"weak_active_rows\":0,\"near_active_rows\":0,\"active_rows\":0"
-        ",\"active_lower_sides\":0,\"active_upper_sides\":0,\"switching_ratio\":null,\"ladder\":n"
-        "ull,\"predicted_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,\"soc_h"
-        "\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":0,\"f"
-        "actorizations_delta\":0,\"elapsed_seconds\":0}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"iteration\":3"
+        ",\"recovering\":false,\"tier\":\"elastic\",\"f\":19,\"f_recovery\":null,\"stationarity\""
+        ":0.40000000000000002,\"feasibility\":0.90000000000000002,\"complementarity\":0.02,\"step"
+        "_norm\":0.5,\"accepted\":true,\"soc\":false,\"watchdog\":false,\"rolled_back\":false,\"f"
+        "actorizations\":11,\"stationarity_caller\":0.40000000000000002,\"feasibility_caller\":0."
+        "90000000000000002,\"complementarity_caller\":0.02,\"sqp\":{\"depth\":0,\"trust_radius\":"
+        "0.5,\"violation_l1\":1.3999999999999999,\"regularization_dual\":1.0000000000000001e-09,"
+        "\"qp_solved\":true,\"qp_status\":\"optimal\",\"qp_inexact_reason\":null,\"qp_inexact_dis"
+        "position\":null,\"qp_minor_iterations\":11,\"active_set_size\":0,\"verdict\":\"accept_h"
+        "\",\"elastic\":true,\"trust_region_binding\":false,\"step_limit_binding\":false},\"diagn"
+        "ostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations\":3,\"elastic_clamped\":true,\""
+        "restoration_seed_used\":false,\"ipqp_least_infeasible_primal\":null,\"ipqp_farkas_corrob"
+        "orated\":null,\"active_set_delta\":0,\"weak_active_rows\":0,\"near_active_rows\":0,\"act"
+        "ive_rows\":0,\"active_lower_sides\":0,\"active_upper_sides\":0,\"switching_ratio\":null,"
+        "\"ladder\":null,\"predicted_decrease\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":"
+        "null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_t"
+        "otal\":0,\"factorizations_delta\":0,\"elapsed_seconds\":0}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
@@ -2737,22 +2738,23 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
     ASSERT_EQ(lines.size(), 3u);
     EXPECT_EQ(
         lines[2],
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":3,\"sid\":1,\"depth\":1,\"eng\":\"sqp\",\"iter\":1,\"re"
-        "covering\":true,\"tier\":\"rest\",\"f\":null,\"f_recovery\":0.02,\"stationarity\":0.01,"
-        "\"feasibility\":0.014999999999999999,\"complementarity\":0,\"step\":0.040000000000000001"
-        ",\"accepted\":true,\"soc\":false,\"watchdog\":false,\"rolled_back\":false,\"factorizatio"
-        "ns\":2,\"stationarity_caller\":0.01,\"feasibility_caller\":0.014999999999999999,\"comple"
-        "mentarity_caller\":0,\"sqp\":{\"depth\":1,\"trust_radius\":1,\"violation_l1\":0.02,\"reg"
-        "ularization_dual\":0,\"qp_solved\":true,\"qp_status\":\"optimal\",\"qp_inexact_reason\":"
-        "null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":3,\"active_set_size\":0,\"v"
-        "erdict\":\"accept_f\",\"elastic\":false,\"trust_region_binding\":false,\"step_limit_bind"
-        "ing\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations\":1,\"elast"
-        "ic_clamped\":false,\"restoration_seed_used\":false,\"ipqp_least_infeasible_primal\":null"
-        ",\"ipqp_farkas_corroborated\":null,\"active_set_delta\":0,\"weak_active_rows\":0,\"near_"
-        "active_rows\":0,\"active_rows\":0,\"active_lower_sides\":0,\"active_upper_sides\":0,\"sw"
-        "itching_ratio\":null,\"ladder\":null,\"predicted_decrease\":null,\"f_trial\":null,\"h_tr"
-        "ial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,"
-        "\"qp_factorizations_total\":0,\"factorizations_delta\":0,\"elapsed_seconds\":0}}}");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":3,\"sid\":1,\"depth\":1,\"eng\":\"sqp\",\"iteration\":1"
+        ",\"recovering\":true,\"tier\":\"rest\",\"f\":null,\"f_recovery\":0.02,\"stationarity\":0"
+        ".01,\"feasibility\":0.014999999999999999,\"complementarity\":0,\"step_norm\":0.040000000"
+        "000000001,\"accepted\":true,\"soc\":false,\"watchdog\":false,\"rolled_back\":false,\"fac"
+        "torizations\":2,\"stationarity_caller\":0.01,\"feasibility_caller\":0.014999999999999999"
+        ",\"complementarity_caller\":0,\"sqp\":{\"depth\":1,\"trust_radius\":1,\"violation_l1\":0"
+        ".02,\"regularization_dual\":0,\"qp_solved\":true,\"qp_status\":\"optimal\",\"qp_inexact_"
+        "reason\":null,\"qp_inexact_disposition\":null,\"qp_minor_iterations\":3,\"active_set_siz"
+        "e\":0,\"verdict\":\"accept_f\",\"elastic\":false,\"trust_region_binding\":false,\"step_l"
+        "imit_binding\":false},\"diagnostics\":{\"sqp\":{\"mode\":\"walk\",\"qp_factorizations\":"
+        "1,\"elastic_clamped\":false,\"restoration_seed_used\":false,\"ipqp_least_infeasible_prim"
+        "al\":null,\"ipqp_farkas_corroborated\":null,\"active_set_delta\":0,\"weak_active_rows\":"
+        "0,\"near_active_rows\":0,\"active_rows\":0,\"active_lower_sides\":0,\"active_upper_sides"
+        "\":0,\"switching_ratio\":null,\"ladder\":null,\"predicted_decrease\":null,\"f_trial\":nu"
+        "ll,\"h_trial\":null,\"soc_f\":null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_t"
+        "otal\":0,\"qp_factorizations_total\":0,\"factorizations_delta\":0,\"elapsed_seconds\":0}"
+        "}}");
     EXPECT_EQ(raw_field(lines[2], "depth"), "1");
     EXPECT_EQ(raw_field(lines[2], "f"), "null");
 }
@@ -2776,7 +2778,7 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
         "writer's own key list.");
     const bool stepped = r.sqp->qp_solved &&
                          r.sqp->qp_status.value_or(hven::QpStatus::kOptimal) == QpStatus::kOptimal;
-    EXPECT_EQ(raw_field(line, "iter"), std::to_string(major)) << line;
+    EXPECT_EQ(raw_field(line, "iteration"), std::to_string(major)) << line;
     EXPECT_EQ(raw_field(line, "recovering"), depth >= 1 ? "true" : "false");
     if (depth >= 1) {
         EXPECT_EQ(raw_field(line, "tier"), "\"rest\"");
@@ -2799,14 +2801,14 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
     expect_double_field(line, "feasibility_caller", r.feasibility_caller);
     expect_double_field(line, "complementarity_caller", r.complementarity_caller);
     if (stepped) {
-        expect_double_field(line, "step", r.step_norm.value_or(0.0));
+        expect_double_field(line, "step_norm", r.step_norm.value_or(0.0));
         const bool accepted = r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
                                   StepVerdict::kAcceptObjectiveStep ||
                               r.sqp->verdict.value_or(hven::StepVerdict::kReject) ==
                                   StepVerdict::kAcceptFeasibilityStep;
         EXPECT_EQ(raw_field(line, "accepted"), accepted ? "true" : "false");
     } else {
-        EXPECT_EQ(raw_field(line, "step"), "null") << line;
+        EXPECT_EQ(raw_field(line, "step_norm"), "null") << line;
         EXPECT_EQ(raw_field(line, "accepted"), "null") << line;
     }
     EXPECT_EQ(raw_field(line, "soc"), r.soc ? "true" : "false");
@@ -4407,7 +4409,7 @@ TEST(JsonLinesTraceSink, AThrowingSolveLeavesTheSinkCleanForTheNextSolve) {
         }
         ASSERT_EQ(majors.size(), 1u)
             << "the accepted major's row must be emitted BEFORE the commit that throws";
-        EXPECT_EQ(raw_field(majors.front(), "iter"), "0");
+        EXPECT_EQ(raw_field(majors.front(), "iteration"), "0");
         const std::string verdict = raw_field(majors.front(), "verdict");
         EXPECT_TRUE(verdict == "\"accept_f\"" || verdict == "\"accept_h\"")
             << "the row already in the stream is the ACCEPTED one, verdict=" << verdict;
@@ -4680,47 +4682,47 @@ IterationRecord golden_ipm_row(int line) {
 TEST(JsonLinesTraceSink, GoldenLineIterIpmRowWithEveryOptionalPresent) {
     EXPECT_EQ(
         iter_line(golden_ipm_row(0)),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"iter\":7,\"re"
-        "covering\":false,\"tier\":\"bar\",\"f\":1.5,\"f_recovery\":null,\"stationarity\":0.5,\"f"
-        "easibility\":0.0625,\"complementarity\":0.125,\"step\":0.375,\"accepted\":true,\"soc\":f"
-        "alse,\"watchdog\":true,\"rolled_back\":false,\"factorizations\":19,\"stationarity_caller"
-        "\":0.5,\"feasibility_caller\":0.0625,\"complementarity_caller\":0.125,\"ipm\":{\"phase\""
-        ":1,\"mu\":0.25,\"alpha_primal\":0.63,\"alpha_dual\":0.56000000000000005,\"regularization"
-        "_primal\":1e-08,\"regularization_dual\":2.9999999999999997e-08,\"inertia_corrections\":3"
-        ",\"line_search_trials\":2},\"diagnostics\":{\"ipm\":{\"alpha_scale\":0.69999999999999996"
-        ",\"regularization_primal_total\":2e-08,\"proximal_primal\":4.0000000000000001e-08,\"pert"
-        "urbed_pivots\":5,\"barrier_objective\":2.25,\"feasibility_eq\":0.0625,\"feasibility_ineq"
-        "\":0.03125,\"merit\":13.25,\"merit_penalty_1\":3.5,\"merit_penalty_2\":4.75,\"max_multip"
-        "lier_eq\":11,\"max_multiplier_ineq\":12.5,\"first_rejected_trial\":0,\"theta_first_rejec"
-        "ted\":0,\"eval_exceptions\":4}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"iteration\":7"
+        ",\"recovering\":false,\"tier\":\"bar\",\"f\":1.5,\"f_recovery\":null,\"stationarity\":0."
+        "5,\"feasibility\":0.0625,\"complementarity\":0.125,\"step_norm\":0.375,\"accepted\":true"
+        ",\"soc\":false,\"watchdog\":true,\"rolled_back\":false,\"factorizations\":19,\"stationar"
+        "ity_caller\":0.5,\"feasibility_caller\":0.0625,\"complementarity_caller\":0.125,\"ipm\":"
+        "{\"phase\":1,\"mu\":0.25,\"alpha_primal\":0.63,\"alpha_dual\":0.56000000000000005,\"regu"
+        "larization_primal\":1e-08,\"regularization_dual\":2.9999999999999997e-08,\"inertia_corre"
+        "ctions\":3,\"line_search_trials\":2},\"diagnostics\":{\"ipm\":{\"alpha_scale\":0.6999999"
+        "9999999996,\"regularization_primal_total\":2e-08,\"proximal_primal\":4.0000000000000001e"
+        "-08,\"perturbed_pivots\":5,\"barrier_objective\":2.25,\"feasibility_eq\":0.0625,\"feasib"
+        "ility_ineq\":0.03125,\"merit\":13.25,\"merit_penalty_1\":3.5,\"merit_penalty_2\":4.75,\""
+        "max_multiplier_eq\":11,\"max_multiplier_ineq\":12.5,\"first_rejected_trial\":0,\"theta_f"
+        "irst_rejected\":0,\"eval_exceptions\":4}}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterIpmRowWithNoStepLeavingItWritesNulls) {
     const IterationRecord r = golden_ipm_row(1);
     EXPECT_EQ(
         iter_line(r),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"iter\":8,\"re"
-        "covering\":false,\"tier\":\"bar\",\"f\":1.25,\"f_recovery\":null,\"stationarity\":3.1e-0"
-        "9,\"feasibility\":2.1999999999999999e-15,\"complementarity\":2.5000000000000001e-09,\"st"
-        "ep\":null,\"accepted\":null,\"soc\":true,\"watchdog\":true,\"rolled_back\":false,\"facto"
-        "rizations\":20,\"stationarity_caller\":3.1e-09,\"feasibility_caller\":2.1999999999999999"
-        "e-15,\"complementarity_caller\":2.5000000000000001e-09,\"ipm\":{\"phase\":1,\"mu\":1.000"
-        "0000000000001e-09,\"alpha_primal\":null,\"alpha_dual\":null,\"regularization_primal\":nu"
-        "ll,\"regularization_dual\":null,\"inertia_corrections\":null,\"line_search_trials\":null"
-        "},\"diagnostics\":{\"ipm\":{\"alpha_scale\":null,\"regularization_primal_total\":null,\""
-        "proximal_primal\":null,\"perturbed_pivots\":null,\"barrier_objective\":null,\"feasibilit"
-        "y_eq\":2.1999999999999999e-15,\"feasibility_ineq\":9.9999999999999998e-17,\"merit\":null"
-        ",\"merit_penalty_1\":3.5,\"merit_penalty_2\":4.75,\"max_multiplier_eq\":11,\"max_multipl"
-        "ier_ineq\":12.5,\"first_rejected_trial\":null,\"theta_first_rejected\":null,\"eval_excep"
-        "tions\":0}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"iteration\":8"
+        ",\"recovering\":false,\"tier\":\"bar\",\"f\":1.25,\"f_recovery\":null,\"stationarity\":3"
+        ".1e-09,\"feasibility\":2.1999999999999999e-15,\"complementarity\":2.5000000000000001e-09"
+        ",\"step_norm\":null,\"accepted\":null,\"soc\":true,\"watchdog\":true,\"rolled_back\":fal"
+        "se,\"factorizations\":20,\"stationarity_caller\":3.1e-09,\"feasibility_caller\":2.199999"
+        "9999999999e-15,\"complementarity_caller\":2.5000000000000001e-09,\"ipm\":{\"phase\":1,\""
+        "mu\":1.0000000000000001e-09,\"alpha_primal\":null,\"alpha_dual\":null,\"regularization_p"
+        "rimal\":null,\"regularization_dual\":null,\"inertia_corrections\":null,\"line_search_tri"
+        "als\":null},\"diagnostics\":{\"ipm\":{\"alpha_scale\":null,\"regularization_primal_total"
+        "\":null,\"proximal_primal\":null,\"perturbed_pivots\":null,\"barrier_objective\":null,\""
+        "feasibility_eq\":2.1999999999999999e-15,\"feasibility_ineq\":9.9999999999999998e-17,\"me"
+        "rit\":null,\"merit_penalty_1\":3.5,\"merit_penalty_2\":4.75,\"max_multiplier_eq\":11,\"m"
+        "ax_multiplier_ineq\":12.5,\"first_rejected_trial\":null,\"theta_first_rejected\":null,\""
+        "eval_exceptions\":0}}}\n");
     const std::string line = iter_line(r);
     // Every field the step would have produced is `null`: never a zero, and never
     // the v0 `-1` sentinels.
     for (const char *k :
-         {"step", "accepted", "alpha_primal", "alpha_dual", "alpha_scale", "line_search_trials",
-          "regularization_primal", "regularization_primal_total", "regularization_dual",
-          "proximal_primal", "inertia_corrections", "perturbed_pivots", "barrier_objective",
-          "merit", "first_rejected_trial", "theta_first_rejected"}) {
+         {"step_norm", "accepted", "alpha_primal", "alpha_dual", "alpha_scale",
+          "line_search_trials", "regularization_primal", "regularization_primal_total",
+          "regularization_dual", "proximal_primal", "inertia_corrections", "perturbed_pivots",
+          "barrier_objective", "merit", "first_rejected_trial", "theta_first_rejected"}) {
         EXPECT_EQ(raw_field(line, k), "null") << k;
     }
     EXPECT_EQ(line.find("\":-1"), std::string::npos) << "no sentinel escapes as a negative count";
@@ -4732,20 +4734,20 @@ TEST(JsonLinesTraceSink, GoldenLineIterIpmRestorationRow) {
     const IterationRecord r = golden_ipm_row(2);
     EXPECT_EQ(
         iter_line(r),
-        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"iter\":3,\"re"
-        "covering\":true,\"tier\":\"rest\",\"f\":null,\"f_recovery\":0.45000000000000001,\"statio"
-        "narity\":0.20000000000000001,\"feasibility\":0.90000000000000002,\"complementarity\":0.0"
-        "50000000000000003,\"step\":0.29999999999999999,\"accepted\":false,\"soc\":false,\"watchd"
-        "og\":false,\"rolled_back\":true,\"factorizations\":11,\"stationarity_caller\":0.20000000"
-        "000000001,\"feasibility_caller\":0.90000000000000002,\"complementarity_caller\":0.050000"
-        "000000000003,\"ipm\":{\"phase\":0,\"mu\":0.10000000000000001,\"alpha_primal\":1,\"alpha_"
-        "dual\":1,\"regularization_primal\":0,\"regularization_dual\":null,\"inertia_corrections"
-        "\":0,\"line_search_trials\":0},\"diagnostics\":{\"ipm\":{\"alpha_scale\":1,\"regularizat"
-        "ion_primal_total\":0,\"proximal_primal\":null,\"perturbed_pivots\":null,\"barrier_object"
-        "ive\":-0.25,\"feasibility_eq\":0.90000000000000002,\"feasibility_ineq\":0.5,\"merit\":0."
-        "10000000000000001,\"merit_penalty_1\":100,\"merit_penalty_2\":1000,\"max_multiplier_eq\""
-        ":1000,\"max_multiplier_ineq\":10000,\"first_rejected_trial\":1,\"theta_first_rejected\":"
-        "0.90000000000000002,\"eval_exceptions\":0}}}\n");
+        "{\"v\":1,\"ev\":\"iter\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"iteration\":3"
+        ",\"recovering\":true,\"tier\":\"rest\",\"f\":null,\"f_recovery\":0.45000000000000001,\"s"
+        "tationarity\":0.20000000000000001,\"feasibility\":0.90000000000000002,\"complementarity"
+        "\":0.050000000000000003,\"step_norm\":0.29999999999999999,\"accepted\":false,\"soc\":fal"
+        "se,\"watchdog\":false,\"rolled_back\":true,\"factorizations\":11,\"stationarity_caller\""
+        ":0.20000000000000001,\"feasibility_caller\":0.90000000000000002,\"complementarity_caller"
+        "\":0.050000000000000003,\"ipm\":{\"phase\":0,\"mu\":0.10000000000000001,\"alpha_primal\""
+        ":1,\"alpha_dual\":1,\"regularization_primal\":0,\"regularization_dual\":null,\"inertia_c"
+        "orrections\":0,\"line_search_trials\":0},\"diagnostics\":{\"ipm\":{\"alpha_scale\":1,\"r"
+        "egularization_primal_total\":0,\"proximal_primal\":null,\"perturbed_pivots\":null,\"barr"
+        "ier_objective\":-0.25,\"feasibility_eq\":0.90000000000000002,\"feasibility_ineq\":0.5,\""
+        "merit\":0.10000000000000001,\"merit_penalty_1\":100,\"merit_penalty_2\":1000,\"max_multi"
+        "plier_eq\":1000,\"max_multiplier_ineq\":10000,\"first_rejected_trial\":1,\"theta_first_r"
+        "ejected\":0.90000000000000002,\"eval_exceptions\":0}}}\n");
     EXPECT_EQ(raw_field(iter_line(r), "f"), "null");
     EXPECT_EQ(raw_field(iter_line(r), "recovering"), "true");
     EXPECT_EQ(raw_field(iter_line(r), "depth"), "0");
@@ -5025,19 +5027,20 @@ TEST(JsonLinesTraceSink, GoldenLineIpmPhaseEnd) {
 
 TEST(JsonLinesTraceSink, GoldenLineIpmKktAnalysis) {
     IpmKktAnalysisTraceEvent e;
-    e.kkt_dim = 23;
-    e.nnz = 101;
+    e.kkt_dimension = 23;
+    e.kkt_nonzeros = 101;
     e.factor_mem = 31;
     e.factor_flops = 7;
     e.docompute = true;
-    e.analysis_time_s = 0.00125;
+    e.analysis_seconds = 0.00125;
     std::ostringstream os;
     JsonLinesTraceSink sink(os);
     sink.on_ipm_kkt_analysis(e);
-    EXPECT_EQ(os.str(), "{\"v\":1,\"ev\":\"ipm.kkt_analysis\",\"seq\":1,\"sid\":0,\"depth\":0,"
-                        "\"eng\":\"ipm\",\"kkt_dim\":23,"
-                        "\"nnz\":101,\"docompute\":true,\"factor_mem\":31,\"factor_flops\":7,"
-                        "\"analysis_time_s\":0.00125}\n");
+    EXPECT_EQ(
+        os.str(),
+        "{\"v\":1,\"ev\":\"ipm.kkt_analysis\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"k"
+        "kt_dimension\":23,\"kkt_nonzeros\":101,\"docompute\":true,\"factor_mem\":31,\"factor_flo"
+        "ps\":7,\"analysis_seconds\":0.00125}\n");
     EXPECT_EQ(sink.depth(), 0);
 }
 
@@ -5047,12 +5050,12 @@ TEST(JsonLinesTraceSink, TheKktAnalysisFactorFiguresAreNullOnARefactorization) {
     // factor figures are the LAST analysis's, re-read from the result, so
     // repeating them would report one analysis's size for another's.
     IpmKktAnalysisTraceEvent e;
-    e.kkt_dim = 23;
-    e.nnz = 101;
+    e.kkt_dimension = 23;
+    e.kkt_nonzeros = 101;
     e.factor_mem = 31;
     e.factor_flops = 7;
     e.docompute = false;
-    e.analysis_time_s = 0.00125;
+    e.analysis_seconds = 0.00125;
     std::ostringstream os;
     JsonLinesTraceSink sink(os);
     sink.on_ipm_kkt_analysis(e);
@@ -5060,9 +5063,9 @@ TEST(JsonLinesTraceSink, TheKktAnalysisFactorFiguresAreNullOnARefactorization) {
     EXPECT_EQ(raw_field(os.str(), "factor_mem"), "null");
     EXPECT_EQ(raw_field(os.str(), "factor_flops"), "null");
     // The join keys and the time are NOT absent: they describe this call.
-    EXPECT_EQ(raw_field(os.str(), "kkt_dim"), "23");
-    EXPECT_EQ(raw_field(os.str(), "nnz"), "101");
-    EXPECT_EQ(raw_field(os.str(), "analysis_time_s"), "0.00125");
+    EXPECT_EQ(raw_field(os.str(), "kkt_dimension"), "23");
+    EXPECT_EQ(raw_field(os.str(), "kkt_nonzeros"), "101");
+    EXPECT_EQ(raw_field(os.str(), "analysis_seconds"), "0.00125");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIpmPhaseExit) {
@@ -5078,7 +5081,7 @@ TEST(JsonLinesTraceSink, GoldenLineIpmPhaseExit) {
     // THE REPORT IS EMBEDDED and flattened as the trailing keys, so a reader
     // sees the returned `IpmPhaseReport` on the same line as the exit itself.
     IpmIterate row;
-    row.iter = 11;
+    row.iteration = 11;
     row.prim_obj = 17.25;
     row.kkt_inf = 0.00048828125;
     row.barr_inf = 0.000244140625;
@@ -5095,23 +5098,22 @@ TEST(JsonLinesTraceSink, GoldenLineIpmPhaseExit) {
     e.phase = 1;
     e.best_substituted = true;
     e.kkt_factor_status = IpmKktFactorStatus::kNumericalIssue;
-    e.total_s = 0.5;
-    e.func_s = 0.125;
-    e.kkt_s = 0.0625;
-    e.print_s = 0.03125;
+    e.total_seconds = 0.5;
+    e.evaluation_seconds = 0.125;
+    e.kkt_seconds = 0.0625;
+    e.print_seconds = 0.03125;
     std::ostringstream os;
     JsonLinesTraceSink sink(os);
     sink.on_ipm_phase_exit(e);
-    EXPECT_EQ(os.str(),
-              "{\"v\":1,\"ev\":\"ipm.phase.exit\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\","
-              "\"phase\":1,\"iter\":11,"
-              "\"best_substituted\":true,\"prim_obj\":17.25,"
-              "\"stationarity\":0.00048828125,\"complementarity\":0.000244140625,"
-              "\"econ_inf\":0.0001220703125,\"icon_inf\":6.103515625e-05,"
-              "\"kkt_factor_status\":\"numerical_issue\",\"total_s\":0.5,\"func_s\":0.125,"
-              "\"kkt_s\":0.0625,\"print_s\":0.03125,\"entry\":\"optimize\","
-              "\"status\":\"acceptable\",\"iterations\":12,\"phase_seconds\":0.25,"
-              "\"stop_reason\":\"stage_stalled\",\"ran\":true}\n");
+    EXPECT_EQ(
+        os.str(),
+        "{\"v\":1,\"ev\":\"ipm.phase.exit\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"pha"
+        "se\":1,\"iteration\":11,\"best_substituted\":true,\"prim_obj\":17.25,\"stationarity\":0."
+        "00048828125,\"complementarity\":0.000244140625,\"econ_inf\":0.0001220703125,\"icon_inf\""
+        ":6.103515625e-05,\"kkt_factor_status\":\"numerical_issue\",\"total_seconds\":0.5,\"evalu"
+        "ation_seconds\":0.125,\"kkt_seconds\":0.0625,\"print_seconds\":0.03125,\"entry\":\"optim"
+        "ize\",\"status\":\"acceptable\",\"iterations\":12,\"phase_seconds\":0.25,\"stop_reason\""
+        ":\"stage_stalled\",\"ran\":true}\n");
     EXPECT_EQ(sink.depth(), 0);
 }
 
@@ -5144,20 +5146,20 @@ std::vector<MessageGolden> message_goldens() {
     {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kRankDeficiency);
         m.phase = 1;
-        m.iter = 7;
+        m.iteration = 7;
         add("rank_deficiency", m);
     }
     {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kFactorizationHardError);
         m.phase = 0;
-        m.iter = 3;
+        m.iteration = 3;
         m.k = -4;
         add("factorization_hard_error", m);
     }
     {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kInertiaExhausted);
         m.phase = 0;
-        m.iter = 4;
+        m.iteration = 4;
         m.k = 15;
         m.p = 3;
         m.n = 2;
@@ -5169,7 +5171,7 @@ std::vector<MessageGolden> message_goldens() {
     {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kFeasibilityStall);
         m.phase = 1;
-        m.iter = 12;
+        m.iteration = 12;
         m.a = 0.0015;
         m.b = 1.0e-6;
         add("feasibility_stall", m);
@@ -5189,12 +5191,12 @@ std::vector<MessageGolden> message_goldens() {
     {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kRestorationEntered);
         m.phase = 0;
-        m.iter = 3;
+        m.iteration = 3;
         m.a = 0.9;
         add("restoration_entered_ipm", m);
         m.engine = TraceEngine::kSqp;
         m.phase.reset();
-        m.iter = 4;
+        m.iteration = 4;
         m.a = 1.4;
         add("restoration_entered_sqp", m);
     }
@@ -5203,7 +5205,7 @@ std::vector<MessageGolden> message_goldens() {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kRestorationExited);
         m.severity = MessageSeverity::kWarning;
         m.phase = 0;
-        m.iter = 7;
+        m.iteration = 7;
         m.s = "locally_infeasible";
         m.a = 1.5e-3;
         m.b = 1.0e-6;
@@ -5212,7 +5214,7 @@ std::vector<MessageGolden> message_goldens() {
         m.engine = TraceEngine::kSqp;
         m.severity = MessageSeverity::kNotice;
         m.phase.reset();
-        m.iter = 4;
+        m.iteration = 4;
         m.s = "resumed";
         m.a = 1e-12;
         m.b = 1e-6;
@@ -5244,12 +5246,12 @@ std::vector<MessageGolden> message_goldens() {
     {
         MessageTraceEvent m =
             make_message(TraceEngine::kSqp, MessageKind::kScaledConvergenceRefused);
-        m.iter = 9;
+        m.iteration = 9;
         add("scaled_convergence_refused", m);
     }
     {
         MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kStopAtIteration);
-        m.iter = 5;
+        m.iteration = 5;
         m.s = "callback";
         add("stop_at_iteration_callback_ipm", m);
         m.engine = TraceEngine::kSqp;
@@ -5261,106 +5263,105 @@ std::vector<MessageGolden> message_goldens() {
 
 const std::map<std::string, std::string> kMessageGoldenLines = {
     {"solver_initialized",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"solver_initialized\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":null,\"b\":"
-     "null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_"
-     "n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"s"
+     "olver_initialized\",\"severity\":\"notice\",\"phase\":null,\"iteration\":null,\"a\":null"
+     ",\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
+     "\"expected_n\":null,\"ladder\":null}\n"},
     {"rank_deficiency",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"rank_"
-     "deficiency\",\"severity\":\"warning\",\"phase\":1,\"iter\":7,\"a\":null,\"b\":null,\"k\":"
-     "null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":null,"
-     "\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"r"
+     "ank_deficiency\",\"severity\":\"warning\",\"phase\":1,\"iteration\":7,\"a\":null,\"b\":n"
+     "ull,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expecte"
+     "d_n\":null,\"ladder\":null}\n"},
     {"factorization_hard_error",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"factorization_hard_error\",\"severity\":\"warning\",\"phase\":0,\"iter\":3,\"a\":null,"
-     "\"b\":null,\"k\":-4,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
-     "\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"f"
+     "actorization_hard_error\",\"severity\":\"warning\",\"phase\":0,\"iteration\":3,\"a\":nul"
+     "l,\"b\":null,\"k\":-4,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\""
+     "expected_n\":null,\"ladder\":null}\n"},
     {"inertia_exhausted",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"inertia_exhausted\",\"severity\":\"warning\",\"phase\":0,\"iter\":4,\"a\":null,\"b\":null,"
-     "\"k\":15,\"s\":null,\"p\":3,\"n\":2,\"z\":1,\"expected_p\":5,\"expected_n\":2,\"ladder\":"
-     "null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"i"
+     "nertia_exhausted\",\"severity\":\"warning\",\"phase\":0,\"iteration\":4,\"a\":null,\"b\""
+     ":null,\"k\":15,\"s\":null,\"p\":3,\"n\":2,\"z\":1,\"expected_p\":5,\"expected_n\":2,\"la"
+     "dder\":null}\n"},
     {"feasibility_stall",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"feasibility_stall\",\"severity\":\"warning\",\"phase\":1,\"iter\":12,\"a\":0.0015,\"b\":9."
-     "9999999999999995e-07,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":"
-     "null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"f"
+     "easibility_stall\",\"severity\":\"warning\",\"phase\":1,\"iteration\":12,\"a\":0.0015,\""
+     "b\":9.9999999999999995e-07,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expe"
+     "cted_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"phase_diverged",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"phase_"
-     "diverged\",\"severity\":\"warning\",\"phase\":2,\"iter\":null,\"a\":null,\"b\":null,\"k\":"
-     "null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":null,"
-     "\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"p"
+     "hase_diverged\",\"severity\":\"warning\",\"phase\":2,\"iteration\":null,\"a\":null,\"b\""
+     ":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expec"
+     "ted_n\":null,\"ladder\":null}\n"},
     {"stop_skipping_phases_callback",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"stop_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":"
-     "null,\"b\":null,\"k\":null,\"s\":\"callback\",\"p\":null,\"n\":null,\"z\":null,"
-     "\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"s"
+     "top_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iteration\":null,\"a\":nu"
+     "ll,\"b\":null,\"k\":null,\"s\":\"callback\",\"p\":null,\"n\":null,\"z\":null,\"expected_"
+     "p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"stop_skipping_phases_token",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"stop_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":"
-     "null,\"b\":null,\"k\":null,\"s\":\"token\",\"p\":null,\"n\":null,\"z\":null,"
-     "\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"s"
+     "top_skipping_phases\",\"severity\":\"notice\",\"phase\":null,\"iteration\":null,\"a\":nu"
+     "ll,\"b\":null,\"k\":null,\"s\":\"token\",\"p\":null,\"n\":null,\"z\":null,\"expected_p\""
+     ":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"restoration_entered_ipm",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"restoration_entered\",\"severity\":\"notice\",\"phase\":0,\"iter\":3,\"a\":0."
-     "90000000000000002,\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,"
-     "\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"r"
+     "estoration_entered\",\"severity\":\"notice\",\"phase\":0,\"iteration\":3,\"a\":0.9000000"
+     "0000000002,\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_"
+     "p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"restoration_entered_sqp",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":"
-     "\"restoration_entered\",\"severity\":\"notice\",\"phase\":null,\"iter\":4,\"a\":1."
-     "3999999999999999,\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,"
-     "\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"r"
+     "estoration_entered\",\"severity\":\"notice\",\"phase\":null,\"iteration\":4,\"a\":1.3999"
+     "999999999999,\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expecte"
+     "d_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"restoration_exited_locally_infeasible",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":"
-     "\"restoration_exited\",\"severity\":\"warning\",\"phase\":0,\"iter\":7,\"a\":0.0015,\"b\":9."
-     "9999999999999995e-07,\"k\":null,\"s\":\"locally_infeasible\",\"p\":null,\"n\":null,\"z\":"
-     "null,\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"r"
+     "estoration_exited\",\"severity\":\"warning\",\"phase\":0,\"iteration\":7,\"a\":0.0015,\""
+     "b\":9.9999999999999995e-07,\"k\":null,\"s\":\"locally_infeasible\",\"p\":null,\"n\":null"
+     ",\"z\":null,\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"restoration_exited_resumed",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":"
-     "\"restoration_exited\",\"severity\":\"notice\",\"phase\":null,\"iter\":4,\"a\":9."
-     "9999999999999998e-13,\"b\":9.9999999999999995e-07,\"k\":null,\"s\":\"resumed\",\"p\":null,"
-     "\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"r"
+     "estoration_exited\",\"severity\":\"notice\",\"phase\":null,\"iteration\":4,\"a\":9.99999"
+     "99999999998e-13,\"b\":9.9999999999999995e-07,\"k\":null,\"s\":\"resumed\",\"p\":null,\"n"
+     "\":null,\"z\":null,\"expected_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"restoration_refused",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":"
-     "\"restoration_refused\",\"severity\":\"warning\",\"phase\":null,\"iter\":null,\"a\":null,"
-     "\"b\":null,\"k\":null,\"s\":\"nested\",\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
-     "\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"r"
+     "estoration_refused\",\"severity\":\"warning\",\"phase\":null,\"iteration\":null,\"a\":nu"
+     "ll,\"b\":null,\"k\":null,\"s\":\"nested\",\"p\":null,\"n\":null,\"z\":null,\"expected_p"
+     "\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"subproblem_failure",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":"
-     "\"subproblem_failure\",\"severity\":\"warning\",\"phase\":null,\"iter\":null,\"a\":null,"
-     "\"b\":null,\"k\":2,\"s\":\"iteration_limit\",\"p\":null,\"n\":null,\"z\":null,\"expected_p\":"
-     "null,\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"s"
+     "ubproblem_failure\",\"severity\":\"warning\",\"phase\":null,\"iteration\":null,\"a\":nul"
+     "l,\"b\":null,\"k\":2,\"s\":\"iteration_limit\",\"p\":null,\"n\":null,\"z\":null,\"expect"
+     "ed_p\":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"elastic_exhausted",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":"
-     "\"elastic_exhausted\",\"severity\":\"warning\",\"phase\":null,\"iter\":null,\"a\":null,\"b\":"
-     "null,\"k\":6,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":"
-     "null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"e"
+     "lastic_exhausted\",\"severity\":\"warning\",\"phase\":null,\"iteration\":null,\"a\":null"
+     ",\"b\":null,\"k\":6,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"ex"
+     "pected_n\":null,\"ladder\":null}\n"},
     {"inconsistent_equalities",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":"
-     "\"inconsistent_equalities\",\"severity\":\"warning\",\"phase\":null,\"iter\":null,\"a\":null,"
-     "\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
-     "\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"i"
+     "nconsistent_equalities\",\"severity\":\"warning\",\"phase\":null,\"iteration\":null,\"a"
+     "\":null,\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\""
+     ":null,\"expected_n\":null,\"ladder\":null}\n"},
     {"start_point_clamped",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"start_"
-     "point_clamped\",\"severity\":\"notice\",\"phase\":null,\"iter\":null,\"a\":null,\"b\":null,"
-     "\"k\":3,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":null,"
-     "\"ladder\":null}"
-     "\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"s"
+     "tart_point_clamped\",\"severity\":\"notice\",\"phase\":null,\"iteration\":null,\"a\":nul"
+     "l,\"b\":null,\"k\":3,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"e"
+     "xpected_n\":null,\"ladder\":null}\n"},
     {"scaled_convergence_refused",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":"
-     "\"scaled_convergence_refused\",\"severity\":\"notice\",\"phase\":null,\"iter\":9,\"a\":null,"
-     "\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
-     "\"expected_n\":null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"s"
+     "caled_convergence_refused\",\"severity\":\"notice\",\"phase\":null,\"iteration\":9,\"a\""
+     ":null,\"b\":null,\"k\":null,\"s\":null,\"p\":null,\"n\":null,\"z\":null,\"expected_p\":n"
+     "ull,\"expected_n\":null,\"ladder\":null}\n"},
     {"stop_at_iteration_callback_ipm",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"stop_"
-     "at_iteration\",\"severity\":\"notice\",\"phase\":null,\"iter\":5,\"a\":null,\"b\":null,\"k\":"
-     "null,\"s\":\"callback\",\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":"
-     "null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"ipm\",\"kind\":\"s"
+     "top_at_iteration\",\"severity\":\"notice\",\"phase\":null,\"iteration\":5,\"a\":null,\"b"
+     "\":null,\"k\":null,\"s\":\"callback\",\"p\":null,\"n\":null,\"z\":null,\"expected_p\":nu"
+     "ll,\"expected_n\":null,\"ladder\":null}\n"},
     {"stop_at_iteration_token_sqp",
-     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"stop_"
-     "at_iteration\",\"severity\":\"notice\",\"phase\":null,\"iter\":5,\"a\":null,\"b\":null,\"k\":"
-     "null,\"s\":\"token\",\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,\"expected_n\":"
-     "null,\"ladder\":null}\n"},
+     "{\"v\":1,\"ev\":\"message\",\"seq\":1,\"sid\":0,\"depth\":0,\"eng\":\"sqp\",\"kind\":\"s"
+     "top_at_iteration\",\"severity\":\"notice\",\"phase\":null,\"iteration\":5,\"a\":null,\"b"
+     "\":null,\"k\":null,\"s\":\"token\",\"p\":null,\"n\":null,\"z\":null,\"expected_p\":null,"
+     "\"expected_n\":null,\"ladder\":null}\n"},
 };
 
 TEST(JsonLinesTraceSink, GoldenLineMessageOnePerKind) {
@@ -5398,7 +5399,7 @@ TEST(JsonLinesTraceSink, TheSolverInitializedMessageCarriesNoMillisecondsOnTheWi
 
 TEST(JsonLinesTraceSink, TheElasticExhaustionMessageCarriesTheRowsLadderBlockAndNullElsewhere) {
     MessageTraceEvent m = make_message(TraceEngine::kSqp, MessageKind::kElasticExhausted);
-    m.iter = 3;
+    m.iteration = 3;
     m.k = 5;
     SqpElasticLadderRow l;
     l.entry = SqpElasticEntry::kVerifiedInfeasible;
@@ -5474,7 +5475,7 @@ TEST(JsonLinesTraceSink, TheInertiaMessageFillsEverySlotTheOtherKindsLeaveNull) 
     // that the two double slots it does not use read `null`.
     MessageTraceEvent m = make_message(TraceEngine::kIpm, MessageKind::kInertiaExhausted);
     m.phase = 0;
-    m.iter = 4;
+    m.iteration = 4;
     m.k = 15;
     m.p = 3;
     m.n = 2;
@@ -5502,7 +5503,7 @@ TEST(JsonLinesTraceSink, TheInertiaMessageFillsEverySlotTheOtherKindsLeaveNull) 
     std::ostringstream os2;
     JsonLinesTraceSink sink2(os2);
     sink2.on_message(make_message(TraceEngine::kSqp, MessageKind::kInconsistentEqualities));
-    for (const char *k : {"phase", "iter", "a", "b", "k", "s", "p", "n", "z", "expected_p",
+    for (const char *k : {"phase", "iteration", "a", "b", "k", "s", "p", "n", "z", "expected_p",
                           "expected_n", "ladder"}) {
         EXPECT_EQ(raw_field(os2.str(), k), "null") << k;
     }
