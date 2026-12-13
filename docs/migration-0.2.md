@@ -1246,3 +1246,39 @@ callback's `IterationEvent::stationarity` is unchanged: still the caller-unit va
 that read a renamed key reads the new one; every other key is unchanged. `iter.diagnostics` and
 `solve.end.counters` are the schema's two extensible regions (section 6.1 of
 `docs/trace-schema-v1.md`): a reader treats a missing key there as absent.
+
+## Reported bound complementarity: a signed price belongs to its active bound (M8 final API round, diagnostic fix)
+
+`SolveResult::stationarity` and `complementarity` (and the same three on `IterationEvent` and the
+best-iterate snapshot) are unchanged in meaning except for one input: which bound a signed bound
+price `z_j` prices. The interior-point engine's `z = z_lower - z_upper` is split by sign as before.
+The SQP engine exports `z_j = (grad L)_j` at an active bound, and its sign alone is the wrong
+witness there: a rounding-level wrong-signed price at an active lower bound used to be read as an
+upper-bound price and multiplied by the distance to the upper bound. Now, on the SQP engine:
+
+| coordinate | complementarity | stationarity |
+|---|---|---|
+| exactly one finite bound within `feasibility_tol` | `\|z_j\|` x distance to THAT bound | also the wrong-signed part of `z_j` (`max(-z_j,0)` at a lower bound, `max(z_j,0)` at an upper one) |
+| fixed variable, `l_j == u_j` | nothing (the violation is in `feasibility`) | `\|grad L - z\|` only |
+| neither bound active | by sign, as before | also `\|z_j\|` when it prices a bound that does not exist |
+| both bounds active (narrow box, `l_j < u_j`) | by sign, as before | unchanged |
+
+What moves: only values at a point where some `z_j` has the wrong sign at its active bound, or
+prices an absent bound, or is a fixed variable off its value. Example: hs071 from the start
+`(1, 5, 5, 1)` with zero row prices has `z = grad f = (12, 1, 2, 11)`; `z_2 = 1` and `z_3 = 2` are
+wrong-signed at their active upper bounds. Before: `complementarity = 2 x (5 - 1) = 8`,
+`stationarity = 0`. After: `complementarity = 0`, `stationarity = 2`. Solver behaviour (iterates,
+statuses, counters, `SqpResult::convergence`) does not change.
+
+Known limitation, stated plainly: the SQP's termination test contains no bound-complementarity
+term -- bounds enter it only through its sign-tolerant stationarity, at the engine's own activity
+tolerance and units -- so the engine's convergence test and the reported diagnostic are not yet one
+function. A `kOptimal` SQP solve bounds `SqpResult::convergence`, not by itself the reported
+`complementarity`, which on a problem with bounds can be the larger.
+
+Comparable solvers: Ipopt keeps two nonnegative bound multipliers and never produces a
+wrong-signed price, so its products are the sign split above. SNOPT's user guide (Major optimality
+tolerance, (7.2)) also splits its reduced cost by sign but caps the distance at 1 and divides by
+`||pi||`, which bounds a wrong-signed reduced cost's charge by its magnitude; hven charges that same
+magnitude to `stationarity` (the dual residual of the sign-constrained KKT system, as the SQP's
+own test reads it) and keeps the products uncapped and in the caller's units.

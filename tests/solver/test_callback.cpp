@@ -576,7 +576,8 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
             const NlpModel &m = *view.model;
             const hven::detail::DeclaredDiagnostics d = hven::detail::compute_declared_diagnostics(
                 e.x, e.lambda.head(me), e.lambda.tail(mi), e.z, m.eval_grad(e.x), m.eval_jac_e(e.x),
-                m.eval_jac_i(e.x), m.eval_ce(e.x), m.eval_ci(e.x), m.lower(), m.upper(), {});
+                m.eval_jac_i(e.x), m.eval_ce(e.x), m.eval_ci(e.x), m.lower(), m.upper(), {},
+                opts.common.feasibility_tol);
             EXPECT_NEAR(e.f, m.eval_f(e.x), 1e-9 * (1.0 + std::abs(e.f)))
                 << "the event's objective is the caller's objective at the event's point";
             EXPECT_NEAR(e.stationarity, d.stationarity, 1e-7 * (1.0 + d.stationarity));
@@ -585,6 +586,17 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
             EXPECT_NEAR(e.complementarity, d.complementarity, 1e-7 * (1.0 + d.complementarity));
         }
     }
+
+    // ROW 0, BY HAND (the SQP's signed bound price at its ACTIVE bound). The start
+    // (1, 5, 5, 1) sits on bounds x1 = 1, x2 = 5, x3 = 5, x4 = 1 with zero row prices, so
+    // grad L = grad f = (x4(x1+x2+x3) + x1 x4, x1 x4, x1 x4 + 1, x1(x1+x2+x3)) = (12, 1, 2, 11)
+    // and the engine exports z = grad L. z2 = 1 and z3 = 2 are WRONG-SIGNED at their active
+    // UPPER bounds: a dual-sign violation of 2 charged to stationarity, and every product
+    // |z_j| (distance to the active bound) is 0. The by-sign split would instead have read
+    // z3 as a lower-bound price and charged 2 x (5 - 1) = 8 of complementarity.
+    ASSERT_TRUE(bit_equal(rec.seen.front().x, hs071_start()));
+    EXPECT_DOUBLE_EQ(rec.seen.front().stationarity, 2.0);
+    EXPECT_EQ(rec.seen.front().complementarity, 0.0);
 
     // AND THE VECTORS ARE THE CALLER'S TOO. The terminal row is pushed at the
     // exit conjunction, from the very (x, lambda) `finish` then exports, so the

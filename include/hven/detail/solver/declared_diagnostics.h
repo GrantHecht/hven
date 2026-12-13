@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <vector>
 
 #include <hven/core/types.h>
@@ -40,7 +41,8 @@ inline double combine_feasibility(double feasibility_e, double feasibility_i) no
 /// Every member is NaN when the quantity was not measured.
 struct DeclaredDiagnostics {
     /// inf-norm of grad f + Je^T lambda_e + Ji^T lambda_i - z over the declared
-    /// coordinates that were measured.
+    /// coordinates that were measured, and -- under activity attribution --
+    /// of the wrong-signed part of z at its active bound or on an absent bound.
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     /// inf-norm of the declared equality residuals ce.
     double feasibility_e = std::numeric_limits<double>::quiet_NaN();
@@ -48,7 +50,9 @@ struct DeclaredDiagnostics {
     /// of the declared bound violations.
     double feasibility_i = std::numeric_limits<double>::quiet_NaN();
     /// inf-norm over the declared inequality products lambda_i o ci and the
-    /// CANONICAL bound products max(z,0) o (x - l) and max(-z,0) o (u - x).
+    /// bound products: |z| times the distance to the ONE bound active within
+    /// the activity tolerance when one is given, otherwise the CANONICAL
+    /// products max(z,0) o (x - l) and max(-z,0) o (u - x).
     double complementarity = std::numeric_limits<double>::quiet_NaN();
 };
 
@@ -84,14 +88,32 @@ struct DeclaredDiagnostics {
 ///                              eliminations, whose reduced gradient has no row
 ///                              at all. May be empty. Indices outside [0, n)
 ///                              are ignored.
+/// @param bound_activity_tol    EMPTY: the bound prices are split by sign alone
+///                              (the canonical split above). SET (>= 0,
+///                              finite): where exactly one finite bound is
+///                              within this distance of @p x, z is THAT bound's
+///                              price -- its product is |z| times the distance
+///                              to it, and a wrong-signed z there is a dual-sign
+///                              violation charged at |z| to `stationarity`,
+///                              never multiplied by the distance to the other
+///                              bound. A nonzero price on an absent bound is
+///                              charged to `stationarity` the same way. A
+///                              FIXED variable (l == u) is an equality: its
+///                              price is sign-free and charged nothing (its
+///                              violation is in `feasibility_i`). With both
+///                              bounds or neither active otherwise, the
+///                              canonical split stands. Every value equals the
+///                              canonical-split value whenever z has the right
+///                              sign at its active bound.
 /// @return The four diagnostics.
-/// @throws std::invalid_argument if the block sizes do not agree.
-DeclaredDiagnostics compute_declared_diagnostics(const Vec &x, const Vec &lambda_e,
-                                                 const Vec &lambda_i, const Vec &z, const Vec &grad,
-                                                 const SpMatRM &Je, const SpMatRM &Ji,
-                                                 const Vec &ce, const Vec &ci, const Vec &lower,
-                                                 const Vec &upper,
-                                                 const std::vector<Index> &excluded_coordinates);
+/// @throws std::invalid_argument if the block sizes do not agree, or if
+///         @p bound_activity_tol is set and not finite and >= 0.
+DeclaredDiagnostics
+compute_declared_diagnostics(const Vec &x, const Vec &lambda_e, const Vec &lambda_i, const Vec &z,
+                             const Vec &grad, const SpMatRM &Je, const SpMatRM &Ji, const Vec &ce,
+                             const Vec &ci, const Vec &lower, const Vec &upper,
+                             const std::vector<Index> &excluded_coordinates,
+                             std::optional<double> bound_activity_tol = std::nullopt);
 
 /// @brief The same four diagnostics, from a Lagrangian gradient the caller
 ///        already holds.
@@ -130,12 +152,14 @@ DeclaredDiagnostics compute_declared_diagnostics(const Vec &x, const Vec &lambda
 /// @param upper                 Declared upper bounds, n; +inf where absent.
 /// @param excluded_coordinates  Coordinates whose stationarity was NOT
 ///                              measured; see the overload above.
+/// @param bound_activity_tol    See the overload above.
 /// @return The four diagnostics.
 /// @throws std::invalid_argument if the block sizes do not agree.
 DeclaredDiagnostics
 compute_declared_diagnostics_from_grad_lag(const Vec &x, const Vec &lambda_i, const Vec &z,
                                            const Vec &grad_lag, const Vec &ce, const Vec &ci,
                                            const Vec &lower, const Vec &upper,
-                                           const std::vector<Index> &excluded_coordinates);
+                                           const std::vector<Index> &excluded_coordinates,
+                                           std::optional<double> bound_activity_tol = std::nullopt);
 
 } // namespace hven::detail

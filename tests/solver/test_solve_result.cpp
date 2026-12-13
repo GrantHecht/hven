@@ -14,6 +14,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -1617,4 +1618,199 @@ TEST(SolveFeasibility, IsTheMaxOfTheTwoPartsAndNaNIfEitherIsNaN) {
     EXPECT_TRUE(std::isnan(combine_feasibility(nan, 1.0)));
     EXPECT_TRUE(std::isnan(combine_feasibility(1.0, nan)));
     EXPECT_TRUE(std::isnan(combine_feasibility(nan, nan)));
+}
+
+// ===========================================================================
+// ACTIVITY ATTRIBUTION OF A SIGNED BOUND PRICE (bound_activity_tol).
+// ===========================================================================
+
+namespace {
+
+/// The bound-only diagnostics of a point with no rows, through the grad_lag door.
+DeclaredDiagnostics bound_diag(const Vec &x, const Vec &z, const Vec &grad_lag, const Vec &lower,
+                               const Vec &upper, std::optional<double> tol) {
+    const Vec empty(0);
+    return hven::detail::compute_declared_diagnostics_from_grad_lag(x, empty, z, grad_lag, empty,
+                                                                    empty, lower, upper, {}, tol);
+}
+
+} // namespace
+
+// The WATER shape (sqp-qn WATER): a variable AT its lower bound (rounding-level
+// below it), upper bound 1200 away, with a rounding-level wrong-signed price.
+// The canonical split reads it as an upper-bound price and charges 1.57e-7 *
+// 1200 = 1.9e-4 of complementarity; attributed to the active lower bound it is
+// a 1.57e-7 dual-sign violation and a complementarity of |z| * |x - l|.
+TEST(DeclaredDiagnosticsActivity, WaterShapeWrongSignAtActiveLower) {
+    const double l = 0.0;
+    const double xv = l - 4.289e-15;
+    const double zv = -1.571248e-07;
+    const Vec x = vec_of({xv});
+    const Vec z = vec_of({zv});
+    const Vec g = vec_of({zv}); // the active-set engine's z = grad L at an active bound
+    const Vec lo = vec_of({l});
+    const Vec up = vec_of({1200.0});
+
+    const DeclaredDiagnostics canon = bound_diag(x, z, g, lo, up, std::nullopt);
+    EXPECT_DOUBLE_EQ(canon.complementarity, -zv * (1200.0 - xv));
+    EXPECT_EQ(canon.stationarity, 0.0);
+
+    const DeclaredDiagnostics act = bound_diag(x, z, g, lo, up, 1e-6);
+    EXPECT_DOUBLE_EQ(act.complementarity, std::abs(zv * (xv - l)));
+    EXPECT_LT(act.complementarity, 1e-20);
+    EXPECT_EQ(act.stationarity, -zv); // the wrong-signed part, in grad-L units
+    EXPECT_EQ(act.feasibility_i, canon.feasibility_i);
+}
+
+// The BIGBANK shape (default BIGBANK): 1.76e-7 above the lower bound, upper
+// bound 1e9 away, z = -1.66e-14. Canonical: 1.66e-5 complementarity, which
+// fails a 1e-6 tolerance at a KKT point.
+TEST(DeclaredDiagnosticsActivity, BigbankShapeFarUpperBound) {
+    const Vec x = vec_of({1.763e-7});
+    const Vec z = vec_of({-1.661043e-14});
+    const Vec lo = vec_of({0.0});
+    const Vec up = vec_of({1e9});
+
+    const DeclaredDiagnostics canon = bound_diag(x, z, z, lo, up, std::nullopt);
+    EXPECT_NEAR(canon.complementarity, 1.661043e-5, 1e-11);
+
+    const DeclaredDiagnostics act = bound_diag(x, z, z, lo, up, 1e-6);
+    EXPECT_DOUBLE_EQ(act.complementarity, std::abs(-1.661043e-14 * 1.763e-7));
+    EXPECT_EQ(act.stationarity, 1.661043e-14);
+}
+
+// The mirror: a positive price at an ACTIVE UPPER bound, lower bound far away.
+TEST(DeclaredDiagnosticsActivity, WrongSignAtActiveUpper) {
+    // Distances exactly representable (2^-30 below the bound, 2^20 range), so
+    // the expected products carry no rounding of their own.
+    const double gap = std::ldexp(1.0, -30);
+    const Vec x = vec_of({5.0 - gap});
+    const Vec z = vec_of({3e-8});
+    const Vec lo = vec_of({5.0 - std::ldexp(1.0, 20)});
+    const Vec up = vec_of({5.0});
+    const DeclaredDiagnostics act = bound_diag(x, z, z, lo, up, 1e-6);
+    EXPECT_DOUBLE_EQ(act.complementarity, 3e-8 * gap);
+    EXPECT_EQ(act.stationarity, 3e-8);
+    const DeclaredDiagnostics canon = bound_diag(x, z, z, lo, up, std::nullopt);
+    EXPECT_DOUBLE_EQ(canon.complementarity, 3e-8 * (std::ldexp(1.0, 20) - gap));
+}
+
+// THE REDUCTION: where every price has the right sign at its active bound,
+// where no bound is active, and where both are, the attributed values are
+// the canonical values bit for bit -- stationarity included.
+TEST(DeclaredDiagnosticsActivity, RightSignReducesExactlyToCanonical) {
+    // 0: lower active, z > 0          1: upper active, z < 0
+    // 2: interior, z > 0 (canonical)  3: interior, z < 0 (canonical)
+    // 4: fixed l == u, z < 0          5: fixed l == u, z > 0
+    // 6: lower active, z == 0         7: narrow box, both within tol, z < 0
+    // 8: no bounds, z == 0
+    const Vec x = vec_of({1.0 + 1e-8, 2.0 - 3e-9, 0.25, 0.75, 4.0, -1.0, 0.0, 1e-7, 9.0});
+    const Vec lo = vec_of({1.0, -kInf, 0.0, 0.0, 4.0, -1.0, 0.0, 0.0, -kInf});
+    const Vec up = vec_of({kInf, 2.0, 1.0, 1.0, 4.0, -1.0, 3.0, 2e-7, kInf});
+    const Vec z = vec_of({0.7, -0.4, 1e-3, -2e-3, -5.0, 6.0, 0.0, -1.0, 0.0});
+    // grad L - z carries a residual everywhere, so the stationarity term is live.
+    Vec g = z;
+    g.array() += 1e-9;
+    const DeclaredDiagnostics canon = bound_diag(x, z, g, lo, up, std::nullopt);
+    const DeclaredDiagnostics act = bound_diag(x, z, g, lo, up, 1e-6);
+    EXPECT_EQ(act.complementarity, canon.complementarity);
+    EXPECT_EQ(act.stationarity, canon.stationarity);
+    EXPECT_EQ(act.feasibility_i, canon.feasibility_i);
+    EXPECT_EQ(act.feasibility_e, canon.feasibility_e);
+    // The canonical value is the interior coordinates' products here.
+    EXPECT_DOUBLE_EQ(canon.complementarity, std::max(1e-3 * 0.25, 2e-3 * 0.25));
+}
+
+// A variable STRICTLY BETWEEN its bounds with a nonzero price is a
+// complementarity violation, and with no active bound to attribute it to the
+// sign is the only witness: the canonical (sign-feasible, smallest-product)
+// split stands, with no dual-sign charge.
+TEST(DeclaredDiagnosticsActivity, InteriorNonzeroPriceKeepsCanonicalSplit) {
+    const Vec x = vec_of({0.9});
+    const Vec z = vec_of({0.5}); // a lower price on a point 0.1 from its UPPER bound
+    const Vec lo = vec_of({0.0});
+    const Vec up = vec_of({1.0});
+    const DeclaredDiagnostics act = bound_diag(x, z, z, lo, up, 1e-6);
+    EXPECT_DOUBLE_EQ(act.complementarity, 0.5 * 0.9);
+    EXPECT_EQ(act.stationarity, 0.0);
+}
+
+// A FIXED variable (l == u) is an equality: either sign of price, no
+// dual-sign charge, and no complementarity charge even off the bound -- the
+// NET3 shape (sqp-ssn NET3): z = 7.2e6 on a variable 3.4e-9 off its fixed
+// value, which the canonical split reports as a 2.5e-2 complementarity. The
+// 3.4e-9 is a primal violation and is reported as one.
+TEST(DeclaredDiagnosticsActivity, FixedVariableIsAnEquality) {
+    const Vec x = vec_of({2.0, 2.0, 5.0 + 3.446e-9});
+    const Vec z = vec_of({-40.0, 40.0, 7.206881e6});
+    const Vec lo = vec_of({2.0, 2.0, 5.0});
+    const Vec up = vec_of({2.0, 2.0, 5.0});
+    const DeclaredDiagnostics act = bound_diag(x, z, z, lo, up, 1e-6);
+    EXPECT_EQ(act.stationarity, 0.0);
+    EXPECT_EQ(act.complementarity, 0.0);
+    EXPECT_EQ(act.feasibility_i, x(2) - 5.0);
+    const DeclaredDiagnostics canon = bound_diag(x, z, z, lo, up, std::nullopt);
+    EXPECT_NEAR(canon.complementarity, 7.206881e6 * (x(2) - 5.0), 1e-9);
+    EXPECT_EQ(canon.feasibility_i, act.feasibility_i);
+}
+
+// INFINITE BOUNDS. A price on a bound that does not exist is a dual-sign
+// violation (its multiplier must be zero); the canonical split skipped it
+// silently. An active finite bound beside an infinite one attributes as usual.
+TEST(DeclaredDiagnosticsActivity, InfiniteBounds) {
+    // 0: free variable, z = 2e-7                 -> charged 2e-7
+    // 1: no lower bound, upper inactive, z > 0   -> charged 3e-7
+    // 2: lower active, no upper bound, z < 0     -> wrong sign at lower: 4e-7
+    const Vec x = vec_of({1.0, 0.0, 1e-9});
+    const Vec lo = vec_of({-kInf, -kInf, 0.0});
+    const Vec up = vec_of({kInf, 10.0, kInf});
+    const Vec z = vec_of({2e-7, 3e-7, -4e-7});
+    const DeclaredDiagnostics act = bound_diag(x, z, z, lo, up, 1e-6);
+    EXPECT_EQ(act.stationarity, 4e-7);
+    EXPECT_DOUBLE_EQ(act.complementarity, std::abs(-4e-7 * 1e-9));
+    const DeclaredDiagnostics canon = bound_diag(x, z, z, lo, up, std::nullopt);
+    EXPECT_EQ(canon.stationarity, 0.0);
+    EXPECT_EQ(canon.complementarity, 0.0); // coordinate 2's upper side is infinite
+    // Each absent-bound price on its own.
+    const DeclaredDiagnostics free_only = bound_diag(vec_of({1.0}), vec_of({2e-7}), vec_of({2e-7}),
+                                                     vec_of({-kInf}), vec_of({kInf}), 1e-6);
+    EXPECT_EQ(free_only.stationarity, 2e-7);
+    const DeclaredDiagnostics no_lower = bound_diag(vec_of({0.0}), vec_of({3e-7}), vec_of({3e-7}),
+                                                    vec_of({-kInf}), vec_of({10.0}), 1e-6);
+    EXPECT_EQ(no_lower.stationarity, 3e-7);
+    EXPECT_EQ(no_lower.complementarity, 0.0);
+}
+
+// The dual-sign charge joins the stationarity inf-norm; it never hides a
+// larger residual of grad L - z.
+TEST(DeclaredDiagnosticsActivity, SignChargeJoinsStationarityNorm) {
+    const Vec x = vec_of({0.0, 5.0});
+    const Vec z = vec_of({-1e-7, 0.0});
+    const Vec g = vec_of({-1e-7, 3e-5});
+    const Vec lo = vec_of({0.0, 0.0});
+    const Vec up = vec_of({100.0, 100.0});
+    EXPECT_EQ(bound_diag(x, z, g, lo, up, 1e-6).stationarity, 3e-5);
+}
+
+// The full-argument door forwards the tolerance unchanged.
+TEST(DeclaredDiagnosticsActivity, FullArgumentDoorForwards) {
+    const Vec x = vec_of({0.0});
+    const Vec z = vec_of({-1e-7});
+    const Vec empty(0);
+    const DeclaredDiagnostics d =
+        compute_declared_diagnostics(x, empty, empty, z, z, empty_block(0, 1), empty_block(0, 1),
+                                     empty, empty, vec_of({0.0}), vec_of({1e3}), {}, 1e-6);
+    EXPECT_EQ(d.stationarity, 1e-7);
+    EXPECT_EQ(d.complementarity, 0.0);
+}
+
+TEST(DeclaredDiagnosticsActivity, RejectsInvalidTolerance) {
+    const Vec x = vec_of({0.0});
+    const Vec lo = vec_of({0.0});
+    const Vec up = vec_of({1.0});
+    EXPECT_THROW((void)bound_diag(x, x, x, lo, up, -1e-6), std::invalid_argument);
+    EXPECT_THROW((void)bound_diag(x, x, x, lo, up, std::numeric_limits<double>::quiet_NaN()),
+                 std::invalid_argument);
+    EXPECT_THROW((void)bound_diag(x, x, x, lo, up, kInf), std::invalid_argument);
+    EXPECT_NO_THROW((void)bound_diag(x, x, x, lo, up, 0.0));
 }

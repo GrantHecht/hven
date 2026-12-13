@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 #include <fmt/format.h>
@@ -66,7 +67,8 @@ DeclaredDiagnostics compute_declared_diagnostics(const Vec &x, const Vec &lambda
                                                  const SpMatRM &Je, const SpMatRM &Ji,
                                                  const Vec &ce, const Vec &ci, const Vec &lower,
                                                  const Vec &upper,
-                                                 const std::vector<Index> &excluded_coordinates) {
+                                                 const std::vector<Index> &excluded_coordinates,
+                                                 std::optional<double> bound_activity_tol) {
     // The block shapes this overload alone can check -- the ones that vanish
     // once the pieces are folded into one vector.
     const Index n = x.size();
@@ -107,16 +109,20 @@ DeclaredDiagnostics compute_declared_diagnostics(const Vec &x, const Vec &lambda
     if (ci.size() > 0) {
         grad_lag += Ji.transpose() * lambda_i;
     }
-    return compute_declared_diagnostics_from_grad_lag(x, lambda_i, z, grad_lag, ce, ci, lower,
-                                                      upper, excluded_coordinates);
+    return compute_declared_diagnostics_from_grad_lag(
+        x, lambda_i, z, grad_lag, ce, ci, lower, upper, excluded_coordinates, bound_activity_tol);
 }
 
-DeclaredDiagnostics
-compute_declared_diagnostics_from_grad_lag(const Vec &x, const Vec &lambda_i, const Vec &z,
-                                           const Vec &grad_lag, const Vec &ce, const Vec &ci,
-                                           const Vec &lower, const Vec &upper,
-                                           const std::vector<Index> &excluded_coordinates) {
+DeclaredDiagnostics compute_declared_diagnostics_from_grad_lag(
+    const Vec &x, const Vec &lambda_i, const Vec &z, const Vec &grad_lag, const Vec &ce,
+    const Vec &ci, const Vec &lower, const Vec &upper,
+    const std::vector<Index> &excluded_coordinates, std::optional<double> bound_activity_tol) {
     check_core_shapes(x, lambda_i, z, grad_lag, ci, lower, upper);
+    if (bound_activity_tol && !(*bound_activity_tol >= 0.0 && std::isfinite(*bound_activity_tol))) {
+        throw std::invalid_argument(fmt::format(
+            "compute_declared_diagnostics: bound_activity_tol must be finite and >= 0, got {}",
+            *bound_activity_tol));
+    }
 
     const Index n = x.size();
     const Index me = ce.size();
@@ -193,20 +199,82 @@ compute_declared_diagnostics_from_grad_lag(const Vec &x, const Vec &lambda_i, co
     // (IpmResult::barr_inf). An infinite bound contributes NOTHING to either
     // term: there is no price to pay at a bound that does not exist, and
     // 0 * inf is not a measurement.
+    //
+    // ACTIVITY ATTRIBUTION (bound_activity_tol set; the SQP passes it). A signed
+    // z cannot say which bound it prices, and the sign alone is the wrong
+    // witness where an active-set engine reports z = grad L at an ACTIVE bound:
+    // a rounding-level wrong-signed price at an active lower bound would be read
+    // as an upper-bound price and multiplied by the distance to that upper bound
+    // (up to 1e9 on a declared box), a complementarity no KKT reading supports.
+    // So where EXACTLY ONE finite bound is active within the tolerance, z is
+    // that bound's price: its product is |z| times the distance to THAT bound,
+    // and a wrong-signed z there is a DUAL-SIGN violation, charged at |z| to
+    // `stationarity` -- the dual residual of the sign-constrained KKT system,
+    // in the units of grad L, as the SQP's own termination test reads it. A
+    // price on a bound that does not exist (z > 0 with no finite lower bound,
+    // z < 0 with no finite upper one) is charged the same way. With both bounds
+    // active (a fixed or near-fixed variable) or neither, the sign is the only
+    // witness and the canonical split stands: it is the unique sign-feasible
+    // split of z and the one with the smallest products -- except a FIXED
+    // variable (l == u), an equality with a sign-free price and no
+    // complementarity condition, which is charged nothing. Whenever z has the
+    // right sign at its active bound -- or no tolerance is given at all (the
+    // interior-point engine, whose z = zL - zU is a difference of two positive
+    // prices) -- every value below equals the canonical-split value exactly.
     double st = 0.0;
     bool measured_any = false;
     for (Index i = 0; i < n; ++i) {
-        if (!excluded[static_cast<std::size_t>(i)]) {
-            st = std::max(st, std::abs(grad_lag(i) - z(i)));
-            measured_any = true;
-        }
-        if (std::isfinite(lower(i))) {
+        const bool fin_l = std::isfinite(lower(i));
+        const bool fin_u = std::isfinite(upper(i));
+        double sign_violation = 0.0;
+        bool attributed = false;
+        if (fin_l) {
             fi = std::max(fi, std::max(0.0, lower(i) - x(i)));
-            cp = std::max(cp, std::abs(std::max(z(i), 0.0) * (x(i) - lower(i))));
         }
-        if (std::isfinite(upper(i))) {
+        if (fin_u) {
             fi = std::max(fi, std::max(0.0, x(i) - upper(i)));
-            cp = std::max(cp, std::abs(std::max(-z(i), 0.0) * (upper(i) - x(i))));
+        }
+        if (bound_activity_tol) {
+            const double tol = *bound_activity_tol;
+            const bool at_l = fin_l && (x(i) - lower(i)) <= tol;
+            const bool at_u = fin_u && (upper(i) - x(i)) <= tol;
+            if (fin_l && fin_u && lower(i) == upper(i)) {
+                // A FIXED variable: the two bounds are one equality, x = l,
+                // whose price is free in sign and carries no complementarity
+                // condition at all. Its violation |x - l| is already in
+                // `feasibility_i`; multiplying it by a free (often large)
+                // price would report primal infeasibility a second time, in
+                // the wrong units. Nothing is charged here.
+                attributed = true;
+            } else if (at_l != at_u) {
+                attributed = true;
+                if (at_l) {
+                    cp = std::max(cp, std::abs(z(i) * (x(i) - lower(i))));
+                    sign_violation = std::max(-z(i), 0.0);
+                } else {
+                    cp = std::max(cp, std::abs(z(i) * (upper(i) - x(i))));
+                    sign_violation = std::max(z(i), 0.0);
+                }
+            } else if (!at_l) {
+                // Neither bound active: a price on an ABSENT bound.
+                if (!fin_l && z(i) > 0.0) {
+                    sign_violation = z(i);
+                } else if (!fin_u && z(i) < 0.0) {
+                    sign_violation = -z(i);
+                }
+            }
+        }
+        if (!attributed) {
+            if (fin_l) {
+                cp = std::max(cp, std::abs(std::max(z(i), 0.0) * (x(i) - lower(i))));
+            }
+            if (fin_u) {
+                cp = std::max(cp, std::abs(std::max(-z(i), 0.0) * (upper(i) - x(i))));
+            }
+        }
+        if (!excluded[static_cast<std::size_t>(i)]) {
+            st = std::max(st, std::max(std::abs(grad_lag(i) - z(i)), sign_violation));
+            measured_any = true;
         }
     }
     if (measured_any) {

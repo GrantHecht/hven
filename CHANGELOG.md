@@ -2,6 +2,22 @@
 
 ## Unreleased — the M8 final API round
 
+- **Reported bound complementarity charges a signed SQP bound price to its ACTIVE bound** (bug fix
+  in a reported diagnostic; solver behaviour unchanged). `SolveResult::complementarity` split a
+  signed bound multiplier by sign alone, `max(z,0)(x-l) + max(-z,0)(u-x)`. The SQP exports
+  `z = grad L` at an active bound, so a rounding-level wrong-signed price at an active LOWER bound
+  was multiplied by the distance to the UPPER bound (observed: `-1.57e-7 x 1200 = 1.9e-4` at a
+  genuine KKT point; `-1.66e-14 x 1e9`). On the SQP engine, where exactly one finite bound is within
+  `feasibility_tol`, `z_j` now belongs to that bound: its product is `|z_j|` times the distance to
+  it, and a wrong-signed `z_j` is a dual-sign violation charged at `|z_j|` to
+  `SolveResult::stationarity`. A price on an absent bound is charged to `stationarity` too; a fixed
+  variable (`l == u`) charges nothing (its violation is in `feasibility`); neither bound active
+  keeps the split by sign. The same rule applies to the callback event's three diagnostics and the
+  best-iterate snapshot. Values are unchanged wherever every price has the right sign at its
+  active bound, and on the interior-point engine. Known remaining difference: the SQP termination
+  test has no bound-complementarity term, so the reported `complementarity` and
+  `SqpResult::convergence.complementarity` are not one function (`docs/migration-0.2.md`, "Reported
+  bound complementarity").
 - **`StopReason::kRestorationWorkLimit` renamed `kRestorationStalled`** (trace string
   `restoration_work_limit` -> `restoration_stalled`). The exit is the restoration phase's no-progress
   stall (its best violation did not fall by 10% over its stall window), not a work budget, and the

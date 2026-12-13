@@ -465,10 +465,9 @@ std::optional<double> linearized_violation_l1(const QpProblem &qp, const Vec &p,
 
 // THE SHARED DECLARED DIAGNOSTICS OF ONE POINT (M6 W5 T8.4). Declared in
 // sqp/sqp_solver.h, defined here with its free-function neighbours.
-DeclaredDiagnosticsStash detail::stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt,
-                                                            const Vec &x, const Vec &lambda_i,
-                                                            const Vec &lo, const Vec &up,
-                                                            bool duals_describe_the_measurement) {
+DeclaredDiagnosticsStash detail::stash_declared_diagnostics(
+    const NlpEval &ev, const SqpKkt &kkt, const Vec &x, const Vec &lambda_i, const Vec &lo,
+    const Vec &up, bool duals_describe_the_measurement, std::optional<double> bound_activity_tol) {
     DeclaredDiagnosticsStash out;
     if (!kkt.finite) {
         // Nothing was measured at this point, and a zero would read as a
@@ -478,8 +477,8 @@ DeclaredDiagnosticsStash detail::stash_declared_diagnostics(const NlpEval &ev, c
     // FROM grad_lag, not from (grad, Je, Ji): the measurement in hand already
     // folded them, and folding them a second time is arithmetic with a chance
     // of disagreeing. No exclusions -- this engine eliminates no coordinate.
-    out.d = detail::compute_declared_diagnostics_from_grad_lag(x, lambda_i, kkt.z, kkt.grad_lag,
-                                                               ev.ce, ev.ci, lo, up, {});
+    out.d = detail::compute_declared_diagnostics_from_grad_lag(
+        x, lambda_i, kkt.z, kkt.grad_lag, ev.ce, ev.ci, lo, up, {}, bound_activity_tol);
     out.ce = ev.ce;
     out.ci = ev.ci;
     out.measured = true;
@@ -501,8 +500,8 @@ DeclaredDiagnosticsStash detail::stash_declared_diagnostics(const NlpEval &ev, c
             ev.Ji.cols() == kkt.grad_lag.size()) {
             const Vec grad_lag_swept = kkt.grad_lag + ev.Ji.transpose() * (swept - lambda_i);
             const detail::DeclaredDiagnostics ds =
-                detail::compute_declared_diagnostics_from_grad_lag(x, swept, kkt.z, grad_lag_swept,
-                                                                   ev.ce, ev.ci, lo, up, {});
+                detail::compute_declared_diagnostics_from_grad_lag(
+                    x, swept, kkt.z, grad_lag_swept, ev.ce, ev.ci, lo, up, {}, bound_activity_tol);
             out.swept_measured = true;
             out.lambda_i_swept_at = std::move(swept);
             out.stationarity_swept = ds.stationarity;
@@ -4162,7 +4161,8 @@ void SqpSolverImpl::map_column_scaled_answer(SqpResult &out) {
         record_terminal_kkt(out, k);
         const detail::DeclaredDiagnostics dd = detail::compute_declared_diagnostics(
             out.x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i, out.z,
-            ev.grad, ev.Je, ev.Ji, ev.ce, ev.ci, seam.lower(), seam.upper(), {});
+            ev.grad, ev.Je, ev.Ji, ev.ce, ev.ci, seam.lower(), seam.upper(), {},
+            opts_.common.feasibility_tol);
         // Each shared diagnostic is replaced only where the inner solve MEASURED it:
         // a NaN there means unmeasured (sqp_solver_types.h) and stays NaN.
         if (!std::isnan(out.stationarity)) {
@@ -8510,8 +8510,9 @@ SqpSolverImpl::enter_restoration(SolveState &st, MajorState &mj, AssemblyEvalSea
     // `st.resto.kkt`, whose `z` is the restoration problem's own bound price
     // (substituted just above, for the reason stated there), so the
     // stationarity read here is the one the certificate is stated in.
-    st.resto.diag = stash_declared_diagnostics(
-        ev_r, st.resto.kkt, x_r, detail::engine_rows(rs).lambda_i, seam.lower(), seam.upper());
+    st.resto.diag =
+        stash_declared_diagnostics(ev_r, st.resto.kkt, x_r, detail::engine_rows(rs).lambda_i,
+                                   seam.lower(), seam.upper(), true, opts_.common.feasibility_tol);
     switch (rs.status) {
     case SolveStatus::kOptimal:
         // THE CERTIFIED EXIT, AND THE ONLY ONE: the feasibility
@@ -8983,7 +8984,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
                 grad_lag_c /= sc.obj;
             }
             cp.diag = detail::compute_declared_diagnostics_from_grad_lag(
-                cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, seam.lower(), seam.upper(), {});
+                cp.x, cp.lambda_i, cp.z, grad_lag_c, cp.ce, cp.ci, seam.lower(), seam.upper(), {},
+                opts_.common.feasibility_tol);
         }
         // THE COLUMN LAYER'S MAP (M7 W2 SCL), AFTER the diagnostics: the point and
         // its bound prices go out in the caller's units, x = d x~, z = z~ / d.
@@ -9634,8 +9636,9 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             // just recorded above. The budget-best exit returns this point
             // rather than the last one, so its diagnostics have to be taken
             // here or not at all. No model call.
-            st.mb.diag = stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                    seam.upper());
+            st.mb.diag =
+                stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
+                                           seam.upper(), true, opts_.common.feasibility_tol);
             // best_iterate's own copy, in the caller's space (M8 AP-5 G3). Its
             // step_norm is the step taken FROM the point, known when the row is
             // pushed; push_history fills it by `snap_row`.
@@ -11910,7 +11913,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                               opts_.qp.primal_regularization, st.strategy.get(),
                                               engine_->hot_state()),
                               stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i,
-                                                         seam.lower(), seam.upper()));
+                                                         seam.lower(), seam.upper(), true,
+                                                         opts_.common.feasibility_tol));
             }
             // THE NON-FINITE STEP ROLLBACK'S SNAPSHOT (M7 W2 R2-1), taken before the
             // radius grows and before the commit below moves the iterate: the point,
@@ -12053,18 +12057,18 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
             // THE EVALUATION IS LIVE HERE: `st.ev` is at `st.x`, which is the
             // point being returned, and `mj.kkt` was measured from it this
             // pass. No stash had to be carried.
-            return finish(seam, std::move(st.out),
-                          mj.converged                             ? SolveStatus::kOptimal
-                          : mj.interrupted_exit                    ? SolveStatus::kInterrupted
-                          : st.limit_exit != SolveStatus::kOptimal ? st.limit_exit
-                                                                   : SolveStatus::kIterationLimit,
-                          st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
-                          make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp,
-                                          st.qp_built, &st.ev, &st.x, st.delta, st.last_dual_mu,
-                                          opts_.qp.primal_regularization, st.strategy.get(),
-                                          engine_->hot_state()),
-                          stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                     seam.upper()));
+            return finish(
+                seam, std::move(st.out),
+                mj.converged                             ? SolveStatus::kOptimal
+                : mj.interrupted_exit                    ? SolveStatus::kInterrupted
+                : st.limit_exit != SolveStatus::kOptimal ? st.limit_exit
+                                                         : SolveStatus::kIterationLimit,
+                st.x, st.lambda_e, st.lambda_i, mj.kkt, mj.row.f,
+                make_warm_start(seam, st.have_seed ? &st.seed : nullptr, st.qp, st.qp_built, &st.ev,
+                                &st.x, st.delta, st.last_dual_mu, opts_.qp.primal_regularization,
+                                st.strategy.get(), engine_->hot_state()),
+                stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
+                                           seam.upper(), true, opts_.common.feasibility_tol));
         case MajorOutcome::kFinishBudgetBest: {
             // BUDGETED MODE: report the best-by-(h, f) iterate rather than the
             // last one. `seed` is only this best point's own activity when the
@@ -12128,7 +12132,8 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                        // zeroed below, so a stationarity or complementarity read off it would
                        // describe prices the caller is not handed. The primal half stands.
                        stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                  seam.upper(), !nonfinite_exit));
+                                                  seam.upper(), !nonfinite_exit,
+                                                  opts_.common.feasibility_tol));
             if (nonfinite_exit) {
                 // After the diagnostics, which no longer describe z on this exit (above).
                 finished.z.setZero();
@@ -12176,10 +12181,10 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                 // everything else on this arm: restoration's own, taken at the
                 // restored point inside enter_restoration, when it moved x;
                 // this loop's live one at the unchanged `st.x` when it did not.
-                st.resto.moved_x
-                    ? st.resto.diag
-                    : stash_declared_diagnostics(st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                 seam.upper(), !st.resto.duals_cleared),
+                st.resto.moved_x ? st.resto.diag
+                                 : stash_declared_diagnostics(
+                                       st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
+                                       !st.resto.duals_cleared, opts_.common.feasibility_tol),
                 st.resto.multipliers_are_caller_scale);
         case MajorOutcome::kFinishRestorationQp:
             // THE OTHER THREE REQUESTERS HAND BACK A QP IN THE ORIGINAL
@@ -12209,10 +12214,11 @@ SqpResult SqpSolverImpl::solve_impl_body(AssemblyEvalSeam &seam, NlpModelAssembl
                                           engine_->hot_state()),
                           // Same rule as the seed arm: the stash follows the
                           // point `moved_x` says is being returned.
-                          st.resto.moved_x ? st.resto.diag
-                                           : stash_declared_diagnostics(
-                                                 st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(),
-                                                 seam.upper(), !st.resto.duals_cleared),
+                          st.resto.moved_x
+                              ? st.resto.diag
+                              : stash_declared_diagnostics(
+                                    st.ev, mj.kkt, st.x, st.lambda_i, seam.lower(), seam.upper(),
+                                    !st.resto.duals_cleared, opts_.common.feasibility_tol),
                           st.resto.multipliers_are_caller_scale);
         }
     }
@@ -12844,7 +12850,7 @@ SqpResult SqpSolverImpl::finish(AssemblyEvalSeam &seam, SqpResult out, SolveStat
         caller_scale_declared.d = detail::compute_declared_diagnostics(
             x, detail::engine_rows(out).lambda_e, detail::engine_rows(out).lambda_i, out.z,
             caller_ev.grad, caller_ev.Je, caller_ev.Ji, caller_ev.ce, caller_ev.ci, seam.lower(),
-            seam.upper(), {});
+            seam.upper(), {}, opts_.common.feasibility_tol);
         caller_scale_declared.ce = caller_ev.ce;
         caller_scale_declared.ci = caller_ev.ci;
         caller_scale_declared.measured = true;

@@ -295,18 +295,40 @@ struct SolveResult {
     // engine already held at the returned point. NaN means UNMEASURED and
     // nothing else: the engines never zero-fill a diagnostic they did not take.
     //
-    // These are the SHARED measures: the same three numbers, computed the same
-    // way, whichever engine produced the result. They are NOT the quantity either
-    // engine's convergence test gated on.
+    // These are the SHARED measures: the same three definitions whichever engine
+    // produced the result, with one engine-dependent input -- which bound a signed
+    // bound price z belongs to (below). They are NOT the quantity either engine's
+    // convergence test gated on.
     // That quantity stays on the engine's own result (IpmResult::convergence,
     // SqpResult::convergence), which is engine-specific, because a tolerance comparison must be
     // made against the number the test actually read.
-    /// @brief inf-norm dual residual over the measured declared coordinates.
+    //
+    // BOUNDS. A bound price is charged against the bound it prices. SQP engine (which exports
+    // z = grad L at an active bound): where exactly one finite bound is within
+    // `CommonOptions::feasibility_tol` of x_j, z_j is that bound's price -- its complementarity
+    // product is |z_j| times the distance to THAT bound, and a wrong-signed z_j there (< 0 at an
+    // active lower bound, > 0 at an active upper one) is a dual-sign violation charged at |z_j|
+    // to `stationarity`, never multiplied by the distance to the other bound. A nonzero z_j on a
+    // bound that does not exist is charged to `stationarity` the same way; a fixed variable
+    // (l_j == u_j) is an equality whose price has no sign and no complementarity condition (its
+    // violation is in `feasibility`); with both bounds or neither active the split is by sign,
+    // max(z_j, 0) (x_j - l_j) and max(-z_j, 0) (u_j - x_j). Interior-point engine
+    // (z = z_lower - z_upper, both nonnegative): the split is by sign throughout. The two
+    // readings agree whenever every price has the right sign at its active bound.
+    //
+    // KNOWN DIFFERENCE (SQP): the engine's own termination test has no bound-complementarity
+    // term -- bounds enter it only through its sign-tolerant stationarity, at the engine's own
+    // activity tolerance and in its own units -- so `complementarity` here and
+    // SqpResult::convergence's are not one function: on a problem with bounds this one can be
+    // the larger, and a kOptimal solve does not by itself bound it by optimality_tol.
+    /// @brief inf-norm dual residual over the measured declared coordinates; on the SQP
+    ///        engine it includes the dual-sign violations described under BOUNDS above.
     double stationarity = std::numeric_limits<double>::quiet_NaN();
     /// @brief max(inf-norm equality residual, inf-norm inequality and bound
     ///        violation (positive part)); NaN if either part is unmeasured.
     double feasibility = std::numeric_limits<double>::quiet_NaN();
-    /// @brief inf-norm complementarity, canonical bound split.
+    /// @brief inf-norm complementarity: the inequality rows' |lambda_j c_j| and the bound
+    ///        products, each bound price charged against its own bound (BOUNDS above).
     double complementarity = std::numeric_limits<double>::quiet_NaN();
 
     /// @brief Row values at @ref x in the same row space as @ref lambda: g(x) for an

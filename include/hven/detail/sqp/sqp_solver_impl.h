@@ -216,11 +216,15 @@ struct DeclaredDiagnosticsStash {
 ///                 returns zeros. The primal half (feasibility_e,
 ///                 feasibility_i, ce, ci) is still measured and still
 ///                 reported; the dual half is NaN and no prices are recorded.
+/// @param bound_activity_tol Forwarded to compute_declared_diagnostics_from_grad_lag:
+///                 the bound activity tolerance that attributes each signed bound
+///                 price to its active bound. The solver passes its
+///                 feasibility_tol, the tolerance `kkt.z` was formed under.
 /// @return The stash; `measured` false when @p kkt is not finite.
-DeclaredDiagnosticsStash stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt,
-                                                    const Vec &x, const Vec &lambda_i,
-                                                    const Vec &lo, const Vec &up,
-                                                    bool duals_describe_the_measurement = true);
+DeclaredDiagnosticsStash
+stash_declared_diagnostics(const NlpEval &ev, const SqpKkt &kkt, const Vec &x, const Vec &lambda_i,
+                           const Vec &lo, const Vec &up, bool duals_describe_the_measurement = true,
+                           std::optional<double> bound_activity_tol = std::nullopt);
 
 /// @brief The arithmetic of evaluate_kkt, over the five quantities it reads off
 ///        its first argument. Evaluates nothing: every model quantity arrives
