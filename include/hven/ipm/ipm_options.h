@@ -198,8 +198,9 @@ struct IpmAdvancedOptions {
     /// accepts `acceptance_mode` `kFunnel` or `kFilter` over `kClassicAdaptive`,
     /// a pairing in which neither test runs above the monotone barrier safeguard;
     /// without it that pairing is refused. Under `kMerit` or `kClassicMerit` it
-    /// has no effect at all. Set together with `kMonitored`, which provides the
-    /// safeguard it opts out of, it is refused. Default false.
+    /// unlocks nothing (the refusal that follows still applies). Set together with
+    /// `kMonitored`, which provides the safeguard it opts out of, it is refused,
+    /// whatever `acceptance_mode` is. Default false.
     bool never_monotone = false;
     /// EXPERIMENTAL — kL1Nested and kProximalSwitch (kOff, the default, is not). kL1Nested: has not
     /// won the registered M8 one-field restoration decision, and its STEENBRD point-quality miss is
@@ -221,6 +222,9 @@ struct IpmAdvancedOptions {
     /// Second-order corrections after a first-trial rejection. Default 0 (off).
     /// Must be >= 0.
     Index max_second_order_corrections = 0;
+    /// EXPERIMENTAL — retire candidate of the selectable-strategies audit, kept: its fate is
+    /// decided with the v0.2.1 line-search fallback work (the untested-step-after-rejected-trials
+    /// defect candidate), not in this pass.
     /// Further backtracking trials once the ladder rejects and SOC is exhausted. 0 is off.
     ///
     /// Further backtracking trials on the same direction once the classic
@@ -260,6 +264,8 @@ struct IpmAdvancedOptions {
     /// EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is not
     /// experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit and
     /// retired with it.
+    /// ON THE DEFAULT CONFIGURATION (acceptance_mode kFilter) THE MERIT FUNCTION THIS NAMES IS NOT
+    /// READ: only whether it is kNone (no line search, the full step taken) is.
     /// Line search in the optimality phase. kNone takes the full step; which of the other three is
     /// set is read only under acceptance_mode kClassicMerit.
     ///
@@ -273,6 +279,8 @@ struct IpmAdvancedOptions {
     /// EXPERIMENTAL — the choice among kAugmentedLagrangian, kLagrangian and kL1 (kNone is not
     /// experimental): it is kClassicMerit's merit selector, kept only with kClassicMerit and
     /// retired with it.
+    /// ON THE DEFAULT CONFIGURATION THIS OPTION IS NOT READ: the default phases is {kOptimize},
+    /// which runs no kSolve phase.
     /// Line search in the feasibility phase. kNone takes the full step; which of the other three is
     /// set is read only under acceptance_mode kClassicMerit.
     ///
