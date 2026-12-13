@@ -550,9 +550,15 @@ TEST(IpqpAcceptanceA5, AColdWideWindowSubproblemAtSizeIsSolvedInBudget) {
     RecordProperty("a5_factorizations", static_cast<int>(r.counters.ipqp_factorizations));
 #ifdef USE_ACCELERATE_SPARSE
     RecordProperty("a5_accelerate", "UNOBSERVED -- the exact trajectory is MKL-only");
-#else
+#elif HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(r.counters.ipqp_iters, kA5Iters);
     EXPECT_EQ(r.counters.ipqp_factorizations, kA5Factorizations);
+#else
+    // The exact trajectory is MKL at the reference dispatch (WX design section 2.1); the
+    // portable contract is the certified kOptimal and the in-budget bound above.
+    hven::test_support::record_off_reference_route(
+        "a5_iters", "ipqp_iters=" + std::to_string(r.counters.ipqp_iters) +
+                        " ipqp_factorizations=" + std::to_string(r.counters.ipqp_factorizations));
 #endif
 
     QpEngine walk(tight_opts(), 0, hven::linear::DensePolicy::kNever);

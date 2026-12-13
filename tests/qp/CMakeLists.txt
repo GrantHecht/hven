@@ -52,8 +52,8 @@ hven_add_test_executable(hven_qp_tests
     SOURCES ${_hven_qp_sources}
     INCLUDE_BENCH
     DEFINITIONS
-        HVEN_A4_GATE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/../../docs/notes/data/2026-08-m6-w1-acceptance/a4-gate-shipped-defaults.csv"
-        HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/../../docs/notes/data/2026-08-m6-w1-acceptance/a4-gate-mu1e-2.csv")
+        HVEN_A4_GATE_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-shipped-defaults.csv"
+        HVEN_A4_GATE_MU1E2_CSV="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/a4-gate/a4-gate-mu1e-2.csv")
 
 ################################################################################
 # QP-tier seam tests (docs/testing.md, "Seam tests"): ONE standalone executable that takes the

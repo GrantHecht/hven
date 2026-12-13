@@ -1,3 +1,0 @@
-HumanTraceGoldens.TheElasticFixture
-HumanTraceGoldens.TheRestorationFixture
-SqpSolverW2Fixtures.TheLadderReportCarriesTheFinalRungsRho

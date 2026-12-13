@@ -1,2 +1,0 @@
-QpCertificateData.APinnedBoundSlackUnderASmallMultiplierIsRefused
-QpCertificateData.ARoundingZeroMultiplierExemptsItsSlack

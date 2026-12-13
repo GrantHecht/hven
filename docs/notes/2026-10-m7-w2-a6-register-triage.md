@@ -14,7 +14,7 @@ was built or run, and every claim below is a reading of the record.
 - **The M7 ledger in the tree ends at 2026-09-17** (W2 M4 close, `m7:827`). The later W2 work
   (the walk / restoration / QN rounds, C1–C123) is recorded only in
   `.superpowers/m7-w2-c10-report.md`, which I read read-only. No entry in it closes, or
-  names, any register id: it is a SNOPT-gap census on the walk, NC3/NC4/R2/CERT-1/P1E/C13,
+  names, any register id: it is a failure census of selected unsolved TRAIN cells on the walk, NC3/NC4/R2/CERT-1/P1E/C13,
   BPS, QC-1/QC-8, RDV, QN stages 1–3 and RST. C113 (`:456`) is the approved plan for what
   remains: A1, A2, A3, A6, A7, A4 → A5, W3, WX, W4. So "covered by work since the brief"
   below means the ledger and the C-report, and where neither names the item I say "not

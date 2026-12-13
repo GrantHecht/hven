@@ -1,2 +1,0 @@
-DenseSolveCheck.TheRefusalThresholdIsTheConsumersAndRefinementStillRuns
-IpqpDenseSolveCheck.LateInteriorSolvesBetweenTheThresholdsAreNotRefused

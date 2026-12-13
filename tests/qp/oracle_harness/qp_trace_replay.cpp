@@ -153,8 +153,6 @@ void print_counters(const hven::QpCounters &c) {
     HVEN_QPT_PUT(optimal_row_gray_exits)
     HVEN_QPT_PUT(dead_end_farkas_certificates)
     HVEN_QPT_PUT(dead_end_uncertified_violations)
-    HVEN_QPT_PUT(one_step_fallbacks)
-    HVEN_QPT_PUT(one_step_fallback_verdicts)
     HVEN_QPT_PUT(probe_unverified_restores)
     HVEN_QPT_PUT(ascent_saddle_rides)
     HVEN_QPT_PUT(ascent_refusals)

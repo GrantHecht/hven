@@ -10,7 +10,7 @@
 // The fixtures (tests/qp/fixtures/walk-degen/README.md has each one's corpus id and truth):
 //   Aq_HS91_m11_main       infeasible (LPs: HiGHS + Clarabel)      a verdict round 2 lost
 //   Ad_FLETCHER_m1_main    infeasible (LPs: HiGHS + Clarabel)      THE DEAD-END ROW CERTIFICATE
-//   Aq_CRESC100_m12_soc    infeasible (LPs: HiGHS + Clarabel)      THE ONE-STEP FALLBACK
+//   Aq_CRESC100_m12_soc    infeasible (LPs: HiGHS + Clarabel)      ONE WALK UNDER ONE CAP
 //   Ad_MESH_m10_main       local optimum -0.0128 (IPOPT, KKT)      THE VERIFIED PROBE
 //   Ad_BRITGAS_d1_m7_main  no oracle answer; KKT point             THE ASCENT SADDLE RIDE
 //   Ad_BRITGAS_m4_main     no oracle answer; KKT point             THE ASCENT REFUSAL + fallback
@@ -30,9 +30,11 @@
 #include <filesystem>
 #include <random>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
+#include <hven/core/ledger.h>
 #include <hven/detail/qp/qp_dump_writer.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
@@ -66,8 +68,6 @@ std::string route(const QpSolution &s) {
     return "status=" + std::to_string(static_cast<int>(s.status)) +
            " minors=" + std::to_string(c.minor_iters) +
            " dead_end_cert=" + std::to_string(c.dead_end_farkas_certificates) +
-           " fallbacks=" + std::to_string(c.one_step_fallbacks) +
-           " fallback_verdicts=" + std::to_string(c.one_step_fallback_verdicts) +
            " probe_restores=" + std::to_string(c.probe_unverified_restores) +
            " ascent_rides=" + std::to_string(c.ascent_saddle_rides) +
            " ascent_refusals=" + std::to_string(c.ascent_refusals) +
@@ -185,19 +185,17 @@ TEST(QpWalkDegen, TheDeadEndRowCertificateProvesFletchersInfeasibility) {
 #endif
 }
 
-// THE ONE-STEP FALLBACK. CRESC100 sqp-qn major 12, the SOC subproblem (corpus A): INFEASIBLE (both
-// LPs). The exact walk crawls to a vertex off its rows where no certificate verifies; the
-// one-step walk's compromise reaches one, and the fallback adopts that verdict.
-TEST(QpWalkDegen, TheOneStepFallbackAdoptsCresc100sInfeasibilityVerdict) {
+// ONE WALK UNDER ONE CAP. CRESC100 sqp-qn major 12, the SOC subproblem (corpus A): INFEASIBLE (both
+// LPs). The exact walk crawls to a vertex off its rows where no certificate verifies. The one-step
+// fallback that used to redo it on the other walk and adopt that walk's verdict was removed
+// (docs/notes/2026-12-qp-fallback-removal.md): the answer is the exact walk's own, an honest
+// failure, never a false optimum.
+TEST(QpWalkDegen, Cresc100sExactWalkEndsHonestWithoutAFallback) {
     const QpDump d = fixture("Aq_CRESC100_m12_soc.txt");
     const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
     EXPECT_NE(on.status, QpStatus::kOptimal) << "the oracle: no feasible point";
-    const QpSolution off = test_support::solve_qp_dump(d, options_of(d, false, false));
-    EXPECT_EQ(off.counters.one_step_fallbacks, 0) << "inert off the exact-step path";
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(on.status, QpStatus::kInfeasible) << route(on);
-    EXPECT_EQ(on.counters.one_step_fallbacks, 1) << route(on);
-    EXPECT_EQ(on.counters.one_step_fallback_verdicts, 1) << route(on);
+    EXPECT_EQ(on.status, QpStatus::kNumericalError) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.CRESC100", route(on));
 #endif
@@ -250,21 +248,20 @@ TEST(QpWalkDegen, TheAscentSaddleRideBreaksBritgassAscentCycle) {
 #endif
 }
 
-// THE ASCENT REFUSAL, answered by THE ONE-STEP FALLBACK. BRITGAS default major 4 (corpus A,
-// nonconvex): no oracle reached an answer; the harness's independent KKT reading judges m8's
-// kOptimal answer (objective -1.394354726514926) correct. The exact walk meets a verified ascent
-// with no direction to ride, refuses it (kNumericalError), and the fallback's verdict is adopted.
-TEST(QpWalkDegen, TheAscentRefusalHandsBritgasToTheFallback) {
+// THE ASCENT REFUSAL. BRITGAS default major 4 (corpus A, nonconvex): no oracle reached an answer;
+// the harness's independent KKT reading judges m8's kOptimal answer (objective
+// -1.394354726514926) correct. The exact walk meets a verified ascent with no direction to ride and
+// refuses it: kNumericalError, an honest failure (the removed one-step fallback used to adopt the
+// default walk's answer here; docs/notes/2026-12-qp-fallback-removal.md).
+TEST(QpWalkDegen, TheAscentRefusalEndsBritgasHonestly) {
     const QpDump d = fixture("Ad_BRITGAS_m4_main.txt");
     const QpSolution on = test_support::solve_qp_dump(d, options_of(d, true, true));
     if (on.status == QpStatus::kOptimal) {
         expect_kkt_point(d, on);
     }
 #if HVEN_TEST_ROUTE_REFERENCE
-    ASSERT_EQ(on.status, QpStatus::kOptimal) << route(on);
-    EXPECT_NEAR(test_support::qp_dump_objective(d, on.x), -1.394354726514926, 1e-6 * 1.394);
+    EXPECT_EQ(on.status, QpStatus::kNumericalError) << route(on);
     EXPECT_GE(on.counters.ascent_refusals, 1) << route(on);
-    EXPECT_EQ(on.counters.one_step_fallback_verdicts, 1) << route(on);
 #else
     test_support::record_off_reference_route("QpWalkDegen.BRITGAS_m4", route(on));
 #endif
@@ -273,8 +270,9 @@ TEST(QpWalkDegen, TheAscentRefusalHandsBritgasToTheFallback) {
 // THE STRICT ROW CERTIFICATE. LEWISPOL default major 0, elastic rung 3 (corpus A, convex, n = 12,
 // six equality rows): OPTIMAL, objective 7.618682952675449 (Clarabel, HiGHS and IPOPT agree). The
 // default walk certifies a point 7.7e-6 off a working row (objective 7.4075: a FALSE optimum in the
-// harness's judgement); the strict row certificate alone refuses that certificate, and with both
-// options on the walk reaches a point the judge accepts (primal within 1e-6).
+// harness's judgement); the strict row certificate alone withholds that certificate (kInexact,
+// reason row_gray, for the caller's acceptance rule -- qp-fallback-removal; it was kNumericalError
+// before), and with both options on the walk returns kInexact (row_gray) too.
 TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
     const QpDump d = fixture("Ad_LEWISPOL_m0_rung3.txt");
     constexpr double kOracle = 7.618682952675449;
@@ -289,7 +287,8 @@ TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
         }
     }
 #if HVEN_TEST_ROUTE_REFERENCE
-    EXPECT_EQ(src.status, QpStatus::kNumericalError) << route(src);
+    EXPECT_EQ(src.status, QpStatus::kInexact) << route(src);
+    EXPECT_TRUE(src.certificate.fails(detail::QpCertificateRefusal::kRowGray)) << route(src);
     // DECLARED RE-PIN OF A WRONG ANSWER, qp-cert-contract (docs/notes/2026-12-qp-certificate-
     // driver-contract.md section 3.4; CHANGELOG): this pin held kOptimal on a point whose working
     // row is off by 5.8e-7 relative (58x tau_P) -- the stage-A note's LEWISPOL false optimum,
@@ -300,60 +299,6 @@ TEST(QpWalkDegen, TheStrictRowCertificateRefusesLewispolsFalseOptimum) {
 #else
     test_support::record_off_reference_route("QpWalkDegen.LEWISPOL", route(on));
 #endif
-}
-
-// THE ONE-STEP FALLBACK REPORTS BOTH WALKS' CERTIFICATE COUNTERS (qp-cert-contract review,
-// SHOULD-FIX 1). LEWISPOL's primary exact-step walk ends kInexact (two readings), which triggers
-// the fallback walk; the fallback reads a certificate of its own (one reading) and ends kInexact
-// too -- no verdict -- so the primary answer stands (scanned over the walk-degen, e2-d4 and
-// row-accuracy fixtures; measured). Every terminal_cert_* field of the public solve equals the
-// primary's plus the fallback's, each walk run alone through the seam (before the fix only seven
-// legacy counters were merged and the walk not kept lost its readings).
-TEST(QpWalkDegen, TheOneStepFallbackSumsEveryTerminalCertificateCounter) {
-    const QpDump d = fixture("Ad_LEWISPOL_m0_rung3.txt");
-    // Exact steps on, the strict row certificate off: both walks then read certificates (with it
-    // on, the fallback ends kNumericalError before reaching a would-be kOptimal exit).
-    const QpOptions opts = options_of(d, true, false);
-    const QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever);
-    const QpSolution *seed = d.has_seed ? &d.seed : nullptr;
-    const QpSolution whole = test_support::solve_qp_dump(d, opts);
-    const QpSolution primary =
-        QpEngineTestAccess::walk_alone(engine, d.qp, seed, d.has_seed, d.overrides, false);
-    const QpSolution fallback =
-        QpEngineTestAccess::walk_alone(engine, d.qp, seed, d.has_seed, d.overrides, true);
-    // The premise: the primary is kInexact (the trigger), the fallback read a certificate and
-    // returned no verdict (so the primary stands), and one fallback ran.
-#ifdef __APPLE__
-    // Accelerate certifies the primary kOptimal (macOS CI run 48721814406: primary status=0
-    // minors=5, fallback status=0 minors=8, whole status=0 fallbacks=0), so the fallback never
-    // triggers and the combined solve must equal the primary alone, counter for counter. No MKL
-    // reading count is assumed here.
-    if (primary.status == QpStatus::kOptimal) {
-        ASSERT_EQ(whole.status, primary.status);
-        ASSERT_EQ(whole.counters.one_step_fallbacks, 0) << route(whole);
-#define HVEN_EXPECT_SAME(f, absent) EXPECT_EQ(whole.counters.f, primary.counters.f) << #f;
-        HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_EXPECT_SAME)
-#undef HVEN_EXPECT_SAME
-        EXPECT_EQ(whole.counters.minor_iters, primary.counters.minor_iters);
-        return;
-    }
-#endif
-    // MKL premise (pinned off Apple; on Apple it holds only when the primary is kInexact).
-    ASSERT_EQ(primary.status, QpStatus::kInexact) << "primary " << route(primary) << " | fallback "
-                                                  << route(fallback) << " | whole " << route(whole);
-    ASSERT_GE(primary.counters.terminal_cert_reads, 1) << route(primary);
-    ASSERT_GE(fallback.counters.terminal_cert_reads, 1) << route(fallback);
-    ASSERT_NE(fallback.status, QpStatus::kOptimal) << route(fallback);
-    ASSERT_NE(fallback.status, QpStatus::kInfeasible) << route(fallback);
-    ASSERT_EQ(whole.status, primary.status);
-    ASSERT_EQ(whole.counters.one_step_fallbacks, 1);
-#define HVEN_EXPECT_SUM(f, absent)                                                                 \
-    EXPECT_EQ(whole.counters.f, primary.counters.f + fallback.counters.f) << #f;
-    HVEN_TERMINAL_CERT_COUNTERS_FIELDS(HVEN_EXPECT_SUM)
-#undef HVEN_EXPECT_SUM
-    // The legacy work counters keep summing too.
-    EXPECT_EQ(whole.counters.minor_iters,
-              primary.counters.minor_iters + fallback.counters.minor_iters);
 }
 
 // THE ROUNDING CHECK, exact-step path. Maros-Meszaros QFFFFF80 (corpus B): OPTIMAL, objective
@@ -423,4 +368,82 @@ TEST(QpWalkDegen, TheRoundingCheckRefusesBritgasM47sUnsoundCertificateOnTheDefau
                                                     std::to_string(k.stationarity_beyond_rounding));
 #endif
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// ONE WALK, ONE CAP, ONE RECORD (qp-fallback-removal; docs/notes/2026-12-qp-fallback-removal.md).
+// The exact-step path's one-step fallback ran a second complete walk under a fresh minor cap and
+// returned its verdict while the ledger record and the QP dump described the first walk (external
+// review findings B3 and B5, reproduced on these three fixtures before the removal: max_iterations
+// = 5 returned 10 minors on CRESC100 and ACOPR57, and the ledger and dump read kNumericalError
+// where ACOPR57 / SPANHYD returned kOptimal and CRESC100 kInfeasible). With the options on, a
+// public solve now honours QpOptions::max_iterations, and its ledger record and dump are the
+// answer it returns. Contract only: no status is pinned, so it holds on every backend.
+// ---------------------------------------------------------------------------------------------
+
+namespace {
+
+std::vector<QpDump> one_walk_fixtures() {
+    return {fixture("Aq_CRESC100_m12_soc.txt"),
+            hven::test_support::load_qp_dump(std::string(HVEN_QP_E2D4_FIXTURES) +
+                                             "/ACOPR57_def-qp4.txt"),
+            hven::test_support::load_qp_dump(std::string(HVEN_QP_DEGEN_FIXTURES) +
+                                             "/Ad_SPANHYD_m43_main.txt")};
+}
+
+QpSolution solve_with(const QpEngine &engine, const QpDump &d) {
+    return d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
+}
+
+} // namespace
+
+TEST(QpWalkDegen, ACappedSolveWithTheOptionsOnHonoursMaxIterations) {
+    for (const QpDump &d : one_walk_fixtures()) {
+        const QpSolution free_run = test_support::solve_qp_dump(d, options_of(d, true, true));
+        for (const Index cap : {Index{5}, std::max<Index>(1, free_run.counters.minor_iters - 1)}) {
+            QpOptions o = options_of(d, true, true);
+            o.max_iterations = cap;
+            const QpEngine engine(o, d.threads, hven::linear::DensePolicy::kNever);
+            const QpSolution s = solve_with(engine, d);
+            EXPECT_LE(s.counters.minor_iters, cap) << "cap " << cap << " " << route(s);
+        }
+    }
+}
+
+TEST(QpWalkDegen, TheLedgerRecordAndTheQpDumpAreThePublicAnswer) {
+    const fs::path root = fs::temp_directory_path() /
+                          ("hven_walk_degen_one_record_" + std::to_string(std::random_device{}()));
+    fs::remove_all(root);
+    Index k = 0;
+    for (const QpDump &d : one_walk_fixtures()) {
+        QpEngine engine(options_of(d, true, true), d.threads, hven::linear::DensePolicy::kNever);
+        Ledger ledger;
+        engine.attach_ledger(&ledger, "one_record");
+        const fs::path dir = root / std::to_string(k++);
+        detail::QpDumpConfig cfg;
+        cfg.dir = dir.string();
+        cfg.policy = QpDumpPolicy::kAll;
+        engine.set_dump(cfg);
+        const QpSolution s = solve_with(engine, d);
+        ASSERT_EQ(ledger.records().size(), 1u);
+        const SolveRecord &rec = ledger.records().front();
+        EXPECT_EQ(rec.status, s.status) << route(s);
+        EXPECT_EQ(rec.counters.minor_iters, s.counters.minor_iters);
+        EXPECT_EQ(rec.counters.factorizations, s.counters.factorizations);
+        std::vector<fs::path> files;
+        for (const auto &e : fs::directory_iterator(dir)) {
+            files.push_back(e.path());
+        }
+        ASSERT_EQ(files.size(), 1u);
+        const QpDump w = hven::test_support::load_qp_dump(files.front().string());
+        EXPECT_NE(w.result.find("status=" + std::to_string(static_cast<int>(s.status)) +
+                                " minors=" + std::to_string(s.counters.minor_iters) + " "),
+                  std::string::npos)
+            << w.result << " | " << route(s);
+        ASSERT_EQ(w.x_final.size(), s.x.size());
+        for (Index i = 0; i < s.x.size(); ++i) {
+            EXPECT_EQ(w.x_final(i), s.x(i)) << i;
+        }
+    }
+    fs::remove_all(root);
 }

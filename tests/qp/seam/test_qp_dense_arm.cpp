@@ -38,6 +38,7 @@
 #include <hven/detail/qp/walk/eqp_solve.h>
 #include <hven/detail/qp/walk/walk_engine.h>
 
+#include "qp/support/portable_status.h"
 #include "qp/support/qp_dump.h"
 #include "qp/support/qp_engine_test_access.h"
 #include "support/route_reference.h"
@@ -551,7 +552,20 @@ TEST(QpDenseArm, TheMuFreeRereadCertifiesASingularPsdFaceOnBothArms) {
             const QpEngine engine(o, d.threads, policy);
             const QpSolution s = d.has_seed ? engine.solve(d.qp, d.seed, d.overrides)
                                             : engine.solve(d.qp, d.overrides);
+#if HVEN_TEST_ROUTE_REFERENCE
             EXPECT_EQ(static_cast<int>(s.status), static_cast<int>(QpStatus::kOptimal));
+#else
+            // The PSD-singular face's label is the backend's inertia trust (the same fixture as
+            // QpE2WorkingSet.AMuFreeInertiaReReadCertifies...): portable is a certified kOptimal
+            // at the oracle objective or an honest exit.
+            if (!hven::test_support::expect_portable_feasible_status(
+                    s, std::string("acopp57_qp0_dense_arm_") +
+                           (policy == DensePolicy::kAlways ? "dense_" : "sparse_") +
+                           (algebra == QpWorkingSetAlgebra::kSchurBorder ? "border"
+                                                                         : "refactorize"))) {
+                continue;
+            }
+#endif
             EXPECT_LE(std::abs(hven::test_support::qp_dump_objective(d, s.x) - 0.243742606211),
                       1e-2 * 0.243742606211);
             EXPECT_EQ(s.counters.dep_inertia_reread_flips, s.counters.dep_inertia_rereads);

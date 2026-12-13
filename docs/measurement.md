@@ -426,6 +426,14 @@ pins — "every artifact stamped (toolchain, hardware, date, hven sha + harness 
 install prefix built from a named sha" (`:47-50`), so the hven pin in its stamp is that
 prefix's provenance, not a branch name.
 
+**Where evidence goes.** An evidence directory (gate outputs, transcripts, CSVs, reports) is
+not committed to the tree. It is archived as one deterministic `tar.zst` and recorded as a row
+of `docs/evidence/MANIFEST.tsv` (path, git tree id, file count, bytes, archive sha256, class);
+`docs/evidence/README.md` gives the archive command and how a row is verified. Rows whose
+content includes closed-source or licensed solver results (SNOPT and the like) are class
+`private` and are never published. Citations of the form `docs/notes/data/<dir>/...` in this
+page and elsewhere name manifest rows; until 2026-12 those directories were in the tree.
+
 ---
 
 ## 8. Apple/Accelerate and Windows

@@ -11,9 +11,9 @@
 //   Ad_STEENBRB_m5_main   optimal -6048233777.8   m8: a monotone tie march, no cycle
 //   Ad_ACOPR118_m1_main   optimal -2399.0337851   m8: optimal in 3008 minors (a slow feasibility
 //   phase) Ad_NET3_m11_main      local 0.10989 (IPOPT)   a cycle stop after QPD-P activations (exit
-//   re-price) Ad_SPANHYD_m43_main   local -29618597 (IPOPT) exact steps: the fallback's verdict
-//   adopted Ad_CRESC50_m207_soc   local -15.0953 (IPOPT)  exact steps: the fallback runs, the
-//   primary kept
+//   re-price)
+// (Ad_SPANHYD_m43_main and Ad_CRESC50_m207_soc, which pinned the removed one-step fallback's
+// counter sum here, now serve test_qp_walk_degen.cpp's one-walk cap test.)
 // The contract, asserted on every build: a cycling walk ends far inside its cap with an honest
 // status (kIterationLimit at a cycle stop, or an exit the changed trajectory reaches -- never a
 // verdict the oracle contradicts), and a walk that does not cycle records no cycle event.
@@ -450,53 +450,6 @@ TEST(QpCycleProof, ACycleStopsReseatedPointExportsRepricedBoundMultipliers) {
             << "column " << i << " z " << s.z(i) << " re-priced " << r(i);
     }
     EXPECT_GT(pinned, 0);
-}
-
-// THE ONE-STEP FALLBACK REPORTS BOTH WALKS' QPD COUNTERS (qp-degen review, finding 3). Two corpus
-// QPs whose exact-step walks take the fallback with point-memory holds on BOTH walks: SPANHYD
-// major 43 (nonconvex; local -29618597.006, IPOPT), whose fallback verdict is ADOPTED, and CRESC50
-// SOC major 207 (nonconvex; local -15.0953, IPOPT), whose primary kInexact answer is KEPT. Before
-// the fix the walk not kept lost its counts on both. Whichever answer is
-// kept, every QpdCounters field of the public solve is the primary's plus the fallback's, each
-// walk run alone through the seam; where the fallback does not trigger (an off-reference backend
-// may certify the primary) the public solve equals the primary alone.
-TEST(QpCycleProof, TheOneStepFallbackSumsEveryQpdCounter) {
-    for (const char *name : {"Ad_SPANHYD_m43_main.txt", "Ad_CRESC50_m207_soc.txt"}) {
-        SCOPED_TRACE(name);
-        const QpDump d = fixture(name);
-        QpOptions opts = d.opts;
-        opts.converged_refinement = true;
-        opts.strict_row_certificate = true;
-        const QpEngine engine(opts, d.threads, hven::linear::DensePolicy::kNever);
-        const QpSolution *seed = d.has_seed ? &d.seed : nullptr;
-        const QpSolution whole = hven::test_support::solve_qp_dump(d, opts);
-        const QpSolution primary =
-            QpEngineTestAccess::walk_alone(engine, d.qp, seed, d.has_seed, d.overrides, false);
-        const QpSolution fallback =
-            QpEngineTestAccess::walk_alone(engine, d.qp, seed, d.has_seed, d.overrides, true);
-        std::printf("[ qp-degen ] %s whole %s | primary %s | fallback %s\n", name,
-                    route(d, whole).c_str(), route(d, primary).c_str(), route(d, fallback).c_str());
-        if (whole.counters.one_step_fallbacks == 0) {
-#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
-            ADD_FAILURE() << "the premise on the reference build: the fallback runs";
-#endif
-#define HVEN_EXPECT_SAME(f, absent) EXPECT_EQ(whole.counters.f, primary.counters.f) << #f;
-            HVEN_QPD_COUNTERS_FIELDS(HVEN_EXPECT_SAME)
-#undef HVEN_EXPECT_SAME
-            continue;
-        }
-        ASSERT_EQ(whole.counters.one_step_fallbacks, 1);
-#if HVEN_TEST_ROUTE_REFERENCE && HVEN_TEST_RELEASE_BUILD
-        const bool adopted = std::string(name) == "Ad_SPANHYD_m43_main.txt";
-        EXPECT_EQ(whole.counters.one_step_fallback_verdicts, adopted ? 1 : 0);
-        EXPECT_GT(primary.counters.point_memory_holds, 0) << "the premise: QPD work on both";
-        EXPECT_GT(fallback.counters.point_memory_holds, 0) << "the premise: QPD work on both";
-#endif
-#define HVEN_EXPECT_SUM(f, absent)                                                                 \
-    EXPECT_EQ(whole.counters.f, primary.counters.f + fallback.counters.f) << #f;
-        HVEN_QPD_COUNTERS_FIELDS(HVEN_EXPECT_SUM)
-#undef HVEN_EXPECT_SUM
-    }
 }
 
 // THE HISTORY'S TOLERANCE IS THE FEASIBILITY FLOOR (qp-degen review fix round, ruling on option

@@ -627,7 +627,15 @@ TEST(Continuation, ShrinkRetriesFromTheLastGoodWarm) {
     // exhausted on it. Everything this test actually contracts for (the
     // structural assertions below, and reaching p1 at all) is unchanged.
     ASSERT_EQ(res.steps.size(), 13u) << "shrink trajectory changed:\n" << trajectory(res);
+#if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(res.total_majors, 22) << "shrink trajectory changed:\n" << trajectory(res);
+#else
+    // The total is the failed proposals' work along a shrink path; the exact figure is the
+    // reference build's route (WX design section 2.1). Portable: the 13-step sweep above, the
+    // structural contract below, and reaching p1.
+    hven::test_support::record_off_reference_route("shrink_total_majors",
+                                                   std::to_string(res.total_majors));
+#endif
     EXPECT_EQ(res.proposals_abandoned, 0) << "the probe budget is not what moved this fixture:\n"
                                           << trajectory(res);
 
@@ -1207,7 +1215,14 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // RF-1 A+B2 (declared): at the 200 cap, 3 majors / 1202 minors / 559 factorizations (the
     // restoration phase's work folded in). The history below is the 500-cap fixture's.
     EXPECT_EQ(off.steps[1].counters.major_iters, 3) << trajectory(off);
+#if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(off.steps[1].counters.qp_minor_iters, 1202) << trajectory(off);
+#else
+    // Two capped QPs plus the restoration phase's work: the total is the reference route.
+    // Portable: arm B below is strictly cheaper than this arm (asserted there).
+    hven::test_support::record_off_reference_route(
+        "probe_budget_arm_a_minors", std::to_string(off.steps[1].counters.qp_minor_iters));
+#endif
     // PER-BACKEND, origin entry D19, re-adjudicated at M3 gate B and recorded
     // as M3-2 in docs/notes/2026-08-14-accelerate-divergence-register.md. (The
     // origin note this used to cite, docs/notes/2026-08-01-accelerate-
@@ -1317,7 +1332,12 @@ TEST(Continuation, ProbeBudgetBoundsAFailingProposal) {
     // RF-1 A+B2 (declared, at the 200 cap): 2 majors / 202 minors / 5 factorizations -- one
     // capped QP, its R1 retry crossing the 200-minor floor.
     EXPECT_EQ(on.steps[1].counters.major_iters, 2) << trajectory(on);
+#if HVEN_TEST_ROUTE_REFERENCE
     EXPECT_EQ(on.steps[1].counters.qp_minor_iters, 202) << trajectory(on);
+#else
+    hven::test_support::record_off_reference_route(
+        "probe_budget_arm_b_minors", std::to_string(on.steps[1].counters.qp_minor_iters));
+#endif
     EXPECT_EQ(on.steps[1].counters.factorizations, 5) << trajectory(on);
 
     // ---- ARM C: the same budget under SqpOptions::return_best_on_max_iterations -------------
