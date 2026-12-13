@@ -8,8 +8,9 @@ import QpKernelProofs.Inertia
 
 Formal statements of design rev8 §11 (the classical two-phase active-set QP kernel), in exact real
 arithmetic. No floating-point layer. Every "models the design" statement cites the design section;
-code file:line citations come when the kernel code exists. Results are "proved (statement under
-review)" until a faithfulness review.
+code file:line citations come when the kernel code exists. The per-theorem faithfulness
+classification, what is not modelled, and the only sanctioned summary wording are in
+`QpKernelProofs/README.md`.
 
 * `QpKernelProofs.Farkas` — T6 (Theorem F, rev8 §5.4.3): box-Farkas soundness, the corrected
   equivalence F(ii), and the counterexample to F(ii) as written.

@@ -238,7 +238,9 @@ theorem t6Min_le {wj : ℝ} {lo hi : Option ℝ} {c t : ℝ} (h : t6Min wj lo hi
 
 /-- **§11 T6(a)** as written: for `y_I ≥ 0`, if every needed side is finite and
 `Σ_j min(w_j l_j, w_j u_j) > yᵀb + Σ|y_i|ρ_i`, no `x` in the box satisfies the slackened rows.
-(The slack sign `ρ ≥ 0` is not needed for this direction.) Proved (statement under review). -/
+(The slack sign `ρ ≥ 0` is not needed for this direction. §11 T6(a) is stated over an ordered field;
+this is its specialisation to `ℝ`, the field the design computes in.) Proved (statement under
+review). -/
 theorem T6a (P : FSystem ι κE κI) (yE : κE → ℝ) (yI : κI → ℝ) (hyI : ∀ i, 0 ≤ yI i)
     (hsome : ∀ j, (t6Min (P.w yE yI j) (P.lo j) (P.hi j)).isSome)
     (hgap : P.rhs yE yI < ∑ j, (t6Min (P.w yE yI j) (P.lo j) (P.hi j)).getD 0) :
@@ -375,7 +377,9 @@ theorem colMin_eq_some_iff {wj : ℝ} {lo hi : Option ℝ} (hord : SidesOrdered 
 non-empty, `l'_j ≤ u'_j`): Form A returns `kCertified` iff every column has an (attained) minimum
 `c_j = min_{x_j ∈ [l'_j, u'_j]} w_j x_j` — which is "every needed side is finite" — and
 `Σ_j c_j > yᵀb + Σ|y_i|ρ_i` with `y_I` replaced by `y_I⁺`. Proved (statement under review); the
-hypothesis `hord` is a CORRECTION, see `theoremF_ii_counterexample_certified`. -/
+hypothesis `hord` is a CORRECTION, see `theoremF_ii_counterexample_certified`. It is on the
+PROCESSED sides (after V1): a raw `l_j > u_j` whose offending side V1 discards as infinite still gives
+a non-empty processed interval, so "V0 rejects raw `l > u`" would be stronger than needed. -/
 theorem theoremF_ii_corrected (P : FSystem ι κE κI) (hord : ∀ j, SidesOrdered (P.lo j) (P.hi j))
     (yE : κE → ℝ) (yI : κI → ℝ) :
     formA P yE yI = .certified ↔

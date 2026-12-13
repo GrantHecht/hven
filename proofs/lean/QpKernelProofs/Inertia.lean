@@ -14,7 +14,9 @@ the rev8 source check (row 5). Nothing of GMSW is reproduced here; only section/
   non-positive has dimension at most 1 (`atMostOneNonpos_of_posDef_hyperplane`). T8(b): that property
   passes to subspaces (`AtMostOneNonpos.mono`).
 * T8(c): REP (rev8 §5.5) — `N = span(Z_R) ⊕ [span(z_c)]` with the form positive definite on
-  `R = span(Z_R)` and at most one carried column — is preserved by every rule: deletion with nothing
+  `R = span(Z_R)` and at most one carried column — is preserved by each ABSTRACT null-space
+  transition modelled here (not by the concrete TQ/Cholesky updates, which are not modelled, and
+  without a formal transition-system reachability theorem): deletion with nothing
   carried (`Rep.delete`), any addition, including the add while a direction is carried
   (`Rep.add`, with `R' = R ∩ N'`), re-imposing the carried direction as a temporary constraint
   (`Rep.reimpose`), and appending a certified-positive conjugate direction (`Rep.append`). REP implies
@@ -119,7 +121,9 @@ theorem Rep.invH (s : Rep B) : AtMostOneNonpos B s.N :=
 
 /-- **Deletion** (rev8 §5.5 IC3: "a constraint is deleted only when no direction is carried"): from a
 state with nothing carried (`N = R`), deleting one constraint enlarges the null space by at most one
-dimension; REP holds with the same factored part. Proved (statement under review). -/
+dimension; REP holds with the same factored part. The guard `N = R` models only the second-order
+half of GMSW's "delete only at a minimizer" (positive definiteness, nothing carried); the
+stationarity/multiplier half is not modelled. Proved (statement under review). -/
 def Rep.delete (s : Rep B) (hguard : s.N = s.R) (N' : Submodule ℝ V) (hle : s.N ≤ N')
     (hdim : finrank ℝ N' ≤ finrank ℝ s.N + 1) : Rep B where
   N := N'
@@ -186,9 +190,9 @@ def Rep.append (s : Rep B) (hB : B.IsSymm) (d : V) (hconj : ∀ r ∈ s.R, B r d
   hR := (posDefOn_sup_conj hB s.hR d hconj hκ).mono hN
   hdim := Nat.le_succ _
 
-/-- **INV-H along any sequence of rules** (§11 T8(c)): every state reached from a REP state by the
-rules above satisfies INV-H. (Each rule returns a `Rep`, so this is `Rep.invH` of the result; stated
-for the two deletion-relevant compositions.) -/
+/-- **INV-H after a deletion followed by an addition** (§11 T8(c)), one representative composition.
+Each rule above returns a `Rep`, so any finite composition of them satisfies INV-H by `Rep.invH`; that
+general statement is informal here — no transition-system reachability theorem is stated. -/
 theorem invH_after_delete_then_add (s : Rep B) (hguard : s.N = s.R) (N' : Submodule ℝ V)
     (hle : s.N ≤ N') (hdim : finrank ℝ N' ≤ finrank ℝ s.N + 1) (N'' : Submodule ℝ V)
     (hle' : N'' ≤ N') : AtMostOneNonpos B N'' :=

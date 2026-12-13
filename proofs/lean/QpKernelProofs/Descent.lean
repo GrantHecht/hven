@@ -379,7 +379,11 @@ theorem stepRule_unbounded {r : StepInputs} (h : stepRule r = .unbounded) :
 
 /-- **Certified descent of the chosen step** (rev8 §5.5 + Lemma D, exact): if the true slope and
 curvature are bounded by the rule's `γ_hi`, `κ_hi` and the rule returns a moving step with `α > 0`
-(branches (a), (b), (c)), then `q(x + αd) < q(x)`. Proved (statement under review). -/
+(branches (a), (b), (c)), then `q(x + αd) < q(x)`. This is descent of the IDEAL real point
+`x + αd`, not of the stored AXPY iterate (Claim AX, `CERT`, D-FP are not modelled), and the bounds
+`γ_hi`, `κ_hi` are hypotheses, not derived from the floating-point formulas. Nothing here relates
+`κ_lo` to the true curvature, so the `LineMinimizer` label and the later positive-curvature append
+are not justified by this theorem. Proved (statement under review). -/
 theorem stepRule_descent (H : Matrix ι ι ℝ) (hH : H.IsSymm) (g x d : ι → ℝ) {r : StepInputs}
     (hr : r.Admissible) (hγ : qGrad H g x ⬝ᵥ d ≤ r.γhi) (hκ : d ⬝ᵥ (H *ᵥ d) ≤ r.κhi)
     {k : MoveKind} {α : ℝ} (h : stepRule r = .step k α) (hα : 0 < α) :

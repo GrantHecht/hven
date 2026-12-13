@@ -276,6 +276,7 @@ theorem theoremG_sq (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 ≤ σ) (hA : SigmaL
 
 /-- **Theorem G** (rev8 §5.2), as stated: with `s = d*/√(1+‖c*‖²)`,
 `σ_min([A a]) ≥ σ s / hypot(σ, s)`, i.e. `(σs/√(σ²+s²)) · √(‖v‖²+t²) ≤ ‖Av + ta‖` for all `(v, t)`.
+`σ ≥ 0` is an explicit hypothesis (rev8 maintains `σ_lo > 0`); at `σ = 0` the bound is trivially 0.
 Proved (statement under review). -/
 theorem theoremG (A : E →L[ℝ] V) {σ : ℝ} (hσ : 0 ≤ σ) (hA : SigmaLB A σ) (a : V) (cs : E)
     (hcs : A cs = (rangeA A).starProjection a) (v : E) (t : ℝ) :
