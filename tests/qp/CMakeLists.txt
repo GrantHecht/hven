@@ -38,6 +38,7 @@ list(APPEND _hven_qp_sources
     test_terminal_certificate_gate.cpp
     test_qp_dense_independence.cpp
     test_qp_ws_independence.cpp
+    test_rank_certificate.cpp
     test_route_reference.cpp
     test_ssn_engine.cpp
     test_stationarity_witness.cpp

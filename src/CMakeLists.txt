@@ -83,6 +83,8 @@ target_sources(hven PRIVATE
     qp/ipqp/ipqp_engine.cpp
     qp/ipqp/ipqp_kkt_layout.cpp
     qp/ipqp/ipqp_options.cpp     # qp/qp_options.h: validate(const IpqpOptions &)
+    qp/kernel/fp_outward.cpp     # detail/qp/kernel/fp_outward.h: strict-FP TU, see below
+    qp/kernel/rank_certificate.cpp # detail/qp/kernel/rank_certificate.h: strict-FP TU, see below
     qp/qp_dump_writer.cpp        # detail/qp/qp_dump_writer.h
     qp/ssn/ssn_engine.cpp
     qp/walk/dense_independence.cpp
@@ -97,11 +99,17 @@ target_sources(hven PRIVATE
 # into nonsense. This TU alone is compiled strict. Appended after the target's flags, so it wins.
 # (The TU's own float_control pragmas cover the HVEN_TESTING object library, a different directory
 # scope this property does not reach.)
+# The certified kernel's certificate TUs (design rev8 FP-ENV: outward-rounded bounds, each one IEEE
+# operation in the written order) take the same treatment for the same reason.
+set(_hven_strict_fp_sources
+    "${CMAKE_CURRENT_SOURCE_DIR}/qp/walk/exact_sum.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/fp_outward.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/qp/kernel/rank_certificate.cpp")
 if(MSVC OR (WIN32 AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"))
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/qp/walk/exact_sum.cpp"
+    set_source_files_properties(${_hven_strict_fp_sources}
         TARGET_DIRECTORY hven PROPERTIES COMPILE_OPTIONS "/fp:strict")
 else()
-    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/qp/walk/exact_sum.cpp"
+    set_source_files_properties(${_hven_strict_fp_sources}
         TARGET_DIRECTORY hven PROPERTIES COMPILE_OPTIONS "-fno-fast-math;-ffp-contract=off")
 endif()
 
@@ -277,7 +285,7 @@ endif()
 # number here forces that decision instead of letting the new TU inherit a
 # default nobody measured.
 #
-# Current count: 72 (qp-indep S1 added qp/walk/dense_independence.cpp, OUT of the PCH on the
+# Current count: 74 (qp-indep S1 added qp/walk/dense_independence.cpp, OUT of the PCH on the
 # unmeasured-default footing, like its walk/ neighbours; qp-cert-contract added sqp/qp_inexact_acceptance.cpp, OUT of the PCH on the
 # unmeasured-default footing: one O(1) decision per kInexact QP answer; farkas-unbounded added qp/walk/exact_sum.cpp, OUT of the PCH: it is compiled
 # strict-FP (-fno-fast-math -ffp-contract=off) and a PCH built under the target's fast-math flags
@@ -290,10 +298,12 @@ endif()
 # linear/analysis_tally.cpp, OUT of the PCH: a dozen lines over <unordered_set> and the public
 # factor header, nothing a PCH would save; ainf-fix added sqp/globalization/second_order_certificate.cpp, OUT of
 # the PCH: it runs only at a restoration certificate; ainf-fix v2 added linear/dense_spectral.cpp,
-# OUT of the PCH: two LAPACK calls the certificate's small tier makes). Every source since the 29th has stayed OUT of the PCH on the
+# OUT of the PCH: two LAPACK calls the certificate's small tier makes; qp-kernel M-R added
+# qp/kernel/fp_outward.cpp and qp/kernel/rank_certificate.cpp, OUT of the PCH: both are compiled
+# strict-FP like exact_sum.cpp). Every source since the 29th has stayed OUT of the PCH on the
 # unmeasured-default footing; the per-source history is in docs/build.md, "History: the source
 # count".
-set(_hven_expected_source_count 72)
+set(_hven_expected_source_count 74)
 
 # Everything below runs DEFERRED, at the end of the directory scope that
 # defines the hven target, rather than here.
