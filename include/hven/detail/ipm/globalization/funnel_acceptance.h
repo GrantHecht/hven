@@ -31,8 +31,10 @@ inline constexpr double kFunnelKappa = 0.5;
 /// step then tightens tau. This class supplies ONLY the funnel-specific
 /// membership + H-type verdicts and the width bookkeeping through the base's
 /// hooks; theta_min/theta_max ceiling, switching condition, and F-type Armijo
-/// live in SwitchingAcceptance. Opt-in via Settings::acceptance_mode_ ==
-/// funnel; the default classic path stays bit-identical.
+/// live in SwitchingAcceptance. The solver builds it only when
+/// IpmOptions::advanced.acceptance_mode is IpmAcceptanceMode::kFunnel, which no
+/// ipm_preset() sets; the default since M7 W2 D1 is kFilter, which builds
+/// FilterAcceptance on the same switching skeleton.
 ///
 /// ProgressMeasures mapping: current/trial .infeasibility = h(x) at z_k /
 /// z_k + alpha*d; objective/auxiliary participate only in the base's F-type

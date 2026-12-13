@@ -19,6 +19,23 @@
 // where grad(f) = Hx + g. The bound multiplier z is >= 0 when the variable
 // sits at its active lower bound, <= 0 when it sits at its active upper
 // bound, and 0 when the variable is free.
+//
+// The trust-region exception (QpSolution::tr_active). A variable held by a
+// TRUST-REGION bound, not a real one, is reported in tr_active, and the
+// trust-region multiplier is not exported in z; see the STATIONARITY CAVEAT on
+// QpSolution::tr_active. Per engine:
+//   - walk (QpEngine::solve, refine_on_face): bound_state kFree and z(i) = 0
+//     exactly. On a kOptimal or kInexact walk answer z was re-priced at the
+//     returned x before it was cleared, so there the stationarity residual at
+//     that coordinate, (Hx + g + Ae^T lambda_e + Ai^T lambda_i)_i, IS the
+//     trust-region multiplier the walk priced, in z's sign convention, up to
+//     rounding.
+//   - IPQP (IpqpResult, and a QpSolution mapped from one): bound_state kFree
+//     and z(i) = 0 exactly.
+//   - SSN (SsnResult, and a QpSolution mapped from one): the trust-region
+//     row's multiplier is left out of both z(i) and bound_state, which read
+//     only the real bound rows; z(i) still carries the multiplier of a real
+//     bound row on the other side of i, when there is one.
 
 #include <algorithm>
 #include <optional>
@@ -164,6 +181,32 @@ struct QpFarkasCertificate {
 
 /// @brief The solution of one QpProblem: primal/dual vectors, working-set
 /// state, counters, and the trust-region activity flags.
+///
+/// MULTIPLIERS BY STATUS. Of the three QP engines only the walk (QpEngine) returns a QpSolution
+/// itself; SSN and IPQP return SsnResult / IpqpResult and reach this type only through the SQP
+/// driver.
+///   - Walk, QpEngine::solve: kInfeasible and kNumericalError zero ALL multipliers -- lambda_e,
+///     lambda_i and z; x and the activity are the final iterate's. kIterationLimit and kInexact
+///     return multipliers that are UNCERTIFIED: present, but not certified by the exit test (the
+///     terminal certificate, `certificate`).
+///     kIterationLimit's are the prices the last pass computed (z re-priced at the returned x
+///     when the exit re-seated perturbed pins), z zeroed on every kFree column; kInexact's are
+///     the re-priced ones the failing certificate reading was taken on. A kOptimal answer's
+///     passed that certificate.
+///   - Walk, QpEngine::refine_on_face: kInexact as above. Its kNumericalError is the RETURN
+///     value only: `out` is then the caller's `face` verbatim, status and multipliers included,
+///     with this call's own cost and reading.
+///   - SQP driver (resolve_qp_inexact): a kInexact answer it refuses is rewritten kNumericalError,
+///     all multipliers zeroed and `bound_exports` undone; one it accepts is rewritten kOptimal,
+///     its uncertified multipliers kept (`inexact_reason` stays present).
+///   - SSN and IPQP: SsnResult and IpqpResult carry the final iterate's multipliers on every
+///     status -- neither zeroes them on kInfeasible or kNumericalError (IPQP's declined-pinned
+///     kNumericalError returns before any iterate and carries none). Neither reports kInexact,
+///     and IPQP never reports kInfeasible. ssn_result_to_qp_solution and
+///     ipqp_result_to_qp_solution stamp kOptimal whatever the engine's own status, and run no
+///     certificate; the elastic rung solved on the IPQP engine stamps kOptimal on an exit
+///     ipqp_exit_is_a_usable_step accepts and kIterationLimit otherwise, its multipliers carried
+///     as they are.
 struct QpSolution {
     QpStatus status = QpStatus::kOptimal;
     Vec x, lambda_e, lambda_i, z;        ///< z: bound multipliers (>=0 at lower, <=0 at upper).
