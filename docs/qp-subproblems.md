@@ -11,10 +11,23 @@ The verdict on one QP solve is a `QpStatus`.
 
 ## The five `QpStatus` values
 
-**`kOptimal`.** The answer passed the QP solver's optimality test: it is primal feasible, its
-multipliers have the right signs, it is stationary, complementarity holds, and when the QP's
-Hessian is not known convex a trusted inertia verdict says the answer is a minimizer of the
-subproblem. The SQP engine uses it as its step.
+**`kOptimal`.** What it certifies depends on the QP engine that produced the answer:
+
+- From the active-set walk (the default `qp_mode`), including the walk's face refinement of an SSN
+  or IPQP answer, it is a certified claim. The answer passed the walk's optimality test, the
+  terminal certificate: it is primal feasible, its multipliers have the right signs, it is
+  stationary, complementarity holds, and when the QP's Hessian is not known convex a trusted
+  inertia verdict says the answer is a minimizer of the subproblem.
+- On an answer taken from the semismooth-Newton engine (`qp_mode` `kSsn`, or the SSN warm grade
+  under `kIpqp`) without that face refinement, it means the engine ended `kOptimal` on its own
+  exit test. No terminal certificate is run on it.
+- On an elastic rung solved by the interior-point engine (`elastic_rung_engine` `kTier`), it means
+  the SQP engine's usable-step test accepted the engine's exit. That test admits an exit whose
+  IPQP certificate was downgraded and an iteration-budget exit whose residuals meet the target.
+  No terminal certificate is run on it.
+
+An accepted `kInexact` answer is also reported as `kOptimal` (below). The SQP engine uses a
+`kOptimal` answer to its main subproblem as its step.
 
 **`kIterationLimit`.** The QP solver spent its iteration budget before reaching an answer. The SQP
 engine treats it as a failed subproblem (see below).

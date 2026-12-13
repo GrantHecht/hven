@@ -81,8 +81,11 @@ class Filter {
 /// This class supplies ONLY the filter-specific H-type verdict and the
 /// augmentation bookkeeping through the base's hooks; the theta_min/theta_max
 /// ceiling, switching condition, and F-type Armijo test live in
-/// SwitchingAcceptance. Opt-in via Settings::acceptance_mode_ == filter;
-/// the default classic path stays bit-identical.
+/// SwitchingAcceptance. The solver builds it when
+/// IpmOptions::advanced.acceptance_mode is IpmAcceptanceMode::kFilter: the
+/// default since M7 W2 D1, and the mode ipm_preset("filter_l1") sets.
+/// kClassicMerit (the pre-D1 default, kept for ipm_preset("classic")) builds
+/// ClassicMeritAcceptance instead.
 ///
 /// ProgressMeasures mapping (same convention as switching_acceptance.h):
 /// current/trial .infeasibility = theta at z_k / z_k + alpha*d;

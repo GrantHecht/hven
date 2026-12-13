@@ -23,7 +23,8 @@
 // The trust-region exception (QpSolution::tr_active). A variable held by a
 // TRUST-REGION bound, not a real one, is reported in tr_active, and the
 // trust-region multiplier is not exported in z; see the STATIONARITY CAVEAT on
-// QpSolution::tr_active. Per engine:
+// QpSolution::tr_active. What that leaves in z(i) and bound_state[i] depends on
+// the engine:
 //   - walk (QpEngine::solve, refine_on_face): bound_state kFree and z(i) = 0
 //     exactly. On a kOptimal or kInexact walk answer z was re-priced at the
 //     returned x before it was cleared, so there the stationarity residual at
@@ -216,18 +217,22 @@ struct QpSolution {
 
     /// Trust-region activity set (walk_engine.h's "Section 6"), size n. True at
     /// index i iff variable i is held by a TR-tight effective bound rather
-    /// than a real one: bound_state[i] reports kFree for such a variable (TR
-    /// pins are deliberately EXCLUDED from bound_state, a real-bound-only
-    /// view) and z(i) is forced to 0 (TR duals are internal to the ratio
-    /// test/drop rule, never exposed). Read tr_active to detect a binding
+    /// than a real one. TR pins are deliberately EXCLUDED from bound_state, a
+    /// real-bound-only view, and the TR multiplier is never exported in z;
+    /// what that leaves at i depends on the engine (this file's header, the
+    /// trust-region exception): the walk and IPQP report bound_state[i] kFree
+    /// and z(i) = 0 exactly, while SSN leaves out only the TR row, so z(i)
+    /// still carries the multiplier of a real bound row on the other side of
+    /// i, when there is one, and bound_state[i] reports that row when it is
+    /// active. Read tr_active to detect a binding
     /// radius; warm-start seed ingestion never reads this field (a TR pin
     /// from a previous solve does not carry into one with a different
     /// radius).
     ///
     /// STATIONARITY CAVEAT: at a TR-pinned index the reported quantities do
     /// NOT satisfy stationarity — grad(f) + Ae^T lambda_e + Ai^T lambda_i -
-    /// z(i) != 0 in general, because z(i) here is the forced 0, not the
-    /// internal (nonzero) TR dual that actually balanced the residual. A
+    /// z(i) != 0 in general, because z(i) here leaves out the internal
+    /// (nonzero) TR dual that actually balanced the residual. A
     /// kFree entry there means "unconstrained by any REAL bound", NOT
     /// "stationary treated as free".
     std::vector<bool> tr_active;

@@ -623,10 +623,14 @@ struct SsnResult {
     std::vector<BoundState> bound_state; // n
 
     // TRUST-REGION ACTIVITY, size n, qp_problem.h's QpSolution::tr_active
-    // contract verbatim. True at index i iff the variable is held by a TR-tight
-    // effective bound rather than a real one. Such a variable reports kFree in
-    // bound_state -- a real-bound-only view -- and z(i) is 0, because TR duals
-    // are internal to this solve.
+    // contract. True at index i iff the variable is held by a TR-tight
+    // effective bound rather than a real one. The TR row is left out of
+    // bound_state -- a real-bound-only view -- and out of z(i), because TR
+    // duals are internal to this solve. Unlike the walk and IPQP, z(i) is NOT
+    // forced to 0: recombine_bound_multipliers still adds the multiplier of a
+    // real bound row on the other side of i, when there is one, and
+    // export_activity reports that row in bound_state when the partition reads
+    // it active. See qp_problem.h's trust-region exception.
     //
     // Same stationarity caveat AS THE WALK'S: at a TR-pinned index the reported
     // quantities do not satisfy stationarity. Read tr_active, never z or
