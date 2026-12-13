@@ -146,12 +146,23 @@ new, so there is no rewrite.
 Per-field notes on `best_iterate`: `iteration` is the iterate's own row/iteration
 index (SQP: its `history` index; interior-point: the per-phase index); `step_norm`
 and `phase`/`depth`/`radius`/`mu` are those of its own event; `elapsed_seconds` is the
-time the iterate was reached. On `returned_best_iterate` solves the primary fields
-and `best_iterate` agree bit for bit on an unscaled solve, with two exceptions: in an
+time the iterate was reached. On `returned_best_iterate` solves the primary `x` and
+row multipliers `lambda` equal `best_iterate`'s bit for bit (on the SQP also on a scaled solve),
+and on an unscaled solve so does `f`
+(asserted: `BestIterate.SqpScaledBestIterateEqualsItsEventsSnapshot`,
+`BestIterate.SqpBestIterateInequalityMultipliersAreSignCorrect`,
+`Limits.AWorkLimitExitFollowsTheSharedReturnBestRule`,
+`ExitDoorWalk.EveryExitDoorOfBothEnginesKeepsTheCountIdentity`), with one exception: in an
 interior-point phase that is not objective-bearing `best_iterate.f` is NaN (nothing
 measured the objective there) while the primary `f` is the objective evaluated at the
-returned point; and on a scaled SQP solve the primary diagnostics are re-measured at
-the caller's scale and may differ from `best_iterate`'s in the last digits.
+returned point. The three shared diagnostics (`stationarity`, `feasibility`,
+`complementarity`) are measured separately for the primary and for `best_iterate`, and no
+test asserts that they agree: on a scaled SQP solve the primary's are re-measured at the
+caller's scale and may differ in the last digits, and on the SQP the primary's are taken
+at the exported (sign-swept) multipliers when the sweep moved one.
+<!-- TO-FIX (docs-index pass, 2026-12): compute the returned-best diagnostics once and carry
+     them, so the primary and best_iterate agree bit for bit by construction; then restore
+     the bit-for-bit sentence with its test. -->
 `returned_best_iterate` implies `best_iterate` is set, on both engines, `kAcceptable`
 exits included; the SQP engine's `best_iterate` inequality multipliers carry the same
 sign repair as the primary's.
