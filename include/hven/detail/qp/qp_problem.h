@@ -21,12 +21,14 @@
 // bound, and 0 when the variable is free.
 
 #include <algorithm>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
 #include <Eigen/SparseCore>
 #include <fmt/format.h>
 
+#include <hven/core/solver_status.h>
 #include <hven/detail/model/absent_bound.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
 #include <hven/qp/qp_types.h>
@@ -205,6 +207,16 @@ struct QpSolution {
     /// a kInexact answer (the SQP driver, qp-cert-contract) restores them to kFree, so the refused
     /// answer's activity is the walk's own, as a kNumericalError exit's is.
     std::vector<Index> bound_exports;
+
+    /// The public reason a RAW kInexact exit reports (detail::public_inexact_reason of
+    /// `certificate.reason`): written by the walk and refine_on_face at their kInexact exit, so
+    /// present iff the raw status was kInexact. Never cleared by the SQP driver, which rewrites
+    /// `status` to the effective one (qp_inexact_acceptance.h).
+    std::optional<QpInexactReason> inexact_reason;
+    /// What the SQP driver decided on this kInexact answer: written by resolve_qp_inexact /
+    /// face_refinement_taken before they rewrite `status`; present iff `inexact_reason` is and
+    /// the driver has decided.
+    std::optional<QpInexactDisposition> inexact_disposition;
 };
 
 /// The QP tier's one definition of NO MOTION: a step of inf-norm at most this moves nothing the

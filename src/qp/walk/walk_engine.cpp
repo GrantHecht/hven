@@ -413,6 +413,7 @@ QpStatus QpEngine::refine_on_face(const QpProblem &qp_in, const QpSolution &face
     // bound_state outside ruling 5's columns: this solve did not change the face, it solved it.
     if (outcome == QpStatus::kInexact) {
         out.status = QpStatus::kInexact;
+        out.inexact_reason = detail::public_inexact_reason(out.certificate.reason);
     }
     return outcome;
 }
@@ -4089,6 +4090,9 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
     out.counters = counters;
     out.certificate = terminal_certificate;
     out.bound_exports = std::move(bound_exports);
+    if (status == QpStatus::kInexact) {
+        out.inexact_reason = detail::public_inexact_reason(out.certificate.reason);
+    }
     // A kInexact exit carries it as a refusal did (qp-cert-contract): a caller that refuses the
     // answer reads what it read before.
     if (farkas.present && (status == QpStatus::kInfeasible || status == QpStatus::kNumericalError ||
@@ -4102,6 +4106,7 @@ QpSolution QpEngine::run(const QpProblem &qp_in, const QpSolution *seed, bool wa
         rec.label = label_prefix_ + "_" + std::to_string(solve_counter_);
         rec.warm = warm;
         rec.status = status;
+        rec.inexact_reason = out.inexact_reason;
         rec.counters = counters;
         ledger_->record(rec);
         ++solve_counter_;

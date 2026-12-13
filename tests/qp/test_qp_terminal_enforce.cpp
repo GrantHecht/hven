@@ -430,6 +430,9 @@ TEST(QpTerminalEnforce, RefineOnFaceIsEnforced) {
         EXPECT_TRUE(out.certificate.read);
         EXPECT_FALSE(out.certificate.holds);
         EXPECT_EQ(out.certificate.reason, R::kSign);
+        // O1: the raw kInexact exit names its public reason (a constructed kMultiplierSign).
+        EXPECT_EQ(out.inexact_reason, hven::QpInexactReason::kMultiplierSign);
+        EXPECT_FALSE(out.inexact_disposition.has_value()); // no SQP driver has decided it
         EXPECT_NEAR(out.x(0), 0.5, 1e-14);
         EXPECT_NEAR(out.lambda_i(0), -1.5, 1e-12); // kept, wrong-signed
         EXPECT_EQ(out.counters.diagnostics.terminal_certificate.refusals, 0);

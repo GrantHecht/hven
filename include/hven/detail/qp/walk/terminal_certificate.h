@@ -62,8 +62,10 @@
  * products with H and with each A and their absolute-value twins; no solve.
  */
 
+#include <optional>
 #include <vector>
 
+#include <hven/core/solver_status.h>
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
@@ -114,6 +116,27 @@ constexpr bool certificate_reason_is_inexact(QpCertificateRefusal r) noexcept {
            r == QpCertificateRefusal::kStationarity ||
            r == QpCertificateRefusal::kComplementarity ||
            r == QpCertificateRefusal::kSecondOrderUnverified;
+}
+
+/// @brief The public reason (QpInexactReason) a certificate that failed on @p r reports, or
+///        nullopt for a reason that is not an inexact one (kNone, a structural row, a bound, the
+///        row-accuracy cap: those exits are kOptimal or kNumericalError). Exactly the five values
+///        certificate_reason_is_inexact accepts have an image, one to one.
+constexpr std::optional<QpInexactReason> public_inexact_reason(QpCertificateRefusal r) noexcept {
+    switch (r) {
+    case QpCertificateRefusal::kRowGray:
+        return QpInexactReason::kRowFeasibility;
+    case QpCertificateRefusal::kSign:
+        return QpInexactReason::kMultiplierSign;
+    case QpCertificateRefusal::kStationarity:
+        return QpInexactReason::kStationarity;
+    case QpCertificateRefusal::kComplementarity:
+        return QpInexactReason::kComplementarity;
+    case QpCertificateRefusal::kSecondOrderUnverified:
+        return QpInexactReason::kSecondOrderUnverified;
+    default:
+        return std::nullopt;
+    }
 }
 
 /// @brief Folds one reading into QpCounters::diagnostics.terminal_certificate.

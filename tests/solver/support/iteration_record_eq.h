@@ -58,7 +58,9 @@ inline bool same_block(const SqpIterationRow &a, const SqpIterationRow &b) {
            same_value(a.trust_radius, b.trust_radius) &&
            same_value(a.violation_l1, b.violation_l1) &&
            same_value(a.regularization_dual, b.regularization_dual) && a.qp_solved == b.qp_solved &&
-           a.qp_status == b.qp_status && a.qp_minor_iterations == b.qp_minor_iterations &&
+           a.qp_status == b.qp_status && a.qp_inexact_reason == b.qp_inexact_reason &&
+           a.qp_inexact_disposition == b.qp_inexact_disposition &&
+           a.qp_minor_iterations == b.qp_minor_iterations &&
            a.qp_factorizations == b.qp_factorizations && a.tr_binding == b.tr_binding &&
            a.elastic == b.elastic && a.elastic_clamped == b.elastic_clamped &&
            a.restoration_seed_used == b.restoration_seed_used &&

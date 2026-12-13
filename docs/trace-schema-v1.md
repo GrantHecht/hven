@@ -108,8 +108,14 @@ direction (`inertia_corrections`); the backend does not report it (`perturbed_pi
 active_lower_sides + active_upper_sides`); `active_set_delta`; `weak_active_rows`; `near_active_rows`;
 `active_rows`; `active_lower_sides`; `active_upper_sides`; `switching_ratio` (GL-0); `ladder` (M8 I17); then the I19-1
 keys, in order: `cap_binding`; `pred_df`; `f_trial`; `h_trial`; `soc_f`; `soc_h`; `h_lin`; `qp_minor_iterations_total`;
-`qp_factorizations_total`; `factorizations_delta`; `t_s` (the last key). `null` when `!qp_solved`: `verdict`,
-`regularization_dual`, `qp_status`, `qp_minor_iterations`, `qp_factorizations`. `switching_ratio` is
+`qp_factorizations_total`; `factorizations_delta`; `t_s`; then `qp_inexact_reason` and `qp_inexact_disposition` (the
+last two keys: strings, or `null`; see below and `docs/qp-subproblems.md`). `null` when `!qp_solved`: `verdict`,
+`regularization_dual`, `qp_status`, `qp_minor_iterations`, `qp_factorizations`, `qp_inexact_reason`,
+`qp_inexact_disposition`. `qp_status` is the EFFECTIVE status of the row's QP answer: an answer the QP solver
+returned `inexact` has already been decided by the SQP engine and reads `optimal` (accepted) or `numerical_error`
+(refused). `qp_inexact_reason` (`row_feasibility`, `multiplier_sign`, `stationarity`, `complementarity`,
+`second_order_unverified`) and `qp_inexact_disposition` (`accepted`, `refused_multiplier_sign`, `refused_residual`,
+`refused_curvature`) are present exactly when that same answer's raw status was `inexact`, `null` otherwise. `switching_ratio` is
 `pred_df / (0.999 * h^2)` at the row's point (KLV Eq. (10): `>= 1` selects an f-type trial), `null` on a row whose
 subproblem did not solve to `kOptimal` (so a judged `qp_failure_step` row is `null`), and `"inf"`/`"-inf"`/`"nan"`
 at `h == 0`. It is computed in ENGINE scale (the scaled `pred_df` and `h`), so on a solve with row/objective scaling
@@ -281,7 +287,10 @@ its v0 keys `prim_obj`, `econ_inf`, `icon_inf` and renames `kkt_inf` -> `station
    lag: the event for point k+1 carries what row k's step fields hold, with one scaling caveat: the
    callback's `alpha_primal`/`alpha_dual` are the fraction-to-boundary maxima, while the row's are those
    times `alpha_scale` (the row's alpha is `alpha_scale` x the callback's pre-line-search maximum).
-
+6. On every SQP `iter` row: `qp_inexact_reason` and `qp_inexact_disposition` are both `null` or both present;
+   `qp_inexact_disposition == accepted` implies `qp_status == optimal`; any `refused_*` disposition implies
+   `qp_status == numerical_error`; a `multiplier_sign` reason always has disposition `refused_multiplier_sign`.
+   The engine asserts these on every row it builds (a Debug build checks every row the test suite produces).
 ## 5. Reader contract
 
 A reader rejects an unknown `v`; ignores unknown keys and unknown `ev`; does not rely on key order;
@@ -307,6 +316,7 @@ meaning) is v2.
 | meaning change + new trailing keys (pre-tag) | M8 I19-1 | `iter` `sqp` block; `message` | `tr_binding` now means the trust RADIUS held the step (a `caller_step_limit` pin no longer counts): the old merged value is `tr_binding \|\| cap_binding`. The decision input is unchanged (an internal merged flag). New trailing `sqp`-block keys after `ladder`: `cap_binding`, `pred_df`, `f_trial`, `h_trial`, `soc_f`, `soc_h`, `h_lin`, `qp_minor_iterations_total`, `qp_factorizations_total`, `factorizations_delta`, `t_s` (wall-clock: mask it); the `sqp` block's arity pin moves 25 -> 36. The `ladder` object gains `rho_0`, `minor_iterations`, `factorizations` after `exhausted` (also in `message`). The v1 freeze has not been tagged (same ground as TR-S1), so a pre-tag correction, not a v2. The golden `sqp_complete.jsonl` and the affected unit lines are re-derived |
 | none | M8 TR-D rider | `iter` | the `sqp` block key `dual_regularization` is spelled `regularization_dual`, the `ipm` block's key for the same quantity (one name for both engines, as the G5 callback block already had); the v1 freeze has not been tagged, so a spelling in the freeze, not a v2 |
 | meaning change (pre-tag) | M8 false-opt (c) | `iter` | on a column-scaled SQP solve `stationarity_caller` divides each per-variable residual by its own column factor as well as the objective factor (before: by the objective factor only, so a column factor stayed in the value; hs033's fired start read 0.5 where the caller's residual was 1), and `feasibility_caller` is the caller-unit row-and-box measure also when the row layer is off (`kAlways`). Unscaled and row-only solves are unchanged; no golden line is column-scaled, so none moves |
+| new trailing keys (pre-tag) | M8 API round, O1 | `iter` `sqp` block | `qp_inexact_reason` and `qp_inexact_disposition` (string or `null`), after `t_s`; the `sqp` block's arity pin moves 36 -> 38. `qp_status` keeps its meaning (the effective status); the two keys say what the QP solver itself returned and what the SQP engine decided (identity 6 of section 4). The golden `sqp_complete.jsonl` and the affected unit lines are re-derived |
 
 ## 7. v0 to v1 map
 

@@ -12,6 +12,7 @@ an NLP and want a solution, read the first table in order and stop.
 | [guides/choosing-a-solver.md](guides/choosing-a-solver.md) | Interior-point, SQP, or SQP with a quasi-Newton Hessian: which to try first, what the measurements behind that say, and what to do when a solve does not finish |
 | [options-reference.md](options-reference.md) | Every option of both engines with its type, default, range and complete description (the contract). **Generated** from the options registry; a test fails when it drifts |
 | [trace-schema-v1.md](trace-schema-v1.md) | The machine trace (JSON lines): every record and key; section 8 is the human trace, with the column reference for the console rows |
+| [qp-subproblems.md](qp-subproblems.md) | The QP subproblem's statuses, why a QP answer ends `kInexact` (`QpInexactReason`), and the rule by which the SQP engine accepts or refuses such an answer (`QpInexactDisposition`) |
 | [counters.md](counters.md) | The operation counters in a result and what each one means |
 | [concurrency.md](concurrency.md) | What N solvers on N threads may assume, what they may not share |
 | [assembly-protocol.md](assembly-protocol.md) | Building a problem from pieces (index maps, claim slots, the scatter, the lock protocol): for the partitioned route only |

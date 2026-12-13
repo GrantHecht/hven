@@ -21,7 +21,8 @@
 // default-constructed QpOptions instead of the dumped opts line.
 //
 // Result file OUTDIR/<arm>.res, text:
-//   QPRES 1 / arm A / status S / wall_s W / then `k <name> <value>` counter lines (minors, facts,
+//   QPRES 1 / arm A / status S / [reason R, a kInexact walk answer's QpInexactReason spelling] /
+//   wall_s W / then `k <name> <value>` counter lines (minors, facts,
 //   the perturbation and cycle-proof counters, the witness counters, the terminal certificate
 //   gate's reading on the exported point: gate_holds, gate_kind, gate_bound_worst, gate_signs_hold,
 //   gate_row_gray), then the vectors `x n`, `lambda_e me`, `lambda_i mi`, `z n`, `tr_active n` (one
@@ -96,6 +97,7 @@ void effective_box(const QpDump &d, Vec &lo, Vec &up) {
 
 struct ArmOut {
     std::string status;
+    std::string reason; ///< QpSolution::inexact_reason's spelling; empty when absent
     double wall = 0.0;
     std::vector<std::pair<std::string, double>> k;
     Vec x, le, li, z;
@@ -116,8 +118,11 @@ void write_out(const std::string &path, const std::string &arm, const ArmOut &o)
     if (f == nullptr) {
         throw std::runtime_error("cannot write " + tmp);
     }
-    std::fprintf(f, "QPRES 1\narm %s\nstatus %s\nwall_s %.6f\n", arm.c_str(), o.status.c_str(),
-                 o.wall);
+    std::fprintf(f, "QPRES 1\narm %s\nstatus %s\n", arm.c_str(), o.status.c_str());
+    if (!o.reason.empty()) {
+        std::fprintf(f, "reason %s\n", o.reason.c_str());
+    }
+    std::fprintf(f, "wall_s %.6f\n", o.wall);
     if (!o.what.empty()) {
         std::string w = o.what;
         std::replace(w.begin(), w.end(), '\n', ' ');
@@ -346,6 +351,9 @@ ArmOut run_walk(const QpDump &d, const hven::QpOptions &opts,
         d.has_seed ? engine.solve(d.qp, d.seed, d.overrides) : engine.solve(d.qp, d.overrides);
     o.wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
     o.status = status_name(s.status);
+    if (s.inexact_reason) {
+        o.reason = hven::to_string(*s.inexact_reason);
+    }
     o.x = s.x;
     o.le = s.lambda_e;
     o.li = s.lambda_i;

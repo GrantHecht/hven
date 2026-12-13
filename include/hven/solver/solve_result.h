@@ -179,7 +179,16 @@ struct SqpIterationInfo {
     /// False on a row whose subproblem was not solved; the fields below are
     /// then not meaningful (the two binding flags read false).
     bool qp_solved = false;
+    /// The subproblem's EFFECTIVE status: a QP answer that ended QpStatus::kInexact has already
+    /// been decided by the SQP engine and reads kOptimal (accepted) or kNumericalError (refused);
+    /// `qp_inexact_reason` and `qp_inexact_disposition` then say so.
     QpStatus qp_status = QpStatus::kOptimal;
+    /// Why this row's QP answer ended QpStatus::kInexact; present iff it did (raw status), absent
+    /// otherwise, always together with `qp_inexact_disposition`. See docs/qp-subproblems.md.
+    std::optional<QpInexactReason> qp_inexact_reason;
+    /// What the SQP engine did with that kInexact answer; present iff `qp_inexact_reason` is.
+    /// kAccepted implies `qp_status` kOptimal; any refusal implies kNumericalError.
+    std::optional<QpInexactDisposition> qp_inexact_disposition;
     Index qp_minor_iterations = 0;
     /// Active rows plus active lower and upper bound sides.
     Index active_set_size = 0;

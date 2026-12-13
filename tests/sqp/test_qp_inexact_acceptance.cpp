@@ -11,6 +11,9 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
+#include <stdexcept>
+#include <utility>
 
 #include <gtest/gtest.h>
 
@@ -144,8 +147,8 @@ TEST(QpInexactAcceptance, AGrayRowFirstWithASignFailureBehindItIsRefused) {
     EXPECT_FALSE(detail::resolve_qp_inexact(s, b, QpInexactSite::kMain, counters));
     EXPECT_EQ(s.status, QpStatus::kNumericalError);
     EXPECT_EQ(s.lambda_i(0), 0.0); // the wrong-signed multiplier is never adopted
-    EXPECT_EQ(counters.diagnostics.qp_inexact_refused_sign, 1);
-    EXPECT_EQ(counters.diagnostics.qp_inexact_accepted_row_gray, 0);
+    EXPECT_EQ(counters.diagnostics.qp_inexact_refused_multiplier_sign, 1);
+    EXPECT_EQ(counters.diagnostics.qp_inexact_accepted_row_feasibility, 0);
 }
 
 // REVIEW R2': the answer's own multipliers in the NLP's absolute stationarity units
@@ -227,7 +230,7 @@ TEST(QpInexactAcceptance, AnAcceptedAnswerIsAnOrdinaryStepAndARefusedOneAFailedS
     EXPECT_EQ(ok.status, QpStatus::kOptimal);
     EXPECT_EQ(ok.lambda_i(0), 3.0);     // multipliers adopted
     EXPECT_FALSE(ok.certificate.holds); // the reading still says what it was
-    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_row_gray, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_row_feasibility, 1);
     EXPECT_EQ(c.diagnostics.qp_inexact_accepted_elastic, 1);
 
     QpSolution bad = inexact_answer(R::kRowGray, 5e-7);
@@ -241,12 +244,12 @@ TEST(QpInexactAcceptance, AnAcceptedAnswerIsAnOrdinaryStepAndARefusedOneAFailedS
     EXPECT_EQ(bad.x(0), 0.5); // the point stays: the failure step may still judge it
     EXPECT_EQ(bad.bound_state[0], BoundState::kAtLower);
     EXPECT_EQ(bad.bound_state[1], BoundState::kFree); // the export is taken back
-    EXPECT_EQ(c.diagnostics.qp_inexact_refused_reading, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_residual, 1);
     EXPECT_EQ(c.diagnostics.qp_inexact_accepted_main, 0);
 
     QpSolution sign = inexact_answer(R::kSign, 0.0);
     EXPECT_FALSE(detail::resolve_qp_inexact(sign, b, QpInexactSite::kSoc, c));
-    EXPECT_EQ(c.diagnostics.qp_inexact_refused_sign, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_multiplier_sign, 1);
 
     // Any other status passes through untouched and uncounted.
     for (const QpStatus st : {QpStatus::kOptimal, QpStatus::kNumericalError,
@@ -257,12 +260,12 @@ TEST(QpInexactAcceptance, AnAcceptedAnswerIsAnOrdinaryStepAndARefusedOneAFailedS
         EXPECT_EQ(s.status, st);
         EXPECT_EQ(s.lambda_i(0), 3.0);
     }
-    EXPECT_EQ(c.diagnostics.qp_inexact_refused_reading, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_residual, 1);
     // The two partitions of the accepted count agree.
-    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_row_gray +
+    EXPECT_EQ(c.diagnostics.qp_inexact_accepted_row_feasibility +
                   c.diagnostics.qp_inexact_accepted_stationarity +
                   c.diagnostics.qp_inexact_accepted_complementarity +
-                  c.diagnostics.qp_inexact_accepted_second_order,
+                  c.diagnostics.qp_inexact_accepted_second_order_unverified,
               c.diagnostics.qp_inexact_accepted_main + c.diagnostics.qp_inexact_accepted_soc +
                   c.diagnostics.qp_inexact_accepted_elastic +
                   c.diagnostics.qp_inexact_accepted_face);
@@ -281,7 +284,7 @@ TEST(QpInexactAcceptance, AFaceRefinementIsTakenWhenOptimalOrAcceptedInexact) {
     EXPECT_EQ(c.diagnostics.qp_inexact_accepted_complementarity, 1);
     QpSolution far = inexact_answer(R::kRowGray, 3.9e-6); // a far-off face answer: 39x the bound
     EXPECT_FALSE(detail::face_refinement_taken(QpStatus::kInexact, far, b, c));
-    EXPECT_EQ(c.diagnostics.qp_inexact_refused_reading, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_residual, 1);
 }
 
 // =====================================================================
@@ -383,8 +386,8 @@ TEST(QpInexactAcceptance, AMaskedWrongSignIsReadAndRefusedInEveryScalingMode) {
         EXPECT_FALSE(detail::resolve_qp_inexact(s, b, QpInexactSite::kMain, counters));
         EXPECT_EQ(s.status, QpStatus::kNumericalError);
         EXPECT_EQ(s.lambda_i(0), 0.0);
-        EXPECT_EQ(counters.diagnostics.qp_inexact_refused_sign, 1);
-        EXPECT_EQ(counters.diagnostics.qp_inexact_accepted_row_gray, 0);
+        EXPECT_EQ(counters.diagnostics.qp_inexact_refused_multiplier_sign, 1);
+        EXPECT_EQ(counters.diagnostics.qp_inexact_accepted_row_feasibility, 0);
         // The certificate fails on the gray row; without it the walk COULD certify this point
         // (the sign is masked at QP level): the NLP's dual-sign conjunct is the backstop there
         // (NlpDualSignConjunct, test_warm_ingest_complementarity.cpp).
@@ -426,7 +429,7 @@ TEST(QpInexactAcceptance, AColumnScaledSolveReadsTheDualSignInTheCallersUnits) {
     QpSolution caller = answer();
     EXPECT_FALSE(detail::resolve_qp_inexact(caller, b, QpInexactSite::kMain, c));
     EXPECT_DOUBLE_EQ(caller.certificate.dual_sign, 6.4e-5);
-    EXPECT_EQ(c.diagnostics.qp_inexact_refused_sign, 1);
+    EXPECT_EQ(c.diagnostics.qp_inexact_refused_multiplier_sign, 1);
     // A wrong-signed bound price is read in the caller's units too: z~ / d.
     QpSolution bound = answer();
     bound.lambda_i.setZero();
@@ -438,6 +441,138 @@ TEST(QpInexactAcceptance, AColumnScaledSolveReadsTheDualSignInTheCallersUnits) {
     bound2.bound_state[0] = BoundState::kAtLower;
     bound2.z(0) = -2e-6 * 0x1p-7; // caller's 2e-6: refused
     EXPECT_FALSE(detail::resolve_qp_inexact(bound2, b, QpInexactSite::kMain, c));
+}
+
+// O1: THE PUBLIC REASON is the certificate's failed conjunct, one to one over the five inexact
+// refusals; the four that are not inexact (none, a structural row, a bound, the cap) have none.
+TEST(QpInexactReason, IsTheCertificatesFailedConjunctOneToOne) {
+    using Q = QpInexactReason;
+    const std::pair<R, std::optional<Q>> table[] = {
+        {R::kNone, std::nullopt},
+        {R::kRowStructural, std::nullopt},
+        {R::kRowGray, Q::kRowFeasibility},
+        {R::kBound, std::nullopt},
+        {R::kRowAccuracyCap, std::nullopt},
+        {R::kSign, Q::kMultiplierSign},
+        {R::kStationarity, Q::kStationarity},
+        {R::kComplementarity, Q::kComplementarity},
+        {R::kSecondOrderUnverified, Q::kSecondOrderUnverified},
+    };
+    for (const auto &[r, q] : table) {
+        EXPECT_EQ(detail::public_inexact_reason(r), q) << detail::certificate_refusal_name(r);
+        EXPECT_EQ(detail::public_inexact_reason(r).has_value(),
+                  detail::certificate_reason_is_inexact(r))
+            << detail::certificate_refusal_name(r);
+    }
+    static_assert(detail::public_inexact_reason(R::kSign) == Q::kMultiplierSign);
+}
+
+TEST(QpInexactReason, SpellsItsValuesAndRefusesAnUnknownOne) {
+    EXPECT_STREQ(to_string(QpInexactReason::kRowFeasibility), "row_feasibility");
+    EXPECT_STREQ(to_string(QpInexactReason::kMultiplierSign), "multiplier_sign");
+    EXPECT_STREQ(to_string(QpInexactReason::kStationarity), "stationarity");
+    EXPECT_STREQ(to_string(QpInexactReason::kComplementarity), "complementarity");
+    EXPECT_STREQ(to_string(QpInexactReason::kSecondOrderUnverified), "second_order_unverified");
+    EXPECT_THROW(static_cast<void>(to_string(static_cast<QpInexactReason>(5))),
+                 std::invalid_argument);
+}
+
+TEST(QpInexactDisposition, IsTheVerdictOneToOneAndSpellsItsValues) {
+    using D = QpInexactDisposition;
+    EXPECT_EQ(detail::public_inexact_disposition(QpInexactVerdict::kAccepted), D::kAccepted);
+    EXPECT_EQ(detail::public_inexact_disposition(QpInexactVerdict::kRefusedSign),
+              D::kRefusedMultiplierSign);
+    EXPECT_EQ(detail::public_inexact_disposition(QpInexactVerdict::kRefusedReading),
+              D::kRefusedResidual);
+    EXPECT_EQ(detail::public_inexact_disposition(QpInexactVerdict::kRefusedCurvature),
+              D::kRefusedCurvature);
+    EXPECT_STREQ(to_string(D::kAccepted), "accepted");
+    EXPECT_STREQ(to_string(D::kRefusedMultiplierSign), "refused_multiplier_sign");
+    EXPECT_STREQ(to_string(D::kRefusedResidual), "refused_residual");
+    EXPECT_STREQ(to_string(D::kRefusedCurvature), "refused_curvature");
+    EXPECT_THROW(static_cast<void>(to_string(static_cast<D>(4))), std::invalid_argument);
+}
+
+// The driver stamps its decision beside the raw reason, per reason, and the resolved answer
+// satisfies the row identities: one case per reason accepted (or, for a wrong sign, refused),
+// one residual refusal and one curvature refusal.
+TEST(QpInexactDisposition, TheDriverStampsItsDecisionBesideTheReason) {
+    using D = QpInexactDisposition;
+    const QpInexactBounds b = default_bounds();
+    const auto decide = [&](QpSolution s, bool face) {
+        s.inexact_reason = detail::public_inexact_reason(s.certificate.reason);
+        SqpCounters c;
+        if (face) {
+            static_cast<void>(detail::face_refinement_taken(QpStatus::kInexact, s, b, c));
+        } else {
+            static_cast<void>(detail::resolve_qp_inexact(s, b, QpInexactSite::kMain, c));
+        }
+        if (!face || s.inexact_disposition == D::kAccepted) {
+            EXPECT_TRUE(detail::qp_inexact_row_identities_hold(s.status, s.inexact_reason,
+                                                               s.inexact_disposition));
+        }
+        return s;
+    };
+    for (const bool face : {false, true}) {
+        EXPECT_EQ(decide(inexact_answer(R::kRowGray, 0.0), face).inexact_disposition, D::kAccepted);
+        EXPECT_EQ(decide(inexact_answer(R::kStationarity, 0.0), face).inexact_disposition,
+                  D::kAccepted);
+        EXPECT_EQ(decide(inexact_answer(R::kComplementarity, 0.0), face).inexact_disposition,
+                  D::kAccepted);
+        EXPECT_EQ(decide(inexact_answer(R::kSecondOrderUnverified, 0.0), face).inexact_disposition,
+                  D::kAccepted);
+        EXPECT_EQ(decide(inexact_answer(R::kSign, 0.0), face).inexact_disposition,
+                  D::kRefusedMultiplierSign);
+        EXPECT_EQ(decide(inexact_answer(R::kRowGray, 5e-7), face).inexact_disposition,
+                  D::kRefusedResidual);
+        QpSolution saddle = inexact_answer(R::kSecondOrderUnverified, 0.0);
+        saddle.certificate.nonconvex = true;
+        saddle.certificate.inertia_trusted = false;
+        saddle.certificate.curvature = -1.0;
+        EXPECT_EQ(decide(saddle, face).inexact_disposition, D::kRefusedCurvature);
+    }
+    // An answer that is not kInexact is never stamped.
+    QpSolution optimal = inexact_answer(R::kNone, 0.0);
+    optimal.status = QpStatus::kOptimal;
+    SqpCounters c;
+    EXPECT_FALSE(detail::resolve_qp_inexact(optimal, b, QpInexactSite::kMain, c));
+    EXPECT_FALSE(optimal.inexact_disposition.has_value());
+}
+
+// The four identities of an SQP row (docs/trace-schema-v1.md section 4), checked over every
+// combination of effective status, reason and disposition against their plain statement.
+TEST(QpInexactDisposition, TheRowIdentitiesOverEveryCombination) {
+    using D = QpInexactDisposition;
+    using Q = QpInexactReason;
+    const QpStatus statuses[] = {QpStatus::kOptimal, QpStatus::kIterationLimit,
+                                 QpStatus::kInfeasible, QpStatus::kNumericalError,
+                                 QpStatus::kInexact};
+    const std::optional<Q> reasons[] = {std::nullopt,        Q::kRowFeasibility,
+                                        Q::kMultiplierSign,  Q::kStationarity,
+                                        Q::kComplementarity, Q::kSecondOrderUnverified};
+    const std::optional<D> dispositions[] = {std::nullopt, D::kAccepted, D::kRefusedMultiplierSign,
+                                             D::kRefusedResidual, D::kRefusedCurvature};
+    int holding = 0;
+    for (const QpStatus st : statuses) {
+        for (const auto &q : reasons) {
+            for (const auto &d : dispositions) {
+                bool want = q.has_value() == d.has_value();
+                if (want && d == D::kAccepted) {
+                    want = st == QpStatus::kOptimal;
+                } else if (want && d.has_value()) {
+                    want = st == QpStatus::kNumericalError;
+                }
+                if (want && q == Q::kMultiplierSign) {
+                    want = d == D::kRefusedMultiplierSign;
+                }
+                EXPECT_EQ(detail::qp_inexact_row_identities_hold(st, q, d), want);
+                holding += want ? 1 : 0;
+            }
+        }
+    }
+    // 5 statuses with neither; kOptimal x the 4 reasons other than a sign, accepted;
+    // kNumericalError x (the sign reason x its own refusal + the 4 other reasons x 3 refusals).
+    EXPECT_EQ(holding, 5 + 4 + 1 + 12);
 }
 
 } // namespace

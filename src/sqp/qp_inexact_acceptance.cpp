@@ -100,10 +100,10 @@ void count_qp_inexact(SqpCounters &total, const TerminalCertificate &cert, QpIne
     case QpInexactVerdict::kAccepted:
         break;
     case QpInexactVerdict::kRefusedSign:
-        ++total.diagnostics.qp_inexact_refused_sign;
+        ++total.diagnostics.qp_inexact_refused_multiplier_sign;
         return;
     case QpInexactVerdict::kRefusedReading:
-        ++total.diagnostics.qp_inexact_refused_reading;
+        ++total.diagnostics.qp_inexact_refused_residual;
         return;
     case QpInexactVerdict::kRefusedCurvature:
         ++total.diagnostics.qp_inexact_refused_curvature;
@@ -111,7 +111,7 @@ void count_qp_inexact(SqpCounters &total, const TerminalCertificate &cert, QpIne
     }
     switch (cert.reason) {
     case QpCertificateRefusal::kRowGray:
-        ++total.diagnostics.qp_inexact_accepted_row_gray;
+        ++total.diagnostics.qp_inexact_accepted_row_feasibility;
         break;
     case QpCertificateRefusal::kStationarity:
         ++total.diagnostics.qp_inexact_accepted_stationarity;
@@ -120,7 +120,7 @@ void count_qp_inexact(SqpCounters &total, const TerminalCertificate &cert, QpIne
         ++total.diagnostics.qp_inexact_accepted_complementarity;
         break;
     case QpCertificateRefusal::kSecondOrderUnverified:
-        ++total.diagnostics.qp_inexact_accepted_second_order;
+        ++total.diagnostics.qp_inexact_accepted_second_order_unverified;
         break;
     default: // unreachable: the verdict accepts no other reason
         break;
@@ -151,6 +151,7 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
     }
     const QpInexactVerdict v = qp_inexact_verdict(qs.certificate, b);
     count_qp_inexact(total, qs.certificate, v, site);
+    qs.inexact_disposition = public_inexact_disposition(v);
     if (v == QpInexactVerdict::kAccepted) {
         qs.status = QpStatus::kOptimal;
         return true;
@@ -186,6 +187,7 @@ bool face_refinement_taken(QpStatus outcome, QpSolution &refined, const QpInexac
     }
     const QpInexactVerdict v = qp_inexact_verdict(refined.certificate, b);
     count_qp_inexact(total, refined.certificate, v, QpInexactSite::kFace);
+    refined.inexact_disposition = public_inexact_disposition(v);
     if (v != QpInexactVerdict::kAccepted) {
         return false;
     }
@@ -194,20 +196,21 @@ bool face_refinement_taken(QpStatus outcome, QpSolution &refined, const QpInexac
 }
 
 void fold_qp_inexact_counters(SqpCounters &total, const SqpCounters &phase) noexcept {
-    total.diagnostics.qp_inexact_accepted_row_gray +=
-        phase.diagnostics.qp_inexact_accepted_row_gray;
+    total.diagnostics.qp_inexact_accepted_row_feasibility +=
+        phase.diagnostics.qp_inexact_accepted_row_feasibility;
     total.diagnostics.qp_inexact_accepted_stationarity +=
         phase.diagnostics.qp_inexact_accepted_stationarity;
     total.diagnostics.qp_inexact_accepted_complementarity +=
         phase.diagnostics.qp_inexact_accepted_complementarity;
-    total.diagnostics.qp_inexact_accepted_second_order +=
-        phase.diagnostics.qp_inexact_accepted_second_order;
+    total.diagnostics.qp_inexact_accepted_second_order_unverified +=
+        phase.diagnostics.qp_inexact_accepted_second_order_unverified;
     total.diagnostics.qp_inexact_accepted_main += phase.diagnostics.qp_inexact_accepted_main;
     total.diagnostics.qp_inexact_accepted_soc += phase.diagnostics.qp_inexact_accepted_soc;
     total.diagnostics.qp_inexact_accepted_elastic += phase.diagnostics.qp_inexact_accepted_elastic;
     total.diagnostics.qp_inexact_accepted_face += phase.diagnostics.qp_inexact_accepted_face;
-    total.diagnostics.qp_inexact_refused_sign += phase.diagnostics.qp_inexact_refused_sign;
-    total.diagnostics.qp_inexact_refused_reading += phase.diagnostics.qp_inexact_refused_reading;
+    total.diagnostics.qp_inexact_refused_multiplier_sign +=
+        phase.diagnostics.qp_inexact_refused_multiplier_sign;
+    total.diagnostics.qp_inexact_refused_residual += phase.diagnostics.qp_inexact_refused_residual;
     total.diagnostics.qp_inexact_refused_curvature +=
         phase.diagnostics.qp_inexact_refused_curvature;
 }

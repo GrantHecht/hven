@@ -136,6 +136,8 @@ void expect_same_info(const std::optional<hven::SqpIterationInfo> &a,
     EXPECT_TRUE(same_bits(a->regularization_dual, b->regularization_dual));
     EXPECT_EQ(a->qp_solved, b->qp_solved);
     EXPECT_EQ(a->qp_status, b->qp_status);
+    EXPECT_EQ(a->qp_inexact_reason, b->qp_inexact_reason);
+    EXPECT_EQ(a->qp_inexact_disposition, b->qp_inexact_disposition);
     EXPECT_EQ(a->qp_minor_iterations, b->qp_minor_iterations);
     EXPECT_EQ(a->active_set_size, b->active_set_size);
     EXPECT_EQ(a->verdict, b->verdict);
@@ -538,6 +540,8 @@ TEST(Callback, SqpEventRowsEqualHistoryInCallerUnits) {
         EXPECT_EQ(e.sqp->qp_solved, sol.history[k].sqp->qp_solved);
         EXPECT_EQ(e.sqp->qp_status,
                   sol.history[k].sqp->qp_status.value_or(hven::QpStatus::kOptimal));
+        EXPECT_EQ(e.sqp->qp_inexact_reason, sol.history[k].sqp->qp_inexact_reason);
+        EXPECT_EQ(e.sqp->qp_inexact_disposition, sol.history[k].sqp->qp_inexact_disposition);
         EXPECT_EQ(e.sqp->qp_minor_iterations, sol.history[k].sqp->qp_minor_iterations.value_or(0));
         EXPECT_EQ(e.sqp->active_set_size, sol.history[k].sqp->active_rows +
                                               sol.history[k].sqp->active_lower_sides +
@@ -2875,16 +2879,16 @@ void expect_same_scalars(const std::vector<Seen> &a, const std::vector<Seen> &b)
     X(restoration_second_order_jacobian_evals)                                                     \
     X(stationarity_polishes)                                                                       \
     X(stationarity_polish_adoptions)                                                               \
-    X(qp_inexact_accepted_row_gray)                                                                \
+    X(qp_inexact_accepted_row_feasibility)                                                         \
     X(qp_inexact_accepted_stationarity)                                                            \
     X(qp_inexact_accepted_complementarity)                                                         \
-    X(qp_inexact_accepted_second_order)                                                            \
+    X(qp_inexact_accepted_second_order_unverified)                                                 \
     X(qp_inexact_accepted_main)                                                                    \
     X(qp_inexact_accepted_soc)                                                                     \
     X(qp_inexact_accepted_elastic)                                                                 \
     X(qp_inexact_accepted_face)                                                                    \
-    X(qp_inexact_refused_sign)                                                                     \
-    X(qp_inexact_refused_reading)                                                                  \
+    X(qp_inexact_refused_multiplier_sign)                                                          \
+    X(qp_inexact_refused_residual)                                                                 \
     X(qp_inexact_refused_curvature)                                                                \
     X(hessian_free_kkt_tests)                                                                      \
     X(hessian_free_certifications)                                                                 \

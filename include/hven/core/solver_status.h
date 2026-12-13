@@ -18,21 +18,81 @@
 
 namespace hven {
 
-/// @brief The verdict on ONE QP subproblem solve.
+/// @brief The verdict on ONE QP subproblem solve. See docs/qp-subproblems.md.
 ///
-/// kOptimal: the answer passed the walk's terminal certificate (primal and dual feasibility,
+/// kOptimal: the answer passed the QP solver's optimality test (primal and dual feasibility,
 /// stationarity, complementarity, and a trusted second-order verdict on a nonconvex Hessian).
-/// kInexact: the solver stopped at its own answer -- finite, in the box, stationary on its final
-/// face, with that face's multipliers, which are kept -- but the certificate still fails after the
-/// solver's bounded repairs; the failing reason and readings are on QpSolution::certificate (a
-/// detail type for now). A caller decides whether such an answer is good enough for its purpose;
-/// it is never reported as kOptimal. kNumericalError: no usable answer (multipliers cleared).
+/// kIterationLimit: the solver spent its iteration budget before reaching an answer.
+/// kInfeasible: the solver found the subproblem's constraints inconsistent.
+/// kNumericalError: no usable answer; the multipliers are cleared.
+/// kInexact: the QP solver stopped at its own answer (finite, inside the bounds, with
+/// multipliers), but the answer fails the QP's optimality test after the solver's bounded repairs.
+/// QpInexactReason says which condition failed first. Inside the SQP engine such an answer is
+/// decided at once by the rule in docs/qp-subproblems.md: an accepted answer is used as an
+/// ordinary step and reported with status kOptimal, a refused one is reported with status
+/// kNumericalError. In both cases the iteration record also carries the reason and the decision
+/// (`qp_inexact_reason`, `qp_inexact_disposition`).
 enum class QpStatus {
     kOptimal = 0,
     kIterationLimit = 1,
     kInfeasible = 2,
     kNumericalError = 3,
     kInexact = 4,
+};
+
+/// @brief Why a QP subproblem solve ended QpStatus::kInexact: the first condition of the QP's
+///        optimality test its answer fails, in the order the test reads them. See
+///        docs/qp-subproblems.md.
+///
+/// Produced only beside a raw QpStatus::kInexact: on SolveRecord::inexact_reason (the QP
+/// engine's own ledger record) and, inside the SQP engine, on SqpIterationInfo and the trace
+/// row's `qp_inexact_reason`, where the effective status has already been decided (see
+/// QpInexactDisposition). The answer's multipliers are kept on a kInexact exit; what a caller
+/// should do depends on the reason, as each value states.
+enum class QpInexactReason {
+    /// A constraint row is violated past the QP's feasibility tolerance, but by less than the
+    /// solver's structural margin: the point is a near-feasible answer of the subproblem. A
+    /// caller that needs exact feasibility should not take the step as it is; the SQP engine
+    /// accepts it only when the violation is within its acceptance bound.
+    kRowFeasibility,
+    /// A multiplier has the wrong sign past the QP's tolerance: the active set the answer stands
+    /// on is not optimal. Its multipliers are not usable as an estimate; the SQP engine always
+    /// refuses such an answer (QpInexactDisposition::kRefusedMultiplierSign).
+    kMultiplierSign,
+    /// The QP's stationarity residual exceeds its tolerance: the step is feasible and correctly
+    /// signed, but not quite optimal for the subproblem. Usable as a step when the residual is
+    /// small against the caller's own tolerance.
+    kStationarity,
+    /// The complementarity gap exceeds its tolerance: a multiplier prices a constraint the point
+    /// does not sit on. Usable as a step when the gap is small against the caller's tolerance.
+    kComplementarity,
+    /// The answer passes every first-order condition, but the QP's Hessian is not known convex and
+    /// no trusted inertia verdict exists at the answer, so it may be a saddle point of the
+    /// subproblem. Usable as a step when the curvature along it is not negative.
+    kSecondOrderUnverified,
+};
+
+/// @brief What the SQP engine did with a QP answer that ended QpStatus::kInexact. See
+///        docs/qp-subproblems.md, which states the acceptance rule in full.
+///
+/// Produced beside QpInexactReason on SqpIterationInfo and the trace row
+/// (`qp_inexact_disposition`); both are present exactly when the row's QP answer was raw
+/// kInexact. The row's `qp_status` is the effective status the decision produced. Nothing is
+/// required of a caller; frequent refusals suggest tightening the QP tolerances or changing the
+/// QP mode (docs/qp-subproblems.md).
+enum class QpInexactDisposition {
+    /// Used as an ordinary step, multipliers adopted; the effective status reads kOptimal.
+    kAccepted,
+    /// A multiplier's sign failed (or its reach into the problem's own stationarity exceeds the
+    /// SQP's optimality tolerance); the effective status reads kNumericalError and the answer's
+    /// multipliers are discarded.
+    kRefusedMultiplierSign,
+    /// A first-order residual (row or bound violation, stationarity, complementarity) was past the
+    /// acceptance bound, or not a number; the effective status reads kNumericalError.
+    kRefusedResidual,
+    /// The second order is unverified and the curvature along the answer is negative (or not a
+    /// number); the effective status reads kNumericalError.
+    kRefusedCurvature,
 };
 
 /// @brief The verdict on a whole solve, reported by both engines.
@@ -392,6 +452,18 @@ const char *to_string(IpmKktFactorStatus status);
 /// @return A static string, never null.
 /// @throws std::invalid_argument if @p reason is not one of the nineteen.
 const char *to_string(StopReason reason);
+
+/// @brief Maps an inexact reason to its lower-case snake name (`row_feasibility`,
+///        `multiplier_sign`, `stationarity`, `complementarity`, `second_order_unverified`; the
+///        trace's `qp_inexact_reason` spelling).
+/// @throws std::invalid_argument if @p reason is not one of the five.
+const char *to_string(QpInexactReason reason);
+
+/// @brief Maps an inexact disposition to its lower-case snake name (`accepted`,
+///        `refused_multiplier_sign`, `refused_residual`, `refused_curvature`; the trace's
+///        `qp_inexact_disposition` spelling).
+/// @throws std::invalid_argument if @p disposition is not one of the four.
+const char *to_string(QpInexactDisposition disposition);
 
 /// @brief Maps a second-order check state to its lower-case snake name (`not_run`,
 ///        `passed`, `limited`, `refuted`).

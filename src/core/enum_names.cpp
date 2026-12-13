@@ -186,6 +186,38 @@ const char *to_string(SecondOrderCheckState state) {
         "to_string(SecondOrderCheckState): unrecognized value ({})", static_cast<int>(state)));
 }
 
+const char *to_string(QpInexactReason reason) {
+    switch (reason) {
+    case QpInexactReason::kRowFeasibility:
+        return "row_feasibility";
+    case QpInexactReason::kMultiplierSign:
+        return "multiplier_sign";
+    case QpInexactReason::kStationarity:
+        return "stationarity";
+    case QpInexactReason::kComplementarity:
+        return "complementarity";
+    case QpInexactReason::kSecondOrderUnverified:
+        return "second_order_unverified";
+    }
+    throw std::invalid_argument(fmt::format("to_string(QpInexactReason): unrecognized value ({})",
+                                            static_cast<int>(reason)));
+}
+
+const char *to_string(QpInexactDisposition disposition) {
+    switch (disposition) {
+    case QpInexactDisposition::kAccepted:
+        return "accepted";
+    case QpInexactDisposition::kRefusedMultiplierSign:
+        return "refused_multiplier_sign";
+    case QpInexactDisposition::kRefusedResidual:
+        return "refused_residual";
+    case QpInexactDisposition::kRefusedCurvature:
+        return "refused_curvature";
+    }
+    throw std::invalid_argument(fmt::format(
+        "to_string(QpInexactDisposition): unrecognized value ({})", static_cast<int>(disposition)));
+}
+
 const char *to_string(MessageKind kind) {
     switch (kind) {
     case MessageKind::kSolverInitialized:

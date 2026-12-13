@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,11 @@ struct SolveRecord {
     bool warm;
     /// @brief The QP subproblem solver's outcome verdict.
     QpStatus status;
+    /// @brief Why the solve ended QpStatus::kInexact: present iff `status` is kInexact, absent
+    ///        otherwise. The ledger records the QP engine's own (raw) status, before any SQP
+    ///        decision on the answer, so this rule holds without exception. See
+    ///        docs/qp-subproblems.md.
+    std::optional<QpInexactReason> inexact_reason;
     /// @brief Performance counters for the solve.
     QpCounters counters;
 };

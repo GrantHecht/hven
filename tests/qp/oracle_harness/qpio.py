@@ -369,7 +369,7 @@ def load_result(path):
         k = t[0]
         if k == 'QPRES':
             continue
-        if k in ('arm', 'status', 'what'):
+        if k in ('arm', 'status', 'reason', 'what'):
             r[k] = lines[i - 1].split(' ', 1)[1] if len(t) > 1 else ''
         elif k == 'wall_s':
             r['wall'] = float(t[1])

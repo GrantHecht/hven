@@ -486,7 +486,7 @@ static_assert(::hven::detail::kAggregateArity<IpmIterationRow> == 23,
               "IpmIterationRow gained or lost a member: give it a key in the `ipm` block of "
               "JsonLinesTraceSink::on_iter, add it to the freeze table of "
               "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
-static_assert(::hven::detail::kAggregateArity<SqpIterationRow> == 36,
+static_assert(::hven::detail::kAggregateArity<SqpIterationRow> == 38,
               "SqpIterationRow gained or lost a member: give it a key in the `sqp` block of "
               "JsonLinesTraceSink::on_iter, add it to the freeze table of "
               "docs/trace-schema-v1.md, re-derive the golden line, and update this count.");
@@ -945,6 +945,16 @@ void write_sqp_row(std::string &b, const SqpIterationRow &r) {
     key_index(b, f, "qp_factorizations_total", r.qp_factorizations_total);
     key_index(b, f, "factorizations_delta", r.factorizations_delta);
     key_double(b, f, "t_s", r.t_s);
+    if (r.qp_inexact_reason) {
+        key_enum(b, f, "qp_inexact_reason", to_string(*r.qp_inexact_reason));
+    } else {
+        key_null(b, f, "qp_inexact_reason");
+    }
+    if (r.qp_inexact_disposition) {
+        key_enum(b, f, "qp_inexact_disposition", to_string(*r.qp_inexact_disposition));
+    } else {
+        key_null(b, f, "qp_inexact_disposition");
+    }
 }
 
 } // namespace

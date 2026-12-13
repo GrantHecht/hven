@@ -9,6 +9,7 @@
 
 #include <optional>
 
+#include <hven/core/solver_status.h>
 #include <hven/core/types.h>
 #include <hven/qp/qp_types.h>
 #include <hven/solver/step_verdict.h>
@@ -144,6 +145,14 @@ struct SqpIterationRow {
     /// Seconds since this solve's entry on a monotonic clock; informational, never asserted. A
     /// depth-1 row counts from the nested solve's own entry.
     double t_s = 0.0;
+    /// Why this row's QP answer ended QpStatus::kInexact (the raw status; `qp_status` is the
+    /// effective one the SQP engine's decision produced). Present iff it did, always together
+    /// with `qp_inexact_disposition`; `null` in the trace otherwise. See docs/qp-subproblems.md.
+    std::optional<QpInexactReason> qp_inexact_reason;
+    /// What the SQP engine did with that kInexact answer: kAccepted (the row's `qp_status` reads
+    /// kOptimal) or a refusal (`qp_status` reads kNumericalError). Present iff
+    /// `qp_inexact_reason` is.
+    std::optional<QpInexactDisposition> qp_inexact_disposition;
 };
 
 /// @brief One iteration row: the shared core plus exactly one engine block.

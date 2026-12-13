@@ -910,7 +910,8 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
             // reproducing, and the bound is what says the sweep has no
             // threshold hiding under it.
             swept_over_the_band += sol->counters.diagnostics.ssn.ssn_sign_swept;
-            refused_sign_over_the_band += sol->counters.diagnostics.qp_inexact_refused_sign;
+            refused_sign_over_the_band +=
+                sol->counters.diagnostics.qp_inexact_refused_multiplier_sign;
             EXPECT_EQ(sol->counters.diagnostics.ssn.ssn_refine_neg_duals, 0)
                 << "a face answer with a wrong-signed price was adopted (qp-cert-contract)";
             if (sol->counters.diagnostics.ssn.ssn_sign_swept > 0) {
@@ -984,9 +985,9 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepRepairsTheWarmHopsExportedFacePrices) {
     // sign is never taken (the driver's acceptance rule), the tier's own answer stands, and the
     // export sweep finds nothing to clamp. What is asserted now, and is true and non-vacuous about
     // these face prices: (a) the producer fires on the band and every such face is REFUSED
-    // (qp_inexact_refused_sign > 0), (b) no adopted face answer carries a negative price, and (c)
-    // the export invariant above holds. The sweep's own semantics stay pinned on hand-built vectors
-    // (SqpSolverSignSweep.*) and end to end through the best-iterate path
+    // (qp_inexact_refused_multiplier_sign > 0), (b) no adopted face answer carries a negative
+    // price, and (c) the export invariant above holds. The sweep's own semantics stay pinned on
+    // hand-built vectors (SqpSolverSignSweep.*) and end to end through the best-iterate path
     // (TheBestIteratesFacePricesAreSignRepaired). If the sweep fires here, its magnitude bound
     // above still applies.
     EXPECT_GT(refused_sign_over_the_band, 0)
@@ -1114,7 +1115,8 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFa
                 << "nor in SqpWarmStart::lambda_i, which is the half that reaches the currency";
 
             swept_over_the_band += sol->counters.diagnostics.ssn.ssn_sign_swept;
-            refused_sign_over_the_band += sol->counters.diagnostics.qp_inexact_refused_sign;
+            refused_sign_over_the_band +=
+                sol->counters.diagnostics.qp_inexact_refused_multiplier_sign;
             EXPECT_EQ(sol->counters.diagnostics.ssn.ssn_refine_neg_duals, 0)
                 << "a face answer with a wrong-signed price was adopted (qp-cert-contract)";
             if (sol->counters.diagnostics.ssn.ssn_sign_swept > 0) {
@@ -1148,9 +1150,9 @@ TEST(F7ColdScaleSmoke, TheR6SignSweepAlsoRepairsTheInteriorPointChainsExportedFa
     // sign is never taken (the driver's acceptance rule), the tier's own answer stands, and the
     // export sweep finds nothing to clamp. What is asserted now, and is true and non-vacuous about
     // these face prices: (a) the producer fires on the band and every such face is REFUSED
-    // (qp_inexact_refused_sign > 0), (b) no adopted face answer carries a negative price, and (c)
-    // the export invariant above holds. The sweep's own semantics stay pinned on hand-built vectors
-    // (SqpSolverSignSweep.*) and end to end through the best-iterate path
+    // (qp_inexact_refused_multiplier_sign > 0), (b) no adopted face answer carries a negative
+    // price, and (c) the export invariant above holds. The sweep's own semantics stay pinned on
+    // hand-built vectors (SqpSolverSignSweep.*) and end to end through the best-iterate path
     // (TheBestIteratesFacePricesAreSignRepaired). If the sweep fires here, its magnitude bound
     // above still applies.
     EXPECT_GT(refused_sign_over_the_band, 0)

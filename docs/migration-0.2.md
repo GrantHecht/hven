@@ -1154,3 +1154,27 @@ default, which is the removed field's default, so a caller that never set them s
 Naming a removed field is a compile error; replace the assignment by the `set` call. An interior-point
 options object refuses the three keys as SQP-only. Rebuild: `SqpOptions` and `SqpAdvancedOptions`
 change size.
+
+## Why a QP subproblem ended `kInexact` (M8 final API round, step 10)
+
+New public types in `hven/core/solver_status.h`: `QpInexactReason` (the first condition of the
+QP's optimality test a `kInexact` answer fails) and `QpInexactDisposition` (what the SQP engine did
+with that answer), each with `to_string`. `docs/qp-subproblems.md` states both and the acceptance
+rule. Nothing a caller reads today changes meaning: `qp_status` on the callback and the trace row is
+still the effective status (an accepted inexact answer reads `kOptimal`, a refused one
+`kNumericalError`).
+
+| before | after |
+|---|---|
+| `SqpCounters::diagnostics.qp_inexact_accepted_row_gray` | `qp_inexact_accepted_row_feasibility` |
+| `SqpCounters::diagnostics.qp_inexact_accepted_second_order` | `qp_inexact_accepted_second_order_unverified` |
+| `SqpCounters::diagnostics.qp_inexact_refused_sign` | `qp_inexact_refused_multiplier_sign` |
+| `SqpCounters::diagnostics.qp_inexact_refused_reading` | `qp_inexact_refused_residual` |
+| (the same four keys in the trace's `solve.end.counters` and the counters JSON) | renamed as above |
+| -- | `SqpIterationInfo::qp_inexact_reason`, `qp_inexact_disposition` (`std::optional`, both present iff the row's QP answer was raw `kInexact`) |
+| -- | trace `iter.sqp.qp_inexact_reason`, `iter.sqp.qp_inexact_disposition` (trailing keys, string or `null`) |
+| -- | `SolveRecord::inexact_reason` (`std::optional`, present iff `status` is `kInexact`) |
+
+A reader of the trace that pins the `sqp` block's key count sees 38 keys (was 36). Naming a renamed
+counter is a compile error; use the new name. Rebuild: `SqpIterationInfo`, `SqpIterationRow` and
+`SolveRecord` change size.

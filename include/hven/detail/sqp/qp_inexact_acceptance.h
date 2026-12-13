@@ -47,9 +47,11 @@
 // becomes kNumericalError with its multipliers cleared (the failure step, the retry ladder,
 // elastic, restoration), and a refused face refinement leaves the tier's own answer standing.
 
+#include <optional>
 #include <vector>
 
 #include <hven/core/solver_counters.h>
+#include <hven/core/solver_status.h>
 #include <hven/core/types.h>
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
@@ -116,6 +118,21 @@ enum class QpInexactVerdict {
     kRefusedCurvature, ///< second order unverified and x'Hx < 0 (or NaN) along the answer
 };
 
+/// @brief The public name of a verdict (QpInexactDisposition), one to one.
+constexpr QpInexactDisposition public_inexact_disposition(QpInexactVerdict v) noexcept {
+    switch (v) {
+    case QpInexactVerdict::kRefusedSign:
+        return QpInexactDisposition::kRefusedMultiplierSign;
+    case QpInexactVerdict::kRefusedReading:
+        return QpInexactDisposition::kRefusedResidual;
+    case QpInexactVerdict::kRefusedCurvature:
+        return QpInexactDisposition::kRefusedCurvature;
+    case QpInexactVerdict::kAccepted:
+        break;
+    }
+    return QpInexactDisposition::kAccepted;
+}
+
 /// @brief THE RULE (see the file banner). Pure.
 /// @param cert The answer's terminal certificate reading (QpSolution::certificate).
 /// @param b    The driver's bounds (qp_inexact_bounds).
@@ -149,6 +166,31 @@ bool resolve_qp_inexact(QpSolution &qs, const QpInexactBounds &b, QpInexactSite 
 ///        kInexact or a kNumericalError leaves the tier's own answer standing.
 bool face_refinement_taken(QpStatus outcome, QpSolution &refined, const QpInexactBounds &b,
                            SqpCounters &total);
+
+/// @brief The four identities an SQP row's (effective qp_status, reason, disposition) satisfy
+///        (docs/trace-schema-v1.md section 4): reason and disposition both absent or both
+///        present; kAccepted implies kOptimal; any refusal implies kNumericalError; a
+///        kMultiplierSign reason implies kRefusedMultiplierSign. Asserted on every row the SQP
+///        engine builds (a Debug build checks every row the test suite produces).
+constexpr bool
+qp_inexact_row_identities_hold(QpStatus qp_status, const std::optional<QpInexactReason> &reason,
+                               const std::optional<QpInexactDisposition> &disposition) noexcept {
+    if (reason.has_value() != disposition.has_value()) {
+        return false;
+    }
+    if (!disposition) {
+        return true;
+    }
+    if (*disposition == QpInexactDisposition::kAccepted) {
+        if (qp_status != QpStatus::kOptimal) {
+            return false;
+        }
+    } else if (qp_status != QpStatus::kNumericalError) {
+        return false;
+    }
+    return *reason != QpInexactReason::kMultiplierSign ||
+           *disposition == QpInexactDisposition::kRefusedMultiplierSign;
+}
 
 /// @brief Folds a restoration sub-solve's qp_inexact_* decisions into the parent's total.
 void fold_qp_inexact_counters(SqpCounters &total, const SqpCounters &phase) noexcept;

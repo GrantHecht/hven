@@ -16,6 +16,7 @@
 
 #include <hven/detail/qp/qp_problem.h>
 #include <hven/detail/qp/terminal_certificate_types.h>
+#include <hven/detail/qp/walk/terminal_certificate.h>
 
 #include "support/route_reference.h"
 
@@ -23,8 +24,8 @@ namespace hven::test_support {
 
 /// @brief The observed status and certificate reason as a record string.
 inline std::string qp_status_route_string(const hven::detail::QpSolution &s) {
-    return "status=" + std::to_string(static_cast<int>(s.status)) + " reason=" +
-           hven::detail::certificate_refusal_name(s.certificate.reason) +
+    return "status=" + std::to_string(static_cast<int>(s.status)) +
+           " reason=" + hven::detail::certificate_refusal_name(s.certificate.reason) +
            " minors=" + std::to_string(s.counters.minor_iters);
 }
 
@@ -39,12 +40,18 @@ inline bool expect_portable_feasible_status(const hven::detail::QpSolution &s,
         << qp_status_route_string(s);
     if (s.status == hven::QpStatus::kOptimal) {
         EXPECT_TRUE(s.certificate.holds) << qp_status_route_string(s);
+        EXPECT_FALSE(s.inexact_reason.has_value()) << qp_status_route_string(s);
         return true;
     }
     if (s.status == hven::QpStatus::kInexact) {
         EXPECT_FALSE(s.certificate.holds);
         EXPECT_NE(s.certificate.reason, hven::detail::QpCertificateRefusal::kNone);
+        // The public reason is the certificate's failed conjunct, one to one (O1).
+        EXPECT_TRUE(s.inexact_reason.has_value()) << qp_status_route_string(s);
+        EXPECT_EQ(s.inexact_reason, hven::detail::public_inexact_reason(s.certificate.reason))
+            << qp_status_route_string(s);
     } else {
+        EXPECT_FALSE(s.inexact_reason.has_value()) << qp_status_route_string(s);
         EXPECT_TRUE(s.status == hven::QpStatus::kNumericalError ||
                     s.status == hven::QpStatus::kIterationLimit)
             << qp_status_route_string(s);

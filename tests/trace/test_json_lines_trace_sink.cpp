@@ -2518,7 +2518,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpFirstBoolSignatureAndTheWalkTier) {
         "\"cap_binding\":false,\"pred_df\":0.5,\"f_trial\":-2.25,\"h_trial\":0.375,\"soc_f\":null,"
         "\"soc_h\":null,\"h_lin\":0.0625,\"qp_minor_iterations_total\":7,\"qp_factorizations_"
         "total\":"
-        "4,\"factorizations_delta\":5,\"t_s\":1.5}}\n");
+        "4,\"factorizations_delta\":5,\"t_s\":1.5,\"qp_inexact_reason\":null,\"qp_inexact_"
+        "disposition\":null}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpSecondBoolSignatureTheHardDoublesAndTheSsnTier) {
@@ -2540,7 +2541,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpSecondBoolSignatureTheHardDoublesAndTh
               "\"switching_ratio\":\"inf\",\"ladder\":null,"
               "\"cap_binding\":false,\"pred_df\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":"
               "null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_"
-              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0}}\n");
+              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0,\"qp_inexact_reason\":"
+              "null,\"qp_inexact_disposition\":null}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpThirdBoolSignatureAndTheIpqpTier) {
@@ -2562,7 +2564,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpThirdBoolSignatureAndTheIpqpTier) {
               "\"ladder\":null,"
               "\"cap_binding\":true,\"pred_df\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":"
               "null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_"
-              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0}}\n");
+              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0,\"qp_inexact_reason\":"
+              "null,\"qp_inexact_disposition\":null}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpFourthBoolSignatureAndTheElasticTier) {
@@ -2582,7 +2585,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpFourthBoolSignatureAndTheElasticTier) 
               "ratio\":-0.5,\"ladder\":null,"
               "\"cap_binding\":true,\"pred_df\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":"
               "-0.75,\"soc_h\":0.125,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_"
-              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0}}\n");
+              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0,\"qp_inexact_reason\":"
+              "null,\"qp_inexact_disposition\":null}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpRowWithoutASubproblemWritesNulls) {
@@ -2620,7 +2624,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpRowWithoutASubproblemWritesNulls) {
               "\"ladder\":null,"
               "\"cap_binding\":false,\"pred_df\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":"
               "null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_"
-              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0}}\n");
+              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0,\"qp_inexact_reason\":"
+              "null,\"qp_inexact_disposition\":null}}\n");
     const std::string line = iter_line(r);
     for (const char *k : {"step", "accepted", "verdict", "regularization_dual", "qp_status",
                           "qp_minor_iterations", "qp_factorizations"}) {
@@ -2671,7 +2676,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpElasticRow) {
               "\"switching_ratio\":null,\"ladder\":null,"
               "\"cap_binding\":false,\"pred_df\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":"
               "null,\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_"
-              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0}}\n");
+              "factorizations_total\":0,\"factorizations_delta\":0,\"t_s\":0,\"qp_inexact_reason\":"
+              "null,\"qp_inexact_disposition\":null}}\n");
 }
 
 TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
@@ -2726,7 +2732,8 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
         "null,\"ladder\":null,"
         "\"cap_binding\":false,\"pred_df\":null,\"f_trial\":null,\"h_trial\":null,\"soc_f\":null,"
         "\"soc_h\":null,\"h_lin\":null,\"qp_minor_iterations_total\":0,\"qp_factorizations_total\":"
-        "0,\"factorizations_delta\":0,\"t_s\":0}}");
+        "0,\"factorizations_delta\":0,\"t_s\":0,\"qp_inexact_reason\":null,\"qp_inexact_"
+        "disposition\":null}}");
     EXPECT_EQ(raw_field(lines[2], "depth"), "1");
     EXPECT_EQ(raw_field(lines[2], "f"), "null");
 }
@@ -2743,7 +2750,7 @@ TEST(JsonLinesTraceSink, GoldenLineIterSqpDepthOneRestorationRow) {
 void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, Index major,
                              QpTraceMode mode, Index depth) {
     static_assert(
-        ::hven::detail::kAggregateArity<SqpIterationRow> == 36,
+        ::hven::detail::kAggregateArity<SqpIterationRow> == 38,
         "SqpIterationRow gained a field: compare it below, and in the writer's own key list.");
     const bool stepped = r.sqp->qp_solved &&
                          r.sqp->qp_status.value_or(hven::QpStatus::kOptimal) == QpStatus::kOptimal;
@@ -2857,6 +2864,14 @@ void expect_iter_line_is_row(const std::string &line, const IterationRecord &r, 
               std::to_string(r.sqp->qp_factorizations_total));
     EXPECT_EQ(raw_field(line, "factorizations_delta"), std::to_string(r.sqp->factorizations_delta));
     expect_double_field(line, "t_s", r.sqp->t_s);
+    EXPECT_EQ(raw_field(line, "qp_inexact_reason"),
+              r.sqp->qp_inexact_reason
+                  ? "\"" + std::string(hven::to_string(*r.sqp->qp_inexact_reason)) + "\""
+                  : std::string("null"));
+    EXPECT_EQ(raw_field(line, "qp_inexact_disposition"),
+              r.sqp->qp_inexact_disposition
+                  ? "\"" + std::string(hven::to_string(*r.sqp->qp_inexact_disposition)) + "\""
+                  : std::string("null"));
 }
 
 /// The depth-0 `iter` lines of a stream, in order.
@@ -3933,11 +3948,14 @@ std::string distinct_counters_json() {
            "scapes\":138,\"restoration_second_order_refuted_stops\":139,\"restoration_second_ord"
            "er_limit_stops\":140,\"restoration_second_order_factorizations\":141,\"restoration_s"
            "econd_order_jacobian_evals\":142,\"stationarity_polishes\":143,\"stationarity_polish"
-           "_adoptions\":144,\"qp_inexact_accepted_row_gray\":145,\"qp_inexact_accepted_stationa"
+           "_adoptions\":144,\"qp_inexact_accepted_row_feasibility\":145,\"qp_inexact_accepted_"
+           "stationa"
            "rity\":146,\"qp_inexact_accepted_complementarity\":147,\"qp_inexact_accepted_second_"
-           "order\":148,\"qp_inexact_accepted_main\":149,\"qp_inexact_accepted_soc\":150,\"qp_in"
-           "exact_accepted_elastic\":151,\"qp_inexact_accepted_face\":152,\"qp_inexact_refused_s"
-           "ign\":153,\"qp_inexact_refused_reading\":154,\"qp_inexact_refused_curvature\":155,\""
+           "order_unverified\":148,\"qp_inexact_accepted_main\":149,\"qp_inexact_accepted_soc\":"
+           "150,\"qp_in"
+           "exact_accepted_elastic\":151,\"qp_inexact_accepted_face\":152,\"qp_inexact_refused_m"
+           "ultiplier_sign\":153,\"qp_inexact_refused_residual\":154,\"qp_inexact_refused_"
+           "curvature\":155,\""
            "hessian_free_kkt_tests\":156,\"hessian_free_certifications\":157,\"perturb_activatio"
            "ns\":158,\"perturb_resets\":159,\"perturb_resumes\":160,\"cycle_events\":161,\"cycle"
            "_stops\":162,\"point_memory_holds\":163,\"ssn\":{\"ssn_iters\":164,\"ssn_bulk_flips"
@@ -4018,11 +4036,14 @@ std::string default_counters_json() {
            "der_escapes\":0,\"restoration_second_order_refuted_stops\":0,\"restoration_second_or"
            "der_limit_stops\":0,\"restoration_second_order_factorizations\":0,\"restoration_seco"
            "nd_order_jacobian_evals\":0,\"stationarity_polishes\":0,\"stationarity_polish_adopti"
-           "ons\":0,\"qp_inexact_accepted_row_gray\":0,\"qp_inexact_accepted_stationarity\":0,\""
-           "qp_inexact_accepted_complementarity\":0,\"qp_inexact_accepted_second_order\":0,\"qp_"
+           "ons\":0,\"qp_inexact_accepted_row_feasibility\":0,\"qp_inexact_accepted_stationarity\":"
+           "0,\""
+           "qp_inexact_accepted_complementarity\":0,\"qp_inexact_accepted_second_order_"
+           "unverified\":0,\"qp_"
            "inexact_accepted_main\":0,\"qp_inexact_accepted_soc\":0,\"qp_inexact_accepted_elasti"
-           "c\":0,\"qp_inexact_accepted_face\":0,\"qp_inexact_refused_sign\":0,\"qp_inexact_refu"
-           "sed_reading\":0,\"qp_inexact_refused_curvature\":0,\"hessian_free_kkt_tests\":0,\"he"
+           "c\":0,\"qp_inexact_accepted_face\":0,\"qp_inexact_refused_multiplier_sign\":0,\"qp_"
+           "inexact_refu"
+           "sed_residual\":0,\"qp_inexact_refused_curvature\":0,\"hessian_free_kkt_tests\":0,\"he"
            "ssian_free_certifications\":0,\"perturb_activations\":0,\"perturb_resets\":0,\"pertu"
            "rb_resumes\":0,\"cycle_events\":0,\"cycle_stops\":0,\"point_memory_holds\":0,\"ssn\""
            ":{\"ssn_iters\":0,\"ssn_bulk_flips\":0,\"ssn_backtracks\":0,\"ssn_prox_updates\":0,"

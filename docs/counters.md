@@ -204,8 +204,8 @@ re-priced at the exported x; the complementarity gap over `max(1, |f|)` at 100 `
 trusted inertia verdict for a nonconvex H). ENFORCED since stage B: no `kOptimal` is returned on a
 failed certificate (see the stage-B fields below). `reads` counts readings (one per exit
 reached, an exit that returns to the walk included; the reason fields read the verdict after the
-repairs); `row_structural`, `_row_gray`, `_bound`, `_cap`,
-`_sign`, `_stationarity`, `_complementarity` and `_second_order` count readings that FAILED, by the
+repairs); `row_structural`, `_row_feasibility`, `_bound`, `_cap`,
+`_sign`, `_stationarity`, `_complementarity` and `_second_order_unverified` count readings that FAILED, by the
 first condition that failed (in that order: a row past the walk's structural margin, a failing bound,
 a gray row, then the rest); `weakly_active` readings with a working member whose
 multiplier is at most 10 `optimality_tol` of the data scale; `reprices` readings whose
@@ -249,12 +249,19 @@ is folded -- decides a `kInexact` answer with one rule: accepted iff every first
 max(its certificate tolerance, 0.1 x the SQP's own tolerance: `feasibility_tol` for rows and bounds,
 `optimality_tol` for stationarity, signs and complementarity), the failing reason is not a wrong sign,
 and, when the answer's second order is unverified, its curvature x'Hx >= 0. An accepted answer is an
-ordinary step. `qp_inexact_accepted_row_gray`, `_stationarity`, `_complementarity`, `_second_order`
+ordinary step. `qp_inexact_accepted_row_feasibility`, `_stationarity`, `_complementarity`, `_second_order_unverified`
 count acceptances by reason and `qp_inexact_accepted_main`, `_soc`, `_elastic`, `_face` by site (the two
-partitions sum to the same total); `qp_inexact_refused_sign`, `_reading`, `_curvature` count refusals by
+partitions sum to the same total); `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature` count refusals by
 verdict. A refused main, SOC or rung answer becomes a failed subproblem (`kNumericalError`, multipliers
 cleared: the failure step, the retry ladder, elastic, restoration); a refused face answer leaves the
-tier's own answer standing.
+tier's own answer standing. The reasons and refusals are the public `QpInexactReason` and
+`QpInexactDisposition` values, and the rule is stated in full in [qp-subproblems.md](qp-subproblems.md).
+
+**Naming rule.** A counter that counts by a public enum value uses that value's string: the acceptance
+counters are named by `QpInexactReason` (`row_feasibility`, `stationarity`, `complementarity`,
+`second_order_unverified`; there is no `multiplier_sign` acceptance, because the rule refuses a wrong
+sign) and the refusal counters by `QpInexactDisposition` without its `refused_` prefix (`multiplier_sign`,
+`residual`, `curvature`).
 
 qp-cert-contract folds all of them (nineteen, then twenty with `inexact`) into `SqpCounters::diagnostics.terminal_certificate` (`TerminalCertificateCounters`, the
 same names; `detail::accumulate_terminal_certificate_counters`): the walk's readings at the five sites that

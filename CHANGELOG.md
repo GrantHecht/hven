@@ -243,6 +243,24 @@
   `diagnostics.witness.*` lines are gone; the options dump loses `qp.stationarity_witness_reading`
   and prints `experimental.qp.stationarity_witness_reading = true` when it is set. The SSN and
   IPQP tiers' answers now carry activated experimental stores like every other QP solve.
+- **Why a QP subproblem ended `kInexact`: `QpInexactReason` and `QpInexactDisposition`** (public,
+  `hven/core/solver_status.h`, with `to_string`). `QpInexactReason` (`row_feasibility`,
+  `multiplier_sign`, `stationarity`, `complementarity`, `second_order_unverified`) is the first
+  condition of the QP's optimality test a `kInexact` answer fails; `QpInexactDisposition`
+  (`accepted`, `refused_multiplier_sign`, `refused_residual`, `refused_curvature`) is what the SQP
+  engine did with it. They are carried on `SqpIterationInfo::qp_inexact_reason` /
+  `qp_inexact_disposition`, on the trace row as the new trailing `iter.sqp` keys
+  `qp_inexact_reason` / `qp_inexact_disposition` (string or `null`; the `sqp` block's arity moves
+  36 -> 38), and on the ledger's `SolveRecord::inexact_reason`. `qp_status` is unchanged: it is
+  the effective status (an accepted inexact answer reads `kOptimal`, a refused one
+  `kNumericalError`), and the new fields say what the QP solver itself returned. Four SQP
+  diagnostics counters are renamed to the enums' spellings: `qp_inexact_accepted_row_gray` ->
+  `qp_inexact_accepted_row_feasibility`, `qp_inexact_accepted_second_order` ->
+  `qp_inexact_accepted_second_order_unverified`, `qp_inexact_refused_sign` ->
+  `qp_inexact_refused_multiplier_sign`, `qp_inexact_refused_reading` ->
+  `qp_inexact_refused_residual` (also in `solve.end.counters`). New page `docs/qp-subproblems.md`
+  states the statuses, the five reasons and the acceptance rule; `QpSubproblemsDoc.ConstantsMatch`
+  keeps its constants equal to the code's.
 
 ## Unreleased
 

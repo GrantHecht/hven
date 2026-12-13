@@ -2632,7 +2632,11 @@ IterationRecord make_sqp_iteration_record(const SqpMajorRow &r, Index major, QpT
         row.verdict = r.verdict;
         row.regularization_dual = r.mu;
         row.qp_status = r.qp_status;
+        row.qp_inexact_reason = r.qp_inexact_reason;
+        row.qp_inexact_disposition = r.qp_inexact_disposition;
         row.qp_minor_iterations = r.qp_minor_iters;
+        assert(detail::qp_inexact_row_identities_hold(r.qp_status, r.qp_inexact_reason,
+                                                      r.qp_inexact_disposition));
         row.qp_factorizations = r.qp_factorizations;
     }
     row.tr_binding = r.radius_binding;
@@ -8731,6 +8735,8 @@ SqpIterationInfo sqp_iteration_info(const SqpMajorRow &row, Index depth) {
     info.regularization_dual = row.mu;
     info.qp_solved = row.qp_solved;
     info.qp_status = row.qp_status;
+    info.qp_inexact_reason = row.qp_inexact_reason;
+    info.qp_inexact_disposition = row.qp_inexact_disposition;
     info.qp_minor_iterations = row.qp_minor_iters;
     info.active_set_size = row.active_rows + row.active_lower_sides + row.active_upper_sides;
     info.verdict = row.verdict;
@@ -10489,6 +10495,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             }
             mj.qs.status = SqpLadderSeam::as_iteration_limit ? QpStatus::kIterationLimit
                                                              : QpStatus::kNumericalError;
+            mj.qs.inexact_reason.reset();
+            mj.qs.inexact_disposition.reset();
             mj.qs.lambda_e.setZero();
             mj.qs.lambda_i.setZero();
             mj.qs.z.setZero();
@@ -10533,6 +10541,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             --SqpLadderSeam::fail_restoration_walk_qps;
             ++SqpLadderSeam::forced_restoration;
             mj.qs.status = QpStatus::kNumericalError;
+            mj.qs.inexact_reason.reset();
+            mj.qs.inexact_disposition.reset();
             mj.qs.lambda_e.setZero();
             mj.qs.lambda_i.setZero();
             mj.qs.z.setZero();
@@ -10791,8 +10801,13 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
             mj.row.elastic_applied = true;
             mj.row.elastic_rho0_ceiling_hit = rho0_ceiling_hit;
             mj.row.ladder = ladder_row;
-            // The MAIN QP's status; the final rung's is in `ladder`.
+            // The MAIN QP's status; the final rung's is in `ladder`. Its inexact reason and
+            // disposition travel with it: the IPQP fallback's own status (`fallback_main_status`)
+            // is never kInexact, so on that route both are absent.
             mj.row.qp_status = main_qp_status;
+            mj.row.qp_inexact_reason = mj.fallback_report ? std::nullopt : mj.qs.inexact_reason;
+            mj.row.qp_inexact_disposition =
+                mj.fallback_report ? std::nullopt : mj.qs.inexact_disposition;
             mj.row.qp_minor_iters = report.qp_minor_iters;
             mj.row.qp_factorizations = report.qp_factorizations;
             // DIAGNOSTIC ONLY, exactly as on a routed-failure row: no
@@ -10923,6 +10938,8 @@ SqpSolverImpl::MajorOutcome SqpSolverImpl::run_major(SolveState &st, MajorState 
     mj.row.elastic_rho0_ceiling_hit = rho0_ceiling_hit;
     mj.row.ladder = ladder_row;
     mj.row.qp_status = mj.qs.status;
+    mj.row.qp_inexact_reason = mj.qs.inexact_reason;
+    mj.row.qp_inexact_disposition = mj.qs.inexact_disposition;
     // THE LADDER'S OWN COUNTS ON A RUNG-A-OWNED MAJOR: the fallback clears `qs.counters` to
     // keep the totals exact, so the report is where this row's two diagnostics live.
     mj.row.qp_minor_iters =

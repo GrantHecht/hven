@@ -158,6 +158,11 @@ struct SqpMajorRow {
     bool ipqp_farkas_corroborated = false;
     /// @brief Meaningful iff qp_solved.
     QpStatus qp_status = QpStatus::kOptimal;
+    /// @brief The reason and the decision of the QP answer whose effective status `qp_status`
+    ///        reports, both present iff that answer's raw status was kInexact (QpSolution's
+    ///        inexact_reason / inexact_disposition, taken from the same QpSolution).
+    std::optional<QpInexactReason> qp_inexact_reason;
+    std::optional<QpInexactDisposition> qp_inexact_disposition;
     /// @brief Meaningful iff qp_solved.
     Index qp_minor_iters = 0;
     /// @brief Meaningful iff qp_solved.

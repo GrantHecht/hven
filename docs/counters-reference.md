@@ -2424,9 +2424,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        where the JSON puts them (direct fields, then the nested groups). Not folded (the
        restoration sub-solve runs unscaled).
 
-### `diagnostics.qp_inexact_accepted_row_gray`
+### `diagnostics.qp_inexact_accepted_row_feasibility`
 
-<a id="sqp-diagnostics.qp_inexact_accepted_row_gray"></a>
+<a id="sqp-diagnostics.qp_inexact_accepted_row_feasibility"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 @brief qp-cert-contract: THE DRIVER'S DECISIONS ON kInexact QP ANSWERS
@@ -2434,11 +2434,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2456,11 +2456,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2478,11 +2478,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2490,9 +2490,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
        groups).
 
-### `diagnostics.qp_inexact_accepted_second_order`
+### `diagnostics.qp_inexact_accepted_second_order_unverified`
 
-<a id="sqp-diagnostics.qp_inexact_accepted_second_order"></a>
+<a id="sqp-diagnostics.qp_inexact_accepted_second_order_unverified"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 @brief qp-cert-contract: THE DRIVER'S DECISIONS ON kInexact QP ANSWERS
@@ -2500,11 +2500,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2522,11 +2522,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2544,11 +2544,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2566,11 +2566,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2588,11 +2588,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2600,9 +2600,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
        groups).
 
-### `diagnostics.qp_inexact_refused_sign`
+### `diagnostics.qp_inexact_refused_multiplier_sign`
 
-<a id="sqp-diagnostics.qp_inexact_refused_sign"></a>
+<a id="sqp-diagnostics.qp_inexact_refused_multiplier_sign"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 @brief qp-cert-contract: THE DRIVER'S DECISIONS ON kInexact QP ANSWERS
@@ -2610,11 +2610,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2622,9 +2622,9 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        direct entries of HVEN_SQP_COUNTERS_FIELDS (the JSON puts them before the nested
        groups).
 
-### `diagnostics.qp_inexact_refused_reading`
+### `diagnostics.qp_inexact_refused_residual`
 
-<a id="sqp-diagnostics.qp_inexact_refused_reading"></a>
+<a id="sqp-diagnostics.qp_inexact_refused_residual"></a>
 Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Presence: always present
 
 @brief qp-cert-contract: THE DRIVER'S DECISIONS ON kInexact QP ANSWERS
@@ -2632,11 +2632,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
@@ -2654,11 +2654,11 @@ Tier: diagnostics | Since: 0.2.0 | Appears in: SQP | Type: count (`Index`) | Pre
        ACCEPTED -- an ordinary step -- iff every first-order certificate reading is within
        max(its certificate tolerance, 0.1 x the SQP's own tolerance), its failing reason
        is not a wrong sign, and, its second order unverified, its curvature x'Hx >= 0.
-       Accepted answers are counted once by reason (`_row_gray`, `_stationarity`,
-       `_complementarity`, `_second_order`) and once by site (`_main`: the walk, its retry
+       Accepted answers are counted once by reason (`_row_feasibility`, `_stationarity`,
+       `_complementarity`, `_second_order_unverified`) and once by site (`_main`: the walk, its retry
        and the IPQP fallback's cold walk; `_soc`; `_elastic`: a ladder rung; `_face`: a
        tier-3 refine_on_face answer), so the two partitions sum to the same total. Refused
-       answers by verdict: `qp_inexact_refused_sign`, `_reading`, `_curvature`; a refused
+       answers by verdict: `qp_inexact_refused_multiplier_sign`, `_residual`, `_curvature`; a refused
        main/SOC/rung answer is then a failed subproblem (kNumericalError), a refused face
        answer leaves the tier's own answer standing. Summed over the restoration phase.
 
