@@ -11,7 +11,7 @@
 /// validate it. Either the whole value is accepted or the previous one stays in
 /// force.
 ///
-///     IpmOptions o = ipm_preset("funnel");
+///     IpmOptions o = ipm_preset("filter_l1");
 ///     o.common.max_iterations = 200;
 ///     o.common.verbosity = Verbosity::kIterations;
 ///     IpmSolver solver(o);
@@ -176,12 +176,16 @@ struct IpmAdvancedOptions {
     ///
     /// Default `kMonitored`.
     IpmBarrierGovernorMode barrier_governor_mode = IpmBarrierGovernorMode::kMonitored;
-    /// Accept a funnel or filter test over kClassicAdaptive without the monotone safeguard.
-    /// Contradicts kMonitored.
+    /// Validation-only: no solve reads it. The consent validate() requires to accept a funnel or
+    /// filter test over kClassicAdaptive; refused with kMonitored.
     ///
-    /// Accept a funnel or filter test over `kClassicAdaptive` without the
-    /// monotone safeguard. Contradicts `kMonitored`, which `validate()` refuses.
-    /// Default false.
+    /// Validation-only: `validate()` is its one reader, and setting it changes no
+    /// computation of any solve. It is the consent `validate()` requires before it
+    /// accepts `acceptance_mode` `kFunnel` or `kFilter` over `kClassicAdaptive`,
+    /// a pairing in which neither test runs above the monotone barrier safeguard;
+    /// without it that pairing is refused. Under `kMerit` or `kClassicMerit` it
+    /// has no effect at all. Set together with `kMonitored`, which provides the
+    /// safeguard it opts out of, it is refused. Default false.
     bool never_monotone = false;
     /// Restoration strategy.
     ///
@@ -225,9 +229,25 @@ struct IpmAdvancedOptions {
     IpmBarrierMode optimize_barrier_mode = IpmBarrierMode::kLoqo;
     /// Barrier update in the feasibility phase. Default `kLoqo`.
     IpmBarrierMode solve_barrier_mode = IpmBarrierMode::kLoqo;
-    /// Merit function in the optimality phase. Default `kAugmentedLagrangian`.
+    /// Line search in the optimality phase. kNone takes the full step; which of the other three is
+    /// set is read only under acceptance_mode kClassicMerit.
+    ///
+    /// `kNone` runs no line search: the full step is accepted. `kAugmentedLagrangian`,
+    /// `kLagrangian` and `kL1` name the merit function of the classic line search,
+    /// which only `IpmAcceptanceMode::kClassicMerit` runs. Under `kFilter` (the
+    /// default), `kFunnel` and `kMerit` each of the three runs the same backtracking
+    /// line search, judged by the acceptance strategy: choosing among them there
+    /// changes nothing. Default `kAugmentedLagrangian`.
     IpmLineSearchMode optimize_line_search_mode = IpmLineSearchMode::kAugmentedLagrangian;
-    /// Merit function in the feasibility phase. Default `kNone`.
+    /// Line search in the feasibility phase. kNone takes the full step; which of the other three is
+    /// set is read only under acceptance_mode kClassicMerit.
+    ///
+    /// `kNone` runs no line search: the full step is accepted. `kAugmentedLagrangian`,
+    /// `kLagrangian` and `kL1` name the merit function of the classic line search,
+    /// which only `IpmAcceptanceMode::kClassicMerit` runs. Under `kFilter` (the
+    /// default), `kFunnel` and `kMerit` each of the three runs the same backtracking
+    /// line search, judged by the acceptance strategy: choosing among them there
+    /// changes nothing. Default `kNone`.
     IpmLineSearchMode solve_line_search_mode = IpmLineSearchMode::kNone;
     /// How the step length is shared between primal and multipliers.
     ///

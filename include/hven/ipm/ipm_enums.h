@@ -81,7 +81,9 @@ enum class IpmSolvePhaseMode {
 /// @brief Barrier-parameter update rule.
 enum class IpmBarrierMode { kProbe, kLoqo };
 
-/// @brief Merit function of the classic line search.
+/// @brief Merit function of the classic line search. `kNone` takes the full step
+///        under every acceptance mode; which of the other three is set is read
+///        only under `IpmAcceptanceMode::kClassicMerit`.
 enum class IpmLineSearchMode { kAugmentedLagrangian, kLagrangian, kL1, kNone };
 
 /// @brief Primal-dual step-length rule.

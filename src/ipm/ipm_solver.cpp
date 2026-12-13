@@ -1127,11 +1127,15 @@ hven::detail::IpmSolverImpl::kkt_pattern_check() const {
 // produce different iteration counts from the same cold start, so a stale
 // acceptance_ is directly observable).
 //
-// Neutrality on the default (all-off) path: this call constructs the exact
-// same four concrete types (ClassicMeritAcceptance, BacktrackingLineSearch,
-// ClassicAdaptiveGovernor, NoopRecovery) that set_nlp() used to construct —
-// only the MOMENT of construction moved (every run_phase_sequence() entry
-// rather than every (re)transcription). No consumer can observe the difference:
+// Neutrality of the move: for any options value this call constructs the same
+// concrete types set_nlp() used to construct for that value — only the MOMENT
+// of construction moved (every run_phase_sequence() entry rather than every
+// (re)transcription). On the default since M7 W2 D1 (kFilter over kMonitored,
+// no recovery link) those are FilterAcceptance, BacktrackingLineSearch,
+// MonitoredBarrierGovernor and NoopRecovery; on ipm_preset("classic") (the
+// pre-D1 default, kClassicMerit over kClassicAdaptive) they are
+// ClassicMeritAcceptance, BacktrackingLineSearch, ClassicAdaptiveGovernor and
+// NoopRecovery. No consumer can observe the difference:
 // nothing reads acceptance_/mechanism_/governor_/recovery_ between set_nlp()
 // returning and run_phase_sequence() reaching this call (the only
 // consumers are alg_impl's dispatch and the per-phase reset() calls, both
@@ -1170,14 +1174,16 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
         this->restoration_.reset();
     }
 
-    // (Re)build the step-acceptance strategy. Default (classic_merit) builds
-    // ClassicMeritAcceptance wired to a SolverContext view of this solver.
-    // Opting in (acceptance_mode_ == merit/funnel/filter) builds the
-    // corresponding strategy instead — all three drive through the GENERIC
-    // compute_step path and carry no SolverContext (the mechanism owns
-    // trial-point eval); merit's penalty state is seeded from
-    // merit_penalty_rule_, while funnel/filter are default-constructed and
-    // derive their bounds lazily from the first iterate they see each phase.
+    // (Re)build the step-acceptance strategy. The default (kFilter, since
+    // M7 W2 D1) builds FilterAcceptance; kMerit and kFunnel build their own
+    // strategies. All three drive through the GENERIC compute_step path and
+    // carry no SolverContext (the mechanism owns trial-point eval); merit's
+    // penalty state is seeded from merit_penalty_rule, while funnel/filter are
+    // default-constructed and derive their bounds lazily from the first iterate
+    // they see each phase. kClassicMerit (the pre-D1 default, kept for
+    // ipm_preset("classic")) builds ClassicMeritAcceptance wired to a
+    // SolverContext view of this solver — the only strategy on the fused
+    // classic path.
     if (this->opts_.advanced.acceptance_mode == IpmAcceptanceMode::kMerit) {
         this->acceptance_ =
             std::make_unique<ModernMeritAcceptance>(this->opts_.advanced.merit_penalty_rule);
@@ -1210,18 +1216,19 @@ void hven::detail::IpmSolverImpl::rebuild_globalization_components() {
     // it passes to compute_step / max_primal_dual_step.
     this->mechanism_ = std::make_unique<BacktrackingLineSearch>();
 
-    // The barrier-parameter governor. Default (classic_adaptive) builds
-    // ClassicAdaptiveGovernor, which is stateless (holds NO solver state per
-    // BarrierGovernor's ownership rule) — every update_barrier() call receives
-    // the live SolverContext and the GlobalizationMechanism as explicit
-    // parameters — so it is constructed with no context here; alg_impl builds
-    // the SolverContext view and passes *mechanism_ to update_barrier. Opting
-    // in (barrier_governor_ == monitored) builds MonitoredBarrierGovernor
-    // instead, default-constructed (it composes its own ClassicAdaptiveGovernor
-    // free-mode delegate internally — see monitored_governor.h); it carries its
-    // own monotone-mode bookkeeping (the KKT-error reference window, current
-    // mode, current monotone mu) as private state, cleared by reset() at each
-    // phase boundary like every other governor's phase-change hook.
+    // The barrier-parameter governor. The default (kMonitored, since M7 W2 D1)
+    // builds MonitoredBarrierGovernor, default-constructed (it composes its own
+    // ClassicAdaptiveGovernor free-mode delegate internally — see
+    // monitored_governor.h); it carries its own monotone-mode bookkeeping (the
+    // KKT-error reference window, current mode, current monotone mu) as private
+    // state, cleared by reset() at each phase boundary like every other
+    // governor's phase-change hook. kClassicAdaptive (the pre-D1 default, kept
+    // for the classic and merit_l1 presets) builds ClassicAdaptiveGovernor,
+    // which is stateless (holds NO solver state per BarrierGovernor's ownership
+    // rule) — every update_barrier() call receives the live SolverContext and
+    // the GlobalizationMechanism as explicit parameters — so it is constructed
+    // with no context here; alg_impl builds the SolverContext view and passes
+    // *mechanism_ to update_barrier.
     if (this->opts_.advanced.barrier_governor_mode == IpmBarrierGovernorMode::kMonitored) {
         this->governor_ = std::make_unique<MonitoredBarrierGovernor>();
     } else {
@@ -6682,7 +6689,7 @@ hven::IpmResult hven::detail::IpmSolverImpl::run_phase_sequence(NonLinearProgram
     // on every solve entry, not just on (re)transcription (set_nlp() no longer
     // builds them) — see rebuild_globalization_components()'s doc comment for
     // why this must run per solve rather than per transcription, and for the
-    // neutrality argument on the default (all-off) path. nlp_ is guaranteed
+    // neutrality argument for moving the construction here. nlp_ is guaranteed
     // non-null here (checked above), and set_nlp() has always already run (same
     // guarantee), so the SolverContext captures this call takes are final.
     //

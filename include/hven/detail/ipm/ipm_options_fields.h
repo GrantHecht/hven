@@ -135,12 +135,16 @@
       "\n"                                                                                         \
       "Default `kMonitored`.")                                                                     \
     X(never_monotone, r_any(),                                                                     \
-      "Accept a funnel or filter test over kClassicAdaptive without the monotone safeguard. "      \
-      "Contradicts kMonitored.\n"                                                                  \
+      "Validation-only: no solve reads it. The consent validate() requires to accept a funnel or " \
+      "filter test over kClassicAdaptive; refused with kMonitored.\n"                              \
       "\n"                                                                                         \
-      "Accept a funnel or filter test over `kClassicAdaptive` without the\n"                       \
-      "monotone safeguard. Contradicts `kMonitored`, which `validate()` refuses.\n"                \
-      "Default false.")                                                                            \
+      "Validation-only: `validate()` is its one reader, and setting it changes no\n"               \
+      "computation of any solve. It is the consent `validate()` requires before it\n"              \
+      "accepts `acceptance_mode` `kFunnel` or `kFilter` over `kClassicAdaptive`,\n"                \
+      "a pairing in which neither test runs above the monotone barrier safeguard;\n"               \
+      "without it that pairing is refused. Under `kMerit` or `kClassicMerit` it\n"                 \
+      "has no effect at all. Set together with `kMonitored`, which provides the\n"                 \
+      "safeguard it opts out of, it is refused. Default false.")                                   \
     X(restoration_mode, r_any(),                                                                   \
       "Restoration strategy.\n"                                                                    \
       "\n"                                                                                         \
@@ -182,9 +186,25 @@
     X(solve_barrier_mode, r_any(),                                                                 \
       "Barrier update in the feasibility phase. Default `kLoqo`.")                                 \
     X(optimize_line_search_mode, r_any(),                                                          \
-      "Merit function in the optimality phase. Default `kAugmentedLagrangian`.")                   \
+      "Line search in the optimality phase. kNone takes the full step; which of the other three "  \
+      "is set is read only under acceptance_mode kClassicMerit.\n"                                 \
+      "\n"                                                                                         \
+      "`kNone` runs no line search: the full step is accepted. `kAugmentedLagrangian`,\n"          \
+      "`kLagrangian` and `kL1` name the merit function of the classic line search,\n"              \
+      "which only `IpmAcceptanceMode::kClassicMerit` runs. Under `kFilter` (the\n"                 \
+      "default), `kFunnel` and `kMerit` each of the three runs the same backtracking\n"            \
+      "line search, judged by the acceptance strategy: choosing among them there\n"                \
+      "changes nothing. Default `kAugmentedLagrangian`.")                                          \
     X(solve_line_search_mode, r_any(),                                                             \
-      "Merit function in the feasibility phase. Default `kNone`.")                                 \
+      "Line search in the feasibility phase. kNone takes the full step; which of the other three " \
+      "is set is read only under acceptance_mode kClassicMerit.\n"                                 \
+      "\n"                                                                                         \
+      "`kNone` runs no line search: the full step is accepted. `kAugmentedLagrangian`,\n"          \
+      "`kLagrangian` and `kL1` name the merit function of the classic line search,\n"              \
+      "which only `IpmAcceptanceMode::kClassicMerit` runs. Under `kFilter` (the\n"                 \
+      "default), `kFunnel` and `kMerit` each of the three runs the same backtracking\n"            \
+      "line search, judged by the acceptance strategy: choosing among them there\n"                \
+      "changes nothing. Default `kNone`.")                                                         \
     X(step_length_rule, r_any(),                                                                   \
       "How the step length is shared between primal and multipliers.\n"                            \
       "\n"                                                                                         \
